@@ -1,6 +1,6 @@
 // A project's threads. A thread is a group of its own (chat, members' sessions, tasks) hanging under the
 // project's first group, which is its `main` thread; only the folder, the library and the settings are shared.
-import type { Group } from "./api";
+import { draftKey, type Group } from "./api";
 
 /** The project a group belongs to: itself, or for a thread its main group. */
 export const projectOf = (g: Group) => g.project ?? g.id;
@@ -23,8 +23,32 @@ export const several = (groups: Group[], id: number) => {
   return !!g && threadsOf(groups, projectOf(g)).length > 0;
 };
 
+/** Whether tasks can be added in a group: not in a thread that has not begun or is closed. */
+export const takesWork = (groups: Group[], id: number) => {
+  const g = find(groups, id);
+  return !g?.draft && !g?.closed_at;
+};
+
 /** A thread's title; a project's own chat is its thread `main`. */
 export const threadTitle = (g: Group) => (g.project === undefined ? "main" : (g.title ?? g.name));
+
+/** A thread of the project that begins with the boss's first words there; nothing of it is kept before that. */
+export const draftThread = (project: Group, title: string): Group => ({
+  ...project,
+  id: draftKey(project.id),
+  project: project.id,
+  threads: false,
+  title,
+  draft: true,
+  last_message_id: 0,
+  last_mention_id: 0,
+  unread_ids: [],
+  waiting: 0,
+  last_line: null,
+  last_at: null,
+  at_work: [],
+  waited_for: [],
+});
 
 /** Where a thread stands: main; waiting for the boss; someone at work or waiting for something; at rest; closed. */
 export const PARTS = ["main", "needs", "busy", "still", "done"] as const;
@@ -37,7 +61,8 @@ export interface Placed {
 }
 
 function partOf(g: Group): Part {
-  if (g.project === undefined) return "main";
+  // (a new one stands right under main until its first words are said)
+  if (g.project === undefined || g.draft) return "main";
   if (g.closed_at) return "done";
   if (g.waiting) return "needs";
   return g.at_work?.length || g.waited_for?.length ? "busy" : "still";
@@ -49,7 +74,9 @@ export function arrange(threads: Group[]): Placed[] {
   const at = (g: Group) => Date.parse(g.closed_at ?? g.last_at ?? g.created_at) || 0;
   const out: Placed[] = [];
   for (const part of PARTS) {
-    const here = threads.filter((g) => partOf(g) === part).sort((a, b) => at(b) - at(a) || b.id - a.id);
+    const here = threads
+      .filter((g) => partOf(g) === part)
+      .sort((a, b) => Number(!!a.draft) - Number(!!b.draft) || at(b) - at(a) || b.id - a.id);
     const origin = (g: Group) => here.find((o) => o.id !== g.id && o.id === g.origin?.thread);
     const add = (g: Group, inset: boolean) => {
       out.push({ id: g.id, part, inset });

@@ -188,6 +188,23 @@
     "draft": "草稿",
     "split": "从「{{thread}}」分出来",
     "atWork": "{{names}} 正在做",
-    "waitedFor": "{{names}} 在等"
+    "waitedFor": "{{names}} 在等",
+    "new": "新的 thread",
+    "begin": "新开 thread",
+    "beginIn": "在「{{project}}」里新开 thread",
+    "notBegun": "还没开始",
+    "actions": "thread 操作",
+    "rename": "重命名",
+    "name": "thread 的名字",
+    "close": "标为已完成",
+    "reopen": "重新打开",
+    "unfinished": {
+      "title": "「{{thread}}」还没收尾",
+      "asks": "等你回答：{{list}}",
+      "cards": "没做完的任务：{{list}}",
+      "atWork": "正在干活：{{list}}",
+      "then": "现在标为已完成，问题会撤回，干活的人会停下，任务卡留着不动。",
+      "close": "仍然完成"
+    }
   }
 }

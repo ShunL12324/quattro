@@ -13,7 +13,7 @@ import { focusComposer } from "../lib/focus";
 import { setPref } from "../lib/prefs";
 import { reveal } from "../lib/reveal";
 import { actions, getState, threadToOpen, useStore } from "../lib/store";
-import { threadsOf, threadsOn } from "../lib/threads";
+import { projectOf, threadsOf, threadsOn } from "../lib/threads";
 import { installUpdate, useUpdate } from "../lib/updater";
 import { type Action, ContextMenu } from "../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
@@ -21,6 +21,7 @@ import { tip } from "../ui/tooltip";
 import { Unfold } from "../ui/Unfold";
 import { Palette } from "./Palette";
 import { isMac } from "./platform";
+import { NewThreadButton } from "./Threads";
 
 const MOD = isMac ? "⌘" : "Ctrl";
 
@@ -157,12 +158,13 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const menuGroup = groupMenu ? groups.find((g) => g.id === groupMenu.groupId) : undefined;
   const groupMenuItems: Action[] = [];
   if (menuGroup && groupMenu) {
-    if (menuGroup.id !== active) {
+    const inside = groups.some((g) => g.id === active && projectOf(g) === menuGroup.id);
+    if (!inside) {
       groupMenuItems.push({
         id: "open",
         label: t("rail.openGroup"),
         icon: "chat",
-        onSelect: () => void actions.open(menuGroup.id),
+        onSelect: () => void actions.open(threadToOpen(menuGroup.id)),
       });
     }
     groupMenuItems.push({
@@ -170,10 +172,17 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
       label: t("header.groupSettings"),
       icon: "dial",
       onSelect: () => {
-        if (menuGroup.id !== active) void actions.open(menuGroup.id).then(() => actions.showTab("settings"));
+        if (!inside) void actions.open(threadToOpen(menuGroup.id)).then(() => actions.showTab("settings"));
         else actions.showTab("settings");
       },
     });
+    if (!groupMenu.away && menuGroup.threads)
+      groupMenuItems.push({
+        id: "thread",
+        label: t("threads.begin"),
+        icon: "plus",
+        onSelect: () => actions.newThread(menuGroup.id),
+      });
     if (!groupMenu.away && api) {
       groupMenuItems.push({
         id: "rename",
@@ -292,7 +301,9 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
           {unread > 99 ? "99+" : unread}
         </span>
       ) : null;
-    return (
+    // its first thread is begun here; with several, their column has the button
+    const begins = here && !away && !!g.threads && !threads.length;
+    const line = (
       <button
         key={g.id}
         type="button"
@@ -329,6 +340,13 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         <span className="wide clip fill">{g.name}</span>
         {badge}
       </button>
+    );
+    if (!begins) return line;
+    return (
+      <div key={g.id} className="project-line">
+        {line}
+        <NewThreadButton project={g.id} className="ib mini wide" />
+      </div>
     );
   };
 

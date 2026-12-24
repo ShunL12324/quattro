@@ -191,6 +191,23 @@
     "draft": "Draft",
     "split": "Split off “{{thread}}”",
     "atWork": "{{names}} at work",
-    "waitedFor": "{{names}} waiting"
+    "waitedFor": "{{names}} waiting",
+    "new": "New thread",
+    "begin": "New thread",
+    "beginIn": "New thread in {{project}}",
+    "notBegun": "Not begun",
+    "actions": "Thread actions",
+    "rename": "Rename",
+    "name": "Thread name",
+    "close": "Mark as done",
+    "reopen": "Reopen",
+    "unfinished": {
+      "title": "“{{thread}}” is not finished",
+      "asks": "Waiting for your answer: {{list}}",
+      "cards": "Open tasks: {{list}}",
+      "atWork": "At work: {{list}}",
+      "then": "Marked as done now, its questions are withdrawn and those at work stop; the tasks stay as they are.",
+      "close": "Mark as done anyway"
+    }
   }
 }

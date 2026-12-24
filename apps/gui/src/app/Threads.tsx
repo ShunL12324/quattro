@@ -1,20 +1,120 @@
 // A project's threads: the column beside the conversation that lists them, and the title of the open one
 // (where the window has no room for the column, the title opens the same list).
+import type { TFunction } from "i18next";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../design";
 import { useForms } from "../design/helpers";
 import { animate } from "../design/motion";
-import type { Group, Member } from "../lib/api";
+import { ApiError, errorText, type Group, type Member } from "../lib/api";
 import { plain, shortWhen } from "../lib/format";
-import { actions, EMPTY, useStore } from "../lib/store";
+import { actions, EMPTY, getState, useStore } from "../lib/store";
 import { arrange, PARTS, projectOf, several, threadsOf, threadTitle } from "../lib/threads";
+import { type Action, Actions, ContextMenu } from "../ui/Actions";
+import { confirmAction } from "../ui/confirmAction";
+import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { tip } from "../ui/tooltip";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 
 /** Finished threads shown before the rest is asked for. */
 const DONE_SHOWN = 5;
+
+/** What `thread_unfinished` says is still open in a thread. */
+interface Unfinished {
+  asks?: { text: string }[];
+  cards?: { id: number; title: string }[];
+  at_work?: string[];
+}
+
+/** Marks a thread as done, after asking when something in it is not. */
+async function closeThread(g: Group, t: TFunction<["app", "common"]>) {
+  const api = getState().api;
+  try {
+    await api?.closeThread(g.id, true);
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.code !== "thread_unfinished") throw e;
+    const { asks = [], cards = [], at_work = [] } = e.params as Unfinished;
+    const list = (items: string[]) => items.join(t("common:listSeparator"));
+    const lines = [
+      asks.length > 0 && t("threads.unfinished.asks", { list: list(asks.map((a) => plain(a.text))) }),
+      cards.length > 0 && t("threads.unfinished.cards", { list: list(cards.map((c) => `#${c.id} ${c.title}`)) }),
+      at_work.length > 0 && t("threads.unfinished.atWork", { list: list(at_work) }),
+      t("threads.unfinished.then"),
+    ].filter((line) => line !== false);
+    const sure = await confirmAction({
+      title: t("threads.unfinished.title", { thread: threadTitle(g) }),
+      body: lines.map((line) => (
+        <span key={line} className="confirm-line">
+          {line}
+        </span>
+      )),
+      action: t("threads.unfinished.close"),
+    });
+    if (sure) await api?.closeThread(g.id, true, true);
+  }
+}
+
+/** What can be done with a thread (main has none of it: it stays, and is called main). */
+function useThreadActions(g: Group | undefined, rename: () => void): Action[] {
+  const { t } = useTranslation(["app", "common"]);
+  if (!g || g.project === undefined || g.draft) return [];
+  const run = (what: Promise<unknown> | undefined) => void what?.catch((e: unknown) => actions.fail(errorText(e)));
+  if (g.closed_at)
+    return [
+      {
+        id: "reopen",
+        label: t("threads.reopen"),
+        icon: "restore",
+        onSelect: () => run(getState().api?.closeThread(g.id, false)),
+      },
+    ];
+  return [
+    { id: "rename", label: t("threads.rename"), icon: "edit", key: "F2", onSelect: rename },
+    { id: "close", label: t("threads.close"), icon: "done", onSelect: () => run(closeThread(g, t)) },
+  ];
+}
+
+function RenameThread({ g, onDone }: { g: Group; onDone: () => void }) {
+  const { t } = useTranslation("app");
+  const [name, setName] = useState(threadTitle(g));
+  const left = useRef(false);
+  const leave = (save: boolean) => {
+    if (left.current) return;
+    left.current = true;
+    const title = name.trim();
+    if (save && title && title !== threadTitle(g))
+      void getState()
+        .api?.updateGroup(g.id, { title })
+        .catch((e: unknown) => actions.fail(errorText(e)));
+    onDone();
+  };
+  return (
+    <form
+      className="rename"
+      onSubmit={(e) => {
+        e.preventDefault();
+        leave(true);
+      }}
+    >
+      <input
+        aria-label={t("threads.name")}
+        autoFocus
+        maxLength={80}
+        value={name}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => leave(true)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          e.stopPropagation();
+          leave(false);
+        }}
+      />
+    </form>
+  );
+}
 
 export function ThreadList({
   project,
@@ -34,6 +134,8 @@ export function ThreadList({
   const list = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   const [allDone, setAllDone] = useState(false);
+  const [renaming, setRenaming] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number } } | null>(null);
 
   const threads = useMemo(
     () => [...groups.filter((g) => g.id === project), ...threadsOf(groups, project)],
@@ -63,6 +165,7 @@ export function ThreadList({
   }, [rows, allDone, find]);
 
   const byId = new Map(threads.map((g) => [g.id, g]));
+  const menuItems = useThreadActions(menu ? byId.get(menu.id) : undefined, () => setRenaming(menu!.id));
   const words = find.trim().toLowerCase();
   const listed = words
     ? rows.filter((r) => {
@@ -85,19 +188,25 @@ export function ThreadList({
                 {t(`threads.${part}`)} <span>{here.length}</span>
               </h3>
             )}
-            {shown.map((r) => (
-              <ThreadRow
-                key={r.id}
-                g={byId.get(r.id)!}
-                here={r.id === active}
-                inset={r.inset}
-                forms={forms}
-                onOpen={() => {
-                  onPick?.();
-                  void actions.open(r.id);
-                }}
-              />
-            ))}
+            {shown.map((r) => {
+              const g = byId.get(r.id)!;
+              if (renaming === r.id) return <RenameThread key={r.id} g={g} onDone={() => setRenaming(null)} />;
+              return (
+                <ThreadRow
+                  key={r.id}
+                  g={g}
+                  here={r.id === active}
+                  inset={r.inset}
+                  forms={forms}
+                  onOpen={() => {
+                    onPick?.();
+                    void actions.open(r.id);
+                  }}
+                  onMenu={(pos) => setMenu({ id: r.id, pos })}
+                  onRename={() => g.project !== undefined && !g.draft && !g.closed_at && setRenaming(r.id)}
+                />
+              );
+            })}
             {here.length > shown.length && (
               <button type="button" className="nav-row thread-more" onClick={() => setAllDone(true)}>
                 {t("threads.more", { count: here.length - shown.length })}
@@ -107,6 +216,9 @@ export function ThreadList({
         );
       })}
       {words && !listed.length && <p className="thread-none">{t("threads.none", { words: find.trim() })}</p>}
+      {menu && menuItems.length > 0 && (
+        <ContextMenu label={t("threads.actions")} items={menuItems} pos={menu.pos} onClose={() => setMenu(null)} />
+      )}
     </div>
   );
 }
@@ -120,12 +232,16 @@ function ThreadRow({
   inset,
   forms,
   onOpen,
+  onMenu,
+  onRename,
 }: {
   g: Group;
   here: boolean;
   inset: boolean;
   forms: Record<string, string>;
   onOpen: () => void;
+  onMenu: (pos: { x: number; y: number }) => void;
+  onRename: () => void;
 }) {
   const { t } = useTranslation(["app", "common"]);
   const unread = useStore((s) => (here ? 0 : (s.unread[g.id] ?? 0)));
@@ -148,6 +264,19 @@ function ThreadRow({
       className={`nav-row group-row thread-row${here ? " selected chosen" : ""}${inset ? " inset" : ""}${unread ? " unread" : ""}`}
       aria-current={here ? "page" : undefined}
       onClick={onOpen}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu({ x: e.clientX, y: e.clientY });
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "F2") {
+          e.preventDefault();
+          onRename();
+        } else if (isContextMenuKey(e)) {
+          e.preventDefault();
+          onMenu(anchorFromElement(e.currentTarget));
+        }
+      }}
     >
       <span className="thread-top">
         <span className="clip fill thread-title" {...tip(threadTitle(g), { clipped: true })}>
@@ -163,6 +292,8 @@ function ThreadRow({
             </>
           ) : g.closed_at ? (
             g.result || t("threads.closed")
+          ) : g.draft ? (
+            t("threads.notBegun")
           ) : (
             last &&
             t("threads.line", { who: last.who === "boss" ? t("threads.you") : last.who, text: plain(last.text) })
@@ -196,6 +327,21 @@ function ThreadRow({
   );
 }
 
+export function NewThreadButton({ project, className = "ib mini" }: { project: number; className?: string }) {
+  const { t } = useTranslation("app");
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-label={t("threads.begin")}
+      {...tip(t("threads.begin"))}
+      onClick={() => actions.newThread(project)}
+    >
+      <Icon name="plus" size={16} />
+    </button>
+  );
+}
+
 /** The open project's threads in a column of their own, beside the conversation. */
 export function ThreadPane({ project }: { project: number }) {
   const { t } = useTranslation("app");
@@ -208,6 +354,7 @@ export function ThreadPane({ project }: { project: number }) {
         <h2 className="clip fill" {...tip(name, { clipped: true })}>
           {name}
         </h2>
+        <NewThreadButton project={project} />
       </div>
       <label className="thread-find">
         <Icon name="search" size={15} />
@@ -252,6 +399,7 @@ export function ThreadHeading({ group }: { group: Group }) {
   const name = useStore((s) => s.groups.find((g) => g.id === project)?.name ?? "");
   const threaded = useStore((s) => several(s.groups, group.id));
   const slim = useMediaQuery(NO_THREAD_COLUMN);
+  const [renaming, setRenaming] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const pop = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -263,12 +411,18 @@ export function ThreadHeading({ group }: { group: Group }) {
     el.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - el.offsetWidth - 8))}px`;
     el.style.maxHeight = `${window.innerHeight - r.bottom - 16}px`;
   }, [open]);
+  const items = useThreadActions(group, () => setRenaming(group.id));
   const title = threaded ? threadTitle(group) : group.name;
+  const menu = items.length > 0 && threaded && <Actions compact label={t("threads.actions")} items={items} />;
+  if (renaming === group.id) return <RenameThread g={group} onDone={() => setRenaming(null)} />;
   if (!threaded || !slim)
     return (
-      <h2 className="clip" {...tip(title, { clipped: true })}>
-        {title}
-      </h2>
+      <>
+        <h2 className="clip" {...tip(title, { clipped: true })}>
+          {title}
+        </h2>
+        {menu}
+      </>
     );
   return (
     <>
@@ -279,6 +433,7 @@ export function ThreadHeading({ group }: { group: Group }) {
           <Icon name="chevron-down" size={13} />
         </button>
       </h2>
+      {menu}
       <div
         ref={pop}
         id="thread-pop"
@@ -287,7 +442,22 @@ export function ThreadHeading({ group }: { group: Group }) {
         aria-label={t("threads.list", { project: name })}
         onToggle={(e) => setOpen(e.newState === "open")}
       >
-        {open && <ThreadList project={project} onPick={() => pop.current?.hidePopover()} />}
+        {open && (
+          <>
+            <ThreadList project={project} onPick={() => pop.current?.hidePopover()} />
+            <button
+              type="button"
+              className="nav-row thread-more"
+              onClick={() => {
+                pop.current?.hidePopover();
+                actions.newThread(project);
+              }}
+            >
+              <Icon name="plus" size={15} />
+              {t("threads.begin")}
+            </button>
+          </>
+        )}
       </div>
     </>
   );

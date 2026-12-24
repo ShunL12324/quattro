@@ -30,7 +30,8 @@
     "less": "Hide the note",
     "failed": "turn failed",
     "events_one": "{{count}} event",
-    "events_other": "{{count}} events"
+    "events_other": "{{count}} events",
+    "openThread": "Open"
   },
   "aside": {
     "said_one": "{{count}} thing said while working",
@@ -67,7 +68,8 @@
     "readonly": "Read-only",
     "to": "To {{names}}",
     "placeholderIn": "Message in “{{thread}}”",
-    "toIn": "To “{{thread}}” · {{names}}"
+    "toIn": "To “{{thread}}” · {{names}}",
+    "placeholderNew": "Your first words begin the thread"
   },
   "file": {
     "open": "{{name}} · click to open",
@@ -193,5 +195,15 @@
     "ariaNew_other": "Jump to latest, {{count}} new messages",
     "ariaNewMention_one": "Jump to latest, {{count}} new message, someone mentioned you",
     "ariaNewMention_other": "Jump to latest, {{count}} new messages, someone mentioned you"
+  },
+  "newThread": {
+    "title": "A new thread",
+    "body": "It starts empty, without what was said in main. The folder, the members and the knowledge are the project's.",
+    "begin": "It begins with your first words; leave before that and nothing is kept."
+  },
+  "closedThread": {
+    "text": "This thread is done. Reopen it to go on.",
+    "back": "Back to “{{thread}}”",
+    "reopen": "Reopen"
   }
 }

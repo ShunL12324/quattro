@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { Group } from "./api";
-import { arrange, several, threadsOn } from "./threads";
+import { type Group, groupRef } from "./api";
+import { arrange, draftThread, several, takesWork, threadsOn } from "./threads";
 
 const main = { id: 1, name: "app", created_at: "2026-12-24T08:00:00Z", threads: true } as Group;
 const thread = (id: number, at: string, over: Partial<Group> = {}) =>
@@ -47,4 +47,14 @@ it("a project whose threads are switched off shows as one with a single chat", (
   expect([threadsOn(list, 2), several(list, 1)]).toEqual([true, true]);
   const off = [{ ...main, threads: false }, list[1]];
   expect([threadsOn(off, 2), several(off, 1)]).toEqual([false, false]);
+});
+
+describe("a thread not begun", () => {
+  it("stands right under main, is its project's to the daemon and takes no tasks", () => {
+    const draft = draftThread(main, "new");
+    const list = [draft, thread(2, "2026-12-24T09:00:00Z", { waiting: 1 }), main];
+    expect(arrange(list).map((r) => `${r.id} ${r.part}`)).toEqual([`1 main`, `${draft.id} main`, "2 needs"]);
+    expect(groupRef(draft.id)).toEqual(groupRef(main.id));
+    expect([1, 2, draft.id].map((id) => takesWork(list, id))).toEqual([true, true, false]);
+  });
 });

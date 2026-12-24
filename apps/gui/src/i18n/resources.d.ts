@@ -209,6 +209,23 @@ export interface Resources {
       "split": "Split off “{{thread}}”";
       "atWork": "{{names}} at work";
       "waitedFor": "{{names}} waiting";
+      "new": "New thread";
+      "begin": "New thread";
+      "beginIn": "New thread in {{project}}";
+      "notBegun": "Not begun";
+      "actions": "Thread actions";
+      "rename": "Rename";
+      "name": "Thread name";
+      "close": "Mark as done";
+      "reopen": "Reopen";
+      "unfinished": {
+        "title": "“{{thread}}” is not finished";
+        "asks": "Waiting for your answer: {{list}}";
+        "cards": "Open tasks: {{list}}";
+        "atWork": "At work: {{list}}";
+        "then": "Marked as done now, its questions are withdrawn and those at work stop; the tasks stay as they are.";
+        "close": "Mark as done anyway";
+      };
     };
   };
   "changes": {
@@ -333,6 +350,7 @@ export interface Resources {
       "failed": "turn failed";
       "events_one": "{{count}} event";
       "events_other": "{{count}} events";
+      "openThread": "Open";
     };
     "aside": {
       "said_one": "{{count}} thing said while working";
@@ -370,6 +388,7 @@ export interface Resources {
       "to": "To {{names}}";
       "placeholderIn": "Message in “{{thread}}”";
       "toIn": "To “{{thread}}” · {{names}}";
+      "placeholderNew": "Your first words begin the thread";
     };
     "file": {
       "open": "{{name}} · click to open";
@@ -495,6 +514,16 @@ export interface Resources {
       "ariaNew_other": "Jump to latest, {{count}} new messages";
       "ariaNewMention_one": "Jump to latest, {{count}} new message, someone mentioned you";
       "ariaNewMention_other": "Jump to latest, {{count}} new messages, someone mentioned you";
+    };
+    "newThread": {
+      "title": "A new thread";
+      "body": "It starts empty, without what was said in main. The folder, the members and the knowledge are the project's.";
+      "begin": "It begins with your first words; leave before that and nothing is kept.";
+    };
+    "closedThread": {
+      "text": "This thread is done. Reopen it to go on.";
+      "back": "Back to “{{thread}}”";
+      "reopen": "Reopen";
     };
   };
   "common": {

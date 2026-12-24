@@ -65,10 +65,12 @@ export function Composer({
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const [drop, setDrop] = useState(false);
+  // a thread that begins with what is sent here
+  const begins = useStore((s) => s.groups.find((g) => g.id === groupId && g.draft));
   // in a project with several threads: the one this goes to
   const place = useStore((s) => {
     const g = s.groups.find((x) => x.id === groupId);
-    return g && several(s.groups, groupId) ? threadTitle(g) : "";
+    return g && !g.draft && several(s.groups, groupId) ? threadTitle(g) : "";
   });
   const localOffline = useStore((s) => s.connected === false);
   const remoteOffline = !!remoteHost;
@@ -320,6 +322,10 @@ export function Composer({
     const body = text.trim(),
       attachments = files.filter((f) => f.path).map((f) => f.path!);
     try {
+      if (begins) {
+        await actions.beginThread(begins, body, attachments);
+        return;
+      }
       await api.post(groupId, body, { reply_to: replyId, attachments });
       // what was typed or attached while it was sending stays
       const sent = new Set(files.map((f) => f.id));
@@ -474,9 +480,11 @@ export function Composer({
                 ? t("composer.remoteOffline", { host: remoteHost.name })
                 : localOffline
                   ? t("composer.offline")
-                  : place
-                    ? t("composer.placeholderIn", { thread: place })
-                    : t("composer.placeholder")
+                  : begins
+                    ? t("composer.placeholderNew")
+                    : place
+                      ? t("composer.placeholderIn", { thread: place })
+                      : t("composer.placeholder")
             }
             onChange={(e) => {
               if (remoteOffline) return;

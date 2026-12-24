@@ -236,6 +236,30 @@
     content: none;
   }
 
+  .thread-list .rename {
+    height: 48px;
+  }
+
+  .confirm-line {
+    display: block;
+    margin-bottom: var(--u3);
+  }
+
+  /* a project with only main: its first thread is begun at its row in the projects' list */
+  .project-line {
+    position: relative;
+  }
+
+  .project-line > .group-row > .clip {
+    margin-right: var(--hit);
+  }
+
+  .project-line > .ib {
+    position: absolute;
+    top: calc((100% - var(--hit)) / 2);
+    right: var(--u1);
+  }
+
   /* ---------------------------------------------------------------- the title that opens the list */
   .group-head h2.thread-heading {
     display: flex;
