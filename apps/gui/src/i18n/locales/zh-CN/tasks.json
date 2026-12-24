@@ -4,7 +4,7 @@
   "allDoneCount": "{{done}} / {{total}} 项任务",
   "back": "任务",
   "unassigned": "未分派",
-  "leftTitle": "{{name}} 已离开群",
+  "leftTitle": "{{name}} 已离开项目",
   "facts": {
     "created": "创建",
     "updated": "更新",
@@ -14,7 +14,7 @@
   "related": "相关消息",
   "relatedRecent": "只看最近的",
   "relatedAll_other": "查看全部 {{count}} 条",
-  "noRelated": "群里尚未提及该任务",
+  "noRelated": "对话里尚未提及该任务",
   "usage": {
     "title": "用量",
     "hint": "处理该任务各轮消耗的 token（父任务包含子任务）",
