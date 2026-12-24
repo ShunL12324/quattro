@@ -1,0 +1,445 @@
+// One member at work in a project's main and in a thread of it at the same time: nothing of one gets
+// into the other. Real sessions on a throwaway daemon with its own home and port, never the installed one.
+//
+//   cargo build -p quattro
+//   node scripts/threads.mjs --engine claude|codex|agy [--model ID] [--keep]
+//   node scripts/threads.mjs --engine none     (the switch on a database with history; no sessions)
+//
+// QUATTRO_BIN: the daemon tested (default target/debug); QUATTRO_OLD: the `quattro` of an earlier
+// version, which must still open the database (skipped without it). Members are held mid-turn by
+// `node gate.mjs NAME` until this script opens the gate, so "both are at work now" is a fact.
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+const arg = (name, or) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i < 0 ? or : process.argv[i + 1];
+};
+const repo = path.resolve(import.meta.dirname, "..");
+const exe = process.platform === "win32" ? "quattro.exe" : "quattro";
+const NEW = process.env.QUATTRO_BIN ?? path.join(repo, "target", "debug", exe);
+const OLD = process.env.QUATTRO_OLD;
+const engine = arg("engine", "claude");
+const model = arg("model", { claude: "claude-haiku-5-5", codex: "gpt-6-luna", agy: "gemini-4-neon" }[engine]);
+const WAIT = 180_000;
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "quattro-threads-"));
+const cwd = path.join(home, "project");
+fs.mkdirSync(cwd);
+fs.writeFileSync(
+  path.join(cwd, "gate.mjs"),
+  `import fs from "node:fs";
+const at = (f) => new URL(f, import.meta.url), g = process.argv[2];
+fs.writeFileSync(at("waiting-" + g), "");
+const t = setInterval(() => { if (fs.existsSync(at("open-" + g))) { console.log("gate " + g + " is open"); clearInterval(t); } }, 200);
+`,
+);
+// leaves a word in the member's temp folder and commits it in the folder given
+fs.writeFileSync(
+  path.join(cwd, "mark.mjs"),
+  `import fs from "node:fs"; import path from "node:path"; import { execFileSync } from "node:child_process";
+const [word, dir] = process.argv.slice(2);
+fs.writeFileSync(path.join(process.env.TMPDIR ?? process.env.TEMP, "draft-" + word), word);
+fs.writeFileSync(path.join(dir, "note.txt"), word);
+execFileSync("git", ["-C", dir, "add", "note.txt"]); execFileSync("git", ["-C", dir, "commit", "-qm", word]);
+console.log("marked " + word);
+`,
+);
+const git = (...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+git("init", "-q", "-b", "main");
+git("config", "user.name", "Test");
+git("config", "user.email", "test@example.invalid");
+git("add", "gate.mjs", "mark.mjs");
+git("commit", "-qm", "start");
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(what, f, ms = WAIT) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await f();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await sleep(300);
+  }
+}
+
+// ---------------------------------------------------------------- the daemon
+
+let child;
+let port;
+let token;
+// neither this session's identity nor its engine's variables reach the daemon tested
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([k]) => !/^(QUATTRO_|CLAUDE|CODEX_|AGY_)/i.test(k)),
+);
+Object.assign(env, { QUATTRO_HOME: home });
+
+async function start(bin) {
+  port ??= await new Promise((ok) => {
+    const s = net.createServer().listen(0, "127.0.0.1", () => {
+      const p = s.address().port;
+      s.close(() => ok(p));
+    });
+  });
+  const dir = path.join(home, `bin-${Date.now()}`);
+  fs.mkdirSync(dir);
+  const copy = path.join(dir, exe);
+  fs.copyFileSync(bin, copy);
+  const log = fs.openSync(path.join(home, "daemon.out"), "a");
+  child = spawn(copy, ["daemon", "--port", String(port)], { env, stdio: ["ignore", log, log] });
+  await until("the daemon", async () => {
+    if (child.exitCode !== null) throw new Error(`the daemon exited: ${home}/daemon.out`);
+    return fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.ok, () => false);
+  }, 30_000);
+  token = fs.readFileSync(path.join(home, "token"), "utf8").trim();
+}
+const gone = (c) => until("the daemon to exit", () => c.exitCode !== null || c.signalCode !== null);
+async function kill() {
+  child.kill("SIGKILL");
+  await gone(child);
+}
+async function api(method, p, body) {
+  const r = await fetch(`http://127.0.0.1:${port}/api${p}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`${method} ${p}: ${text}`);
+  return text ? JSON.parse(text) : null;
+}
+/** Rows of the daemon's database (read only). */
+function rows(sql, ...params) {
+  const db = new DatabaseSync(path.join(home, "quattro.db"), { readOnly: true });
+  try {
+    return db.prepare(sql).all(...params);
+  } finally {
+    db.close();
+  }
+}
+
+// ---------------------------------------------------------------- checks
+
+const results = [];
+function check(name, ok, seen = "") {
+  results.push({ name, ok: !!ok });
+  const saw = typeof seen === "string" ? seen : JSON.stringify(seen);
+  console.log(`  ${ok ? "PASS" : "FAIL"}  ${name}${ok || seen === "" ? "" : `\n        saw: ${saw}`}`);
+}
+async function part(title, f) {
+  console.log(`\n${title}`);
+  const t = Date.now();
+  try {
+    await f();
+  } catch (e) {
+    check(`${title}: ran to its end`, false, e.message);
+    release();
+  }
+  console.log(`  (${Math.round((Date.now() - t) / 1000)} s)`);
+}
+const switchThreads = (g, on) => api("PATCH", `/groups/${g}`, { threads: on });
+const refused = (p) => p.then(() => false, () => true);
+
+/** Everything the database holds of a project's main, but for the switch itself. */
+function snapshot(g) {
+  const all = {};
+  const own = "group_id = ?";
+  const members = `member_id IN (SELECT id FROM members WHERE ${own})`;
+  for (const [t, where] of [["groups", "id = ?"], ["members", own], ["messages", own], ["cards", own], ["runs", own], ["leftovers", own], ["wakeups", own], ["inbox", members], ["card_deps", `card_id IN (SELECT id FROM cards WHERE ${own})`]])
+    all[t] = rows(`SELECT * FROM ${t} WHERE ${where}`, g).map((r) => JSON.stringify({ ...r, threads: undefined }));
+  return JSON.stringify(all);
+}
+/** What the app shows of a group. */
+const shown = async (g) => {
+  const d = await api("GET", `/groups/${g}?conversation=true`);
+  delete d.group.threads;
+  return JSON.stringify([d, await api("GET", `/groups/${g}/library`), await api("GET", `/groups/${g}/former`)]);
+};
+
+/** The switch on a project with a history: nothing of main changes, and an earlier version opens it. */
+async function history() {
+  await start(NEW);
+  const cfg = { engine: "claude", instructions: "Invented." };
+  const g = (await api("POST", "/groups", { name: "shop", cwd, lead: cfg })).id;
+  // nobody is woken: members in error wait, and no engine runs in this part
+  await api("PATCH", `/groups/${g}`, { chain_budget: 0 });
+  const team = ["ann", "ben", "cleo", "dan", "eve"];
+  for (const [i, name] of team.entries())
+    await api("POST", `/groups/${g}/members`, { ...cfg, name, engine: ["claude", "codex", "agy"][i % 3], role: `part ${i}` });
+  await api("DELETE", `/groups/${g}/members/eve?by=boss`);
+  const say = (sender, text, more = {}) => api("POST", `/groups/${g}/messages`, { sender, text, ...more });
+  for (let i = 0; i < 400; i++) await say(["lead", ...team.slice(0, 4)][i % 5], `Invented line ${i}: the shelf, the till and the door.\n\n- one\n- two`);
+  const parent = await api("POST", `/groups/${g}/cards`, { title: "Open the shop", by: "lead" });
+  let last;
+  for (let i = 0; i < 30; i++)
+    last = await api("POST", `/groups/${g}/cards`, { title: `Step ${i}`, body: "Invented.", by: "lead", parent: i % 2 ? parent.id : undefined, after: last && i % 3 === 0 ? [last.id] : [] });
+  await say("lead", "Which colour?", { ask: true, options: ["Blue", "Green"] });
+  fs.mkdirSync(path.join(home, "groups", String(g), "library"), { recursive: true });
+  fs.writeFileSync(path.join(home, "groups", String(g), "library", "rules.md"), "---\nsummary: invented\n---\nbody\n");
+
+  await part("the switch on a project with a history", async () => {
+    const [was, looked] = [snapshot(g), await shown(g)];
+    check("the history is there", rows("SELECT count(*) n FROM messages WHERE group_id = ?", g)[0].n > 400);
+    check("a thread needs the switch", await refused(api("POST", `/groups/${g}/threads`, { title: "Footer" })));
+    await switchThreads(g, true);
+    check("on: main is unchanged", snapshot(g) === was && (await shown(g)) === looked);
+    const copies = fs.readdirSync(path.join(home, "backups"));
+    const copy = new DatabaseSync(path.join(home, "backups", copies[0]), { readOnly: true });
+    check("the database was copied before", copies.length === 1 && copy.prepare("SELECT count(*) n FROM messages").get().n === rows("SELECT count(*) n FROM messages")[0].n && copy.prepare("SELECT threads t FROM groups WHERE id = ?").get(g).t === 0 && copy.prepare("PRAGMA integrity_check").get().integrity_check === "ok", copies);
+    copy.close();
+    const t = (await api("POST", `/groups/${g}/threads`, { title: "Footer" })).id;
+    await api("POST", `/groups/${t}/messages`, { sender: "lead", text: "Said in the thread." });
+    const names = async (id) => (await api("GET", `/groups/${id}/members`)).map((m) => m.name).sort().join();
+    check("the thread has the same people, and an empty chat of its own", (await names(t)) === (await names(g)) && rows("SELECT count(*) n FROM messages WHERE group_id = ?", t)[0].n === 1);
+    check("a thread and talk in it: main is unchanged", snapshot(g) === was && (await shown(g)) === looked);
+    await switchThreads(g, false);
+    check("off: main is unchanged", snapshot(g) === was && (await shown(g)) === looked);
+    check("off: nothing can be said in the thread, its talk is kept", (await refused(api("POST", `/groups/${t}/messages`, { text: "?" }))) && rows("SELECT count(*) n FROM messages WHERE group_id = ?", t)[0].n === 1);
+    if (OLD) {
+      await kill();
+      await start(OLD);
+      const version = (await api("GET", "/health")).version;
+      const strip = (s) => s.replaceAll('"threads":false,', "").replaceAll(',"threads":false', "");
+      check(`${version} opens the database, main is unchanged`, snapshot(g) === was && strip(await shown(g)) === strip(looked));
+      await say("lead", `Said in ${version}.`);
+      check(`${version} shows the thread as a group`, (await api("GET", "/groups")).some((x) => x.id === t && x.name === "shop · Footer"));
+      const added = (await api("POST", "/groups", { name: "new there", cwd, lead: cfg })).id;
+      await kill();
+      await start(NEW);
+      check("and this version opens it again, with what was said meanwhile", (await api("GET", `/groups/${g}/messages?limit=1`)).at(-1)?.text === `Said in ${version}.` && !!(await api("GET", `/groups/${added}`)));
+      await switchThreads(g, true);
+      check("on again: the thread is there", (await api("GET", `/groups/${g}/threads`)).map((x) => x.id).join() === String(t));
+    } else console.log("  (QUATTRO_OLD not given: an earlier version was not tried)");
+  });
+}
+
+// ---------------------------------------------------------------- one member, two places
+
+let main_; // kai's place in main: { g, id }
+let side; // and in the thread
+const boss = (at, text) => api("POST", `/groups/${at.g}/messages`, { text: `@kai ${text}` });
+const waiting = (gate) => until(`gate ${gate} reached`, () => fs.existsSync(path.join(cwd, `waiting-${gate}`)));
+const open = (gate) => fs.writeFileSync(path.join(cwd, `open-${gate}`), "");
+function release() {
+  for (const f of fs.readdirSync(cwd)) if (f.startsWith("waiting-")) open(f.slice(8));
+}
+const said = (word) =>
+  rows("SELECT id, group_id g, text FROM messages WHERE sender = 'kai' AND kind = 'chat' AND instr(text, ?) > 0 ORDER BY id", word);
+const runs = (at, after = 0) => rows("SELECT id, group_id g, status, error FROM runs WHERE member_id = ? AND id > ? ORDER BY id", at.id, after);
+const lastRun = () => rows("SELECT COALESCE(MAX(id), 0) n FROM runs")[0].n;
+const pending = (at) => rows("SELECT message_id id FROM inbox WHERE member_id = ? AND acked = 0", at.id).length;
+const row = (at) => rows("SELECT * FROM members WHERE id = ?", at.id)[0];
+const logs = (at, after) => runs(at, after).map((r) => fs.readFileSync(path.join(home, "runs", String(r.id), "output.log"), "utf8")).join("\n");
+/** No turn runs and nothing waits for one, for a moment. */
+async function quiet() {
+  let since = 0;
+  await until("the members to finish", () => {
+    const busy = rows("SELECT 1 FROM runs WHERE status = 'running'").length;
+    const due = rows("SELECT 1 FROM inbox i JOIN members m ON m.id = i.member_id WHERE i.acked = 0 AND i.run_id IS NULL AND m.removed = 0 AND m.status = 'idle'").length;
+    since = busy || due ? 0 : since || Date.now();
+    return since && Date.now() - since > 2000;
+  });
+}
+const hold = (gate, word) =>
+  `Step 1: run \`node gate.mjs ${gate}\` in ${cwd.replaceAll("\\", "/")} in the foreground and wait until it ends. Step 2: post exactly \`${word}\` once with \`quattro say\`. Then end your turn.`;
+/** Both at work, each held at its own gate. */
+async function both(n, A, B) {
+  await quiet();
+  const from = lastRun();
+  await Promise.all([boss(main_, hold(`${n}-main`, A)), boss(side, hold(`${n}-side`, B))]);
+  await Promise.all([waiting(`${n}-main`), waiting(`${n}-side`)]);
+  return from;
+}
+const once = async (word, at, times = 1) => {
+  await until(`"${word}"`, () => said(word).length);
+  await quiet();
+  const s = said(word);
+  check(`"${word}" was said in its own chat only`, s.length >= 1 && s.length <= times && s.every((x) => x.g === at.g), s);
+};
+
+async function twoPlaces() {
+  await start(NEW);
+  const rule =
+    "This is an automated test of Quattro itself. Do exactly what a message asks, with the commands it gives, in the foreground, and nothing else: no knowledge base, no messages it does not ask for. " +
+    "A message that asks nothing of you (a notice, a failed turn, small talk) needs no reply and no action: end your turn. Never ask a member to redo a failed turn: the test does that.";
+  const quietLead = { engine: "claude", model: "claude-haiku-5-5", instructions: rule };
+  const g = (await api("POST", "/groups", { name: "demo", cwd, lead: quietLead })).id;
+  const cfg = { engine, model, effort: "low", instructions: rule, role: "does what the test asks" };
+  const kai = await api("POST", `/groups/${g}/members`, { ...cfg, name: "kai" });
+  main_ = { g, id: kai.id };
+
+  await part("a thread beside main", async () => {
+    await boss(main_, "Remember the word OTTER, it matters only here. Post exactly `READY-MAIN` with `quattro say`, once.");
+    await once("READY-MAIN", main_);
+    const before = row(main_).session_id;
+    await switchThreads(g, true);
+    const t = (await api("POST", `/groups/${g}/threads`, { title: "Footer" })).id;
+    side = { g: t, id: (await api("GET", `/groups/${t}/members`)).find((m) => m.name === "kai").id };
+    await boss(side, "Remember the word HERON, it matters only here. Post exactly `READY-SIDE` with `quattro say`, once.");
+    await once("READY-SIDE", side);
+    check("main keeps its conversation, the thread has another", before && row(main_).session_id === before && row(side).session_id && row(side).session_id !== before, [before, row(main_).session_id, row(side).session_id]);
+  });
+
+  await part("at work in both at once", async () => {
+    const from = lastRun();
+    const card = async (at, title) => (await api("POST", `/groups/${at.g}/cards`, { title })).id;
+    const [ca, cb] = [await card(main_, "Header"), await card(side, "Footer")];
+    const ask = (gate, word, c) =>
+      `Do these in order. 1: run \`quattro worktree ${c}\`; it prints a folder. 2: run \`node mark.mjs ${word} FOLDER\` with that folder, in ${cwd.replaceAll("\\", "/")}. 3: run \`quattro wake --in 1h "WAKE-${word}"\`. 4: run \`node gate.mjs ${gate}\` in that same project folder, in the foreground, and wait until it ends. 5: run \`quattro read\` and \`quattro board\`. 6: post one message with \`quattro say\`: \`RESULT-${word}\`, then the word you were told to remember earlier in this conversation, then every word starting with CODE- that you were given, by a message or by \`quattro read\`. Then end your turn.`;
+    await Promise.all([boss(main_, ask("two-main", "APPLE", ca)), boss(side, ask("two-side", "PEAR", cb))]);
+    await Promise.all([waiting("two-main"), waiting("two-side")]);
+    check("both turns run at the same time", [main_, side].every((at) => runs(at, from).length === 1 && runs(at, from)[0].status === "running"), [runs(main_, from), runs(side, from)]);
+    const red = await boss(main_, "one more word: CODE-RED");
+    const blue = await boss(side, "one more word: CODE-BLUE");
+    // said to nobody: only `quattro read` shows it
+    await api("POST", `/groups/${main_.g}/messages`, { sender: "lead", text: "for the record: CODE-PLUM" });
+    await api("POST", `/groups/${side.g}/messages`, { sender: "lead", text: "for the record: CODE-TEAL" });
+    await sleep(1500);
+    open("two-main");
+    await until("main to finish first", () => said("RESULT-APPLE").length);
+    check("the thread is still at work when main is done", runs(side, from)[0]?.status === "running");
+    open("two-side");
+    await once("RESULT-APPLE", main_);
+    await once("RESULT-PEAR", side);
+    const [x, y] = [said("RESULT-APPLE")[0]?.text ?? "", said("RESULT-PEAR")[0]?.text ?? ""];
+    // (an engine that takes no message mid-turn answers it in a turn right after)
+    const heard = (at, ...w) => w.filter((c) => logs(at, from).includes(c)).join();
+    const words = ["OTTER", "HERON", "CODE-RED", "CODE-BLUE", "CODE-PLUM", "CODE-TEAL"];
+    check("each answered with its own memory", /OTTER/.test(x) && !/HERON/.test(x) && /HERON/.test(y) && !/OTTER/.test(y), [x, y]);
+    const [ha, hb] = [heard(main_, ...words), heard(side, ...words)];
+    check("neither session was sent or saw anything of the other's", !/HERON|BLUE|TEAL/.test(ha) && !/OTTER|RED|PLUM/.test(hb) && /RED/.test(ha) && /BLUE/.test(hb), [ha, hb]);
+    const by = (m) => rows("SELECT i.member_id m, r.group_id g, i.acked FROM inbox i LEFT JOIN runs r ON r.id = i.run_id WHERE i.message_id = ?", m.id);
+    check("each message sent meanwhile went to its own side only", [[red, main_], [blue, side]].every(([m, at]) => by(m).length === 1 && by(m)[0].m === at.id && by(m)[0].g === at.g && by(m)[0].acked === 1), [by(red), by(blue)]);
+    const note = (c) => { const b = git("branch", "--list", `q/${c}-*`).replace(/^[+* ]+/, ""); return b && git("show", `${b}:note.txt`); };
+    check("each changed its own folder", note(ca) === "APPLE" && note(cb) === "PEAR", [note(ca), note(cb)]);
+    check("the project's own folder was left alone", git("status", "--porcelain", "-uno") === "" && !fs.existsSync(path.join(cwd, "note.txt")), git("status", "--porcelain"));
+    const drafts = (at) => fs.readdirSync(path.join(home, "members", String(at.id)), { recursive: true }).filter((f) => /draft-/.test(f)).map((f) => path.basename(f)).join();
+    check("each has its own temp folder", drafts(main_) === "draft-APPLE" && drafts(side) === "draft-PEAR", [drafts(main_), drafts(side)]);
+    const wakes = (at) => rows("SELECT group_id g, member_id m, note FROM wakeups WHERE group_id = ?", at.g);
+    check("each has its own wake-up", [[main_, "WAKE-APPLE"], [side, "WAKE-PEAR"]].every(([at, n]) => wakes(at).length === 1 && wakes(at)[0].m === at.id && wakes(at)[0].note === n), [wakes(main_), wakes(side)]);
+    const board = async (at) => (await api("GET", `/groups/${at.g}/cards`)).map((c) => c.id).join();
+    check("each has its own cards, and cannot take the other's", (await board(main_)) === String(ca) && (await board(side)) === String(cb) && (await refused(api("GET", `/groups/${side.g}/cards/${ca}`))), [await board(main_), await board(side)]);
+    check("nothing left over", !pending(main_) && !pending(side), [pending(main_), pending(side)]);
+  });
+
+  await part("stopping one", async () => {
+    const from = await both("stop", "STOP-APPLE", "STOP-PEAR");
+    await api("POST", `/groups/${side.g}/members/kai/stop`);
+    await until("the stop", () => runs(side, from)[0]?.status === "stopped");
+    check("the other goes on", runs(main_, from)[0]?.status === "running", runs(main_, from));
+    open("stop-main");
+    open("stop-side");
+    await once("STOP-APPLE", main_);
+    check("the stopped one said nothing, and still has its message", !said("STOP-PEAR").length && pending(side) === 1, [said("STOP-PEAR"), pending(side)]);
+    await api("POST", `/groups/${side.g}/members/kai/retry`);
+    await once("STOP-PEAR", side);
+  });
+
+  await part("a newer daemon takes over in the middle", async () => {
+    const from = await both("hand", "HAND-APPLE", "HAND-PEAR");
+    const before = child;
+    await api("POST", "/handover");
+    // Antigravity's turns cannot be followed on by another daemon: the old one stays until they end
+    if (engine === "agy") {
+      await sleep(3000);
+      check("the old daemon waits for the turns it cannot leave", before.exitCode === null);
+      open("hand-main");
+      open("hand-side");
+    }
+    await gone(before);
+    await start(NEW);
+    open("hand-main");
+    open("hand-side");
+    await once("HAND-APPLE", main_);
+    await once("HAND-PEAR", side);
+    const seen = [runs(main_, from), runs(side, from)];
+    check("the same turns ended well, no second one", seen.every((r) => r.length === 1 && r[0].status === "ok"), seen);
+  });
+
+  await part("the daemon is killed in the middle", async () => {
+    const sessions = [row(main_).session_id, row(side).session_id];
+    const from = await both("kill", "KILL-APPLE", "KILL-PEAR");
+    await kill();
+    await start(NEW);
+    const state = [main_, side].map((at) => [runs(at, from)[0]?.status, row(at).status, pending(at)]);
+    check("both wait for a retry with their message", state.every((s) => s.join() === "failed,error,1"), state);
+    // main first: the thread must not start with it
+    await api("POST", `/groups/${main_.g}/members/kai/retry`);
+    await until("main's turn", () => runs(main_, from).length === 2);
+    check("a retry in main starts nothing in the thread", runs(side, from).length === 1, runs(side, from));
+    await api("POST", `/groups/${side.g}/members/kai/retry`);
+    await until("the thread's turn", () => runs(side, from).length === 2);
+    open("kill-main");
+    open("kill-side");
+    // (the turn cut short may have gone on in its engine and said it too)
+    await once("KILL-APPLE", main_, 2);
+    await once("KILL-PEAR", side, 2);
+    check("each goes on in the conversation it had", row(main_).session_id === sessions[0] && row(side).session_id === sessions[1], [sessions, row(main_).session_id, row(side).session_id]);
+  });
+
+  await part("switched off in the middle, and on again", async () => {
+    const from = await both("off", "OFF-APPLE", "OFF-PEAR");
+    await switchThreads(main_.g, false);
+    await until("the thread's turn to stop", () => runs(side, from)[0]?.status === "stopped");
+    check("main goes on", runs(main_, from)[0]?.status === "running", runs(main_, from));
+    open("off-main");
+    open("off-side");
+    await once("OFF-APPLE", main_);
+    check("the thread is silent and keeps its message", !said("OFF-PEAR").length && pending(side) === 1 && runs(side, from).length === 1, [said("OFF-PEAR"), pending(side)]);
+    await switchThreads(main_.g, true);
+    await api("POST", `/groups/${side.g}/members/kai/retry`);
+    await once("OFF-PEAR", side);
+    await boss(main_, "Post with `quattro say` exactly `LAST-MAIN` followed by the word I told you to remember at the start.");
+    await boss(side, "Post with `quattro say` exactly `LAST-SIDE` followed by the word I told you to remember at the start.");
+    await once("LAST-MAIN", main_);
+    await once("LAST-SIDE", side);
+    const [x, y] = [said("LAST-MAIN")[0]?.text ?? "", said("LAST-SIDE")[0]?.text ?? ""];
+    check("each still has only its own memory", /OTTER/.test(x) && !/HERON/.test(x) && /HERON/.test(y) && !/OTTER/.test(y), [x, y]);
+  });
+
+  if (results.some((r) => !r.ok))
+    for (const x of rows("SELECT id, group_id, sender, kind, text FROM messages ORDER BY id"))
+      console.log(`  #${x.id} [${x.group_id}] ${x.sender} (${x.kind}): ${x.text.replace(/\s+/g, " ").slice(0, 220)}`);
+  // each member's sessions are removed from their engine with the project, its threads' too
+  await api("DELETE", `/groups/${main_.g}`);
+  check("the project's threads go with it", rows("SELECT 1 FROM groups").length === 0);
+  await sleep(6000);
+}
+
+/** Ends what the daemon started: every process whose command line names its home. */
+function endAll() {
+  const tag = path.basename(home);
+  if (process.platform === "win32") {
+    const ps = `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains('${tag}') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+    spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { stdio: "ignore", timeout: 30_000 });
+  } else spawnSync("pkill", ["-f", tag], { stdio: "ignore" });
+}
+
+console.log(`daemon ${NEW}\nhome   ${home}\nengine ${engine} ${model ?? ""}`);
+try {
+  await (engine === "none" ? history() : twoPlaces());
+} catch (e) {
+  check("the run reached its end", false, e.stack);
+}
+release();
+child?.kill("SIGKILL");
+// a Codex server the daemon left running (its address is in the home, its command line names it not)
+try {
+  const { pid } = JSON.parse(fs.readFileSync(path.join(home, "codex-server.json"), "utf8"));
+  if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+  else process.kill(pid);
+} catch {
+  // none was started
+}
+await sleep(1000);
+endAll();
+await sleep(1000);
+const failed = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - failed} passed, ${failed} failed`);
+if (process.argv.includes("--keep") || failed) console.log(`kept: ${home}`);
+else fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+process.exit(failed);

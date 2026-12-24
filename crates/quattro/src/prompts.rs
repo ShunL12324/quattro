@@ -375,6 +375,9 @@ mod tests {
             paused: false,
             im_channel: None,
             created_at: String::new(),
+            project: None,
+            title: None,
+            threads: false,
         }
     }
 
