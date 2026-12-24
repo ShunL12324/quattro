@@ -78,6 +78,8 @@ pub struct App {
     pub remote: crate::remote::Remote,
     /// The engines' usage allowances (crate::quota).
     pub quota: crate::quota::Store,
+    /// The user's own usage scripts (crate::usage).
+    pub usage: crate::usage::Store,
     /// What the leads were told about their members' problems (crate::alerts).
     pub told: crate::alerts::Told,
 }
@@ -217,6 +219,7 @@ impl App {
             im: crate::im::Hub::default(),
             remote,
             quota: Default::default(),
+            usage: Default::default(),
             told: Default::default(),
         })
     }
@@ -412,40 +415,6 @@ impl App {
 
     // ------------------------------------------------------------ threads
 
-    /// Switches a project's threads on or off. Before the first time the whole database is copied
-    /// to `<home>/backups`. Off: the turns in its threads are stopped and nobody is woken there until
-    /// it is on again; the project's own chat (main) is untouched either way.
-    pub fn set_threads(&self, id: i64, on: bool) -> Result<Group> {
-        let (g, off) = {
-            let db = self.db();
-            let g = db.group(id)?;
-            if g.project.is_some() {
-                bail!("{} is a thread; the switch is its project's", g.name);
-            }
-            if g.threads == on {
-                return Ok(g);
-            }
-            if on {
-                let dir = self.cfg.home.join("backups");
-                std::fs::create_dir_all(&dir)?;
-                let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-                db.backup(&dir.join(format!("before-threads-{id}-{stamp}.db")))?;
-            }
-            let g = db.set_threads(id, on)?;
-            let mut off = vec![];
-            for t in db.threads(id)?.iter().filter(|_| !on) {
-                off.extend(db.members(t.id)?);
-            }
-            (g, off)
-        };
-        for m in &off {
-            self.stop(m.id);
-        }
-        self.emit(Event::Group { group: g.clone() });
-        self.wake.notify_one();
-        Ok(g)
-    }
-
     /// A member begins in a thread without its memory of the chat that was split off from.
     pub fn fork_lost(&self, group_id: i64, member: &Member, why: crate::fork::Why) {
         self.system_message(group_id, crate::coded::Notice::fork_talk_only(&member.name, why));
@@ -569,7 +538,6 @@ impl App {
             let Some(project) = g.project else {
                 return Err(coded("main_stays", json!({}), "the main chat cannot be closed"));
             };
-            db.check_on(&g)?;
             if g.closed_at.is_some() {
                 return Ok(g);
             }
@@ -626,12 +594,7 @@ impl App {
         if by != BOSS {
             bail!("only the boss reopens a thread");
         }
-        let g = {
-            let db = self.db();
-            let g = db.group(id)?;
-            db.check_on(&g)?;
-            db.reopen_thread(id)?
-        };
+        let g = self.db().reopen_thread(id)?;
         self.emit(Event::Group { group: g.clone() });
         self.wake.notify_one();
         Ok(g)
@@ -2211,7 +2174,6 @@ mod tests {
             db.create_member(g, "lead", true, &of("claude")).unwrap();
             g
         };
-        app.set_threads(main, true).unwrap();
         let begin = |title: &str| app.begin_thread(main, title, None, "", &MessageExtra::default()).unwrap().0.id;
         let (a, b) = (begin("A"), begin("B"));
         app.close_thread(b, BOSS, "", false).unwrap();

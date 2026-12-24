@@ -362,7 +362,7 @@ fn validate(engine: &str, change: Change) -> Result<Launch> {
 }
 
 /// `~/…` as the home folder's.
-fn expand_home(program: &str) -> PathBuf {
+pub(crate) fn expand_home(program: &str) -> PathBuf {
     match (program.strip_prefix("~/").or_else(|| program.strip_prefix("~\\")), dirs::home_dir()) {
         (Some(rest), Some(home)) => home.join(rest),
         _ => PathBuf::from(program),

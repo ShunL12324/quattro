@@ -55,8 +55,19 @@
   "launch_shell_missing": "{{program}} was not found in {{shell}}",
   "launch_program_not_executable": "{{file}} is not executable (chmod +x)",
   "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.",
-  "thread_off": "Threads are switched off in this project. Switch them on to go on here.",
   "thread_closed": "This thread is done. Reopen it to go on.",
   "thread_unfinished": "Something in this thread is not finished yet.",
-  "main_stays": "The main chat cannot be marked as done."
+  "main_stays": "The main chat cannot be marked as done.",
+  "settings_json": "settings.json is not valid JSON: {{error}}",
+  "settings_field": "settings.json: {{at}} must be {{need}}",
+  "usage_no_script": "No usage script is set for {{engine}}",
+  "usage_no_file": "File not found: {{file}}",
+  "usage_no_runner": "Nothing on this computer can run {{file}}: install {{needs}}",
+  "usage_no_start": "{{program}} did not start: {{error}}",
+  "usage_exit": "it ended with exit code {{code}}\n{{stderr}}",
+  "usage_timeout": "it was still running after {{seconds}} s and was stopped",
+  "usage_too_much": "it printed more than {{kb}} KB",
+  "usage_nothing": "it printed nothing",
+  "usage_json": "what it printed is not JSON: {{error}}",
+  "usage_field": "{{at}} must be {{need}}"
 }

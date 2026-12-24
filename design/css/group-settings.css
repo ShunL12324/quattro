@@ -89,10 +89,6 @@
   color: var(--bad);
 }
 
-.group-settings .threads-begin {
-  align-self: flex-start;
-}
-
 .group-settings .group-members-faces {
   display: inline-flex;
   align-items: center;

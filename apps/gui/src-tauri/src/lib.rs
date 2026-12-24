@@ -318,6 +318,7 @@ fn open_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
 }
 
 mod download;
+mod settings;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -349,6 +350,8 @@ pub fn run() {
             open_folder,
             clipboard::clipboard_files,
             download::open_download,
+            settings::set_usage_script,
+            settings::open_settings_file,
             #[cfg(target_os = "macos")]
             mac_titlebar::titlebar_inset
         ])

@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import i18n, { currentLocale } from "../../i18n";
-import { ENGINES, type QuotaSnapshot, type QuotaWindow } from "../../lib/api";
+import { daemonErrorText, ENGINES, type QuotaSnapshot, type QuotaWindow } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
@@ -24,8 +24,34 @@ function windowLabel(w: QuotaWindow) {
       ? i18n.t("settings:quota.window5h")
       : w.window === "weekly"
         ? i18n.t("settings:quota.windowWeekly")
-        : w.window;
+        : w.window === "monthly"
+          ? i18n.t("settings:quota.windowMonthly")
+          : w.window;
   return span;
+}
+
+/** An amount as a person reads it: "1.2M", "$12.50". */
+function amount(n: number, unit: QuotaWindow["unit"]) {
+  if (unit === "usd")
+    return n.toLocaleString(currentLocale(), { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol" });
+  return n.toLocaleString(currentLocale(), { notation: "compact", maximumFractionDigits: 1 });
+}
+
+/** How much of a window is used: "1.2M of 5M tokens", what there is of it, or the percentage. */
+function usedText(w: QuotaWindow) {
+  const pct = w.used_pct == null ? "" : i18n.t("settings:quota.used", { pct: w.used_pct });
+  if (!w.unit || w.unit === "percent") return pct;
+  const said = (key: "amountOf" | "amountUsed" | "amountLeft" | "amountLimit", n: number) =>
+    i18n
+      .t(`settings:quota.${key}`, {
+        n: amount(n, w.unit),
+        limit: w.limit == null ? "" : amount(w.limit, w.unit),
+        unit: w.unit === "usd" ? "" : i18n.t(w.unit === "tokens" ? "settings:quota.tokens" : "settings:quota.requests"),
+      })
+      .trim();
+  if (w.used != null) return said(w.limit == null ? "amountUsed" : "amountOf", w.used);
+  if (w.remaining != null) return said("amountLeft", w.remaining);
+  return w.limit == null ? pct : said("amountLimit", w.limit);
 }
 
 function agoText(iso: string, now: number) {
@@ -39,11 +65,15 @@ function agoText(iso: string, now: number) {
 export function QuotaBars({ snapshot }: { snapshot: QuotaSnapshot | undefined }) {
   const { t } = useTranslation("settings");
   const now = useNow(!!snapshot, 60_000);
-  if (!snapshot) return null;
+  // (nothing known: a script that came or went)
+  if (!snapshot || (!snapshot.windows.length && !snapshot.error && !snapshot.plan)) return null;
   const facts = [
     snapshot.plan && t("quota.plan", { plan: snapshot.plan }),
     snapshot.credits != null && t("quota.credits", { n: snapshot.credits.toLocaleString(currentLocale()) }),
-    t("quota.observed", { ago: agoText(snapshot.observed_at, now) }),
+    snapshot.script && t("quota.fromScript"),
+    // (a script that never worked has nothing of any age)
+    (snapshot.windows.length > 0 || !snapshot.error) &&
+      t("quota.observed", { ago: agoText(snapshot.observed_at, now) }),
   ].filter(Boolean);
   return (
     <div className="quota" data-limited={snapshot.limited || undefined}>
@@ -55,16 +85,26 @@ export function QuotaBars({ snapshot }: { snapshot: QuotaSnapshot | undefined })
             : t("quota.limited")}
         </div>
       )}
+      {snapshot.error && (
+        <div className="quota-error">
+          <Icon name="warning" size={14} />
+          <span>{t("quota.scriptFailed", { error: daemonErrorText(snapshot.error) })}</span>
+        </div>
+      )}
       {snapshot.windows.map((w, i) => (
         <Fragment key={i}>
           {/* a model group's windows sit under its name (Antigravity) */}
           {w.group && w.group !== snapshot.windows[i - 1]?.group && <span className="quota-group clip">{w.group}</span>}
-          <div className={`quota-window ${w.used_pct >= NEAR ? "near" : ""}`}>
+          <div className={`quota-window ${(w.used_pct ?? 0) >= NEAR ? "near" : ""}`}>
             <span className="quota-label clip">{windowLabel(w)}</span>
-            <span className="meter-bar" aria-hidden="true">
-              <i style={{ transform: `scaleX(${Math.min(100, w.used_pct) / 100})` }} />
-            </span>
-            <span className="quota-used">{t("quota.used", { pct: w.used_pct })}</span>
+            {w.used_pct == null ? (
+              <span />
+            ) : (
+              <span className="meter-bar" aria-hidden="true">
+                <i style={{ transform: `scaleX(${Math.min(100, w.used_pct) / 100})` }} />
+              </span>
+            )}
+            <span className="quota-used">{usedText(w)}</span>
             <span className="quota-reset">
               {w.resets_at ? t("quota.resets", { when: resetText(w.resets_at, now) }) : ""}
             </span>
@@ -91,18 +131,21 @@ function alertOf(quota: Record<string, QuotaSnapshot>, now: number) {
         : i18n.t("settings:quota.chipLimited", { engine }),
     };
   }
-  let top: { q: QuotaSnapshot; w: QuotaWindow } | null = null;
+  let top: { q: QuotaSnapshot; w: QuotaWindow; pct: number } | null = null;
   for (const q of all)
-    for (const w of q.windows) if (w.used_pct >= NEAR && (!top || w.used_pct > top.w.used_pct)) top = { q, w };
+    for (const w of q.windows) {
+      const pct = w.used_pct ?? 0;
+      if (pct >= NEAR && (!top || pct > top.pct)) top = { q, w, pct };
+    }
   if (!top) return null;
   const engine = top.w.group ?? engineName(top.q.engine);
   return {
     engine: top.q.engine,
     limited: false,
-    short: i18n.t("settings:quota.chipNoReset", { engine, pct: top.w.used_pct }),
+    short: i18n.t("settings:quota.chipNoReset", { engine, pct: top.pct }),
     text: top.w.resets_at
-      ? i18n.t("settings:quota.chip", { engine, pct: top.w.used_pct, when: resetText(top.w.resets_at, now) })
-      : i18n.t("settings:quota.chipNoReset", { engine, pct: top.w.used_pct }),
+      ? i18n.t("settings:quota.chip", { engine, pct: top.pct, when: resetText(top.w.resets_at, now) })
+      : i18n.t("settings:quota.chipNoReset", { engine, pct: top.pct }),
   };
 }
 

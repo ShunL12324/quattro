@@ -133,6 +133,8 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/attachments"), post(upload_attachment).get(attachment))
         .route("/api/engines", get(engines))
         .route("/api/quota", get(quota))
+        .route("/api/usage", get(usage))
+        .route("/api/usage/{engine}/check", post(usage_check))
         .route("/api/engines/{engine}/models", get(engine_models))
         .route("/api/engines/{engine}/launch", get(engine_launch).put(engine_launch_change))
         .route("/api/engines/{engine}/launch/preview", post(engine_launch_preview))
@@ -187,8 +189,8 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
 /// left behind, and the thread itself (opened again, deleted).
 const IN_CLOSED: &[&str] = &["closed", "library", "members", "former", "leftovers", "read"];
 
-/// Refuses every change to a thread where nobody works (Store::check_open), whoever asks: an older
-/// window or a paired computer may not know that the thread is closed or switched off.
+/// Refuses every change to a closed thread (Store::check_open), whoever asks: an older window or a
+/// paired computer may not know that it is closed.
 async fn thread_open(
     State(app): AppState,
     route: axum::extract::MatchedPath,
@@ -206,7 +208,7 @@ async fn thread_open(
         let refused = {
             let db = app.db();
             // (no such group: the route says so)
-            db.find_group(&key).ok().and_then(|g| if kept { db.check_on(&g) } else { db.check_open(g.id) }.err())
+            db.find_group(&key).ok().filter(|_| !kept).and_then(|g| db.check_open(g.id).err())
         };
         if let Some(e) = refused {
             return ApiError(e).into_response();
@@ -234,11 +236,13 @@ async fn events(
     device: Option<axum::Extension<crate::remote::host::FromDevice>>,
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
     let remote = remote.is_some();
+    let watching = (!remote).then(|| app.usage.watching());
     let device = device.map(|axum::Extension(d)| d.id);
     // subscribed first: a message held meanwhile comes twice at worst (the guest takes it once)
     let live = live(app.subscribe());
     let held = device.map(|d| crate::remote::relay::held(&app, d)).unwrap_or_default();
     let stream = tokio_stream::iter(held).chain(live).filter_map(move |e| {
+        let _ = &watching;
         // a message for a paired guest computer goes out on that computer's stream only
         if let Event::Relay { device: to, .. } = &e
             && device != Some(*to)
@@ -249,7 +253,7 @@ async fn events(
         if remote
             && matches!(
                 e,
-                Event::Im { .. } | Event::RemoteHost { .. } | Event::RemoteHosts { .. } | Event::Relayed { .. }
+                Event::Im { .. } | Event::RemoteHost { .. } | Event::RemoteHosts { .. } | Event::Relayed { .. } | Event::UsageSettings { .. }
             )
         {
             return None;
@@ -316,15 +320,13 @@ fn in_list(db: &crate::store::Store, g: &Group, unread_limit: i64) -> anyhow::Re
         db.members(g.id)?.into_iter().filter(|m| m.status == "working").map(|m| m.name).collect();
     v["working"] = json!(at_work.len());
     v["last_mention_id"] = json!(db.last_boss_mention(g.id)?);
-    if g.threads || g.project.is_some() {
-        v["at_work"] = json!(at_work);
-        v["waited_for"] = json!(db.waited_for(g.id)?);
-        let last = db.last_said(g.id)?;
-        v["last_at"] = json!(last.as_ref().map_or(&g.created_at, |m| &m.created_at));
-        let line = db.last_aside(g.id)?.into_iter().chain(last).max_by_key(|m| m.id);
-        v["last_line"] =
-            json!(line.map(|m| json!({ "who": m.sender, "text": m.text.chars().take(LINE).collect::<String>() })));
-    }
+    v["at_work"] = json!(at_work);
+    v["waited_for"] = json!(db.waited_for(g.id)?);
+    let last = db.last_said(g.id)?;
+    v["last_at"] = json!(last.as_ref().map_or(&g.created_at, |m| &m.created_at));
+    let line = db.last_aside(g.id)?.into_iter().chain(last).max_by_key(|m| m.id);
+    v["last_line"] =
+        json!(line.map(|m| json!({ "who": m.sender, "text": m.text.chars().take(LINE).collect::<String>() })));
     Ok(v)
 }
 
@@ -404,8 +406,6 @@ struct GroupPatch {
     /// A thread's title, given by the boss or its lead.
     title: Option<String>,
     by: Option<String>,
-    /// Switches the project's threads on or off (App::set_threads).
-    threads: Option<bool>,
 }
 
 /// A field that is there, even as `null` (`Some(None)`), apart from one that is absent (`None`).
@@ -421,9 +421,6 @@ async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Js
     let mut g = app.update_group(g.id, b.name.as_deref(), b.cwd.as_deref(), b.chain_budget)?;
     if let Some(channel) = b.im_channel {
         g = crate::im::bind(&app, g.id, channel.as_deref().filter(|c| !c.is_empty()))?;
-    }
-    if let Some(on) = b.threads {
-        g = app.set_threads(g.id, on)?;
     }
     ok(g)
 }
@@ -550,6 +547,21 @@ async fn quota(State(app): AppState, Query(q): Query<QuotaQuery>) -> ApiResult {
     ok(app.quota.list())
 }
 
+/// The settings file as it stands, and how to write a usage script (crate::usage). Nothing here
+/// changes the file or names a script to run.
+async fn usage(State(app): AppState) -> ApiResult {
+    crate::usage::reread(&app);
+    let mut v = crate::usage::show(&app);
+    v["guide"] = json!(prompts::usage_guide(&crate::usage::file(&app.cfg.home)));
+    ok(v)
+}
+
+/// Runs the engine's script now: its usage, with what went wrong if it did.
+async fn usage_check(State(app): AppState, Path(engine): Path<String>) -> ApiResult {
+    known_engine(&engine)?;
+    ok(crate::usage::check(&app, &engine).await?)
+}
+
 /// Decisions still waiting on the boss (independent of how much chat the client has loaded).
 async fn list_asks(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let g = group(&app, &key)?;
@@ -567,8 +579,10 @@ struct ChangesQuery {
 async fn group_changes(State(app): AppState, Path(key): Path<String>, Query(q): Query<ChangesQuery>) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
-    let (changes, stale) = app.changes.get(app.main_of(g.id), dir, q.fresh).await?;
-    Ok(Json(json!({ "roots": changes.roots, "roots_hidden": changes.roots_hidden, "stale": stale })))
+    let crate::changes::Snapshot { changes, stale, partial } = app.changes.get(app.main_of(g.id), dir, q.fresh).await?;
+    Ok(Json(json!({
+        "roots": changes.roots, "roots_hidden": changes.roots_hidden, "stale": stale, "partial": partial,
+    })))
 }
 
 #[derive(Deserialize)]
@@ -1362,6 +1376,9 @@ async fn guide(
         None => app.db().lead(g.id)?,
     };
     let topics: Vec<&str> = prompts::GUIDES.iter().map(|(t, _)| *t).collect();
+    if topic == "usage" {
+        return Ok(prompts::usage_guide(&crate::usage::file(&app.cfg.home)));
+    }
     let scratch = app.scratch_dir(member.id).to_string_lossy().replace('\\', "/");
     prompts::guide(&Vars { member: &member, group: &g, scratch: &scratch }, &topic)
         .ok_or_else(|| anyhow::anyhow!("no guide {topic:?}; topics: {}", topics.join(", ")).into())
@@ -1588,13 +1605,10 @@ mod thread_tests {
             for (app, root, paired) in [(&pair.guest, "", false), (&pair.host, "/r/1", true)] {
                 let api = Api { client: reqwest::Client::new(), base: format!("{}{root}", pair.base) };
                 let streams = Api { client: reqwest::Client::new(), base: pair.base.clone() };
-                let on = json!({ "threads": true });
-                if paired {
-                    assert_eq!(api.call(Method::PATCH, "/groups/g", on).await.0, 403, "the switch stays there");
-                    app.set_threads(1, true).unwrap();
-                } else {
-                    assert_eq!(api.call(Method::PATCH, "/groups/g", on).await.0, 200);
-                }
+                // an older window's switch: nothing changes
+                let (status, g) = api.call(Method::PATCH, "/groups/g", json!({ "threads": false })).await;
+                assert_eq!(status, if paired { 403 } else { 200 }, "{g}");
+                assert!(paired || g["threads"] == true, "{g}");
                 let stream =
                     |q: &str| streams.client.get(format!("{}/events{q}", streams.base)).bearer_auth("local").send();
                 let (older, newer) = (stream("").await.unwrap(), stream("?threads=true").await.unwrap());
@@ -1691,10 +1705,6 @@ mod thread_tests {
                 assert_eq!(api.post(&closed, json!({ "closed": false })).await.0, 200);
                 assert!(app.db().members_to_wake().unwrap().iter().any(|m| m.group_id == t), "it goes on");
 
-                app.set_threads(1, false).unwrap();
-                refused("thread_off").await;
-                assert_eq!(api.post(&closed, close(true)).await.1["code"], "thread_off");
-                assert_eq!(api.call(Method::DELETE, &thread, Value::Null).await.0, if paired { 403 } else { 400 });
                 assert_eq!(api.post("/groups/g/messages", json!({ "text": "still here" })).await.0, 200);
 
                 // the event streams: threads only for who asked

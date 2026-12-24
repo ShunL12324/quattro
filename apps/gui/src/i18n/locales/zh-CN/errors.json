@@ -55,8 +55,19 @@
   "launch_shell_missing": "{{shell}} 找不到 {{program}}",
   "launch_program_not_executable": "{{file}} 没有执行权限（chmod +x）",
   "card_done_lead_only": "只有负责人能把任务标为完成：请把 #card-{{card}} 交回给 @{{lead}}，由负责人验收后完成或合并。",
-  "thread_off": "这个项目的 thread 已关闭使用，打开开关后才能在这里继续。",
   "thread_closed": "这个 thread 已完成，重新打开后才能继续。",
   "thread_unfinished": "这个 thread 里还有没收尾的事。",
-  "main_stays": "main 不能标为已完成。"
+  "main_stays": "main 不能标为已完成。",
+  "settings_json": "settings.json 不是有效的 JSON：{{error}}",
+  "settings_field": "settings.json 里的 {{at}} 不对，应为 {{need}}",
+  "usage_no_script": "还没有给 {{engine}} 设用量脚本",
+  "usage_no_file": "找不到文件：{{file}}",
+  "usage_no_runner": "这台电脑上没有程序能运行 {{file}}，请安装 {{needs}}",
+  "usage_no_start": "{{program}} 启动不了：{{error}}",
+  "usage_exit": "退出码是 {{code}}\n{{stderr}}",
+  "usage_timeout": "运行超过 {{seconds}} 秒，已停止",
+  "usage_too_much": "输出超过 {{kb}} KB",
+  "usage_nothing": "什么也没输出",
+  "usage_json": "输出的不是 JSON：{{error}}",
+  "usage_field": "{{at}} 不对，应为 {{need}}"
 }

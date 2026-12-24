@@ -634,6 +634,11 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         }
         Err(e) => eprintln!("quattro: settling run {}: {e:#}", t.run.id),
     }
+    // its builds do not go on without it
+    if out.stopped || dismissed {
+        let (home, group, name) = (app.cfg.home.clone(), t.group.id.to_string(), t.member.name.clone());
+        tokio::task::spawn_blocking(move || crate::heavy::end_of(&home, &group, &name));
+    }
     // between turns: what it waits on (a wake-up it set, a build it started …)
     app.waiting_changed(t.group.id);
     app.wake.notify_one();
@@ -1135,7 +1140,6 @@ mod tests {
         (0..app.cfg.max_running as i64).for_each(|n| fill(10_000 + n, false));
         // and as many leads in threads as may work at once
         (0..THREAD_LEADS as i64).for_each(|n| fill(20_000 + n, true));
-        app.set_threads(g.id, true).unwrap();
         let hello = MessageExtra::default();
         let thread = app.begin_thread(g.id, "", None, "one more matter", &hello).unwrap().0.id;
         app.post(g.id, BOSS, "@kai @lead both of you", &MessageExtra::default()).unwrap();
@@ -1168,7 +1172,6 @@ mod tests {
             db.create_member(g, "kai", false, &of("agy")).unwrap();
             g
         };
-        app.set_threads(g, true).unwrap();
         let none = MessageExtra::default();
         let say = |g: i64, text: &str| app.post(g, BOSS, text, &none).unwrap().id;
         let turn = |g: i64, name: &str| prepare(&app, &app.member(g, name).unwrap()).unwrap().expect("a turn");
@@ -1266,8 +1269,6 @@ mod tests {
             db.set_session(kai.id, Some("main-session")).unwrap();
             g.id
         };
-        assert!(app.set_threads(g, true).unwrap().threads);
-        assert_eq!(std::fs::read_dir(home.path().join("backups")).unwrap().count(), 1);
         let t = app.begin_thread(g, "Footer", None, "", &MessageExtra::default()).unwrap().0.id;
         let place = |g: i64| app.member(g, "kai").unwrap();
         app.create_card(g, BOSS, "Header card", "", None, None, &[]).unwrap();
@@ -1306,11 +1307,11 @@ mod tests {
         let there = place(t).id;
         assert!(app.db().pending(there).unwrap().is_empty());
 
-        // the switch off: the turn in the thread is stopped, main's is not
+        // closed: the turn in the thread is stopped, main's is not
         say(t, "@kai again");
         let m = place(t);
         let b = prepare(&app, &m).unwrap().expect("a turn");
-        app.set_threads(g, false).unwrap();
+        app.close_thread(t, BOSS, "", true).unwrap();
         let stopped = |t: &Turn| {
             let stop = t.stop.clone();
             async move { tokio::time::timeout(Duration::from_millis(50), stop.notified()).await.is_ok() }
