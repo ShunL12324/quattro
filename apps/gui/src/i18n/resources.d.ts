@@ -322,6 +322,7 @@ export interface Resources {
     "changeActions": "Change actions";
   };
   "chat": {
+    "history": "Conversation";
     "emptyTitle": "Start the conversation";
     "empty": "Say what you need — the lead takes it from there.";
     "startMessage": "Write the first message";
