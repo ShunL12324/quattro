@@ -27,6 +27,7 @@ import { atWindow, requestAttention, whenBack } from "./attention";
 import { batched } from "./batch";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
+import { renamed } from "./rename";
 import { chatName, draftThread, mainOf, projectOf, threadsOf } from "./threads";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
@@ -1046,6 +1047,9 @@ function applyEvent(e: DaemonEvent) {
           waited_for: withName(g.waited_for, e.member.name, waitsOn(e.member)),
         })),
       }));
+      break;
+    case "member_renamed":
+      set((s) => renamed(s, e.group_id, e.from, e.to));
       break;
     case "member_removed":
       set((s) => ({

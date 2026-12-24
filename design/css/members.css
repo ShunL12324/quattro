@@ -223,6 +223,10 @@
   color: var(--bad);
   background: var(--danger-soft);
 }
+.profile-title {
+  font: var(--body);
+  color: var(--dim);
+}
 .profile-meta {
   display: flex;
   align-items: center;
@@ -279,7 +283,7 @@
   font: var(--meta);
   color: var(--dim);
 }
-.profile .panel-card .row-setting > .select {
+.profile .panel-card .row-setting > :is(.select, input) {
   width: min(56%, 220px);
   flex: none;
 }

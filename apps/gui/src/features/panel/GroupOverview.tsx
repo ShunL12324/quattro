@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, EngineMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { ENGINES } from "../../lib/api";
-import { roleLabel } from "../../lib/format";
+import { besideName, shownName } from "../../lib/format";
 import { actions, useTeam } from "../../lib/store";
 
 const engineName = (id: string) => ENGINES.find((e) => e[0] === id)?.[1] ?? id;
@@ -40,8 +40,8 @@ export function GroupOverview({
           {members.map((m) => (
             <button key={m.name} type="button" className="roster" onClick={() => actions.setView("member", m.name)}>
               <Avatar form={forms[m.name]} seed={m.name} size="md" working={m.status === "working"} />
-              <b>{m.name}</b>
-              <span className="roster-role fill clip">{roleLabel(m)}</span>
+              <b>{shownName(m.name)}</b>
+              <span className="roster-role fill clip">{besideName(m)}</span>
               <span className="roster-eng">
                 <EngineMark id={m.engine} size={16} />
                 <span className="clip">{engineName(m.engine)}</span>
