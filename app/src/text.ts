@@ -260,6 +260,37 @@ export interface Text {
     stoppedNote: string;
     start: string;
   };
+  wechat: {
+    title: string;
+    /** Reserved one-line note above the connect button (whether scanning here disconnects old Quattro; wording from opus/lead). */
+    oldQuattroNote: string;
+    connectLabel: string;
+    connectNote: string;
+    connect: string;
+    starting: string;
+    startingNote: string;
+    scan: string;
+    scanNote: string;
+    qrAlt: string;
+    confirm: string;
+    confirmNote: string;
+    code: string;
+    codeNote: string;
+    codeInput: string;
+    codePlaceholder: string;
+    submitCode: string;
+    cancel: string;
+    enabled: string;
+    usage: string;
+    waits: (count: number) => string;
+    disconnect: string;
+    disconnectNote: string;
+    disconnectTitle: string;
+    disconnectConfirm: string;
+    expired: string;
+    expiredNote: string;
+    reconnect: string;
+  };
   /** A project whose folder cannot be found (`Project.missing`). */
   folder: {
     missing: string;
@@ -725,6 +756,38 @@ const ZH: Text = {
     stoppedNote: "点启动或重新打开 Quattro，就接着做",
     start: "启动",
   },
+  wechat: {
+    title: "微信",
+    // Placeholder for opus/lead wording on whether scanning here disconnects old Quattro.
+    oldQuattroNote: "",
+    connectLabel: "连接微信",
+    connectNote: "在微信里接收待你处理的帖子并直接回复，离开电脑也不耽误",
+    connect: "连接",
+    starting: "正在准备二维码…",
+    startingNote: "请稍候，马上可以扫码",
+    scan: "用微信扫码连接",
+    scanNote: "打开手机微信扫一扫；二维码过期会自动刷新",
+    qrAlt: "连接微信的二维码",
+    confirm: "已扫码，请在手机上确认",
+    confirmNote: "在微信里点确认登录即可继续",
+    code: "输入手机上显示的数字",
+    codeNote: "微信需要确认这组验证码",
+    codeInput: "验证码",
+    codePlaceholder: "输入数字",
+    submitCode: "确认",
+    cancel: "取消",
+    enabled: "推送与回复",
+    usage: "在微信里发 ? 看清单，#12 内容 回帖，+ 内容 开新帖",
+    waits: (count) =>
+      `有 ${count} 条消息正等着发到微信：先在微信里给它发任意一句话（发一个 . 就行），发过之后才会开始推送`,
+    disconnect: "断开连接",
+    disconnectNote: "移除当前微信账号，之后需要重新扫码连接",
+    disconnectTitle: "断开微信连接？",
+    disconnectConfirm: "断开后不再往微信推送，也不会收到微信回复，以后需要重新扫码连接。",
+    expired: "微信登录已过期",
+    expiredNote: "需要重新扫码连接，恢复微信推送与回复",
+    reconnect: "重新连接",
+  },
   folder: {
     missing: "文件夹不见了",
     missingAt: (path) => `文件夹不见了：${path}`,
@@ -1018,6 +1081,39 @@ const EN: Text = {
     stopped: "The background service is stopped",
     stoppedNote: "Start it, or open Quattro again, and members go on",
     start: "Start",
+  },
+  wechat: {
+    title: "WeChat",
+    // Placeholder for opus/lead wording on whether scanning here disconnects old Quattro.
+    oldQuattroNote: "",
+    connectLabel: "Connect WeChat",
+    connectNote: "Receive posts that wait for you and reply from WeChat while away",
+    connect: "Connect",
+    starting: "Preparing QR code…",
+    startingNote: "Hold on, the QR code will appear in a moment",
+    scan: "Scan with WeChat to connect",
+    scanNote: "Scan with WeChat on your phone; a new QR code appears automatically if it expires",
+    qrAlt: "QR code to connect WeChat",
+    confirm: "Scanned — confirm on your phone",
+    confirmNote: "Tap confirm in WeChat to continue",
+    code: "Enter the number shown on your phone",
+    codeNote: "WeChat asks for this verification number",
+    codeInput: "Verification code",
+    codePlaceholder: "Enter number",
+    submitCode: "Confirm",
+    cancel: "Cancel",
+    enabled: "Notifications and replies",
+    usage: "In WeChat, send ? for the list, #12 text to reply, + text for a new post",
+    waits: (count) =>
+      `${count === 1 ? "1 message waits" : `${count} messages wait`} to go to WeChat — write anything to it there first (even a .), as nothing can be sent before your first message`,
+    disconnect: "Disconnect",
+    disconnectNote: "Remove this WeChat account; you will need to scan again to reconnect",
+    disconnectTitle: "Disconnect WeChat?",
+    disconnectConfirm:
+      "Posts will stop going to WeChat and replies there will not arrive. You will need to scan again to reconnect.",
+    expired: "WeChat login expired",
+    expiredNote: "Scan again to reconnect WeChat",
+    reconnect: "Connect again",
   },
   folder: {
     missing: "Folder is missing",

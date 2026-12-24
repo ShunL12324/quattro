@@ -113,8 +113,15 @@ export function many() {
   return sync;
 }
 
-/** @param {{ fixture?: string, port?: number, token?: string, pace?: number, changes?: Record<string, "gone" | { files: Array<Record<string, unknown>>, total?: number }> }} options `pace`: ms per step of the moderator */
-export async function serve({ fixture = "post", port = 0, token = "fake", pace = 900, changes = {} } = {}) {
+/** @param {{ fixture?: string, port?: number, token?: string, pace?: number, changes?: Record<string, "gone" | { files: Array<Record<string, unknown>>, total?: number }>, wechat?: { state: string, qr?: string | null, error?: string | null, waits?: number } }} options `pace`: ms per step of the moderator */
+export async function serve({
+  fixture = "post",
+  port = 0,
+  token = "fake",
+  pace = 900,
+  changes = {},
+  wechat: initialWeChat,
+} = {}) {
   const { db, rows, ...start } = fixture === "many" ? many() : read(fixture === "missing" ? "home" : fixture);
   let rev = start.rev;
   const answers = new Map(); // key → the first answer
@@ -653,7 +660,12 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   };
   const startedAt = Date.now() - (3 * 60 + 12) * 60_000;
   // the phone: connecting goes through all its steps by itself, a code is wanted on the way (any but 0 is right)
-  let wechat = { state: "none", qr: null, error: null, waits: 0 };
+  let wechat = {
+    state: initialWeChat?.state ?? "none",
+    qr: initialWeChat?.qr ?? (initialWeChat?.state === "scan" ? PHONE_QR : null),
+    error: initialWeChat?.error ?? null,
+    waits: initialWeChat?.waits ?? 0,
+  };
   let step = null;
   const phone = (state, next) => {
     timers.delete(step);

@@ -34,7 +34,7 @@ export function Dialog(p: {
 }
 
 /** Why something was not done, or what follows if it is. */
-export function Notice(p: { tone?: "error" | "plain"; children: ReactNode }) {
+export function Notice(p: { tone?: "error" | "warn" | "plain"; children: ReactNode }) {
   return (
     <p className="notice" data-tone={p.tone ?? "plain"} role={p.tone === "error" ? "alert" : undefined}>
       {p.children}
@@ -138,7 +138,12 @@ export function Select(p: {
 }
 
 /** On or off, at once. */
-export function Switch(p: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function Switch(p: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
   return (
     <input
       type="checkbox"
@@ -146,6 +151,7 @@ export function Switch(p: { label: string; checked: boolean; onChange: (checked:
       className="switch"
       aria-label={p.label}
       checked={p.checked}
+      disabled={p.disabled}
       onChange={(e) => p.onChange(e.target.checked)}
     />
   );
@@ -190,5 +196,26 @@ export function Ready(p: { ok: boolean; children: ReactNode }) {
       <span>{p.children}</span>
       <i className="bead" data-stage={p.ok ? "done" : "waiting"} />
     </span>
+  );
+}
+
+/** A QR code from an SVG drawing, always dark on white so a phone can scan it in both themes. */
+export function QrCode(p: { svg: string; alt: string }) {
+  return <img className="qr" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.svg)}`} alt={p.alt} />;
+}
+
+/** An inline form inside a settings section (for example, entering a verification code). */
+export function SettingForm(p: { onSubmit: () => void; children: ReactNode }) {
+  return (
+    <form
+      className="setting-form"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        p.onSubmit();
+      }}
+    >
+      {p.children}
+    </form>
   );
 }

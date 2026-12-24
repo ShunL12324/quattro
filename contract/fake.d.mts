@@ -1,4 +1,4 @@
-import { type Core, type Sync } from "./contract.ts";
+import { type Core, type Sync, type WeChat } from "./contract.ts";
 
 export interface FakeChangeImage {
   type: string;
@@ -29,4 +29,5 @@ export function serve(options?: {
   token?: string;
   pace?: number;
   changes?: Record<string, FakeChangesEntry>;
+  wechat?: Partial<WeChat>;
 }): Promise<Pick<Core, "url" | "token"> & { drop(): void; close(): Promise<void> }>;
