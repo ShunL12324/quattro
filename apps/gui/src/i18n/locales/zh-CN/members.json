@@ -38,6 +38,8 @@
     "stopped": "已停止",
     "session": "会话",
     "sessionHelp": "开启新会话会清空上下文",
+    "sessionHelpThread": "只清空这个 thread 里的上下文",
+    "settingsShared": "所有 thread 共用",
     "newSession": "新会话",
     "newSessionDone": "已开启新会话",
     "dismiss": "移出群",

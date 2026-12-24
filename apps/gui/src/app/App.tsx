@@ -26,7 +26,7 @@ import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
-import { projectOf, several, threadsOf } from "../lib/threads";
+import { projectOf, several, threadsOf, threadTitle } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
@@ -654,9 +654,14 @@ function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentT
  *  under it in the store); closing leaves both. */
 function MemberDialog({ groupId, name, fromTask }: { groupId: number; name: string; fromTask: boolean }) {
   const { t } = useTranslation(["app", "tasks"]);
+  // what it did and its session are the open thread's
+  const thread = useStore((s) => {
+    const g = s.groups.find((x) => x.id === groupId);
+    return g && several(s.groups, groupId) ? threadTitle(g) : null;
+  });
   return (
     <DetailDialog
-      label={t("header.memberProfile")}
+      label={thread === null ? t("header.memberProfile") : t("header.memberIn", { thread })}
       back={
         fromTask ? (
           <button type="button" className="btn ghost mini" onClick={() => actions.setView("chat")}>

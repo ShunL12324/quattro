@@ -6,10 +6,11 @@ import { useTranslation } from "react-i18next";
 
 import { GroupMark, Icon } from "../design";
 import { Decision } from "../features/chat/Decision";
-import { groupRef, type Message } from "../lib/api";
+import { type Group, groupRef, type Message } from "../lib/api";
 import { focusChatMessage } from "../lib/focus";
 import { fullTime, hhmm } from "../lib/format";
 import { actions, ChatGroup, useStore } from "../lib/store";
+import { projectOf, several, threadTitle } from "../lib/threads";
 import { Dialog } from "../ui/Dialog";
 import { tip } from "../ui/tooltip";
 
@@ -62,8 +63,15 @@ export function Inbox({ onClose }: { onClose: () => void }) {
   // Build flat list of open decisions (plus any just answered during this inbox visit so their
   // collapse animation finishes smoothly in place).
   const items = useMemo(() => {
-    const out: { groupId: number; groupName: string; hostName: string | null; m: Message; open: boolean }[] = [];
+    const out: { g: Group; groupName: string; thread: string; hostName: string | null; m: Message; open: boolean }[] =
+      [];
     const seen = new Set<string>();
+    // the project, and the thread where it has others beside it
+    const namesOf = (g: Group) => ({
+      g,
+      groupName: groups.find((x) => x.id === projectOf(g))?.name ?? g.name,
+      thread: several(groups, g.id) ? threadTitle(g) : "",
+    });
     for (const g of groups) {
       const list = storeAsks[g.id] ?? fetched[g.id] ?? [];
       const hostId = groupRef(g.id).host;
@@ -71,7 +79,7 @@ export function Inbox({ onClose }: { onClose: () => void }) {
       for (const m of list) {
         const key = `${g.id}:${m.id}`;
         seen.add(key);
-        out.push({ groupId: g.id, groupName: g.name, hostName, m, open: !(key in answered) });
+        out.push({ ...namesOf(g), hostName, m, open: !(key in answered) });
       }
     }
     // Keep decisions that were answered inside this dialog after SSE removes them from storeAsks
@@ -85,7 +93,7 @@ export function Inbox({ onClose }: { onClose: () => void }) {
       if (!g || !m) continue;
       const hostId = groupRef(g.id).host;
       const hostName = hostId !== null ? (hostNames.get(hostId) ?? null) : null;
-      out.push({ groupId: g.id, groupName: g.name, hostName, m, open: false });
+      out.push({ ...namesOf(g), hostName, m, open: false });
     }
     return out;
   }, [groups, storeAsks, fetched, hostNames, answered]);
@@ -110,7 +118,8 @@ export function Inbox({ onClose }: { onClose: () => void }) {
             <p>{t("inbox.emptyBody")}</p>
           </div>
         ) : (
-          items.map(({ groupId, groupName, hostName, m, open }) => {
+          items.map(({ g, groupName, thread, hostName, m, open }) => {
+            const groupId = g.id;
             const key = `${groupId}:${m.id}`;
             const rec = answered[key];
             const names = new Set((membersByGroup[groupId] ?? []).map((x) => x.name));
@@ -120,11 +129,12 @@ export function Inbox({ onClose }: { onClose: () => void }) {
                   <button
                     type="button"
                     className="inbox-group-link"
-                    {...tip(t("inbox.openInGroup", { group: groupName }))}
+                    {...tip(t("inbox.openInGroup", { group: thread ? `${groupName} · ${thread}` : groupName }))}
                     onClick={() => jumpTo(groupId, m.id)}
                   >
-                    <GroupMark id={groupId} />
+                    <GroupMark id={projectOf(g)} />
                     <span className="clip">{groupName}</span>
+                    {thread && <span className="clip inbox-thread">{thread}</span>}
                     {hostName && <span className="inbox-host">· {hostName}</span>}
                   </button>
                   <small className="inbox-meta" {...tip(fullTime(m.created_at))}>

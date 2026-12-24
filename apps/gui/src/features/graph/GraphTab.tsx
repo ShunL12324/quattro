@@ -13,7 +13,7 @@ import { errorText, type Graph, type GraphCommit, inTauri, type Member } from ".
 import { timeAgo } from "../../lib/format";
 import { commitWebUrl, refWebUrl, webHostName, webUrlLabel } from "../../lib/gitWeb";
 import { openExternalUrl } from "../../lib/reveal";
-import { EMPTY, groupChanges, useStore } from "../../lib/store";
+import { EMPTY, groupChanges, teamOf, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { Select } from "../../ui/Select";
@@ -93,7 +93,7 @@ const GraphSvg = memo(function GraphSvg({
 export function GraphTab({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["changes", "common"]);
   const api = useStore((s) => s.api)!;
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const members = useStore((s) => teamOf(s, groupId));
   const forms = useForms(members);
   const changes = useStore((s) => groupChanges(s, groupId));
   const changesSeq = useStore((s) => s.changesSeq);

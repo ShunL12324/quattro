@@ -10,6 +10,7 @@ import i18n from "../../i18n";
 import { ENGINES, errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
 import { dayLabel, hhmm, roleLabel, runError } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
+import { several } from "../../lib/threads";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
 import { tip } from "../../ui/tooltip";
@@ -31,6 +32,8 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const api = useStore((s) => s.api)!;
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const runSeq = useStore((s) => s.runSeq);
+  // the setup is the project's; the session and the runs are this thread's
+  const threads = useStore((s) => several(s.groups, groupId));
   const m = members.find((x) => x.name === name);
   const forms = useForms(members);
   const { models } = useModels(m?.engine ?? "claude");
@@ -389,9 +392,12 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           </section>
         )}
         <section className="panel-card stack">
-          <h2>{t("page.settings")}</h2>
+          <div className="spread">
+            <h2>{t("page.settings")}</h2>
+            {threads && <small>{t("page.settingsShared")}</small>}
+          </div>
           <MemberConfigRows groupId={groupId} m={m} />
-          <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
+          <SettingRow k={t("page.session")} d={threads ? t("page.sessionHelpThread") : t("page.sessionHelp")}>
             <button
               type="button"
               className="btn mini session-reset"

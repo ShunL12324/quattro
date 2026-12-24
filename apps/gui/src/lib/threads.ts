@@ -5,6 +5,12 @@ import { draftKey, type Group } from "./api";
 /** The project a group belongs to: itself, or for a thread its main group. */
 export const projectOf = (g: Group) => g.project ?? g.id;
 
+/** The project of the group with this key (a group not in the list is its own). */
+export const mainOf = (groups: Group[], id: number) => {
+  const g = find(groups, id);
+  return g ? projectOf(g) : id;
+};
+
 const find = (groups: Group[], id: number) => groups.find((x) => x.id === id);
 
 /** Whether threads are switched on in the group's project. */
@@ -31,6 +37,12 @@ export const takesWork = (groups: Group[], id: number) => {
 
 /** A thread's title; a project's own chat is its thread `main`. */
 export const threadTitle = (g: Group) => (g.project === undefined ? "main" : (g.title ?? g.name));
+
+/** How a group is called where nothing else says which project it is in: `app`, or `app · its title`. */
+export const chatName = (groups: Group[], g: Group) => {
+  const main = find(groups, projectOf(g));
+  return main && g.project !== undefined ? `${main.name} · ${threadTitle(g)}` : g.name;
+};
 
 /** A thread of the project that begins with the boss's first words there; nothing of it is kept before that. */
 export const draftThread = (project: Group, title: string): Group => ({
