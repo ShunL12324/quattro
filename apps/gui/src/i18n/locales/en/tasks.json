@@ -4,7 +4,7 @@
   "allDoneCount": "{{done}} / {{total}} tasks",
   "back": "Tasks",
   "unassigned": "Unassigned",
-  "leftTitle": "{{name}} has left the group",
+  "leftTitle": "{{name}} has left the project",
   "facts": {
     "created": "Created",
     "updated": "Updated",

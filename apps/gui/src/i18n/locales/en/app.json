@@ -2,10 +2,10 @@
   "shell": {
     "reconnecting": "Lost connection to the background service. Reconnecting…",
     "bootFailed": "Background service failed to start",
-    "loadingGroups": "Loading groups…",
+    "loadingGroups": "Loading projects…",
     "firstGroup": {
-      "title": "Start with a group",
-      "body": "A group is one project. The lead recruits members as the work needs them."
+      "title": "Start with a project",
+      "body": "Each project has its own working folder and team. The lead recruits members as the work needs them."
     },
     "draining": "Switching to the new background service: members finish their current turn, then the new service takes over.",
     "drainingShort": "Switching to the new background service…",
@@ -19,7 +19,7 @@
     "maximize": "Maximize",
     "restore": "Restore",
     "close": "Close window",
-    "toggleRail": "Show / hide groups"
+    "toggleRail": "Show / hide projects"
   },
   "header": {
     "togglePanel": "Show / hide the side panel ({{keys}})",
@@ -31,7 +31,7 @@
     "copyPath": "Copy path",
     "pathCopied": "Path copied",
     "copyFailed": "Copy failed: {{error}}",
-    "groupSettings": "Group settings",
+    "groupSettings": "Project settings",
     "backToChat": "Back to conversation",
     "memberIn": "Member profile · in “{{thread}}”",
     "memberProfile": "Member profile",
@@ -40,13 +40,13 @@
   "rail": {
     "search": "Search",
     "inbox": "Decisions",
-    "groups": "Groups",
+    "groups": "Projects",
     "thisComputer": "This computer",
-    "noGroups": "No groups yet",
+    "noGroups": "No projects yet",
     "pairedComputers": "Remote control",
-    "machineList": "Groups by computer",
-    "newGroup": "New group ({{keys}})",
-    "newGroupHere": "New group on {{where}}",
+    "machineList": "Projects by computer",
+    "newGroup": "New project ({{keys}})",
+    "newGroupHere": "New project on {{where}}",
     "waiting_one": "{{count}} decision waiting on you",
     "waiting_other": "{{count}} decisions waiting on you",
     "unread_one": "{{count}} unread",
@@ -59,10 +59,10 @@
     "theme": "Switch theme",
     "updateReady": "Update {{version}} is ready",
     "hostRevoked": "Removed",
-    "openGroup": "Open group",
+    "openGroup": "Open project",
     "renameGroup": "Rename",
-    "groupNameRequired": "Please enter a group name",
-    "groupActions": "Group actions",
+    "groupNameRequired": "Please enter a project name",
+    "groupActions": "Project actions",
     "hostState": {
       "connecting": "Connecting…",
       "waiting_approval": "Waiting",
@@ -72,9 +72,9 @@
     }
   },
   "palette": {
-    "placeholder": "Search groups, members, tasks, messages and knowledge",
+    "placeholder": "Search projects, threads, members, tasks, messages and knowledge",
     "noMatch": "No matches",
-    "currentGroup": "Current group",
+    "currentGroup": "Current project",
     "settings": "Settings",
     "chat": "Chat",
     "tasks": "Tasks",
@@ -82,18 +82,18 @@
     "commits": "Commits",
     "files": "Files",
     "library": "Knowledge",
-    "groupSettings": "Group settings",
+    "groupSettings": "Project settings",
     "categories": {
       "label": "Search categories",
       "all": "All",
-      "groups": "Groups",
+      "groups": "Projects",
       "members": "Members",
       "tasks": "Tasks",
       "messages": "Messages",
       "library": "Knowledge"
     },
     "kind": {
-      "group": "Group",
+      "group": "Project",
       "thread": "thread",
       "member": "Member",
       "task": "Task",
@@ -117,7 +117,7 @@
     }
   },
   "newGroup": {
-    "title": "New group",
+    "title": "New project",
     "create": "Create",
     "dir": {
       "label": "Folder",
@@ -127,7 +127,7 @@
       "required": "Choose a folder"
     },
     "name": {
-      "label": "Group name",
+      "label": "Project name",
       "placeholder": "Defaults to the folder name"
     },
     "leadHint": "Takes your messages, splits the work and staffs it. The defaults are fine."
@@ -173,7 +173,7 @@
   "inbox": {
     "loading": "Loading pending decisions…",
     "emptyTitle": "All caught up",
-    "emptyBody": "New decisions from any group will appear here.",
+    "emptyBody": "New decisions from any project will appear here.",
     "openInGroup": "Open {{group}} for context"
   },
   "threads": {

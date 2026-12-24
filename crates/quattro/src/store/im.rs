@@ -141,16 +141,9 @@ impl Store {
         Ok(None)
     }
 
-    /// Main and its threads; the group alone without threads.
+    /// Main and its threads.
     fn chats_of(&self, group_id: i64) -> Result<Vec<i64>> {
-        let g = self.group(group_id)?;
-        let project = match g.project {
-            Some(p) => self.group(p)?,
-            None => g,
-        };
-        if !project.threads {
-            return Ok(vec![group_id]);
-        }
-        Ok(std::iter::once(project.id).chain(self.threads(project.id)?.into_iter().map(|t| t.id)).collect())
+        let project = self.group(group_id)?.project.unwrap_or(group_id);
+        Ok(std::iter::once(project).chain(self.threads(project)?.into_iter().map(|t| t.id)).collect())
     }
 }

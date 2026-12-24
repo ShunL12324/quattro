@@ -42,8 +42,7 @@ impl<'a> Asides<'a> {
             // the store is let go before the event
             let kept = self.app.db().add_aside(self.group_id, self.member, self.run_id, &text);
             match kept {
-                Ok(Some(message)) => self.app.emit(Event::Aside { group_id: self.group_id, message }),
-                Ok(None) => {}
+                Ok(message) => self.app.emit(Event::Aside { group_id: self.group_id, message }),
                 Err(e) => eprintln!("quattro: keeping what {} said: {e:#}", self.member),
             }
         }
@@ -77,7 +76,7 @@ pub(crate) mod tests {
     use crate::engine::TurnCtx;
     use crate::store::{MemberConfig, Store};
 
-    /// Runs `turn` as a member's turn on the engine in a project with threads, reporting as the
+    /// Runs `turn` as a member's turn on the engine reporting as the
     /// scheduler has it, and gives the asides kept, as the app was told of them.
     pub(crate) async fn replay(engine: &str, turn: impl AsyncFnOnce(TurnCtx<'_>)) -> Vec<String> {
         let dir = tempfile::tempdir().unwrap();
@@ -87,7 +86,6 @@ pub(crate) mod tests {
         let member = {
             let db = app.db();
             let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
-            db.set_threads(g.id, true).unwrap();
             let on = MemberConfig { engine: Some(engine.into()), ..Default::default() };
             db.create_member(g.id, "kai", true, &on).unwrap()
         };

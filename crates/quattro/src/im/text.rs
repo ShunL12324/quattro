@@ -46,7 +46,7 @@ impl Words {
 
     pub fn elsewhere(&self, here: &str, id: &str) -> String {
         if self.zh {
-            format!("—— 当前在 {here}；回 /{id} 内容 即可回复这个群")
+            format!("—— 当前在 {here}；回 /{id} 内容 即可回复这个项目")
         } else {
             format!("— you're in {here}; reply with /{id} text to answer here")
         }
@@ -168,16 +168,16 @@ impl Words {
     pub fn help(&self, channel: &str) -> String {
         if self.zh {
             format!(
-                "/list 列出群（也有远程接入的电脑上的群，编号像 2.3）\n/编号 切到这个群（顺带接入{channel}），/编号 内容 直接发过去\n/unbind 让当前群离开{channel}\n/status 当前群在做什么\n. 补发暂存的消息\n不带 / 的话发给当前群的负责人。"
+                "/list 列出项目（也有远程接入的电脑上的项目，编号像 2.3）\n/编号 切到这个项目（顺带接入{channel}），/编号 内容 直接发过去\n/unbind 让当前项目离开{channel}\n/status 当前项目在做什么\n. 补发暂存的消息\n不带 / 的话发给当前项目的负责人。"
             )
         } else {
             format!(
-                "/list groups (also those on paired computers, numbered like 2.3)\n/N switch to group N (and put it on {channel}); /N text sends there\n/unbind take the current group off {channel}\n/status what the current group is doing\n. send what was held back\nAnything else goes to the current group's lead."
+                "/list projects (also those on paired computers, numbered like 2.3)\n/N switch to project N (and put it on {channel}); /N text sends there\n/unbind take the current project off {channel}\n/status what the current project is doing\n. send what was held back\nAnything else goes to the current project's lead."
             )
         }
     }
 
-    /// What is different in a project with threads.
+    /// What is different in a project that has begun a thread.
     pub fn help_threads(&self) -> String {
         self.pick(
             "这个项目分了 thread：引用一条消息就回到它那边；直接打字接着上一个说；+ 内容 新开一个；? 看等你的和在做的。",
@@ -185,8 +185,16 @@ impl Words {
         )
     }
 
+    /// How a project gets its first thread.
+    pub fn help_begin(&self) -> String {
+        self.pick(
+            "+ 内容 新开一个 thread，另说一件事，和现在的对话分开。",
+            "+ text begins a new thread: another matter, apart from this conversation.",
+        )
+    }
+
     pub fn list_head(&self) -> String {
-        self.pick("群（/编号 切换）：", "Groups (/N to switch):")
+        self.pick("项目（/编号 切换）：", "Projects (/N to switch):")
     }
 
     pub fn working(&self, n: usize) -> String {
@@ -214,7 +222,10 @@ impl Words {
     }
 
     pub fn no_groups(&self) -> String {
-        self.pick("还没有群，先在电脑上的 Quattro 里建一个。", "No groups yet: create one in Quattro on the computer.")
+        self.pick(
+            "还没有项目，先在电脑上的 Quattro 里建一个。",
+            "No projects yet: create one in Quattro on the computer.",
+        )
     }
 
     pub fn switched(&self, group: &str) -> String {
@@ -244,27 +255,27 @@ impl Words {
     }
 
     pub fn no_such_group(&self, key: &str) -> String {
-        if self.zh { format!("没有「{key}」这个群。") } else { format!("No group \"{key}\".") }
+        if self.zh { format!("没有「{key}」这个项目。") } else { format!("No project \"{key}\".") }
     }
 
     pub fn no_current(&self) -> String {
         self.pick(
-            "还没选群：发 /list 看看有哪些，/编号 选一个，10 分钟内选好，刚才的消息会补发过去。",
-            "No group chosen: /list shows them, /N picks one; pick within 10 minutes and your messages go there.",
+            "还没选项目：发 /list 看看有哪些，/编号 选一个，10 分钟内选好，刚才的消息会补发过去。",
+            "No project chosen: /list shows them, /N picks one; pick within 10 minutes and your messages go there.",
         )
     }
 
-    /// Messages written with no group chosen, held too long to be sent now.
+    /// Messages written with no project chosen, held too long to be sent now.
     pub fn stash_expired(&self, previews: &[String], minutes: u64) -> String {
         let n = previews.len();
         if self.zh {
             let list: Vec<String> = previews.iter().map(|p| format!("「{p}」")).collect();
-            format!("没选群时发的 {n} 条消息等了超过 {minutes} 分钟，没有发出，需要的话请重发：{}", list.join(" "))
+            format!("没选项目时发的 {n} 条消息等了超过 {minutes} 分钟，没有发出，需要的话请重发：{}", list.join(" "))
         } else {
             let list: Vec<String> = previews.iter().map(|p| format!("“{p}”")).collect();
             let what = if n == 1 { "1 message".to_string() } else { format!("{n} messages") };
             format!(
-                "{what} written with no group chosen waited over {minutes} minutes and not sent; resend if needed: {}",
+                "{what} written with no project chosen waited over {minutes} minutes and not sent; resend if needed: {}",
                 list.join(" ")
             )
         }

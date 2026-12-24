@@ -2,10 +2,10 @@
   "shell": {
     "reconnecting": "与后台服务的连接已断开，正在重连…",
     "bootFailed": "后台服务启动失败",
-    "loadingGroups": "正在读取群列表…",
+    "loadingGroups": "正在读取项目列表…",
     "firstGroup": {
-      "title": "先建一个群",
-      "body": "一个群对应一个项目。负责人会按需要自己招人。"
+      "title": "先建一个项目",
+      "body": "每个项目有自己的工作目录和团队，负责人会按需要自己招人。"
     },
     "draining": "正在切换到新版后台服务：成员完成当前一轮后，由新后台服务继续处理。",
     "drainingShort": "正在切换到新版后台服务…",
@@ -19,7 +19,7 @@
     "maximize": "最大化",
     "restore": "还原",
     "close": "关闭窗口",
-    "toggleRail": "收起 / 展开群列表"
+    "toggleRail": "收起 / 展开项目列表"
   },
   "header": {
     "togglePanel": "收起 / 展开侧栏（{{keys}}）",
@@ -31,7 +31,7 @@
     "copyPath": "复制路径",
     "pathCopied": "已复制路径",
     "copyFailed": "复制失败：{{error}}",
-    "groupSettings": "群设置",
+    "groupSettings": "项目设置",
     "backToChat": "返回对话",
     "memberIn": "成员详情 · 在「{{thread}}」里",
     "memberProfile": "成员详情",
@@ -40,13 +40,13 @@
   "rail": {
     "search": "搜索",
     "inbox": "待我决定",
-    "groups": "群",
+    "groups": "项目",
     "thisComputer": "本机",
-    "noGroups": "暂无群",
+    "noGroups": "暂无项目",
     "pairedComputers": "远程控制",
-    "machineList": "按电脑分组的群列表",
-    "newGroup": "新建群（{{keys}}）",
-    "newGroupHere": "在{{where}}新建群",
+    "machineList": "各电脑上的项目",
+    "newGroup": "新建项目（{{keys}}）",
+    "newGroupHere": "在{{where}}新建项目",
     "waiting_other": "{{count}} 件待你决定",
     "unread_other": "{{count}} 条未读",
     "mentioned": "有人 @ 你",
@@ -57,10 +57,10 @@
     "theme": "切换主题",
     "updateReady": "有新版本 {{version}}",
     "hostRevoked": "已被移除",
-    "openGroup": "打开群",
+    "openGroup": "打开项目",
     "renameGroup": "重命名",
-    "groupNameRequired": "请输入群名",
-    "groupActions": "群操作",
+    "groupNameRequired": "请输入项目名",
+    "groupActions": "项目操作",
     "hostState": {
       "connecting": "连接中…",
       "waiting_approval": "等待允许",
@@ -70,9 +70,9 @@
     }
   },
   "palette": {
-    "placeholder": "搜索群、成员、任务、消息和知识",
+    "placeholder": "搜索项目、thread、成员、任务、消息和知识",
     "noMatch": "没有匹配的结果",
-    "currentGroup": "当前群",
+    "currentGroup": "当前项目",
     "settings": "设置",
     "chat": "对话",
     "tasks": "任务",
@@ -80,18 +80,18 @@
     "commits": "提交",
     "files": "文件",
     "library": "知识",
-    "groupSettings": "群设置",
+    "groupSettings": "项目设置",
     "categories": {
       "label": "搜索分类",
       "all": "全部",
-      "groups": "群",
+      "groups": "项目",
       "members": "成员",
       "tasks": "任务",
       "messages": "消息",
       "library": "知识"
     },
     "kind": {
-      "group": "群",
+      "group": "项目",
       "thread": "thread",
       "member": "成员",
       "task": "任务",
@@ -115,8 +115,8 @@
     }
   },
   "newGroup": {
-    "title": "新建群",
-    "create": "建群",
+    "title": "新建项目",
+    "create": "创建",
     "dir": {
       "label": "工作目录",
       "pick": "选择",
@@ -125,7 +125,7 @@
       "required": "请填工作目录"
     },
     "name": {
-      "label": "群名",
+      "label": "项目名",
       "placeholder": "默认取目录名"
     },
     "leadHint": "负责接收消息、拆分任务和安排成员。可直接使用默认设置。"

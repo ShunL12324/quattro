@@ -15,7 +15,7 @@
     "via": "来自{{channel}}",
     "viaVoice": "{{channel}}语音",
     "pushedTo": "已推送至{{channel}}",
-    "saveToLibrary": "把附件存入群知识库",
+    "saveToLibrary": "把附件存入知识库",
     "viewMember": "查看 {{name}} 的详情"
   },
   "readMark": {
@@ -71,7 +71,7 @@
   },
   "file": {
     "open": "{{name}} · 点击打开",
-    "save": "存入群知识库",
+    "save": "存入知识库",
     "preview": "预览图片",
     "previewVideo": "预览视频",
     "copyPath": "复制路径",
@@ -79,16 +79,16 @@
   },
   "markdown": {
     "openTask": "查看任务 #{{id}} {{title}}",
-    "openLibrary": "在群知识库中打开 {{name}}"
+    "openLibrary": "在知识库中打开 {{name}}"
   },
   "relay": {
     "from": "来自",
-    "open": "打开这个群",
+    "open": "打开这个项目",
     "delivered": "已送达",
     "sent": "已发送至对方电脑",
     "held": "等 {{computer}} 上线后送达",
     "failed": "发送失败：{{error}}",
-    "openNamed": "打开来源群 {{group}}",
+    "openNamed": "打开来源项目 {{group}}",
     "fromNamed": "来自 {{group}}"
   },
   "run": {
@@ -167,9 +167,9 @@
     "confirmKey": "确认 · {{key}}+Enter（Enter 换行）"
   },
   "find": {
-    "label": "搜索本群消息",
-    "placeholder": "搜索本群消息",
-    "triggerTitle": "搜索本群消息（{{keys}}）",
+    "label": "搜索当前 thread 消息",
+    "placeholder": "搜索当前 thread 消息",
+    "triggerTitle": "搜索当前 thread 消息（{{keys}}）",
     "loading": "搜索中…",
     "none": "未找到消息",
     "allSenders": "所有人",
