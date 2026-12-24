@@ -29,11 +29,16 @@ fn no<T>(why: impl Into<String>) -> Git<T> {
     Err(Trouble::No(why.into()))
 }
 
+/// `git status` and the like take the index's lock only to keep what they learned about its files: one that is
+/// killed meanwhile leaves the lock behind, and nobody can commit in the folder any more.
+pub(crate) const READS_LOCK_NOTHING: (&str, &str) = ("GIT_OPTIONAL_LOCKS", "0");
+
 pub(crate) fn command(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
     // (Windows cuts paths at 260 characters unless told not to)
     cmd.arg("-C").arg(dir).args(["-c", "core.longpaths=true"]);
     cmd.env("LC_ALL", "C").env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
+    cmd.env(READS_LOCK_NOTHING.0, READS_LOCK_NOTHING.1);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
     cmd

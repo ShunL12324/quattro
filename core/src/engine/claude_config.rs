@@ -210,6 +210,8 @@ pub fn write_settings(job: &Job, path: &str, shell: &super::path::UserEnv) -> Re
         .collect();
     env.extend(shell.vars.iter().map(|(k, v)| (k.to_string(), v.to_string_lossy().as_ref().into())));
     env.insert("PATH".into(), path.into());
+    let (lock, nothing) = crate::git::READS_LOCK_NOTHING;
+    env.insert(lock.into(), nothing.into());
     env.insert("QUATTRO_FORUM_URL".into(), job.url.clone().into());
     env.insert("QUATTRO_FORUM_SESSION".into(), job.token.clone().into());
     let auth = json!({ "Authorization": format!("Bearer {}", job.token) });

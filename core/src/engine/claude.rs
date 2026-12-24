@@ -158,7 +158,8 @@ impl Claude {
     async fn claude(&self, cwd: &Path, args: &[String]) -> Result<String> {
         let shell = path::user("claude").await;
         let mut cmd = tokio::process::Command::new(Self::program(&shell.path).await?);
-        cmd.args(args).current_dir(cwd).env("PATH", shell.path).envs(shell.vars);
+        let (lock, nothing) = crate::git::READS_LOCK_NOTHING;
+        cmd.args(args).current_dir(cwd).env("PATH", shell.path).envs(shell.vars).env(lock, nothing);
         for k in shell.without {
             cmd.env_remove(k);
         }
