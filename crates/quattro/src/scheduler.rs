@@ -634,6 +634,11 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         }
         Err(e) => eprintln!("quattro: settling run {}: {e:#}", t.run.id),
     }
+    // its builds do not go on without it
+    if out.stopped || dismissed {
+        let (home, group, name) = (app.cfg.home.clone(), t.group.id.to_string(), t.member.name.clone());
+        tokio::task::spawn_blocking(move || crate::heavy::end_of(&home, &group, &name));
+    }
     // between turns: what it waits on (a wake-up it set, a build it started …)
     app.waiting_changed(t.group.id);
     app.wake.notify_one();
