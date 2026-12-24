@@ -1,7 +1,8 @@
 /* App settings and shared setting rows / blocks kit styles. Owned by slice D10 (#card-558). */
 :root {
   --settings-w: 748px;
-  --settings-nav-w: calc(var(--ui-size) * 15.7); /* holds the longest English label at every UI font size */
+  /* holds the longest English label at every UI font size */
+  --settings-nav-w: calc(var(--ui-size) * 15.7);
   --settings-min-h: 440px;
   --settings-max-h: 640px;
   --settings-control-w: 176px;
