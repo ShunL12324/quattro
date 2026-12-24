@@ -75,8 +75,8 @@ fn a_piece_that_changed_nothing_has_no_branch_also_when_that_was_removed_unseen(
     let (folder, branch) = (b.folder(work), b.row(work).branch.unwrap().name);
     b.done(work, kai).unwrap();
     b.end_runs();
-    git::remove(&b.dir, &folder).unwrap();
-    git::delete_branch(&b.dir, &branch).unwrap();
+    git::remove(&b.dir, &folder, &branch).unwrap();
+    assert!(git::delete_branch(&b.dir, &branch, "post-1/all").unwrap());
     b.tidy();
     assert!(b.row(work).branch.is_none());
     assert!(listed(&b, None).is_empty(), "and the post's changes can be read");

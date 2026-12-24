@@ -378,15 +378,16 @@ const BACKUPS: usize = 2;
 /// Between the data's name and the version in the name of a copy.
 const BEFORE: &str = ".before-upgrade-from-";
 
-/// Keeps a copy of the data as `version` left it, beside `file`. Returns where it is.
-fn back_up(conn: &Connection, file: &Path, version: usize) -> anyhow::Result<PathBuf> {
+/// Keeps a copy of the data as `version` left it, beside `file`. Returns where it is. For who holds the data's lock
+/// and has written nothing yet: it is read past that lock.
+fn back_up(file: &Path, version: usize) -> anyhow::Result<PathBuf> {
     let stem = file.file_stem().unwrap_or_default().to_string_lossy();
     // (it has its name only once it is whole and on the disk: a power cut leaves no half copy that looks good)
     let part = file.with_file_name(format!("{stem}.backup.part"));
     if part.exists() {
         std::fs::remove_file(&part)?;
     }
-    conn.execute("vacuum into ?1", [part.to_str().context("the path is not Unicode")?])?;
+    Connection::open(file)?.execute("vacuum into ?1", [part.to_str().context("the path is not Unicode")?])?;
     std::fs::File::options().write(true).open(&part)?.sync_all()?;
     let copy = file.with_file_name(format!("{stem}{BEFORE}{version}.db"));
     std::fs::rename(&part, &copy)?;
@@ -433,20 +434,26 @@ impl Store {
 
     fn with(mut conn: Connection) -> anyhow::Result<Self> {
         conn.pragma_update(None, "foreign_keys", true)?;
-        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        let version = usize::try_from(version).unwrap_or(usize::MAX);
-        let missing = VERSIONS
-            .get(version..)
-            .with_context(|| format!("this data was written by a newer Quattro (version {version})"))?;
-        if !missing.is_empty() {
+        let missing = |conn: &Connection| {
+            let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+            let version = usize::try_from(version).unwrap_or(usize::MAX);
+            let missing = VERSIONS.get(version..);
+            let missing =
+                missing.with_context(|| format!("this data was written by a newer Quattro (version {version})"));
+            Ok::<_, anyhow::Error>((version, missing?))
+        };
+        if !missing(&conn)?.1.is_empty() {
             let file = conn.path().filter(|f| !f.is_empty()).map(PathBuf::from);
+            // (from the look at the version until the upgrade is through nobody else upgrades: the copy is what it
+            // says, and never takes the place of a good one)
+            let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let (version, missing) = missing(&tx)?;
             let copy = match &file {
-                Some(file) if version > 0 => {
-                    Some(back_up(&conn, file, version).context("backing up the data before its upgrade")?)
+                Some(file) if version > 0 && !missing.is_empty() => {
+                    Some(back_up(file, version).context("backing up the data before its upgrade")?)
                 }
                 _ => None,
             };
-            let tx = conn.transaction()?;
             for step in missing {
                 tx.execute_batch(step)?;
             }
@@ -2304,6 +2311,32 @@ mod tests {
         Connection::open(&file).unwrap().execute_batch("alter table gone rename to wake").unwrap();
         drop(Store::open(&file).unwrap());
         assert_eq!(copies(), names[1..], "the oldest goes once the upgrade is through");
+    }
+
+    #[test]
+    fn two_that_open_the_same_old_data_at_once_keep_a_copy_of_it_as_it_was() {
+        for _ in 0..5 {
+            let home = tempfile::tempdir().unwrap();
+            let file = home.path().join("quattro.db");
+            let conn = Connection::open(&file).unwrap();
+            conn.pragma_update(None, "journal_mode", "wal").unwrap();
+            conn.execute_batch(SCHEMA).unwrap();
+            conn.execute("insert into meta (id, db, token) values (1, 'd', 't')", []).unwrap();
+            conn.pragma_update(None, "user_version", 1).unwrap();
+            drop(conn);
+            let start = std::sync::Barrier::new(4);
+            std::thread::scope(|s| {
+                for _ in 0..4 {
+                    s.spawn(|| {
+                        start.wait();
+                        Store::open(&file).unwrap();
+                    });
+                }
+            });
+            let copy = Connection::open(home.path().join("quattro.before-upgrade-from-1.db")).unwrap();
+            let version: i64 = copy.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+            assert_eq!(version, 1);
+        }
     }
 
     #[test]

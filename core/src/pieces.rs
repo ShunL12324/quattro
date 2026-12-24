@@ -7,10 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use anyhow::Context;
+
 use crate::contract::*;
 use crate::engine::Ran;
 use crate::flow::{self, Error, Went, refuse};
 use crate::git::{self, Trouble};
+use crate::left::{self, Left as Loose};
 use crate::log;
 use crate::model::Who;
 use crate::store::{Store, Tree, Tx, Whole};
@@ -21,6 +24,8 @@ const AGAIN: Duration = Duration::from_secs(30);
 /// Folders of pieces, below the data folder.
 pub struct Pieces {
     folder: PathBuf,
+    /// What was in one that ended and nowhere else.
+    kept: PathBuf,
     /// Git does one thing at a time in a project.
     projects: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// When a folder was last tried to be removed: a piece's, or (`true`) a post's.
@@ -33,6 +38,57 @@ pub struct Left(Vec<Tree>, Vec<Whole>);
 impl Left {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty() && self.1.is_empty()
+    }
+}
+
+/// What was in a folder that went, and nowhere else.
+#[derive(Default)]
+struct Kept {
+    /// Where it is now.
+    place: String,
+    /// Below there; an empty name for all of it.
+    files: Vec<String>,
+    /// Made for commits that no branch had.
+    branches: Vec<String>,
+}
+
+impl Kept {
+    /// Says so in the post, in the boss's language: by the piece's owner, or the moderator. Wakes nobody.
+    fn tell(&self, store: &Store, post: i64, piece: Option<&Work>) -> anyhow::Result<()> {
+        let mut lines = Vec::new();
+        let there = store.write(|tx| tx.post(post))?.context("the post is gone")?;
+        let chinese = there.body.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
+        if !self.files.is_empty() {
+            lines.push(if chinese {
+                format!("工作文件夹收掉了。里面有些东西不在 git 里，没有删，挪到了 `{}`", self.place)
+            } else {
+                format!(
+                    "The working folder is gone. Some things in it were not in git; they were not deleted, but moved to \
+                     `{}`",
+                    self.place
+                )
+            });
+            let names = self.files.iter().filter(|f| !f.is_empty()).map(|f| format!("`{f}`")).collect();
+            lines.extend(few(names).iter().map(|f| format!("- {f}")));
+        }
+        for branch in &self.branches {
+            lines.push(if chinese {
+                format!("\n有些提交不在任何分支上，留在了新分支 `{branch}`")
+            } else {
+                format!("\nSome commits were on no branch; they are on a new one now, `{branch}`")
+            });
+        }
+        if lines.is_empty() {
+            return Ok(());
+        }
+        // (a list begins after an empty line)
+        if lines.len() > 1 && lines[1].starts_with("- ") {
+            lines.insert(1, String::new());
+        }
+        let author = piece.map_or(there.moderator, |p| p.owner);
+        let (key, parent) = (crate::store::random(), piece.map(|p| p.id.0));
+        store.write(|tx| tx.add_comment(&key, post, parent, (Some(author.0), None), lines.join("\n").trim()))?;
+        Ok(())
     }
 }
 
@@ -95,7 +151,7 @@ fn few(mut files: Vec<String>) -> Vec<String> {
 
 impl Pieces {
     pub fn new(home: &Path) -> Self {
-        Self { folder: home.join("work"), projects: Mutex::default(), tried: Mutex::default() }
+        Self { folder: home.join("work"), kept: home.join("kept"), projects: Mutex::default(), tried: Mutex::default() }
     }
 
     fn project(&self, path: &str) -> Arc<Mutex<()>> {
@@ -197,6 +253,9 @@ impl Pieces {
                         let message = format!("commit on {} first: {}", tree.branch, left.join(", "));
                         return Err(refuse(Refusal::Conflict, message));
                     }
+                    if let Some(why) = self.not_along(dir, tree.folder.as_deref(), &tree.branch)? {
+                        return Err(refuse(Refusal::Conflict, format!("not done yet: {why}")));
+                    }
                     self.measure(store, &tree)?;
                     if git::has_branch(dir, &tree.branch)? && git::commits(dir, &tree.branch, &tree.into)? > 0 {
                         went = self.meet(store, &piece, &tree)?;
@@ -229,6 +288,10 @@ impl Pieces {
                         work.0,
                         left.join(", ")
                     );
+                    return Err(refuse(Refusal::Conflict, message));
+                }
+                if let Some(why) = self.not_along(dir, tree.folder.as_deref(), &tree.branch)? {
+                    let message = format!("piece {} is not ready; name its owner to put it right: {why}", work.0);
                     return Err(refuse(Refusal::Conflict, message));
                 }
                 self.measure(store, &tree)?;
@@ -425,6 +488,9 @@ impl Pieces {
             if !left.is_empty() {
                 return Err(refuse(Refusal::Conflict, format!("commit in {folder} first: {}", left.join(", "))));
             }
+            if let Some(why) = self.not_along(dir, Some(&folder), &whole.branch)? {
+                return Err(refuse(Refusal::Conflict, format!("the post is not solved yet: in {folder}, {why}")));
+            }
         }
         if !git::has_branch(dir, &whole.branch)? {
             return Ok(());
@@ -458,8 +524,9 @@ impl Pieces {
             }
             Trouble::InTheWay(why) => {
                 let what = format!(
-                    "the post is not solved, its work is not in: {why}\nIn {}, commit what is yours of these, and solve \
-                     the post again. Leave what is not, and ask the boss about it",
+                    "the post is not solved, its work is not in: {why}\nIn {}, commit what is yours of these (a file \
+                     that is not in git: move it away), and solve the post again. Leave what is not, and ask the boss \
+                     about it",
                     whole.project
                 );
                 refuse(Refusal::Conflict, what)
@@ -644,6 +711,32 @@ impl Pieces {
         Ok(few(top.map_or(Ok(vec![]), |top| git::uncommitted(&top))?))
     }
 
+    /// Why what is in a working folder would not all go along with its branch, and what to do about it.
+    fn not_along(&self, dir: &Path, folder: Option<&str>, branch: &str) -> anyhow::Result<Option<String>> {
+        let Some(top) = self.top(folder).filter(|t| t.join(".git").exists()) else { return Ok(None) };
+        if let Some(at) = git::astray(&top, branch)? {
+            return Ok(Some(format!(
+                "the folder is at {at}, which is not in {branch}, and only {branch} goes in. End a rebase or the like if \
+                 one is going on; then `git switch {branch}`, and `git merge {at}` if that is part of the work"
+            )));
+        }
+        let left = left::find(&top, dir)?;
+        if left.is_empty() {
+            return Ok(None);
+        }
+        let names = left.iter().map(|l| match l {
+            Loose::Ignored(path) => format!("{path} (git ignores it)"),
+            Loose::Repository(path) => format!("{path} (a repository of its own, with work that is nowhere else)"),
+        });
+        Ok(Some(format!(
+            "some of what is there does not go along with the branch, and the folder is removed: {}. Commit what belongs \
+             in the project: an ignored file with `git add -f`, a repository's files once its `.git` is removed. What \
+             else was asked for, hand over with `quattro say --attach PATH`. Then delete these here, and say the same \
+             again",
+            few(names.collect()).join(", ")
+        )))
+    }
+
     fn measure(&self, store: &Store, tree: &Tree) -> anyhow::Result<()> {
         let top = self.top(tree.folder.as_deref()).filter(|t| t.exists());
         let dir = Path::new(&tree.project);
@@ -730,7 +823,8 @@ impl Pieces {
     }
 
     /// Removes the folders of pieces that ended, and the branches that nobody needs. Nothing written is
-    /// lost: what is not committed is, before, and a branch with something of its own stays.
+    /// lost: what is not committed is, before; what git does not take is kept elsewhere, and the post says where; and
+    /// a branch with something of its own stays.
     pub fn tidy(&self, store: &Store, Left(trees, wholes): &Left) {
         for tree in trees {
             if let Err(e) = self.put_away(store, tree) {
@@ -750,13 +844,42 @@ impl Pieces {
         }
     }
 
-    /// A folder goes; what is not committed in it is, before.
-    fn clear(&self, dir: &Path, folder: Option<&str>, message: &str) -> anyhow::Result<()> {
-        let Some(top) = self.top(folder) else { return Ok(()) };
-        if top.join(".git").exists() {
-            git::commit_all(&top, message)?;
+    /// A folder goes. What is in it and nowhere else does not: returns where that is.
+    fn clear(&self, dir: &Path, folder: Option<&str>, branch: &str, message: &str) -> (Kept, anyhow::Result<()>) {
+        let mut kept = Kept::default();
+        let Some(top) = self.top(folder) else { return (kept, Ok(())) };
+        let result = self.empty(dir, &top, branch, message, &mut kept).and_then(|()| git::remove(dir, &top, branch));
+        (kept, result)
+    }
+
+    fn empty(&self, dir: &Path, top: &Path, branch: &str, message: &str, kept: &mut Kept) -> anyhow::Result<()> {
+        if !top.exists() {
+            return Ok(());
         }
-        git::remove(dir, &top)
+        let name = top.file_name().unwrap_or_default().to_string_lossy();
+        let place = (1..)
+            .map(|n| self.kept.join(if n == 1 { name.to_string() } else { format!("{name}-{n}") }))
+            .find(|p| !p.exists())
+            .unwrap_or_default();
+        kept.place = slashes(&place);
+        if !top.join(".git").exists() {
+            // (git knows nothing of what is in it)
+            if left::anything(top)? {
+                std::fs::create_dir_all(&self.kept)?;
+                std::fs::rename(top, &place)?;
+                kept.files.push(String::new());
+            }
+            return Ok(());
+        }
+        for left in left::find(top, dir)? {
+            match left::keep(top, &left, &place, branch)? {
+                Some(branch) => kept.branches.push(branch),
+                None => kept.files.push(left.path().into()),
+            }
+        }
+        git::commit_all(top, branch, message)?;
+        kept.branches.extend(git::keep_tip(top, branch)?);
+        Ok(())
     }
 
     fn put_whole_away(&self, store: &Store, whole: &Whole) -> anyhow::Result<()> {
@@ -772,13 +895,11 @@ impl Pieces {
         {
             return Ok(());
         }
-        self.clear(dir, whole.folder.as_deref(), "Left when the post was solved")?;
-        let there = git::has_branch(dir, &whole.branch)?;
-        if there && !git::is_in(dir, &whole.branch, &whole.into)? {
+        let (kept, cleared) = self.clear(dir, whole.folder.as_deref(), &whole.branch, "Left when the post was solved");
+        kept.tell(store, whole.post, None)?;
+        cleared?;
+        if !git::delete_branch(dir, &whole.branch, &whole.into)? {
             return Ok(store.write(|tx| tx.set_whole(&Whole { folder: None, ..whole.clone() }))?);
-        }
-        if there {
-            git::delete_branch(dir, &whole.branch)?;
         }
         Ok(store.write(|tx| tx.whole_is_in(whole.post))?)
     }
@@ -794,13 +915,13 @@ impl Pieces {
         {
             return Ok(());
         }
-        self.clear(dir, tree.folder.as_deref(), "Left when the piece ended")?;
-        // (its branch is gone already when a core ended right after removing it)
-        let there = git::has_branch(dir, &tree.branch)?;
-        let empty = !tree.dropped && (!there || git::is_in(dir, &tree.branch, &tree.into)?);
-        if empty {
-            git::delete_branch(dir, &tree.branch)?;
+        let (kept, cleared) = self.clear(dir, tree.folder.as_deref(), &tree.branch, "Left when the piece ended");
+        if let Some(piece) = store.write(|tx| tx.work(tree.work))? {
+            kept.tell(store, piece.post.0, Some(&piece))?;
         }
+        cleared?;
+        // (its branch is gone already when a core ended right after removing it)
+        let empty = !tree.dropped && git::delete_branch(dir, &tree.branch, &tree.into)?;
         store.write(|tx| {
             // (it never had anything of its own: the piece changed no files)
             if empty && !tree.merged { tx.set_branch(tree.work, None) } else { tx.folder_gone(tree.work) }
@@ -816,6 +937,7 @@ mod tests {
     use crate::store::random;
 
     mod killed;
+    mod lost;
     mod meanwhile;
 
     struct Bench {
