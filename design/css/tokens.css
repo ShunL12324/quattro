@@ -55,7 +55,7 @@
   --on-find-match: #fff2a3;
   --find-active: #ffdc36;
   --on-find-active: #1f1904;
-  --find-indicator: var(--find-active);
+  --find-row: color-mix(in srgb, var(--find-active) 7%, transparent);
   --violet: #c4bfda;
   --halo: #bbcce3;
   --mine: #2b2b2e;
@@ -168,8 +168,6 @@
   --on-find-match: #352000;
   --find-active: #ff8c22;
   --on-find-active: #221300;
-  /* The narrow current-row marker needs a deeper tone against paper. */
-  --find-indicator: #c14f00;
   --violet: #655389;
   --halo: #43597f;
   --mine: #eaeaed;

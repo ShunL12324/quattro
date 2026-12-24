@@ -126,20 +126,10 @@
   color: var(--on-find-active);
   background-color: var(--find-active);
 }
-.message.find-current::before {
-  content: "";
-  position: absolute;
-  left: calc(-1 * var(--find-gutter));
-  top: var(--u1);
-  bottom: var(--u1);
-  width: var(--indicator);
-  border-radius: var(--round);
-  background: var(--find-indicator);
-  pointer-events: none;
-}
-.own.find-current::before {
-  left: auto;
-  right: calc(-1 * var(--find-gutter));
+/* the message of the current match: tinted whole, its words marked stronger than the others' */
+.message.find-current {
+  background: var(--find-row);
+  box-shadow: 0 0 0 var(--u3) var(--find-row);
 }
 
 /* One control above the entire dock, including a draft, reply or notice.

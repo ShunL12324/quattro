@@ -527,6 +527,41 @@ export const SCENARIOS = [
     },
   },
   {
+    // the conversation is one Tab stop, the newest message in view; the arrows go through the messages
+    name: "chat: one tab stop",
+    run: async ({ page }) => {
+      const out = [];
+      const at = () =>
+        page.evaluate(() => {
+          const a = document.activeElement;
+          const id = a.closest("[id*='-m']")?.id.split("-m")[1];
+          return a.matches(".composer textarea") ? "box" : id ? `message ${id}` : "outside";
+        });
+      const press = async (key, want) => {
+        await page.keyboard.press(key);
+        const got = await at();
+        if (!want(got)) out.push({ check: "tab stops", detail: `${key} goes to: ${got}` });
+        return got;
+      };
+      const message = (x) => x.startsWith("message");
+      await page.locator(".composer textarea:visible").click();
+      const newest = await press("Shift+Tab", message);
+      const other = await press("ArrowUp", (x) => message(x) && x !== newest);
+      await press("ArrowDown", (x) => x === newest);
+      await press("ArrowUp", (x) => x === other);
+      await press("Shift+Tab", (x) => x === "outside");
+      await press("Tab", message);
+      let last = "";
+      for (let i = 0; i < 12 && last !== "box"; i++) {
+        await page.keyboard.press("Tab");
+        last = await at();
+        if (message(last) && last !== newest) break;
+      }
+      if (last !== "box") out.push({ check: "tab stops", detail: `Tab goes from ${newest} to: ${last}` });
+      return out;
+    },
+  },
+  {
     // #374: each wheel step moves the messages on screen by the step, also while a page of older
     // messages comes in above them. (Headless wheel input does not animate; the jump the boss saw came
     // from Chromium's compositor-run smooth scroll in a reverse scroller.) The rows are a virtual list in
