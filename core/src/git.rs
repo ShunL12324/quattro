@@ -173,7 +173,17 @@ pub fn changes(dir: &Path, folder: Option<&Path>, branch: &str, into: &str) -> a
         }
         return Ok(sum);
     }
-    let out = git(dir, &["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", &base, &head(branch)])?;
+    between(dir, &base, &head(branch))
+}
+
+/// What a merge brought into the branch it was made on.
+pub fn brought(dir: &Path, merge: &str) -> anyhow::Result<Changes> {
+    between(dir, &format!("{merge}^1"), merge)
+}
+
+fn between(dir: &Path, base: &str, tip: &str) -> anyhow::Result<Changes> {
+    let mut sum = Changes::default();
+    let out = git(dir, &["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", base, tip])?;
     for line in out.split('\0').filter(|l| !l.is_empty()) {
         let mut parts = line.splitn(3, '\t');
         // (`-` for a file that is not text)
@@ -226,6 +236,15 @@ pub fn files_of(dir: &Path, commit: &str) -> anyhow::Result<Vec<String>> {
 
 pub fn is_in(dir: &Path, branch: &str, into: &str) -> anyhow::Result<bool> {
     is(dir, &["merge-base", "--is-ancestor", &head(branch), &head(into)])
+}
+
+/// Merges of the branch into `into` that the branch does not have itself, oldest first; their messages begin
+/// with `prefix`.
+pub fn merges(dir: &Path, branch: &str, into: &str, prefix: &str) -> anyhow::Result<Vec<String>> {
+    let range = format!("{}..{}", head(branch), head(into));
+    let log = git(dir, &["log", "--first-parent", "--merges", "--reverse", "--format=%H%x09%s", &range, "--"])?;
+    let its = log.lines().filter_map(|l| l.split_once('\t')).filter(|(_, s)| s.starts_with(prefix));
+    Ok(its.map(|(hash, _)| hash.into()).collect())
 }
 
 /// The branch goes into `into`, which the folder must have checked out. The merge is worked out beside the
