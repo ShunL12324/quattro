@@ -193,6 +193,9 @@ pub struct Card {
     pub group_id: i64,
     pub title: String,
     pub body: String,
+    /// The card is done and was asked for without its body (`?light=true`): the card itself has it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub body_left_out: bool,
     pub status: String,
     pub flags: Vec<String>,
     pub assignee: Option<String>,
