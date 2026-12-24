@@ -1312,10 +1312,10 @@ impl Tx<'_> {
         all(&self.tx, &format!("{POST} where p.project = ?1 and p.waits order by p.id"), [project], post)
     }
 
-    /// `result`: solved with it; `None`: open again.
+    /// `result`: solved with it; `None`: open again. (Solved once more, it is no news on the phone.)
     pub fn close_post(&self, post: i64, result: Option<&str>, todo: Option<&str>) -> Sql<()> {
-        let sql = "update post set active_at = ?2, closed_at = ?3, result = ?4, todo = ?5, joined = null,
-            newer = case when ?4 is null then newer end where id = ?1";
+        let sql = "update post set active_at = ?2, closed_at = case when ?3 is not null then ifnull(closed_at, ?3) end,
+            result = ?4, todo = ?5, joined = null, newer = case when ?4 is null then newer end where id = ?1";
         self.run(sql, params![post, self.now, result.map(|_| self.now), result, todo])?;
         self.over(post, result.is_some())
     }

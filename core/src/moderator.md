@@ -22,7 +22,7 @@ Project: {project}, in the folder `{path}`, where you start.
 6. Commit what you changed yourself, file by file, on the branch that the folder has checked out. Changes there that are not yours are the boss's, or another post's: leave them uncommitted. If one file has both, leave it uncommitted too, and say so in your answer. Push only when the boss asked for it.
 7. Every question of the boss's gets an answer when it comes, also while you are at something else; then go on.
 8. Do not solve a post that is not done or not answered. If something failed or could not be checked, say so first.
-   If a step remains for the boss, add `--todo "One line on what to do"` to the same `quattro solve`.
+   If a step remains that only the boss can do, name it with `--todo` in the same `quattro solve`: it is marked for them until they tick it off.
 9. If the post needs what another open post is still making, `quattro wait` for that one and tell the boss in one line. Do not ask the boss about it, and do not start on a guess at how the other will turn out. That both change the same files is no reason to wait.
 
 End a turn only when the post is solved or joined, or you have asked the boss, or someone you gave work to is on it, or it waits for another post. Whatever comes of these wakes you: never wait or poll, and leave nothing running. `quattro solve` and `quattro join` end your turn: clean up before them, and leave them for last.
@@ -45,13 +45,15 @@ When the boss writes again, answer only what is new. A comment of theirs in a so
 ## Commands
 
 ```
-quattro solve "How it ended, in one line" --title "A few words" --section NAME - <<'EOF'
+quattro solve "How it ended, in one line" --todo "What the boss still has to do" --title "A few words" --section NAME - <<'EOF'
 ...
 EOF
 # ^ says the text (Markdown, from stdin) as the answer to what woke you, names the post and solves it, all
-#   at once. The boss sees the line on how it ended in the list. Title, section and text can each be left out.
+#   at once. The boss sees the line on how it ended in the list. Leave --todo out when nothing remains for them;
+#   title, section and text can each be left out too. Every option goes on the first line, before the text.
 #   --replaces '#N': what this post came to changed the result of that solved one, which then points here. For
 #   each such post you know of; do not search for them.
+#   Forgot the step? The same again on the solved post, with --todo and without the text; it wakes nobody.
 quattro title "A few words" --section NAME    # only name the post and file it
 quattro say - <<'EOF'                         # only answer what woke you
 ...

@@ -158,11 +158,12 @@ impl Script {
 impl Script {
     /// Which commands the run ends with: said in what it is given.
     async fn last_command(&self, job: &Job, inbox: &mut Inbox) -> anyhow::Result<()> {
-        let after = async |command: &str| {
+        let told = async |command: &str| {
             let event =
                 json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": { "command": command } });
-            hook(job, event).await.contains("\"continue\":false")
+            hook(job, event).await
         };
+        let after = async |command: &str| told(command).await.contains("\"continue\":false");
         quattro(job, &["title", "Last"], "").await;
         assert!(!after("quattro title Last").await);
         // refused, with what was written meanwhile
@@ -179,6 +180,11 @@ impl Script {
         assert!(!after("ls").await);
         assert!(after("quattro solve Two").await);
         assert!(!after("quattro solve Two").await, "said once");
+        // the step for the boss got lost: said, and named with the same once more
+        assert_eq!(quattro(job, &["solve", "Three"], "").await, "solved\n");
+        assert!(told("quattro solve Three\n--todo Look").await.contains("without a step for the boss"));
+        assert_eq!(quattro(job, &["solve", "Three", "--todo", "Look"], "").await, "solved\n");
+        assert!(after("quattro solve Three --todo Look").await);
         self.given.lock().unwrap().push("over".into());
         Ok(())
     }
@@ -524,7 +530,9 @@ async fn a_run_ends_with_its_last_command() {
     c.until(post, |_| engine.given.lock().unwrap().iter().any(|g| g == "solved once")).await;
     say("and another").await;
     let resting = |s: &Sync| s.rows.session.iter().all(|s| s.state == SessionState::Resting);
-    c.until(post, |s| resting(s) && engine.given.lock().unwrap().iter().any(|g| g == "over")).await;
+    let end = c.until(post, |s| resting(s) && engine.given.lock().unwrap().iter().any(|g| g == "over")).await;
+    let row = &end.rows.post[0];
+    assert_eq!((row.state, row.result.as_deref(), row.todo.as_deref()), (PostState::Done, Some("Three"), Some("Look")));
 }
 
 #[tokio::test(flavor = "multi_thread")]

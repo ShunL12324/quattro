@@ -18,8 +18,8 @@ use crate::contract::*;
 use crate::core::{Core, VERSION};
 use crate::flow::{self, Error, refuse};
 use crate::model::Who;
-use crate::store::SessionInfo;
-use crate::{file, log, run};
+use crate::store::{SessionInfo, Tx};
+use crate::{file, log, prompt, run};
 
 type App = State<Arc<Core>>;
 type Answer = Result<Response, Error>;
@@ -403,14 +403,25 @@ async fn hook(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
 }
 
 /// A run ends with the command that ended its work: the model is not asked again only to say "done". It is when
-/// something was written to the member that it did not hear.
+/// something was written to the member that it did not hear, nor when the step for the boss got lost: written after
+/// the text it is a command of its own, which fails unseen.
 fn after_command(core: &Core, session: i64, event: &serde_json::Value) -> Result<serde_json::Value, Error> {
     let command = event.pointer("/tool_input/command").and_then(|c| c.as_str()).unwrap_or_default();
     // (not the member's own subagent: the member goes on after it)
     let own = event.get("agent_id").is_none_or(serde_json::Value::is_null);
     let last = ["quattro solve", "quattro done", "quattro join"].iter().any(|c| command.contains(c));
     let over = own && last && core.runs.is_over(session) && core.store.write(|tx| tx.unread(session, None))?.is_empty();
+    if over && command.contains("--todo") && core.store.write(|tx| todo(tx, session))?.is_none() {
+        let output = serde_json::json!({ "hookEventName": "PostToolUse", "additionalContext": prompt::NO_TODO });
+        return Ok(serde_json::json!({ "hookSpecificOutput": output }));
+    }
     Ok(if over { serde_json::json!({ "continue": false, "stopReason": "done" }) } else { serde_json::json!({}) })
+}
+
+/// The step that the session's post leaves to the boss.
+fn todo(tx: &Tx, session: i64) -> rusqlite::Result<Option<String>> {
+    let post = tx.session(session)?.map_or(Ok(None), |s| tx.post(s.post))?;
+    Ok(post.and_then(|p| p.todo))
 }
 
 /// `quattro read`: the post as text; what waited for the session is its run's from now on, and done

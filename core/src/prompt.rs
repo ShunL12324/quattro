@@ -451,6 +451,11 @@ impl Thread {
     }
 }
 
+/// After a `quattro solve` that names a step for the boss which did not come with it.
+pub const NO_TODO: &str = "The post is solved, but without a step for the boss: `--todo` was not among the options of \
+     `quattro solve`, which all go on its first line, before the text. If one remains, run `quattro solve` again now \
+     with the same line and `--todo`, without the text. Else you are done.";
+
 /// Before a message that is given once more, when nobody knows whether it came the first time.
 pub const MAYBE_SEEN: &str = "You may have seen this already: it was given to you before, and Quattro was not told \
      whether it reached you. If you did what it asks, do not do it twice.\n\n";
