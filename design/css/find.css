@@ -32,12 +32,14 @@
   }
 }
 
-/* Find replaces the path and tools for one session. The ledge, panel
+/* .finding is a class: with `:has(.chat-find) > :not(…)` every change in the page restyled all of
+   it, 20 ms a key press.
+   Find replaces the path and tools for one session. The ledge, panel
    toggle, message viewport and draft all keep their original positions. */
-.heading-in:has(.chat-find) > :not(h2, .chat-find) {
+.heading-in.finding > :not(h2, .chat-find) {
   display: none;
 }
-.heading-in:has(.chat-find) h2 {
+.heading-in.finding h2 {
   max-width: 24%;
 }
 .chat-find {
@@ -94,7 +96,7 @@
   background: var(--hover);
 }
 @container (max-width: 610px) {
-  .heading-in:has(.chat-find) h2 {
+  .heading-in.finding h2 {
     display: none;
   }
   .chat-find .input-wrap {
