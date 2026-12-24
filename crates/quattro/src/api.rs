@@ -375,10 +375,11 @@ async fn show_group(
     let db = app.db();
     let group = db.find_group(&key)?;
     let id = group.id;
-    // each with the tokens of its finished turns (App::with_tokens), from this same read
+    // each with the tokens of its finished turns and its last turn (App::with_tokens), from this same read
     let mut members = db.members(id)?;
     for m in &mut members {
         m.tokens_total = db.member_tokens_done(m.id)?;
+        m.last_turn_at = db.member_last_turn(m.id)?;
     }
     Ok(Json(GroupDetail {
         group,
