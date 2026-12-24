@@ -38,6 +38,8 @@ export function PostGroup(p: {
 export function PostRow(p: {
   /** Stays the same from the moment it is written, so that the row can be followed through the groups. */
   id: string;
+  /** Its number in the project (`#12`); left out while pending. */
+  n?: number;
   face: Face;
   title: string;
   by?: string;
@@ -69,6 +71,7 @@ export function PostRow(p: {
       <Avatar face={p.face} size={36} />
       <span className="post-summary">
         <span className="post-title">
+          {p.n !== undefined && <span className="post-n">#{p.n}</span>}
           <b className="clip" title={p.title}>
             {p.title}
           </b>

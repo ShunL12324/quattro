@@ -113,7 +113,7 @@ fn five_hundred_solved_posts_are_quick() {
         ("a rare word", "zanzibar", 1),
         ("a word that is nowhere", "quagga", 0),
     ] {
-        let hits = best(&format!("search for {what}"), 600, || store.find(Id(1), words).unwrap());
-        assert_eq!(hits.len(), count, "{what}");
+        let hits = best(&format!("search for {what}"), 600, || store.find(Id(1), words, None).unwrap());
+        assert_eq!(hits.items.len(), count, "{what}");
     }
 }

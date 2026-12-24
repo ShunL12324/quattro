@@ -64,6 +64,8 @@ export function RailRow(p: {
   icon?: IconName;
   selected?: boolean;
   count?: number;
+  newResultLabel?: string;
+  workingLabel?: string;
   onClick: () => void;
 }) {
   // The rail only receives a label. Keep its mark stable when the list reorders.
@@ -83,9 +85,14 @@ export function RailRow(p: {
           <Icon name={p.icon} />
         </span>
       ) : (
-        <span className="mark" aria-hidden="true" style={{ backgroundPositionX: -20 * mark }} />
+        <span className="mark" style={{ backgroundPositionX: -20 * mark }}>
+          {p.newResultLabel && (
+            <span className="rail-news" role="img" aria-label={p.newResultLabel} title={p.newResultLabel} />
+          )}
+        </span>
       )}
       <span className="clip">{p.label}</span>
+      {p.workingLabel && <span className="rail-working">{p.workingLabel}</span>}
       {!!p.count && <small>{p.count}</small>}
     </button>
   );

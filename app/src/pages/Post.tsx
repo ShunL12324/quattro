@@ -320,6 +320,7 @@ const JoinCandidateHit = memo(function JoinCandidateHit({
       title={target.title}
       text={line}
       time={t.formatTime(target.active_at)}
+      state={t.post.state[target.state]}
       tone={postTone(target.state)}
       onOpen={handlePick}
     />
@@ -434,8 +435,8 @@ function PostMenu({
     const controller = new AbortController();
     void actions
       .find(projectId, trimmed, controller.signal)
-      .then((hits) => {
-        if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits });
+      .then((res) => {
+        if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits: res.hits });
       })
       .catch(() => {
         if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits: [] });

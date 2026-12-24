@@ -360,6 +360,15 @@ export type Rows = { project: Array<Project>, member: Array<Member>, post: Array
 /**
  * The answer to `GET /find`: what fits best first, at most 50.
  */
+export type FindResult = { hits: Array<Found>, 
+/**
+ * More than 50 matched; only the first 50 are listed.
+ */
+more: boolean, };
+
+/**
+ * One match in `FindResult`.
+ */
 export type Found = { post: Id, 
 /**
  * The comment it was found in; `null`: the post's title, text or result.

@@ -11,6 +11,8 @@ export interface Text {
   moderator: string;
   rail: {
     projects: string;
+    newResult: string;
+    working: string;
     addProject: string;
     emptyProjects: string;
     members: string;
@@ -73,6 +75,10 @@ export interface Text {
     searchPlaceholder: string;
     searching: string;
     noHits: string;
+    searchMore: string;
+    sectionFilter: string;
+    allSections: string;
+    noSectionPosts: string;
   };
   post: {
     back: string;
@@ -465,6 +471,8 @@ const ZH: Text = {
   moderator: "版主",
   rail: {
     projects: "本机",
+    newResult: "有新结果",
+    working: "在做",
     addProject: "添加项目文件夹",
     emptyProjects: "还没有项目",
     members: "成员",
@@ -525,6 +533,10 @@ const ZH: Text = {
     searchPlaceholder: "搜索，@名字 只看某人说的",
     searching: "搜索中…",
     noHits: "没有找到相关内容",
+    searchMore: "只列了前 50 条",
+    sectionFilter: "按分类筛选",
+    allSections: "全部分类",
+    noSectionPosts: "这一类里还没有帖子",
   },
   post: {
     back: "帖子",
@@ -743,6 +755,8 @@ const EN: Text = {
   moderator: "Moderator",
   rail: {
     projects: "This computer",
+    newResult: "New result",
+    working: "Working",
     addProject: "Add project folder",
     emptyProjects: "No projects yet",
     members: "Members",
@@ -803,6 +817,10 @@ const EN: Text = {
     searchPlaceholder: "Search words or @name",
     searching: "Searching…",
     noHits: "Nothing found",
+    searchMore: "Showing the first 50 results",
+    sectionFilter: "Filter by section",
+    allSections: "All sections",
+    noSectionPosts: "No posts in this section",
   },
   post: {
     back: "Posts",

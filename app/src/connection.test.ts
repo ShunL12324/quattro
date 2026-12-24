@@ -705,10 +705,13 @@ test("step 3 actions: split, join, answer, stop/resume, seen, find, members, eng
   const idx = store.getPostCommentIndex(1);
   expect(idx.latestMemberAtByRoot.size).toBeGreaterThan(0);
 
-  // Find returns hits for #112 and keywords, empty for blank query.
+  // Find returns hits + more flag for #112 and keywords, supports section filter, empty for blank query.
   const byNumber = await conn.find(1, "#112");
-  expect(byNumber.some((h) => h.post === 1)).toBe(true);
-  expect(await conn.find(1, "   ")).toEqual([]);
+  expect(byNumber.hits.some((h) => h.post === 1)).toBe(true);
+  expect(byNumber.more).toBe(false);
+  const bySection = await conn.find(1, "#112", undefined, "Issue");
+  expect(bySection.hits).toEqual([]);
+  expect(await conn.find(1, "   ")).toEqual({ hits: [], more: false });
 
   // Engines endpoint returns list of engines.
   const engines = await conn.getEngines();

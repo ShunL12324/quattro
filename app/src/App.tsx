@@ -24,7 +24,7 @@ import {
   useOpenImage,
   useProject,
   useProjectIds,
-  useProjectWaitingCount,
+  useProjectRail,
   useRoute,
   useText,
 } from "./hooks.tsx";
@@ -95,11 +95,19 @@ function ProjectRailRow({
   membersLabel: string;
 }) {
   const project = useProject(id);
-  const waitingCount = useProjectWaitingCount(id);
+  const { waiting, newResult, working } = useProjectRail(id);
+  const t = useText();
   if (!project) return null;
   return (
     <>
-      <RailRow label={project.name} selected={selected} count={waitingCount} onClick={() => openProject(project.id)} />
+      <RailRow
+        label={project.name}
+        selected={selected}
+        count={waiting}
+        newResultLabel={newResult ? t.rail.newResult : undefined}
+        workingLabel={working ? t.rail.working : undefined}
+        onClick={() => openProject(project.id)}
+      />
       {showMembers && (
         <RailRow
           icon="members"
