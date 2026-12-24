@@ -147,7 +147,7 @@ export function GroupHeader() {
   return (
     // the header row is the window's title bar here: it drags the window (its buttons still click)
     <header className="group-head" data-tauri-drag-region="deep">
-      <div className="heading-in" ref={inner}>
+      <div className={`heading-in${findOpen ? " finding" : ""}`} ref={inner}>
         <ThreadHeading group={group} />
         {host && (
           <button

@@ -34,7 +34,7 @@ export interface Group {
   /** newest message mentioning @boss (rail "@" badge while unread) */
   last_mention_id?: number;
   waiting?: number;
-  /** Whether threads are switched on in this project. */
+  /** A project can have threads: every one here; not one on a paired computer with an older version. */
   threads?: boolean;
   /** The project this thread belongs to (its main group); absent on a project itself. */
   project?: number;
@@ -46,7 +46,7 @@ export interface Group {
   /** The thread is done; `result` says in one line how it ended. */
   closed_at?: string | null;
   result?: string | null;
-  /** Only in the list response, for a thread and a project with threads (kept up to date by the store): the last
+  /** Only in the list response (kept up to date by the store): the last
    *  thing said, also while working; when the last message came; who is at work, and who waits for something. */
   last_line?: { who: string; text: string } | null;
   last_at?: string | null;
@@ -275,6 +275,28 @@ export interface QuotaSnapshot {
   limited: boolean;
   limited_until: string | null;
   observed_at: string;
+  /** From the user's own script (#1077); `error`: why its last run gave nothing (older numbers). */
+  script?: boolean;
+  error?: DaemonError;
+}
+
+/** An error the daemon keeps with something else it says. */
+export interface DaemonError {
+  code: string | null;
+  params: Record<string, unknown>;
+  error: string;
+}
+
+/** `~/.quattro/settings.json` as the daemon reads it: the engines' usage scripts. */
+export interface UsageSettings {
+  path: string;
+  exists: boolean;
+  /** `script`: a path, or a program and its arguments; `every`: seconds. */
+  scripts: Partial<Record<Engine, { script: string[]; every: number }>>;
+  /** A mistake in the file: what it said before still counts. */
+  error: DaemonError | null;
+  /** How to write one, in Markdown (only when asked for, not in events). */
+  guide?: string;
 }
 
 /** A usage window: "5h" or "weekly" (any other label shown as it is), used 0–100 %. */
@@ -282,15 +304,21 @@ export interface QuotaWindow {
   /** A model group (Antigravity's "Gemini Models"); null for the engine's main limit. */
   group: string | null;
   window: string;
-  used_pct: number;
+  /** null: an amount without a total. */
+  used_pct: number | null;
   resets_at: string | null;
+  /** What a script says beside it. */
+  unit?: "tokens" | "usd" | "requests" | "percent";
+  used?: number;
+  limit?: number;
+  remaining?: number;
 }
 
 export type DaemonEvent =
   | { kind: "group"; group: Group }
   | { kind: "group_removed"; group_id: number }
   | { kind: "message"; group_id: number; message: Message }
-  /** Words a member said while working (kind `aside`), in a project with threads. */
+  /** Words a member said while working (kind `aside`). */
   | { kind: "aside"; group_id: number; message: Message }
   | { kind: "member"; group_id: number; member: Member }
   | { kind: "member_removed"; group_id: number; name: string }
@@ -308,6 +336,7 @@ export type DaemonEvent =
   | { kind: "remote_hosts"; hosts: RemoteHost[] }
   /** An engine's allowance changed (Codex, Antigravity). */
   | { kind: "quota"; snapshot: QuotaSnapshot }
+  | { kind: "usage_settings"; settings: UsageSettings }
   /** An event of a paired computer, as it sent it (group ids are its own). */
   | { kind: "remote_event"; host: number; event: DaemonEvent };
 
@@ -488,6 +517,9 @@ export class ApiError extends Error {
     return new ApiError(null, {}, body);
   }
 }
+
+/** A kept error's text, in the language in use. */
+export const daemonErrorText = (e: DaemonError) => new ApiError(e.code, e.params, e.error).message;
 
 /** Where the daemon is and the token its API needs (null: an older daemon that has none). */
 export interface Daemon {
@@ -794,7 +826,7 @@ export class Api {
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>
-    this.gcall<{ roots: ChangeRoot[]; stale?: boolean; roots_hidden?: number }>(
+    this.gcall<{ roots: ChangeRoot[]; stale?: boolean; roots_hidden?: number; partial?: boolean }>(
       "GET",
       id,
       `/changes${fresh ? "?fresh=true" : ""}`,
@@ -854,14 +886,16 @@ export class Api {
    *  (`thread_unfinished`, with what) unless `force`. */
   closeThread = (id: number, closed: boolean, force = false) =>
     this.gcall<Group>("POST", id, "/closed", { closed, force });
-  updateGroup = (
-    id: number,
-    patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel" | "threads">>,
-  ) => this.gcall<Group>("PATCH", id, "", patch);
+  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel">>) =>
+    this.gcall<Group>("PATCH", id, "", patch);
 
   /** IM channels: their state, logging in and out, the language they speak in. */
   im = () => this.call<ImStatus[]>("GET", "/api/im");
   /** The engines' allowances; `refresh` asks the engines now (up to ~30 s). */
+  /** The engines' usage scripts, as the settings file names them. */
+  usageSettings = () => this.call<UsageSettings>("GET", "/api/usage");
+  /** Runs the engine's script now. */
+  checkUsage = (engine: Engine) => this.call<QuotaSnapshot>("POST", `/api/usage/${engine}/check`);
   quota = (refresh = false) => this.call<QuotaSnapshot[]>("GET", `/api/quota${refresh ? "?refresh=1" : ""}`);
   imLogin = (id: string) => this.call("POST", `/api/im/${id}/login`);
   imCode = (id: string, code: string) => this.call("POST", `/api/im/${id}/code`, { code });

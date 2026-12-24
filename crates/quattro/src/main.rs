@@ -13,9 +13,11 @@ mod console;
 mod engine;
 mod files;
 mod fork;
+mod heavy;
 mod im;
 mod leftovers;
 mod library;
+mod memory;
 mod merge;
 mod model;
 mod models;
@@ -24,7 +26,9 @@ mod quota;
 mod remote;
 mod scheduler;
 mod served;
+mod settings_file;
 mod store;
+mod usage;
 mod user_path;
 mod waiting;
 mod wakeups;
@@ -49,7 +53,7 @@ fn main() {
 }
 
 /// `$QUATTRO_HOME`, or `~/.quattro`.
-fn home() -> Result<PathBuf> {
+pub(crate) fn home() -> Result<PathBuf> {
     match std::env::var_os("QUATTRO_HOME") {
         Some(h) => Ok(PathBuf::from(h)),
         None => Ok(dirs::home_dir().context("no home directory")?.join(".quattro")),
@@ -65,6 +69,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     // how the engines' CLIs are started (before any turn starts one)
     engine::launch::load(&home);
     let store = store::Store::open(&home.join("quattro.db"))?;
+    store::keep_on_disk(&home.join("quattro.db"))?;
     let interrupted = store.recover_interrupted()?;
     // what members run as `quattro`: a copy in a folder every version shares (crate::cli_copy)
     let exe = std::env::current_exe()?;
@@ -93,7 +98,10 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     im::start(&app);
     remote::start(&app);
     models::start(&home);
+    // (the settings are read before the engines are asked)
+    usage::reread(&app);
     quota::start(&app);
+    usage::start(&app);
     axum::serve(listener, api::router(app)).await?;
     Ok(())
 }

@@ -663,10 +663,21 @@ export interface Resources {
     "launch_shell_missing": "{{program}} was not found in {{shell}}";
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
     "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
-    "thread_off": "Threads are switched off in this project. Switch them on to go on here.";
     "thread_closed": "This thread is done. Reopen it to go on.";
     "thread_unfinished": "Something in this thread is not finished yet.";
     "main_stays": "The main chat cannot be marked as done.";
+    "settings_json": "settings.json is not valid JSON: {{error}}";
+    "settings_field": "settings.json: {{at}} must be {{need}}";
+    "usage_no_script": "No usage script is set for {{engine}}";
+    "usage_no_file": "File not found: {{file}}";
+    "usage_no_runner": "Nothing on this computer can run {{file}}: install {{needs}}";
+    "usage_no_start": "{{program}} did not start: {{error}}";
+    "usage_exit": "it ended with exit code {{code}}\n{{stderr}}";
+    "usage_timeout": "it was still running after {{seconds}} s and was stopped";
+    "usage_too_much": "it printed more than {{kb}} KB";
+    "usage_nothing": "it printed nothing";
+    "usage_json": "what it printed is not JSON: {{error}}";
+    "usage_field": "{{at}} must be {{need}}";
   };
   "files": {
     "loading": "Loading…";
@@ -1008,19 +1019,6 @@ export interface Resources {
       "chainInvalid": "Enter a whole number, 0 or more";
       "actions": "Group actions";
       "deleteShort": "Delete group…";
-      "threads": "Threads";
-      "threadsHint": "The conversation so far becomes main, unchanged; other matters can have a thread of their own.";
-      "threadsWait": "Backing up the data first…";
-      "threadsNone": "On. Begin a thread with the + beside this project on the left, or here.";
-      "threadsCount_one": "{{count}} thread. The members, the knowledge and the settings are shared.";
-      "threadsCount_other": "{{count}} threads. The members, the knowledge and the settings are shared.";
-      "threadsBegin": "New thread";
-      "threadsOffTitle": "Turn off threads in {{name}}?";
-      "threadsOffBody_one": "Its {{count}} thread is kept but not shown, and members at work in it stop. Turn threads on again and it is back. main goes on as before.";
-      "threadsOffBody_other": "Its {{count}} threads are kept but not shown, and members at work in them stop. Turn threads on again and they are back. main goes on as before.";
-      "threadsOff": "Turn off";
-      "threadsOnFailed": "Not turned on: {{error}}";
-      "threadsOffFailed": "Not turned off: {{error}}";
       "members": "Members";
       "memberCount_one": "{{count}} member";
       "memberCount_other": "{{count}} members";
@@ -1149,6 +1147,23 @@ export interface Resources {
         "launch_note_agy_restart": "A running agent process keeps its command until it starts again.";
       };
     };
+    "usage": {
+      "edit": "Usage script";
+      "script": "Script";
+      "none": "None: Claude Code does not report its usage";
+      "builtIn": "None: the engine's own report is used";
+      "choose": "Choose file…";
+      "remove": "Remove";
+      "works_one": "Works: {{count}} limit read";
+      "works_other": "Works: {{count}} limits read";
+      "every": "Runs every {{n}} s while this window is open or a member works.";
+      "hint": "Or ask any member to write one and set it up.";
+      "openFile": "Open settings file";
+      "try": "Try it";
+      "trying": "Running…";
+      "guide": "How to write one";
+      "fileWrong": "{{error}}. What it said before still counts.";
+    };
     "quota": {
       "window5h": "5 hours";
       "windowWeekly": "Weekly";
@@ -1168,6 +1183,15 @@ export interface Resources {
       "justNow": "just now";
       "minutesAgo": "{{n}} min ago";
       "hoursAgo": "{{n}} h ago";
+      "windowMonthly": "Monthly";
+      "tokens": "tokens";
+      "requests": "requests";
+      "amountOf": "{{n}} of {{limit}} {{unit}}";
+      "amountUsed": "{{n}} {{unit}} used";
+      "amountLeft": "{{n}} {{unit}} left";
+      "amountLimit": "limit {{limit}} {{unit}}";
+      "fromScript": "from your script";
+      "scriptFailed": "The usage script failed: {{error}}";
     };
     "about": {
       "title": "About";

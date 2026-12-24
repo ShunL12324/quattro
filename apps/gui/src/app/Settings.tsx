@@ -7,10 +7,19 @@ import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon, LogoMark } from "../design";
 import { LaunchEditor } from "../features/engines/LaunchEditor";
+import { UsageScript } from "../features/engines/UsageScript";
 import { reloadEngines } from "../features/members/models";
 import { QuotaBars } from "../features/quota/Quota";
 import { currentLocale, type LocalePref, LOCALES } from "../i18n";
-import { type Engine, ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from "../lib/api";
+import {
+  daemonErrorText,
+  type Engine,
+  ENGINES,
+  type EngineStatus,
+  errorText,
+  type ImStatus,
+  inTauri,
+} from "../lib/api";
 import { fullTime } from "../lib/format";
 import { channelName, hoursUntil } from "../lib/im";
 import {
@@ -522,13 +531,23 @@ function EnginesSection({
   const quota = useStore((s) => s.quota);
   // the engine whose launch command is open for editing (one at a time)
   const [launch, setLaunch] = useState<Engine | null>(null);
+  // … or its usage script
+  const [script, setScript] = useState<Engine | null>(null);
+  const settings = useStore((s) => s.usageSettings);
   // the allowances as of now: the engines are asked when the section opens (their answers arrive as
   // quota events too)
   useEffect(() => {
     void api?.quota(true).catch(() => undefined);
+    void actions.loadUsageSettings();
   }, [api]);
   return (
     <div className="engine-check" aria-live="polite">
+      {settings?.error && (
+        <div className="launch-error" role="alert">
+          <Icon name="warning" size={14} />
+          <span>{t("usage.fileWrong", { error: daemonErrorText(settings.error) })}</span>
+        </div>
+      )}
       <div className="stack">
         {ENGINES.map(([id, name]) => {
           const s = engines?.find((e) => e.id === id);
@@ -547,11 +566,28 @@ function EnginesSection({
                   type="button"
                   className="btn mini ghost engine-launch-toggle"
                   aria-expanded={launch === id}
-                  onClick={() => setLaunch((cur) => (cur === id ? null : id))}
+                  onClick={() => {
+                    setLaunch((cur) => (cur === id ? null : id));
+                    setScript(null);
+                  }}
                 >
                   <Icon name="terminal" size={14} />
                   {t("launch.edit")}
                 </button>
+                {settings && (
+                  <button
+                    type="button"
+                    className="btn mini ghost engine-launch-toggle"
+                    aria-expanded={script === id}
+                    onClick={() => {
+                      setScript((cur) => (cur === id ? null : id));
+                      setLaunch(null);
+                    }}
+                  >
+                    <Icon name="activity" size={14} />
+                    {t("usage.edit")}
+                  </button>
+                )}
                 {checking ? (
                   <span className="engine-status">
                     <Icon name="loading" size={15} />
@@ -568,6 +604,7 @@ function EnginesSection({
                 )}
               </Row>
               <QuotaBars snapshot={quota[id]} />
+              {script === id && <UsageScript engine={id} />}
               {launch === id && <LaunchEditor engine={id} onSaved={onChanged} />}
             </Fragment>
           );

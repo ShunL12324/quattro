@@ -68,7 +68,7 @@ export function buildRows(shown: Message[]): Row[] {
   return rows;
 }
 
-/** Said between members, not to the boss (in a project with threads: quieter, and folded when long). */
+/** Said between members, not to the boss (quieter, and folded when long). */
 export const betweenMembers = (m: Message, names: ReadonlySet<string>) =>
   m.kind === "chat" && m.sender !== "boss" && !m.mentions.includes("boss") && m.mentions.some((n) => names.has(n));
 /** The height such a message is folded to, and how much more it must have to be worth folding (px). */

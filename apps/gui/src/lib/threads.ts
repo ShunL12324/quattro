@@ -13,13 +13,14 @@ export const mainOf = (groups: Group[], id: number) => {
 
 const find = (groups: Group[], id: number) => groups.find((x) => x.id === id);
 
-/** Whether threads are switched on in the group's project. */
+/** Whether the group's project can have threads: not on a paired computer with an older version, or where they
+ *  are switched off there. */
 export const threadsOn = (groups: Group[], id: number) => {
   const g = find(groups, id);
   return !!g && !!find(groups, projectOf(g))?.threads;
 };
 
-/** A project's threads beside main (none while they are switched off: they are kept, out of sight). */
+/** A project's threads beside main. */
 export const threadsOf = (groups: Group[], project: number) =>
   threadsOn(groups, project) ? groups.filter((g) => g.project === project) : [];
 

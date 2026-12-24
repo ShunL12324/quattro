@@ -269,6 +269,9 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 
 const MEMBER_COLS: &str = "id, group_id, name, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at, waiting";
 
+/// Every group and thread, for [`group_row`].
+const GROUPS: &str = "SELECT *, EXISTS (SELECT 1 FROM groups t WHERE t.project = groups.id) AS split FROM groups";
+
 fn group_row(r: &Row) -> rusqlite::Result<Group> {
     Ok(Group {
         id: r.get("id")?,
@@ -282,7 +285,8 @@ fn group_row(r: &Row) -> rusqlite::Result<Group> {
         project: r.get("project")?,
         title: r.get("title")?,
         titled: r.get("titled")?,
-        threads: r.get("threads")?,
+        threads: r.get::<_, Option<i64>>("project")?.is_none(),
+        split: r.get("split")?,
         closed_at: r.get("closed_at")?,
         result: r.get("result")?,
         origin: r.get::<_, Option<String>>("origin")?.and_then(|o| serde_json::from_str(&o).ok()),
@@ -377,6 +381,28 @@ fn run_row(r: &Row) -> rusqlite::Result<Run> {
 /// Brings an older database up to the current schema.
 /// How many times members may wake each other before the boss speaks again (a group's default).
 pub const CHAIN_BUDGET: i64 = 100;
+
+/// Copies the database to `backups` beside it, once: before every project in it gets threads
+/// ([`migrate`]'s version 2). Not where they all had them already.
+fn before_threads(conn: &Connection, path: &Path) -> Result<()> {
+    let has = |table: &str, column: &str| {
+        conn.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?.exists([table, column])
+    };
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version >= 2 || !has("groups", "id")? {
+        return Ok(());
+    }
+    let off = if has("groups", "threads")? { "project IS NULL AND threads = 0" } else { "1" };
+    if !conn.prepare(&format!("SELECT 1 FROM groups WHERE {off}"))?.exists([])? {
+        return Ok(());
+    }
+    let dir = path.parent().context("no folder")?.join("backups");
+    std::fs::create_dir_all(&dir)?;
+    let to = dir.join(format!("before-threads-{}.db", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    let name = to.to_str().context("the path is not UTF-8")?;
+    conn.execute("VACUUM INTO ?", [name]).with_context(|| format!("copying to {name}"))?;
+    Ok(())
+}
 
 fn migrate(conn: &Connection) -> Result<()> {
     // version 1: the relay budget counts only members waking members, so the old default (30)
@@ -490,6 +516,10 @@ fn migrate(conn: &Connection) -> Result<()> {
         )?;
         tx.commit()?;
     }
+    // version 2: every project has threads. Only an older version still reads the column
+    if version < 2 {
+        conn.execute_batch("UPDATE groups SET threads = 1 WHERE project IS NULL; PRAGMA user_version = 2;")?;
+    }
     // leads once got a default role written in (the app's "负责人", or the daemon's English
     // description); a lead's role is now empty unless someone gave it one, and the app names it
     conn.execute(
@@ -568,9 +598,12 @@ pub struct RemoteFocus {
     /// The project of a thread; `None` when it is one itself.
     #[serde(default)]
     pub project: Option<i64>,
-    /// Its threads are switched on there.
+    /// A project there can have threads (not on a computer with an older version).
     #[serde(default)]
     pub threads: bool,
+    /// It has begun one ([`Group::split`]).
+    #[serde(default)]
+    pub split: bool,
 }
 
 /// Optional parts of a message beyond its text.
@@ -678,12 +711,43 @@ fn reaches(edges: &[(i64, i64)], from: i64, to: i64) -> bool {
     false
 }
 
+/// How often what was saved is brought to the disk ([`keep_on_disk`]).
+const ON_DISK_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Brings what was saved to the disk while the daemon runs, over a connection of its own: nobody
+/// waits for it. (Without it the store does so itself, every 10,000 pages.)
+pub fn keep_on_disk(path: &Path) -> Result<()> {
+    let conn = Connection::open(path)?;
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(ON_DISK_EVERY);
+            if let Err(e) = to_disk(&conn) {
+                eprintln!("quattro: bringing the database to the disk: {e:#}");
+            }
+        }
+    });
+    Ok(())
+}
+
+fn to_disk(conn: &Connection) -> Result<()> {
+    // (waits for nobody: what is in use now is left for the next time)
+    Ok(conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))?)
+}
+
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;")?;
         // (32 MB: the default of 2 has an old group's cards and turns read from the disk each time)
         conn.execute_batch("PRAGMA cache_size=-32000;")?;
+        // a save does not wait for the disk: everybody waits behind it, seconds long when the disk is
+        // busy. It is with the system at once (a daemon that dies loses nothing) and on the disk
+        // within [`ON_DISK_EVERY`], which a power cut may cost. The database stays whole either way.
+        conn.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=10000;")?;
+        if let Err(e) = before_threads(&conn, path) {
+            // (what follows only adds; a disk too full for a copy does not keep the daemon away)
+            eprintln!("quattro: no copy of the database before threads: {e:#}");
+        }
         conn.execute_batch(SCHEMA)?;
         migrate(&conn)?;
         Ok(Self { conn })
@@ -701,7 +765,7 @@ impl Store {
     // ------------------------------------------------------------ groups
 
     pub fn groups(&self) -> Result<Vec<Group>> {
-        let mut st = self.conn.prepare("SELECT * FROM groups ORDER BY id")?;
+        let mut st = self.conn.prepare(&format!("{GROUPS} ORDER BY id"))?;
         Ok(st.query_map([], group_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -714,7 +778,7 @@ impl Store {
 
     pub fn group(&self, id: i64) -> Result<Group> {
         self.conn
-            .query_row("SELECT * FROM groups WHERE id = ?", [id], group_row)
+            .query_row(&format!("{GROUPS} WHERE id = ?"), [id], group_row)
             .optional()?
             .with_context(|| format!("no group {id}"))
     }
@@ -725,15 +789,15 @@ impl Store {
             return self.group(id);
         }
         self.conn
-            .query_row("SELECT * FROM groups WHERE name = ?", [key], group_row)
+            .query_row(&format!("{GROUPS} WHERE name = ?"), [key], group_row)
             .optional()?
             .with_context(|| format!("no group named {key:?}"))
     }
 
     pub fn create_group(&self, name: &str, cwd: &str) -> Result<Group> {
-        // given here: a database made before keeps the old column default
+        // given here: a database made before keeps the old column defaults
         self.conn.execute(
-            "INSERT INTO groups (name, cwd, chain_budget, created_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO groups (name, cwd, chain_budget, created_at, threads) VALUES (?, ?, ?, ?, 1)",
             params![name, cwd, CHAIN_BUDGET, now()],
         )?;
         self.group(self.conn.last_insert_rowid())
@@ -771,8 +835,7 @@ impl Store {
 
     /// The groups on an IM channel, by id (the boss writes to a group; a thread only pushes there).
     pub fn channel_groups(&self, channel: &str) -> Result<Vec<Group>> {
-        let mut stmt =
-            self.conn.prepare("SELECT * FROM groups WHERE im_channel = ? AND project IS NULL ORDER BY id")?;
+        let mut stmt = self.conn.prepare(&format!("{GROUPS} WHERE im_channel = ? AND project IS NULL ORDER BY id"))?;
         let rows = stmt.query_map([channel], group_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -959,6 +1022,18 @@ impl Store {
             format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND removed = 0 ORDER BY is_lead DESC, id");
         let mut st = self.conn.prepare(&sql)?;
         Ok(st.query_map([group_id], member_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The models the engine's members use (None: the engine's default), each once.
+    pub fn engine_models(&self, engine: &str) -> Result<Vec<Option<String>>> {
+        let sql = "SELECT DISTINCT NULLIF(model, '') FROM members WHERE engine = ? AND removed = 0 ORDER BY 1";
+        Ok(self.conn.prepare(sql)?.query_map([engine], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Whether a member of the engine is at work.
+    pub fn engine_at_work(&self, engine: &str) -> Result<bool> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM members WHERE engine = ? AND removed = 0 AND status = 'working')";
+        Ok(self.conn.query_row(sql, [engine], |r| r.get(0))?)
     }
 
     pub fn member(&self, id: i64) -> Result<Member> {
@@ -1387,8 +1462,8 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The wake-ups that may fire now: all but those of threads where nobody works (closed, or
-    /// switched off), which go on once the thread does.
+    /// The wake-ups that may fire now: all but those of closed threads, which go on once the
+    /// thread is opened again.
     pub fn live_wakeups(&self) -> Result<Vec<crate::wakeups::Wakeup>> {
         let sql = format!("SELECT * FROM wakeups WHERE group_id NOT IN ({}) ORDER BY id", threads::ASLEEP);
         let mut st = self.conn.prepare(&sql)?;
@@ -2088,6 +2163,34 @@ impl Store {
 mod tests {
     use super::*;
 
+    /// What is saved outlives a daemon that dies at once, and is on the disk after [`to_disk`] (a
+    /// power cut keeps no more than that), with the store open and in use.
+    #[test]
+    fn what_is_saved_is_there_after_a_crash() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |n: &str| dir.path().join(n);
+        let s = Store::open(&file("a.db")).unwrap();
+        let mode = |p: &str| s.conn.query_row(&format!("PRAGMA {p}"), [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!((mode("synchronous"), mode("wal_autocheckpoint")), (1, 10_000));
+        let g = s.create_group("demo", "/p").unwrap();
+        let say = |t: &str| s.insert_message(g.id, "boss", t, &[], "chat", &MessageExtra::default()).unwrap();
+        // the files as they are now: what a killed daemon leaves
+        let left = |to: &str, all: bool| {
+            std::fs::copy(file("a.db"), file(to)).unwrap();
+            if all {
+                std::fs::copy(file("a.db-wal"), file(&format!("{to}-wal"))).unwrap();
+            }
+            let b = Store::open(&file(to)).unwrap();
+            b.messages(g.id, 0, None, 10).unwrap().into_iter().map(|m| m.text).collect::<Vec<_>>()
+        };
+        say("one");
+        assert_eq!(left("killed.db", true), ["one"]);
+        to_disk(&Connection::open(file("a.db")).unwrap()).unwrap();
+        assert_eq!(left("disk.db", false), ["one"]);
+        say("two");
+        assert_eq!(left("later.db", true), ["one", "two"]);
+    }
+
     /// The light list leaves out only the bodies of done cards; the sums and searches every window
     /// repeats find their rows by an index.
     #[test]
@@ -2198,6 +2301,67 @@ mod tests {
         assert!(new > 27);
         s.relay_delivered(4, 27).unwrap();
         assert_eq!(s.relay_held(4).unwrap().len(), 1);
+    }
+
+    /// Threads are how every project works: a database from before them, or with some projects' still
+    /// switched off, has them on after one copy of it; nothing else in it changes.
+    #[test]
+    fn every_project_gets_threads_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let copies = |at: &Path| std::fs::read_dir(at.join("backups")).map_or(0, |d| d.count());
+        // 0.1.79 knows no threads; 0.1.81 had a switch
+        for (n, switch) in [false, true].into_iter().enumerate() {
+            let home = dir.path().join(n.to_string());
+            std::fs::create_dir_all(&home).unwrap();
+            let path = home.join("quattro.db");
+            let s = Store::open(&path).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            for name in ["one", "two", "three"] {
+                let g = s.create_group(name, "/p").unwrap().id;
+                let m = s.create_member(g, "lead", true, &claude).unwrap();
+                s.set_session(m.id, Some(name)).unwrap();
+                s.insert_message(g, "boss", "hi", &[], "chat", &Default::default()).unwrap();
+            }
+            s.conn.execute("UPDATE groups SET im_channel = 'wechat' WHERE id = 1", []).unwrap();
+            let mut t = 0;
+            if switch {
+                t = s.begin_thread(1, "Footer", true, None).unwrap().id;
+                s.conn.execute_batch("UPDATE groups SET threads = 0 WHERE id != 1").unwrap();
+            } else {
+                for c in ["project", "title", "titled", "threads", "closed_at", "result", "origin"] {
+                    s.conn.execute_batch(&format!("ALTER TABLE groups DROP COLUMN {c}")).unwrap();
+                }
+                s.conn.execute_batch("ALTER TABLE members DROP COLUMN person").unwrap();
+            }
+            s.conn.execute_batch("PRAGMA user_version = 1").unwrap();
+            let rest = |s: &Store| {
+                let all = "SELECT group_concat(m.id || m.session_id || g.name || COALESCE(g.im_channel, '')) ||
+                             (SELECT group_concat(id || text) FROM messages)
+                           FROM members m JOIN groups g ON g.id = m.group_id WHERE g.id < 4";
+                s.conn.query_row(all, [], |r| r.get::<_, String>(0)).unwrap()
+            };
+            let was = rest(&s);
+            drop(s);
+            assert_eq!(copies(&home), 0, "a new database needs no copy");
+
+            for _ in 0..2 {
+                let s = Store::open(&path).unwrap();
+                assert_eq!(rest(&s), was);
+                let on = "SELECT group_concat(threads) FROM groups WHERE project IS NULL";
+                assert_eq!(s.conn.query_row(on, [], |r| r.get::<_, String>(0)).unwrap(), "1,1,1");
+                assert!(s.projects().unwrap().iter().all(|g| g.threads && g.split == (switch && g.id == 1)));
+                assert_eq!(s.threads(1).unwrap().iter().map(|g| g.id).collect::<Vec<_>>(), [t][..usize::from(switch)]);
+                assert_eq!(copies(&home), 1);
+            }
+            let copy = std::fs::read_dir(home.join("backups")).unwrap().next().unwrap().unwrap().path();
+            let copy = Connection::open(copy).unwrap();
+            assert_eq!(copy.query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0)).unwrap(), 3);
+            assert_eq!(copy.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+
+            let s = Store::open(&path).unwrap();
+            let new = s.create_group("new", "/p").unwrap();
+            assert!(new.threads && !new.split && s.begin_thread(new.id, "Footer", true, None).is_ok());
+        }
     }
 
     /// A database from before the design's fields gets them, empty, and works as before.

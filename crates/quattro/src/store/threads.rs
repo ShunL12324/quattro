@@ -3,50 +3,29 @@
 //! scratch and temp folders and stops all hang on that row, so one member is at work in several
 //! threads at once without one getting into the other. `members.person` says who the row is in main.
 
-use std::path::Path;
-
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, FixedOffset};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
-use super::{MEMBER_COLS, Store, group_row, member_row, message_row, run_row};
+use super::{GROUPS, MEMBER_COLS, Store, group_row, member_row, message_row, run_row};
 use crate::coded::coded;
 use crate::model::{Group, Member, Message, Origin, Run, now};
 
-/// The threads nobody works in: closed, or switched off with their project's.
-pub(super) const ASLEEP: &str = "SELECT t.id FROM groups t JOIN groups p ON p.id = t.project
-                                  WHERE t.closed_at IS NOT NULL OR p.threads = 0";
+/// The threads nobody works in: closed ones.
+pub(super) const ASLEEP: &str = "SELECT id FROM groups WHERE closed_at IS NOT NULL";
 
 impl Store {
     /// A project's threads, oldest first (main is the project itself, not among them).
     pub fn threads(&self, project: i64) -> Result<Vec<Group>> {
-        let mut st = self.conn.prepare("SELECT * FROM groups WHERE project = ? ORDER BY id")?;
+        let mut st = self.conn.prepare(&format!("{GROUPS} WHERE project = ? ORDER BY id"))?;
         Ok(st.query_map([project], group_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn set_threads(&self, project: i64, on: bool) -> Result<Group> {
-        self.conn.execute("UPDATE groups SET threads = ? WHERE id = ?", params![on, project])?;
-        self.group(project)
-    }
-
-    /// Refuses what would go on in a thread where nobody works: closed, or switched off with its
-    /// project's threads.
+    /// Refuses what would go on in a closed thread.
     pub fn check_open(&self, group_id: i64) -> Result<()> {
-        let g = self.group(group_id)?;
-        self.check_on(&g)?;
-        if g.closed_at.is_some() {
+        if self.group(group_id)?.closed_at.is_some() {
             return Err(coded("thread_closed", json!({}), "this thread is closed; the boss can reopen it"));
-        }
-        Ok(())
-    }
-
-    /// Refuses a thread whose project has its threads switched off.
-    pub fn check_on(&self, g: &Group) -> Result<()> {
-        if let Some(p) = g.project
-            && !self.group(p)?.threads
-        {
-            return Err(coded("thread_off", json!({}), "this thread is switched off with its project's threads"));
         }
         Ok(())
     }
@@ -153,9 +132,6 @@ impl Store {
         let p = self.group(project)?;
         if p.project.is_some() {
             bail!("{} is a thread itself", p.name);
-        }
-        if !p.threads {
-            return Err(coded("thread_off", json!({}), format!("{} has its threads switched off", p.name)));
         }
         let tx = self.conn.unchecked_transaction()?;
         let title = if titled { title.to_string() } else { self.untitled(project, title)? };
@@ -265,23 +241,12 @@ impl Store {
     pub fn has_worked(&self, member: i64) -> Result<bool> {
         Ok(self.conn.prepare("SELECT 1 FROM runs WHERE member_id = ? AND status = 'ok'")?.exists([member])?)
     }
-
-    /// Copies the whole database to `to`, which must not exist yet.
-    pub fn backup(&self, to: &Path) -> Result<()> {
-        let path = to.to_str().context("the backup's path is not UTF-8")?;
-        self.conn.execute("VACUUM INTO ?", [path]).with_context(|| format!("backing up to {path}"))?;
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::store::MemberConfig;
-
-    fn people(s: &Store, g: i64) -> Vec<(i64, String, String)> {
-        s.members(g).unwrap().into_iter().map(|m| (m.id, m.name, m.engine)).collect()
-    }
 
     #[test]
     fn a_thread_has_the_projects_people_with_rows_of_their_own() {
@@ -291,8 +256,7 @@ mod tests {
         s.create_member(p.id, "lead", true, &cfg("claude")).unwrap();
         let kai = s.create_member(p.id, "kai", false, &cfg("codex")).unwrap();
         s.set_session(kai.id, Some("main-session")).unwrap();
-        assert!(s.begin_thread(p.id, "Footer", true, None).is_err(), "off until switched on");
-        assert!(s.set_threads(p.id, true).unwrap().threads);
+        assert!(!s.group(p.id).unwrap().split);
 
         let a = s.begin_thread(p.id, "Footer", true, None).unwrap();
         let b = s.begin_thread(p.id, "Footer", true, None).unwrap();
@@ -300,6 +264,7 @@ mod tests {
         assert_ne!(a.name, b.name);
         assert!(s.begin_thread(a.id, "deeper", true, None).is_err(), "a thread belongs to a project");
         assert_eq!(s.threads(p.id).unwrap().len(), 2);
+        assert!(s.group(p.id).unwrap().split && !a.split && !a.threads);
         for t in [&a, &b] {
             let there = s.member_by_name(t.id, "kai").unwrap();
             assert_ne!(there.id, kai.id);
@@ -308,7 +273,7 @@ mod tests {
         }
         assert_eq!(s.member(kai.id).unwrap().session_id.as_deref(), Some("main-session"));
 
-        // switched off: only main is woken; what waits in the thread is there when it is on again
+        // closed: only main is woken; what waits in the thread is there when it is opened again
         let there = s.member_by_name(a.id, "kai").unwrap();
         for m in [&kai, &there] {
             let msg =
@@ -317,10 +282,10 @@ mod tests {
         }
         let due = |s: &Store| s.members_to_wake().unwrap().into_iter().map(|m| m.id).collect::<Vec<_>>();
         assert_eq!(due(&s), [kai.id, there.id]);
-        s.set_threads(p.id, false).unwrap();
+        s.close_thread(a.id, None).unwrap();
         assert!(s.check_open(a.id).is_err() && s.check_open(p.id).is_ok());
         assert_eq!(due(&s), [kai.id]);
-        s.set_threads(p.id, true).unwrap();
+        s.reopen_thread(a.id).unwrap();
         assert_eq!(due(&s), [kai.id, there.id]);
     }
 
@@ -330,7 +295,6 @@ mod tests {
         let p = s.create_group("demo", "/p").unwrap();
         s.create_member(p.id, "lead", true, &MemberConfig { engine: Some("claude".into()), ..Default::default() })
             .unwrap();
-        s.set_threads(p.id, true).unwrap();
         let begin = |title: &str, titled: bool| s.begin_thread(p.id, title, titled, None).unwrap();
         let title = |title: &str, titled: bool| begin(title, titled).title.unwrap();
         assert_eq!(title("Footer", false), "Footer");
@@ -342,21 +306,5 @@ mod tests {
         assert_eq!(title("(draft) Menu", false), "(2) (draft) Menu");
         assert_eq!(title("Footer", true), "Footer", "a title given is kept as it is");
         assert_eq!(s.title_thread(second.id, "Footer").unwrap().title.as_deref(), Some("Footer"));
-    }
-
-    #[test]
-    fn a_backup_opens_as_it_was() {
-        let dir = tempfile::tempdir().unwrap();
-        let s = Store::open(&dir.path().join("a.db")).unwrap();
-        let p = s.create_group("demo", "/p").unwrap();
-        s.create_member(p.id, "lead", true, &MemberConfig { engine: Some("claude".into()), ..Default::default() })
-            .unwrap();
-        let to = dir.path().join("b.db");
-        s.backup(&to).unwrap();
-        s.set_threads(p.id, true).unwrap();
-        assert!(s.backup(&to).is_err(), "never over an earlier one");
-        let b = Store::open(&to).unwrap();
-        assert!(!b.group(p.id).unwrap().threads);
-        assert_eq!(people(&b, p.id), people(&s, p.id));
     }
 }
