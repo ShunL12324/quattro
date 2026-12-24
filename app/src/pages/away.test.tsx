@@ -342,7 +342,7 @@ describe("the page after a day away", () => {
     expect(items()).toHaveLength(2);
 
     expect(host.querySelector("aside .usage-total")?.textContent).toContain(t.usage.amount(25_000));
-    expect(host.querySelector("aside .usage-total")?.textContent).toContain(t.usage.reread(t.usage.amount(900_000)));
+    expect(host.querySelector<HTMLElement>("aside .usage-total")?.title).toBe(t.usage.reread(t.usage.amount(900_000)));
 
     // left and opened again
     await show(false);

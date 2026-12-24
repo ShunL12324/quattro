@@ -99,8 +99,8 @@ pub struct Post {
     /// The service cannot be reached, or its quota is used up: when the next try is, by itself. `resume` or a
     /// comment of the boss's tries at once. Only while it is `doing`; others in it may be at work meanwhile.
     pub retry_at: Option<Ms>,
-    /// Its work is ready, and goes in by itself once this other post is through with the project's folder. Only while
-    /// it is `doing`.
+    /// It goes on by itself once this other post is done: it needs what that one is making, or its work is ready and
+    /// that one is not through with the project's folder. Only while it is `doing`.
     pub waits_for: Option<Id>,
     /// One line for the boss: how it ended.
     pub result: Option<String>,
@@ -649,6 +649,9 @@ pub enum Act {
     /// Moderator: a folder to change files in without a piece of work: the project's own, or one of this post's
     /// while another post works there. The id is the post's.
     Place { post: Id },
+    /// Moderator: the post needs what `other`, an open post of the project, is making. It stays `doing`, and its
+    /// moderator is woken once that one is solved. The id is the post's.
+    Wait { post: Id, other: Id },
     /// Owner: the piece is done, with one line for the boss. The id is the piece's.
     Done { work: Id, result: String },
     /// Moderator: the piece's branch goes into the one it came from. The id is the piece's.

@@ -32,6 +32,7 @@ import {
   useWork,
   whyNot,
 } from "../hooks.tsx";
+import { summarizePostChanges } from "./format.ts";
 
 const INITIAL_FILES = 200;
 const MORE_FILES = 200;
@@ -464,14 +465,12 @@ export function ChangesModal({
 export function PostChangesModal({
   postId,
   target,
-  branchTotals,
   folderMissing,
   onClose,
   t,
 }: {
   postId: Id;
   target: ChangesTarget;
-  branchTotals: { files: number; added: number; removed: number } | null;
   folderMissing: boolean;
   onClose: () => void;
   t: Text;
@@ -494,13 +493,11 @@ export function PostChangesModal({
       const b = work?.branch;
       return b ? { files: b.files, added: b.added, removed: b.removed } : undefined;
     }
-    if (branchTotals) return branchTotals;
-    const paths = new Set<string>();
-    for (const s of sessions) {
-      for (const c of s.changed) paths.add(c.path);
-    }
-    return paths.size > 0 ? { files: paths.size } : undefined;
-  }, [branchTotals, sessions, target, work?.branch]);
+    const postSummary = summarizePostChanges(works, sessions);
+    return postSummary?.files !== undefined
+      ? { files: postSummary.files, added: postSummary.added, removed: postSummary.removed }
+      : undefined;
+  }, [sessions, target, work?.branch, works]);
 
   return (
     <ChangesModal

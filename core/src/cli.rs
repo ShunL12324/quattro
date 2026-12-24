@@ -133,6 +133,11 @@ enum Command {
         #[arg(value_name = "#N")]
         into: String,
     },
+    /// Your post needs what another one is making; you are woken once that is solved
+    Wait {
+        #[arg(value_name = "#N")]
+        other: String,
+    },
     /// Your piece's own branch; prints the folder to change files in
     Branch,
     /// Your piece is done, with one line on what there is now
@@ -214,6 +219,10 @@ pub fn main() -> Result<()> {
         Command::Join { into } => {
             act(json!({ "do": "join", "into": into }))?;
             print("joined\n")
+        }
+        Command::Wait { other } => {
+            act(json!({ "do": "wait", "other": other }))?;
+            print("waiting; end your turn, you are woken once it is solved\n")
         }
         Command::Title { title, section } => {
             act(json!({ "do": "title", "title": title, "section": section }))?;

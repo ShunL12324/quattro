@@ -59,6 +59,7 @@ export function RailGroup(p: { title: string; action?: ReactNode; children: Reac
 }
 
 /** A place in the rail: a project by its mark, or with `icon` a page of the app. */
+/** `count`: posts that wait for the boss. While some do, `workingLabel` is left out, not to be read as one with it. */
 export function RailRow(p: {
   label: string;
   icon?: IconName;
@@ -92,7 +93,7 @@ export function RailRow(p: {
         </span>
       )}
       <span className="clip">{p.label}</span>
-      {p.workingLabel && <span className="rail-working">{p.workingLabel}</span>}
+      {p.workingLabel && !p.count && <span className="rail-working">{p.workingLabel}</span>}
       {!!p.count && <small>{p.count}</small>}
     </button>
   );

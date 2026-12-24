@@ -11,10 +11,9 @@ use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use quattro_core::contract::{Core, WeChat, WeChatState};
 use quattro_core::core::serve_with;
-use quattro_core::engine::{Boxed, Engine, Engines, Incoming, Job, Report, Start};
+use quattro_core::engine::{Boxed, Engine, Engines, Inbox, Job, Report, Start};
 use quattro_core::wechat::{Phone, ilink::ILink};
 use serde_json::{Value, json};
-use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_tungstenite::tungstenite::Message;
 
 /// Tencent's side.
@@ -145,7 +144,7 @@ impl Engine for Script {
     fn run<'a>(
         &'a self,
         job: &'a Job,
-        _: &'a mut UnboundedReceiver<Incoming>,
+        _: &'a mut Inbox,
         report: &'a (dyn Fn(Report) + Send + Sync),
     ) -> Boxed<'a, anyhow::Result<()>> {
         Box::pin(async move {
@@ -234,15 +233,13 @@ impl Client {
         panic!("not {n}: {:?}", self.wechat().await);
     }
 
-    /// The one is halted, the other asks.
-    async fn both_stand(&self, halted: i64, asking: i64) {
+    /// The posts of these numbers are in these states.
+    async fn posts(&self, states: &[(i64, &str)]) {
         let mut all = Value::Null;
         for _ in 0..400 {
             all = self.ask("/sync", None).await;
-            let is = |n: i64, state: &str| {
-                all["rows"]["post"].as_array().unwrap().iter().any(|p| p["n"] == n && p["state"] == state)
-            };
-            if is(halted, "halted") && is(asking, "asking") {
+            let posts = all["rows"]["post"].as_array().unwrap();
+            if states.iter().all(|(n, state)| posts.iter().any(|p| p["n"] == *n && p["state"] == *state)) {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
@@ -281,6 +278,7 @@ async fn the_boss_goes_on_from_the_phone() {
         c.ask("/do", Some(json!({ "key": "p", "do": "project", "path": forum }))).await["id"].as_i64().unwrap();
     // solved before the phone was there: no news
     c.post(project, "early").await;
+    c.posts(&[(1, "done")]).await;
 
     assert_eq!(c.wechat().await.state, WeChatState::None);
     c.ask("/wechat", Some(json!({ "do": "connect", "lang": "en" }))).await;
@@ -323,7 +321,7 @@ async fn the_boss_goes_on_from_the_phone() {
     let n = fake.lock().unwrap().sent.len();
     c.post(project, "broken pipe").await;
     c.post(project, "which colour").await;
-    c.both_stand(3, 4).await;
+    c.posts(&[(3, "halted"), (4, "asking")]).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(fake.lock().unwrap().sent.len(), n);
     socket.send(watch(false)).await.unwrap();

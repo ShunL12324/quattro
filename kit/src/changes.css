@@ -280,7 +280,6 @@
 
 /* Long lines wrap: a scrollbar sideways would be at the end of the file, and push the new side out of sight. */
 .diff-lines {
-  padding-block: var(--u3);
   font: var(--code);
 }
 

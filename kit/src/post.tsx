@@ -92,7 +92,11 @@ export function Said(p: {
           </header>
           {p.children}
           {p.extra}
-          {p.now && <footer>{p.now}</footer>}
+          {p.now && (
+            <footer className="clip" title={p.now}>
+              {p.now}
+            </footer>
+          )}
           {p.failed && (
             <p role="alert">
               {p.failed.why}
@@ -126,12 +130,11 @@ export function Usage(p: { name: string; amount: string; share: number; title: s
   );
 }
 
-/** The sum above `Usage` parts, and below it what it leaves out. */
-export function UsageTotal(p: { amount: string; note?: string }) {
+/** The sum above `Usage` parts. `title`: what it leaves out. */
+export function UsageTotal(p: { amount: string; title?: string }) {
   return (
-    <p className="usage-total">
-      <b>{p.amount}</b>
-      {p.note && <small>{p.note}</small>}
+    <p className="usage-total" title={p.title}>
+      {p.amount}
     </p>
   );
 }
@@ -157,7 +160,10 @@ export function Person(p: { face: Face; tag?: string; work?: string; doing: stri
             {p.work}
           </span>
         )}
-        <span>{p.doing}</span>
+        {/* (what somebody at work is doing changes all the time: one line, so that nothing moves) */}
+        <span className={p.face.light === "work" ? "clip" : undefined} title={p.doing}>
+          {p.doing}
+        </span>
       </div>
     </div>
   );

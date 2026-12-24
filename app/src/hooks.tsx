@@ -42,10 +42,10 @@ import {
   type CoreTarget,
   defaultPickFolder,
   defaultResolveTarget,
+  isWindowActive,
   MAX_UPLOAD_BYTES,
   RefusedError,
-  isWindowActive,
-} from "./connection.ts";
+  type SaveMemberInput,
 } from "./connection.ts";
 import { clipboardFiles, isImageName, openComputerFile, pathsText } from "./files.ts";
 import {

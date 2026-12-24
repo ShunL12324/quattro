@@ -111,6 +111,8 @@ export interface Text {
     splitWhy: string;
     joinedWhy: string;
     joinedFromWhy: string;
+    /** The newest thing in a post: that other one was joined into it. */
+    joinedHere: (n: number, title: string) => string;
     related: string;
     best: string;
     picked: string;
@@ -275,7 +277,7 @@ export interface Text {
     now: string;
     formatWhen: (ms: Ms, now?: Ms) => string;
   };
-  /** A post whose work goes in once another is through with the project's folder (`waits_for`). */
+  /** A post that goes on by itself once another is done (`waits_for`). */
   waits: { line: (n: number) => string; open: (n: number) => string };
   refusal: Record<Refusal | "gone", string>;
   /** It was not refused: it did not come to the core. */
@@ -573,6 +575,7 @@ const ZH: Text = {
     splitWhy: "分出",
     joinedWhy: "已并入",
     joinedFromWhy: "并入",
+    joinedHere: (n, title) => `#${n} ${title} 并到了这一帖`,
     related: "相关帖子",
     best: "推荐",
     picked: "已选",
@@ -741,7 +744,7 @@ const ZH: Text = {
     now: "现在就试",
     formatWhen: (ms, now) => formatRetryWhenFor("zh", ms, now),
   },
-  waits: { line: (n) => `等 #${n} 用完项目文件夹`, open: (n) => `打开 #${n}` },
+  waits: { line: (n) => `等 #${n} 做完`, open: (n) => `打开 #${n}` },
   refusal: {
     invalid: "内容无效，请检查后重试。",
     unknown: "连接凭证无效，请重新连接。",
@@ -862,6 +865,7 @@ const EN: Text = {
     splitWhy: "Split off",
     joinedWhy: "Joined into",
     joinedFromWhy: "Joined from",
+    joinedHere: (n, title) => `#${n} ${title} was joined into this post`,
     related: "Related posts",
     best: "Recommended",
     picked: "Chosen",
@@ -1034,7 +1038,7 @@ const EN: Text = {
     now: "Try now",
     formatWhen: (ms, now) => formatRetryWhenFor("en", ms, now),
   },
-  waits: { line: (n) => `Waiting for #${n} to finish with the project folder`, open: (n) => `Open #${n}` },
+  waits: { line: (n) => `Waiting for #${n} to be done`, open: (n) => `Open #${n}` },
   refusal: {
     invalid: "Invalid request. Please check your input and try again.",
     unknown: "Invalid session token. Please reconnect.",

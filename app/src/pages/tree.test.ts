@@ -6,7 +6,7 @@ import {
   isCommentFresh,
   postHeadTitle,
   postTone,
-  sumBranches,
+  summarizePostChanges,
   workHasFresh,
   workLine,
   workOwnerLight,
@@ -249,17 +249,117 @@ describe("format helpers for Step 2", () => {
     ).toBe("正在改");
 
     expect(hasBranchChange(null)).toBe(false);
+    // Two pieces with disjoint files -> exact file count and summed lines
     expect(
-      sumBranches([
-        { branch: { name: "a", into: "m", files: 4, added: 168, removed: 22, paths: [], folder: null, merged: true } },
-        { branch: { name: "b", into: "m", files: 2, added: 61, removed: 8, paths: [], folder: null, merged: true } },
+      summarizePostChanges([
         {
-          branch: { name: "c", into: "m", files: 3, added: 57, removed: 11, paths: [], folder: "/tmp", merged: false },
+          dropped: false,
+          branch: {
+            name: "a",
+            into: "m",
+            files: 2,
+            added: 100,
+            removed: 10,
+            paths: ["a.ts", "b.ts"],
+            folder: null,
+            merged: true,
+          },
         },
-        { branch: null },
+        {
+          dropped: false,
+          branch: {
+            name: "b",
+            into: "m",
+            files: 1,
+            added: 20,
+            removed: 5,
+            paths: ["c.ts"],
+            folder: "/tmp",
+            merged: false,
+          },
+        },
+        { dropped: false, branch: null },
       ]),
-    ).toEqual({ files: 9, added: 286, removed: 41 });
-    expect(sumBranches([{ branch: null }])).toBeNull();
+    ).toEqual({ files: 3, added: 120, removed: 15 });
+    // One file in two pieces + moderator direct commit + dropped piece ignored -> unique file count, lines omitted
+    expect(
+      summarizePostChanges(
+        [
+          {
+            dropped: false,
+            branch: {
+              name: "a",
+              into: "m",
+              files: 2,
+              added: 100,
+              removed: 10,
+              paths: ["a.ts", "shared.ts"],
+              folder: null,
+              merged: true,
+            },
+          },
+          {
+            dropped: false,
+            branch: {
+              name: "b",
+              into: "m",
+              files: 2,
+              added: 40,
+              removed: 8,
+              paths: ["b.ts", "shared.ts"],
+              folder: "/tmp",
+              merged: false,
+            },
+          },
+          {
+            dropped: true,
+            branch: {
+              name: "d",
+              into: "m",
+              files: 2,
+              added: 99,
+              removed: 99,
+              paths: ["dropped1.ts", "dropped2.ts"],
+              folder: null,
+              merged: false,
+            },
+          },
+        ],
+        [{ changed: [{ path: "README.md", at: 1 }] }],
+      ),
+    ).toEqual({ files: 4 });
+    // Single piece with truncated/legacy paths still knows its own exact count and lines
+    expect(
+      summarizePostChanges([
+        {
+          dropped: false,
+          branch: { name: "a", into: "m", files: 250, added: 500, removed: 50, paths: [], folder: null, merged: true },
+        },
+      ]),
+    ).toEqual({ files: 250, added: 500, removed: 50 });
+    // Multiple pieces where one lacks full paths -> exact deduplicated count is unknown without reading git
+    expect(
+      summarizePostChanges([
+        {
+          dropped: false,
+          branch: { name: "a", into: "m", files: 4, added: 168, removed: 22, paths: [], folder: null, merged: true },
+        },
+        {
+          dropped: false,
+          branch: {
+            name: "b",
+            into: "m",
+            files: 2,
+            added: 61,
+            removed: 8,
+            paths: ["a.ts", "b.ts"],
+            folder: null,
+            merged: true,
+          },
+        },
+      ]),
+    ).toEqual({});
+    expect(summarizePostChanges([{ dropped: false, branch: null }])).toBeNull();
 
     // Post tones & fresh comment / work helpers
     expect(postTone("asking")).toBe("asking");

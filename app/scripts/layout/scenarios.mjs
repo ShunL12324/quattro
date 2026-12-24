@@ -57,8 +57,8 @@ export const SCENARIOS = [
           beads110: row110 ? row110.querySelectorAll(".beads").length : -1,
         };
       });
-      if (homeCheck.tones.join(",") !== "asking,news,doing,done") {
-        out.push({ check: "home groups", detail: `expected asking,news,doing,done, got ${homeCheck.tones.join(",")}` });
+      if (homeCheck.tones.join(",") !== "asking,doing,news,done") {
+        out.push({ check: "home groups", detail: `expected asking,doing,news,done, got ${homeCheck.tones.join(",")}` });
       }
       if (homeCheck.news112 !== "true") {
         out.push({ check: "home news", detail: `expected #112 data-news="true", got "${homeCheck.news112}"` });
@@ -176,7 +176,7 @@ export const SCENARIOS = [
       if (initial.askOptions !== 2) {
         out.push({ check: "Ask options", detail: `expected 2 Ask options under #c6, got ${initial.askOptions}` });
       }
-      if (initial.steps !== 5 || !initial.sideText.includes("9 个文件")) {
+      if (initial.steps !== 5 || !initial.sideText.includes("8 个文件")) {
         out.push({ check: "post sidebar", detail: `unexpected sidebar steps=${initial.steps}` });
       }
 

@@ -90,6 +90,10 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 only_boss(&me)?;
                 leave(tx, member.0)?
             }
+            Act::Wait { post, other } => {
+                moderates(tx, &me, post.0)?;
+                wait(tx, post.0, other.0)?
+            }
             Act::Say { post, parent, body } => say(tx, key, me.as_ref(), post.0, parent.map(|p| p.0), body)?,
             Act::Title { post, title, section } => {
                 moderates(tx, &me, post.0)?;
@@ -282,6 +286,9 @@ fn join(tx: &Tx, key: &str, me: Option<&SessionInfo>, post: i64, into: i64) -> R
     all_done(tx, post)?;
     tx.forget_post(post, me.map(|m| m.id))?;
     tx.join_post(post, into)?;
+    for next in tx.who_waits_on(post)?.iter().filter(|p| p.id.0 != into) {
+        tx.set_waits_on(next.id.0, into)?;
+    }
     make_way(tx, post, true)?;
     let body = format!("#{}\n\n{}", from.n, from.body);
     let id = tx.add_comment(key, into, None, (from.author.map(|a| a.0), None), &body)?;
@@ -343,11 +350,37 @@ fn resume(tx: &Tx, post: i64, work: Option<i64>) -> Result<i64, Error> {
     Ok(post)
 }
 
+/// The post needs what the other one is making.
+fn wait(tx: &Tx, post: i64, other: i64) -> Result<i64, Error> {
+    let (this, that) = (the_post(tx, post)?, the_post(tx, other)?);
+    if post == other || this.project != that.project {
+        return Err(refuse(Refusal::Invalid, "a post waits for another one of its project"));
+    }
+    if that.state == PostState::Done {
+        let message = format!("#{} is solved already: go on with what is there", that.n);
+        return Err(refuse(Refusal::Conflict, message));
+    }
+    let mut next = Some(other);
+    while let Some(id) = next {
+        if id == post {
+            return Err(refuse(Refusal::Conflict, format!("#{} waits for this post itself", that.n)));
+        }
+        next = tx.waits_on(id)?;
+    }
+    tx.set_waits_on(post, other)?;
+    Ok(post)
+}
+
 /// Whoever waits because the post worked in the project's folder tries again: it is through (`over`), or for
 /// now nobody goes on with it.
 fn make_way(tx: &Tx, post: i64, over: bool) -> Result<(), Error> {
     if over {
         tx.set_waits(post, false)?;
+        for next in tx.who_waits_on(post)? {
+            tx.set_waits(next.id.0, false)?;
+            let session = tx.session_in(next.id.0, next.moderator.0)?;
+            tx.add_wake(session, None, Why::Ready, false)?;
+        }
     }
     let project = the_post(tx, post)?.project.0;
     if tx.works_there(project)? != Some(post) {
