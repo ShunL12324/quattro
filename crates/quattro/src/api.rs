@@ -189,8 +189,8 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
 /// left behind, and the thread itself (opened again, deleted).
 const IN_CLOSED: &[&str] = &["closed", "library", "members", "former", "leftovers", "read"];
 
-/// Refuses every change to a thread where nobody works (Store::check_open), whoever asks: an older
-/// window or a paired computer may not know that the thread is closed or switched off.
+/// Refuses every change to a closed thread (Store::check_open), whoever asks: an older window or a
+/// paired computer may not know that it is closed.
 async fn thread_open(
     State(app): AppState,
     route: axum::extract::MatchedPath,
@@ -208,7 +208,7 @@ async fn thread_open(
         let refused = {
             let db = app.db();
             // (no such group: the route says so)
-            db.find_group(&key).ok().and_then(|g| if kept { db.check_on(&g) } else { db.check_open(g.id) }.err())
+            db.find_group(&key).ok().filter(|_| !kept).and_then(|g| db.check_open(g.id).err())
         };
         if let Some(e) = refused {
             return ApiError(e).into_response();
@@ -320,15 +320,13 @@ fn in_list(db: &crate::store::Store, g: &Group, unread_limit: i64) -> anyhow::Re
         db.members(g.id)?.into_iter().filter(|m| m.status == "working").map(|m| m.name).collect();
     v["working"] = json!(at_work.len());
     v["last_mention_id"] = json!(db.last_boss_mention(g.id)?);
-    if g.threads || g.project.is_some() {
-        v["at_work"] = json!(at_work);
-        v["waited_for"] = json!(db.waited_for(g.id)?);
-        let last = db.last_said(g.id)?;
-        v["last_at"] = json!(last.as_ref().map_or(&g.created_at, |m| &m.created_at));
-        let line = db.last_aside(g.id)?.into_iter().chain(last).max_by_key(|m| m.id);
-        v["last_line"] =
-            json!(line.map(|m| json!({ "who": m.sender, "text": m.text.chars().take(LINE).collect::<String>() })));
-    }
+    v["at_work"] = json!(at_work);
+    v["waited_for"] = json!(db.waited_for(g.id)?);
+    let last = db.last_said(g.id)?;
+    v["last_at"] = json!(last.as_ref().map_or(&g.created_at, |m| &m.created_at));
+    let line = db.last_aside(g.id)?.into_iter().chain(last).max_by_key(|m| m.id);
+    v["last_line"] =
+        json!(line.map(|m| json!({ "who": m.sender, "text": m.text.chars().take(LINE).collect::<String>() })));
     Ok(v)
 }
 
@@ -408,8 +406,6 @@ struct GroupPatch {
     /// A thread's title, given by the boss or its lead.
     title: Option<String>,
     by: Option<String>,
-    /// Switches the project's threads on or off (App::set_threads).
-    threads: Option<bool>,
 }
 
 /// A field that is there, even as `null` (`Some(None)`), apart from one that is absent (`None`).
@@ -425,9 +421,6 @@ async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Js
     let mut g = app.update_group(g.id, b.name.as_deref(), b.cwd.as_deref(), b.chain_budget)?;
     if let Some(channel) = b.im_channel {
         g = crate::im::bind(&app, g.id, channel.as_deref().filter(|c| !c.is_empty()))?;
-    }
-    if let Some(on) = b.threads {
-        g = app.set_threads(g.id, on)?;
     }
     ok(g)
 }
@@ -1612,13 +1605,10 @@ mod thread_tests {
             for (app, root, paired) in [(&pair.guest, "", false), (&pair.host, "/r/1", true)] {
                 let api = Api { client: reqwest::Client::new(), base: format!("{}{root}", pair.base) };
                 let streams = Api { client: reqwest::Client::new(), base: pair.base.clone() };
-                let on = json!({ "threads": true });
-                if paired {
-                    assert_eq!(api.call(Method::PATCH, "/groups/g", on).await.0, 403, "the switch stays there");
-                    app.set_threads(1, true).unwrap();
-                } else {
-                    assert_eq!(api.call(Method::PATCH, "/groups/g", on).await.0, 200);
-                }
+                // an older window's switch: nothing changes
+                let (status, g) = api.call(Method::PATCH, "/groups/g", json!({ "threads": false })).await;
+                assert_eq!(status, if paired { 403 } else { 200 }, "{g}");
+                assert!(paired || g["threads"] == true, "{g}");
                 let stream =
                     |q: &str| streams.client.get(format!("{}/events{q}", streams.base)).bearer_auth("local").send();
                 let (older, newer) = (stream("").await.unwrap(), stream("?threads=true").await.unwrap());
@@ -1715,10 +1705,6 @@ mod thread_tests {
                 assert_eq!(api.post(&closed, json!({ "closed": false })).await.0, 200);
                 assert!(app.db().members_to_wake().unwrap().iter().any(|m| m.group_id == t), "it goes on");
 
-                app.set_threads(1, false).unwrap();
-                refused("thread_off").await;
-                assert_eq!(api.post(&closed, close(true)).await.1["code"], "thread_off");
-                assert_eq!(api.call(Method::DELETE, &thread, Value::Null).await.0, if paired { 403 } else { 400 });
                 assert_eq!(api.post("/groups/g/messages", json!({ "text": "still here" })).await.0, 200);
 
                 // the event streams: threads only for who asked

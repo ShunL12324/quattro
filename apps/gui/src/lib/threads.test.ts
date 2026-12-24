@@ -42,7 +42,7 @@ describe("arrange", () => {
   });
 });
 
-it("a project whose threads are switched off shows as one with a single chat", () => {
+it("a project on an older computer, its threads switched off there, shows as one with a single chat", () => {
   const list = [main, thread(2, "2026-12-24T09:00:00Z")];
   expect([threadsOn(list, 2), several(list, 1)]).toEqual([true, true]);
   const off = [{ ...main, threads: false }, list[1]];
