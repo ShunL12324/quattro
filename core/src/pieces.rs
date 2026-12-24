@@ -153,6 +153,10 @@ impl Pieces {
                 write(&|_, _| Ok(()))
             }
             (Act::Done { result, .. }, tree) => {
+                // (kept, though this is refused)
+                if let Some(told) = store.write(|tx| flow::unheard(tx, &flow::asking(tx, who)?, work.0))? {
+                    return Err(refuse(Refusal::Conflict, told));
+                }
                 let mut went = Went::Nowhere;
                 if let Some(tree) = tree {
                     let left = self.uncommitted(&tree)?;
@@ -761,6 +765,20 @@ mod tests {
         fn tidy(&self) {
             self.pieces.tidy(&self.store, &self.pieces.untidy(&self.store).unwrap());
         }
+    }
+
+    #[test]
+    fn a_piece_is_not_done_before_its_owner_has_read_what_came_for_it_in_the_post() {
+        let b = bench(Some(""));
+        let (work, kai) = b.piece("kai");
+        b.does(b.moderator, Act::Say { post: b.post, parent: None, body: "@kai the gap too".into() }).unwrap();
+        let refused = b.done(work, kai).unwrap_err();
+        assert_eq!(refused.code, Refusal::Conflict);
+        assert!(refused.message.contains("the gap too"), "{}", refused.message);
+        assert_ne!(b.row(work).state, WorkState::Done);
+        b.done(work, kai).unwrap();
+        assert_eq!(b.row(work).state, WorkState::Done);
+        assert!(schedule::start(&b.store, 9).unwrap().iter().all(|g| Who::Session(g.session.id) != kai));
     }
 
     #[test]
