@@ -197,6 +197,7 @@
   "closedThread": {
     "text": "这件事已完成。要接着说，先重新打开。",
     "back": "回到「{{thread}}」",
-    "reopen": "重新打开"
+    "reopen": "重新打开",
+    "stopped_other": "{{names}} 还停着，@ 一下就会继续。"
   }
 }

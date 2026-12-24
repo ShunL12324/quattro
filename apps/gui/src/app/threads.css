@@ -342,6 +342,13 @@
     color: var(--ink);
   }
 
+  /* beside the column the header can be short: the way back keeps its icon (and its hint) */
+  @container (max-width: 520px) {
+    .origin-link .clip {
+      display: none;
+    }
+  }
+
   .with-threads > .group-head .folder-actions {
     flex: none;
   }
@@ -377,8 +384,19 @@
       display: none;
     }
 
-    .desktop.threaded:not(.has-caption, .no-panel) > .dock-toggle {
+    /* the header reaches the window's edge with the panel open too: it keeps clear of the window buttons, as
+     * it does with the panel folded (window.css .no-panel), and the panel's button stays beside them */
+    .desktop.threaded.has-caption {
+      --caption-offset: calc(var(--caption-reserve) + var(--u4));
+      --head-reserve: calc(var(--caption-offset) + var(--row));
+    }
+
+    .desktop.threaded > .dock-toggle {
       right: calc(var(--frame-inset) + var(--u5));
+    }
+
+    .desktop.threaded.has-caption > .dock-toggle {
+      right: calc(var(--frame-inset) + var(--caption-offset));
     }
   }
 }

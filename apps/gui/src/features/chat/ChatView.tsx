@@ -881,7 +881,7 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
 
 /** The composer with what it reads of the group (members, cards, paused, remote offline), so their changes render it alone. */
 function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: ReactNode }) {
-  const { t } = useTranslation("chat");
+  const { t } = useTranslation(["chat", "common"]);
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const forms = useForms(members);
@@ -894,6 +894,15 @@ function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: R
   });
   const working = workingMembers(members);
   const closed = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.closed_at);
+  // opened again here: who was stopped when it closed stays so until spoken to, which is said once
+  const [reopened, setReopened] = useState(false);
+  if (closed && !reopened) setReopened(true);
+  const stopped = reopened ? members.filter((m) => m.status === "stopped").map((m) => m.name) : [];
+  const still = paused
+    ? t("paused")
+    : stopped.length
+      ? t("closedThread.stopped", { count: stopped.length, names: stopped.join(t("common:listSeparator")) })
+      : null;
   if (closed)
     return (
       <div className="compose-area">
@@ -914,7 +923,7 @@ function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: R
         forms={forms}
         before={jumpLatest}
         remoteHost={offlineHost}
-        notice={paused && !working.length && !offlineHost ? <div className="composer-notice">{t("paused")}</div> : null}
+        notice={still && !working.length && !offlineHost ? <div className="composer-notice">{still}</div> : null}
       />
     </div>
   );

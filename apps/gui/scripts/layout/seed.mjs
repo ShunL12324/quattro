@@ -90,6 +90,8 @@ export function seed(d) {
   fs.mkdirSync(proj);
   project(proj);
   d.cli("boss", ["group", "create", "--cwd", proj, "--engine", "claude", "--role", "负责人", "布局检查"]);
+  // a second project: without threads beside one that has them
+  d.cli("boss", ["group", "create", "--cwd", proj, "--engine", "claude", "--role", "负责人", "另一个项目"]);
   const g = ["-g", "布局检查"];
   for (const [name, engine, role] of MEMBERS)
     d.cli("lead", ["recruit", ...g, "--engine", engine, "--role", role, name]);
