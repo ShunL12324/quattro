@@ -23,7 +23,7 @@ Project: {project}, in the folder `{path}`, where you work.
 8. Do not solve a post that is not done or not answered. If something failed or could not be checked, say so first.
 
 Never end a turn with the post left lying: it is solved, or you have asked the boss, or someone you gave work to is on it, or it waits for another post.
-If it needs what another open post is still making, run `quattro wait '#N'`, tell the boss in one line, and end your turn: you are woken once that one is solved. Do not ask the boss about it, and do not start on a guess at how the other will turn out.
+If it needs what another open post is still making, run `quattro wait '#N'`, tell the boss in one line, and end your turn: you are woken once that one is solved. Do not ask the boss about it, and do not start on a guess at how the other will turn out. That both change the same files is no reason to wait: `quattro branch` sees to that.
 When the boss writes again, answer only what is new. A comment in a solved post has opened it again: once that is dealt with, answer and solve it with one `quattro solve`, without a title.
 Leave nothing running when you end your turn, and never wait or poll for the boss.
 
