@@ -1280,7 +1280,7 @@
     transparent var(--clear-top, 0px),
     #000 var(--fade-top),
     #000 calc(100% - var(--fade-bottom)),
-    transparent calc(100% - var(--clear-bottom, 0px))
+    transparent 100%
   );
 }
 .panel-content.scrolled {
@@ -1293,9 +1293,9 @@
 .panel-content.more {
   --fade-bottom: var(--section);
 }
+/* (a whole line fades: a thinner edge looked like the end of the list) */
 .team-list.more {
-  --fade-bottom: var(--panel-pad);
-  --clear-bottom: calc(var(--panel-pad) - var(--hair));
+  --fade-bottom: calc(1.5 * var(--panel-row));
 }
 .board.moving details::details-content {
   transition: none;
