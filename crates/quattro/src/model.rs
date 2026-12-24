@@ -426,6 +426,10 @@ pub enum Event {
     Quota {
         snapshot: crate::quota::Quota,
     },
+    /// The settings file changed, or has a mistake now (crate::usage::show).
+    UsageSettings {
+        settings: serde_json::Value,
+    },
     /// An event of a paired computer, as it sent it.
     #[serde(rename = "remote_event")]
     Relayed {

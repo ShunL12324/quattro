@@ -26,7 +26,9 @@ mod quota;
 mod remote;
 mod scheduler;
 mod served;
+mod settings_file;
 mod store;
+mod usage;
 mod user_path;
 mod waiting;
 mod wakeups;
@@ -96,7 +98,10 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     im::start(&app);
     remote::start(&app);
     models::start(&home);
+    // (the settings are read before the engines are asked)
+    usage::reread(&app);
     quota::start(&app);
+    usage::start(&app);
     axum::serve(listener, api::router(app)).await?;
     Ok(())
 }
