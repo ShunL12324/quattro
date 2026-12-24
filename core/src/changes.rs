@@ -115,10 +115,17 @@ fn past(dir: &Path, branch: &str) -> Result<Vec<String>> {
         .collect())
 }
 
-fn work_range(dir: &Path, tree: &Tree, saved: &[String]) -> Result<Range> {
-    if let Some(hash) = saved.last() {
-        return Range::commit(dir, hash);
+/// What the piece changed: one merge as a rule; more, or a merge and what its branch has since, when a core ended
+/// between a merge and writing it down.
+fn work_ranges(dir: &Path, tree: &Tree, saved: &[String]) -> Result<Vec<Range>> {
+    let mut ranges = saved.iter().map(|hash| Range::commit(dir, hash)).collect::<Result<Vec<_>>>()?;
+    if ranges.is_empty() || (!tree.merged && git::has_branch(dir, &tree.branch)?) {
+        ranges.push(work_range(dir, tree)?);
     }
+    Ok(joined(ranges))
+}
+
+fn work_range(dir: &Path, tree: &Tree) -> Result<Range> {
     if tree.merged {
         let hashes = past(dir, &tree.branch)?;
         return Range::commit(dir, hashes.last().context("missing piece merge")?);
@@ -130,6 +137,25 @@ fn work_range(dir: &Path, tree: &Tree, saved: &[String]) -> Result<Range> {
         return Ok(Range::committed(dir, base, tip));
     }
     Range::branch(dir, &tree.branch, &tree.into, tree.folder.as_deref())
+}
+
+/// Consecutive contributions form a single comparison, including a moderator's edits to its own earlier files.
+fn joined(mut ranges: Vec<Range>) -> Vec<Range> {
+    let mut i = 0;
+    while i < ranges.len() {
+        if !ranges[i].live
+            && let Some(j) =
+                ranges.iter().position(|r| r.base == ranges[i].tip && r.base != r.tip && r.exclude.is_empty())
+            && i != j
+        {
+            ranges[j].base = ranges[i].base.clone();
+            ranges.remove(i);
+            i = 0;
+        } else {
+            i += 1;
+        }
+    }
+    ranges
 }
 
 fn ranges(store: &Store, q: &Query, allowed: Option<Id>) -> Result<Vec<Range>, Error> {
@@ -166,7 +192,8 @@ fn ranges(store: &Store, q: &Query, allowed: Option<Id>) -> Result<Vec<Range>, E
     }
     let dir = root(&dir).map_err(gone)?;
     if q.work.is_some() {
-        return trees.iter().map(|(saved, t)| work_range(&dir, t, saved).map_err(gone)).collect();
+        let its = trees.iter().map(|(saved, t)| work_ranges(&dir, t, saved)).collect::<Result<Vec<_>>>();
+        return Ok(its.map_err(gone)?.into_iter().flatten().collect());
     }
     let collect = || -> Result<Vec<Range>> {
         // Only search history for older pieces or an interrupted archive write. Normally the saved
@@ -219,7 +246,7 @@ fn ranges(store: &Store, q: &Query, allowed: Option<Id>) -> Result<Vec<Range>, E
             {
                 continue;
             }
-            ranges.push(work_range(&dir, &t, &saved)?);
+            ranges.extend(work_ranges(&dir, &t, &saved)?);
         }
         if let Some(initial) = dirty {
             let mut range = Range::committed(&dir, git::git(&dir, &["rev-parse", "HEAD"])?, String::new());
@@ -227,22 +254,7 @@ fn ranges(store: &Store, q: &Query, allowed: Option<Id>) -> Result<Vec<Range>, E
             range.exclude = serde_json::from_str(&initial)?;
             ranges.push(range);
         }
-        // Consecutive contributions form a single comparison, including a moderator's edits to its own earlier files.
-        let mut i = 0;
-        while i < ranges.len() {
-            if !ranges[i].live
-                && let Some(j) =
-                    ranges.iter().position(|r| r.base == ranges[i].tip && r.base != r.tip && r.exclude.is_empty())
-                && i != j
-            {
-                ranges[j].base = ranges[i].base.clone();
-                ranges.remove(i);
-                i = 0;
-            } else {
-                i += 1;
-            }
-        }
-        Ok(ranges)
+        Ok(joined(ranges))
     };
     collect().map_err(gone)
 }

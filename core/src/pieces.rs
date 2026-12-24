@@ -60,8 +60,21 @@ fn shown(top: &Path, inside: &str) -> String {
     slashes(&top.join(inside)).trim_end_matches('/').to_string()
 }
 
-fn merge_message(piece: &Work, tree: &Tree) -> String {
-    format!("Merge {}: {}", tree.branch, piece.title)
+fn merge_message(branch: &str, title: &str) -> String {
+    format!("Merge {branch}: {title}")
+}
+
+/// Writes down merges of the branch that a core made which ended before it could do so.
+fn recover(
+    store: &Store,
+    dir: &Path,
+    (post, work): (i64, Option<i64>),
+    (branch, into): (&str, &str),
+) -> anyhow::Result<()> {
+    for hash in git::merges(dir, branch, into, &merge_message(branch, ""))? {
+        store.write(|tx| tx.save_merge(post, work, &hash))?;
+    }
+    Ok(())
 }
 
 /// A project's name as folders of its work begin.
@@ -180,6 +193,8 @@ impl Pieces {
                     self.measure(store, &tree)?;
                     if git::has_branch(dir, &tree.branch)? && git::commits(dir, &tree.branch, &tree.into)? > 0 {
                         went = self.meet(store, &piece, &tree)?;
+                    } else if !store.write(|tx| tx.change_merges(piece.post.0, Some(work.0)))?.is_empty() {
+                        went = Went::In;
                     }
                 }
                 write(&|tx, piece| flow::done(tx, piece, result, went))
@@ -189,21 +204,29 @@ impl Pieces {
                     let message = match piece.state {
                         WorkState::Done => "is done already",
                         WorkState::Asking => "has a question open; wait for the answer, or withdraw it",
-                        _ => "is not done: its owner has not said so yet",
+                        _ => "is not done: its owner has not said so yet; you are woken then",
                     };
                     refuse(Refusal::Conflict, format!("piece {} {message}", work.0))
                 })?;
                 let left = self.uncommitted(&tree)?;
                 if !left.is_empty() {
-                    let message = format!("its folder has changes that are not committed: {}", left.join(", "));
+                    let message = format!(
+                        "piece {} has changes that are not committed; name its owner to commit them: {}",
+                        work.0,
+                        left.join(", ")
+                    );
                     return Err(refuse(Refusal::Conflict, message));
                 }
-                if !git::is_in(dir, &tree.branch, &tree.into)? {
-                    self.measure(store, &tree)?;
-                }
+                self.measure(store, &tree)?;
                 let whole = self.whole_of(store, &piece, &tree)?;
                 let there = whole.as_ref().and_then(|w| self.top(w.folder.as_deref()));
-                Self::merge_piece(store, there.as_deref().unwrap_or(dir), &piece, &tree)?;
+                Self::merge_piece(store, there.as_deref().unwrap_or(dir), &piece, &tree).map_err(|e| match e {
+                    Trouble::Clash(why) => {
+                        let what = format!("{why}. Name the owner of piece {} to solve them in its branch", work.0);
+                        refuse(Refusal::Conflict, what)
+                    }
+                    e => e.into(),
+                })?;
                 // (it is in: also when its owner was woken again this moment)
                 store.write(|tx| {
                     flow::merged(tx, &flow::the_work(tx, work.0)?)?;
@@ -343,7 +366,7 @@ impl Pieces {
     }
 
     fn merge_piece(store: &Store, dir: &Path, piece: &Work, tree: &Tree) -> Result<(), Trouble> {
-        if let Some(hash) = git::merge(dir, &tree.branch, &tree.into, &merge_message(piece, tree))? {
+        if let Some(hash) = git::merge(dir, &tree.branch, &tree.into, &merge_message(&tree.branch, &piece.title))? {
             store.write(|tx| tx.save_merge(piece.post.0, Some(piece.id.0), &hash)).map_err(anyhow::Error::from)?;
         }
         Ok(())
@@ -380,11 +403,15 @@ impl Pieces {
                 return Err(refuse(Refusal::Conflict, format!("commit in {folder} first: {}", left.join(", "))));
             }
         }
-        if !git::has_branch(dir, &whole.branch)? || git::commits(dir, &whole.branch, &whole.into)? == 0 {
+        if !git::has_branch(dir, &whole.branch)? {
+            return Ok(());
+        }
+        recover(store, dir, (post, None), (&whole.branch, &whole.into))?;
+        if git::commits(dir, &whole.branch, &whole.into)? == 0 {
             return Ok(());
         }
         let (branch, into) = (&whole.branch, &whole.into);
-        let merged = git::merge(dir, branch, into, &format!("Merge {branch}: {title}"));
+        let merged = git::merge(dir, branch, into, &merge_message(branch, &title));
         if let Err(Trouble::InTheWay(_)) = &merged
             && let Some(other) = store.write(|tx| self.wait(tx, post))?
         {
@@ -402,8 +429,17 @@ impl Pieces {
                     format!("{why}. In {folder}, take {into} in, solve them, check, commit, and solve the post again");
                 refuse(Refusal::Conflict, what)
             }
-            Trouble::No(why) | Trouble::InTheWay(why) => {
-                refuse(Refusal::Conflict, format!("the post is not solved, its work is not in: {why}"))
+            Trouble::No(why) => {
+                let what = format!("the post is not solved, its work is not in: {why}. Ask the boss what to do");
+                refuse(Refusal::Conflict, what)
+            }
+            Trouble::InTheWay(why) => {
+                let what = format!(
+                    "the post is not solved, its work is not in: {why}\nIn {}, commit what is yours of these, and solve \
+                     the post again. Leave what is not, and ask the boss about it",
+                    whole.project
+                );
+                refuse(Refusal::Conflict, what)
             }
             e => e.into(),
         })?;
@@ -513,7 +549,12 @@ impl Pieces {
 
     /// The names a piece's branch and folder get: ones that nothing has.
     fn plan(&self, store: &Store, dir: &Path, piece: &Work) -> Result<Tree, Error> {
-        git::checked_out(dir)?;
+        git::checked_out(dir).map_err(|e| match e {
+            Trouble::No(why) => {
+                Trouble::No(format!("{why}: change the files in the project's folder, without a branch"))
+            }
+            e => e,
+        })?;
         let (post, project) = store.write(|tx| -> Result<_, Error> {
             let post = tx.post(piece.post.0)?.ok_or_else(|| refuse(Refusal::NotFound, "the post is gone"))?;
             let project = tx.project(post.project.0)?.map(|p| p.name).unwrap_or_default();
@@ -569,7 +610,19 @@ impl Pieces {
 
     fn measure(&self, store: &Store, tree: &Tree) -> anyhow::Result<()> {
         let top = self.top(tree.folder.as_deref()).filter(|t| t.exists());
-        let changes = git::changes(Path::new(&tree.project), top.as_deref(), &tree.branch, &tree.into)?;
+        let dir = Path::new(&tree.project);
+        let mut changes = git::changes(dir, top.as_deref(), &tree.branch, &tree.into)?;
+        // (some of it may be in already: the core ended right after, and its owner went on)
+        let Some(piece) = store.write(|tx| tx.work(tree.work))? else { return Ok(()) };
+        recover(store, dir, (piece.post.0, Some(tree.work)), (&tree.branch, &tree.into))?;
+        for merge in store.write(|tx| tx.change_merges(piece.post.0, Some(tree.work)))? {
+            let before = git::brought(dir, &merge)?;
+            changes.added += before.added;
+            changes.removed += before.removed;
+            changes.paths.extend(before.paths);
+        }
+        changes.paths.sort();
+        changes.paths.dedup();
         Ok(store.write(|tx| tx.set_changes(tree.work, &changes))?)
     }
 
@@ -704,7 +757,9 @@ impl Pieces {
             return Ok(());
         }
         self.clear(dir, tree.folder.as_deref(), "Left when the piece ended")?;
-        let empty = !tree.dropped && git::has_branch(dir, &tree.branch)? && git::is_in(dir, &tree.branch, &tree.into)?;
+        // (its branch is gone already when a core ended right after removing it)
+        let there = git::has_branch(dir, &tree.branch)?;
+        let empty = !tree.dropped && (!there || git::is_in(dir, &tree.branch, &tree.into)?);
         if empty {
             git::delete_branch(dir, &tree.branch)?;
         }
@@ -721,6 +776,8 @@ mod tests {
     use super::*;
     use crate::schedule;
     use crate::store::random;
+
+    mod killed;
 
     struct Bench {
         store: Store,
