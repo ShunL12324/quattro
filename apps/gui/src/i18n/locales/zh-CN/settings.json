@@ -116,6 +116,22 @@
       "launch_note_agy_restart": "正在运行的 agent 进程沿用原来的命令，下次启动才换。"
     }
   },
+  "usage": {
+    "edit": "用量脚本",
+    "script": "脚本",
+    "none": "没有：Claude Code 自己不报用量",
+    "builtIn": "没有：用引擎自己报的用量",
+    "choose": "选择文件…",
+    "remove": "移除",
+    "works_other": "可以用：读到 {{count}} 条额度",
+    "every": "窗口开着或有成员在干活时，每 {{n}} 秒运行一次。",
+    "hint": "也可以让任意成员写一个并设好。",
+    "openFile": "打开设置文件",
+    "try": "试一下",
+    "trying": "运行中…",
+    "guide": "怎么写",
+    "fileWrong": "{{error}}。先按改坏之前的设置来。"
+  },
   "quota": {
     "window5h": "5 小时",
     "windowWeekly": "每周",
@@ -134,7 +150,16 @@
     "refreshing": "正在读取额度…",
     "justNow": "刚刚",
     "minutesAgo": "{{n}} 分钟前",
-    "hoursAgo": "{{n}} 小时前"
+    "hoursAgo": "{{n}} 小时前",
+    "windowMonthly": "每月",
+    "tokens": "token",
+    "requests": "次请求",
+    "amountOf": "{{n}} / {{limit}} {{unit}}",
+    "amountUsed": "已用 {{n}} {{unit}}",
+    "amountLeft": "剩 {{n}} {{unit}}",
+    "amountLimit": "上限 {{limit}} {{unit}}",
+    "fromScript": "来自你的脚本",
+    "scriptFailed": "用量脚本出错：{{error}}"
   },
   "about": {
     "title": "关于",
