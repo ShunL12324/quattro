@@ -383,6 +383,10 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
         "hooks": hooks,
         // the boss reaches members through Quattro's IM channels, not a WeChat plugin of their own
         "enabledPlugins": { "cc-wechat@cc-wechat": false },
+        // nobody sees a member's screen: the user's own status line, a command run every few seconds,
+        // would only start processes (and read as something the member waits on). An empty command
+        // switches it off; `null`, or leaving it out, keeps the user's
+        "statusLine": { "type": "command", "command": "" },
     });
     let file = dir.join("claude-settings.json");
     let text = serde_json::to_string_pretty(&settings)?;
