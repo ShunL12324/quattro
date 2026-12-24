@@ -873,6 +873,7 @@ pub fn its_piece(tx: &Tx, session: i64) -> Result<i64, Error> {
 
 /// The piece ends, and those that waited only for it start. `how`: merged, dropped.
 fn finish(tx: &Tx, work: &Work, result: &str, how: (bool, bool)) -> Result<(), Error> {
+    tx.forget_start(work.id.0)?;
     for next in tx.close_work(work, result, how)? {
         wake(tx, next.post.0, next.owner.0, next.id.0, Why::Starts, false)?;
     }
@@ -1972,6 +1973,21 @@ mod tests {
         s.b.boss("last", Act::Stop { post: Id(s.post), work: None });
         s.b.boss("comment", say(s.post, None, "Go on"));
         assert_eq!(s.waiting(), [is("vic", Why::Stuck, Some(first)), is("vic", Why::Said, None)]);
+    }
+
+    #[test]
+    fn a_piece_done_in_another_run_is_not_started_again() {
+        let s = split();
+        let first = s.piece("Store", "kai", &[]);
+        let kai = s.run("kai");
+        s.b.boss("said", say(s.post, None, "@kai And the buttons?"));
+        s.b.boss("stop", Act::Stop { post: Id(s.post), work: None });
+        s.end(&kai, None);
+        s.b.boss("on", Act::Resume { post: Id(s.post), work: None });
+        assert!(s.waiting().contains(&is("kai", Why::Starts, Some(first))));
+        // (it hears of the comment first, and does its piece as well)
+        s.done(first, false);
+        assert!(!s.waiting().iter().any(|(_, why, _)| *why == Why::Starts), "{:?}", s.waiting());
     }
 
     #[test]

@@ -1717,6 +1717,12 @@ impl Tx<'_> {
         Ok(self.one(sql, [work, model::TRIES], |r| r.get(0))?.unwrap_or(false))
     }
 
+    /// Its owner did the piece in another run (one the boss had stopped is waiting still): there is nothing to start.
+    pub fn forget_start(&self, work: i64) -> Sql<()> {
+        self.run("update wake set done = 1 where work = ?1 and why = 'starts' and turn is null and done = 0", [work])?;
+        Ok(())
+    }
+
     /// Nobody but the moderator has anything to do about the piece any more; their runs are to end.
     pub fn forget(&self, work: i64) -> Sql<()> {
         let sql = "select wake.session from wake join session s on s.id = wake.session join post on post.id = s.post
