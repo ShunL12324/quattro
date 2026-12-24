@@ -322,6 +322,7 @@ export interface Resources {
     "changeActions": "Change actions";
   };
   "chat": {
+    "history": "Conversation";
     "emptyTitle": "Start the conversation";
     "empty": "Say what you need — the lead takes it from there.";
     "startMessage": "Write the first message";
@@ -613,6 +614,8 @@ export interface Resources {
     "message_empty": "The message is empty.";
     "member_name_invalid": "“{{name}}” can't be a member name: use lowercase letters, digits, - or _, starting with a letter.";
     "member_name_taken": "There already is a member named {{name}}.";
+    "member_title_long": "A title is one or two words, at most {{max}} characters.";
+    "lead_not_renamable": "The lead keeps its name; give it a title instead.";
     "lead_not_dismissable": "The lead can't be dismissed.";
     "engine_unknown": "Unknown engine “{{engine}}”.";
     "engine_required": "Pick an engine.";
@@ -832,6 +835,7 @@ export interface Resources {
     };
     "config": {
       "engine": "Engine";
+      "nameHelp": "Conversation, tasks and threads stay; earlier messages show the new name";
       "engineHelp": "Switching starts a new session";
       "model": "Model";
       "effort": "Reasoning effort";
@@ -844,10 +848,16 @@ export interface Resources {
       "title": "Add member";
       "add": "Add";
       "name": "Name";
-      "namePlaceholder": "fe · be2 · writer (lowercase letters, digits, - _)";
+      "namePlaceholder": "kai";
       "nameReserved": "This name is reserved";
       "nameRule": "Start with a lowercase letter; use only lowercase letters, digits, - and _";
-      "nameHelp": "The team wakes this member with @name";
+      "nameHelp": "A short person's name. The team wakes this member with @name";
+      "nameAlike": "Easily taken for {{name}}";
+      "nameModel": "This is the name of a model or product";
+      "anotherName": "Another name";
+      "jobTitle": "Title";
+      "jobTitleHelp": "The job in one or two words, shown beside the name";
+      "jobTitlePlaceholder": "Backend · Design · Testing";
       "role": "Role";
       "rolePlaceholder": "One line: what it does";
     };
@@ -910,6 +920,7 @@ export interface Resources {
     "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}";
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";
     "member_left": "{{by}} dismissed {{member}}";
+    "member_renamed": "{{by}} renamed {{from}} to {{to}}";
     "thread_closed": "{{by}} marked the thread “{{title}}” as done";
     "thread_closed_result": "{{by}} marked the thread “{{title}}” as done: {{result}}";
     "fork_talk_only_long": "{{member}}'s conversation in the original thread is too long to copy, so it starts here with what was said around that point";
@@ -963,6 +974,7 @@ export interface Resources {
       "relay_failed": "Message from another project not received";
       "member_joined": "Member joined";
       "member_left": "Member left";
+      "member_renamed": "Member renamed";
       "thread_closed": "Thread done";
       "fork_talk_only": "Started without its memory";
       "member_rejoined": "Member restored";

@@ -5,6 +5,8 @@
   "message_empty": "消息是空的。",
   "member_name_invalid": "“{{name}}”不能当成员名：只能用小写字母、数字、- 或 _，并以字母开头。",
   "member_name_taken": "已经有叫 {{name}} 的成员了。",
+  "member_title_long": "职务用一两个词，最多 {{max}} 个字符。",
+  "lead_not_renamable": "负责人的名字不能改，可以给它设一个职务。",
   "lead_not_dismissable": "负责人不能移出项目。",
   "engine_unknown": "不认识的引擎“{{engine}}”。",
   "engine_required": "请选一个引擎。",
