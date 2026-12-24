@@ -405,6 +405,7 @@ function UpdateRow() {
     idle: undefined,
     checking: t.checking,
     latest: t.latest,
+    "none-yet": t.noneYet,
     restarting: t.restarting,
     "check-failed": t.checkFailed,
     "install-failed": t.installFailed,

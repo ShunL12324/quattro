@@ -7,9 +7,12 @@ import { useSyncExternalStore } from "react";
 import { isTauri } from "./connection.ts";
 
 export type UpdateState =
-  | { kind: "idle" | "checking" | "latest" | "restarting" | "check-failed" }
+  | { kind: "idle" | "checking" | "latest" | "none-yet" | "restarting" | "check-failed" }
   | { kind: "ready" | "install-failed"; update: Update }
   | { kind: "downloading"; update: Update; percent: number | null };
+
+/** What the plugin says when GitHub answered, but has no list: nothing was released yet. */
+const NO_LIST = "Could not fetch a valid release JSON";
 
 const EVERY = 6 * 60 * 60_000;
 
@@ -43,7 +46,7 @@ export async function checkForUpdate(quiet = false): Promise<void> {
     set(update ? { kind: "ready", update } : { kind: "latest" });
   } catch (err) {
     console.error("checking for updates:", err);
-    if (!quiet) set({ kind: "check-failed" });
+    if (!quiet) set({ kind: String(err).includes(NO_LIST) ? "none-yet" : "check-failed" });
   }
 }
 

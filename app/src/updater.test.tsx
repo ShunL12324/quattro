@@ -61,6 +61,20 @@ it("offers a newer version, downloads it on a click and restarts", async () => {
   await page.close();
 });
 
+it("does not blame the network when nothing was released yet", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  mockIPC((command) => {
+    if (command === "plugin:updater|check") throw "Could not fetch a valid release JSON from the remote";
+    return undefined;
+  });
+  const page = await open();
+  await act(async () => page.button(t.check)!.click());
+  await vi.waitFor(() => expect(page.box.textContent).toContain(t.noneYet));
+  expect(page.box.textContent).not.toContain(t.checkFailed);
+  expect(page.button(t.check)).toBeTruthy();
+  await page.close();
+});
+
 it("says a failure only to who asked, and can be tried again", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   let there = false;

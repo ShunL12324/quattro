@@ -251,6 +251,7 @@ export interface Text {
       check: string;
       checking: string;
       latest: string;
+      noneYet: string;
       install: string;
       installNote: (version: string) => string;
       downloading: (percent: number | null) => string;
@@ -772,6 +773,7 @@ const ZH: Text = {
       check: "检查更新",
       checking: "正在检查…",
       latest: "已经是最新",
+      noneYet: "还没有新版本",
       install: "更新并重启",
       installNote: (version) => `有新版本 ${version}。窗口会关一下再打开，成员手上的活不会丢。`,
       downloading: (percent) => (percent === null ? "正在下载…" : `正在下载 ${percent}%`),
@@ -1119,6 +1121,7 @@ const EN: Text = {
       check: "Check for updates",
       checking: "Checking…",
       latest: "Up to date",
+      noneYet: "There is no new version yet",
       install: "Update and restart",
       installNote: (version) =>
         `Version ${version} is ready. The window closes and opens again; members lose none of their work.`,
