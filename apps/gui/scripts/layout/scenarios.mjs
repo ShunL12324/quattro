@@ -572,20 +572,52 @@ export const SCENARIOS = [
       const box = page.locator(".composer textarea:visible");
       const words = "这句话马上就在";
       const shown = () => page.locator(".message.own:visible").filter({ hasText: words }).count();
+      const history = page.locator(".history:visible").first();
+      const gap = () => history.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+      let groupId;
       let answer;
       const asked = new Promise((r) => (answer = r));
       const posts = (url) => /\/api\/groups\/\d+\/messages$/.test(url.pathname);
       await page.route(posts, async (route) => {
         if (route.request().method() !== "POST") return route.fallback();
+        groupId = +/groups\/(\d+)/.exec(route.request().url())[1];
         await asked;
         await route.fulfill({ status: 500, json: { error: "no" } });
       });
+      await history.evaluate((el) => (el.scrollTop -= 400));
+      await page.waitForTimeout(200);
       await box.fill(words);
       await box.press("Enter");
       await page.waitForTimeout(250);
       if ((await shown()) !== 1) fail("the message is not in the conversation while it is on its way");
       if (await box.inputValue()) fail("the box still holds the message while it is on its way");
       await box.pressSequentially("后面的");
+      // it was sent while scrolled up: the chat went to its end, and stays there when a member's message
+      // comes in above the one on its way
+      if ((await gap()) > 2) fail(`a message sent while scrolled up leaves the chat ${await gap()} px above its end`);
+      await page.evaluate(
+        (group_id) =>
+          window.__layoutEvent({
+            kind: "message",
+            group_id,
+            message: {
+              id: 2 ** 40,
+              group_id,
+              sender: "kai",
+              text: "这边也好了。",
+              mentions: [],
+              kind: "chat",
+              reply_to: null,
+              attachments: [],
+              created_at: new Date().toISOString(),
+            },
+          }),
+        groupId,
+      );
+      await page.waitForTimeout(300);
+      if (!(await page.locator(".message:visible").filter({ hasText: "这边也好了。" }).count()))
+        fail("the member's message is not shown");
+      if ((await gap()) > 2) fail(`a member's message leaves the chat ${await gap()} px above its end`);
       answer();
       await page.waitForTimeout(400);
       if (await shown()) fail("a message that was not delivered stays in the conversation");
