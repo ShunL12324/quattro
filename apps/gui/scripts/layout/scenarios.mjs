@@ -352,7 +352,7 @@ export const SCENARIOS = [
     run: async ({ page, snap }) => {
       const out = [];
       const starts = [];
-      for (const label of ["任务", "改动", "文件", "知识", "群设置"]) {
+      for (const label of ["任务", "改动", "文件", "知识", "设置"]) {
         await tab(page, label);
         starts.push(
           await page.evaluate((label) => {
