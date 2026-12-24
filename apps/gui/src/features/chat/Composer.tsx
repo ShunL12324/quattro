@@ -7,12 +7,12 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon, Pips } from "../../design";
 import { STATUS_STAGE } from "../../design/helpers";
 import { animate } from "../../design/motion";
-import { type Card, errorText, inTauri, type Member, type RemoteHost } from "../../lib/api";
+import { type Card, errorText, inTauri, type RemoteHost } from "../../lib/api";
 import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
-import { actions, type Draft, type Upload, useStore } from "../../lib/store";
+import { actions, type Draft, type Teammate, type Upload, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
 import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
@@ -34,7 +34,7 @@ export function Composer({
   remoteHost,
 }: {
   groupId: number;
-  members: Member[];
+  members: Teammate[];
   cards: Card[];
   forms: Record<string, string>;
   /** Floating control anchored above the dock (jump to latest). */
@@ -196,7 +196,7 @@ export function Composer({
   const items: MenuItem[] = !menu
     ? []
     : menu.kind === "@"
-      ? [...members, { name: "all", role: t("composer.everyone"), id: -1 } as unknown as Member]
+      ? [...members, { name: "all", role: t("composer.everyone"), id: -1 } as unknown as Teammate]
           .filter((m) => m.name.includes(menu.q))
           .sort((a, b) => Number(b.name.startsWith(menu.q)) - Number(a.name.startsWith(menu.q)))
           .map((m) => ({

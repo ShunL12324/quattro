@@ -1024,6 +1024,18 @@ impl Store {
         Ok(st.query_map([group_id], member_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The models the engine's members use (None: the engine's default), each once.
+    pub fn engine_models(&self, engine: &str) -> Result<Vec<Option<String>>> {
+        let sql = "SELECT DISTINCT NULLIF(model, '') FROM members WHERE engine = ? AND removed = 0 ORDER BY 1";
+        Ok(self.conn.prepare(sql)?.query_map([engine], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Whether a member of the engine is at work.
+    pub fn engine_at_work(&self, engine: &str) -> Result<bool> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM members WHERE engine = ? AND removed = 0 AND status = 'working')";
+        Ok(self.conn.query_row(sql, [engine], |r| r.get(0))?)
+    }
+
     pub fn member(&self, id: i64) -> Result<Member> {
         let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE id = ?");
         self.conn.query_row(&sql, [id], member_row).optional()?.with_context(|| format!("no member {id}"))

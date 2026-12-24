@@ -7,9 +7,9 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, GroupMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { errorText, isRemote, type Member } from "../../lib/api";
+import { errorText, isRemote } from "../../lib/api";
 import { channelName } from "../../lib/im";
-import { actions, EMPTY, useStore } from "../../lib/store";
+import { actions, useStore, useTeam } from "../../lib/store";
 import { mainOf } from "../../lib/threads";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
@@ -59,7 +59,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   const group = useStore((s) => s.groups.find((g) => g.id === mainOf(s.groups, groupId)));
   const threads = useStore((s) => s.groups.filter((g) => g.project === group?.id && !g.draft).length);
   const host = useStore((s) => (group?.host === undefined ? undefined : s.hosts.find((h) => h.id === group.host)));
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const members = useTeam(groupId);
   const forms = useForms(members);
   const channels = useStore((s) => s.im);
   const [budgetError, setBudgetError] = useState<string | null>(null);

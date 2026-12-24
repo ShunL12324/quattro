@@ -7,10 +7,10 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, EngineMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { type Card, type CardStatus, errorText, type Member, type Message } from "../../lib/api";
+import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
 import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
 import { fullTime, hhmm } from "../../lib/format";
-import { actions, EMPTY, useStore } from "../../lib/store";
+import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
 import { Field, Help } from "../../ui/Form";
 import { tip } from "../../ui/tooltip";
@@ -35,7 +35,7 @@ export function TaskDetail({ card }: { card: Card }) {
   const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api)!;
   const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY) as Card[];
-  const members = useStore((s) => s.members[card.group_id] ?? EMPTY) as Member[];
+  const members = useTeam(card.group_id);
   const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY) as Message[];
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);

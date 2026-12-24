@@ -8,6 +8,8 @@
 //!           once but does not exit (observed with 1.5.30), so it is ended once it has answered.
 //! Claude Code reports nothing usable while it runs on a gateway or an API key (#card-660).
 //!
+//! A script of the user's takes the place of an engine's report (crate::usage).
+//!
 //! One snapshot per engine, sent to the app as `Event::Quota` when it changes and served at
 //! `GET /api/quota`.
 
@@ -32,16 +34,25 @@ const AFTER_TURN_EVERY: Duration = Duration::from_secs(60);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A usage window: how much of it is used, and when it starts over.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Window {
     /// The models sharing the window, in the engine's words (Antigravity's model groups, a Codex
     /// limit beside its main one); `None` for the engine's main limit.
     pub group: Option<String>,
     /// "5h", "weekly", or the length as the engine gives it ("24h", "90m").
     pub window: String,
-    /// 0-100.
-    pub used_pct: i64,
+    /// 0-100; `None` when a script gives an amount and no total.
+    pub used_pct: Option<i64>,
     pub resets_at: Option<DateTime<Utc>>,
+    /// What a script says beside it: "tokens", "usd", "requests" or "percent", and how many.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub used: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remaining: Option<f64>,
 }
 
 /// An engine's allowance as last reported.
@@ -56,10 +67,15 @@ pub struct Quota {
     /// When a limited engine can work again, when known.
     pub limited_until: Option<DateTime<Utc>>,
     pub observed_at: DateTime<Utc>,
+    /// From the user's script; `error`: why its last run gave nothing (the numbers are older).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub script: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<Value>,
 }
 
 impl Quota {
-    fn new(engine: &str, windows: Vec<Window>) -> Self {
+    pub(crate) fn new(engine: &str, windows: Vec<Window>) -> Self {
         Self {
             engine: engine.to_string(),
             plan: None,
@@ -68,6 +84,8 @@ impl Quota {
             limited: false,
             limited_until: None,
             observed_at: Utc::now(),
+            script: false,
+            error: None,
         }
     }
 
@@ -96,7 +114,42 @@ impl Store {
 
     /// Takes a report; the app hears of it when more than its time changed. `partial`: the report
     /// covers only its own groups (a Codex push names one limit), the others are kept.
-    pub fn report(&self, app: &App, mut q: Quota, partial: bool) {
+    pub fn report(&self, app: &App, q: Quota, partial: bool) {
+        // the user's script speaks for the engine
+        if app.usage.script(&q.engine).is_none() {
+            self.take(app, q, partial);
+        }
+    }
+
+    /// What the engine's script said.
+    pub fn scripted(&self, app: &App, q: Quota) {
+        self.take(app, Quota { script: true, ..q }, false);
+    }
+
+    /// The engine's script gave nothing: the last good numbers stay, with their age.
+    pub fn script_failed(&self, app: &App, engine: &str, error: Value) {
+        let mut q = self.of(engine).unwrap_or_else(|| Quota::new(engine, vec![]));
+        // (what was used up is not for longer than it said)
+        if q.limited_until.is_some_and(|t| t <= Utc::now()) {
+            (q.limited, q.limited_until) = (false, None);
+        }
+        self.take(app, Quota { script: true, error: Some(error), ..q }, false);
+    }
+
+    /// The engine's snapshot.
+    pub fn of(&self, engine: &str) -> Option<Quota> {
+        self.quotas.lock().unwrap_or_else(|e| e.into_inner()).get(engine).cloned()
+    }
+
+    /// Nothing is known of the engine any more (its script came or went).
+    pub fn forget(&self, app: &App, engine: &str) {
+        if self.of(engine).is_some() {
+            self.take(app, Quota::new(engine, vec![]), false);
+            self.quotas.lock().unwrap_or_else(|e| e.into_inner()).remove(engine);
+        }
+    }
+
+    fn take(&self, app: &App, mut q: Quota, partial: bool) {
         let changed = {
             let mut quotas = self.quotas.lock().unwrap_or_else(|e| e.into_inner());
             if partial && let Some(old) = quotas.get(&q.engine) {
@@ -107,7 +160,9 @@ impl Store {
                 (q.limited, q.limited_until) = limits(&q.windows, q.limited);
             }
             let was_limited = quotas.get(&q.engine).is_some_and(|old| old.limited);
-            let changed = quotas.get(&q.engine).is_none_or(|old| !old.same(&q));
+            // (a script's numbers are shown with their age: a run that finds them the same is told)
+            let newer = |old: &Quota| q.script && old.observed_at != q.observed_at;
+            let changed = quotas.get(&q.engine).is_none_or(|old| !old.same(&q) || newer(old));
             quotas.insert(q.engine.clone(), q.clone());
             (changed, was_limited)
         };
@@ -154,7 +209,7 @@ impl Store {
 /// Whether the windows leave the engine unable to work, and until when (the latest reset of a
 /// used-up window). `reported`: the engine said so itself.
 fn limits(windows: &[Window], reported: bool) -> (bool, Option<DateTime<Utc>>) {
-    let full: Vec<&Window> = windows.iter().filter(|w| w.used_pct >= 100).collect();
+    let full: Vec<&Window> = windows.iter().filter(|w| w.used_pct >= Some(100)).collect();
     // every group out of allowance (one group's models may still be used while another's are not)
     let groups: std::collections::BTreeSet<&Option<String>> = windows.iter().map(|w| &w.group).collect();
     let all_out = !windows.is_empty() && groups.iter().all(|g| full.iter().any(|w| &w.group == *g));
@@ -188,8 +243,9 @@ fn codex_windows(s: &Value) -> Vec<Window> {
             Some(Window {
                 group: group.clone(),
                 window: w["windowDurationMins"].as_i64().map(window_name).unwrap_or_else(|| (*k).to_string()),
-                used_pct: w["usedPercent"].as_i64()?.clamp(0, 100),
+                used_pct: Some(w["usedPercent"].as_i64()?.clamp(0, 100)),
                 resets_at: w["resetsAt"].as_i64().and_then(at),
+                ..Default::default()
             })
         })
         .collect()
@@ -233,11 +289,12 @@ fn agy(v: &Value) -> Result<Quota> {
                 Some(Window {
                     group: group.clone(),
                     window: b["window"].as_str().unwrap_or("?").to_string(),
-                    used_pct: ((1.0 - left) * 100.0).round().clamp(0.0, 100.0) as i64,
+                    used_pct: Some(((1.0 - left) * 100.0).round().clamp(0.0, 100.0) as i64),
                     resets_at: b["reset_time"]
                         .as_str()
                         .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
                         .map(|t| t.with_timezone(&Utc)),
+                    ..Default::default()
                 })
             })
         })
@@ -272,7 +329,10 @@ async fn ask_agy() -> Result<Quota> {
 }
 
 /// Asks the engine and takes its answer (none while another ask of it runs).
-async fn ask(app: &Arc<App>, engine: &str) {
+pub(crate) async fn ask(app: &Arc<App>, engine: &str) {
+    if app.usage.script(engine).is_some() {
+        return;
+    }
     if !app.quota.asking.lock().unwrap_or_else(|e| e.into_inner()).insert(engine.to_string()) {
         return;
     }
@@ -288,8 +348,15 @@ async fn ask(app: &Arc<App>, engine: &str) {
     app.quota.asking.lock().unwrap_or_else(|e| e.into_inner()).remove(engine);
 }
 
-/// Asks every engine with a quota that a member uses, and waits for the answers.
+/// Asks every engine with a quota that a member uses and runs the user's scripts, and waits for
+/// the answers.
 pub async fn refresh(app: &Arc<App>) {
+    let scripts = crate::model::ENGINES.iter().filter(|e| app.usage.script(e).is_some());
+    let scripts = futures_util::future::join_all(scripts.map(|e| crate::usage::check(app, e)));
+    tokio::join!(scripts, ask_all(app));
+}
+
+async fn ask_all(app: &Arc<App>) {
     let used = engines_in_use(app);
     for engine in ["codex", "agy"].into_iter().filter(|e| used.iter().any(|u| u == e)) {
         if engine == "agy" {
@@ -358,7 +425,13 @@ mod tests {
         assert_eq!(q.credits, Some(62500.0));
         assert_eq!(
             q.windows,
-            vec![Window { group: None, window: "weekly".into(), used_pct: 35, resets_at: at(1797910567) }]
+            vec![Window {
+                group: None,
+                window: "weekly".into(),
+                used_pct: Some(35),
+                resets_at: at(1797910567),
+                ..Default::default()
+            }]
         );
         assert!(!q.limited && q.limited_until.is_none());
     }
@@ -384,16 +457,17 @@ mod tests {
                 {"id": "3p-5h", "window": "5h", "remaining_fraction": 1}]}]}}});
         let q = agy(&v).unwrap();
         assert_eq!(q.windows.len(), 4);
-        assert_eq!(q.windows[0].used_pct, 54);
-        assert_eq!(q.windows[1].used_pct, 100);
+        assert_eq!(q.windows[0].used_pct, Some(54));
+        assert_eq!(q.windows[1].used_pct, Some(100));
         assert_eq!(q.windows[1].resets_at.unwrap().to_rfc3339(), "2026-12-16T22:30:16+00:00");
         assert_eq!(
             q.windows[2],
             Window {
                 group: Some("Claude and GPT models".into()),
                 window: "weekly".into(),
-                used_pct: 0,
-                resets_at: None
+                used_pct: Some(0),
+                resets_at: None,
+                ..Default::default()
             }
         );
         // one group used up, the other not: the engine still works
@@ -406,8 +480,9 @@ mod tests {
         let w = |g: &str, pct, reset| Window {
             group: Some(g.into()),
             window: "5h".into(),
-            used_pct: pct,
+            used_pct: Some(pct),
             resets_at: at(reset),
+            ..Default::default()
         };
         assert_eq!(limits(&[w("a", 100, 10), w("b", 100, 20)], false), (true, at(20)));
         assert_eq!(limits(&[w("a", 100, 10), w("b", 99, 20)], false), (false, None));
@@ -432,7 +507,7 @@ mod tests {
         let q = &app.quota.list()[0];
         assert_eq!(
             q.windows.iter().map(|w| (w.group.as_deref(), w.used_pct)).collect::<Vec<_>>(),
-            [(Some("Spark"), 5), (None, 12)]
+            [(Some("Spark"), Some(5)), (None, Some(12))]
         );
         assert!(matches!(events.try_recv(), Ok(Event::Quota { .. })));
         // the same again: only its time changed, the app is not told

@@ -14,7 +14,7 @@ import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
 import { dayLabel, hhmm, roleLabel } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
-import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
+import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
 import { Asides } from "./Asides";
 import {
@@ -59,13 +59,20 @@ let heightsFontKey = "";
 
 /** What the conversation reads of a member: not its status or activity, which change every step it takes. */
 type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "role" | "created_at" | "cursor">;
-const seatsOf = (members: Member[] | undefined) =>
-  JSON.stringify(
-    (members ?? EMPTY).map((m: Member): Seat => {
-      const { id, group_id, name, is_lead, role, created_at, cursor } = m;
-      return { id, group_id, name, is_lead, role, created_at, cursor };
-    }),
-  );
+/** Written once for each list of members: every change of the store asks for it, in every chat kept open. */
+const seatsRead = new WeakMap<Member[], string>();
+function seatsOf(members: Member[]) {
+  let json = seatsRead.get(members);
+  if (json === undefined) {
+    json = JSON.stringify(
+      members.map(({ id, group_id, name, is_lead, role, created_at, cursor }): Seat => {
+        return { id, group_id, name, is_lead, role, created_at, cursor };
+      }),
+    );
+    seatsRead.set(members, json);
+  }
+  return json;
+}
 
 export function ChatView({ groupId }: { groupId: number }) {
   const { uiSize, chatSize } = usePrefs();
@@ -84,7 +91,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     return h !== undefined && s.hosts.find((x) => x.id === h)?.state !== "online";
   });
   // the members as the rows need them (a string, so a member's step does not render the conversation)
-  const seatsJson = useStore((s) => seatsOf(s.members[groupId]));
+  const seatsJson = useStore((s) => seatsOf(s.members[groupId] ?? EMPTY));
   const members = useMemo(() => JSON.parse(seatsJson) as Seat[], [seatsJson]);
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
@@ -878,7 +885,7 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
 /** The composer with what it reads of the group (members, cards, paused, remote offline), so their changes render it alone. */
 function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: ReactNode }) {
   const { t } = useTranslation(["chat", "common"]);
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const members = useTeam(groupId);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const forms = useForms(members);
   const paused = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.paused);
