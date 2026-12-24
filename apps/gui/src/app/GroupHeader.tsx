@@ -5,7 +5,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { arrive } from "../design/motion";
+import { animate, arrive } from "../design/motion";
 import { chatFind, getChatFind, isFindShortcut, useChatFind } from "../features/chat/chatFind";
 import { ChatFindBar } from "../features/chat/ChatFindBar";
 import { inTauri, type Message } from "../lib/api";
@@ -13,6 +13,7 @@ import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
 import { openFolder } from "../lib/reveal";
 import { actions, EMPTY, getState, useStore } from "../lib/store";
+import { mainOf } from "../lib/threads";
 import { type Action, Actions } from "../ui/Actions";
 import { tip } from "../ui/tooltip";
 import { isMac } from "./platform";
@@ -79,11 +80,26 @@ export function GroupHeader() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // A group switch: the heading arrives from the side of the rail the selection came from.
+  // A group switch: the heading arrives from the side of the rail the selection came from. Between
+  // threads of one project the folder and tools stay: only the title is new.
   useLayoutEffect(() => {
     const before = shown.current;
     shown.current = id ?? null;
     if (before === null || id === undefined || before === id) return;
+    const groups = getState().groups;
+    const sameProject = mainOf(groups, before) === mainOf(groups, id);
+    if (sameProject) {
+      const title = inner.current?.querySelector("h2");
+      animate(
+        title,
+        [
+          { opacity: 0, translate: "0 3px" },
+          { opacity: 1, translate: "none" },
+        ],
+        "fade",
+      );
+      return;
+    }
     const ids = order.split(",").map(Number);
     arrive(inner.current, 0, ids.indexOf(id) < ids.indexOf(before) ? -10 : 10);
   }, [id, order]);
