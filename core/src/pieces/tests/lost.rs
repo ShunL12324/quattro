@@ -567,3 +567,67 @@ fn a_lock_that_a_cut_off_git_left_is_named_and_stays() {
     b.solve().unwrap();
     assert_eq!((status(&b), read(&b.dir, "a.txt")), (String::new(), "merged".into()));
 }
+
+#[test]
+fn changes_in_the_projects_folder_instead_of_its_own_are_not_done() {
+    let b = bench(Some(""));
+    commit(&b.dir, "b.txt", "b");
+    write(&b.dir, "b.txt", "the boss's");
+    let (work, kai, folder) = at_work(&b);
+    write(&b.dir, "a.txt", "in the wrong place");
+    write(&b.dir, "new.txt", "too");
+    let done = |key: &str| {
+        let act = Act::Done { work, result: "It works".into() };
+        match b.pieces.act(&b.store, kai, &Request { key: key.into(), act }) {
+            Ok(_) => String::new(),
+            Err(Error::Refused(r)) => r.message,
+            Err(e) => panic!("{e:?}"),
+        }
+    };
+    let refused = done("once");
+    for part in ["a.txt, new.txt", &slashes(&folder), "by hand"] {
+        assert!(refused.contains(part), "{part}: {refused}");
+    }
+    assert!(!refused.contains("b.txt"), "{refused}");
+    assert_eq!((done("once"), b.row(work).state), (refused, WorkState::Doing), "its answer was lost");
+    assert_eq!(status(&b), "M a.txt\n M b.txt\n?? new.txt");
+    // it was the boss
+    assert_eq!((done("twice"), b.row(work).state), (String::new(), WorkState::Done));
+    // the moderator hears of new ones only
+    write(&b.dir, "c.txt", "c");
+    let refused = b.solve().unwrap_err().message;
+    assert!(refused.contains(": c.txt. If") && !refused.contains("a.txt"), "{refused}");
+    b.solve().unwrap();
+}
+
+#[test]
+fn what_is_done_in_its_own_folder_is_not_held_up_by_the_bosss_changes() {
+    let b = bench(Some(""));
+    let (work, kai, folder) = at_work(&b);
+    commit(&folder, "b.txt", "b");
+    write(&b.dir, "boss.txt", "the boss's");
+    b.done(work, kai).unwrap();
+    b.solve().unwrap();
+    assert_eq!(status(&b), "?? boss.txt");
+}
+
+#[test]
+fn the_closing_words_wake_nobody() {
+    let b = bench(Some(""));
+    ready(&b, &[]);
+    b.end_runs();
+    schedule::start(&b.store, 9).unwrap();
+    let solve = Act::Solve {
+        post: b.post,
+        result: "Done".into(),
+        todo: None,
+        title: None,
+        section: None,
+        body: Some("@kai wrote the text.".into()),
+        replaces: vec![],
+    };
+    b.does(b.moderator, solve).unwrap();
+    b.end_runs();
+    assert!(said(&b).iter().any(|s| s == "@kai wrote the text."));
+    assert_eq!(schedule::start(&b.store, 9).unwrap().len(), 0);
+}

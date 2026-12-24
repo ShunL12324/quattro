@@ -263,7 +263,12 @@ pub fn write_settings(job: &Job, path: &str, shell: &super::path::UserEnv) -> Re
         "enableAllProjectMcpServers": true,
         "worktree": { "bgIsolation": "none" },
         // nobody sits at the session's terminal: questions go through Quattro
-        "permissions": { "deny": ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"] },
+        // (a command that ends in a folder that is not the session's is taken back to the project's, and the next
+        // one would change the boss's files)
+        "permissions": {
+            "deny": ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"],
+            "additionalDirectories": [job.work],
+        },
         "env": env,
         // (SessionStart is not sent to http hooks; UserPromptSubmit tells when a message is taken)
         "hooks": { "UserPromptSubmit": hook, "Stop": hook, "StopFailure": hook, "SessionEnd": hook,
@@ -273,6 +278,8 @@ pub fn write_settings(job: &Job, path: &str, shell: &super::path::UserEnv) -> Re
         "enabledPlugins": { "cc-wechat@cc-wechat": false },
     });
     std::fs::create_dir_all(&job.dir)?;
+    // (Claude Code leaves out one that is not there when it starts)
+    std::fs::create_dir_all(&job.work)?;
     let file = job.dir.join("claude-settings.json");
     let text = serde_json::to_string_pretty(&settings)?;
     let changed = std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str());

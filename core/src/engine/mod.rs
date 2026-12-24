@@ -33,6 +33,8 @@ pub struct Job {
     pub cwd: PathBuf,
     /// Where this run changes files: its piece's folder, else the project's.
     pub place: PathBuf,
+    /// Where the folders of all pieces and posts are.
+    pub work: PathBuf,
     /// What the engine's own lists call it.
     pub name: String,
     pub model: Option<String>,

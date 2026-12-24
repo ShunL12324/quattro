@@ -975,6 +975,7 @@ mod tests {
             dir: at(),
             cwd: at(),
             place: at(),
+            work: at(),
             name: none(),
             model: None,
             rules: none(),
@@ -984,6 +985,18 @@ mod tests {
             start,
         };
         (job, Claude { command: Some(vec![dir.join("nothing").into()]) })
+    }
+
+    /// Else Claude Code takes the shell back to the project's folder after each command that ends there.
+    #[test]
+    fn a_session_may_stay_in_the_folder_of_its_piece() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut job, _) = followed(dir.path(), "x");
+        job.work = dir.path().join("work");
+        let (file, _) = config::write_settings(&job, "", &path::UserEnv::default()).unwrap();
+        let settings: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        assert_eq!(settings["permissions"]["additionalDirectories"], json!([job.work]));
+        assert!(job.work.is_dir(), "it leaves out one that is not there");
     }
 
     /// Not a test: a `claude --bg --resume` that is slow.

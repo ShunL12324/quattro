@@ -125,6 +125,7 @@ fn run(home: &Path, start: Start) -> Going {
         dir: home.join("session"),
         cwd: home.join("project"),
         place: home.join("piece"),
+        work: home.join("work"),
         bin: home.join("bin"),
         name: "test".into(),
         model: Some("test-model".into()),

@@ -384,11 +384,16 @@ impl Thread {
         self.place(out);
     }
 
-    /// Where its piece is, for an owner that goes on: what it noted down itself may be gone with its last run.
+    /// Where its piece is, for an owner that goes on, or the post, for its moderator: what it noted down itself may
+    /// be gone with its last run, and so is where its shell was.
     fn place(&self, out: &mut String) {
+        const GO: &str = "Go there first: your commands may start in the project's folder again.";
+        if let Some((_, _, folder)) = self.whole.as_ref().filter(|_| self.moderates()) {
+            let _ = write!(out, "\nFiles for this post are changed only in the folder `{folder}`. {GO}\n");
+        }
         let mine = self.piece().filter(|w| w.owner.0 == self.me && w.state != WorkState::Done);
         if let Some((id, folder)) = mine.and_then(|w| Some((w.id.0, w.branch.as_ref()?.folder.as_deref()?))) {
-            let _ = write!(out, "\nFiles for piece {id} are changed only in the folder `{folder}`.\n");
+            let _ = write!(out, "\nFiles for piece {id} are changed only in the folder `{folder}`. {GO}\n");
         }
     }
 
@@ -677,7 +682,9 @@ mod tests {
         t.comments.push((Comment { id: Id(9), body: "And the buttons?".into(), ..t.comments[0].0.clone() }, None));
         let wakes = [Wake { why: Why::Starts, cut: true, ..wake(Some(5), 0) }, wake(Some(9), 0)];
         for told in [t.news(&wakes), t.all(&wakes)] {
-            for part in ["The boss stopped your last turn", "And the buttons?", "only in the folder `/work/5`"] {
+            for part in
+                ["The boss stopped your last turn", "And the buttons?", "only in the folder `/work/5`. Go there"]
+            {
                 assert!(told.contains(part), "{part}: {told}");
             }
         }

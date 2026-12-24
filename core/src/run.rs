@@ -592,6 +592,7 @@ fn job(
             .filter(|f| f.is_dir())
             .unwrap_or_else(|| project.path.clone().into()),
         cwd: project.path.clone().into(),
+        work: core.home.join("work"),
         name: format!("quattro next · {} #{n} · {}", project.name, member.name),
         model: member.model,
         rules,

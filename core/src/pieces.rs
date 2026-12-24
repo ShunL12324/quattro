@@ -277,6 +277,8 @@ impl Pieces {
                         went = self.meet(store, &piece, &tree)?;
                     } else if !store.write(|tx| tx.change_merges(piece.post.0, Some(work.0)))?.is_empty() {
                         went = Went::In;
+                    } else {
+                        Self::elsewhere(store, dir, piece.post.0, tree.folder.as_deref(), key)?;
                     }
                 }
                 // (it was said while git was at it)
@@ -524,6 +526,9 @@ impl Pieces {
         }
         recover(store, dir, (post, None), (&whole.branch, &whole.into))?;
         if git::commits(dir, &whole.branch, &whole.into)? == 0 {
+            if store.write(|tx| tx.change_merges(post, None))?.is_empty() {
+                Self::elsewhere(store, dir, post, whole.folder.as_deref(), key)?;
+            }
             return Ok(());
         }
         let (branch, into) = (&whole.branch, &whole.into);
@@ -670,7 +675,13 @@ impl Pieces {
                     into: known.map_or(into, |w| w.into),
                     folder: Some(shown(&folder, &git::inside(dir)?)),
                 };
-                store.write(|tx| tx.set_whole(&whole))?;
+                let dirty = serde_json::to_string(&git::uncommitted(dir)?).map_err(anyhow::Error::from)?;
+                store.write(|tx| {
+                    if tx.works_there(post.project.0)? != Some(post.id.0) {
+                        tx.set_dirty_start(post.id.0, &dirty)?;
+                    }
+                    tx.set_whole(&whole)
+                })?;
                 self.ensure_whole(&whole)?;
                 return Ok(whole);
             }
@@ -763,6 +774,33 @@ impl Pieces {
              again",
             few(names.collect()).join(", ")
         )))
+    }
+
+    /// Nothing was changed in the folder that was asked for: refused once if something was in the project's instead.
+    /// It may be the boss's, who works there too, so the same said again holds.
+    fn elsewhere(store: &Store, dir: &Path, post: i64, folder: Option<&str>, key: &str) -> Result<(), Error> {
+        let (Some(folder), Some(before)) = (folder, store.write(|tx| tx.dirty_before(post))?) else { return Ok(()) };
+        let before: Vec<String> = serde_json::from_str(&before).unwrap_or_default();
+        let now = git::uncommitted(dir)?;
+        let new: Vec<String> = now.iter().filter(|f| !before.contains(f)).cloned().collect();
+        if new.is_empty() {
+            return Ok(());
+        }
+        let told = format!(
+            "nothing is changed in {folder}, but in the project's folder, {}, there are changes since the work began: \
+             {}. If that was you: make the same changes in {folder} and commit them there. Then take back your own by hand in \
+             the project's folder, line by line, and delete the files you made; never with git (checkout, restore, \
+             reset, clean, stash), which would take the boss's along. If it was not you, leave them. Then say the same \
+             again",
+            dir.display(),
+            few(new).join(", ")
+        );
+        let now = serde_json::to_string(&now).map_err(anyhow::Error::from)?;
+        store.write(|tx| {
+            tx.set_dirty_start(post, &now)?;
+            tx.refuse(key, &told)
+        })?;
+        Err(refuse(Refusal::Conflict, told))
     }
 
     fn measure(&self, store: &Store, tree: &Tree) -> anyhow::Result<()> {

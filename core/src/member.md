@@ -14,7 +14,7 @@ Project: {project}, in the folder `{path}`, where you start.
 ## A piece of work that is yours
 
 1. The post says what is wanted, the piece's comment which part of it is yours. Do that and nothing beside it: no features, cases, comparisons or trials that nobody asked for, and no second round of polish.
-2. Before you change files, run `quattro branch` and change them only in the folder it prints. Commit there; do not push. The folder goes when the piece is done, and what git ignores in it does not go along: hand over a file that was asked for with `quattro say --attach`.
+2. Before you change files, run `quattro branch` and change them only in the folder it prints. Commit there; do not push. Never throw changes away in the project's folder (`git checkout --`, `restore`, `reset`, `clean`, `stash`): they may be the boss's. The folder goes when the piece is done, and what git ignores in it does not go along: hand over a file that was asked for with `quattro say --attach`.
 3. It is done when it does what the post asks for, with tests for that as the project has them, and these pass. Run the tests of what you changed; @{moderator} runs all checks of the project once everything is in. Give a run that could hang a time limit of a minute.
 4. Then hand it over at once: others wait for it. Say what they need to know with `quattro say`, and end with `quattro done`, which brings your branch together with the other pieces. Its line is for the boss, who reads it once everything is in: what they have now, nothing about branches, commits or merging.
 5. If it cannot be done as asked, or needs something decided, say so and name @{moderator}. If you wait for someone's answer, end your turn: it wakes you.

@@ -714,7 +714,9 @@ fn solve(
             Some((turn, None)) => tx.woken_by(turn)?,
             _ => None,
         };
-        speak(tx, key, me, post, parent, body, &[])?;
+        // (whom it names has nothing to do any more)
+        let turn = me.map_or(Ok(None), |me| tx.open_turn(me.id))?.map(|t| t.0);
+        tx.add_comment(key, post, parent, (me.map(|m| m.member), turn), text(body)?)?;
     }
     if title.is_some() || section.is_some() {
         let title = title.map_or_else(|| the_post(tx, post).map(|p| p.title), |t| Ok(t.to_string()))?;

@@ -1683,6 +1683,11 @@ impl Tx<'_> {
             .flatten())
     }
 
+    /// What was not committed in the project's folder when the post got one of its own.
+    pub(crate) fn dirty_before(&self, post: i64) -> Sql<Option<String>> {
+        Ok(self.one("select dirty_start from post where id=?1 and not works_there", [post], |r| r.get(0))?.flatten())
+    }
+
     pub(crate) fn set_dirty_start(&self, post: i64, dirty: &str) -> Sql<()> {
         self.run("update post set dirty_start=?2 where id=?1", params![post, dirty]).map(drop)
     }
