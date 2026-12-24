@@ -24,6 +24,7 @@ mod quota;
 mod remote;
 mod scheduler;
 mod served;
+mod settings_file;
 mod store;
 mod usage;
 mod user_path;

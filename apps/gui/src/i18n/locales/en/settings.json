@@ -116,6 +116,23 @@
       "launch_note_agy_restart": "A running agent process keeps its command until it starts again."
     }
   },
+  "usage": {
+    "edit": "Usage script",
+    "script": "Script",
+    "none": "None: Claude Code does not report its usage",
+    "builtIn": "None: the engine's own report is used",
+    "choose": "Choose file…",
+    "remove": "Remove",
+    "works_one": "Works: {{count}} limit read",
+    "works_other": "Works: {{count}} limits read",
+    "every": "Runs every {{n}} s while this window is open or a member works.",
+    "hint": "Or ask any member to write one and set it up.",
+    "openFile": "Open settings file",
+    "try": "Try it",
+    "trying": "Running…",
+    "guide": "How to write one",
+    "fileWrong": "{{error}}. What it said before still counts."
+  },
   "quota": {
     "window5h": "5 hours",
     "windowWeekly": "Weekly",
@@ -134,7 +151,16 @@
     "refreshing": "Reading the allowance…",
     "justNow": "just now",
     "minutesAgo": "{{n}} min ago",
-    "hoursAgo": "{{n}} h ago"
+    "hoursAgo": "{{n}} h ago",
+    "windowMonthly": "Monthly",
+    "tokens": "tokens",
+    "requests": "requests",
+    "amountOf": "{{n}} of {{limit}} {{unit}}",
+    "amountUsed": "{{n}} {{unit}} used",
+    "amountLeft": "{{n}} {{unit}} left",
+    "amountLimit": "limit {{limit}} {{unit}}",
+    "fromScript": "from your script",
+    "scriptFailed": "The usage script failed: {{error}}"
   },
   "about": {
     "title": "About",
