@@ -72,6 +72,13 @@
     "instructionsHelp": "每一轮都附加到系统提示后面",
     "instructionsPlaceholder": "例如：合并前必须跑完 cargo test。"
   },
+  "figure": {
+    "label": "形象",
+    "one": "形象 {{n}}",
+    "taken": "{{names}} 在用",
+    "choose": "选择形象",
+    "old": "那台电脑的 Quattro 版本较旧，还不能更换形象，请先更新。"
+  },
   "recruit": {
     "title": "添加成员",
     "add": "添加",

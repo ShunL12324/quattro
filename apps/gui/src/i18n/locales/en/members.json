@@ -76,6 +76,13 @@
     "instructionsHelp": "Added to the system prompt on every turn",
     "instructionsPlaceholder": "For example: run cargo test before merging."
   },
+  "figure": {
+    "label": "Figure",
+    "one": "Figure {{n}}",
+    "taken": "{{names}} has this one",
+    "choose": "Choose a figure",
+    "old": "That computer runs an older version of Quattro, which cannot change the figure. Update it first."
+  },
   "recruit": {
     "title": "Add member",
     "add": "Add",

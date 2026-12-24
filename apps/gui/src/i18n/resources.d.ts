@@ -624,6 +624,7 @@ export interface Resources {
     "message_empty": "The message is empty.";
     "member_name_invalid": "“{{name}}” can't be a member name: use lowercase letters, digits, - or _, starting with a letter.";
     "member_name_taken": "There already is a member named {{name}}.";
+    "figure_unknown": "This version does not have that figure.";
     "member_title_long": "A title is one or two words, at most {{max}} characters.";
     "lead_not_renamable": "The lead keeps its name; give it a title instead.";
     "lead_not_dismissable": "The lead can't be dismissed.";
@@ -853,6 +854,13 @@ export interface Resources {
       "instructions": "Custom instructions";
       "instructionsHelp": "Added to the system prompt on every turn";
       "instructionsPlaceholder": "For example: run cargo test before merging.";
+    };
+    "figure": {
+      "label": "Figure";
+      "one": "Figure {{n}}";
+      "taken": "{{names}} has this one";
+      "choose": "Choose a figure";
+      "old": "That computer runs an older version of Quattro, which cannot change the figure. Update it first.";
     };
     "recruit": {
       "title": "Add member";
