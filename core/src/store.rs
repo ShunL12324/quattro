@@ -158,7 +158,7 @@ alter table post add column waits integer not null default 0;
 const MOST_FILES: usize = 200;
 
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 12] = [
+const VERSIONS: [&str; 13] = [
     SCHEMA,
     WORK_COMES,
     FILES_COME,
@@ -180,6 +180,12 @@ const VERSIONS: [&str; 12] = [
          where post.id = session.post) where engine_ref is not null;",
     // the post whose result it needs, until that is solved
     "alter table post add column waits_on integer references post;",
+    "alter table project add column removed integer not null default 0;
+     alter table project add column remove_key text;
+     alter table meta add column lists_changed integer not null default 0;
+     create view listed_project as select * from project where removed = 0;
+     create view listed_member as select m.* from member m join listed_project on listed_project.id = m.project;
+     create view listed_post as select p.* from post p join listed_project on listed_project.id = p.project;",
 ];
 
 macro_rules! numbers {
@@ -509,8 +515,9 @@ impl Store {
     /// What `watch` does not have yet.
     pub fn sync(&self, watch: &Watch) -> rusqlite::Result<Sync> {
         let conn = self.conn();
-        let rev = conn.query_row("select rev from meta", [], |r| r.get(0))?;
-        let reset = watch.db.as_deref() != Some(&*self.db);
+        let (rev, lists_changed) =
+            conn.query_row("select rev, lists_changed from meta", [], |r| Ok((r.get(0)?, r.get::<_, i64>(1)?)))?;
+        let reset = watch.db.as_deref() != Some(&*self.db) || watch.since.0 < lists_changed;
         let from = |since: Rev| if reset { Rev(0) } else { since };
         let (since, inside) = (from(watch.since), from(watch.post_since));
         let mut rows = Rows {
@@ -519,7 +526,8 @@ impl Store {
             post: all(&conn, &format!("{POST} where p.rev > ?1 order by p.id"), [since], post)?,
             ..Rows::default()
         };
-        if let Some(id) = watch.post {
+        let post = conn.query_row("select id from listed_post where id = ?1", [watch.post], |r| r.get(0)).optional()?;
+        if let Some(id) = post {
             let of = params![id, inside];
             rows.comment = all(&conn, &format!("{COMMENT} where post = ?1 and rev > ?2 order by id"), of, comment)?;
             rows.work = all(&conn, &format!("{WORK} where w.post = ?1 and w.rev > ?2 order by w.id"), of, work)?;
@@ -527,7 +535,7 @@ impl Store {
             rows.session =
                 all(&conn, &format!("{SESSION} where s.post = ?1 and s.rev > ?2 order by s.id"), of, session)?;
         }
-        Ok(Sync { db: self.db.clone(), rev, reset, post: watch.post, rows })
+        Ok(Sync { db: self.db.clone(), rev, reset, post, rows })
     }
 
     /// Runs that have not ended.
@@ -559,7 +567,7 @@ fn all<T>(
 
 // ---------------------------------------------------------------- rows of the contract
 
-const PROJECT: &str = "select id, rev, name, path, sections, missing from project";
+const PROJECT: &str = "select id, rev, name, path, sections, missing from listed_project";
 
 fn project(r: &Row) -> rusqlite::Result<Project> {
     let sections: String = r.get(4)?;
@@ -567,7 +575,8 @@ fn project(r: &Row) -> rusqlite::Result<Project> {
     Ok(Project { id: r.get(0)?, rev: r.get(1)?, name: r.get(2)?, path: r.get(3)?, missing: r.get(5)?, sections })
 }
 
-const MEMBER: &str = "select id, rev, project, name, form, engine, model, post, role, left_at is not null from member";
+const MEMBER: &str =
+    "select id, rev, project, name, form, engine, model, post, role, left_at is not null from listed_member";
 
 const ENGINES: [(Engine, &str); 3] = [(Engine::Claude, "claude"), (Engine::Codex, "codex"), (Engine::Agy, "agy")];
 
@@ -651,7 +660,7 @@ const POST: &str = concat!(
     p.waits or p.waits_on is not null, case when p.waits_on is not null then p.waits_on
         when p.waits then (select o.id from post o
         where o.project = p.project and o.works_there and o.id <> p.id) end, (select missing from project where id = p.project)
-    from post p left join comment c on c.id = coalesce(
+    from listed_post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
         (select max(id) from comment where post = p.id and work is null))"
 );
@@ -771,10 +780,10 @@ fn work(r: &Row) -> rusqlite::Result<Work> {
 
 const TREE: &str = "select w.id, project.path, w.branch, w.base, w.folder, w.closed_at is not null, w.merged, w.dropped
     from work w join post on post.id = w.post join project on project.id = post.project
-    where w.branch is not null";
+    where w.branch is not null and project.removed = 0 and project.remove_key is null";
 
 const WHOLE: &str = "select whole.post, project.path, whole.branch, whole.base, whole.folder
-    from whole join post on post.id = whole.post join project on project.id = post.project";
+    from whole join post on post.id = whole.post join listed_project project on project.id = post.project and project.remove_key is null";
 
 fn whole(r: &Row) -> rusqlite::Result<Whole> {
     Ok(Whole { post: r.get(0)?, project: r.get(1)?, branch: r.get(2)?, into: r.get(3)?, folder: r.get(4)? })
@@ -922,6 +931,51 @@ impl Tx<'_> {
 
     pub fn projects(&self) -> Sql<Vec<Project>> {
         all(&self.tx, PROJECT, [], project)
+    }
+
+    /// Includes removed projects so a folder keeps its history when it is added again.
+    pub fn project_at(&self, path: &str) -> Sql<Option<Id>> {
+        let paths = all(&self.tx, "select id, path from project", [], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?;
+        Ok(paths.into_iter().find(|(_, p)| crate::flow::same_folder(p, path)).map(|(id, _)| id))
+    }
+
+    pub fn set_removed(&self, id: Id, removed: bool) -> Sql<()> {
+        self.run(
+            "update project set removed = ?2, remove_key = null, rev = ?3 where id = ?1",
+            params![id, removed, self.rev],
+        )?;
+        // Clients merge rows by id. A list change needs a full snapshot, including for clients reconnecting later.
+        self.run("update meta set lists_changed = ?1", [self.rev]).map(drop)
+    }
+
+    pub fn removing(&self, id: Id) -> Sql<Option<String>> {
+        self.tx.query_row("select remove_key from project where id = ?1", [id], |r| r.get(0))
+    }
+
+    pub fn begin_removal(&self, id: Id, key: &str) -> Sql<()> {
+        self.run("update project set remove_key = ?2 where id = ?1", params![id, key]).map(drop)
+    }
+
+    /// The intent survives a disconnected client or a core restart while the project's turns stop.
+    pub fn finish_removal(&self, id: Id, key: &str) -> Sql<Did> {
+        self.set_removed(id, true)?;
+        let did = Did { rev: self.rev, id };
+        self.answer(key, did.clone())?;
+        Ok(did)
+    }
+
+    pub fn has_open_turn(&self, id: Id) -> Sql<bool> {
+        let sql = "select exists(select 1 from turn t join session s on s.id = t.session
+            join post p on p.id = s.post where p.project = ?1 and t.ended_at is null)";
+        self.tx.query_row(sql, [id], |r| r.get(0))
+    }
+
+    pub fn busy_in(&self, project: Id) -> Sql<Vec<Session>> {
+        let sql = format!("{SESSION} where s.post in (select id from post where project = ?1)");
+        Ok(all(&self.tx, &sql, [project], session)?
+            .into_iter()
+            .filter(|s| matches!(s.state, SessionState::Working | SessionState::Queued))
+            .collect())
     }
 
     pub fn project(&self, id: i64) -> Sql<Option<Project>> {
@@ -1772,7 +1826,7 @@ impl Tx<'_> {
     pub fn ready(&self) -> Sql<Vec<Ready>> {
         let sql = "select w.session, s.post, w.work, max(w.boss), s.member = post.moderator, min(w.id)
             from wake w join session s on s.id = w.session join post on post.id = s.post left join work on work.id = w.work
-            where (select missing from project where id = post.project) = 0
+            where (select missing from listed_project where id = post.project and remove_key is null) = 0
                 and w.done = 0 and w.turn is null and post.turns < ?2 and post.stopped = 0 and ifnull(work.held, 0) = 0
                 and not exists (select 1 from turn t where t.session = w.session and t.ended_at is null)
             group by w.session, w.work having min(w.tries) < ?1 and max(ifnull(w.until, 0)) <= ?3 order by min(w.id)";

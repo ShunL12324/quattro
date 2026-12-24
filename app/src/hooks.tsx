@@ -14,6 +14,7 @@ import {
   type Post,
   type Project,
   type Question,
+  type Rev,
   type Session,
   type Work,
 } from "@quattro/contract";
@@ -128,6 +129,7 @@ export { getText, type Locale, type Text, useText } from "./text.ts";
 export interface AppActions {
   createProject: (path: string) => Promise<Did>;
   moveProject: (project: Id, path: string) => Promise<Did>;
+  removeProject: (project: Id, stop: boolean) => Promise<Did>;
   createPost: (project: Id, body: string, origin?: Origin | null) => Promise<Did | null>;
   split: (project: Id, body: string, origin: Origin) => Promise<Did>;
   join: (post: Id, into: Id) => Promise<Did>;
@@ -187,6 +189,15 @@ export function useProjectIds(): readonly Id[] {
     useCallback((cb) => store.subscribeTable("projects", cb), [store]),
     () => store.getProjectIds(),
     () => store.getProjectIds(),
+  );
+}
+
+export function useSyncRev(): Rev | null {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => store.subscribeTable("sync", cb), [store]),
+    () => store.getSyncRev(),
+    () => store.getSyncRev(),
   );
 }
 
@@ -923,6 +934,7 @@ export function useActions(): AppActions {
     () => ({
       createProject: (path) => connection.createProject(path),
       moveProject: (project, path) => connection.moveProject(project, path),
+      removeProject: (project, stop) => connection.removeProject(project, stop),
       createPost: (project, body, origin) => connection.createPost(project, body, origin),
       split: (project, body, origin) => connection.split(project, body, origin),
       join: (post, into) => connection.join(post, into),
@@ -960,6 +972,14 @@ export function whyNot(err: unknown, t: Text): string {
 export function moveWhyNot(err: unknown, t: Text): string {
   if (err instanceof RefusedError) return t.folder.refused(err.message.trim()) || t.refusal[err.code];
   return t.unreachable;
+}
+
+/** Reads the leading member count from a remove-project conflict message (e.g. `2 members working or queued`). */
+export function parseRemoveConflictCount(message: string): number | null {
+  const m = /^\s*(\d+)\b/.exec(message);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 // ---------------------------------------------------------------- face helpers

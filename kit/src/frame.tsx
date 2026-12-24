@@ -1,6 +1,7 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { Icon, type IconName } from "./controls.tsx";
+import { ContextMenuPanel, type MenuAnchor } from "./menu.tsx";
 
 const glyphs = {
   minimize: "M2 6.5h8",
@@ -67,35 +68,73 @@ export function RailRow(p: {
   count?: number;
   newResultLabel?: string;
   workingLabel?: string;
+  menu?: ReactNode;
+  menuLabel?: string;
   onClick: () => void;
 }) {
+  const rowRef = useRef<HTMLButtonElement>(null);
+  const [menuAt, setMenuAt] = useState<MenuAnchor | null>(null);
+  const closeMenu = useCallback((restoreFocus: boolean) => {
+    setMenuAt(null);
+    if (restoreFocus) rowRef.current?.focus({ preventScroll: true });
+  }, []);
+
   // The rail only receives a label. Keep its mark stable when the list reorders.
   let hash = 2166136261;
   for (const ch of p.label) hash = Math.imul(hash ^ ch.codePointAt(0)!, 16777619);
   const mark = hash >>> 28;
   return (
-    <button
-      className="rail-row"
-      type="button"
-      title={p.label}
-      aria-current={p.selected ? "page" : undefined}
-      onClick={p.onClick}
-    >
-      {p.icon ? (
-        <span className="rail-icon">
-          <Icon name={p.icon} />
-        </span>
-      ) : (
-        <span className="mark" style={{ backgroundPositionX: -20 * mark }}>
-          {p.newResultLabel && (
-            <span className="rail-news" role="img" aria-label={p.newResultLabel} title={p.newResultLabel} />
-          )}
-        </span>
+    <>
+      <button
+        ref={rowRef}
+        className="rail-row"
+        type="button"
+        title={p.label}
+        aria-current={p.selected ? "page" : undefined}
+        data-menu-open={menuAt !== null ? "true" : undefined}
+        onClick={p.onClick}
+        onContextMenu={
+          p.menu
+            ? (e) => {
+                e.preventDefault();
+                const hasPoint = e.clientX !== 0 || e.clientY !== 0;
+                setMenuAt(hasPoint ? { x: e.clientX, y: e.clientY } : "trigger");
+              }
+            : undefined
+        }
+        onKeyDown={
+          p.menu
+            ? (e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+                  e.preventDefault();
+                  setMenuAt("trigger");
+                }
+              }
+            : undefined
+        }
+      >
+        {p.icon ? (
+          <span className="rail-icon">
+            <Icon name={p.icon} />
+          </span>
+        ) : (
+          <span className="mark" style={{ backgroundPositionX: -20 * mark }}>
+            {p.newResultLabel && (
+              <span className="rail-news" role="img" aria-label={p.newResultLabel} title={p.newResultLabel} />
+            )}
+          </span>
+        )}
+        <span className="clip">{p.label}</span>
+        {p.workingLabel && !p.count && <span className="rail-working">{p.workingLabel}</span>}
+        {!!p.count && <small>{p.count}</small>}
+      </button>
+      {p.menu && menuAt !== null && (
+        <ContextMenuPanel anchor={menuAt} trigger={rowRef} label={p.menuLabel ?? p.label} onClose={closeMenu}>
+          {p.menu}
+        </ContextMenuPanel>
       )}
-      <span className="clip">{p.label}</span>
-      {p.workingLabel && !p.count && <span className="rail-working">{p.workingLabel}</span>}
-      {!!p.count && <small>{p.count}</small>}
-    </button>
+    </>
   );
 }
 
