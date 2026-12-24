@@ -12,6 +12,7 @@ use crate::coded::coded;
 
 use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
 
+mod asides;
 mod threads;
 
 pub struct Store {
@@ -24,6 +25,10 @@ pub struct CardHandoff {
     pub recipient: Option<i64>,
     pub revived: Option<Member>,
 }
+
+/// The id of the next line of a chat: messages and asides share one sequence (store/asides.rs).
+const NEXT_ID: &str =
+    "(SELECT max(coalesce((SELECT max(id) FROM messages), 0), coalesce((SELECT max(id) FROM asides), 0)) + 1)";
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS groups (
@@ -119,6 +124,18 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_group ON messages(group_id, id);
 CREATE INDEX IF NOT EXISTS messages_group_time ON messages(group_id, julianday(created_at));
+-- What members say while they work (store/asides.rs): their ids are never a message's
+CREATE TABLE IF NOT EXISTS asides (
+    id INTEGER PRIMARY KEY,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    member TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS asides_group ON asides(group_id, id);
+-- (a version before asides gives messages the ids of some)
+DELETE FROM asides WHERE id IN (SELECT id FROM messages);
 -- Messages routed to a member. A row is pending until a run claims it,
 -- and done once acked (the run succeeded or the member read it).
 CREATE TABLE IF NOT EXISTS inbox (
@@ -1229,7 +1246,7 @@ impl Store {
         extra: &MessageExtra,
     ) -> Result<Message> {
         self.conn.execute(
-            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at, run_id, ask, answer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            &format!("INSERT INTO messages (id, group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at, run_id, ask, answer) VALUES ({NEXT_ID}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
             params![
                 group_id,
                 sender,

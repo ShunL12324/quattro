@@ -312,8 +312,10 @@ mod tests {
     #[test]
     fn daemon_strings_are_english() {
         // (file, text on the line, why)
-        const ALLOWED: &[(&str, &str, &str)] =
-            &[("store.rs", "\u{8d1f}\u{8d23}\u{4eba}", "migration: clears an old default lead role")];
+        const ALLOWED: &[(&str, &str, &str)] = &[
+            ("store.rs", "\u{8d1f}\u{8d23}\u{4eba}", "migration: clears an old default lead role"),
+            ("asides.rs", "\u{5b8c}\u{6210}", "words read, not said: a member's bare 'done'"),
+        ];
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut stack = vec![src.clone()];
         let mut found = vec![];
@@ -331,7 +333,13 @@ mod tests {
                     continue;
                 }
                 let text = std::fs::read_to_string(&path).unwrap();
-                let code = text.split("#[cfg(test)]\nmod tests").next().unwrap_or("");
+                let code = text
+                    .split("#[cfg(test)]\npub(crate) mod tests")
+                    .next()
+                    .unwrap_or("")
+                    .split("#[cfg(test)]\nmod tests")
+                    .next()
+                    .unwrap_or("");
                 for line in code.lines().map(str::trim).filter(|l| !l.starts_with("//")) {
                     let line = line.split(" // ").next().unwrap_or(line);
                     if non_english(line).is_some() && !ALLOWED.iter().any(|(f, t, _)| *f == rel && line.contains(t)) {

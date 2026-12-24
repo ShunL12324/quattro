@@ -341,6 +341,7 @@ async fn follow(
     let mut stopping = false;
     // what the agent shows now: the text it is writing (since its last step), or thinking
     let mut text = String::new();
+    let mut message: Option<String> = None;
     let mut text_shown: Option<(tokio::time::Instant, String)> = None;
     // the agent has the prompt: it works on it until its first step shows
     let mut thinking = true;
@@ -385,6 +386,7 @@ async fn follow(
                         out.did_work = true;
                         let name = str_at(u, "/name").or(str_at(u, "/title")).unwrap_or("tool");
                         let input = u.get("args").or(u.get("rawInput"));
+                        (ctx.said)(&text);
                         (ctx.step)(edited_files(name, input));
                         (ctx.activity)(Activity::tool(name, input));
                         (thinking, text_shown) = (false, None);
@@ -401,8 +403,11 @@ async fn follow(
                         (ctx.activity)(Activity::thinking());
                     }
                     Some("agent_message_chunk") => {
-                        if thinking {
-                            thinking = false;
+                        let id = str_at(u, "/messageId").map(String::from);
+                        if thinking || id != message {
+                            (thinking, message) = (false, id);
+                            // (what it wrote before is whole)
+                            (ctx.said)(&text);
                             text.clear();
                         }
                         text.push_str(str_at(u, "/content/text").unwrap_or(""));
@@ -484,6 +489,76 @@ pub async fn forget(member_id: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Updates as `agy acp` sent them (the words changed): text comes in pieces, a message of its own
+    /// after a thought and for a prompt that took the turn over.
+    #[tokio::test]
+    async fn what_it_says_between_its_steps_is_kept() {
+        let kept = crate::asides::tests::replay("agy", async |mut ctx| {
+            let (out, _requests) = mpsc::unbounded_channel();
+            let a = Agent {
+                out,
+                next: AtomicI64::new(1),
+                answers: Mutex::default(),
+                sessions: Mutex::default(),
+                open: Mutex::default(),
+                started_with: String::new(),
+                turns: AtomicUsize::new(1),
+                alive: AtomicBool::new(true),
+            };
+            let chunk = |kind: &str, id: &str, text: &str| {
+                json!({ "sessionUpdate": kind, "messageId": id, "content": { "type": "text", "text": text } })
+            };
+            let tool = |id: &str| {
+                json!({ "sessionUpdate": "tool_call", "toolCallId": id, "status": "pending", "name": "run_command",
+                    "title": "git status", "rawInput": { "CommandLine": "git status" } })
+            };
+            let done = |id: &str| {
+                json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed",
+                    "content": [{ "type": "content", "content": { "type": "text", "text": "On branch main" } }] })
+            };
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            for u in [
+                chunk("agent_thought_chunk", "step-1", "Where is the parser?"),
+                chunk("agent_message_chunk", "step-1", "I look at the par"),
+                chunk("agent_message_chunk", "step-1", "ser first.\nThen its tests."),
+                json!({ "sessionUpdate": "usage_update", "used": 100, "size": 1000 }),
+                tool("t1"),
+                done("t1"),
+                chunk("agent_message_chunk", "step-3", "Found it."),
+                chunk("agent_thought_chunk", "step-4", "It drops a line."),
+                chunk("agent_message_chunk", "step-4", "The last line is dropped; "),
+                chunk("agent_message_chunk", "step-4", "I fix that."),
+                tool("t2"),
+                done("t2"),
+                chunk("agent_message_chunk", "step-6", "Fixed and reported."),
+                chunk("agent_message_chunk", "step-7", "One more check."),
+                tool("t3"),
+                done("t3"),
+                chunk("agent_message_chunk", "step-9", "All is well now."),
+            ] {
+                tx.send(json!({ "method": "session/update", "params": { "sessionId": "s", "update": u } })).unwrap();
+            }
+            let answer = async {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let answers: Vec<_> = a.answers.lock().unwrap().drain().collect();
+                answers.into_iter().for_each(|(_, tx)| tx.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap());
+            };
+            let (out, ()) = tokio::join!(follow(&a, &mut ctx, "s", &mut rx), answer);
+            assert!(out.unwrap().ok);
+        })
+        .await;
+        assert_eq!(
+            kept,
+            [
+                "I look at the parser first.\nThen its tests.",
+                "Found it.",
+                "The last line is dropped; I fix that.",
+                "Fixed and reported.",
+                "One more check.",
+            ]
+        );
+    }
 
     #[test]
     fn model_ids_carry_the_effort() {

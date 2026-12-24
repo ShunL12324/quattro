@@ -2,6 +2,7 @@ mod address;
 mod alerts;
 mod api;
 mod app;
+mod asides;
 mod attachments;
 mod auth;
 mod changes;

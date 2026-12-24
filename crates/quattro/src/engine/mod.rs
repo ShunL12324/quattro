@@ -56,6 +56,9 @@ pub struct TurnCtx<'a> {
     pub hooks: Option<&'a mut mpsc::UnboundedReceiver<Value>>,
     /// Reports what the agent is doing now (one line, and as an action).
     pub activity: &'a (dyn Fn(Activity) + Send + Sync),
+    /// Reports what the model wrote, each piece whole and once, before the step that follows it
+    /// (crate::asides). Not its thinking.
+    pub said: &'a (dyn Fn(&str) + Send + Sync),
     /// Reports a step the agent took (a tool call) with the files it changes (an edit; paths as
     /// the agent gives them, none for other tools).
     pub step: &'a (dyn Fn(Vec<String>) + Send + Sync),
