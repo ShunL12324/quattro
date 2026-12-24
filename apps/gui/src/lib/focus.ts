@@ -49,6 +49,12 @@ export async function focusChatMessage(groupId: number, id: number, behavior: Sc
   return row;
 }
 
+/** Opens a chat, at a message of it if one is named. */
+export async function goTo(groupId: number, message: number | null = null) {
+  if (getState().active !== groupId) await actions.open(groupId);
+  if (message !== null) await jumpToMessage(groupId, message);
+}
+
 /** Loads the chat back to a message if needed, then brings it to the middle and flashes it. */
 export async function jumpToMessage(groupId: number, id: number) {
   const target = await focusChatMessage(groupId, id, reduced() ? "instant" : "smooth");

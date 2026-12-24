@@ -192,6 +192,8 @@
     "closed": "Done",
     "draft": "Draft",
     "split": "Split off “{{thread}}”",
+    "splitAt": "Split off “{{thread}}”; open the message it started from",
+    "fork": "Split off a copy",
     "atWork": "{{names}} at work",
     "waitedFor": "{{names}} waiting",
     "new": "New thread",

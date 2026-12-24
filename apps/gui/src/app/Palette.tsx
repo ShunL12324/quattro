@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, GroupMark, Icon } from "../design";
 import { useForms } from "../design/helpers";
 import type { LibraryDoc, LibrarySearchHit, Message } from "../lib/api";
-import { jumpToMessage } from "../lib/focus";
+import { goTo } from "../lib/focus";
 import { plain, shortWhen } from "../lib/format";
 import { actions, EMPTY, getState, groupChanges, threadToOpen, useStore } from "../lib/store";
 import { mainOf, projectOf, several, threadsOf, threadsOn, threadTitle } from "../lib/threads";
@@ -292,7 +292,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
           badge: t("palette.section.messages"),
           run: () => {
             actions.setView("chat");
-            void (chat === active ? Promise.resolve() : actions.open(chat)).then(() => jumpToMessage(chat, m.id));
+            void goTo(chat, m.id);
           },
         });
       }

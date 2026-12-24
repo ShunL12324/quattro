@@ -209,6 +209,8 @@ export interface Resources {
       "closed": "Done";
       "draft": "Draft";
       "split": "Split off “{{thread}}”";
+      "splitAt": "Split off “{{thread}}”; open the message it started from";
+      "fork": "Split off a copy";
       "atWork": "{{names}} at work";
       "waitedFor": "{{names}} waiting";
       "new": "New thread";
@@ -328,6 +330,7 @@ export interface Resources {
     "message": {
       "actions": "Message actions";
       "reply": "Reply";
+      "fork": "Split off a thread here";
       "copy": "Copy";
       "copied": "Copied";
       "copyFailed": "Couldn't copy";
@@ -520,6 +523,10 @@ export interface Resources {
     "newThread": {
       "title": "A new thread";
       "body": "It starts empty, without what was said in main. The folder, the members and the knowledge are the project's.";
+      "split": "Split off “{{thread}}”";
+      "fromMain": "It brings what was said around that message, so there is no need to repeat it. Nothing else from main comes along.";
+      "fromThread": "The members bring their conversation up to that message, so there is no need to repeat it. The original thread goes on as before.";
+      "whole": "The members bring their conversation in “{{thread}}” so far, so there is no need to repeat it. The original thread goes on as before.";
       "begin": "It begins with your first words; leave before that and nothing is kept.";
     };
     "closedThread": {

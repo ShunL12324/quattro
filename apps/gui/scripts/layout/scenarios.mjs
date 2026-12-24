@@ -150,6 +150,21 @@ export const SCENARIOS = [
       await page.locator("dialog[open] .btn.ghost").click();
       await page.waitForTimeout(300);
 
+      // split off a sentence; and where one was split off before
+      await threadRow(page, "升级到一半断网").click();
+      await page.waitForTimeout(500);
+      if (!(await page.locator(".fork-link:visible").count())) fail("the thread split off a message is not under it");
+      out.push(...(await snap(await checks(page, all(".stream")))));
+      await page.locator(".message.own:visible").first().hover();
+      await page.locator(".message.own:visible").first().getByRole("button", { name: "从这句话分叉" }).click();
+      await page.waitForTimeout(500);
+      if (!(await page.locator(".fork-said:visible").count())) fail("the new thread does not show the sentence");
+      out.push(...(await snap(await checks(page, all(".new-thread")))));
+      await threadRow(page, "升级包的签名").click();
+      await page.waitForTimeout(500);
+      if (!(await page.locator(".origin-link:visible").count())) fail("no way back to where it was split off");
+      out.push(...(await snap(await checks(page, all(".chat-pane > .group-head")))));
+
       await threadRow(page, "每件事用自己的分支").click();
       await page.waitForTimeout(500);
       out.push(...(await snap(await checks(page, all(".closed-thread")))));

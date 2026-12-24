@@ -314,6 +314,74 @@
   margin: 0;
 }
 
+/* the message a new thread is split off, two lines of it */
+.fork-said {
+  display: flex;
+  gap: var(--u4);
+  max-width: 100%;
+  padding: var(--u4) var(--u5);
+  border-radius: var(--r2);
+  background: var(--tint);
+  color: var(--muted);
+  font: var(--label);
+  text-align: left;
+}
+
+.fork-said b {
+  flex: none;
+}
+
+.fork-said .fill {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* the threads split off a message, under it */
+.forks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--u1);
+  max-width: 100%;
+  margin-top: var(--u3);
+}
+
+.own .forks {
+  align-items: flex-end;
+}
+
+.fork-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u3);
+  max-width: min(100%, 460px);
+  min-height: var(--hit-s);
+  padding: var(--u2) var(--u4);
+  border-radius: var(--r2);
+  background: var(--tint);
+  color: var(--muted);
+  font: var(--meta);
+  text-align: left;
+}
+
+.fork-link small {
+  flex: none;
+  color: var(--dim);
+  font: var(--micro);
+}
+
+.fork-link.needs small {
+  color: var(--signal);
+}
+
+.fork-said:hover,
+.fork-link:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
 .closed-thread {
   display: flex;
   align-items: center;

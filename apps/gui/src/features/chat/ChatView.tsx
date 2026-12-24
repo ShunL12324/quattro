@@ -31,6 +31,7 @@ import {
   useChatFind,
 } from "./chatFind";
 import { Composer } from "./Composer";
+import { NewThread } from "./Forks";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
 import { betweenMembers, buildRows, estimateRow, type Row, rowHas } from "./rows";
 
@@ -708,7 +709,9 @@ export function ChatView({ groupId }: { groupId: number }) {
       <div className="history" ref={scroller}>
         <div className="stream" ref={streamRef}>
           {!loaded && !messages.length && <ChatLoading />}
-          {loaded && !messages.length && (begins ? <NewThread /> : <EmptyGroup readonly={remoteOffline} />)}
+          {loaded &&
+            !messages.length &&
+            (begins ? <NewThread groupId={groupId} /> : <EmptyGroup readonly={remoteOffline} />)}
           {before > 0 && <div className="vspace" style={{ height: before }} />}
           {items.map((item) => {
             const r = rows[item.index];
@@ -817,19 +820,6 @@ function reveal(
     };
     attempt(3);
   });
-}
-
-/** A thread nothing was said in yet: what it starts with. */
-function NewThread() {
-  const { t } = useTranslation("chat");
-  return (
-    <div className="new-thread">
-      <Icon name="chat" size={24} />
-      <h2>{t("newThread.title")}</h2>
-      <p>{t("newThread.body")}</p>
-      <p>{t("newThread.begin")}</p>
-    </div>
-  );
 }
 
 /** A closed thread takes no messages: in the composer's place, that it is done and the way to open it again. */
