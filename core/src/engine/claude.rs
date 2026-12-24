@@ -9,8 +9,11 @@
 //! - `<config>/sessions/<pid>.<sha256 of the socket path>.key`: `{"peerToken"}` for the inbox
 //!   (the path is lowercased first on Windows);
 //! - `<config>/projects/<dir>/<sessionId>.jsonl`: the transcript;
-//! - `<config>/jobs/<short id>/state.json`: a background session, live or stopped.
+//! - `<config>/jobs/<short id>/state.json`: a background session, live or stopped: `sessionId`, `createdAt`, and in
+//!   `respawnFlags` the flags it was started with. It is there before `claude --bg` returns (2.1.355; that takes no
+//!   id of ours: it ignores `--session-id`).
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -23,8 +26,8 @@ use tokio::io::AsyncWriteExt;
 use super::claude_config::{self as config, read_json};
 use super::fault::Fault;
 use super::transcript::{self, Seen, read_new, str_at};
-use super::{Boxed, Engine, Inbox, Incoming, Job, Report, Start, path};
-use crate::contract::Tokens;
+use super::{Boxed, Engine, GIVEN, Inbox, Incoming, Job, Report, Sent, Start, path};
+use crate::contract::{Ms, Tokens};
 use crate::log;
 use crate::model::Again;
 
@@ -52,7 +55,11 @@ const COME_BACK: Duration = Duration::from_secs(45);
 /// Longer messages go to a file (Windows limits a command line to 32 K characters).
 const MAX_INLINE: usize = 12_000;
 
-pub struct Claude;
+#[derive(Default)]
+pub struct Claude {
+    /// Instead of the `claude` on PATH.
+    pub command: Option<Vec<OsString>>,
+}
 
 impl Engine for Claude {
     fn run<'a>(
@@ -63,7 +70,7 @@ impl Engine for Claude {
     ) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
             let (session, origin) = match &job.start {
-                Start::Follow { engine_ref, origin } => (engine_ref.clone(), *origin),
+                Start::Follow { engine_ref, origin, .. } => (engine_ref.clone(), *origin),
                 Start::Tell { engine_ref, news, whole } => {
                     let unwanted = AtomicBool::new(false);
                     let mut tell =
@@ -95,11 +102,49 @@ impl Engine for Claude {
             }
         })
     }
+
+    fn begun<'a>(&'a self, dir: &'a Path, since: Ms) -> Boxed<'a, Option<String>> {
+        Box::pin(async move {
+            // only this member's sessions start with this file
+            let settings = dir.join("claude-settings.json");
+            let until = Instant::now() + COMMAND;
+            let session = loop {
+                // (in this order: a command that is gone by now has left its job)
+                let starting = starting(&settings, Instant::now() > until);
+                if let Some(session) = job_since(&settings, since) {
+                    break session;
+                }
+                if !starting {
+                    return None;
+                }
+                tokio::time::sleep(LOOK_UP).await;
+            };
+            let until = Instant::now() + COME_UP;
+            while live(&session).is_none() && transcript(&session).is_none() {
+                if there(None, job_state(&session).as_deref()) == There::Gone || Instant::now() > until {
+                    // it did nothing yet, and is not to come up beside the one that starts instead
+                    log(&format!("session {} never came up: it is removed", short_id(&session)));
+                    let home = dirs::home_dir().unwrap_or_default();
+                    for what in ["stop", "rm"] {
+                        let _ = self.claude(&home, &[what.into(), short_id(&session)]).await;
+                    }
+                    return None;
+                }
+                tokio::time::sleep(LOOK_UP).await;
+            }
+            Some(session)
+        })
+    }
 }
 
 impl Claude {
-    async fn program(path: &std::ffi::OsStr) -> Result<PathBuf> {
-        path::working("claude", path).await.context("Claude Code is not installed (no `claude` on PATH)")
+    /// The program, and what comes before its arguments.
+    async fn program(&self, path: &std::ffi::OsStr) -> Result<(PathBuf, &[OsString])> {
+        if let Some((program, args)) = self.command.as_deref().and_then(<[_]>::split_first) {
+            return Ok((program.into(), args));
+        }
+        let program = path::working("claude", path).await;
+        Ok((program.context("Claude Code is not installed (no `claude` on PATH)")?, &[]))
     }
 
     /// Ends a session that came up though its run was stopped by then. A new one is removed: it knows nothing.
@@ -175,9 +220,10 @@ impl Claude {
 
     async fn claude_once(&self, cwd: &Path, args: &[String]) -> Result<String> {
         let shell = path::user("claude").await;
-        let mut cmd = tokio::process::Command::new(Self::program(&shell.path).await?);
+        let (program, first) = self.program(&shell.path).await?;
+        let mut cmd = tokio::process::Command::new(program);
         let (lock, nothing) = crate::git::READS_LOCK_NOTHING;
-        cmd.args(args).current_dir(cwd).env("PATH", shell.path).envs(shell.vars).env(lock, nothing);
+        cmd.args(first).args(args).current_dir(cwd).env("PATH", shell.path).envs(shell.vars).env(lock, nothing);
         for k in shell.without {
             cmd.env_remove(k);
         }
@@ -205,7 +251,7 @@ impl Claude {
     /// The message as given on the command line; a long one, or one with line breaks for a batch file
     /// (cmd.exe takes none in an argument), is read from a file instead.
     async fn inline(&self, job: &Job, text: &str) -> Result<String> {
-        let batch = Self::program(&path::user("claude").await.path).await?.extension().is_some_and(|e| {
+        let batch = self.program(&path::user("claude").await.path).await?.0.extension().is_some_and(|e| {
             let e = e.to_ascii_lowercase();
             e == "cmd" || e == "bat"
         });
@@ -261,6 +307,31 @@ impl Claude {
         }
     }
 
+    /// Gives the run's session more, on the way if it is working.
+    async fn pass_on(
+        &self,
+        job: &Job,
+        run: &mut Followed<'_>,
+        more: Vec<Sent>,
+        report: &(dyn Fn(Report) + Send + Sync),
+    ) -> Result<()> {
+        for Sent { wakes, text } in more {
+            let there = live(run.session).filter(|l| !l.socket.is_empty());
+            let done = match &there {
+                Some(l) => deliver(l, run.session, &text).await.is_ok(),
+                None => false,
+            };
+            if done {
+                run.on_the_way.push((wakes, text));
+            } else {
+                let flags = flags(job, &job.dir.join("claude-settings.json"), &job.dir.join("rules.md"));
+                self.wake(job, flags, run.session, &text, &AtomicBool::new(false)).await?;
+                report(Report::Took(wakes));
+            }
+        }
+        Ok(())
+    }
+
     /// Until the run is over. The hooks tell that at once; the status file is there for a run that
     /// leaves background tasks running, hooks turned off by a policy, and a process that died.
     async fn follow(
@@ -272,6 +343,11 @@ impl Claude {
         report: &(dyn Fn(Report) + Send + Sync),
     ) -> Result<()> {
         let mut run = Followed { session, offset: origin, ..Followed::default() };
+        if let Start::Follow { sent, .. } = &job.start {
+            run.unsure.clone_from(sent);
+        }
+        // what came while it was not known whether what an earlier core gave had come
+        let mut later: Vec<Sent> = vec![];
         let started = Instant::now();
         let mut idle_since: Option<Instant> = None;
         let mut delivered: Option<Instant> = None;
@@ -286,19 +362,11 @@ impl Claude {
             tokio::select! {
                 Some(incoming) = inbox.recv() => match incoming {
                     Incoming::More { wakes, text } => {
-                        let there = live(session).filter(|l| !l.socket.is_empty());
-                        let done = match &there {
-                            Some(l) => deliver(l, session, &text).await.is_ok(),
-                            None => false,
-                        };
-                        if done {
-                            run.on_the_way.push((wakes, text));
-                        } else {
-                            let flags = flags(job, &job.dir.join("claude-settings.json"), &job.dir.join("rules.md"));
-                            self.wake(job, flags, session, &text, &AtomicBool::new(false)).await?;
-                            report(Report::Took(wakes));
+                        later.push(Sent { wakes, text });
+                        if run.unsure.is_empty() {
+                            self.pass_on(job, &mut run, std::mem::take(&mut later), report).await?;
+                            (idle_since, delivered) = (None, Some(Instant::now()));
                         }
-                        (idle_since, delivered) = (None, Some(Instant::now()));
                     }
                     Incoming::Hook(event) if str_at(&event, "/session_id") == Some(session) => {
                         let failure = match str_at(&event, "/hook_event_name").unwrap_or_default() {
@@ -343,6 +411,14 @@ impl Claude {
                 },
                 _ = tick.tick() => {
                     run.catch_up(report);
+                    if run.unsure.is_empty() || started.elapsed() > GIVEN {
+                        let mut give: Vec<Sent> = std::mem::take(&mut run.unsure).into_iter().map(Sent::again).collect();
+                        give.append(&mut later);
+                        if !give.is_empty() {
+                            self.pass_on(job, &mut run, give, report).await?;
+                            (idle_since, delivered) = (None, Some(Instant::now()));
+                        }
+                    }
                     let mut now = live(session).filter(|l| dead != Some(l.pid));
                     let settled = idle_since.is_some_and(|t| t.elapsed() >= SETTLE);
                     // now and then, and before it counts as over: is the process still there?
@@ -545,6 +621,8 @@ struct Followed<'a> {
     used: Tokens,
     /// Written to the inbox, not in the conversation yet. (A process that ends takes its inbox with it.)
     on_the_way: Vec<(Vec<i64>, String)>,
+    /// What an earlier core gave, until the transcript shows that it came.
+    unsure: Vec<Sent>,
 }
 
 impl Followed<'_> {
@@ -556,7 +634,17 @@ impl Followed<'_> {
         for line in read_new(file, &mut self.offset) {
             if let Ok(entry) = serde_json::from_str::<Value>(&line) {
                 self.seen.entry(&entry);
+                if let Some(queued) = transcript::queued(&entry) {
+                    let (came, unsure) =
+                        std::mem::take(&mut self.unsure).into_iter().partition(|s| queued.contains(s.text.trim()));
+                    self.unsure = unsure;
+                    let came: Vec<Sent> = came;
+                    self.on_the_way.extend(came.into_iter().map(|s| (s.wakes, s.text)));
+                }
                 let message = transcript::message(&entry).unwrap_or_default();
+                while let Some(i) = self.unsure.iter().position(|s| message.contains(s.text.trim())) {
+                    report(Report::Took(self.unsure.remove(i).wakes));
+                }
                 while let Some(i) = self.on_the_way.iter().position(|(_, text)| message.contains(text.trim())) {
                     report(Report::Took(self.on_the_way.remove(i).0));
                 }
@@ -662,6 +750,31 @@ fn transcript(session: &str) -> Option<PathBuf> {
 fn job_state(session: &str) -> Option<String> {
     let job = read_json(&config::dir().join("jobs").join(short_id(session)).join("state.json"))?;
     (str_at(&job, "/sessionId") == Some(session)).then(|| str_at(&job, "/state").unwrap_or("").to_string())
+}
+
+/// The newest session started with these settings since then.
+fn job_since(settings: &Path, since: Ms) -> Option<String> {
+    let jobs = std::fs::read_dir(config::dir().join("jobs")).ok()?.flatten();
+    let ours = jobs.filter_map(|j| read_json(&j.path().join("state.json"))).filter_map(|job| {
+        let flags = job.get("respawnFlags")?.as_array()?;
+        let made = str_at(&job, "/createdAt").and_then(transcript::ms).filter(|at| *at >= since)?;
+        let ours = flags.iter().any(|f| f.as_str().is_some_and(|f| Path::new(f) == settings));
+        ours.then(|| Some((made, str_at(&job, "/sessionId")?.to_string())))?
+    });
+    ours.max().map(|(_, session)| session)
+}
+
+/// Whether a `claude --bg` is starting a session with these settings right now; `end`: no longer.
+fn starting(settings: &Path, end: bool) -> bool {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    let mut system = System::new();
+    let with = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, with);
+    let ours = system.processes().values().filter(|p| {
+        let has = |what: &std::ffi::OsStr| p.cmd().iter().any(|a| a == what);
+        has("--bg".as_ref()) && has(settings.as_os_str())
+    });
+    ours.filter(|p| !end || !p.kill()).count() > 0
 }
 
 /// The id `claude stop | rm | attach` take.
@@ -807,6 +920,30 @@ mod tests {
         assert_eq!(took(&[meanwhile]), [Report::Took(vec![2]), Report::Took(vec![3])], "two in one");
         let turn = "Another Claude session sent a message:\nNew in post #1:\n\none\n\n\nThis came from another";
         assert_eq!(took(&[json!({"type":"user","message":{"content":turn}})]), [Report::Took(vec![1])]);
+    }
+
+    /// What the last core gave is looked for before anything is given again.
+    #[test]
+    fn what_an_earlier_core_gave_is_found_in_the_transcript() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("t.jsonl");
+        let entries = [
+            json!({"type":"queue-operation","operation":"enqueue","content":"New in post #1:\n\none\n"}),
+            json!({"type":"attachment","attachment":{"type":"queued_command","prompt":"New in post #1:\n\none\n"}}),
+            json!({"type":"queue-operation","operation":"enqueue","content":"New in post #1:\n\ntwo\n"}),
+        ];
+        std::fs::write(&file, entries.map(|e| format!("{e}\n")).concat()).unwrap();
+        let sent = |wake, text: &str| Sent { wakes: vec![wake], text: format!("New in post #1:\n\n{text}\n") };
+        let unsure = vec![sent(1, "one"), sent(2, "two"), sent(3, "three")];
+        let mut run = Followed { file: Some(file), unsure, ..Followed::default() };
+        let reports = std::sync::Mutex::new(vec![]);
+        run.catch_up(&|r| reports.lock().unwrap().push(r));
+        assert_eq!(reports.into_inner().unwrap(), [Report::Took(vec![1])], "it has read this one");
+        assert_eq!(run.on_the_way, [(vec![2], "New in post #1:\n\ntwo\n".into())], "it will read this one");
+        assert_eq!(run.unsure, [sent(3, "three")], "this one never came");
+        let again = run.unsure.remove(0).again();
+        assert!(again.text.starts_with("You may have seen this already") && again.text.contains("three"));
+        assert_eq!(again.clone().again(), again, "said once");
     }
 
     #[test]

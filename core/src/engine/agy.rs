@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 use super::fault::Fault;
 use super::hold::{self, Held};
 use super::transcript::{read_new, str_at};
-use super::{Boxed, Engine, Inbox, Incoming, Job, Report, Start, path};
+use super::{Boxed, Engine, GIVEN, Inbox, Incoming, Job, Report, Sent, Start, path};
 use crate::contract::{self, EngineInfo, Tokens};
 use crate::model::{Again, plain_line};
 
@@ -35,8 +35,6 @@ const STOP: Duration = Duration::from_secs(10);
 /// How long `agy models` may take.
 const LIST: Duration = Duration::from_secs(30);
 const NOT_INSTALLED: &str = "Antigravity is not installed (no `agy` on PATH)";
-/// A message the last core gave shows up within this long, or it never gave it.
-const GIVEN: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 pub struct Agy {
@@ -71,7 +69,9 @@ impl Engine for Agy {
     ) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
             let (held, talk) = match &job.start {
-                Start::Follow { origin, .. } => (Held::find(&job.dir).await, Talk::from(&job.dir, *origin)),
+                Start::Follow { origin, sent, .. } => {
+                    (Held::find(&job.dir).await, Talk::from(&job.dir, *origin, sent.clone()))
+                }
                 Start::Tell { engine_ref, news, whole } => {
                     let ready = self.ready(job, engine_ref.as_deref(), news, whole);
                     let Some(ready) = inbox.unless_stopped(ready).await else {
@@ -147,7 +147,7 @@ impl Agy {
                 .all(|file| file.metadata().is_ok_and(|m| m.len() <= REPLAY_LIMIT));
             if small
                 && let Some(current) = engine_ref
-                && let talk = Talk::from(&job.dir, 0)
+                && let talk = Talk::from(&job.dir, 0, vec![])
                 && talk.session.as_deref() == Some(current)
                 && talk.setup == setup
                 && !talk.working()
@@ -162,7 +162,7 @@ impl Agy {
             _ => {
                 let held = Held::start(&job.bin, &job.dir, &job.cwd, &env, &setup, &command).await;
                 let mut held = held.context("starting Antigravity")?;
-                let mut talk = Talk::from(&job.dir, 0);
+                let mut talk = Talk::from(&job.dir, 0, vec![]);
                 let (session, text) = open(&mut held, &mut talk, job, engine_ref, news, whole).await?;
                 (held, talk, session, text)
             }
@@ -299,8 +299,23 @@ async fn follow(
             }
         }
         talk.answer(h).await?;
+        if stopped.is_none() && started.elapsed() > GIVEN {
+            for sent in std::mem::take(&mut talk.unsure) {
+                let Sent { wakes, text } = sent.again();
+                let id = talk.prompt(h, &text).await?;
+                talk.on_the_way.push((id, wakes));
+            }
+        }
+        // (what came later waits until it is known what came before)
+        let sure = talk.unsure.is_empty();
         tokio::select! {
-            Some(incoming) = inbox.recv() => match incoming {
+            Some(incoming) = async {
+                if sure {
+                    return inbox.recv().await;
+                }
+                inbox.stopped().await;
+                Some(Incoming::Stop)
+            } => match incoming {
                 Incoming::More { wakes, text } if stopped.is_none() => {
                     let id = talk.prompt(h, &text).await?;
                     talk.on_the_way.push((id, wakes));
@@ -406,6 +421,8 @@ struct Talk {
     held: i64,
     /// Prompts given during the run that it may not have yet, with their wake-ups.
     on_the_way: Vec<(i64, Vec<i64>)>,
+    /// What an earlier core gave during the run, until it shows here.
+    unsure: Vec<Sent>,
     run: Run,
 }
 
@@ -442,8 +459,8 @@ fn tokens(v: &Value) -> Tokens {
 }
 
 impl Talk {
-    /// Everything so far; the run is what comes after `origin`.
-    fn from(dir: &Path, origin: u64) -> Self {
+    /// Everything so far; the run is what comes after `origin`, with what it was `sent` on the way.
+    fn from(dir: &Path, origin: u64, sent: Vec<Sent>) -> Self {
         let mut talk = Self { file: hold::transcript(dir), offset: origin, ..Self::default() };
         if origin > 0 {
             use std::io::Read;
@@ -455,6 +472,7 @@ impl Talk {
             }
             talk.run = Run::default();
         }
+        talk.unsure = sent;
         talk.catch_up();
         talk
     }
@@ -485,6 +503,10 @@ impl Talk {
                     "session/prompt" => {
                         (self.held, self.run.prompt, self.run.end) = (id, Some(id), None);
                         (self.run.says, self.run.saying) = (String::new(), false);
+                        let text = str_at(&v, "/params/prompt/0/text").unwrap_or_default();
+                        if let Some(i) = self.unsure.iter().position(|s| text.contains(&s.text)) {
+                            self.on_the_way.push((id, self.unsure.remove(i).wakes));
+                        }
                     }
                     "session/new" | "session/load" => {
                         self.opening.insert(id, str_at(&v, "/params/sessionId").map(String::from));

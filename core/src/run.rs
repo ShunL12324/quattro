@@ -10,10 +10,10 @@ use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
-use crate::contract::{Engine, Id, Now};
+use crate::contract::{Engine, Id, Ms, Now};
 use crate::core::Core;
 use crate::engine::fault::Fault;
-use crate::engine::{Inbox, Incoming, Job, Report, Start};
+use crate::engine::{Inbox, Incoming, Job, Report, Sent, Start};
 use crate::flow::{self, Given};
 use crate::model::{Again, first_line};
 use crate::pieces::Pieces;
@@ -21,8 +21,10 @@ use crate::prompt::{self, Beginning, Thread};
 use crate::store::{Open, SessionInfo, Store, Tx, Wake};
 use crate::{log, schedule};
 
-/// A session at rest this long gives its process's memory back.
-const REST: Duration = Duration::from_secs(10 * 60);
+/// A session at rest this long gives its process's memory back, and the project's folder: Windows lets nobody
+/// rename or remove one that a process works in. Waking it again takes a second or three and no more tokens:
+/// the prompt cache does not go with the process.
+const REST: Duration = Duration::from_secs(30);
 
 /// How many of the project's posts a new moderator hears of: open ones, and the last done.
 const OTHER_POSTS: (i64, i64) = (60, 20);
@@ -176,25 +178,75 @@ fn next_look(store: &Store) -> rusqlite::Result<Option<Duration>> {
 /// Runs the last core left: their engines worked on without it.
 fn pick_up(core: &Arc<Core>) -> anyhow::Result<()> {
     let mut resting = core.store.conversations()?;
-    for Open { turn, session, work, origin } in core.store.open_turns()? {
+    for Open { turn, session, work, origin, since } in core.store.open_turns()? {
         resting.retain(|s| *s != session);
-        // (whether its engine got what was on the way is not known: twice is better than never)
-        let info = core.store.write(|tx| tx.give_back(turn).and_then(|()| tx.session(session)))?;
+        let (info, sent) = core.store.write(|tx| -> rusqlite::Result<_> {
+            // (first: it may give back)
+            let sent = tx.not_taken(turn)?;
+            Ok((tx.session(session)?, sent))
+        })?;
         match (info, origin) {
             (Some(info), Some(origin)) if info.engine_ref.is_some() => {
                 let engine_ref = info.engine_ref.clone().unwrap_or_default();
                 let origin = u64::try_from(origin).unwrap_or(0);
-                spawn(core, info, (turn, work), Start::Follow { engine_ref, origin })?;
+                spawn(core, info, (turn, work), Start::Follow { engine_ref, origin, sent })?;
             }
-            // it never reached its engine
-            _ => flow::over(&core.store, session, turn, Some(("Quattro stopped before it started", Again::Unstarted)))
-                .map_err(broken)?,
+            (Some(info), None) => {
+                let core = core.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = look_for(&core, info, (turn, work), since, sent).await {
+                        log(&format!("session {session}, which the last core was starting: {e:#}"));
+                    }
+                });
+            }
+            _ => unstarted(core, session, turn)?,
         }
     }
     for session in resting {
         if let Some(turn) = core.store.last_turn(session)? {
             put_away_later(core, session, turn);
         }
+    }
+    Ok(())
+}
+
+/// It never reached its engine.
+fn unstarted(core: &Core, session: i64, turn: i64) -> anyhow::Result<()> {
+    let why = ("Quattro stopped before it started", Again::Unstarted);
+    flow::over(&core.store, session, turn, Some(why)).map_err(broken)
+}
+
+/// A run the last core was handing over as it was killed: followed if its engine has begun it all the same, else it
+/// starts anew. Until that is known it counts as running, so no second one starts beside it.
+async fn look_for(
+    core: &Arc<Core>,
+    session: SessionInfo,
+    (turn, work): (i64, Option<i64>),
+    since: Ms,
+    sent: Vec<Sent>,
+) -> anyhow::Result<()> {
+    let id = session.id;
+    let (engine, cwd) = core.store.write(|tx| -> rusqlite::Result<_> {
+        let Some(member) = tx.member(session.member)? else { return Ok((session.engine, String::new())) };
+        Ok((member.engine, tx.project(member.project.0)?.map(|p| p.path).unwrap_or_default()))
+    })?;
+    let dir = dir(core, id);
+    let Some(engine_ref) = core.engines.of(engine)?.begun(&dir, since).await else {
+        return unstarted(core, id, turn);
+    };
+    // (the rules it was started with; this core's may be others)
+    let told = std::fs::read_to_string(dir.join("rules.md")).map(|r| prompt::version(&r)).unwrap_or_default();
+    let session = core.store.write(|tx| {
+        tx.handed_over((id, turn), (engine, &engine_ref, &cwd), 0, &told)?;
+        tx.session(id)
+    })?;
+    let Some(session) = session else { return Ok(()) };
+    spawn(core, session, (turn, work), Start::Follow { engine_ref, origin: 0, sent })?;
+    // (a core that was told to stop meanwhile has told only those it knew of)
+    if core.runs.stopping.load(Ordering::SeqCst)
+        && let Some(inbox) = lock(&core.runs.running).get(&id)
+    {
+        let _ = inbox.send(Incoming::Stop);
     }
     Ok(())
 }
@@ -209,6 +261,7 @@ fn pass_on(core: &Arc<Core>) -> anyhow::Result<()> {
             let Some(given) = flow::take(tx, *session)? else { return Ok(None) };
             tx.on_the_way(*session, given.work, &given.wakes)?;
             let text = tell(tx, &core.home, &given.session, given.work, &given.wakes, false)?.0;
+            tx.sent(&given.wakes, &text)?;
             Ok(Some(Incoming::More { wakes: given.wakes.iter().map(|w| w.id).collect(), text }))
         })?;
         if let Some(more) = more {
@@ -332,6 +385,7 @@ pub fn thread(
         whole: tx.whole(post)?.and_then(|w| Some((w.branch, w.into, w.folder?))),
         origin,
         joined: there.joined.map_or(Ok(None), |p| tx.post(p.0))?.map(|p| p.n),
+        newer: there.newer.map_or(Ok(None), |p| tx.post(p.0))?.map(|p| p.n),
         joined_here: tx.joined_here(post)?,
         split_off: vec![],
         other_posts: vec![],

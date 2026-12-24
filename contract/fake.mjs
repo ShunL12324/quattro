@@ -153,7 +153,10 @@ export async function serve({
   };
   const touch = (row, change = {}) => {
     const done = rows.post.includes(row) && change.state === "done";
-    if (rows.post.includes(row) && "state" in change) row.done_at = done ? (row.done_at ?? Date.now()) : null;
+    if (rows.post.includes(row) && "state" in change) {
+      row.done_at = done ? (row.done_at ?? Date.now()) : null;
+      if (!done) row.todo = null;
+    }
     return Object.assign(row, change, { rev: ++rev });
   };
   const insert = (table, row) => {
@@ -523,9 +526,11 @@ export async function serve({
         moderator: moderator.id,
         origin,
         joined: null,
+        newer: null,
         state: "doing",
         error: null,
         result: null,
+        todo: null,
         last: null,
         news: false,
         fresh: 0,
@@ -572,9 +577,13 @@ export async function serve({
       if (post.work.some((w) => w !== "done")) refuse("conflict", "it has pieces of work that are not done");
       const said = comment(other, null, null, post.body);
       touch(other, { state: "doing", result: null });
-      touch(post, { state: "done", result: null, joined: into, working: [], working_on: {} });
+      touch(post, { state: "done", result: null, todo: null, joined: into, working: [], working_on: {} });
       moderate(other, said.id, false);
       return said;
+    },
+    ticked({ post: id }) {
+      const post = find("post", id);
+      return post.todo === null ? post : touch(post, { todo: null });
     },
     seen: ({ post }) => touch(find("post", post), { news: false, fresh: 0, seen_at: Date.now() }),
     stop({ post: id, work }) {
@@ -813,12 +822,18 @@ export async function serve({
             .filter((c) => has(c.body) && (!by || name(c.author) === by) && posts.some((p) => p.id === c.post))
             .map((c) => ({ post: c.post, comment: c.id, by: name(c.author), text: c.body.split("\n")[0] })),
         ];
-        return reply(200, query ? { hits: found.slice(0, 50), more: found.length > 50 } : { hits: [], more: false });
+        if (!query) return reply(200, { hits: [], more: false, near: false });
+        if (found.length) return reply(200, { hits: found.slice(0, 50), more: found.length > 50, near: false });
+        // (the core weighs what is alike; here one of several words in the title is enough)
+        const some = query.startsWith("#") || by ? [] : query.split(/\s+/).filter((w) => w.length > 1);
+        const alike = posts.filter((p) => some.some((w) => p.title.toLowerCase().includes(w))).slice(0, 5);
+        const hits = alike.map((p) => ({ post: p.id, comment: null, by: name(p.author), text: p.title }));
+        return reply(200, { hits, more: false, near: hits.length > 0 });
       }
       if (req.method === "GET" && pathname === "/engines")
         return reply(200, [
           { engine: "claude", missing: null, models: ["opus", "sonnet", "haiku"] },
-          { engine: "codex", missing: "没有安装", models: [] },
+          { engine: "codex", missing: "codex is not installed", models: [] },
           { engine: "agy", missing: null, models: ["neon", "carbon"] },
         ]);
       if (req.method === "GET" && pathname === "/changes") {

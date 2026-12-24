@@ -24,6 +24,8 @@ pub enum Again {
     Away,
     /// The quota, which is there again at this time.
     Quota(Ms),
+    /// The quota, and nobody said when it is there again.
+    UsedUp,
 }
 
 /// How long to wait after the service was away so many times in a row.
@@ -31,6 +33,18 @@ pub fn pause(times: i64) -> Duration {
     const PAUSES: [u64; 6] = [5, 20, 60, 120, 300, 600];
     let n = usize::try_from(times.max(1) - 1).unwrap_or(0);
     Duration::from_secs(PAUSES[n.min(PAUSES.len() - 1)])
+}
+
+/// How long to wait after the quota was used up so many times in a row and nobody said until when. `None`: no
+/// more, the boss has to look at it. Hourly while a window of five hours may pass, then every three hours for
+/// a bit longer than a week, the longest that a plan's window lasts.
+pub fn pause_used_up(times: i64) -> Option<Duration> {
+    let hours = match times {
+        ..=6 => 1,
+        7..=70 => 3,
+        _ => return None,
+    };
+    Some(Duration::from_secs(hours * 3600))
 }
 
 /// Who asks.

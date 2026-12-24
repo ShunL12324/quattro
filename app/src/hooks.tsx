@@ -139,6 +139,7 @@ export interface AppActions {
   answer: (question: Id, option: number | null, body?: string | null) => Promise<Did>;
   stop: (post: Id, work?: Id | null) => Promise<Did>;
   resume: (post: Id, work?: Id | null) => Promise<Did>;
+  ticked: (post: Id) => Promise<Did>;
   seen: (post: Id) => Promise<void>;
   find: (project: Id, query: string, signal?: AbortSignal, section?: string | null) => Promise<FindResult>;
   saveMember: (input: SaveMemberInput) => Promise<Did>;
@@ -366,6 +367,22 @@ export function useProjectPostSections(projectId: Id | null): ReadonlyMap<Id, st
       for (const id of ids) map.set(id, store.getPost(id)?.section ?? null);
     }
     return map;
+  }, [groups, store]);
+}
+
+/** Solved posts in `projectId` that still leave a step for the boss (`todo !== null`). */
+export function useProjectTodoIds(projectId: Id | null): ReadonlySet<Id> {
+  const { store } = useRuntime();
+  const groups = useHomeGroups(projectId);
+  return useMemo(() => {
+    const set = new Set<Id>();
+    for (const ids of Object.values(groups)) {
+      for (const id of ids) {
+        const post = store.getPost(id);
+        if (post?.state === "done" && post.todo) set.add(id);
+      }
+    }
+    return set;
   }, [groups, store]);
 }
 
@@ -956,6 +973,7 @@ export function useActions(): AppActions {
       answer: (question, option, body) => connection.answer(question, option, body),
       stop: (post, work) => connection.stopPost(post, work),
       resume: (post, work) => connection.resume(post, work),
+      ticked: (post) => connection.ticked(post),
       seen: (post) => connection.seen(post),
       find: (project, query, signal, section) => connection.find(project, query, signal, section),
       saveMember: (input) => connection.saveMember(input),

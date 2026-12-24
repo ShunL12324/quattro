@@ -10,6 +10,8 @@
 import type { Comment, Id, Ms, Post, PostState, Session, Work } from "@quattro/contract";
 import { type Light, type Tone } from "@quattro/kit";
 
+import { plainly, saysQuota, type TroubleText } from "./trouble.ts";
+
 /** Maps `PostState` to kit `Tone`: `asking` & `halted` both group under 等你 (`asking`). */
 export function postTone(state: PostState): Tone {
   if (state === "asking" || state === "halted") return "asking";
@@ -61,23 +63,34 @@ export function postHeadTitle(post: Pick<Post, "title" | "body">): string | unde
   return post.title;
 }
 
-const QUOTA_RE = /\b(usage|rate|session|weekly) limit|hit your limit|quota|usageLimitExceeded/i;
-
 /** Whether an engine error reports a used-up quota or usage limit. */
 export function isQuotaError(error: string | null): boolean {
-  return error !== null && QUOTA_RE.test(error);
+  return error !== null && saysQuota(error);
 }
 
-/** Why a stopped post stopped, in one line. An engine's own words stay, but for the one reason that passes by itself. */
+/** Why a stopped post stopped, and what to do about it, in one line of the boss's words. */
 export function stoppedWhy(
   error: string | null,
-  labels: { stopped: string; quota: string; missing: string; because: (why: string) => string },
+  labels: {
+    stopped: string;
+    quota: string;
+    missing: string;
+    because: (why: string) => string;
+    line: (what: string, todo: string) => string;
+    trouble: TroubleText;
+  },
   missing = false,
 ): { line: string; quota: boolean } {
   if (missing) return { line: labels.because(labels.missing), quota: false };
   if (error === null) return { line: labels.stopped, quota: false };
-  const quota = isQuotaError(error);
-  return { line: labels.because(quota ? labels.quota : error), quota };
+  if (isQuotaError(error)) return { line: labels.because(labels.quota), quota: true };
+  const { what, todo } = plainly(error, labels.trouble);
+  return { line: labels.because(labels.line(what, todo)), quota: false };
+}
+
+/** Why a member's run failed, without what to do: the moderator sees to it. */
+export function failedWhy(error: string, labels: { quota: string; trouble: TroubleText }): string {
+  return isQuotaError(error) ? labels.quota : plainly(error, labels.trouble).what;
 }
 
 /** One line for a `doing` post waiting to try again by itself (`retry_at`). */
@@ -216,12 +229,14 @@ export function personDoing(
     failedWith: (reason: string) => string;
     solved: string;
     waits: string;
+    stop: { quota: string; trouble: TroubleText };
   },
 ): string {
   if (session?.state === "working") return nowLine?.trim() || labels.working;
   if (session?.state === "queued") return labels.queued;
   if (session?.state === "halted") return labels.halted;
-  if (session?.state === "failed") return session.error ? labels.failedWith(session.error) : labels.failed;
+  if (session?.state === "failed")
+    return session.error ? labels.failedWith(failedWhy(session.error, labels.stop)) : labels.failed;
   if (post.state === "done" && (!session || session.member === post.moderator)) return labels.solved;
   if (session?.member === post.moderator) {
     if (post.state === "asking") return labels.waits;

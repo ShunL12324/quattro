@@ -1,5 +1,5 @@
 // What the boss sets on this computer: the light, notifications, WeChat, which engines can be used, and the core.
-import type { WeChat, WeChatAct, WeChatState } from "@quattro/contract";
+import type { Engine, EngineInfo, WeChat, WeChatAct, WeChatState } from "@quattro/contract";
 import {
   Button,
   Choice,
@@ -24,6 +24,7 @@ import { notificationsAllowed } from "../notify.ts";
 import { type Prefs, setPrefs, usePrefs } from "../prefs.ts";
 import { checkForUpdate, installUpdate, isUpdatable, useUpdate } from "../updater.ts";
 import { ENGINE_NAMES, engineInfo, ENGINES } from "./members.ts";
+import { unusableWhy } from "./trouble.ts";
 
 const WECHAT_POLL_MS = 1000;
 
@@ -429,6 +430,26 @@ function UpdateRow() {
   );
 }
 
+/** Whether an engine can be used; if not, why and what to do, and its own words on a click. */
+function EngineRow({ engine, info }: { engine: Engine; info?: EngineInfo }) {
+  const t = useText();
+  const [own, setOwn] = useState(false);
+  if (!info?.missing) {
+    return <SettingRow label={ENGINE_NAMES[engine]}>{info && <Ready ok>{t.settings.ready}</Ready>}</SettingRow>;
+  }
+  const { what, todo } = unusableWhy(info.missing, t.settings.unusable);
+  return (
+    <>
+      <SettingRow label={ENGINE_NAMES[engine]} note={todo}>
+        <Ready ok={false}>
+          <Button onClick={() => setOwn(!own)}>{own ? t.stop.ownClose : t.stop.own}</Button> {what}
+        </Ready>
+      </SettingRow>
+      {own && <Notice>{info.missing}</Notice>}
+    </>
+  );
+}
+
 export function Settings() {
   const t = useText();
   const prefs = usePrefs();
@@ -463,14 +484,9 @@ export function Settings() {
         </SettingGroup>
         <WeChatGroup />
         <SettingGroup title={t.settings.engines}>
-          {ENGINES.map((e) => {
-            const info = engineInfo(engines, e);
-            return (
-              <SettingRow key={e} label={ENGINE_NAMES[e]}>
-                {info && <Ready ok={!info.missing}>{info.missing ?? t.settings.ready}</Ready>}
-              </SettingRow>
-            );
-          })}
+          {ENGINES.map((e) => (
+            <EngineRow key={e} engine={e} info={engineInfo(engines, e)} />
+          ))}
         </SettingGroup>
         <CoreGroup />
       </SettingsColumn>

@@ -16,6 +16,7 @@ import {
   useWorkingPosts,
 } from "../hooks.tsx";
 import { ENGINE_NAMES, engineInfo, ENGINES, isName, modelOptions, runsOn, standing } from "./members.ts";
+import { unusableWhy } from "./trouble.ts";
 
 function MemberDialog(p: {
   projectId: Id;
@@ -39,7 +40,7 @@ function MemberDialog(p: {
 
   const missing = ENGINES.flatMap((e) => {
     const why = engineInfo(engines, e)?.missing;
-    return why ? [t.members.engineMissing(ENGINE_NAMES[e], why)] : [];
+    return why ? [t.members.engineMissing(ENGINE_NAMES[e], unusableWhy(why, t.settings.unusable).what)] : [];
   });
 
   const send = async (act: () => Promise<unknown>) => {
@@ -196,13 +197,14 @@ export function Members({ projectId, memberId }: { projectId: Id; memberId: Id |
         <Roster>
           {members.map((m) => {
             const posts = working.get(m.id) ?? [];
+            const missing = engineInfo(engines, m.engine)?.missing;
             return (
               <MemberRow
                 key={m.id}
                 face={memberFace(m, posts.length ? "work" : "rest")}
                 role={m.role ?? ""}
                 runs={runsOn(m)}
-                missing={engineInfo(engines, m.engine)?.missing ?? undefined}
+                missing={missing ? unusableWhy(missing, t.settings.unusable).what : undefined}
                 posts={posts.map((post) => ({
                   n: post.n,
                   title: post.title,

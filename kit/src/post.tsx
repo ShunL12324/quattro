@@ -15,14 +15,22 @@ export function PostLayout(p: { side: ReactNode; children: ReactNode }) {
   );
 }
 
-/** What the boss wrote. `id`: for a jump to it. Without `title` while the text itself is all there is to call it by. `result`: the one line it was solved with. */
-export function PostHead(p: { title?: string; meta: string; result?: string; id?: string; children: ReactNode }) {
+/** What the boss wrote. `id`: for a jump to it. Without `title` while the text itself is all there is to call it by. `result`: the one line it was solved with. `newer`: a `PostLink` to the post that changed it. */
+export function PostHead(p: {
+  title?: string;
+  meta: string;
+  result?: string;
+  newer?: ReactNode;
+  id?: string;
+  children: ReactNode;
+}) {
   return (
     <header id={p.id}>
       {p.title && <h1>{p.title}</h1>}
       {p.children}
       <small>{p.meta}</small>
       {p.result && <p data-result>{p.result}</p>}
+      {p.newer}
     </header>
   );
 }
@@ -140,7 +148,7 @@ export function UsageTotal(p: { amount: string; title?: string }) {
 }
 
 /** Somebody in this post and what they are doing. `work`: the piece of work they are on right now. */
-export function Person(p: { face: Face; tag?: string; work?: string; doing: string }) {
+export function Person(p: { face: Face; tag?: string; work?: string; doing: string; more?: ReactNode }) {
   return (
     <div className="person" data-state={p.face.light}>
       <Avatar face={p.face} size={40} />
@@ -164,6 +172,7 @@ export function Person(p: { face: Face; tag?: string; work?: string; doing: stri
         <span className={p.face.light === "work" ? "clip" : undefined} title={p.doing}>
           {p.doing}
         </span>
+        {p.more}
       </div>
     </div>
   );

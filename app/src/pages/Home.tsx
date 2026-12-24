@@ -22,6 +22,7 @@ import {
   useProject,
   useProjectMembers,
   useProjectPostSections,
+  useProjectTodoIds,
   useText,
 } from "../hooks.tsx";
 import { Composer } from "./Composer.tsx";
@@ -31,10 +32,11 @@ const SOLVED_INITIAL = 10;
 // Unread results pile up: only the newest are listed at first.
 const NEWS_INITIAL = 5;
 
-// Remember the search query and section filter per project in memory while the window lives so
+// Remember the search query, section filter and todo filter per project in memory while the window lives so
 // returning from a hit keeps the same view on screen.
 const searchByProject = new Map<Id, string>();
 const sectionByProject = new Map<Id, string>();
+const todoOnlyByProject = new Map<Id, boolean>();
 const searchListeners = new Set<() => void>();
 
 function subscribeSearch(cb: () => void): () => void {
@@ -53,6 +55,13 @@ function setProjectSection(projectId: Id, value: string): void {
   if ((sectionByProject.get(projectId) ?? "") === value) return;
   if (value) sectionByProject.set(projectId, value);
   else sectionByProject.delete(projectId);
+  for (const fn of [...searchListeners]) fn();
+}
+
+function setProjectTodoOnly(projectId: Id, value: boolean): void {
+  if ((todoOnlyByProject.get(projectId) ?? false) === value) return;
+  if (value) todoOnlyByProject.set(projectId, true);
+  else todoOnlyByProject.delete(projectId);
   for (const fn of [...searchListeners]) fn();
 }
 
@@ -76,11 +85,22 @@ function useProjectSection(projectId: Id): readonly [string, (value: string) => 
   return [section, setSection] as const;
 }
 
-/** Clears remembered in-memory Home search queries and section filters between unit tests. */
+function useProjectTodoOnly(projectId: Id): readonly [boolean, (value: boolean) => void] {
+  const todoOnly = useSyncExternalStore(
+    subscribeSearch,
+    () => todoOnlyByProject.get(projectId) ?? false,
+    () => false,
+  );
+  const setTodoOnly = useCallback((value: boolean) => setProjectTodoOnly(projectId, value), [projectId]);
+  return [todoOnly, setTodoOnly] as const;
+}
+
+/** Clears remembered in-memory Home search queries and filters between unit tests. */
 export function _resetHomeSearchForTests(): void {
-  if (searchByProject.size === 0 && sectionByProject.size === 0) return;
+  if (searchByProject.size === 0 && sectionByProject.size === 0 && todoOnlyByProject.size === 0) return;
   searchByProject.clear();
   sectionByProject.clear();
+  todoOnlyByProject.clear();
   for (const fn of [...searchListeners]) fn();
 }
 
@@ -102,6 +122,7 @@ const HomePostRow = memo(function HomePostRow({
   const lastById = post?.last?.by ?? null;
   const lastMember = useMember(lastById);
   const joinedTarget = usePost(post?.joined ?? null);
+  const newer = usePost(post?.newer ?? null);
   const waitsFor = usePost(post?.waits_for ?? null);
   // (a post joined into this one comes as a comment that starts with a line of only its number)
   const numberOnly = /^#(\d+)$/.exec(post?.last?.text ?? "");
@@ -145,7 +166,7 @@ const HomePostRow = memo(function HomePostRow({
       }),
     );
   } else if (isDone && post.result) {
-    line = post.result;
+    line = newer ? `${t.post.newer(newer.n)} · ${post.result}` : post.result;
     by = post.last ? (post.last.by === null ? t.boss : (lastMember?.name ?? moderator?.name)) : moderator?.name;
   } else if (isDone && post.joined !== null) {
     line = joinedTarget ? `${t.post.joinedWhy} #${joinedTarget.n} ${joinedTarget.title}` : t.post.joined;
@@ -164,6 +185,9 @@ const HomePostRow = memo(function HomePostRow({
     .map((id) => memberFace(memberById.get(id), "work"));
   const work = post.work.length > 0 ? { stages: post.work, label: t.work.beadsLabel(post.work) } : undefined;
 
+  const freshText = post.fresh > 0 ? t.home.fresh(post.fresh) : undefined;
+  const mark = isDone && post.todo ? (freshText ? `${t.home.todo} · ${freshText}` : t.home.todo) : freshText;
+
   return (
     <PostRow
       id={post.key}
@@ -178,7 +202,7 @@ const HomePostRow = memo(function HomePostRow({
       time={t.formatTime(post.active_at)}
       tone={postTone(post.state)}
       news={post.state !== "doing" && (post.news || post.fresh > 0)}
-      fresh={post.fresh > 0 ? t.home.fresh(post.fresh) : undefined}
+      fresh={mark}
       onOpen={handleOpen}
     />
   );
@@ -186,11 +210,18 @@ const HomePostRow = memo(function HomePostRow({
 
 const SearchHitRow = memo(function SearchHitRow({ projectId, hit, t }: { projectId: Id; hit: Found; t: Text }) {
   const post = usePost(hit.post);
+  const newer = usePost(post?.newer ?? null);
   const handleOpen = useCallback(() => {
     if (post) openPost(projectId, post.n, hit.comment);
   }, [hit.comment, post, projectId]);
 
   if (!post) return null;
+  const mark = [
+    post.state === "done" && post.todo && t.home.todo,
+    post.result !== null && newer && t.post.newer(newer.n),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <Hit
       n={post.n}
@@ -198,7 +229,7 @@ const SearchHitRow = memo(function SearchHitRow({ projectId, hit, t }: { project
       by={hit.comment === null ? undefined : (hit.by ?? t.boss)}
       text={hit.text}
       time={t.formatTime(post.active_at)}
-      state={t.post.state[post.state]}
+      state={mark || t.post.state[post.state]}
       tone={postTone(post.state)}
       onOpen={handleOpen}
     />
@@ -232,17 +263,20 @@ export function Home({ projectId }: { projectId: Id }) {
   const members = useProjectMembers(projectId);
   const { asking: allAsking, news: allNews, doing: allDoing, done: allDone } = useHomeGroups(projectId);
   const postSections = useProjectPostSections(projectId);
+  const todoIds = useProjectTodoIds(projectId);
   const pendingPosts = usePendingPosts(projectId);
   const actions = useActions();
   const [showAllDone, setShowAllDone] = useState(false);
   const [showAllNews, setShowAllNews] = useState(false);
   const [query, setQuery] = useProjectSearch(projectId);
   const [selectedSection, setSection] = useProjectSection(projectId);
+  const [onlyTodo, setOnlyTodo] = useProjectTodoOnly(projectId);
   const [searchResult, setSearchResult] = useState<{
     query: string;
     section: string;
     hits: Found[];
     more: boolean;
+    near: boolean;
   } | null>(null);
 
   const sectionOptions = useMemo(() => {
@@ -273,12 +307,12 @@ export function Home({ projectId }: { projectId: Id }) {
       .find(projectId, trimmedQuery, controller.signal, activeSection || null)
       .then((res) => {
         if (!controller.signal.aborted) {
-          setSearchResult({ query: trimmedQuery, section: activeSection, hits: res.hits, more: res.more });
+          setSearchResult({ query: trimmedQuery, section: activeSection, ...res });
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setSearchResult({ query: trimmedQuery, section: activeSection, hits: [], more: false });
+          setSearchResult({ query: trimmedQuery, section: activeSection, hits: [], more: false, near: false });
         }
       });
     return () => controller.abort();
@@ -293,20 +327,30 @@ export function Home({ projectId }: { projectId: Id }) {
   const handleCreatePost = useCallback((body: string) => actions.createPost(projectId, body), [actions, projectId]);
 
   const filterIds = useCallback(
-    (ids: readonly Id[]) => (activeSection ? ids.filter((id) => postSections.get(id) === activeSection) : ids),
-    [activeSection, postSections],
+    (ids: readonly Id[]) =>
+      activeSection || onlyTodo
+        ? ids.filter(
+            (id) => (!activeSection || postSections.get(id) === activeSection) && (!onlyTodo || todoIds.has(id)),
+          )
+        : ids,
+    [activeSection, onlyTodo, postSections, todoIds],
   );
   const asking = useMemo(() => filterIds(allAsking), [allAsking, filterIds]);
   const news = useMemo(() => filterIds(allNews), [allNews, filterIds]);
   const doing = useMemo(() => filterIds(allDoing), [allDoing, filterIds]);
   const done = useMemo(() => filterIds(allDone), [allDone, filterIds]);
-  const visiblePending = activeSection ? [] : pendingPosts;
+  const visiblePending = activeSection || onlyTodo ? [] : pendingPosts;
 
   const searchMatches = searchResult?.query === trimmedQuery && searchResult?.section === activeSection;
   const isSearching = trimmedQuery.length > 0 && !searchMatches;
-  const searchHits = trimmedQuery.length > 0 && searchMatches ? searchResult.hits : [];
+  const searchHits = useMemo(() => {
+    if (trimmedQuery.length === 0 || !searchMatches) return [];
+    return onlyTodo ? searchResult.hits.filter((hit) => todoIds.has(hit.post)) : searchResult.hits;
+  }, [onlyTodo, searchMatches, searchResult, todoIds, trimmedQuery.length]);
   const searchMore = trimmedQuery.length > 0 && searchMatches && searchResult.more;
+  const searchNear = trimmedQuery.length > 0 && searchMatches && searchResult.near;
 
+  const todoCount = todoIds.size;
   const doingCount = visiblePending.length + doing.length;
   const projectMissing = project?.missing ?? false;
   const visibleDone = showAllDone ? done : done.slice(0, SOLVED_INITIAL);
@@ -320,6 +364,11 @@ export function Home({ projectId }: { projectId: Id }) {
       title={project?.name ?? t.appName}
       tools={
         <>
+          {(todoCount > 0 || onlyTodo) && (
+            <Button tone={onlyTodo ? "primary" : "plain"} onClick={() => setOnlyTodo(!onlyTodo)}>
+              {t.home.todoFilter(todoCount)}
+            </Button>
+          )}
           {sectionOptions.length > 0 && (
             <Select
               label={t.home.sectionFilter}
@@ -353,6 +402,7 @@ export function Home({ projectId }: { projectId: Id }) {
             <Empty>{t.home.noHits}</Empty>
           ) : (
             <>
+              {searchNear && <Notice>{t.home.searchNear}</Notice>}
               {searchHits.map((hit) => (
                 <SearchHitRow key={`${hit.post}:${hit.comment ?? "p"}`} projectId={projectId} hit={hit} t={t} />
               ))}
@@ -362,7 +412,22 @@ export function Home({ projectId }: { projectId: Id }) {
         ) : (
           <>
             {isEmpty &&
-              (activeSection ? (
+              (onlyTodo ? (
+                <Empty
+                  action={
+                    <Button
+                      onClick={() => {
+                        setOnlyTodo(false);
+                        if (activeSection) setSection("");
+                      }}
+                    >
+                      {t.home.allPosts}
+                    </Button>
+                  }
+                >
+                  {t.home.noTodoPosts}
+                </Empty>
+              ) : activeSection ? (
                 <Empty action={<Button onClick={() => setSection("")}>{t.home.allSections}</Button>}>
                   {t.home.noSectionPosts}
                 </Empty>

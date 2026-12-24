@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, expect, test } from "vitest";
 
-import { type Did, type Push, type Request, type Sync } from "./contract.ts";
+import { type Did, type FindResult, type Push, type Request, type Sync } from "./contract.ts";
 import { serve } from "./fake.mjs";
 
 let core: Awaited<ReturnType<typeof serve>>;
@@ -32,6 +32,16 @@ test("reconnecting a missing folder resumes the post that was waiting for it", a
   expect(await (await send(request)).json()).toMatchObject({ id: 1 });
   expect((await read()).rows.project[0]).toMatchObject({ path: request.path, name: "place", missing: false });
   await expect.poll(state).toBe("done");
+});
+
+test("ticking a solved post clears its step in home and the opened post", async () => {
+  core = await serve({ fixture: "home" });
+  const before = await read();
+  const post = before.rows.post.find((p) => p.todo !== null)!;
+  expect(await (await send({ key: "tick", do: "ticked", post: post.id })).json()).toMatchObject({ id: post.id });
+  const changed = await read(`db=${before.db}&since=${before.rev}`);
+  expect(changed.rows.post).toEqual([{ ...post, todo: null, rev: changed.rev }]);
+  expect((await read(`post=${post.id}`)).rows.post).toContainEqual(changed.rows.post[0]);
 });
 
 test("a repeated key does nothing", async () => {
@@ -208,6 +218,19 @@ test("/find reports more when over 50 matches and filters by section", async () 
   for (const h of filtered.hits) {
     expect(rows.post.find((p) => p.id === h.post)?.section).toBe("Question");
   }
+});
+
+test("/find lists posts that are alike when nothing has all the words", async () => {
+  core = await serve({ fixture: "post" });
+  const find = async (q: string) =>
+    (await (
+      await fetch(`${core.url}/find?project=1&q=${encodeURIComponent(q)}`, { headers: headers() })
+    ).json()) as FindResult;
+  const alike = await find("微信 quagga");
+  expect(alike.near).toBe(true);
+  expect(alike.hits.length).toBeGreaterThan(0);
+  expect((await find("微信")).near).toBe(false);
+  expect(await find("quagga")).toEqual({ hits: [], more: false, near: false });
 });
 
 test("remove refuses when members work unless stop is true, resets sync, and re-adding brings posts back", async () => {

@@ -93,6 +93,8 @@ pub struct Post {
     pub origin: Option<Origin>,
     /// The post it was joined to: that one goes on with it, this one is done.
     pub joined: Option<Id>,
+    /// A later post that changed what this one came to; its `result` is out of date. Solved again, it is not.
+    pub newer: Option<Id>,
     pub state: PostState,
     /// Why its last turn failed, when it is `halted` over that, or has a `retry_at`; for the boss.
     pub error: Option<String>,
@@ -104,6 +106,8 @@ pub struct Post {
     pub waits_for: Option<Id>,
     /// One line for the boss: how it ended.
     pub result: Option<String>,
+    /// One step left for the boss after solving the post.
+    pub todo: Option<String>,
     /// What tells the boss most, in one line of plain text: the question that waits for them, else the newest
     /// comment that is neither a piece of work nor below one.
     pub last: Option<Line>,
@@ -445,6 +449,8 @@ pub struct FindResult {
     pub hits: Vec<Found>,
     /// More than 50 matched; only the first 50 are listed.
     pub more: bool,
+    /// Nothing has all the words: `hits` are the few posts most like them, one hit each.
+    pub near: bool,
 }
 
 /// One match in `FindResult`.
@@ -604,6 +610,8 @@ pub enum Act {
     Join { post: Id, into: Id },
     /// Boss: looked at the post. The id is the post's.
     Seen { post: Id },
+    /// Boss: clear the step left at solve time. The id is the post's.
+    Ticked { post: Id },
     /// Boss: its running turns end, and nobody goes on until the boss writes in it or lets it go on. With
     /// `work`, only that piece's turn, and its owner is told so. The id is the post's.
     Stop { post: Id, work: Option<Id> },
@@ -642,8 +650,18 @@ pub enum Act {
     Title { post: Id, title: String, section: Option<String> },
     /// Moderator: solved, with one line for the boss. Every piece of work must be done. A quick answer comes
     /// whole: `body` is said first (it answers what woke the moderator), `title` and `section` name the post.
-    /// The id is the post's.
-    Solve { post: Id, result: String, title: Option<String>, section: Option<String>, body: Option<String> },
+    /// `replaces`: solved posts of the project whose result this one changed, which get it as their `newer`; others
+    /// are passed over. The id is the post's.
+    Solve {
+        post: Id,
+        result: String,
+        todo: Option<String>,
+        title: Option<String>,
+        section: Option<String>,
+        body: Option<String>,
+        #[serde(default)]
+        replaces: Vec<Id>,
+    },
     /// Moderator: a new piece of work. Members are named, as with `@name`; `body` is the comment that says
     /// what to do. Its owner is woken, once all of `after` are done. The id is the comment's.
     Start { post: Id, title: String, body: String, owner: String, helpers: Vec<String>, after: Vec<Id> },

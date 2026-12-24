@@ -3,6 +3,7 @@
 
 pub mod ilink;
 mod said;
+mod trouble;
 mod words;
 
 use std::collections::BTreeSet;
@@ -472,9 +473,7 @@ fn entry(words: Words, item: &Item) -> String {
             format!("✅{head}{}\n{}", post.title, words.plain(post.result.as_deref().unwrap_or_default()))
         }
         What::Stopped => {
-            let why = post.error.as_deref().unwrap_or(words.pick("没人知道怎么接着做", "nobody knew how to go on"));
-            let stopped = words.pick("停下了，您写一句才会继续：", "Stopped until you write: ");
-            format!("⏸{head}{}\n{stopped}{}", post.title, words.plain(why))
+            format!("⏸{head}{}\n{}", post.title, trouble::stopped(words, post.error.as_deref()))
         }
         What::Missing(n) => {
             let project = &item.project;

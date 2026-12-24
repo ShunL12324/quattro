@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use quattro_core::contract::{Ms, Tokens};
 use quattro_core::engine::fault::Fault;
-use quattro_core::engine::{Engine, Inbox, Incoming, Job, Report, Start, codex::Codex, hold::Held};
+use quattro_core::engine::{Engine, Inbox, Incoming, Job, Report, Sent, Start, codex::Codex, hold::Held};
 use quattro_core::model::Again;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -210,6 +210,32 @@ async fn one_that_is_stopped_while_it_starts_does_not_work() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn only_what_never_came_is_given_again() {
+    let temp = home();
+    let home = temp.path();
+    let first = run(home, Start::Tell { engine_ref: None, news: String::new(), whole: "wait".into() });
+    first.hear(Report::Says("Working".into())).await;
+    first.news("one");
+    first.hear(Report::Took(vec![1])).await;
+    let Report::HandedOver { engine_ref, origin } = first.reports.lock().unwrap()[0].clone() else { panic!() };
+    first.task.abort();
+    let sent = |wake, text: &str| Sent { wakes: vec![wake], text: text.into() };
+    let sent = vec![sent(1, "one"), sent(2, "two")];
+    let next = run(home, Start::Follow { engine_ref, origin, sent });
+    next.inbox.send(Incoming::More { wakes: vec![3], text: "three".into() }).unwrap();
+    next.hear(Report::Took(vec![3])).await;
+    next.inbox.send(Incoming::Stop).unwrap();
+    let reports = next.finish().await;
+    let took: Vec<_> = reports.into_iter().filter(|r| matches!(r, Report::Took(_))).collect();
+    assert_eq!(took, [1, 2, 3].map(|w| Report::Took(vec![w])));
+    let calls = std::fs::read_to_string(home.join("project/calls")).unwrap();
+    let calls: Vec<_> = calls.lines().collect();
+    assert_eq!(calls[..3], ["thread/start", "start wait", "steer one"]);
+    assert!(calls[3].starts_with("steer You may have seen this already"), "{calls:?}");
+    assert_eq!(calls[4..], ["", "two", "steer three"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_same_turn_is_steered_adopted_and_stopped() {
     let temp = home();
     let home = temp.path();
@@ -218,7 +244,7 @@ async fn the_same_turn_is_steered_adopted_and_stopped() {
     let reports = first.reports.lock().unwrap().clone();
     let Report::HandedOver { engine_ref, origin } = &reports[0] else { panic!("no handoff") };
     first.task.abort();
-    let follow = || Start::Follow { engine_ref: engine_ref.clone(), origin: *origin };
+    let follow = || Start::Follow { engine_ref: engine_ref.clone(), origin: *origin, sent: vec![] };
     let next = run(home, follow());
     next.news("more");
     next.hear(Report::Says("Got the news".into())).await;

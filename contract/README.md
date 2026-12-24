@@ -76,7 +76,8 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
   answered. The app shows a pending row at once and drops it when a row with that `key` arrives.
 - No answer: keep it and send again when connected. `Refused`: show why, keep the text, offer to send again.
 - Only a `Did` is remembered for its key. A refused request sent again is carried out anew.
-- A boss's comment in a solved post opens it again.
+- A moderator can leave the boss one step in `solve.todo`. The boss clears it with `ticked` without waking anyone.
+- A boss's comment in a solved post opens it again and clears its `todo`.
 
 ## Pieces of work
 
@@ -156,11 +157,15 @@ What makes one project's threads fork without end is that something else comes u
   its number, which wakes its moderator (and opens it, if it was done); the other is `done` with `joined`. Refused
   (`conflict`) while pieces of work there are not done, and into a post that was itself joined. The boss's next
   comment in a joined post opens it again.
+- **Replace**: a moderator that solves a post names the solved ones whose result it changed (`replaces`). They stay
+  solved and get it as `newer`, without news and without waking anyone. Solved again, a post has none.
 - A new moderator's first turn lists the project's posts that are not done, and the 20 last done, a line each: if one is
   about the same thing, it joins its post to that one before it does anything else.
 - `#12` in a text is a link to that post.
-- `GET /find?project=1&q=words[&section=Issue]`: `FindResult` (`hits` and `more`). All words must be there, in any order; a title counts more than a
+- `GET /find?project=1&q=words[&section=Issue]`: `FindResult` (`hits`, `more` and `near`). All words must be there, in any order; a title counts more than a
   result, a result more than a text or a comment, newer more than older. `#12` finds that post.
+  When nothing has them all, `near` is true and `hits` are the up to 5 posts most like the words, one hit each: they have
+  one of the words, or a third of their pieces (pairs of characters in Chinese, else beginnings of words). Rare ones count more.
   `@gem words` finds only what the member gem wrote, `@gem` alone all of it; without a member of that name it is a word.
 
 ## Questions, stops, and coming back
@@ -202,7 +207,7 @@ account for the core, one conversation for all projects. The core speaks to it i
 
 - a question that is open, with its options as `A`, `B`, … and the moderator's `best` marked;
 - a post of the boss's own (`author` is `null`) that was solved, with its `result`; not one that was joined to another;
-- a post that is `halted`, with its `error`; not when the boss stopped it, nor while it has a `retry_at` or `waits_for`.
+- a post that is `halted`, with what its `error` means and what to do about it (known by `trouble.json`, as on the pages), not the `error` itself; not when the boss stopped it, nor while it has a `retry_at` or `waits_for`.
 
 - It is worked out from the rows when it goes out, never queued: a question answered meanwhile, or a post the boss has
   looked at since (`seen_at`), is left out. What was sent is remembered, so a new core does not say it again.
@@ -255,25 +260,25 @@ lowercase word, not taken in the project. All members run on Claude in step 2.
 
 The session token says who and in which post; the running turn says about which piece of work.
 
-| Command                                                            | Request                                                                          |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| `quattro say [--to COMMENT] -`                                     | `say`, text from stdin; without `--to` it answers what woke the member           |
-| `quattro read`                                                     | the post and its comments as text; takes over new ones that wait for this member |
-| `quattro title "…" [--section …]`                                  | `title` (moderator)                                                              |
-| `quattro solve "…" [--title …] [--section …] [-]`                  | `solve` (moderator); a text from stdin is said first                             |
-| `quattro hire NAME "ROLE" [--stay]`                                | `hire` (moderator)                                                               |
-| `quattro start "TITLE" --to NAME [--with NAME]… [--after WORK]… -` | `start` (moderator), what to do from stdin; prints the piece's id                |
-| `quattro merge WORK`                                               | `merge` (moderator)                                                              |
-| `quattro drop WORK "WHY"`                                          | `drop` (moderator)                                                               |
-| `quattro ask [--work WORK] [--option "…"]… [--best N] -`           | `ask` (moderator); N counts from 1                                               |
-| `quattro withdraw QUESTION`                                        | `withdraw` (moderator)                                                           |
-| `quattro post [--from COMMENT] -`                                  | `post` (moderator), split off from that comment of the boss's; prints `#N`       |
-| `quattro join '#N'`                                                | `join` (moderator): this post into that one                                      |
-| `quattro wait '#N'`                                                | `wait` (moderator): until that post is solved                                    |
-| `quattro find WORDS`                                               | `GET /find` as text                                                              |
-| `quattro branch`                                                   | `branch` (owner), for the piece the turn is about; prints the folder             |
-| `quattro branch`                                                   | `place` (moderator); prints the folder                                           |
-| `quattro done "…"`                                                 | `done` (owner), for the piece the turn is about                                  |
+| Command                                                                         | Request                                                                          |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `quattro say [--to COMMENT] -`                                                  | `say`, text from stdin; without `--to` it answers what woke the member           |
+| `quattro read`                                                                  | the post and its comments as text; takes over new ones that wait for this member |
+| `quattro title "…" [--section …]`                                               | `title` (moderator)                                                              |
+| `quattro solve "…" [--todo …] [--title …] [--section …] [--replaces '#N']… [-]` | `solve` (moderator); a text from stdin is said first                             |
+| `quattro hire NAME "ROLE" [--stay]`                                             | `hire` (moderator)                                                               |
+| `quattro start "TITLE" --to NAME [--with NAME]… [--after WORK]… -`              | `start` (moderator), what to do from stdin; prints the piece's id                |
+| `quattro merge WORK`                                                            | `merge` (moderator)                                                              |
+| `quattro drop WORK "WHY"`                                                       | `drop` (moderator)                                                               |
+| `quattro ask [--work WORK] [--option "…"]… [--best N] -`                        | `ask` (moderator); N counts from 1                                               |
+| `quattro withdraw QUESTION`                                                     | `withdraw` (moderator)                                                           |
+| `quattro post [--from COMMENT] -`                                               | `post` (moderator), split off from that comment of the boss's; prints `#N`       |
+| `quattro join '#N'`                                                             | `join` (moderator): this post into that one                                      |
+| `quattro wait '#N'`                                                             | `wait` (moderator): until that post is solved                                    |
+| `quattro find WORDS`                                                            | `GET /find` as text                                                              |
+| `quattro branch`                                                                | `branch` (owner), for the piece the turn is about; prints the folder             |
+| `quattro branch`                                                                | `place` (moderator); prints the folder                                           |
+| `quattro done "…"`                                                              | `done` (owner), for the piece the turn is about                                  |
 
 ## Kit parts
 
@@ -323,7 +328,7 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 - Home: 等你 (`asking`, `halted`), 进行中 (doing), 有新的 (solved with `news` or `fresh` above 0; the newest 5 at first), 已解决 (remaining solved posts).
   A post is in the first one that fits. A doing row shows only the count of new comments. Other rows also mark the avatar for `news` or `fresh`.
   A doing row shows the members at work and the titles of their current pieces from `working_on`.
-  A `halted` row says why: its `error` if there is one, else that it stopped and goes on when the boss writes. A `doing` row with a `retry_at` says
+  A `halted` row says why: what its `error` means and what to do about it if there is one (the post shows the `error` itself on a click), else that it stopped and goes on when the boss writes. A `doing` row with a `retry_at` says
   that the service cannot be reached (`error`) and when the next try is; so does the post, with a button that tries now.
   A `doing` row with a `waits_for` says which post must be done first; so does the post,
   with a button that opens that one.
@@ -332,7 +337,8 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 - Below a comment that is an open question: `Ask`. Its writer answers it; an option is one click, without a second one.
 - Every comment has 回复 and 另开一帖. The second opens the same writer with another placeholder; it may be sent empty.
 - `PostLink` parts: below a comment, what was split off from it; under the post's text, where it came from or what it was
-  joined to; beside the post, all of them.
+  joined to; beside the post, all of them. Below the `result` of a post with a `newer`: that one. Its row on the home
+  page and its `Hit` say so too.
 - The menu of a post: stop or go on, join to another post (which one: the search, in the same menu).
 - A notification of the computer when a post turns `asking`, `halted` or `done` and the window has no focus. A click goes
   there.

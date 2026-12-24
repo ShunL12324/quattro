@@ -1,5 +1,7 @@
 //! Project-scoped substring search, including text without word boundaries.
 
+mod near;
+
 use rusqlite::{OptionalExtension, params};
 
 use super::Store;
@@ -16,6 +18,14 @@ pub(crate) struct Hit {
 pub(crate) struct Hits {
     pub items: Vec<Hit>,
     pub more: bool,
+    /// Nothing has all the words: `items` are the posts most like them.
+    pub near: bool,
+}
+
+impl Hits {
+    fn exact(items: Vec<Hit>) -> Self {
+        Self { items, more: false, near: false }
+    }
 }
 
 impl Store {
@@ -30,14 +40,14 @@ impl Store {
     pub(crate) fn find(&self, project: Id, query: &str, section: Option<&str>) -> rusqlite::Result<Hits> {
         let query = query.trim();
         if query.is_empty() {
-            return Ok(Hits { items: Vec::new(), more: false });
+            return Ok(Hits::exact(Vec::new()));
         }
         let section = section.map(str::trim).filter(|s| !s.is_empty());
         let conn = self.conn();
         if !conn.query_row("select exists(select 1 from listed_project where id = ?1)", [project], |r| {
             r.get::<_, bool>(0)
         })? {
-            return Ok(Hits { items: Vec::new(), more: false });
+            return Ok(Hits::exact(Vec::new()));
         }
         if let Some(n) = query.strip_prefix('#').and_then(|s| s.parse::<u32>().ok()) {
             let sql = "select id, n, title, (select name from member where id=author) from post
@@ -48,7 +58,7 @@ impl Store {
                     Ok(Hit { n: r.get(1)?, found })
                 })
                 .optional()?;
-            return Ok(Hits { items: hit.into_iter().collect(), more: false });
+            return Ok(Hits::exact(hit.into_iter().collect()));
         }
 
         // `@name` of a member: only what they wrote. Helpers of several posts may share a name. Any other `@` is a word.
@@ -106,6 +116,10 @@ impl Store {
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         drop(stmt);
+        if hits.is_empty() {
+            let items = near::near(&conn, project, &words, &authors, section)?;
+            return Ok(Hits { near: !items.is_empty(), items, more: false });
+        }
         drop(conn);
         let more = hits.len() > FIND_LIMIT;
         hits.truncate(FIND_LIMIT);
@@ -118,6 +132,7 @@ impl Store {
                 })
                 .collect(),
             more,
+            near: false,
         })
     }
 }
@@ -255,5 +270,56 @@ mod tests {
         // #N also respects section filter
         assert_eq!(store.find(Id(1), "#1", Some("Issue")).unwrap().items.len(), 1);
         assert!(store.find(Id(1), "#1", Some("Feature")).unwrap().items.is_empty());
+    }
+
+    #[test]
+    fn shows_the_posts_most_alike_when_nothing_fits() {
+        let store = Store::memory();
+        store
+            .conn()
+            .execute_batch(
+                "
+            insert into project (id,rev,name,path,sections) values (1,1,'One','/one','Feature\nIssue'),(2,1,'Two','/two','');
+            insert into post(id,rev,key,project,n,title,section,result,body,created_at,active_at) values
+                (1,1,'a',1,1,'关窗口收进托盘，照常通知','Feature',null,'',1,1),
+                (2,1,'b',1,2,'深色下成员头像边缘发糊','Issue','重做了','',2,2),
+                (3,1,'c',1,3,'Notifications on the Mac','Issue',null,'',3,3),
+                (4,1,'d',1,4,'长帖打开速度','Issue',null,'',4,4),
+                (5,1,'e',1,5,'别的事',null,null,'',5,5),
+                (6,1,'f',2,1,'头像',null,null,'',6,6);
+            insert into member(id,rev,project,name,form,engine) values (1,1,1,'gem','','claude');
+            insert into comment(id,rev,key,post,author,body,created_at) values
+                (1,1,'',5,1,'先说别的。' || char(10) || '顺便看了头像的大小',7),(2,1,'',4,null,'头像呢',8);
+        ",
+            )
+            .unwrap();
+        let find = |q: &str, section| {
+            let hits = store.find(Id(1), q, section).unwrap();
+            let found: Vec<_> = hits.items.iter().map(|h| (h.n, h.found.comment.map(|c| c.0))).collect();
+            assert!(!hits.more);
+            (hits.near, found)
+        };
+        // the title first; a post is there once, by its comment when only that is alike
+        assert_eq!(find("头像 模糊", None), (true, vec![(2, None), (5, Some(1)), (4, Some(2))]));
+        assert_eq!(find("关窗 提醒", None), (true, vec![(1, None)]));
+        // written without a space, and another form of a word
+        assert_eq!(find("头像模糊", Some("Issue")), (true, vec![(2, None), (4, Some(2))]));
+        assert_eq!(find("mac NOTIFICATION sound", None), (true, vec![(3, None)]));
+        // what holds a sentence together is not alike by itself
+        assert_eq!(find("头像怎么有点糊了", None), (true, vec![(2, None), (5, Some(1)), (4, Some(2))]));
+        assert_eq!(find("别怎么的了", None), (false, vec![]));
+        // only the beginning of a word is alike
+        assert_eq!(find("tification x", None), (false, vec![]));
+        // what fits whole stays alone
+        assert_eq!(find("头像 发糊", None), (false, vec![(2, None)]));
+        // of a member only what they wrote
+        assert_eq!(find("@gem 头像 模糊", None), (true, vec![(5, Some(1))]));
+        assert_eq!(find("@gem 托盘", None), (false, vec![]));
+        for nothing in ["菜谱", "#77", "?!", "糊涂"] {
+            assert_eq!(find(nothing, None), (false, vec![]), "{nothing}");
+        }
+        let hits = store.find(Id(1), "@gem 头像 模糊", None).unwrap();
+        let found = &hits.items[0].found;
+        assert_eq!((found.by.as_deref(), found.text.as_str()), (Some("gem"), "…顺便看了头像的大小"));
     }
 }

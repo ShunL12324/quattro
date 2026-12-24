@@ -376,6 +376,11 @@ export class Connection {
     return await this.sendImmediate({ key: makeKey(), do: "resume", post, work });
   }
 
+  /** Ticks off what was left for the boss on a solved post (`todo` becomes `null`). */
+  async ticked(post: Id): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "ticked", post });
+  }
+
   /** Marks `post` as seen by the boss right now. Best-effort when connected. */
   async seen(post: Id): Promise<void> {
     if (!this.target || this.closed) return;
@@ -415,7 +420,7 @@ export class Connection {
   /** Searches posts and comments in `project` (`GET /find`). */
   async find(project: Id, query: string, signal?: AbortSignal, section?: string | null): Promise<FindResult> {
     const trimmed = query.trim();
-    if (!trimmed || !this.target) return { hits: [], more: false };
+    if (!trimmed || !this.target) return { hits: [], more: false, near: false };
     const base = this.target.url.replace(/\/+$/, "");
     const params = new URLSearchParams({ project: String(project), q: trimmed });
     if (section) params.set("section", section);
@@ -423,7 +428,7 @@ export class Connection {
       headers: { Authorization: `Bearer ${this.target.token}` },
       signal,
     });
-    if (!res.ok) return { hits: [], more: false };
+    if (!res.ok) return { hits: [], more: false, near: false };
     return (await res.json()) as FindResult;
   }
 

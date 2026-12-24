@@ -32,7 +32,7 @@ impl Engine for Member {
                     assert!(whole.contains("count the boxes"));
                     report(Report::HandedOver { engine_ref: "boxes".into(), origin: 42 });
                 }
-                Start::Follow { engine_ref, origin } => {
+                Start::Follow { engine_ref, origin, .. } => {
                     assert_eq!((&**engine_ref, *origin), ("boxes", 42));
                     writeln!(log, "following {}", std::process::id())?;
                 }

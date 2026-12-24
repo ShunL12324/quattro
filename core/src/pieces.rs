@@ -919,7 +919,18 @@ mod tests {
 
         fn solve(&self) -> Result<Id, Refused> {
             let (title, section, body) = (None, None, None);
-            self.does(self.moderator, Act::Solve { post: self.post, result: "Done".into(), title, section, body })
+            self.does(
+                self.moderator,
+                Act::Solve {
+                    post: self.post,
+                    result: "Done".into(),
+                    todo: None,
+                    title,
+                    section,
+                    body,
+                    replaces: vec![],
+                },
+            )
         }
 
         /// The folder where the pieces come together.
@@ -1352,8 +1363,20 @@ mod tests {
         let (session, turn, two) = (two.session.id, two.turn, Who::Session(two.session.id));
         let row = |post: Id| b.store.write(|tx| tx.post(post.0)).unwrap().unwrap();
         let own = || b.store.write(|tx| tx.whole(others.0)).unwrap().and_then(|w| w.folder).map(PathBuf::from);
-        let solve =
-            |who, post| b.does(who, Act::Solve { post, result: "Done".into(), title: None, section: None, body: None });
+        let solve = |who, post| {
+            b.does(
+                who,
+                Act::Solve {
+                    post,
+                    result: "Done".into(),
+                    todo: None,
+                    title: None,
+                    section: None,
+                    body: None,
+                    replaces: vec![],
+                },
+            )
+        };
 
         // the first has the project's folder, also when it asks again; the second gets one of its own
         for _ in 0..2 {
@@ -1414,7 +1437,15 @@ mod tests {
         // the post that goes on with it is the one to wait for
         b.does(b.moderator, Act::Join { post: b.post, into: third }).unwrap();
         assert_eq!(row(second).waits_for, Some(third));
-        let solve = Act::Solve { post: third, result: "Done".into(), title: None, section: None, body: None };
+        let solve = Act::Solve {
+            post: third,
+            result: "Done".into(),
+            todo: None,
+            title: None,
+            section: None,
+            body: None,
+            replaces: vec![],
+        };
         let three = Who::Session(of(third).session.id);
         assert!(b.does(three, solve.clone()).unwrap_err().message.contains("Do it"), "it hears of what it got first");
         b.does(three, solve).unwrap();

@@ -81,7 +81,11 @@ origin: Origin | null,
 /**
  * The post it was joined to: that one goes on with it, this one is done.
  */
-joined: Id | null, state: PostState, 
+joined: Id | null, 
+/**
+ * A later post that changed what this one came to; its `result` is out of date. Solved again, it is not.
+ */
+newer: Id | null, state: PostState, 
 /**
  * Why its last turn failed, when it is `halted` over that, or has a `retry_at`; for the boss.
  */
@@ -100,6 +104,10 @@ waits_for: Id | null,
  * One line for the boss: how it ended.
  */
 result: string | null, 
+/**
+ * One step left for the boss after solving the post.
+ */
+todo: string | null, 
 /**
  * What tells the boss most, in one line of plain text: the question that waits for them, else the newest
  * comment that is neither a piece of work nor below one.
@@ -372,7 +380,11 @@ export type FindResult = { hits: Array<Found>,
 /**
  * More than 50 matched; only the first 50 are listed.
  */
-more: boolean, };
+more: boolean, 
+/**
+ * Nothing has all the words: `hits` are the few posts most like them, one hit each.
+ */
+near: boolean, };
 
 /**
  * One match in `FindResult`.
@@ -471,12 +483,12 @@ export type Push = { "sync": Sync } | { "now": Now };
 /**
  * The body of `POST /do`. A request sent again with the same key does nothing and gets the first answer.
  */
-export type Request = { key: string, } & ({ "do": "project", path: string, } | { "do": "move", project: Id, path: string, } | { "do": "remove", project: Id, stop: boolean, } | { "do": "post", project: Id, body: string, origin: Origin | null, } | { "do": "join", post: Id, into: Id, } | { "do": "seen", post: Id, } | { "do": "stop", post: Id, work: Id | null, } | { "do": "resume", post: Id, work: Id | null, } | { "do": "answer", question: Id, option: number | null, body: string | null, } | { "do": "ask", post: Id, work: Id | null, body: string, options: Array<string>, best: number | null, } | { "do": "withdraw", question: Id, } | { "do": "member", project: Id, member: Id | null, name: string, role: string, engine: Engine, model: string | null, } | { "do": "leave", member: Id, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "place", post: Id, } | { "do": "wait", post: Id, other: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, });
+export type Request = { key: string, } & ({ "do": "project", path: string, } | { "do": "move", project: Id, path: string, } | { "do": "remove", project: Id, stop: boolean, } | { "do": "post", project: Id, body: string, origin: Origin | null, } | { "do": "join", post: Id, into: Id, } | { "do": "seen", post: Id, } | { "do": "ticked", post: Id, } | { "do": "stop", post: Id, work: Id | null, } | { "do": "resume", post: Id, work: Id | null, } | { "do": "answer", question: Id, option: number | null, body: string | null, } | { "do": "ask", post: Id, work: Id | null, body: string, options: Array<string>, best: number | null, } | { "do": "withdraw", question: Id, } | { "do": "member", project: Id, member: Id | null, name: string, role: string, engine: Engine, model: string | null, } | { "do": "leave", member: Id, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, todo: string | null, title: string | null, section: string | null, body: string | null, replaces: Array<Id>, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "place", post: Id, } | { "do": "wait", post: Id, other: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, });
 
 /**
  * Who asks is told by the token, never by the request.
  */
-export type Act = { "do": "project", path: string, } | { "do": "move", project: Id, path: string, } | { "do": "remove", project: Id, stop: boolean, } | { "do": "post", project: Id, body: string, origin: Origin | null, } | { "do": "join", post: Id, into: Id, } | { "do": "seen", post: Id, } | { "do": "stop", post: Id, work: Id | null, } | { "do": "resume", post: Id, work: Id | null, } | { "do": "answer", question: Id, option: number | null, body: string | null, } | { "do": "ask", post: Id, work: Id | null, body: string, options: Array<string>, best: number | null, } | { "do": "withdraw", question: Id, } | { "do": "member", project: Id, member: Id | null, name: string, role: string, engine: Engine, model: string | null, } | { "do": "leave", member: Id, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "place", post: Id, } | { "do": "wait", post: Id, other: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, };
+export type Act = { "do": "project", path: string, } | { "do": "move", project: Id, path: string, } | { "do": "remove", project: Id, stop: boolean, } | { "do": "post", project: Id, body: string, origin: Origin | null, } | { "do": "join", post: Id, into: Id, } | { "do": "seen", post: Id, } | { "do": "ticked", post: Id, } | { "do": "stop", post: Id, work: Id | null, } | { "do": "resume", post: Id, work: Id | null, } | { "do": "answer", question: Id, option: number | null, body: string | null, } | { "do": "ask", post: Id, work: Id | null, body: string, options: Array<string>, best: number | null, } | { "do": "withdraw", question: Id, } | { "do": "member", project: Id, member: Id | null, name: string, role: string, engine: Engine, model: string | null, } | { "do": "leave", member: Id, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, todo: string | null, title: string | null, section: string | null, body: string | null, replaces: Array<Id>, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "place", post: Id, } | { "do": "wait", post: Id, other: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, };
 
 /**
  * The answer to `POST /do`: status 200 with `Did`, any other status with `Refused`.

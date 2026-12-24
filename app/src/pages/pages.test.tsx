@@ -73,7 +73,9 @@ function createMockTransport(
           hits.push({ post: c.post, comment: c.id, by: "gem", text: c.body.split("\n")[0] });
         }
       }
-      return new Response(JSON.stringify({ hits: hits.slice(0, 50), more: hits.length > 50 }), {
+      const near = hits.length === 0 && q === "微信 字数";
+      if (near) hits.push({ post: 7, comment: null, by: null, text: "微信一条消息最长能发多少字？" });
+      return new Response(JSON.stringify({ hits: hits.slice(0, 50), more: hits.length > 50, near }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -198,8 +200,10 @@ function createMockTransport(
         moderator: 13,
         origin: req.origin ?? null,
         joined: null,
+        newer: null,
         state: req.origin ? "doing" : "done",
         result: req.origin ? null : "假后台已经回答",
+        todo: null,
         last: req.origin ? null : { by: 13, text: "假后台已经回答" },
         news: false,
         fresh: 0,
@@ -247,7 +251,7 @@ function createMockTransport(
         rows: {
           project: [],
           member: [],
-          post: post ? [{ ...post, rev, state: "doing", error: null, retry_at: null }] : [],
+          post: post ? [{ ...post, rev, state: "doing", error: null, retry_at: null, todo: null }] : [],
           comment: [comment],
           work: [],
           question: [],
@@ -295,6 +299,31 @@ function createMockTransport(
         },
       });
       return new Response(JSON.stringify({ rev, id }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (req.do === "ticked") {
+      const post = store.getPost(req.post);
+      if (!post) {
+        return new Response(JSON.stringify({ code: "not_found", message: "post not found" }), { status: 404 });
+      }
+      store.applySync({
+        db: "fixture",
+        rev,
+        reset: false,
+        post: req.post,
+        rows: {
+          project: [],
+          member: [],
+          post: [{ ...post, rev, todo: null }],
+          comment: [],
+          work: [],
+          question: [],
+          session: [],
+        },
+      });
+      return new Response(JSON.stringify({ rev, id: req.post }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -533,8 +562,10 @@ describe("Home and Post pages (Step 3)", () => {
         moderator: 13,
         origin: null,
         joined: null,
+        newer: null,
         state: "done",
         result: `结论 ${i + 1}`,
+        todo: null,
         last: { by: 13, text: `结论 ${i + 1}` },
         news: false,
         fresh: 0,
@@ -680,6 +711,32 @@ describe("Home and Post pages (Step 3)", () => {
     await waitFor(() => host.querySelectorAll("button.hit").length > 0);
   });
 
+  it("says so above posts that are only like the search, and above nothing else", async () => {
+    const store = new Store();
+    store.applySync(structuredClone(postFixture) as Sync);
+    const { connection } = createMockTransport(store);
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Home projectId={1} />
+        </RuntimeProvider>,
+      );
+    });
+    const searchInput = host.querySelector("input.search") as HTMLInputElement;
+    const search = (words: string) => act(async () => setInputValue(searchInput, words));
+    const note = () => host.querySelector("[data-home] > p.notice")?.textContent;
+
+    await search("微信 字数");
+    await waitFor(() => host.querySelectorAll("button.hit").length === 1);
+    expect(note()).toBe(getText().home.searchNear);
+    await search("微信");
+    await waitFor(() => host.querySelectorAll("button.hit").length > 1);
+    expect(note()).toBeUndefined();
+    await search("nowhere at all");
+    await waitFor(() => host.textContent!.includes(getText().home.noHits));
+    expect(note()).toBeUndefined();
+  });
+
   it("says which post was joined into which, and opens the one that goes on", async () => {
     const store = new Store();
     const base = structuredClone(postFixture) as Sync;
@@ -710,6 +767,33 @@ describe("Home and Post pages (Step 3)", () => {
     await act(async () => row(from.key).click());
     expect(window.location.pathname).toBe("/1/109");
     await waitFor(() => sent.some((r) => r.do === "seen" && r.post === from.id));
+  });
+
+  it("says beside a result which later post changed it", async () => {
+    const store = new Store();
+    const base = structuredClone(postFixture) as Sync;
+    const old = base.rows.post.find((p) => p.n === 98)!;
+    const later = base.rows.post.find((p) => p.n === 109)!;
+    Object.assign(old, { state: "done", result: "By hand", newer: later.id, news: false, fresh: 1 });
+    store.applySync(base);
+    const { connection } = createMockTransport(store);
+    _resetRouteForTests({ page: "home", project: 1 });
+    const show = (page: React.ReactNode) =>
+      act(async () => {
+        root.render(
+          <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>{page}</RuntimeProvider>,
+        );
+      });
+    const t = getText();
+    await show(<Home projectId={1} />);
+    expect(host.querySelector(`[data-id="${old.key}"] .post-line`)?.textContent).toContain(
+      `${t.post.newer(109)} · By hand`,
+    );
+    await show(<Post projectId={1} postN={98} commentId={null} />);
+    const link = host.querySelector("[data-result] + .post-link") as HTMLButtonElement;
+    expect(link.textContent).toContain(`${t.post.newerWhy}#109${later.title}`);
+    await act(async () => link.click());
+    expect(window.location.pathname).toBe("/1/109");
   });
 
   it("shows a 'first 50 only' note when search matches more than 50 hits", async () => {
@@ -1737,6 +1821,18 @@ describe("Home and Post pages (Step 3)", () => {
       "Usage limit reached, trying again on 12/26 at 09:30",
     );
 
+    for (const said of [
+      "You've hit your limit",
+      "You've reached your Opus limit for this week.",
+      "You're out of extra usage",
+      "Your workspace is out of credits.",
+      "Antigravity: RESOURCE_EXHAUSTED (code 429)",
+    ]) {
+      expect(retryWhy(said, today0512, zh.retry, now).line).toBe("额度已用完，05:12 再试");
+    }
+    const busy = "API Error: Server is temporarily limiting requests (not your usage limit)";
+    expect(retryWhy(busy, today0512, zh.retry, now).quota).toBe(false);
+
     expect(retryWhy("rate limit", nextYear, zh.retry, now).line).toBe("额度已用完，2027年1月2日 12:00 再试");
     expect(retryWhy("rate limit", nextYear, en.retry, now).line).toBe(
       "Usage limit reached, trying again on 2027/1/2 at 12:00",
@@ -2292,5 +2388,133 @@ describe("Home and Post pages (Step 3)", () => {
     // Leaving the post unmounts Post and sends watchPost(null) so core stops streaming that post.
     await act(async () => host.querySelector<HTMLButtonElement>("button.back")!.click());
     expect(watchSpy.mock.calls.at(-1)).toEqual([null]);
+  });
+
+  it("marks solved posts with todo on Home, filters to only those posts, and lets the boss tick them off in Post", async () => {
+    const t = getText();
+    const store = new Store();
+    const base = structuredClone(postFixture) as Sync;
+    const solvedWithTodoNews = base.rows.post.find((p) => p.n === 110)!;
+    solvedWithTodoNews.todo = "在真 Mac 上试一遍通知";
+    solvedWithTodoNews.news = true;
+    solvedWithTodoNews.fresh = 2;
+    const solvedWithTodoDone = base.rows.post.find((p) => p.n === 98)!;
+    solvedWithTodoDone.todo = "补做安装包签名";
+    solvedWithTodoDone.news = false;
+    solvedWithTodoDone.fresh = 0;
+    base.rows.post.push({
+      ...solvedWithTodoDone,
+      id: 97,
+      key: "done-97",
+      n: 97,
+      title: "普通已解决帖子",
+      todo: null,
+      active_at: solvedWithTodoDone.active_at - 60000,
+    });
+
+    store.applySync(base);
+    const { connection, sent } = createMockTransport(store);
+
+    _resetRouteForTests({ page: "home", project: 1 });
+    await act(async () => {
+      root.render(<App runtime={{ store, connection, pickFolder: async () => null }} />);
+    });
+
+    // Home rows mark 「还差你一步」 on solved posts with todo (alone or alongside fresh count), and not on plain solved posts.
+    const row110 = [...host.querySelectorAll("button.post-row")].find((r) => r.textContent?.includes("#110"))!;
+    const row98 = [...host.querySelectorAll("button.post-row")].find((r) => r.textContent?.includes("#98"))!;
+    const row97 = [...host.querySelectorAll("button.post-row")].find((r) => r.textContent?.includes("#97"))!;
+    expect(row110.querySelector(".post-title small")?.textContent).toBe(`${t.home.todo} · ${t.home.fresh(2)}`);
+    expect(row98.querySelector(".post-title small")?.textContent).toBe(t.home.todo);
+    expect(row97.querySelector(".post-title small")).toBeNull();
+
+    // Filter button shows count and toggles to show only todo posts.
+    const filterBtn = () =>
+      [...host.querySelectorAll<HTMLButtonElement>(".page-tools button")].find((b) =>
+        b.textContent?.startsWith(t.home.todo),
+      );
+    expect(filterBtn()?.textContent).toBe(t.home.todoFilter(2));
+    expect(filterBtn()?.getAttribute("data-tone")).toBe("plain");
+
+    await act(async () => filterBtn()!.click());
+    expect(filterBtn()?.getAttribute("data-tone")).toBe("primary");
+    const filteredRows = [...host.querySelectorAll<HTMLButtonElement>("button.post-row")];
+    expect(filteredRows.length).toBe(2);
+    expect(filteredRows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining("#110"),
+      expect.stringContaining("#98"),
+    ]);
+
+    // Open #98, see what is left and tick it off.
+    await act(async () => filteredRows[1].click());
+    const status = host.querySelector<HTMLElement>('[data-post] > article > [role="status"]')!;
+    expect(status.textContent).toContain(t.post.todo("补做安装包签名"));
+    const tickBtn = [...status.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === t.post.tickTodo,
+    )!;
+    await act(async () => tickBtn.click());
+
+    await waitFor(() => store.getPost(solvedWithTodoDone.id)?.todo === null);
+    expect(sent).toContainEqual(expect.objectContaining({ do: "ticked", post: solvedWithTodoDone.id }));
+    // Post stays solved with its result, and the todo bar disappears.
+    expect(store.getPost(solvedWithTodoDone.id)?.state).toBe("done");
+    expect(host.querySelector("[data-post] [data-result]")?.textContent).toBe(solvedWithTodoDone.result);
+    expect(host.querySelector('[data-post] > article > [role="status"]')).toBeNull();
+
+    // Returning to Home keeps the todo filter active and now lists only #110.
+    await act(async () => host.querySelector<HTMLButtonElement>("button.back")!.click());
+    expect(filterBtn()?.textContent).toBe(t.home.todoFilter(1));
+    expect(filterBtn()?.getAttribute("data-tone")).toBe("primary");
+    const remainingRows = [...host.querySelectorAll<HTMLButtonElement>("button.post-row")];
+    expect(remainingRows.length).toBe(1);
+    expect(remainingRows[0].textContent).toContain("#110");
+
+    // Tick off #110 too -> returning to Home shows the empty todo state with a button back to all posts.
+    await act(async () => remainingRows[0].click());
+    const tick110 = [
+      ...host.querySelectorAll<HTMLButtonElement>('[data-post] > article > [role="status"] button'),
+    ].find((b) => b.textContent === t.post.tickTodo)!;
+    await act(async () => tick110.click());
+    await waitFor(() => store.getPost(solvedWithTodoNews.id)?.todo === null);
+
+    await act(async () => host.querySelector<HTMLButtonElement>("button.back")!.click());
+    expect(host.querySelector("[data-empty]")?.textContent).toContain(t.home.noTodoPosts);
+    const showAllBtn = host.querySelector<HTMLButtonElement>("[data-empty] button")!;
+    expect(showAllBtn.textContent).toBe(t.home.allPosts);
+    await act(async () => showAllBtn.click());
+    // With 0 todo posts and filter off, the filter button hides and all posts show again.
+    expect(filterBtn()).toBeUndefined();
+    expect(host.querySelectorAll("button.post-row").length).toBeGreaterThan(2);
+  });
+
+  it("shows an error and lets the boss retry when ticking off a post todo is refused", async () => {
+    const t = getText();
+    const store = new Store();
+    const base = structuredClone(postFixture) as Sync;
+    const target = base.rows.post.find((p) => p.n === 98)!;
+    target.todo = "补做安装包签名";
+    store.applySync(base);
+    const { connection } = createMockTransport(store, { refuseFirst: true });
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={98} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const getTickBtn = () =>
+      [...host.querySelectorAll<HTMLButtonElement>('[data-post] > article > [role="status"] button')].find(
+        (b) => b.textContent === t.post.tickTodo,
+      )!;
+    await act(async () => getTickBtn().click());
+    await waitFor(() => host.querySelector('[data-post] [role="alert"]')?.textContent === t.refusal.invalid);
+    expect(getTickBtn().disabled).toBe(false);
+
+    // Retry succeeds and clears the todo bar.
+    await act(async () => getTickBtn().click());
+    await waitFor(() => store.getPost(target.id)?.todo === null);
+    expect(host.querySelector('[data-post] > article > [role="status"]')).toBeNull();
   });
 });

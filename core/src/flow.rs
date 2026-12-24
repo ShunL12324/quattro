@@ -60,6 +60,12 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 tx.looked(post.0)?;
                 post.0
             }
+            Act::Ticked { post } => {
+                only_boss(&me)?;
+                the_post(tx, post.0)?;
+                tx.ticked(post.0)?;
+                post.0
+            }
             Act::Stop { post, work } => {
                 only_boss(&me)?;
                 stop(tx, post.0, work.map(|w| w.0))?
@@ -99,9 +105,20 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 moderates(tx, &me, post.0)?;
                 name_post(tx, post.0, title, section.as_deref())?
             }
-            Act::Solve { post, result, title, section, body } => {
+            Act::Solve { post, result, todo, title, section, body, replaces } => {
                 moderates(tx, &me, post.0)?;
-                solve(tx, key, me.as_ref(), post.0, (result, title.as_deref(), section.as_deref(), body.as_deref()))?
+                solve(
+                    tx,
+                    key,
+                    me.as_ref(),
+                    post.0,
+                    (result, title.as_deref(), section.as_deref(), body.as_deref()),
+                    todo.as_deref(),
+                )?;
+                for old in replaces {
+                    tx.set_newer(old.0, post.0)?;
+                }
+                post.0
             }
             Act::Start { post, title, body, owner, helpers, after } => {
                 moderates(tx, &me, post.0)?;
@@ -324,7 +341,7 @@ fn join(tx: &Tx, key: &str, me: Option<&SessionInfo>, post: i64, into: i64) -> R
     let body = format!("#{}\n\n{}", from.n, words.join("\n\n"));
     let id = tx.add_comment(key, into, None, (from.author.map(|a| a.0), None), &body)?;
     if to.state == PostState::Done {
-        tx.close_post(into, None)?;
+        tx.close_post(into, None, None)?;
     }
     if me.is_none() {
         tx.go_on(into, None)?;
@@ -535,7 +552,7 @@ fn boss_says(
     option: Option<i64>,
 ) -> Result<i64, Error> {
     if the_post(tx, post)?.state == PostState::Done {
-        tx.close_post(post, None)?;
+        tx.close_post(post, None, None)?;
     }
     let asked = parent.map_or(Ok(None), |p| tx.question(p))?.filter(|q| q.state == QuestionState::Open);
     let mut waited = Vec::new();
@@ -676,6 +693,7 @@ fn solve(
     me: Option<&SessionInfo>,
     post: i64,
     (result, title, section, body): Solved,
+    todo: Option<&str>,
 ) -> Result<i64, Error> {
     can_be_solved(tx, me, post)?;
     if let Some(body) = body {
@@ -691,7 +709,7 @@ fn solve(
         let title = title.map_or_else(|| the_post(tx, post).map(|p| p.title), |t| Ok(t.to_string()))?;
         name_post(tx, post, &title, section)?;
     }
-    tx.close_post(post, Some(&one_line(result)?))?;
+    tx.close_post(post, Some(&one_line(result)?), todo.map(one_line).transpose()?.as_deref())?;
     make_way(tx, post, true)?;
     tx.news(post)?;
     Ok(post)
@@ -1110,7 +1128,15 @@ mod tests {
     }
 
     fn solve(post: i64, result: &str) -> Act {
-        Act::Solve { post: Id(post), result: result.into(), title: None, section: None, body: None }
+        Act::Solve {
+            post: Id(post),
+            result: result.into(),
+            todo: None,
+            title: None,
+            section: None,
+            body: None,
+            replaces: vec![],
+        }
     }
 
     fn say(post: i64, parent: Option<i64>, body: &str) -> Act {
@@ -1241,9 +1267,11 @@ mod tests {
         let whole = |section: &str| Act::Solve {
             post: Id(post),
             result: "8000".into(),
+            todo: Some("Try it on a Mac".into()),
             title: Some("Length".into()),
             section: Some(section.into()),
             body: Some("8000 characters".into()),
+            replaces: vec![],
         };
         let before = b.see(post);
         assert_eq!(b.code(me, whole("nowhere")), Refusal::Invalid);
@@ -1256,23 +1284,34 @@ mod tests {
         let p = &rows.post[0];
         assert_eq!((p.title.as_str(), p.section.as_deref(), p.state), ("Length", Some("Question"), PostState::Done));
         assert_eq!(p.result.as_deref(), Some("8000"));
+        assert_eq!(p.todo.as_deref(), Some("Try it on a Mac"));
         let said: Vec<_> = rows.comment.iter().map(|c| (c.key.as_str(), c.body.as_str(), c.rev)).collect();
         assert_eq!(said, [("w", "8000 characters", did.rev)]);
         // asked on: the answer goes under the question, the name stays
         end(&b.store, given.session.id, given.turn, None).unwrap();
         let more = b.boss("more", say(post, None, "And a title?")).id;
-        b.start();
+        assert_eq!(b.see(post).rows.post[0].todo, None);
+        let run = b.start().remove(0);
         let next = Act::Solve {
             post: Id(post),
             result: "60".into(),
+            todo: Some("Check the title".into()),
             title: None,
             section: None,
             body: Some("60 characters".into()),
+            replaces: vec![],
         };
         act(&b.store, me, &ask("n", next)).unwrap();
         let rows = b.see(post).rows;
         assert_eq!((rows.post[0].title.as_str(), rows.comment.last().unwrap().parent), ("Length", Some(more)));
-        assert_eq!(rows.post[0].state, PostState::Done);
+        assert_eq!(rows.post[0].todo.as_deref(), Some("Check the title"));
+        assert_eq!(b.code(me, Act::Ticked { post: Id(post) }), Refusal::NotAllowed);
+        end(&b.store, run.session.id, run.turn, None).unwrap();
+        b.boss("tick", Act::Ticked { post: Id(post) });
+        let after = b.see(post).rows;
+        assert_eq!((after.post[0].state, after.post[0].todo.as_deref()), (PostState::Done, None));
+        assert_eq!(after.comment, rows.comment);
+        assert!(b.start().is_empty());
     }
 
     #[test]
@@ -1309,6 +1348,32 @@ mod tests {
         let run = b.start().remove(0);
         end(&b.store, run.session.id, run.turn, Some("broke")).unwrap();
         assert_eq!((row().state, row().retry_at, row().error.as_deref()), (PostState::Halted, None, Some("broke")));
+    }
+
+    #[test]
+    fn a_quota_that_nobody_knows_the_end_of_is_tried_now_and_then_for_a_week() {
+        const HOUR: i64 = 3_600_000;
+        let b = bench();
+        let post = b.post();
+        let row = || b.see(post).rows.post.remove(0);
+        let fails = || {
+            b.store.write(|tx| tx.pauses_are_over()).unwrap();
+            let run = b.start().remove(0);
+            over(&b.store, run.session.id, run.turn, Some(("used up", Again::UsedUp))).unwrap();
+            assert!(b.start().is_empty());
+            row().retry_at.map(|at| (at.0 - row().active_at.0) / HOUR)
+        };
+        let waits: Vec<i64> = std::iter::from_fn(fails).take(1000).collect();
+        assert!(waits[..6].iter().all(|w| *w == 1) && waits[6..].iter().all(|w| *w == 3), "{waits:?}");
+        let days = waits.iter().sum::<i64>() / 24;
+        assert!((7..10).contains(&days), "{days} days");
+        assert_eq!((row().state, row().error.as_deref()), (PostState::Halted, Some("used up")));
+        // the boss lets it go on: at once, and as patiently as before
+        b.boss("r", Act::Resume { post: Id(post), work: None });
+        assert_eq!(fails(), Some(1));
+        b.boss("now", Act::Resume { post: Id(post), work: None });
+        assert_eq!((row().state, row().retry_at), (PostState::Doing, None));
+        assert_eq!(b.start().len(), 1);
     }
 
     #[test]
@@ -1352,6 +1417,7 @@ mod tests {
             let given = b.store.write(|tx| -> rusqlite::Result<_> {
                 let given = take(tx, id)?.unwrap();
                 tx.on_the_way(id, None, &given.wakes)?;
+                tx.sent(&given.wakes, key)?;
                 tx.set_seen(id, None, comment.id.0)?;
                 Ok(given.wakes[0].id)
             });
@@ -1359,10 +1425,14 @@ mod tests {
         };
         let ((first, taken), (_, lost)) = (said("one"), said("two"));
         b.store.write(|tx| tx.taken(turn, &[taken])).unwrap();
+        // (a core that starts now asks the engine for it)
+        let left = b.store.write(|tx| tx.not_taken(turn)).unwrap();
+        assert_eq!(left, [crate::engine::Sent { wakes: vec![lost], text: "two".into() }]);
         end(&b.store, id, turn, None).unwrap();
         assert_eq!(b.store.write(|tx| tx.seen(id, None)).unwrap(), Some(first.id.0), "it does not know the second");
         let next = b.start().remove(0);
         assert_eq!(next.wakes.iter().map(|w| (w.id, w.tries)).collect::<Vec<_>>(), [(lost, 0)]);
+        assert!(next.wakes[0].maybe_seen);
         // (told late: that run is over)
         b.store.write(|tx| tx.taken(turn, &[lost])).unwrap();
         end(&b.store, id, next.turn, None).unwrap();
@@ -1532,9 +1602,11 @@ mod tests {
         s.ask(Act::Solve {
             post: Id(s.post),
             result: "Both".into(),
+            todo: None,
             title: None,
             section: None,
             body: Some("All there".into()),
+            replaces: vec![],
         });
         let rows = s.b.see(s.post).rows;
         assert_eq!((rows.comment.last().unwrap().parent, rows.post[0].state), (None, PostState::Done));
@@ -1867,6 +1939,31 @@ mod tests {
         // the boss writes in it: open again
         b.boss("again", say(new.0, None, "No, another thing"));
         assert_eq!((state(new).state, state(new).joined), (PostState::Doing, None));
+    }
+
+    #[test]
+    fn a_later_post_marks_the_result_it_changed() {
+        let b = bench();
+        let post = |key: &str| b.boss(key, Act::Post { project: Id(b.project), body: key.into(), origin: None }).id;
+        let (old, new, open) = (post("old"), post("new"), post("open"));
+        let runs = b.start();
+        let who = |n: usize| Who::Session(runs[n].session.id);
+        let newer = |id: Id| b.see(id.0).rows.post.into_iter().find(|p| p.id == id).unwrap().newer;
+        act(&b.store, who(0), &ask("1", solve(old.0, "By hand"))).unwrap();
+        end(&b.store, runs[0].session.id, runs[0].turn, None).unwrap();
+        let mut by_itself = solve(new.0, "By itself");
+        if let Act::Solve { replaces, .. } = &mut by_itself {
+            *replaces = vec![old, new, open];
+        }
+        act(&b.store, who(1), &ask("2", by_itself)).unwrap();
+        // only one that was solved, and never itself
+        assert_eq!([old, new, open].map(newer), [Some(new), None, None]);
+        // what it comes to after that is the newest
+        b.boss("again", say(old.0, None, "And now?"));
+        assert_eq!(newer(old), Some(new));
+        let again = b.start().into_iter().find(|r| r.session.post == old.0).unwrap();
+        act(&b.store, Who::Session(again.session.id), &ask("3", solve(old.0, "Both"))).unwrap();
+        assert_eq!(newer(old), None);
     }
 
     // ---------------------------------------------------------------- questions, stops, coming back

@@ -711,7 +711,7 @@ test("step 3 actions: split, join, answer, stop/resume, seen, find, members, eng
   expect(byNumber.more).toBe(false);
   const bySection = await conn.find(1, "#112", undefined, "Issue");
   expect(bySection.hits).toEqual([]);
-  expect(await conn.find(1, "   ")).toEqual({ hits: [], more: false });
+  expect(await conn.find(1, "   ")).toEqual({ hits: [], more: false, near: false });
 
   // Engines endpoint returns list of engines.
   const engines = await conn.getEngines();

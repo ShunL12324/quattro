@@ -112,7 +112,7 @@ impl Seen {
 }
 
 /// A time as transcripts write it: `2026-12-23T20:06:38.695Z`.
-fn ms(time: &str) -> Option<Ms> {
+pub fn ms(time: &str) -> Option<Ms> {
     let (date, clock) = time.strip_suffix('Z')?.split_once('T')?;
     let whole = |s: &str| s.parse::<i64>().ok();
     let mut date = date.splitn(3, '-').map(whole);
@@ -134,6 +134,12 @@ pub fn message(v: &Value) -> Option<&str> {
         "attachment" if str_at(v, "/attachment/type") == Some("queued_command") => str_at(v, "/attachment/prompt"),
         _ => None,
     }
+}
+
+/// A message that came into the session's queue: the model has it later.
+pub fn queued(v: &Value) -> Option<&str> {
+    let came = str_at(v, "/type") == Some("queue-operation") && str_at(v, "/operation") == Some("enqueue");
+    str_at(v, "/content").filter(|_| came)
 }
 
 /// The last text in an entry.

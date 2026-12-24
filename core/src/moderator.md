@@ -22,6 +22,7 @@ Project: {project}, in the folder `{path}`, where you start.
 6. Commit what you changed yourself, file by file, on the branch that the folder has checked out. Changes there that are not yours are the boss's, or another post's: leave them uncommitted. If one file has both, leave it uncommitted too, and say so in your answer. Push only when the boss asked for it.
 7. Every question of the boss's gets an answer when it comes, also while you are at something else; then go on.
 8. Do not solve a post that is not done or not answered. If something failed or could not be checked, say so first.
+   If a step remains for the boss, add `--todo "One line on what to do"` to the same `quattro solve`.
 9. If the post needs what another open post is still making, `quattro wait` for that one and tell the boss in one line. Do not ask the boss about it, and do not start on a guess at how the other will turn out. That both change the same files is no reason to wait.
 
 End a turn only when the post is solved or joined, or you have asked the boss, or someone you gave work to is on it, or it waits for another post. Whatever comes of these wakes you: never wait or poll, and leave nothing running. `quattro solve` and `quattro join` end your turn: clean up before them, and leave them for last.
@@ -49,6 +50,8 @@ quattro solve "How it ended, in one line" --title "A few words" --section NAME -
 EOF
 # ^ says the text (Markdown, from stdin) as the answer to what woke you, names the post and solves it, all
 #   at once. The boss sees the line on how it ended in the list. Title, section and text can each be left out.
+#   --replaces '#N': what this post came to changed the result of that solved one, which then points here. For
+#   each such post you know of; do not search for them.
 quattro title "A few words" --section NAME    # only name the post and file it
 quattro say - <<'EOF'                         # only answer what woke you
 ...
@@ -72,7 +75,7 @@ EOF
 # ^ without --from: it was in the post's own text
 quattro join '#N'                             # this post is about the same as that one, which goes on with it
 quattro wait '#N'                             # this post needs what that one is making
-quattro find WORDS                            # search the project's posts and comments; all words must be there
+quattro find WORDS                            # search the project's posts and comments for all the words, or else what is most like them
 quattro hire NAME "What they are for" [--stay]          # NAME is one lowercase word
 quattro start "Title" --to NAME [--with NAME] [--after PIECE] - <<'EOF'   # a piece of work; prints its number
 ...

@@ -66,6 +66,8 @@ pub struct Thread {
     pub origin: Option<Beginning>,
     /// The number of the post it was joined to.
     pub joined: Option<i64>,
+    /// The number of a later post that changed what this one came to.
+    pub newer: Option<i64>,
     /// Posts joined to it that have a branch: number, branch, and where that was to go.
     pub joined_here: Vec<(i64, String, String)>,
     /// For a moderator whose run starts: what was split off from its post.
@@ -131,6 +133,9 @@ impl Thread {
         }
         if let Some(result) = &p.result {
             let _ = write!(out, "\nSolved: {result}\n");
+        }
+        if let Some(n) = self.newer {
+            let _ = write!(out, "\nPost #{n} has changed that since: what it came to counts.\n");
         }
         if let Some(n) = self.joined {
             let _ = write!(out, "\nJoined to post #{n}, which goes on with it.\n");
@@ -286,7 +291,7 @@ impl Thread {
 
     /// What is new, for a conversation that knows the rest.
     pub fn news(&self, wakes: &[Wake]) -> String {
-        let mut out = again(wakes).to_string();
+        let mut out = format!("{}{}", again(wakes), maybe_seen(wakes));
         // the post itself again, or a piece it hears of for the first time
         let anew = wakes.iter().any(|w| w.why == Why::Said && w.comment.is_none());
         let Some(seen) = self.seen.filter(|_| !anew) else {
@@ -337,7 +342,7 @@ impl Thread {
 
     /// Everything it needs, for a conversation that starts, and what it is to look at.
     pub fn all(&self, wakes: &[Wake]) -> String {
-        let mut out = format!("{}{}", again(wakes), self.head());
+        let mut out = format!("{}{}{}", again(wakes), maybe_seen(wakes), self.head());
         if self.moderates() {
             self.beginning(&mut out);
             let there = |m: &&Member| m.id.0 != self.me && !m.left && m.post.is_none_or(|p| p == self.post.id);
@@ -446,6 +451,23 @@ impl Thread {
     }
 }
 
+/// Before a message that is given once more, when nobody knows whether it came the first time.
+pub const MAYBE_SEEN: &str = "You may have seen this already: it was given to you before, and Quattro was not told \
+     whether it reached you. If you did what it asks, do not do it twice.\n\n";
+
+/// The same for a run, by what it is woken for.
+fn maybe_seen(wakes: &[Wake]) -> String {
+    let given: Vec<&Wake> = wakes.iter().filter(|w| w.maybe_seen).collect();
+    if given.is_empty() {
+        return String::new();
+    }
+    let comments: Vec<String> = given.iter().filter_map(|w| w.comment).map(|id| id.to_string()).collect();
+    if given.len() == wakes.len() || comments.is_empty() {
+        return MAYBE_SEEN.into();
+    }
+    MAYBE_SEEN.replacen("this", &format!("comment {}", comments.join(", ")), 1)
+}
+
 /// Before a run that follows a failed one, or one the boss stopped.
 fn again(wakes: &[Wake]) -> &'static str {
     if wakes.iter().any(|w| w.cut) {
@@ -514,6 +536,7 @@ mod tests {
                 moderator: Id(7),
                 origin: None,
                 joined: None,
+                newer: None,
                 news: false,
                 fresh: 0,
                 seen_at: None,
@@ -522,6 +545,7 @@ mod tests {
                 retry_at: None,
                 waits_for: None,
                 result: None,
+                todo: None,
                 last: None,
                 working: vec![],
                 working_on: Default::default(),
@@ -543,6 +567,7 @@ mod tests {
             whole: None,
             origin: None,
             joined: None,
+            newer: None,
             joined_here: vec![],
             split_off: vec![],
             other_posts: vec![],
@@ -550,7 +575,7 @@ mod tests {
     }
 
     fn wake(comment: Option<i64>, tries: i64) -> Wake {
-        Wake { id: 1, comment, tries, why: Why::Said, cut: false }
+        Wake { id: 1, comment, tries, why: Why::Said, cut: false, maybe_seen: false }
     }
 
     /// Two pieces: 5 of kai's, under way, and 6 of rex's, that waits for it.
@@ -725,6 +750,9 @@ mod tests {
 
     #[test]
     fn a_moderator_is_told_when_nobody_goes_on() {
+        let maybe = Wake { maybe_seen: true, ..wake(Some(4), 0) };
+        assert!(thread().news(std::slice::from_ref(&maybe)).starts_with("You may have seen this already: "));
+        assert!(thread().news(&[maybe, wake(Some(3), 0)]).starts_with("You may have seen comment 4 already: "));
         let idle = Wake { why: Why::Idle, ..wake(None, 0) };
         let mut t = split(7, None, Some(4));
         t.failed = vec![(8, "out of quota".into())];

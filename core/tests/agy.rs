@@ -9,7 +9,7 @@ use std::time::Duration;
 use quattro_core::contract::Tokens;
 use quattro_core::engine::agy::{self, Agy, Patience};
 use quattro_core::engine::fault::Fault;
-use quattro_core::engine::{Engine, Inbox, Incoming, Job, Report, Start};
+use quattro_core::engine::{Boxed, Engine, Engines, Inbox, Incoming, Job, Report, Sent, Start};
 use quattro_core::model::Again;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -306,7 +306,7 @@ async fn the_next_core_goes_on_with_a_run() {
     first.working().await;
     let origin = first.origin();
     first.over.abort();
-    let follow = || place.run(Start::Follow { engine_ref: "s1".into(), origin });
+    let follow = || place.run(Start::Follow { engine_ref: "s1".into(), origin, sent: vec![] });
 
     let second = follow();
     second.working().await;
@@ -323,6 +323,155 @@ async fn the_next_core_goes_on_with_a_run() {
     assert_eq!(follow().end().await.0, Ok(()));
     assert_eq!(place.lines("told").len(), 2, "nothing was done twice");
     assert_eq!(place.lines("pids").len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_what_never_came_is_given_again() {
+    let place = Place::new();
+    let first = place.run(tell(None, "wait"));
+    first.working().await;
+    first.inbox.send(Incoming::More { wakes: vec![1], text: "wait, one".into() }).unwrap();
+    until("it was told", || place.lines("told").len() == 2).await;
+    let origin = first.origin();
+    first.over.abort();
+    let sent = |wake, text: &str| Sent { wakes: vec![wake], text: text.into() };
+    let sent = vec![sent(1, "wait, one"), sent(2, "wait, two")];
+    let second = place.run(Start::Follow { engine_ref: "s1".into(), origin, sent });
+    // (what comes meanwhile stays behind it)
+    second.inbox.send(Incoming::More { wakes: vec![3], text: "wait, three".into() }).unwrap();
+    second.until("it has all", |r| *r == Report::Took(vec![3])).await;
+    until("it was told all", || place.lines("told").iter().any(|l| l.contains("three"))).await;
+    let told = place.lines("told");
+    assert_eq!(told[..2], ["s1: everything, wait", "s1: wait, one"]);
+    assert!(told[2].starts_with("s1: You may have seen this already"), "{told:?}");
+    assert_eq!(told[3..], ["", "wait, two", "s1: wait, three"]);
+    place.go();
+    let (over, reports) = second.end().await;
+    let took = reports.into_iter().filter(|r| matches!(r, Report::Took(_))).collect::<Vec<_>>();
+    assert_eq!((over, took), (Ok(()), [1, 2, 3].map(|w| Report::Took(vec![w])).to_vec()));
+    place.park().await;
+}
+
+/// The engine of a core that is killed: while there is a file `deaf`, it is not heard to say that the member has
+/// something, and makes a file `read` then.
+struct Deaf;
+
+impl Engine for Deaf {
+    fn run<'a>(
+        &'a self,
+        job: &'a Job,
+        inbox: &'a mut Inbox,
+        report: &'a (dyn Fn(Report) + Send + Sync),
+    ) -> Boxed<'a, anyhow::Result<()>> {
+        Box::pin(async move {
+            let start = match &job.start {
+                Start::Tell { engine_ref, news, whole } => {
+                    Start::Tell { engine_ref: engine_ref.clone(), news: news.clone(), whole: whole.clone() }
+                }
+                Start::Follow { engine_ref, origin, sent } => {
+                    Start::Follow { engine_ref: engine_ref.clone(), origin: *origin, sent: sent.clone() }
+                }
+            };
+            // (the core's own `quattro` is this test, which holds nothing)
+            let job = Job {
+                dir: job.dir.clone(),
+                cwd: job.cwd.clone(),
+                place: job.place.clone(),
+                name: job.name.clone(),
+                model: None,
+                rules: job.rules.clone(),
+                url: job.url.clone(),
+                token: job.token.clone(),
+                bin: job.cwd.parent().unwrap().join("bin"),
+                start,
+            };
+            let hears = |r: Report| {
+                if matches!(r, Report::Took(_)) && job.cwd.join("deaf").exists() {
+                    std::fs::write(job.cwd.join("read"), "").unwrap();
+                } else {
+                    report(r);
+                }
+            };
+            engine().run(&job, inbox, &hears).await
+        })
+    }
+
+    fn park<'a>(&'a self, dir: &'a Path, engine_ref: &'a str) -> Boxed<'a, ()> {
+        Box::pin(async move { engine().park(dir, engine_ref).await })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "the process that the test below kills"]
+async fn core_to_kill() {
+    let Some(home) = std::env::var_os("KILLED_HOME") else { return };
+    let e = Arc::new(Deaf);
+    let engines = Engines { claude: e.clone(), codex: e.clone(), agy: e };
+    quattro_core::core::serve(Path::new(&home), engines).await.unwrap();
+}
+
+struct Daemon(std::process::Child, quattro_core::contract::Core);
+
+impl Daemon {
+    async fn start(home: &Path) -> Self {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "core_to_kill", "--ignored", "--nocapture"])
+            .env("KILLED_HOME", home)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let read = || serde_json::from_slice(&std::fs::read(home.join("core.json")).ok()?).ok();
+        let there = || read().filter(|c: &quattro_core::contract::Core| c.pid == child.id());
+        until("the core", || there().is_some()).await;
+        let core = there().unwrap();
+        Self(child, core)
+    }
+
+    async fn act(&self, body: Value) -> i64 {
+        let (url, token) = (format!("{}/do", self.1.url), format!("Bearer {}", self.1.token));
+        let answer = tokio::task::spawn_blocking(move || {
+            let agent = ureq::Agent::config_builder().proxy(None).build().new_agent();
+            let mut answer = agent.post(url).header("authorization", token).send_json(body).unwrap();
+            answer.body_mut().read_json::<Value>().unwrap()
+        });
+        answer.await.unwrap()["id"].as_i64().unwrap()
+    }
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_member_read_as_the_core_was_killed_is_not_told_twice() {
+    let place = Place::new();
+    let (home, project) = (place.home.path().join("home"), place.home.path().join("project"));
+    std::fs::create_dir(&home).unwrap();
+    let told = |what: &str| place.lines("told").iter().filter(|l| l.contains(what)).count();
+    let taken = || {
+        let db = rusqlite::Connection::open(home.join("quattro.db")).unwrap();
+        let sql = "select count(*) from wake where comment is not null and turn = 1 and before is null";
+        db.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap()
+    };
+    let first = Daemon::start(&home).await;
+    let id = first.act(json!({ "do": "project", "key": "p", "path": project })).await;
+    let post = first.act(json!({ "do": "post", "key": "q", "project": id, "body": "wait here" })).await;
+    until("it works", || told("wait here") > 0).await;
+    std::fs::write(project.join("deaf"), "").unwrap();
+    first.act(json!({ "do": "say", "key": "a", "post": post, "body": "wait, send the letter" })).await;
+    until("it has read it", || project.join("read").exists()).await;
+    assert_eq!((told("send the letter"), taken()), (1, 0), "and that is not written down");
+    drop(first);
+    std::fs::remove_file(project.join("deaf")).unwrap();
+
+    let next = Daemon::start(&home).await;
+    until("that it has it is written down", || taken() == 1).await;
+    next.act(json!({ "do": "say", "key": "b", "post": post, "body": "wait, and a stamp" })).await;
+    until("the next one is too", || taken() == 2).await;
+    assert_eq!((told("send the letter"), told("and a stamp")), (1, 1), "{:?}", place.lines("told"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -385,7 +534,7 @@ async fn a_run_is_stopped_or_breaks_off() {
     let origin = second.origin();
     place.park().await;
     assert!(second.end().await.0.unwrap_err().starts_with("Antigravity ended before it was done"));
-    let gone = place.run(Start::Follow { engine_ref: "s1".into(), origin });
+    let gone = place.run(Start::Follow { engine_ref: "s1".into(), origin, sent: vec![] });
     assert!(gone.end().await.0.is_err());
 
     // a run nobody followed to its end does not mix with the next one

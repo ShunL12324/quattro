@@ -5,11 +5,13 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::contract::{self, Ms, Tokens};
+use crate::prompt::MAYBE_SEEN;
 
 pub mod agy;
 pub mod claude;
@@ -53,9 +55,28 @@ pub enum Start {
         /// Everything, for a new one (also when the engine lost the old one).
         whole: String,
     },
-    /// A run an earlier core started: only followed.
-    Follow { engine_ref: String, origin: u64 },
+    /// A run an earlier core started: only followed. `sent`: what that core gave it on the way without hearing
+    /// that it was taken, in order. The engine finds out, and gives again only what never came.
+    Follow { engine_ref: String, origin: u64, sent: Vec<Sent> },
 }
+
+/// What a core gave a run on the way, and the wake-ups it stands for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sent {
+    pub wakes: Vec<i64>,
+    pub text: String,
+}
+
+impl Sent {
+    /// As it is given once more.
+    fn again(self) -> Self {
+        let text = if self.text.starts_with(MAYBE_SEEN) { self.text } else { format!("{MAYBE_SEEN}{}", self.text) };
+        Self { text, ..self }
+    }
+}
+
+/// What the last core gave shows in the engine's transcript within this long, or it never came.
+const GIVEN: Duration = Duration::from_secs(5);
 
 /// What comes for a session while it runs.
 #[derive(Debug)]
@@ -155,6 +176,12 @@ pub trait Engine: Send + Sync {
 
     /// The session rests: frees what its process holds. The conversation stays. (`dir`: as in [`Job`])
     fn park<'a>(&'a self, dir: &'a Path, engine_ref: &'a str) -> Boxed<'a, ()>;
+
+    /// The new conversation of a run whose core was killed before it heard of one ([`Report::HandedOver`]): one
+    /// may have begun since the run did, or be about to. `None`: there is none, and none will come.
+    fn begun<'a>(&'a self, _dir: &'a Path, _since: Ms) -> Boxed<'a, Option<String>> {
+        Box::pin(async { None })
+    }
 }
 
 /// The engine of each kind of member.
@@ -167,7 +194,7 @@ pub struct Engines {
 impl Engines {
     pub fn real() -> Self {
         Self {
-            claude: Arc::new(claude::Claude),
+            claude: Arc::new(claude::Claude::default()),
             codex: Arc::new(codex::Codex::default()),
             agy: Arc::new(agy::Agy::default()),
         }

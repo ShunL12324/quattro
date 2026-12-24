@@ -21,7 +21,18 @@ fn say(b: &Bench, post: Id, body: &str) -> Id {
 }
 
 fn solve(b: &Bench, who: Who, post: Id) -> Result<Id, Refused> {
-    b.does(who, Act::Solve { post, result: "Done".into(), title: None, section: None, body: None })
+    b.does(
+        who,
+        Act::Solve {
+            post,
+            result: "Done".into(),
+            todo: None,
+            title: None,
+            section: None,
+            body: None,
+            replaces: vec![],
+        },
+    )
 }
 
 fn end(b: &Bench, who: Who) {

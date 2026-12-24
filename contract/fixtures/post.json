@@ -216,9 +216,11 @@
         "moderator": 7,
         "origin": null,
         "joined": null,
+        "newer": null,
         "state": "asking",
         "error": null,
         "result": null,
+        "todo": null,
         "last": {
           "by": 7,
           "text": "两种都能做，选一种就行。我建议 A，每条都写明发给谁，不会发错。"
@@ -260,9 +262,11 @@
         "moderator": 8,
         "origin": null,
         "joined": null,
+        "newer": null,
         "state": "asking",
         "error": null,
         "result": null,
+        "todo": null,
         "last": {
           "by": 8,
           "text": "当时搜的是哪个词？照描述试了几次，没有遇到"
@@ -296,9 +300,11 @@
         "moderator": 9,
         "origin": null,
         "joined": null,
+        "newer": null,
         "state": "doing",
         "error": null,
         "result": null,
+        "todo": null,
         "last": {
           "by": 2,
           "text": "聊天里修好了，知识文档还在改"
@@ -339,9 +345,11 @@
         "moderator": 10,
         "origin": null,
         "joined": null,
+        "newer": null,
         "state": "doing",
         "error": null,
         "result": null,
+        "todo": null,
         "last": {
           "by": 3,
           "text": "行高和文字合成了一段动画，正在调时长"
@@ -379,9 +387,11 @@
         "moderator": 11,
         "origin": null,
         "joined": null,
+        "newer": null,
         "state": "doing",
         "error": "API Error: 503 Service Unavailable",
         "result": null,
+        "todo": null,
         "last": {
           "by": 6,
           "text": "大文件多半是构建产物，截图占得很少"
@@ -414,9 +424,11 @@
         "moderator": 12,
         "origin": null,
         "joined": null,
+        "newer": null,
         "state": "halted",
         "error": "You've hit your usage limit",
         "result": null,
+        "todo": null,
         "last": {
           "by": 12,
           "text": "字体占了 38 MB，正在试只带常用字"
@@ -450,9 +462,11 @@
         "moderator": 13,
         "origin": null,
         "joined": null,
+        "newer": null,
         "state": "done",
         "error": null,
         "result": "约 2000 字，更长的会自动分成几条",
+        "todo": null,
         "last": {
           "by": 13,
           "text": "约 2000 字，更长的会自动分成几条"
@@ -482,9 +496,11 @@
         "moderator": 14,
         "origin": null,
         "joined": null,
+        "newer": null,
         "state": "done",
         "error": null,
         "result": "支持 GitHub 和 GitLab，没推送的分支不加链接",
+        "todo": "用自己的仓库打开一个提交链接，确认能跳转。",
         "last": {
           "by": 1,
           "text": "支持 GitHub 和 GitLab，没推送的分支不加链接"
@@ -522,9 +538,11 @@
           "comment": 5
         },
         "joined": null,
+        "newer": null,
         "state": "doing",
         "error": null,
         "result": null,
+        "todo": null,
         "last": {
           "by": 15,
           "text": "微信允许两分钟内撤回，正在试"

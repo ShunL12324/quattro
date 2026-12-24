@@ -3,6 +3,7 @@
 import { type Ms, type PostState, type Refusal, type WorkState } from "@quattro/contract";
 
 import shown from "../src-tauri/name.json";
+import type { TroubleText, UnusableText } from "./pages/trouble.ts";
 
 /** The name the boss sees; the installer and the window read it there too. */
 const NAME = shown.name;
@@ -83,9 +84,16 @@ export interface Text {
     searching: string;
     noHits: string;
     searchMore: string;
+    /** Above hits that do not have all the words. */
+    searchNear: string;
     sectionFilter: string;
     allSections: string;
     noSectionPosts: string;
+    /** On a solved row: still leaves a step for the boss. */
+    todo: string;
+    todoFilter: (count: number) => string;
+    noTodoPosts: string;
+    allPosts: string;
   };
   post: {
     back: string;
@@ -119,6 +127,10 @@ export interface Text {
     joinedFromWhy: string;
     /** The newest thing in a post: that other one was joined into it. */
     joinedHere: (n: number, title: string) => string;
+    /** Beside a result that a later post changed. */
+    newer: (n: number) => string;
+    /** The same before a link to that post. */
+    newerWhy: string;
     related: string;
     best: string;
     picked: string;
@@ -136,6 +148,8 @@ export interface Text {
     fileTooLarge: string;
     closeImage: string;
     meta: (n: number, time: string, section?: string | null) => string;
+    todo: (text: string) => string;
+    tickTodo: string;
   };
   /** What happened in a post while the boss was away. */
   away: {
@@ -262,6 +276,7 @@ export interface Text {
     };
     engines: string;
     ready: string;
+    unusable: UnusableText;
     core: string;
     version: string;
     running: string;
@@ -331,7 +346,19 @@ export interface Text {
     cancel: string;
   };
   /** A post that nobody goes on with. */
-  stop: { stopped: string; quota: string; missing: string; because: (why: string) => string; later: string };
+  stop: {
+    stopped: string;
+    quota: string;
+    missing: string;
+    because: (why: string) => string;
+    later: string;
+    /** What happened, then what to do about it. */
+    line: (what: string, todo: string) => string;
+    /** Opens and closes the engine's own words. */
+    own: string;
+    ownClose: string;
+    trouble: TroubleText;
+  };
   /** A post in progress waiting to try again by itself (`retry_at`). */
   retry: {
     away: (when: string) => string;
@@ -522,6 +549,9 @@ const POST_STATE_EN: Record<PostState, string> = {
   done: "Solved",
 };
 
+/** At the start of a Chinese sentence. */
+const engineZh = (engine: string | null) => (engine ? `${engine} ` : "引擎");
+
 const FOLDER_REFUSED_ZH: [begins: string, zh: string][] = [
   ["there is no folder", "找不到这个文件夹"],
   ["the project was moved while choosing a folder", "项目刚刚换过文件夹，请再看一眼"],
@@ -605,9 +635,14 @@ const ZH: Text = {
     searching: "搜索中…",
     noHits: "没有找到相关内容",
     searchMore: "只列了前 50 条",
+    searchNear: "没有完全一样的，这几帖比较像",
     sectionFilter: "按分类筛选",
     allSections: "全部分类",
     noSectionPosts: "这一类里还没有帖子",
+    todo: "还差你一步",
+    todoFilter: (count) => (count > 0 ? `还差你一步 ${count}` : "还差你一步"),
+    noTodoPosts: "没有还差你一步的帖子",
+    allPosts: "查看全部",
   },
   post: {
     back: "帖子",
@@ -639,6 +674,8 @@ const ZH: Text = {
     joinedWhy: "已并入",
     joinedFromWhy: "并入",
     joinedHere: (n, title) => `#${n} ${title} 并到了这一帖`,
+    newer: (n) => `已有新答案，见 #${n}`,
+    newerWhy: "已有新答案，见",
     related: "相关帖子",
     best: "推荐",
     picked: "已选",
@@ -656,6 +693,8 @@ const ZH: Text = {
     fileTooLarge: "文件超过 100 MB",
     closeImage: "关闭大图",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("zh", section)} · ${time}` : `#${n} · ${time}`),
+    todo: (text) => `还差你一步：${text}`,
+    tickTodo: "做完了",
   },
   away: {
     title: "你不在的时候",
@@ -784,6 +823,12 @@ const ZH: Text = {
     },
     engines: "引擎",
     ready: "可用",
+    unusable: {
+      notInstalled: { what: "电脑上没找到", todo: "要用它就先装好；不用就不管" },
+      signIn: { what: "没登录，或者登录过期了", todo: "要用它就在这台电脑上重新登录；不用就不管" },
+      network: { what: "连不上它的服务", todo: "看看网络和代理；都没问题就过一会儿再来看" },
+      unknown: { what: "没问到结果，现在用不了", todo: "过一会儿再来看；还这样，就看看原话" },
+    },
     core: "后台",
     version: "版本",
     running: "已运行",
@@ -855,6 +900,48 @@ const ZH: Text = {
     missing: "文件夹不见了",
     because: (why) => `已停下 · ${why}`,
     later: "额度恢复后可以继续",
+    line: (what, todo) => `${what}。${todo}`,
+    own: "看原话",
+    ownClose: "收起原话",
+    trouble: {
+      disk: { what: () => "电脑磁盘满了", todo: "清出一些空间，再点「继续」" },
+      folder: {
+        what: () => "成员的工作文件夹没准备好",
+        todo: "先点「继续」再试；还停，就回一句让版主查",
+      },
+      tooLong: {
+        what: () => "对话或附件太大，引擎装不下了",
+        todo: "再点「继续」多半还会停，最好另发一帖，写上要紧的",
+      },
+      refused: { what: (engine) => `${engineZh(engine)}不肯接着做这件事`, todo: "换个说法回复一句" },
+      trust: {
+        what: (engine) => `${engineZh(engine)}还不信任这个文件夹`,
+        todo: "先点「继续」再试；还停，就到原话里的文件夹打开它一次，选信任",
+      },
+      notInstalled: {
+        what: (engine) => `电脑上没找到${engine ? ` ${engine}` : "要用的引擎"}`,
+        todo: "装好后再点「继续」",
+      },
+      pay: {
+        what: (engine) => `${engineZh(engine)}账号的余额或套餐不够用`,
+        todo: "充值或换套餐后，再点「继续」",
+      },
+      model: {
+        what: () => "成员用的模型现在用不了",
+        todo: "先点「继续」再试；还停，常驻成员可以在「成员」页换个模型",
+      },
+      service: {
+        what: (engine) => `${engineZh(engine)}的服务出了问题，不是你这边的事`,
+        todo: "过一会儿再点「继续」",
+      },
+      signIn: {
+        what: (engine) => `${engineZh(engine)}没登录，或者登录过期了`,
+        todo: "在这台电脑上重新登录，再点「继续」",
+      },
+      network: { what: () => "网络断了，连不上引擎的服务", todo: "看看网络和代理，通了再点「继续」" },
+      cut: { what: () => "成员没跑起来，或者中途断了", todo: "点「继续」就接着做" },
+      unknown: { what: () => "引擎出了错，没认出是哪一种", todo: "先点「继续」再试；还停，就看看原话" },
+    },
   },
   retry: {
     away: (when) => `连不上服务，${when} 再试`,
@@ -951,9 +1038,14 @@ const EN: Text = {
     searching: "Searching…",
     noHits: "Nothing found",
     searchMore: "Showing the first 50 results",
+    searchNear: "No exact match. These posts are similar",
     sectionFilter: "Filter by section",
     allSections: "All sections",
     noSectionPosts: "No posts in this section",
+    todo: "Left for you",
+    todoFilter: (count) => (count > 0 ? `Left for you ${count}` : "Left for you"),
+    noTodoPosts: "No posts left for you",
+    allPosts: "Show all",
   },
   post: {
     back: "Posts",
@@ -985,6 +1077,8 @@ const EN: Text = {
     joinedWhy: "Joined into",
     joinedFromWhy: "Joined from",
     joinedHere: (n, title) => `#${n} ${title} was joined into this post`,
+    newer: (n) => `Newer answer in #${n}`,
+    newerWhy: "Newer answer in",
     related: "Related posts",
     best: "Recommended",
     picked: "Chosen",
@@ -1002,6 +1096,8 @@ const EN: Text = {
     fileTooLarge: "File is larger than 100 MB",
     closeImage: "Close image",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("en", section)} · ${time}` : `#${n} · ${time}`),
+    todo: (text) => `Left for you: ${text}`,
+    tickTodo: "Mark done",
   },
   away: {
     title: "While you were away",
@@ -1133,6 +1229,24 @@ const EN: Text = {
     },
     engines: "Engines",
     ready: "Ready",
+    unusable: {
+      notInstalled: {
+        what: "Not found on this computer",
+        todo: "Install it if you want to use it; otherwise ignore this",
+      },
+      signIn: {
+        what: "Not signed in, or the sign-in expired",
+        todo: "Sign in again on this computer if you want to use it; otherwise ignore this",
+      },
+      network: {
+        what: "Its service cannot be reached",
+        todo: "Check your network and proxy; if they are fine, look again in a while",
+      },
+      unknown: {
+        what: "Gave no usable answer, cannot be used now",
+        todo: "Look again in a while; if nothing changed, look at the details",
+      },
+    },
     core: "Background service",
     version: "Version",
     running: "Running for",
@@ -1207,6 +1321,57 @@ const EN: Text = {
     missing: "folder is missing",
     because: (why) => `Stopped · ${why}`,
     later: "you can resume once the limit resets",
+    line: (what, todo) => `${what}. ${todo}`,
+    own: "Details",
+    ownClose: "Hide details",
+    trouble: {
+      disk: { what: () => "the disk is full", todo: "Free up some space, then press Resume" },
+      folder: {
+        what: () => "the member's working folder could not be prepared",
+        todo: "Press Resume to try again; if it stops again, reply and ask the moderator to look into it",
+      },
+      tooLong: {
+        what: () => "the conversation or its attachments are too large for the engine",
+        todo: "Resume will probably stop again; better to start a new post with what matters",
+      },
+      refused: {
+        what: (engine) => `${engine ?? "the engine"} refused to go on with this`,
+        todo: "Reply in other words",
+      },
+      trust: {
+        what: (engine) => `${engine ?? "the engine"} does not trust this folder yet`,
+        todo: "Press Resume to try again; if it stops again, open it once in the folder named in the details and choose to trust it",
+      },
+      notInstalled: {
+        what: (engine) => `${engine ?? "the engine"} was not found on this computer`,
+        todo: "Install it, then press Resume",
+      },
+      pay: {
+        what: (engine) => `the ${engine ?? "engine"} account is out of credit, or its plan does not cover this`,
+        todo: "Add credit or change the plan, then press Resume",
+      },
+      model: {
+        what: () => "the member's model cannot be used right now",
+        todo: "Press Resume to try again; if it stops again, a standing member's model can be changed under Members",
+      },
+      service: {
+        what: (engine) => `the ${engine ?? "engine"} service has a problem, nothing on your side`,
+        todo: "Press Resume in a while",
+      },
+      signIn: {
+        what: (engine) => `${engine ?? "the engine"} is not signed in, or its sign-in expired`,
+        todo: "Sign in again on this computer, then press Resume",
+      },
+      network: {
+        what: () => "the engine's service cannot be reached over the network",
+        todo: "Check your network and proxy, then press Resume",
+      },
+      cut: { what: () => "the member did not start, or was cut off midway", todo: "Press Resume to go on" },
+      unknown: {
+        what: () => "the engine failed in a way Quattro does not recognize",
+        todo: "Press Resume to try again; if it stops again, look at the details",
+      },
+    },
   },
   retry: {
     away: (when) => `Cannot reach the service, trying again ${when}`,

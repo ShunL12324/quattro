@@ -55,7 +55,7 @@ impl Script {
         report: &(dyn Fn(Report) + Send + std::marker::Sync),
     ) -> anyhow::Result<()> {
         let text = match &job.start {
-            Start::Follow { engine_ref, origin } => format!("follow {engine_ref} from {origin}"),
+            Start::Follow { engine_ref, origin, .. } => format!("follow {engine_ref} from {origin}"),
             Start::Tell { engine_ref: Some(r), news, .. } => format!("{r}: {news}"),
             Start::Tell { engine_ref: None, whole, .. } => whole.clone(),
         };
@@ -99,7 +99,7 @@ impl Script {
             })
             .await?;
             assert_eq!(status.as_u16(), 403);
-            assert_eq!(quattro(job, &["solve", "Attached"], "").await, "solved\n");
+            assert_eq!(quattro(job, &["solve", "Attached", "--todo", "Check the sample"], "").await, "solved\n");
             return Ok(());
         }
         if text.contains("in pieces")
@@ -239,7 +239,7 @@ impl Script {
             assert!(quattro(job, &ask, "fork how?").await.starts_with("asked (comment "));
         } else if text.contains("It takes the option: Characters") {
             assert!(text.contains("- #3 fork the links. Joined to another post"), "{text}");
-            quattro(job, &["solve", "In characters"], "").await;
+            quattro(job, &["solve", "In characters", "--replaces", "#1"], "").await;
         }
         Ok(())
     }
@@ -459,7 +459,7 @@ async fn remove_project_stops_confirmed_work_and_restores_history_with_the_folde
         }
     );
     let hits = c.ask("GET", &format!("/find?project={}&q=service", id.0), &c.core.token, None).await;
-    assert_eq!(hits, (200, json!({"hits":[],"more":false})));
+    assert_eq!(hits, (200, json!({"hits":[],"more":false,"near":false})));
     assert_eq!(c.send(json!({"do":"say","key":"late","post":running,"body":"hello"})).await.0, 404);
     assert_eq!(std::fs::read(dir.path().join("a.txt")).unwrap(), b"unfinished edits");
     git(dir.path(), &["show-ref", "--verify", "refs/heads/keep"]);
@@ -769,6 +769,11 @@ async fn members_attach_find_and_read_through_the_cli() {
     let c = Client::find(home.path()).await;
     let post = c.post(home.path(), "attach", "attach the sample").await;
     let done = c.until(post, |s| s.rows.post[0].result.as_deref() == Some("Attached")).await;
+    assert_eq!(done.rows.post[0].todo.as_deref(), Some("Check the sample"));
+    assert_eq!(c.did(json!({ "key": "tick", "do": "ticked", "post": post })).await, post);
+    let home = c.sync("").await;
+    let row = &home.rows.post[0];
+    assert_eq!((row.state, row.result.as_deref(), row.todo.as_deref()), (PostState::Done, Some("Attached"), None));
     let link = &done.rows.comment.last().unwrap().body;
     assert!(link.starts_with("!["), "{link}");
     let (_, id) = link.trim_end_matches(')').rsplit_once("quattro:file/").unwrap();
@@ -811,7 +816,7 @@ impl Engine for SwitchEngine {
             }
             let event = match &job.start {
                 Start::Tell { engine_ref, .. } => format!("{} new {engine_ref:?}", self.name),
-                Start::Follow { engine_ref, origin } => format!("{} follow {engine_ref} {origin}", self.name),
+                Start::Follow { engine_ref, origin, .. } => format!("{} follow {engine_ref} {origin}", self.name),
             };
             self.events.lock().unwrap().push(event);
             if matches!(job.start, Start::Tell { .. }) {
@@ -893,4 +898,5 @@ async fn a_post_forks_comes_together_and_is_answered() {
     c.did(answer).await;
     let all = c.until(post, |s| s.rows.post.iter().all(|p| p.state == PostState::Done)).await;
     assert_eq!(all.rows.post.len(), 3, "{:?}", engine.given.lock().unwrap());
+    assert_eq!(all.rows.post.iter().find(|p| p.id.0 == hub).unwrap().newer, Some(Id(post)));
 }

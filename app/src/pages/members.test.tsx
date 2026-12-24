@@ -161,7 +161,14 @@ describe("members and settings on the fake core", () => {
     await act(async () => openSettings());
     await until(() => box.querySelectorAll(".ready").length === 3);
     expect(box.querySelectorAll('.ready[data-ok="false"]')).toHaveLength(1);
-    expect(box.textContent).toContain("没有安装");
+    const why = t.settings.unusable.notInstalled;
+    expect(box.textContent).toContain(why.what);
+    expect(box.textContent).toContain(why.todo);
+    expect(box.textContent).not.toContain("codex is not installed");
+    await click(t.stop.own);
+    expect(box.textContent).toContain("codex is not installed");
+    await click(t.stop.ownClose);
+    expect(box.textContent).not.toContain("codex is not installed");
 
     await act(async () => box.querySelectorAll<HTMLInputElement>('input[type="radio"]')[2].click());
     await act(async () => box.querySelector<HTMLInputElement>('[role="switch"]')!.click());

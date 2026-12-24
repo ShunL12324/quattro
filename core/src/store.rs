@@ -12,6 +12,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use tokio::sync::watch;
 
 use crate::contract::*;
+use crate::engine::Sent;
 use crate::git::{Changes, Commit};
 use crate::model::{self, Again};
 
@@ -160,7 +161,7 @@ alter table post add column waits integer not null default 0;
 const MOST_FILES: usize = 200;
 
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 14] = [
+const VERSIONS: [&str; 18] = [
     SCHEMA,
     WORK_COMES,
     FILES_COME,
@@ -191,6 +192,16 @@ const VERSIONS: [&str; 14] = [
     // the phone: how it stands (`wechat::data::State`), and what the boss was told there
     "create table wechat (id integer primary key check (id = 1), state text not null);
      create table told (key text primary key, shown integer not null) without rowid;",
+    // what a run was given on the way, kept until its engine took it: one that waits and has it may have been
+    // seen (empty: the core before did not keep it)
+    "alter table wake add column sent text;
+     update wake set sent = '' where before is not null and done = 0;",
+    // how often in a row the quota was used up and nobody said until when
+    "alter table wake add column used_up integer not null default 0;",
+    // a later post that changed what this one came to
+    "alter table post add column newer integer references post;",
+    // what a solved post still leaves to the boss
+    "alter table post add column todo text;",
 ];
 
 macro_rules! numbers {
@@ -256,6 +267,8 @@ pub struct Wake {
     pub why: Why,
     /// The boss stopped the run that had it.
     pub cut: bool,
+    /// It was given to a run that never said whether it took it.
+    pub maybe_seen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -306,6 +319,7 @@ pub struct Open {
     pub session: i64,
     pub work: Option<i64>,
     pub origin: Option<i64>,
+    pub since: Ms,
 }
 
 /// A session that has something to do about one thing and may start.
@@ -545,8 +559,11 @@ impl Store {
 
     /// Runs that have not ended.
     pub fn open_turns(&self) -> rusqlite::Result<Vec<Open>> {
-        let sql = "select id, session, work, origin from turn where ended_at is null order by id";
-        let row = |r: &Row| Ok(Open { turn: r.get(0)?, session: r.get(1)?, work: r.get(2)?, origin: r.get(3)? });
+        let sql = "select id, session, work, origin, started_at from turn where ended_at is null order by id";
+        let row = |r: &Row| {
+            let since = Ms(r.get(4)?);
+            Ok(Open { turn: r.get(0)?, session: r.get(1)?, work: r.get(2)?, origin: r.get(3)?, since })
+        };
         all(&self.conn(), sql, [], row)
     }
 
@@ -664,7 +681,7 @@ const POST: &str = concat!(
     (select count(*) from comment where post = p.id and author is not null and created_at > ifnull(p.seen_at, -1)),
     p.waits or p.waits_on is not null, case when p.waits_on is not null then p.waits_on
         when p.waits then (select o.id from post o
-        where o.project = p.project and o.works_there and o.id <> p.id) end, (select missing from project where id = p.project)
+        where o.project = p.project and o.works_there and o.id <> p.id) end, (select missing from project where id = p.project), p.newer, p.todo
     from listed_post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
         (select max(id) from comment where post = p.id and work is null))"
@@ -716,12 +733,14 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         retry_at,
         waits_for,
         result: r.get(11)?,
+        todo: r.get(36)?,
         last: line(r, 14)?,
         working,
         working_on,
         work: work.iter().flat_map(|w| w.split(',')).map(work_state).collect(),
         origin,
         joined: r.get(21)?,
+        newer: r.get(35)?,
         news: r.get(23)?,
         fresh: r.get(31)?,
         seen_at: r.get(22)?,
@@ -1294,15 +1313,30 @@ impl Tx<'_> {
     }
 
     /// `result`: solved with it; `None`: open again.
-    pub fn close_post(&self, post: i64, result: Option<&str>) -> Sql<()> {
-        let sql = "update post set active_at = ?2, closed_at = ?3, result = ?4, joined = null where id = ?1";
-        self.run(sql, params![post, self.now, result.map(|_| self.now), result])?;
+    pub fn close_post(&self, post: i64, result: Option<&str>, todo: Option<&str>) -> Sql<()> {
+        let sql = "update post set active_at = ?2, closed_at = ?3, result = ?4, todo = ?5, joined = null,
+            newer = case when ?4 is null then newer end where id = ?1";
+        self.run(sql, params![post, self.now, result.map(|_| self.now), result, todo])?;
         self.over(post, result.is_some())
+    }
+
+    /// What the solved post came to was changed by the other one of its project.
+    pub fn set_newer(&self, post: i64, by: i64) -> Sql<()> {
+        let sql = "update post set rev = ?3, newer = ?2 where id = ?1 and id <> ?2 and result is not null
+            and project = (select project from post where id = ?2)";
+        self.run(sql, params![post, by, self.rev]).map(drop)
+    }
+
+    /// The boss did what the solved post left to them.
+    pub fn ticked(&self, post: i64) -> Sql<()> {
+        self.run("update post set todo = null, rev = ?2 where id = ?1 and todo is not null", params![post, self.rev])
+            .map(drop)
     }
 
     /// The post is done: the other one goes on with it.
     pub fn join_post(&self, post: i64, into: i64) -> Sql<()> {
-        let sql = "update post set active_at = ?2, closed_at = ?2, result = null, joined = ?3 where id = ?1";
+        let sql =
+            "update post set active_at = ?2, closed_at = ?2, result = null, todo = null, joined = ?3 where id = ?1";
         self.run(sql, params![post, self.now, into])?;
         self.over(post, true)
     }
@@ -1368,7 +1402,8 @@ impl Tx<'_> {
         self.run("update post set stopped = 0 where id = ?1", [post])?;
         let sql = "update work set held = 0, rev = ?3 where post = ?1 and held = 1 and (?2 is null or id = ?2)";
         self.run(sql, params![post, work, self.rev])?;
-        let sql = "update wake set away = 0, until = null where until is not null and done = 0 and turn is null
+        let sql =
+            "update wake set away = 0, used_up = 0, until = null where until is not null and done = 0 and turn is null
             and session in (select id from session where post = ?1)";
         self.run(sql, [post])?;
         self.count_anew(post)
@@ -1800,10 +1835,18 @@ impl Tx<'_> {
 
     /// What waits for the session about one thing and no run has yet.
     pub fn waiting(&self, session: i64, work: Option<i64>) -> Sql<Vec<Wake>> {
-        let sql = "select id, comment, tries + away, why, cut from wake
+        let sql = "select id, comment, tries + away, why, cut, sent is not null from wake
             where session = ?1 and work is ?2 and done = 0 and turn is null order by id";
-        let row =
-            |r: &Row| Ok(Wake { id: r.get(0)?, comment: r.get(1)?, tries: r.get(2)?, why: r.get(3)?, cut: r.get(4)? });
+        let row = |r: &Row| {
+            Ok(Wake {
+                id: r.get(0)?,
+                comment: r.get(1)?,
+                tries: r.get(2)?,
+                why: r.get(3)?,
+                cut: r.get(4)?,
+                maybe_seen: r.get(5)?,
+            })
+        };
         all(&self.tx, sql, params![session, work], row)
     }
 
@@ -1833,7 +1876,7 @@ impl Tx<'_> {
     /// The run was told of these another way.
     pub fn read(&self, session: i64, turn: i64, wakes: &[(i64, i64)]) -> Sql<()> {
         for (id, _) in wakes {
-            self.run("update wake set turn = ?2, before = null where id = ?1", [id, &turn])?;
+            self.run("update wake set turn = ?2, before = null, sent = null where id = ?1", [id, &turn])?;
         }
         self.touch_session(session)
     }
@@ -1869,15 +1912,40 @@ impl Tx<'_> {
         Ok(())
     }
 
-    /// The run's engine took these.
-    pub fn taken(&self, turn: i64, wakes: &[i64]) -> Sql<()> {
-        for id in wakes {
-            self.run("update wake set before = null where id = ?1 and turn = ?2", [id, &turn])?;
+    /// What the run is given for these, so that the next core can look whether it came.
+    pub fn sent(&self, wakes: &[Wake], text: &str) -> Sql<()> {
+        for wake in wakes {
+            self.run("update wake set sent = ?2 where id = ?1", params![wake.id, text])?;
         }
         Ok(())
     }
 
-    /// What the run's engine did not take waits again, as if the run never had it.
+    /// What the run was given and its engine did not say it took, in order.
+    pub fn not_taken(&self, turn: i64) -> Sql<Vec<Sent>> {
+        let sql = "select id, sent from wake where turn = ?1 and done = 0 and before is not null order by id";
+        let mut all_sent: Vec<Sent> = vec![];
+        for (id, text) in all(&self.tx, sql, [turn], |r| Ok((r.get(0)?, r.get::<_, Option<String>>(1)?)))? {
+            let Some(text) = text.filter(|t| !t.is_empty()) else {
+                self.give_back(turn)?;
+                return Ok(vec![]);
+            };
+            match all_sent.last_mut().filter(|s| s.text == text) {
+                Some(same) => same.wakes.push(id),
+                None => all_sent.push(Sent { wakes: vec![id], text }),
+            }
+        }
+        Ok(all_sent)
+    }
+
+    /// The run's engine took these.
+    pub fn taken(&self, turn: i64, wakes: &[i64]) -> Sql<()> {
+        for id in wakes {
+            self.run("update wake set before = null, sent = null where id = ?1 and turn = ?2", [id, &turn])?;
+        }
+        Ok(())
+    }
+
+    /// What the run's engine did not take waits again, as if the run never had it, but for `sent`.
     pub fn give_back(&self, turn: i64) -> Sql<()> {
         self.run(
             "update seen set comment = min(comment, (select min(before) from wake where turn = ?1))
@@ -2019,9 +2087,8 @@ impl Tx<'_> {
         if cut || !stopped {
             self.give_back(turn)?;
         }
-        if matches!(again, Again::Away | Again::Quota(_)) {
-            self.wait_for_service(session.post, turn, again)?;
-        }
+        let gives_up =
+            again != Again::Once && again != Again::Unstarted && !self.wait_for_service(session.post, turn, again)?;
         // what never reached the engine is not known
         self.run(
             "delete from seen where exists (select 1 from turn where id = ?1 and origin is null
@@ -2033,6 +2100,8 @@ impl Tx<'_> {
                 "update wake set turn = null, cut = 1 where turn = ?1 and done = 0"
             } else if error.is_none() {
                 "update wake set done = 1 where turn = ?1"
+            } else if gives_up {
+                "update wake set turn = null, until = null, used_up = 0, tries = 2 where turn = ?1 and done = 0"
             } else if again != Again::Once {
                 "update wake set turn = null where turn = ?1 and done = 0"
             } else {
@@ -2044,12 +2113,15 @@ impl Tx<'_> {
         self.touch_post(session.post)
     }
 
-    /// What the run had is not tried again before the service may be there.
-    fn wait_for_service(&self, post: i64, turn: i64, again: Again) -> Sql<()> {
-        self.run("update wake set away = away + 1 where turn = ?1 and done = 0", [turn])?;
-        let times = self.one("select max(away) from wake where turn = ?1 and done = 0", [turn], |r| r.get(0))?;
-        let pause = i64::try_from(model::pause(times.flatten().unwrap_or(1)).as_millis()).unwrap_or(0);
-        let mut until = self.now.0 + pause;
+    /// What the run had is not tried again before the service may be there. `false`: it was tried long enough.
+    fn wait_for_service(&self, post: i64, turn: i64, again: Again) -> Sql<bool> {
+        let sql = "update wake set away = away + 1, used_up = used_up + ?2 where turn = ?1 and done = 0";
+        self.run(sql, params![turn, again == Again::UsedUp])?;
+        let sql = "select ifnull(max(away), 1), ifnull(max(used_up), 1) from wake where turn = ?1 and done = 0";
+        let (away, used_up) = self.one(sql, [turn], |r| Ok((r.get(0)?, r.get(1)?)))?.unwrap_or((1, 1));
+        let pause = if again == Again::UsedUp { model::pause_used_up(used_up) } else { Some(model::pause(away)) };
+        let Some(pause) = pause else { return Ok(false) };
+        let mut until = self.now.0 + i64::try_from(pause.as_millis()).unwrap_or(0);
         if let Again::Quota(at) = again {
             until = until.max(at.0.saturating_add(QUOTA_IS_BACK));
         }
@@ -2057,7 +2129,8 @@ impl Tx<'_> {
         // (a run that never got an answer is none of the many a post may have without the boss)
         let sql = "update post set turns = max(turns - 1, 0) where id = ?1
             and (select output from turn where id = ?2) = 0";
-        self.run(sql, [post, turn]).map(drop)
+        self.run(sql, [post, turn])?;
+        Ok(true)
     }
 }
 
@@ -2171,6 +2244,7 @@ mod tests {
         assert_eq!((rows.work[0].done_at, branch.files, branch.paths.len()), (Some(Ms(7)), 3, 0));
         assert_eq!((rows.work[1].done_at, rows.post[0].done_at), (None, Some(Ms(9))));
         assert!(rows.session[0].changed.is_empty());
+        assert_eq!(rows.post[0].todo, None);
         let changes = Changes { paths: (0..300).map(|n| format!("{n}.txt")).collect(), added: 1, removed: 0 };
         store.write(|tx| tx.set_changes(2, &changes)).unwrap();
         store.write(|tx| tx.set_branch(2, Some(("b", "main", "/w")))).unwrap();

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use super::fault::{Fault, USED_UP};
 use super::hold::{self, Held};
 use super::transcript::{read_new, str_at};
-use super::{Boxed, Engine, Inbox, Incoming, Job, Report, Start, path};
+use super::{Boxed, Engine, GIVEN, Inbox, Incoming, Job, Report, Sent, Start, path};
 use crate::contract::Tokens;
 use crate::model::plain_line;
 
@@ -33,8 +33,10 @@ impl Engine for Codex {
         report: &'a (dyn Fn(Report) + Send + Sync),
     ) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
+            let mut turn = Turn::default();
             let (mut held, mut log, thread) = match &job.start {
-                Start::Follow { engine_ref, origin } => {
+                Start::Follow { engine_ref, origin, sent } => {
+                    turn.unsure = sent.clone();
                     (Held::find(&job.dir).await, Log::new(&job.dir, *origin), engine_ref.clone())
                 }
                 Start::Tell { engine_ref, news, whole } => {
@@ -70,7 +72,7 @@ impl Engine for Codex {
                     (Some(held), log, thread)
                 }
             };
-            let result = follow(&mut held, &mut log, &thread, inbox, report).await;
+            let result = follow(&mut held, &mut log, &thread, turn, inbox, report).await;
             if let Some(held) = held {
                 held.end(&job.dir).await;
             }
@@ -212,6 +214,11 @@ struct Turn {
     id: Option<String>,
     steer: Option<(i64, Value)>,
     late: Option<Value>,
+    /// What an earlier core gave during the run, until its request shows here; then the wake-ups in the last such
+    /// request, and those in the ones before it: the next was only sent once they were accepted.
+    unsure: Vec<Sent>,
+    found: Vec<i64>,
+    taken: Vec<i64>,
     stopped: bool,
     /// With an error's kind, as Codex calls it.
     ended: Option<Result<(), (String, Value)>>,
@@ -252,6 +259,11 @@ impl Turn {
         if sent {
             let Some(id) = v["id"].as_i64() else { return };
             self.next = self.next.max(id + 1);
+            let text = str_at(p, "/input/0/text").unwrap_or_default();
+            if let Some(i) = self.unsure.iter().position(|s| text.contains(&s.text)) {
+                let wakes = self.unsure.remove(i).wakes;
+                self.taken.extend(std::mem::replace(&mut self.found, wakes));
+            }
             match method {
                 "turn/start" => {
                     self.id = None;
@@ -351,10 +363,11 @@ async fn follow(
     held: &mut Option<Held>,
     log: &mut Log,
     thread: &str,
+    mut turn: Turn,
     inbox: &mut Inbox,
     report: &(dyn Fn(Report) + Send + Sync),
 ) -> Result<()> {
-    let mut turn = Turn::default();
+    let started = Instant::now();
     let (mut said, mut used) = (String::new(), Tokens::default());
     let mut sent_id = None; // a pipe write is observed in the log a moment later
     let mut sent_at = Instant::now();
@@ -382,8 +395,17 @@ async fn follow(
             return Ok(());
         }
         let ready = sent_id.is_none() && turn.steer.is_none();
+        if !turn.taken.is_empty() {
+            report(Report::Took(std::mem::take(&mut turn.taken)));
+        }
+        if !turn.found.is_empty() {
+            on_the_way = std::mem::take(&mut turn.found);
+        }
+        if held.is_none() && turn.late.is_some() {
+            // (nobody is there to start with it: it waits for the next run)
+            on_the_way.clear();
+        }
         if on_the_way.is_empty() {
-            // (refused when an earlier core sent it: this one is given it anew)
             turn.late = None;
         } else if ready && turn.late.is_none() && turn.id.is_some() {
             report(Report::Took(std::mem::take(&mut on_the_way)));
@@ -419,7 +441,7 @@ async fn follow(
         if stopped.is_some_and(|t: Instant| t.elapsed() > Duration::from_secs(10)) {
             return Ok(());
         }
-        if turn.start == 0 && sent_at.elapsed() > Duration::from_secs(5) {
+        if turn.start == 0 && sent_at.elapsed() > GIVEN {
             bail!("Quattro stopped before sending the Codex turn");
         }
         if (turn.id.is_none() || sent_id.is_some() || turn.steer.is_some()) && sent_at.elapsed() > ANSWER {
@@ -430,8 +452,12 @@ async fn follow(
             // (without a turn there is nothing to interrupt: its process ends)
             Some(msg) = async {
                 match begun && ready && sent_id.is_none() {
-                    true => inbox.recv().await,
-                    false => {
+                    true if turn.unsure.is_empty() => inbox.recv().await,
+                    true if started.elapsed() > GIVEN => {
+                        let Sent { wakes, text } = turn.unsure.remove(0).again();
+                        Some(Incoming::More { wakes, text })
+                    }
+                    _ => {
                         inbox.stopped().await;
                         Some(Incoming::Stop)
                     }

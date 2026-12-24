@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./contract.ts",
+    "./trouble.json": "./trouble.json",
     "./fixtures/*": "./fixtures/*.json",
     "./fake": {
       "types": "./fake.d.mts",

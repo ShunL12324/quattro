@@ -3,7 +3,7 @@
 // into a new post (`另开一帖`), related `PostLink`s, `#12` links, post menu (stop / resume / join),
 // fresh marks on new comments & folded pieces, attachments, and `#c<id>` jump/highlight.
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
-import type { Found, Id, Member, Ms, Post as PostRowType, Work as WorkRowType } from "@quattro/contract";
+import type { Found, Id, Member, Ms, Post as PostRowType, Session, Work as WorkRowType } from "@quattro/contract";
 import {
   Ask,
   Button,
@@ -12,6 +12,7 @@ import {
   Hit,
   Menu,
   MenuItem,
+  Notice,
   Page,
   Person,
   PostHead,
@@ -253,7 +254,7 @@ const RelatedPostLink = memo(function RelatedPostLink({
 
 /** Without the project's folder a word from the boss does not make anyone go on. */
 function personLabels(t: Text, projectMissing: boolean) {
-  return projectMissing ? { ...t.post, halted: t.folder.missing } : t.post;
+  return { ...t.post, stop: t.stop, ...(projectMissing && { halted: t.folder.missing }) };
 }
 
 const SidebarPerson = memo(function SidebarPerson({
@@ -277,7 +278,15 @@ const SidebarPerson = memo(function SidebarPerson({
   const projectMissing = useProject(post.project)?.missing ?? false;
   const doing = personDoing(post, activeSession, nowLine, personLabels(t, projectMissing));
   const work = activeSession?.work != null ? activeWork?.title : undefined;
-  return <Person face={memberFace(member, light)} tag={tag} work={work} doing={doing} />;
+  return (
+    <Person
+      face={memberFace(member, light)}
+      tag={tag}
+      work={work}
+      doing={doing}
+      more={<OwnWords post={post} session={activeSession} t={t} />}
+    />
+  );
 });
 
 const SidebarSessionPerson = memo(function SidebarSessionPerson({
@@ -298,7 +307,14 @@ const SidebarSessionPerson = memo(function SidebarSessionPerson({
   const light = postMemberLight(post, session, session.member);
   const doing = personDoing(post, session, nowLine, personLabels(t, projectMissing));
   const work = session.work !== null ? activeWork?.title : undefined;
-  return <Person face={memberFace(member, light)} work={work} doing={doing} />;
+  return (
+    <Person
+      face={memberFace(member, light)}
+      work={work}
+      doing={doing}
+      more={<OwnWords post={post} session={session} t={t} />}
+    />
+  );
 });
 
 const SidebarStep = memo(function SidebarStep({
@@ -336,6 +352,7 @@ const JoinCandidateHit = memo(function JoinCandidateHit({
   onPick: (targetId: Id) => void;
 }) {
   const target = usePost(postId);
+  const newer = usePost(target?.newer ?? null);
   const handlePick = useCallback(() => {
     if (target) onPick(target.id);
   }, [onPick, target]);
@@ -348,19 +365,33 @@ const JoinCandidateHit = memo(function JoinCandidateHit({
       title={target.title}
       text={line}
       time={t.formatTime(target.active_at)}
-      state={t.post.state[target.state]}
+      state={target.result !== null && newer ? t.post.newer(newer.n) : t.post.state[target.state]}
       tone={postTone(target.state)}
       onOpen={handlePick}
     />
   );
 });
 
+/** What failed in the engine's own words, under a member it is not already told of above the writer. */
+function OwnWords({ post, session, t }: { post: PostRowType; session: Session | undefined; t: Text }) {
+  const [open, setOpen] = useState(false);
+  if (session?.state !== "failed" || !session.error || session.error === post.error) return null;
+  return (
+    <>
+      <Button onClick={() => setOpen(!open)}>{open ? t.stop.ownClose : t.stop.own}</Button>
+      {open && <span>{session.error}</span>}
+    </>
+  );
+}
+
 /** Above the writer of a stopped post: why, and how it goes on. */
 function Stopped({ post, projectMissing, t }: { post: PostRowType; projectMissing: boolean; t: Text }) {
   const actions = useActions();
   const [failed, setFailed] = useState<{ missing: boolean; message: string } | null>(null);
   const [moving, setMoving] = useState(false);
+  const [own, setOwn] = useState(false);
   const { line, quota } = stoppedWhy(post.error, t.stop, projectMissing);
+  const said = projectMissing ? null : post.error;
   const activeFailed = failed?.missing === projectMissing ? failed.message : null;
 
   const handleResume = useCallback(() => {
@@ -397,7 +428,13 @@ function Stopped({ post, projectMissing, t }: { post: PostRowType; projectMissin
         ) : (
           <Button onClick={handleResume}>{t.post.resume}</Button>
         )}
+        {said !== null && <Button onClick={() => setOwn(!own)}>{own ? t.stop.ownClose : t.stop.own}</Button>}
       </p>
+      {said !== null && own && (
+        <p role="status" data-tone="calm">
+          {said}
+        </p>
+      )}
       {activeFailed && <p role="alert">{activeFailed}</p>}
     </>
   );
@@ -419,6 +456,37 @@ function Retrying({ post, t }: { post: PostRowType; t: Text }) {
     <>
       <p role="status" data-tone="calm">
         {line} <Button onClick={handleTryNow}>{t.retry.now}</Button>
+      </p>
+      {failed && <p role="alert">{failed}</p>}
+    </>
+  );
+}
+
+/** Below the head of a solved post that still leaves a step for the boss: what is left, and a way to tick it off. */
+function PostTodo({ post, t }: { post: PostRowType; t: Text }) {
+  const actions = useActions();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const handleTick = useCallback(() => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(null);
+    void actions.ticked(post.id).catch((err) => {
+      setBusy(false);
+      setFailed(whyNot(err, t));
+    });
+  }, [actions, busy, post.id, t]);
+
+  if (post.state !== "done" || !post.todo) return null;
+
+  return (
+    <>
+      <p role="status">
+        {t.post.todo(post.todo)}{" "}
+        <Button disabled={busy} onClick={handleTick}>
+          {t.post.tickTodo}
+        </Button>
       </p>
       {failed && <p role="alert">{failed}</p>}
     </>
@@ -454,7 +522,7 @@ function PostMenu({
   const groups = useProjectPostGroups(projectId);
   const [joinOpen, setJoinOpen] = useState(false);
   const [joinQuery, setJoinQuery] = useState("");
-  const [joinResult, setJoinResult] = useState<{ query: string; hits: Found[] } | null>(null);
+  const [joinResult, setJoinResult] = useState<{ query: string; hits: Found[]; near: boolean } | null>(null);
 
   const trimmed = joinQuery.trim();
 
@@ -464,10 +532,10 @@ function PostMenu({
     void actions
       .find(projectId, trimmed, controller.signal)
       .then((res) => {
-        if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits: res.hits });
+        if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits: res.hits, near: res.near });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits: [] });
+        if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits: [], near: false });
       });
     return () => controller.abort();
   }, [actions, joinOpen, projectId, trimmed]);
@@ -541,16 +609,19 @@ function PostMenu({
             joinResult?.query === trimmed && uniqueHits.length === 0 ? (
               <Empty>{t.home.noHits}</Empty>
             ) : (
-              uniqueHits.map((h) => (
-                <JoinCandidateHit
-                  key={h.post}
-                  postId={h.post}
-                  text={h.text}
-                  currentPostId={post.id}
-                  t={t}
-                  onPick={handleJoin}
-                />
-              ))
+              <>
+                {joinResult?.query === trimmed && joinResult.near && <Notice>{t.home.searchNear}</Notice>}
+                {uniqueHits.map((h) => (
+                  <JoinCandidateHit
+                    key={h.post}
+                    postId={h.post}
+                    text={h.text}
+                    currentPostId={post.id}
+                    t={t}
+                    onPick={handleJoin}
+                  />
+                ))}
+              </>
             )
           ) : (
             fallbackCandidates.map((id) => (
@@ -1498,6 +1569,7 @@ function PostContent({
   const hasAnyContent = segments.length > 0 || rootPending.length > 0;
   const moderatorSessionId = sessionByMember.get(post.moderator) ?? null;
 
+  const newer = (post.result !== null ? post.newer : null) ?? null;
   const hasRelated =
     post.origin !== null || post.joined !== null || splitFromPostIds.length > 0 || joinedIntoPostIds.length > 0;
 
@@ -1586,6 +1658,7 @@ function PostContent({
             post.section ? t.sectionName(post.section) : null,
           )}
           result={post.result ?? undefined}
+          newer={newer !== null && <RelatedPostLink projectId={projectId} postId={newer} why={t.post.newerWhy} t={t} />}
         >
           <Markdown body={post.body} members={memberNames} youLabel={t.boss} {...mdEnv} />
           {post.origin && (
@@ -1602,6 +1675,7 @@ function PostContent({
           )}
           {actionError && <p role="alert">{actionError}</p>}
         </PostHead>
+        {post.state === "done" && post.todo && <PostTodo post={post} t={t} />}
 
         {hasAnyContent ? (
           <SessionByMemberContext.Provider value={sessionByMember}>

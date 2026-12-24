@@ -1,0 +1,39 @@
+{
+  "//": "How the engines' own words about a failure are known, for the pages and for the phone. Regular expressions that JavaScript and Rust's regex both take, any case. `kinds`: the first that fits; what is sure comes before what a longer message may mention in passing.",
+  "quota": "\\b(usage|rate|session|weekly) limit|\\b(hit|reached) your .*limit|\\bout of ((extra )?usage|credits)|quota|usageLimitExceeded|resource.(has been )?exhausted",
+  "notQuota": "not your usage limit",
+  "kinds": [
+    ["disk", "no space left|not enough space|ENOSPC|os error 112\\b"],
+    ["folder", "^the piece's folder|^running git\\b|^git "],
+    ["tooLong", "(request|prompt|input|conversation) (is )?too (large|long)|context.?(window|length)"],
+    ["refused", "refused to go on|usage policy|content policy"],
+    ["trust", "not trusted"],
+    ["notInstalled", "\\bis not installed\\b"],
+    ["pay", "\\b402\\b|\\bcredits?\\b|\\bbilling\\b|\\bpayment\\b"],
+    [
+      "model",
+      "unknown model|does not take the model|selected model|model_not_found|plan model not specified|offers no models|\\bmodel\\b.{0,80}\\b(not (supported|found|available)|(does not|doesn't) exist)"
+    ],
+    [
+      "service",
+      "\\b(API Error:|http|code|status):? ?(5\\d\\d|429)\\b|\\b50[0234]\\b|server-side|server error|overloaded|high demand|too many requests|unavailable"
+    ],
+    [
+      "signIn",
+      "not logged in|/login\\b|\\b(claude auth|codex|agy) login\\b|log ?in again|authentication|unauthorized|unauthenticated|\\b401\\b|api key|oauth|token.{0,20}expired|sign(ed)? in"
+    ],
+    [
+      "network",
+      "ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|EPIPE|network|proxy|connection|dial tcp|i/o timeout|tls|certificate|no such host|forcibly closed|actively refused|unexpected eof|deadline exceeded|stopped arriving|stream disconnected|fetch failed|error sending request|timed out"
+    ],
+    [
+      "cut",
+      "\\bended\\b|\\bstopped before\\b|was stopped|did not (answer|come up|take the message|acknowledge|complete)|no sign of work|started no session|is gone$|longer than it may be"
+    ]
+  ],
+  "engines": [
+    ["claude", "\\bclaude\\b"],
+    ["codex", "\\bcodex\\b"],
+    ["agy", "\\b(antigravity|agy)\\b"]
+  ]
+}

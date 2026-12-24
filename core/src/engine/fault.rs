@@ -34,9 +34,10 @@ impl Fault {
     pub fn claude(kind: &str, status: Option<u64>, why: &str) -> Self {
         let passing = status.is_some_and(passes) || why.contains("temporar");
         let again = match kind {
-            // (also said of credits that nobody bought: only a time it names is worth waiting for)
+            // (also said of credits that nobody bought, which no waiting brings)
             "rate_limit" => match resets(why, &ZonedDateTime::now()) {
                 Some(at) => Again::Quota(at),
+                None if used_up(why) => Again::UsedUp,
                 None if passing => Again::Away,
                 None => Again::Once,
             },
@@ -64,7 +65,7 @@ impl Fault {
             {
                 Again::Away
             }
-            USED_UP => limits.and_then(codex_resets).map_or(Again::Once, Again::Quota),
+            USED_UP => limits.and_then(codex_resets).map_or(Again::UsedUp, Again::Quota),
             _ => Again::Once,
         };
         Self { why: why.into(), again }
@@ -99,6 +100,8 @@ impl Fault {
             Again::Quota(Ms(Timestamp::now().as_millisecond().saturating_add(wait)))
         } else if AWAY.iter().any(|w| words.contains(w)) {
             Again::Away
+        } else if ["quota", "resource_exhausted", "resource has been exhausted"].iter().any(|w| words.contains(w)) {
+            Again::UsedUp
         } else {
             Again::Once
         };
@@ -112,6 +115,16 @@ pub const USED_UP: &str = "usageLimitExceeded";
 /// Whether an HTTP status is about the moment, not about what was asked.
 fn passes(status: u64) -> bool {
     status >= 500 || matches!(status, 408 | 429)
+}
+
+/// Whether Claude Code says that the quota is used up: "You've hit your weekly limit", "You've reached your Opus
+/// limit", "Usage limit reached", "You're out of extra usage". Not "temporarily limiting requests (not your usage
+/// limit)". The boss is told by `quota` in `contract/trouble.json`.
+fn used_up(why: &str) -> bool {
+    let words = why.to_lowercase();
+    let limit =
+        ["hit your ", "reached your "].iter().any(|w| words.split_once(w).is_some_and(|(_, r)| r.contains("limit")));
+    limit || ["usage limit reached", "out of usage", "out of extra usage"].iter().any(|w| words.contains(w))
 }
 
 /// "You've hit your session limit · resets 4pm (America/Los_Angeles)", or "resets Oct 3 at 9:30am (…)": the
@@ -203,6 +216,18 @@ mod tests {
         assert_eq!(again("model_not_found", Some(404), "There's an issue with the selected model"), Again::Once);
         assert_eq!(again("authentication_failed", None, "Not logged in · Please run /login"), Again::Once);
         assert_eq!(again("rate_limit", None, "Usage credits are required for this model."), Again::Once);
+        let busy = "API Error: Server is temporarily limiting requests (not your usage limit)";
+        assert_eq!(again("rate_limit", Some(429), busy), Again::Away);
+        for no_time in [
+            "You've hit your limit",
+            "You've hit your weekly limit · resets soon",
+            "You've reached your Opus limit for this week.",
+            "Claude AI usage limit reached",
+            "You're out of extra usage",
+        ] {
+            assert_eq!(again("rate_limit", None, no_time), Again::UsedUp, "{no_time}");
+            assert_eq!(again("rate_limit", Some(429), no_time), Again::UsedUp, "{no_time}");
+        }
         let used_up = again("rate_limit", None, "You've hit your session limit · resets 4pm (America/Los_Angeles)");
         assert!(matches!(used_up, Again::Quota(at) if at.0 > Timestamp::now().as_millisecond()));
     }
@@ -241,7 +266,8 @@ mod tests {
         let used_up = |l: &Value| Fault::codex(&json!(USED_UP), "why", Some(l)).again;
         assert_eq!(used_up(&limits(window(100, 7), window(70, 9))), Again::Quota(Ms(7000)));
         assert_eq!(used_up(&limits(window(100, 7), window(100, 9))), Again::Quota(Ms(9000)), "both have to be");
-        assert_eq!(used_up(&limits(window(70, 7), Value::Null)), Again::Once, "it is another limit");
+        assert_eq!(used_up(&limits(window(70, 7), Value::Null)), Again::UsedUp, "it is another limit");
+        assert_eq!(again(json!(USED_UP)), Again::UsedUp, "it could not be asked");
     }
 
     #[test]
@@ -254,7 +280,10 @@ mod tests {
         let told = "There was a network issue connecting to the server, please try again.";
         assert_eq!(Fault::agy(told).again, Again::Away);
         assert_eq!(Fault::agy("UNAVAILABLE (code 503): The service is currently unavailable.").again, Again::Away);
-        assert_eq!(Fault::agy("no quota left").again, Again::Once);
+        assert_eq!(Fault::agy("no quota left").again, Again::UsedUp);
+        assert_eq!(Fault::agy("RESOURCE_EXHAUSTED (code 429)").again, Again::UsedUp);
+        assert_eq!(Fault::agy("reading the quota: dial tcp: i/o timeout").again, Again::Away);
+        assert_eq!(Fault::agy("permission denied").again, Again::Once);
         assert!(matches!(Fault::agy("Your quota will reset after 2h30m.").again, Again::Quota(_)));
         assert_eq!(resets_after("it will reset after 1h1m1s."), Some(3_661_000));
         assert_eq!(resets_after("reset after a while"), None);

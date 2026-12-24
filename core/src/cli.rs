@@ -66,10 +66,16 @@ enum Command {
     /// The post is solved, with one line on how it ended; an answer given with it is said first
     Solve {
         result: String,
+        /// One step left for the boss
+        #[arg(long)]
+        todo: Option<String>,
         #[arg(long)]
         title: Option<String>,
         #[arg(long)]
         section: Option<String>,
+        /// A solved post whose result this one changed
+        #[arg(long, value_name = "#N", value_delimiter = ',')]
+        replaces: Vec<String>,
         /// The answer to what woke you, or - to read it from stdin
         #[arg(allow_hyphen_values = true)]
         text: Option<String>,
@@ -229,9 +235,11 @@ pub fn main() -> Result<()> {
             act(json!({ "do": "title", "title": title, "section": section }))?;
             print("named\n")
         }
-        Command::Solve { result, title, section, text } => {
+        Command::Solve { result, todo, title, section, replaces, text } => {
             let body = text.map(given).transpose()?;
-            act(json!({ "do": "solve", "result": result, "title": title, "section": section, "body": body }))?;
+            let mut solve = json!({ "do": "solve", "result": result, "todo": todo, "title": title, "section": section, "body": body });
+            solve["replaces"] = replaces.into();
+            act(solve)?;
             print("solved\n")
         }
         Command::Hire { name, role, stay } => {

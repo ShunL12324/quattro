@@ -39,6 +39,6 @@ quattro say --attach PATH - <<'EOF'   # with a file, such as a screenshot; the t
 EOF
 quattro branch                        # your piece's own branch; prints its folder
 quattro done "What there is now"      # your piece is done, with one line for the boss
-quattro find WORDS                    # search the project's posts and comments; all words must be there
+quattro find WORDS                    # search the project's posts and comments for all the words, or else what is most like them
 quattro read ['#N']                   # the whole post again, with anything new; or another post
 ```

@@ -112,6 +112,8 @@ fn five_hundred_solved_posts_are_quick() {
         ("two common words", "测试 rows", 50),
         ("a rare word", "zanzibar", 1),
         ("a word that is nowhere", "quagga", 0),
+        ("words of which one is nowhere", "测试 quagga", 5),
+        ("a sentence that is nowhere", "为什么升级以后旧数据打不开还要等很久才有提醒", 0),
     ] {
         let hits = best(&format!("search for {what}"), 600, || store.find(Id(1), words, None).unwrap());
         assert_eq!(hits.items.len(), count, "{what}");

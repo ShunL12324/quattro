@@ -152,13 +152,17 @@ async fn find(State(core): App, headers: HeaderMap, Query(search): Query<Search>
     if headers.get(header::ACCEPT).is_some_and(|v| v == "text/plain") {
         use std::fmt::Write;
         let mut lines = String::new();
+        if hits.near {
+            lines.push_str("Nothing has all these words. The posts most like them:\n");
+        }
         for hit in hits.items {
             let comment = hit.found.comment.map_or(String::new(), |c| format!(" (comment {})", c.0));
             let _ = writeln!(lines, "#{}{comment}: {}", hit.n, hit.found.text);
         }
         return Ok(lines.into_response());
     }
-    let result = FindResult { hits: hits.items.into_iter().map(|hit| hit.found).collect(), more: hits.more };
+    let result =
+        FindResult { hits: hits.items.into_iter().map(|hit| hit.found).collect(), more: hits.more, near: hits.near };
     Ok(json(StatusCode::OK, &result))
 }
 
@@ -246,6 +250,11 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
             if let Some(n) = fields.get(which).and_then(|n| n.as_str()) {
                 let post = called(&core, &session, n)?.id;
                 fields.insert(which.into(), post.0.into());
+            }
+        }
+        for old in fields.get_mut("replaces").and_then(|r| r.as_array_mut()).into_iter().flatten() {
+            if let Some(n) = old.as_str() {
+                *old = called(&core, &session, n)?.id.0.into();
             }
         }
     }
