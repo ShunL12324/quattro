@@ -111,6 +111,8 @@ export interface Text {
     splitWhy: string;
     joinedWhy: string;
     joinedFromWhy: string;
+    /** The newest thing in a post: that other one was joined into it. */
+    joinedHere: (n: number, title: string) => string;
     related: string;
     best: string;
     picked: string;
@@ -573,6 +575,7 @@ const ZH: Text = {
     splitWhy: "分出",
     joinedWhy: "已并入",
     joinedFromWhy: "并入",
+    joinedHere: (n, title) => `#${n} ${title} 并到了这一帖`,
     related: "相关帖子",
     best: "推荐",
     picked: "已选",
@@ -862,6 +865,7 @@ const EN: Text = {
     splitWhy: "Split off",
     joinedWhy: "Joined into",
     joinedFromWhy: "Joined from",
+    joinedHere: (n, title) => `#${n} ${title} was joined into this post`,
     related: "Related posts",
     best: "Recommended",
     picked: "Chosen",
