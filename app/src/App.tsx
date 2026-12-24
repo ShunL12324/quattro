@@ -185,6 +185,7 @@ function ProjectRailRow({
     <>
       <RailRow
         label={project.name}
+        seed={project.id}
         selected={selected}
         count={waiting}
         newResultLabel={newResult ? t.rail.newResult : undefined}

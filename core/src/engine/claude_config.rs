@@ -91,6 +91,7 @@ fn trust_in(file: &Path, keys: &[String]) -> Result<()> {
     // one writer at a time: turns starting together, also of another daemon, share this file
     let lock = std::fs::File::options().create(true).truncate(false).write(true).open(beside(file, LOCK))?;
     lock.lock()?;
+    let _theirs = ClaudeLock::take(file)?;
     // as it is now: someone may have written it while this waited
     let cfg = if new && !file.exists() { Some(first) } else { with_trust(read_config(file)?, keys)? };
     let Some(cfg) = cfg else { return Ok(()) };
@@ -99,6 +100,43 @@ fn trust_in(file: &Path, keys: &[String]) -> Result<()> {
     // (Windows refuses the rename while Claude Code has the file open)
     patiently(|| std::fs::rename(&tmp, file))?;
     Ok(())
+}
+
+/// Claude Code's own lock on its config: a folder beside it. It reads the file, changes it and replaces it
+/// under this lock, up to a second later: whatever anyone else wrote in between is lost, and so would be
+/// what it wrote while Quattro does the same.
+struct ClaudeLock(PathBuf);
+
+impl ClaudeLock {
+    /// As old as this it is one left by a process that died, also to Claude Code (which renews its own).
+    const STALE: Duration = Duration::from_secs(10);
+
+    fn take(file: &Path) -> Result<Self> {
+        let lock = beside(file, ".lock");
+        let until = std::time::Instant::now() + 3 * Self::STALE;
+        loop {
+            match std::fs::create_dir(&lock) {
+                Ok(()) => return Ok(Self(lock)),
+                // (Windows refuses one that is just being removed with another error)
+                Err(e) if std::time::Instant::now() > until => {
+                    return Err(e).context("Claude Code keeps its config locked");
+                }
+                Err(_) => {}
+            }
+            let made = std::fs::metadata(&lock).and_then(|m| m.modified()).ok();
+            if made.and_then(|t| t.elapsed().ok()).is_some_and(|age| age > Self::STALE) {
+                let _ = std::fs::remove_dir(&lock);
+            } else {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+}
+
+impl Drop for ClaudeLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir(&self.0);
+    }
 }
 
 /// Tries for up to two seconds: Claude Code replaces its config file while others use it.
@@ -348,6 +386,33 @@ mod tests {
         let v = read();
         assert!(v["mcpServers"]["a"].is_object(), "the rest is kept: {v}");
         assert_eq!(v["projects"].as_object().unwrap().len(), 9);
+    }
+
+    /// Claude Code reads its config, and writes it a moment later, under its own lock.
+    #[test]
+    fn nobody_loses_what_the_other_wrote() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(".claude.json");
+        let lock = dir.path().join(".claude.json.lock");
+        std::fs::write(&file, "{}").unwrap();
+        std::fs::create_dir(&lock).unwrap();
+        let mut theirs = read_json(&file).unwrap();
+        std::thread::scope(|s| {
+            s.spawn(|| trust_in(&file, &["/work".into()]).unwrap());
+            std::thread::sleep(Duration::from_millis(300));
+            theirs["theme"] = json!("dark");
+            std::fs::write(&file, theirs.to_string()).unwrap();
+            std::fs::remove_dir(&lock).unwrap();
+        });
+        let v = read_json(&file).unwrap();
+        assert_eq!((&v["theme"], &v["projects"]["/work"]["hasTrustDialogAccepted"]), (&json!("dark"), &json!(true)));
+        assert!(!lock.exists());
+        // one that died with the lock is not waited for for ever
+        std::fs::create_dir(&lock).unwrap();
+        let taken = std::time::Instant::now();
+        trust_in(&file, &["/late".into()]).unwrap();
+        assert!(taken.elapsed() > ClaudeLock::STALE / 2);
+        assert_eq!(read_json(&file).unwrap()["projects"].as_object().unwrap().len(), 2);
     }
 
     #[test]
