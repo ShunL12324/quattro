@@ -240,9 +240,11 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
             fields.entry("origin").or_insert(from);
         }
         // (members call a post by its number)
-        if let Some(n) = fields.get("into").and_then(|n| n.as_str()) {
-            let into = called(&core, &session, n)?.id;
-            fields.insert("into".into(), into.0.into());
+        for which in ["into", "other"] {
+            if let Some(n) = fields.get(which).and_then(|n| n.as_str()) {
+                let post = called(&core, &session, n)?.id;
+                fields.insert(which.into(), post.0.into());
+            }
         }
     }
     let request: Request = serde_json::from_value(request).map_err(bad)?;

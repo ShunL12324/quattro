@@ -1230,6 +1230,39 @@ mod tests {
     }
 
     #[test]
+    fn a_post_waits_for_what_another_one_makes() {
+        let b = bench(None);
+        let project = b.store.write(|tx| tx.post(b.post.0)).unwrap().unwrap().project;
+        let new = |body: &str| b.does(Who::Boss, Act::Post { project, body: body.into(), origin: None }).unwrap();
+        let (second, third) = (new("A backup of it"), new("The same thing"));
+        let given = schedule::start(&b.store, 9).unwrap();
+        let of = |post: Id| given.iter().find(|g| g.session.post == post.0).unwrap();
+        let two = Who::Session(of(second).session.id);
+        let row = |post: Id| b.store.write(|tx| tx.post(post.0)).unwrap().unwrap();
+        let wait = |who, post, other| b.does(who, Act::Wait { post, other });
+
+        wait(two, second, b.post).unwrap();
+        assert_eq!(wait(b.moderator, b.post, second).unwrap_err().code, Refusal::Conflict, "each for the other");
+        assert_eq!(wait(two, second, second).unwrap_err().code, Refusal::Invalid);
+        flow::end(&b.store, of(second).session.id, of(second).turn, None).unwrap();
+        assert_eq!((row(second).state, row(second).waits_for), (PostState::Doing, Some(b.post)));
+        assert!(schedule::start(&b.store, 9).unwrap().is_empty());
+
+        // the post that goes on with it is the one to wait for
+        b.does(b.moderator, Act::Join { post: b.post, into: third }).unwrap();
+        assert_eq!(row(second).waits_for, Some(third));
+        let solve = Act::Solve { post: third, result: "Done".into(), title: None, section: None, body: None };
+        b.does(Who::Session(of(third).session.id), solve).unwrap();
+        assert_eq!(row(second).waits_for, None);
+        let given = schedule::start(&b.store, 9).unwrap();
+        assert_eq!(
+            (given.len(), given[0].session.post, given[0].wakes[0].why),
+            (1, second.0, crate::store::Why::Ready)
+        );
+        assert_eq!(wait(two, second, third).unwrap_err().code, Refusal::Conflict, "there is nothing to wait for");
+    }
+
+    #[test]
     fn what_is_in_the_way_and_is_nobodys_comes_to_the_moderator() {
         let b = bench(Some(""));
         let (work, kai) = b.piece("kai");

@@ -1800,7 +1800,7 @@ describe("Home and Post pages (Step 3)", () => {
     expect(host.querySelector('[data-post] [role="status"][data-tone="calm"]')).toBeNull();
   });
 
-  it("says on Home and Post which post must be through with the project's folder, and opens it", async () => {
+  it("says on Home and Post which post it waits for, and opens it", async () => {
     const store = new Store();
     const sync = structuredClone(postFixture) as Sync;
     const waiting = sync.rows.post.find((p) => p.n === 108)!;
@@ -1816,7 +1816,7 @@ describe("Home and Post pages (Step 3)", () => {
       });
     const t = getText();
     const zh = getText("zh");
-    expect(zh.waits.line(13)).toBe("等 #13 用完项目文件夹");
+    expect(zh.waits.line(13)).toBe("等 #13 做完");
 
     await show(<Home projectId={1} />);
     const row = [...host.querySelectorAll("button.post-row")].find((el) => el.textContent?.includes(waiting.title))!;

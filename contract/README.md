@@ -129,6 +129,8 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
   is not solved, others get their post's branch and folder, as if they had pieces. When the work of a post would touch
   files that the one in the project's folder is changing, `solve` is refused, the post stays `doing`, and its moderator
   is woken once the other is solved, or stands still.
+- A post that needs what another open one is still making says `wait`: it stays `doing` with a `waits_for`, and its
+  moderator is woken once that one is solved. Joined to a third, that one is waited for. Two never wait for each other.
 - One merge at a time in a project. After it the folder and the branch are removed. `drop` stops the piece's running turn, commits what was left
   in the folder to the branch, and removes the folder only: nothing written is lost.
 - A project that is not a git repository, or has no commit yet: `branch` is refused with `conflict`, and owners work in
@@ -212,6 +214,7 @@ The session token says who and in which post; the running turn says about which 
 | `quattro withdraw QUESTION`                                        | `withdraw` (moderator)                                                           |
 | `quattro post [--from COMMENT] -`                                  | `post` (moderator), split off from that comment of the boss's; prints `#N`       |
 | `quattro join '#N'`                                                | `join` (moderator): this post into that one                                      |
+| `quattro wait '#N'`                                                | `wait` (moderator): until that post is solved                                    |
 | `quattro find WORDS`                                               | `GET /find` as text                                                              |
 | `quattro branch`                                                   | `branch` (owner), for the piece the turn is about; prints the folder             |
 | `quattro branch`                                                   | `place` (moderator); prints the folder                                           |
@@ -267,7 +270,7 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
   A doing row shows the members at work and the titles of their current pieces from `working_on`.
   A `halted` row says why: its `error` if there is one, else that it stopped and goes on when the boss writes. A `doing` row with a `retry_at` says
   that the service cannot be reached (`error`) and when the next try is; so does the post, with a button that tries now.
-  A `doing` row with a `waits_for` says which post must be through with the project's folder first; so does the post,
+  A `doing` row with a `waits_for` says which post must be done first; so does the post,
   with a button that opens that one.
 - The rail counts, for each project, what waits for the boss; no number when nothing does. Posts at work are not counted.
 - Searching replaces the lists by `Hit` lines while there are words in the field.

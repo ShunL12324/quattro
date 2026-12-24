@@ -313,7 +313,9 @@ impl Thread {
             self.comment(&mut out, c, true);
         }
         self.events(&mut out, wakes);
-        if self.moderates() && (self.work.is_some() || wakes.iter().any(|w| matches!(w.why, Why::Idle | Why::Free))) {
+        if self.moderates()
+            && (self.work.is_some() || wakes.iter().any(|w| matches!(w.why, Why::Idle | Why::Free | Why::Ready)))
+        {
             self.others(&mut out);
         }
         self.elsewhere(&mut out);
@@ -361,6 +363,9 @@ impl Thread {
         }
         if wakes.iter().any(|w| w.why == Why::Free) {
             out.push_str("\nThe post that was in the way in the project's folder has made room. Solve this one now.\n");
+        }
+        if wakes.iter().any(|w| w.why == Why::Ready) {
+            out.push_str("\nThe post that this one waited for is solved, and its work is in the project. Go on now.\n");
         }
         let Some(w) = self.piece() else { return };
         let (id, owner, has) = (w.id.0, self.name(w.owner), |why: Why| wakes.iter().any(|w| w.why == why));
