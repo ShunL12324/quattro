@@ -146,6 +146,9 @@ fn tick(app: &Arc<App>) -> Result<()> {
         if !m.is_lead && member_turns(app) >= app.cfg.max_running {
             continue;
         }
+        if m.is_lead && app.project_of(m.group_id).is_some() && thread_leads(app) >= THREAD_LEADS {
+            continue;
+        }
         if let Some(turn) = prepare(app, &m)? {
             let app = app.clone();
             tokio::spawn(async move { execute(app, turn).await });
@@ -157,6 +160,15 @@ fn tick(app: &Arc<App>) -> Result<()> {
 /// Running turns that count toward the cap: every turn but a lead's.
 fn member_turns(app: &App) -> usize {
     app.running.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|h| !h.lead).count()
+}
+
+/// Leads at work at once in threads, over all projects: each is an engine process with a
+/// conversation of its own, and any number of threads can be spoken to in a row. A main chat's lead
+/// never waits.
+const THREAD_LEADS: usize = 6;
+
+fn thread_leads(app: &App) -> usize {
+    app.running.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|h| h.lead && h.thread).count()
 }
 
 fn park_idle(app: &Arc<App>) {
@@ -293,6 +305,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let im = if member.is_lead { crate::im::prompt_block(app, &group) } else { None };
     let prompt = prompts::wake(&Wake {
         group: &group,
+        for_lead: member.is_lead,
         team: &team,
         messages: &messages,
         omitted,
@@ -368,6 +381,7 @@ fn begin(
             stop: turn.stop.clone(),
             run_id: turn.run.id,
             lead: turn.member.is_lead,
+            thread: turn.group.project.is_some(),
             input,
             hooks: hooks_tx,
             read_upto: Arc::new(read_upto.into()),
@@ -541,11 +555,11 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     })();
     match settled {
         Ok((run, None)) => {
-            app.changes.turn_ended(t.group.id);
+            app.changes.turn_ended(app.main_of(t.group.id));
             app.emit(Event::Run { group_id: t.group.id, run });
         }
         Ok((run, Some(m))) => {
-            app.changes.turn_ended(t.group.id);
+            app.changes.turn_ended(app.main_of(t.group.id));
             app.emit(Event::Run { group_id: t.group.id, run });
             app.emit_member(&m);
             // it asked to reload: woken to go on (its next turn reloads); a turn that did not end
@@ -1050,19 +1064,26 @@ mod tests {
             (g, kai, lead)
         };
         // 32 member turns running elsewhere
-        for id in 0..app.cfg.max_running as i64 {
+        let fill = |id: i64, lead: bool| {
             let h = RunHandle {
                 stop: Arc::default(),
                 run_id: -1,
-                lead: false,
+                lead,
+                thread: lead,
                 input: None,
                 hooks: None,
                 read_upto: Arc::default(),
                 handoff: Arc::default(),
                 dismissed: Arc::default(),
             };
-            app.running.lock().unwrap().insert(10_000 + id, h);
-        }
+            app.running.lock().unwrap().insert(id, h);
+        };
+        (0..app.cfg.max_running as i64).for_each(|n| fill(10_000 + n, false));
+        // and as many leads in threads as may work at once
+        (0..THREAD_LEADS as i64).for_each(|n| fill(20_000 + n, true));
+        app.set_threads(g.id, true).unwrap();
+        let hello = MessageExtra::default();
+        let thread = app.begin_thread(g.id, "", "one more matter", &hello).unwrap().0.id;
         app.post(g.id, BOSS, "@kai @lead both of you", &MessageExtra::default()).unwrap();
 
         tick(&app).unwrap();
@@ -1071,6 +1092,8 @@ mod tests {
         assert!(app.running.lock().unwrap()[&lead.id].lead);
         assert_eq!(app.db().member(kai.id).unwrap().status, "idle", "a member waits for room");
         assert_eq!(app.db().pending(kai.id).unwrap().len(), 1);
+        assert_eq!(app.db().lead(thread).unwrap().status, "idle", "a thread's lead waits for room");
+        assert_eq!(app.db().waited_for(thread).unwrap(), ["lead"]);
         assert_eq!(member_turns(&app), app.cfg.max_running, "the lead's turn does not count");
         let _ = std::fs::remove_dir_all(&home);
     }

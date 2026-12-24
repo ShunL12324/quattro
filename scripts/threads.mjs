@@ -403,6 +403,31 @@ async function twoPlaces() {
     check("each still has only its own memory", /OTTER/.test(x) && !/HERON/.test(x) && /HERON/.test(y) && !/OTTER/.test(y), [x, y]);
   });
 
+  await part("a thread titled and closed by its lead", async () => {
+    const text = "Remember the word OWL. Do these in order, then end your turn. 1: run `quattro thread title Window`. 2: post exactly `LEAD-ONE` with `quattro say`, once.";
+    const { group } = await api("POST", `/groups/${main_.g}/threads`, { text });
+    const at = (g) => ({ g, id: rows("SELECT id FROM members WHERE group_id = ? AND is_lead = 1", g)[0].id });
+    const [lead, mains] = [at(group.id), at(main_.g)];
+    const heard = async (word) => {
+      await until(word, () => rows("SELECT 1 FROM messages WHERE group_id = ? AND sender = 'lead' AND kind = 'chat' AND instr(text, ?) > 0", lead.g, word).length);
+      await quiet();
+      return rows("SELECT text FROM messages WHERE group_id = ? AND sender = 'lead' AND instr(text, ?) > 0", lead.g, word)[0].text;
+    };
+    await heard("LEAD-ONE");
+    const [now, session] = [rows("SELECT name, title, titled FROM groups WHERE id = ?", lead.g)[0], row(lead).session_id];
+    check("it has the lead's title", group.titled === false && now.title === "Window" && now.titled === 1 && now.name === "demo · Window", [group, now]);
+    await api("POST", `/groups/${lead.g}/messages`, { text: "Post with `quattro say` exactly `LEAD-TWO` followed by the word I told you to remember." });
+    const two = await heard("LEAD-TWO");
+    check("with another title it goes on in the same conversation", /OWL/.test(two) && session && row(lead).session_id === session, [two, session, row(lead).session_id]);
+    const before = runs(mains).length;
+    await api("POST", `/groups/${lead.g}/messages`, { text: 'Run `quattro thread close "the window is blue"`, then end your turn.' });
+    await until("the thread to close", () => rows("SELECT closed_at c FROM groups WHERE id = ?", lead.g)[0].c);
+    await quiet();
+    const notice = rows("SELECT text FROM messages WHERE group_id = ? AND kind = 'system' ORDER BY id DESC LIMIT 1", main_.g)[0]?.text;
+    check("closed with its result, which main is told without being woken", rows("SELECT result r FROM groups WHERE id = ?", lead.g)[0].r === "the window is blue" && /Window.*the window is blue/.test(notice) && runs(mains).length === before, [notice, runs(mains)]);
+    check("nothing can be said in it", await refused(api("POST", `/groups/${lead.g}/messages`, { text: "?" })));
+  });
+
   if (results.some((r) => !r.ok))
     for (const x of rows("SELECT id, group_id, sender, kind, text FROM messages ORDER BY id"))
       console.log(`  #${x.id} [${x.group_id}] ${x.sender} (${x.kind}): ${x.text.replace(/\s+/g, " ").slice(0, 220)}`);

@@ -87,7 +87,8 @@ pub fn context(app: &App, member: &Member, used: i64, size: i64) {
 
 /// An engine's allowance is used up (`until`: when it is back, when known), or back.
 pub fn engine_limited(app: &App, engine: &str, limited: bool, until: Option<&str>) {
-    let groups = app.db().groups().unwrap_or_default();
+    // (told in the main chat only: who is on the engine is the same in every thread)
+    let groups = app.db().projects().unwrap_or_default();
     for g in groups {
         let k = format!("g{}:limited:{engine}", g.id);
         if !limited {
@@ -194,6 +195,12 @@ mod tests {
         engine_limited(&app, "codex", true, Some("2026-12-20T08:00:00+00:00"));
         // an engine no member of the group uses: nothing
         engine_limited(&app, "agy", true, None);
+        // once for the project, in main: not again in each of its threads
+        app.db().set_threads(lead.group_id, true).unwrap();
+        let t = app.db().begin_thread(lead.group_id, "Footer", true).unwrap();
+        engine_limited(&app, "codex", true, Some("2026-12-20T08:00:00+00:00"));
+        let there = app.db().lead(t.id).unwrap();
+        assert!(notes(&app, &there).is_empty());
         let n = notes(&app, &lead);
         assert_eq!(n.len(), 1, "{n:?}");
         assert!(n[0].contains("codex has used up its allowance until 2026-12-20") && n[0].contains("kai"), "{}", n[0]);

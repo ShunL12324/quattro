@@ -330,6 +330,9 @@ pub fn set_lang(app: &App, id: &str, lang: &str) -> Result<()> {
 /// Puts a group on a channel (or none). It leaves any other channel; a channel without a focused
 /// group gets this one; a focused group that leaves hands the focus to another group still on it.
 pub fn bind(app: &App, group_id: i64, channel: Option<&str>) -> Result<Group> {
+    if app.project_of(group_id).is_some() {
+        anyhow::bail!("a thread is on its project's channel; change it there");
+    }
     if let Some(c) = channel {
         app.im.channel(c)?;
     }
@@ -521,7 +524,7 @@ fn focused(app: &App, id: &str) -> Result<Option<Target>> {
     let pick = match on.len() {
         1 => Some(on[0].clone()),
         0 => {
-            let all = db.groups()?;
+            let all = db.projects()?;
             (all.len() == 1 && all[0].im_channel.is_none()).then(|| all[0].clone())
         }
         _ => None,
@@ -650,8 +653,13 @@ fn preview(m: &Inbound, w: Words) -> String {
     if text.chars().count() > 20 { text.chars().take(20).collect::<String>() + "…" } else { text }
 }
 
+/// What the boss writes to a group with: a thread's push is answered in its project's main chat.
+fn key(g: &Group) -> String {
+    g.project.unwrap_or(g.id).to_string()
+}
+
 fn label(g: &Group) -> String {
-    format!("#{} {}", g.id, g.name)
+    format!("#{} {}", key(g), g.name)
 }
 
 /// A group by `#id`, id or exact name; one on a paired computer by `H.G` (and whether that
@@ -664,8 +672,8 @@ async fn find_target(app: &App, key: &str) -> Result<Option<(Target, bool)>, Str
     let key = key.trim().trim_start_matches('#');
     let db = app.db();
     let found = match key.parse::<i64>() {
-        Ok(id) => db.group(id).ok(),
-        Err(_) => db.groups().unwrap_or_default().into_iter().find(|g| g.name == key),
+        Ok(id) => db.group(id).ok().filter(|g| g.project.is_none()),
+        Err(_) => db.projects().unwrap_or_default().into_iter().find(|g| g.name == key),
     };
     Ok(found.map(|g| (Target::Here(g), false)))
 }
@@ -756,7 +764,7 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
 async fn list_text(app: &App, id: &str, w: Words) -> Result<String> {
     let there = remote::list(app).await;
     let db = app.db();
-    let groups = db.groups()?;
+    let groups = db.projects()?;
     if groups.is_empty() && there.is_empty() {
         return Ok(w.no_groups());
     }
@@ -919,7 +927,7 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
         return Ok(Pushed::Held);
     }
     let w = Words::new(&st.lang);
-    let text = compose(app, &label(&g), &g.id.to_string(), message, ch.as_ref(), &st, w)?;
+    let text = compose(app, &label(&g), &key(&g), message, ch.as_ref(), &st, w)?;
     let sent = send_with_media(app, ch.as_ref(), media_of(&g, std::slice::from_ref(message)), 0, text).await?;
     if !sent {
         app.db().outbox_add(&cid, group_id, message.id)?;
@@ -1118,7 +1126,7 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
             parts.push(w.held(n));
         }
         for (_, m) in &list {
-            parts.push(compose(app, &label(&g), &g.id.to_string(), m, ch, &st, w)?);
+            parts.push(compose(app, &label(&g), &key(&g), m, ch, &st, w)?);
         }
         let msgs: Vec<Message> = list.iter().map(|(_, m)| m.clone()).collect();
         // each message is cut to one push already; together they can be longer

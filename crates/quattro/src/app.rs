@@ -37,6 +37,8 @@ pub struct RunHandle {
     pub run_id: i64,
     /// A lead's turn: outside the cap on running turns (Config::max_running).
     pub lead: bool,
+    /// A turn in a thread (its leads have a cap of their own, scheduler::THREAD_LEADS).
+    pub thread: bool,
     /// Messages for the turn while it runs; `None` when its engine takes input only at the start.
     pub input: Option<mpsc::UnboundedSender<String>>,
     /// The engine's reports about the turn (engine::reports_turns), passed on to it.
@@ -461,7 +463,8 @@ impl App {
         }
     }
 
-    pub fn title_thread(&self, id: i64, title: &str) -> Result<Group> {
+    pub fn title_thread(&self, id: i64, by: &str, title: &str) -> Result<Group> {
+        self.require_lead_or_boss(id, by)?;
         let title = title.trim();
         if title.is_empty() {
             bail!("the thread needs a title");
@@ -556,6 +559,11 @@ impl App {
     /// The project a thread belongs to; `None` for a project.
     pub fn project_of(&self, group_id: i64) -> Option<i64> {
         self.thread_ids().get(&group_id).copied()
+    }
+
+    /// The project a group belongs to: itself, or a thread's.
+    pub fn main_of(&self, group_id: i64) -> i64 {
+        self.project_of(group_id).unwrap_or(group_id)
     }
 
     fn thread_ids(&self) -> MutexGuard<'_, HashMap<i64, i64>> {
@@ -887,9 +895,9 @@ impl App {
 
     // ------------------------------------------------------------ library
 
-    /// The group's library folder (crate::library).
+    /// The group's library folder (crate::library): the project's, for all its threads.
     pub fn library_dir(&self, group_id: i64) -> PathBuf {
-        crate::library::dir(&self.cfg.home, group_id)
+        crate::library::dir(&self.cfg.home, self.main_of(group_id))
     }
 
     /// The boss or one of the group's members (who may change the library).
@@ -934,7 +942,7 @@ impl App {
         let undo = crate::library::batch::apply(&self.library_dir(group_id), batch)
             .map_err(crate::coded::library_batch_error)?;
         self.system_message(group_id, crate::coded::Notice::library_batch(by, &undo));
-        self.emit(Event::Library { group_id });
+        self.emit(Event::Library { group_id: self.main_of(group_id) });
         Ok(undo)
     }
 
@@ -956,7 +964,7 @@ impl App {
 
     fn library_changed(&self, group_id: i64, by: &str, action: &str, doc: &crate::library::Doc) {
         self.system_message(group_id, crate::coded::Notice::library_changed(by, action, &doc.name, &doc.summary));
-        self.emit(Event::Library { group_id });
+        self.emit(Event::Library { group_id: self.main_of(group_id) });
     }
 
     /// The library lines a member's wake-up carries: the whole index when its session is new (or it
@@ -992,6 +1000,17 @@ impl App {
         self.db().member_by_name(group_id, name)
     }
 
+    // Who is on the team, and how each is set up, is the project's: a change made in its main chat
+    // or in a thread holds in all of them. Conversation, state and work are each chat's own.
+
+    /// Tells the chat a team change was made in, and the project's main chat.
+    fn team_notice(&self, group_id: i64, notice: impl Fn() -> crate::coded::Notice) {
+        self.system_message(group_id, notice());
+        if let Some(main) = self.project_of(group_id) {
+            self.system_message(main, notice());
+        }
+    }
+
     /// Adds a member. Only the lead (or the boss) may recruit.
     pub fn recruit(&self, group_id: i64, by: &str, name: &str, cfg: MemberConfig) -> Result<Member> {
         self.require_lead_or_boss(group_id, by)?;
@@ -1003,22 +1022,27 @@ impl App {
             ));
         }
         check_engine(cfg.engine.as_deref())?;
-        let m = {
+        let main = self.main_of(group_id);
+        let places = {
             let db = self.db();
-            if db.member_by_name(group_id, name).is_ok() {
+            if db.member_by_name(main, name).is_ok() {
                 return Err(coded(
                     "member_name_taken",
                     json!({ "name": name }),
                     format!("there already is a member named {name}"),
                 ));
             }
-            db.create_member(group_id, name, false, &cfg)?
+            let m = db.create_member(main, name, false, &cfg)?;
+            db.place_everywhere(m.id)?;
+            db.places(m.id)?
         };
-        self.emit_member(&m);
-        self.system_message(
-            group_id,
-            crate::coded::Notice::member_joined(by, &m.name, &m.engine, m.model.as_deref(), &m.role),
-        );
+        for m in &places {
+            self.emit_member(m);
+        }
+        let m = self.member(group_id, name)?;
+        self.team_notice(group_id, || {
+            crate::coded::Notice::member_joined(by, &m.name, &m.engine, m.model.as_deref(), &m.role)
+        });
         Ok(m)
     }
 
@@ -1028,8 +1052,19 @@ impl App {
         if m.is_lead {
             return Err(coded("lead_not_dismissable", json!({}), "the lead cannot be dismissed"));
         }
+        let places = self.db().places(m.id)?;
+        for m in &places {
+            self.dismiss_from(m, by)?;
+        }
+        self.team_notice(group_id, || crate::coded::Notice::member_left(by, &m.name));
+        Ok(())
+    }
+
+    /// Takes a member out of one chat (its row there): the project's main chat or a thread.
+    fn dismiss_from(&self, m: &Member, by: &str) -> Result<()> {
+        let group_id = m.group_id;
         // what it leaves behind goes to the lead (with how to undo it); its temp folder goes
-        let left = self.open_leftovers(group_id, &m);
+        let left = self.open_leftovers(group_id, m);
         if !left.is_empty() {
             let lead = self.db().lead(group_id)?.name;
             self.notify(group_id, crate::coded::Notice::leftovers_on_dismiss(&m.name, &lead, &left), &[&lead]);
@@ -1040,18 +1075,17 @@ impl App {
             h.dismissed.store(true, std::sync::atomic::Ordering::SeqCst);
         }
         self.stop(m.id);
-        forget_session(&m);
+        forget_session(m);
         self.db().remove_member(m.id, by)?;
         // its wake-ups go with it
         self.db().delete_wakeups_of(m.id)?;
         self.emit(Event::MemberRemoved { group_id, name: m.name.clone() });
-        self.system_message(group_id, crate::coded::Notice::member_left(by, &m.name));
         Ok(())
     }
 
     /// The group's dismissed members, with whether each would come back remembering its work.
     pub fn former(&self, group_id: i64) -> Result<Vec<crate::model::FormerMember>> {
-        let mut former = self.db().former_members(group_id)?;
+        let mut former = self.db().former_members(self.main_of(group_id))?;
         for f in &mut former {
             f.memory = crate::engine::has_conversation(&f.member);
         }
@@ -1060,19 +1094,26 @@ impl App {
 
     /// Brings a dismissed member back as it was: same id, role, setup and conversation (when its
     /// engine still has it; else it starts a fresh one, and the notice says so). Lead or boss.
+    /// `id`: its row in the project's main chat (Self::former).
     pub fn rejoin(&self, group_id: i64, by: &str, id: i64) -> Result<Member> {
         self.require_lead_or_boss(group_id, by)?;
-        let m = {
+        let places = {
             let db = self.db();
-            let m = db.restore_member(group_id, id)?;
-            if m.session_id.is_some() && !crate::engine::has_conversation(&m) {
-                db.set_session(m.id, None)?;
+            db.restore_member(self.main_of(group_id), id)?;
+            db.place_everywhere(id)?;
+            for m in db.places(id)? {
+                if m.session_id.is_some() && !crate::engine::has_conversation(&m) {
+                    db.set_session(m.id, None)?;
+                }
             }
-            db.member(m.id)?
+            db.places(id)?
         };
-        self.emit_member(&m);
+        for m in &places {
+            self.emit_member(m);
+        }
+        let m = places.into_iter().find(|m| m.group_id == group_id).context("the member is not in this group")?;
         let memory = m.session_id.is_some();
-        self.system_message(group_id, crate::coded::Notice::member_rejoined(by, &m.name, memory));
+        self.team_notice(group_id, || crate::coded::Notice::member_rejoined(by, &m.name, memory));
         Ok(m)
     }
 
@@ -1081,9 +1122,14 @@ impl App {
             check_engine(cfg.engine.as_deref())?;
         }
         let m = self.member(group_id, name)?;
-        let m = self.db().configure_member(m.id, &cfg)?;
-        self.emit_member(&m);
-        Ok(m)
+        let places = {
+            let db = self.db();
+            db.places(m.id)?.iter().map(|p| db.configure_member(p.id, &cfg)).collect::<Result<Vec<_>>>()?
+        };
+        for m in &places {
+            self.emit_member(m);
+        }
+        self.member(group_id, name)
     }
 
     /// Forgets the member's conversation; its next turn starts fresh.
@@ -1639,6 +1685,7 @@ mod tests {
             stop: Arc::default(),
             run_id,
             lead: false,
+            thread: false,
             input,
             hooks: None,
             read_upto: Arc::default(),
@@ -2060,6 +2107,91 @@ mod tests {
         let _ = std::fs::remove_dir_all(home);
     }
 
+    /// Team, setup, library and IM channel are the project's: changed in main or in a thread, they
+    /// hold in main and in every thread. Conversations stay each chat's own.
+    #[tokio::test]
+    async fn a_projects_team_and_library_are_the_same_in_its_threads() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let of = |engine: &str| MemberConfig { engine: Some(engine.into()), ..Default::default() };
+        let main = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap().id;
+            db.create_member(g, "lead", true, &of("claude")).unwrap();
+            g
+        };
+        app.set_threads(main, true).unwrap();
+        let begin = |title: &str| app.begin_thread(main, title, "", &MessageExtra::default()).unwrap().0.id;
+        let (a, b) = (begin("A"), begin("B"));
+        app.close_thread(b, BOSS, "", false).unwrap();
+        let all = [main, a, b];
+        let everywhere = |name: &str| all.iter().filter(|g| app.member(**g, name).is_ok()).count();
+        let codes = |g: i64| -> Vec<String> {
+            let messages = app.db().messages(g, 0, None, 50).unwrap();
+            messages.iter().filter_map(|m| Some(m.meta.as_ref()?["code"].as_str()?.to_string())).collect()
+        };
+
+        // a member added in a thread is on the team everywhere (a closed thread too), told in both chats
+        assert!(app.recruit(a, "kai", "kai", of("codex")).is_err(), "not on the team");
+        assert_eq!(app.recruit(a, "lead", "kai", of("codex")).unwrap().group_id, a);
+        assert_eq!(everywhere("kai"), 3);
+        assert!(app.recruit(main, BOSS, "kai", of("codex")).is_err(), "the name is taken");
+        assert_eq!(
+            (codes(a), codes(main)),
+            (vec!["member_joined".into()], vec!["thread_closed".into(), "member_joined".into()])
+        );
+
+        // another setup: everywhere, each keeps its conversation
+        for (g, session) in [(main, "in-main"), (a, "in-a")] {
+            let id = app.member(g, "kai").unwrap().id;
+            app.db().set_session(id, Some(session)).unwrap();
+        }
+        app.configure(a, "kai", MemberConfig { effort: Some("high".into()), ..Default::default() }).unwrap();
+        for (g, session) in [(main, Some("in-main")), (a, Some("in-a")), (b, None)] {
+            let m = app.member(g, "kai").unwrap();
+            assert_eq!((m.effort.as_deref(), m.session_id.as_deref()), (Some("high"), session));
+        }
+
+        // dismissed in main: gone everywhere; a thread begun meanwhile has them once they are back
+        app.dismiss(main, "lead", "kai").unwrap();
+        assert_eq!(everywhere("kai"), 0);
+        let c = begin("C");
+        let former = app.former(a).unwrap();
+        assert_eq!((former.len(), former[0].member.group_id), (1, main));
+        assert_eq!(app.rejoin(a, BOSS, former[0].member.id).unwrap().group_id, a);
+        assert_eq!((everywhere("kai"), app.member(c, "kai").is_ok()), (3, true));
+        assert!(app.former(main).unwrap().is_empty());
+
+        // the library: one, whichever chat writes; the app is told for the project
+        let mut events = app.subscribe();
+        let body = |text: &str| {
+            use std::io::Write;
+            let mut f = tempfile::NamedTempFile::new().unwrap();
+            f.write_all(text.as_bytes()).unwrap();
+            f.into_temp_path()
+        };
+        app.library_write(a, "rules", Some(body("x")), Some("the rules"), "kai", crate::library::Mode::Add).unwrap();
+        assert_eq!(app.library_dir(a), app.library_dir(main));
+        assert_eq!(crate::library::index(&app.library_dir(main)).unwrap().len(), 1);
+        let library = std::iter::from_fn(|| events.try_recv().ok()).find(|e| matches!(e, Event::Library { .. }));
+        assert_eq!(library.unwrap().group_id(), Some(main));
+
+        // settings of the project reach its threads; a thread has none of its own
+        app.update_group(main, Some("shop"), None, Some(7)).unwrap();
+        crate::im::bind(&app, main, Some("wechat")).unwrap();
+        let g = app.db().group(a).unwrap();
+        assert_eq!((g.name.as_str(), g.chain_budget, g.im_channel.as_deref()), ("shop · A", 7, Some("wechat")));
+        assert_eq!(app.db().channel_groups("wechat").unwrap().iter().map(|g| g.id).collect::<Vec<_>>(), [main]);
+        assert!(crate::im::bind(&app, a, None).is_err() && app.update_group(a, Some("x"), None, None).is_err());
+
+        // a thread deleted takes nothing of the project along
+        app.delete_group(a).unwrap();
+        assert_eq!(crate::library::index(&app.library_dir(main)).unwrap().len(), 1);
+        assert!(app.member(main, "kai").is_ok());
+    }
+
     /// A running turn, as the scheduler keeps it (only what posting looks at).
     fn running(app: &App, member: &Member) -> i64 {
         let run = app.db().create_run(member, "").unwrap();
@@ -2067,6 +2199,7 @@ mod tests {
             stop: Arc::default(),
             run_id: run.id,
             lead: member.is_lead,
+            thread: false,
             input: None,
             hooks: None,
             read_upto: Arc::default(),
