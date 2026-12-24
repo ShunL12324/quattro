@@ -317,9 +317,9 @@ describe("text", () => {
     expect(zh.work.stage).toEqual({
       waiting: "等待",
       asking: "等你",
-      doing: "进行中",
+      doing: "正在做",
       review: "待合并",
-      done: "已完成",
+      done: "做完",
     });
     expect(zh.work.waitingFor(["后台部分", "界面部分"])).toBe("等 后台部分、界面部分");
     expect(zh.work.waitingFor([])).toBe("等待前置完成");
@@ -327,7 +327,7 @@ describe("text", () => {
     expect(zh.work.beadsLabel([])).toBe("暂无进度");
     expect(zh.work.beadsLabel(["done", "done"])).toBe("2 件事，全部已完成");
     expect(zh.work.beadsLabel(["done", "doing", "doing", "waiting"] satisfies WorkState[])).toBe(
-      "4 件事：1 已完成，2 进行中，1 等待",
+      "4 件事：1 做完，2 正在做，1 等待",
     );
 
     expect(en.post.progress).toBe("Progress");

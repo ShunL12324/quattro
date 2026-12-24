@@ -162,9 +162,53 @@ describe("what happened while the boss was away", () => {
   });
 
   it("takes all of a post never looked at as new, and says why it stopped", () => {
-    const rows = { ...none, comments: [comment(2, 1, 20)], works: [work(2, 30)] };
+    const rows = { ...none, comments: [comment(2, 1, 20), comment(3, 2, 25, { parent: 2 })], works: [work(2, 30)] };
     const facts = awayFacts(post({ seen_at: null, state: "halted" }), rows, { from: null, to: null });
     expect(facts.map((f) => f.kind)).toEqual(["stopped", "did", "said"]);
+    expect(facts.find((f) => f.kind === "said")?.count).toBe(1);
+  });
+
+  it("drops repeated results on solved, joined, and ended works while keeping files, and excludes listed comments from said", () => {
+    const q = {
+      id: 6,
+      rev: 1,
+      post: 1,
+      work: 3,
+      options: ["A", "B"],
+      best: 0,
+      state: "open" as const,
+      picked: null,
+      answer: null,
+    };
+    // Question #6 is the only new comment: still shown as asks, without a redundant "1 new reply" row
+    const onlyAsk = awayFacts(
+      post({ state: "asking" }),
+      { ...none, comments: [comment(6, 1, 150, { body: "Pick A or B" })], questions: [q] },
+      away,
+    );
+    expect(onlyAsk.map((f) => [f.kind, f.line, f.question])).toEqual([["asks", "Pick A or B", 6]]);
+
+    // Ended work root comment #2 and open question #6 are not double-counted in said; only reply #7 counts
+    const mixed = awayFacts(
+      post({ state: "asking", done_at: 250, result: "Post result" }),
+      {
+        ...none,
+        comments: [
+          comment(2, 1, 120, { body: "Start work 2" }),
+          comment(6, 1, 150, { body: "Pick A or B" }),
+          comment(7, 2, 180, { parent: 2, body: "Other reply" }),
+        ],
+        works: [work(2, 200, { result: "Work 2 result", branch: branch(["a.ts"]) })],
+        questions: [q],
+      },
+      away,
+    );
+    expect(mixed.map((f) => [f.kind, f.line, f.files, f.count])).toEqual([
+      ["asks", "Pick A or B", undefined, undefined],
+      ["solved", undefined, undefined, undefined],
+      ["did", undefined, ["a.ts"], undefined],
+      ["said", undefined, undefined, 1],
+    ]);
   });
 
   it("shows a text by its first line, without marks", () => {
@@ -258,7 +302,7 @@ describe("the page after a day away", () => {
           </RuntimeProvider>,
         );
       });
-    return { store, sync, show };
+    return { store, connection, sync, show };
   }
   const panel = () => host.querySelector(".away");
   const click = (el: Element | null | undefined) => act(async () => (el as HTMLButtonElement).click());
@@ -276,7 +320,7 @@ describe("the page after a day away", () => {
       `kai ${t.away.did("Piece 1")}`,
       `kai ${t.away.said(1)}`,
     ]);
-    expect(items()[0].textContent).toContain("Result 1");
+    expect(items()[0].textContent).not.toContain("Result 1");
     expect(items()[0].querySelectorAll("code")).toHaveLength(6);
     await click(items()[0].querySelector("button.away-more"));
     expect([...items()[0].querySelectorAll("code")].map((c) => c.textContent)).toEqual(paths);
@@ -327,5 +371,55 @@ describe("the page after a day away", () => {
     await missing.show(true);
     expect(panel()?.textContent).toContain(t.stop.because(t.stop.missing));
     expect(panel()?.textContent).not.toContain("spawn ENOENT");
+  });
+
+  it("shows question options right inside the away item, answers in place, and reports refusal", async () => {
+    const question = {
+      id: 6,
+      rev: 1,
+      post: 1,
+      work: null,
+      options: ["回复时写编号", "先切换到那台电脑"],
+      best: 0,
+      state: "open" as const,
+      picked: null,
+      answer: null,
+    };
+    const { connection, sync, show } = open(post({ state: "asking" }), {
+      comment: [comment(6, 1, 150, { body: "@boss 两种都能做，选一种就行。" })],
+      question: [question],
+    });
+    let failOnce = true;
+    const answerSpy = vi.spyOn(connection, "answer").mockImplementation(async (qId, option) => {
+      if (failOnce) {
+        failOnce = false;
+        throw new Error("boom");
+      }
+      sync({
+        post: [post({ state: "doing", seen_at: 300 })],
+        question: [{ ...question, id: qId, rev: 2, state: "answered", picked: option, answer: 7 }],
+      });
+      return { rev: 2, id: 7 };
+    });
+
+    await show(true);
+    const items = () => [...host.querySelectorAll(".away-item")];
+    // Only the open question arrived -> no redundant "1 条新回复" row
+    expect(items()).toHaveLength(1);
+    const opts = () => [...items()[0].querySelectorAll(".away-extra .ask .options > button")];
+    expect(opts()).toHaveLength(2);
+    expect(opts()[0].getAttribute("data-best")).toBe("true");
+
+    // Failed pick keeps options visible and shows error in place
+    await click(opts()[1]);
+    expect(items()[0].querySelector('.away-extra [role="alert"]')).not.toBeNull();
+    expect(opts()).toHaveLength(2);
+
+    // Succeeding pick answers directly and switches to picked confirmation without jumping away
+    await click(opts()[0]);
+    expect(answerSpy).toHaveBeenLastCalledWith(6, 0, null);
+    expect(items()[0].getAttribute("data-stage")).toBe("done");
+    expect(items()[0].querySelector(".away-extra [data-picked]")?.textContent).toContain("回复时写编号");
+    expect(opts()).toHaveLength(0);
   });
 });

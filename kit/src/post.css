@@ -98,6 +98,15 @@
   color: var(--amber);
 }
 
+.person[data-state="work"] > div > .person-work {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.person[data-state="work"] > div > .person-work + span {
+  color: var(--muted);
+}
+
 .usage-total {
   display: grid;
   gap: var(--u2);
