@@ -13,7 +13,7 @@ use anyhow::{Context, Result};
 use axum::body::Body;
 use tokio::sync::{mpsc, watch};
 
-use self::ilink::{Account, Failed, ILink, Inbound, MAX_SENT, MAX_TEXT, Outbound, Step, WINDOW};
+use self::ilink::{Account, Failed, ILink, Inbound, MAX_SENT, MAX_TEXT, NotScanned, Outbound, Step, WINDOW};
 use self::words::Words;
 use crate::contract::{File, Id, Refusal, WeChat, WeChatAct, WeChatState};
 use crate::core::Core;
@@ -214,12 +214,25 @@ async fn connect(core: std::sync::Arc<Core>, typed: mpsc::UnboundedReceiver<Stri
         Err(e) => {
             log(&format!("connecting WeChat: {e:#}"));
             if let Some(login) = &mut *login {
-                (login.task, login.error) = (None, Some(format!("{e:#}")));
+                (login.task, login.error) = (None, Some(why_not(Words { english }, &e).into()));
             }
         }
     }
     drop(login);
     phone.changed.send_replace(());
+}
+
+/// Why connecting did not work, for the boss; the log has the rest.
+fn why_not(words: Words, e: &anyhow::Error) -> &'static str {
+    if e.is::<NotScanned>() {
+        return words
+            .pick("没有在手机上及时确认，请重新扫码。", "It was not confirmed on the phone in time. Scan again.");
+    }
+    if e.chain().any(|e| e.is::<reqwest::Error>()) {
+        return words
+            .pick("连不上微信，请检查网络后重试。", "WeChat cannot be reached. Check the network and try again.");
+    }
+    words.pick("微信没有接受这次连接，请重试。", "WeChat did not accept the connection. Try again.")
 }
 
 /// The account is there. The same one again goes on where it was.

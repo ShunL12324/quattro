@@ -123,6 +123,18 @@ pub enum Failed {
     Other(anyhow::Error),
 }
 
+/// Nobody confirmed the login on the phone in time.
+#[derive(Debug)]
+pub struct NotScanned;
+
+impl std::fmt::Display for NotScanned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the QR code was not scanned and confirmed in time")
+    }
+}
+
+impl std::error::Error for NotScanned {}
+
 pub struct ILink {
     http: reqwest::Client,
     login: String,
@@ -358,7 +370,7 @@ impl ILink {
                 "expired" | "verify_code_blocked" => {
                     refreshes += 1;
                     if refreshes > 3 {
-                        bail!("the QR code expired");
+                        bail!(NotScanned);
                     }
                     code = None;
                     qrcode = fetch_qr().await?;
@@ -375,7 +387,7 @@ impl ILink {
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
-        bail!("login timed out")
+        bail!(NotScanned)
     }
 
     /// Waits for what comes after `cursor`, about 40 s at most.

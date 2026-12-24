@@ -13,12 +13,12 @@ pub struct Words {
 }
 
 impl Words {
-    pub fn pick<'a>(&self, zh: &'a str, en: &'a str) -> &'a str {
+    pub fn pick<'a>(self, zh: &'a str, en: &'a str) -> &'a str {
         if self.english { en } else { zh }
     }
 
     /// Markdown as plain text: headings marked, tables as lines, long code cut, files by name.
-    pub fn plain(&self, markdown: &str) -> String {
+    pub fn plain(self, markdown: &str) -> String {
         static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)```[^\n]*\n(.*?)```").expect("fence"));
         static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(!?)\[([^\]]*)\]\(([^)]*)\)").expect("link"));
         static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s{0,3}#{1,6}\s+").expect("heading"));

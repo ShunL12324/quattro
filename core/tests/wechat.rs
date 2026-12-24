@@ -26,6 +26,8 @@ struct Fake {
     sent: Vec<String>,
     /// It takes no more until the boss writes.
     closed: bool,
+    /// It gives no QR code.
+    down: bool,
     uploads: Vec<Vec<u8>>,
     /// The picture that arrived last, as WeChat names it.
     picture: Value,
@@ -39,7 +41,11 @@ async fn fake() -> Shared {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let shared = Arc::new(Mutex::new(Fake { url, ..Fake::default() }));
-    let code = || async { Json(json!({ "qrcode": "q1", "qrcode_img_content": "https://example.invalid/q1" })) };
+    let code = async |State(fake): State<Shared>| {
+        let down = fake.lock().unwrap().down;
+        let code = json!({ "qrcode": "q1", "qrcode_img_content": "https://example.invalid/q1" });
+        if down { Err(axum::http::StatusCode::BAD_GATEWAY) } else { Ok(Json(code)) }
+    };
     let app = Router::new()
         .route("/ilink/bot/get_bot_qrcode", post(code))
         .route("/ilink/bot/get_qrcode_status", get(scanned))
@@ -281,6 +287,14 @@ async fn the_boss_goes_on_from_the_phone() {
     c.posts(&[(1, "done")]).await;
 
     assert_eq!(c.wechat().await.state, WeChatState::None);
+    fake.lock().unwrap().down = true;
+    c.ask("/wechat", Some(json!({ "do": "connect", "lang": "zh" }))).await;
+    while c.wechat().await.state == WeChatState::Starting {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let failed = c.wechat().await;
+    assert_eq!((failed.state, failed.error.as_deref()), (WeChatState::None, Some("微信没有接受这次连接，请重试。")));
+    fake.lock().unwrap().down = false;
     c.ask("/wechat", Some(json!({ "do": "connect", "lang": "en" }))).await;
     c.stands(WeChatState::Code).await;
     c.ask("/wechat", Some(json!({ "do": "code", "code": " 77 " }))).await;
@@ -381,7 +395,7 @@ async fn the_boss_goes_on_from_the_phone() {
     text(&fake, "?");
     assert_eq!(arrives(&fake, n).await, "没有在等您的。");
     text(&fake, "/forum 再来");
-    assert_eq!(arrives(&fake, n + 1).await, "项目：");
+    assert_eq!(arrives(&fake, n + 1).await, "还没有项目，请先在电脑上加一个。");
     text(&fake, "再来");
     assert_eq!(arrives(&fake, n + 2).await, "还没有项目，请先在电脑上加一个。");
 

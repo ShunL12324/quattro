@@ -9,7 +9,7 @@ use regex::Regex;
 use super::ilink::{Account, Inbound, Outbound};
 use super::words::Words;
 use super::{entry, head, keep_file, options, receive, send, send_due};
-use crate::contract::{Act, Did, Id, Post, PostState, Project, Request};
+use crate::contract::{Act, Did, Id, Post, PostState, Project, Refusal, Request};
 use crate::core::Core;
 use crate::flow::{self, Error};
 use crate::log;
@@ -278,6 +278,7 @@ fn place(tx: &Tx, words: Words, m: &Inbound, files: Vec<String>) -> rusqlite::Re
             }
             Ok(Placed::Does(into_post(tx, words, &post, whole)?))
         }
+        Said::Project(_) if projects.is_empty() => Ok(Placed::Told(no_project(words))),
         Said::Project(rest) => {
             let Some((project, text)) = project(&projects, rest) else {
                 let names: Vec<String> = projects.iter().map(|p| format!("/{}", p.name)).collect();
@@ -372,7 +373,16 @@ fn carry_out(core: &Core, words: Words, message: &str, does: Does) -> Result<Str
         Ok(did) => did,
         Err(Error::Refused(r)) => {
             core.store.phone(|s| s.kept = None)?;
-            return Ok(format!("{}{}", words.pick("没有送出：", "Not sent: "), r.message));
+            log(&format!("WeChat: a message of the boss's was refused: {}", r.message));
+            let why = match r.code {
+                Refusal::NotFound | Refusal::Gone => words.pick("那边已经不在了。", "it is gone."),
+                Refusal::Conflict => words.pick(
+                    "那边刚刚变了。发「?」看现在的情况。",
+                    "it changed just now. Send \"?\" to see how things stand.",
+                ),
+                _ => words.pick("后台没有收下，请在电脑上写。", "the core did not take it. Write it on the computer."),
+            };
+            return Ok(format!("{}{}", words.pick("没有送出：", "Not sent: "), why));
         }
         Err(Error::Broken(e)) => return Err(e),
     };
