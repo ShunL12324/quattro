@@ -164,7 +164,7 @@
   },
   "about": {
     "title": "About",
-    "tagline": "Work with AI agents together in groups.",
+    "tagline": "Work with AI agents together on your projects.",
     "desktop": "Desktop",
     "app": "App version",
     "browser": "(browser)",
@@ -174,7 +174,7 @@
   },
   "im": {
     "title": "Message channels",
-    "help": "Chat with your groups from your phone: the lead pushes what needs you; what you send goes into the group.",
+    "help": "Chat with your projects from your phone: the lead pushes what needs you; what you send goes into the project.",
     "empty": "No message channels available.",
     "login": "Log in with a QR code",
     "loggedOut": "Not logged in",
@@ -191,18 +191,18 @@
     "windowClosed": "Pushes not open: send the bot any message in {{channel}}",
     "held_one": "{{count}} push held until you write there",
     "held_other": "{{count}} pushes held until you write there",
-    "groups": "Groups on it",
-    "noGroups": "No group yet: pick one in a group's settings, or send /list in {{channel}}",
+    "groups": "Projects on it",
+    "noGroups": "No project yet: pick one in a project's settings, or send /list in {{channel}}",
     "focused": "current",
     "windowClosedShort": "Push is off"
   },
   "remote": {
     "title": "Remote control",
-    "help": "Use one computer's groups from another on the same Wi-Fi. Members keep running where their group was created.",
+    "help": "Use one computer's projects from another on the same Wi-Fi. Members keep running where their project was created.",
     "allow": "Allow",
     "deny": "Deny",
     "host": {
-      "allow": "Let other computers use this one's groups",
+      "allow": "Let other computers use this one's projects",
       "allowHelp": "Only computers on the same Wi-Fi, and only after you allow each. Off: nothing is open to the network. The first time, your system may ask whether to allow incoming connections: allow it.",
       "code": "Join code",
       "codeHelp": "Make a code, then enter it on the other computer. It works once, for 10 minutes.",
@@ -216,7 +216,7 @@
       "lastSeen": "Last seen {{when}}",
       "revoke": "Remove",
       "revokeTitle": "Remove {{name}}?",
-      "revokeBody": "It is disconnected now and can no longer use this computer's groups. To connect again it needs a new code.",
+      "revokeBody": "It is disconnected now and can no longer use this computer's projects. To connect again it needs a new code.",
       "title": "This computer"
     },
     "guest": {
@@ -250,7 +250,7 @@
     "prompt": {
       "title": "{{name}} wants to connect",
       "body": "{{os}} · {{address}}, on your Wi-Fi.",
-      "rights": "If you allow it, it can see and use this computer's groups as you: read, write, answer decisions and update tasks. It cannot delete groups, use message channels or change remote control."
+      "rights": "If you allow it, it can see and use this computer's projects as you: read, write, answer decisions and update tasks. It cannot delete projects, use message channels or change remote control."
     }
   }
 }
