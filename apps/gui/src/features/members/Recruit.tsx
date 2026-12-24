@@ -5,13 +5,18 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { errorText } from "../../lib/api";
+import { figureFor } from "../../design/figures";
+import { useForms } from "../../design/helpers";
+import { errorText, groupRef, type Member } from "../../lib/api";
 import { useStore } from "../../lib/store";
+import { mainOf } from "../../lib/threads";
 import { Dialog } from "../../ui/Dialog";
 import { DialogFoot, Field, Help } from "../../ui/Form";
 import { useDefaultEngine } from "./models";
 import { nameProblem, useNames } from "./names";
 import { type Setup, SetupFields } from "./setup";
+const EMPTY: Member[] = [];
+
 export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void }) {
   const { t } = useTranslation(["members", "common"]);
   const api = useStore((s) => s.api)!;
@@ -20,7 +25,8 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
   const [jobTitle, setJobTitle] = useState("");
   const [role, setRole] = useState("");
   // an older daemon sends members without a title, and would drop one given here
-  const titled = useStore((s) => (s.members[groupId] ?? []).every((m) => m.title !== undefined));
+  const members = useStore((s) => s.members[groupId] ?? EMPTY);
+  const titled = members.every((m) => m.title !== undefined);
   const [picked, setSetup] = useState<Setup | null>(null);
   // until the boss picks, the first engine this machine can run
   const defaultEngine = useDefaultEngine();
@@ -31,6 +37,10 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
   const [turn, setTurn] = useState(0);
   const name = typed ?? free[turn] ?? "";
   const nameOk = !nameProblem(name);
+  // the face the daemon will give it: the same choice there (store/figures.rs)
+  const project = useStore((s) => mainOf(s.groups, groupId));
+  const taken = Object.values(useForms(members));
+  const face = name ? figureFor(`${groupRef(project).id}:${name}`, { taken }) : undefined;
   const another = () => {
     setTyped(null);
     setErr("");
@@ -79,7 +89,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
     >
       <div className="recruit-heading">
         <div className="recruit-portrait">
-          <Avatar seed={name || undefined} size="xl" />
+          <Avatar form={face} size="xl" />
         </div>
         <div className="recruit-name-field">
           <label className="lbl" htmlFor="recruit-name">
