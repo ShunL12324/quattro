@@ -38,6 +38,19 @@ export interface Group {
   threads?: boolean;
   /** The project this thread belongs to (its main group); absent on a project itself. */
   project?: number;
+  /** A thread's title (its `name` holds the project's too). */
+  title?: string;
+  /** Where the thread was split off: the thread and its message (`whole`: all that was said up to it). */
+  origin?: { thread: number; message: number; whole?: boolean } | null;
+  /** The thread is done; `result` says in one line how it ended. */
+  closed_at?: string | null;
+  result?: string | null;
+  /** Only in the list response, for a thread and a project with threads (kept up to date by the store): the last
+   *  thing said, also while working; when the last message came; who is at work, and who waits for something. */
+  last_line?: { who: string; text: string } | null;
+  last_at?: string | null;
+  at_work?: string[];
+  waited_for?: string[];
 }
 
 export interface Member {
@@ -348,7 +361,13 @@ export function relabel<T>(value: T, host: number): T {
   return walk(value) as T;
 }
 /** A paired computer's group as the app keys it. */
-export const remoteGroup = (g: Group, host: number): Group => ({ ...g, id: remoteKey(host, g.id), host });
+export const remoteGroup = (g: Group, host: number): Group => ({
+  ...g,
+  id: remoteKey(host, g.id),
+  host,
+  ...(g.project !== undefined && { project: remoteKey(host, g.project) }),
+  ...(g.origin && { origin: { ...g.origin, thread: remoteKey(host, g.origin.thread) } }),
+});
 
 /** A step of logging in to an IM channel. */
 export type ImLoginStep = { state: "qr"; svg: string } | { state: "scanned" } | { state: "need_code" };
@@ -734,7 +753,7 @@ export class Api {
 
   /** This computer's groups, or a paired computer's (keyed for the app). */
   groups = async (host: number | null = null, unreadLimit = 0) => {
-    const query = unreadLimit ? `?unread_limit=${unreadLimit}` : "";
+    const query = `?threads=true${unreadLimit ? `&unread_limit=${unreadLimit}` : ""}`;
     const list = await this.call<Group[]>("GET", `${this.root(host)}/groups${query}`);
     return host === null ? list : list.map((g) => remoteGroup(g, host));
   };
@@ -976,7 +995,7 @@ export class Api {
       if (!closed) open();
     };
     const open = () => {
-      const source = new EventSource(this.url("/api/events"));
+      const source = new EventSource(this.url("/api/events?threads=true"));
       es = source;
       source.onopen = () => {
         lostAt = lastTry = null;

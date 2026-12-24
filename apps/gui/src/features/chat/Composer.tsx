@@ -13,6 +13,7 @@ import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
 import { actions, getState, type Upload, useStore } from "../../lib/store";
+import { several, threadTitle } from "../../lib/threads";
 import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
 type MenuItem = { key: string; word: string; node: ReactNode };
@@ -64,6 +65,11 @@ export function Composer({
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const [drop, setDrop] = useState(false);
+  // in a project with several threads: the one this goes to
+  const place = useStore((s) => {
+    const g = s.groups.find((x) => x.id === groupId);
+    return g && several(s.groups, groupId) ? threadTitle(g) : "";
+  });
   const localOffline = useStore((s) => s.connected === false);
   const remoteOffline = !!remoteHost;
   const offline = localOffline || remoteOffline;
@@ -352,7 +358,9 @@ export function Composer({
         : localOffline
           ? t("composer.offline")
           : draft && to && !menu
-            ? t("composer.to", { names: to })
+            ? place
+              ? t("composer.toIn", { thread: place, names: to })
+              : t("composer.to", { names: to })
             : "";
 
   return (
@@ -466,7 +474,9 @@ export function Composer({
                 ? t("composer.remoteOffline", { host: remoteHost.name })
                 : localOffline
                   ? t("composer.offline")
-                  : t("composer.placeholder")
+                  : place
+                    ? t("composer.placeholderIn", { thread: place })
+                    : t("composer.placeholder")
             }
             onChange={(e) => {
               if (remoteOffline) return;

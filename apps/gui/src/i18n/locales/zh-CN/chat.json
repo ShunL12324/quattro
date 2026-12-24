@@ -61,7 +61,9 @@
     "offline": "正在重新连接…",
     "remoteOffline": "{{host}} 未在线，仅可阅读已有消息",
     "readonly": "只读",
-    "to": "发给 {{names}}"
+    "to": "发给 {{names}}",
+    "placeholderIn": "在「{{thread}}」里说…",
+    "toIn": "发到「{{thread}}」 · {{names}}"
   },
   "file": {
     "open": "{{name}} · 点击打开",

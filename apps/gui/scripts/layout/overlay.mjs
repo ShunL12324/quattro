@@ -43,9 +43,128 @@ export function runningRun(group, member) {
   };
 }
 
+/** A project's threads: [title, last line or result, minutes since, its state]. */
+const THREADS = [
+  ["合并被挡住时，按原因告诉我该怎么办", "还没合进 evening：项目文件夹里有没提交的改动。", 4, { waiting: 1 }],
+  ["Mac 上关掉窗口后，后台要不要继续跑", "关掉窗口以后，后台要继续跑吗？", 60, { waiting: 2 }],
+  ["设置页的字号改了要立刻看到效果", "正在看改字号时哪些地方没跟着变。", 2, { at_work: ["iris", "mira"] }],
+  [
+    "A thread with a long English title that has to be cut at the end",
+    "Waiting for the build.",
+    9,
+    { waited_for: ["kai"] },
+  ],
+  ["微信里引用一句话，能认出是哪件事吗", "原因查到了，先记在这里。", 180, {}],
+  ["升级到一半断网，下次打开会怎样", "装到一半的包会重新下载，不用管。", 300, {}],
+  ["升级包的签名在哪里查", "写在资料库里了。", 200, { origin: { thread: 106, message: 1 } }],
+  ...["每件事用自己的分支", "掉线后自动重连", "改动面板里大文件打开很慢", "深色主题下链接看不清"].map((title, i) => [
+    title,
+    "做完了，合进主分支。",
+    400 + i * 90,
+    { done: true },
+  ]),
+  ...["搜索结果按时间排", "图片附件点开能放大", "定时唤醒错过后补上", "成员头像换成新的一套"].map((title, i) => [
+    title,
+    "查过，不用改。",
+    1500 + i * 90,
+    { done: true },
+  ]),
+];
+export const THREAD_IDS = { needs: 101, busy: 103, still: 105, done: 108 };
+
+function threadsOf(project) {
+  return THREADS.map(([title, text, minutes, { done, ...state }], i) => ({
+    ...project,
+    id: 101 + i,
+    project: project.id,
+    name: `${project.name} · ${title}`,
+    title,
+    threads: false,
+    created_at: ago(200_000),
+    last_at: ago(minutes * 60),
+    last_message_id: 0,
+    last_mention_id: 0,
+    unread_ids: [],
+    waiting: 0,
+    last_line: { who: "lead", text },
+    at_work: [],
+    waited_for: [],
+    ...(done && { closed_at: ago(minutes * 60), result: text }),
+    ...state,
+  }));
+}
+
+/** Gives the group threads: they are in the list, and each opens on a short conversation of its own. */
+async function installThreads(page, groupId) {
+  let threads = [];
+  await page.route(
+    (url) => url.pathname === "/api/groups",
+    async (route) => {
+      const res = await route.fetch();
+      const list = await res.json();
+      const main = list.find((g) => g.id === groupId);
+      threads = threadsOf(main);
+      Object.assign(main, { threads: true, at_work: [WORKING], waited_for: [], last_at: ago(30) });
+      main.last_line = { who: WORKING, text: ASIDES.at(-1)[1] };
+      await route.fulfill({ response: res, json: [...list, ...threads] });
+    },
+  );
+  await page.route(
+    (url) => /^\/api\/groups\/1\d\d\b/.test(url.pathname),
+    async (route) => {
+      const url = new URL(route.request().url());
+      const [, , , id, ...rest] = url.pathname.split("/");
+      const group = threads.find((g) => g.id === Number(id));
+      const real = async (path) => (await route.fetch({ url: `${url.origin}/api/groups/${groupId}${path}` })).json();
+      if (!group) return route.fallback();
+      if (rest.length) {
+        url.pathname = ["/api/groups", groupId, ...rest].join("/");
+        if (rest[0] === "messages" || rest[0] === "asks") return route.fulfill({ json: [] });
+        return route.fulfill({ response: await route.fetch({ url: url.href }) });
+      }
+      const { members } = await real("");
+      const said = (n, sender, text, over) => ({
+        id: 100_000 + group.id * 10 + n,
+        group_id: group.id,
+        sender,
+        text,
+        mentions: [],
+        kind: "chat",
+        reply_to: null,
+        attachments: [],
+        meta: null,
+        created_at: group.last_at,
+        ...over,
+      });
+      const messages = [said(0, "boss", `${group.title}？`), said(1, "lead", group.last_line.text)];
+      const asks = [];
+      if (group.waiting) {
+        const options = ["先提交再合", "放到一边，合完放回来"].map((label, i) => ({ id: "AB"[i], label }));
+        const ask = { prompt: group.last_line.text, options, recommended: "A" };
+        asks.push(said(2, "lead", group.last_line.text, { kind: "ask", mentions: ["boss"], ask }));
+      }
+      await route.fulfill({
+        json: {
+          group,
+          cards: [],
+          members: members.map((m) => ({
+            ...m,
+            group_id: group.id,
+            waiting: null,
+            status: group.at_work.includes(m.name) ? "working" : "idle",
+          })),
+          messages: [...messages, ...asks],
+          asks,
+        },
+      });
+    },
+  );
+}
+
 const VIDEO_MIME = { webm: "video/webm", mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime" };
 
-export async function install(page, { groupId }) {
+export async function install(page, { groupId }, { threads = false } = {}) {
+  if (threads) await installThreads(page, groupId);
   let group = null;
   let working = null;
   let finished = null;

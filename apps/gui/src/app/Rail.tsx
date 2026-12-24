@@ -12,7 +12,8 @@ import { errorText, type Group, inTauri, type RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { setPref } from "../lib/prefs";
 import { reveal } from "../lib/reveal";
-import { actions, getState, useStore } from "../lib/store";
+import { actions, getState, threadToOpen, useStore } from "../lib/store";
+import { threadsOf, threadsOn } from "../lib/threads";
 import { installUpdate, useUpdate } from "../lib/updater";
 import { type Action, ContextMenu } from "../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
@@ -104,8 +105,10 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
       return next;
     });
 
-  const totalWaiting = groups.reduce((sum, g) => sum + (g.waiting ?? 0), 0);
-  const localGroups = groups.filter((g) => g.host === undefined);
+  const totalWaiting = groups
+    .filter((g) => g.project === undefined || threadsOn(groups, g.id))
+    .reduce((sum, g) => sum + (g.waiting ?? 0), 0);
+  const localGroups = groups.filter((g) => g.host === undefined && g.project === undefined);
   const remoteHosts = hosts.filter((h) => h.name);
 
   const startGroupRename = (g: Group) => {
@@ -260,10 +263,14 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         </form>
       );
     }
-    const here = g.id === active;
-    const unread = here ? 0 : (unreadCounts[g.id] ?? 0);
-    const waiting = here && view === "chat" ? 0 : (g.waiting ?? 0);
-    const mentioned = !here && (g.last_mention_id ?? 0) > (seen[g.id] ?? 0);
+    // a project stands for all its threads; while one of them is open, the others show in their own list
+    const threads = threadsOf(groups, g.id);
+    const all = [g, ...threads];
+    const here = all.some((x) => x.id === active);
+    const unread = here ? 0 : all.reduce((sum, x) => sum + (unreadCounts[x.id] ?? 0), 0);
+    const waiting =
+      here && (view === "chat" || threads.length > 0) ? 0 : all.reduce((sum, x) => sum + (x.waiting ?? 0), 0);
+    const mentioned = !here && all.some((x) => (x.last_mention_id ?? 0) > (seen[x.id] ?? 0));
     const why = [
       unread > 0 && t("rail.unread", { count: unread }),
       mentioned && t("rail.mentioned"),
@@ -302,7 +309,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         }}
         onPointerLeave={() => clearTimeout(hover.current)}
         onFocus={() => !away && actions.prepareGroup(g.id)}
-        onClick={() => void actions.open(g.id)}
+        onClick={() => void actions.open(threadToOpen(g.id))}
         onContextMenu={(e) => {
           e.preventDefault();
           setGroupMenu({ groupId: g.id, away, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
@@ -398,7 +405,9 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
               collapsed={collapsedMachines.has(`h${h.id}`)}
               onToggle={() => toggleMachine(`h${h.id}`)}
             >
-              {groups.filter((g) => g.host === h.id).map((g) => row(g, h.state !== "online"))}
+              {groups
+                .filter((g) => g.host === h.id && g.project === undefined)
+                .map((g) => row(g, h.state !== "online"))}
             </MachineSection>
           );
         })}

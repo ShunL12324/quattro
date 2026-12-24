@@ -65,7 +65,9 @@
     "offline": "Reconnecting…",
     "remoteOffline": "{{host}} is offline — read-only",
     "readonly": "Read-only",
-    "to": "To {{names}}"
+    "to": "To {{names}}",
+    "placeholderIn": "Message in “{{thread}}”",
+    "toIn": "To “{{thread}}” · {{names}}"
   },
   "file": {
     "open": "{{name}} · click to open",

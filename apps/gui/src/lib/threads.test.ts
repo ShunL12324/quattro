@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+
+import type { Group } from "./api";
+import { arrange, several, threadsOn } from "./threads";
+
+const main = { id: 1, name: "app", created_at: "2026-12-24T08:00:00Z", threads: true } as Group;
+const thread = (id: number, at: string, over: Partial<Group> = {}) =>
+  ({ id, project: 1, name: `app ${id}`, title: `t${id}`, created_at: at, last_at: at, ...over }) as Group;
+
+describe("arrange", () => {
+  it("puts main first, then what waits for the boss, is at work, rests, is done, the latest first in each", () => {
+    const list = [
+      thread(2, "2026-12-24T09:00:00Z"),
+      thread(3, "2026-12-24T10:00:00Z"),
+      thread(4, "2026-12-24T09:30:00Z", { closed_at: "2026-12-24T12:00:00Z", waiting: 1 }),
+      thread(5, "2026-12-24T09:10:00Z", { at_work: ["kai"] }),
+      thread(6, "2026-12-24T09:20:00Z", { waited_for: ["kai"] }),
+      thread(7, "2026-12-24T08:30:00Z", { waiting: 1, at_work: ["kai"] }),
+      main,
+    ];
+    expect(arrange(list).map((r) => `${r.id} ${r.part}`)).toEqual([
+      "1 main",
+      "7 needs",
+      "6 busy",
+      "5 busy",
+      "3 still",
+      "2 still",
+      "4 done",
+    ]);
+  });
+
+  it("sets a thread in under the one it was split off, in the same part only", () => {
+    const list = [
+      main,
+      thread(2, "2026-12-24T09:00:00Z"),
+      thread(3, "2026-12-24T11:00:00Z"),
+      thread(4, "2026-12-24T12:00:00Z", { origin: { thread: 2, message: 10 } }),
+      thread(5, "2026-12-24T12:00:00Z", { origin: { thread: 1, message: 11 } }),
+      thread(6, "2026-12-24T12:00:00Z", { origin: { thread: 2, message: 12 }, waiting: 1 }),
+    ];
+    expect(arrange(list).map((r) => `${r.id}${r.inset ? " in" : ""}`)).toEqual(["1", "6", "5", "3", "2", "4 in"]);
+  });
+});
+
+it("a project whose threads are switched off shows as one with a single chat", () => {
+  const list = [main, thread(2, "2026-12-24T09:00:00Z")];
+  expect([threadsOn(list, 2), several(list, 1)]).toEqual([true, true]);
+  const off = [{ ...main, threads: false }, list[1]];
+  expect([threadsOn(off, 2), several(off, 1)]).toEqual([false, false]);
+});

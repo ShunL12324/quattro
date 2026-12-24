@@ -17,6 +17,7 @@ import { type Action, Actions } from "../ui/Actions";
 import { tip } from "../ui/tooltip";
 import { isMac } from "./platform";
 import { HostLabel } from "./Rail";
+import { ThreadHeading } from "./Threads";
 
 /** Shorten a working directory path to its last two segments for compact display. */
 function shortPath(cwd: string) {
@@ -131,9 +132,7 @@ export function GroupHeader() {
     // the header row is the window's title bar here: it drags the window (its buttons still click)
     <header className="group-head" data-tauri-drag-region="deep">
       <div className="heading-in" ref={inner}>
-        <h2 className="clip" {...tip(group.name, { clipped: true })}>
-          {group.name}
-        </h2>
+        <ThreadHeading group={group} />
         {host && (
           <button
             type="button"
