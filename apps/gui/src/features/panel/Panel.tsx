@@ -1,6 +1,6 @@
-// Side panel: the members on top (MemberList.tsx), their height set by the divider (PanelSplit.tsx); below, five
-// tabs — 任务, 改动, 文件, 资料, 群设置 — each scrolling on its own. Decisions waiting on the boss
-// are not here: the pin beside the group title and the card in the conversation hold them.
+// Side panel: the members on top (MemberList.tsx), their height set by the divider (PanelSplit.tsx); below, the
+// tabs, each scrolling on its own. The members' title folds them away, so that the
+// tab has the panel's height. Decisions waiting on the boss are not here: the pin beside the group title and the card in the conversation hold them.
 // Every tab stays rendered (React's Activity hides the others and pauses their effects), so a switch
 // only shows what is already there: the same folder, scroll and open detail as when it was left;
 // a tab's data is read again in the background when it shows.
@@ -8,6 +8,7 @@ import { Activity, memo, useEffect, useLayoutEffect, useRef, useState } from "re
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
+import { animate } from "../../design/motion";
 import { type Member } from "../../lib/api";
 import { actions, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
 import { mainOf } from "../../lib/threads";
@@ -29,12 +30,40 @@ export function Panel({ groupId }: { groupId: number }) {
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const forms = useForms(members);
   const [adding, setAdding] = useState(false);
+  const folded = useStore((s) => s.teamFolded);
+  const panel = useRef<HTMLElement>(null);
+  const top = () => panel.current!.querySelector(".work-list")!.getBoundingClientRect().top;
+  const from = useRef<number | null>(null);
+  const fold = (v: boolean) => {
+    if (v === folded) return;
+    from.current = top();
+    actions.foldTeam(v);
+  };
+  // the tabs glide to their new place: laid out once, then only moved
+  useLayoutEffect(() => {
+    if (from.current === null) return;
+    const way = from.current - top();
+    from.current = null;
+    animate(
+      panel.current!.querySelector(".work-list")!,
+      [{ transform: `translateY(${way}px)` }, { transform: "none" }],
+      "shift",
+      "flow",
+    );
+  }, [folded]);
   return (
-    <aside className="panel" data-tauri-drag-region>
+    <aside ref={panel} className="panel" data-folded={folded || undefined} data-tauri-drag-region>
       <section className="team-surface">
-        <MemberList groupId={groupId} members={members} forms={forms} onAdd={() => setAdding(true)} />
+        <MemberList
+          groupId={groupId}
+          members={members}
+          forms={forms}
+          folded={folded}
+          onFold={() => fold(!folded)}
+          onAdd={() => setAdding(true)}
+        />
       </section>
-      <PanelSplit />
+      {!folded && <PanelSplit />}
       <WorkList groupId={groupId} />
       {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
     </aside>
