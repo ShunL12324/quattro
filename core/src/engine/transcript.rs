@@ -69,6 +69,10 @@ impl Seen {
                 self.working |= v.pointer("/message/content").is_some_and(Value::is_string);
                 self.answers(v);
             }
+            // Quattro ended it after its last command
+            Some("attachment") if str_at(v, "/attachment/type") == Some("hook_stopped_continuation") => {
+                self.ended = true;
+            }
             _ => {}
         }
     }
@@ -187,6 +191,13 @@ mod tests {
         assert_eq!(seen.error.as_ref().map(|e| &*e.why), Some("API Error: 529"));
         seen.entry(&entry("m3", 1, "done"));
         assert_eq!(seen.error, None);
+        // ended after a command, and woken again
+        seen.entry(&json!({"type":"user","message":{"content":[{"type":"tool_result","content":"solved"}]}}));
+        assert!(!seen.ended);
+        seen.entry(&json!({"type":"attachment","attachment":{"type":"hook_stopped_continuation","message":"done"}}));
+        assert!(seen.ended);
+        seen.entry(&json!({"type":"user","message":{"content":"one more thing"}}));
+        assert!(!seen.ended);
     }
 
     #[test]

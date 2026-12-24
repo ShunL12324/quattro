@@ -250,6 +250,13 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
         }
     }
     let request: Request = serde_json::from_value(request).map_err(bad)?;
+    // (its run was for this; `ask` and `wait` leave open whether something else is left)
+    let last = match (who, &request.act) {
+        (Who::Session(id), Act::Solve { .. } | Act::Join { .. }) => Some(id),
+        (Who::Session(id), Act::Done { work, .. }) => its_piece(&core, id).is_ok_and(|w| w == work.0).then_some(id),
+        _ => None,
+    };
+    let runs = core.clone();
     let did = match request.act {
         Act::Remove { project, stop } => {
             let mut changed = core.store.changed();
@@ -280,6 +287,9 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
             .map_err(|e| Error::Broken(e.into()))??,
         _ => flow::act(&core.store, who, &request)?,
     };
+    if let Some(id) = last {
+        runs.runs.did_its_last(id);
+    }
     Ok(json(StatusCode::OK, &did))
 }
 
@@ -372,8 +382,26 @@ fn soon(core: Arc<Core>, what: fn(&Core) -> &Notify) -> Response {
 /// What an engine tells about a session's run.
 async fn hook(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     let session = member(&core, &headers)?;
-    let answer = serde_json::from_slice(&body).map(|event| core.runs.hook(session, event));
-    Ok(json(StatusCode::OK, &answer.unwrap_or_else(|_| serde_json::json!({}))))
+    let Ok(event) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return Ok(json(StatusCode::OK, &serde_json::json!({})));
+    };
+    let answer = if event["hook_event_name"] == "PostToolUse" {
+        after_command(&core, session, &event)?
+    } else {
+        core.runs.hook(session, event)
+    };
+    Ok(json(StatusCode::OK, &answer))
+}
+
+/// A run ends with the command that ended its work: the model is not asked again only to say "done". It is when
+/// something was written to the member that it did not hear.
+fn after_command(core: &Core, session: i64, event: &serde_json::Value) -> Result<serde_json::Value, Error> {
+    let command = event.pointer("/tool_input/command").and_then(|c| c.as_str()).unwrap_or_default();
+    // (not the member's own subagent: the member goes on after it)
+    let own = event.get("agent_id").is_none_or(serde_json::Value::is_null);
+    let last = ["quattro solve", "quattro done", "quattro join"].iter().any(|c| command.contains(c));
+    let over = own && last && core.runs.is_over(session) && core.store.write(|tx| tx.unread(session, None))?.is_empty();
+    Ok(if over { serde_json::json!({ "continue": false, "stopReason": "done" }) } else { serde_json::json!({}) })
 }
 
 /// `quattro read`: the post as text; what waited for the session is its run's from now on, and done

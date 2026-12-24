@@ -37,6 +37,16 @@ async fn quattro(job: &Job, args: &[&str], stdin: &str) -> String {
     format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
 }
 
+/// What Claude Code posts to the core, and the answer.
+async fn hook(job: &Job, event: Value) -> String {
+    let (url, token) = (format!("{}/hook", job.url), format!("Bearer {}", job.token));
+    let sent = move || {
+        let mut answer = ureq::post(url).header("authorization", token).send_json(event).unwrap();
+        answer.body_mut().read_to_string().unwrap()
+    };
+    tokio::task::spawn_blocking(sent).await.unwrap()
+}
+
 impl Script {
     async fn play(
         &self,
@@ -53,17 +63,8 @@ impl Script {
         if text.contains("slow start") && !job.cwd.join("quick").exists() {
             inbox.stopped().await;
             report(Report::Stopped);
-            let (url, token) = (format!("{}/hook", job.url), format!("Bearer {}", job.token));
-            let hook = async |event: Value| {
-                let (url, token) = (url.clone(), token.clone());
-                let sent = move || {
-                    let mut answer = ureq::post(url).header("authorization", token).send_json(event).unwrap();
-                    answer.body_mut().read_to_string().unwrap()
-                };
-                tokio::task::spawn_blocking(sent).await.unwrap()
-            };
             while !job.cwd.join("quick").exists() {
-                let answer = hook(json!({ "hook_event_name": "UserPromptSubmit", "session_id": "talk" })).await;
+                let answer = hook(job, json!({ "hook_event_name": "UserPromptSubmit", "session_id": "talk" })).await;
                 assert!(answer.contains("block"), "{answer}");
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
@@ -118,6 +119,9 @@ impl Script {
             assert_eq!(quattro(job, &["solve", "It is back"], "").await, "solved\n");
             return Ok(());
         }
+        if text.contains("last command") {
+            return self.last_command(job, inbox).await;
+        }
         if text.contains("break") {
             quattro(job, &["read"], "").await;
             anyhow::bail!("the engine broke\nwith details");
@@ -152,6 +156,33 @@ impl Script {
 }
 
 impl Script {
+    /// Which commands the run ends with: said in what it is given.
+    async fn last_command(&self, job: &Job, inbox: &mut Inbox) -> anyhow::Result<()> {
+        let after = async |command: &str| {
+            let event =
+                json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": { "command": command } });
+            hook(job, event).await.contains("\"continue\":false")
+        };
+        quattro(job, &["title", "Last"], "").await;
+        assert!(!after("quattro title Last").await);
+        // refused, with what was written meanwhile
+        while !matches!(inbox.recv().await, Some(Incoming::More { .. })) {}
+        assert!(quattro(job, &["solve", "One"], "").await.contains("not solved yet"));
+        assert!(!after("quattro solve One").await);
+        // written after it was solved, and not heard
+        assert_eq!(quattro(job, &["solve", "One"], "").await, "solved\n");
+        self.given.lock().unwrap().push("solved once".into());
+        while !matches!(inbox.recv().await, Some(Incoming::More { .. })) {}
+        assert!(!after("quattro solve One").await);
+        assert!(quattro(job, &["solve", "Two"], "").await.contains("not solved yet"));
+        assert_eq!(quattro(job, &["solve", "Two"], "").await, "solved\n");
+        assert!(!after("ls").await);
+        assert!(after("quattro solve Two").await);
+        assert!(!after("quattro solve Two").await, "said once");
+        self.given.lock().unwrap().push("over".into());
+        Ok(())
+    }
+
     /// The moderator gives kai and rex a piece each and mia one after both, and solves the post after that; whoever
     /// is told to `hold` does so until it is stopped, or its core is.
     async fn split(&self, job: &Job, inbox: &mut Inbox, text: &str) -> anyhow::Result<()> {
@@ -477,6 +508,23 @@ async fn a_missing_folder_pauses_only_its_work_until_it_returns_or_is_reselected
     let done = c.until(post, |s| s.rows.post[0].state == PostState::Done).await;
     assert_eq!(done.rows.project[0].name, "new");
     assert_eq!(done.rows.post[1].state, PostState::Halted);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_ends_with_its_last_command() {
+    let home = tempfile::tempdir().unwrap();
+    let (engine, _core) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let post = c.post(home.path(), "k", "last command").await;
+    let say = async |key: &str| {
+        c.did(json!({ "key": key, "do": "say", "post": post, "parent": null, "body": key })).await;
+    };
+    c.until(post, |s| s.rows.post.iter().any(|p| p.title == "Last")).await;
+    say("one more").await;
+    c.until(post, |_| engine.given.lock().unwrap().iter().any(|g| g == "solved once")).await;
+    say("and another").await;
+    let resting = |s: &Sync| s.rows.session.iter().all(|s| s.state == SessionState::Resting);
+    c.until(post, |s| resting(s) && engine.given.lock().unwrap().iter().any(|g| g == "over")).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

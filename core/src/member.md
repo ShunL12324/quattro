@@ -23,7 +23,7 @@ Project: {project}, in the folder `{path}`, where you start.
 
 You were named to look at something or to answer. Change no files. Answer once, in full, and name the one who asked if they have to go on with it.
 
-Leave nothing running when you end your turn, and never wait or poll for anyone.
+`quattro done` ends your turn: clean up before it, and leave it for last. Leave nothing running, and never wait or poll for anyone.
 
 ## Commands
 
