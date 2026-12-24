@@ -314,13 +314,7 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
     // Windows: everything the check starts is in one job, ended with it (Git Bash's own programs
     // do not show up as its children, so stopping the tree would miss them)
     #[cfg(windows)]
-    let _job = child.raw_handle().and_then(|h| {
-        let mut info = win32job::ExtendedLimitInfo::new();
-        info.limit_kill_on_job_close();
-        let job = win32job::Job::create_with_limit_info(&info).ok()?;
-        job.assign_process(h as isize).ok()?;
-        Some(job)
-    });
+    let _job = job_of(&child);
     // what it printed, kept as it comes (a process it left behind may hold the pipe open: the
     // reading is not waited on for long once the check itself has ended)
     let kept: Arc<Mutex<Vec<u8>>> = Arc::default();
@@ -378,6 +372,16 @@ fn program_for(name: &str, path: &std::ffi::OsStr) -> std::path::PathBuf {
     #[cfg(not(windows))]
     let _ = path;
     std::path::PathBuf::from(name)
+}
+
+/// A job that ends the process, and everything it starts, when it is dropped.
+#[cfg(windows)]
+pub(crate) fn job_of(child: &tokio::process::Child) -> Option<win32job::Job> {
+    let mut info = win32job::ExtendedLimitInfo::new();
+    info.limit_kill_on_job_close();
+    let job = win32job::Job::create_with_limit_info(&info).ok()?;
+    job.assign_process(child.raw_handle()? as isize).ok()?;
+    Some(job)
 }
 
 /// A program for this process's own PATH, as [`program_for`]; an npm shim (`.cmd`) is found too.
