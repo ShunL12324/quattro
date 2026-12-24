@@ -180,8 +180,13 @@ pub enum Cmd {
         #[command(subcommand)]
         cmd: Option<LibCmd>,
     },
-    /// Print detailed rules: board, worktree, recruit
+    /// Print detailed rules: board, worktree, recruit, usage
     Guide { topic: Option<String> },
+    /// Usage from the user's own script, instead of an engine's report (`quattro guide usage`)
+    Usage {
+        #[command(subcommand)]
+        cmd: UsageCmd,
+    },
     /// A thread is one matter of the group, with a chat, board and wake-ups of its own. Without a
     /// subcommand: the group's threads
     Thread {
@@ -327,6 +332,17 @@ pub enum LeftoverCmd {
     Clear { id: String },
     /// Stop a process left running, with everything it started (`p<PID>`)
     Stop { id: String },
+}
+
+#[derive(Subcommand)]
+pub enum UsageCmd {
+    /// Report the engine's usage with this script from now on (kept in Quattro's settings.json), and
+    /// run it once
+    Set { engine: String, script: PathBuf },
+    /// Run the engine's script once: what Quattro read from it, or what is wrong
+    Check { engine: String },
+    /// Go back to the engine's own report
+    Unset { engine: String },
 }
 
 #[derive(Subcommand)]
@@ -750,6 +766,74 @@ fn urlencode(s: &str) -> String {
 
 // ---------------------------------------------------------------- commands
 
+fn usage(c: &Client, cmd: &UsageCmd) -> Result<()> {
+    let (UsageCmd::Set { engine, .. } | UsageCmd::Check { engine } | UsageCmd::Unset { engine }) = cmd;
+    if !crate::model::ENGINES.contains(&engine.as_str()) {
+        bail!("unknown engine {engine} (use {})", crate::model::ENGINES.join(", "));
+    }
+    let settings: Value = c.json("GET", "/api/usage", None)?;
+    let file = PathBuf::from(settings["path"].as_str().context("the daemon is older than this command")?);
+    let write = |script: Option<&str>| {
+        crate::settings_file::set_usage_script(&file, engine, script)
+            .map_err(|e| anyhow::anyhow!("{} was not changed: {e}", file.display()))
+    };
+    match cmd {
+        UsageCmd::Set { script, .. } => {
+            let script = std::path::absolute(script)?;
+            if !script.is_file() {
+                bail!("{} was not found", script.display());
+            }
+            write(Some(&script.to_string_lossy()))?;
+            println!("{} now names it", file.display());
+        }
+        UsageCmd::Unset { .. } => {
+            write(None)?;
+            println!("{engine}: no usage script any more");
+            return Ok(());
+        }
+        UsageCmd::Check { .. } => {}
+    }
+    // (read again: it may have been written just now)
+    let settings: Value = c.json("GET", "/api/usage", None)?;
+    if let Some(e) = settings["error"]["error"].as_str() {
+        bail!("{e}\n(the file: {})", settings["path"].as_str().unwrap_or("settings.json"));
+    }
+    let q: Value = c.json("POST", &format!("/api/usage/{engine}/check"), None)?;
+    if let Some(e) = q["error"]["error"].as_str() {
+        bail!("{e}");
+    }
+    for line in usage_lines(&q) {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+/// An engine's usage as `quattro usage check` prints it.
+fn usage_lines(q: &Value) -> Vec<String> {
+    let plan = q["plan"].as_str().map(|p| format!(" · plan {p}")).unwrap_or_default();
+    let mut lines = vec![format!("{}{plan}: the script works", q["engine"].as_str().unwrap_or("?"))];
+    let windows = q["windows"].as_array().cloned().unwrap_or_default();
+    for w in &windows {
+        let unit = w["unit"].as_str().unwrap_or("");
+        let mut parts: Vec<String> = w["used_pct"].as_i64().map(|p| format!("{p}% used")).into_iter().collect();
+        if unit != "percent" {
+            let amounts = ["used", "limit", "remaining"];
+            let said = amounts.iter().filter_map(|k| Some(format!("{k} {}", w[*k].as_f64()?)));
+            parts.push(format!("{} ({unit})", said.collect::<Vec<_>>().join(", ")));
+        }
+        parts.extend(w["resets_at"].as_str().map(|t| format!("resets {t}")));
+        let model = w["group"].as_str().map(|m| format!("{m}, ")).unwrap_or_default();
+        lines.push(format!("  {model}{}: {}", w["window"].as_str().unwrap_or("?"), parts.join(" · ")));
+    }
+    if windows.is_empty() {
+        lines.push("  it names no limits: nothing is shown".into());
+    }
+    if q["limited"] == true {
+        lines.push("  used up: members on it are shown as such, and their lead is told".into());
+    }
+    lines
+}
+
 pub fn run(cli: Cli) -> Result<()> {
     if let Cmd::Group(GroupCmd::List) = cli.cmd {
         let groups: Vec<Group> = Client::new().json("GET", "/api/groups", None)?;
@@ -800,6 +884,11 @@ pub fn run(cli: Cli) -> Result<()> {
             );
         }
         return Ok(());
+    }
+
+    // So does its usage.
+    if let Cmd::Usage { cmd } = &cli.cmd {
+        return usage(&Client::new(), cmd);
     }
 
     let ctx = Ctx::new(cli.group)?;
@@ -964,7 +1053,7 @@ pub fn run(cli: Cli) -> Result<()> {
             println!("{name} left the group");
         }
         Cmd::Guide { topic: None } => {
-            println!("Topics: board, worktree, recruit. Run `quattro guide <topic>`.");
+            println!("Topics: board, worktree, recruit, usage. Run `quattro guide <topic>`.");
         }
         Cmd::Guide { topic: Some(topic) } => {
             let member = if ctx.me == BOSS { String::new() } else { format!("?member={}", urlencode(&ctx.me)) };
@@ -1052,7 +1141,7 @@ pub fn run(cli: Cli) -> Result<()> {
             c.send("POST", &ctx.path("/closed"), Some(body))?;
             println!("closed; end your turn");
         }
-        Cmd::Models { .. } => unreachable!("handled before group resolution"),
+        Cmd::Models { .. } | Cmd::Usage { .. } => unreachable!("handled before group resolution"),
         Cmd::Configure { name, cfg } => {
             let m: Member = c.json("PATCH", &ctx.path(&format!("/members/{name}")), Some(cfg.json()))?;
             println!("{}: {} {} — {}", m.name, m.engine, m.model.unwrap_or_default(), m.role);
