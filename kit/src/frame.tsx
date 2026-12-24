@@ -63,6 +63,8 @@ export function RailGroup(p: { title: string; action?: ReactNode; children: Reac
 /** `count`: posts that wait for the boss. While some do, `workingLabel` is left out, not to be read as one with it. */
 export function RailRow(p: {
   label: string;
+  /** Chooses the mark, whatever the label becomes. */
+  seed?: number;
   icon?: IconName;
   selected?: boolean;
   count?: number;
@@ -79,10 +81,10 @@ export function RailRow(p: {
     if (restoreFocus) rowRef.current?.focus({ preventScroll: true });
   }, []);
 
-  // The rail only receives a label. Keep its mark stable when the list reorders.
+  // Keep the mark stable when the list reorders.
   let hash = 2166136261;
   for (const ch of p.label) hash = Math.imul(hash ^ ch.codePointAt(0)!, 16777619);
-  const mark = hash >>> 28;
+  const mark = p.seed === undefined ? hash >>> 28 : p.seed % 16;
   return (
     <>
       <button

@@ -28,6 +28,8 @@ use crate::contract::Tokens;
 use crate::log;
 use crate::model::Again;
 
+/// What `claude --bg` says of a folder it has no trust for.
+const NOT_TRUSTED: &str = "Workspace not trusted";
 /// How often the transcript and the session's status are read while a run goes on. (Claude Code tells
 /// through hooks when a run is over, not what it says on the way or that its process died.)
 const LOOK: Duration = Duration::from_millis(600);
@@ -156,6 +158,22 @@ impl Claude {
     }
 
     async fn claude(&self, cwd: &Path, args: &[String]) -> Result<String> {
+        let mut tries = 0;
+        loop {
+            match self.claude_once(cwd, args).await {
+                // it started nothing: whoever wrote its config last did not have the folder's trust yet
+                Err(e) if tries < 3 && e.to_string().contains(NOT_TRUSTED) => {
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    let cwd = cwd.to_path_buf();
+                    tokio::task::spawn_blocking(move || config::trust(&cwd)).await??;
+                }
+                over => return over,
+            }
+        }
+    }
+
+    async fn claude_once(&self, cwd: &Path, args: &[String]) -> Result<String> {
         let shell = path::user("claude").await;
         let mut cmd = tokio::process::Command::new(Self::program(&shell.path).await?);
         let (lock, nothing) = crate::git::READS_LOCK_NOTHING;

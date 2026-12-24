@@ -42,6 +42,24 @@ const GIVEN: Duration = Duration::from_secs(5);
 pub struct Agy {
     /// Instead of the installed `agy acp`, for tests.
     pub command: Option<Vec<OsString>>,
+    pub patience: Patience,
+}
+
+/// How long a run that shows nothing is waited for. One at work may well be silent for long (a command, a
+/// long thought), so neither counts once it did anything else.
+#[derive(Clone, Copy)]
+pub struct Patience {
+    /// After Antigravity's own line that it broke off: its answer comes with that line, or never (seen
+    /// when it started without the network and knew no model).
+    pub broken: Duration,
+    /// For the first sign that the model has the message: nothing was done yet that a new try could repeat.
+    pub first: Duration,
+}
+
+impl Default for Patience {
+    fn default() -> Self {
+        Self { broken: Duration::from_secs(60), first: Duration::from_secs(10 * 60) }
+    }
 }
 
 impl Engine for Agy {
@@ -70,7 +88,7 @@ impl Engine for Agy {
                     (Some(held), talk)
                 }
             };
-            let over = follow(job, held, talk, inbox, report).await;
+            let over = follow(job, held, talk, self.patience, inbox, report).await;
             // (one that started without the network does not get its models later)
             if over.as_ref().is_err_and(|e| e.downcast_ref::<Fault>().is_some_and(|f| f.again == Again::Away)) {
                 self.park(&job.dir, "").await;
@@ -226,11 +244,14 @@ async fn follow(
     job: &Job,
     mut held: Option<Held>,
     mut talk: Talk,
+    patience: Patience,
     inbox: &mut Inbox,
     report: &(dyn Fn(Report) + Send + Sync),
 ) -> Result<()> {
     let started = Instant::now();
     let mut stopped: Option<Instant> = None;
+    // when the transcript last grew
+    let mut moved = (talk.offset, started);
     let mut told = Told::default();
     let mut tick = tokio::time::interval(LOOK);
     loop {
@@ -262,6 +283,21 @@ async fn follow(
             }
             return Ok(());
         }
+        if moved.0 != talk.offset {
+            moved = (talk.offset, Instant::now());
+        }
+        if stopped.is_none() {
+            // (its process goes with it: it would not come back to life)
+            if let Some(why) = broke_off(&talk.run.says).filter(|_| talk.run.saying)
+                && moved.1.elapsed() > patience.broken
+            {
+                return Err(Fault::agy(why).into());
+            }
+            if !talk.run.begun && started.elapsed() > patience.first {
+                let why = format!("Antigravity showed no sign of work for {} minutes", patience.first.as_secs() / 60);
+                return Err(Fault::away(why).into());
+            }
+        }
         talk.answer(h).await?;
         tokio::select! {
             Some(incoming) = inbox.recv() => match incoming {
@@ -288,8 +324,8 @@ async fn follow(
 fn ended(end: &Result<Value, String>, says: &str) -> Result<()> {
     match end {
         Ok(v) => match str_at(v, "/stopReason") {
-            Some("end_turn") => match says.rsplit_once("\n⚠ ") {
-                Some((_, why)) => Err(Fault::agy(why.trim()).into()),
+            Some("end_turn") => match broke_off(says) {
+                Some(why) => Err(Fault::agy(why).into()),
                 None => Ok(()),
             },
             Some("max_tokens") => bail!("Antigravity's answer was longer than it may be"),
@@ -298,6 +334,11 @@ fn ended(end: &Result<Value, String>, says: &str) -> Result<()> {
         },
         Err(e) => Err(Fault::agy(e).into()),
     }
+}
+
+/// Antigravity's own line at the end of a text, that the run broke off.
+fn broke_off(says: &str) -> Option<&str> {
+    says.rsplit_once("\n⚠ ").map(|(_, why)| why.trim())
 }
 
 /// What the report has already.
@@ -377,6 +418,8 @@ struct Run {
     /// The last text, and whether more of it may come.
     says: String,
     saying: bool,
+    /// The model did something with it.
+    begun: bool,
     /// Used by prompts that were answered, and by the one that is not.
     done: Tokens,
     now: Tokens,
@@ -479,7 +522,13 @@ impl Talk {
 
     fn update(&mut self, u: &Value) {
         let run = &mut self.run;
-        match str_at(u, "/sessionUpdate") {
+        let kind = str_at(u, "/sessionUpdate");
+        // (these come of themselves; one not known here counts as work)
+        run.begun |= !matches!(
+            kind,
+            Some("user_message_chunk" | "available_commands_update" | "session_info_update" | "current_mode_update")
+        );
+        match kind {
             Some("agent_message_chunk") => {
                 if !run.saying {
                     run.says.clear();

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use quattro_core::contract::Tokens;
-use quattro_core::engine::agy::{self, Agy};
+use quattro_core::engine::agy::{self, Agy, Patience};
 use quattro_core::engine::fault::Fault;
 use quattro_core::engine::{Engine, Inbox, Incoming, Job, Report, Start};
 use quattro_core::model::Again;
@@ -89,6 +89,13 @@ fn stand_in() {
                         send(ask);
                         asking = Some(v["id"].clone());
                     }
+                    // as one that started without the network: no answer comes
+                    t if t.contains("no models") => {
+                        says("\n⚠ failed to construct executor: unknown model key X: model not found\n");
+                    }
+                    t if t.contains("silent") => {
+                        update(json!({ "sessionUpdate": "available_commands_update", "availableCommands": [] }));
+                    }
                     t if t.contains("offline") => {
                         says("One, two");
                         says("\n⚠ There was a network issue connecting to the server, please try again.\n");
@@ -126,7 +133,8 @@ struct Going {
 fn engine() -> Agy {
     let me = std::env::current_exe().unwrap();
     let args = ["--ignored", "--exact", "stand_in", "--nocapture"];
-    Agy { command: Some(std::iter::once(me.into()).chain(args.map(Into::into)).collect()) }
+    let command = Some(std::iter::once(me.into()).chain(args.map(Into::into)).collect());
+    Agy { command, ..Agy::default() }
 }
 
 fn tell(engine_ref: Option<&str>, text: &str) -> Start {
@@ -337,6 +345,29 @@ async fn without_the_network_the_conversation_waits() {
     std::fs::write(project.join("sessions"), known).unwrap();
     assert_eq!(place.run(tell(Some("s1"), "back")).end().await.0, Ok(()));
     assert_eq!(place.lines("told").last().unwrap(), "s1: back");
+    place.park().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_hangs_waits_for_the_service() {
+    let place = Place::new();
+    let short = Duration::from_millis(400);
+    let long = Duration::from_secs(60);
+    let run = |patience, text| place.run_on(Agy { patience, ..engine() }, "neon", tell(None, text));
+    for (patience, text) in
+        [(Patience { broken: short, first: long }, "no models"), (Patience { broken: long, first: short }, "silent")]
+    {
+        let over = tokio::time::timeout(Duration::from_secs(20), run(patience, text).over).await.expect(text);
+        assert_eq!(over.unwrap().unwrap_err().downcast::<Fault>().unwrap().again, Again::Away, "{text}");
+        until("its process is gone", || place.running() == 0).await;
+    }
+    // one at work may be silent
+    let working = run(Patience { broken: short, first: short }, "wait");
+    working.working().await;
+    tokio::time::sleep(3 * short).await;
+    assert!(!working.over.is_finished());
+    place.go();
+    assert_eq!(working.end().await.0, Ok(()));
     place.park().await;
 }
 
