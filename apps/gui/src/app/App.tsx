@@ -20,6 +20,7 @@ import { ms, reduced, token } from "../design/motion";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
+import { OfficePage } from "../features/office/OfficePage";
 import { DetailDialog } from "../features/panel/DetailDialog";
 import { Panel } from "../features/panel/Panel";
 import { TaskDetail } from "../features/tasks/TaskDetail";
@@ -510,7 +511,9 @@ export default function App() {
   }, [error]);
 
   const head = groupsLoaded && active !== null;
-  const panel = head;
+  // the office has no side panel; without threads beside main there is no office
+  const office = useStore((s) => s.view === "office" && s.active !== null && several(s.groups, s.active)) && head;
+  const panel = head && !office;
   // every detail is a modal over the window: a member's and a task's here (#617); a file's, a diff's,
   // a document's and the group overview from their tab (#630)
   const memberOpen = head && view === "member" && !!focusMember;
@@ -566,16 +569,20 @@ export default function App() {
                 data-remote={activeHost ? "" : undefined}
                 data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
               >
-                {threadPane && <ThreadPane key={project} project={project!} />}
-                <GroupHeader />
-                <section className="main-body">
-                  <GroupViews groupId={active} view={CachedChat} />
-                </section>
+                {threadPane && <ThreadPane key={`threads-${project}`} project={project!} />}
+                {office && <OfficePage key={`office-${project}`} project={project!} />}
+                {/* the conversation and its panel wait as they are */}
+                <Activity mode={office ? "hidden" : "visible"}>
+                  <GroupHeader />
+                  <section className="main-body">
+                    <GroupViews groupId={active} view={CachedChat} />
+                  </section>
+                </Activity>
               </section>
             </>
           )}
-          {panel && (
-            <>
+          {head && (
+            <Activity mode={office ? "hidden" : "visible"}>
               <div className="panel-col side-dock" inert={!panelOpen} data-tauri-drag-region>
                 <GroupViews groupId={active} view={CachedPanel} />
               </div>
@@ -590,7 +597,7 @@ export default function App() {
                   onKeyDown={onResizeKeyDown}
                 />
               )}
-            </>
+            </Activity>
           )}
         </div>
       </MachineContext.Provider>

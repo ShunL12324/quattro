@@ -180,6 +180,74 @@ export const SCENARIOS = [
     },
   },
   {
+    // a room for each thread somebody is at; a click on one is back in the conversation
+    name: "threads: the office",
+    threads: true,
+    run: async ({ page, snap }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "office", detail });
+      await page.locator(".thread-pane .office-row").click();
+      await page.waitForTimeout(600);
+      out.push(...(await snap(await checks(page, [...all(".office-head"), ...all(".office-page")]))));
+      const tiles = page.locator(".office-tile");
+      if (!(await tiles.count())) fail("no room");
+      if (await page.locator(".side-dock:visible, .composer:visible").count()) fail("the conversation still shows");
+      // every drawing is in its tile
+      const wide = await page.evaluate(
+        () =>
+          [...document.querySelectorAll(".office-tile")].filter((tile) => {
+            const [t, r] = [tile, tile.querySelector(".office-stage")].map((e) => e.getBoundingClientRect());
+            return r.left < t.left || r.right > t.right || r.bottom > t.bottom || r.width < 40;
+          }).length,
+      );
+      if (wide) fail(`${wide} rooms reach out of their tile, or are not drawn`);
+      // the app's own motion setting stops the figures, and lets them go on
+      const drawn = (motion) =>
+        page.evaluate(async (value) => {
+          const root = document.documentElement;
+          const [was, proto] = [root.dataset.motion, CanvasRenderingContext2D.prototype];
+          const { clearRect } = proto;
+          let count = 0;
+          root.dataset.motion = value;
+          await new Promise((done) => setTimeout(done, 200));
+          proto.clearRect = function (...args) {
+            count++;
+            return clearRect.apply(this, args);
+          };
+          await new Promise((done) => setTimeout(done, 600));
+          proto.clearRect = clearRect;
+          root.dataset.motion = was;
+          return count;
+        }, motion);
+      if (!(await drawn("full"))) fail("nobody at work moves");
+      if (await drawn("reduce")) fail("the figures move although motion is reduced");
+      if (await tiles.count()) {
+        const title = await tiles.first().locator("b").innerText();
+        await tiles.first().click();
+        await page.waitForTimeout(500);
+        const head = await page.locator(".group-head:visible h2").innerText();
+        if (!head.includes(title)) fail(`the room of "${title}" opens "${head}"`);
+      }
+      // from the office to another project and back, twice: no thread column stays behind
+      const here = await page.locator(".rail .group-row.selected").getAttribute("data-group");
+      for (let round = 0; round < 2; round++) {
+        await page.locator(".thread-pane .office-row").first().click();
+        await page.waitForTimeout(300);
+        await page.locator(`.rail .group-row:not([data-group="${here}"])`).first().click();
+        await page.waitForTimeout(300);
+        if (await page.locator(".office-page").count()) fail("the office stays when another project opens");
+        await page.locator(`.rail .group-row[data-group="${here}"]`).click();
+        await page.waitForTimeout(300);
+        const columns = await page.locator(".thread-pane").count();
+        if (columns !== 1) {
+          fail(`${columns} thread columns after leaving the office for another project`);
+          break;
+        }
+      }
+      return out;
+    },
+  },
+  {
     // a thread's life: not begun yet, asked about before it is done, and done
     name: "threads: begin and finish",
     threads: true,
@@ -504,20 +572,52 @@ export const SCENARIOS = [
       const box = page.locator(".composer textarea:visible");
       const words = "这句话马上就在";
       const shown = () => page.locator(".message.own:visible").filter({ hasText: words }).count();
+      const history = page.locator(".history:visible").first();
+      const gap = () => history.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+      let groupId;
       let answer;
       const asked = new Promise((r) => (answer = r));
       const posts = (url) => /\/api\/groups\/\d+\/messages$/.test(url.pathname);
       await page.route(posts, async (route) => {
         if (route.request().method() !== "POST") return route.fallback();
+        groupId = +/groups\/(\d+)/.exec(route.request().url())[1];
         await asked;
         await route.fulfill({ status: 500, json: { error: "no" } });
       });
+      await history.evaluate((el) => (el.scrollTop -= 400));
+      await page.waitForTimeout(200);
       await box.fill(words);
       await box.press("Enter");
       await page.waitForTimeout(250);
       if ((await shown()) !== 1) fail("the message is not in the conversation while it is on its way");
       if (await box.inputValue()) fail("the box still holds the message while it is on its way");
       await box.pressSequentially("后面的");
+      // it was sent while scrolled up: the chat went to its end, and stays there when a member's message
+      // comes in above the one on its way
+      if ((await gap()) > 2) fail(`a message sent while scrolled up leaves the chat ${await gap()} px above its end`);
+      await page.evaluate(
+        (group_id) =>
+          window.__layoutEvent({
+            kind: "message",
+            group_id,
+            message: {
+              id: 2 ** 40,
+              group_id,
+              sender: "kai",
+              text: "这边也好了。",
+              mentions: [],
+              kind: "chat",
+              reply_to: null,
+              attachments: [],
+              created_at: new Date().toISOString(),
+            },
+          }),
+        groupId,
+      );
+      await page.waitForTimeout(300);
+      if (!(await page.locator(".message:visible").filter({ hasText: "这边也好了。" }).count()))
+        fail("the member's message is not shown");
+      if ((await gap()) > 2) fail(`a member's message leaves the chat ${await gap()} px above its end`);
       answer();
       await page.waitForTimeout(400);
       if (await shown()) fail("a message that was not delivered stays in the conversation");

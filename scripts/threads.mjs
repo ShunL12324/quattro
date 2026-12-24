@@ -150,7 +150,7 @@ async function part(title, f) {
 const refused = (p) => p.then(() => false, () => true);
 
 /** Everything the database holds of a project's main, but for what tells it from a thread. */
-const NEWER = Object.fromEntries(["project", "title", "titled", "threads", "closed_at", "result", "origin", "person"].map((k) => [k, undefined]));
+const NEWER = Object.fromEntries(["project", "title", "figure", "titled", "threads", "closed_at", "result", "origin", "person"].map((k) => [k, undefined]));
 function snapshot(g) {
   const all = {};
   const own = "group_id = ?";
@@ -166,6 +166,8 @@ const shown = async (g) => {
   const former = await api("GET", `/groups/${g}/former`);
   // members have these since 0.1.82: empty for everyone from before
   for (const m of [...d.members, ...former]) for (const k of ["title", "last_turn_at"]) if (!m[k]) delete m[k];
+  // (and a figure, which the update gives to everyone on the team)
+  for (const m of [...d.members, ...former]) delete m.figure;
   return JSON.stringify([d, await api("GET", `/groups/${g}/library`), former]);
 };
 

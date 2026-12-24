@@ -1122,7 +1122,7 @@ summary .ic-chevron-right {
   padding-inline: var(--u2);
   margin-left: calc(-1 * var(--u2));
 }
-.extra-info > summary + * {
+.extra-info > :not(summary) {
   margin-top: var(--u4);
 }
 
