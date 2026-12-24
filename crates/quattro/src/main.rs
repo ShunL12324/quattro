@@ -13,9 +13,11 @@ mod console;
 mod engine;
 mod files;
 mod fork;
+mod heavy;
 mod im;
 mod leftovers;
 mod library;
+mod memory;
 mod merge;
 mod model;
 mod models;
@@ -49,7 +51,7 @@ fn main() {
 }
 
 /// `$QUATTRO_HOME`, or `~/.quattro`.
-fn home() -> Result<PathBuf> {
+pub(crate) fn home() -> Result<PathBuf> {
     match std::env::var_os("QUATTRO_HOME") {
         Some(h) => Ok(PathBuf::from(h)),
         None => Ok(dirs::home_dir().context("no home directory")?.join(".quattro")),

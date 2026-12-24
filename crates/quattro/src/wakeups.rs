@@ -380,6 +380,16 @@ fn program_for(name: &str, path: &std::ffi::OsStr) -> std::path::PathBuf {
     std::path::PathBuf::from(name)
 }
 
+/// A program for this process's own PATH, as [`program_for`]; an npm shim (`.cmd`) is found too.
+pub(crate) fn program_on_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let named = program_for(name, &path);
+    if named.components().count() > 1 {
+        return named;
+    }
+    crate::engine::launch::resolve(name, &path).unwrap_or(named)
+}
+
 /// Stops a check and everything it started.
 pub(crate) async fn kill_tree(pid: u32) {
     #[cfg(windows)]

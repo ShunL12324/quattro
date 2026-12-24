@@ -84,6 +84,13 @@ pub enum Cmd {
         #[arg(last = true)]
         cmd: Vec<String>,
     },
+    /// Run a heavy command (a build, a full test run, a browser) when it is its turn on this computer:
+    /// two at a time over all projects, one while memory is short. Its output and exit code are the
+    /// command's own. Without a command: who is running and waiting
+    Heavy {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        cmd: Vec<String>,
+    },
     /// Ask the boss for a decision (lead only). It waits in the boss's open decisions until the boss answers.
     Ask {
         #[arg(long)]
@@ -761,6 +768,17 @@ pub fn run(cli: Cli) -> Result<()> {
         return Ok(());
     }
 
+    // (no daemon, no group: anyone on this computer)
+    if let Cmd::Heavy { cmd } = &cli.cmd {
+        let home = crate::home()?;
+        if cmd.is_empty() {
+            println!("{}", crate::heavy::show(&home)?);
+            return Ok(());
+        }
+        let var = |name: &str| std::env::var(name).unwrap_or_default();
+        std::process::exit(crate::heavy::run(&home, &var("QUATTRO_GROUP"), &var("QUATTRO_MEMBER"), cmd)?);
+    }
+
     // Model lists belong to an engine, not a group.
     if let Cmd::Models { engine, refresh } = &cli.cmd {
         let (engine, refresh) = (engine.clone(), *refresh);
@@ -1059,7 +1077,7 @@ pub fn run(cli: Cli) -> Result<()> {
                 println!("{who} reloads its MCP servers and skills when its next turn starts (conversation kept)");
             }
         }
-        Cmd::Daemon { .. } | Cmd::Group(_) => unreachable!(),
+        Cmd::Daemon { .. } | Cmd::Group(_) | Cmd::Heavy { .. } => unreachable!(),
     }
     Ok(())
 }
