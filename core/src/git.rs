@@ -163,12 +163,17 @@ pub struct Changes {
 /// What the branch changes against where it left `into`. With its folder, also what is not committed there.
 pub fn changes(dir: &Path, folder: Option<&Path>, branch: &str, into: &str) -> anyhow::Result<Changes> {
     let base = git(dir, &["merge-base", &head(into), &head(branch)])?;
-    let diff = ["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", &base];
-    let out = match folder {
-        Some(folder) => git(folder, &diff)?,
-        None => git(dir, &[&diff[..], &[&head(branch)]].concat())?,
-    };
     let mut sum = Changes::default();
+    if let Some(folder) = folder {
+        // New files too: the page lists them, and a piece may have nothing else so far.
+        for file in crate::changes::working(folder, base)? {
+            sum.added += i64::try_from(file.added)?;
+            sum.removed += i64::try_from(file.removed)?;
+            sum.paths.push(file.path);
+        }
+        return Ok(sum);
+    }
+    let out = git(dir, &["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", &base, &head(branch)])?;
     for line in out.split('\0').filter(|l| !l.is_empty()) {
         let mut parts = line.splitn(3, '\t');
         // (`-` for a file that is not text)

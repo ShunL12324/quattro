@@ -1699,6 +1699,7 @@ function PostContent({
           postId={postId}
           target={openChanges}
           branchTotals={branchTotals}
+          folderMissing={projectMissing}
           onClose={handleCloseChanges}
           t={t}
         />

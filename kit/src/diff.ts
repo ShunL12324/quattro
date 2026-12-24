@@ -6,6 +6,8 @@ export interface DiffLine {
   oldNum: number | null;
   newNum: number | null;
   text: string;
+  /** Reads the same as the line it takes the place of: only how it ends is different. */
+  ending?: true;
 }
 
 export type DiffItem = { type: "hunk"; header: string } | { type: "line"; line: DiffLine };
@@ -31,8 +33,7 @@ function clipLine(text: string): string {
 /** Parses a unified diff patch into hunk headers and numbered lines. */
 export function parsePatch(patch: string): ParsedPatch {
   if (!patch) return { items: [], added: 0, removed: 0 };
-  const normalized = patch.replace(/\r\n/g, "\n");
-  const body = normalized.endsWith("\n") ? normalized.slice(0, -1) : normalized;
+  const body = patch.replace(/\r?\n$/, "");
   if (!body) return { items: [], added: 0, removed: 0 };
 
   const items: DiffItem[] = [];
@@ -42,7 +43,12 @@ export function parsePatch(patch: string): ParsedPatch {
   let newNum = 1;
   let inHunk = false;
 
-  for (const raw of body.split("\n")) {
+  // Deletions that no addition stands against yet.
+  let gone: string[] = [];
+
+  for (const full of body.split("\n")) {
+    const raw = full.endsWith("\r") ? full.slice(0, -1) : full;
+    if (!raw.startsWith("+") && !raw.startsWith("-") && !raw.startsWith("\\")) gone = [];
     if (raw.startsWith("@@")) {
       const m = HUNK_RE.exec(raw);
       if (m) {
@@ -63,10 +69,17 @@ export function parsePatch(patch: string): ParsedPatch {
       added += 1;
       items.push({
         type: "line",
-        line: { kind: "add", oldNum: null, newNum: newNum++, text: clipLine(raw.slice(1)) },
+        line: {
+          kind: "add",
+          oldNum: null,
+          newNum: newNum++,
+          text: clipLine(raw.slice(1)),
+          ...(gone.shift() === raw.slice(1) && { ending: true }),
+        },
       });
     } else if (raw.startsWith("-")) {
       removed += 1;
+      gone.push(raw.slice(1));
       items.push({
         type: "line",
         line: { kind: "del", oldNum: oldNum++, newNum: null, text: clipLine(raw.slice(1)) },
