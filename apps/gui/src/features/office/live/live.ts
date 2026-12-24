@@ -29,6 +29,19 @@ const idle = () =>
     else setTimeout(done, 500);
   });
 
+/** Resolves once there is somebody to see in `host` and it has been on the screen for a moment (never, if `over`). */
+const inView = (host: HTMLElement, over: AbortSignal) =>
+  new Promise<void>((done) => {
+    let timer = 0;
+    const watch = new IntersectionObserver((entries) => {
+      clearTimeout(timer);
+      if (entries[entries.length - 1].isIntersecting)
+        timer = window.setTimeout(() => (watch.disconnect(), done()), 1500);
+    });
+    watch.observe(host);
+    over.addEventListener("abort", () => (clearTimeout(timer), watch.disconnect()));
+  });
+
 async function make(): Promise<Office | null> {
   try {
     await idle();
@@ -114,6 +127,11 @@ export const live: Painter = (host, people, layout) => {
     if (calm.matches) return still();
     // the room that is being shown goes on at once
     if (shown?.host !== host) still();
+    // (three.js and the people are 2.5 MB: only for a room that is looked at, never while the app starts)
+    if (!made) {
+      if (!people.length) return;
+      await inView(host, over.signal);
+    }
     const office = await (made ??= make());
     if (over.signal.aborted) return;
     if (!office || calm.matches) return still();
