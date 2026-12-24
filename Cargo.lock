@@ -3389,7 +3389,7 @@ checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
 
 [[package]]
 name = "quattro-core"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -3425,7 +3425,7 @@ dependencies = [
 
 [[package]]
 name = "quattro-next"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "block2",
  "objc2",
