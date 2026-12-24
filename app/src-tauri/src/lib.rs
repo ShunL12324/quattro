@@ -508,6 +508,8 @@ mod tests {
             while !stop.load(Ordering::SeqCst) && Instant::now() < deadline {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
+                        // (on Windows it is non-blocking like its listener: the request may not be there yet)
+                        let _ = stream.set_nonblocking(false);
                         let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
                         let mut buf = [0u8; 1024];
                         let n = stream.read(&mut buf).unwrap_or(0);
@@ -638,6 +640,8 @@ mod tests {
             while !stop_flag.load(Ordering::SeqCst) && Instant::now() < deadline {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
+                        // (on Windows it is non-blocking like its listener: the request may not be there yet)
+                        let _ = stream.set_nonblocking(false);
                         let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
                         let mut buf = [0u8; 512];
                         let _ = stream.read(&mut buf);
