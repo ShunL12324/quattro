@@ -144,8 +144,9 @@ mod platform {
     pub fn send(app: &AppHandle, title: &str, body: &str, project: i64, post_n: i64) -> Result<(), String> {
         let doc = XmlDocument::new().map_err(|e| e.to_string())?;
         // Installed builds register the protocol with Windows, so history entries keep their target.
-        // Unbundled development builds use the in-process click handler.
-        let destination = (!tauri::is_dev()).then_some((project, post_n));
+        // Unbundled development builds use the in-process click handler, and so does an app with a data folder of
+        // its own: the protocol opens the boss's.
+        let destination = (!tauri::is_dev() && crate::apart().is_none()).then_some((project, post_n));
         let xml = HSTRING::from(toast_xml(title, body, destination));
         doc.LoadXml(&xml).map_err(|e| e.to_string())?;
         let toast = ToastNotification::CreateToastNotification(&doc).map_err(|e| e.to_string())?;
