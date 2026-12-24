@@ -42,6 +42,8 @@ pub struct Runs {
     gates: Mutex<HashMap<i64, SessionGate>>,
     /// Sessions whose run was stopped while it started, until nothing is left of it: their engine is not to work.
     unwanted: Mutex<HashSet<i64>>,
+    /// Sessions whose member just did what its run was for: nothing is left of it but a last word.
+    over: Mutex<HashSet<i64>>,
     /// The core stops: a run that ends now was cut short.
     stopping: AtomicBool,
 }
@@ -65,6 +67,16 @@ impl Runs {
             let _ = inbox.send(Incoming::Hook(event));
         }
         serde_json::json!({})
+    }
+
+    /// The member did what ends its work.
+    pub fn did_its_last(&self, session: i64) {
+        lock(&self.over).insert(session);
+    }
+
+    /// Whether it did, for the hook after that very command; said once.
+    pub fn is_over(&self, session: i64) -> bool {
+        lock(&self.over).remove(&session)
     }
 
     fn gate(&self, session: i64) -> Arc<tokio::sync::Mutex<()>> {
@@ -335,6 +347,7 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
     };
     let (tx, inbox) = unbounded_channel();
     let mut inbox = Inbox::from(inbox);
+    lock(&core.runs.over).remove(&session.id);
     lock(&core.runs.running).insert(session.id, tx);
     let core = core.clone();
     tokio::spawn(async move {

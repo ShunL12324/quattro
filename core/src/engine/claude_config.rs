@@ -255,6 +255,7 @@ pub fn write_settings(job: &Job, path: &str, shell: &super::path::UserEnv) -> Re
     let auth = json!({ "Authorization": format!("Bearer {}", job.token) });
     let hook =
         json!([{ "hooks": [{ "type": "http", "url": format!("{}/hook", job.url), "headers": auth, "timeout": 5 }] }]);
+    let commands = json!([{ "matcher": "Bash|PowerShell", "hooks": hook[0]["hooks"] }]);
     let settings = json!({
         "crossSessionInbound": "accept",
         // a project's own MCP servers (.mcp.json) start without asking: a session started in the
@@ -265,7 +266,9 @@ pub fn write_settings(job: &Job, path: &str, shell: &super::path::UserEnv) -> Re
         "permissions": { "deny": ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"] },
         "env": env,
         // (SessionStart is not sent to http hooks; UserPromptSubmit tells when a message is taken)
-        "hooks": { "UserPromptSubmit": hook, "Stop": hook, "StopFailure": hook, "SessionEnd": hook },
+        "hooks": { "UserPromptSubmit": hook, "Stop": hook, "StopFailure": hook, "SessionEnd": hook,
+            // (its answer ends the run after the command that ended the work)
+            "PostToolUse": commands },
         // the boss's WeChat is Quattro's to answer, not each session's
         "enabledPlugins": { "cc-wechat@cc-wechat": false },
     });
