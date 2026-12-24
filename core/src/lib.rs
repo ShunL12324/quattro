@@ -1,5 +1,5 @@
 //! Quattro's core: posts, their members' work and everything that must go on while no window is open.
-//! Dependencies only point down: entries (api, cli) → run → schedule, pieces → flow → engine, prompt, git →
+//! Dependencies only point down: entries (api, cli, wechat) → run → schedule, pieces → flow → engine, prompt, git →
 //! store → model.
 
 pub mod api;
