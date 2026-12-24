@@ -6,12 +6,13 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
+use chrono::{DateTime, FixedOffset};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
-use super::{MEMBER_COLS, Store, group_row, member_row, message_row};
+use super::{MEMBER_COLS, Store, group_row, member_row, message_row, run_row};
 use crate::coded::coded;
-use crate::model::{Group, Member, Message, now};
+use crate::model::{Group, Member, Message, Origin, Run, now};
 
 /// The threads nobody works in: closed, or switched off with their project's.
 pub(super) const ASLEEP: &str = "SELECT t.id FROM groups t JOIN groups p ON p.id = t.project
@@ -131,7 +132,7 @@ impl Store {
     }
 
     /// Makes a thread with a row for each of the project's people (their setup, no conversation yet).
-    pub fn begin_thread(&self, project: i64, title: &str, titled: bool) -> Result<Group> {
+    pub fn begin_thread(&self, project: i64, title: &str, titled: bool, origin: Option<&Origin>) -> Result<Group> {
         let p = self.group(project)?;
         if p.project.is_some() {
             bail!("{} is a thread itself", p.name);
@@ -142,8 +143,18 @@ impl Store {
         let tx = self.conn.unchecked_transaction()?;
         let name = self.thread_name(&p.name, title, 0)?;
         tx.execute(
-            "INSERT INTO groups (name, cwd, chain_budget, im_channel, created_at, project, title, titled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            params![name, p.cwd, p.chain_budget, p.im_channel, now(), project, title, titled],
+            "INSERT INTO groups (name, cwd, chain_budget, im_channel, created_at, project, title, titled, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            params![
+                name,
+                p.cwd,
+                p.chain_budget,
+                p.im_channel,
+                now(),
+                project,
+                title,
+                titled,
+                origin.map(serde_json::to_string).transpose()?
+            ],
         )?;
         let id = tx.last_insert_rowid();
         for m in self.members(project)? {
@@ -194,6 +205,49 @@ impl Store {
         Ok(())
     }
 
+    pub fn set_origin(&self, id: i64, origin: &Origin) -> Result<Group> {
+        self.conn.execute("UPDATE groups SET origin = ? WHERE id = ?", params![serde_json::to_string(origin)?, id])?;
+        self.group(id)
+    }
+
+    /// What was said in a chat up to a message and a time, notices left out: the newest, oldest first.
+    pub fn said_before(&self, group_id: i64, upto: i64, until: &str, limit: i64) -> Result<Vec<Message>> {
+        let mut st = self.conn.prepare(
+            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id <= ? AND kind NOT IN ('system', 'note')
+             AND julianday(created_at) <= julianday(?) ORDER BY id DESC LIMIT ?) ORDER BY id",
+        )?;
+        Ok(st.query_map(params![group_id, upto, until, limit], message_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// What was said next in a chat after a message, up to a time, notices left out.
+    pub fn said_after(&self, group_id: i64, after: i64, until: &str, limit: i64) -> Result<Vec<Message>> {
+        let mut st = self.conn.prepare(
+            "SELECT * FROM messages WHERE group_id = ? AND id > ? AND kind NOT IN ('system', 'note')
+             AND julianday(created_at) <= julianday(?) ORDER BY id LIMIT ?",
+        )?;
+        Ok(st.query_map(params![group_id, after, until, limit], message_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A member's last turn begun by a time, and whether it began another after it.
+    pub fn runs_around(&self, member: i64, at: &DateTime<FixedOffset>) -> Result<(Option<Run>, bool)> {
+        let at = at.to_rfc3339();
+        let before = self
+            .conn
+            .query_row(
+                "SELECT * FROM runs WHERE member_id = ? AND julianday(started_at) <= julianday(?) ORDER BY id DESC LIMIT 1",
+                params![member, at],
+                run_row,
+            )
+            .optional()?;
+        let after = "SELECT 1 FROM runs WHERE member_id = ? AND julianday(started_at) > julianday(?)";
+        Ok((before, self.conn.prepare(after)?.exists(params![member, at])?))
+    }
+
+    /// Whether a turn of the member ever ended well.
+    pub fn has_worked(&self, member: i64) -> Result<bool> {
+        Ok(self.conn.prepare("SELECT 1 FROM runs WHERE member_id = ? AND status = 'ok'")?.exists([member])?)
+    }
+
     /// Copies the whole database to `to`, which must not exist yet.
     pub fn backup(&self, to: &Path) -> Result<()> {
         let path = to.to_str().context("the backup's path is not UTF-8")?;
@@ -219,14 +273,14 @@ mod tests {
         s.create_member(p.id, "lead", true, &cfg("claude")).unwrap();
         let kai = s.create_member(p.id, "kai", false, &cfg("codex")).unwrap();
         s.set_session(kai.id, Some("main-session")).unwrap();
-        assert!(s.begin_thread(p.id, "Footer", true).is_err(), "off until switched on");
+        assert!(s.begin_thread(p.id, "Footer", true, None).is_err(), "off until switched on");
         assert!(s.set_threads(p.id, true).unwrap().threads);
 
-        let a = s.begin_thread(p.id, "Footer", true).unwrap();
-        let b = s.begin_thread(p.id, "Footer", true).unwrap();
+        let a = s.begin_thread(p.id, "Footer", true, None).unwrap();
+        let b = s.begin_thread(p.id, "Footer", true, None).unwrap();
         assert_eq!((a.project, a.title.as_deref(), a.cwd.as_str()), (Some(p.id), Some("Footer"), "/p"));
         assert_ne!(a.name, b.name);
-        assert!(s.begin_thread(a.id, "deeper", true).is_err(), "a thread belongs to a project");
+        assert!(s.begin_thread(a.id, "deeper", true, None).is_err(), "a thread belongs to a project");
         assert_eq!(s.threads(p.id).unwrap().len(), 2);
         for t in [&a, &b] {
             let there = s.member_by_name(t.id, "kai").unwrap();

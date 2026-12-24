@@ -298,6 +298,25 @@ impl Notice {
         }
     }
 
+    /// A member first woken in a thread split off from another does not bring its memory of it
+    /// (crate::fork::Why): it begins with what was said there around that point.
+    pub fn fork_talk_only(member: &str, why: crate::fork::Why) -> Self {
+        use crate::fork::Why;
+        let reason = match why {
+            Why::Long => "is too long to copy",
+            Why::Cut => "cannot be copied up to that point",
+            Why::Failed => "could not be copied",
+        };
+        Self {
+            code: "fork_talk_only",
+            params: json!({ "member": member, "why": why.code() }),
+            text: format!(
+                "{member}'s conversation in the thread this one was split off from {reason}: it begins here with what \
+                 was said around that point."
+            ),
+        }
+    }
+
     /// A thread is closed: said where it came from (the project's main chat, or another thread).
     pub fn thread_closed(by: &str, thread: i64, title: &str, result: Option<&str>) -> Self {
         let what = result.map(|r| format!(": {r}")).unwrap_or_default();

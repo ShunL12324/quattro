@@ -12,7 +12,7 @@ use tokio::sync::{Notify, broadcast, mpsc};
 
 use crate::coded::coded;
 
-use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, SYSTEM, parse_mentions, valid_name};
+use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, Origin, SYSTEM, parse_mentions, valid_name};
 use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
 
 /// Text one `quattro read` returns at most (the CLI reads an answer up to 64 MiB: room for JSON
@@ -422,26 +422,71 @@ impl App {
         Ok(g)
     }
 
+    /// A member begins in a thread without its memory of the chat that was split off from.
+    pub fn fork_lost(&self, group_id: i64, member: &Member, why: crate::fork::Why) {
+        self.system_message(group_id, crate::coded::Notice::fork_talk_only(&member.name, why));
+        if member.is_lead {
+            self.settle_whole(group_id);
+        }
+    }
+
+    /// The lead did not bring the whole conversation after all.
+    fn settle_whole(&self, group_id: i64) {
+        let g = {
+            let db = self.db();
+            let Ok(Some(o)) = db.group(group_id).map(|g| g.origin.filter(|o| o.whole)) else { return };
+            db.set_origin(group_id, &Origin { whole: false, ..o })
+        };
+        if let Ok(group) = g {
+            self.emit(Event::Group { group });
+        }
+    }
+
     /// Begins a thread of a project: a chat of its own with the same folder and the same people,
     /// each with a conversation of its own there, blank until it is first woken.
     /// It begins with the boss's first message there; without a `title` its title is the start of
     /// that message until the lead gives it one.
+    ///
+    /// `from`: split off from another chat of the project (the project itself: main), at a message
+    /// or as it is now; what its members bring along: crate::fork.
     pub fn begin_thread(
         &self,
         project: i64,
         title: &str,
+        from: Option<(i64, Option<i64>)>,
         text: &str,
         extra: &MessageExtra,
     ) -> Result<(Group, Option<Message>)> {
         let silent = text.trim().is_empty() && extra.attachments.is_empty();
         let title = title.trim();
-        if title.is_empty() && silent {
+        if title.is_empty() && silent && from.is_none() {
             return Err(coded("message_empty", json!({}), "a thread begins with a title or a message"));
         }
         let (group, members) = {
             let db = self.db();
-            let first = first_words(text, &extra.attachments);
-            let g = db.begin_thread(project, if title.is_empty() { &first } else { title }, !title.is_empty())?;
+            let mut first = if silent { String::new() } else { first_words(text, &extra.attachments) };
+            let mut origin = None;
+            if let Some((thread, message)) = from {
+                let there = db.group(thread)?;
+                if there.project.unwrap_or(there.id) != project {
+                    bail!("{} is not a chat of this project", there.name);
+                }
+                let at = message.map(|m| db.message(thread, m)).transpose()?;
+                if silent {
+                    first = match &at {
+                        Some(m) => first_words(&m.text, &m.attachments),
+                        None => there.title.unwrap_or(there.name),
+                    };
+                }
+                origin = Some(Origin { thread, message, whole: false });
+            }
+            let named = if title.is_empty() { &first } else { title };
+            let mut g = db.begin_thread(project, named, !title.is_empty(), origin.as_ref())?;
+            if let Some(o) = origin
+                && let crate::fork::Memory::Copy(_) = crate::fork::memory(&db, &g, &db.lead(g.id)?)?
+            {
+                g = db.set_origin(g.id, &Origin { whole: true, ..o })?;
+            }
             let members = db.members(g.id)?;
             (g, members)
         };
@@ -537,6 +582,8 @@ impl App {
         self.emit(Event::Group { group: g.clone() });
         let title = g.title.as_deref().unwrap_or_default();
         self.system_message(told, crate::coded::Notice::thread_closed(by, id, title, result));
+        // (its lead no longer waits on the questions withdrawn)
+        self.waiting_changed(id);
         Ok(g)
     }
 
@@ -2123,7 +2170,7 @@ mod tests {
             g
         };
         app.set_threads(main, true).unwrap();
-        let begin = |title: &str| app.begin_thread(main, title, "", &MessageExtra::default()).unwrap().0.id;
+        let begin = |title: &str| app.begin_thread(main, title, None, "", &MessageExtra::default()).unwrap().0.id;
         let (a, b) = (begin("A"), begin("B"));
         app.close_thread(b, BOSS, "", false).unwrap();
         let all = [main, a, b];

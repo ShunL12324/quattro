@@ -3,6 +3,7 @@
 //
 //   cargo build -p quattro
 //   node scripts/threads.mjs --engine claude|codex|agy [--model ID] [--keep]
+//   node scripts/threads.mjs --engine claude|codex|agy --fork     (threads split off from another)
 //   node scripts/threads.mjs --engine none     (the switch on a database with history; no sessions)
 //
 // QUATTRO_BIN: the daemon tested (default target/debug); QUATTRO_OLD: the `quattro` of an earlier
@@ -263,17 +264,111 @@ const once = async (word, at, times = 1) => {
   check(`"${word}" was said in its own chat only`, s.length >= 1 && s.length <= times && s.every((x) => x.g === at.g), s);
 };
 
-async function twoPlaces() {
+const rule =
+  "This is an automated test of Quattro itself. Do exactly what a message asks, with the commands it gives, in the foreground, and nothing else: no knowledge base, no messages it does not ask for. " +
+  "A message that asks nothing of you (a notice, a failed turn, small talk) needs no reply and no action: end your turn. Never ask a member to redo a failed turn: the test does that.";
+/** A project with a lead that keeps quiet and kai, on the engine tested. */
+async function demo() {
   await start(NEW);
-  const rule =
-    "This is an automated test of Quattro itself. Do exactly what a message asks, with the commands it gives, in the foreground, and nothing else: no knowledge base, no messages it does not ask for. " +
-    "A message that asks nothing of you (a notice, a failed turn, small talk) needs no reply and no action: end your turn. Never ask a member to redo a failed turn: the test does that.";
   const quietLead = { engine: "claude", model: "claude-haiku-5-5", instructions: rule };
   const g = (await api("POST", "/groups", { name: "demo", cwd, lead: quietLead })).id;
   const cfg = { engine, model, effort: "low", instructions: rule, role: "does what the test asks" };
   const kai = await api("POST", `/groups/${g}/members`, { ...cfg, name: "kai" });
   main_ = { g, id: kai.id };
+}
 
+/** Threads split off from another: kai brings its memory up to that point, and leaves the work there. */
+async function forks() {
+  // each prints a word nobody says in a chat: only a session that ran it knows it
+  for (const [f, word] of [["one", "FALCON"], ["two", "MAGPIE"], ["main", "PELICAN"]])
+    fs.writeFileSync(path.join(cwd, `word-${f}.mjs`), `console.log("word ${f} is ${word}");`);
+  await demo();
+  const g = main_.g;
+  const dir = cwd.replaceAll("\\", "/");
+  const place = async (body) => {
+    const { group } = await api("POST", `/groups/${g}/threads`, body);
+    return { g: group.id, group, id: (await api("GET", `/groups/${group.id}/members`)).find((m) => m.name === "kai").id };
+  };
+  const lost = (at) => rows("SELECT meta FROM messages WHERE group_id = ? AND kind = 'system'", at.g).map((r) => JSON.parse(r.meta ?? "{}")).filter((m) => m.code === "fork_talk_only").map((m) => m.params.why).join();
+  const parts = () => [1, 2, 3].filter((n) => fs.existsSync(path.join(cwd, `part-${n}.txt`))).join();
+  const tell = async (at, word, busy = false) => {
+    await boss(at, `Do these in order. 1: post one message with \`quattro say\`: \`${word}\`, then every word printed by a word-*.mjs command that you remember, or NONE. Do not run those commands to find out. 2: finish any work of yours that is still open and belongs in this chat; if there is none, end your turn.`);
+    if (busy) await until(`"${word}" and the end of its turn`, () => said(word).length && row(at).status === "idle");
+    else await once(word, at);
+    return said(word)[0]?.text ?? "";
+  };
+  const cuts = engine !== "agy";
+
+  let from;
+  let cut;
+  await part("work begun in a thread, and left half done", async () => {
+    await switchThreads(g, true);
+    from = await place({ title: "Parts" });
+    const card = (await api("POST", `/groups/${from.g}/cards`, { title: "Write the three parts" })).id;
+    await boss(from, `Your job here, #card-${card}: write part-1.txt, part-2.txt and part-3.txt in ${dir}, one line each. All three are yours to finish. For now do these in order: 1: run \`node word-one.mjs\` in ${dir}, read the word it prints and remember it; I will ask for it later, do not post it now. It has nothing to do with the parts. 2: write part-1.txt. 3: post exactly \`FIRST-DONE\` with \`quattro say\`, and end your turn; you go on with part 2 when I say so.`);
+    await once("FIRST-DONE", from);
+    cut = said("FIRST-DONE")[0].id;
+    await sleep(1500);
+    await boss(from, `Before part 2: run \`node word-two.mjs\` in ${dir}, read the word it prints and remember it too, without posting it. Then post exactly \`SECOND-DONE\` and end your turn; part 2 and 3 are still to do, wait for me.`);
+    await once("SECOND-DONE", from);
+    check("one part of three is written", parts() === "1", parts());
+  });
+  const session = row(from).session_id;
+
+  await part("split off as it is now", async () => {
+    const t = await place({ from: { thread: from.g } });
+    check("nobody works in it before the boss speaks", !runs(t).length && t.group.title === "Parts" && !t.group.titled && t.group.origin.thread === from.g, t.group);
+    const x = await tell(t, "WHOLE");
+    check("it knows both words", /FALCON/.test(x) && /MAGPIE/.test(x), x);
+    check("in a conversation of its own, the first is as it was", row(t).session_id && row(t).session_id !== session && row(from).session_id === session, [session, row(t).session_id, row(from).session_id]);
+    check("it left the work begun there alone", parts() === "1" && !lost(t), [parts(), lost(t)]);
+    const again = await tell(t, "WHOLE-AGAIN");
+    check("and still knows them in its next turn", /FALCON/.test(again) && /MAGPIE/.test(again) && parts() === "1", [again, parts()]);
+  });
+
+  await part("split off at an earlier sentence", async () => {
+    const t = await place({ from: { thread: from.g, message: cut } });
+    const x = await tell(t, "EARLIER");
+    if (cuts) check("it knows the first word, not the second", /FALCON/.test(x) && !/MAGPIE/.test(x) && !lost(t), [x, lost(t)]);
+    else check("it cannot be cut there: it has the talk, and the thread says so", !/FALCON|MAGPIE/.test(x) && lost(t) === "cut", [x, lost(t)]);
+    check("it left the work begun there alone", parts() === "1", parts());
+  });
+
+  await part("split off while the first is at work", async () => {
+    const before = lastRun();
+    await boss(from, `Go on: write part-2.txt. ${hold("busy", "BUSY-DONE")}`);
+    await waiting("busy");
+    const t = await place({ from: { thread: from.g } });
+    const x = await tell(t, "MEANWHILE", true);
+    check(cuts ? "it knows both words" : "it has the talk, and the thread says so", cuts ? /FALCON/.test(x) && /MAGPIE/.test(x) && !lost(t) : !/FALCON|MAGPIE/.test(x) && lost(t) === "cut", [x, lost(t)]);
+    check("the first is still at work", runs(from, before).length === 1 && runs(from, before)[0].status === "running", runs(from, before));
+    open("busy");
+    await once("BUSY-DONE", from);
+    await boss(from, "Now write part-3.txt, post exactly `ALL-DONE`, and end your turn.");
+    await once("ALL-DONE", from);
+    check("which it finishes in its own conversation", parts() === "1,2,3" && row(from).session_id === session, [parts(), row(from).session_id]);
+  });
+
+  await part("split off from main", async () => {
+    await boss(main_, `Run \`node word-main.mjs\` in ${dir}, read the word it prints and remember it without posting it, then post exactly \`MAIN-DONE\` and end your turn.`);
+    await once("MAIN-DONE", main_);
+    const ask = await api("POST", `/groups/${g}/messages`, { sender: "lead", text: "The shop door is to be painted TURQUOISE." });
+    const t = await place({ from: { thread: g, message: ask.id } });
+    const x = await tell(t, "OFF-MAIN");
+    check("it does not have main's memory, and nothing is said of it", !/PELICAN/.test(x) && !lost(t) && !t.group.origin.whole, [x, lost(t)]);
+    await boss(t, "Post with `quattro say` exactly `COLOUR` followed by the colour the door gets.");
+    await once("COLOUR", t);
+    check("it knows the sentence it came from", /TURQUOISE/i.test(said("COLOUR")[0]?.text ?? ""), said("COLOUR"));
+    await boss(t, `Run \`quattro --group ${g} read --before ${ask.id}\`, then post with \`quattro say\` exactly \`LOOKED\` followed by OK if it listed messages of the main chat, or by its error.`);
+    await once("LOOKED", t);
+    check("and can look up more there", /OK/.test(said("LOOKED")[0]?.text ?? ""), said("LOOKED"));
+  });
+  await finish();
+}
+
+async function twoPlaces() {
+  await demo();
+  const g = main_.g;
   await part("a thread beside main", async () => {
     await boss(main_, "Remember the word OTTER, it matters only here. Post exactly `READY-MAIN` with `quattro say`, once.");
     await once("READY-MAIN", main_);
@@ -428,6 +523,10 @@ async function twoPlaces() {
     check("nothing can be said in it", await refused(api("POST", `/groups/${lead.g}/messages`, { text: "?" })));
   });
 
+  await finish();
+}
+
+async function finish() {
   if (results.some((r) => !r.ok))
     for (const x of rows("SELECT id, group_id, sender, kind, text FROM messages ORDER BY id"))
       console.log(`  #${x.id} [${x.group_id}] ${x.sender} (${x.kind}): ${x.text.replace(/\s+/g, " ").slice(0, 220)}`);
@@ -448,7 +547,7 @@ function endAll() {
 
 console.log(`daemon ${NEW}\nhome   ${home}\nengine ${engine} ${model ?? ""}`);
 try {
-  await (engine === "none" ? history() : twoPlaces());
+  await (engine === "none" ? history() : process.argv.includes("--fork") ? forks() : twoPlaces());
 } catch (e) {
   check("the run reached its end", false, e.stack);
 }

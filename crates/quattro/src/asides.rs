@@ -116,6 +116,7 @@ pub(crate) mod tests {
             handoff: &|_| {},
             reload: false,
             adopt: None,
+            fork: None,
         })
         .await;
         let mut told = vec![];
