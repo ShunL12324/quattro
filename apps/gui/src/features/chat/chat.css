@@ -167,6 +167,128 @@
   rotate: 90deg;
 }
 
+/* ------------------------------------------------------------------ not for the boss */
+
+/* said while working: one quiet line a member, its small portrait in the middle of the portraits' column
+ * and its words in the messages' text column */
+.asides {
+  /* .message's own gap */
+  --column-gap: var(--u5);
+
+  color: var(--dim);
+  font: var(--meta);
+  outline: 0;
+}
+
+.asides > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  min-height: var(--hit-s);
+  padding: var(--u1) var(--u4) var(--u1) 0;
+  border-radius: var(--r2);
+  cursor: pointer;
+}
+
+.asides > summary:hover {
+  background: var(--hover);
+  color: var(--muted);
+}
+
+.asides > summary > .av {
+  --s: 20px;
+
+  flex: none;
+  margin-inline: calc((var(--avatar-chat) - var(--s)) / 2)
+    calc((var(--avatar-chat) - var(--s)) / 2 + var(--column-gap) - var(--u4));
+}
+
+.asides > summary > b {
+  flex: none;
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+}
+
+.asides > summary > small {
+  flex: none;
+  color: var(--off);
+  font: var(--micro);
+}
+
+.asides > summary > .svgbox {
+  flex: none;
+  color: var(--off);
+}
+
+@container (max-width: 610px) {
+  .asides {
+    --column-gap: var(--u4);
+  }
+}
+
+.aside-latest {
+  animation: arrive var(--step) var(--ease);
+}
+
+.asides[open] :is(.aside-latest, small),
+.asides:not([open]) .aside-count {
+  display: none;
+}
+
+.asides > ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  margin: var(--u1) 0 var(--u3) calc(var(--avatar-chat) + var(--column-gap));
+  padding: 0;
+  list-style: none;
+}
+
+.asides li {
+  display: flex;
+  gap: var(--u4);
+}
+
+.asides li > time {
+  flex: none;
+  color: var(--off);
+  font-variant-numeric: var(--numbers);
+}
+
+.asides li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* between members */
+.text.quiet {
+  color: var(--muted);
+}
+
+.text.quiet.folded {
+  max-height: 132px;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+
+.quiet-more {
+  margin-top: var(--u1);
+}
+
+/* its words stand at the text edge, its plate reaches out */
+.quiet-more > button {
+  margin-left: calc(-1 * var(--u3));
+  padding: var(--u1) var(--u3);
+  border-radius: var(--r1);
+  color: var(--dim);
+  font: var(--meta);
+}
+
+.quiet-more > button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
 /* ------------------------------------------------------------------ folds (steps, wake-ups, answers) */
 
 .conversation details > summary {

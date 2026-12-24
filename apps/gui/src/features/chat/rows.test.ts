@@ -37,6 +37,21 @@ describe("buildRows", () => {
     expect(rows.map((r) => r.kind !== "day" && r.tight)).toEqual([false, false, false, false]);
   });
 
+  it("keeps one line per member for what is said while working, until the next message", () => {
+    const aside = (at: string, sender: string) => msg({ at, sender, kind: "aside" });
+    const a = aside("2026-12-15T10:00:00", "kai");
+    const b = aside("2026-12-15T10:01:00", "mira");
+    const c = event("2026-12-15T10:02:00");
+    const d = aside("2026-12-15T10:03:00", "kai");
+    const said = msg({ at: "2026-12-15T10:04:00" });
+    const later = aside("2026-12-15T10:05:00", "kai");
+    const rows = buildRows([a, b, c, d, said, later]);
+    expect(rows.map((r) => r.kind)).toEqual(["day", "message", "asides", "asides", "message", "asides"]);
+    expect(rows[2].kind === "asides" && rows[2].items).toEqual([a, d]);
+    expect(rowHas(rows[3], b.id)).toBe(true);
+    expect(rowHas(rows[5], later.id)).toBe(true);
+  });
+
   it("keeps a row's key when older messages arrive above it", () => {
     const later = msg({ at: "2026-12-15T12:00:00" });
     const older = msg({ at: "2026-12-15T09:00:00" });

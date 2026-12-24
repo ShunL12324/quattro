@@ -30,6 +30,12 @@
     "failed": "本轮失败",
     "events_other": "{{count}} 条动态"
   },
+  "aside": {
+    "said_other": "干活时说的 {{count}} 句",
+    "earlier_other": "前面还有 {{count}} 句",
+    "unfold": "展开全文",
+    "fold": "收起"
+  },
   "composer": {
     "placeholder": "发消息",
     "everyone": "全体成员（很少需要）",

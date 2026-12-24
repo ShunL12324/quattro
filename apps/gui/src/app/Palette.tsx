@@ -254,7 +254,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       if (far.length) pool.sort((a, b) => a.id - b.id);
       for (let i = pool.length - 1; i >= 0 && said.length < (term ? FOUND : RECENT); i--) {
         const m = pool[i] as Message;
-        if (m.kind === "system") continue;
+        if (m.kind === "system" || m.kind === "aside") continue;
         const label = plain(m.text).replace(/\s+/g, " ").trim();
         if (!label) continue;
         if (term && !label.toLowerCase().includes(term) && !m.sender.toLowerCase().includes(term)) continue;

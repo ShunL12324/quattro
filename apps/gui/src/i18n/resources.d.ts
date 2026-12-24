@@ -315,6 +315,14 @@ export interface Resources {
       "events_one": "{{count}} event";
       "events_other": "{{count}} events";
     };
+    "aside": {
+      "said_one": "{{count}} thing said while working";
+      "said_other": "{{count}} things said while working";
+      "earlier_one": "{{count}} earlier";
+      "earlier_other": "{{count}} earlier";
+      "unfold": "Show all";
+      "fold": "Show less";
+    };
     "composer": {
       "placeholder": "Message";
       "everyone": "Everyone (rarely needed)";

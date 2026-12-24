@@ -15,6 +15,8 @@ import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
 import { dayLabel, hhmm, roleLabel } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
+import { threadsOn } from "../../lib/threads";
+import { Asides } from "./Asides";
 import {
   applyFindHighlights,
   AT_END_THRESHOLD_PX,
@@ -30,7 +32,7 @@ import {
 } from "./chatFind";
 import { Composer } from "./Composer";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
-import { buildRows, estimateRow, type Row, rowHas } from "./rows";
+import { betweenMembers, buildRows, estimateRow, type Row, rowHas } from "./rows";
 
 /** Rows drawn beyond each edge of the view. */
 const OVERSCAN = 10;
@@ -108,7 +110,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       } else if (m.sender === "boss" && m.reply_to && m.text && byId.get(m.reply_to)?.kind === "ask") {
         if (!replies.has(m.reply_to)) replies.set(m.reply_to, m.text);
       }
-      if (m.run_id && m.sender !== "boss" && m.kind !== "system") runs.set(m.run_id, m.id);
+      if (m.run_id && m.sender !== "boss" && m.kind !== "system" && m.kind !== "aside") runs.set(m.run_id, m.id);
     }
     const shown = folded.size ? messages.filter((m) => !folded.has(m.id)) : messages;
     return { choices, replies, lastOfRun: new Set(runs.values()), shown, foldedToAsk };
@@ -162,6 +164,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     [findHere, find.hits, foldedToAsk],
   );
 
+  const threads = useStore((s) => threadsOn(s.groups, groupId));
   const scroller = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const [showLatest, setShowLatest] = useState(false);
@@ -184,12 +187,17 @@ export function ChatView({ groupId }: { groupId: number }) {
       if (measured !== undefined) return measured;
       let est = estimates.current.get(key);
       if (est === undefined) {
-        est = estimateRow(row, width.current, chatSize);
+        est = estimateRow(
+          row,
+          width.current,
+          chatSize,
+          threads && row.kind === "message" && betweenMembers(row.m, names),
+        );
         estimates.current.set(key, est);
       }
       return est;
     },
-    [groupId, rows, chatSize],
+    [groupId, rows, chatSize, threads, names],
   );
   // (the rows are not memoized against the virtualizer's functions: MessageRow is memo'd on its data)
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -602,7 +610,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     let mentioned = false;
     for (let i = shown.length - 1; i >= 0 && shown[i].id > prev; i--) {
       const m = shown[i];
-      if (m.kind === "system" || m.sender === "boss") continue;
+      if (m.kind === "system" || m.kind === "aside" || m.sender === "boss") continue;
       added += 1;
       if (m.mentions.includes("boss") || m.kind === "ask") mentioned = true;
     }
@@ -681,6 +689,13 @@ export function ChatView({ groupId }: { groupId: number }) {
       <DayLine m={r.m} />
     ) : r.kind === "message" ? (
       one(r.m)
+    ) : r.kind === "asides" ? (
+      <Asides
+        groupId={groupId}
+        items={r.items}
+        form={forms[r.items[0].sender]}
+        last={rows.slice(rows.indexOf(r) + 1).every((x) => x.kind === "asides")}
+      />
     ) : (
       <EventGroup groupId={groupId} first={r.items[0].id} count={r.items.length}>
         {r.items.map(one)}

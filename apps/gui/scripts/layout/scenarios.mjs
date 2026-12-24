@@ -220,6 +220,47 @@ export const SCENARIOS = [
     },
   },
   {
+    // words said while working take one line a member under the last message, in the messages' columns;
+    // a long message between members is folded, and opens (overlay.mjs lays both in)
+    name: "chat: said while working",
+    run: async ({ page, snap }) => {
+      const out = [];
+      const lines = page.locator(".asides:visible");
+      if ((await lines.count()) !== 2)
+        out.push({ check: "said while working", detail: `${await lines.count()} lines for two members` });
+      const columns = () =>
+        page.evaluate(() => {
+          const L = window.__layout;
+          const left = (sel) => {
+            const el = [...document.querySelectorAll(sel)].filter(L.visible).at(-1);
+            return el && Math.round(el.getBoundingClientRect().left * 10) / 10;
+          };
+          return [left(".message:not(.own) > .message-in"), left(".asides b"), left(".asides[open] li")];
+        });
+      const list = [...all(".conversation"), ["iconCentre", ".asides > summary"]];
+      out.push(...(await snap(await checks(page, list))));
+      await lines.first().locator("summary").click();
+      await page.waitForTimeout(400);
+      const [text, name, said] = await columns();
+      if (Math.abs(text - name) > 1 || Math.abs(text - said) > 1)
+        out.push({ check: "said while working", detail: `off the messages' text edge ${text}: ${name}, ${said}` });
+      out.push(...(await snap(await checks(page, list))));
+      await lines.first().locator("summary").click();
+      const long = page.locator(".text.quiet.folded:visible");
+      const folded = await long.count();
+      if (!folded) out.push({ check: "said while working", detail: "a long message is not folded" });
+      else {
+        await page.locator(".quiet-more > button:visible").last().click();
+        await page.waitForTimeout(200);
+        if ((await long.count()) >= folded)
+          out.push({ check: "said while working", detail: "a folded message did not open" });
+        await page.locator(".quiet-more > button:visible").last().click();
+      }
+      await page.waitForTimeout(400);
+      return out;
+    },
+  },
+  {
     // #374: each wheel step moves the messages on screen by the step, also while a page of older
     // messages comes in above them. (Headless wheel input does not animate; the jump the boss saw came
     // from Chromium's compositor-run smooth scroll in a reverse scroller.) The rows are a virtual list in

@@ -88,7 +88,7 @@ describe("opening a conversation on a paired computer", () => {
     expect(data.members).toEqual([{ group_id: key }]);
     expect(fetch).toHaveBeenCalledTimes(mode === "combined" ? 1 : 3);
     expect(fetch.mock.calls[0][0]).toBe(
-      "http://127.0.0.1:1/api/r/2/groups/3" + (mode === "legacy" ? "" : "?conversation=true"),
+      "http://127.0.0.1:1/api/r/2/groups/3" + (mode === "legacy" ? "" : "?conversation=true&asides=true"),
     );
   });
 });

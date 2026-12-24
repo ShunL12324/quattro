@@ -81,7 +81,7 @@ export function collectGroupMedia(
   };
 
   for (const m of messages) {
-    if (m.kind === "system") continue;
+    if (m.kind === "system" || m.kind === "aside") continue;
 
     if (m.text) {
       const parts = m.text.split(CODE_SPLIT);

@@ -277,7 +277,7 @@ async function countUnread(api: Api, groups: Group[]) {
       if ((g.last_message_id ?? 0) <= seen) return [g.id, 0] as const;
       if (g.unread_ids) return [g.id, g.unread_ids.filter((id) => id > seen).length] as const;
       const list = await api.messages(g.id, { after: seen, limit: UNREAD_CAP }).catch(() => []);
-      return [g.id, list.filter((m) => m.sender !== "boss").length] as const;
+      return [g.id, list.filter((m) => m.sender !== "boss" && m.kind !== "aside").length] as const;
     }),
   );
   if (api !== state.api) return;
@@ -796,6 +796,14 @@ function applyEvent(e: DaemonEvent) {
       }
       break;
     }
+    // nothing new to read: only a conversation already loaded takes it
+    case "aside":
+      set((s) =>
+        s.messages[e.group_id]
+          ? { messages: { ...s.messages, [e.group_id]: upsert(s.messages[e.group_id], e.message) } }
+          : {},
+      );
+      break;
     case "member":
       set((s) => ({ members: { ...s.members, [e.group_id]: sortMembers(upsert(s.members[e.group_id], e.member)) } }));
       break;
