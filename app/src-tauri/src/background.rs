@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager, Window, WindowEvent};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 use super::data_dir;
 
@@ -198,7 +198,8 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                 }
             };
             let main = window.clone();
-            window.dialog().message(message).title("Quattro Next").parent(window).show(move |_| {
+            let ok = MessageDialogButtons::OkCustom(if chinese() { "好" } else { "OK" }.into());
+            window.dialog().message(message).title("Quattro Next").buttons(ok).parent(window).show(move |_| {
                 main.state::<CloseHint>().acknowledge();
                 hide(&main);
             });
