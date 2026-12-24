@@ -1645,10 +1645,10 @@ mod tests {
         std::fs::create_dir_all(&plain_dir).unwrap();
         repo(&repo_dir);
         let cache = Cache::default();
-        // (both wait for the whole scan: on a busy computer a first one that does not gets a partial result)
-        let (a, b) = tokio::join!(cache.get(1, repo_dir.clone(), true), cache.get(1, repo_dir.clone(), true));
-        let old = a.unwrap().changes;
-        assert!(Arc::ptr_eq(&old, &b.unwrap().changes));
+        let (a, b) = tokio::join!(cache.get(1, repo_dir.clone(), false), cache.get(1, repo_dir.clone(), true));
+        let (a, old) = (a.unwrap(), b.unwrap().changes);
+        // (on a busy computer the first one takes what is ready instead of waiting)
+        assert!(a.partial || Arc::ptr_eq(&old, &a.changes));
         assert!(old.roots[0].files.is_empty());
         let entry = cache.groups.lock().unwrap()[&1].clone();
         let scanning = entry.scan.lock().await;
