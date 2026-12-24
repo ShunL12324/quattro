@@ -120,10 +120,26 @@ const allocKey = (): string =>
     ? crypto.randomUUID()
     : `e-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
+// Browsers cap session history around 50 entries; keep an LRU bound so long days never leak entry maps.
+const MAX_HISTORY_ENTRIES = 100;
+
 const seenEntries = new Set<string>();
 const prevHomeByEntry = new Map<string, Id>();
 const scrollByEntry = new Map<string, number>();
 const openWorksByEntry = new Map<string, Map<Id, ReadonlySet<Id>>>();
+
+function touchEntry(key: string): void {
+  seenEntries.delete(key);
+  seenEntries.add(key);
+  while (seenEntries.size > MAX_HISTORY_ENTRIES) {
+    const oldest = seenEntries.values().next().value;
+    if (oldest === undefined || oldest === currentEntryKey) break;
+    seenEntries.delete(oldest);
+    prevHomeByEntry.delete(oldest);
+    scrollByEntry.delete(oldest);
+    openWorksByEntry.delete(oldest);
+  }
+}
 
 const routeListeners = new Set<() => void>();
 const jumpListeners = new Set<() => void>();
@@ -192,7 +208,6 @@ function syncFromLocation() {
     nextNavKind = "pop";
   } else {
     nextEntryKey = stateKey ?? allocKey();
-    seenEntries.add(nextEntryKey);
     if (statePrevHome !== undefined) prevHomeByEntry.set(nextEntryKey, statePrevHome);
     try {
       window.history.replaceState(makeState(nextEntryKey, statePrevHome), "", historyUrl(next));
@@ -208,6 +223,7 @@ function syncFromLocation() {
 
   current = next;
   currentEntryKey = nextEntryKey;
+  touchEntry(nextEntryKey);
   navKind = nextNavKind;
 
   if (nextNavKind === "pop") {
@@ -333,7 +349,6 @@ export function navigate(route: Route, options?: { replace?: boolean }): void {
     const prevKey = currentEntryKey;
     const prevHome = current.page === "home" ? current.project : undefined;
     const nextKey = allocKey();
-    seenEntries.add(nextKey);
     if (prevHome !== undefined) prevHomeByEntry.set(nextKey, prevHome);
     // Jumping within the same post starts from what is currently open, while the old entry keeps its own snapshot.
     if (samePost(current, route)) {
@@ -345,6 +360,7 @@ export function navigate(route: Route, options?: { replace?: boolean }): void {
       }
     }
     currentEntryKey = nextKey;
+    touchEntry(nextKey);
     navKind = "push";
     entryChanged = true;
     if (typeof window !== "undefined") {

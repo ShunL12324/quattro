@@ -63,13 +63,20 @@ function WindowButtons() {
     let unlisten: (() => void) | undefined;
     let active = true;
     void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
+      if (!active) return;
       const win = getCurrentWindow();
       const sync = async () => {
         const next = await win.isMaximized().catch(() => false);
         if (active) setMaximized(next);
       };
       await sync();
-      unlisten = await win.onResized(() => void sync());
+      if (!active) return;
+      const fn = await win.onResized(() => void sync());
+      if (!active) {
+        fn();
+        return;
+      }
+      unlisten = fn;
     });
     return () => {
       active = false;
