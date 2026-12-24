@@ -54,6 +54,8 @@
     "current": "当前一轮",
     "runLog": "运行日志",
     "settings": "成员设置",
+    "tasks": "手上的任务",
+    "finished": "已完成的任务",
     "noRole": "未填写",
     "editRole": "编辑职责"
   },
