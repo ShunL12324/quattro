@@ -222,7 +222,10 @@ impl Words {
     }
 
     pub fn no_groups(&self) -> String {
-        self.pick("还没有项目，先在电脑上的 Quattro 里建一个。", "No projects yet: create one in Quattro on the computer.")
+        self.pick(
+            "还没有项目，先在电脑上的 Quattro 里建一个。",
+            "No projects yet: create one in Quattro on the computer.",
+        )
     }
 
     pub fn switched(&self, group: &str) -> String {
