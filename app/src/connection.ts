@@ -594,6 +594,7 @@ export class Connection {
       since: this.since,
       post: this.watchedPost,
       post_since: this.watchedPost !== null ? (this.postSince.get(this.watchedPost) ?? 0) : 0,
+      front: false,
     };
   }
 

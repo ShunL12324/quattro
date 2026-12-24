@@ -336,7 +336,11 @@ post: Id | null,
 /**
  * What it has of that post: the `rev` of the last `Sync` that covered it; 0: nothing.
  */
-post_since: Rev, };
+post_since: Rev, 
+/**
+ * The boss has it in front: on the screen, with the focus. On `/live` only.
+ */
+front: boolean, };
 
 /**
  * The rows that changed. The answer to `GET /sync`; on `/live` the first one comes at once (also when
@@ -418,6 +422,30 @@ export type About = { version: string,
  * The data folder.
  */
 home: string, started_at: Ms, };
+
+/**
+ * The answer to `GET /wechat` and `POST /wechat`.
+ */
+export type WeChat = { state: WeChatState, 
+/**
+ * While `state` is `scan`: the QR code, an SVG drawing.
+ */
+qr: string | null, 
+/**
+ * Why connecting did not work, for the boss.
+ */
+error: string | null, 
+/**
+ * What is due and waits until the boss writes there.
+ */
+waits: number, };
+
+export type WeChatState = "none" | "starting" | "scan" | "confirm" | "code" | "on" | "off" | "expired";
+
+/**
+ * The body of `POST /wechat`. `lang`: `zh` or `en`, what the core's own words there are in.
+ */
+export type WeChatAct = { "do": "connect", lang: string, } | { "do": "code", code: string, } | { "do": "cancel" } | { "do": "on", lang: string, } | { "do": "off" } | { "do": "disconnect" };
 
 /**
  * The answer to `POST /file`: something the boss or a member put into a text. A text names it as

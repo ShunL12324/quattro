@@ -117,6 +117,7 @@ async fn sync(State(core): App, headers: HeaderMap, Query(q): Query<HashMap<Stri
         since: Rev(number("since")?.unwrap_or(0)),
         post: number("post")?.map(Id),
         post_since: Rev(number("post_since")?.unwrap_or(0)),
+        front: false,
     };
     Ok(json(StatusCode::OK, &core.store.sync(&watch)?))
 }
