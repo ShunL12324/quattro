@@ -3,6 +3,8 @@
 // signs and publishes a pre-release; installed apps offer it from then on. (Needs the GitHub CLI, gh.)
 //
 //   node scripts/next-release.mjs --dry-run    builds and signs what is on origin/master into a draft that is deleted
+//   node scripts/next-release.mjs --packages   the same, but the draft stays, for the packages to be fetched from it
+//     (gh release download next-dry-run-<run>, then gh release delete next-dry-run-<run>)
 import { execFileSync } from "node:child_process";
 
 import { BRANCH, refusal, REPO, root, setVersion, tagOf, versionNow } from "./next-line.mjs";
@@ -18,11 +20,11 @@ const stop = (why) => {
 };
 
 const version = process.argv[2]?.replace(/^v/, "");
-if (version === "--dry-run") {
-  workflow("dry_run=true");
+if (version === "--dry-run" || version === "--packages") {
+  workflow("dry_run=true", `keep=${version === "--packages"}`);
   process.exit(0);
 }
-if (!version) stop("usage: node scripts/next-release.mjs <x.y.z> | --dry-run");
+if (!version) stop("usage: node scripts/next-release.mjs <x.y.z> | --dry-run | --packages");
 if (git("status", "--porcelain")) stop("the working tree has changes; commit them first");
 git("fetch", "-q", "--tags", "origin");
 const no = refusal({
