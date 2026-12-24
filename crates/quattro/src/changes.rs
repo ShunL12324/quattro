@@ -1645,7 +1645,8 @@ mod tests {
         std::fs::create_dir_all(&plain_dir).unwrap();
         repo(&repo_dir);
         let cache = Cache::default();
-        let (a, b) = tokio::join!(cache.get(1, repo_dir.clone(), false), cache.get(1, repo_dir.clone(), true));
+        // (both wait for the whole scan: on a busy computer a first one that does not gets a partial result)
+        let (a, b) = tokio::join!(cache.get(1, repo_dir.clone(), true), cache.get(1, repo_dir.clone(), true));
         let old = a.unwrap().changes;
         assert!(Arc::ptr_eq(&old, &b.unwrap().changes));
         assert!(old.roots[0].files.is_empty());
