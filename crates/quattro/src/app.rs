@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::json;
@@ -22,8 +23,7 @@ pub const READ_BYTES: usize = 4 << 20;
 pub struct Config {
     pub home: PathBuf,
     pub port: u16,
-    /// Member turns that may run at the same time, across all groups. Leads are not counted: a
-    /// lead can always wake and coordinate.
+    /// The most turns at the same time, across all groups (crate::places); 0: none begins.
     pub max_running: usize,
     /// The `quattro` members run: its folder goes first on their PATH (crate::cli_copy).
     pub bin: PathBuf,
@@ -35,10 +35,12 @@ pub struct Config {
 pub struct RunHandle {
     pub stop: Arc<Notify>,
     pub run_id: i64,
-    /// A lead's turn: outside the cap on running turns (Config::max_running).
-    pub lead: bool,
-    /// A turn in a thread (its leads have a cap of their own, scheduler::THREAD_LEADS).
-    pub thread: bool,
+    pub group: i64,
+    /// The project the group belongs to (a main chat: itself).
+    pub project: i64,
+    /// When it began, for one whose engine started with it and still grows; `None` when the engine
+    /// was in memory before.
+    pub begun: Option<Instant>,
     /// Messages for the turn while it runs; `None` when its engine takes input only at the start.
     pub input: Option<mpsc::UnboundedSender<String>>,
     /// The engine's reports about the turn (engine::reports_turns), passed on to it.
@@ -82,6 +84,8 @@ pub struct App {
     pub usage: crate::usage::Store,
     /// What the leads were told about their members' problems (crate::alerts).
     pub told: crate::alerts::Told,
+    /// Whose turn waits for a place (crate::places).
+    pub places: crate::places::Places,
 }
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
@@ -221,6 +225,7 @@ impl App {
             quota: Default::default(),
             usage: Default::default(),
             told: Default::default(),
+            places: Default::default(),
         })
     }
 
@@ -1741,8 +1746,9 @@ mod tests {
         RunHandle {
             stop: Arc::default(),
             run_id,
-            lead: false,
-            thread: false,
+            group: 1,
+            project: 1,
+            begun: None,
             input,
             hooks: None,
             read_upto: Arc::default(),
@@ -2254,8 +2260,9 @@ mod tests {
         let h = RunHandle {
             stop: Arc::default(),
             run_id: run.id,
-            lead: member.is_lead,
-            thread: false,
+            group: member.group_id,
+            project: member.group_id,
+            begun: None,
             input: None,
             hooks: None,
             read_upto: Arc::default(),

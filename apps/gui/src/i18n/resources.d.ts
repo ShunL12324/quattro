@@ -785,6 +785,8 @@ export interface Resources {
       "wakeup": "Waits for a wake-up";
       "review": "Waiting for lead review";
       "boss": "Your call";
+      "memory": "Waiting for a free place: memory is short";
+      "place": "Waiting for a free place: too many at work";
     };
     "row": {
       "thisTurn": "this turn";

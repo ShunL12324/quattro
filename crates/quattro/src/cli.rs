@@ -31,9 +31,9 @@ pub enum Cmd {
     Daemon {
         #[arg(long, env = "QUATTRO_PORT", default_value_t = DEFAULT_PORT)]
         port: u16,
-        /// Member turns that may run at once (a safety net: members work in parallel); a lead's
-        /// turns never count and never wait
-        #[arg(long, default_value_t = 32)]
+        /// The most turns at once, whatever memory is free (a safety net: free memory decides how
+        /// many run); 0 starts none
+        #[arg(long, default_value_t = 64)]
         max_running: usize,
     },
     /// Post a message; `@name` wakes that member. The text: `--file PATH` (UTF-8), else the words given,
