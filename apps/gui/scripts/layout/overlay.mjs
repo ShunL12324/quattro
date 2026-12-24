@@ -5,6 +5,14 @@ const WORKING = "mira";
 /** A finished turn laid under one member message: its run line and unfolded panel. */
 const FINISHED = 9002;
 
+/** Words said while working: [member, text], laid under the conversation of a project with threads. */
+const ASIDES = [
+  ["mira", "先看附件按钮现在放在哪几处。"],
+  ["kai", "读了恢复版本的接口，旧版本的顺序是按时间排的。"],
+  ["mira", "找到两处，消息菜单里那处只在有附件时出现。"],
+  ["mira", "正在改 src/features/library/LibraryTab.tsx，顺手看一下窄窗口里这一行会不会把后面的字挤掉，再跑一遍检查。"],
+];
+
 const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
 
 export function runningRun(group, member) {
@@ -78,6 +86,8 @@ export async function install(page, { groupId }) {
         ended.run_id = FINISHED;
         finished = ended.sender;
       }
+      // threads are on: members' words while they work, and a long message from one to another
+      body.group.threads = true;
       const last = body.messages.at(-1);
       body.messages.push(
         {
@@ -117,6 +127,30 @@ export async function install(page, { groupId }) {
           },
           created_at: new Date().toISOString(),
         },
+        {
+          id: last.id + 3,
+          group_id: groupId,
+          sender: "kai",
+          text: "@mira " + "恢复时会新增一个版本，原来的记录都在，页面不用再确认一次。".repeat(24),
+          mentions: ["mira"],
+          kind: "chat",
+          reply_to: null,
+          attachments: [],
+          meta: null,
+          created_at: new Date().toISOString(),
+        },
+        ...ASIDES.map(([sender, text], i) => ({
+          id: last.id + 4 + i,
+          group_id: groupId,
+          sender,
+          text,
+          mentions: [],
+          kind: "aside",
+          reply_to: null,
+          attachments: [],
+          meta: null,
+          created_at: new Date().toISOString(),
+        })),
       );
       await route.fulfill({ response: res, json: body });
     },

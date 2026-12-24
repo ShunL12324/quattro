@@ -183,7 +183,7 @@ export function clearFindHighlights() {
 }
 
 /** Deduplicate by visible row (collapsing a decision and its folded option answer into one hit),
- *  drop app events, apply client-side filter (safety net for older daemons), and sort newest-first. */
+ *  drop app events and words said while working, apply client-side filter (safety net for older daemons), and sort newest-first. */
 export function filterSearchHits(
   messages: Message[],
   term: string,
@@ -197,7 +197,7 @@ export function filterSearchHits(
 
   const byRow = new Map<number, Message>();
   for (const m of messages) {
-    if (m.kind === "system") continue;
+    if (m.kind === "system" || m.kind === "aside") continue;
     if (sender && m.sender !== sender) continue;
     if (lower && !m.text.toLowerCase().includes(lower) && !m.sender.toLowerCase().includes(lower)) continue;
     const rowId = foldedAskId(m, known) ?? m.id;

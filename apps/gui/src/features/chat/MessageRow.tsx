@@ -13,14 +13,17 @@ import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText, noticeTone } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
+import { threadsOn } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { ChatMessage } from "../media/chatMedia";
+import { Quiet } from "./Asides";
 import { Decision } from "./Decision";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
 import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
+import { betweenMembers } from "./rows";
 import { useNear, useRun } from "./runs";
 import { Steps } from "./Steps";
 
@@ -295,6 +298,7 @@ export const MessageRow = memo(function MessageRow({
 }) {
   // memo'd: the hook re-renders it when the language changes
   const { t } = useTranslation(["chat", "common"]);
+  const threads = useStore((s) => threadsOn(s.groups, groupId));
   const api = useStore((s) => s.api);
   const row = useRef<RowEl>(null);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number; text?: string } | null>(null);
@@ -384,6 +388,8 @@ export const MessageRow = memo(function MessageRow({
     />
   );
 
+  // said between members, not to the boss
+  const between = threads && betweenMembers(m, names);
   let body;
   if (m.kind === "system") {
     body = <Notice m={m} groupId={groupId} rowRef={row} />;
@@ -480,11 +486,16 @@ export const MessageRow = memo(function MessageRow({
           {m.kind === "ask" ? (
             <Decision m={m} groupId={groupId} waiting={waiting} choice={choice} reply={reply} names={names} />
           ) : (
-            m.text && (
+            m.text &&
+            (between ? (
+              <Quiet text={m.text} whole={findCurrent}>
+                <MarkdownBody text={m.text} names={names} />
+              </Quiet>
+            ) : (
               <div className="text">
                 <MarkdownBody text={m.text} names={names} />
               </div>
-            )
+            ))
           )}
           <Files paths={m.attachments} groupId={groupId} messageId={m.id} sender={m.sender} createdAt={m.created_at} />
           <RelayTo m={m} groupId={groupId} />

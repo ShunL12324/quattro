@@ -51,7 +51,7 @@ export function shouldNotifyMessage(
   m: { kind: string; sender: string; mentions: readonly string[] },
   mode: NotifyPref,
 ): boolean {
-  if (mode === "mute" || m.kind === "system" || m.sender === "boss") return false;
+  if (mode === "mute" || m.kind === "system" || m.kind === "aside" || m.sender === "boss") return false;
   if (mode === "all") return true;
   return m.mentions.includes("boss") || m.kind === "ask";
 }

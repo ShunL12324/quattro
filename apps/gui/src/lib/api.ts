@@ -34,6 +34,10 @@ export interface Group {
   /** newest message mentioning @boss (rail "@" badge while unread) */
   last_mention_id?: number;
   waiting?: number;
+  /** Whether threads are switched on in this project. */
+  threads?: boolean;
+  /** The project this thread belongs to (its main group); absent on a project itself. */
+  project?: number;
 }
 
 export interface Member {
@@ -99,7 +103,8 @@ export interface Message {
   text: string;
   mentions: string[];
   /** ask = a decision request to the boss (`quattro ask`), shown under 待你决定 until answered */
-  kind: "chat" | "system" | "ask";
+  /** aside = said by a member while it works: wakes nobody and counts as nothing new */
+  kind: "chat" | "system" | "ask" | "aside";
   reply_to: number | null;
   attachments: string[];
   /**
@@ -260,6 +265,8 @@ export type DaemonEvent =
   | { kind: "group"; group: Group }
   | { kind: "group_removed"; group_id: number }
   | { kind: "message"; group_id: number; message: Message }
+  /** Words a member said while working (kind `aside`), in a project with threads. */
+  | { kind: "aside"; group_id: number; message: Message }
   | { kind: "member"; group_id: number; member: Member }
   | { kind: "member_removed"; group_id: number; name: string }
   | { kind: "card"; group_id: number; card: Card }
@@ -775,7 +782,7 @@ export class Api {
   conversation = async (id: number, combined: boolean) => {
     type Detail = { group: Group; members: Member[]; cards: Card[]; messages?: Message[]; asks?: Message[] };
     const parseDetail = async () => {
-      const result = await this.gcall<Detail>("GET", id, combined ? "?conversation=true" : "");
+      const result = await this.gcall<Detail>("GET", id, combined ? "?conversation=true&asides=true" : "");
       const { host } = groupRef(id);
       return host === null ? result : { ...result, group: remoteGroup(result.group, host) };
     };
@@ -819,6 +826,8 @@ export class Api {
     if (opts.card) q.set("card", String(opts.card));
     if (opts.after) q.set("after", String(opts.after));
     if (opts.before) q.set("before", String(opts.before));
+    // the words said while working between them, over the limit (a search is for messages only)
+    if (!opts.q && !opts.card) q.set("asides", "true");
     q.set("limit", String(opts.limit ?? 200));
     return this.gcall<Message[]>("GET", id, `/messages?${q}`);
   };
