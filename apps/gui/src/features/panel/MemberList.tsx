@@ -23,7 +23,7 @@ import { Avatar, Icon, Reshape } from "../../design";
 import i18n from "../../i18n";
 import { type Action as RunAction, ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
 import { focusComposer, jumpToMessage } from "../../lib/focus";
-import { roleLabel } from "../../lib/format";
+import { besideName, nameAndTitle, roleLabel, shownName } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
@@ -185,11 +185,17 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
       onSelect: () => void act("stop"),
     });
 
-  const role = roleLabel(m);
+  const role = besideName(m);
   const engine = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
   const now = useNow(live || !!waiting, 60_000);
   const since = live ? workedText(run.started_at, now) : waiting ? waitedText(waiting, now) : "";
-  const hint = [m.name, role, engine, since, live ? countText(run) : waiting ? waitingText(waiting) : ""]
+  const hint = [
+    nameAndTitle(m),
+    roleLabel(m),
+    engine,
+    since,
+    live ? countText(run) : waiting ? waitingText(waiting) : "",
+  ]
     .filter(Boolean)
     .join(" · ");
   const state = working ? "working" : waiting ? "waiting" : m.status;
@@ -291,7 +297,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
         <span className="member-copy">
           <span className="member-line">
             <b className="clip" data-keep="name">
-              {m.name}
+              {shownName(m.name)}
             </b>
             {limited && (
               <span

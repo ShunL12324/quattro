@@ -1,0 +1,48 @@
+import { expect, it } from "vitest";
+
+import type { Card, Group, Member, Message, Run } from "./api";
+import { besideName, nameAndTitle } from "./format";
+import { renamed } from "./rename";
+
+it("a renamed member keeps its place in its chat, and only there", () => {
+  const msg = (id: number, sender: string, mentions: string[]) =>
+    ({ id, sender, mentions, text: "@opus hi" }) as unknown as Message;
+  const s = {
+    groups: [
+      { id: 1, at_work: ["opus"], last_line: { who: "opus", text: "x" } },
+      { id: 2, at_work: ["opus"] },
+    ] as Group[],
+    members: { 1: [{ id: 5, name: "opus" }], 2: [{ id: 6, name: "opus" }] } as unknown as Record<number, Member[]>,
+    messages: { 1: [msg(1, "opus", []), msg(2, "boss", ["kai", "opus"])] },
+    asks: {},
+    cards: { 1: [{ id: 3, assignee: "opus", created_by: "lead" }] as Card[] },
+    liveRuns: {
+      "1:opus": { group_id: 1, member: "opus" },
+      "2:opus": { group_id: 2, member: "opus" },
+    } as unknown as Record<string, Run>,
+    active: 1,
+    focusMember: "opus",
+  };
+  const now = { ...s, ...renamed(s, 1, "opus", "noa") };
+  expect(now.messages[1].map((m) => [m.sender, m.mentions, m.text])).toEqual([
+    ["noa", [], "@opus hi"],
+    ["boss", ["kai", "noa"], "@opus hi"],
+  ]);
+  expect([now.members[1][0].name, now.members[2][0].name]).toEqual(["noa", "opus"]);
+  expect([now.cards[1][0].assignee, now.cards[1][0].created_by, now.focusMember]).toEqual(["noa", "lead", "noa"]);
+  expect(Object.keys(now.liveRuns).sort()).toEqual(["1:noa", "2:opus"]);
+  expect([now.groups[0].at_work, now.groups[0].last_line?.who, now.groups[1].at_work]).toEqual([
+    ["noa"],
+    "noa",
+    ["opus"],
+  ]);
+});
+
+it("the title stands beside the name; without one, or from an older daemon, the role as before", () => {
+  const kai = { name: "kai", role: "Rust daemon", is_lead: false };
+  expect([nameAndTitle({ ...kai, title: "Backend" }), besideName({ ...kai, title: "Backend" })]).toEqual([
+    "Kai · Backend",
+    "· Backend",
+  ]);
+  expect([nameAndTitle(kai), besideName(kai)]).toEqual(["Kai", "Rust daemon"]);
+});
