@@ -79,7 +79,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
   const nextGroupId = useStore((s) => {
     let max = 0;
     for (const g of s.groups) {
-      if (!isRemote(g.id) && g.id > max) max = g.id;
+      if (!isRemote(g.id) && !g.draft && g.id > max) max = g.id;
     }
     return max + 1;
   });

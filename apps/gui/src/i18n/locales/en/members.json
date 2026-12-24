@@ -41,6 +41,8 @@
     "stopped": "Stopped",
     "session": "Session",
     "sessionHelp": "A new session clears the context",
+    "sessionHelpThread": "Clears the context in this thread only",
+    "settingsShared": "Shared by all threads",
     "newSession": "New session",
     "newSessionDone": "New session started",
     "dismiss": "Remove from group",

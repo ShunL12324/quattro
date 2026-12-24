@@ -56,7 +56,7 @@
   "launch_program_not_executable": "{{file}} 没有执行权限（chmod +x）",
   "card_done_lead_only": "只有负责人能把任务标为完成：请把 #card-{{card}} 交回给 @{{lead}}，由负责人验收后完成或合并。",
   "thread_off": "这个项目的 thread 已关闭使用，打开开关后才能在这里继续。",
-  "thread_closed": "这个 thread 已经结束，重新打开后才能继续。",
+  "thread_closed": "这个 thread 已完成，重新打开后才能继续。",
   "thread_unfinished": "这个 thread 里还有没收尾的事。",
-  "main_stays": "main 不能结束。"
+  "main_stays": "main 不能标为已完成。"
 }

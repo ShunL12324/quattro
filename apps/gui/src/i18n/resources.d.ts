@@ -50,6 +50,7 @@ export interface Resources {
       "copyFailed": "Copy failed: {{error}}";
       "groupSettings": "Group settings";
       "backToChat": "Back to conversation";
+      "memberIn": "Member profile · in “{{thread}}”";
       "memberProfile": "Member profile";
       "resizePanel": "Resize side panel";
     };
@@ -110,6 +111,7 @@ export interface Resources {
       };
       "kind": {
         "group": "Group";
+        "thread": "thread";
         "member": "Member";
         "task": "Task";
         "library": "Knowledge";
@@ -653,9 +655,9 @@ export interface Resources {
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
     "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
     "thread_off": "Threads are switched off in this project. Switch them on to go on here.";
-    "thread_closed": "This thread is closed. Reopen it to go on.";
+    "thread_closed": "This thread is done. Reopen it to go on.";
     "thread_unfinished": "Something in this thread is not finished yet.";
-    "main_stays": "The main chat cannot be closed.";
+    "main_stays": "The main chat cannot be marked as done.";
   };
   "files": {
     "loading": "Loading…";
@@ -784,6 +786,8 @@ export interface Resources {
       "stopped": "Stopped";
       "session": "Session";
       "sessionHelp": "A new session clears the context";
+      "sessionHelpThread": "Clears the context in this thread only";
+      "settingsShared": "Shared by all threads";
       "newSession": "New session";
       "newSessionDone": "New session started";
       "dismiss": "Remove from group";
@@ -884,8 +888,8 @@ export interface Resources {
     "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}";
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";
     "member_left": "{{by}} dismissed {{member}}";
-    "thread_closed": "{{by}} closed the thread “{{title}}”";
-    "thread_closed_result": "{{by}} closed the thread “{{title}}”: {{result}}";
+    "thread_closed": "{{by}} marked the thread “{{title}}” as done";
+    "thread_closed_result": "{{by}} marked the thread “{{title}}” as done: {{result}}";
     "member_rejoined": "{{by}} restored {{member}} (previous context kept)";
     "member_rejoined_fresh": "{{by}} restored {{member}} (starting a fresh session)";
     "chain_paused_one": "Since you last spoke, members have woken each other {{count}} time in a row, so the team paused. Send a message to continue.";
@@ -934,7 +938,7 @@ export interface Resources {
       "relay_failed": "Message from another group not received";
       "member_joined": "Member joined";
       "member_left": "Member left";
-      "thread_closed": "Thread closed";
+      "thread_closed": "Thread done";
       "member_rejoined": "Member restored";
       "chain_paused": "Team paused";
       "turn_failed": "Turn failed";
@@ -980,6 +984,8 @@ export interface Resources {
       "chainHint": "How many times members may wake each other while you are away. At the limit they stop and wait for you.";
       "deleteTitle": "Delete the group {{name}}?";
       "deleteBody": "Its members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "deleteBodyThreads_one": "Its main chat, {{count}} thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "deleteBodyThreads_other": "Its main chat, {{count}} threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
       "delete": "Delete this group";
       "im": "Message channel";
       "imHint": "The lead can push messages to your phone. Your replies there come into this group.";

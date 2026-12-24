@@ -24,7 +24,7 @@ import {
 import { atWindow, requestAttention, whenBack } from "./attention";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
-import { draftThread, projectOf, threadsOf, threadsOn } from "./threads";
+import { chatName, draftThread, mainOf, projectOf, threadsOf, threadsOn } from "./threads";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
 export const CACHED_VIEWS = 4;
@@ -332,16 +332,28 @@ export function threadToOpen(project: number) {
 const listed = (groups: Group[], id: number, patch: (g: Group) => Partial<Group>) =>
   threadsOn(groups, id) ? groups.map((g) => (g.id === id ? { ...g, ...patch(g) } : g)) : groups;
 
-export function groupChanges(s: State, id: number | null) {
-  if (id === null) return undefined;
+/** The members of a project's chat, or while only a thread of it was opened, the same people as there. */
+export const teamOf = (s: State, project: number): Member[] =>
+  s.members[project] ??
+  (s.active !== null && mainOf(s.groups, s.active) === project ? s.members[s.active] : undefined) ??
+  EMPTY;
+
+/** What changed in the group's folder: its project's, the same for all its threads. */
+export function groupChanges(s: State, chat: number | null) {
+  if (chat === null) return undefined;
+  const id = mainOf(s.groups, chat);
   const cached = s.changes[id];
   return cached && s.groups.find((g) => g.id === id)?.cwd === cached.cwd ? cached : undefined;
 }
 
+/** Whether the open chat is of this project. */
+const inProject = (project: number) => state.active !== null && mainOf(state.groups, state.active) === project;
+
 // Ignore out-of-order responses when a later open, turn completion or folder change starts a refresh.
 const changesRequests = new Map<number, symbol>();
-async function refreshChanges(id: number, fresh = true) {
+async function refreshChanges(chat: number, fresh = true) {
   const api = state.api;
+  const id = mainOf(state.groups, chat);
   const cwd = state.groups.find((g) => g.id === id)?.cwd;
   if (!api || !cwd) return;
   const token = Symbol();
@@ -361,7 +373,7 @@ async function refreshChanges(id: number, fresh = true) {
       save(result);
     }
   } catch (e) {
-    if (current() && state.active === id) actions.fail(errorText(e));
+    if (current() && inProject(id)) actions.fail(errorText(e));
   } finally {
     if (changesRequests.get(id) === token) changesRequests.delete(id);
   }
@@ -598,13 +610,14 @@ export const actions = {
     if (!state.groups.some((g) => g.id === draft.id)) set((s) => ({ groups: upsert(s.groups, draft) }));
     void actions.open(draft.id);
   },
-  /** The boss's first words in a new thread: it begins with them. */
-  async beginThread(draft: Group, text: string, attachments: string[]) {
+  /** The boss's first words in a new thread: it begins with them. What `left` keeps of the draft goes along. */
+  async beginThread(draft: Group, text: string, attachments: string[], left: (d: Draft) => Draft) {
     const { group, message } = await state.api!.beginThread(draft.project!, text, attachments);
-    const { [draft.id]: _begun, ...drafts } = state.drafts;
+    actions.draft(draft.id, left);
+    const { [draft.id]: rest = NO_DRAFT, ...drafts } = state.drafts;
     const here = state.active === draft.id;
     set((s) => ({
-      drafts,
+      drafts: { ...drafts, [group.id]: rest },
       groups: upsert(
         s.groups.filter((g) => g.id !== draft.id),
         group,
@@ -703,6 +716,13 @@ export const actions = {
     set((s) => ({ drafts: { ...s.drafts, [groupId]: next } }));
   },
 
+  /** How far an attachment's upload is, in whichever draft holds it by now. */
+  upload(id: number, patch: Partial<Upload>) {
+    for (const [groupId, d] of Object.entries(state.drafts))
+      if (d.files.some((f) => f.id === id))
+        actions.draft(Number(groupId), { files: d.files.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
+  },
+
   /** Loads older pages until message `messageId` is in the list (a related message far back).
    *  Shares any in-flight `loadOlder` for the same group and stops as soon as `alive()` turns false. */
   async loadThrough(id: number, messageId: number, alive: () => boolean = () => true) {
@@ -791,7 +811,7 @@ function applyEvent(e: DaemonEvent) {
       if (threads === false && e.group.threads) void actions.reload().catch((err) => actions.fail(errorText(err)));
       // its threads were switched off: only main is left to be in
       else if (open?.project === e.group.id && !e.group.threads) void actions.open(e.group.id);
-      else if (state.active === e.group.id && cwd !== e.group.cwd) void refreshChanges(e.group.id);
+      else if (inProject(e.group.id) && cwd !== e.group.cwd) void refreshChanges(e.group.id);
       break;
     }
     case "group_removed": {
@@ -908,7 +928,7 @@ function applyEvent(e: DaemonEvent) {
       set((s) => ({ cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], e.card) } }));
       break;
     case "run":
-      if (state.active === e.group_id && e.run.ended_at) void refreshChanges(e.group_id);
+      if (e.run.ended_at && inProject(mainOf(state.groups, e.group_id))) void refreshChanges(e.group_id);
       set((s) => ({ runSeq: s.runSeq + 1, liveRuns: withRun(s.liveRuns, e.run) }));
       break;
     case "draining":
@@ -967,7 +987,8 @@ async function notify(groupId: number, m: Message, sound: boolean) {
   if (!("__TAURI_INTERNALS__" in window)) return;
   const n = await import("@tauri-apps/plugin-notification");
   if (!(await n.isPermissionGranted()) && (await n.requestPermission()) !== "granted") return;
-  const group = state.groups.find((g) => g.id === groupId)?.name ?? "Quattro";
+  const g = state.groups.find((x) => x.id === groupId);
+  const group = g ? chatName(state.groups, g) : "Quattro";
   n.sendNotification({
     title: `${m.sender} · ${group}`,
     body: m.text.slice(0, 200),

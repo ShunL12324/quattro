@@ -10,6 +10,7 @@ import { useForms } from "../../design/helpers";
 import { errorText, isRemote, type Member } from "../../lib/api";
 import { channelName } from "../../lib/im";
 import { actions, EMPTY, useStore } from "../../lib/store";
+import { mainOf } from "../../lib/threads";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
 import { Help } from "../../ui/Form";
@@ -54,7 +55,9 @@ function Setting({
 export function GroupSettings({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["panel", "common"]);
   const api = useStore((s) => s.api)!;
-  const group = useStore((s) => s.groups.find((g) => g.id === groupId));
+  // (in a thread: its project's settings, which hold in all of them)
+  const group = useStore((s) => s.groups.find((g) => g.id === mainOf(s.groups, groupId)));
+  const threads = useStore((s) => s.groups.filter((g) => g.project === group?.id && !g.draft).length);
   const host = useStore((s) => (group?.host === undefined ? undefined : s.hosts.find((h) => h.id === group.host)));
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const forms = useForms(members);
@@ -64,11 +67,12 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   const [recruiting, setRecruiting] = useState(false);
 
   if (!group) return null;
+  const deleted = threads ? t("settings.deleteBodyThreads", { count: threads }) : t("settings.deleteBody");
   // a paired computer's group: its folder, IM channel and deleting it stay with that computer
   const remote = isRemote(groupId);
 
   const save = (p: Parameters<typeof api.updateGroup>[1]) =>
-    api.updateGroup(groupId, p).then(
+    api.updateGroup(group.id, p).then(
       async () => {
         await actions.reload();
         return true;
@@ -83,14 +87,14 @@ export function GroupSettings({ groupId }: { groupId: number }) {
     if (
       !(await confirmAction({
         title: t("settings.deleteTitle", { name: group.name }),
-        body: t("settings.deleteBody"),
+        body: deleted,
         action: t("common:action.delete"),
         danger: true,
       }))
     )
       return;
     try {
-      await api.deleteGroup(groupId);
+      await api.deleteGroup(group.id);
       await actions.reload();
     } catch (e) {
       actions.fail(errorText(e));
@@ -177,7 +181,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
         {!remote && (
           <div className="danger-zone">
             <b>{t("settings.dangerZone")}</b>
-            <small>{t("settings.deleteBody")}</small>
+            <small>{deleted}</small>
             <button type="button" className="btn mini danger" onClick={() => void remove()}>
               {t("settings.delete")}
             </button>

@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { useForms } from "../../design/helpers";
 import { type Member } from "../../lib/api";
 import { actions, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
+import { mainOf } from "../../lib/threads";
 import { Seg } from "../../ui/Seg";
 import { ChangesTab } from "../changes/ChangesTab";
 import { FilesTab } from "../files/FilesTab";
@@ -44,6 +45,8 @@ export function Panel({ groupId }: { groupId: number }) {
 function WorkList({ groupId }: { groupId: number }) {
   const { t } = useTranslation("panel");
   const hasChanges = useStore((s) => !!groupChanges(s, groupId)?.roots.length);
+  // the tasks are the open thread's; the folder and the library are the project's, the same in all of them
+  const project = useStore((s) => mainOf(s.groups, groupId));
   const selected = useStore((s) => s.panelTab);
   const tab = (selected === "changes" || selected === "graph") && !hasChanges ? "tasks" : selected;
   const changesSeq = useStore((s) => s.changesSeq);
@@ -70,7 +73,12 @@ function WorkList({ groupId }: { groupId: number }) {
       />
       {shown.map((v) => (
         <Activity key={v} mode={v === tab ? "visible" : "hidden"}>
-          <TabPane tab={v} label={t(`tabs.${v}`)} groupId={groupId} seq={v === "changes" ? changesSeq : 0} />
+          <TabPane
+            tab={v}
+            label={t(`tabs.${v}`)}
+            groupId={v === "tasks" || v === "settings" ? groupId : project}
+            seq={v === "changes" ? changesSeq : 0}
+          />
         </Activity>
       ))}
     </section>

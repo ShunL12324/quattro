@@ -33,6 +33,7 @@
     "copyFailed": "Copy failed: {{error}}",
     "groupSettings": "Group settings",
     "backToChat": "Back to conversation",
+    "memberIn": "Member profile · in “{{thread}}”",
     "memberProfile": "Member profile",
     "resizePanel": "Resize side panel"
   },
@@ -93,6 +94,7 @@
     },
     "kind": {
       "group": "Group",
+      "thread": "thread",
       "member": "Member",
       "task": "Task",
       "library": "Knowledge",

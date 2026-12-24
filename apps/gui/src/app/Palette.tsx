@@ -9,8 +9,8 @@ import { useForms } from "../design/helpers";
 import type { LibraryDoc, LibrarySearchHit, Message } from "../lib/api";
 import { jumpToMessage } from "../lib/focus";
 import { plain, shortWhen } from "../lib/format";
-import { actions, EMPTY, groupChanges, threadToOpen, useStore } from "../lib/store";
-import { projectOf } from "../lib/threads";
+import { actions, EMPTY, getState, groupChanges, threadToOpen, useStore } from "../lib/store";
+import { mainOf, projectOf, several, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { DialogLayer } from "../ui/Dialog";
 import { Key } from "../ui/Key";
 import { KindIcon } from "../ui/KindIcon";
@@ -18,6 +18,8 @@ import { useScrollEdges } from "../ui/scrollEdges";
 
 type Category = "all" | "groups" | "members" | "tasks" | "messages" | "library";
 type Item = { key: string; icon: ReactNode; label: string; detail?: string; badge: string; run: () => void };
+/** A message and the chat it is in (the open group, or another thread of its project). */
+type Said = { chat: number; m: Message };
 type Section = { key: Exclude<Category, "all">; title: string; items: Item[] };
 
 const CATEGORIES: Category[] = ["all", "groups", "members", "tasks", "messages", "library"];
@@ -75,7 +77,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
   // The whole history's matches and library hits, from the daemon. Kept with the words and group
   // they answer, so a late answer to older words shows nothing.
   const api = useStore((s) => s.api);
-  const [found, setFound] = useState<{ term: string; group: number; list: Message[] } | null>(null);
+  const [found, setFound] = useState<{ term: string; group: number; list: Said[] } | null>(null);
   const [libDocs, setLibDocs] = useState<{ group: number; list: LibraryDoc[] } | null>(null);
   const [libFound, setLibFound] = useState<{ term: string; group: number; list: LibrarySearchHit[] } | null>(null);
 
@@ -97,12 +99,15 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     if (!term || active === null || !api) return;
     let stale = false;
     const timer = window.setTimeout(() => {
-      api.messages(active, { q: term, limit: FOUND }).then(
-        (list) => {
-          if (!stale) setFound({ term, group: active, list });
-        },
-        () => {},
-      );
+      // all of the project's threads: where a thing was said is what one forgets
+      const { groups } = getState();
+      const project = mainOf(groups, active);
+      const chats = [project, ...threadsOf(groups, project).flatMap((g) => (g.draft ? [] : [g.id]))];
+      const read = async (chat: number) =>
+        (await api.messages(chat, { q: term, limit: FOUND }).catch(() => [])).map((m) => ({ chat, m }));
+      void Promise.all(chats.map(read)).then((lists) => {
+        if (!stale) setFound({ term, group: active, list: lists.flat() });
+      });
       api.librarySearch(active, term).then(
         (list) => {
           if (!stale) setLibFound({ term, group: active, list });
@@ -203,6 +208,18 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
           ]
         : []),
     ];
+    // threads by their title, once there are words to find them by (they have a column of their own)
+    const threads: Item[] = groups
+      .filter((g) => term && !g.draft && g.project !== undefined && threadsOn(groups, g.id))
+      .filter((g) => threadTitle(g).toLowerCase().includes(term))
+      .map((g) => ({
+        key: `g${g.id}`,
+        icon: <GroupMark id={projectOf(g)} />,
+        label: threadTitle(g),
+        detail: groups.find((x) => x.id === g.project)?.name,
+        badge: t("palette.kind.thread"),
+        run: () => actions.open(g.id),
+      }));
     const people: Item[] = members.map((m) => ({
       key: `m${m.id}`,
       icon: <Avatar form={forms[m.name]} seed={m.name} size="sm" />,
@@ -250,13 +267,19 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       }
     }
     const said: Item[] = [];
+    const titleOf = (chat: number) => {
+      const g = groups.find((x) => x.id === chat);
+      return g && threadTitle(g);
+    };
     if (active !== null) {
       // newest first: what the chat has loaded, and while searching what the daemon found further back
       const far = term && found?.term === term && found.group === active ? found.list : EMPTY;
-      const pool = far.length ? [...new Map([...far, ...messages].map((m) => [m.id, m])).values()] : messages;
-      if (far.length) pool.sort((a, b) => a.id - b.id);
+      const here = messages.map((m) => ({ chat: active, m }));
+      const pool = far.length ? [...new Map([...far, ...here].map((x) => [x.m.id, x])).values()] : here;
+      if (far.length) pool.sort((a, b) => a.m.id - b.m.id);
+      const many = several(groups, active);
       for (let i = pool.length - 1; i >= 0 && said.length < (term ? FOUND : RECENT); i--) {
-        const m = pool[i] as Message;
+        const { chat, m } = pool[i];
         if (m.kind === "system" || m.kind === "aside") continue;
         const label = plain(m.text).replace(/\s+/g, " ").trim();
         if (!label) continue;
@@ -265,11 +288,11 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
           key: `t${m.id}`,
           icon: icon("chat"),
           label,
-          detail: `${m.sender} · ${shortWhen(m.created_at)}`,
+          detail: [m.sender, shortWhen(m.created_at), many && titleOf(chat)].filter(Boolean).join(" · "),
           badge: t("palette.section.messages"),
           run: () => {
             actions.setView("chat");
-            void jumpToMessage(active, m.id);
+            void (chat === active ? Promise.resolve() : actions.open(chat)).then(() => jumpToMessage(chat, m.id));
           },
         });
       }
@@ -280,7 +303,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       (i.detail?.toLowerCase().includes(term) ?? false) ||
       i.badge.toLowerCase().includes(term);
     const allSections: Section[] = [
-      { key: "groups", title: t("palette.section.go"), items: go.filter(hit) },
+      { key: "groups", title: t("palette.section.go"), items: [...threads, ...go.filter(hit)] },
       { key: "members", title: t("palette.section.members"), items: people.filter(hit) },
       { key: "tasks", title: t("palette.section.tasks"), items: tasks.filter(hit) },
       { key: "messages", title: t("palette.section.messages"), items: said },

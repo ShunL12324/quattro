@@ -16,6 +16,8 @@
     "chainHint": "How many times members may wake each other while you are away. At the limit they stop and wait for you.",
     "deleteTitle": "Delete the group {{name}}?",
     "deleteBody": "Its members, messages and tasks are deleted with it; the files in its working folder are not touched.",
+    "deleteBodyThreads_one": "Its main chat, {{count}} thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.",
+    "deleteBodyThreads_other": "Its main chat, {{count}} threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.",
     "delete": "Delete this group",
     "im": "Message channel",
     "imHint": "The lead can push messages to your phone. Your replies there come into this group.",

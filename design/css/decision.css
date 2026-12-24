@@ -19,7 +19,8 @@
   margin-top: var(--u4);
   padding: var(--u5) var(--u6);
   border-radius: var(--decision-radius);
-  background: linear-gradient(143deg, var(--rim), transparent 55%), var(--layer);
+  background:
+    linear-gradient(143deg, var(--rim), transparent 55%), var(--layer);
   box-shadow: inset 0 0 0 1px var(--edge);
   overflow: hidden;
 }
@@ -130,7 +131,8 @@
   color: var(--ink);
 }
 
-.choices .choice:not(:disabled):is([aria-pressed="true"], [aria-checked="true"]) {
+.choices
+  .choice:not(:disabled):is([aria-pressed="true"], [aria-checked="true"]) {
   background: var(--current);
   color: var(--ink);
   box-shadow:
@@ -148,7 +150,9 @@
   color: var(--dim);
 }
 
-.choices .choice:is([aria-pressed="true"], [aria-checked="true"]) .choice-letter {
+.choices
+  .choice:is([aria-pressed="true"], [aria-checked="true"])
+  .choice-letter {
   color: var(--muted);
 }
 
@@ -157,7 +161,9 @@
   overflow-wrap: anywhere;
 }
 
-.choices .choice:is([aria-pressed="true"], [aria-checked="true"]) .choice-label {
+.choices
+  .choice:is([aria-pressed="true"], [aria-checked="true"])
+  .choice-label {
   font-weight: var(--strong);
 }
 
@@ -387,6 +393,11 @@
 .inbox-group-link .group-icon svg {
   width: var(--mark);
   height: var(--mark);
+}
+
+.inbox-thread {
+  font-weight: var(--weight-regular);
+  color: var(--muted);
 }
 
 .inbox-host {

@@ -33,6 +33,7 @@
     "copyFailed": "复制失败：{{error}}",
     "groupSettings": "群设置",
     "backToChat": "返回对话",
+    "memberIn": "成员详情 · 在「{{thread}}」里",
     "memberProfile": "成员详情",
     "resizePanel": "调整右侧面板宽度"
   },
@@ -91,6 +92,7 @@
     },
     "kind": {
       "group": "群",
+      "thread": "thread",
       "member": "成员",
       "task": "任务",
       "library": "知识",

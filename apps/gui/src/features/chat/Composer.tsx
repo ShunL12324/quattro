@@ -12,7 +12,7 @@ import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
-import { actions, getState, type Upload, useStore } from "../../lib/store";
+import { actions, type Draft, getState, type Upload, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
 import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
@@ -282,7 +282,7 @@ export function Composer({
       };
       setFiles((fs) => [...fs, u]);
       const update = (patch: Partial<Upload>) => {
-        if (!controller.signal.aborted) setFiles((fs) => fs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+        if (!controller.signal.aborted) actions.upload(id, patch);
       };
       api
         .upload(groupId, f, (progress) => update({ progress }), controller.signal)
@@ -322,17 +322,18 @@ export function Composer({
     const body = text.trim(),
       attachments = files.filter((f) => f.path).map((f) => f.path!);
     try {
+      // what was typed or attached while it was sending stays
+      const sent = new Set(files.map((f) => f.id));
+      const left = (d: Draft): Draft => ({
+        text: d.text === text ? "" : d.text,
+        files: d.files.filter((f) => !sent.has(f.id)),
+      });
       if (begins) {
-        await actions.beginThread(begins, body, attachments);
+        await actions.beginThread(begins, body, attachments, left);
         return;
       }
       await api.post(groupId, body, { reply_to: replyId, attachments });
-      // what was typed or attached while it was sending stays
-      const sent = new Set(files.map((f) => f.id));
-      actions.draft(groupId, (d) => ({
-        text: d.text === text ? "" : d.text,
-        files: d.files.filter((f) => !sent.has(f.id)),
-      }));
+      actions.draft(groupId, left);
       setFailed("");
       if (getState().replyTo[groupId] === replyId) actions.reply(groupId, null);
     } catch (e) {

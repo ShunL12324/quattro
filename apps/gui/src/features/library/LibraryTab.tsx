@@ -10,11 +10,11 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import i18n from "../../i18n";
-import { errorText, type LibraryDoc, type LibraryRead, type LibraryVersion, type Member } from "../../lib/api";
+import { errorText, type LibraryDoc, type LibraryRead, type LibraryVersion } from "../../lib/api";
 import { fileName, fileSize, fullTime, timeAgo } from "../../lib/format";
 import { addToLibrary } from "../../lib/library";
 import { openDownload } from "../../lib/reveal";
-import { actions, EMPTY, useStore } from "../../lib/store";
+import { actions, EMPTY, teamOf, useStore } from "../../lib/store";
 import { type Action, Actions, ContextMenu } from "../../ui/Actions";
 import { confirmAction } from "../../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
@@ -42,7 +42,7 @@ function changedText(doc: LibraryDoc) {
 
 /** Who changed a document and when (and its size, in the reader), with the member's portrait. */
 function Byline({ groupId, doc, extra }: { groupId: number; doc: LibraryDoc; extra?: string }) {
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const members = useStore((s) => teamOf(s, groupId));
   const forms = useForms(members);
   const known = doc.by !== null && doc.by in forms;
   return (
@@ -392,7 +392,7 @@ function DocView({
   const { t } = useTranslation(["library", "common"]);
   const api = useStore((s) => s.api)!;
   const seq = useStore((s) => s.librarySeq[groupId] ?? 0);
-  const names = useStore((s) => s.members[groupId] ?? EMPTY);
+  const names = useStore((s) => teamOf(s, groupId));
   const [doc, setDoc] = useState<LibraryRead | { error: unknown } | null>(null);
   const [versions, setVersions] = useState(false);
   // stepped to another document: start it afresh (one dialog for all, so it does not close between)
