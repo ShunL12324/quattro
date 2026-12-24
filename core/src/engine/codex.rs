@@ -8,12 +8,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
-use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::fault::{Fault, USED_UP};
 use super::hold::{self, Held};
 use super::transcript::{read_new, str_at};
-use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
+use super::{Boxed, Engine, Inbox, Incoming, Job, Report, Start, path};
 use crate::contract::Tokens;
 use crate::model::plain_line;
 
@@ -30,7 +29,7 @@ impl Engine for Codex {
     fn run<'a>(
         &'a self,
         job: &'a Job,
-        inbox: &'a mut UnboundedReceiver<Incoming>,
+        inbox: &'a mut Inbox,
         report: &'a (dyn Fn(Report) + Send + Sync),
     ) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
@@ -39,17 +38,24 @@ impl Engine for Codex {
                     (Held::find(&job.dir).await, Log::new(&job.dir, *origin), engine_ref.clone())
                 }
                 Start::Tell { engine_ref, news, whole } => {
-                    self.park(&job.dir, "").await;
-                    let mut held = self.launch(job).await?;
-                    let mut log = Log::new(&job.dir, 0);
-                    let opened = open(&mut held, &mut log, job, engine_ref.as_deref()).await;
-                    let (thread, resumed) = match opened {
-                        Ok(opened) => opened,
-                        Err(e) => {
-                            held.end(&job.dir).await;
-                            return Err(e);
+                    let ready = async {
+                        self.park(&job.dir, "").await;
+                        let mut held = self.launch(job).await?;
+                        let mut log = Log::new(&job.dir, 0);
+                        match open(&mut held, &mut log, job, engine_ref.as_deref()).await {
+                            Ok(opened) => Ok((held, log, opened)),
+                            Err(e) => {
+                                held.end(&job.dir).await;
+                                Err(e)
+                            }
                         }
                     };
+                    let Some(ready) = inbox.unless_stopped(ready).await else {
+                        report(Report::Stopped);
+                        self.park(&job.dir, "").await;
+                        return Ok(());
+                    };
+                    let (mut held, log, (thread, resumed)) = ready?;
                     let text = if resumed { news } else { whole };
                     // Write the handoff first. If the core dies before giving the request, the next core
                     // sees no turn/start and returns the wake-ups for retry. No prompt is sent twice.
@@ -342,7 +348,7 @@ async fn follow(
     held: &mut Option<Held>,
     log: &mut Log,
     thread: &str,
-    inbox: &mut UnboundedReceiver<Incoming>,
+    inbox: &mut Inbox,
     report: &(dyn Fn(Report) + Send + Sync),
 ) -> Result<()> {
     let mut turn = Turn::default();
@@ -410,8 +416,24 @@ async fn follow(
         if (turn.id.is_none() || sent_id.is_some() || turn.steer.is_some()) && sent_at.elapsed() > ANSWER {
             return Err(Fault::away("Codex did not acknowledge the turn request").into());
         }
+        let begun = turn.id.is_some();
         tokio::select! {
-            Some(msg) = inbox.recv(), if ready && sent_id.is_none() && !turn.stopped && turn.id.is_some() => {
+            // (without a turn there is nothing to interrupt: its process ends)
+            Some(msg) = async {
+                match begun {
+                    true => inbox.recv().await,
+                    false => {
+                        inbox.stopped().await;
+                        Some(Incoming::Stop)
+                    }
+                }
+            }, if !begun || (ready && sent_id.is_none() && !turn.stopped) => {
+                if !begun {
+                    if turn.start == START_ID {
+                        report(Report::Stopped);
+                    }
+                    return Ok(());
+                }
                 let id = turn.next;
                 let turn_id = turn.id.as_deref().unwrap_or_default();
                 match msg {

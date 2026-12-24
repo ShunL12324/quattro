@@ -1,7 +1,7 @@
 //! Runs sessions: starts what the schedule says, passes on what comes for a running one, and writes
 //! down how it ended.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -12,7 +12,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use crate::contract::{Engine, Id, Now};
 use crate::core::Core;
 use crate::engine::fault::Fault;
-use crate::engine::{Incoming, Job, Report, Start};
+use crate::engine::{Inbox, Incoming, Job, Report, Start};
 use crate::flow::{self, Given};
 use crate::model::{Again, first_line};
 use crate::pieces::Pieces;
@@ -32,6 +32,8 @@ pub struct Runs {
     running: Mutex<HashMap<i64, UnboundedSender<Incoming>>>,
     /// Held while a session's process is started, used or put away.
     gates: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>,
+    /// Sessions whose run was stopped while it started, until nothing is left of it: their engine is not to work.
+    unwanted: Mutex<HashSet<i64>>,
     /// The core stops: a run that ends now was cut short.
     stopping: AtomicBool,
 }
@@ -41,11 +43,20 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Runs {
-    /// What a session's engine posted.
-    pub fn hook(&self, session: i64, event: serde_json::Value) {
+    /// What a session's engine posted. Returns the answer: Claude Code drops a prompt that is blocked, before
+    /// the model sees it.
+    pub fn hook(&self, session: i64, event: serde_json::Value) -> serde_json::Value {
+        // (not for the run that may wait for this one's end)
+        if lock(&self.unwanted).contains(&session) {
+            return match event.get("hook_event_name").and_then(|e| e.as_str()) {
+                Some("UserPromptSubmit") => serde_json::json!({ "decision": "block", "reason": "Quattro: stopped" }),
+                _ => serde_json::json!({}),
+            };
+        }
         if let Some(inbox) = lock(&self.running).get(&session) {
             let _ = inbox.send(Incoming::Hook(event));
         }
+        serde_json::json!({})
     }
 
     fn gate(&self, session: i64) -> Arc<tokio::sync::Mutex<()>> {
@@ -103,6 +114,11 @@ async fn stop(core: &Arc<Core>) {
     }
     while core.store.open_turns().is_ok_and(|open| !open.is_empty()) {
         tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // (a run that was stopped while it started may still have something to end)
+    let gates: Vec<_> = lock(&core.runs.gates).values().cloned().collect();
+    for gate in gates {
+        drop(gate.lock().await);
     }
     let mut parked = tokio::task::JoinSet::new();
     for session in core.store.conversations().unwrap_or_default() {
@@ -290,21 +306,34 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         Ok(j) => j,
         Err(e) => return flow::end(&core.store, session.id, turn, Some(&format!("{e:#}"))).map_err(broken),
     };
-    let (tx, mut inbox) = unbounded_channel();
+    let (tx, inbox) = unbounded_channel();
+    let mut inbox = Inbox::from(inbox);
     lock(&core.runs.running).insert(session.id, tx);
     let core = core.clone();
     tokio::spawn(async move {
         let id = session.id;
+        // for everyone but this task, which may have to clean up after it; only the first time counts
+        let is_over = AtomicBool::new(false);
+        let end = |over: anyhow::Result<()>| {
+            if !is_over.swap(true, Ordering::SeqCst) {
+                ended(&core, &session, turn, over);
+            }
+        };
+        let stopped = || {
+            if let Err(e) = core.store.write(|tx| tx.never_began((id, turn))) {
+                log(&format!("session {id}: {e:#}"));
+            }
+            end(Ok(()));
+        };
         let gate = core.runs.gate(id);
-        let held = gate.lock().await;
-        // (a member whose engine was changed leaves its old conversation behind)
-        if (session.engine != engine || matches!(job.start, Start::Tell { engine_ref: None, .. }))
-            && let Some(old) = &session.engine_ref
-            && let Ok(its) = core.engines.of(session.engine)
-        {
-            its.park(&dir(&core, id), old).await;
-        }
+        let Some(_held) = inbox.unless_stopped(gate.lock()).await else {
+            stopped();
+            return put_away_later(&core, id);
+        };
         let report = |r: Report| {
+            if is_over.load(Ordering::SeqCst) {
+                return;
+            }
             let done = match r {
                 Report::HandedOver { engine_ref, origin } => {
                     let origin = i64::try_from(origin).unwrap_or(0);
@@ -327,39 +356,71 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
                     core.now.set(session.post, Now { session: Id(id), text: Some(line) });
                     Ok(())
                 }
+                Report::Stopped => {
+                    // (first: from here on its next run may be in `running`)
+                    lock(&core.runs.unwanted).insert(id);
+                    stopped();
+                    Ok(())
+                }
             };
             if let Err(e) = done {
                 log(&format!("session {id}: {e:#}"));
             }
         };
-        let over = match git(&core, work, Pieces::before).await {
-            Ok(()) => match core.engines.of(engine) {
+        let mut before = std::pin::pin!(async {
+            // (a member whose engine was changed leaves its old conversation behind)
+            if (session.engine != engine || matches!(job.start, Start::Tell { engine_ref: None, .. }))
+                && let Some(old) = &session.engine_ref
+                && let Ok(its) = core.engines.of(session.engine)
+            {
+                its.park(&dir(&core, id), old).await;
+            }
+            git(&core, work, Pieces::before).await
+        });
+        let ready = match &job.start {
+            Start::Tell { .. } => inbox.unless_stopped(&mut before).await,
+            // (it runs already: its engine stops it)
+            Start::Follow { .. } => Some(before.as_mut().await),
+        };
+        let over = match ready {
+            Some(Ok(())) => match core.engines.of(engine) {
                 Ok(its) => its.run(&job, &mut inbox, &report).await,
                 Err(e) => Err(e),
             },
-            Err(e) => Err(e.context("the piece's folder")),
+            Some(Err(e)) => Err(e.context("the piece's folder")),
+            None => {
+                stopped();
+                // (not left halfway: the next run finds it done)
+                before.await
+            }
         };
         if let Err(e) = git(&core, work, Pieces::after).await {
             log(&format!("what session {id} changed: {e:#}"));
         }
-        // nothing more comes for this run
-        lock(&core.runs.running).remove(&id);
-        let cut = core.runs.stopping.load(Ordering::SeqCst)
-            && core.store.write(|tx| tx.goes_on(turn)).unwrap_or(true)
-            && over.as_ref().err().is_none_or(|e| !e.downcast_ref::<Fault>().is_some_and(|f| f.again != Again::Once));
-        let over = if cut { Err(Fault::away("Quattro was stopped").into()) } else { over };
-        let error = over.err().map(|e| {
-            log(&format!("session {id}, turn {turn}: {e:#}"));
-            (first_line(&format!("{e:#}"), 300), e.downcast_ref::<Fault>().map_or(Again::Once, |f| f.again))
-        });
-        core.now.set(session.post, Now { session: Id(id), text: None });
-        drop(held);
-        if let Err(e) = flow::over(&core.store, id, turn, error.as_ref().map(|(e, again)| (&**e, *again))) {
-            log(&format!("ending turn {turn} of session {id}: {:#}", broken(e)));
-        }
+        end(over);
+        lock(&core.runs.unwanted).remove(&id);
         put_away_later(&core, id);
     });
     Ok(())
+}
+
+/// The run is over: writes down how. Its session may run again from now on.
+fn ended(core: &Core, session: &SessionInfo, turn: i64, over: anyhow::Result<()>) {
+    let id = session.id;
+    // nothing more comes for this run
+    lock(&core.runs.running).remove(&id);
+    let cut = core.runs.stopping.load(Ordering::SeqCst)
+        && core.store.write(|tx| tx.goes_on(turn)).unwrap_or(true)
+        && over.as_ref().err().is_none_or(|e| !e.downcast_ref::<Fault>().is_some_and(|f| f.again != Again::Once));
+    let over = if cut { Err(Fault::away("Quattro was stopped").into()) } else { over };
+    let error = over.err().map(|e| {
+        log(&format!("session {id}, turn {turn}: {e:#}"));
+        (first_line(&format!("{e:#}"), 300), e.downcast_ref::<Fault>().map_or(Again::Once, |f| f.again))
+    });
+    core.now.set(session.post, Now { session: Id(id), text: None });
+    if let Err(e) = flow::over(&core.store, id, turn, error.as_ref().map(|(e, again)| (&**e, *again))) {
+        log(&format!("ending turn {turn} of session {id}: {:#}", broken(e)));
+    }
 }
 
 /// Something git does for a run's piece, if it is about one.
