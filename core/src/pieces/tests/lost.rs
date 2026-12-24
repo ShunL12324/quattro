@@ -431,3 +431,139 @@ fn a_merge_is_in_also_when_git_ends_before_it_says_so() {
     });
     assert_eq!((status(&b).as_str(), read(&b.dir, "merged.txt").as_str()), ("", "merged"));
 }
+
+/// `a.txt` goes from "base" to "merged" by the merge, and `gone.txt` goes.
+fn to_merge(b: &Bench) {
+    write(&b.dir, "gone.txt", "x");
+    commit(&b.dir, "a.txt", "base");
+    let (work, kai, folder) = at_work(b);
+    std::fs::remove_file(folder.join("gone.txt")).unwrap();
+    commit(&folder, "a.txt", "merged");
+    b.done(work, kai).unwrap();
+}
+
+#[test]
+fn what_the_boss_has_not_committed_stops_a_merge_that_changes_it() {
+    let b = bench(Some(""));
+    to_merge(&b);
+    let start = sh(&b.dir, &["rev-parse", "main"]);
+    let own: [(&str, &[&[&str]]); 6] = [
+        // deleted, or renamed in a file manager
+        ("-", &[]),
+        ("changed", &[]),
+        // staged, and the file is something else by now
+        ("draft", &[&["add", "a.txt"], &["merged"]]),
+        ("draft", &[&["add", "a.txt"], &["base"]]),
+        ("merged", &[&["add", "a.txt"], &["base"]]),
+        ("base", &[&["rm", "-q", "--cached", "a.txt"]]),
+    ];
+    for (text, then) in own {
+        write(&b.dir, "a.txt", text);
+        if text == "-" {
+            std::fs::remove_file(b.dir.join("a.txt")).unwrap();
+        }
+        for step in then {
+            match step {
+                [text] => write(&b.dir, "a.txt", text),
+                _ => drop(sh(&b.dir, step)),
+            }
+        }
+        let look = || {
+            let file = std::fs::read_to_string(b.dir.join("a.txt")).ok();
+            (status(&b), sh(&b.dir, &["ls-files", "-s"]), file, sh(&b.dir, &["rev-parse", "main"]))
+        };
+        let before = look();
+        let refused = b.solve().unwrap_err().message;
+        assert!(refused.contains("a.txt") && !refused.contains("gone.txt"), "{text} {then:?}: {refused}");
+        assert_eq!(look(), before, "{text} {then:?}");
+        assert_eq!(before.3, start);
+        sh(&b.dir, &["reset", "-q", "--hard"]);
+    }
+    // staged as the merge brings it, there is nothing to lose
+    write(&b.dir, "a.txt", "merged");
+    sh(&b.dir, &["add", "a.txt"]);
+    b.solve().unwrap();
+    assert_eq!((status(&b), read(&b.dir, "a.txt")), (String::new(), "merged".into()));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_that_cannot_be_deleted_stops_the_merge() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let b = bench(Some(""));
+    to_merge(&b);
+    let start = sh(&b.dir, &["rev-parse", "main"]);
+    let open = std::fs::OpenOptions::new().read(true).share_mode(1).open(b.dir.join("gone.txt")).unwrap();
+    let refused = b.solve().unwrap_err().message;
+    assert!(refused.contains("open that it deletes: gone.txt"), "{refused}");
+    assert_eq!((status(&b), read(&b.dir, "a.txt")), (String::new(), "base".into()));
+    assert_eq!(sh(&b.dir, &["rev-parse", "main"]), start);
+    drop(open);
+    b.solve().unwrap();
+    assert_eq!((status(&b), b.dir.join("gone.txt").exists()), (String::new(), false));
+}
+
+#[test]
+fn a_file_whose_name_only_changes_its_case_goes_in() {
+    let b = bench(Some(""));
+    commit(&b.dir, "readme.md", "x");
+    let (work, kai, folder) = at_work(&b);
+    sh(&folder, &["mv", "readme.md", "README.md"]);
+    commit(&folder, "b.txt", "b");
+    b.done(work, kai).unwrap();
+    b.solve().unwrap();
+    assert_eq!((status(&b), read(&b.dir, "README.md")), (String::new(), "x".into()));
+}
+
+/// The folder of a submodule stays behind when a merge takes it to another commit; the next one goes in all the same.
+#[test]
+fn a_submodule_goes_on_twice() {
+    let b = bench(Some(""));
+    let from = b._temp.path().join("from");
+    repository(&from);
+    sh(&b.dir, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", &from.to_string_lossy(), "child"]);
+    commit(&b.dir, "x.txt", "x");
+    let start = sh(&b.dir, &["rev-parse", "main"]);
+    let mut last = start;
+    for text in ["1", "2"] {
+        commit(&from, "sample.txt", text);
+        let child = sh(&from, &["rev-parse", "HEAD"]);
+        let index = b._temp.path().join("other-index");
+        let other = |args: &[&str]| {
+            let mut git = std::process::Command::new("git");
+            let out = git.arg("-C").arg(&b.dir).args(args).env("GIT_INDEX_FILE", &index);
+            String::from_utf8(out.output().unwrap().stdout).unwrap().trim().to_string()
+        };
+        other(&["read-tree", &last]);
+        other(&["update-index", "--cacheinfo", &format!("160000,{child},child")]);
+        let tree = other(&["write-tree"]);
+        let made = sh(&b.dir, &[&ID[..], &["commit-tree", &tree, "-p", &last, "-m", "x"]].concat());
+        crate::forward::forward(&b.dir, "main", &last, &made).unwrap();
+        last = made;
+    }
+    assert_eq!(status(&b), "M child");
+}
+
+#[test]
+fn a_lock_that_a_cut_off_git_left_is_named_and_stays() {
+    let b = bench(Some(""));
+    to_merge(&b);
+    let locks = ["index.lock", "HEAD.lock", "refs/heads/main.lock"];
+    for left in [&locks[..], &locks[..1], &locks[1..2], &locks[2..]] {
+        for name in left {
+            let file = std::fs::File::create(b.dir.join(".git").join(name)).unwrap();
+            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(12 * 60 + 5)).unwrap();
+        }
+        let refused = b.solve().unwrap_err().message;
+        for name in locks {
+            assert_eq!(refused.contains(&format!("{name} (for 12 min")), left.contains(&name), "{name}: {refused}");
+            assert_eq!(b.dir.join(".git").join(name).exists(), left.contains(&name));
+        }
+        assert_eq!((status(&b), read(&b.dir, "a.txt")), (String::new(), "base".into()));
+        for name in left {
+            std::fs::remove_file(b.dir.join(".git").join(name)).unwrap();
+        }
+    }
+    b.solve().unwrap();
+    assert_eq!((status(&b), read(&b.dir, "a.txt")), (String::new(), "merged".into()));
+}

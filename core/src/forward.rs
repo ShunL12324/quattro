@@ -5,7 +5,7 @@
 //! end, however that is. What happened is looked up, not taken from what the commands say on the way. A core that is
 //! killed in between leaves files that are already what the merge brings, and those are in nobody's way.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Output, Stdio};
@@ -69,19 +69,11 @@ fn run(top: &Path, index: Option<&Path>, args: &[&str], input: &str) -> anyhow::
 pub fn forward(dir: &Path, into: &str, ours: &str, made: &str) -> Git<()> {
     let top = PathBuf::from(git(dir, &["rev-parse", "--show-toplevel"])?);
     let changes = changes(&top, ours, made)?;
-    // What the boss has there and the merge would change. What is the same already loses nothing.
-    let dirty: HashSet<String> = git::uncommitted(&top)?.into_iter().collect();
-    let (submodules, loose) = replaced(&top, &changes)?;
-    let same = there(&top, changes.iter().filter(|c| dirty.contains(&c.path) || loose.contains(&c.path)))?;
-    let lost: Vec<String> = loose.into_iter().filter(|f| !same.contains(f)).chain(submodules).collect();
-    if !lost.is_empty() {
-        let why = "it would replace files there that are not in git (git ignores them, or nobody added them), or a \
-                   submodule with work of its own";
-        return stays(into, &format!("{why}: {}", lost.join(", ")));
-    }
     // (a file only touched is no change; it says so when there are others)
     git::output(&top, &["update-index", "-q", "--refresh"])?;
-    let index = PathBuf::from(git(&top, &["rev-parse", "--path-format=absolute", "--git-path", "index"])?);
+    let path = |name: &str| git(&top, &["rev-parse", "--path-format=absolute", "--git-path", name]).map(PathBuf::from);
+    let index = path("index")?;
+    let locks = [path("index.lock")?, path("HEAD.lock")?, path(&format!("{}.lock", git::head(into)))?];
 
     // From here on nobody else's git changes the index, and with it the files
     let mut held = None;
@@ -89,21 +81,52 @@ pub fn forward(dir: &Path, into: &str, ours: &str, made: &str) -> Git<()> {
         let before = staged(&top, ours)?;
         let Some(holder) = hold_index(&top, &index)? else { break };
         if staged(&top, ours)? == before {
-            held = Some(holder);
+            held = Some((holder, before));
             break;
         }
         // somebody is at it: changing branches, maybe, which ends a moment after it let go of the index
         drop(holder);
         std::thread::sleep(LOOK * 6);
     }
-    let Some(held) = held else { return stays(into, "another git is at work there; try again in a moment") };
+    let Some((held, staged)) = held else {
+        return stays(
+            into,
+            &locked(&locks).unwrap_or_else(|| "another git is at work there; try again in a moment".into()),
+        );
+    };
     // nor the branch, nor which one is checked out.
     let mut branch = Branch::hold(&top, into, ours, made)?;
     if !branch.held {
-        return stays(into, &branch.end()?);
+        let why = branch.end()?;
+        drop(held);
+        return stays(into, &locked(&locks).unwrap_or(why));
     }
     if git::checked_out(&top).ok().as_deref() != Some(into) {
         return stays(into, "another branch was checked out there meanwhile");
+    }
+
+    // Anything the boss has at a path that the merge changes stops it. What is as merged already is nobody's own.
+    let staged: HashMap<String, Change> = parse(&staged)?.into_iter().map(|c| (c.path.clone(), c)).collect();
+    // (the folder of a submodule is not touched when it only goes to another commit)
+    let edited = git(&top, &["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--ignore-submodules=all"])?;
+    let edited: HashSet<&str> = edited.split('\0').collect();
+    let (submodules, loose) = replaced(&top, &changes)?;
+    let differs = |c: &&Change| edited.contains(&*c.path) || loose.contains(&c.path);
+    let mut same = there(&top, changes.iter().filter(differs))?;
+    same.extend(changes.iter().filter(|c| staged.contains_key(&c.path) && !differs(c)).map(|c| c.path.clone()));
+    let own = changes.iter().filter(|c| {
+        staged.get(&c.path).is_some_and(|s| (&s.mode, &s.hash) != (&c.mode, &c.hash))
+            || differs(c) && !same.contains(&c.path)
+    });
+    // (a file in the place of a folder is no change by itself)
+    let mut lost: Vec<&str> = own.map(|c| &*c.path).collect();
+    lost.extend(loose.iter().chain(&submodules).map(|f| &**f).filter(|f| !same.contains(*f)));
+    lost.sort_unstable();
+    lost.dedup();
+    if !lost.is_empty() {
+        let why = "it changes files that have something there that is in no commit (changed, deleted, staged, ignored \
+                   or never added), or a submodule with work of its own";
+        return stays(into, &format!("{why}: {}", lost.join(", ")));
     }
 
     let beside = index.with_file_name("index.quattro");
@@ -111,20 +134,21 @@ pub fn forward(dir: &Path, into: &str, ours: &str, made: &str) -> Git<()> {
     let _ = std::fs::remove_file(index.with_file_name("index.quattro.lock"));
     let moved = files(&top, (&index, &beside), &changes, &same, (ours, made));
     let _ = std::fs::remove_file(&beside);
-    let moved = moved.and_then(|why| match why {
+    let moved = moved.and_then(|why| match why.or_else(|| not_gone(&top, &changes)) {
         Some(why) => Ok(Some(why)),
         None => held.write(&changes),
     });
-    let ours_to_undo = changes.iter().filter(|c| !dirty.contains(&c.path) && !same.contains(&c.path));
+    let written = changes.iter().filter(|c| !same.contains(&c.path));
     if let Some(why) = moved.unwrap_or_else(|e| Some(format!("{e:#}"))) {
-        take_back(&top, ours_to_undo)?;
+        take_back(&top, written)?;
         return stays(into, &why);
     }
     branch.commit();
     let why = branch.end()?;
     if git(&top, &["rev-parse", &git::head(into)])? != made {
-        git(&top, &["read-tree", "-i", "-m", made, ours])?;
-        take_back(&top, ours_to_undo)?;
+        let back = self::changes(&top, made, ours)?;
+        run(&top, None, &TAKE_ENTRIES, &entries(back.iter().filter(|c| !staged.contains_key(&c.path))))?;
+        take_back(&top, written)?;
         return stays(into, &why);
     }
     git::output(&top, &["update-index", "-q", "--refresh"])?;
@@ -136,8 +160,28 @@ pub fn forward(dir: &Path, into: &str, ours: &str, made: &str) -> Git<()> {
     Ok(())
 }
 
+/// Git's locks that are in the way. They may be of a git at work or of one that was cut off: only the boss knows.
+fn locked(files: &[PathBuf]) -> Option<String> {
+    let there = files.iter().filter_map(|f| {
+        let since = f.metadata().ok()?.modified().ok()?;
+        Some(format!("{} (for {} min now)", f.display(), since.elapsed().unwrap_or_default().as_secs() / 60))
+    });
+    let there: Vec<String> = there.collect();
+    (!there.is_empty()).then(|| {
+        format!(
+            "git is locked there by {}. Either a git is at work and this goes in a moment, or one was cut off (by a \
+             power cut, say) and it stays. If it stays, do not delete anything: tell the boss, who can delete these \
+             files when no git is running there",
+            there.join(", ")
+        )
+    })
+}
+
 fn changes(top: &Path, from: &str, to: &str) -> anyhow::Result<Vec<Change>> {
-    let raw = git(top, &["diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--no-ext-diff", from, to])?;
+    parse(&git(top, &["diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--no-ext-diff", from, to])?)
+}
+
+fn parse(raw: &str) -> anyhow::Result<Vec<Change>> {
     let mut parts = raw.split('\0').filter(|p| !p.is_empty());
     let mut changes = Vec::new();
     while let (Some(what), Some(path)) = (parts.next(), parts.next()) {
@@ -347,6 +391,16 @@ fn files(
     }
     let out = run(top, Some(beside), &["read-tree", "-m", "-u", ours, made], "")?;
     Ok((!out.status.success()).then(|| stderr(&out)))
+}
+
+/// What the merge deletes and is there all the same: git only warns when Windows does not let it.
+fn not_gone(top: &Path, changes: &[Change]) -> Option<String> {
+    // (a name that only changes its case is still found by the old one)
+    let come: HashSet<String> = changes.iter().filter(|c| !c.goes()).map(|c| c.path.to_lowercase()).collect();
+    let there = |c: &&Change| std::fs::symlink_metadata(top.join(&c.path)).is_ok_and(|m| !m.is_dir());
+    let still = changes.iter().filter(|c| c.goes() && !come.contains(&c.path.to_lowercase())).filter(there);
+    let still: Vec<&str> = still.map(|c| &*c.path).collect();
+    (!still.is_empty()).then(|| format!("a program has files open that it deletes: {}", still.join(", ")))
 }
 
 /// Files that were changed before it broke off are as before again. (Windows, say, does not let git replace one that a

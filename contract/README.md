@@ -139,7 +139,7 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 - One merge at a time in a project. After it the folder and the branch are removed. `drop` stops the piece's running turn, commits what was left
   in the folder to the branch, and removes the folder only: nothing written is lost. What git does not take is moved
   to `<data folder>/kept/`, and a comment in the post says so.
-- A merge into the project's folder moves the branch it is meant for, or nothing, and replaces no file that is not in git, nor a submodule with work of its own.
+- A merge into the project's folder moves the branch it is meant for, or nothing. It stops at a path it changes where something is that is in no commit (changed, deleted, staged, ignored, never added), and at a submodule with work of its own.
 - A project that is not a git repository, or has no commit yet: `branch` is refused with `conflict`, and owners work in
   the project's folder. No two pieces then change the same file. There is no second folder for
   another post either: its `place` is refused, and it waits until the first is solved or stands still.
