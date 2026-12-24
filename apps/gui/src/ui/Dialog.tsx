@@ -5,34 +5,9 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { reduced } from "../design/motion";
+import { pushLayer } from "./layers";
 import { useScrollEdges } from "./scrollEdges";
 import { tip } from "./tooltip";
-
-/** The open dialog layers' close actions, the top one last. */
-const layers: { close: () => void }[] = [];
-
-/** Esc, after every nearer handler has seen it: a handler that takes it (a menu, a field, the
- *  reader) calls preventDefault; otherwise the top dialog closes. Either way the key ends handled,
- *  because an Esc the page leaves goes back to macOS as cancelOperation:, which leaves the window's
- *  full screen (the image viewer in a full-screen window, #card-623). The native <dialog> cancel is
- *  not used for Esc for the same reason. */
-function lastEscape(e: KeyboardEvent) {
-  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || document.fullscreenElement) return;
-  e.preventDefault();
-  layers[layers.length - 1]?.close();
-}
-if (typeof window !== "undefined") {
-  // re-added on each Esc so it runs after the window listeners already there
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key !== "Escape") return;
-      window.removeEventListener("keydown", lastEscape);
-      window.addEventListener("keydown", lastEscape, { once: true });
-    },
-    true,
-  );
-}
 
 /** A closing dialog fades out as a copy of its layer, left over the page for 90 ms (overlays.css
  *  .dialog-layer.leaving): it takes no input, and fields keep what was typed in them. */
@@ -84,8 +59,7 @@ export function DialogLayer({
   });
   useLayoutEffect(() => {
     const dialog = layer.current!;
-    const entry = { close: () => closeRef.current() };
-    layers.push(entry);
+    const drop = pushLayer({ close: () => closeRef.current() });
     dialog.showModal();
     if (focusFirst.current) {
       dialog.querySelector<HTMLElement>(".sheet-dialog > .stack :is(input, textarea)")?.focus();
@@ -93,7 +67,7 @@ export function DialogLayer({
       dialog.focus({ preventScroll: true });
     }
     return () => {
-      layers.splice(layers.indexOf(entry), 1);
+      drop();
       leaveLayer(dialog);
       dialog.close();
     };

@@ -1,0 +1,63 @@
+// The detail pages that are open over the side panel (DetailPage.tsx).
+import { reduced } from "../../design/motion";
+
+/** The place in the window the pages are drawn in (App.tsx puts it over the columns). */
+export const HOST = ".page-host";
+
+interface Page {
+  el: HTMLElement;
+  close: () => void;
+}
+
+/** The open pages, the one that shows last. */
+const pages: Page[] = [];
+
+/** Only the newest page shows; the panel under it takes no input (detail.css). */
+function arrange() {
+  pages.forEach((p, i) => p.el.toggleAttribute("data-under", i < pages.length - 1));
+  const app = document.querySelector<HTMLElement>(".desktop");
+  if (!app) return;
+  const top = pages[pages.length - 1]?.el.dataset.page;
+  if (top) app.dataset.page = top;
+  else delete app.dataset.page;
+}
+
+/** Shows a page over the others; returns the way to take it off, which gives the page under it. */
+export function openPage(page: Page) {
+  pages.push(page);
+  arrange();
+  return () => {
+    pages.splice(pages.indexOf(page), 1);
+    arrange();
+    return pages[pages.length - 1]?.el;
+  };
+}
+
+export const closePage = (el: HTMLElement | null) => pages.find((p) => p.el === el)?.close();
+
+/** Closes every open page: the panel they belong to is folded away. */
+export function closePages() {
+  for (const p of [...pages].reverse()) p.close();
+}
+
+/** A page this big leaves without its copy: copying it would take longer than the motion. */
+const COPY_MAX = 2000;
+
+/** A closing page fades out as a copy over the panel, which is back at once and in use. */
+export function leave(el: HTMLElement) {
+  if (reduced() || el.getElementsByTagName("*").length > COPY_MAX) return;
+  const copy = el.cloneNode(true) as HTMLElement;
+  copy.classList.add("leaving");
+  copy.inert = true;
+  copy.setAttribute("aria-hidden", "true");
+  for (const node of [copy, ...copy.querySelectorAll("[id]")]) node.removeAttribute("id");
+  // a copy never plays sound or loads a file
+  for (const media of copy.querySelectorAll<HTMLMediaElement>("video, audio")) media.removeAttribute("src");
+  el.after(copy);
+  copy.querySelector(".page-body")!.scrollTop = el.querySelector(".page-body")!.scrollTop;
+  const done = () => copy.remove();
+  copy.addEventListener("animationend", (e) => e.target === copy && done());
+  setTimeout(done, 1000);
+  // (it may stay: Back in a task being edited only ends the editing)
+  requestAnimationFrame(() => el.isConnected && !el.hidden && done());
+}

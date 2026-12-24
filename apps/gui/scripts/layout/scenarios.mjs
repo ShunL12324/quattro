@@ -450,7 +450,7 @@ export const SCENARIOS = [
       await tab(page, "任务");
       await page.locator(".task-card:visible").first().click();
       await page.waitForTimeout(600);
-      const out = await snap(await checks(page, [...all('.sheet-dialog[data-dialog="detail"]'), ...all(".panel-col")]));
+      const out = await snap(await checks(page, [...all('.detail-page[data-page="detail"]'), ...all(".panel-col")]));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;
@@ -775,10 +775,10 @@ export const SCENARIOS = [
       await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await page.waitForTimeout(350);
 
-      // a document's modal (#630) opens over the chat and closes with Esc: the chat keeps its end
+      // a document's page opens over the panel and closes with Esc: the chat keeps its end
       await tab(page, "知识");
       const doc = page.locator(".panel-tab:visible .document").first();
-      const dialog = page.locator('.sheet-dialog[data-dialog="detail"]');
+      const dialog = page.locator('.detail-page[data-page="detail"]');
       if (await doc.count()) {
         await doc.click();
         await dialog.waitFor();
@@ -1125,7 +1125,7 @@ export const SCENARIOS = [
     },
   },
   {
-    // #872: selecting a video in the 文件 tab plays it inline inside the existing file preview modal.
+    // #872: selecting a video in the 文件 tab plays it inline inside the file's page.
     name: "files, video preview",
     run: async ({ page, snap }) => {
       const out = [];
@@ -1137,15 +1137,15 @@ export const SCENARIOS = [
         await page.locator('.file-tree:visible [data-path="docs/demo.webm"]').waitFor();
       }
       await page.locator('.file-tree:visible [data-path="docs/demo.webm"]').first().click();
-      await page.locator('.sheet-dialog[data-dialog="detail-wide"] .viewer--inline .media-controls').waitFor({
+      await page.locator('.detail-page[data-page="wide"] .viewer--inline .media-controls').waitFor({
         timeout: 5000,
       });
       await page.waitForTimeout(250);
 
-      out.push(...(await snap(await checks(page, all('.sheet-dialog[data-dialog="detail-wide"]')))));
+      out.push(...(await snap(await checks(page, all('.detail-page[data-page="wide"]')))));
 
       const state = await page.evaluate(() => {
-        const v = document.querySelector('.sheet-dialog[data-dialog="detail-wide"] .viewer--inline video');
+        const v = document.querySelector('.detail-page[data-page="wide"] .viewer--inline video');
         const active = document.activeElement;
         return {
           paused: v?.paused ?? false,
@@ -1165,8 +1165,7 @@ export const SCENARIOS = [
       await page.keyboard.press("Space");
       await page.waitForTimeout(150);
       const playingAfterSpace = await page.evaluate(
-        () =>
-          !(document.querySelector('.sheet-dialog[data-dialog="detail-wide"] .viewer--inline video')?.paused ?? true),
+        () => !(document.querySelector('.detail-page[data-page="wide"] .viewer--inline video')?.paused ?? true),
       );
       if (!playingAfterSpace)
         out.push({ check: "files video preview focus", detail: "Space did not start playback right after opening" });

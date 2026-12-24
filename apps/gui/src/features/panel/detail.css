@@ -1,4 +1,136 @@
-/* A detail in its modal (DetailDialog) and panel section titles. */
+/* A detail as a page of the side panel (DetailPage) and panel section titles. */
+.page-host {
+  display: contents;
+}
+
+/* what lies under a page: the panel, or an older page. It is out of sight and takes no focus; it goes once the
+   page has come in, and is back at once when the page leaves */
+.desktop[data-page] .side-dock > .panel > *,
+.detail-page[data-under] {
+  visibility: hidden;
+  transition: visibility 0s var(--step);
+}
+
+.detail-page {
+  position: absolute;
+  z-index: var(--z-menu);
+  top: var(--top-inset);
+  right: var(--frame-inset);
+  bottom: var(--frame-inset);
+  display: flex;
+  flex-direction: column;
+  width: var(--dock);
+  min-height: 0;
+  border-radius: 0 var(--r4) var(--r4) 0;
+  outline: none;
+  background: var(--well);
+
+  --behind: var(--well);
+
+  box-shadow:
+    inset 1px 0 var(--seam),
+    inset 0 1px var(--rim);
+  color: var(--ink);
+  animation: page-in var(--step) var(--ease);
+}
+
+.detail-page[hidden] {
+  display: none;
+}
+
+/* the panel is folded away: the page lies on the conversation */
+.no-panel > .page-host > .detail-page {
+  border-radius: var(--r4);
+  background: var(--float);
+
+  --behind: var(--float);
+
+  box-shadow: var(--overlay);
+}
+
+/* code and diffs reach over the conversation's edge */
+.detail-page.is-wide {
+  width: min(760px, calc(100% - var(--rail-compact) - var(--row-xl)));
+  border-radius: var(--r4);
+  background: var(--float);
+
+  --behind: var(--float);
+
+  box-shadow: var(--overlay);
+}
+
+/* the panel's button and edge lie under a wide page, and under one that takes the folded panel's place */
+.desktop[data-page="wide"] :is(.dock-toggle, .dock-resize) {
+  visibility: hidden;
+}
+
+@media (min-width: 1181px) {
+  .desktop.no-panel[data-page] > .dock-toggle {
+    visibility: hidden;
+  }
+}
+
+.detail-page.leaving {
+  pointer-events: none;
+  animation: page-out var(--short) var(--ease) forwards;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: var(--u5) 0;
+  }
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+    translate: var(--u5) 0;
+  }
+}
+
+.page-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--u2);
+  height: var(--ledge);
+  padding: var(--caption) var(--u4) 0;
+}
+
+/* narrow: words beside an icon give way */
+.page-tools {
+  flex: none;
+  gap: var(--u2);
+}
+
+/* Windows: the window buttons sit at this row's right end */
+.has-caption .page-head {
+  padding-right: var(--caption-reserve);
+}
+
+.page-body {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+
+  flex: 1;
+  min-height: 0;
+  padding: var(--u3) var(--u6) var(--u8);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  container-type: inline-size;
+}
+
+.page-body.scrolled {
+  --fade-top: var(--sm);
+}
+
+.page-body.more {
+  --fade-bottom: var(--section);
+}
+
 .pdetail {
   display: flex;
   flex-direction: column;
@@ -38,12 +170,55 @@
   padding-top: var(--u2);
 }
 
-/* MemberPage inside its modal (#617): the dialog's body is the one scroller */
-.dialog-detail .profile {
+/* at the panel's width a subtask's title may take two lines, and the moving mark alone says that it runs */
+@container (max-width: 480px) {
+  .page-body .subtask-line {
+    min-height: var(--row);
+  }
+
+  .page-body .subtask-open {
+    overflow: visible;
+    font-weight: var(--weight-regular);
+    white-space: normal;
+  }
+
+  .page-body .subtask-line > .meta {
+    display: none;
+  }
+
+  .page-body .subtask-line .step-live {
+    font-size: 0;
+  }
+}
+
+/* no room for the panel: it lies over the conversation (app/threads.css), and a page lies on it in the same
+   place; a wide one takes the window's height */
+@media (max-width: 1180px) {
+  .desktop.threaded .detail-page {
+    border-radius: var(--r4);
+    background: var(--float);
+
+    --behind: var(--float);
+
+    box-shadow: var(--overlay);
+  }
+
+  .desktop.threaded .detail-page:not(.is-wide) {
+    top: calc(var(--top-inset) + var(--ledge));
+    width: 340px;
+  }
+
+  .desktop.threaded .detail-page:not(.is-wide) > .page-head {
+    padding-right: var(--u4);
+  }
+}
+
+/* MemberPage inside its page: the page's body is the one scroller */
+.page-body .profile {
   overflow: visible;
 }
 
-.dialog-detail .profile-in {
+.page-body .profile-in {
   padding: 0;
 }
 

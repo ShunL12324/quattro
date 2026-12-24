@@ -17,7 +17,7 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { Detail } from "../panel/Detail";
-import { type Step } from "../panel/DetailDialog";
+import { type Step } from "../panel/DetailPage";
 import { useLoadedDetail } from "../panel/useLoadedDetail";
 import { DiffView } from "./Diff";
 
@@ -480,6 +480,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
           onBack={detail.close}
           wide
           step={stepOf(current ?? open)}
+          shows={open.key}
           className="diff-reader"
           title={null}
           tools={
