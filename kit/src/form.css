@@ -279,7 +279,7 @@
 }
 
 .setting-row + .setting-row,
-[data-settings] .notice + .setting-row {
+.setting-row + .notice + .setting-row {
   border-top: 1px solid var(--seam);
 }
 

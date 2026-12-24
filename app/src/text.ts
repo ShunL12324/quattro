@@ -758,8 +758,7 @@ const ZH: Text = {
   },
   wechat: {
     title: "微信",
-    // Placeholder for opus/lead wording on whether scanning here disconnects old Quattro.
-    oldQuattroNote: "",
+    oldQuattroNote: "原来的 Quattro 如果也连着微信，扫码后可能会掉线；掉了的话，到那边重新扫一次。",
     connectLabel: "连接微信",
     connectNote: "在微信里接收待你处理的帖子并直接回复，离开电脑也不耽误",
     connect: "连接",
@@ -1084,8 +1083,8 @@ const EN: Text = {
   },
   wechat: {
     title: "WeChat",
-    // Placeholder for opus/lead wording on whether scanning here disconnects old Quattro.
-    oldQuattroNote: "",
+    oldQuattroNote:
+      "If the old Quattro is connected to WeChat too, scanning here may sign it out; if it does, scan again there.",
     connectLabel: "Connect WeChat",
     connectNote: "Receive posts that wait for you and reply from WeChat while away",
     connect: "Connect",

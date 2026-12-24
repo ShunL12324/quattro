@@ -19,16 +19,7 @@ import {
 } from "@quattro/kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  RefusedError,
-  useAbout,
-  useActions,
-  useConnection,
-  useEngines,
-  useText,
-  useWorkingCount,
-  whyNot,
-} from "../hooks.tsx";
+import { useAbout, useActions, useConnection, useEngines, useText, useWorkingCount, whyNot } from "../hooks.tsx";
 import { notificationsAllowed } from "../notify.ts";
 import { type Prefs, setPrefs, usePrefs } from "../prefs.ts";
 import { ENGINE_NAMES, engineInfo, ENGINES } from "./members.ts";
@@ -37,11 +28,6 @@ const WECHAT_POLL_MS = 1000;
 
 function isConnectingState(state: WeChatState | undefined): boolean {
   return state === "starting" || state === "scan" || state === "confirm" || state === "code";
-}
-
-function wechatErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof RefusedError) return err.message.trim() || fallback;
-  return fallback;
 }
 
 /** The time, looked at again twice a minute. */
@@ -90,7 +76,7 @@ function DisconnectWeChatDialog({
   const confirm = () => {
     if (!live || busy) return;
     setError(undefined);
-    void onConfirm().then(onClose, (err: unknown) => setError(wechatErrorMessage(err, whyNot(err, t))));
+    void onConfirm().then(onClose, (err: unknown) => setError(whyNot(err, t)));
   };
   return (
     <Dialog
@@ -191,7 +177,7 @@ function WeChatGroup() {
         if (seq === seqRef.current) applyWeChat(next);
         return true;
       } catch (err: unknown) {
-        if (seq === seqRef.current) setActionError(wechatErrorMessage(err, whyNot(err, t)));
+        if (seq === seqRef.current) setActionError(whyNot(err, t));
         return false;
       } finally {
         setBusy(false);
@@ -219,7 +205,9 @@ function WeChatGroup() {
     void send({ do: "code", code: trimmed });
   }, [code, send]);
 
-  const state = wechat?.state ?? "none";
+  if (!wechat) return null;
+
+  const { state } = wechat;
 
   return (
     <SettingGroup title={t.wechat.title}>
