@@ -1757,7 +1757,7 @@ pub(super) mod tests {
             say("anyone?").await;
             assert_eq!(last(), "Not delivered to #7.3 far @ Mac: Mac: not reachable now");
             say("/7.3").await;
-            assert_eq!(last(), "No group \"7.3\".");
+            assert_eq!(last(), "No project \"7.3\".");
         });
         TEST_CHANNELS.with(|c| *c.borrow_mut() = None);
     }
