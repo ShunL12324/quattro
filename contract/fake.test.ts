@@ -64,15 +64,30 @@ test("a comment is answered and the post solved over /live", async () => {
 
 test("a post is done as pieces of work: two at once, the third after them", async () => {
   core = await serve({ fixture: "home", pace: 5 });
-  const { id } = (await (
-    await send({ key: "a", do: "post", project: 1, body: "拆成几件做", origin: null })
-  ).json()) as Did;
-  await expect.poll(async () => (await read()).rows.post.find((p) => p.id === id)?.state).toBe("done");
+  const socket = new WebSocket(`${core.url.replace("http", "ws")}/live?token=${core.token}`);
+  socket.onopen = () => socket.send(JSON.stringify({ db: null, since: 0, post: null, post_since: 0 }));
+  const assignments: Partial<Record<number, string>>[] = [];
+  const id = await new Promise<number>((done) => {
+    socket.onmessage = ({ data }) => {
+      const push = JSON.parse(data) as Push;
+      if (!("sync" in push)) return;
+      if (push.sync.reset) return void send({ key: "a", do: "post", project: 1, body: "拆成几件做", origin: null });
+      const post = push.sync.rows.post.find((p) => p.key === "a");
+      if (!post) return;
+      assignments.push(post.working_on);
+      if (post.state === "done") done(post.id);
+    };
+  });
+  socket.close();
   const { rows } = await read(`post=${id}`);
   expect(rows.work.map((w) => w.state)).toEqual(["done", "done", "done"]);
+  const [backend, ui, check] = rows.work;
+  expect(assignments).toContainEqual({ [backend.owner]: backend.title, [ui.owner]: ui.title });
+  expect(assignments).toContainEqual({ [check.owner]: check.title });
+  expect(assignments.at(-1)).toEqual({});
   expect(rows.work[2].after).toEqual([rows.work[0].id, rows.work[1].id]);
   for (const w of rows.work) expect(rows.comment.find((c) => c.id === w.id)?.parent).toBeNull();
-  expect(rows.post.find((p) => p.id === id)?.work).toEqual(["done", "done", "done"]);
+  expect(rows.post.find((p) => p.id === id)).toMatchObject({ work: ["done", "done", "done"], news: true, working: [] });
 });
 
 test("asks the boss, and an option answers it", async () => {
@@ -95,8 +110,11 @@ test("a comment becomes its own post, and a post joins another", async () => {
   const post = async () => (await read()).rows.post.find((p) => p.id === id);
   expect(await post()).toMatchObject({ origin, body: expect.stringContaining("切回来") });
   await expect.poll(async () => (await post())?.state).toBe("done");
+  expect(await post()).toMatchObject({ news: true, working: [] });
+  await send({ key: "read", do: "seen", post: id });
+  expect((await post())?.news).toBe(false);
   await send({ key: "b", do: "join", post: id, into: 7 });
-  expect(await post()).toMatchObject({ state: "done", joined: 7 });
+  expect(await post()).toMatchObject({ state: "done", joined: 7, result: null });
 });
 
 test("refuses with a code", async () => {
@@ -167,4 +185,27 @@ test("serves /changes, /changes/file, /changes/image and gone refusal", async ()
   const goneRes = await fetch(`${core.url}/changes?work=7`, { headers: headers() });
   expect(goneRes.status).toBe(410);
   expect(await goneRes.json()).toMatchObject({ code: "gone" });
+});
+
+test("/find reports more when over 50 matches and filters by section", async () => {
+  core = await serve({ fixture: "many" });
+  const all = (await (await fetch(`${core.url}/find?project=1&q=测试`, { headers: headers() })).json()) as {
+    hits: Array<{ post: number }>;
+    more: boolean;
+  };
+  expect(all.hits).toHaveLength(50);
+  expect(all.more).toBe(true);
+
+  const filtered = (await (
+    await fetch(`${core.url}/find?project=1&q=微信&section=Question`, { headers: headers() })
+  ).json()) as {
+    hits: Array<{ post: number }>;
+    more: boolean;
+  };
+  expect(filtered.more).toBe(false);
+  expect(filtered.hits.length).toBeGreaterThan(0);
+  const { rows } = await read();
+  for (const h of filtered.hits) {
+    expect(rows.post.find((p) => p.id === h.post)?.section).toBe("Question");
+  }
 });

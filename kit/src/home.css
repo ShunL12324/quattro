@@ -61,6 +61,13 @@
   min-width: 0;
 }
 
+.post-n {
+  flex: none;
+  font: var(--meta);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
 [data-home] .post-title small {
   flex: none;
   color: var(--link);
@@ -149,6 +156,10 @@
 
 [data-home] section > .button {
   margin-left: 56px;
+}
+
+[data-home] > .notice {
+  margin: var(--u4) var(--u5) 0;
 }
 
 @container (width < 850px) {

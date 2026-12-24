@@ -2,6 +2,8 @@
 //! each other. The only place these types are written: `contract/contract.ts` is generated from here
 //! (`UPDATE=1 cargo test -p quattro-core --test contract`). The rules are in `contract/README.md`.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// The number of a row in its table.
@@ -114,6 +116,10 @@ pub struct Post {
     pub seen_at: Option<Ms>,
     /// Who works on it right now.
     pub working: Vec<Id>,
+    /// Piece titles for the working members on a piece. Other working members are on the post itself.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "Partial<Record<Id, string>>"))]
+    pub working_on: BTreeMap<Id, String>,
     /// How its pieces of work stand, in their order; empty: it was not split.
     pub work: Vec<WorkState>,
     pub created_at: Ms,
@@ -429,6 +435,16 @@ pub struct FilePatch {
 }
 
 /// The answer to `GET /find`: what fits best first, at most 50.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct FindResult {
+    pub hits: Vec<Found>,
+    /// More than 50 matched; only the first 50 are listed.
+    pub more: bool,
+}
+
+/// One match in `FindResult`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]

@@ -104,7 +104,25 @@
   color: var(--dim);
 }
 
+/* (under the words of the things above it) */
+.away > .away-more {
+  margin: 0 0 var(--u5) calc(9px + 3 * var(--u4));
+}
+
 button.away-more {
   text-decoration: underline;
   text-underline-offset: var(--u1);
+}
+
+.away-extra {
+  grid-column: 2;
+  padding: var(--u1) var(--u4) var(--u3);
+}
+
+.away-extra :is(.ask, .answer) {
+  margin-top: 0;
+}
+
+.away-extra [role="alert"] {
+  margin-top: var(--u2);
 }

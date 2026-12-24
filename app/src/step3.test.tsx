@@ -7,7 +7,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Connection } from "./connection.ts";
 import { type Runtime, RuntimeProvider, useAttachments, useAway, useOpenedSeenAt } from "./hooks.tsx";
-import { defaultIsFocused, type NotificationPayload, startPostNotifications } from "./notify.ts";
+import {
+  defaultIsFocused,
+  formatPostNotification,
+  type NotificationPayload,
+  startPostNotifications,
+} from "./notify.ts";
 import { Store } from "./store.ts";
 import { getText } from "./text.ts";
 
@@ -34,6 +39,7 @@ function makePost(overrides: Partial<Post> & { id: Id; n: number; state: PostSta
     retry_at: null,
     waits_for: null,
     working: [],
+    working_on: {},
     work: [],
     created_at: 500,
     active_at: 1000,
@@ -71,6 +77,11 @@ describe("desktop notifications", () => {
       focus.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+
+  it("cuts a long text between characters, so that it can still be delivered", () => {
+    const post = makePost({ id: 1, n: 1, state: "done", result: "x".repeat(239) + "😀😀" });
+    expect(formatPostNotification(post, undefined, getText("zh")).body).toBe("x".repeat(239) + "😀");
   });
 
   it("never notifies for pre-existing states, fires once per transition when unfocused, and respects focus + toggle", () => {
@@ -291,7 +302,8 @@ describe("a window hidden and shown again", () => {
     });
     const seen = vi.spyOn(conn, "seen").mockResolvedValue();
     let visible = true;
-    vi.spyOn(document, "hasFocus").mockImplementation(() => visible);
+    let focused = true;
+    vi.spyOn(document, "hasFocus").mockImplementation(() => visible && focused);
     Object.defineProperty(document, "visibilityState", {
       configurable: true,
       get: () => (visible ? "visible" : "hidden"),
@@ -300,6 +312,12 @@ describe("a window hidden and shown again", () => {
       act(() => {
         visible = on;
         document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+    const focus = (on: boolean) =>
+      act(() => {
+        focused = on;
+        window.dispatchEvent(new Event(on ? "focus" : "blur"));
       });
 
     let away: ReturnType<typeof useAway> | undefined;
@@ -334,6 +352,38 @@ describe("a window hidden and shown again", () => {
     expect(away).toEqual({ from: 3000, to: null });
     act(() => sync(4, { seen_at: 9000 }));
     expect(away).toEqual({ from: 3000, to: 9000 });
+
+    // Hidden for long, and focus comes after the window is shown: told once.
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+    show(false);
+    act(() => sync(5, { seen_at: 9000, news: true }));
+    seen.mockClear();
+    now.mockReturnValue(start + 11 * 60_000);
+    focused = false;
+    show(true);
+    expect(away).toEqual({ from: 9000, to: null });
+    const told = away;
+    focus(true);
+    expect(away).toBe(told);
+    expect(seen).toHaveBeenCalledTimes(1);
+    act(() => sync(6, { seen_at: 20000 }));
+    expect(away).toEqual({ from: 9000, to: 20000 });
+    focus(true);
+    expect(away).toEqual({ from: 9000, to: 20000 });
+
+    // Never hidden, only without focus: told after ten minutes, not after one.
+    focus(false);
+    act(() => sync(7, { seen_at: 20000, news: true }));
+    now.mockReturnValue(start + 12 * 60_000);
+    focus(true);
+    expect(away).toEqual({ from: 9000, to: 20000 });
+    act(() => sync(8, { seen_at: 30000 }));
+    focus(false);
+    act(() => sync(9, { seen_at: 30000, news: true }));
+    now.mockReturnValue(start + 23 * 60_000);
+    focus(true);
+    expect(away).toEqual({ from: 30000, to: null });
 
     act(() => root.unmount());
     vi.restoreAllMocks();

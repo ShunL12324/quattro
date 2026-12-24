@@ -136,6 +136,9 @@ async function startBigCore(mode) {
   fixture.rows.question = [];
   fixture.rows.post[0].work = works.map((w) => w.state);
   fixture.rows.post[0].state = "doing";
+  // All read (every comment is older than `seen_at`), so the row stands under 进行中.
+  fixture.rows.post[0].news = false;
+  fixture.rows.post[0].fresh = 0;
   fixture.rev = 1000;
   const dbName = `big600-${mode}`;
   const token = dbName;
@@ -241,9 +244,8 @@ async function runBench({ browser, base, mode, jumpId, label }) {
       page.evaluate(
         () =>
           new Promise((resolve, reject) => {
-            const btn = [...document.querySelectorAll('section[data-tone="doing"] button[data-tone="doing"]')].find(
-              (b) => b.textContent?.includes("微信也能看到远程电脑"),
-            );
+            // By its key, whatever group of the home page it stands in.
+            const btn = document.querySelector('[data-home] .post-row[data-id="p1"]');
             if (!btn) {
               reject(new Error("post #112 button not found"));
               return;

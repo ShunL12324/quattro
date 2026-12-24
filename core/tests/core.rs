@@ -624,7 +624,8 @@ async fn members_attach_find_and_read_through_the_cli() {
     .unwrap();
     let (status, found) = c.ask("GET", "/find?project=1&q=%231", &c.core.token, None).await;
     assert_eq!(status, 200);
-    assert_eq!(found[0]["post"], post);
+    assert_eq!(found["hits"][0]["post"], post);
+    assert_eq!(found["more"], false);
 }
 
 /// Records which engine owned each side of a switch. A fresh Claude turn stays in progress

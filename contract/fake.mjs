@@ -139,10 +139,22 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   if (fixture === "missing") {
     touch(rows.project[0], { missing: true });
     for (const post of rows.post.filter((p) => p.state === "doing")) {
-      const before = { state: post.state, working: post.working, error: post.error, retry_at: post.retry_at };
+      const before = {
+        state: post.state,
+        working: post.working,
+        working_on: post.working_on,
+        error: post.error,
+        retry_at: post.retry_at,
+      };
       const sessions = rows.session.filter((s) => s.post === post.id && ["working", "queued"].includes(s.state));
       const states = sessions.map((s) => s.state);
-      touch(post, { state: "halted", error: "The project folder is missing", working: [], retry_at: null });
+      touch(post, {
+        state: "halted",
+        error: "The project folder is missing",
+        working: [],
+        working_on: {},
+        retry_at: null,
+      });
       sessions.forEach((s) => touch(s, { state: "halted" }));
       paused.set(post.id, () => {
         touch(post, before);
@@ -211,7 +223,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   function moderate(post, parent, first) {
     const session = sessionOf(post, post.moderator);
     if (find("project", post.project).missing) {
-      touch(post, { state: "halted", error: "The project folder is missing", working: [] });
+      touch(post, { state: "halted", error: "The project folder is missing", working: [], working_on: {} });
       touch(session, { state: "halted" });
       paused.set(post.id, () => {
         touch(post, { state: "doing", error: null });
@@ -224,7 +236,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     if (/拆|split/i.test(first ? post.body : rows.comment.at(-1).body)) return split(post);
     later(1, () => {
       touch(session, { state: "working" });
-      touch(post, { working: [post.moderator] });
+      touch(post, { working: [post.moderator], working_on: {} });
       push();
       doing(session, "正在看帖子");
     });
@@ -240,7 +252,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         state: "resting",
         tokens: { input: tokens.input + 1200, cached: tokens.cached + 15000, output: tokens.output + 300 },
       });
-      touch(post, { state: "done", result: "假后台已经回答", working: [] });
+      touch(post, { state: "done", news: true, result: "假后台已经回答", working: [], working_on: {} });
       doing(session, null);
       push();
     });
@@ -281,10 +293,16 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         left: false,
       });
     const works = [];
-    const stand = () => ({
-      work: rows.work.filter((w) => w.post === post.id).map((w) => w.state),
-      working: rows.session.filter((s) => s.post === post.id && s.state === "working").map((s) => s.member),
-    });
+    const stand = () => {
+      const active = rows.session.filter((s) => s.post === post.id && s.state === "working");
+      return {
+        work: rows.work.filter((w) => w.post === post.id).map((w) => w.state),
+        working: active.map((s) => s.member),
+        working_on: Object.fromEntries(
+          active.filter((s) => s.work !== null).map((s) => [s.member, find("work", s.work).title]),
+        ),
+      };
+    };
     const start = (title, owner, after) => {
       const c = comment(post, post.moderator, null, `@${owner.name} ${title}，做完说一句结果。`);
       const work = { id: c.id, post: post.id, title, owner: owner.id, helpers: [], after, last: null };
@@ -363,7 +381,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
           comment(post, works[2].owner, works[2].id, "走了一遍，没有问题。");
           touch(works[2], { state: "done", result: "走了一遍，没有问题", done_at: Date.now() });
           run(works[2].owner, null, null);
-          touch(post, { ...stand(), state: "done", result: "两部分都做完并验收了" });
+          touch(post, { ...stand(), state: "done", news: true, result: "两部分都做完并验收了" });
         },
       ],
     ];
@@ -434,6 +452,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         retry_at: null,
         waits_for: null,
         working: [],
+        working_on: {},
         work: [],
         created_at: at,
         active_at: at,
@@ -472,7 +491,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       if (post.work.some((w) => w !== "done")) refuse("conflict", "it has pieces of work that are not done");
       const said = comment(other, null, null, post.body);
       touch(other, { state: "doing", result: null });
-      touch(post, { state: "done", joined: into, working: [] });
+      touch(post, { state: "done", result: null, joined: into, working: [], working_on: {} });
       moderate(other, said.id, false);
       return said;
     },
@@ -480,19 +499,30 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     stop({ post: id, work }) {
       const post = find("post", id);
       if (work !== null) {
-        for (const s of rows.session.filter((s) => s.post === id && s.work === work)) {
+        const stopped = rows.session.filter((s) => s.post === id && s.work === work);
+        for (const s of stopped) {
           touch(s, { state: "halted", work: null });
           doing(s, null);
         }
         touch(find("work", work), { stopped: true });
-        return post;
+        const working = post.working.filter((member) => !stopped.some((s) => s.member === member));
+        const working_on = { ...post.working_on };
+        for (const s of stopped) delete working_on[s.member];
+        return touch(post, { working, working_on });
       }
       for (const s of rows.session.filter((s) => s.post === id && s.state === "working")) {
         touch(s, { state: "halted", work: null });
         doing(s, null);
       }
       paused.delete(id);
-      return touch(post, { state: "halted", error: null, retry_at: null, waits_for: null, working: [] });
+      return touch(post, {
+        state: "halted",
+        error: null,
+        retry_at: null,
+        waits_for: null,
+        working: [],
+        working_on: {},
+      });
     },
     resume({ post: id, work }) {
       const post = find("post", id);
@@ -646,11 +676,12 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         );
       if (req.method === "GET" && pathname === "/find") {
         const [project, query] = [Number(q.get("project")), (q.get("q") ?? "").trim().toLowerCase()];
+        const section = (q.get("section") ?? "").trim() || null;
         const name = (id) => rows.member.find((m) => m.id === id)?.name ?? null;
         const by = rows.member.map((m) => m.name).find((n) => query.split(/\s+/).includes(`@${n.toLowerCase()}`));
         const words = by ? query.replace(`@${by.toLowerCase()}`, "").trim() : query;
         const has = (t) => !!t && t.toLowerCase().includes(words);
-        const posts = rows.post.filter((p) => p.project === project);
+        const posts = rows.post.filter((p) => p.project === project && (!section || p.section === section));
         const found = [
           ...posts
             .filter((p) =>
@@ -663,7 +694,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
             .filter((c) => has(c.body) && (!by || name(c.author) === by) && posts.some((p) => p.id === c.post))
             .map((c) => ({ post: c.post, comment: c.id, by: name(c.author), text: c.body.split("\n")[0] })),
         ];
-        return reply(200, query ? found.slice(0, 50) : []);
+        return reply(200, query ? { hits: found.slice(0, 50), more: found.length > 50 } : { hits: [], more: false });
       }
       if (req.method === "GET" && pathname === "/engines")
         return reply(200, [

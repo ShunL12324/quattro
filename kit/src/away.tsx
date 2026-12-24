@@ -4,8 +4,18 @@ import { type ReactNode } from "react";
 
 import { type Stage } from "./work.tsx";
 
-/** What happened in a post while the boss was away: `AwayItem` parts. Folded, only its title is left. */
-export function Away(p: { title: string; open: boolean; toggle: string; onToggle: () => void; children: ReactNode }) {
+/**
+ * What happened in a post while the boss was away: `AwayItem` parts. Folded, only its title is left.
+ * `more`: there are others, and a way to see them.
+ */
+export function Away(p: {
+  title: string;
+  open: boolean;
+  toggle: string;
+  onToggle: () => void;
+  more?: { label: string; onClick: () => void };
+  children: ReactNode;
+}) {
   return (
     <section className="away" data-open={p.open}>
       <button type="button" className="away-head" aria-expanded={p.open} onClick={p.onToggle}>
@@ -16,6 +26,11 @@ export function Away(p: { title: string; open: boolean; toggle: string; onToggle
         </svg>
       </button>
       {p.open && <ul>{p.children}</ul>}
+      {p.open && p.more && (
+        <button type="button" className="away-more" onClick={p.more.onClick}>
+          {p.more.label}
+        </button>
+      )}
     </section>
   );
 }
@@ -23,6 +38,7 @@ export function Away(p: { title: string; open: boolean; toggle: string; onToggle
 /**
  * One thing that happened, or waits; a click goes to it. `who` did `what`; `line`: how it ended, or what is asked.
  * `files`: the names of those that changed; `more`: there are others, and a way to see them.
+ * `extra`: inline controls below the summary (such as an `Ask`), outside the jump button.
  */
 export function AwayItem(p: {
   stage: Stage;
@@ -31,6 +47,7 @@ export function AwayItem(p: {
   line?: string;
   files?: readonly string[];
   more?: { label: string; onClick?: () => void };
+  extra?: ReactNode;
   onOpen: () => void;
 }) {
   return (
@@ -49,6 +66,7 @@ export function AwayItem(p: {
           </span>
         )}
       </button>
+      {p.extra && <div className="away-extra">{p.extra}</div>}
       {p.more &&
         (p.more.onClick ? (
           <button type="button" className="away-more" onClick={p.more.onClick}>

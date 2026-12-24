@@ -130,6 +130,7 @@ async fn engines(State(core): App, headers: HeaderMap) -> Answer {
 struct Search {
     project: Option<Id>,
     q: String,
+    section: Option<String>,
 }
 
 async fn find(State(core): App, headers: HeaderMap, Query(search): Query<Search>) -> Answer {
@@ -143,19 +144,20 @@ async fn find(State(core): App, headers: HeaderMap, Query(search): Query<Search>
             own
         }
     };
-    let hits = tokio::task::spawn_blocking(move || core.store.find(project, &search.q))
+    let hits = tokio::task::spawn_blocking(move || core.store.find(project, &search.q, search.section.as_deref()))
         .await
         .map_err(|e| Error::Broken(e.into()))??;
     if headers.get(header::ACCEPT).is_some_and(|v| v == "text/plain") {
         use std::fmt::Write;
         let mut lines = String::new();
-        for hit in hits {
+        for hit in hits.items {
             let comment = hit.found.comment.map_or(String::new(), |c| format!(" (comment {})", c.0));
             let _ = writeln!(lines, "#{}{comment}: {}", hit.n, hit.found.text);
         }
         return Ok(lines.into_response());
     }
-    Ok(json(StatusCode::OK, &hits.into_iter().map(|hit| hit.found).collect::<Vec<_>>()))
+    let result = FindResult { hits: hits.items.into_iter().map(|hit| hit.found).collect(), more: hits.more };
+    Ok(json(StatusCode::OK, &result))
 }
 
 async fn change_list(State(core): App, headers: HeaderMap, Query(q): Query<crate::changes::Query>) -> Answer {
@@ -245,7 +247,8 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     }
     let request: Request = serde_json::from_value(request).map_err(bad)?;
     let did = match request.act {
-        Act::Move { .. }
+        Act::Project { .. }
+        | Act::Move { .. }
         | Act::Branch { .. }
         | Act::Place { .. }
         | Act::Done { .. }

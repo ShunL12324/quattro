@@ -39,6 +39,7 @@ fn stand_in() {
         }
     });
     let mut waiting: Option<Value> = None;
+    let mut asking: Option<Value> = None;
     loop {
         if Path::new("go").exists()
             && let Some(id) = waiting.take()
@@ -85,7 +86,7 @@ fn stand_in() {
                         let options = json!([{ "kind": "reject_once", "optionId": "no" }, { "kind": "allow_once", "optionId": "yes" }]);
                         let ask = json!({ "id": 1, "method": "session/request_permission", "params": { "options": options } });
                         send(ask);
-                        waiting = Some(v["id"].clone());
+                        asking = Some(v["id"].clone());
                     }
                     t if t.contains("offline") => {
                         says("One, two");
@@ -101,7 +102,12 @@ fn stand_in() {
                     done(&id, "cancelled");
                 }
             }
-            _ => add("answered", &v["result"]["outcome"]["optionId"].to_string()),
+            _ => {
+                add("answered", &v["result"]["outcome"]["optionId"].to_string());
+                if let Some(id) = asking.take() {
+                    done(&id, "end_turn");
+                }
+            }
         }
     }
 }
@@ -183,6 +189,20 @@ impl Place {
         let mut system = sysinfo::System::new();
         system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&pids), true);
         system.processes().len()
+    }
+}
+
+/// Nothing runs on after a test that failed: what is held ends with its holder.
+impl Drop for Place {
+    fn drop(&mut self) {
+        let Ok(bin) = self.home.path().join("bin").canonicalize() else { return };
+        let mut system = sysinfo::System::new();
+        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let ours =
+            |p: &&sysinfo::Process| p.exe().and_then(|e| e.canonicalize().ok()).is_some_and(|e| e.starts_with(&bin));
+        for holder in system.processes().values().filter(ours) {
+            holder.kill();
+        }
     }
 }
 
@@ -359,9 +379,10 @@ async fn the_real_one_is_stopped_and_goes_on() {
 
     place.park().await;
     let (over, reports) =
-        run(tell(Some(&session), "Write which word I told you, then run `node --version`.")).end().await;
+        run(tell(Some(&session), "Write the word I told you, and nothing else, to the file word.txt.")).end().await;
     assert_eq!(over, Ok(()));
-    assert!(reports.iter().any(|r| matches!(r, Report::Says(t) if t.contains("KIWI"))), "{reports:?}");
+    // (in a file: whether it says it on the way or as its last word is up to the model)
+    assert!(place.lines("word.txt").iter().any(|l| l.contains("KIWI")), "{reports:?}");
     assert!(reports.iter().any(|r| matches!(r, Report::Used(t) if t.output > 0)));
     place.park().await;
     tokio::time::sleep(Duration::from_secs(12)).await;

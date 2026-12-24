@@ -7,7 +7,7 @@ import {
   type Engine,
   type EngineInfo,
   type File as ContractFile,
-  type Found,
+  type FindResult,
   type Id,
   type Ms,
   type Origin,
@@ -356,19 +356,18 @@ export class Connection {
   }
 
   /** Searches posts and comments in `project` (`GET /find`). */
-  async find(project: Id, query: string, signal?: AbortSignal): Promise<Found[]> {
+  async find(project: Id, query: string, signal?: AbortSignal, section?: string | null): Promise<FindResult> {
     const trimmed = query.trim();
-    if (!trimmed || !this.target) return [];
+    if (!trimmed || !this.target) return { hits: [], more: false };
     const base = this.target.url.replace(/\/+$/, "");
-    const res = await this.httpFetch(
-      `${base}/find?project=${encodeURIComponent(String(project))}&q=${encodeURIComponent(trimmed)}`,
-      {
-        headers: { Authorization: `Bearer ${this.target.token}` },
-        signal,
-      },
-    );
-    if (!res.ok) return [];
-    return (await res.json()) as Found[];
+    const params = new URLSearchParams({ project: String(project), q: trimmed });
+    if (section) params.set("section", section);
+    const res = await this.httpFetch(`${base}/find?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${this.target.token}` },
+      signal,
+    });
+    if (!res.ok) return { hits: [], more: false };
+    return (await res.json()) as FindResult;
   }
 
   /** Lists available engines and their models (`GET /engines`). */

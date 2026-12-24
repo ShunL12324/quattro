@@ -28,6 +28,7 @@ import {
   type Text,
   useActions,
   usePostSessions,
+  usePostWorks,
   useWork,
   whyNot,
 } from "../hooks.tsx";
@@ -50,6 +51,17 @@ function isGone(err: unknown): boolean {
   return err instanceof ChangesRefusedError && err.code === "gone";
 }
 
+/** Nothing was sent here, so what a failed send says would mislead. */
+function whyNotRead(err: unknown, t: Text): string {
+  return err instanceof ChangesRefusedError ? whyNot(err, t) : t.changes.loadFailed;
+}
+
+interface CachedPatch {
+  /** The load of the list it belongs to. */
+  key: string;
+  patch: FilePatch;
+}
+
 function matchesFilter(filePath: string, query: string): boolean {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) return true;
@@ -70,32 +82,32 @@ function TextFileBody({
   file: ChangedFile;
   reloadKey: string;
   layout: DiffLayout;
-  cached: FilePatch | undefined;
-  onCached: (key: string, patch: FilePatch) => void;
+  cached: CachedPatch | undefined;
+  onCached: (path: string, cached: CachedPatch) => void;
   t: Text;
 }) {
   const actions = useActions();
   const [retrySeq, setRetrySeq] = useState(0);
-  const cacheKey = `${reloadKey}:${file.path}`;
-  const reqKey = `${cacheKey}:${retrySeq}`;
+  const reqKey = `${reloadKey}:${retrySeq}`;
   const [errorState, setErrorState] = useState<{ key: string; error: unknown } | null>(null);
+  const fresh = cached?.key === reloadKey;
 
   useEffect(() => {
-    if (cached !== undefined) return;
+    if (fresh) return;
     const controller = new AbortController();
     void actions
       .getChangeFile(target, file.path, controller.signal)
       .then((patch) => {
         if (controller.signal.aborted) return;
         setErrorState(null);
-        onCached(cacheKey, patch);
+        onCached(file.path, { key: reloadKey, patch });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted || isAbort(err)) return;
         setErrorState({ key: reqKey, error: err });
       });
     return () => controller.abort();
-  }, [actions, cached, cacheKey, file.path, onCached, reqKey, target]);
+  }, [actions, file.path, fresh, onCached, reloadKey, reqKey, target]);
 
   const error = errorState?.key === reqKey ? errorState.error : null;
 
@@ -104,18 +116,20 @@ function TextFileBody({
       <Empty
         action={isGone(error) ? undefined : <Button onClick={() => setRetrySeq((n) => n + 1)}>{t.post.retry}</Button>}
       >
-        {whyNot(error, t)}
+        {whyNotRead(error, t)}
       </Empty>
     );
   }
+  // While newer lines are on their way, those that are being read stay.
   if (cached === undefined) return <Empty>{t.changes.loading}</Empty>;
   return (
     <DiffView
-      patch={cached.patch}
+      patch={cached.patch.patch}
       layout={layout}
-      cut={cached.cut}
+      cut={cached.patch.cut}
       cutNote={t.changes.cut}
       emptyNote={t.changes.noDiff}
+      endingNote={t.changes.lineEnding}
       moreLabel={t.changes.moreLines}
       allLabel={t.changes.showAllLines}
     />
@@ -135,7 +149,7 @@ function ImageFileBody({
 }) {
   const actions = useActions();
   const [retrySeq, setRetrySeq] = useState(0);
-  const reqKey = `${reloadKey}:${file.path}:${retrySeq}`;
+  const reqKey = `${reloadKey}:${retrySeq}`;
   const [state, setState] = useState<{
     key: string;
     oldSrc: string | null;
@@ -145,13 +159,8 @@ function ImageFileBody({
 
   useEffect(() => {
     const controller = new AbortController();
-    const urls: string[] = [];
-    const makeUrl = (blob: Blob | null): string | null => {
-      if (!blob || typeof URL.createObjectURL !== "function") return null;
-      const url = URL.createObjectURL(blob);
-      urls.push(url);
-      return url;
-    };
+    const makeUrl = (blob: Blob | null): string | null =>
+      blob && typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null;
 
     const wantOld = file.kind !== "added";
     const wantNew = file.kind !== "removed";
@@ -174,13 +183,18 @@ function ImageFileBody({
         setState({ key: reqKey, oldSrc: null, newSrc: null, error: err });
       });
 
-    return () => {
-      controller.abort();
-      for (const u of urls) URL.revokeObjectURL(u);
-    };
+    return () => controller.abort();
   }, [actions, file.kind, file.path, reqKey, target]);
 
-  const current = state?.key === reqKey ? state : null;
+  useEffect(
+    () => () => {
+      for (const url of [state?.oldSrc, state?.newSrc]) if (url) URL.revokeObjectURL(url);
+    },
+    [state],
+  );
+
+  // While newer images are on their way, those that are being looked at stay.
+  const current = state && (state.key === reqKey || !state.error) ? state : null;
 
   if (current?.error) {
     return (
@@ -189,7 +203,7 @@ function ImageFileBody({
           isGone(current.error) ? undefined : <Button onClick={() => setRetrySeq((n) => n + 1)}>{t.post.retry}</Button>
         }
       >
-        {whyNot(current.error, t)}
+        {whyNotRead(current.error, t)}
       </Empty>
     );
   }
@@ -212,12 +226,14 @@ export function ChangesModal({
   title,
   version,
   initialSummary,
+  folderMissing,
   onClose,
   t,
 }: {
   target: ChangesTarget;
   title: string;
   version: string;
+  folderMissing: boolean;
   initialSummary?: { files: number; added?: number; removed?: number };
   onClose: () => void;
   t: Text;
@@ -232,7 +248,7 @@ export function ChangesModal({
     key: "",
     limit: INITIAL_FILES,
   });
-  const [patchCache, setPatchCache] = useState<ReadonlyMap<string, FilePatch>>(() => new Map());
+  const [patchCache, setPatchCache] = useState<ReadonlyMap<string, CachedPatch>>(() => new Map());
 
   const tKey = targetKey(target);
   const reloadKey = `${tKey}:${version}:${reloadSeq}`;
@@ -240,9 +256,9 @@ export function ChangesModal({
   const [listState, setListState] = useState<{
     key: string;
     targetKey: string;
-    data: ChangeList | null;
-    error: unknown;
+    data: ChangeList;
   } | null>(null);
+  const [errorState, setErrorState] = useState<{ key: string; error: unknown } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -250,19 +266,21 @@ export function ChangesModal({
       .getChanges(target, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
-        setListState({ key: reloadKey, targetKey: tKey, data, error: null });
+        setListState({ key: reloadKey, targetKey: tKey, data });
+        // The file that is shown stays the same one, also when others come in before it.
+        setSelectedPath((path) => (data.files.some((f) => f.path === path) ? path : (data.files[0]?.path ?? null)));
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted || isAbort(err)) return;
-        setListState({ key: reloadKey, targetKey: tKey, data: null, error: err });
+        setErrorState({ key: reloadKey, error: err });
       });
     return () => controller.abort();
   }, [actions, reloadKey, tKey, target]);
 
-  const sameTarget = listState?.targetKey === tKey;
-  const data = sameTarget ? (listState?.data ?? null) : null;
-  const listError = listState?.key === reloadKey ? listState.error : null;
-  const loadingList = listState?.key !== reloadKey && !data && !listError;
+  const loaded = listState?.targetKey === tKey ? listState : null;
+  const data = loaded?.data ?? null;
+  const listError = errorState?.key === reloadKey ? errorState.error : null;
+  const loadingList = loaded?.key !== reloadKey && !listError;
 
   const filtered = useMemo(() => {
     if (!data) return [];
@@ -274,14 +292,7 @@ export function ChangesModal({
   const shownFiles = useMemo(() => filtered.slice(0, visibleLimit), [filtered, visibleLimit]);
   const hiddenCount = filtered.length - shownFiles.length;
 
-  const selected = useMemo(() => {
-    if (!data || data.files.length === 0) return null;
-    if (selectedPath !== null) {
-      const exact = data.files.find((f) => f.path === selectedPath);
-      if (exact) return exact;
-    }
-    return filtered[0] ?? data.files[0];
-  }, [data, filtered, selectedPath]);
+  const selected = useMemo(() => data?.files.find((f) => f.path === selectedPath) ?? null, [data, selectedPath]);
 
   const totals = useMemo(() => {
     if (!data) return initialSummary ?? null;
@@ -302,14 +313,15 @@ export function ChangesModal({
     setReloadSeq((n) => n + 1);
   }, []);
 
-  const handleCachePatch = useCallback((key: string, patch: FilePatch) => {
+  const handleCachePatch = useCallback((path: string, cached: CachedPatch) => {
     setPatchCache((prev) => {
       const next = new Map(prev);
+      next.delete(path);
       if (next.size >= MAX_PATCH_CACHE) {
         const oldest = next.keys().next().value;
         if (oldest !== undefined) next.delete(oldest);
       }
-      next.set(key, patch);
+      next.set(path, cached);
       return next;
     });
   }, []);
@@ -367,20 +379,25 @@ export function ChangesModal({
     </ChangeFileList>
   ) : undefined;
 
+  let whyNoList: string | null = null;
+  if (listError) whyNoList = isGone(listError) && folderMissing ? t.folder.missing : whyNotRead(listError, t);
+
   let body;
-  if (listError) {
+  if (listError && !data) {
     body = (
       <Empty action={isGone(listError) ? undefined : <Button onClick={handleRefresh}>{t.post.retry}</Button>}>
-        {whyNot(listError, t)}
+        {whyNoList}
       </Empty>
     );
-  } else if (loadingList) {
+  } else if (!loaded) {
     body = <Empty>{t.changes.loading}</Empty>;
   } else if (!selected) {
     body = <Empty>{t.changes.empty}</Empty>;
   } else {
     body = (
       <ChangeDetail
+        key={selected.path}
+        note={whyNoList ? <Notice tone="error">{whyNoList}</Notice> : undefined}
         path={selected.path}
         kind={selected.kind}
         kindLabel={t.changes.kind[selected.kind]}
@@ -403,14 +420,14 @@ export function ChangesModal({
         {selected.type === "binary" ? (
           <Empty>{t.changes.binary}</Empty>
         ) : selected.type === "image" ? (
-          <ImageFileBody target={target} file={selected} reloadKey={reloadKey} t={t} />
+          <ImageFileBody target={target} file={selected} reloadKey={loaded.key} t={t} />
         ) : (
           <TextFileBody
             target={target}
             file={selected}
-            reloadKey={reloadKey}
+            reloadKey={loaded.key}
             layout={layout}
-            cached={patchCache.get(`${reloadKey}:${selected.path}`)}
+            cached={patchCache.get(selected.path)}
             onCached={handleCachePatch}
             t={t}
           />
@@ -423,7 +440,14 @@ export function ChangesModal({
     <ChangesSheet
       title={title}
       summary={summary}
-      tools={<Tool icon="retry" label={t.changes.refresh} onClick={handleRefresh} />}
+      tools={
+        <Tool
+          icon="retry"
+          label={loadingList ? t.changes.loading : t.changes.refresh}
+          disabled={loadingList && data !== null}
+          onClick={handleRefresh}
+        />
+      }
       closeLabel={t.changes.close}
       filesToggleLabel={t.changes.filesToggle}
       filesOpen={filesOpen}
@@ -441,27 +465,28 @@ export function PostChangesModal({
   postId,
   target,
   branchTotals,
+  folderMissing,
   onClose,
   t,
 }: {
   postId: Id;
   target: ChangesTarget;
   branchTotals: { files: number; added: number; removed: number } | null;
+  folderMissing: boolean;
   onClose: () => void;
   t: Text;
 }) {
   const work = useWork("work" in target ? target.work : -1);
+  const works = usePostWorks("post" in target ? postId : null);
   const sessions = usePostSessions("post" in target ? postId : null);
 
+  // Not the counts: another edit can leave them as they were.
   const version = useMemo(() => {
-    if ("work" in target) {
-      const b = work?.branch;
-      return b ? `${b.files}:${b.added}:${b.removed}:${b.merged}:${b.folder ?? ""}` : "none";
-    }
-    const direct = sessions.reduce((n, s) => n + s.changed.length, 0);
-    const b = branchTotals ? `${branchTotals.files}:${branchTotals.added}:${branchTotals.removed}` : "none";
-    return `${b}:${direct}`;
-  }, [branchTotals, sessions, target, work?.branch]);
+    if ("work" in target) return `${work?.rev}:${folderMissing}`;
+    const pieces = works.reduce((rev, w) => Math.max(rev, w.rev), 0);
+    const commits = sessions.flatMap((s) => s.changed.map((c) => c.at));
+    return `${pieces}:${commits.length}:${commits.reduce((last, at) => Math.max(last, at), 0)}:${folderMissing}`;
+  }, [folderMissing, sessions, target, work?.rev, works]);
 
   const title = "work" in target ? (work?.title ?? t.changes.title) : t.changes.title;
   const initialSummary = useMemo(() => {
@@ -483,6 +508,7 @@ export function PostChangesModal({
       title={title}
       version={version}
       initialSummary={initialSummary}
+      folderMissing={folderMissing}
       onClose={onClose}
       t={t}
     />

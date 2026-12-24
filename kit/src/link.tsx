@@ -29,6 +29,7 @@ export function Hit(p: {
   by?: string;
   text: string;
   time: string;
+  state?: string;
   tone: Tone;
   onOpen: () => void;
 }) {
@@ -41,9 +42,16 @@ export function Hit(p: {
         {p.by && <em>{p.by}</em>}
         {p.text}
       </span>
-      <time className="clip" title={p.time}>
-        {p.time}
-      </time>
+      <span className="hit-meta">
+        {p.state && (
+          <small className="clip" title={p.state}>
+            {p.state}
+          </small>
+        )}
+        <time className="clip" title={p.time}>
+          {p.time}
+        </time>
+      </span>
     </button>
   );
 }

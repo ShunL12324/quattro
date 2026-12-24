@@ -488,6 +488,7 @@ mod tests {
                 result: None,
                 last: None,
                 working: vec![],
+                working_on: Default::default(),
                 work: vec![],
                 created_at: Ms(0),
                 active_at: Ms(0),
