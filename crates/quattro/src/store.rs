@@ -13,7 +13,10 @@ use crate::coded::coded;
 use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
 
 mod asides;
+mod im;
 mod threads;
+
+pub use im::{Asked, Said, Who};
 
 pub struct Store {
     conn: Connection,
@@ -64,6 +67,26 @@ CREATE TABLE IF NOT EXISTS im_outbox (
     channel TEXT NOT NULL,
     group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE
+);
+-- What was said on an IM channel, and in which chat (store::im): `who` 0 the boss, 1 a lead,
+-- 2 the channel itself; `host` 0 is this computer; `ext` is the channel's own id for it.
+CREATE TABLE IF NOT EXISTS im_said (
+    id INTEGER PRIMARY KEY,
+    channel TEXT NOT NULL,
+    who INTEGER NOT NULL,
+    host INTEGER NOT NULL,
+    project INTEGER NOT NULL,
+    group_id INTEGER NOT NULL,
+    message_id INTEGER,
+    text TEXT NOT NULL,
+    ext TEXT
+);
+-- The boss's messages kept until the boss says which chat they are for.
+CREATE TABLE IF NOT EXISTS im_asked (
+    channel TEXT PRIMARY KEY,
+    at_ms INTEGER NOT NULL,
+    items TEXT NOT NULL,
+    offered TEXT NOT NULL
 );
 -- Pushes for groups on paired computers (crate::im::remote) held like im_outbox: the group
 -- (RemoteFocus as JSON in `label`) and the message are kept here (they are not in this database).
@@ -531,6 +554,12 @@ pub struct RemoteFocus {
     pub group: i64,
     pub name: String,
     pub computer: String,
+    /// The project of a thread; `None` when it is one itself.
+    #[serde(default)]
+    pub project: Option<i64>,
+    /// Its threads are switched on there.
+    #[serde(default)]
+    pub threads: bool,
 }
 
 /// Optional parts of a message beyond its text.

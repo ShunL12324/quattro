@@ -727,11 +727,11 @@ impl App {
                 // the boss's latest message from a paired computer's IM sends it there; else the
                 // group's channel here; else the paired computer the boss last wrote from
                 // (crate::im::remote, crate::im::push)
-                let last = db.last_boss_message(group_id)?.as_ref().and_then(crate::im::from_device);
+                let last = db.last_boss_word(group_id)?.as_ref().and_then(crate::im::from_device);
                 let to = match (last, db.group(group_id)?.im_channel) {
                     (Some(d), _) => Some((Some(d.0), d.1)),
                     (None, Some(c)) => Some((None, c)),
-                    (None, None) => db.boss_im_device(group_id)?.map(|(d, c)| (Some(d), c)),
+                    (None, None) => db.boss_im_device_of(group_id)?.map(|(d, c)| (Some(d), c)),
                 };
                 if let Some((device, c)) = to {
                     let mut meta = json!({ "im": c });

@@ -52,6 +52,87 @@ impl Words {
         }
     }
 
+    /// Under a push from a project with threads: a quote is sure to reach it.
+    pub fn quote_here(&self) -> String {
+        self.pick("—— 引用这条回复，就会回到这里", "— quote this message to answer it here")
+    }
+
+    /// The line back to the boss: where a text went.
+    pub fn went(&self, chat: &str, n: usize, choice: Option<&str>, new: bool) -> String {
+        let mut more = vec![];
+        if new {
+            more.push(self.pick("新开", "new"));
+        }
+        if n > 1 {
+            more.push(if self.zh { format!("{n} 条") } else { format!("{n} messages") });
+        }
+        if let Some(c) = choice {
+            more.push(if self.zh { format!("选了 {c}") } else { format!("picked {c}") });
+        }
+        match (more.is_empty(), self.zh) {
+            (true, _) => format!("→ {chat}"),
+            (_, true) => format!("→ {chat}（{}）", more.join("，")),
+            (_, false) => format!("→ {chat} ({})", more.join(", ")),
+        }
+    }
+
+    pub fn which_chat(&self) -> String {
+        self.pick(
+            "还没送出：这句是说给哪个的？回编号，或引用那边的一条消息：",
+            "Not sent yet: which one is it for? Reply with its number, or quote a message from there:",
+        )
+    }
+
+    pub fn or_new(&self) -> String {
+        self.pick("+ 新开一个", "+ a new thread")
+    }
+
+    pub fn quote_unknown(&self) -> String {
+        self.pick("认不出引用的是哪边的消息。", "I can't tell where the message you quoted is from.")
+    }
+
+    pub fn chat_closed(&self, chat: &str) -> String {
+        if self.zh { format!("{chat} 已经完成了。") } else { format!("{chat} is done.") }
+    }
+
+    pub fn chat_gone(&self) -> String {
+        self.pick(
+            "那个已经完成或不在了，这句还留着：换一个编号，或回 + 新开一个。",
+            "That one is done or gone. Your message is still kept: pick another number, or send + for a new thread.",
+        )
+    }
+
+    /// Texts that waited too long for the boss to say where they go.
+    pub fn not_placed(&self, previews: &[String]) -> String {
+        if self.zh {
+            let list: Vec<String> = previews.iter().map(|p| format!("「{p}」")).collect();
+            format!("之前没说给哪个的话没有送出，需要的话请重发：{}", list.join(" "))
+        } else {
+            let list: Vec<String> = previews.iter().map(|p| format!("“{p}”")).collect();
+            format!("Not sent, as you did not say which one it was for; resend if needed: {}", list.join(" "))
+        }
+    }
+
+    pub fn still_kept(&self) -> String {
+        self.pick("刚才那句还没送出，回编号就送。", "Your earlier message is still not sent: reply with a number.")
+    }
+
+    pub fn new_what(&self) -> String {
+        self.pick("+ 后面写上要说的事，就新开一个。", "Write what it is about after the +, and a new thread begins.")
+    }
+
+    pub fn waits_for_you(&self) -> String {
+        self.pick("等你的：", "Waiting for you:")
+    }
+
+    pub fn is_at_work(&self) -> String {
+        self.pick("在做的：", "At work:")
+    }
+
+    pub fn all_quiet(&self) -> String {
+        self.pick("没有在等你的，也没有在做的。", "Nothing waits for you, and nobody is at work.")
+    }
+
     pub fn quota_low(&self) -> String {
         self.pick("—— 推送额度快用完了，回「.」可续上", "— pushes almost used up; send \".\" to continue")
     }
@@ -94,6 +175,14 @@ impl Words {
                 "/list groups (also those on paired computers, numbered like 2.3)\n/N switch to group N (and put it on {channel}); /N text sends there\n/unbind take the current group off {channel}\n/status what the current group is doing\n. send what was held back\nAnything else goes to the current group's lead."
             )
         }
+    }
+
+    /// What is different in a project with threads.
+    pub fn help_threads(&self) -> String {
+        self.pick(
+            "这个项目分了 thread：引用一条消息就回到它那边；直接打字接着上一个说；+ 内容 新开一个；? 看等你的和在做的。",
+            "This project has threads: quote a message to answer where it is from; plain text goes on with the last one; + text begins a new one; ? shows what waits for you and what is at work.",
+        )
     }
 
     pub fn list_head(&self) -> String {

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::mpsc;
 
@@ -45,7 +45,7 @@ pub enum LoginStep {
 }
 
 /// One message from the boss.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Inbound {
     /// The channel's id for it (repeated deliveries carry the same one).
     pub id: String,
@@ -59,11 +59,15 @@ pub struct Inbound {
     pub media: Vec<MediaRef>,
     /// What the channel needs to send a reply (WeChat: the context token).
     pub reply_token: Option<String>,
-    /// The boss is a bot's own message echoing back: ignored.
+    /// What it quotes: that message's text (perhaps cut), and the channel's id for it. Either may
+    /// be all there is.
+    pub quoted: Option<String>,
+    pub quoted_id: Option<String>,
+    /// The boss is a bot's own message echoing back: only its id is kept, for quotes.
     pub echo: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MediaKind {
     Image,
     File,
@@ -71,7 +75,7 @@ pub enum MediaKind {
 }
 
 /// A file the boss sent, fetched on demand with `Channel::fetch`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct MediaRef {
     pub kind: MediaKind,
     /// The file's own name when the channel knows it.
