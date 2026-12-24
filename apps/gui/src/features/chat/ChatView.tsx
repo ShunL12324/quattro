@@ -30,6 +30,7 @@ import {
   type ScrollBookmark,
   useChatFind,
 } from "./chatFind";
+import { chatKeys } from "./chatKeys";
 import { Composer } from "./Composer";
 import { NewThread } from "./Forks";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
@@ -78,6 +79,7 @@ function seatsOf(members: Member[]) {
 }
 
 export function ChatView({ groupId }: { groupId: number }) {
+  const { t } = useTranslation("chat");
   const { uiSize, chatSize } = usePrefs();
   const fontKey = `${uiSize}:${chatSize}`;
   if (heightsFontKey !== fontKey) {
@@ -181,6 +183,8 @@ export function ChatView({ groupId }: { groupId: number }) {
   const threads = useStore((s) => threadsOn(s.groups, groupId));
   const scroller = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
+  const afterList = useRef<HTMLSpanElement>(null);
+  const [keys] = useState(() => chatKeys(scroller, afterList));
   const [showLatest, setShowLatest] = useState(false);
   const [awayUnread, setAwayUnread] = useState(0);
   const [awayMention, setAwayMention] = useState(false);
@@ -745,7 +749,16 @@ export function ChatView({ groupId }: { groupId: number }) {
 
   return (
     <div className="conversation" data-chat-group={groupId}>
-      <div className="history" ref={scroller}>
+      <div
+        className="history"
+        ref={scroller}
+        role="feed"
+        aria-label={t("history")}
+        tabIndex={0}
+        onFocus={keys.onFocus}
+        onBlur={keys.onBlur}
+        onKeyDown={keys.onKeyDown}
+      >
         <div className="stream" ref={streamRef}>
           {!loaded && !messages.length && <ChatLoading />}
           {loaded &&
@@ -769,6 +782,7 @@ export function ChatView({ groupId }: { groupId: number }) {
           {after > 0 && <div className="vspace" style={{ height: after }} />}
         </div>
       </div>
+      <span ref={afterList} tabIndex={0} aria-hidden="true" onFocus={keys.onAfterFocus} />
       <ChatComposer
         groupId={groupId}
         jumpLatest={
