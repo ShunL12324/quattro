@@ -266,6 +266,17 @@ export interface Text {
     /** Why the core refused the chosen folder, from its English `message`; what is not known stays as it is. */
     refused: (message: string) => string;
   };
+  /** Removing a project from Quattro without touching its folder. */
+  removeProject: {
+    action: string;
+    title: (name: string) => string;
+    note: string;
+    working: (n: number) => string;
+    workingUnknown: string;
+    confirm: string;
+    stopAndConfirm: string;
+    cancel: string;
+  };
   /** A post that nobody goes on with. */
   stop: { stopped: string; quota: string; missing: string; because: (why: string) => string; later: string };
   /** A post in progress waiting to try again by itself (`retry_at`). */
@@ -728,6 +739,16 @@ const ZH: Text = {
     choose: "重新选文件夹",
     refused: (message) => FOLDER_REFUSED_ZH.find(([begins]) => message.startsWith(begins))?.[1] ?? message,
   },
+  removeProject: {
+    action: "移除",
+    title: (name) => `移除「${name}」？`,
+    note: "只是从 Quattro 里拿掉，文件夹里的东西一个都不动。以后再加同一个文件夹，旧帖会一起回来。",
+    working: (n) => `${n} 人正在干活，继续就会停下他们。`,
+    workingUnknown: "有人正在干活，继续就会停下他们。",
+    confirm: "移除",
+    stopAndConfirm: "停下并移除",
+    cancel: "取消",
+  },
   stop: {
     stopped: "停下了，你说句话就继续",
     quota: "额度已用完",
@@ -1020,6 +1041,16 @@ const EN: Text = {
     missingAt: (path) => `Folder is missing: ${path}`,
     choose: "Choose folder",
     refused: (message) => message,
+  },
+  removeProject: {
+    action: "Remove",
+    title: (name) => `Remove “${name}”?`,
+    note: "This only removes it from Quattro — nothing in the folder is touched. Adding the same folder again brings back its old posts.",
+    working: (n) => `${n === 1 ? "1 member is" : `${n} members are`} working right now. Continuing will stop them.`,
+    workingUnknown: "Members are working right now. Continuing will stop them.",
+    confirm: "Remove",
+    stopAndConfirm: "Stop and remove",
+    cancel: "Cancel",
   },
   stop: {
     stopped: "Stopped — send a message to continue.",
