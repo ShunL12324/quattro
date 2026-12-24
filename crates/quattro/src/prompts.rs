@@ -240,7 +240,10 @@ fn thread(w: &Wake) -> String {
     );
     if w.for_lead {
         if !w.group.titled {
-            s.push_str("It has no title yet: give it a short one with `quattro thread title \"TITLE\"`.\n");
+            s.push_str(
+                "It has no title yet: give it a short one with `quattro thread title \"TITLE\"`, naming what sets this \
+                 matter apart from others about the same project.\n",
+            );
         }
         s.push_str(
             "Once its matter is finished and the boss has your report, close it as your last command here: \

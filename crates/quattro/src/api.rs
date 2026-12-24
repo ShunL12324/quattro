@@ -1635,12 +1635,17 @@ mod thread_tests {
                 let said = begun["message"]["id"].clone();
                 let split = |from: Value| json!({ "from": from });
                 let (status, from) = api.post("/groups/g/threads", split(json!({ "thread": t }))).await;
-                assert_eq!((status, &from["group"]["title"]), (200, &json!("Footer")), "{from}");
+                assert_eq!((status, &from["group"]["title"]), (200, &json!("(2) Footer")), "{from}");
                 assert_eq!(from["message"], Value::Null);
                 assert_eq!(from["group"]["origin"], json!({ "thread": t, "message": null, "whole": false }));
                 let at = split(json!({ "thread": t, "message": said }));
                 let (_, from) = api.post("/groups/g/threads", at).await;
                 assert_eq!(from["group"]["title"], "Fix the footer");
+                // a lead cannot see that a title is taken: it is told; the boss may give it twice
+                let other = from["group"]["id"].as_i64().unwrap();
+                assert!(app.title_thread(other, "lead", "Footer").is_err());
+                assert!(app.title_thread(other, BOSS, "Footer").is_ok());
+                assert!(app.title_thread(other, "lead", "Footer links").is_ok());
                 assert_eq!(from["group"]["origin"]["message"], said);
                 for wrong in [json!({ "thread": 1, "message": said }), json!({ "thread": 999 })] {
                     assert_ne!(api.post("/groups/g/threads", split(wrong)).await.0, 200);

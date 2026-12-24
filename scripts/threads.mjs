@@ -5,6 +5,7 @@
 //   node scripts/threads.mjs --engine claude|codex|agy [--model ID] [--keep]
 //   node scripts/threads.mjs --engine claude|codex|agy --fork     (threads split off from another)
 //   node scripts/threads.mjs --engine claude --long               (… from a long session, and a compacted one)
+//   node scripts/threads.mjs --engine claude|codex|agy --titles   (does a lead give its thread a title untold)
 //   node scripts/threads.mjs --engine none     (the switch on a database with history; no sessions)
 //
 // QUATTRO_BIN: the daemon tested (default target/debug); QUATTRO_OLD: the `quattro` of an earlier
@@ -318,7 +319,7 @@ async function forks() {
 
   await part("split off as it is now", async () => {
     const t = await place({ from: { thread: from.g } });
-    check("nobody works in it before the boss speaks", !runs(t).length && t.group.title === "Parts" && !t.group.titled && t.group.origin.thread === from.g, t.group);
+    check("nobody works in it before the boss speaks", !runs(t).length && t.group.title === "(2) Parts" && !t.group.titled && t.group.origin.thread === from.g, t.group);
     const x = await tell(t, "WHOLE");
     check("it knows both words", /FALCON/.test(x) && /MAGPIE/.test(x), x);
     check("in a conversation of its own, the first is as it was", row(t).session_id && row(t).session_id !== session && row(from).session_id === session, [session, row(t).session_id, row(from).session_id]);
@@ -443,6 +444,28 @@ async function longForks() {
     const b = await place({ from: { thread: from.g, message: before } });
     const y = await tell(b, "BEFORE-IT");
     check("before the compaction: as it was then", /FALCON/.test(y) && /MAGPIE/.test(y) && !/PELICAN|SPARROW/.test(y) && !lost(b), [y, lost(b), used(b)]);
+  });
+  await finish();
+}
+
+/** Leads as they are in a project of the boss's: nothing here tells them to give a title. */
+async function titles() {
+  await start(NEW);
+  const g = (await api("POST", "/groups", { name: "demo", cwd, lead: { engine, model } })).id;
+  main_ = { g };
+  await switchThreads(g, true);
+  await part("threads begun with the same words", async () => {
+    const same = "@lead Look at the project and tell me in one sentence what is in it.";
+    const begun = [];
+    for (const more of ["gate.mjs: what does it wait for?", "mark.mjs: which file does it write?", "The commits: how many are there?"])
+      begun.push((await api("POST", `/groups/${main_.g}/threads`, { text: `${same}\n${more}` })).group);
+    check("they differ in the list at once", new Set(begun.map((g) => g.title)).size === 3 && !/@/.test(begun[0].title), begun.map((g) => g.title));
+    const firstTurn = (g) => rows("SELECT status FROM runs WHERE member_id = (SELECT id FROM members WHERE group_id = ? AND is_lead = 1) ORDER BY id LIMIT 1", g.id)[0]?.status;
+    await until("each lead's first turn", () => begun.every((g) => !["running", undefined].includes(firstTurn(g))));
+    const now = begun.map((g) => rows("SELECT title, titled FROM groups WHERE id = ?", g.id)[0]);
+    console.log(`        ${JSON.stringify(now)}`);
+    check("each lead gave its own a title in its first turn, untold", now.every((g) => g.titled === 1) && new Set(now.map((g) => g.title)).size === 3, now);
+    await quiet();
   });
   await finish();
 }
@@ -628,7 +651,7 @@ function endAll() {
 
 console.log(`daemon ${NEW}\nhome   ${home}\nengine ${engine} ${model ?? ""}`);
 try {
-  await (engine === "none" ? history() : process.argv.includes("--long") ? longForks() : process.argv.includes("--fork") ? forks() : twoPlaces());
+  await (engine === "none" ? history() : process.argv.includes("--long") ? longForks() : process.argv.includes("--fork") ? forks() : process.argv.includes("--titles") ? titles() : twoPlaces());
 } catch (e) {
   check("the run reached its end", false, e.stack);
 }

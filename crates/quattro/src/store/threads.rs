@@ -64,6 +64,23 @@ impl Store {
         Ok(name)
     }
 
+    /// The title of a thread nobody has named yet: one the project already has gets a number, in
+    /// front, where a list that cuts long titles short still shows it.
+    fn untitled(&self, project: i64, title: &str) -> Result<String> {
+        let taken: Vec<String> = self.threads(project)?.into_iter().filter_map(|t| t.title).collect();
+        if !taken.iter().any(|t| t == title) {
+            return Ok(title.to_string());
+        }
+        // (split off from a numbered one: the next number, not a second one)
+        let base = title
+            .strip_prefix('(')
+            .and_then(|t| t.split_once(") "))
+            .filter(|(n, _)| n.parse::<u32>().is_ok())
+            .map_or(title, |(_, base)| base);
+        let mut numbered = (2..).map(|n| format!("({n}) {base}"));
+        Ok(numbered.find(|t| !taken.contains(t)).expect("numbers do not run out"))
+    }
+
     pub fn title_thread(&self, id: i64, title: &str) -> Result<Group> {
         let g = self.group(id)?;
         let p = self.group(g.project.context("not a thread")?)?;
@@ -141,7 +158,8 @@ impl Store {
             return Err(coded("thread_off", json!({}), format!("{} has its threads switched off", p.name)));
         }
         let tx = self.conn.unchecked_transaction()?;
-        let name = self.thread_name(&p.name, title, 0)?;
+        let title = if titled { title.to_string() } else { self.untitled(project, title)? };
+        let name = self.thread_name(&p.name, &title, 0)?;
         tx.execute(
             "INSERT INTO groups (name, cwd, chain_budget, im_channel, created_at, project, title, titled, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
@@ -304,6 +322,26 @@ mod tests {
         assert_eq!(due(&s), [kai.id]);
         s.set_threads(p.id, true).unwrap();
         assert_eq!(due(&s), [kai.id, there.id]);
+    }
+
+    #[test]
+    fn threads_nobody_named_yet_are_told_apart() {
+        let s = Store::memory();
+        let p = s.create_group("demo", "/p").unwrap();
+        s.create_member(p.id, "lead", true, &MemberConfig { engine: Some("claude".into()), ..Default::default() })
+            .unwrap();
+        s.set_threads(p.id, true).unwrap();
+        let begin = |title: &str, titled: bool| s.begin_thread(p.id, title, titled, None).unwrap();
+        let title = |title: &str, titled: bool| begin(title, titled).title.unwrap();
+        assert_eq!(title("Footer", false), "Footer");
+        let second = begin("Footer", false);
+        assert_eq!((second.title.as_deref(), second.project_name()), (Some("(2) Footer"), "demo"));
+        assert_eq!(title("Footer", false), "(3) Footer");
+        assert_eq!(title("(2) Footer", false), "(4) Footer", "split off from the second");
+        assert_eq!(title("(draft) Menu", false), "(draft) Menu");
+        assert_eq!(title("(draft) Menu", false), "(2) (draft) Menu");
+        assert_eq!(title("Footer", true), "Footer", "a title given is kept as it is");
+        assert_eq!(s.title_thread(second.id, "Footer").unwrap().title.as_deref(), Some("Footer"));
     }
 
     #[test]

@@ -132,12 +132,36 @@ pub fn ask_text(ask: &crate::model::Ask, mark: &str) -> String {
 /// How the recommended option of a decision is marked in its stored text.
 pub const RECOMMENDED: &str = " (recommended)";
 
+/// Where the `@name` at the start of `s` ends (`@scope/package` is no name).
+fn name_end(s: &str) -> Option<usize> {
+    let rest = s.strip_prefix('@')?;
+    let len = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_').unwrap_or(rest.len());
+    (len > 0 && !rest[len..].starts_with('/')).then_some(len + 1)
+}
+
+/// A line as it reads in a title: without the names it begins with (who it is for), and any later
+/// name without its `@`.
+fn title_line(line: &str) -> String {
+    let mut line = line.trim_start();
+    while let Some(end) = name_end(line) {
+        // (the last three: the full-width comma and colon, and the enumeration comma)
+        line = line[end..].trim_start_matches(|c: char| c.is_whitespace() || ",:\u{ff0c}\u{ff1a}\u{3001}".contains(c));
+    }
+    let mut out = String::new();
+    for (i, c) in line.char_indices() {
+        let name = !out.ends_with(|c: char| c.is_ascii_alphanumeric()) && name_end(&line[i..]).is_some();
+        if !name {
+            out.push(c);
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// A thread's title until it is given one: the first sentence of its first message, without who it
 /// is for, cut short; the first file's name when there are no words.
 fn first_words(text: &str, files: &[String]) -> String {
     const MAX: usize = 40;
-    let words = |s: &str| s.split_whitespace().filter(|w| !w.starts_with('@')).collect::<Vec<_>>().join(" ");
-    let Some(line) = text.lines().map(words).find(|l| !l.is_empty()) else {
+    let Some(line) = text.lines().map(title_line).find(|l| !l.is_empty()) else {
         let file = files.first().and_then(|f| f.rsplit(['/', '\\']).next());
         return file.unwrap_or(text.trim()).to_string();
     };
@@ -514,7 +538,17 @@ impl App {
         if title.is_empty() {
             bail!("the thread needs a title");
         }
-        let g = self.db().title_thread(id, title)?;
+        let g = {
+            let db = self.db();
+            // (a lead does not see the other threads; the boss does, and may call two the same)
+            if by != BOSS
+                && let Some(project) = db.group(id)?.project
+                && db.threads(project)?.iter().any(|t| t.id != id && t.title.as_deref() == Some(title))
+            {
+                bail!("another thread has this title already: give one that says what sets this one apart");
+            }
+            db.title_thread(id, title)?
+        };
         self.emit(Event::Group { group: g.clone() });
         Ok(g)
     }
@@ -1617,6 +1651,14 @@ mod tests {
         assert_eq!(title(&"word ".repeat(30), &[]).chars().count(), 40);
         assert_eq!(title("", &["C:/p/.quattro/attachments/plan.pdf"]), "plan.pdf");
         assert_eq!(title("@kai", &[]), "@kai");
+        // a name inside the sentence is part of it
+        assert_eq!(title("@lead, ask @kai to mail a@b.com", &[]), "ask kai to mail a@b.com");
+        assert_eq!(
+            title("\u{8bf7}\u{53eb} @kai \u{505a}\u{ff1a}\u{65b0}\u{5efa} docs/a.md", &[]),
+            "\u{8bf7}\u{53eb} kai \u{505a}\u{ff1a}\u{65b0}\u{5efa} docs/a.md"
+        );
+        assert_eq!(title("@lead\u{ff0c}\u{53eb}@kai\u{505a}", &[]), "\u{53eb}kai\u{505a}");
+        assert_eq!(title("Update @types/node", &[]), "Update @types/node");
         assert_eq!(title("...", &[]), "..");
     }
 
