@@ -137,7 +137,6 @@ function UpdateRow() {
   const t = useText().settings.update;
   const state = useUpdate();
   if (!isUpdatable()) return null;
-  const install = "update" in state ? () => void installUpdate(state.update) : undefined;
   const says = {
     idle: undefined,
     checking: t.checking,
@@ -145,19 +144,20 @@ function UpdateRow() {
     restarting: t.restarting,
     "check-failed": t.checkFailed,
     "install-failed": t.installFailed,
-    ready: "update" in state ? t.installNote(state.update.version) : undefined,
+    ready: state.kind === "ready" ? t.installNote(state.update.version) : undefined,
     downloading: t.downloading(state.kind === "downloading" ? state.percent : null),
   }[state.kind];
   const busy = state.kind === "checking" || state.kind === "downloading" || state.kind === "restarting";
   return (
     <SettingRow label={t.label} note={says}>
-      {install && !busy ? (
-        <Button tone="primary" onClick={install}>
-          {state.kind === "ready" ? t.install : t.retry}
+      {state.kind === "ready" ? (
+        <Button tone="primary" onClick={() => void installUpdate(state.update)}>
+          {t.install}
         </Button>
       ) : (
         <Button disabled={busy} onClick={() => void checkForUpdate()}>
-          {state.kind === "check-failed" ? t.retry : t.check}
+          {/* (looks again first: what did not work may have been replaced) */}
+          {state.kind === "check-failed" || state.kind === "install-failed" ? t.retry : t.check}
         </Button>
       )}
     </SettingRow>

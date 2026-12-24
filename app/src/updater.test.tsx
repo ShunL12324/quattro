@@ -83,6 +83,8 @@ it("says a failure only to who asked, and can be tried again", async () => {
   await vi.waitFor(() => expect(page.button(t.install)).toBeTruthy());
   await act(async () => page.button(t.install)!.click());
   await vi.waitFor(() => expect(page.box.textContent).toContain(t.installFailed));
-  expect(page.button(t.retry)).toBeTruthy();
+  // what is there now is looked up again
+  await act(async () => page.button(t.retry)!.click());
+  await vi.waitFor(() => expect(page.button(t.install)).toBeTruthy());
   await page.close();
 });

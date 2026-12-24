@@ -290,7 +290,7 @@
 }
 
 /* A button without a face ends where the values do. */
-.setting-row > .button:last-child {
+.setting-row > .button[data-tone="plain"]:last-child {
   margin-right: calc(-1 * var(--u4));
 }
 

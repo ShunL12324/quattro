@@ -246,15 +246,10 @@ where
         {
             return Ok(CoreTarget { url: core.url, token: core.token });
         }
-        if let Ok(Some(status)) = child.try_wait() {
-            // A second core of the same version for the same folder exits 0 and leaves the first running.
-            if status.success()
-                && let Some(core) = read_core(dir)
-                && core.version == expected_version
-                && probe(&core)
-            {
-                return Ok(CoreTarget { url: core.url, token: core.token });
-            }
+        // (one for a folder that has a core already ends with 0: that one may still be starting)
+        if let Ok(Some(status)) = child.try_wait()
+            && !status.success()
+        {
             let tail = log_tail(&dir.join("core.log"), 8);
             return Err(format!("quattro core exited while starting ({status})\n{tail}"));
         }
