@@ -680,6 +680,38 @@ describe("Home and Post pages (Step 3)", () => {
     await waitFor(() => host.querySelectorAll("button.hit").length > 0);
   });
 
+  it("says which post was joined into which, and opens the one that goes on", async () => {
+    const store = new Store();
+    const base = structuredClone(postFixture) as Sync;
+    const from = base.rows.post.find((p) => p.n === 98)!;
+    const into = base.rows.post.find((p) => p.n === 109)!;
+    Object.assign(from, { state: "done", result: null, joined: into.id, news: false, fresh: 1 });
+    into.last = { by: null, text: "#98" };
+    // A number alone that is not of a post joined into this one stays as it was written.
+    const other = base.rows.post.find((p) => p.n === 112)!;
+    other.last = { by: null, text: "#98" };
+    store.applySync(base);
+    const { connection, sent } = createMockTransport(store);
+    _resetRouteForTests({ page: "home", project: 1 });
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Home projectId={1} />
+        </RuntimeProvider>,
+      );
+    });
+    const row = (key: string) => host.querySelector(`[data-id="${key}"]`) as HTMLButtonElement;
+    const line = (key: string) => row(key).querySelector(".post-line")?.textContent;
+    const t = getText();
+    expect(line(from.key)).toBe(`${t.post.joinedWhy} #109 ${into.title}`);
+    expect(line(into.key)).toBe(t.post.joinedHere(98, from.title));
+    expect(line(other.key)).toBe(`${t.boss}#98`);
+
+    await act(async () => row(from.key).click());
+    expect(window.location.pathname).toBe("/1/109");
+    await waitFor(() => sent.some((r) => r.do === "seen" && r.post === from.id));
+  });
+
   it("shows a 'first 50 only' note when search matches more than 50 hits", async () => {
     const store = new Store();
     const base = structuredClone(postFixture) as Sync;
