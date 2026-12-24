@@ -12,8 +12,8 @@
     animate(
       node,
       [
-        { opacity: 0, filter: "blur(3px)", translate: "0 4px" },
-        { opacity: 1, filter: "blur(0)", translate: "none" },
+        { opacity: 0, translate: "0 4px" },
+        { opacity: 1, translate: "none" },
       ],
       "step",
       "ease",
