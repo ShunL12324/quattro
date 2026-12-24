@@ -1,0 +1,54 @@
+# Installs, updates and removes Quattro Next for real, beside the Quattro before it, on computers that are thrown
+# away afterwards (scripts/install-check.mjs). Publishes nothing and needs no secrets; keeps its report and pictures.
+name: Install check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [q/1015-install]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: install-check
+          cache-on-failure: true
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/install-check.mjs build out
+      - run: node scripts/install-check.mjs run out
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.os }}
+          path: out/report
+          retention-days: 7
+          if-no-files-found: ignore

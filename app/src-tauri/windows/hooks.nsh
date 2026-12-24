@@ -59,6 +59,15 @@
   !endif
 !macroend
 
+; The core runs from its own copy in the data folder, so it would go on for good without an app to stop it. (An
+; update leaves it alone: the new app takes over from it.) What members were doing goes on once a core is back.
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+    nsExec::Exec `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "try { $$dir = $$env:QUATTRO_FORUM_HOME; if (-not $$dir) { $$dir = Join-Path $$env:USERPROFILE '.quattro-forum' }; $$core = Get-Content -Raw (Join-Path $$dir 'core.json') | ConvertFrom-Json; Invoke-RestMethod -Method Post -Uri ($$core.url + '/stop') -Headers @{ authorization = 'Bearer ' + $$core.token } -TimeoutSec 5 | Out-Null } catch {}"`
+    Pop $0
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
     !insertmacro QUATTRO_FORGET_NAME "$SMPROGRAMS"
