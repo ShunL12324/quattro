@@ -562,6 +562,9 @@ async fn follow(
                         {
                             (ctx.step)(files);
                         }
+                        if let Some(text) = said(&p["item"], method == "item/completed") {
+                            (ctx.said)(text);
+                        }
                         if let Some(a) = activity(&p["item"], method == "item/completed") {
                             out.did_work = true;
                             (ctx.activity)(a);
@@ -649,6 +652,11 @@ fn step(item: &Value) -> Option<Vec<String>> {
     }
 }
 
+/// What the model wrote, once it is whole.
+fn said(item: &Value, completed: bool) -> Option<&str> {
+    str_at(item, "/text").filter(|_| completed && str_at(item, "/type") == Some("agentMessage"))
+}
+
 /// What a thread item shows the agent doing.
 fn activity(item: &Value, completed: bool) -> Option<Activity> {
     match str_at(item, "/type")? {
@@ -712,6 +720,59 @@ mod tests {
 
     /// A real report (codex app-server 0.x, a run of this team): cached input apart, the last call
     /// as the first count of a run, the growth of the thread total after that.
+    /// Notifications as the app-server sent them (the words changed).
+    #[tokio::test]
+    async fn what_it_says_between_its_steps_is_kept() {
+        let kept = crate::asides::tests::replay("codex", async |mut ctx| {
+            let (out, _requests) = mpsc::unbounded_channel();
+            let srv = Server {
+                out,
+                pid: 0,
+                home: PathBuf::new(),
+                next: AtomicI64::new(1),
+                answers: Mutex::default(),
+                threads: Mutex::default(),
+                loaded: Mutex::default(),
+                turns: AtomicUsize::new(1),
+                alive: AtomicBool::new(true),
+            };
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let item = |method: &str, item: Value| {
+                let params = json!({ "threadId": "th", "turnId": "t", "item": item });
+                tx.send(json!({ "method": method, "params": params })).unwrap();
+            };
+            let message = |id: &str, phase: &str, text: &str| {
+                item("item/started", json!({ "type": "agentMessage", "id": id, "text": "", "phase": phase }));
+                item("item/completed", json!({ "type": "agentMessage", "id": id, "text": text, "phase": phase }));
+            };
+            let command = |id: &str| {
+                let it = |status: &str, out: Value| {
+                    json!({ "type": "commandExecution", "id": id, "command": "pwsh -Command 'git status'",
+                        "status": status, "aggregatedOutput": out })
+                };
+                item("item/started", it("inProgress", Value::Null));
+                item("item/completed", it("completed", json!("On branch main")));
+            };
+            item(
+                "item/started",
+                json!({ "type": "userMessage", "id": "u", "content": [{ "type": "text", "text": "go" }] }),
+            );
+            message("m1", "commentary", "I read the card first.\nThen the parser.");
+            command("c1");
+            item("item/started", json!({ "type": "reasoning", "id": "r1", "summary": [], "content": [] }));
+            message("m2", "commentary", "The last line is dropped.");
+            item("item/started", json!({ "type": "reasoning", "id": "r2", "summary": [], "content": [] }));
+            command("c2");
+            message("m3", "final_answer", "Fixed and reported.");
+            let turn = json!({ "id": "t", "status": "completed", "error": null });
+            tx.send(json!({ "method": "turn/completed", "params": { "threadId": "th", "turn": turn } })).unwrap();
+            let out = follow(&srv, &mut ctx, "th", &mut rx, Some("t".into())).await.unwrap();
+            assert!(out.ok);
+        })
+        .await;
+        assert_eq!(kept, ["I read the card first.\nThen the parser.", "The last line is dropped."]);
+    }
+
     #[test]
     fn token_reports() {
         let report = |input: i64, cached: i64, output: i64| {

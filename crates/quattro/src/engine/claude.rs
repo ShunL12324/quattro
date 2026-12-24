@@ -1153,6 +1153,7 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
             for (name, input) in tool_calls(&v) {
                 (ctx.step)(edited_files(name, input));
             }
+            said(&v).for_each(ctx.said);
             if let Some(a) = activity(&v) {
                 out.did_work = true;
                 seen.working = true;
@@ -1248,6 +1249,14 @@ fn activity(v: &Value) -> Option<Activity> {
         Some("text") => str_at(b, "/text").filter(|t| !t.trim().is_empty()).map(Activity::text),
         _ => None,
     })
+}
+
+/// What the model wrote in an assistant transcript entry (an API error is written as one, too).
+fn said(v: &Value) -> impl Iterator<Item = &str> {
+    let wrote =
+        str_at(v, "/type") == Some("assistant") && v.get("isApiErrorMessage").and_then(Value::as_bool) != Some(true);
+    let blocks = v.pointer("/message/content").and_then(Value::as_array).filter(|_| wrote);
+    blocks.into_iter().flatten().filter(|b| str_at(b, "/type") == Some("text")).filter_map(|b| str_at(b, "/text"))
 }
 
 /// The tokens an assistant transcript entry reports: its model response's id, the response's
@@ -1357,6 +1366,52 @@ pub async fn forget(session: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Transcript entries as Claude Code wrote them (the words changed): one block each.
+    #[tokio::test]
+    async fn what_it_says_between_its_steps_is_kept() {
+        let kept = crate::asides::tests::replay("claude", async |ctx| {
+            let entry = |stop: &str, block: Value| {
+                json!({ "type": "assistant", "isSidechain": false, "message": { "id": "msg_1", "role": "assistant",
+                    "content": [block], "stop_reason": stop } })
+            };
+            let text = |stop: &str, t: &str| entry(stop, json!({ "type": "text", "text": t }));
+            let tool = |id: &str| {
+                entry(
+                    "tool_use",
+                    json!({ "type": "tool_use", "id": id, "name": "Bash", "input": { "command": "git status" } }),
+                )
+            };
+            let result = |id: &str| {
+                json!({ "type": "user", "message": { "role": "user",
+                    "content": [{ "type": "tool_result", "tool_use_id": id, "content": "On branch main" }] } })
+            };
+            let mut error = text("stop_sequence", "API Error: 529 overloaded");
+            error["isApiErrorMessage"] = true.into();
+            let lines = [
+                json!({ "type": "user", "message": { "role": "user", "content": "go" } }),
+                entry("tool_use", json!({ "type": "thinking", "thinking": "Where is the parser?", "signature": "x" })),
+                text("tool_use", "I look at the parser first.\nThen its tests."),
+                tool("t1"),
+                result("t1"),
+                error,
+                text("tool_use", "The last line is dropped."),
+                tool("t2"),
+                result("t2"),
+                text("end_turn", "Fixed and reported."),
+            ];
+            let path = ctx.run_dir.join("transcript.jsonl");
+            let (mut offset, mut out, mut seen) = (0, Outcome::default(), Seen::default());
+            // written bit by bit, read as it grows
+            for n in [3, 6, lines.len()] {
+                let all: Vec<String> = lines[..n].iter().map(Value::to_string).collect();
+                std::fs::write(&path, all.join("\n") + "\n").unwrap();
+                assert!(catch_up(&ctx, &Some(path.clone()), &mut offset, &mut out, &mut seen));
+            }
+        })
+        .await;
+        assert_eq!(kept, ["I look at the parser first.\nThen its tests.", "The last line is dropped."]);
+    }
 
     #[test]
     fn trust_is_recorded_for_the_folder_under_each_spelling() {

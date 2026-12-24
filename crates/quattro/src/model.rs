@@ -174,7 +174,8 @@ pub struct Message {
     pub sender: String,
     pub text: String,
     pub mentions: Vec<String>,
-    /// chat | system | ask (a decision request to the boss)
+    /// chat | system | ask (a decision request to the boss) | aside (what a member said while it
+    /// worked: not a message, store/asides.rs)
     pub kind: String,
     /// The message this one answers (quick action "reply"); its author is woken.
     pub reply_to: Option<i64>,
@@ -330,6 +331,12 @@ pub enum Event {
         group_id: i64,
     },
     Message {
+        group_id: i64,
+        message: Message,
+    },
+    /// What a member said while it worked (kind `aside`): apart from messages, so that an app that
+    /// does not know them leaves them out.
+    Aside {
         group_id: i64,
         message: Message,
     },

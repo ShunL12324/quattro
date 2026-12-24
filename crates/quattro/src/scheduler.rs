@@ -395,10 +395,13 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         let member_id = t.member.id;
         // the turn's latest steps (a turn followed on goes on from those it had)
         let recent = std::sync::Mutex::new(t.run.recent.clone());
+        let asides = crate::asides::Asides::new(&app, t.group.id, &t.member.name, t.run.id);
+        let said = |text: &str| asides.said(text);
         let report = |a: engine::Activity| {
             if t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
                 return;
             }
+            asides.next(&a);
             // the store is let go before the event (App::emit_member reads it again)
             let set = app.db().set_activity(member_id, &a.line, Some(&a.action));
             if let Ok(m) = set {
@@ -476,6 +479,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             live: t.live.as_mut(),
             hooks: t.hooks.as_mut(),
             activity: &report,
+            said: &said,
             step: &step,
             usage: &usage,
             quota: &quota,

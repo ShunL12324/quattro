@@ -280,6 +280,9 @@ async fn create_group(State(app): AppState, Json(b): Json<NewGroup>) -> ApiResul
 struct GroupQuery {
     #[serde(default)]
     conversation: bool,
+    /// With the asides, as in `Page`.
+    #[serde(default)]
+    asides: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -311,7 +314,11 @@ async fn show_group(
         group,
         members,
         cards: db.cards(id)?,
-        messages: if q.conversation { Some(db.messages(id, 0, None, 200)?) } else { None },
+        messages: match (q.conversation, q.asides) {
+            (true, true) => Some(db.messages_and_asides(id, 0, None, 200)?),
+            (true, false) => Some(db.messages(id, 0, None, 200)?),
+            _ => None,
+        },
         asks: if q.conversation { Some(db.open_asks(id)?) } else { None },
     }))
 }
@@ -375,6 +382,9 @@ struct Page {
     after: i64,
     before: Option<i64>,
     limit: Option<i64>,
+    /// With what members said while they worked, between the messages (`limit` counts messages only).
+    #[serde(default)]
+    asides: bool,
     /// Only messages that may name this card (`#card-N` or `#N`; the app checks the exact form).
     card: Option<i64>,
     /// A search: only chat messages whose text or sender has these words (newest `limit`).
@@ -393,6 +403,7 @@ async fn list_messages(State(app): AppState, Path(key): Path<String>, Query(q): 
     }
     match q.card {
         Some(card) => ok(app.db().messages_naming(g.id, card, q.before, limit)?),
+        None if q.asides => ok(app.db().messages_and_asides(g.id, q.after, q.before, limit)?),
         None => ok(app.db().messages(g.id, q.after, q.before, limit)?),
     }
 }
