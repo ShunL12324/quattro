@@ -339,9 +339,8 @@ fn thread_params(ctx: &TurnCtx) -> Value {
 /// The member's thread on this server: its own (resumed if this server has not loaded it) when
 /// the setup is unchanged, else a new one.
 async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
-    let state = ctx.home.join("members").join(ctx.member.id.to_string()).join("codex.json");
     let setup = setup_of(ctx);
-    let saved = std::fs::read_to_string(&state).ok().and_then(|t| parse_json(&t));
+    let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t));
     let same = ctx.session.filter(|s| {
         saved.as_ref().is_some_and(|v| str_at(v, "/thread") == Some(*s) && str_at(v, "/setup") == Some(&setup))
     });
@@ -370,9 +369,64 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
         None => start_thread(srv, ctx).await?,
     };
     srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
-    std::fs::create_dir_all(state.parent().unwrap_or(ctx.home))?;
-    std::fs::write(&state, json!({ "thread": id, "setup": setup }).to_string())?;
+    save_state(ctx, &id)?;
     Ok(id)
+}
+
+/// A copy of a thread for the member, up to its last turn begun by then and ended (the server copies
+/// whole turns).
+pub async fn fork(ctx: &TurnCtx<'_>, from: &crate::fork::Source) -> Result<String> {
+    let path = ctx.env.iter().find(|(k, _)| k == "PATH").map(|(_, v)| v.clone()).unwrap_or_default();
+    let srv = server(ctx.home, &path).await?;
+    let id = copy_thread(&srv, ctx, from).await;
+    srv.turns.fetch_sub(1, Ordering::SeqCst);
+    id
+}
+
+async fn copy_thread(srv: &Server, ctx: &TurnCtx<'_>, from: &crate::fork::Source) -> Result<String> {
+    let mut cursor = Value::Null;
+    let last = loop {
+        // newest first
+        let page =
+            srv.call("thread/turns/list", json!({ "threadId": from.session, "limit": 50, "cursor": cursor })).await?;
+        let turns = page["data"].as_array().context("thread/turns/list returned no turns")?;
+        if let Some(t) = turns.iter().find(|t| ended_by(t, from.at.timestamp())) {
+            break str_at(t, "/id").context("a turn without an id")?.to_string();
+        }
+        cursor = page["nextCursor"].clone();
+        anyhow::ensure!(!cursor.is_null(), "no turn of it had ended by then");
+    };
+    let mut p = thread_params(ctx);
+    p["threadId"] = from.session.clone().into();
+    p["lastTurnId"] = last.into();
+    p["excludeTurns"] = true.into();
+    let r = srv.call("thread/fork", p).await?;
+    let id = str_at(&r, "/thread/id").context("thread/fork returned no thread id")?.to_string();
+    name_thread(srv, ctx, &id).await;
+    srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
+    save_state(ctx, &id)?;
+    Ok(id)
+}
+
+/// Whether a turn began by then (epoch seconds) and is over.
+fn ended_by(turn: &Value, at: i64) -> bool {
+    turn["startedAt"].as_i64().is_some_and(|t| t <= at) && str_at(turn, "/status") != Some("inProgress")
+}
+
+async fn name_thread(srv: &Server, ctx: &TurnCtx<'_>, id: &str) {
+    let name = format!("quattro · {} · {}", ctx.group_name, ctx.member.name);
+    let _ = srv.call("thread/name/set", json!({ "threadId": id, "name": name })).await;
+}
+
+fn state_file(ctx: &TurnCtx) -> PathBuf {
+    ctx.home.join("members").join(ctx.member.id.to_string()).join("codex.json")
+}
+
+fn save_state(ctx: &TurnCtx, thread: &str) -> Result<()> {
+    let state = state_file(ctx);
+    std::fs::create_dir_all(state.parent().unwrap_or(ctx.home))?;
+    std::fs::write(&state, json!({ "thread": thread, "setup": setup_of(ctx) }).to_string())?;
+    Ok(())
 }
 
 async fn start_thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
@@ -381,12 +435,7 @@ async fn start_thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
     }
     let r = srv.call("thread/start", thread_params(ctx)).await?;
     let id = str_at(&r, "/thread/id").context("thread/start returned no thread id")?.to_string();
-    let _ = srv
-        .call(
-            "thread/name/set",
-            json!({ "threadId": id, "name": format!("quattro · {} · {}", ctx.group_name, ctx.member.name) }),
-        )
-        .await;
+    name_thread(srv, ctx, &id).await;
     log(ctx.log, "--- codex: a new thread ---");
     Ok(id)
 }

@@ -203,6 +203,8 @@ struct Turn {
     hooks: Option<mpsc::UnboundedReceiver<serde_json::Value>>,
     /// A turn a previous daemon left: what its engine needs to follow it on.
     adopt: Option<serde_json::Value>,
+    /// The session it begins in a copy of, and its prompt when that fails (crate::fork).
+    fork: Option<(crate::fork::Source, String)>,
     /// The member's engine reloads its setup before this turn (App::reload).
     reload: bool,
     /// Where the engine's handoff reports go (RunHandle::handoff).
@@ -294,6 +296,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     if let [one] = my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty()).collect::<Vec<_>>()[..] {
         db.set_run_card(run.id, Some(one.id))?;
     }
+    let came = came_from(&db, &group, &member);
     drop(db);
 
     let scratch_dir = app.scratch_dir(member.id);
@@ -303,9 +306,10 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let system = prompts::system(&vars);
     // the lead of a group on an IM channel is told where the boss is
     let im = if member.is_lead { crate::im::prompt_block(app, &group) } else { None };
-    let prompt = prompts::wake(&Wake {
+    let mut wake = Wake {
         group: &group,
         for_lead: member.is_lead,
+        origin: None,
         team: &team,
         messages: &messages,
         omitted,
@@ -316,10 +320,57 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         boss_on: boss_device(app, group.id),
         library: app.library_for_wake(&member),
         relay: member.is_lead.then(|| relay_line(app, group.id)).flatten(),
-    });
+    };
+    wake.origin = came.told.as_deref();
+    let prompt = prompts::wake(&wake);
+    let fork = match &came.copy {
+        Some((from, without)) => {
+            wake.origin = without.as_deref();
+            Some((from.clone(), prompts::wake(&wake)))
+        }
+        None => None,
+    };
+    let group_id = group.id;
     let mut turn = begin(app, member, group, run, system, prompt, None, 0);
     turn.reload = reload;
+    turn.fork = fork;
+    if let Some(why) = came.lost {
+        app.fork_lost(group_id, &turn.member, why);
+    }
     Ok(Some(turn))
+}
+
+/// What a member woken in a thread is told of where that was split off from.
+#[derive(Default)]
+struct Came {
+    told: Option<String>,
+    /// Its memory of it, to be copied, and what it is told instead when that fails.
+    copy: Option<(crate::fork::Source, Option<String>)>,
+    lost: Option<crate::fork::Why>,
+}
+
+/// In full while it has no conversation here, one line after that. (A chat the thread came from
+/// that is gone leaves nothing to tell.)
+fn came_from(db: &crate::store::Store, group: &Group, member: &Member) -> Came {
+    use crate::fork::{Memory, line, memory, told};
+    if group.origin.is_none() {
+        return Came::default();
+    }
+    if member.session_id.is_some() {
+        return Came { told: line(db, group), ..Came::default() };
+    }
+    let talk = told(db, group, false).unwrap_or_default();
+    // (one whose conversation here was reset starts without the memory too)
+    if db.has_worked(member.id).unwrap_or(true) {
+        return Came { told: talk, ..Came::default() };
+    }
+    match memory(db, group, member).unwrap_or(Memory::None) {
+        Memory::Copy(from) => {
+            Came { told: told(db, group, true).unwrap_or_default(), copy: Some((from, talk)), lost: None }
+        }
+        Memory::Lost(why) => Came { told: talk, lost: Some(why), copy: None },
+        Memory::None => Came { told: talk, ..Came::default() },
+    }
 }
 
 /// For the lead: how much of the relay budget is spent, once it is 70% or more.
@@ -371,6 +422,7 @@ fn begin(
         live,
         hooks,
         adopt,
+        fork: None,
         reload: false,
         handoff: Arc::default(),
         dismissed: Arc::default(),
@@ -480,6 +532,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             let n = retries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             crate::alerts::retried(&app, &t.member, n, error);
         };
+        let failed = || app.fork_lost(group_id, &t.member, crate::fork::Why::Failed);
         let slot = t.handoff.clone();
         let handoff = move |state: serde_json::Value| *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
         let ctx = engine::TurnCtx {
@@ -505,6 +558,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             handoff: &handoff,
             reload: t.reload,
             adopt: t.adopt.as_ref(),
+            fork: t.fork.as_ref().map(|(from, without)| engine::Fork { from, without, failed: &failed }),
         };
         engine::run_turn(&t.member.engine, ctx).await
     }
@@ -1083,7 +1137,7 @@ mod tests {
         (0..THREAD_LEADS as i64).for_each(|n| fill(20_000 + n, true));
         app.set_threads(g.id, true).unwrap();
         let hello = MessageExtra::default();
-        let thread = app.begin_thread(g.id, "", "one more matter", &hello).unwrap().0.id;
+        let thread = app.begin_thread(g.id, "", None, "one more matter", &hello).unwrap().0.id;
         app.post(g.id, BOSS, "@kai @lead both of you", &MessageExtra::default()).unwrap();
 
         tick(&app).unwrap();
@@ -1096,6 +1150,89 @@ mod tests {
         assert_eq!(app.db().waited_for(thread).unwrap(), ["lead"]);
         assert_eq!(member_turns(&app), app.cfg.max_running, "the lead's turn does not count");
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// A thread split off from another begins with a copy of the member's session there, from main or
+    /// where the engine cannot with the talk; the session there stays the member's own.
+    #[tokio::test]
+    async fn a_thread_split_off_brings_its_memory_or_the_talk() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 8, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap().id;
+            let of = |engine: &str| MemberConfig { engine: Some(engine.into()), ..Default::default() };
+            db.create_member(g, "lead", true, &of("claude")).unwrap();
+            db.create_member(g, "kai", false, &of("agy")).unwrap();
+            g
+        };
+        app.set_threads(g, true).unwrap();
+        let none = MessageExtra::default();
+        let say = |g: i64, text: &str| app.post(g, BOSS, text, &none).unwrap().id;
+        let turn = |g: i64, name: &str| prepare(&app, &app.member(g, name).unwrap()).unwrap().expect("a turn");
+        let work = |g: i64, name: &str, session: &str| {
+            let t = turn(g, name);
+            settle(&app, &t, Outcome { ok: true, session: Some(session.into()), ..Default::default() }, 0);
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let codes = |g: i64| -> Vec<String> {
+            let said = app.db().messages(g, 0, None, 50).unwrap();
+            said.iter().filter_map(|m| Some(m.meta.as_ref()?["params"]["why"].as_str()?.to_string())).collect()
+        };
+
+        let card = app.create_card(g, BOSS, "Paint the door", "", None, None, &[]).unwrap().id;
+        say(g, "@lead @kai APPLE");
+        work(g, "lead", "main-lead");
+        let asked = say(g, &format!("@lead PEAR, see #card-{card}"));
+        work(g, "lead", "main-lead");
+
+        // from main: the talk around the message, never the session
+        let (a, first) = app.begin_thread(g, "", Some((g, Some(asked))), "", &none).unwrap();
+        assert!(first.is_none() && !a.titled && a.title.as_deref().unwrap().contains("PEAR"), "{a:?}");
+        assert!(!a.origin.as_ref().unwrap().whole);
+        assert!(app.db().members_to_wake().unwrap().iter().all(|m| m.group_id == g), "nobody works in it yet");
+        say(a.id, "@lead @kai go on");
+        let t = turn(a.id, "lead");
+        assert!(t.fork.is_none());
+        for part in ["the group's main chat", "You do not remember", "APPLE", "PEAR", "Paint the door"] {
+            assert!(t.prompt.contains(part), "{part}: {}", t.prompt);
+        }
+        settle(&app, &t, Outcome { ok: true, session: Some("a-lead".into()), ..Default::default() }, 0);
+        work(a.id, "kai", "a-kai");
+        say(a.id, "@lead again");
+        let t = turn(a.id, "lead");
+        assert!(t.prompt.contains("work begun there stays there") && !t.prompt.contains("APPLE"), "{}", t.prompt);
+        settle(&app, &t, Outcome { ok: true, session: Some("a-lead".into()), ..Default::default() }, 0);
+
+        // from that thread, at a message: a copy of the session, cut there
+        let at = app.db().messages(a.id, 0, None, 1).unwrap()[0].clone();
+        say(a.id, "@kai LATER");
+        work(a.id, "kai", "a-kai");
+        let b = app.begin_thread(g, "Window", Some((a.id, Some(at.id))), "@kai @lead go", &none).unwrap().0;
+        assert!(b.origin.as_ref().unwrap().whole && b.titled);
+        let t = turn(b.id, "lead");
+        let (from, without) = t.fork.as_ref().expect("a copy");
+        assert_eq!((from.session.as_str(), from.at.to_rfc3339()), ("a-lead", at.created_at.clone()));
+        assert!(t.prompt.contains("You are a copy") && !t.prompt.contains("LATER"));
+        assert!(without.contains("You do not remember") && without.contains("LATER"));
+        assert_eq!(app.member(a.id, "lead").unwrap().session_id.as_deref(), Some("a-lead"));
+
+        // kai's engine cannot cut, and kai went on there
+        assert!(turn(b.id, "kai").fork.is_none());
+        assert_eq!(codes(b.id), ["cut"]);
+        assert!(app.db().group(b.id).unwrap().origin.unwrap().whole, "the lead still has its own");
+        // … as it is now, it can
+        let c = app.begin_thread(g, "", Some((a.id, None)), "@kai go", &none).unwrap().0;
+        assert_eq!(turn(c.id, "kai").fork.unwrap().0.session, "a-kai");
+        assert!(codes(c.id).is_empty());
+        app.fork_lost(c.id, &app.member(c.id, "lead").unwrap(), crate::fork::Why::Failed);
+        assert!(!app.db().group(c.id).unwrap().origin.unwrap().whole);
+
+        // a chat of another project is not one to split off from
+        let other = app.db().create_group("other", &home.path().to_string_lossy()).unwrap().id;
+        assert!(app.begin_thread(g, "X", Some((other, None)), "", &none).is_err());
     }
 
     /// One member at work in main and in a thread at once: each turn gets its own chat, conversation,
@@ -1117,7 +1254,7 @@ mod tests {
         };
         assert!(app.set_threads(g, true).unwrap().threads);
         assert_eq!(std::fs::read_dir(home.path().join("backups")).unwrap().count(), 1);
-        let t = app.begin_thread(g, "Footer", "", &MessageExtra::default()).unwrap().0.id;
+        let t = app.begin_thread(g, "Footer", None, "", &MessageExtra::default()).unwrap().0.id;
         let place = |g: i64| app.member(g, "kai").unwrap();
         app.create_card(g, BOSS, "Header card", "", None, None, &[]).unwrap();
         app.create_card(t, BOSS, "Footer card", "", None, None, &[]).unwrap();

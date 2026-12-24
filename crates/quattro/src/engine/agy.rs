@@ -253,11 +253,34 @@ fn state_file(ctx: &TurnCtx) -> PathBuf {
     ctx.home.join("members").join(ctx.member.id.to_string()).join("agy.json")
 }
 
+fn setup_of(ctx: &TurnCtx) -> String {
+    hash(&[ctx.system, ctx.member.model.as_deref().unwrap_or(""), ctx.member.effort.as_deref().unwrap_or("")])
+}
+
+fn save_state(ctx: &TurnCtx, session: &str) -> Result<()> {
+    let file = state_file(ctx);
+    std::fs::create_dir_all(file.parent().unwrap_or(ctx.home))?;
+    std::fs::write(file, json!({ "session": session, "setup": setup_of(ctx) }).to_string())?;
+    Ok(())
+}
+
+/// A copy of a session as it is now, for the member. (Its process then loads it like any session of
+/// its own, with the member's rules.)
+pub async fn fork(ctx: &TurnCtx<'_>, from: &crate::fork::Source) -> Result<String> {
+    let a = agent(ctx).await?;
+    let cwd = ctx.cwd.to_string_lossy().into_owned();
+    let copied =
+        a.call("session/fork", json!({ "sessionId": from.session, "cwd": cwd, "mcpServers": [] }), ANSWER).await;
+    a.turns.fetch_sub(1, Ordering::SeqCst);
+    let id = str_at(&copied?, "/sessionId").context("session/fork returned no session id")?.to_string();
+    save_state(ctx, &id)?;
+    Ok(id)
+}
+
 /// The member's session in its process: its own (loaded if the process has not opened it) while
 /// the setup is unchanged, else a new one with the member's rules and model.
 async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
-    let setup =
-        hash(&[ctx.system, ctx.member.model.as_deref().unwrap_or(""), ctx.member.effort.as_deref().unwrap_or("")]);
+    let setup = setup_of(ctx);
     let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t));
     let mine = ctx.session.filter(|s| {
         saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s) && str_at(v, "/setup") == Some(&setup))
@@ -285,9 +308,7 @@ async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
         (None, _) => new_session(a, ctx, &cwd, &meta).await?,
     };
     *a.open.lock().unwrap_or_else(|e| e.into_inner()) = Some((id.clone(), setup.clone()));
-    let file = state_file(ctx);
-    std::fs::create_dir_all(file.parent().unwrap_or(ctx.home))?;
-    std::fs::write(file, json!({ "session": id, "setup": setup }).to_string())?;
+    save_state(ctx, &id)?;
     Ok(id)
 }
 

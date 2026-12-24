@@ -15,6 +15,7 @@ interface NoticeParams {
   member_joined: { by: string; member: string; engine: string; model?: string | null; role?: string };
   member_left: { by: string; member: string };
   thread_closed: { by: string; thread: number; title: string; result: string | null };
+  fork_talk_only: { member: string; why: "long" | "cut" | "failed" };
   member_rejoined: { by: string; member: string; memory: boolean };
   chain_paused: { count: number };
   turn_failed: { member: string; error: string };
@@ -90,6 +91,11 @@ const NOTICES: {
         result: result ?? undefined,
         context: result ? "result" : undefined,
       }),
+  },
+  fork_talk_only: {
+    icon: "fork",
+    text: ({ member, why }) =>
+      i18n.t("notices:fork_talk_only", { member, context: why === "failed" ? undefined : why }),
   },
   member_rejoined: {
     icon: "restore",

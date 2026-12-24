@@ -437,9 +437,17 @@ async fn list_threads(State(app): AppState, Path(key): Path<String>, Query(q): Q
 struct NewThread {
     #[serde(default)]
     title: String,
+    from: Option<ForkFrom>,
     /// The boss's first message in it.
     #[serde(flatten)]
     first: NewMessage,
+}
+
+/// Splits the thread off from another chat of the project (App::begin_thread).
+#[derive(Deserialize)]
+struct ForkFrom {
+    thread: i64,
+    message: Option<i64>,
 }
 
 async fn begin_thread(
@@ -450,7 +458,8 @@ async fn begin_thread(
 ) -> ApiResult {
     let g = group(&app, &key)?;
     b.first.sent_from(&app, device);
-    let (group, message) = app.begin_thread(g.id, &b.title, &b.first.text, &b.first.extra)?;
+    let from = b.from.as_ref().map(|f| (f.thread, f.message));
+    let (group, message) = app.begin_thread(g.id, &b.title, from, &b.first.text, &b.first.extra)?;
     ok(json!({ "group": group, "message": message }))
 }
 
@@ -1617,6 +1626,21 @@ mod thread_tests {
                 let named = api.call(Method::PATCH, &thread, json!({ "title": "Footer" })).await.1;
                 assert_eq!((&named["name"], &named["titled"]), (&json!("g · Footer"), &json!(true)));
                 assert_ne!(api.call(Method::PATCH, "/groups/g", json!({ "title": "Footer" })).await.0, 200);
+
+                // split off from it, or from main at a message; not from what is not there
+                let said = begun["message"]["id"].clone();
+                let split = |from: Value| json!({ "from": from });
+                let (status, from) = api.post("/groups/g/threads", split(json!({ "thread": t }))).await;
+                assert_eq!((status, &from["group"]["title"]), (200, &json!("Footer")), "{from}");
+                assert_eq!(from["message"], Value::Null);
+                assert_eq!(from["group"]["origin"], json!({ "thread": t, "message": null, "whole": false }));
+                let at = split(json!({ "thread": t, "message": said }));
+                let (_, from) = api.post("/groups/g/threads", at).await;
+                assert_eq!(from["group"]["title"], "Fix the footer");
+                assert_eq!(from["group"]["origin"]["message"], said);
+                for wrong in [json!({ "thread": 1, "message": said }), json!({ "thread": 999 })] {
+                    assert_ne!(api.post("/groups/g/threads", split(wrong)).await.0, 200);
+                }
 
                 // unfinished: refused with what is, until the boss says so
                 let ask = MessageExtra { ask: true, ..Default::default() };

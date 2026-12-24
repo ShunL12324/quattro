@@ -201,6 +201,8 @@ pub fn live(messages: &[Message]) -> String {
 pub struct Wake<'a> {
     pub group: &'a Group,
     pub for_lead: bool,
+    /// Where a thread was split off from (crate::fork), if it was.
+    pub origin: Option<&'a str>,
     pub team: &'a [Member],
     /// Routed and recent messages, oldest first, with "addressed to me" flags.
     pub messages: &'a [(Message, bool)],
@@ -244,6 +246,10 @@ fn thread(w: &Wake) -> String {
             "Once its matter is finished and the boss has your report, close it as your last command here: \
              `quattro thread close \"RESULT IN ONE LINE\"`.\n",
         );
+    }
+    if let Some(origin) = w.origin {
+        s.push_str(if origin.starts_with('#') { "\n" } else { "" });
+        s.push_str(origin);
     }
     s.push('\n');
     s
@@ -429,6 +435,7 @@ mod tests {
             wake(&Wake {
                 group: g,
                 for_lead,
+                origin: None,
                 team: std::slice::from_ref(&m),
                 messages: &[],
                 omitted: 0,
@@ -527,6 +534,7 @@ mod tests {
             wake(&Wake {
                 group: &g,
                 for_lead: false,
+                origin: None,
                 team: std::slice::from_ref(&m),
                 messages: &[(msg.clone(), true)],
                 omitted: 0,

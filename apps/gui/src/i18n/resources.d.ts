@@ -890,6 +890,9 @@ export interface Resources {
     "member_left": "{{by}} dismissed {{member}}";
     "thread_closed": "{{by}} marked the thread “{{title}}” as done";
     "thread_closed_result": "{{by}} marked the thread “{{title}}” as done: {{result}}";
+    "fork_talk_only_long": "{{member}}'s conversation in the original thread is too long to copy, so it starts here with what was said around that point";
+    "fork_talk_only_cut": "{{member}}'s conversation in the original thread cannot be copied up to that point, so it starts here with what was said around it";
+    "fork_talk_only": "{{member}}'s conversation in the original thread could not be copied, so it starts here with what was said around that point";
     "member_rejoined": "{{by}} restored {{member}} (previous context kept)";
     "member_rejoined_fresh": "{{by}} restored {{member}} (starting a fresh session)";
     "chain_paused_one": "Since you last spoke, members have woken each other {{count}} time in a row, so the team paused. Send a message to continue.";
@@ -939,6 +942,7 @@ export interface Resources {
       "member_joined": "Member joined";
       "member_left": "Member left";
       "thread_closed": "Thread done";
+      "fork_talk_only": "Started without its memory";
       "member_rejoined": "Member restored";
       "chain_paused": "Team paused";
       "turn_failed": "Turn failed";

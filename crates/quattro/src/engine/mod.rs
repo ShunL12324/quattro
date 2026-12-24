@@ -79,6 +79,22 @@ pub struct TurnCtx<'a> {
     /// Set when this daemon takes over a turn a previous one left (what that one reported through
     /// `handoff`): the engine follows the running turn instead of starting one.
     pub adopt: Option<&'a Value>,
+    /// Begin in a copy of this session (`session` is `None` then).
+    pub fork: Option<Fork<'a>>,
+}
+
+/// A member's first turn in a thread split off from another (crate::fork): it begins in a copy of
+/// the session it has there. That session is left as it is, and may be at work meanwhile.
+pub struct Fork<'a> {
+    pub from: &'a crate::fork::Source,
+    /// The turn's message when the session could not be copied, which `failed` is told.
+    pub without: &'a str,
+    pub failed: &'a (dyn Fn() + Send + Sync),
+}
+
+/// Engines that copy a session up to any point; the others only as it is now.
+pub fn cuts_sessions(engine: &str) -> bool {
+    matches!(engine, "claude" | "codex")
 }
 
 /// How a turn ended.
@@ -110,7 +126,27 @@ pub fn reports_turns(engine: &str) -> bool {
     engine == "claude"
 }
 
-pub async fn run_turn(engine: &str, ctx: TurnCtx<'_>) -> Result<Outcome> {
+pub async fn run_turn(engine: &str, mut ctx: TurnCtx<'_>) -> Result<Outcome> {
+    let copy;
+    if let Some(f) = ctx.fork.take() {
+        let made = match engine {
+            "claude" => claude::fork(&ctx, f.from).await,
+            "codex" => codex::fork(&ctx, f.from).await,
+            _ => agy::fork(&ctx, f.from).await,
+        };
+        match made {
+            Ok(id) => {
+                log(ctx.log, &format!("--- {engine}: a copy of the session {} ---", f.from.session));
+                copy = id;
+                ctx.session = Some(&copy);
+            }
+            Err(e) => {
+                log(ctx.log, &format!("--- {engine}: could not copy the session {}: {e:#} ---", f.from.session));
+                ctx.prompt = f.without;
+                (f.failed)();
+            }
+        }
+    }
     match engine {
         "claude" => claude::run_turn(ctx).await,
         "codex" => codex::run_turn(ctx).await,
