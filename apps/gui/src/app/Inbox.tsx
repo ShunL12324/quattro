@@ -8,7 +8,7 @@ import { GroupMark, Icon } from "../design";
 import { Decision } from "../features/chat/Decision";
 import { type Group, groupRef, type Message } from "../lib/api";
 import { focusChatMessage } from "../lib/focus";
-import { fullTime, hhmm } from "../lib/format";
+import { fullTime, hhmm, shownName } from "../lib/format";
 import { actions, ChatGroup, useStore } from "../lib/store";
 import { projectOf, several, threadTitle } from "../lib/threads";
 import { Dialog } from "../ui/Dialog";
@@ -138,7 +138,7 @@ export function Inbox({ onClose }: { onClose: () => void }) {
                     {hostName && <span className="inbox-host">· {hostName}</span>}
                   </button>
                   <small className="inbox-meta" {...tip(fullTime(m.created_at))}>
-                    {m.sender} · {hhmm(m.created_at)}
+                    {shownName(m.sender)} · {hhmm(m.created_at)}
                   </small>
                 </div>
                 <ChatGroup value={groupId}>

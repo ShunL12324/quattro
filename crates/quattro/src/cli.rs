@@ -152,9 +152,9 @@ pub enum Cmd {
         #[arg(long)]
         slug: Option<String>,
     },
-    /// Add a member to the team (lead only)
+    /// Add a member to the team (lead only). Without a name it gets a free one
     Recruit {
-        name: String,
+        name: Option<String>,
         #[command(flatten)]
         cfg: MemberArgs,
     },
@@ -206,9 +206,12 @@ pub enum Cmd {
     /// Manage groups (boss)
     #[command(subcommand)]
     Group(GroupCmd),
-    /// Change a member's engine, model, role or instructions (boss)
+    /// Change a member's name, title, engine, model, role or instructions (boss; the lead: its name)
     Configure {
         name: String,
+        /// Another name for it: conversation, cards and turns go on under the new one
+        #[arg(long)]
+        rename: Option<String>,
         #[command(flatten)]
         cfg: MemberArgs,
     },
@@ -410,6 +413,9 @@ pub struct MemberArgs {
     /// claude, codex or agy
     #[arg(long)]
     pub engine: Option<String>,
+    /// Its job in one or two words, shown beside the name (Backend, Design, Testing)
+    #[arg(long)]
+    pub title: Option<String>,
     /// One line: what this member does
     #[arg(long)]
     pub role: Option<String>,
@@ -426,7 +432,7 @@ pub struct MemberArgs {
 
 impl MemberArgs {
     fn json(&self) -> Value {
-        json!({ "engine": self.engine, "role": self.role, "model": self.model, "effort": self.effort, "instructions": self.instructions })
+        json!({ "engine": self.engine, "title": self.title, "role": self.role, "model": self.model, "effort": self.effort, "instructions": self.instructions })
     }
 }
 
@@ -732,11 +738,31 @@ impl Ctx {
                 }
             }
         };
-        Ok(Self { client, me, group })
+        let mut ctx = Self { client, me, group };
+        // a member renamed during its turn still has the earlier name in its environment
+        if ctx.me != BOSS
+            && let Ok(m) =
+                ctx.client.json::<Member>("GET", &ctx.path(&format!("/members/{}", urlencode(&ctx.me))), None)
+        {
+            ctx.me = m.name;
+        }
+        Ok(ctx)
     }
 
     fn path(&self, rest: &str) -> String {
         format!("/api/groups/{}{rest}", urlencode(&self.group))
+    }
+}
+
+/// Says what speaks against a member's name (it is kept: whoever chose it decides).
+fn name_note(ctx: &Ctx, name: &str) {
+    let path = ctx.path(&format!("/names?like={0}&except={0}", urlencode(name)));
+    let Ok(n) = ctx.client.json::<crate::names::Names>("GET", &path, None) else { return };
+    let free = n.suggested.join(", ");
+    if let Some(other) = n.alike {
+        println!("note: {name} is easily taken for {other}; free names: {free}");
+    } else if n.model {
+        println!("note: {name} is the name of a model or product; free names: {free}");
     }
 }
 
@@ -979,7 +1005,7 @@ pub fn run(cli: Cli) -> Result<()> {
                 let last =
                     f.last_run_at.as_deref().map(|t| format!(" · last turn {}", short_time(t))).unwrap_or_default();
                 let memory = if f.memory { "comes back with its memory" } else { "would start fresh" };
-                println!("- {} ({}{model}): {}{when}{by}{last} · {memory}", m.name, m.engine, m.role);
+                println!("- {} ({}{model}): {}{when}{by}{last} · {memory}", crate::prompts::who(m), m.engine, m.role);
             }
             if !former.is_empty() {
                 println!(
@@ -1031,10 +1057,14 @@ pub fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Recruit { name, cfg } => {
             let mut body = cfg.json();
-            body["name"] = json!(name);
+            body["name"] = json!(name.unwrap_or_default());
             body["by"] = json!(ctx.me);
             let m: Member = c.json("POST", &ctx.path("/members"), Some(body))?;
-            println!("{} joined ({}): {}", m.name, m.engine, m.role);
+            println!("{} joined ({}): {}", crate::prompts::who(&m), m.engine, m.role);
+            name_note(&ctx, &m.name);
+            if m.title.is_empty() {
+                println!("it has no title: `quattro configure {} --title \"ONE OR TWO WORDS\"`", m.name);
+            }
         }
         Cmd::Rejoin { name } => {
             // the most recently dismissed one of that name
@@ -1142,9 +1172,15 @@ pub fn run(cli: Cli) -> Result<()> {
             println!("closed; end your turn");
         }
         Cmd::Models { .. } | Cmd::Usage { .. } => unreachable!("handled before group resolution"),
-        Cmd::Configure { name, cfg } => {
-            let m: Member = c.json("PATCH", &ctx.path(&format!("/members/{name}")), Some(cfg.json()))?;
-            println!("{}: {} {} — {}", m.name, m.engine, m.model.unwrap_or_default(), m.role);
+        Cmd::Configure { name, rename, cfg } => {
+            let mut body = cfg.json();
+            body["by"] = json!(ctx.me);
+            body["name"] = json!(rename);
+            let m: Member = c.json("PATCH", &ctx.path(&format!("/members/{name}")), Some(body))?;
+            if rename.is_some() {
+                name_note(&ctx, &m.name);
+            }
+            println!("{}: {} {} — {}", crate::prompts::who(&m), m.engine, m.model.unwrap_or_default(), m.role);
         }
         Cmd::Stop { name } => {
             c.send("POST", &ctx.path(&format!("/members/{name}/stop")), None)?;

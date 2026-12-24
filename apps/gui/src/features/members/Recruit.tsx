@@ -4,26 +4,42 @@ import type { KeyboardEvent } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar } from "../../design";
+import { Avatar, Icon } from "../../design";
 import { errorText } from "../../lib/api";
 import { useStore } from "../../lib/store";
 import { Dialog } from "../../ui/Dialog";
 import { DialogFoot, Field, Help } from "../../ui/Form";
 import { useDefaultEngine } from "./models";
+import { nameProblem, useNames } from "./names";
 import { type Setup, SetupFields } from "./setup";
 export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void }) {
   const { t } = useTranslation(["members", "common"]);
   const api = useStore((s) => s.api)!;
-  const [name, setName] = useState("");
+  // null: untouched, the first free name stands in it
+  const [typed, setTyped] = useState<string | null>(null);
+  const [jobTitle, setJobTitle] = useState("");
   const [role, setRole] = useState("");
+  // an older daemon sends members without a title, and would drop one given here
+  const titled = useStore((s) => (s.members[groupId] ?? []).every((m) => m.title !== undefined));
   const [picked, setSetup] = useState<Setup | null>(null);
   // until the boss picks, the first engine this machine can run
   const defaultEngine = useDefaultEngine();
   const setup = picked ?? { engine: defaultEngine, model: null, effort: null };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  // mirrors the daemon's valid_name: starts with a-z; a-z 0-9 - _; not a reserved name
-  const nameOk = /^[a-z][a-z0-9_-]{0,23}$/.test(name) && !["boss", "system", "all"].includes(name);
+  const { free, more, advice } = useNames(groupId, typed ?? "");
+  const [turn, setTurn] = useState(0);
+  const name = typed ?? free[turn] ?? "";
+  const nameOk = !nameProblem(name);
+  const another = () => {
+    setTyped(null);
+    setErr("");
+    if (turn + 1 < free.length) setTurn(turn + 1);
+    else {
+      setTurn(0);
+      more();
+    }
+  };
   const add = async () => {
     if (!nameOk || busy) return;
     setBusy(true);
@@ -32,6 +48,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
         engine: setup.engine,
         model: setup.model ?? undefined,
         effort: setup.effort ?? undefined,
+        title: jobTitle.trim(),
         role: role.trim(),
       });
       onClose();
@@ -47,8 +64,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
       void add();
     }
   };
-  const nameErr =
-    name && !nameOk ? (/^[a-z][a-z0-9_-]*$/.test(name) ? t("recruit.nameReserved") : t("recruit.nameRule")) : null;
+  const nameErr = name ? nameProblem(name) : null;
   return (
     <Dialog
       title={t("recruit.title")}
@@ -70,19 +86,28 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
             {t("recruit.name")}
             <Help label={t("recruit.name")} text={t("recruit.nameHelp")} />
           </label>
-          <input
-            id="recruit-name"
-            className="input"
-            maxLength={24}
-            value={name}
-            aria-invalid={nameErr ? true : undefined}
-            placeholder={t("recruit.namePlaceholder")}
-            onChange={(e) => {
-              setName(e.target.value.toLowerCase());
-              setErr("");
-            }}
-            onKeyDown={onEnter}
-          />
+          <span className="line">
+            <input
+              id="recruit-name"
+              className="input fill"
+              maxLength={24}
+              value={name}
+              aria-invalid={nameErr ? true : undefined}
+              placeholder={t("recruit.namePlaceholder")}
+              onChange={(e) => {
+                setTyped(e.target.value.toLowerCase());
+                setErr("");
+              }}
+              onKeyDown={onEnter}
+            />
+            {free.length > 0 && (
+              <button type="button" className="btn mini ghost" onClick={another}>
+                <Icon name="retry" size={14} />
+                {t("recruit.anotherName")}
+              </button>
+            )}
+          </span>
+          {!nameErr && !err && advice && <span className="help">{advice}</span>}
           {(nameErr || err) && (
             <span className="help error" role="alert">
               {nameErr ?? err}
@@ -90,6 +115,22 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
           )}
         </div>
       </div>
+      {titled && (
+        <Field label={t("recruit.jobTitle")} htmlFor="recruit-title" help={t("recruit.jobTitleHelp")}>
+          <input
+            id="recruit-title"
+            className="input"
+            maxLength={24}
+            value={jobTitle}
+            placeholder={t("recruit.jobTitlePlaceholder")}
+            onChange={(e) => {
+              setJobTitle(e.target.value);
+              setErr("");
+            }}
+            onKeyDown={onEnter}
+          />
+        </Field>
+      )}
       <Field label={t("recruit.role")} htmlFor="recruit-role">
         <input
           id="recruit-role"

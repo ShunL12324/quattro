@@ -18,10 +18,13 @@ const at = (n: number) => Number(n.toFixed(3));
 
 export const Room = memo(function Room({
   people,
+  team = 0,
   onOpen,
   hint,
 }: {
   people: Seated[];
+  /** How many could be in it: the room's height is theirs, so people coming and going move nothing below it. */
+  team?: number;
   onOpen?: (name: string) => void;
   /** What a figure's hint says, read when it is pointed at. */
   hint?: (name: string) => string;
@@ -32,10 +35,15 @@ export const Room = memo(function Room({
     return { layout: p, floor: faces(p.plan) };
   }, [count]);
   const { box, seats } = layout;
+  const height = useMemo(() => layoutFor(Math.max(team, count)).box.height, [team, count]);
   const figures = useRef<HTMLDivElement>(null);
   useEffect(() => stills(figures.current!, people, layout), [people, layout]);
   return (
-    <div className={`office-room${count ? "" : " empty"}`} aria-hidden="true">
+    <div
+      className={`office-room${count ? "" : " empty"}`}
+      style={{ "--team-h": at(height) } as CSSProperties}
+      aria-hidden="true"
+    >
       <div className="office-stage" style={{ "--room-w": at(box.width), "--room-h": at(box.height) } as CSSProperties}>
         <svg viewBox={[box.left, box.top, box.width, box.height].map(at).join(" ")}>
           {floor.map((f, i) =>
