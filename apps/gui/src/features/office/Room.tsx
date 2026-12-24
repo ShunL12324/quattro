@@ -16,7 +16,16 @@ export interface Seated {
 
 const at = (n: number) => Number(n.toFixed(3));
 
-export const Room = memo(function Room({ people, onOpen }: { people: Seated[]; onOpen: (name: string) => void }) {
+export const Room = memo(function Room({
+  people,
+  onOpen,
+  hint,
+}: {
+  people: Seated[];
+  onOpen?: (name: string) => void;
+  /** What a figure's hint says, read when it is pointed at. */
+  hint?: (name: string) => string;
+}) {
   const count = people.length;
   const { layout, floor } = useMemo(() => {
     const p = layoutFor(count);
@@ -44,9 +53,11 @@ export const Room = memo(function Room({ people, onOpen }: { people: Seated[]; o
             className={`office-figure ${p.doing}`}
             data-who={p.name}
             style={{ "--x": at(seats[i][0]), "--y": at(seats[i][1]) } as CSSProperties}
+            {...(hint && { "data-tip": "" })}
+            onPointerOver={hint && ((e) => e.currentTarget.setAttribute("aria-description", hint(p.name)))}
             onPointerEnter={(e) => point(e, p.name)}
             onPointerLeave={(e) => point(e, null)}
-            onClick={() => onOpen(p.name)}
+            onClick={onOpen && (() => onOpen(p.name))}
           >
             {p.doing === "stuck" && <i>!</i>}
             {p.doing === "wait" && (
