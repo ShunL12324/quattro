@@ -21,13 +21,13 @@ function replaces(e: DaemonEvent): string | null {
   }
 }
 
-export function batched(apply: (e: DaemonEvent) => void): (e: DaemonEvent) => void {
+export function batched(apply: (events: DaemonEvent[]) => void): (e: DaemonEvent) => void {
   const waiting = new Map<string, DaemonEvent>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const flush = () => {
     const events = [...waiting.values()];
     waiting.clear();
-    events.forEach(apply);
+    if (events.length) apply(events);
   };
   const round = () => {
     timer = waiting.size ? setTimeout(round, EVERY) : undefined;
@@ -37,9 +37,9 @@ export function batched(apply: (e: DaemonEvent) => void): (e: DaemonEvent) => vo
     const key = replaces(e);
     if (key === null) {
       flush();
-      apply(e);
+      apply([e]);
     } else if (timer === undefined) {
-      apply(e);
+      apply([e]);
       timer = setTimeout(round, EVERY);
     } else waiting.set(key, e);
   };
