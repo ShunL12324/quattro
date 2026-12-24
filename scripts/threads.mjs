@@ -6,6 +6,8 @@
 //   node scripts/threads.mjs --engine claude|codex|agy --fork     (threads split off from another)
 //   node scripts/threads.mjs --engine claude --long               (… from a long session, and a compacted one)
 //   node scripts/threads.mjs --engine claude|codex|agy --titles   (does a lead give its thread a title untold)
+//   QUATTRO_OLD=… node scripts/threads.mjs --engine claude|codex|agy --setup   (a member keeps its memory when its rules,
+//                                                 model or effort change, with an update or by the boss)
 //   QUATTRO_OLD=… node scripts/threads.mjs --engine none     (the update of an earlier version's database; no sessions)
 //
 // QUATTRO_BIN: the daemon tested (default target/debug); QUATTRO_OLD: the `quattro` of an earlier
@@ -285,13 +287,66 @@ const rule =
   "This is an automated test of Quattro itself. Do exactly what a message asks, with the commands it gives, in the foreground, and nothing else: no knowledge base, no messages it does not ask for. " +
   "A message that asks nothing of you (a notice, a failed turn, small talk) needs no reply and no action: end your turn. Never ask a member to redo a failed turn: the test does that.";
 /** A project with a lead that keeps quiet and kai, on the engine tested. */
-async function demo() {
-  await start(NEW);
+async function demo(bin = NEW) {
+  await start(bin);
   const quietLead = { engine: "claude", model: "claude-haiku-5-5", instructions: rule };
   const g = (await api("POST", "/groups", { name: "demo", cwd, lead: quietLead })).id;
   const cfg = { engine, model, effort: "low", instructions: rule, role: "does what the test asks" };
   const kai = await api("POST", `/groups/${g}/members`, { ...cfg, name: "kai" });
   main_ = { g, id: kai.id };
+}
+
+/** kai's rules change with an update, then its instructions, model and effort: it goes on in the same session. */
+async function setups() {
+  if (!OLD) throw new Error("QUATTRO_OLD is not given: which version is updated?");
+  const other = { claude: "claude-sonnet-5-6", codex: "gpt-6-sol", agy: "gemini-4-carbon" }[engine];
+  const file = path.join(cwd, "word.mjs");
+  // a word nobody says in a chat: only the session that ran this knows it
+  fs.writeFileSync(file, `console.log("the word is FALCON");`);
+  await demo(OLD);
+  const at = main_;
+  const ask = async (word, more = "") => {
+    const from = lastRun();
+    await boss(at, `Post one message with \`quattro say\`: \`${word}\`, then the word that word.mjs printed as you remember it, or NONE.${more} Do not search for either.`);
+    await once(word, at);
+    return { text: said(word)[0]?.text ?? "", log: logs(at, from) };
+  };
+  /** The model the engine's own record names last. */
+  const ran = (session, log) => {
+    if (engine === "agy") return log.match(/agy: on (\S+)/)?.[1] ?? "";
+    const dir = path.join(os.homedir(), engine === "claude" ? ".claude/projects" : ".codex/sessions");
+    const f = fs.readdirSync(dir, { recursive: true }).find((f) => f.includes(session) && f.endsWith(".jsonl"));
+    return [...fs.readFileSync(path.join(dir, f), "utf8").matchAll(/"model":"([^"<]+)"/g)].at(-1)?.[1] ?? "";
+  };
+  let session;
+  await part("a word learnt before", async () => {
+    await boss(at, "Run `node word.mjs` in the project folder, read the word it prints and remember it; I will ask for it later, do not post it. Then post exactly `READY-ONE` with `quattro say`.");
+    await once("READY-ONE", at);
+    session = row(at).session_id;
+    fs.rmSync(file);
+  });
+  await part("the update: other rules for every member", async () => {
+    await kill();
+    await start(NEW);
+    const { text, log } = await ask("KEPT-ONE", " After it, the command that your standing rules want builds and full test runs started with, or NONE.");
+    check("it remembers", /FALCON/.test(text), text);
+    check("it knows the new rule", /quattro heavy/.test(text), text);
+    check("it is the same session", row(at).session_id === session && !/a new session|a new thread/.test(log), [session, row(at).session_id]);
+  });
+  await part("other instructions, model and effort", async () => {
+    await api("PATCH", `/groups/${at.g}/members/kai`, { instructions: `${rule} Every message you post ends with the word ZEBRA.`, model: other, effort: "medium" });
+    const { text, log } = await ask("KEPT-TWO");
+    check("it remembers", /FALCON/.test(text), text);
+    check("it follows the new rule", /ZEBRA/.test(text), text);
+    check("it is the same session", row(at).session_id === session, [session, row(at).session_id]);
+    check("it is on the other model", ran(session, log).startsWith(other), ran(session, log));
+  });
+  await part("nothing changed since", async () => {
+    const { text, log } = await ask("KEPT-THREE");
+    check("it remembers, and keeps to the rule", /FALCON/.test(text) && /ZEBRA/.test(text), text);
+    check("its session was not restarted", !/setup changed|settings changed|resumed the|loaded the|new rules/.test(log), log.match(/^---.*/gm));
+  });
+  await finish();
 }
 
 /** Threads split off from another: kai brings its memory up to that point, and leaves the work there. */
@@ -662,7 +717,7 @@ function endAll() {
 
 console.log(`daemon ${NEW}\nhome   ${home}\nengine ${engine} ${model ?? ""}`);
 try {
-  await (engine === "none" ? history() : process.argv.includes("--long") ? longForks() : process.argv.includes("--fork") ? forks() : process.argv.includes("--titles") ? titles() : twoPlaces());
+  await (engine === "none" ? history() : process.argv.includes("--long") ? longForks() : process.argv.includes("--setup") ? setups() : process.argv.includes("--fork") ? forks() : process.argv.includes("--titles") ? titles() : twoPlaces());
 } catch (e) {
   check("the run reached its end", false, e.stack);
 }
