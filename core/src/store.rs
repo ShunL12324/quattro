@@ -1780,7 +1780,7 @@ impl Tx<'_> {
 
     /// The comment the run was last woken for; `None`: the post itself.
     pub fn woken_by(&self, turn: i64) -> Sql<Option<i64>> {
-        let sql = "select comment from wake where turn = ?1 order by id desc limit 1";
+        let sql = "select comment from wake where turn = ?1 and before is null order by id desc limit 1";
         Ok(self.one(sql, [turn], |r| r.get(0))?.flatten())
     }
 
@@ -1941,8 +1941,8 @@ impl Tx<'_> {
     pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<(&str, Again)>) -> Sql<()> {
         let stop: i64 = self.one("select stop from turn where id = ?1", [turn], |r| r.get(0))?.unwrap_or(0);
         let stopped = stop != 0;
-        if stop == 2 {
-            // A turn interrupted by the missing folder is owed another place in the post's turn budget.
+        if stop == 2 || error.is_some_and(|(_, again)| again == Again::Unstarted) {
+            // Neither a missing folder nor an interrupted handoff consumes the post's turn budget.
             self.run("update post set turns = max(0, turns - 1) where id = ?1", [session.post])?;
         }
         let (error, again) = error.filter(|_| !stopped).map_or((None, Again::Once), |(e, again)| (Some(e), again));
@@ -1951,7 +1951,7 @@ impl Tx<'_> {
         if cut || !stopped {
             self.give_back(turn)?;
         }
-        if again != Again::Once {
+        if matches!(again, Again::Away | Again::Quota(_)) {
             self.wait_for_service(session.post, turn, again)?;
         }
         // what never reached the engine is not known

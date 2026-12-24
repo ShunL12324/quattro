@@ -375,6 +375,9 @@ async fn follow(
             used = turn.used;
             report(Report::Used(used));
         }
+        if turn.stopped && turn.ended.is_some() {
+            return Ok(());
+        }
         let ready = sent_id.is_none() && turn.steer.is_none();
         if on_the_way.is_empty() {
             // (refused when an earlier core sent it: this one is given it anew)
@@ -399,7 +402,10 @@ async fn follow(
         for (_, answer) in std::mem::take(&mut turn.requests) {
             h.give(&answer).await?;
         }
-        if ready && let Some(params) = turn.late.take() {
+        if ready
+            && !turn.stopped
+            && let Some(params) = turn.late.take()
+        {
             give(h, turn.next, "turn/start", params).await?;
             sent_id = Some(turn.next);
             sent_at = Instant::now();
@@ -420,21 +426,22 @@ async fn follow(
         tokio::select! {
             // (without a turn there is nothing to interrupt: its process ends)
             Some(msg) = async {
-                match begun {
+                match begun && ready && sent_id.is_none() {
                     true => inbox.recv().await,
                     false => {
                         inbox.stopped().await;
                         Some(Incoming::Stop)
                     }
                 }
-            }, if !begun || (ready && sent_id.is_none() && !turn.stopped) => {
+            }, if stopped.is_none() => {
                 if !begun {
-                    if turn.start == START_ID {
+                    if turn.start <= START_ID {
                         report(Report::Stopped);
                     }
                     return Ok(());
                 }
-                let id = turn.next;
+                // A stop can overtake a steer that the holder has not written to its log yet.
+                let id = sent_id.map_or(turn.next, |sent| turn.next.max(sent + 1));
                 let turn_id = turn.id.as_deref().unwrap_or_default();
                 match msg {
                     Incoming::More { wakes, text } => {
@@ -443,7 +450,10 @@ async fn follow(
                         give(h,id,"turn/steer",p).await?;
                         on_the_way = wakes;
                     }
-                    Incoming::Stop => give(h,id,"turn/interrupt",json!({"threadId":thread,"turnId":turn_id})).await?,
+                    Incoming::Stop => {
+                        stopped = Some(Instant::now());
+                        give(h,id,"turn/interrupt",json!({"threadId":thread,"turnId":turn_id})).await?;
+                    }
                     Incoming::Hook(_) => continue,
                 }
                 sent_id = Some(id);
