@@ -908,6 +908,19 @@
 .quota-facts {
   color: var(--dim);
 }
+/* why a script gave nothing: its own words, line by line */
+.quota-error {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--u2);
+  max-height: 12em;
+  overflow: auto;
+  font: var(--meta);
+  color: var(--bad);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .quota-limited {
   display: flex;
   align-items: center;
@@ -948,6 +961,28 @@
   gap: var(--u3);
   font: var(--meta);
   color: var(--muted);
+}
+/* a usage script (#1077): its path and what to do with it on one line */
+.usage-script {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+}
+.usage-script > code {
+  flex: 1;
+  min-width: 0;
+  font: var(--code);
+  user-select: text;
+}
+.usage-guide > .text {
+  max-height: 24em;
+  margin-top: var(--u3);
+  padding: var(--u4);
+  overflow: auto;
+  border-radius: var(--r2);
+  background: var(--paper);
+  user-select: text;
 }
 /* the field, then where its arguments go */
 .launch-args {

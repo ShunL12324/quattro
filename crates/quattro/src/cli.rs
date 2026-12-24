@@ -329,8 +329,13 @@ pub enum LeftoverCmd {
 
 #[derive(Subcommand)]
 pub enum UsageCmd {
+    /// Report the engine's usage with this script from now on (kept in Quattro's settings.json), and
+    /// run it once
+    Set { engine: String, script: PathBuf },
     /// Run the engine's script once: what Quattro read from it, or what is wrong
     Check { engine: String },
+    /// Go back to the engine's own report
+    Unset { engine: String },
 }
 
 #[derive(Subcommand)]
@@ -754,7 +759,34 @@ fn urlencode(s: &str) -> String {
 
 // ---------------------------------------------------------------- commands
 
-fn usage_check(c: &Client, engine: &str) -> Result<()> {
+fn usage(c: &Client, cmd: &UsageCmd) -> Result<()> {
+    let (UsageCmd::Set { engine, .. } | UsageCmd::Check { engine } | UsageCmd::Unset { engine }) = cmd;
+    if !crate::model::ENGINES.contains(&engine.as_str()) {
+        bail!("unknown engine {engine} (use {})", crate::model::ENGINES.join(", "));
+    }
+    let settings: Value = c.json("GET", "/api/usage", None)?;
+    let file = PathBuf::from(settings["path"].as_str().context("the daemon is older than this command")?);
+    let write = |script: Option<&str>| {
+        crate::settings_file::set_usage_script(&file, engine, script)
+            .map_err(|e| anyhow::anyhow!("{} was not changed: {e}", file.display()))
+    };
+    match cmd {
+        UsageCmd::Set { script, .. } => {
+            let script = std::path::absolute(script)?;
+            if !script.is_file() {
+                bail!("{} was not found", script.display());
+            }
+            write(Some(&script.to_string_lossy()))?;
+            println!("{} now names it", file.display());
+        }
+        UsageCmd::Unset { .. } => {
+            write(None)?;
+            println!("{engine}: no usage script any more");
+            return Ok(());
+        }
+        UsageCmd::Check { .. } => {}
+    }
+    // (read again: it may have been written just now)
     let settings: Value = c.json("GET", "/api/usage", None)?;
     if let Some(e) = settings["error"]["error"].as_str() {
         bail!("{e}\n(the file: {})", settings["path"].as_str().unwrap_or("settings.json"));
@@ -837,8 +869,8 @@ pub fn run(cli: Cli) -> Result<()> {
     }
 
     // So does its usage.
-    if let Cmd::Usage { cmd: UsageCmd::Check { engine } } = &cli.cmd {
-        return usage_check(&Client::new(), engine);
+    if let Cmd::Usage { cmd } = &cli.cmd {
+        return usage(&Client::new(), cmd);
     }
 
     let ctx = Ctx::new(cli.group)?;

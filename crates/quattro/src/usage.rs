@@ -251,7 +251,9 @@ pub async fn check(app: &Arc<App>, engine: &str) -> Result<Quota> {
         return Err(coded(
             "usage_no_script",
             json!({ "engine": engine }),
-            format!("settings.json names no usage script for {engine} (see `quattro guide usage`)"),
+            format!(
+                "no usage script is set for {engine}: `quattro usage set {engine} SCRIPT` (see `quattro guide usage`)"
+            ),
         ));
     }
     run(app, engine).await;
