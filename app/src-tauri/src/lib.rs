@@ -65,12 +65,12 @@ fn http_status(addr: SocketAddr, method: &str, path: &str, token: &str) -> Optio
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-    write!(
-        stream,
+    // (whole, in one write: `write!` on the stream sends it in pieces)
+    let request = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         addr.port()
-    )
-    .ok()?;
+    );
+    stream.write_all(request.as_bytes()).ok()?;
     let mut buf = [0u8; 256];
     let n = stream.read(&mut buf).ok()?;
     let head = std::str::from_utf8(&buf[..n]).ok()?;
