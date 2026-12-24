@@ -41,7 +41,7 @@ quattro wake --when [--every 2m] "note" -- CMD ARGS    # wake when CMD exits 0 (
 quattro wake [--cancel ID]                             # list or cancel wake-ups
 quattro leftover [add|keep|clear|stop]                 # lingering processes/files (local processes auto-detected)
 quattro lib [read|search|add|update|rm]                # group knowledge base (alias: kb)
-quattro guide board|worktree{{lead_topics}}            # detailed reference guides
+quattro guide board|worktree|usage{{lead_topics}}      # detailed reference guides (usage: a script that reports an engine's usage)
 quattro reload [NAME]                                  # reload MCP/skills, then end turn (NAME is lead-only)
 ```
 
