@@ -6,7 +6,7 @@ import {
   type Did,
   type EngineInfo,
   type File as ContractFile,
-  type Found,
+  type FindResult,
   type Id,
   type Member,
   type Ms,
@@ -135,7 +135,7 @@ export interface AppActions {
   stop: (post: Id, work?: Id | null) => Promise<Did>;
   resume: (post: Id, work?: Id | null) => Promise<Did>;
   seen: (post: Id) => Promise<void>;
-  find: (project: Id, query: string, signal?: AbortSignal) => Promise<Found[]>;
+  find: (project: Id, query: string, signal?: AbortSignal, section?: string | null) => Promise<FindResult>;
   saveMember: (input: SaveMemberInput) => Promise<Did>;
   leaveMember: (member: Id) => Promise<Did>;
   getEngines: (signal?: AbortSignal) => Promise<EngineInfo[]>;
@@ -338,6 +338,19 @@ export function useHomeGroups(projectId: Id | null): HomeGroups {
     () => store.getHomeGroups(projectId),
     () => store.getHomeGroups(projectId),
   );
+}
+
+/** Map of `post.id -> post.section` in `projectId`, updating whenever project posts change. */
+export function useProjectPostSections(projectId: Id | null): ReadonlyMap<Id, string | null> {
+  const { store } = useRuntime();
+  const groups = useHomeGroups(projectId);
+  return useMemo(() => {
+    const map = new Map<Id, string | null>();
+    for (const ids of Object.values(groups)) {
+      for (const id of ids) map.set(id, store.getPost(id)?.section ?? null);
+    }
+    return map;
+  }, [groups, store]);
 }
 
 /** Map of `post.n -> post.title` in `projectId` (for `#12` link tooltips). */
@@ -889,7 +902,7 @@ export function useActions(): AppActions {
       stop: (post, work) => connection.stopPost(post, work),
       resume: (post, work) => connection.resume(post, work),
       seen: (post) => connection.seen(post),
-      find: (project, query, signal) => connection.find(project, query, signal),
+      find: (project, query, signal, section) => connection.find(project, query, signal, section),
       saveMember: (input) => connection.saveMember(input),
       leaveMember: (member) => connection.leaveMember(member),
       getEngines: (signal) => connection.getEngines(signal),

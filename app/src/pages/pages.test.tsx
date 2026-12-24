@@ -49,9 +49,13 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean; refuse
     if (parsed.pathname === "/find") {
       const project = Number(parsed.searchParams.get("project"));
       const q = (parsed.searchParams.get("q") ?? "").trim().toLowerCase();
+      const section = (parsed.searchParams.get("section") ?? "").trim() || null;
       const hits: Found[] = [];
+      const matchingPosts = new Set<number>();
       for (const p of store.post.values()) {
         if (p.project !== project) continue;
+        if (section && p.section !== section) continue;
+        matchingPosts.add(p.id);
         if (
           p.title.toLowerCase().includes(q) ||
           p.body.toLowerCase().includes(q) ||
@@ -62,11 +66,11 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean; refuse
         }
       }
       for (const c of store.comment.values()) {
-        if (c.body.toLowerCase().includes(q)) {
+        if (matchingPosts.has(c.post) && c.body.toLowerCase().includes(q)) {
           hits.push({ post: c.post, comment: c.id, by: "gem", text: c.body.split("\n")[0] });
         }
       }
-      return new Response(JSON.stringify(hits), {
+      return new Response(JSON.stringify({ hits: hits.slice(0, 50), more: hits.length > 50 }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -518,9 +522,10 @@ describe("Home and Post pages (Step 3)", () => {
     expect(doingGroup.querySelectorAll("button.post-row").length).toBe(4);
     expect(doneGroup.querySelectorAll("button.post-row").length).toBe(10);
 
-    // Asking post #112 has ask light, news mark, and 5 beads (done, done, asking, doing, waiting)
+    // Asking post #112 has #number, ask light, news mark, and 5 beads (done, done, asking, doing, waiting)
     const askingRows = [...askingGroup.querySelectorAll("button.post-row")];
     const row112 = askingRows.find((el) => el.textContent?.includes("微信也能看到远程电脑"))!;
+    expect(row112.querySelector(".post-n")?.textContent).toBe("#112");
     expect(row112.getAttribute("data-news")).toBe("true");
     expect(row112.querySelector(".post-title small")?.textContent).toBe(getText().home.fresh(5));
     expect(row112.querySelector('[role="img"]')?.getAttribute("data-light")).toBe("ask");
@@ -561,6 +566,11 @@ describe("Home and Post pages (Step 3)", () => {
     await waitFor(() => host.querySelectorAll("button.hit").length > 0);
     expect(host.querySelectorAll("[data-home] > section").length).toBe(0);
     expect(host.querySelector("button.hit")?.textContent).toContain("微信");
+    // search hits show post state alongside time
+    const hitStates = [...host.querySelectorAll("button.hit .hit-meta small")].map((e) => e.textContent);
+    expect(hitStates).toContain(getText().post.state.asking);
+    expect(hitStates).toContain(getText().post.state.done);
+    expect(host.querySelector("[data-home] > p.notice")).toBeNull();
     // a comment says whose words it shows
     expect([...host.querySelectorAll("button.hit em")].map((e) => e.textContent)).toContain("gem");
 
@@ -568,6 +578,32 @@ describe("Home and Post pages (Step 3)", () => {
       setInputValue(searchInput, "");
     });
     expect(host.querySelectorAll("[data-home] > section").length).toBe(4);
+
+    // Section filter narrows both the home lists and search results, and is remembered per project
+    const sectionSelect = host.querySelector("header select.select") as HTMLSelectElement;
+    expect(sectionSelect).not.toBeNull();
+    await act(async () => {
+      sectionSelect.value = "Question";
+      sectionSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const questionRows = [...host.querySelectorAll("button.post-row")];
+    expect(questionRows.length).toBeGreaterThan(0);
+    expect(questionRows.every((el) => el.textContent?.includes(getText().sectionName("Question")))).toBe(true);
+
+    // Search while filtered by section only returns hits in that section
+    await act(async () => {
+      setInputValue(searchInput, "微信");
+    });
+    await waitFor(() => host.querySelectorAll("button.hit").length > 0);
+    const filteredHits = [...host.querySelectorAll("button.hit")];
+    expect(filteredHits.every((el) => el.textContent?.includes("#110"))).toBe(true);
+
+    // Clear section filter back to all sections before verifying query persistence
+    await act(async () => {
+      sectionSelect.value = "";
+      sectionSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await waitFor(() => host.querySelectorAll("button.hit").length > filteredHits.length);
 
     // Search query is remembered per project when leaving Home and coming back
     await act(async () => {
@@ -590,6 +626,40 @@ describe("Home and Post pages (Step 3)", () => {
     });
     expect((host.querySelector("input.search") as HTMLInputElement).value).toBe("微信");
     await waitFor(() => host.querySelectorAll("button.hit").length > 0);
+  });
+
+  it("shows a 'first 50 only' note when search matches more than 50 hits", async () => {
+    const store = new Store();
+    const base = structuredClone(postFixture) as Sync;
+    const sample = base.rows.post.find((p) => p.state === "done")!;
+    for (let i = 0; i < 55; i++) {
+      base.rows.post.push({
+        ...sample,
+        id: 500 + i,
+        key: `many-search-${i}`,
+        n: 200 + i,
+        title: `批量旧帖 ${i}`,
+        result: "批量命中结果",
+        active_at: sample.active_at - (i + 1) * 1000,
+      });
+    }
+    store.applySync(base);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Home projectId={1} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const searchInput = host.querySelector("input.search") as HTMLInputElement;
+    await act(async () => {
+      setInputValue(searchInput, "批量旧帖");
+    });
+    await waitFor(() => host.querySelectorAll("button.hit").length === 50);
+    expect(host.querySelector("[data-home] > p.notice")?.textContent).toBe(getText().home.searchMore);
   });
 
   it("moves a post to 有新的 with its count when members write, and back once it was seen", async () => {

@@ -73,6 +73,10 @@ export interface Text {
     searchPlaceholder: string;
     searching: string;
     noHits: string;
+    searchMore: string;
+    sectionFilter: string;
+    allSections: string;
+    noSectionPosts: string;
   };
   post: {
     back: string;
@@ -522,6 +526,10 @@ const ZH: Text = {
     searchPlaceholder: "搜索，@名字 只看某人说的",
     searching: "搜索中…",
     noHits: "没有找到相关内容",
+    searchMore: "只列了前 50 条",
+    sectionFilter: "按分类筛选",
+    allSections: "全部分类",
+    noSectionPosts: "这一类里还没有帖子",
   },
   post: {
     back: "帖子",
@@ -798,6 +806,10 @@ const EN: Text = {
     searchPlaceholder: "Search words or @name",
     searching: "Searching…",
     noHits: "Nothing found",
+    searchMore: "Showing the first 50 results",
+    sectionFilter: "Filter by section",
+    allSections: "All sections",
+    noSectionPosts: "No posts in this section",
   },
   post: {
     back: "Posts",

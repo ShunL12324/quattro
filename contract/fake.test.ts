@@ -168,3 +168,26 @@ test("serves /changes, /changes/file, /changes/image and gone refusal", async ()
   expect(goneRes.status).toBe(410);
   expect(await goneRes.json()).toMatchObject({ code: "gone" });
 });
+
+test("/find reports more when over 50 matches and filters by section", async () => {
+  core = await serve({ fixture: "many" });
+  const all = (await (await fetch(`${core.url}/find?project=1&q=测试`, { headers: headers() })).json()) as {
+    hits: Array<{ post: number }>;
+    more: boolean;
+  };
+  expect(all.hits).toHaveLength(50);
+  expect(all.more).toBe(true);
+
+  const filtered = (await (
+    await fetch(`${core.url}/find?project=1&q=微信&section=Question`, { headers: headers() })
+  ).json()) as {
+    hits: Array<{ post: number }>;
+    more: boolean;
+  };
+  expect(filtered.more).toBe(false);
+  expect(filtered.hits.length).toBeGreaterThan(0);
+  const { rows } = await read();
+  for (const h of filtered.hits) {
+    expect(rows.post.find((p) => p.id === h.post)?.section).toBe("Question");
+  }
+});

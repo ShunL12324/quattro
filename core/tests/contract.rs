@@ -49,6 +49,7 @@ fn typescript() -> String {
         Watch,
         Sync,
         Rows,
+        FindResult,
         Found,
         ChangeKind,
         ChangeType,
