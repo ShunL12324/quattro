@@ -314,11 +314,22 @@ fn fetch_core_file(core: &Core, file_id: u64, name: &str, dir: &Path) -> Result<
         let candidate = if n == 1 { dir.join(&safe) } else { dir.join(format!("{stem} ({n}){ext}")) };
         match temp.persist_noclobber(&candidate) {
             Ok(()) => return Ok(candidate),
-            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => temp = e.path,
+            // Opened before and not changed since: that copy will do, or every click would leave another.
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                if same_content(&e.path, &candidate) {
+                    return Ok(candidate);
+                }
+                temp = e.path;
+            }
             Err(e) => return Err(format!("saving file: {}", e.error)),
         }
     }
     unreachable!()
+}
+
+fn same_content(a: &Path, b: &Path) -> bool {
+    let len = |p: &Path| p.metadata().map(|m| m.len()).ok();
+    len(a).is_some() && len(a) == len(b) && matches!((std::fs::read(a), std::fs::read(b)), (Ok(a), Ok(b)) if a == b)
 }
 
 /// Whether the saved attachment's extension marks an executable, installer, script, or shortcut
@@ -680,16 +691,18 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let server = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut buf = [0u8; 1024];
-            let n = stream.read(&mut buf).unwrap();
-            let req = String::from_utf8_lossy(&buf[..n]);
-            assert!(req.starts_with("GET /file/7?token=tok-f "));
-            assert!(req.to_ascii_lowercase().contains("authorization: bearer tok-f"));
-            let body = b"hello attachment";
-            let resp = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
-            stream.write_all(resp.as_bytes()).unwrap();
-            stream.write_all(body).unwrap();
+            for _ in 0..3 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 1024];
+                let n = stream.read(&mut buf).unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]);
+                assert!(req.starts_with("GET /file/7?token=tok-f "));
+                assert!(req.to_ascii_lowercase().contains("authorization: bearer tok-f"));
+                let body = b"hello attachment";
+                let resp = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                stream.write_all(resp.as_bytes()).unwrap();
+                stream.write_all(body).unwrap();
+            }
         });
 
         let dir = tempfile::tempdir().unwrap();
@@ -699,6 +712,13 @@ mod tests {
         let saved = fetch_core_file(&core, 7, "../../report:1.pdf", dir.path()).unwrap();
         assert_eq!(saved.file_name().unwrap(), "report_1 (2).pdf");
         assert_eq!(std::fs::read(&saved).unwrap(), b"hello attachment");
+        // Opened again: the same copy. Changed by the boss meanwhile: that one is left alone.
+        assert_eq!(fetch_core_file(&core, 7, "../../report:1.pdf", dir.path()).unwrap(), saved);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+        std::fs::write(&saved, b"edited").unwrap();
+        let third = fetch_core_file(&core, 7, "../../report:1.pdf", dir.path()).unwrap();
+        assert_eq!(third.file_name().unwrap(), "report_1 (3).pdf");
+        assert_eq!(std::fs::read(&saved).unwrap(), b"edited");
         server.join().unwrap();
 
         let bad =
