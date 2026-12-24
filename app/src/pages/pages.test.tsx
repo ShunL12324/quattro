@@ -803,6 +803,23 @@ describe("Home and Post pages (Step 3)", () => {
     expect(workEls.length).toBe(5);
     expect(workEls.map((el) => el.getAttribute("data-open"))).toEqual(["false", "false", "true", "true", "false"]);
     expect(workEls.map((el) => el.getAttribute("data-stage"))).toEqual(["done", "done", "asking", "doing", "waiting"]);
+    expect(workEls.map((el) => el.querySelector(".work-stage")?.textContent)).toEqual([
+      t.work.stage.done,
+      t.work.stage.done,
+      t.work.stage.asking,
+      t.work.stage.doing,
+      t.work.stage.waiting,
+    ]);
+    expect(workEls[2].querySelector(".work-line")).toBeNull();
+
+    // Right sidebar shows which piece each working member is on, alongside their live now line
+    const people = [...host.querySelectorAll("aside .person")];
+    const personByName = (name: string) => people.find((el) => el.querySelector("b")?.textContent === name)!;
+    expect(personByName("vic").querySelector(".person-work")).toBeNull();
+    expect(personByName("stella").querySelector(".person-work")?.textContent).toBe("两台电脑重名怎么办");
+    expect(personByName("stella").textContent).toContain("正在改设置里的提示");
+    expect(personByName("rex").querySelector(".person-work")?.textContent).toBe("两台电脑重名怎么办");
+    expect(personByName("iris").querySelector(".person-work")).toBeNull();
 
     // Fresh marks (seen_at = 1798010400000): #c5, #c6, #c11, #c12 are fresh; #c3, #c4, #c7..#c10 are not;
     // folded piece #13 has fresh comment #13 -> .work-head[data-fresh="true"]!
@@ -897,7 +914,7 @@ describe("Home and Post pages (Step 3)", () => {
     await waitFor(() => store.getWork(7)?.stopped === true);
     expect(sent.find((r) => r.do === "stop")).toMatchObject({ do: "stop", post: 1, work: 7 });
     expect(workEls[3].getAttribute("data-stopped")).toBe("true");
-    expect(workEls[3].querySelector(".work-line")?.textContent).toBe(t.work.stopped);
+    expect(workEls[3].querySelector(".work-stage")?.textContent).toBe(t.work.stopped);
     expect(workEls[3].querySelector(".work-bar > .button")?.textContent).toBe(t.post.resume);
     expect(workEls[3].querySelector('.work-body > [role="status"]')?.textContent).toContain(t.work.stoppedNote);
     expect(workEls[3].querySelector('.work-body > [role="status"] .button')?.textContent).toBe(t.post.resume);
@@ -913,7 +930,7 @@ describe("Home and Post pages (Step 3)", () => {
       (workEls[3].querySelector(".work-head") as HTMLButtonElement).click();
     });
     expect(workEls[3].getAttribute("data-open")).toBe("false");
-    expect(workEls[3].querySelector(".work-line")?.textContent).toBe(t.work.stopped);
+    expect(workEls[3].querySelector(".work-stage")?.textContent).toBe(t.work.stopped);
     expect(workEls[3].querySelector(".work-bar > .button")?.textContent).toBe(t.post.resume);
 
     // Resume piece #7 from the row button: sends resume(1, 7) and restores running state
@@ -1835,5 +1852,29 @@ describe("Home and Post pages (Step 3)", () => {
       (stoppedEl.querySelector("button") as HTMLButtonElement).click();
     });
     await waitFor(() => host.querySelector('[data-post] [role="alert"]')?.textContent === refusalReason);
+  });
+
+  it("shows review and dropped stage labels on work rows alongside their result line", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    sync.rows.work[0] = { ...sync.rows.work[0], state: "review", result: "后台改好了" };
+    sync.rows.work[1] = { ...sync.rows.work[1], state: "done", dropped: true, result: "改由另一件涵盖" };
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const t = getText();
+    const workEls = [...host.querySelectorAll("section.work")];
+    expect(workEls[0].querySelector(".work-stage")?.textContent).toBe(t.work.stage.review);
+    expect(workEls[0].querySelector(".work-line")?.textContent).toBe("后台改好了");
+    expect(workEls[1].querySelector(".work-stage")?.textContent).toBe(t.work.dropped);
+    expect(workEls[1].querySelector(".work-line")?.textContent).toBe("改由另一件涵盖");
   });
 });

@@ -162,6 +162,7 @@ export interface Text {
     replyPlaceholder: string;
     stopped: string;
     stoppedNote: string;
+    dropped: string;
   };
   changes: {
     title: string;
@@ -421,9 +422,9 @@ function formatShare(share: number): string {
 const WORK_STAGE_ZH: Record<WorkState, string> = {
   waiting: "等待",
   asking: "等你",
-  doing: "进行中",
+  doing: "正在做",
   review: "待合并",
-  done: "已完成",
+  done: "做完",
 };
 
 const WORK_STAGE_EN: Record<WorkState, string> = {
@@ -615,6 +616,7 @@ const ZH: Text = {
     replyPlaceholder: "回复这件事",
     stopped: "已停下",
     stoppedNote: "这件事已停下，点继续或回复即可恢复",
+    dropped: "不做了",
   },
   changes: {
     title: "改动",
@@ -894,6 +896,7 @@ const EN: Text = {
     replyPlaceholder: "Reply to this piece",
     stopped: "Stopped",
     stoppedNote: "This piece is stopped. Resume or reply to continue",
+    dropped: "Dropped",
   },
   changes: {
     title: "Changes",

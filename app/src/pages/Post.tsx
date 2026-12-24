@@ -242,10 +242,12 @@ const SidebarPerson = memo(function SidebarPerson({
   const session = useSession(sessionId ?? -1);
   const nowLine = useNow(sessionId);
   const activeSession = sessionId !== null ? session : undefined;
+  const activeWork = useWork(activeSession?.work ?? -1);
   const light = postMemberLight(post, activeSession, memberId);
   const tag = memberId === post.moderator ? t.moderator : undefined;
   const doing = personDoing(post, activeSession, nowLine, t.post);
-  return <Person face={memberFace(member, light)} tag={tag} doing={doing} />;
+  const work = activeSession?.work != null ? activeWork?.title : undefined;
+  return <Person face={memberFace(member, light)} tag={tag} work={work} doing={doing} />;
 });
 
 const SidebarSessionPerson = memo(function SidebarSessionPerson({
@@ -260,10 +262,12 @@ const SidebarSessionPerson = memo(function SidebarSessionPerson({
   const session = useSession(sessionId);
   const member = useMember(session?.member ?? null);
   const nowLine = useNow(sessionId);
+  const activeWork = useWork(session?.work ?? -1);
   if (!session || session.member === post.moderator) return null;
   const light = postMemberLight(post, session, session.member);
   const doing = personDoing(post, session, nowLine, t.post);
-  return <Person face={memberFace(member, light)} doing={doing} />;
+  const work = session.work !== null ? activeWork?.title : undefined;
+  return <Person face={memberFace(member, light)} work={work} doing={doing} />;
 });
 
 const SidebarStep = memo(function SidebarStep({
@@ -283,7 +287,7 @@ const SidebarStep = memo(function SidebarStep({
   }, [postN, projectId, workId]);
 
   if (!work) return null;
-  const label = work.stopped ? t.work.stopped : t.work.stage[work.state];
+  const label = work.stopped ? t.work.stopped : work.dropped ? t.work.dropped : t.work.stage[work.state];
   return <Step title={work.title} stage={work.state} label={label} onOpen={handleOpen} />;
 });
 
@@ -1093,12 +1097,9 @@ const WorkItem = memo(function WorkItem({
   const face = memberFace(owner, workOwnerLight(work, activeOwnerSession));
   const helperNames = work.helpers.map((id) => memberById.get(id)?.name ?? "?");
   const who = t.work.who(owner?.name ?? "?", helperNames, work.state === "done");
-  // (stopped says so in the row; open asking has the question right below)
-  const line = work.stopped
-    ? t.work.stopped
-    : open && work.state === "asking"
-      ? t.post.waits
-      : workLine(work, workMetaById, t.work.waitingFor, t.boss);
+  const stageLabel = work.stopped ? t.work.stopped : work.dropped ? t.work.dropped : t.work.stage[work.state];
+  // (open asking has the question right below; stageLabel already says so)
+  const line = open && work.state === "asking" ? undefined : workLine(work, workMetaById, t.work.waitingFor, t.boss);
   const change = hasBranchChange(work.branch) ? (
     <Change
       files={t.work.files(work.branch.files)}
@@ -1124,6 +1125,7 @@ const WorkItem = memo(function WorkItem({
       who={who}
       line={line}
       stage={work.state}
+      stageLabel={stageLabel}
       fresh={fresh}
       stopped={work.stopped}
       action={action}

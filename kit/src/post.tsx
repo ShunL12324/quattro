@@ -136,8 +136,8 @@ export function UsageTotal(p: { amount: string; note?: string }) {
   );
 }
 
-/** Somebody in this post and what they are doing. */
-export function Person(p: { face: Face; tag?: string; doing: string }) {
+/** Somebody in this post and what they are doing. `work`: the piece of work they are on right now. */
+export function Person(p: { face: Face; tag?: string; work?: string; doing: string }) {
   return (
     <div className="person" data-state={p.face.light}>
       <Avatar face={p.face} size={40} />
@@ -152,6 +152,11 @@ export function Person(p: { face: Face; tag?: string; doing: string }) {
             </small>
           )}
         </div>
+        {p.work && (
+          <span className="person-work clip" title={p.work}>
+            {p.work}
+          </span>
+        )}
         <span>{p.doing}</span>
       </div>
     </div>
