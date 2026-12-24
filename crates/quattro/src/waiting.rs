@@ -217,7 +217,7 @@ pub fn waited_processes(
 pub fn apply(app: &App, group_id: i64, procs: &HashMap<String, Vec<Found>>) -> Result<()> {
     let (members, wakeups, cards) = {
         let db = app.db();
-        (db.members(group_id)?, db.wakeups(Some(group_id))?, db.cards(group_id)?)
+        (db.members(group_id)?, db.wakeups(group_id)?, db.cards(group_id)?)
     };
     let asks = app.db().open_asks(group_id)?;
     let lead = members.iter().find(|m| m.is_lead).map_or("", |m| m.name.as_str());

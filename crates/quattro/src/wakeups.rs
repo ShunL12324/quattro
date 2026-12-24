@@ -180,7 +180,7 @@ pub async fn run(app: Arc<App>) {
 fn tick(app: &Arc<App>) -> Result<()> {
     let now = Local::now();
     // the list first: the database is locked again for each one that fires
-    let all = app.db().wakeups(None)?;
+    let all = app.db().live_wakeups()?;
     for w in all {
         if let Some(due) = w.due_at.as_deref().and_then(parse) {
             if due <= now {
@@ -520,7 +520,7 @@ mod tests {
             app.post(group.id, "kai", "my build finished", &Default::default()).unwrap();
             let err = create(&app, &group, timer("otto", SHORT_MINUTES)).await.unwrap_err();
             assert!(err.to_string().contains("quattro wake --when"), "{err}");
-            assert!(app.db().wakeups(Some(group.id)).unwrap().is_empty());
+            assert!(app.db().wakeups(group.id).unwrap().is_empty());
 
             for req in [timer("kai", 1), timer("otto", SHORT_MINUTES + 1)] {
                 let added = create(&app, &group, req).await.unwrap();
@@ -588,7 +588,7 @@ mod tests {
         assert!(got[0].text.starts_with("@otto wake-up #1: check the CI"), "{}", got[0].text);
         assert_eq!(got[0].meta.as_ref().unwrap()["code"], "wake_time");
         assert!(app.db().pending(kai.id).unwrap().is_empty());
-        assert_eq!(app.db().wakeups(Some(g.id)).unwrap().len(), 2);
+        assert_eq!(app.db().wakeups(g.id).unwrap().len(), 2);
         // cancel: not someone else's, unless the lead
         assert!(cancel(&app, &g, 3, "otto").is_err());
         cancel(&app, &g, 3, "lead").unwrap();
@@ -607,7 +607,7 @@ mod tests {
         let gone = Create { cwd: Some("/no/such/folder/quattro".into()), ..new("otto", at(0)) };
         assert!(create(&app, &g, Create { due_at: None, cmd: vec!["x".into()], ..gone }).await.is_err());
         app.dismiss(g.id, "lead", "otto").unwrap();
-        assert!(app.db().wakeups(Some(g.id)).unwrap().is_empty());
+        assert!(app.db().wakeups(g.id).unwrap().is_empty());
         std::fs::remove_dir_all(&home).ok();
     }
 

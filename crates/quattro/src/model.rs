@@ -40,9 +40,43 @@ pub struct Group {
     /// A thread's title (its `name` is the project's and the title: names are unique).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// A thread: false while its title is only the start of its first message.
+    #[serde(default = "yes")]
+    pub titled: bool,
     /// A project: whether its threads are switched on. Off, they are kept and nobody works in them.
     #[serde(default)]
     pub threads: bool,
+    /// A thread that is finished: when it was closed, and what came of it in one line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    /// A thread that came out of another (or of main): where from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Group {
+    /// The name of the project: a thread's own name is the project's and its title.
+    pub fn project_name(&self) -> &str {
+        let title = self.title.as_ref().map(|t| format!(" · {t}"));
+        title.and_then(|t| self.name.rsplit_once(&t)).map_or(&self.name, |(project, _)| project)
+    }
+}
+
+/// Where a thread came from.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Origin {
+    /// The thread it came from (the project itself: main).
+    pub thread: i64,
+    /// The message it was begun at.
+    pub message: Option<i64>,
+    /// Whether it began with the whole conversation up to there, not only what is around it.
+    pub whole: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -391,6 +425,24 @@ pub enum Event {
         host: i64,
         event: serde_json::Value,
     },
+}
+
+impl Event {
+    /// The group (a project or a thread) it is about.
+    pub fn group_id(&self) -> Option<i64> {
+        match self {
+            Event::Group { group } => Some(group.id),
+            Event::GroupRemoved { group_id }
+            | Event::Message { group_id, .. }
+            | Event::Aside { group_id, .. }
+            | Event::Member { group_id, .. }
+            | Event::MemberRemoved { group_id, .. }
+            | Event::Card { group_id, .. }
+            | Event::Run { group_id, .. }
+            | Event::Library { group_id } => Some(*group_id),
+            _ => None,
+        }
+    }
 }
 
 impl Member {

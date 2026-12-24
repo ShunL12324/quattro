@@ -54,5 +54,9 @@
   "launch_program_in_shell": "{{program}} is not a file on PATH, but your login shell runs it (an alias or a function)",
   "launch_shell_missing": "{{program}} was not found in {{shell}}",
   "launch_program_not_executable": "{{file}} is not executable (chmod +x)",
-  "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it."
+  "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.",
+  "thread_off": "Threads are switched off in this project. Switch them on to go on here.",
+  "thread_closed": "This thread is closed. Reopen it to go on.",
+  "thread_unfinished": "Something in this thread is not finished yet.",
+  "main_stays": "The main chat cannot be closed."
 }

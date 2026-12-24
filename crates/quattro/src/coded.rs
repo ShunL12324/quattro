@@ -298,6 +298,16 @@ impl Notice {
         }
     }
 
+    /// A thread is closed: said where it came from (the project's main chat, or another thread).
+    pub fn thread_closed(by: &str, thread: i64, title: &str, result: Option<&str>) -> Self {
+        let what = result.map(|r| format!(": {r}")).unwrap_or_default();
+        Self {
+            code: "thread_closed",
+            params: json!({ "by": by, "thread": thread, "title": title, "result": result }),
+            text: format!("{by} closed the thread \"{title}\"{what}"),
+        }
+    }
+
     /// Every subtask of a card is done, so the card is too: the lead checks the result.
     pub fn card_children_done(card: i64, title: &str, lead: &str) -> Self {
         Self {

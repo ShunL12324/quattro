@@ -28,7 +28,8 @@ impl Vars<'_> {
         template
             .replace("{{name}}", &self.member.name)
             .replace("{{role}}", self.member.role.trim().trim_end_matches('.'))
-            .replace("{{group}}", &self.group.name)
+            // (not a thread's title: a changed system prompt is a new session, and the title may change)
+            .replace("{{group}}", self.group.project_name())
             .replace("{{cwd}}", &self.group.cwd)
             .replace("{{worktrees}}", &worktrees_dir(&self.group.cwd))
             .replace("{{scratch}}", self.scratch)
@@ -385,7 +386,22 @@ mod tests {
             created_at: String::new(),
             project: None,
             title: None,
+            titled: true,
             threads: false,
+            closed_at: None,
+            result: None,
+            origin: None,
+        }
+    }
+
+    /// A thread given another title goes on in the same sessions: their system prompt is the same.
+    #[test]
+    fn a_threads_title_is_not_in_the_system_prompt() {
+        let m = member(true);
+        let of = |g: &Group| system(&Vars { member: &m, group: g, scratch: "/s" });
+        let main = of(&group());
+        for (title, name) in [("Footer", "g · Footer"), ("Footer", "g · Footer (2)"), ("a · b", "g · a · b")] {
+            assert_eq!(of(&Group { project: Some(1), title: Some(title.into()), name: name.into(), ..group() }), main);
         }
     }
 
