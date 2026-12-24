@@ -161,7 +161,7 @@ alter table post add column waits integer not null default 0;
 const MOST_FILES: usize = 200;
 
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 19] = [
+const VERSIONS: [&str; 20] = [
     SCHEMA,
     WORK_COMES,
     FILES_COME,
@@ -204,6 +204,9 @@ const VERSIONS: [&str; 19] = [
     "alter table post add column todo text;",
     // the engine a run is on: its member may have another one by the time the next core looks for it
     "alter table turn add column engine text;",
+    // whether the engine has what the run started with; what a request was refused with that is said only once
+    "alter table turn add column heard integer not null default 0;
+     alter table request add column told text;",
 ];
 
 macro_rules! numbers {
@@ -958,11 +961,21 @@ impl Tx<'_> {
 
     pub fn answered(&self, key: &str) -> Sql<Option<Did>> {
         let row = |r: &Row| Ok(Did { rev: r.get(0)?, id: r.get(1)? });
-        self.one("select rev, id from request where key = ?1", [key], row)
+        self.one("select rev, id from request where key = ?1 and told is null", [key], row)
     }
 
     pub fn answer(&self, key: &str, did: Did) -> Sql<()> {
         self.run("insert into request (key, rev, id) values (?1, ?2, ?3)", params![key, did.rev, did.id]).map(drop)
+    }
+
+    /// What the request was refused with, for one that asks again because the answer did not reach it.
+    pub fn refused(&self, key: &str) -> Sql<Option<String>> {
+        Ok(self.one("select told from request where key = ?1", [key], |r| r.get(0))?.flatten())
+    }
+
+    pub fn refuse(&self, key: &str, told: &str) -> Sql<()> {
+        self.run("insert into request (key, rev, id, told) values (?1, ?2, 0, ?3)", params![key, self.rev, told])
+            .map(drop)
     }
 
     // projects, members, posts
@@ -1906,7 +1919,7 @@ impl Tx<'_> {
         let sql = "select s.member, w.comment from wake w join session s on s.id = w.session
             left join turn t on t.id = w.turn where s.post = ?1
             and s.id is not ?2 and w.why in ('said', 'lost') and w.boss and w.comment is not null and w.done = 0
-            and (t.id is null or t.origin is null or w.before is not null) and w.tries < ?3 order by w.id";
+            and (t.id is null or not t.heard or w.before is not null) and w.tries < ?3 order by w.id";
         all(&self.tx, sql, params![post, but, model::TRIES], |r| Ok((r.get(0)?, r.get(1)?)))
     }
 
@@ -2104,6 +2117,11 @@ impl Tx<'_> {
         let sql = "update session set engine_ref = ?2, told = ?3, engine = ?4, cwd = ?5 where id = ?1";
         self.run(sql, params![session, engine_ref, told, engine_name(engine), cwd])?;
         self.run("update turn set origin = ?2 where id = ?1", [turn, origin]).map(drop)
+    }
+
+    /// The engine has what the run started with. ([`Tx::handed_over`] is written before it is given that.)
+    pub fn heard(&self, turn: i64) -> Sql<()> {
+        self.run("update turn set heard = 1 where id = ?1", [turn]).map(drop)
     }
 
     /// The run was stopped before its engine began: whatever it was told, it may not have heard, its rules included.

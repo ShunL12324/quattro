@@ -317,7 +317,7 @@ async fn the_next_core_goes_on_with_a_run() {
     place.go();
     tokio::time::sleep(Duration::from_millis(300)).await;
     let (over, reports) = follow().end().await;
-    assert_eq!((over, reports.last()), (Ok(()), Some(&used(2))));
+    assert_eq!((over, reports.contains(&used(2))), (Ok(()), true));
     // and is known to have ended well when its process is gone too
     place.park().await;
     assert_eq!(follow().end().await.0, Ok(()));
@@ -332,12 +332,14 @@ async fn what_came_later_is_not_given_without_the_first_message() {
     let first = place.run(tell(None, "wait"));
     first.working().await;
     place.go();
-    assert!(first.end().await.0.is_ok());
+    let (over, reports) = first.end().await;
+    assert!(over.is_ok() && reports.iter().filter(|r| **r == Report::Heard).count() == 1, "{reports:?}");
     let before = place.lines("told");
     let origin = std::fs::metadata(place.home.path().join("session/held.log")).unwrap().len();
     let next = place.run(Start::Follow { engine_ref: "s1".into(), origin, sent: vec![] });
     next.inbox.send(Incoming::More { wakes: vec![2], text: "second".into() }).unwrap();
     let why = next.over.await.unwrap().unwrap_err();
+    assert!(!next.reports.lock().unwrap().contains(&Report::Heard));
     let again = why.downcast_ref::<Fault>().map(|f| f.again);
     assert_eq!((again, place.lines("told")), (Some(Again::Unstarted), before), "both are told again");
     place.park().await;

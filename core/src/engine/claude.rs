@@ -30,6 +30,7 @@ use super::{Boxed, Engine, GIVEN, Inbox, Incoming, Job, Report, Sent, Start, nev
 use crate::contract::{Ms, Tokens};
 use crate::log;
 use crate::model::Again;
+use crate::prompt::MAYBE_SEEN;
 
 /// What `claude --bg` says of a folder it has no trust for.
 const NOT_TRUSTED: &str = "Workspace not trusted";
@@ -111,7 +112,7 @@ impl Engine for Claude {
             let until = Instant::now() + COMMAND;
             let session = loop {
                 // (in this order: a command that is gone by now has left its job)
-                let starting = starting(&settings, Instant::now() > until);
+                let starting = starting(settings.as_os_str(), Instant::now() > until);
                 if let Some(session) = job_since(&settings, since) {
                     break session;
                 }
@@ -259,7 +260,7 @@ impl Claude {
         if text.len() <= MAX_INLINE && !(batch && text.contains(['\n', '\r'])) {
             return Ok(text.to_string());
         }
-        let file = job.dir.join("message.md");
+        let file = job.dir.join(file_of(text));
         std::fs::write(&file, text)?;
         Ok(format!("[quattro] The message is in a file: read all of {} first, then act on it.", file.display()))
     }
@@ -367,7 +368,7 @@ impl Claude {
                 Some(incoming) = inbox.recv() => match incoming {
                     Incoming::More { wakes, text } => {
                         later.push(Sent { wakes, text });
-                        if run.unsure.is_empty() && (run.seen.working || !followed) {
+                        if run.unsure.is_empty() && (run.heard || !followed) {
                             self.pass_on(job, &mut run, std::mem::take(&mut later), report).await?;
                             (idle_since, delivered) = (None, Some(Instant::now()));
                         }
@@ -410,7 +411,7 @@ impl Claude {
                             self.stop(&job.cwd, session, l.pid).await;
                         }
                         run.catch_up(report);
-                        if followed && !run.seen.working {
+                        if followed && !run.heard {
                             report(Report::Stopped);
                         }
                         return Ok(());
@@ -418,7 +419,7 @@ impl Claude {
                 },
                 _ = tick.tick() => {
                     run.catch_up(report);
-                    if (run.unsure.is_empty() || started.elapsed() > GIVEN) && (run.seen.working || !followed) {
+                    if (run.unsure.is_empty() || started.elapsed() > GIVEN) && (run.heard || !followed) {
                         let mut give: Vec<Sent> = std::mem::take(&mut run.unsure).into_iter().map(Sent::again).collect();
                         give.append(&mut later);
                         if !give.is_empty() {
@@ -469,7 +470,14 @@ impl Claude {
                     }
                     let never = followed && quiet && !run.seen.working
                         && silent.get_or_insert_with(tokio::time::Instant::now).elapsed() > COME_BACK;
-                    if never || !run.seen.working && started.elapsed() > NO_START {
+                    let late = !run.seen.working && started.elapsed() > NO_START;
+                    // (the command that hands it over outlives its core)
+                    let coming = followed && (never || late) && starting(session.as_ref(), late);
+                    if coming && !late {
+                        silent = None;
+                        continue;
+                    }
+                    if never || late {
                         // stopped first, so it does not take the message later with nobody following
                         if let Some(l) = now {
                             self.stop(&job.cwd, session, l.pid).await;
@@ -641,6 +649,20 @@ struct Followed<'a> {
     on_the_way: Vec<(Vec<i64>, String)>,
     /// What an earlier core gave, until the transcript shows that it came.
     unsure: Vec<Sent>,
+    /// The conversation has what the run started with. (A session can also be busy with something else.)
+    heard: bool,
+}
+
+/// Whether an entry's text has what was given, itself or as the file it was put in.
+fn has(entry: &str, given: &str) -> bool {
+    entry.contains(given.trim()) || entry.contains(&file_of(given))
+}
+
+/// The file for a message that is not given on the command line; the same when it is given once more.
+fn file_of(text: &str) -> String {
+    let text = text.strip_prefix(MAYBE_SEEN).unwrap_or(text).trim();
+    let hash: String = Sha256::digest(text.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!("message-{hash}.md")
 }
 
 impl Followed<'_> {
@@ -652,18 +674,22 @@ impl Followed<'_> {
         for line in read_new(file, &mut self.offset) {
             if let Ok(entry) = serde_json::from_str::<Value>(&line) {
                 self.seen.entry(&entry);
+                let message = transcript::message(&entry).unwrap_or_default();
+                if !self.heard && (!message.is_empty() || str_at(&entry, "/type") == Some("assistant")) {
+                    self.heard = true;
+                    report(Report::Heard);
+                }
                 if let Some(queued) = transcript::queued(&entry) {
                     let (came, unsure) =
-                        std::mem::take(&mut self.unsure).into_iter().partition(|s| queued.contains(s.text.trim()));
+                        std::mem::take(&mut self.unsure).into_iter().partition(|s| has(queued, &s.text));
                     self.unsure = unsure;
                     let came: Vec<Sent> = came;
                     self.on_the_way.extend(came.into_iter().map(|s| (s.wakes, s.text)));
                 }
-                let message = transcript::message(&entry).unwrap_or_default();
-                while let Some(i) = self.unsure.iter().position(|s| message.contains(s.text.trim())) {
+                while let Some(i) = self.unsure.iter().position(|s| has(message, &s.text)) {
                     report(Report::Took(self.unsure.remove(i).wakes));
                 }
-                while let Some(i) = self.on_the_way.iter().position(|(_, text)| message.contains(text.trim())) {
+                while let Some(i) = self.on_the_way.iter().position(|(_, text)| has(message, text)) {
                     report(Report::Took(self.on_the_way.remove(i).0));
                 }
             }
@@ -782,15 +808,15 @@ fn job_since(settings: &Path, since: Ms) -> Option<String> {
     ours.max().map(|(_, session)| session)
 }
 
-/// Whether a `claude --bg` is starting a session with these settings right now; `end`: no longer.
-fn starting(settings: &Path, end: bool) -> bool {
+/// Whether a `claude --bg` with this argument (a session's settings, or its id) runs right now; `end`: no longer.
+fn starting(with_it: &std::ffi::OsStr, end: bool) -> bool {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     let mut system = System::new();
     let with = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, with);
     let ours = system.processes().values().filter(|p| {
         let has = |what: &std::ffi::OsStr| p.cmd().iter().any(|a| a == what);
-        has("--bg".as_ref()) && has(settings.as_os_str())
+        has("--bg".as_ref()) && has(with_it)
     });
     ours.filter(|p| !end || !p.kill()).count() > 0
 }
@@ -922,7 +948,7 @@ mod tests {
         let file = dir.path().join("t.jsonl");
         let on_the_way = [(1, "New in post #1:\n\none\n"), (2, "New in post #1:\n\n\"two\"\n"), (3, "three\n")];
         let on_the_way = on_the_way.map(|(wake, text)| (vec![wake], text.to_string())).to_vec();
-        let mut run = Followed { file: Some(file.clone()), on_the_way, ..Followed::default() };
+        let mut run = Followed { file: Some(file.clone()), on_the_way, heard: true, ..Followed::default() };
         let mut took = |entries: &[Value]| {
             use std::io::Write;
             let mut f = std::fs::File::options().create(true).append(true).open(&file).unwrap();
@@ -940,12 +966,10 @@ mod tests {
         assert_eq!(took(&[json!({"type":"user","message":{"content":turn}})]), [Report::Took(vec![1])]);
     }
 
-    /// A core that ended between writing down that it hands the message over and doing so.
-    #[tokio::test(start_paused = true)]
-    async fn what_came_later_is_not_given_without_the_first_message() {
-        let dir = tempfile::tempdir().unwrap();
-        let at = || dir.path().to_path_buf();
-        let start = Start::Follow { engine_ref: "of-no-session".into(), origin: 9, sent: vec![] };
+    /// Follows a session that never shows up, in this folder.
+    fn followed(dir: &Path, session: &str) -> (Job, Claude) {
+        let at = || dir.to_path_buf();
+        let start = Start::Follow { engine_ref: session.into(), origin: 9, sent: vec![] };
         let none = String::new;
         let job = Job {
             dir: at(),
@@ -959,9 +983,65 @@ mod tests {
             bin: at(),
             start,
         };
+        (job, Claude { command: Some(vec![dir.join("nothing").into()]) })
+    }
+
+    /// Not a test: a `claude --bg --resume` that is slow.
+    #[test]
+    #[ignore = "started by the test below"]
+    fn slow_resume() {
+        let since = Instant::now();
+        while !Path::new("go").exists() && since.elapsed() < Duration::from_secs(60) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_message_is_not_given_up_while_the_command_that_brings_it_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = format!("slow-{}", std::process::id());
+        let mut old = std::process::Command::new(std::env::current_exe().unwrap())
+            .current_dir(dir.path())
+            .args(["--ignored", "--exact", "engine::claude::tests::slow_resume", "--", "--bg", "--resume", &session])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let (job, claude) = followed(dir.path(), &session);
+        let (_tx, inbox) = tokio::sync::mpsc::unbounded_channel();
+        let mut inbox = Inbox::from(inbox);
+        let mut over = claude.run(&job, &mut inbox, &|_| {});
+        let still = tokio::time::timeout(Duration::from_secs(80), &mut over).await;
+        std::fs::write(dir.path().join("go"), "").unwrap();
+        old.wait().unwrap();
+        assert!(still.is_err(), "{still:?}");
+        assert_eq!(over.await.unwrap_err().downcast::<Fault>().unwrap().again, Again::Unstarted);
+    }
+
+    /// Longer than the command line takes.
+    #[tokio::test]
+    async fn a_message_in_a_file_is_found_in_the_transcript_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let (job, claude) = followed(dir.path(), "s");
+        let sent = Sent { wakes: vec![7], text: "Do the export. ".repeat(MAX_INLINE / 10) };
+        for given in [sent.clone(), sent.clone().again()] {
+            let message = claude.inline(&job, &given.text).await.unwrap();
+            assert!(message.len() < MAX_INLINE);
+            let file = dir.path().join("t.jsonl");
+            std::fs::write(&file, format!("{}\n", json!({"type":"user","message":{"content":message}}))).unwrap();
+            let mut run = Followed { file: Some(file), unsure: vec![sent.clone()], ..Followed::default() };
+            let reports = std::sync::Mutex::new(vec![]);
+            run.catch_up(&|r| reports.lock().unwrap().push(r));
+            assert_eq!(reports.into_inner().unwrap(), [Report::Heard, Report::Took(vec![7])]);
+        }
+    }
+
+    /// A core that ended between writing down that it hands the message over and doing so.
+    #[tokio::test(start_paused = true)]
+    async fn what_came_later_is_not_given_without_the_first_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let (job, claude) = followed(dir.path(), "of-no-session");
         let (tx, inbox) = tokio::sync::mpsc::unbounded_channel();
         tx.send(Incoming::More { wakes: vec![2], text: "second".into() }).unwrap();
-        let claude = Claude { command: Some(vec![dir.path().join("nothing").into()]) };
         let over = claude.run(&job, &mut Inbox::from(inbox), &|r| panic!("{r:?}")).await;
         assert_eq!(over.unwrap_err().downcast::<Fault>().unwrap().again, Again::Unstarted, "both are told again");
     }
@@ -979,7 +1059,7 @@ mod tests {
         std::fs::write(&file, entries.map(|e| format!("{e}\n")).concat()).unwrap();
         let sent = |wake, text: &str| Sent { wakes: vec![wake], text: format!("New in post #1:\n\n{text}\n") };
         let unsure = vec![sent(1, "one"), sent(2, "two"), sent(3, "three")];
-        let mut run = Followed { file: Some(file), unsure, ..Followed::default() };
+        let mut run = Followed { file: Some(file), unsure, heard: true, ..Followed::default() };
         let reports = std::sync::Mutex::new(vec![]);
         run.catch_up(&|r| reports.lock().unwrap().push(r));
         assert_eq!(reports.into_inner().unwrap(), [Report::Took(vec![1])], "it has read this one");

@@ -334,7 +334,18 @@ impl Pieces {
     /// Refused, with what was written to the one who asks and it did not hear yet; that it was told is kept.
     fn heard(store: &Store, who: Who, work: Option<i64>, key: &str) -> Result<(), Error> {
         let told = store.write(|tx| {
-            if tx.answered(key)?.is_some() { Ok(None) } else { flow::unheard(tx, &flow::asking(tx, who)?, work) }
+            if tx.answered(key)?.is_some() {
+                return Ok(None);
+            }
+            // (asked again with the same key: the first answer was lost)
+            if let Some(told) = tx.refused(key)? {
+                return Ok(Some(told));
+            }
+            let told = flow::unheard(tx, &flow::asking(tx, who)?, work)?;
+            if let Some(told) = &told {
+                tx.refuse(key, told)?;
+            }
+            Ok::<_, Error>(told)
         })?;
         told.map_or(Ok(()), |told| Err(refuse(Refusal::Conflict, told)))
     }
@@ -609,7 +620,8 @@ impl Pieces {
             }
             // (without a branch checked out there is no other place; one that stands still is not waited for)
             other = tx.works_there(project.id.0)?.filter(|p| *p != post).map_or(Ok(None), |id| tx.post(id))?;
-            other = other.take().filter(|p| p.state == PostState::Doing);
+            // (nor is one that was stopped, but its last run may still write there)
+            other = other.take().filter(|p| p.state == PostState::Doing || !p.working.is_empty());
             if let Some(other) = &other {
                 Self::wait_for(tx, post, other)?;
                 return Ok(None);

@@ -239,6 +239,7 @@ async fn only_what_never_came_is_given_again() {
     let sent = vec![sent(1, "one"), sent(2, "two")];
     let next = run(home, Start::Follow { engine_ref, origin, sent });
     next.inbox.send(Incoming::More { wakes: vec![3], text: "three".into() }).unwrap();
+    next.hear(Report::Heard).await;
     next.hear(Report::Took(vec![3])).await;
     next.inbox.send(Incoming::Stop).unwrap();
     let reports = next.finish().await;

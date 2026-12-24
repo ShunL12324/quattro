@@ -443,6 +443,7 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
                         tx.handed_over((id, turn), (engine, &engine_ref, &job.cwd.to_string_lossy()), origin, &told)
                     })
                 }
+                Report::Heard => core.store.write(|tx| tx.heard(turn)),
                 Report::Took(wakes) => core.store.write(|tx| tx.taken(turn, &wakes)),
                 Report::Used(tokens) => core.store.write(|tx| tx.set_tokens((id, turn), tokens)),
                 Report::Ran(ran) => {

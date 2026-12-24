@@ -371,6 +371,7 @@ async fn follow(
 ) -> Result<()> {
     let started = Instant::now();
     let (mut said, mut used) = (String::new(), Tokens::default());
+    let mut heard = false;
     let mut sent_id = None; // a pipe write is observed in the log a moment later
     let mut sent_at = Instant::now();
     // the wake-ups in the last steer, or in the start that made up for it, until one of them is accepted
@@ -383,6 +384,10 @@ async fn follow(
                 sent_id = None;
             }
             turn.line(sent, &v, thread);
+        }
+        if !heard && turn.id.is_some() {
+            heard = true;
+            report(Report::Heard);
         }
         let line = plain_line(&turn.said, 200);
         if turn.on_the_way && !line.is_empty() && line != said {
