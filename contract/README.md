@@ -120,7 +120,9 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 - The pieces of a post come together on a branch of the post, `post-N/all`, with a working folder of its own under
   `<data folder>/work/`. It is made from what the project's folder has checked out when the first piece needs it.
 - `branch` (owner) makes a git branch from the post's (`into`), with another working folder. Asked again, it changes nothing. The command prints `Branch.folder`.
-- `done` is refused with `conflict` while that folder has changes that are not committed. A branch without commits is
+- `done` is refused with `conflict` while that folder has changes that are not committed, or something that would not go
+  along: commits beside the branch, files that git ignores (not those a tool makes again, `core/src/left.rs`), or a
+  repository of its own. So is `solve`, for the post's folder. A branch without commits is
   removed, and the piece is `done` at once.
 - `done` merges the piece's branch into the post's. If another piece changed the same lines, it is refused with
   `conflict`, which names the files: the owner takes the post's branch into its own and says `done` again.
@@ -135,7 +137,9 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 - A post that needs what another open one is still making says `wait`: it stays `doing` with a `waits_for`, and its
   moderator is woken once that one is solved. Joined to a third, that one is waited for. Two never wait for each other.
 - One merge at a time in a project. After it the folder and the branch are removed. `drop` stops the piece's running turn, commits what was left
-  in the folder to the branch, and removes the folder only: nothing written is lost.
+  in the folder to the branch, and removes the folder only: nothing written is lost. What git does not take is moved
+  to `<data folder>/kept/`, and a comment in the post says so.
+- A merge into the project's folder moves the branch it is meant for, or nothing, and replaces no file that is not in git.
 - A project that is not a git repository, or has no commit yet: `branch` is refused with `conflict`, and owners work in
   the project's folder. No two pieces then change the same file. There is no second folder for
   another post either: its `place` is refused, and it waits until the first is solved or stands still.

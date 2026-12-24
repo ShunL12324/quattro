@@ -12,6 +12,7 @@ mod file;
 pub mod flow;
 mod folder;
 pub mod git;
+mod left;
 pub mod model;
 pub mod pieces;
 pub mod prompt;
