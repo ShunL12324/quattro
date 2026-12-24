@@ -1,0 +1,126 @@
+/* The room of a thread: its floor and low walls drawn in the theme's greys, the figures of design/people in it.
+   The stage fits its box by itself: --unit is the size of one unit of the room (floor.ts). */
+:root,
+[data-theme="graphite"],
+[data-theme="dark"] {
+  --office-ground: #2b2b2e;
+  --office-joint: #323236;
+  --office-wall: #323235;
+  --office-wall-side: #38383c;
+  --office-pane: #46464b;
+  --office-slab: #1f1f22;
+  --office-slab-side: #19191b;
+  --office-rim: #55555b;
+}
+[data-theme="paper"],
+[data-theme="light"] {
+  --office-ground: #dcdce0;
+  --office-joint: #d0d0d5;
+  --office-wall: #e6e6ea;
+  --office-wall-side: #efeff2;
+  --office-pane: #fbfbfd;
+  --office-slab: #bfbfc5;
+  --office-slab-side: #b3b3ba;
+  --office-rim: #ffffff;
+}
+:root {
+  --office-room-h: 224px;
+  --office-unit-max: 78px;
+}
+.office-room {
+  display: grid;
+  place-items: center;
+  height: var(--office-room-h);
+  margin: 0 var(--panel-pad);
+  overflow: hidden;
+  container-type: size;
+}
+.office-stage {
+  --unit: min(100cqw / var(--room-w), 100cqh / var(--room-h), var(--office-unit-max));
+  position: relative;
+  width: calc(var(--room-w) * var(--unit));
+  height: calc(var(--room-h) * var(--unit));
+}
+.office-stage > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.office-stage .ground {
+  fill: var(--office-ground);
+}
+.office-stage .slab {
+  fill: var(--office-slab);
+}
+.office-stage .slab.side {
+  fill: var(--office-slab-side);
+}
+.office-stage .wall {
+  fill: var(--office-wall);
+}
+.office-stage .wall.side {
+  fill: var(--office-wall-side);
+}
+.office-stage .pane {
+  fill: var(--office-pane);
+}
+.office-stage :is(.joint, .rim) {
+  fill: none;
+  stroke: var(--office-joint);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.office-stage .rim {
+  stroke: var(--office-rim);
+}
+/* a figure's picture is 240/126 units wide; at work it is a strip of ten */
+.office-figure {
+  position: absolute;
+  top: calc(var(--y) * var(--unit));
+  left: calc(var(--x) * var(--unit));
+  width: calc(var(--unit) * 240 / 126);
+  aspect-ratio: 1;
+  overflow: hidden;
+  transition: opacity var(--fade) var(--ease);
+}
+.office-figure > img {
+  display: block;
+  height: 100%;
+  max-width: none;
+}
+.office-figure.work > img {
+  will-change: transform;
+}
+/* nobody here: the room is tidied and dark */
+.office-room.empty .office-stage {
+  opacity: 0.5;
+}
+.office-room.pointing .office-figure:not(.pointed) {
+  opacity: 0.4;
+}
+/* what the pose alone does not say: stuck, or waiting for something */
+.office-figure > i {
+  position: absolute;
+  top: 10%;
+  right: 14%;
+  display: grid;
+  place-items: center;
+  width: var(--u6);
+  height: var(--u6);
+  border-radius: var(--r1);
+  background: var(--float);
+  color: var(--muted);
+  font: var(--micro);
+  font-style: normal;
+  font-weight: var(--strong);
+}
+.office-figure.stuck > i {
+  background: var(--danger-bg);
+  color: var(--on-danger);
+}
+/* a low window keeps its height for the list and the tabs */
+@media (max-height: 720px) {
+  :root {
+    --office-room-h: 136px;
+  }
+}
