@@ -176,7 +176,7 @@ export const SCENARIOS = [
       if (initial.askOptions !== 2) {
         out.push({ check: "Ask options", detail: `expected 2 Ask options under #c6, got ${initial.askOptions}` });
       }
-      if (initial.steps !== 5 || !initial.sideText.includes("9 个文件")) {
+      if (initial.steps !== 5 || !initial.sideText.includes("8 个文件")) {
         out.push({ check: "post sidebar", detail: `unexpected sidebar steps=${initial.steps}` });
       }
 

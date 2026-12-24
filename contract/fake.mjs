@@ -610,7 +610,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       return { files: list.slice(0, MAX_CHANGE_FILES), total: Math.max(list.length, work.branch?.files ?? 0) };
     }
     const byPath = new Map();
-    for (const work of rows.work.filter((w) => w.post === target.id)) {
+    for (const work of rows.work.filter((w) => w.post === target.id && !w.dropped)) {
       for (const f of synthWorkFiles(work)) {
         const prev = byPath.get(f.path);
         if (!prev) byPath.set(f.path, { ...f });

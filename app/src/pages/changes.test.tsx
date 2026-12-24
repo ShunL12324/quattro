@@ -480,4 +480,114 @@ describe("Post changes viewer", () => {
     expect(zh.changes.truncatedList(2000, 3400)).toContain("3400");
     expect(en.changes.truncatedList(2000, 3400)).toContain("3400");
   });
+
+  it("shows one deduplicated file count in the sidebar and changes dialog when two pieces change the same file", async () => {
+    const t = getText();
+    // Fixture post #112 has crates/daemon/src/remote.rs in 3 pieces (4 + 2 + 3 = 9 raw, 7 unique)
+    // plus moderator direct commit README.md -> 8 unique files total.
+    const eightFiles: ChangedFile[] = [
+      { path: "crates/daemon/src/bridge.rs", kind: "added", added: 42, removed: 0, type: "text" },
+      { path: "crates/daemon/src/remote.rs", kind: "changed", added: 80, removed: 12, type: "text" },
+      { path: "crates/daemon/src/wechat.rs", kind: "changed", added: 42, removed: 6, type: "text" },
+      { path: "docs/wechat.md", kind: "changed", added: 42, removed: 6, type: "text" },
+      { path: "apps/gui/src/features/remote/RemoteList.tsx", kind: "changed", added: 31, removed: 4, type: "text" },
+      { path: "crates/daemon/src/names.rs", kind: "added", added: 19, removed: 0, type: "text" },
+      { path: "apps/gui/src/features/settings/Computers.tsx", kind: "changed", added: 19, removed: 4, type: "text" },
+      { path: "README.md", kind: "changed", added: 6, removed: 2, type: "text" },
+    ];
+    const { store, connection } = createChangesHarness(
+      {
+        "post:1": {
+          files: eightFiles,
+          patches: {
+            "crates/daemon/src/bridge.rs": { patch: "@@ -0,0 +1,1 @@\n+pub fn push() {}\n", cut: false },
+          },
+        },
+      },
+      (sync) => {
+        // Also add a dropped piece touching extra files to verify dropped pieces are excluded from both.
+        sync.rows.work.push({
+          id: 99,
+          rev: 99,
+          post: 1,
+          title: "已放弃的尝试",
+          owner: 1,
+          helpers: [],
+          after: [],
+          state: "done",
+          stopped: false,
+          result: null,
+          done_at: 1798011100000,
+          dropped: true,
+          last: null,
+          branch: {
+            name: "post-112/dropped",
+            into: "master",
+            files: 2,
+            added: 50,
+            removed: 10,
+            paths: ["unused1.rs", "unused2.rs"],
+            folder: null,
+            merged: false,
+          },
+        });
+      },
+    );
+
+    _resetRouteForTests({ page: "post", project: 1, postN: 112, comment: null });
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const sideBtn = host.querySelector<HTMLButtonElement>("[data-post] aside button.change")!;
+    expect(sideBtn).not.toBeNull();
+    expect(sideBtn.textContent).toContain(t.work.files(8));
+    expect(sideBtn.textContent).not.toContain(t.work.files(9));
+
+    await act(async () => sideBtn.click());
+    await waitFor(() => document.querySelector(".changes-sheet .diff-lines") !== null);
+    expect(document.querySelector(".changes-sheet header")?.textContent).toContain(t.work.files(8));
+  });
+
+  it("omits an unverified sidebar file count when multiple pieces include truncated/legacy paths, then shows the exact count in the dialog", async () => {
+    const t = getText();
+    const { store, connection } = createChangesHarness(
+      {
+        "post:1": {
+          files: [
+            { path: "a.rs", kind: "changed", added: 5, removed: 1, type: "text" },
+            { path: "b.rs", kind: "changed", added: 3, removed: 0, type: "text" },
+          ],
+          total: 205,
+          patches: { "a.rs": { patch: "@@ -1,1 +1,1 @@\n-old\n+new\n", cut: false } },
+        },
+      },
+      (sync) => {
+        // Simulate a piece whose `paths` was truncated (or from before `paths` was recorded).
+        sync.rows.work[0].branch!.paths = [];
+      },
+    );
+
+    _resetRouteForTests({ page: "post", project: 1, postN: 112, comment: null });
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const sideBtn = host.querySelector<HTMLButtonElement>("[data-post] aside button.change")!;
+    expect(sideBtn).not.toBeNull();
+    expect(sideBtn.textContent).toContain(t.changes.openPost);
+    expect(sideBtn.textContent).not.toContain(t.work.files(9));
+
+    await act(async () => sideBtn.click());
+    await waitFor(() => document.querySelector(".changes-sheet .diff-lines") !== null);
+    expect(document.querySelector(".changes-sheet header")?.textContent).toContain(t.work.files(205));
+  });
 });
