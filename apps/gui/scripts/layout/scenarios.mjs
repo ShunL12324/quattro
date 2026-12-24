@@ -180,6 +180,38 @@ export const SCENARIOS = [
     },
   },
   {
+    // a room for each thread somebody is at; a click on one is back in the conversation
+    name: "threads: the office",
+    threads: true,
+    run: async ({ page, snap }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "office", detail });
+      await page.locator(".thread-pane .office-row").click();
+      await page.waitForTimeout(600);
+      out.push(...(await snap(await checks(page, [...all(".office-head"), ...all(".office-page")]))));
+      const tiles = page.locator(".office-tile");
+      if (!(await tiles.count())) fail("no room");
+      if (await page.locator(".side-dock:visible, .composer:visible").count()) fail("the conversation still shows");
+      // every drawing is in its tile
+      const wide = await page.evaluate(
+        () =>
+          [...document.querySelectorAll(".office-tile")].filter((tile) => {
+            const [t, r] = [tile, tile.querySelector(".office-stage")].map((e) => e.getBoundingClientRect());
+            return r.left < t.left || r.right > t.right || r.bottom > t.bottom || r.width < 40;
+          }).length,
+      );
+      if (wide) fail(`${wide} rooms reach out of their tile, or are not drawn`);
+      if (await tiles.count()) {
+        const title = await tiles.first().locator("b").innerText();
+        await tiles.first().click();
+        await page.waitForTimeout(500);
+        const head = await page.locator(".group-head:visible h2").innerText();
+        if (!head.includes(title)) fail(`the room of "${title}" opens "${head}"`);
+      }
+      return out;
+    },
+  },
+  {
     // a thread's life: not begun yet, asked about before it is done, and done
     name: "threads: begin and finish",
     threads: true,

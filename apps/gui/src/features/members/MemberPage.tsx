@@ -8,7 +8,7 @@ import { useForms } from "../../design/helpers";
 import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
 import { ENGINES, errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
-import { dayLabel, hhmm, roleLabel, runError } from "../../lib/format";
+import { dayLabel, hhmm, roleLabel, runError, shownName } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several } from "../../lib/threads";
 import { confirmAction } from "../../ui/confirmAction";
@@ -236,7 +236,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       <div className="profile stack">
         <div className="profile-intro">
           <div className="profile-who">
-            <h1 className="clip">{name}</h1>
+            <h1 className="clip">{shownName(name)}</h1>
             <span className="dim">{t("page.gone")}</span>
           </div>
         </div>
@@ -263,7 +263,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const dismiss = async () => {
     if (
       !(await confirmAction({
-        title: t("page.dismissTitle", { name: m.name }),
+        title: t("page.dismissTitle", { name: shownName(m.name) }),
         body: t("page.dismissBody"),
         action: t("page.dismiss"),
         danger: true,
@@ -315,7 +315,8 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         <Avatar form={forms[m.name]} size="xl" working={m.status === "working"} />
         <div className="profile-who">
           <div className="profile-name-row">
-            <h1 className="clip">{m.name}</h1>
+            <h1 className="clip">{shownName(m.name)}</h1>
+            {m.title && <span className="profile-title clip">{m.title}</span>}
             {m.is_lead && (
               <span className="profile-lead-tag">
                 <Icon name="crown" size={14} />
