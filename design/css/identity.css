@@ -40,7 +40,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .av.is-working::after {
-    animation: turn var(--live-turn) linear infinite;
+    animation: turn var(--live-turn) var(--live-steps) infinite;
   }
 }
 /* A portrait: a silver form pre-rendered for each theme (design/js/lib/avatars.js). */
