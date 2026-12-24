@@ -935,6 +935,9 @@
 .task-empty .panel-note {
   padding: 0;
   margin: 0;
+  /* Chinese breaks at its commas, so no word stands alone on the last line (text-wrap: pretty leaves it there) */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* Task detail in main-area reader */
