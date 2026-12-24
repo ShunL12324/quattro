@@ -629,6 +629,69 @@ export const SCENARIOS = [
     },
   },
   {
+    // a chat that holds hundreds of rows works with its newest part: opened, read back and left
+    name: "chat: opens with hundreds of rows",
+    run: async ({ page }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "long chat", detail });
+      const other = await page.context().newPage();
+      other.on("pageerror", (e) => fail(`script error: ${e.message.split("\n")[0]}`));
+      await other.route(
+        (url) => /\/api\/groups\/\d+$/.test(url.pathname) && url.searchParams.has("conversation"),
+        async (route) => {
+          const res = await route.fetch();
+          const body = await res.json();
+          const last = body.messages.at(-1);
+          const made = Array.from({ length: 900 }, (_, i) => ({
+            ...last,
+            id: last.id + 1 + i,
+            sender: body.members[i % body.members.length].name,
+            kind: i % 5 ? "aside" : "chat",
+            text: `第 ${i} 句`,
+            mentions: [],
+            attachments: [],
+            reply_to: null,
+            run_id: null,
+            meta: null,
+          }));
+          await route.fulfill({ response: res, json: { ...body, messages: [...body.messages, ...made] } });
+        },
+      );
+      const history = other.locator(".history:visible").first();
+      const gap = () => history.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+      for (const visit of ["opened", "loaded again"]) {
+        if (visit === "opened") await other.goto(page.url());
+        else await other.reload();
+        const shown = await other
+          .locator(".stream:visible > .vrow")
+          .first()
+          .waitFor({ timeout: 10000 })
+          .then(() => true)
+          .catch(() => false);
+        if (!shown) {
+          fail(`${visit}: the chat is not shown`);
+          break;
+        }
+        await other.waitForTimeout(600);
+        if ((await gap()) > 2) fail(`${visit}: ${await gap()} px above the newest message`);
+      }
+      if (!out.length) {
+        // back to the first of them, past where the part began
+        const found = other.locator(".vrow:visible").filter({ hasText: /第 0 句/ });
+        for (let i = 0; i < 120 && !(await found.count()); i++) {
+          await history.evaluate((el) => (el.scrollTop -= 700));
+          await other.waitForTimeout(60);
+        }
+        if (!(await found.count())) fail("reading back does not reach the older messages");
+        await other.locator(".jump-latest:visible").click();
+        await other.waitForTimeout(400);
+        if ((await gap()) > 2) fail(`back at the end: ${await gap()} px above the newest message`);
+      }
+      await other.close();
+      return out;
+    },
+  },
+  {
     // the conversation is one Tab stop, the newest message in view; the arrows go through the messages
     name: "chat: one tab stop",
     run: async ({ page }) => {

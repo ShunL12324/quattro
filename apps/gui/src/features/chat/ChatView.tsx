@@ -642,17 +642,26 @@ export function ChatView({ groupId }: { groupId: number }) {
     };
   }, [virtualizer]);
 
-  // Older messages of those held, once the part's first rows come near the view. Between two moves of the
-  // reader if there is time: the list then writes where it was, and a wheel that has gone on is set back.
+  // The part of the chat this view works with. At the newest message, one grown long lets go of its older
+  // rows (they stay in the store), but not during a search or a jump, which look for a row further back.
+  // Away from it, more comes in once the first rows are near the view: between two moves of the reader if
+  // there is time, as the list then writes where it was, and a wheel that has gone on is set back.
+  // One or the other, never both: they would undo each other without end.
+  const hasMore = useRef(true);
   const top = items[0]?.index ?? 0;
   const scrolling = virtualizer.isScrolling;
   useLayoutEffect(() => {
-    if (part !== taken && top <= (scrolling ? OVERSCAN : PART_AHEAD)) setFrom(stepBack(taken, from));
-  }, [top, scrolling, from, part, taken]);
+    if (!ready) return;
+    if (atEnd.current) {
+      if (rows.length <= PART_MAX_ROWS || revealing.current || findHere) return;
+      const first = rows[rows.length - PART_ROWS];
+      setFrom(first.kind === "day" || first.kind === "message" ? first.m.id : first.items[0].id);
+      hasMore.current = true;
+    } else if (part !== taken && top <= (scrolling ? OVERSCAN : PART_AHEAD)) setFrom(stepBack(taken, from));
+  }, [ready, rows, findHere, top, scrolling, from, part, taken]);
 
   // Older pages, asked for while the first rows loaded come near the view.
   const loadingOlder = useRef(false);
-  const hasMore = useRef(true);
   useEffect(() => {
     if (part !== taken || !ready || top > PAGE_AHEAD || loadingOlder.current || !hasMore.current) return;
     let active = true;
@@ -668,15 +677,6 @@ export function ChatView({ groupId }: { groupId: number }) {
       active = false;
     };
   }, [groupId, ready, top, part, taken]);
-
-  // At the newest message, a part grown long lets go of its older rows (they stay in the store). Not while
-  // a search or a jump is under way: those look for a row further back.
-  useLayoutEffect(() => {
-    if (rows.length <= PART_MAX_ROWS || !atEnd.current || revealing.current || findHere) return;
-    const first = rows[rows.length - PART_ROWS];
-    setFrom(first.kind === "day" || first.kind === "message" ? first.m.id : first.items[0].id);
-    hasMore.current = true;
-  }, [rows, findHere]);
 
   // Keep CSS.highlights in sync as virtual rows mount/unmount or the current match changes.
   useLayoutEffect(() => {
