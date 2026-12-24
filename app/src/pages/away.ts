@@ -115,11 +115,14 @@ export function usageOf(sessions: readonly Session[]) {
 
 /** The first line of a text that says something, without its marks. */
 export function firstLine(markdown: string, max = 160): string {
-  const lines = markdown.split("\n").map((l) =>
+  // (a line that only opens code says its language)
+  const said = markdown.split("\n").filter((l) => !/^\s*(?:```|~~~)/.test(l));
+  const lines = said.map((l) =>
     l
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)+/, "")
-      .replace(/\*\*|__|`|~~/g, "")
+      // (`__` stays: `__init__.py` is a name)
+      .replace(/\*\*|`|~~/g, "")
       .trim(),
   );
   const line = lines.find((l) => /[\p{L}\p{N}]/u.test(l)) ?? "";
