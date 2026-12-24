@@ -606,12 +606,15 @@ export const actions = {
   },
 
   async prepareGroup(id: number) {
-    if (!state.api || state.active === id || state.loaded[id] || state.connected === false) return;
+    if (!state.api || state.active === id || state.connected === false) return;
     const api = state.api;
-    await loadGroup(id, true).catch(() => {}); // Selection retries a failed speculative read.
-    // Mount a hidden view once it has data. A click during the read has already mounted it.
-    if (state.api === api && state.loaded[id] && state.active !== id && !state.preparedChats.includes(id))
-      set({ preparedChats: [id, ...state.preparedChats].slice(0, CACHED_VIEWS - 1) });
+    if (!state.loaded[id]) await loadGroup(id, true).catch(() => {}); // Selection retries a failed speculative read.
+    // Mount a hidden view once it has data (one opened before may have left the kept ones). A click
+    // during the read has already mounted it.
+    if (state.api === api && state.loaded[id] && state.active !== id && state.preparedChats[0] !== id)
+      set((s) => ({
+        preparedChats: [id, ...s.preparedChats.filter((x) => x !== id)].slice(0, CACHED_VIEWS - 1),
+      }));
   },
 
   async select(id: number) {

@@ -636,10 +636,11 @@ function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentT
   }
   const groups = useStore((s) => s.groups);
   const prepared = useStore((s) => s.preparedChats);
-  const views = [...new Set([...recent, ...prepared])];
+  // the one being pointed at has its own place: it is there however many were visited
+  const views = [...new Set([groupId, ...prepared.slice(0, 1), ...recent, ...prepared])];
   return views
     .filter((id) => groupRef(id).host === groupRef(groupId).host && groups.some((g) => g.id === id))
-    .slice(0, CACHED_VIEWS)
+    .slice(0, CACHED_VIEWS + 1)
     .sort((a, b) => a - b)
     .map((id) => (
       <Activity key={id} mode={id === groupId ? "visible" : "hidden"}>

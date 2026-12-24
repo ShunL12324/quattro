@@ -11,6 +11,7 @@ import { QuotaChip } from "../features/quota/Quota";
 import { errorText, type Group, inTauri, type RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { setPref } from "../lib/prefs";
+import { prepares } from "../lib/prepare";
 import { reveal } from "../lib/reveal";
 import { actions, getState, threadToOpen, useStore } from "../lib/store";
 import { projectOf, threadsOf, threadsOn } from "../lib/threads";
@@ -50,8 +51,6 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const [renamingBusy, setRenamingBusy] = useState(false);
   const list = useRef<HTMLElement>(null);
   const shown = useRef<number | null>(null);
-  const hover = useRef<number | undefined>(undefined);
-  useEffect(() => () => clearTimeout(hover.current), []);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -312,14 +311,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         className={`group-row nav-row ${here ? "selected chosen" : ""} ${away ? "away" : ""}`}
         {...tip(g.name, { clipped: true })}
         aria-label={[g.name, ...why].join(" · ")}
-        onPointerEnter={(e) => {
-          if (e.pointerType === "mouse" && !away) {
-            clearTimeout(hover.current);
-            hover.current = window.setTimeout(() => actions.prepareGroup(g.id), 80);
-          }
-        }}
-        onPointerLeave={() => clearTimeout(hover.current)}
-        onFocus={() => !away && actions.prepareGroup(g.id)}
+        {...(away ? {} : prepares(() => threadToOpen(g.id)))}
         onClick={() => void actions.open(threadToOpen(g.id))}
         onContextMenu={(e) => {
           e.preventDefault();

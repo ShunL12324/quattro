@@ -10,6 +10,7 @@ import { animate } from "../design/motion";
 import { OriginLink } from "../features/chat/Forks";
 import { ApiError, errorText, type Group } from "../lib/api";
 import { plain, shortWhen } from "../lib/format";
+import { prepares } from "../lib/prepare";
 import { actions, getState, useStore, useTeam } from "../lib/store";
 import { arrange, PARTS, projectOf, several, threadsOf, threadTitle } from "../lib/threads";
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
@@ -301,6 +302,7 @@ function ThreadRow({
       data-group={g.id}
       className={`nav-row group-row thread-row${here ? " selected chosen" : ""}${inset ? " inset" : ""}${unread ? " unread" : ""}`}
       aria-current={here ? "page" : undefined}
+      {...prepares(() => g.id)}
       onClick={onOpen}
       onContextMenu={(e) => {
         e.preventDefault();
