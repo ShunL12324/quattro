@@ -765,6 +765,8 @@ export interface Resources {
   };
   "members": {
     "list": {
+      "away_one": "{{count}} more";
+      "away_other": "{{count}} more";
       "title": "Members";
       "working_one": "Working {{count}}";
       "working_other": "Working {{count}}";

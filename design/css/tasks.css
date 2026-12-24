@@ -44,18 +44,18 @@
   min-height: 0;
   overflow: clip;
   flex: none;
-  grid-template-rows: auto minmax(0, 1fr);
-  max-height: 60%;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  max-height: 64%;
 }
 /* a height set with the divider: the members may take what the tabs leave, their minimum kept
    (also when the window gets shorter) */
 [data-team-sized] .team-surface {
   max-height: calc(100% - var(--tabs-min));
 }
-/* Size the viewport from collapsed rows only. Expanding a member can scroll the
-   list but cannot move the tabs. Leave room for a full card and one neighbour. */
+/* Sized from the whole team, not from who is in the room: people coming and going scroll the list
+   but cannot move the tabs. */
 .team-surface > .team-list {
-  height: var(--team-size, calc(max(6, var(--team-count)) * var(--panel-row) + var(--hair) + var(--panel-pad)));
+  height: var(--team-size, calc(clamp(3, var(--team-count) + 1, 6) * var(--panel-row) + var(--hair) + var(--panel-pad)));
   max-height: 100%;
 }
 /* The divider between the members and the tabs: a line that takes a drag (10 px tall), shown on
