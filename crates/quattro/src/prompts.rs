@@ -31,7 +31,7 @@ impl Vars<'_> {
         template
             .replace("{{name}}", &self.member.name)
             .replace("{{role}}", self.member.role.trim().trim_end_matches('.'))
-            // (not a thread's title: a changed system prompt is a new session, and the title may change)
+            // (not a thread's title: a changed system prompt restarts the session, and the title may change)
             .replace("{{group}}", self.group.project_name())
             .replace("{{cwd}}", &self.group.cwd)
             .replace("{{worktrees}}", &worktrees_dir(&self.group.cwd))
@@ -245,7 +245,7 @@ pub fn relay(used: i64, budget: i64) -> String {
 }
 
 /// Where a member woken in a thread is. (Not in the system prompt: a thread is titled later, and a
-/// changed system prompt is a new session.)
+/// changed system prompt restarts the session.)
 fn thread(w: &Wake) -> String {
     let mut s = String::from(
         "This is a thread: one matter of the group, with a chat, board and wake-ups of its own, where every `quattro` \
@@ -498,7 +498,7 @@ mod tests {
             assert_eq!(s.contains("## Leading the team"), lead);
             assert_eq!(s.contains("## Asking the boss"), lead);
             assert_eq!(s.contains("## Board basics"), lead);
-            assert_eq!(s.contains("quattro guide board|worktree|recruit"), lead);
+            assert_eq!(s.contains("quattro guide board|worktree|usage|recruit"), lead);
             assert!(!s.contains("collab"), "removed collab guide still mentioned");
         }
     }
