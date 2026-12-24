@@ -169,7 +169,9 @@ async fn the_boss_writes_while_the_post_goes_in() {
     b.did(json!({ "key": "more", "do": "say", "post": post, "body": "And in blue" })).await;
     std::fs::write(b.dir.path().join(".git/go"), "").unwrap();
     until("solved", async || (b.state(post).await? == PostState::Done).then_some(())).await;
-    let solves = b.script.solves.lock().unwrap().clone();
+    // (the post is solved a moment before the command that did it has answered)
+    let solves =
+        until("both answers", async || Some(b.script.solves.lock().unwrap().clone()).filter(|s| s.len() > 1)).await;
     assert!(solves[0].contains("And in blue") && solves[1] == "solved\n", "{solves:?}");
     assert!(b.dir.path().join("b.txt").exists());
 }
