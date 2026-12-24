@@ -56,6 +56,9 @@ const EMPTY_IDS = new Set<number>();
  *  again with its rows' real heights. Cleared when the UI or chat font size changes (#603). */
 const heights = new Map<string, number>();
 let heightsFontKey = "";
+/** The size of the conversation last shown. One prepared out of sight has no size of its own yet: with
+ *  this it draws the rows it will show, and opening it only has to show them. */
+let lastRect = { width: 0, height: 0 };
 
 /** What the conversation reads of a member: not its status or activity, which change every step it takes. */
 type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "role" | "created_at" | "cursor">;
@@ -185,7 +188,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const awayUnreadRef = useRef(0);
   const awayMentionRef = useRef(false);
   // the scroller's width as the list last saw it (reading the element's would lay the page out)
-  const width = useRef(700);
+  const width = useRef(lastRect.width || 700);
   // first estimates for unmeasured rows, frozen per row so a width change does not jump the unmounted
   // spacer (.vspace) by thousands of pixels before those rows are ever drawn (#560)
   const estimates = useRef(new Map<string, number>());
@@ -210,9 +213,9 @@ export function ChatView({ groupId }: { groupId: number }) {
     },
     [groupId, rows, chatSize, threads, names],
   );
-  // Rows drawn in one commit are measured together, once all of them have their content: a row's icons
-  // and portraits are put in as its refs are set, so measuring each row in its own ref laid the whole
-  // page out again for every row, which was most of the time of opening a group (#card-1069).
+  // Rows drawn in one commit are measured together, after all of their refs: what a ref changes between
+  // two measures lays the whole page out again for every row, which was most of the time of opening a
+  // group (#card-1069).
   // (this effect stands before the virtualizer's own, which read the sizes)
   const drawn = useRef<HTMLElement[]>([]);
   const measureRow = useRef<((el: HTMLElement | null) => void) | null>(null);
@@ -248,6 +251,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     anchorTo: "end",
     followOnAppend: true,
     initialOffset: (v) => v.getTotalSize(),
+    initialRect: lastRect,
   });
   measureRow.current = virtualizer.measureElement;
   // Rows that change height above the view (drawn for the first time, a turn's steps arriving, a
@@ -256,7 +260,11 @@ export function ChatView({ groupId }: { groupId: number }) {
   // At the newest message the list keeps the end in view itself, so the anchoring is off there (both
   // would move the rows).
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
-  if (virtualizer.scrollRect?.width) width.current = virtualizer.scrollRect.width;
+  const rect = virtualizer.scrollRect;
+  if (rect?.width) width.current = rect.width;
+  useLayoutEffect(() => {
+    if (rect?.width) lastRect = rect;
+  }, [rect]);
   const atEnd = useRef(true);
   // the reading row and its offset from the scroller's top, kept from virtualizer state (no DOM reads)
   // so a width change can restore the reader's place if Chromium drops scroll anchoring on resize

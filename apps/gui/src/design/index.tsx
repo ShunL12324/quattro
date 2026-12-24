@@ -1,36 +1,15 @@
 // React bindings for the design system: icons, avatars, engine marks, the logo,
 // stage pips and flags. The drawings themselves live in ./lib (shared with design/).
-import { Component, type CSSProperties, type RefObject, useCallback, useMemo } from "react";
+import { Component, type CSSProperties, type RefObject, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { avatars, lib, stageName, STAGES } from "./helpers";
 import { reshapeFrom } from "./motion";
 
-// Each drawing's markup parsed once: a box gets a copy of the parsed nodes. Parsing the same SVG
-// again for every icon and portrait of every row was most of the work of drawing a chat row.
-const parsed = new Map<string, DocumentFragment>();
-const drawn = new WeakMap<Element, string>();
-/** A ref that fills its element with `html`, copied from the drawing parsed once. */
-function useDrawing(html: string) {
-  return useCallback(
-    (el: HTMLElement | null) => {
-      if (!el || drawn.get(el) === html) return;
-      let nodes = parsed.get(html);
-      if (!nodes) {
-        const t = document.createElement("template");
-        t.innerHTML = html;
-        parsed.set(html, (nodes = t.content));
-      }
-      el.replaceChildren(nodes.cloneNode(true));
-      drawn.set(el, html);
-    },
-    [html],
-  );
-}
-
-/** Raw SVG markup inside a box that does not affect layout. */
+/** Raw SVG markup inside a box that does not affect layout. (Part of the render, not put in by a ref: a
+ *  chat prepared out of sight has no refs yet, and has its drawings only this way, #card-1074.) */
 function Svg({ html, className = "" }: { html: string; className?: string }) {
-  return <span className={`svgbox ${className}`} ref={useDrawing(html)} />;
+  return <span className={`svgbox ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 export function Icon({ name, size = 16 }: { name: string; size?: number }) {
@@ -92,7 +71,7 @@ export function Avatar({
       className={`av ${SIZES[size]} ${working ? "is-working" : ""}`}
       // a portrait with a title stands for that member; one beside the name is decoration
       {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}
-      ref={useDrawing(html)}
+      dangerouslySetInnerHTML={{ __html: html }}
     />
   );
 }
