@@ -54,7 +54,7 @@
   "wake_check_failing_one": "{{member}}'s wake-up #{{id}} ({{note}}) is still waiting, but its check `{{cmd}}` failed the same way {{count}} time in a row (exit {{code}}), so it may never fire",
   "wake_check_failing_other": "{{member}}'s wake-up #{{id}} ({{note}}) is still waiting, but its check `{{cmd}}` failed the same way {{count}} times in a row (exit {{code}}), so it may never fire",
   "kind": {
-    "relay_failed": "Message from another group not received",
+    "relay_failed": "Message from another project not received",
     "member_joined": "Member joined",
     "member_left": "Member left",
     "thread_closed": "Thread done",

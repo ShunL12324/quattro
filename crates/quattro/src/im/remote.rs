@@ -248,7 +248,7 @@ async fn take(app: &Arc<App>, api: &HostApi, item: &Value, receipt: &str) -> Res
         return Err(Never("no such channel here").into());
     }
     let detail: Value = api.get(&format!("/groups/{group}")).await?;
-    let f = focus_of(api.id, &api.name, &detail["group"]).ok_or(Never("no such group there"))?;
+    let f = focus_of(api.id, &api.name, &detail["group"]).ok_or(Never("no such project there"))?;
     // (a thread is in a project with its threads switched on)
     let page: Vec<Message> = api.get(&format!("/groups/{group}/messages?before={}&limit=1", message + 1)).await?;
     let m = page.into_iter().find(|m| m.id == message).ok_or(Never("the message is gone there"))?;
