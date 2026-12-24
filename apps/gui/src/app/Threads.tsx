@@ -159,12 +159,13 @@ export function ThreadList({
   if (!hold && held !== wanted) setHeld(wanted);
   const rows = hold ? held : wanted;
 
-  // rows glide to a new place
+  // rows glide to a new place, and the headings and "more" of their parts with them
   const places = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     const next = new Map<string, number>();
-    for (const row of list.current?.querySelectorAll<HTMLElement>(".thread-row") ?? []) {
-      const key = row.dataset.group!;
+    for (const row of list.current?.querySelectorAll<HTMLElement>(".thread-row, section > h3, .thread-more") ?? []) {
+      const part = row.closest<HTMLElement>("section")?.dataset.part;
+      const key = row.dataset.group ?? `${row.tagName}:${part}`;
       const top = row.offsetTop;
       const was = places.current.get(key);
       next.set(key, top);
