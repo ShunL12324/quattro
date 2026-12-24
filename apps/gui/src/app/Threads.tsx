@@ -149,7 +149,7 @@ export function ThreadList({
   const [over, setOver] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [renaming, setRenaming] = useState<number | null>(null);
-  const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number } } | null>(null);
+  const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number }; row: HTMLElement } | null>(null);
 
   const threads = useMemo(
     () => [...groups.filter((g) => g.id === project), ...threadsOf(groups, project)],
@@ -244,7 +244,7 @@ export function ThreadList({
                     onPick?.();
                     void actions.open(r.id);
                   }}
-                  onMenu={(pos) => setMenu({ id: r.id, pos })}
+                  onMenu={(pos, row) => setMenu({ id: r.id, pos, row })}
                   onRename={() => g.project !== undefined && !g.draft && !g.closed_at && setRenaming(r.id)}
                 />
               );
@@ -259,7 +259,16 @@ export function ThreadList({
       })}
       {words && !listed.length && <p className="thread-none">{t("threads.none", { words: find.trim() })}</p>}
       {menu && menuItems.length > 0 && (
-        <ContextMenu label={t("threads.actions")} items={menuItems} pos={menu.pos} onClose={() => setMenu(null)} />
+        <ContextMenu
+          label={t("threads.actions")}
+          items={menuItems}
+          pos={menu.pos}
+          onClose={(refocus) => {
+            setMenu(null);
+            // a menu closed with Esc gives the focus back to its row
+            if (refocus) menu.row.focus({ preventScroll: true });
+          }}
+        />
       )}
     </div>
   );
@@ -285,7 +294,7 @@ function ThreadRow({
   inset: boolean;
   forms: Record<string, string>;
   onOpen: () => void;
-  onMenu: (pos: { x: number; y: number }) => void;
+  onMenu: (pos: { x: number; y: number }, row: HTMLElement) => void;
   onRename: () => void;
 }) {
   const { t } = useTranslation(["app", "common"]);
@@ -312,7 +321,7 @@ function ThreadRow({
       onClick={onOpen}
       onContextMenu={(e) => {
         e.preventDefault();
-        onMenu({ x: e.clientX, y: e.clientY });
+        onMenu({ x: e.clientX, y: e.clientY }, e.currentTarget);
       }}
       onKeyDown={(e) => {
         if (e.key === "F2") {
@@ -320,7 +329,7 @@ function ThreadRow({
           onRename();
         } else if (isContextMenuKey(e)) {
           e.preventDefault();
-          onMenu(anchorFromElement(e.currentTarget));
+          onMenu(anchorFromElement(e.currentTarget), e.currentTarget);
         }
       }}
     >
