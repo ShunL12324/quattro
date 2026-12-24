@@ -324,6 +324,24 @@
     max-width: 100%;
   }
 
+  .origin-link {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--u2);
+    min-width: 0;
+    max-width: 160px;
+    padding: var(--u2) var(--u3);
+    border-radius: var(--r2);
+    color: var(--dim);
+    font: var(--meta);
+  }
+
+  .origin-link:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
   .with-threads > .group-head .folder-actions {
     flex: none;
   }

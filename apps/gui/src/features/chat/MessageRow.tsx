@@ -21,6 +21,7 @@ import { ChatMessage } from "../media/chatMedia";
 import { Quiet } from "./Asides";
 import { Decision } from "./Decision";
 import { Files } from "./Files";
+import { Forks } from "./Forks";
 import { MarkdownBody } from "./Markdown";
 import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
 import { betweenMembers } from "./rows";
@@ -31,6 +32,7 @@ import { Steps } from "./Steps";
  *  Secondary actions (copy, save to library, view member profile) live in the row's right-click menu. */
 function MessageActions({ m, groupId, copied }: { m: Message; groupId: number; copied: number }) {
   const { t } = useTranslation("chat");
+  const threads = useStore((s) => threadsOn(s.groups, groupId));
   return (
     <span className="actions line" role="toolbar" aria-label={t("message.actions")}>
       {copied > 0 && (
@@ -47,6 +49,17 @@ function MessageActions({ m, groupId, copied }: { m: Message; groupId: number; c
       >
         <Icon name="reply" size={15} />
       </button>
+      {threads && (
+        <button
+          type="button"
+          className="tool mini"
+          {...tip(t("message.fork"))}
+          aria-label={t("message.fork")}
+          onClick={() => actions.fork(groupId, m.id)}
+        >
+          <Icon name="branch" size={15} />
+        </button>
+      )}
     </span>
   );
 }
@@ -374,6 +387,14 @@ export const MessageRow = memo(function MessageRow({
       onSelect: () => void copyMessage(menuPos?.text),
     },
   ];
+  if (threads)
+    contextItems.push({
+      id: "fork",
+      label: t("message.fork"),
+      icon: "branch",
+      key: "B",
+      onSelect: () => actions.fork(groupId, m.id),
+    });
   if (m.attachments.length > 0 && api) {
     contextItems.push({
       id: "save",
@@ -431,6 +452,7 @@ export const MessageRow = memo(function MessageRow({
                 createdAt={m.created_at}
               />
               <RelayTo m={m} groupId={groupId} />
+              {threads && <Forks id={m.id} groupId={groupId} />}
             </div>
             <Avatar form="wheel" title={t("common:role.you")} />
           </div>
@@ -509,6 +531,7 @@ export const MessageRow = memo(function MessageRow({
           )}
           <Files paths={m.attachments} groupId={groupId} messageId={m.id} sender={m.sender} createdAt={m.created_at} />
           <RelayTo m={m} groupId={groupId} />
+          {threads && <Forks id={m.id} groupId={groupId} />}
           {showsRun && m.run_id && <RunSummary groupId={groupId} runId={m.run_id} member={m.sender} />}
         </div>
         {contextMenu}

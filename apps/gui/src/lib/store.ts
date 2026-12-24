@@ -602,17 +602,28 @@ export const actions = {
     return opened;
   },
 
-  /** A new thread of the project, open and empty (the one already there, if it has not begun). */
-  newThread(project: number) {
+  /** A new thread of the project, open and empty; `origin`: split off there. (One like it that has not
+   *  begun is opened again.) */
+  newThread(project: number, origin: Group["origin"] = null) {
     const main = state.groups.find((g) => g.id === project);
     if (!main) return;
-    const draft = draftThread(main, i18n.t("app:threads.new"));
-    if (!state.groups.some((g) => g.id === draft.id)) set((s) => ({ groups: upsert(s.groups, draft) }));
-    void actions.open(draft.id);
+    const same = (g: Group) => g.origin?.thread === origin?.thread && g.origin?.message === origin?.message;
+    let draft = state.groups.find((g) => g.draft && g.project === project && same(g));
+    for (let n = 0; !draft; n++) {
+      const next = draftThread(main, i18n.t("app:threads.new"), origin, n);
+      if (!state.groups.some((g) => g.id === next.id)) draft = next;
+    }
+    const { id } = draft;
+    if (!state.groups.includes(draft)) set((s) => ({ groups: upsert(s.groups, draft) }));
+    void actions.open(id);
+  },
+  /** Splits a thread off a chat, at a message or as it is now. */
+  fork(groupId: number, message: number | null = null) {
+    actions.newThread(mainOf(state.groups, groupId), { thread: groupId, message });
   },
   /** The boss's first words in a new thread: it begins with them. What `left` keeps of the draft goes along. */
   async beginThread(draft: Group, text: string, attachments: string[], left: (d: Draft) => Draft) {
-    const { group, message } = await state.api!.beginThread(draft.project!, text, attachments);
+    const { group, message } = await state.api!.beginThread(draft.project!, text, attachments, draft.origin);
     actions.draft(draft.id, left);
     const { [draft.id]: rest = NO_DRAFT, ...drafts } = state.drafts;
     const here = state.active === draft.id;
@@ -620,7 +631,8 @@ export const actions = {
       drafts: { ...drafts, [group.id]: rest },
       groups: upsert(
         s.groups.filter((g) => g.id !== draft.id),
-        group,
+        // (its row shows them at once, whichever comes first: this answer or the message's event)
+        { ...lineOf(message, group), ...s.groups.find((g) => g.id === group.id), ...group },
       ),
       members: { ...s.members, [group.id]: s.members[group.id] ?? s.members[draft.id] },
       messages: { ...s.messages, [group.id]: upsert(s.messages[group.id], message) },

@@ -40,8 +40,9 @@ export interface Group {
   project?: number;
   /** A thread's title (its `name` holds the project's too). */
   title?: string;
-  /** Where the thread was split off: the thread and its message (`whole`: all that was said up to it). */
-  origin?: { thread: number; message: number; whole?: boolean } | null;
+  /** Where the thread was split off: the thread and its message (null: as it was as a whole). `whole`:
+   *  its lead brought its memory along, not only what was said around that point. */
+  origin?: { thread: number; message: number | null; whole?: boolean } | null;
   /** The thread is done; `result` says in one line how it ended. */
   closed_at?: string | null;
   result?: string | null;
@@ -347,8 +348,8 @@ export interface RemoteHost {
 const HOST_SPAN = 1_000_000;
 export const remoteKey = (host: number, id: number) => -(host * HOST_SPAN + id);
 /** A project's thread that has not begun: the daemon does not know it yet, so what is asked for it is
- *  answered by its project (groupRef drops the half). One at a time per project. */
-export const draftKey = (project: number) => project + (project < 0 ? -0.5 : 0.5);
+ *  answered by its project (groupRef drops the fraction). `n`: 0 for the first, 1 for another beside it … */
+export const draftKey = (project: number, n = 0) => project + Math.sign(project) * 2 ** -(n + 1);
 /** Where a group key points: this computer (host null) or a paired one, and the id there. */
 export function groupRef(key: number): { host: number | null; id: number } {
   if (key >= 0) return { host: null, id: Math.trunc(key) };
@@ -828,12 +829,13 @@ export class Api {
   };
   createGroup = (name: string, cwd: string, lead: MemberConfig) =>
     this.call<Group>("POST", "/api/groups", { name, cwd, lead });
-  /** Begins a thread of a project with the boss's first words there. */
-  beginThread = async (project: number, text: string, attachments: string[]) => {
+  /** Begins a thread of a project with the boss's first words there; `from`: split off another chat of it. */
+  beginThread = async (project: number, text: string, attachments: string[], from?: Group["origin"]) => {
     const { host } = groupRef(project);
     const begun = await this.gcall<{ group: Group; message: Message }>("POST", project, "/threads", {
       text,
       attachments,
+      ...(from && { from: { thread: groupRef(from.thread).id, message: from.message } }),
     });
     return host === null ? begun : { ...begun, group: remoteGroup(begun.group, host) };
   };

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../design";
 import { useForms } from "../design/helpers";
 import { animate } from "../design/motion";
+import { OriginLink } from "../features/chat/Forks";
 import { ApiError, errorText, type Group, type Member } from "../lib/api";
 import { plain, shortWhen } from "../lib/format";
 import { actions, EMPTY, getState, useStore } from "../lib/store";
@@ -60,8 +61,16 @@ function useThreadActions(g: Group | undefined, rename: () => void): Action[] {
   const { t } = useTranslation(["app", "common"]);
   if (!g || g.project === undefined || g.draft) return [];
   const run = (what: Promise<unknown> | undefined) => void what?.catch((e: unknown) => actions.fail(errorText(e)));
+  const fork: Action = {
+    id: "fork",
+    label: t("threads.fork"),
+    icon: "branch",
+    key: "B",
+    onSelect: () => actions.fork(g.id),
+  };
   if (g.closed_at)
     return [
+      fork,
       {
         id: "reopen",
         label: t("threads.reopen"),
@@ -70,6 +79,7 @@ function useThreadActions(g: Group | undefined, rename: () => void): Action[] {
       },
     ];
   return [
+    fork,
     { id: "rename", label: t("threads.rename"), icon: "edit", key: "F2", onSelect: rename },
     { id: "close", label: t("threads.close"), icon: "done", onSelect: () => run(closeThread(g, t)) },
   ];
@@ -421,6 +431,7 @@ export function ThreadHeading({ group }: { group: Group }) {
         <h2 className="clip" {...tip(title, { clipped: true })}>
           {title}
         </h2>
+        {threaded && <OriginLink groupId={group.id} />}
         {menu}
       </>
     );
@@ -433,6 +444,7 @@ export function ThreadHeading({ group }: { group: Group }) {
           <Icon name="chevron-down" size={13} />
         </button>
       </h2>
+      <OriginLink groupId={group.id} />
       {menu}
       <div
         ref={pop}

@@ -55,6 +55,13 @@ describe("a thread not begun", () => {
     const list = [draft, thread(2, "2026-12-24T09:00:00Z", { waiting: 1 }), main];
     expect(arrange(list).map((r) => `${r.id} ${r.part}`)).toEqual([`1 main`, `${draft.id} main`, "2 needs"]);
     expect(groupRef(draft.id)).toEqual(groupRef(main.id));
+    const forks = [0, 1, 2].map((n) => draftThread({ ...main, id: -3_000_042 }, "new", null, n).id);
+    expect(new Set(forks).size).toBe(3);
+    for (const id of forks) expect(groupRef(id)).toEqual({ host: 3, id: 42 });
+    expect(arrange([main, draftThread(main, "new", { thread: 1, message: 9 })]).map((r) => r.inset)).toEqual([
+      false,
+      false,
+    ]);
     expect([1, 2, draft.id].map((id) => takesWork(list, id))).toEqual([true, true, false]);
   });
 });

@@ -189,6 +189,8 @@
     "closed": "已完成",
     "draft": "草稿",
     "split": "从「{{thread}}」分出来",
+    "splitAt": "从「{{thread}}」分出来，点开看原来那句话",
+    "fork": "整个 thread 分叉",
     "atWork": "{{names}} 正在做",
     "waitedFor": "{{names}} 在等",
     "new": "新的 thread",

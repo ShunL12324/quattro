@@ -45,9 +45,10 @@ export const chatName = (groups: Group[], g: Group) => {
 };
 
 /** A thread of the project that begins with the boss's first words there; nothing of it is kept before that. */
-export const draftThread = (project: Group, title: string): Group => ({
+export const draftThread = (project: Group, title: string, origin: Group["origin"] = null, n = 0): Group => ({
   ...project,
-  id: draftKey(project.id),
+  id: draftKey(project.id, n),
+  origin,
   project: project.id,
   threads: false,
   title,
@@ -89,7 +90,8 @@ export function arrange(threads: Group[]): Placed[] {
     const here = threads
       .filter((g) => partOf(g) === part)
       .sort((a, b) => Number(!!a.draft) - Number(!!b.draft) || at(b) - at(a) || b.id - a.id);
-    const origin = (g: Group) => here.find((o) => o.id !== g.id && o.id === g.origin?.thread);
+    const origin = (g: Group) =>
+      here.find((o) => o.project !== undefined && o.id !== g.id && o.id === g.origin?.thread);
     const add = (g: Group, inset: boolean) => {
       out.push({ id: g.id, part, inset });
       for (const o of here) if (origin(o) === g) add(o, true);
