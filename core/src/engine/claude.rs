@@ -12,18 +12,18 @@
 //! - `<config>/jobs/<short id>/state.json`: a background session, live or stopped.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
-use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::claude_config::{self as config, read_json};
 use super::fault::Fault;
 use super::transcript::{self, Seen, read_new, str_at};
-use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
+use super::{Boxed, Engine, Inbox, Incoming, Job, Report, Start, path};
 use crate::contract::Tokens;
 use crate::log;
 use crate::model::Again;
@@ -56,14 +56,29 @@ impl Engine for Claude {
     fn run<'a>(
         &'a self,
         job: &'a Job,
-        inbox: &'a mut UnboundedReceiver<Incoming>,
+        inbox: &'a mut Inbox,
         report: &'a (dyn Fn(Report) + Send + Sync),
     ) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
             let (session, origin) = match &job.start {
                 Start::Follow { engine_ref, origin } => (engine_ref.clone(), *origin),
                 Start::Tell { engine_ref, news, whole } => {
-                    self.tell(job, engine_ref.as_deref(), news, whole, report).await?
+                    let unwanted = AtomicBool::new(false);
+                    let mut tell =
+                        std::pin::pin!(self.tell(job, engine_ref.as_deref(), news, whole, report, &unwanted));
+                    match inbox.unless_stopped(&mut tell).await {
+                        Some(told) => told?,
+                        None => {
+                            report(Report::Stopped);
+                            unwanted.store(true, Ordering::SeqCst);
+                            // (left alone halfway, it would come up later and work with nobody following)
+                            match tell.await {
+                                Ok((session, _)) => self.undo(job, &session, engine_ref.as_deref()).await,
+                                Err(e) => log(&format!("stopped while it started: {e:#}")),
+                            }
+                            return Ok(());
+                        }
+                    }
                 }
             };
             self.follow(job, &session, origin, inbox, report).await
@@ -85,8 +100,18 @@ impl Claude {
         path::working("claude", path).await.context("Claude Code is not installed (no `claude` on PATH)")
     }
 
+    /// Ends a session that came up though its run was stopped by then. A new one is removed: it knows nothing.
+    async fn undo(&self, job: &Job, session: &str, engine_ref: Option<&str>) {
+        if let Some(l) = live(session) {
+            self.stop(&job.cwd, session, l.pid).await;
+        }
+        if engine_ref != Some(session) {
+            let _ = self.claude(&job.cwd, &["rm".into(), short_id(session)]).await;
+        }
+    }
+
     /// Gives the message to the conversation, or starts one with everything. Returns its id and where
-    /// this run starts in its transcript.
+    /// this run starts in its transcript. Once it is `unwanted`, nothing more is started.
     async fn tell(
         &self,
         job: &Job,
@@ -94,6 +119,7 @@ impl Claude {
         news: &str,
         whole: &str,
         report: &(dyn Fn(Report) + Send + Sync),
+        unwanted: &AtomicBool,
     ) -> Result<(String, u64)> {
         // (off the runtime: it may wait for the file)
         let cwd = job.cwd.clone();
@@ -107,7 +133,7 @@ impl Claude {
         let flags = flags(job, &settings, &rules);
 
         let Some((session, file)) = engine_ref.and_then(|s| Some((s, transcript(s)?))) else {
-            let session = self.launch(job, flags, whole).await?;
+            let session = self.launch(job, flags, whole, unwanted).await?;
             report(Report::HandedOver { engine_ref: session.clone(), origin: 0 });
             return Ok((session, 0));
         };
@@ -121,9 +147,10 @@ impl Claude {
             self.stop(&job.cwd, session, l.pid).await;
             tokio::time::sleep(GONE).await;
         }
+        wanted(unwanted)?;
         match there {
             Some(l) if deliver(&l, session, news).await.is_ok() => {}
-            _ => self.wake(job, flags, session, news).await?,
+            _ => self.wake(job, flags, session, news, unwanted).await?,
         }
         Ok((session.to_string(), origin))
     }
@@ -172,10 +199,11 @@ impl Claude {
     }
 
     /// A new session with the message.
-    async fn launch(&self, job: &Job, flags: Vec<String>, text: &str) -> Result<String> {
+    async fn launch(&self, job: &Job, flags: Vec<String>, text: &str, unwanted: &AtomicBool) -> Result<String> {
         let mut args = vec!["--bg".to_string()];
         args.extend(flags);
         args.extend(["--".into(), self.inline(job, text).await?]);
+        wanted(unwanted)?;
         let out = self.claude(&job.cwd, &args).await?;
         let short = backgrounded(&out).with_context(|| format!("claude started no session: {}", telling_line(&out)))?;
         let deadline = Instant::now() + COME_UP;
@@ -191,9 +219,16 @@ impl Claude {
     }
 
     /// Wakes a session that is not live with a message.
-    async fn wake(&self, job: &Job, flags: Vec<String>, session: &str, text: &str) -> Result<()> {
+    async fn wake(
+        &self,
+        job: &Job,
+        flags: Vec<String>,
+        session: &str,
+        text: &str,
+        unwanted: &AtomicBool,
+    ) -> Result<()> {
         let message = self.inline(job, text).await?;
-        bring_up(&Resumed { claude: self, job, flags, session, text, message }).await
+        bring_up(&Resumed { claude: self, job, flags, session, text, message, unwanted }).await
     }
 
     /// Ends the session's process and waits until it is gone (a wake while it goes down goes down with it).
@@ -214,7 +249,7 @@ impl Claude {
         job: &Job,
         session: &str,
         origin: u64,
-        inbox: &mut UnboundedReceiver<Incoming>,
+        inbox: &mut Inbox,
         report: &(dyn Fn(Report) + Send + Sync),
     ) -> Result<()> {
         let mut run = Followed { session, offset: origin, ..Followed::default() };
@@ -241,7 +276,7 @@ impl Claude {
                             run.on_the_way.push((wakes, text));
                         } else {
                             let flags = flags(job, &job.dir.join("claude-settings.json"), &job.dir.join("rules.md"));
-                            self.wake(job, flags, session, &text).await?;
+                            self.wake(job, flags, session, &text, &AtomicBool::new(false)).await?;
                             report(Report::Took(wakes));
                         }
                         (idle_since, delivered) = (None, Some(Instant::now()));
@@ -335,6 +370,11 @@ impl Claude {
     }
 }
 
+fn wanted(unwanted: &AtomicBool) -> Result<()> {
+    anyhow::ensure!(!unwanted.load(Ordering::SeqCst), "it is not wanted any more");
+    Ok(())
+}
+
 // ---------------------------------------------------------------- waking
 
 /// Where a session is between two processes.
@@ -408,6 +448,7 @@ struct Resumed<'a> {
     text: &'a str,
     /// The text as the command line takes it.
     message: String,
+    unwanted: &'a AtomicBool,
 }
 
 impl Wakes for Resumed<'_> {
@@ -420,6 +461,7 @@ impl Wakes for Resumed<'_> {
     /// id. So does any resume while it has a process, or while Claude Code is bringing it back itself. The
     /// copy knows neither its member nor its rules.
     async fn resume(&self) -> Result<bool> {
+        wanted(self.unwanted)?;
         let cwd = &self.job.cwd;
         let mut args = vec!["--bg".to_string(), "--resume".into(), self.session.to_string()];
         // asked each time: an attempt that did not come up may have made the job

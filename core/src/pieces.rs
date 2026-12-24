@@ -393,14 +393,21 @@ impl Pieces {
         // Leave out files that were already dirty when the moderator took the shared checkout.
         let dirty = git::uncommitted(dir).unwrap_or_default();
         let dirty = serde_json::to_string(&dirty).map_err(anyhow::Error::from)?;
+        let mut other = None;
         let own = store.write(|tx| {
             if let Some(did) = tx.answered(key)? {
                 return Ok(Some(did));
             }
             let has_own = tx.whole(post)?.is_some_and(|w| w.folder.is_some());
             let free = !has_own && tx.works_there(project.id.0)?.is_none_or(|p| p == post);
-            // (without a branch checked out there is no other place)
             if !free && git::checked_out(dir).is_ok() {
+                return Ok(None);
+            }
+            // (without a branch checked out there is no other place; one that stands still is not waited for)
+            other = tx.works_there(project.id.0)?.filter(|p| *p != post).map_or(Ok(None), |id| tx.post(id))?;
+            other = other.take().filter(|p| p.state == PostState::Doing);
+            if other.is_some() {
+                tx.set_waits(post, true)?;
                 return Ok(None);
             }
             if free {
@@ -411,6 +418,14 @@ impl Pieces {
             }
             did(tx).map(Some)
         })?;
+        if let Some(other) = other {
+            let what = format!(
+                "#{} ({}) is changing files in the project's folder, and without git there is no other place to work. \
+                 End your turn; you are woken when it is through. There is nothing to ask the boss for",
+                other.n, other.title
+            );
+            return Err(refuse(Refusal::Conflict, what));
+        }
         if let Some(did) = own {
             return Ok(did);
         }
@@ -1230,6 +1245,39 @@ mod tests {
     }
 
     #[test]
+    fn a_post_waits_for_what_another_one_makes() {
+        let b = bench(None);
+        let project = b.store.write(|tx| tx.post(b.post.0)).unwrap().unwrap().project;
+        let new = |body: &str| b.does(Who::Boss, Act::Post { project, body: body.into(), origin: None }).unwrap();
+        let (second, third) = (new("A backup of it"), new("The same thing"));
+        let given = schedule::start(&b.store, 9).unwrap();
+        let of = |post: Id| given.iter().find(|g| g.session.post == post.0).unwrap();
+        let two = Who::Session(of(second).session.id);
+        let row = |post: Id| b.store.write(|tx| tx.post(post.0)).unwrap().unwrap();
+        let wait = |who, post, other| b.does(who, Act::Wait { post, other });
+
+        wait(two, second, b.post).unwrap();
+        assert_eq!(wait(b.moderator, b.post, second).unwrap_err().code, Refusal::Conflict, "each for the other");
+        assert_eq!(wait(two, second, second).unwrap_err().code, Refusal::Invalid);
+        flow::end(&b.store, of(second).session.id, of(second).turn, None).unwrap();
+        assert_eq!((row(second).state, row(second).waits_for), (PostState::Doing, Some(b.post)));
+        assert!(schedule::start(&b.store, 9).unwrap().is_empty());
+
+        // the post that goes on with it is the one to wait for
+        b.does(b.moderator, Act::Join { post: b.post, into: third }).unwrap();
+        assert_eq!(row(second).waits_for, Some(third));
+        let solve = Act::Solve { post: third, result: "Done".into(), title: None, section: None, body: None };
+        b.does(Who::Session(of(third).session.id), solve).unwrap();
+        assert_eq!(row(second).waits_for, None);
+        let given = schedule::start(&b.store, 9).unwrap();
+        assert_eq!(
+            (given.len(), given[0].session.post, given[0].wakes[0].why),
+            (1, second.0, crate::store::Why::Ready)
+        );
+        assert_eq!(wait(two, second, third).unwrap_err().code, Refusal::Conflict, "there is nothing to wait for");
+    }
+
+    #[test]
     fn what_is_in_the_way_and_is_nobodys_comes_to_the_moderator() {
         let b = bench(Some(""));
         let (work, kai) = b.piece("kai");
@@ -1239,6 +1287,26 @@ mod tests {
         std::fs::write(b.dir.join("a.txt"), "the boss's").unwrap();
         assert_eq!(b.solve().unwrap_err().code, Refusal::Conflict);
         assert!(!b.store.write(|tx| tx.waiting_posts(1)).unwrap().iter().any(|p| p.id == b.post));
+    }
+
+    #[test]
+    fn without_git_one_post_after_the_other_changes_files() {
+        let b = bench(None);
+        let project = b.store.write(|tx| tx.post(b.post.0)).unwrap().unwrap().project;
+        let second = b.does(Who::Boss, Act::Post { project, body: "And this".into(), origin: None }).unwrap();
+        let run = schedule::start(&b.store, 9).unwrap().remove(0);
+        let two = Who::Session(run.session.id);
+        b.does(b.moderator, Act::Place { post: b.post }).unwrap();
+        let refused = b.does(two, Act::Place { post: second }).unwrap_err();
+        assert!(refused.code == Refusal::Conflict && refused.message.contains("#1"), "{}", refused.message);
+        flow::end(&b.store, run.session.id, run.turn, None).unwrap();
+        let waits_for = || b.store.write(|tx| tx.post(second.0)).unwrap().unwrap().waits_for;
+        assert_eq!(waits_for(), Some(b.post));
+        b.solve().unwrap();
+        assert_eq!(waits_for(), None);
+        let run = schedule::start(&b.store, 9).unwrap().remove(0);
+        assert_eq!((run.session.post, run.wakes[0].why), (second.0, crate::store::Why::Free));
+        b.does(two, Act::Place { post: second }).unwrap();
     }
 
     #[test]
