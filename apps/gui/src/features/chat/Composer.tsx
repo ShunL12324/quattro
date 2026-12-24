@@ -11,7 +11,7 @@ import { type Card, errorText, inTauri, type RemoteHost } from "../../lib/api";
 import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
-import { fileSize, previewText, roleLabel } from "../../lib/format";
+import { besideName, fileSize, previewText, shownName, titleMatches } from "../../lib/format";
 import { actions, type Draft, type Teammate, type Upload, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
 import { KindIcon } from "../../ui/KindIcon";
@@ -187,7 +187,7 @@ export function Composer({
     const el = input.current;
     if (!el || el !== document.activeElement || el.selectionStart !== el.selectionEnd) return null;
     const head = el.value.slice(0, el.selectionStart);
-    const at = /(^|[^\w/])@([\w-]*)$/.exec(head);
+    const at = /(^|[^\w/])@([\p{L}\p{N}_-]*)$/u.exec(head);
     if (at) return { kind: "@" as const, q: at[2].toLowerCase(), start: el.selectionStart - at[2].length };
     const hash = /(^|[^\w&/#])#([^\s@#]*)$/.exec(head);
     return hash ? { kind: "#" as const, q: hash[2].toLowerCase(), start: el.selectionStart - hash[2].length } : null;
@@ -197,7 +197,8 @@ export function Composer({
     ? []
     : menu.kind === "@"
       ? [...members, { name: "all", role: t("composer.everyone"), id: -1 } as unknown as Teammate]
-          .filter((m) => m.name.includes(menu.q))
+          // (a title finds everyone who has it; what goes into the text is the member's own name)
+          .filter((m) => m.name.includes(menu.q) || titleMatches(m, menu.q))
           .sort((a, b) => Number(b.name.startsWith(menu.q)) - Number(a.name.startsWith(menu.q)))
           .map((m) => ({
             key: m.name,
@@ -211,8 +212,8 @@ export function Composer({
                     <Icon name="team" size={14} />
                   </span>
                 )}
-                <b>{m.name}</b>
-                <small className="clip">{roleLabel(m)}</small>
+                <b>{shownName(m.name)}</b>
+                <small className="clip">{besideName(m)}</small>
                 {m.status === "working" && <small className="picker-right picker-busy">{t("composer.busy")}</small>}
               </>
             ),

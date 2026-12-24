@@ -12,7 +12,7 @@ import { Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
-import { dayLabel, hhmm, roleLabel } from "../../lib/format";
+import { besideName,dayLabel, hhmm } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
@@ -58,15 +58,15 @@ const heights = new Map<string, number>();
 let heightsFontKey = "";
 
 /** What the conversation reads of a member: not its status or activity, which change every step it takes. */
-type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "role" | "created_at" | "cursor">;
+type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "title" | "role" | "created_at" | "cursor">;
 /** Written once for each list of members: every change of the store asks for it, in every chat kept open. */
 const seatsRead = new WeakMap<Member[], string>();
 function seatsOf(members: Member[]) {
   let json = seatsRead.get(members);
   if (json === undefined) {
     json = JSON.stringify(
-      members.map(({ id, group_id, name, is_lead, role, created_at, cursor }): Seat => {
-        return { id, group_id, name, is_lead, role, created_at, cursor };
+      members.map(({ id, group_id, name, is_lead, title, role, created_at, cursor }): Seat => {
+        return { id, group_id, name, is_lead, title, role, created_at, cursor };
       }),
     );
     seatsRead.set(members, json);
@@ -95,8 +95,8 @@ export function ChatView({ groupId }: { groupId: number }) {
   const members = useMemo(() => JSON.parse(seatsJson) as Seat[], [seatsJson]);
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
-  // each member's role, rebuilt only when a role changes (not on every status change)
-  const roleKey = JSON.stringify(members.map((m) => [m.name, roleLabel(m)]));
+  // what stands beside each name, rebuilt only when that changes (not on every status change)
+  const roleKey = JSON.stringify(members.map((m) => [m.name, besideName(m)]));
   const roles = useMemo(() => Object.fromEntries(JSON.parse(roleKey)) as Record<string, string>, [roleKey]);
   const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);

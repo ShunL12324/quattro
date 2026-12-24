@@ -2390,7 +2390,8 @@ mod tests {
         conn.execute_batch(
             "ALTER TABLE messages DROP COLUMN run_id; ALTER TABLE messages DROP COLUMN ask;
              ALTER TABLE messages DROP COLUMN answer; ALTER TABLE runs DROP COLUMN card_id;
-             ALTER TABLE runs DROP COLUMN recent; ALTER TABLE members DROP COLUMN action;",
+             ALTER TABLE runs DROP COLUMN recent; ALTER TABLE members DROP COLUMN action;
+             ALTER TABLE members DROP COLUMN title; DROP TABLE renames;",
         )
         .unwrap();
         conn.execute("INSERT INTO groups (name, cwd, created_at) VALUES ('g', '/tmp', '')", []).unwrap();
@@ -2402,7 +2403,7 @@ mod tests {
         assert_eq!((m.text.as_str(), m.run_id, m.ask, m.answer), ("hi", None, None, None));
         let cfg = MemberConfig { engine: Some("claude".into()), ..Default::default() };
         let kai = s.create_member(1, "kai", false, &cfg).unwrap();
-        assert_eq!(kai.action, None);
+        assert_eq!((kai.action.is_none(), kai.title.as_str()), (true, ""));
         let run = s.create_run(&kai, "").unwrap();
         assert_eq!((run.card_id, run.recent.len()), (None, 0));
         let steps = [crate::model::Action::new("run", "cargo test")];

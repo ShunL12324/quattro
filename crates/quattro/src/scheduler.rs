@@ -1311,7 +1311,7 @@ mod tests {
             g,
             "noa",
             card,
-            crate::store::CardPatch { assignee: Some("opus".into()), ..Default::default() },
+            CardPatch { assignee: Some("opus".into()), ..Default::default() },
         )
         .unwrap();
         assert_eq!(app.db().card(g, card).unwrap().assignee.as_deref(), Some("noa"));
