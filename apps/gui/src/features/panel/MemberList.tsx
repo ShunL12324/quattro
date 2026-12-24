@@ -94,7 +94,7 @@ export function MemberList({
           <Icon name="invite" size={16} />
         </button>
       </div>
-      <Room people={people} onOpen={open} />
+      <Room people={people} team={members.length} onOpen={open} />
       <section
         ref={list}
         className="team-list"
