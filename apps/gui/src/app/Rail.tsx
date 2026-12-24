@@ -368,7 +368,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         type="button"
         className="search search-trigger nav-row"
         aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-        {...tip(`${t("rail.search")} · ${MOD} K`)}
+        {...tip(t("rail.searchKeys", { keys: `${MOD} K` }))}
         onClick={() => setPalette(true)}
       >
         <Icon name="search" size={18} />
