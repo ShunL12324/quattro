@@ -360,6 +360,9 @@ pub struct Watch {
     pub post: Option<Id>,
     /// What it has of that post: the `rev` of the last `Sync` that covered it; 0: nothing.
     pub post_since: Rev,
+    /// The boss has it in front: on the screen, with the focus. On `/live` only.
+    #[serde(default)]
+    pub front: bool,
 }
 
 /// The rows that changed. The answer to `GET /sync`; on `/live` the first one comes at once (also when
@@ -479,6 +482,62 @@ pub struct About {
     /// The data folder.
     pub home: String,
     pub started_at: Ms,
+}
+
+/// The answer to `GET /wechat` and `POST /wechat`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct WeChat {
+    pub state: WeChatState,
+    /// While `state` is `scan`: the QR code, an SVG drawing.
+    pub qr: Option<String>,
+    /// Why connecting did not work, for the boss.
+    pub error: Option<String>,
+    /// What is due and waits until the boss writes there.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub waits: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum WeChatState {
+    /// No account.
+    None,
+    /// The code is being fetched.
+    Starting,
+    /// `qr` waits to be scanned with the phone.
+    Scan,
+    /// Scanned: to be confirmed on the phone.
+    Confirm,
+    /// The phone shows a number, which `code` passes on.
+    Code,
+    On,
+    Off,
+    /// The login ran out: `connect` again.
+    Expired,
+}
+
+/// The body of `POST /wechat`. `lang`: `zh` or `en`, what the core's own words there are in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum WeChatAct {
+    Connect {
+        lang: String,
+    },
+    Code {
+        code: String,
+    },
+    /// Connecting ends; an account that was there stays.
+    Cancel,
+    On {
+        lang: String,
+    },
+    Off,
+    /// The account is forgotten.
+    Disconnect,
 }
 
 /// The answer to `POST /file`: something the boss or a member put into a text. A text names it as

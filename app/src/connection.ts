@@ -17,6 +17,8 @@ import {
   type Request,
   type Rev,
   type Watch,
+  type WeChat,
+  type WeChatAct,
 } from "@quattro/contract";
 
 import {
@@ -127,6 +129,12 @@ export async function defaultPickFolder(): Promise<string | null> {
   return null;
 }
 
+/** The boss has the window before them. */
+export function isWindowActive(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.visibilityState === "visible" && document.hasFocus();
+}
+
 function wsUrl(httpUrl: string, token: string): string {
   const base = httpUrl.replace(/^http/i, "ws").replace(/\/+$/, "");
   return `${base}/live?token=${encodeURIComponent(token)}`;
@@ -182,6 +190,8 @@ export class Connection {
   private db: string | null = null;
   private since: Rev = 0;
   private watchedPost: Id | null = null;
+  /** What the core was last told of the window; it holds back what goes to the boss's phone. */
+  private front = false;
   private postSince = new Map<Id, Rev>();
   private outbox = new Map<string, OutboxEntry>();
 
@@ -205,6 +215,11 @@ export class Connection {
     if (this.started) return;
     this.started = true;
     this.closed = false;
+    if (typeof document !== "undefined") {
+      window.addEventListener("focus", this.tellFront);
+      window.addEventListener("blur", this.tellFront);
+      document.addEventListener("visibilitychange", this.tellFront);
+    }
     if (!this.hydrated) {
       this.hydrated = true;
       this.hydrateOutbox();
@@ -215,6 +230,11 @@ export class Connection {
   stop(): void {
     this.closed = true;
     this.started = false;
+    if (typeof document !== "undefined") {
+      window.removeEventListener("focus", this.tellFront);
+      window.removeEventListener("blur", this.tellFront);
+      document.removeEventListener("visibilitychange", this.tellFront);
+    }
     this.clearTimers();
     if (this.socket) {
       this.socket.onopen = null;
@@ -248,6 +268,11 @@ export class Connection {
       this.sendWatch(this.socket);
     }
   }
+
+  private tellFront = (): void => {
+    if (this.front === isWindowActive()) return;
+    if (this.socket && this.socket.readyState === this.Ws.OPEN) this.sendWatch(this.socket);
+  };
 
   getPostSince(postId: Id): Rev {
     return this.postSince.get(postId) ?? 0;
@@ -451,6 +476,30 @@ export class Connection {
     return res.ok ? ((await res.json()) as About) : null;
   }
 
+  /** The boss's phone: how it stands (`GET /wechat`); `null` when the core cannot be asked. */
+  async getWeChat(signal?: AbortSignal): Promise<WeChat | null> {
+    if (!this.target) return null;
+    const res = await this.httpFetch(`${this.target.url.replace(/\/+$/, "")}/wechat`, {
+      headers: { Authorization: `Bearer ${this.target.token}` },
+      signal,
+    });
+    return res.ok ? ((await res.json()) as WeChat) : null;
+  }
+
+  /** Connects, switches or disconnects it (`POST /wechat`). Rejects with `RefusedError` if refused. */
+  async setWeChat(act: WeChatAct): Promise<WeChat> {
+    if (!this.target) throw new Error("not connected to core");
+    const res = await this.httpFetch(`${this.target.url.replace(/\/+$/, "")}/wechat`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${this.target.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(act),
+    });
+    if (res.ok) return (await res.json()) as WeChat;
+    const refused = (await res.json().catch(() => null)) as Refused | null;
+    if (refused?.code) throw new RefusedError(refused.code, refused.message);
+    throw new Error(`HTTP ${res.status}`);
+  }
+
   /** Ends the core and what its members do (`POST /stop`). It is not started again before `reconnectNow`;
    *  what is sent meanwhile waits for that. */
   async stopCore(): Promise<void> {
@@ -599,11 +648,14 @@ export class Connection {
       since: this.since,
       post: this.watchedPost,
       post_since: this.watchedPost !== null ? (this.postSince.get(this.watchedPost) ?? 0) : 0,
+      front: isWindowActive(),
     };
   }
 
   private sendWatch(socket: WebSocket): void {
-    socket.send(JSON.stringify(this.buildWatch()));
+    const watch = this.buildWatch();
+    this.front = watch.front;
+    socket.send(JSON.stringify(watch));
   }
 
   private clearTimers(): void {

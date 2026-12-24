@@ -38,6 +38,7 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/file/{id}", get(download))
         .route("/health", get(health))
         .route("/about", get(about))
+        .route("/wechat", get(phone).post(set_phone))
         .route("/quit", post(quit))
         .route("/stop", post(stop))
         .route("/hook", post(hook))
@@ -117,6 +118,7 @@ async fn sync(State(core): App, headers: HeaderMap, Query(q): Query<HashMap<Stri
         since: Rev(number("since")?.unwrap_or(0)),
         post: number("post")?.map(Id),
         post_since: Rev(number("post_since")?.unwrap_or(0)),
+        front: false,
     };
     Ok(json(StatusCode::OK, &core.store.sync(&watch)?))
 }
@@ -333,6 +335,18 @@ async fn about(State(core): App, headers: HeaderMap) -> Answer {
     Ok(json(StatusCode::OK, &About { version: VERSION.into(), home, started_at: core.started_at }))
 }
 
+async fn phone(State(core): App, headers: HeaderMap) -> Answer {
+    boss(&core, bearer(&headers))?;
+    Ok(json(StatusCode::OK, &crate::wechat::status(&core)?))
+}
+
+async fn set_phone(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
+    boss(&core, bearer(&headers))?;
+    let act = serde_json::from_slice(&body).map_err(|e| refuse(Refusal::Invalid, e.to_string()))?;
+    crate::wechat::act(&core, act)?;
+    Ok(json(StatusCode::OK, &crate::wechat::status(&core)?))
+}
+
 /// Another core takes over: members work on meanwhile.
 async fn quit(State(core): App, headers: HeaderMap) -> Answer {
     boss(&core, bearer(&headers))?;
@@ -393,12 +407,15 @@ async fn follow(core: &Core, mut socket: WebSocket) -> anyhow::Result<()> {
     let mut changed = core.store.changed();
     let mut told = core.now.told.subscribe();
     let mut watch: Option<Watch> = None;
+    let mut front = None;
     loop {
         // (what it is sent: rows, and with a new Watch also what its post's members are doing)
         let begins = tokio::select! {
             message = socket.recv() => match message {
                 Some(Ok(Message::Text(text))) => {
-                    watch = Some(serde_json::from_str(&text)?);
+                    let new: Watch = serde_json::from_str(&text)?;
+                    front = new.front.then(|| front.take().unwrap_or_else(|| core.phone.in_front()));
+                    watch = Some(new);
                     true
                 }
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return Ok(()),
