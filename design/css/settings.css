@@ -742,6 +742,12 @@
   min-width: 0;
 }
 
+/* the join code is always XXXX-XXXX-XXXX: its field is as wide as that, the address gets the rest */
+.remote-join-fields .input:first-child {
+  flex: none;
+  width: calc(15ch + 2 * var(--u4));
+}
+
 .remote-nearby {
   display: flex;
   flex-wrap: wrap;
@@ -868,6 +874,9 @@
   }
   .remote-join-fields {
     flex-direction: column;
+  }
+  .remote-join-fields .input:first-child {
+    width: auto;
   }
 }
 
