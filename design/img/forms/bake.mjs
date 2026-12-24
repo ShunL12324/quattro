@@ -2,17 +2,15 @@
 // usage: node bake.mjs <rawDir> <outDir> <form...>
 import fs from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
-// playwright-core from the app's dev dependencies
-const req = createRequire(new URL("../../../apps/gui/package.json", import.meta.url));
-const { chromium } = req("playwright-core");
+// with playwright-core from the app's dev dependencies
+import { launchBrowser } from "../../../apps/gui/scripts/browser.mjs";
 const [srcDir, outDir, ...names] = process.argv.slice(2);
 fs.mkdirSync(outDir, { recursive: true });
 const VARIANTS = {
   dark: [40, "brightness(1) drop-shadow(0 1px 1px #0004)"],
   light: [40, "brightness(.95) contrast(1.06) drop-shadow(0 1px 1px #16161d44)"],
 };
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await launchBrowser({ channel: "chrome" });
 const page = await browser.newPage({ deviceScaleFactor: 3, viewport: { width: 100, height: 100 } });
 for (const name of names)
   for (const [variant, [size, filter]] of Object.entries(VARIANTS)) {

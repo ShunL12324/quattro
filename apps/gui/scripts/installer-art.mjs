@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import zlib from "node:zlib";
 
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tauri = path.resolve(here, "../src-tauri");
@@ -234,9 +234,9 @@ function hidpiTiff(images) {
   return Buffer.concat([head, ...chunks]);
 }
 
-const browser = await chromium
-  .launch({ channel: process.env.LAYOUT_BROWSER ?? "chrome" })
-  .catch(() => chromium.launch({ channel: "msedge" }));
+const browser = await launchBrowser({ channel: process.env.LAYOUT_BROWSER ?? "chrome" }).catch(() =>
+  launchBrowser({ channel: "msedge" }),
+);
 try {
   // the app icon, each size drawn at that size
   const page = await browser.newPage({ deviceScaleFactor: 1 });

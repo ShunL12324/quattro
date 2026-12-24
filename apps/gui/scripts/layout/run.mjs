@@ -19,9 +19,9 @@ const app = path.resolve(here, "../..");
 const repo = path.resolve(app, "../..");
 
 // the dev dependencies this needs; a checkout that has not installed them gets told how
-let chromium, build, preview;
+let launchBrowser, build, preview;
 try {
-  ({ chromium } = await import("playwright-core"));
+  ({ launchBrowser } = await import("../browser.mjs"));
   ({ build, preview } = await import("vite"));
 } catch (e) {
   if (e.code !== "ERR_MODULE_NOT_FOUND") throw e;
@@ -65,9 +65,10 @@ try {
     preview: { port: await freePort(), host: "127.0.0.1", strictPort: true },
   });
   const base = server.resolvedUrls.local[0];
-  browser = await chromium
-    .launch({ channel: process.env.LAYOUT_BROWSER ?? "chrome", headless: !flag("--headed") })
-    .catch(() => chromium.launch({ channel: "msedge", headless: !flag("--headed") }));
+  const headless = !flag("--headed");
+  browser = await launchBrowser({ channel: process.env.LAYOUT_BROWSER ?? "chrome", headless }).catch(() =>
+    launchBrowser({ channel: "msedge", headless }),
+  );
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   const scenarios = SCENARIOS.filter((s) => !only || s.name.includes(only));
