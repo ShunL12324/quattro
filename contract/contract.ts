@@ -348,7 +348,7 @@ export type Sync = { db: string,
  */
 rev: Rev, 
 /**
- * The client's rows are from another database: drop them all first.
+ * Drop all cached rows before applying this snapshot. The database or the set of visible projects changed.
  */
 reset: boolean, 
 /**
