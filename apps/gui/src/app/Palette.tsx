@@ -170,14 +170,14 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               ? [
                   {
                     key: "changes",
-                    icon: icon("branch"),
+                    icon: icon("diff"),
                     label: t("palette.changes"),
                     badge: kind.panel,
                     run: () => actions.showChanges(),
                   },
                   {
                     key: "commits",
-                    icon: icon("branch"),
+                    icon: icon("commit"),
                     label: t("palette.commits"),
                     badge: kind.panel,
                     run: () => actions.showTab("graph"),
