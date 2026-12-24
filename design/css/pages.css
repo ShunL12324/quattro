@@ -249,6 +249,15 @@
 }
 
 /* Confirmation dialog & danger badge (「银雕」) */
+/* a confirmation's title is its question: it wraps rather than cut off its end (a long name in it) */
+.sheet-dialog[data-dialog="confirm"] > .modal-title {
+  align-items: flex-start;
+}
+.sheet-dialog[data-dialog="confirm"] > .modal-title h2 {
+  padding-top: calc((var(--hit-l) - 1lh) / 2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .confirm {
   gap: var(--u6);
 }
