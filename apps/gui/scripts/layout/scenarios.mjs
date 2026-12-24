@@ -202,6 +202,8 @@ export const SCENARIOS = [
       await page.locator(".action-pop:popover-open").getByText("标为已完成").click();
       await page.waitForTimeout(400);
       if ((await page.locator("dialog[open] .confirm-line").count()) !== 4) fail("closing does not say what is open");
+      const cut = await page.locator("dialog[open] .modal-title h2").evaluate((h) => h.scrollWidth > h.clientWidth);
+      if (cut) fail("the confirmation's title is cut off");
       out.push(...(await snap(await checks(page, all("dialog[open]")))));
       await page.locator("dialog[open] .btn.ghost").click();
       await page.waitForTimeout(300);
@@ -628,6 +630,9 @@ export const SCENARIOS = [
         .waitFor({ timeout: 5000 });
       await page.waitForTimeout(200);
 
+      // the pointer rests on the close button and its tip is up: one Esc in the field still closes
+      await page.locator(".chat-find .find-close").hover();
+      await page.waitForTimeout(600);
       await input.press("Escape");
       await page.waitForTimeout(400);
       if (await page.locator(".chat-find").count())
