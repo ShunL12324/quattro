@@ -69,6 +69,8 @@ export interface ConnectionOptions {
   WebSocket?: typeof WebSocket;
   /** Custom fetch function (defaults to globalThis.fetch). */
   fetch?: typeof fetch;
+  /** Maximum number of recently opened posts kept cached in memory (default 12). */
+  maxCachedPosts?: number;
 }
 
 interface OutboxEntry {
@@ -88,6 +90,7 @@ interface PersistedOutboxItem {
 const DEFAULT_OUTBOX_KEY = "quattro.forum.outbox.v1";
 const DEFAULT_FAKE_URL = "http://127.0.0.1:47700";
 const DEFAULT_FAKE_TOKEN = "fake";
+const DEFAULT_MAX_CACHED_POSTS = 12;
 
 export function isMac(): boolean {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
@@ -167,6 +170,7 @@ export class Connection {
   private readonly storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
   private readonly Ws: typeof WebSocket;
   private readonly httpFetch: typeof fetch;
+  private readonly maxCachedPosts: number;
 
   private target: CoreTarget | null = null;
   private targetListeners = new Set<() => void>();
@@ -183,6 +187,7 @@ export class Connection {
   private since: Rev = 0;
   private watchedPost: Id | null = null;
   private postSince = new Map<Id, Rev>();
+  private cachedPosts = new Set<Id>();
   private outbox = new Map<string, OutboxEntry>();
 
   constructor(store: Store, options: ConnectionOptions) {
@@ -199,6 +204,7 @@ export class Connection {
           : null;
     this.Ws = options.WebSocket ?? globalThis.WebSocket;
     this.httpFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+    this.maxCachedPosts = Math.max(1, options.maxCachedPosts ?? DEFAULT_MAX_CACHED_POSTS);
   }
 
   start(): void {
@@ -244,8 +250,29 @@ export class Connection {
   watchPost(postId: Id | null): void {
     if (this.watchedPost === postId) return;
     this.watchedPost = postId;
+    // Ephemeral `now` lines belong strictly to the watched post; core pushes fresh ones for the next post.
+    this.store.clearNow();
+    if (postId !== null) this.touchCachedPost(postId);
+    this.pruneCachedPosts();
     if (this.socket && this.socket.readyState === this.Ws.OPEN) {
       this.sendWatch(this.socket);
+    }
+  }
+
+  private touchCachedPost(postId: Id): void {
+    this.cachedPosts.delete(postId);
+    this.cachedPosts.add(postId);
+  }
+
+  private pruneCachedPosts(): void {
+    if (this.cachedPosts.size <= this.maxCachedPosts) return;
+    for (const id of [...this.cachedPosts]) {
+      if (this.cachedPosts.size <= this.maxCachedPosts) break;
+      if (id === this.watchedPost) continue;
+      if (this.store.getPendingComments(id).length > 0) continue;
+      this.cachedPosts.delete(id);
+      this.postSince.delete(id);
+      this.store.evictPost(id);
     }
   }
 
@@ -684,13 +711,16 @@ export class Connection {
         const s = push.sync;
         if (s.reset) {
           this.postSince.clear();
+          this.cachedPosts.clear();
         }
         this.db = s.db;
         this.since = s.rev;
         if (s.post !== null) {
           this.postSince.set(s.post, s.rev);
+          this.touchCachedPost(s.post);
         }
         this.store.applySync(s);
+        this.pruneCachedPosts();
         let pruned = false;
         for (const p of s.rows.post) {
           if (this.outbox.delete(p.key)) pruned = true;
