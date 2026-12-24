@@ -67,6 +67,7 @@ import {
   usePostSessionIds,
   usePostSessions,
   usePostWorkIds,
+  usePostWorks,
   useProject,
   useProjectMembers,
   useProjectPostGroups,
@@ -92,7 +93,7 @@ import {
   postTone,
   retryWhy,
   stoppedWhy,
-  sumBranches,
+  summarizePostChanges,
   workHasFresh,
   workLine,
   workOwnerLight,
@@ -114,7 +115,7 @@ const LIT_DURATION_MS = 1800;
 const DIRECT_FILES_MS = 5000;
 const EMPTY_ID_SET: ReadonlySet<Id> = new Set();
 
-type WorkMeta = Pick<WorkRowType, "id" | "title" | "state" | "branch">;
+type WorkMeta = Pick<WorkRowType, "id" | "title" | "state">;
 type CommentWriterTarget = { id: Id; mode: "reply" | "split" };
 
 interface MarkdownEnv {
@@ -124,18 +125,6 @@ interface MarkdownEnv {
   fileUrl: (id: Id) => string;
   onOpenImage: (src: string, alt: string) => void;
   onOpenFile: (id: Id, name: string) => void;
-}
-
-function sameBranch(a: WorkRowType["branch"], b: WorkRowType["branch"]): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.files === b.files &&
-    a.added === b.added &&
-    a.removed === b.removed &&
-    a.merged === b.merged &&
-    a.folder === b.folder
-  );
 }
 
 /**
@@ -177,38 +166,30 @@ function useDirectFiles(postId: Id, enabled: boolean, working: boolean): number 
 function SidebarChanges({
   postId,
   direct,
-  branchTotals,
   onOpen,
   t,
 }: {
   postId: Id;
   /** Open and without pieces: its moderator may have changes that are not committed. */
   direct: boolean;
-  branchTotals: { files: number; added: number; removed: number } | null;
   onOpen: () => void;
   t: Text;
 }) {
+  const works = usePostWorks(postId);
   const sessions = usePostSessions(postId);
   const working = sessions.some((s) => s.state === "working");
   const directFiles = useDirectFiles(postId, direct, working);
-  const committedCount = useMemo(() => {
-    if (branchTotals) return 0;
-    const paths = new Set<string>();
-    for (const s of sessions) {
-      for (const c of s.changed) paths.add(c.path);
-    }
-    return paths.size;
-  }, [branchTotals, sessions]);
-  const directCount = directFiles || committedCount;
+  const summary = useMemo(() => summarizePostChanges(works, sessions), [works, sessions]);
 
-  if (!branchTotals && directCount === 0) return null;
+  const filesCount = direct && directFiles !== null && directFiles > 0 ? directFiles : summary?.files;
+  if (!summary && filesCount === undefined) return null;
   return (
     <SideSection title={t.post.changes}>
       <Change
-        files={t.work.files(branchTotals ? branchTotals.files : directCount)}
-        added={branchTotals?.added}
-        removed={branchTotals?.removed}
-        label={t.changes.openPost}
+        files={filesCount !== undefined ? t.work.files(filesCount) : t.changes.openPost}
+        added={summary?.added}
+        removed={summary?.removed}
+        label={filesCount !== undefined ? t.changes.openPost : undefined}
         onOpen={onOpen}
       />
     </SideSection>
@@ -230,11 +211,11 @@ function SessionIndexEntry({
   return null;
 }
 
-/** Tracks per-work `{ id, title, state, branch }` without waking `PostContent` when only `last` text changes. */
+/** Tracks per-work `{ id, title, state }` without waking `PostContent` when only `last` or branch stats change. */
 function WorkIndexEntry({ workId, onReport }: { workId: Id; onReport: (meta: WorkMeta) => void }) {
   const work = useWork(workId);
   useLayoutEffect(() => {
-    if (work) onReport({ id: work.id, title: work.title, state: work.state, branch: work.branch });
+    if (work) onReport({ id: work.id, title: work.title, state: work.state });
   }, [work, onReport]);
   return null;
 }
@@ -1404,12 +1385,7 @@ function PostContent({
   const handleReportWork = useCallback((meta: WorkMeta) => {
     setWorkMetaById((prev) => {
       const existing = prev.get(meta.id);
-      if (
-        existing &&
-        existing.title === meta.title &&
-        existing.state === meta.state &&
-        sameBranch(existing.branch, meta.branch)
-      ) {
+      if (existing && existing.title === meta.title && existing.state === meta.state) {
         return prev;
       }
       const next = new Map(prev);
@@ -1515,7 +1491,6 @@ function PostContent({
   }, [projectId]);
 
   const segments = useMemo(() => buildPostSegments(rootIds, workIds), [rootIds, workIds]);
-  const branchTotals = useMemo(() => sumBranches(workMetaById.values()), [workMetaById]);
 
   const rootPending = pendingByParent.get(null) ?? [];
   const lastSegment = segments.at(-1);
@@ -1565,7 +1540,6 @@ function PostContent({
             <SidebarChanges
               postId={postId}
               direct={post.state !== "done" && post.work.length === 0}
-              branchTotals={branchTotals}
               onOpen={handleOpenPostChanges}
               t={t}
             />
@@ -1754,7 +1728,6 @@ function PostContent({
         <PostChangesModal
           postId={postId}
           target={openChanges}
-          branchTotals={branchTotals}
           folderMissing={projectMissing}
           onClose={handleCloseChanges}
           t={t}

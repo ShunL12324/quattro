@@ -131,22 +131,75 @@ export function hasBranchChange(branch: Work["branch"]): branch is NonNullable<W
   return branch !== null && (branch.files > 0 || branch.added > 0 || branch.removed > 0);
 }
 
-/** Sum of files / added / removed across all branches of a post; `null` when nothing changed. */
-export function sumBranches(
-  works: Iterable<Pick<Work, "branch">>,
-): { files: number; added: number; removed: number } | null {
-  let files = 0;
+/** Core stores at most 200 file names on a branch or session (`MOST_FILES` in `core/src/store.rs`). */
+const MAX_STORED_PATHS = 200;
+
+export interface PostChangesSummary {
+  /** Exact unique file count when known from the synced rows; omitted when truncated or legacy paths prevent dedup. */
+  files?: number;
+  /** Exact added/removed lines when all changed sources are disjoint branches with no extra direct session commits. */
+  added?: number;
+  removed?: number;
+}
+
+/**
+ * Post-level change summary from synced `work.branch` and `session.changed` rows without reading git.
+ * Skips dropped pieces (matching `core/src/changes.rs`), deduplicates shared file paths across pieces and
+ * direct moderator commits, and omits any number that cannot be verified without reading git.
+ */
+export function summarizePostChanges(
+  works: Iterable<Pick<Work, "dropped" | "branch">>,
+  sessions: Iterable<Pick<Session, "changed">> = [],
+): PostChangesSummary | null {
+  const branches: NonNullable<Work["branch"]>[] = [];
+  for (const w of works) {
+    if (!w.dropped && hasBranchChange(w.branch)) branches.push(w.branch);
+  }
+
+  const directPaths = new Set<string>();
+  let directTruncated = false;
+  for (const s of sessions) {
+    if (s.changed.length >= MAX_STORED_PATHS) directTruncated = true;
+    for (const c of s.changed) directPaths.add(c.path);
+  }
+
+  if (branches.length === 0 && directPaths.size === 0) return null;
+
+  // Single changed piece and no direct commits: the piece's own git counts are exact even if `paths` was capped.
+  if (branches.length === 1 && directPaths.size === 0) {
+    const b = branches[0];
+    return { files: b.files, added: b.added, removed: b.removed };
+  }
+
+  // Only direct moderator commits: exact unless truncated at `MAX_STORED_PATHS`; line counts are not stored.
+  if (branches.length === 0) {
+    return directTruncated ? {} : { files: directPaths.size };
+  }
+
+  // Multiple sources (2+ pieces, or piece + direct commits): deduplicate when every source lists all its paths.
+  const pathsComplete = !directTruncated && branches.every((b) => b.paths.length === b.files);
+  if (!pathsComplete) return {};
+
+  const seen = new Set<string>();
+  let overlaps = false;
   let added = 0;
   let removed = 0;
-  let hasAny = false;
-  for (const w of works) {
-    if (!hasBranchChange(w.branch)) continue;
-    files += w.branch.files;
-    added += w.branch.added;
-    removed += w.branch.removed;
-    hasAny = true;
+  for (const b of branches) {
+    added += b.added;
+    removed += b.removed;
+    for (const p of b.paths) {
+      if (seen.has(p)) overlaps = true;
+      else seen.add(p);
+    }
   }
-  return hasAny ? { files, added, removed } : null;
+  for (const p of directPaths) {
+    if (seen.has(p)) overlaps = true;
+    else seen.add(p);
+  }
+
+  // Overlapping files or extra direct commits can shift net line counts relative to per-piece sums.
+  if (overlaps || directPaths.size > 0) return { files: seen.size };
+  return { files: seen.size, added, removed };
 }
 
 /** One-line status text for a `Person` in the post sidebar. */
