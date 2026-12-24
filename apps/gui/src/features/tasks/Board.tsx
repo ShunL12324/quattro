@@ -7,8 +7,8 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { iconMotion, useForms } from "../../design/helpers";
 import { animate, arrive, delay, ms, reduced, roll } from "../../design/motion";
-import { type Card, type CardStatus, type Member } from "../../lib/api";
-import { actions, DONE_PAGE, EMPTY, stageCards, useStore } from "../../lib/store";
+import { type Card, type CardStatus } from "../../lib/api";
+import { actions, DONE_PAGE, stageCards, useStore, useTeam } from "../../lib/store";
 import { takesWork } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
@@ -22,7 +22,7 @@ const SEGMENTS = 24;
 
 export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
   const { t } = useTranslation(["tasks", "common"]);
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const members = useTeam(groupId);
   const takes = useStore((s) => takesWork(s.groups, groupId));
   const stagesOpen = useStore((s) => s.stagesOpen);
   const doneShown = useStore((s) => s.doneShown);

@@ -5,9 +5,9 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, EngineMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { ENGINES, type Member } from "../../lib/api";
+import { ENGINES } from "../../lib/api";
 import { roleLabel } from "../../lib/format";
-import { actions, EMPTY, useStore } from "../../lib/store";
+import { actions, useTeam } from "../../lib/store";
 
 const engineName = (id: string) => ENGINES.find((e) => e[0] === id)?.[1] ?? id;
 
@@ -21,7 +21,7 @@ export function GroupOverview({
   onRecruit?: () => void;
 }) {
   const { t } = useTranslation("panel");
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const members = useTeam(groupId);
   const forms = useForms(members);
 
   return (

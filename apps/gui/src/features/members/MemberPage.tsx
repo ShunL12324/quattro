@@ -9,7 +9,7 @@ import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
 import { ENGINES, errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
 import { dayLabel, hhmm, roleLabel, runError } from "../../lib/format";
-import { actions, EMPTY, useStore } from "../../lib/store";
+import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several } from "../../lib/threads";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
@@ -32,6 +32,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const api = useStore((s) => s.api)!;
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const runSeq = useStore((s) => s.runSeq);
+  const liveRun = useStore((s) => s.liveRuns[liveKey(groupId, name)]);
   // the setup is the project's; the session and the runs are this thread's
   const threads = useStore((s) => several(s.groups, groupId));
   const m = members.find((x) => x.name === name);
@@ -197,7 +198,11 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         <div className="turn-list stack">
           {runs.map((r) => (
             <div key={r.id} className="turn">
-              <RunRow run={r} open={openRun === r.id} onToggle={() => toggleLog(r.id)} />
+              <RunRow
+                run={liveRun?.id === r.id ? liveRun : r}
+                open={openRun === r.id}
+                onToggle={() => toggleLog(r.id)}
+              />
               <Unfold open={openRun === r.id && logText !== null}>
                 {logText !== null && (
                   <RunLog

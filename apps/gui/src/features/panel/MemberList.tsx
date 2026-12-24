@@ -5,7 +5,7 @@
 // - idle: name and role; error: the result and 重试 (only then); stopped: the result.
 // Hovering or focusing a working row shows its whole command and the steps before it; a click or
 // Enter opens the member's page (a modal, #617); right-click or Shift+F10: mention, page, run log, stop.
-import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon, Reshape } from "../../design";
@@ -43,6 +43,7 @@ export function MemberList({
     el.classList.toggle("scrolled", el.scrollTop > 1);
     el.classList.toggle("more", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
   };
+  const rows = members.map((m) => m.id).join();
   useEffect(() => {
     const el = list.current;
     if (!el) return;
@@ -50,7 +51,7 @@ export function MemberList({
     watch.observe(el);
     for (const row of el.children) watch.observe(row);
     return () => watch.disconnect();
-  }, [members]);
+  }, [rows]);
   return (
     <>
       {/* the title stays in view; only the rows below it scroll */}
@@ -82,7 +83,8 @@ export function MemberList({
 /** How long a hover rests on a working row before its peek opens (a pass over the list opens none). */
 const PEEK_DELAY = 300;
 
-function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: string }) {
+/** (Memoized: a member's step draws its own row, not the whole list.) */
+const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: string }) {
   const { t } = useTranslation(["members", "common", "chat"]);
   const api = useStore((s) => s.api)!;
   const working = m.status === "working";
@@ -325,7 +327,7 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
       )}
     </article>
   );
-}
+});
 
 const peekId = (groupId: number, name: string) => `peek-${groupId}-${name}`;
 

@@ -13,7 +13,7 @@ describe("live events put together", () => {
 
   it("applies the first at once, then the newest of each member in rounds", () => {
     const got: DaemonEvent[] = [];
-    const on = batched((e) => got.push(e));
+    const on = batched((events) => got.push(...events));
     on(member(1, 1));
     expect(got).toEqual([member(1, 1)]);
     on(member(1, 2));
@@ -30,7 +30,7 @@ describe("live events put together", () => {
 
   it("keeps the order of everything else", () => {
     const got: DaemonEvent[] = [];
-    const on = batched((e) => got.push(e));
+    const on = batched((events) => got.push(...events));
     on(member(1, 1));
     on(member(1, 2));
     on(message);
