@@ -13,6 +13,7 @@ use crate::coded::coded;
 use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
 
 mod asides;
+mod figures;
 mod im;
 mod names;
 mod threads;
@@ -104,6 +105,7 @@ CREATE TABLE IF NOT EXISTS members (
     group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     title TEXT NOT NULL DEFAULT '',
+    figure TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL DEFAULT '',
     engine TEXT NOT NULL,
     model TEXT,
@@ -276,7 +278,7 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 );
 "#;
 
-const MEMBER_COLS: &str = "id, group_id, name, title, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at, waiting";
+const MEMBER_COLS: &str = "id, group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at, waiting";
 
 /// Every group and thread, for [`group_row`].
 const GROUPS: &str = "SELECT *, EXISTS (SELECT 1 FROM groups t WHERE t.project = groups.id) AS split FROM groups";
@@ -308,6 +310,7 @@ fn member_row(r: &Row) -> rusqlite::Result<Member> {
         group_id: r.get("group_id")?,
         name: r.get("name")?,
         title: r.get("title")?,
+        figure: r.get("figure")?,
         role: r.get("role")?,
         engine: r.get("engine")?,
         model: r.get("model")?,
@@ -530,6 +533,10 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'title'")?.exists([])? {
         conn.execute_batch("ALTER TABLE members ADD COLUMN title TEXT NOT NULL DEFAULT '';")?;
     }
+    if !conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'figure'")?.exists([])? {
+        conn.execute_batch("ALTER TABLE members ADD COLUMN figure TEXT NOT NULL DEFAULT '';")?;
+    }
+    figures::fill(conn)?;
     // version 2: every project has threads. Only an older version still reads the column
     if version < 2 {
         conn.execute_batch("UPDATE groups SET threads = 1 WHERE project IS NULL; PRAGMA user_version = 2;")?;
@@ -1039,6 +1046,20 @@ impl Store {
         Ok(st.query_map([group_id], member_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The members of a project in main and in every open thread, each with its last turn there
+    /// (Member::last_turn_at): what the office shows, in one read.
+    pub fn office(&self, project: i64) -> Result<Vec<Member>> {
+        let sql = format!(
+            "SELECT {MEMBER_COLS}, (SELECT COALESCE(ended_at, started_at) FROM runs WHERE member_id = members.id
+                                    ORDER BY started_at DESC LIMIT 1) AS last_turn
+             FROM members WHERE removed = 0 AND group_id IN
+               (SELECT id FROM groups WHERE id = ?1 OR (project = ?1 AND closed_at IS NULL))
+             ORDER BY group_id, is_lead DESC, id"
+        );
+        let read = |r: &Row| Ok(Member { last_turn_at: r.get("last_turn")?, ..member_row(r)? });
+        Ok(self.conn.prepare(&sql)?.query_map([project], read)?.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The models the engine's members use (None: the engine's default), each once.
     pub fn engine_models(&self, engine: &str) -> Result<Vec<Option<String>>> {
         let sql = "SELECT DISTINCT NULLIF(model, '') FROM members WHERE engine = ? AND removed = 0 ORDER BY 1";
@@ -1096,7 +1117,9 @@ impl Store {
                 now()
             ],
         )?;
-        self.member(self.conn.last_insert_rowid())
+        let id = self.conn.last_insert_rowid();
+        figures::fill(&self.conn)?;
+        self.member(id)
     }
 
     pub fn configure_member(&self, id: i64, cfg: &MemberConfig) -> Result<Member> {
@@ -1184,6 +1207,7 @@ impl Store {
              cursor = ? WHERE id = ?",
             params![seen, id],
         )?;
+        figures::fill(&self.conn)?;
         self.member(id)
     }
 
@@ -2404,7 +2428,7 @@ mod tests {
             "ALTER TABLE messages DROP COLUMN run_id; ALTER TABLE messages DROP COLUMN ask;
              ALTER TABLE messages DROP COLUMN answer; ALTER TABLE runs DROP COLUMN card_id;
              ALTER TABLE runs DROP COLUMN recent; ALTER TABLE members DROP COLUMN action;
-             ALTER TABLE members DROP COLUMN title; DROP TABLE renames;",
+             ALTER TABLE members DROP COLUMN title; ALTER TABLE members DROP COLUMN figure; DROP TABLE renames;",
         )
         .unwrap();
         conn.execute("INSERT INTO groups (name, cwd, created_at) VALUES ('g', '/tmp', '')", []).unwrap();
@@ -2536,7 +2560,8 @@ mod tests {
         let running = s.create_run(&m, "").unwrap();
         s.set_run_usage(running.id, Some(&used), None).unwrap();
         assert_eq!(s.member_tokens_done(m.id).unwrap(), Some(135), "the running turn is the app's to add");
-        assert_eq!(s.member_last_turn(m.id).unwrap(), Some(running.started_at), "at work now");
+        assert_eq!(s.member_last_turn(m.id).unwrap(), Some(running.started_at.clone()), "at work now");
+        assert_eq!(s.office(m.group_id).unwrap()[0].last_turn_at, Some(running.started_at));
     }
 
     #[test]

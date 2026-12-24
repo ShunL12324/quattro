@@ -211,5 +211,12 @@
       "then": "现在标为已完成，问题会撤回，干活的人会停下，任务卡留着不动。",
       "close": "仍然完成"
     }
+  },
+  "office": {
+    "title": "办公室",
+    "working_other": "{{count}} 人在工作",
+    "stuck_other": "{{count}} 人卡住",
+    "free_other": "{{count}} 人空闲",
+    "quiet": "这个项目里现在没有人在工作。"
   }
 }

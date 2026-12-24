@@ -62,15 +62,18 @@ let heightsFontKey = "";
 let lastRect = { width: 0, height: 0 };
 
 /** What the conversation reads of a member: not its status or activity, which change every step it takes. */
-type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "title" | "role" | "created_at" | "cursor">;
+type Seat = Pick<
+  Member,
+  "id" | "group_id" | "name" | "is_lead" | "title" | "figure" | "role" | "created_at" | "cursor"
+>;
 /** Written once for each list of members: every change of the store asks for it, in every chat kept open. */
 const seatsRead = new WeakMap<Member[], string>();
 function seatsOf(members: Member[]) {
   let json = seatsRead.get(members);
   if (json === undefined) {
     json = JSON.stringify(
-      members.map(({ id, group_id, name, is_lead, title, role, created_at, cursor }): Seat => {
-        return { id, group_id, name, is_lead, title, role, created_at, cursor };
+      members.map(({ id, group_id, name, is_lead, title, figure, role, created_at, cursor }): Seat => {
+        return { id, group_id, name, is_lead, title, figure, role, created_at, cursor };
       }),
     );
     seatsRead.set(members, json);
@@ -264,6 +267,22 @@ export function ChatView({ groupId }: { groupId: number }) {
     if (rect?.width) lastRect = rect;
   }, [rect]);
   const atEnd = useRef(true);
+  // the end's offset when the list was last there: only a move above it leaves the end. A list that
+  // grew before its own scroll landed is still followed.
+  const lastEnd = useRef(0);
+  const revealing = useRef(0);
+  /** Whether the chat is at its end or follows it; one that follows is scrolled there. */
+  const keepEnd = useCallback(() => {
+    const offset = virtualizer.scrollOffset ?? 0;
+    const end = virtualizer.getTotalSize() - (virtualizer.scrollRect?.height ?? 0);
+    if (end - offset <= AT_END_THRESHOLD_PX) {
+      lastEnd.current = end;
+      return true;
+    }
+    if (!atEnd.current || revealing.current || offset < lastEnd.current - AT_END_THRESHOLD_PX) return false;
+    virtualizer.scrollToEnd();
+    return true;
+  }, [virtualizer]);
   // the reading row and its offset from the scroller's top, kept from virtualizer state (no DOM reads)
   // so a width change can restore the reader's place if Chromium drops scroll anchoring on resize
   const anchor = useRef<{ key: string; top: number } | null>(null);
@@ -278,7 +297,6 @@ export function ChatView({ groupId }: { groupId: number }) {
   const resizing = useRef<{ mode: "end" } | { mode: "row"; key: string; top: number } | null>(null);
   const lastSize = useRef<{ width: number; height: number } | null>(null);
   const holdUntil = useRef(-Infinity);
-  const revealing = useRef(0);
   const revealGen = useRef(0);
   const cancelResize = useRef<(() => void) | null>(null);
   const scheduleResizeSync = useRef<(() => void) | null>(null);
@@ -325,6 +343,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     cancelResize.current?.();
     const el = scroller.current;
     atEnd.current = true;
+    lastEnd.current = virtualizer.scrollOffset ?? 0;
     committed.current = { atEnd: true, anchor: null };
     if (el) el.style.overflowAnchor = "none";
     showLatestRef.current = false;
@@ -471,8 +490,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     // it lays nothing out (#498)
     const follow = () => {
       if (resizing.current?.mode === "end") return;
-      const offset = virtualizer.scrollOffset ?? 0;
-      const end = virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0) <= AT_END_THRESHOLD_PX;
+      const end = keepEnd();
       if (end !== atEnd.current) {
         atEnd.current = end;
         el.style.overflowAnchor = end ? "none" : "auto";
@@ -546,7 +564,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       el.removeEventListener("pointerdown", onUserInput);
       el.removeEventListener("keydown", onKeyDown);
     };
-  }, [virtualizer, recordAnchor, scheduleCommit, syncLatest]);
+  }, [virtualizer, keepEnd, recordAnchor, scheduleCommit, syncLatest]);
   const items = virtualizer.getVirtualItems();
   const renderedKeys = items.map((it) => it.key).join(",");
   // the rows not drawn, as space before and after the drawn ones (the space under the last row is the
@@ -555,11 +573,22 @@ export function ChatView({ groupId }: { groupId: number }) {
   const after = Math.max(0, virtualizer.getTotalSize() - PAD_END - (items[items.length - 1]?.end ?? 0));
 
   // Keep the saved reading row current after settled commits, and re-sync after commits that land
-  // while a width change is settling.
+  // while a width change is settling. At the end, the end is kept here: the list itself follows only a
+  // row added after the last one, not one that comes in above a message still on its way.
   useLayoutEffect(() => {
     if (resizing.current) scheduleResizeSync.current?.();
     else if (!atEnd.current) recordAnchor();
+    else keepEnd();
   });
+
+  // What the boss sends is shown: the chat goes to its end, wherever it was.
+  const newestSent = sending[sending.length - 1]?.id ?? 0;
+  const lastSent = useRef(newestSent);
+  useLayoutEffect(() => {
+    if (newestSent <= lastSent.current) return;
+    lastSent.current = newestSent;
+    scrollToEnd();
+  }, [newestSent, scrollToEnd]);
 
   // Live UI or chat font size change: drop stale estimates, re-measure rows, and keep the newest end pinned.
   const prevFont = useRef(fontKey);
