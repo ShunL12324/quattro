@@ -112,13 +112,14 @@ fn until<T>(what: &str, mut there: impl FnMut() -> Option<T>) -> T {
         if let Some(t) = there() {
             return t;
         }
-        // (a folder in use is tried again after half a minute)
-        assert!(since.elapsed() < Duration::from_secs(60), "it never came: {what}");
+        // (a folder in use is tried again after half a minute, and git takes its time on a busy computer)
+        assert!(since.elapsed() < Duration::from_secs(180), "it never came: {what}");
         std::thread::sleep(Duration::from_millis(50));
     }
 }
 
-struct Daemon(Child, Core);
+/// With one client for all it is asked: a connection for each would use up the computer's ports.
+struct Daemon(Child, Core, ureq::Agent);
 
 impl Daemon {
     fn start(home: &Path, control: &Path) -> Self {
@@ -132,11 +133,12 @@ impl Daemon {
         let id = child.id();
         let read = || serde_json::from_slice(&fs::read(home.join("core.json")).ok()?).ok();
         let core = until("the core", || read().filter(|c: &Core| c.pid == id));
-        Self(child, core)
+        let agent = ureq::Agent::config_builder().http_status_as_error(false).proxy(None).build().new_agent();
+        Self(child, core, agent)
     }
 
     fn ask(&self, path: &str, body: Option<Value>) -> Value {
-        let agent = ureq::Agent::config_builder().http_status_as_error(false).proxy(None).build().new_agent();
+        let agent = &self.2;
         let (url, auth) = (format!("{}{path}", self.1.url), format!("Bearer {}", self.1.token));
         let mut answer = match body {
             Some(b) => agent.post(url).header("authorization", auth).send_json(b),

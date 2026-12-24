@@ -102,11 +102,15 @@ impl Pieces {
         lock(&self.projects).entry(path.into()).or_default().clone()
     }
 
-    /// `Project`, `Move`, `Branch`, `Place`, `Done`, `Merge` and `Solve`. Waits for git.
+    /// `Project`, `Move`, `Branch`, `Place`, `Done`, `Merge`, `Drop` and `Solve`. Waits for git.
     pub fn act(&self, store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
         if let Act::Solve { post, .. } = &request.act {
-            self.bring_in(store, who, post.0, request.key.trim())?;
-            return flow::act(store, who, request);
+            let key = request.key.trim();
+            let did = Self::heard(store, who, None, key)
+                .and_then(|()| self.bring_in(store, who, post.0, key))
+                .and_then(|()| flow::act(store, who, request));
+            // (it was said while git was at it)
+            return did.or_else(|e| Self::heard(store, who, None, key).and(Err(e)));
         }
         let key = request.key.trim();
         if key.is_empty() {
@@ -131,7 +135,9 @@ impl Pieces {
         if let Act::Place { post } = &request.act {
             return self.place(store, who, post.0, key);
         }
-        let (Act::Branch { work } | Act::Done { work, .. } | Act::Merge { work }) = &request.act else {
+        let (Act::Branch { work } | Act::Done { work, .. } | Act::Merge { work } | Act::Drop { work, .. }) =
+            &request.act
+        else {
             return Err(refuse(Refusal::Invalid, "not about a branch"));
         };
         let path = store.write(|tx| -> Result<_, Error> {
@@ -143,6 +149,10 @@ impl Pieces {
         let _only = lock(&project);
         if let Some(did) = store.write(|tx| tx.answered(key))? {
             return Ok(did);
+        }
+        if let Act::Drop { .. } = &request.act {
+            // (not while it goes in)
+            return flow::act(store, who, request);
         }
         let asking = |tx: &Tx| match &request.act {
             Act::Merge { .. } => {
@@ -179,10 +189,7 @@ impl Pieces {
                 write(&|_, _| Ok(()))
             }
             (Act::Done { result, .. }, tree) => {
-                // (kept, though this is refused)
-                if let Some(told) = store.write(|tx| flow::unheard(tx, &flow::asking(tx, who)?, work.0))? {
-                    return Err(refuse(Refusal::Conflict, told));
-                }
+                Self::heard(store, who, Some(work.0), key)?;
                 let mut went = Went::Nowhere;
                 if let Some(tree) = tree {
                     let left = self.uncommitted(&tree)?;
@@ -197,7 +204,14 @@ impl Pieces {
                         went = Went::In;
                     }
                 }
-                write(&|tx, piece| flow::done(tx, piece, result, went))
+                // (it was said while git was at it)
+                write(&|tx, piece| match flow::asking(tx, who)? {
+                    Some(me) if tx.open_turn(me.id)?.is_some() && !tx.unread(me.id, Some(work.0))?.is_empty() => {
+                        Err(refuse(Refusal::Conflict, "not done yet: something was written to you meanwhile"))
+                    }
+                    _ => flow::done(tx, piece, result, went),
+                })
+                .or_else(|e| Self::heard(store, who, Some(work.0), key).and(Err(e)))
             }
             (_, tree) => {
                 let tree = tree.filter(|_| piece.state == WorkState::Review).ok_or_else(|| {
@@ -236,6 +250,14 @@ impl Pieces {
                 })
             }
         }
+    }
+
+    /// Refused, with what was written to the one who asks and it did not hear yet; that it was told is kept.
+    fn heard(store: &Store, who: Who, work: Option<i64>, key: &str) -> Result<(), Error> {
+        let told = store.write(|tx| {
+            if tx.answered(key)?.is_some() { Ok(None) } else { flow::unheard(tx, &flow::asking(tx, who)?, work) }
+        })?;
+        told.map_or(Ok(()), |told| Err(refuse(Refusal::Conflict, told)))
     }
 
     /// Stop confirmed work and finish the removal once the last turn ends.
@@ -391,8 +413,9 @@ impl Pieces {
             if tx.answered(key)?.is_some() {
                 return Ok(None);
             }
-            flow::moderates(tx, &flow::asking(tx, who)?, post)?;
-            flow::all_done(tx, post)?;
+            let me = flow::asking(tx, who)?;
+            flow::moderates(tx, &me, post)?;
+            flow::can_be_solved(tx, me.as_ref(), post)?;
             Ok::<_, Error>(tx.post(post)?.map(|p| p.title))
         })?;
         let (Some(title), dir) = (title, Path::new(&whole.project)) else { return Ok(()) };
@@ -452,11 +475,19 @@ impl Pieces {
     /// The post's work goes in when the other post is through that works in the project's folder; which one.
     fn wait(&self, tx: &Tx, post: i64) -> Result<Option<Post>, Error> {
         let Some(this) = tx.post(post)? else { return Ok(None) };
-        let other = tx.works_there(this.project.0)?.filter(|id| *id != post);
-        if other.is_some() {
-            tx.set_waits(post, true)?;
+        let other = tx.works_there(this.project.0)?.filter(|id| *id != post).map_or(Ok(None), |id| tx.post(id))?;
+        if let Some(other) = &other {
+            Self::wait_for(tx, post, other)?;
         }
-        Ok(other.map_or(Ok(None), |id| tx.post(id))?)
+        Ok(other)
+    }
+
+    /// Until the other one makes room in the project's folder, which it does not while it waits for this one.
+    fn wait_for(tx: &Tx, post: i64, other: &Post) -> Result<(), Error> {
+        if tx.waits_through(other.id.0, post)? {
+            flow::go_first(tx, other)?;
+        }
+        Ok(tx.set_waits(post, true)?)
     }
 
     /// Where a moderator changes files itself: in the project's folder, one post at a time, or in the post's own.
@@ -483,6 +514,11 @@ impl Pieces {
             if let Some(did) = tx.answered(key)? {
                 return Ok(Some(did));
             }
+            // (it may have been solved or joined while this waited for git)
+            flow::moderates(tx, &flow::asking(tx, who)?, post)?;
+            if tx.post(post)?.is_none_or(|p| p.state == PostState::Done) {
+                return Err(refuse(Refusal::Conflict, "this post is solved: nothing is changed for it any more"));
+            }
             let has_own = tx.whole(post)?.is_some_and(|w| w.folder.is_some());
             let free = !has_own && tx.works_there(project.id.0)?.is_none_or(|p| p == post);
             if !free && git::checked_out(dir).is_ok() {
@@ -491,8 +527,8 @@ impl Pieces {
             // (without a branch checked out there is no other place; one that stands still is not waited for)
             other = tx.works_there(project.id.0)?.filter(|p| *p != post).map_or(Ok(None), |id| tx.post(id))?;
             other = other.take().filter(|p| p.state == PostState::Doing);
-            if other.is_some() {
-                tx.set_waits(post, true)?;
+            if let Some(other) = &other {
+                Self::wait_for(tx, post, other)?;
                 return Ok(None);
             }
             if free {
@@ -728,9 +764,11 @@ impl Pieces {
         let _only = lock(&project);
         let dir = Path::new(&whole.project);
         if !dir.is_dir()
-            || store
-                .write(|tx| tx.whole(whole.post))?
-                .is_none_or(|now| now.project != whole.project || now.folder != whole.folder)
+            // (the boss may have opened the post again since)
+            || !store
+                .write(|tx| tx.wholes_left())?
+                .iter()
+                .any(|w| w.post == whole.post && w.project == whole.project && w.folder == whole.folder)
         {
             return Ok(());
         }
@@ -778,6 +816,7 @@ mod tests {
     use crate::store::random;
 
     mod killed;
+    mod meanwhile;
 
     struct Bench {
         store: Store,
@@ -835,6 +874,7 @@ mod tests {
                 | Act::Place { .. }
                 | Act::Done { .. }
                 | Act::Merge { .. }
+                | Act::Drop { .. }
                 | Act::Solve { .. } => self.pieces.act(&self.store, who, &request),
                 _ => flow::act(&self.store, who, &request),
             };
@@ -1375,7 +1415,9 @@ mod tests {
         b.does(b.moderator, Act::Join { post: b.post, into: third }).unwrap();
         assert_eq!(row(second).waits_for, Some(third));
         let solve = Act::Solve { post: third, result: "Done".into(), title: None, section: None, body: None };
-        b.does(Who::Session(of(third).session.id), solve).unwrap();
+        let three = Who::Session(of(third).session.id);
+        assert!(b.does(three, solve.clone()).unwrap_err().message.contains("Do it"), "it hears of what it got first");
+        b.does(three, solve).unwrap();
         assert_eq!(row(second).waits_for, None);
         let given = schedule::start(&b.store, 9).unwrap();
         assert_eq!(

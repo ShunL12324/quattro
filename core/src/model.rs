@@ -16,6 +16,8 @@ pub const MOST_TURNS: i64 = 40;
 /// What a failed run waits for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Again {
+    /// The core ended before handing over the task. A new core can start it immediately.
+    Unstarted,
     /// Nothing: it is tried once more, then the boss has to look at it.
     Once,
     /// The network, or the service.

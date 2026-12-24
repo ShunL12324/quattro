@@ -86,7 +86,9 @@ fn stand_in() {
                 assert_eq!(p["expectedTurnId"], format!("t{turn}"));
                 let text = p["input"][0]["text"].as_str().unwrap();
                 writeln!(calls, "steer {text}").unwrap();
-                if text == "raced" {
+                if text == "unanswered" {
+                    continue;
+                } else if text == "raced" {
                     end(format!("t{turn}"), "completed");
                     send(json!({"id":v["id"],"error":{"code":-32600,"message":"no active turn to steer"}}));
                 } else {
@@ -109,6 +111,9 @@ struct Going {
     task: tokio::task::JoinHandle<anyhow::Result<()>>,
     reports: Arc<Mutex<Vec<Report>>>,
 }
+
+#[path = "codex/interrupt.rs"]
+mod interrupt;
 
 fn run(home: &Path, start: Start) -> Going {
     let args = ["--ignored", "--exact", "stand_in", "--nocapture"];
