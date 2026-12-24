@@ -871,6 +871,28 @@ test("removeProject refuses with conflict while members work, removes on stop=tr
   await waitFor(() => store.getProjectIds().includes(1) && store.post.size === postCount);
 });
 
+test("the boss's phone is connected step by step, and a refusal says why", async () => {
+  const core = await serve({ fixture: "post", pace: 5 });
+  cleanup.push(() => core.close());
+  const store = new Store();
+  const conn = new Connection(store, { resolveTarget: async () => ({ url: core.url, token: core.token }) });
+  cleanup.push(() => conn.stop());
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live");
+
+  await expect(conn.setWeChat({ do: "on", lang: "zh" })).rejects.toBeInstanceOf(RefusedError);
+  let phone = await conn.setWeChat({ do: "connect", lang: "zh" });
+  expect(phone.state).toBe("starting");
+  let qr: string | null = null;
+  while (phone.state !== "code") {
+    phone = (await conn.getWeChat())!;
+    qr ??= phone.qr;
+  }
+  expect(qr).toContain("<svg");
+  expect(await conn.setWeChat({ do: "code", code: "77" })).toMatchObject({ state: "on", qr: null, error: null });
+  expect((await conn.setWeChat({ do: "disconnect" })).state).toBe("none");
+});
+
 test("clears stale now lines when leaving or switching the watched post", async () => {
   const core = await serve({ fixture: "post", pace: 20 });
   cleanup.push(() => core.close());

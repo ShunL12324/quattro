@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager, Window, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
-use super::data_dir;
+use super::{NAME, data_dir};
 
 enum Hint {
     First,
@@ -62,16 +62,16 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
     let (open, quit) = if chinese() {
-        ("打开 Quattro Next", "退出 Quattro Next（成员继续工作）")
+        (format!("打开 {NAME}"), format!("退出 {NAME}（成员继续工作）"))
     } else {
-        ("Open Quattro Next", "Quit Quattro Next (members keep working)")
+        (format!("Open {NAME}"), format!("Quit {NAME} (members keep working)"))
     };
     let open = MenuItem::with_id(app, "tray-open", open, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray-quit", quit, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("bundled app icon").clone())
-        .tooltip("Quattro Next")
+        .tooltip(NAME)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -186,20 +186,25 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             let message = match (cfg!(windows), chinese()) {
                 (true, true) => {
                     "窗口将收进系统托盘。成员会继续工作，你仍会收到已开启的通知。点击托盘图标可重新打开窗口。"
+                        .to_string()
                 }
                 (true, false) => {
-                    "Quattro Next will stay in the system tray. Members keep working and your enabled notifications continue. Click the tray icon to reopen the window."
+                    format!(
+                        "{NAME} will stay in the system tray. Members keep working and your enabled notifications continue. Click the tray icon to reopen the window."
+                    )
                 }
                 (false, true) => {
-                    "关窗后，成员会继续工作，你仍会收到已开启的通知。点击程序坞中的 Quattro Next 可重新打开窗口。"
+                    format!("关窗后，成员会继续工作，你仍会收到已开启的通知。点击程序坞中的 {NAME} 可重新打开窗口。")
                 }
                 (false, false) => {
-                    "Members keep working and your enabled notifications continue after you close the window. Click Quattro Next in the Dock to reopen it."
+                    format!(
+                        "Members keep working and your enabled notifications continue after you close the window. Click {NAME} in the Dock to reopen it."
+                    )
                 }
             };
             let main = window.clone();
             let ok = MessageDialogButtons::OkCustom(if chinese() { "好" } else { "OK" }.into());
-            window.dialog().message(message).title("Quattro Next").buttons(ok).parent(window).show(move |_| {
+            window.dialog().message(message).title(NAME).buttons(ok).parent(window).show(move |_| {
                 main.state::<CloseHint>().acknowledge();
                 hide(&main);
             });

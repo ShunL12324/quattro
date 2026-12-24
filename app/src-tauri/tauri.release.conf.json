@@ -3,7 +3,14 @@
   "build": { "beforeBuildCommand": "pnpm build && node scripts/sidecar.mjs" },
   "bundle": {
     "targets": ["nsis", "app", "dmg"],
+    "createUpdaterArtifacts": true,
     "externalBin": ["binaries/quattro"],
-    "windows": { "nsis": { "installerIcon": "icons/icon.ico", "languages": ["SimpChinese", "English"] } }
+    "windows": {
+      "nsis": {
+        "installerHooks": "./windows/hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "languages": ["SimpChinese", "English"]
+      }
+    }
   }
 }

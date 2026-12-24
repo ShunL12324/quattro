@@ -24,6 +24,10 @@
   margin-top: auto;
 }
 
+[data-frame] > nav > .rail-row + .rail-row {
+  margin-top: 0;
+}
+
 [data-frame] > nav > * {
   flex: none;
 }

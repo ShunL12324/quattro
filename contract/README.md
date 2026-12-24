@@ -191,6 +191,58 @@ What makes one project's threads fork without end is that something else comes u
 - A member is told the path of each file in what it reads, and sends one with `quattro say --attach PATH`.
 - Files copied in the file manager are not uploaded when pasted: the app inserts their paths.
 
+## WeChat
+
+The boss's phone when they are not at the computer: what waits for them goes there, and they answer there. One WeChat
+account for the core, one conversation for all projects. The core speaks to it itself; no member knows of it.
+
+**What goes out.** Three things, each once, and only what came after WeChat was connected:
+
+- a question that is open, with its options as `A`, `B`, … and the moderator's `best` marked;
+- a post of the boss's own (`author` is `null`) that was solved, with its `result`; not one that was joined to another;
+- a post that is `halted`, with its `error`; not when the boss stopped it, nor while it has a `retry_at` or `waits_for`.
+
+- It is worked out from the rows when it goes out, never queued: a question answered meanwhile, or a post the boss has
+  looked at since (`seen_at`), is left out. What was sent is remembered, so a new core does not say it again.
+- Nothing goes out while an app has `Watch.front` set (the window is on the screen and has the focus), nor in the minute
+  after: what the boss looked at by then is seen, the rest goes out. An app whose connection is gone is not in front.
+- It waits 5 seconds for more. All that is due is one message, questions first. Each entry begins with the project's name, `#12` and the title.
+- WeChat takes about 10 messages after each one of the boss's, for 24 hours. The core sends 9 at most. The last but one
+  says so. What does not fit waits and goes out with the boss's next message; `.` is enough for that.
+- Pictures and files in a question or a result follow as messages of their own, two at most; the text says how many more there are.
+
+**What comes in.** Only the connected account is listened to. The first that fits:
+
+| The boss writes                            | What happens                                                                            |
+| ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `.`                                        | what waits goes out                                                                     |
+| `?` or `？`                                | a short list: what waits for the boss, what is at work, the projects                    |
+| `#12`                                      | how that post stands: state, result or question, last word                              |
+| `#12 text`, or a message quoted from there | `text` goes into that post                                                              |
+| `+ text`                                   | a new post                                                                              |
+| `/name`, `/name text`                      | that project is used from now on; with text, a new post there                           |
+| anything else, one post waits for the boss | it answers its question, or lets the halted post go on                                  |
+| anything else, more than one waits         | nothing yet: the list of them; `#12` then sends the kept text there (10 minutes)        |
+| anything else                              | a new post in the project last used from WeChat; before that, where the boss last wrote |
+
+- "Waits" means here: shown on WeChat and still open or halted. What the phone never showed is not answered by accident.
+- Text that goes into a post with one open question answers it; a letter in front (`B`, `b：but smaller`) takes that
+  option. With several open in that post it is a comment on the post. A letter that is no option is text, and so is an English sentence ("A bit smaller").
+- `#12` is the post of that number that was last named in the conversation, else the one in the project last used.
+- Every text gets one line back that says where it went: `→ quattro #35, new`. No word on what then happens there.
+- A picture or file without text goes where the text less than 2 minutes before it went; else it is kept (10 minutes)
+  for the next text. A voice message is its transcript.
+- What cannot be carried out is answered with why, and nothing is kept.
+
+**Settings.** Boss only: `GET /wechat` answers a `WeChat`; `POST /wechat` with a `WeChatAct` does too. While the boss connects,
+the page asks again every second; the answer carries the QR code.
+
+- `connect` (also when the login ran out), `code` (a number the phone shows), `cancel`, `on`, `off`, `disconnect`.
+- `off`: nothing goes out or comes in, the account stays. What the boss writes to it meanwhile is not carried out later.
+- The core's own words are in the language that `connect` and `on` name, `zh` or `en`. Members' words go out as written, as plain text.
+- The account's key is in the database, like the boss's token; it is in no answer and no log.
+- After `/quit` the next core goes on from the same place.
+
 ## Standing members
 
 There is no page for them before step 4 (`member`, `leave`, `GET /engines` are for it). The boss asks for one in a post, in their own words, and its moderator runs
