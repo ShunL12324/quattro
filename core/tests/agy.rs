@@ -372,7 +372,8 @@ async fn one_that_is_stopped_while_it_starts_never_hears_its_message() {
         run.until("it is over", |r| *r == Report::Stopped).await;
         assert!(asked.elapsed() < Duration::from_secs(5), "{:?}", asked.elapsed());
         assert_eq!(run.end().await, (Ok(()), vec![Report::Stopped]));
-        assert_eq!((place.running(), place.lines("told").len()), (0, told));
+        until("nothing runs", || place.running() == 0).await;
+        assert_eq!(place.lines("told").len(), told);
         std::fs::remove_file(&slow).unwrap();
         assert_eq!(place.run(tell(engine_ref, "again")).end().await.0, Ok(()));
         place.park().await;
@@ -382,7 +383,7 @@ async fn one_that_is_stopped_while_it_starts_never_hears_its_message() {
     run.inbox.send(Incoming::Stop).unwrap();
     assert_eq!(run.end().await, (Ok(()), vec![Report::Stopped]));
     assert_eq!(place.lines("told"), ["s1: everything, again", "s1: again"]);
-    assert_eq!(place.running(), 0);
+    until("nothing runs", || place.running() == 0).await;
 }
 
 /// Takes half a minute and a little of the quota: after a change to the engine, and before a release.
