@@ -64,10 +64,11 @@ export interface Text {
     asking: string;
     doing: string;
     done: string;
-    /** The group of posts with something new. */
+    /** The group of solved posts with unseen updates. */
     news: string;
     /** On a row: how many comments are new. */
     fresh: (count: number) => string;
+    activity: (people: readonly { name: string; title?: string }[]) => string;
     more: (count: number) => string;
     pending: string;
     searchPlaceholder: string;
@@ -517,6 +518,9 @@ const ZH: Text = {
     done: "已解决",
     news: "有新的",
     fresh: (count) => `${count} 条新的`,
+    activity: (people) =>
+      people.map(({ name, title }) => (title ? `${name} 在做${title}` : `${name} 在处理这篇帖子`)).join("，") ||
+      "等待成员开始处理",
     more: (count) => `还有 ${count} 条`,
     pending: "发送中…",
     searchPlaceholder: "搜索，@名字 只看某人说的",
@@ -793,6 +797,9 @@ const EN: Text = {
     done: "Solved",
     news: "New",
     fresh: (count) => `${count} new`,
+    activity: (people) =>
+      people.map(({ name, title }) => `${name} is working on ${title || "this post"}`).join(", ") ||
+      "Waiting for work to start",
     more: (count) => `${count} more`,
     pending: "Sending…",
     searchPlaceholder: "Search words or @name",

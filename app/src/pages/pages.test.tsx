@@ -153,6 +153,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean; refuse
         retry_at: null,
         waits_for: null,
         working: [],
+        working_on: {},
         work: [],
         error: null,
         created_at: now,
@@ -487,6 +488,7 @@ describe("Home and Post pages (Step 3)", () => {
         retry_at: null,
         waits_for: null,
         working: [],
+        working_on: {},
         work: [],
         error: null,
         created_at: 1797900000000 - i * 60000,
@@ -592,7 +594,7 @@ describe("Home and Post pages (Step 3)", () => {
     await waitFor(() => host.querySelectorAll("button.hit").length > 0);
   });
 
-  it("moves a post to 有新的 with its count when members write, and back once it was seen", async () => {
+  it("keeps working posts in 进行中 with unread counts and groups only unseen solved posts in 有新的", async () => {
     const store = new Store();
     store.applySync(structuredClone(postFixture) as Sync);
     const { connection } = createMockTransport(store);
@@ -618,9 +620,17 @@ describe("Home and Post pages (Step 3)", () => {
 
     // #111 at work, #98 solved, #109 waits for the boss
     for (const n of [111, 98, 109]) await set(n, { fresh: 2 });
-    expect([111, 98, 109].map(groupOf)).toEqual(["news", "news", "asking"]);
-    // the newest first, solved or not: #111, #110, #98
-    expect(store.getHomeGroups(1).news.map((id) => store.getPost(id)!.n)).toEqual([111, 110, 98]);
+    expect([111, 98, 109].map(groupOf)).toEqual(["doing", "news", "asking"]);
+    const activeRow = host.querySelector(`[data-id="${store.getPostByNumber(1, 111)!.key}"]`)!;
+    expect(activeRow.getAttribute("data-news")).toBe("false");
+    expect(activeRow.querySelector(".post-title small")?.textContent).toBe(getText().home.fresh(2));
+    expect(activeRow.querySelector(".post-line")?.textContent).toBe(
+      getText().home.activity([
+        { name: "mira", title: "聊天表格" },
+        { name: "iris", title: "知识文档表格" },
+      ]),
+    );
+    expect(store.getHomeGroups(1).news.map((id) => store.getPost(id)!.n)).toEqual([110, 98]);
     expect(host.querySelectorAll(".post-title small").length).toBe(4);
     for (const n of [111, 98, 110]) await act(async () => connection.seen(store.getPostByNumber(1, n)!.id));
     expect([111, 98, 110].map(groupOf)).toEqual(["doing", "done", "done"]);
@@ -1576,7 +1586,7 @@ describe("Home and Post pages (Step 3)", () => {
     expect(row108.textContent).toContain("09:15");
     expect(row108.textContent).not.toContain(t.retry.now);
 
-    // When the post runs again (retry_at clears to null), the Home row returns to its normal last line.
+    // When the post runs again (retry_at clears to null), the Home row shows current activity again.
     await act(async () => {
       store.applySync({
         db: "fixture",
@@ -1599,7 +1609,7 @@ describe("Home and Post pages (Step 3)", () => {
       el.textContent?.includes("任务完成后，要不要自动清理临时文件"),
     )!;
     expect(updated106.textContent).not.toContain(expectedAway);
-    expect(updated106.textContent).toContain("大文件多半是构建产物");
+    expect(updated106.textContent).toContain(t.home.activity([]));
   });
 
   it("shows calm retry_at line with Try now button on Post for outage and quota, and removes it when resumed or running again", async () => {

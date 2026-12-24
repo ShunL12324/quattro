@@ -297,7 +297,7 @@ export class Store {
     return cached;
   }
 
-  /** The same without what is new; that is a group of its own, below what waits for the boss. */
+  /** Solved posts with unseen updates have their own group below what waits for the boss. */
   getHomeGroups(projectId: Id | null): HomeGroups {
     if (projectId === null) return EMPTY_HOME_GROUPS;
     let cached = this.homeGroupsCache.get(projectId);
@@ -307,11 +307,10 @@ export class Store {
         const post = this.post.get(id)!;
         return post.news || post.fresh > 0;
       };
-      const newest = (a: Id, b: Id) => this.post.get(b)!.active_at - this.post.get(a)!.active_at || b - a;
       cached = {
         asking,
-        news: [...doing, ...done].filter(isNew).sort(newest),
-        doing: doing.filter((id) => !isNew(id)),
+        news: done.filter(isNew),
+        doing,
         done: done.filter((id) => !isNew(id)),
       };
       this.homeGroupsCache.set(projectId, cached);

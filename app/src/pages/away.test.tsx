@@ -35,6 +35,7 @@ const post = (change: Partial<PostRow> = {}): PostRow => ({
   fresh: 0,
   seen_at: 100,
   working: [],
+  working_on: {},
   work: [],
   created_at: 10,
   active_at: 200,
