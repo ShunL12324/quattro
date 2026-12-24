@@ -140,26 +140,24 @@ export function ChatView({ groupId }: { groupId: number }) {
       if (shown[i].sender === "boss" && shown[i].kind !== "system") return shown[i].id;
     return 0;
   }, [shown]);
-  // 已读 under every boss message: who it reached (as the daemon routes it, among the members there when it
-  // was sent) and who has picked it up
-  const receipts = useMemo(() => {
-    const out = new Map<number, Receipt>();
-    for (const m of messages) {
-      if (m.sender !== "boss" || m.kind !== "chat") continue;
-      const present = members.filter((x) => Date.parse(x.created_at) <= Date.parse(m.created_at));
-      const ment = m.mentions;
-      const replied = m.reply_to ? byId.get(m.reply_to)?.sender : undefined;
-      const to = ment.includes("all") ? present : present.filter((x) => ment.includes(x.name) || x.name === replied);
-      const reached = to.length ? to : present.filter((x) => x.is_lead);
-      const names = (read: boolean) =>
-        reached
-          .filter((x) => x.cursor >= m.id === read)
-          .map((x) => x.name)
-          .join(",");
-      out.set(m.id, { read: names(true), unread: names(false) });
-    }
-    return out;
-  }, [messages, members, byId]);
+  // 已读 under a boss message: who it reached (as the daemon routes it, among the members there when it was
+  // sent) and who has picked it up. Asked for the rows drawn only: a chat holds thousands of messages.
+  const joined = useMemo(() => members.map((x) => ({ ...x, at: Date.parse(x.created_at) })), [members]);
+  const receiptOf = (m: Message): Receipt | undefined => {
+    if (m.sender !== "boss" || m.kind !== "chat") return undefined;
+    const sent = Date.parse(m.created_at);
+    const present = joined.filter((x) => x.at <= sent);
+    const ment = m.mentions;
+    const replied = m.reply_to ? byId.get(m.reply_to)?.sender : undefined;
+    const to = ment.includes("all") ? present : present.filter((x) => ment.includes(x.name) || x.name === replied);
+    const reached = to.length ? to : present.filter((x) => x.is_lead);
+    const names = (read: boolean) =>
+      reached
+        .filter((x) => x.cursor >= m.id === read)
+        .map((x) => x.name)
+        .join(",");
+    return { read: names(true), unread: names(false) };
+  };
   // Only new arrivals animate. A conversation opened from the rail is visible immediately.
   const [baseline, setBaseline] = useState<number | null>(null);
   if (baseline === null && loaded) setBaseline(taken[taken.length - 1]?.id ?? 0);
@@ -732,26 +730,29 @@ export function ChatView({ groupId }: { groupId: number }) {
     focusComposer();
   }, [groupId, scrollToEnd]);
 
-  const one = (m: Message) => (
-    <MessageRow
-      key={m.id}
-      m={m}
-      forms={forms}
-      role={roles[m.sender]}
-      names={names}
-      groupId={groupId}
-      earlier={m.id < lastOwn && m.sender === "boss"}
-      waiting={waiting.has(m.id)}
-      choice={choices.get(m.id)}
-      reply={replies.get(m.id)}
-      quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
-      readBy={receipts.get(m.id)?.read}
-      unreadBy={receipts.get(m.id)?.unread}
-      fresh={baseline !== null && m.id > baseline}
-      showsRun={lastOfRun.has(m.id)}
-      findCurrent={findCurrentId === m.id}
-    />
-  );
+  const one = (m: Message) => {
+    const receipt = receiptOf(m);
+    return (
+      <MessageRow
+        key={m.id}
+        m={m}
+        forms={forms}
+        role={roles[m.sender]}
+        names={names}
+        groupId={groupId}
+        earlier={m.id < lastOwn && m.sender === "boss"}
+        waiting={waiting.has(m.id)}
+        choice={choices.get(m.id)}
+        reply={replies.get(m.id)}
+        quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
+        readBy={receipt?.read}
+        unreadBy={receipt?.unread}
+        fresh={baseline !== null && m.id > baseline}
+        showsRun={lastOfRun.has(m.id)}
+        findCurrent={findCurrentId === m.id}
+      />
+    );
+  };
   const draw = (r: Row) =>
     r.kind === "day" ? (
       <DayLine m={r.m} />
