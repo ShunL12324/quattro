@@ -109,6 +109,23 @@ async function installThreads(page, groupId) {
       await route.fulfill({ response: res, json: [...list, ...threads] });
     },
   );
+  // the office: main's team at rest, and in each open thread the same people, at work where its row says so
+  await page.route(
+    (url) => url.pathname === `/api/groups/${groupId}/office`,
+    async (route) => {
+      const url = new URL(route.request().url());
+      const { members } = await (await route.fetch({ url: `${url.origin}/api/groups/${groupId}` })).json();
+      const team = members.map((m) => ({ ...m, status: "idle", waiting: null, action: null }));
+      const action = { kind: "run", target: "pnpm check" };
+      const inThread = (group) => (m) => ({
+        ...m,
+        group_id: group.id,
+        ...(group.at_work.includes(m.name) && { status: "working", action }),
+      });
+      const open = threads.filter((g) => !g.closed_at);
+      await route.fulfill({ json: [...team, ...open.flatMap((g) => team.map(inThread(g)))] });
+    },
+  );
   await page.route(
     (url) => /^\/api\/groups\/1\d\d\b/.test(url.pathname),
     async (route) => {

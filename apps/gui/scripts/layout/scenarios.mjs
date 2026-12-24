@@ -201,12 +201,48 @@ export const SCENARIOS = [
           }).length,
       );
       if (wide) fail(`${wide} rooms reach out of their tile, or are not drawn`);
+      // the app's own motion setting stops the figures, and lets them go on
+      const drawn = (motion) =>
+        page.evaluate(async (value) => {
+          const root = document.documentElement;
+          const [was, proto] = [root.dataset.motion, CanvasRenderingContext2D.prototype];
+          const { clearRect } = proto;
+          let count = 0;
+          root.dataset.motion = value;
+          await new Promise((done) => setTimeout(done, 200));
+          proto.clearRect = function (...args) {
+            count++;
+            return clearRect.apply(this, args);
+          };
+          await new Promise((done) => setTimeout(done, 600));
+          proto.clearRect = clearRect;
+          root.dataset.motion = was;
+          return count;
+        }, motion);
+      if (!(await drawn("full"))) fail("nobody at work moves");
+      if (await drawn("reduce")) fail("the figures move although motion is reduced");
       if (await tiles.count()) {
         const title = await tiles.first().locator("b").innerText();
         await tiles.first().click();
         await page.waitForTimeout(500);
         const head = await page.locator(".group-head:visible h2").innerText();
         if (!head.includes(title)) fail(`the room of "${title}" opens "${head}"`);
+      }
+      // from the office to another project and back, twice: no thread column stays behind
+      const here = await page.locator(".rail .group-row.selected").getAttribute("data-group");
+      for (let round = 0; round < 2; round++) {
+        await page.locator(".thread-pane .office-row").first().click();
+        await page.waitForTimeout(300);
+        await page.locator(`.rail .group-row:not([data-group="${here}"])`).first().click();
+        await page.waitForTimeout(300);
+        if (await page.locator(".office-page").count()) fail("the office stays when another project opens");
+        await page.locator(`.rail .group-row[data-group="${here}"]`).click();
+        await page.waitForTimeout(300);
+        const columns = await page.locator(".thread-pane").count();
+        if (columns !== 1) {
+          fail(`${columns} thread columns after leaving the office for another project`);
+          break;
+        }
       }
       return out;
     },
