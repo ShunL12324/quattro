@@ -85,6 +85,26 @@ export function bounds({ w, d }: Plan): Box {
   return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
 }
 
+export interface Layout {
+  plan: Plan;
+  box: Box;
+  /** Each desk's figure: the left and top edge of its picture in the drawing, in units. */
+  seats: [number, number][];
+}
+
+export function layoutFor(count: number): Layout {
+  const p = plan(count);
+  const box = bounds(p);
+  return {
+    plan: p,
+    box,
+    seats: p.desks.map((desk) => {
+      const [x, y] = project(desk);
+      return [x - box.left - FIGURE.size * FIGURE.x, y - box.top - FIGURE.size * FIGURE.y];
+    }),
+  };
+}
+
 /** The faces and lines of an empty room, from back to front, each with its class and its corners in units. */
 export function faces({ w, d }: Plan): { part: string; open?: boolean; points: string }[] {
   const face = (part: string, corners: Point[], open = false) => ({

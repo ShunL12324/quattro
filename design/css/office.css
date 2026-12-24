@@ -77,30 +77,27 @@
 .office-stage .rim {
   stroke: var(--office-rim);
 }
-/* a figure's picture is 240/126 units wide; at work it is a strip of ten */
+.office-figures {
+  position: absolute;
+  inset: 0;
+}
+.office-figures > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* where a figure is, for the pointer: its picture is 240/126 units wide, with empty edges */
 .office-figure {
   position: absolute;
   top: calc(var(--y) * var(--unit));
   left: calc(var(--x) * var(--unit));
   width: calc(var(--unit) * 240 / 126);
   aspect-ratio: 1;
-  overflow: hidden;
-  transition: opacity var(--fade) var(--ease);
-}
-.office-figure > img {
-  display: block;
-  height: 100%;
-  max-width: none;
-}
-.office-figure.work > img {
-  will-change: transform;
+  clip-path: inset(4% 12%);
 }
 /* nobody here: the room is tidied and dark */
 .office-room.empty .office-stage {
   opacity: 0.5;
-}
-.office-room.pointing .office-figure:not(.pointed) {
-  opacity: 0.4;
 }
 /* what the pose alone does not say: stuck, or waiting for something */
 .office-figure > i {

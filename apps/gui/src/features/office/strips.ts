@@ -1,11 +1,12 @@
-// Moving pictures: a strip holds ten frames side by side. One timer turns all of them ten times a second; a CSS
-// steps() animation would have the window draw sixty times a second for the same ten pictures (#card-1079: 40 of them
-// took about 35% of a core, this about 7%).
-const FRAMES = 10;
-const EVERY = 100;
+// The beat of all moving pictures: ten times a second, one timer for the whole window. A CSS steps() animation would
+// have the window draw sixty times a second for the same ten pictures, and moving each figure as an element of its
+// own has the browser look at the styles of the page each time; so each room draws its figures on one canvas.
+export const FRAMES = 10;
+const EVERY = 1000 / FRAMES;
 
-const seen = new Map<HTMLElement, number>();
-const waiting = new Map<Element, number>();
+type Draw = (beat: number) => void;
+const rooms = new Map<Element, Draw>();
+const seen = new Set<Element>();
 let timer = 0;
 let beat = 0;
 let watch: IntersectionObserver | undefined;
@@ -13,10 +14,10 @@ let still: MediaQueryList | undefined;
 
 function turn() {
   beat = (beat + 1) % FRAMES;
-  for (const [el, offset] of seen) el.style.transform = `translateX(${(-100 / FRAMES) * ((beat + offset) % FRAMES)}%)`;
+  for (const el of seen) rooms.get(el)?.(beat);
 }
 
-/** Runs while a strip is on the screen, the window is shown and motion is wanted. */
+/** Runs while a room is on the screen, the window is shown and motion is wanted. */
 function check() {
   const on = seen.size > 0 && !document.hidden && !still!.matches;
   if (on && !timer) timer = window.setInterval(turn, EVERY);
@@ -26,27 +27,29 @@ function check() {
   }
 }
 
-/** Plays a strip while it is on the screen, `offset` frames ahead of the others. Returns what stops it. */
-export function play(el: HTMLElement, offset: number): () => void {
+/** Calls `draw` at each beat while `el` is on the screen. Returns what stops it. */
+export function onBeat(el: Element, draw: Draw): () => void {
   if (!watch) {
     still = matchMedia("(prefers-reduced-motion: reduce)");
     still.addEventListener("change", check);
     document.addEventListener("visibilitychange", check);
     watch = new IntersectionObserver((entries) => {
       for (const e of entries) {
-        const at = waiting.get(e.target);
-        if (at !== undefined && e.isIntersecting) seen.set(e.target as HTMLElement, at);
-        else seen.delete(e.target as HTMLElement);
+        if (e.isIntersecting && rooms.has(e.target)) seen.add(e.target);
+        else seen.delete(e.target);
       }
       check();
     });
   }
-  waiting.set(el, offset);
+  rooms.set(el, draw);
   watch.observe(el);
   return () => {
     watch!.unobserve(el);
-    waiting.delete(el);
+    rooms.delete(el);
     seen.delete(el);
     check();
   };
 }
+
+/** The beat now, for a drawing outside of it. */
+export const now = () => beat;
