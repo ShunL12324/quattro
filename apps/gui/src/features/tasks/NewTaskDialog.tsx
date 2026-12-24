@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../design";
 import { useForms } from "../../design/helpers";
-import { type Card, errorText, type Member } from "../../lib/api";
-import { actions, EMPTY, useStore } from "../../lib/store";
+import { type Card, errorText } from "../../lib/api";
+import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
 import { Dialog } from "../../ui/Dialog";
 import { DialogFoot, Field } from "../../ui/Form";
 import { Select, type SelectItem } from "../../ui/Select";
@@ -21,7 +21,7 @@ export function NewTaskDialog({
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api)!;
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const members = useTeam(groupId);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const forms = useForms(members);
   const titleId = useId();

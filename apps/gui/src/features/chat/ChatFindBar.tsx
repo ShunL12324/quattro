@@ -5,8 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import type { Member } from "../../lib/api";
-import { EMPTY, useStore } from "../../lib/store";
+import { useTeam } from "../../lib/store";
 import { Select, type SelectItem } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
 import { chatFind, useChatFind } from "./chatFind";
@@ -14,7 +13,7 @@ import { chatFind, useChatFind } from "./chatFind";
 export function ChatFindBar({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["chat", "common"]);
   const find = useChatFind();
-  const members = useStore((s) => (s.members[groupId] ?? EMPTY) as Member[]);
+  const members = useTeam(groupId);
   const forms = useForms(members);
   const inputRef = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
