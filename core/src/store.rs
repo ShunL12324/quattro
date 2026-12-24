@@ -1839,6 +1839,12 @@ impl Tx<'_> {
         self.run("update turn set origin = ?2 where id = ?1", [turn, origin]).map(drop)
     }
 
+    /// The run was stopped before its engine began: whatever it was told, it may not have heard, its rules included.
+    pub fn never_began(&self, (session, turn): (i64, i64)) -> Sql<()> {
+        self.run("update turn set origin = null where id = ?1", [turn])?;
+        self.run("update session set told = null where id = ?1", [session]).map(drop)
+    }
+
     /// What the run used so far.
     pub fn set_tokens(&self, (session, turn): (i64, i64), used: Tokens) -> Sql<()> {
         let sql = "update turn set input = ?2, cached = ?3, output = ?4 where id = ?1";

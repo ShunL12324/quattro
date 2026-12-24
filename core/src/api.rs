@@ -338,10 +338,8 @@ fn soon(core: Arc<Core>, what: fn(&Core) -> &Notify) -> Response {
 /// What an engine tells about a session's run.
 async fn hook(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     let session = member(&core, &headers)?;
-    if let Ok(event) = serde_json::from_slice(&body) {
-        core.runs.hook(session, event);
-    }
-    Ok(json(StatusCode::OK, &serde_json::json!({})))
+    let answer = serde_json::from_slice(&body).map(|event| core.runs.hook(session, event));
+    Ok(json(StatusCode::OK, &answer.unwrap_or_else(|_| serde_json::json!({}))))
 }
 
 /// `quattro read`: the post as text; what waited for the session is its run's from now on, and done

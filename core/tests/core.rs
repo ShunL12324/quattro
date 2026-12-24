@@ -10,10 +10,9 @@ use futures_util::{SinkExt, StreamExt};
 use quattro_core::contract::*;
 use quattro_core::core::serve;
 use quattro_core::engine::fault::Fault;
-use quattro_core::engine::{Boxed, Engine, Engines, Incoming, Job, Report, Start};
+use quattro_core::engine::{Boxed, Engine, Engines, Inbox, Incoming, Job, Report, Start};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
-use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_tungstenite::tungstenite::Message;
 
 /// Does what the post's text says; keeps what it was given.
@@ -42,7 +41,7 @@ impl Script {
     async fn play(
         &self,
         job: &Job,
-        inbox: &mut UnboundedReceiver<Incoming>,
+        inbox: &mut Inbox,
         report: &(dyn Fn(Report) + Send + std::marker::Sync),
     ) -> anyhow::Result<()> {
         let text = match &job.start {
@@ -51,6 +50,27 @@ impl Script {
             Start::Tell { engine_ref: None, whole, .. } => whole.clone(),
         };
         self.given.lock().unwrap().push(text.clone());
+        if text.contains("slow start") && !job.cwd.join("quick").exists() {
+            inbox.stopped().await;
+            report(Report::Stopped);
+            let (url, token) = (format!("{}/hook", job.url), format!("Bearer {}", job.token));
+            let hook = async |event: Value| {
+                let (url, token) = (url.clone(), token.clone());
+                let sent = move || {
+                    let mut answer = ureq::post(url).header("authorization", token).send_json(event).unwrap();
+                    answer.body_mut().read_to_string().unwrap()
+                };
+                tokio::task::spawn_blocking(sent).await.unwrap()
+            };
+            while !job.cwd.join("quick").exists() {
+                let answer = hook(json!({ "hook_event_name": "UserPromptSubmit", "session_id": "talk" })).await;
+                assert!(answer.contains("block"), "{answer}");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            report(Report::HandedOver { engine_ref: "never".into(), origin: 1 });
+            self.given.lock().unwrap().push("cleaned up".into());
+            return Ok(());
+        }
         // (each session has a conversation of its own)
         let talk = if job.rules.contains("You work on one post") { job.token.clone() } else { "talk".into() };
         report(Report::HandedOver { engine_ref: talk, origin: 42 });
@@ -131,7 +151,7 @@ impl Script {
 impl Script {
     /// The moderator gives kai and rex a piece each and mia one after both, and solves the post after that; whoever
     /// is told to `hold` does so until it is stopped, or its core is.
-    async fn split(&self, job: &Job, inbox: &mut UnboundedReceiver<Incoming>, text: &str) -> anyhow::Result<()> {
+    async fn split(&self, job: &Job, inbox: &mut Inbox, text: &str) -> anyhow::Result<()> {
         if job.rules.contains("You work on one post") {
             if text.contains("hold") || text.starts_with("follow ") {
                 while !matches!(inbox.recv().await, Some(Incoming::Stop) | None) {}
@@ -212,7 +232,7 @@ impl Engine for Script {
     fn run<'a>(
         &'a self,
         job: &'a Job,
-        inbox: &'a mut UnboundedReceiver<Incoming>,
+        inbox: &'a mut Inbox,
         report: &'a (dyn Fn(Report) + Send + std::marker::Sync),
     ) -> Boxed<'a, anyhow::Result<()>> {
         Box::pin(self.play(job, inbox, report))
@@ -501,6 +521,40 @@ async fn the_boss_stops_it_and_the_next_core_tells_the_work_again() {
     assert!(given.len() == 1 && given[0].contains("Your last turn broke off."), "{given:?}");
 }
 
+/// It is over at once, though its engine still has something to end; the next run waits for that.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_stopped_while_it_starts_is_over_at_once() {
+    let home = tempfile::tempdir().unwrap();
+    let (engine, _core) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let post = c.post(home.path(), "k", "slow start").await;
+    while engine.given.lock().unwrap().is_empty() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let stop = async |key: &str| {
+        let asked = Instant::now();
+        c.did(json!({ "key": key, "do": "stop", "post": post, "work": null })).await;
+        c.until(post, |s| s.rows.post[0].state == PostState::Halted).await;
+        assert!(asked.elapsed() < Duration::from_secs(2), "{:?}", asked.elapsed());
+    };
+    stop("s1").await;
+    // the next one, stopped while it waits, and one more
+    c.did(json!({ "key": "m1", "do": "say", "post": post, "parent": null, "body": "one" })).await;
+    c.until(post, |s| s.rows.post[0].state == PostState::Doing).await;
+    stop("s2").await;
+    c.did(json!({ "key": "m2", "do": "say", "post": post, "parent": null, "body": "two" })).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(engine.given.lock().unwrap().len(), 1, "the last one is not gone yet");
+    let project = home.path().join("project");
+    std::fs::write(if project.is_dir() { project } else { home.path().into() }.join("quick"), "").unwrap();
+    c.until(post, |s| s.rows.post[0].state == PostState::Done).await;
+    let given = engine.given.lock().unwrap().clone();
+    assert_eq!((given.len(), &*given[1]), (3, "cleaned up"), "{given:?}");
+    // (a new conversation, told everything)
+    assert!(["slow start", "one", "two"].iter().all(|t| given[2].contains(t)), "{given:?}");
+    assert!(!given[2].starts_with("never"), "{given:?}");
+}
+
 /// The first core ends right after it wrote down that the run has the comment, after the engine got it but
 /// did not say so, and after it said so.
 #[tokio::test(flavor = "multi_thread")]
@@ -639,7 +693,7 @@ impl Engine for SwitchEngine {
     fn run<'a>(
         &'a self,
         job: &'a Job,
-        _: &'a mut UnboundedReceiver<Incoming>,
+        _: &'a mut Inbox,
         report: &'a (dyn Fn(Report) + Send + std::marker::Sync),
     ) -> Boxed<'a, anyhow::Result<()>> {
         Box::pin(async move {
