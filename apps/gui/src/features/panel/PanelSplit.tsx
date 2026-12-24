@@ -5,7 +5,7 @@
 import { useLayoutEffect } from "react";
 import { useTranslation } from "react-i18next";
 
-const KEY = "quattro.teamHeight";
+const KEY = "quattro.teamRows";
 /** px per ↑/↓ */
 const STEP = 16;
 
@@ -42,10 +42,11 @@ function bounds(split: HTMLElement) {
   const style = getComputedStyle(list);
   const pad = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
   const row = list.querySelector<HTMLElement>(".member")?.offsetHeight || 36;
-  const title = surface.firstElementChild instanceof HTMLElement ? surface.firstElementChild.offsetHeight : 0;
+  // the title and the room
+  const above = surface.offsetHeight - list.offsetHeight;
   const tabs = parseFloat(getComputedStyle(panel).getPropertyValue("--tabs-min")) || 180;
   const min = 2 * row + pad;
-  const max = Math.max(min, panel.clientHeight - title - tabs);
+  const max = Math.max(min, panel.clientHeight - above - tabs);
   return { list, min, max };
 }
 

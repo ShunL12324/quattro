@@ -212,5 +212,7 @@ export function waitingText(w: Waiting) {
   if (w.kind === "review") return i18n.t("members:waiting.review") + n;
   if (w.kind === "boss") return i18n.t("members:waiting.boss") + n;
   if (w.kind === "card" && w.card !== null) return i18n.t("members:waiting.card", { card: w.card, what: w.what });
+  // (a note that says it itself: "等 cargo build", "Waiting for the build")
+  if (/^(等|wait(s|ing)?\b)/i.test(w.what)) return w.what;
   return w.what ? i18n.t("members:waiting.other", { what: w.what }) : i18n.t("members:waiting.wakeup");
 }

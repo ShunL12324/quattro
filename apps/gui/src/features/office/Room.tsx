@@ -1,0 +1,62 @@
+// A room and who sits in it. How it is drawn stays behind this component: it gets people and what they do, and says
+// who was clicked. The member list beside it says the same in words, so the drawing is hidden from screen readers.
+import { type CSSProperties, memo, useEffect, useMemo, useRef } from "react";
+
+import { Icon } from "../../design";
+import { type Doing } from "../../design/figures";
+import { faces, layoutFor } from "./floor";
+import { point } from "./point";
+import { stills } from "./stills";
+
+export interface Seated {
+  name: string;
+  figure: string;
+  doing: Doing;
+}
+
+const at = (n: number) => Number(n.toFixed(3));
+
+export const Room = memo(function Room({ people, onOpen }: { people: Seated[]; onOpen: (name: string) => void }) {
+  const count = people.length;
+  const { layout, floor } = useMemo(() => {
+    const p = layoutFor(count);
+    return { layout: p, floor: faces(p.plan) };
+  }, [count]);
+  const { box, seats } = layout;
+  const figures = useRef<HTMLDivElement>(null);
+  useEffect(() => stills(figures.current!, people, layout), [people, layout]);
+  return (
+    <div className={`office-room${count ? "" : " empty"}`} aria-hidden="true">
+      <div className="office-stage" style={{ "--room-w": at(box.width), "--room-h": at(box.height) } as CSSProperties}>
+        <svg viewBox={[box.left, box.top, box.width, box.height].map(at).join(" ")}>
+          {floor.map((f, i) =>
+            f.open ? (
+              <polyline key={i} className={f.part} points={f.points} />
+            ) : (
+              <polygon key={i} className={f.part} points={f.points} />
+            ),
+          )}
+        </svg>
+        <div ref={figures} className="office-figures" />
+        {people.map((p, i) => (
+          <span
+            key={p.name}
+            className={`office-figure ${p.doing}`}
+            data-who={p.name}
+            style={{ "--x": at(seats[i][0]), "--y": at(seats[i][1]) } as CSSProperties}
+            onPointerEnter={(e) => point(e, p.name)}
+            onPointerLeave={(e) => point(e, null)}
+            onClick={() => onOpen(p.name)}
+          >
+            {p.doing === "stuck" && <i>!</i>}
+            {p.doing === "wait" && (
+              <i>
+                <Icon name="clock" size={11} />
+              </i>
+            )}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+});
