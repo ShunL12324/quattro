@@ -171,7 +171,8 @@ impl Held {
         for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_string_lossy().starts_with("QUATTRO_")) {
             cmd.env_remove(k);
         }
-        cmd.envs(env.iter().map(|(k, v)| (k, v))).current_dir(cwd);
+        let (lock, nothing) = crate::git::READS_LOCK_NOTHING;
+        cmd.env(lock, nothing).envs(env.iter().map(|(k, v)| (k, v))).current_dir(cwd);
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(complaints);
         let mut child = Coming(Some(os::on_its_own(&mut cmd).context("starting quattro hold")?));
         let deadline = Instant::now() + COME_UP;

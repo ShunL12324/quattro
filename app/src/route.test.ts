@@ -231,6 +231,26 @@ describe("route, jumps, and history state", () => {
     expect(getRoute()).toEqual({ page: "settings" });
     expect(window.location.pathname).toBe("/settings");
   });
+
+  it("bounds in-memory history entry maps so long sessions do not grow without limit", () => {
+    openProject(1);
+    const firstKey = getEntryKey();
+    saveCurrentScroll(111);
+    setOpenWorks(1, new Set([10]));
+
+    for (let i = 1; i <= 150; i++) {
+      openPost(1, i);
+      saveCurrentScroll(i * 10);
+      setOpenWorks(i, new Set([i]));
+    }
+    const lastKey = getEntryKey();
+
+    // Oldest unreachable entries are evicted; recent and current entries stay intact.
+    expect(getSavedScroll(firstKey)).toBeUndefined();
+    expect(getOpenWorks(1, firstKey)).toBeUndefined();
+    expect(getSavedScroll(lastKey)).toBe(1500);
+    expect([...(getOpenWorks(150, lastKey) ?? [])]).toEqual([150]);
+  });
 });
 
 describe("files helpers", () => {

@@ -142,13 +142,12 @@ pub fn asking(tx: &Tx, who: Who) -> Result<Option<SessionInfo>, Error> {
     match who {
         Who::Boss => Ok(None),
         Who::Session(id) => {
-            let me = tx.session(id)?.ok_or_else(|| refuse(Refusal::Unknown, "this session is over"))?;
-            let member = tx
-                .member(me.member)?
-                .filter(|m| !m.left)
-                .ok_or_else(|| refuse(Refusal::Unknown, "you are not a member of this project any more"))?;
+            let me = tx.session(id)?.ok_or_else(|| refuse(Refusal::Unknown, "this session is over: end your turn"))?;
+            let member = tx.member(me.member)?.filter(|m| !m.left).ok_or_else(|| {
+                refuse(Refusal::Unknown, "you are not a member of this project any more: end your turn")
+            })?;
             if tx.removing(member.project)?.is_some() {
-                return Err(refuse(Refusal::Gone, "the project is being removed"));
+                return Err(refuse(Refusal::Gone, "the project is being removed: end your turn"));
             }
             Ok(Some(me))
         }
@@ -169,7 +168,10 @@ pub fn the_work(tx: &Tx, id: i64) -> Result<Work, Error> {
 
 fn not_over(work: &Work) -> Result<(), Error> {
     if work.state == WorkState::Done {
-        return Err(refuse(Refusal::Conflict, format!("piece {} is done; more to do is a new piece", work.id.0)));
+        return Err(refuse(
+            Refusal::Conflict,
+            format!("piece {} is done; more to do is a new piece, which the moderator starts", work.id.0),
+        ));
     }
     Ok(())
 }
@@ -182,7 +184,7 @@ pub fn owns(tx: &Tx, me: &Option<SessionInfo>, work: i64) -> Result<Work, Error>
     }
     not_over(&piece)?;
     if tx.waits(work)? {
-        let message = format!("piece {work} waits for others; you are woken when it can start");
+        let message = format!("piece {work} waits for others: end your turn, you are woken when it can start");
         return Err(refuse(Refusal::Conflict, message));
     }
     Ok(piece)
@@ -226,6 +228,9 @@ pub fn same_folder(a: &str, b: &str) -> bool {
 fn project(tx: &Tx, path: &str) -> Result<i64, Error> {
     let (name, path) = folder(path)?;
     if let Some(id) = tx.project_at(&path)? {
+        if tx.removing(id)?.is_some() {
+            return Err(refuse(Refusal::Conflict, "the project is still being removed; add it again in a moment"));
+        }
         if tx.project(id.0)?.is_none() {
             tx.set_removed(id, false)?;
             if let Some(project) = tx.project(id.0)? {
@@ -290,9 +295,9 @@ fn join(tx: &Tx, key: &str, me: Option<&SessionInfo>, post: i64, into: i64) -> R
     if post == into || from.project != to.project {
         return Err(refuse(Refusal::Invalid, "a post is joined to another one of its project"));
     }
-    if from.joined.is_some() || to.joined.is_some() {
-        let n = if from.joined.is_some() { from.n } else { to.n };
-        return Err(refuse(Refusal::Conflict, format!("#{n} was joined to another post itself")));
+    if let Some((n, on)) = from.joined.map(|on| (from.n, on)).or(to.joined.map(|on| (to.n, on))) {
+        let on = the_post(tx, on.0)?.n;
+        return Err(refuse(Refusal::Conflict, format!("#{n} was joined to #{on} already, which goes on with it")));
     }
     if me.is_some() && from.origin.as_ref().is_some_and(|o| o.post == to.id) {
         let message = format!("this post was split off from #{} because it is another matter", to.n);
@@ -303,9 +308,20 @@ fn join(tx: &Tx, key: &str, me: Option<&SessionInfo>, post: i64, into: i64) -> R
     tx.join_post(post, into)?;
     for next in tx.who_waits_on(post)?.iter().filter(|p| p.id.0 != into) {
         tx.set_waits_on(next.id.0, into)?;
+        // (each would wait for the other: the one that got the text goes on, else the one that waits for it)
+        if tx.waits_through(into, next.id.0)? {
+            if tx.waits_on(into)?.is_some() {
+                tx.set_waits(into, false)?;
+            } else {
+                go_first(tx, next)?;
+            }
+        }
     }
     make_way(tx, post, true)?;
-    let body = format!("#{}\n\n{}", from.n, from.body);
+    // (with whatever the boss added to it since)
+    let added = tx.comments(post)?.into_iter().filter(|(c, _)| c.author.is_none()).map(|(c, _)| c.body);
+    let words: Vec<String> = std::iter::once(from.body).chain(added).collect();
+    let body = format!("#{}\n\n{}", from.n, words.join("\n\n"));
     let id = tx.add_comment(key, into, None, (from.author.map(|a| a.0), None), &body)?;
     if to.state == PostState::Done {
         tx.close_post(into, None)?;
@@ -321,7 +337,11 @@ pub fn all_done(tx: &Tx, post: i64) -> Result<(), Error> {
     let open: Vec<String> =
         tx.works(post)?.iter().filter(|w| w.state != WorkState::Done).map(|w| w.id.0.to_string()).collect();
     if !open.is_empty() {
-        let message = format!("not done yet: piece {}; merge or drop what is left first", open.join(", "));
+        let message = format!(
+            "not done yet: piece {}. End your turn if someone is on it: you are woken when all are done. Else name its \
+             owner to go on, merge it if it is to be merged, or drop it",
+            open.join(", ")
+        );
         return Err(refuse(Refusal::Conflict, message));
     }
     Ok(())
@@ -375,15 +395,25 @@ fn wait(tx: &Tx, post: i64, other: i64) -> Result<i64, Error> {
         let message = format!("#{} is solved already: go on with what is there", that.n);
         return Err(refuse(Refusal::Conflict, message));
     }
-    let mut next = Some(other);
-    while let Some(id) = next {
-        if id == post {
-            return Err(refuse(Refusal::Conflict, format!("#{} waits for this post itself", that.n)));
-        }
-        next = tx.waits_on(id)?;
+    if tx.waits_through(other, post)? {
+        let what = if tx.works_there(this.project.0)? == Some(post) {
+            "for what this one changed in the project's folder. Commit that and go on without the other; if you \
+             cannot, ask the boss"
+        } else {
+            "go on without it"
+        };
+        let message = format!("#{} waits for this post itself: {what}", that.n);
+        return Err(refuse(Refusal::Conflict, message));
     }
     tx.set_waits_on(post, other)?;
     Ok(post)
+}
+
+/// The post waits no more, and its moderator takes it up: what it waited for waits for it.
+pub fn go_first(tx: &Tx, post: &Post) -> Result<(), Error> {
+    tx.set_waits(post.id.0, false)?;
+    let session = tx.session_in(post.id.0, post.moderator.0)?;
+    Ok(tx.add_wake(session, None, Why::Idle, false)?)
 }
 
 /// Whoever waits because the post worked in the project's folder tries again: it is through (`over`), or for
@@ -451,7 +481,10 @@ fn question(
     (options, best): (&[String], Option<i64>),
 ) -> Result<i64, Error> {
     if the_post(tx, post)?.state == PostState::Done {
-        return Err(refuse(Refusal::Conflict, "this post is solved"));
+        return Err(refuse(
+            Refusal::Conflict,
+            "this post is solved, and only a comment of the boss's opens it again; say what is left with `quattro say`",
+        ));
     }
     if let Some(work) = work {
         let piece = the_work(tx, work)?;
@@ -611,6 +644,30 @@ fn wake(tx: &Tx, post: i64, member: i64, comment: i64, why: Why, boss: bool) -> 
     Ok(tx.add_wake(session, Some(comment), why, boss)?)
 }
 
+/// Its pieces are done, no other post goes on with it, and nobody has words of the boss still to hear.
+pub fn can_be_solved(tx: &Tx, me: Option<&SessionInfo>, post: i64) -> Result<(), Error> {
+    if let Some(into) = the_post(tx, post)?.joined {
+        let n = the_post(tx, into.0)?.n;
+        return Err(refuse(Refusal::Conflict, format!("this post was joined to #{n}, which goes on with it")));
+    }
+    all_done(tx, post)?;
+    if let Some(me) = me
+        && tx.open_turn(me.id)?.is_some()
+        && !tx.unread(me.id, None)?.is_empty()
+    {
+        return Err(refuse(Refusal::Conflict, "not solved yet: something was written to you meanwhile"));
+    }
+    if let Some((member, comment)) = tx.boss_unread(post, me.map(|m| m.id))?.first() {
+        let name = tx.member(*member)?.map(|m| m.name).unwrap_or_default();
+        let message = format!(
+            "not solved yet: the boss just wrote to {name} (comment {comment}). End your turn; you are woken when \
+             nobody is at it any more"
+        );
+        return Err(refuse(Refusal::Conflict, message));
+    }
+    Ok(())
+}
+
 type Solved<'a> = (&'a str, Option<&'a str>, Option<&'a str>, Option<&'a str>);
 
 fn solve(
@@ -620,7 +677,7 @@ fn solve(
     post: i64,
     (result, title, section, body): Solved,
 ) -> Result<i64, Error> {
-    all_done(tx, post)?;
+    can_be_solved(tx, me, post)?;
     if let Some(body) = body {
         // it answers what woke the moderator; what ends a piece's turn is about the whole post
         let turn = me.map_or(Ok(None), |me| tx.open_turn(me.id))?;
@@ -666,7 +723,10 @@ fn start(
 ) -> Result<i64, Error> {
     let there = the_post(tx, post)?;
     if there.state == PostState::Done {
-        return Err(refuse(Refusal::Conflict, "this post is solved"));
+        return Err(refuse(
+            Refusal::Conflict,
+            "this post is solved, and only a comment of the boss's opens it again; say what is left with `quattro say`",
+        ));
     }
     let (title, body, members) = (one_line(title)?, text(body)?, tx.members_of(post)?);
     let owner = member_called(tx, &members, &there, owner)?;
@@ -775,35 +835,45 @@ fn leave(tx: &Tx, member: i64) -> Result<i64, Error> {
 /// The member's own piece that the session's run is about. Named under the post itself, a member means its
 /// only open one; at someone else's piece it has to say which: it may only be done with its answer.
 pub fn its_piece(tx: &Tx, session: i64) -> Result<i64, Error> {
-    let none = "this turn is about the post itself, not about a piece of work; ask the moderator which piece it is";
-    let none = || refuse(Refusal::Invalid, none);
+    let none = || refuse(Refusal::Invalid, "you have no open piece of work here; answer with `quattro say`");
     let (_, about) = tx.open_turn(session)?.ok_or_else(none)?;
     let me = tx.session(session)?.ok_or_else(none)?;
+    if me.moderates {
+        let message = "a piece is done when its owner says so; you end the post with `quattro solve`";
+        return Err(refuse(Refusal::NotAllowed, message));
+    }
     let works = tx.works(me.post)?;
-    let mut mine = works.iter().filter(|w| w.owner.0 == me.member && w.state != WorkState::Done);
+    let mine: Vec<_> = works.iter().filter(|w| w.owner.0 == me.member && w.state != WorkState::Done).collect();
+    let own: Vec<_> = mine.iter().map(|w| format!("`quattro done --piece {}`", w.id.0)).collect();
+    let own = own.join(", ");
     if let Some(about) = about {
         if the_work(tx, about)?.owner.0 == me.member {
             return Ok(about);
         }
-        let own: Vec<_> = mine.map(|w| format!("`quattro done --piece {}`", w.id.0)).collect();
-        let hint = if own.is_empty() {
-            "answer with `quattro say`".into()
-        } else {
-            format!("for your own: {}", own.join(", "))
-        };
+        let hint = if own.is_empty() { own } else { format!(". Your own is done with {own}") };
         return Err(refuse(
             Refusal::NotAllowed,
-            format!("this turn is about piece {about}, which is someone else's; {hint}"),
+            format!(
+                "this turn is about piece {about}, which is someone else's: change no files, answer with `quattro say`{hint}"
+            ),
         ));
     }
-    match (mine.next(), mine.next()) {
-        (Some(only), None) => Ok(only.id.0),
-        _ => Err(none()),
+    match mine[..] {
+        [only] => Ok(only.id.0),
+        [] => Err(none()),
+        _ => Err(refuse(
+            Refusal::Invalid,
+            format!(
+                "this turn is about the post itself, and you have several pieces. One that is done: {own}. To change \
+                 files, ask the moderator to name you at the piece"
+            ),
+        )),
     }
 }
 
 /// The piece ends, and those that waited only for it start. `how`: merged, dropped.
 fn finish(tx: &Tx, work: &Work, result: &str, how: (bool, bool)) -> Result<(), Error> {
+    tx.forget_start(work.id.0)?;
     for next in tx.close_work(work, result, how)? {
         wake(tx, next.post.0, next.owner.0, next.id.0, Why::Starts, false)?;
     }
@@ -820,20 +890,26 @@ pub enum Went {
     NotYet,
 }
 
-/// What was written to the owner in the post itself while it was at the piece, which its run does not get by
-/// itself. It is this run's now: once the piece is done, its owner has no folder to do it in.
-pub fn unheard(tx: &Tx, me: &Option<SessionInfo>, work: i64) -> Result<Option<String>, Error> {
+/// What was written to the session meanwhile and its run did not hear yet: about the post itself or its piece
+/// `work`, or (`None`) anything in the post. It is this run's now: once the piece is done, its owner has no
+/// folder to do it in, and in a solved post nothing can be started.
+pub fn unheard(tx: &Tx, me: &Option<SessionInfo>, work: Option<i64>) -> Result<Option<String>, Error> {
     let Some(me) = me else { return Ok(None) };
-    let Some((turn, Some(at))) = tx.open_turn(me.id)? else { return Ok(None) };
-    let waiting = tx.waiting(me.id, None)?;
-    if at != work || waiting.is_empty() {
+    let Some((turn, _)) = tx.open_turn(me.id)? else { return Ok(None) };
+    let waiting = tx.unread(me.id, work)?;
+    if waiting.is_empty() {
         return Ok(None);
     }
-    tx.claim(me.id, None, turn)?;
-    let mut told = "not done yet: this was written to you meanwhile. Do what is about your piece, then say again \
-        that it is done."
-        .to_string();
-    for comment in waiting.iter().filter_map(|w| w.comment) {
+    tx.read(me.id, turn, &waiting)?;
+    let mut told = match work {
+        Some(_) => {
+            "not done yet: this was written to you meanwhile. Do what is about your piece, then say again \
+             that it is done."
+        }
+        None => "not solved yet: this was written to you meanwhile. Deal with it, then solve the post again.",
+    }
+    .to_string();
+    for (_, comment) in waiting {
         if let Some(c) = tx.comment(comment)? {
             let author = c.author.map_or(Ok(None), |m| tx.member(m.0))?.map_or("boss".into(), |m| m.name);
             told += &format!("\n\nComment {comment}, from {author}:\n\n{}", c.body);
@@ -1610,6 +1686,12 @@ mod tests {
         assert_eq!(its(), Some(first.0));
         let second = s.piece("Tests", "kai", &[]);
         assert_eq!(its(), None, "which of the two?");
+        // (the moderator owns none)
+        let vic = s.b.store.write(|tx| {
+            let Who::Session(id) = s.moderator else { panic!() };
+            its_piece(tx, id)
+        });
+        assert!(vic.is_err());
         s.done(first, false);
         assert_eq!(its(), Some(second.0));
     }
@@ -1836,6 +1918,9 @@ mod tests {
         s.ask(Act::Withdraw { question: open });
         assert_eq!(s.b.code(s.moderator, Act::Withdraw { question: open }), Refusal::Conflict);
         s.ask(words(s.post, None, &[], None));
+        // (not before rex has heard what the boss wrote)
+        assert_eq!(s.b.code(s.moderator, solve(s.post, "Done")), Refusal::Conflict);
+        s.end(&s.run("rex"), None);
         s.ask(solve(s.post, "Done"));
         assert_eq!((post().state, states()[4]), (PostState::Done, QuestionState::Withdrawn));
         for (options, best) in [(&["one"][..], None), (&["a", "b", "c", "d", "e"], None), (&["a", "b"], Some(2))] {
@@ -1888,6 +1973,21 @@ mod tests {
         s.b.boss("last", Act::Stop { post: Id(s.post), work: None });
         s.b.boss("comment", say(s.post, None, "Go on"));
         assert_eq!(s.waiting(), [is("vic", Why::Stuck, Some(first)), is("vic", Why::Said, None)]);
+    }
+
+    #[test]
+    fn a_piece_done_in_another_run_is_not_started_again() {
+        let s = split();
+        let first = s.piece("Store", "kai", &[]);
+        let kai = s.run("kai");
+        s.b.boss("said", say(s.post, None, "@kai And the buttons?"));
+        s.b.boss("stop", Act::Stop { post: Id(s.post), work: None });
+        s.end(&kai, None);
+        s.b.boss("on", Act::Resume { post: Id(s.post), work: None });
+        assert!(s.waiting().contains(&is("kai", Why::Starts, Some(first))));
+        // (it hears of the comment first, and does its piece as well)
+        s.done(first, false);
+        assert!(!s.waiting().iter().any(|(_, why, _)| *why == Why::Starts), "{:?}", s.waiting());
     }
 
     #[test]

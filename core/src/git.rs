@@ -29,11 +29,16 @@ fn no<T>(why: impl Into<String>) -> Git<T> {
     Err(Trouble::No(why.into()))
 }
 
+/// `git status` and the like take the index's lock only to keep what they learned about its files: one that is
+/// killed meanwhile leaves the lock behind, and nobody can commit in the folder any more.
+pub(crate) const READS_LOCK_NOTHING: (&str, &str) = ("GIT_OPTIONAL_LOCKS", "0");
+
 pub(crate) fn command(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
     // (Windows cuts paths at 260 characters unless told not to)
     cmd.arg("-C").arg(dir).args(["-c", "core.longpaths=true"]);
     cmd.env("LC_ALL", "C").env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
+    cmd.env(READS_LOCK_NOTHING.0, READS_LOCK_NOTHING.1);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
     cmd
@@ -73,10 +78,10 @@ fn head(branch: &str) -> String {
 /// The branch the folder has checked out.
 pub fn checked_out(dir: &Path) -> Git<String> {
     if !output(dir, &["rev-parse", "--git-dir"])?.status.success() {
-        return no("this project is not a git repository: change the files in its folder");
+        return no("this project is not a git repository");
     }
     if !output(dir, &["rev-parse", "--verify", "-q", "HEAD^{commit}"])?.status.success() {
-        return no("this repository has no commit yet: change the files in the project's folder");
+        return no("this repository has no commit yet");
     }
     let out = output(dir, &["symbolic-ref", "--short", "-q", "HEAD"])?;
     if !out.status.success() {
@@ -173,7 +178,17 @@ pub fn changes(dir: &Path, folder: Option<&Path>, branch: &str, into: &str) -> a
         }
         return Ok(sum);
     }
-    let out = git(dir, &["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", &base, &head(branch)])?;
+    between(dir, &base, &head(branch))
+}
+
+/// What a merge brought into the branch it was made on.
+pub fn brought(dir: &Path, merge: &str) -> anyhow::Result<Changes> {
+    between(dir, &format!("{merge}^1"), merge)
+}
+
+fn between(dir: &Path, base: &str, tip: &str) -> anyhow::Result<Changes> {
+    let mut sum = Changes::default();
+    let out = git(dir, &["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", base, tip])?;
     for line in out.split('\0').filter(|l| !l.is_empty()) {
         let mut parts = line.splitn(3, '\t');
         // (`-` for a file that is not text)
@@ -226,6 +241,15 @@ pub fn files_of(dir: &Path, commit: &str) -> anyhow::Result<Vec<String>> {
 
 pub fn is_in(dir: &Path, branch: &str, into: &str) -> anyhow::Result<bool> {
     is(dir, &["merge-base", "--is-ancestor", &head(branch), &head(into)])
+}
+
+/// Merges of the branch into `into` that the branch does not have itself, oldest first; their messages begin
+/// with `prefix`.
+pub fn merges(dir: &Path, branch: &str, into: &str, prefix: &str) -> anyhow::Result<Vec<String>> {
+    let range = format!("{}..{}", head(branch), head(into));
+    let log = git(dir, &["log", "--first-parent", "--merges", "--reverse", "--format=%H%x09%s", &range, "--"])?;
+    let its = log.lines().filter_map(|l| l.split_once('\t')).filter(|(_, s)| s.starts_with(prefix));
+    Ok(its.map(|(hash, _)| hash.into()).collect())
 }
 
 /// The branch goes into `into`, which the folder must have checked out. The merge is worked out beside the

@@ -66,6 +66,8 @@ pub struct Thread {
     pub origin: Option<Beginning>,
     /// The number of the post it was joined to.
     pub joined: Option<i64>,
+    /// Posts joined to it that have a branch: number, branch, and where that was to go.
+    pub joined_here: Vec<(i64, String, String)>,
     /// For a moderator whose run starts: what was split off from its post.
     pub split_off: Vec<Post>,
     /// For a moderator that is new: the project's other posts.
@@ -250,6 +252,14 @@ impl Thread {
             }
         }
         let _ = write!(out, "\n\n{}\n", c.body);
+        let from = c.body.strip_prefix('#').and_then(|b| b.split_once("\n\n")?.0.parse::<i64>().ok());
+        if let Some((n, branch, into)) = self.joined_here.iter().find(|j| Some(j.0) == from) {
+            let _ = write!(
+                out,
+                "\n(#{n} was joined to this post. What was made for it already is on the branch {branch}; what of \
+                 that is not in {into} yet is this post's to bring in.)\n"
+            );
+        }
         self.asked(out, c);
     }
 
@@ -514,6 +524,7 @@ mod tests {
             whole: None,
             origin: None,
             joined: None,
+            joined_here: vec![],
             split_off: vec![],
             other_posts: vec![],
         }
