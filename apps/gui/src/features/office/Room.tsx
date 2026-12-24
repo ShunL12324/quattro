@@ -3,8 +3,8 @@
 import { type CSSProperties, memo, type PointerEvent, useEffect, useMemo, useRef } from "react";
 
 import { Icon } from "../../design";
+import { type Doing, EMPTY_DESK, pictureOf } from "../../design/figures";
 import { bounds, faces, FIGURE, plan, project } from "./floor";
-import { type Doing, EMPTY_DESK, pictureOf } from "./people";
 import { play } from "./strips";
 
 export interface Seated {
