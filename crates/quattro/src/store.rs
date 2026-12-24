@@ -1039,6 +1039,20 @@ impl Store {
         Ok(st.query_map([group_id], member_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The members of a project in main and in every open thread, each with its last turn there
+    /// (Member::last_turn_at): what the office shows, in one read.
+    pub fn office(&self, project: i64) -> Result<Vec<Member>> {
+        let sql = format!(
+            "SELECT {MEMBER_COLS}, (SELECT COALESCE(ended_at, started_at) FROM runs WHERE member_id = members.id
+                                    ORDER BY started_at DESC LIMIT 1) AS last_turn
+             FROM members WHERE removed = 0 AND group_id IN
+               (SELECT id FROM groups WHERE id = ?1 OR (project = ?1 AND closed_at IS NULL))
+             ORDER BY group_id, is_lead DESC, id"
+        );
+        let read = |r: &Row| Ok(Member { last_turn_at: r.get("last_turn")?, ..member_row(r)? });
+        Ok(self.conn.prepare(&sql)?.query_map([project], read)?.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The models the engine's members use (None: the engine's default), each once.
     pub fn engine_models(&self, engine: &str) -> Result<Vec<Option<String>>> {
         let sql = "SELECT DISTINCT NULLIF(model, '') FROM members WHERE engine = ? AND removed = 0 ORDER BY 1";
@@ -2536,7 +2550,8 @@ mod tests {
         let running = s.create_run(&m, "").unwrap();
         s.set_run_usage(running.id, Some(&used), None).unwrap();
         assert_eq!(s.member_tokens_done(m.id).unwrap(), Some(135), "the running turn is the app's to add");
-        assert_eq!(s.member_last_turn(m.id).unwrap(), Some(running.started_at), "at work now");
+        assert_eq!(s.member_last_turn(m.id).unwrap(), Some(running.started_at.clone()), "at work now");
+        assert_eq!(s.office(m.group_id).unwrap()[0].last_turn_at, Some(running.started_at));
     }
 
     #[test]
