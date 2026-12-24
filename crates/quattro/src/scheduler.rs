@@ -1219,6 +1219,20 @@ mod tests {
         assert!(without.contains("You do not remember") && without.contains("LATER"));
         assert_eq!(app.member(a.id, "lead").unwrap().session_id.as_deref(), Some("a-lead"));
 
+        // a session too long is not copied; one near its engine's limit is
+        let there = app.member(a.id, "lead").unwrap().id;
+        let later = (chrono::Utc::now() + chrono::Duration::days(1)).fixed_offset();
+        let last = app.db().runs_around(there, &later).unwrap().0.unwrap().id;
+        for (used, size, long) in [(250_000, Some(258_000), false), (400_000, None, false), (400_001, None, true)] {
+            app.db().set_run_usage(last, None, Some(&crate::model::ContextUse { used, size })).unwrap();
+            let d = app.begin_thread(g, "", Some((a.id, None)), "@lead go", &none).unwrap().0;
+            assert_eq!(d.origin.as_ref().unwrap().whole, !long, "{used}");
+            let t = turn(d.id, "lead");
+            assert_eq!(t.fork.is_none(), long, "{used}");
+            assert_eq!(codes(d.id), if long { vec!["long"] } else { vec![] });
+            assert_eq!(t.prompt.contains("You do not remember"), long);
+        }
+
         // kai's engine cannot cut, and kai went on there
         assert!(turn(b.id, "kai").fork.is_none());
         assert_eq!(codes(b.id), ["cut"]);
