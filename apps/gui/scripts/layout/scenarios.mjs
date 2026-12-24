@@ -201,6 +201,26 @@ export const SCENARIOS = [
           }).length,
       );
       if (wide) fail(`${wide} rooms reach out of their tile, or are not drawn`);
+      // the app's own motion setting stops the figures, and lets them go on
+      const drawn = (motion) =>
+        page.evaluate(async (value) => {
+          const root = document.documentElement;
+          const [was, proto] = [root.dataset.motion, CanvasRenderingContext2D.prototype];
+          const { clearRect } = proto;
+          let count = 0;
+          root.dataset.motion = value;
+          await new Promise((done) => setTimeout(done, 200));
+          proto.clearRect = function (...args) {
+            count++;
+            return clearRect.apply(this, args);
+          };
+          await new Promise((done) => setTimeout(done, 600));
+          proto.clearRect = clearRect;
+          root.dataset.motion = was;
+          return count;
+        }, motion);
+      if (!(await drawn("full"))) fail("nobody at work moves");
+      if (await drawn("reduce")) fail("the figures move although motion is reduced");
       if (await tiles.count()) {
         const title = await tiles.first().locator("b").innerText();
         await tiles.first().click();
