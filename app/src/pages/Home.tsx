@@ -102,6 +102,13 @@ const HomePostRow = memo(function HomePostRow({
   } else if (waitsFor) {
     line = t.waits.line(waitsFor.n);
     by = undefined;
+  } else if (post.state === "doing") {
+    line = t.home.activity(
+      post.working.flatMap((id) => {
+        const member = memberById.get(id);
+        return member ? [{ name: member.name, title: post.working_on?.[id] }] : [];
+      }),
+    );
   } else if (isDone && post.result) {
     line = post.result;
     by = post.last ? (post.last.by === null ? t.boss : (lastMember?.name ?? moderator?.name)) : moderator?.name;
@@ -128,7 +135,7 @@ const HomePostRow = memo(function HomePostRow({
       section={post.section ? t.sectionName(post.section) : undefined}
       time={t.formatTime(post.active_at)}
       tone={postTone(post.state)}
-      news={post.news || post.fresh > 0}
+      news={post.state !== "doing" && (post.news || post.fresh > 0)}
       fresh={post.fresh > 0 ? t.home.fresh(post.fresh) : undefined}
       onOpen={handleOpen}
     />
