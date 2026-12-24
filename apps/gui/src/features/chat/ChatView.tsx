@@ -74,7 +74,9 @@ export function ChatView({ groupId }: { groupId: number }) {
     heights.clear();
     heightsFontKey = fontKey;
   }
-  const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
+  const taken = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
+  const sending = useStore((s) => s.sending[groupId] ?? EMPTY) as Message[];
+  const messages = useMemo(() => (sending.length ? [...taken, ...sending] : taken), [taken, sending]);
   const loaded = useStore((s) => !!s.loaded[groupId]);
   const begins = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.draft);
   const remoteOffline = useStore((s) => {
@@ -145,7 +147,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   }, [messages, members, byId]);
   // Only new arrivals animate. A conversation opened from the rail is visible immediately.
   const [baseline, setBaseline] = useState<number | null>(null);
-  if (baseline === null && loaded) setBaseline(messages[messages.length - 1]?.id ?? 0);
+  if (baseline === null && loaded) setBaseline(taken[taken.length - 1]?.id ?? 0);
   const ready = baseline !== null;
   const rows = useMemo(() => buildRows(shown), [shown]);
   const latest = useRef(rows);
@@ -621,7 +623,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const lastNewestId = useRef<number | null>(null);
   useEffect(() => {
     if (!ready) return;
-    const newest = shown[shown.length - 1]?.id ?? 0;
+    const newest = taken[taken.length - 1]?.id ?? 0;
     if (lastNewestId.current === null) {
       lastNewestId.current = newest;
       return;
@@ -650,7 +652,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         setShowLatest(true);
       }
     }
-  }, [ready, shown]);
+  }, [ready, shown, taken]);
 
   // A message asked for from elsewhere (a quote, the pin, the palette, in-chat find): its row is
   // brought into the drawn range; a folded event opens its run.
