@@ -843,8 +843,10 @@ export class Api {
    *  (`thread_unfinished`, with what) unless `force`. */
   closeThread = (id: number, closed: boolean, force = false) =>
     this.gcall<Group>("POST", id, "/closed", { closed, force });
-  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel">>) =>
-    this.gcall<Group>("PATCH", id, "", patch);
+  updateGroup = (
+    id: number,
+    patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel" | "threads">>,
+  ) => this.gcall<Group>("PATCH", id, "", patch);
 
   /** IM channels: their state, logging in and out, the language they speak in. */
   im = () => this.call<ImStatus[]>("GET", "/api/im");
