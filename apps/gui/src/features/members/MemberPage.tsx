@@ -3,11 +3,11 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, EngineMark, Icon } from "../../design";
+import { EngineMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
-import { ENGINES, errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
+import { type Card, ENGINES, errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
 import { dayLabel, hhmm, roleLabel, runError, shownName } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several } from "../../lib/threads";
@@ -15,8 +15,10 @@ import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
+import { FigureAtDesk } from "../office/FigureAtDesk";
 import { amount, contextShown, currentAction, tokenSum, useLiveRun, useRunSeconds, waitingText } from "../runs/format";
 import { ActionLine, Duration, RunMetrics, Usage } from "../runs/RunParts";
+import { CardLink } from "../tasks/TaskLinks";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
 import { useModels } from "./models";
 import { RunLog } from "./RunLog";
@@ -65,6 +67,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   }, [openLatest, openRun]);
   const [busyAct, setBusyAct] = useState<"stop" | "retry" | "reset" | null>(null);
   const [editingRole, setEditingRole] = useState(false);
+  const [setup, setSetup] = useState(false);
   const [resetDone, setResetDone] = useState(false);
   const resetTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
@@ -312,7 +315,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   return (
     <div className="profile stack">
       <div className="profile-intro">
-        <Avatar form={forms[m.name]} size="xl" working={m.status === "working"} />
+        <FigureAtDesk figure={forms[m.name]} m={m} />
         <div className="profile-who">
           <div className="profile-name-row">
             <h1 className="clip">{shownName(m.name)}</h1>
@@ -348,9 +351,6 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
                 </button>
               </>
             )}
-            <span className="profile-meta-sep" aria-hidden="true">
-              ·
-            </span>
             <span className="profile-meta-engine">
               <EngineMark id={m.engine} size={14} color />
               {engineName}
@@ -375,8 +375,8 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         </section>
       )}
 
-      {/* one column, in reading order: what it does now, its context, its settings, its runs, then
-          removing it (#628) */}
+      {/* one column, in reading order: what it does now, its context, its tasks, its runs; what is set
+          once stays folded at the end (#card-1095) */}
       <div className="profile-body stack">
         {m.status === "working" && (
           <CurrentRun groupId={groupId} m={m} busy={busyAct !== null} onStop={() => void act("stop")} onLog={showLog} />
@@ -397,35 +397,92 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
             ) : null}
           </section>
         )}
-        <section className="panel-card stack">
-          <div className="spread">
-            <h2>{t("page.settings")}</h2>
-            {threads && <small>{t("page.settingsShared")}</small>}
-          </div>
-          <MemberConfigRows groupId={groupId} m={m} />
-          <SettingRow k={t("page.session")} d={threads ? t("page.sessionHelpThread") : t("page.sessionHelp")}>
-            <button
-              type="button"
-              className="btn mini session-reset"
-              disabled={busyAct !== null}
-              onClick={() => void act("reset")}
-            >
-              <Icon name={resetDone ? "check" : "retry"} size={14} />
-              {resetDone ? t("page.newSessionDone") : t("page.newSession")}
-            </button>
-          </SettingRow>
-        </section>
+        <MemberTasks groupId={groupId} name={m.name} />
         {runList}
-        {!m.is_lead && (
-          <div className="profile-end">
-            <button type="button" className="btn mini ghost profile-dismiss" onClick={() => void dismiss()}>
-              <Icon name="leave" size={15} />
-              {t("page.dismiss")}
-            </button>
-          </div>
-        )}
+        <section className="panel-card stack profile-setup">
+          <button type="button" className="profile-setup-head" aria-expanded={setup} onClick={() => setSetup(!setup)}>
+            <Icon name="gear" size={14} />
+            <h2>{t("page.settings")}</h2>
+            {threads && <small className="clip">{t("page.settingsShared")}</small>}
+            <span className="fill" />
+            <Icon name="chevron-down" size={14} />
+          </button>
+          <Unfold open={setup}>
+            <div className="stack profile-setup-rows">
+              <MemberConfigRows groupId={groupId} m={m} />
+              <SettingRow k={t("page.session")} d={threads ? t("page.sessionHelpThread") : t("page.sessionHelp")}>
+                <button
+                  type="button"
+                  className="btn mini session-reset"
+                  disabled={busyAct !== null}
+                  onClick={() => void act("reset")}
+                >
+                  <Icon name={resetDone ? "check" : "retry"} size={14} />
+                  {resetDone ? t("page.newSessionDone") : t("page.newSession")}
+                </button>
+              </SettingRow>
+              {!m.is_lead && (
+                <div className="profile-end">
+                  <button type="button" className="btn mini ghost profile-dismiss" onClick={() => void dismiss()}>
+                    <Icon name="leave" size={15} />
+                    {t("page.dismiss")}
+                  </button>
+                </div>
+              )}
+            </div>
+          </Unfold>
+        </section>
       </div>
     </div>
+  );
+}
+
+/** How many finished tasks are listed at first. */
+const TASKS_SHOWN = 5;
+
+/** What the member has on its desk in this thread, and what it finished (newest first). */
+function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
+  const { t } = useTranslation(["members", "common"]);
+  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const [all, setAll] = useState(false);
+  // (a task with subtasks is done through them)
+  const mine = cards.filter((c) => c.assignee === name && !c.children?.length);
+  const open = mine
+    .filter((c) => c.status !== "done")
+    .sort((a, b) => Number(b.status === "doing") - Number(a.status === "doing"));
+  const done = mine.filter((c) => c.status === "done").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  if (!mine.length) return null;
+  return (
+    <section className="panel-card stack">
+      {open.length > 0 && (
+        <>
+          <h2>{t("page.tasks")}</h2>
+          <div className="task-links">
+            {open.map((c) => (
+              <CardLink key={c.id} id={c.id} card={c} />
+            ))}
+          </div>
+        </>
+      )}
+      {done.length > 0 && (
+        <>
+          <div className="spread">
+            <h2>{t("page.finished")}</h2>
+            <small>{done.length}</small>
+          </div>
+          <div className="task-links">
+            {(all ? done : done.slice(0, TASKS_SHOWN)).map((c) => (
+              <CardLink key={c.id} id={c.id} card={c} />
+            ))}
+          </div>
+          {done.length > TASKS_SHOWN && (
+            <button type="button" className="btn mini ghost runs-more" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? t("common:action.collapse") : t("list.away", { count: done.length - TASKS_SHOWN })}
+            </button>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

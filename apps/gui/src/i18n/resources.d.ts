@@ -836,6 +836,8 @@ export interface Resources {
       "current": "Current turn";
       "runLog": "Run log";
       "settings": "Member settings";
+      "tasks": "Tasks";
+      "finished": "Finished";
       "noRole": "Not set";
       "editRole": "Edit role";
     };
