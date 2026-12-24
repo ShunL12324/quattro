@@ -65,6 +65,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     // how the engines' CLIs are started (before any turn starts one)
     engine::launch::load(&home);
     let store = store::Store::open(&home.join("quattro.db"))?;
+    store::keep_on_disk(&home.join("quattro.db"))?;
     let interrupted = store.recover_interrupted()?;
     // what members run as `quattro`: a copy in a folder every version shares (crate::cli_copy)
     let exe = std::env::current_exe()?;

@@ -678,12 +678,39 @@ fn reaches(edges: &[(i64, i64)], from: i64, to: i64) -> bool {
     false
 }
 
+/// How often what was saved is brought to the disk ([`keep_on_disk`]).
+const ON_DISK_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Brings what was saved to the disk while the daemon runs, over a connection of its own: nobody
+/// waits for it. (Without it the store does so itself, every 10,000 pages.)
+pub fn keep_on_disk(path: &Path) -> Result<()> {
+    let conn = Connection::open(path)?;
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(ON_DISK_EVERY);
+            if let Err(e) = to_disk(&conn) {
+                eprintln!("quattro: bringing the database to the disk: {e:#}");
+            }
+        }
+    });
+    Ok(())
+}
+
+fn to_disk(conn: &Connection) -> Result<()> {
+    // (waits for nobody: what is in use now is left for the next time)
+    Ok(conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))?)
+}
+
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;")?;
         // (32 MB: the default of 2 has an old group's cards and turns read from the disk each time)
         conn.execute_batch("PRAGMA cache_size=-32000;")?;
+        // a save does not wait for the disk: everybody waits behind it, seconds long when the disk is
+        // busy. It is with the system at once (a daemon that dies loses nothing) and on the disk
+        // within [`ON_DISK_EVERY`], which a power cut may cost. The database stays whole either way.
+        conn.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=10000;")?;
         conn.execute_batch(SCHEMA)?;
         migrate(&conn)?;
         Ok(Self { conn })
@@ -2087,6 +2114,34 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What is saved outlives a daemon that dies at once, and is on the disk after [`to_disk`] (a
+    /// power cut keeps no more than that), with the store open and in use.
+    #[test]
+    fn what_is_saved_is_there_after_a_crash() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |n: &str| dir.path().join(n);
+        let s = Store::open(&file("a.db")).unwrap();
+        let mode = |p: &str| s.conn.query_row(&format!("PRAGMA {p}"), [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!((mode("synchronous"), mode("wal_autocheckpoint")), (1, 10_000));
+        let g = s.create_group("demo", "/p").unwrap();
+        let say = |t: &str| s.insert_message(g.id, "boss", t, &[], "chat", &MessageExtra::default()).unwrap();
+        // the files as they are now: what a killed daemon leaves
+        let left = |to: &str, all: bool| {
+            std::fs::copy(file("a.db"), file(to)).unwrap();
+            if all {
+                std::fs::copy(file("a.db-wal"), file(&format!("{to}-wal"))).unwrap();
+            }
+            let b = Store::open(&file(to)).unwrap();
+            b.messages(g.id, 0, None, 10).unwrap().into_iter().map(|m| m.text).collect::<Vec<_>>()
+        };
+        say("one");
+        assert_eq!(left("killed.db", true), ["one"]);
+        to_disk(&Connection::open(file("a.db")).unwrap()).unwrap();
+        assert_eq!(left("disk.db", false), ["one"]);
+        say("two");
+        assert_eq!(left("later.db", true), ["one", "two"]);
+    }
 
     /// The light list leaves out only the bodies of done cards; the sums and searches every window
     /// repeats find their rows by an index.

@@ -436,8 +436,29 @@ fn spawn_poller(app: &Arc<App>, ch: Arc<dyn Channel>) {
     });
 }
 
-/// A message from the boss on a channel.
+/// A message from the boss on a channel: handled once. It counts as had only once it is handled: if
+/// the daemon goes down on the way (it may fetch files for minutes), the channel gives it again.
 async fn receive(app: &Arc<App>, ch: &dyn Channel, m: Inbound) -> Result<()> {
+    let (id, message) = (ch.id(), m.id.clone());
+    let st = app.db().channel_state(id)?;
+    if m.echo || st.owner.as_deref() != Some(m.from.as_str()) {
+        return handle(app, ch, m).await;
+    }
+    if st.recent.contains(&message) {
+        return Ok(());
+    }
+    let done = handle(app, ch, m).await;
+    let db = app.db();
+    let mut st = db.channel_state(id)?;
+    st.recent.push(message);
+    if st.recent.len() > RECENT {
+        st.recent.remove(0);
+    }
+    db.save_channel_state(&st)?;
+    done
+}
+
+async fn handle(app: &Arc<App>, ch: &dyn Channel, m: Inbound) -> Result<()> {
     let id = ch.id();
     let (words, owner_ok) = {
         let db = app.db();
@@ -445,12 +466,8 @@ async fn receive(app: &Arc<App>, ch: &dyn Channel, m: Inbound) -> Result<()> {
         if m.echo {
             return db.im_echo(id, &m.text, &m.id);
         }
-        if st.owner.as_deref() != Some(m.from.as_str()) || st.recent.contains(&m.id) {
+        if st.owner.as_deref() != Some(m.from.as_str()) {
             return Ok(());
-        }
-        st.recent.push(m.id.clone());
-        if st.recent.len() > RECENT {
-            st.recent.remove(0);
         }
         // the boss wrote: the window opens again, with a fresh budget
         if let Some(t) = &m.reply_token {
@@ -1419,7 +1436,7 @@ pub(super) mod tests {
             })
         }
         fn fetch<'a>(&'a self, _: &'a Auth, _: &'a channel::MediaRef) -> BoxFuture<'a, Result<Vec<u8>>> {
-            unimplemented!()
+            Box::pin(std::future::pending())
         }
     }
 
@@ -1482,6 +1499,34 @@ pub(super) mod tests {
         assert!(Words::new("zh-CN").files_not_sent(3).contains("3 个文件"));
         assert_eq!(Words::new("en").files_not_sent(1), "1 more file was not sent here; see it in the Quattro app.");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The daemon goes down while it fetches a message's file: given again, the message arrives; once.
+    #[tokio::test]
+    async fn a_message_cut_off_on_the_way_is_taken_when_it_comes_again() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            db.save_channel_state(&st).unwrap();
+            db.create_group("work", &home.path().to_string_lossy()).unwrap()
+        };
+        let ch = Fake { refuse: "never", sent: Default::default() };
+        let m = Inbound { id: "1".into(), from: "boss".into(), text: "look at this".into(), ..Default::default() };
+        let file = channel::MediaRef { kind: MediaKind::File, name: None, data: serde_json::json!({}) };
+        let cut = receive(&app, &ch, Inbound { media: vec![file], ..m.clone() });
+        assert!(tokio::time::timeout(Duration::from_millis(100), cut).await.is_err());
+        let posted = || app.db().messages(g.id, 0, None, 10).unwrap().len();
+        assert_eq!(posted(), 0);
+        receive(&app, &ch, m.clone()).await.unwrap();
+        receive(&app, &ch, m).await.unwrap();
+        assert_eq!(posted(), 1);
     }
 
     /// Messages written before a group is chosen all go to it, in order, before the text sent with
