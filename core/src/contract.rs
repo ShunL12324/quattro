@@ -371,7 +371,7 @@ pub struct Sync {
     pub db: String,
     /// The client now has everything up to here.
     pub rev: Rev,
-    /// The client's rows are from another database: drop them all first.
+    /// Drop all cached rows before applying this snapshot. The database or the set of visible projects changed.
     pub reset: bool,
     /// The post this covers besides the lists.
     pub post: Option<Id>,
@@ -533,6 +533,9 @@ pub enum Act {
     Project { path: String },
     /// Boss: reconnect the project to its moved folder. The id is the project's.
     Move { project: Id, path: String },
+    /// Boss: take the project off the lists. Its history comes back when the folder is added again.
+    /// Working and queued members need confirmation with `stop`. The id is the project's.
+    Remove { project: Id, stop: bool },
     /// A new post, which gets its own moderator. `origin`: it is split off there, and with an empty `body` its
     /// text is that comment's. A moderator splits off only what the boss wrote in its own post. The id is the
     /// post's.
