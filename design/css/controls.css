@@ -244,9 +244,11 @@ summary:active {
   color: var(--good);
   box-shadow: none;
 }
+/* transform, not rotate: on an <svg> Chromium runs a rotate animation on the main thread, which
+ * restyles the page at every frame of the screen (#card-1069) */
 @keyframes turn {
   to {
-    rotate: 360deg;
+    transform: rotate(360deg);
   }
 }
 @keyframes sweep {

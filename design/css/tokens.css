@@ -449,6 +449,8 @@
   --highlight: 950ms;
   /* one turn of a working mark: the member row's spinner and the arc on a working portrait */
   --live-turn: 1.4s;
+  /* drawn 60 times a second whatever the screen: at 165 Hz each of its frames redraws the window */
+  --live-steps: steps(84);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --cross: cubic-bezier(0.4, 0, 0.2, 1);
   --exit: cubic-bezier(0.4, 0, 1, 1);

@@ -201,6 +201,19 @@ export function ChatView({ groupId }: { groupId: number }) {
     },
     [groupId, rows, chatSize, threads, names],
   );
+  // Rows drawn in one commit are measured together, once all of them have their content: a row's icons
+  // and portraits are put in as its refs are set, so measuring each row in its own ref laid the whole
+  // page out again for every row, which was most of the time of opening a group (#card-1069).
+  // (this effect stands before the virtualizer's own, which read the sizes)
+  const drawn = useRef<HTMLElement[]>([]);
+  const measureRow = useRef<((el: HTMLElement | null) => void) | null>(null);
+  const rowRef = useCallback((el: HTMLElement | null) => {
+    if (el) drawn.current.push(el);
+    else measureRow.current?.(null);
+  }, []);
+  useLayoutEffect(() => {
+    for (const el of drawn.current.splice(0)) measureRow.current?.(el);
+  });
   // (the rows are not memoized against the virtualizer's functions: MessageRow is memo'd on its data)
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
@@ -227,6 +240,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     followOnAppend: true,
     initialOffset: (v) => v.getTotalSize(),
   });
+  measureRow.current = virtualizer.measureElement;
   // Rows that change height above the view (drawn for the first time, a turn's steps arriving, a
   // picture) are held by the browser's scroll anchoring: the rows are in the page's flow, and the
   // anchoring moves a running smooth scroll with them, where a write from here would stop it (#374).
@@ -729,7 +743,7 @@ export function ChatView({ groupId }: { groupId: number }) {
                 className={r.kind !== "day" && r.tight ? "vrow tight" : "vrow"}
                 data-index={item.index}
                 data-key={r.key}
-                ref={virtualizer.measureElement}
+                ref={rowRef}
               >
                 {draw(r)}
               </div>
