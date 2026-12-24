@@ -65,7 +65,7 @@ export function MemberList({
   // with nobody in the room the whole team is listed, until the boss folds it
   const [unfolded, setUnfolded] = useState<boolean | null>(null);
   const all = unfolded ?? !here.length;
-  const rows = all ? [...here, ...away] : here;
+  const shown = (all ? [...here, ...away] : here).map((m) => m.id).join();
   // the scroll fades: at the top once scrolled, at the bottom while there is more
   const edges = () => {
     const el = list.current;
@@ -80,7 +80,7 @@ export function MemberList({
     watch.observe(el);
     for (const row of el.children) watch.observe(row);
     return () => watch.disconnect();
-  }, [rows.length]);
+  }, [shown]);
   return (
     <>
       {/* the title stays in view; only the rows below it scroll */}
