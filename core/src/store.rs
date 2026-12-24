@@ -958,6 +958,22 @@ impl Tx<'_> {
         }))
     }
 
+    /// The project whose folder is not in its place any more, but here.
+    pub fn moved_to(&self, path: &Path) -> Sql<Option<Id>> {
+        for project in self.projects()? {
+            if Path::new(&project.path).is_dir() {
+                continue;
+            }
+            let sql = "select identity from project where id = ?1";
+            let data: Option<String> = self.tx.query_row(sql, [project.id], |r| r.get(0))?;
+            let identity = data.and_then(|s| serde_json::from_str::<crate::folder::Identity>(&s).ok());
+            if identity.is_some_and(|identity| identity.is(path)) {
+                return Ok(Some(project.id));
+            }
+        }
+        Ok(None)
+    }
+
     pub fn refresh_folders(&self) -> Sql<()> {
         for project in self.projects()? {
             self.check_folder(&project)?;

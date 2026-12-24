@@ -438,6 +438,16 @@ pub struct FilePatch {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
+pub struct FindResult {
+    pub hits: Vec<Found>,
+    /// More than 50 matched; only the first 50 are listed.
+    pub more: bool,
+}
+
+/// One match in `FindResult`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
 pub struct Found {
     pub post: Id,
     /// The comment it was found in; `null`: the post's title, text or result.

@@ -11,6 +11,8 @@ export interface Text {
   moderator: string;
   rail: {
     projects: string;
+    newResult: string;
+    working: string;
     addProject: string;
     emptyProjects: string;
     members: string;
@@ -74,6 +76,10 @@ export interface Text {
     searchPlaceholder: string;
     searching: string;
     noHits: string;
+    searchMore: string;
+    sectionFilter: string;
+    allSections: string;
+    noSectionPosts: string;
   };
   post: {
     back: string;
@@ -129,6 +135,7 @@ export interface Text {
     fold: string;
     unfold: string;
     asks: string;
+    answered: string;
     stopped: string;
     solved: string;
     joined: string;
@@ -137,6 +144,7 @@ export interface Text {
     dropped: (title: string) => string;
     committed: string;
     moreFiles: (count: number) => string;
+    more: (count: number) => string;
     said: (count: number) => string;
     names: (names: readonly string[]) => string;
   };
@@ -179,6 +187,7 @@ export interface Text {
     loadFailed: string;
     binary: string;
     noDiff: string;
+    lineEnding: string;
     cut: string;
     moreFiles: (left: number) => string;
     truncatedList: (shown: number, total: number) => string;
@@ -451,6 +460,7 @@ const POST_STATE_EN: Record<PostState, string> = {
 
 const FOLDER_REFUSED_ZH: [begins: string, zh: string][] = [
   ["there is no folder", "找不到这个文件夹"],
+  ["the project was moved while choosing a folder", "项目刚刚换过文件夹，请再看一眼"],
   ["another project already uses this folder", "另一个项目已经在用这个文件夹"],
   ["the original project folder is still present", "原来的文件夹还在"],
   ["choose the original project folder", "这不是原来的项目，请选它挪过去的位置"],
@@ -464,6 +474,8 @@ const ZH: Text = {
   moderator: "版主",
   rail: {
     projects: "本机",
+    newResult: "有新结果",
+    working: "在做",
     addProject: "添加项目文件夹",
     emptyProjects: "还没有项目",
     members: "成员",
@@ -527,6 +539,10 @@ const ZH: Text = {
     searchPlaceholder: "搜索，@名字 只看某人说的",
     searching: "搜索中…",
     noHits: "没有找到相关内容",
+    searchMore: "只列了前 50 条",
+    sectionFilter: "按分类筛选",
+    allSections: "全部分类",
+    noSectionPosts: "这一类里还没有帖子",
   },
   post: {
     back: "帖子",
@@ -580,6 +596,7 @@ const ZH: Text = {
     fold: "收起",
     unfold: "展开",
     asks: "等你回答",
+    answered: "问的，你已回答",
     stopped: "停下了，等你",
     solved: "解决了这个帖子",
     joined: "把这个帖子并入了另一帖",
@@ -588,6 +605,7 @@ const ZH: Text = {
     dropped: (title) => `「${title}」不做了`,
     committed: "直接改了文件",
     moreFiles: (count) => `还有 ${count} 个文件`,
+    more: (count) => `还有 ${count} 件`,
     said: (count) => `${count} 条新回复`,
     names: (names) => names.join("、"),
   },
@@ -630,9 +648,10 @@ const ZH: Text = {
     empty: "还没有改动",
     loading: "正在读取…",
     gone: "这些改动已经找不到了",
-    loadFailed: "读取改动失败",
+    loadFailed: "没读到改动：连不上后台，请再试一次。",
     binary: "二进制文件，无法按行查看",
     noDiff: "没有行改动",
+    lineEnding: "只改了行尾的换行",
     cut: "改动太大，只显示开头部分",
     moreFiles: (left) => `再显示更多（还剩 ${left} 个）`,
     truncatedList: (shown, total) => `只列出前 ${shown} 个，共 ${total} 个文件`,
@@ -744,6 +763,8 @@ const EN: Text = {
   moderator: "Moderator",
   rail: {
     projects: "This computer",
+    newResult: "New result",
+    working: "Working",
     addProject: "Add project folder",
     emptyProjects: "No projects yet",
     members: "Members",
@@ -807,6 +828,10 @@ const EN: Text = {
     searchPlaceholder: "Search words or @name",
     searching: "Searching…",
     noHits: "Nothing found",
+    searchMore: "Showing the first 50 results",
+    sectionFilter: "Filter by section",
+    allSections: "All sections",
+    noSectionPosts: "No posts in this section",
   },
   post: {
     back: "Posts",
@@ -860,6 +885,7 @@ const EN: Text = {
     fold: "Fold",
     unfold: "Show",
     asks: "waits for your answer",
+    answered: "asked, and you answered",
     stopped: "Stopped, waits for you",
     solved: "solved this post",
     joined: "joined this post into another",
@@ -868,6 +894,7 @@ const EN: Text = {
     dropped: (title) => `“${title}” was dropped`,
     committed: "changed files directly",
     moreFiles: (count) => (count === 1 ? "1 more file" : `${count} more files`),
+    more: (count) => `${count} more`,
     said: (count) => (count === 1 ? "1 new reply" : `${count} new replies`),
     names: (names) => names.join(", "),
   },
@@ -910,9 +937,10 @@ const EN: Text = {
     empty: "No changes yet",
     loading: "Loading…",
     gone: "These changes are no longer available",
-    loadFailed: "Could not load changes",
+    loadFailed: "Could not load changes: the background service cannot be reached. Try again.",
     binary: "Binary file — line changes cannot be shown",
     noDiff: "No changed lines",
+    lineEnding: "Only the line ending changed",
     cut: "This diff is too large; only the beginning is shown",
     moreFiles: (left) => `Show more (${left} left)`,
     truncatedList: (shown, total) => `Showing the first ${shown} of ${total} files`,

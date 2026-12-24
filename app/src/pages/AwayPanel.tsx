@@ -23,8 +23,19 @@ import { stoppedWhy, toYou } from "./format.ts";
 export const HEAD_ID = "post-head";
 export const STOPPED_ID = "post-stopped";
 
-/** So many files are named before the rest is asked for. */
+/** Brings it into view, by its beginning if it is higher than the window. */
+export function jumpTo(el: HTMLElement): void {
+  const height = el.closest("[data-scroll]")?.clientHeight ?? window.innerHeight;
+  el.scrollIntoView?.({ block: el.offsetHeight > height ? "start" : "center" });
+}
+
+/** So many files are named before the rest is asked for; fewer when many things have files. */
 const FILES_SHOWN = 6;
+const FILES_SHOWN_OF_MANY = 2;
+const MANY_WITH_FILES = 3;
+
+/** So many things are told before the rest is asked for. What waits for the boss is always told. */
+const FACTS_SHOWN = 8;
 
 const STAGE: Record<AwayFact["kind"], Stage> = {
   asks: "asking",
@@ -40,6 +51,7 @@ const STAGE: Record<AwayFact["kind"], Stage> = {
 
 function Fact({
   fact,
+  filesShown,
   post,
   question,
   projectMissing,
@@ -49,6 +61,7 @@ function Fact({
   t,
 }: {
   fact: AwayFact;
+  filesShown: number;
   post: Post;
   question?: Question;
   projectMissing: boolean;
@@ -64,7 +77,7 @@ function Fact({
   const other = usePost("post" in to ? to.post : null);
   const title = fact.title ?? "";
   const what = {
-    asks: t.away.asks,
+    asks: fact.answered ? t.away.answered : t.away.asks,
     stopped: t.away.stopped,
     solved: t.away.solved,
     joined: t.away.joined,
@@ -80,7 +93,7 @@ function Fact({
       : fact.line && toYou(firstLine(fact.line), t.boss);
 
   const files = fact.files ?? [];
-  const shown = all ? files : files.slice(0, FILES_SHOWN);
+  const shown = all ? files : files.slice(0, filesShown);
   const left = files.length - shown.length + (fact.unnamed ?? 0);
   // (those without a name can only be counted)
   const more =
@@ -129,7 +142,8 @@ function Fact({
       if (other) openPost(other.project, other.n);
     } else {
       const id = to.place === "head" ? HEAD_ID : STOPPED_ID;
-      document.getElementById(id)?.scrollIntoView?.({ block: "center" });
+      const el = document.getElementById(id);
+      if (el) jumpTo(el);
     }
   };
 
@@ -186,6 +200,7 @@ export function AwayPanel({
   }, []);
 
   const questionById = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions]);
+  const [all, setAll] = useState(false);
   const facts = useMemo(
     () =>
       openedSeenAt === undefined ? [] : awayFacts(post, { comments, works, questions, sessions }, time, answeredHere),
@@ -193,17 +208,23 @@ export function AwayPanel({
   );
 
   if (!facts.length) return null;
+  const waiting = facts.filter((f) => STAGE[f.kind] === "asking").length;
+  const shown = all ? facts : facts.slice(0, Math.max(FACTS_SHOWN, waiting));
+  const left = facts.length - shown.length;
+  const many = facts.filter((f) => f.files?.length).length > MANY_WITH_FILES;
   return (
     <Away
       title={t.away.title}
       open={open}
       toggle={open ? t.away.fold : t.away.unfold}
       onToggle={() => setOpen((was) => !was)}
+      more={left > 0 ? { label: t.away.more(left), onClick: () => setAll(true) } : undefined}
     >
-      {facts.map((fact) => (
+      {shown.map((fact) => (
         <Fact
           key={fact.key}
           fact={fact}
+          filesShown={many ? FILES_SHOWN_OF_MANY : FILES_SHOWN}
           post={post}
           question={fact.question !== undefined ? questionById.get(fact.question) : undefined}
           projectMissing={projectMissing}

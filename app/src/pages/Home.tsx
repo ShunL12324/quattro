@@ -3,7 +3,7 @@
 // 等你 / 有新的 / 进行中 / 已解决 with counts of new comments and progress beads, and open any post.
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
 import type { Found, Id, Member } from "@quattro/contract";
-import { Button, Empty, Hit, Home as HomeColumn, Page, PostGroup, PostRow, Search } from "@quattro/kit";
+import { Button, Empty, Hit, Home as HomeColumn, Notice, Page, PostGroup, PostRow, Search, Select } from "@quattro/kit";
 import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import {
@@ -20,6 +20,7 @@ import {
   usePost,
   useProject,
   useProjectMembers,
+  useProjectPostSections,
   useText,
 } from "../hooks.tsx";
 import { Composer } from "./Composer.tsx";
@@ -27,9 +28,10 @@ import { homeModeratorLight, postTone, retryWhy, stoppedWhy, toYou } from "./for
 
 const SOLVED_INITIAL = 10;
 
-// Remember the search query per project in memory while the window lives so returning from a hit
-// keeps the search results on screen.
+// Remember the search query and section filter per project in memory while the window lives so
+// returning from a hit keeps the same view on screen.
 const searchByProject = new Map<Id, string>();
+const sectionByProject = new Map<Id, string>();
 const searchListeners = new Set<() => void>();
 
 function subscribeSearch(cb: () => void): () => void {
@@ -44,6 +46,13 @@ function setProjectSearch(projectId: Id, value: string): void {
   for (const fn of [...searchListeners]) fn();
 }
 
+function setProjectSection(projectId: Id, value: string): void {
+  if ((sectionByProject.get(projectId) ?? "") === value) return;
+  if (value) sectionByProject.set(projectId, value);
+  else sectionByProject.delete(projectId);
+  for (const fn of [...searchListeners]) fn();
+}
+
 function useProjectSearch(projectId: Id): readonly [string, (value: string) => void] {
   const query = useSyncExternalStore(
     subscribeSearch,
@@ -54,10 +63,21 @@ function useProjectSearch(projectId: Id): readonly [string, (value: string) => v
   return [query, setQuery] as const;
 }
 
-/** Clears remembered in-memory Home search queries between unit tests. */
+function useProjectSection(projectId: Id): readonly [string, (value: string) => void] {
+  const section = useSyncExternalStore(
+    subscribeSearch,
+    () => sectionByProject.get(projectId) ?? "",
+    () => "",
+  );
+  const setSection = useCallback((value: string) => setProjectSection(projectId, value), [projectId]);
+  return [section, setSection] as const;
+}
+
+/** Clears remembered in-memory Home search queries and section filters between unit tests. */
 export function _resetHomeSearchForTests(): void {
-  if (searchByProject.size === 0) return;
+  if (searchByProject.size === 0 && sectionByProject.size === 0) return;
   searchByProject.clear();
+  sectionByProject.clear();
   for (const fn of [...searchListeners]) fn();
 }
 
@@ -126,6 +146,7 @@ const HomePostRow = memo(function HomePostRow({
   return (
     <PostRow
       id={post.key}
+      n={post.n}
       face={memberFace(moderator, homeModeratorLight(post))}
       title={post.title}
       by={by}
@@ -156,6 +177,7 @@ const SearchHitRow = memo(function SearchHitRow({ projectId, hit, t }: { project
       by={hit.comment === null ? undefined : (hit.by ?? t.boss)}
       text={hit.text}
       time={t.formatTime(post.active_at)}
+      state={t.post.state[post.state]}
       tone={postTone(post.state)}
       onOpen={handleOpen}
     />
@@ -187,28 +209,58 @@ export function Home({ projectId }: { projectId: Id }) {
   const t = useText();
   const project = useProject(projectId);
   const members = useProjectMembers(projectId);
-  const { asking, news, doing, done } = useHomeGroups(projectId);
+  const { asking: allAsking, news: allNews, doing: allDoing, done: allDone } = useHomeGroups(projectId);
+  const postSections = useProjectPostSections(projectId);
   const pendingPosts = usePendingPosts(projectId);
   const actions = useActions();
   const [showAllDone, setShowAllDone] = useState(false);
   const [query, setQuery] = useProjectSearch(projectId);
-  const [searchResult, setSearchResult] = useState<{ query: string; hits: Found[] } | null>(null);
+  const [selectedSection, setSection] = useProjectSection(projectId);
+  const [searchResult, setSearchResult] = useState<{
+    query: string;
+    section: string;
+    hits: Found[];
+    more: boolean;
+  } | null>(null);
 
+  const sectionOptions = useMemo(() => {
+    const names: string[] = [];
+    const seen = new Set<string>();
+    for (const s of project?.sections ?? []) {
+      if (s && !seen.has(s)) {
+        seen.add(s);
+        names.push(s);
+      }
+    }
+    for (const s of postSections.values()) {
+      if (s && !seen.has(s)) {
+        seen.add(s);
+        names.push(s);
+      }
+    }
+    return names.map((s) => ({ value: s, label: t.sectionName(s) }));
+  }, [postSections, project?.sections, t]);
+
+  const activeSection = sectionOptions.some((o) => o.value === selectedSection) ? selectedSection : "";
   const trimmedQuery = query.trim();
 
   useEffect(() => {
     if (!trimmedQuery) return;
     const controller = new AbortController();
     void actions
-      .find(projectId, trimmedQuery, controller.signal)
-      .then((hits) => {
-        if (!controller.signal.aborted) setSearchResult({ query: trimmedQuery, hits });
+      .find(projectId, trimmedQuery, controller.signal, activeSection || null)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setSearchResult({ query: trimmedQuery, section: activeSection, hits: res.hits, more: res.more });
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSearchResult({ query: trimmedQuery, hits: [] });
+        if (!controller.signal.aborted) {
+          setSearchResult({ query: trimmedQuery, section: activeSection, hits: [], more: false });
+        }
       });
     return () => controller.abort();
-  }, [actions, projectId, trimmedQuery]);
+  }, [actions, activeSection, projectId, trimmedQuery]);
 
   const memberById = useMemo(() => {
     const map = new Map<Id, Member>();
@@ -218,10 +270,22 @@ export function Home({ projectId }: { projectId: Id }) {
 
   const handleCreatePost = useCallback((body: string) => actions.createPost(projectId, body), [actions, projectId]);
 
-  const isSearching = trimmedQuery.length > 0 && searchResult?.query !== trimmedQuery;
-  const searchHits = trimmedQuery.length > 0 && searchResult?.query === trimmedQuery ? searchResult.hits : [];
+  const filterIds = useCallback(
+    (ids: readonly Id[]) => (activeSection ? ids.filter((id) => postSections.get(id) === activeSection) : ids),
+    [activeSection, postSections],
+  );
+  const asking = useMemo(() => filterIds(allAsking), [allAsking, filterIds]);
+  const news = useMemo(() => filterIds(allNews), [allNews, filterIds]);
+  const doing = useMemo(() => filterIds(allDoing), [allDoing, filterIds]);
+  const done = useMemo(() => filterIds(allDone), [allDone, filterIds]);
+  const visiblePending = activeSection ? [] : pendingPosts;
 
-  const doingCount = pendingPosts.length + doing.length;
+  const searchMatches = searchResult?.query === trimmedQuery && searchResult?.section === activeSection;
+  const isSearching = trimmedQuery.length > 0 && !searchMatches;
+  const searchHits = trimmedQuery.length > 0 && searchMatches ? searchResult.hits : [];
+  const searchMore = trimmedQuery.length > 0 && searchMatches && searchResult.more;
+
+  const doingCount = visiblePending.length + doing.length;
   const projectMissing = project?.missing ?? false;
   const visibleDone = showAllDone ? done : done.slice(0, SOLVED_INITIAL);
   const hiddenDone = done.length - visibleDone.length;
@@ -230,7 +294,20 @@ export function Home({ projectId }: { projectId: Id }) {
   return (
     <Page
       title={project?.name ?? t.appName}
-      tools={<Search value={query} placeholder={t.home.searchPlaceholder} onChange={setQuery} />}
+      tools={
+        <>
+          {sectionOptions.length > 0 && (
+            <Select
+              label={t.home.sectionFilter}
+              value={activeSection}
+              active={activeSection !== ""}
+              options={[{ value: "", label: t.home.allSections }, ...sectionOptions]}
+              onChange={setSection}
+            />
+          )}
+          <Search value={query} placeholder={t.home.searchPlaceholder} onChange={setQuery} />
+        </>
+      }
     >
       <HomeColumn
         writer={
@@ -251,13 +328,23 @@ export function Home({ projectId }: { projectId: Id }) {
           ) : searchHits.length === 0 ? (
             <Empty>{t.home.noHits}</Empty>
           ) : (
-            searchHits.map((hit) => (
-              <SearchHitRow key={`${hit.post}:${hit.comment ?? "p"}`} projectId={projectId} hit={hit} t={t} />
-            ))
+            <>
+              {searchHits.map((hit) => (
+                <SearchHitRow key={`${hit.post}:${hit.comment ?? "p"}`} projectId={projectId} hit={hit} t={t} />
+              ))}
+              {searchMore && <Notice>{t.home.searchMore}</Notice>}
+            </>
           )
         ) : (
           <>
-            {isEmpty && <Empty>{t.empty.noPosts}</Empty>}
+            {isEmpty &&
+              (activeSection ? (
+                <Empty action={<Button onClick={() => setSection("")}>{t.home.allSections}</Button>}>
+                  {t.home.noSectionPosts}
+                </Empty>
+              ) : (
+                <Empty>{t.empty.noPosts}</Empty>
+              ))}
 
             {asking.length > 0 && (
               <PostGroup title={t.home.asking} count={asking.length} tone="asking">
@@ -291,7 +378,7 @@ export function Home({ projectId }: { projectId: Id }) {
 
             {doingCount > 0 && (
               <PostGroup title={t.home.doing} count={doingCount} tone="doing">
-                {pendingPosts.map((p) => (
+                {visiblePending.map((p) => (
                   <PendingPostRow key={p.key} pending={p} t={t} onRetry={actions.retry} />
                 ))}
                 {doing.map((id) => (

@@ -80,7 +80,7 @@ import {
   useWork,
   whyNot,
 } from "../hooks.tsx";
-import { AwayPanel, HEAD_ID, STOPPED_ID, UsageSection } from "./AwayPanel.tsx";
+import { AwayPanel, HEAD_ID, jumpTo, STOPPED_ID, UsageSection } from "./AwayPanel.tsx";
 import { PostChangesModal } from "./ChangesModal.tsx";
 import { Composer } from "./Composer.tsx";
 import {
@@ -227,6 +227,11 @@ const RelatedPostLink = memo(function RelatedPostLink({
   );
 });
 
+/** Without the project's folder a word from the boss does not make anyone go on. */
+function personLabels(t: Text, projectMissing: boolean) {
+  return projectMissing ? { ...t.post, halted: t.folder.missing } : t.post;
+}
+
 const SidebarPerson = memo(function SidebarPerson({
   post,
   memberId,
@@ -245,7 +250,8 @@ const SidebarPerson = memo(function SidebarPerson({
   const activeWork = useWork(activeSession?.work ?? -1);
   const light = postMemberLight(post, activeSession, memberId);
   const tag = memberId === post.moderator ? t.moderator : undefined;
-  const doing = personDoing(post, activeSession, nowLine, t.post);
+  const projectMissing = useProject(post.project)?.missing ?? false;
+  const doing = personDoing(post, activeSession, nowLine, personLabels(t, projectMissing));
   const work = activeSession?.work != null ? activeWork?.title : undefined;
   return <Person face={memberFace(member, light)} tag={tag} work={work} doing={doing} />;
 });
@@ -262,10 +268,11 @@ const SidebarSessionPerson = memo(function SidebarSessionPerson({
   const session = useSession(sessionId);
   const member = useMember(session?.member ?? null);
   const nowLine = useNow(sessionId);
+  const projectMissing = useProject(post.project)?.missing ?? false;
   const activeWork = useWork(session?.work ?? -1);
   if (!session || session.member === post.moderator) return null;
   const light = postMemberLight(post, session, session.member);
-  const doing = personDoing(post, session, nowLine, t.post);
+  const doing = personDoing(post, session, nowLine, personLabels(t, projectMissing));
   const work = session.work !== null ? activeWork?.title : undefined;
   return <Person face={memberFace(member, light)} work={work} doing={doing} />;
 });
@@ -317,6 +324,7 @@ const JoinCandidateHit = memo(function JoinCandidateHit({
       title={target.title}
       text={line}
       time={t.formatTime(target.active_at)}
+      state={t.post.state[target.state]}
       tone={postTone(target.state)}
       onOpen={handlePick}
     />
@@ -431,8 +439,8 @@ function PostMenu({
     const controller = new AbortController();
     void actions
       .find(projectId, trimmed, controller.signal)
-      .then((hits) => {
-        if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits });
+      .then((res) => {
+        if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits: res.hits });
       })
       .catch(() => {
         if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits: [] });
@@ -1382,10 +1390,11 @@ function PostContent({
     const el = document.getElementById(`c${commentId}`);
     if (!el) return;
     jumpedRef.current = jumpKey;
-    el.scrollIntoView?.({ block: "center" });
+    jumpTo(el);
     let frame2 = 0;
     const frame1 = requestAnimationFrame(() => {
-      document.getElementById(`c${commentId}`)?.scrollIntoView?.({ block: "center" });
+      const there = document.getElementById(`c${commentId}`);
+      if (there) jumpTo(there);
       setLitId((cur) => {
         if (cur === commentId) {
           frame2 = requestAnimationFrame(() => setLitId(commentId));
@@ -1543,7 +1552,8 @@ function PostContent({
           </>
         }
       >
-        <AwayPanel post={post} openedSeenAt={openedSeenAt} memberById={memberById} t={t} />
+        {/* (away again, with the post left open: it is told anew) */}
+        <AwayPanel key={openedSeenAt} post={post} openedSeenAt={openedSeenAt} memberById={memberById} t={t} />
         <PostHead
           id={HEAD_ID}
           title={postHeadTitle(post)}
@@ -1692,6 +1702,7 @@ function PostContent({
           postId={postId}
           target={openChanges}
           branchTotals={branchTotals}
+          folderMissing={projectMissing}
           onClose={handleCloseChanges}
           t={t}
         />

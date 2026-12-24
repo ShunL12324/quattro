@@ -117,10 +117,17 @@ export function Select(p: {
   label: string;
   value: string;
   options: { value: string; label: string }[];
+  active?: boolean;
   onChange: (value: string) => void;
 }) {
   return (
-    <select className="select" aria-label={p.label} value={p.value} onChange={(e) => p.onChange(e.target.value)}>
+    <select
+      className="select"
+      aria-label={p.label}
+      data-active={p.active || undefined}
+      value={p.value}
+      onChange={(e) => p.onChange(e.target.value)}
+    >
       {p.options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}

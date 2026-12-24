@@ -212,8 +212,8 @@
 /* ------------------------------------------------------------------ detail pane */
 
 .change-detail {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
 }
@@ -249,14 +249,22 @@
 }
 
 .change-detail-body {
+  flex: 1 1 0;
+  min-height: 0;
   overflow: auto;
   padding: var(--u5) var(--u6) var(--u7);
+}
+
+.change-detail > .notice {
+  padding: var(--u3) var(--u6);
+  border-bottom: 1px solid var(--seam);
 }
 
 /* ------------------------------------------------------------------ diff table */
 
 .diff-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--u4);
   min-width: 0;
 }
@@ -270,9 +278,8 @@
     inset 0 0 0 1px var(--seam);
 }
 
+/* Long lines wrap: a scrollbar sideways would be at the end of the file, and push the new side out of sight. */
 .diff-lines {
-  width: 100%;
-  min-width: max-content;
   padding-block: var(--u3);
   font: var(--code);
 }
@@ -282,6 +289,7 @@
   font: var(--code);
   color: var(--link);
   background: color-mix(in srgb, var(--link) 10%, transparent);
+  overflow-wrap: anywhere;
 }
 
 .diff-lines[data-layout="split"] .diff-split-row {
@@ -295,7 +303,6 @@
 
 .diff-line {
   display: flex;
-  align-items: baseline;
   min-width: 0;
   color: var(--body-ink);
 }
@@ -328,6 +335,7 @@
 .diff-sign {
   flex: none;
   width: 22px;
+  padding-block: var(--u1);
   font-style: normal;
   text-align: center;
   color: var(--dim);
@@ -345,11 +353,21 @@
 }
 
 .diff-line pre {
+  flex: 1 1 0;
+  min-width: 0;
   margin: 0;
   padding: var(--u1) var(--u5) var(--u1) 0;
   font: inherit;
   color: inherit;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff-line pre > small {
+  margin-left: var(--u4);
+  font: var(--meta);
+  color: var(--dim);
+  user-select: none;
 }
 
 .diff-more {

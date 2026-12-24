@@ -6,9 +6,16 @@ use super::Store;
 use crate::contract::{Found, Id};
 use crate::model;
 
+pub(crate) const FIND_LIMIT: usize = 50;
+
 pub(crate) struct Hit {
     pub n: i64,
     pub found: Found,
+}
+
+pub(crate) struct Hits {
+    pub items: Vec<Hit>,
+    pub more: bool,
 }
 
 impl Store {
@@ -20,22 +27,23 @@ impl Store {
         )
     }
 
-    pub(crate) fn find(&self, project: Id, query: &str) -> rusqlite::Result<Vec<Hit>> {
+    pub(crate) fn find(&self, project: Id, query: &str, section: Option<&str>) -> rusqlite::Result<Hits> {
         let query = query.trim();
         if query.is_empty() {
-            return Ok(Vec::new());
+            return Ok(Hits { items: Vec::new(), more: false });
         }
+        let section = section.map(str::trim).filter(|s| !s.is_empty());
         let conn = self.conn();
         if let Some(n) = query.strip_prefix('#').and_then(|s| s.parse::<u32>().ok()) {
             let sql = "select id, n, title, (select name from member where id=author) from post
-                where project=?1 and n=?2";
+                where project=?1 and n=?2 and (?3 is null or section=?3)";
             let hit = conn
-                .query_row(sql, params![project, n], |r| {
+                .query_row(sql, params![project, n, section], |r| {
                     let found = Found { post: r.get(0)?, comment: None, by: r.get(3)?, text: r.get(2)? };
                     Ok(Hit { n: r.get(1)?, found })
                 })
                 .optional()?;
-            return Ok(hit.into_iter().collect());
+            return Ok(Hits { items: hit.into_iter().collect(), more: false });
         }
 
         // `@name` of a member: only what they wrote. Helpers of several posts may share a name. Any other `@` is a word.
@@ -63,7 +71,7 @@ impl Store {
                          when exists (select 1 from words where instr(lower(p.title),w)) then 2
                          when exists (select 1 from words where instr(lower(p.result),w)) then 1
                          else 0 end rank
-                from post p where project=?1 and not exists (
+                from post p where project=?1 and (?4 is null or p.section=?4) and not exists (
                     select 1 from words where instr(lower(p.title),w)=0 and
                       instr(lower(coalesce(p.result,'')),w)=0 and instr(lower(p.body),w)=0)
                   and (not exists (select 1 from authors) or (author in (select a from authors) and not exists (
@@ -73,28 +81,39 @@ impl Store {
                 select id,n,null,author,case rank when 2 then title when 1 then result else body end,rank,active_at from posts
                 union all
                 select p.id,p.n,c.id,c.author,c.body,0,c.created_at from post p join comment c on c.post=p.id
-                where p.project=?1 and not exists (select 1 from words where instr(lower(c.body),w)=0)
+                where p.project=?1 and (?4 is null or p.section=?4)
+                  and not exists (select 1 from words where instr(lower(c.body),w)=0)
                   and (not exists (select 1 from authors) or c.author in (select a from authors))
             )
             select post,n,comment,(select name from member where id=hits.author),text from hits
-            order by rank desc,stamp desc,post desc,comment desc limit 50
+            order by rank desc,stamp desc,post desc,comment desc limit 51
         ",
         )?;
-        let hits = stmt
+        let mut hits = stmt
             .query_map(
-                params![project, serde_json::json!(words).to_string(), serde_json::json!(authors).to_string()],
+                params![
+                    project,
+                    serde_json::json!(words).to_string(),
+                    serde_json::json!(authors).to_string(),
+                    section,
+                ],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, String>(4)?)),
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         drop(stmt);
         drop(conn);
-        Ok(hits
-            .into_iter()
-            .map(|(post, n, comment, by, text)| Hit {
-                n,
-                found: Found { post, comment, by, text: snippet(&text, &words) },
-            })
-            .collect())
+        let more = hits.len() > FIND_LIMIT;
+        hits.truncate(FIND_LIMIT);
+        Ok(Hits {
+            items: hits
+                .into_iter()
+                .map(|(post, n, comment, by, text)| Hit {
+                    n,
+                    found: Found { post, comment, by, text: snippet(&text, &words) },
+                })
+                .collect(),
+            more,
+        })
     }
 }
 
@@ -135,17 +154,20 @@ mod tests {
             )
             .unwrap();
         let start = std::time::Instant::now();
-        let hits = store.find(Id(1), "位图  rEaDy").unwrap();
+        let hits = store.find(Id(1), "位图  rEaDy", None).unwrap();
         eprintln!("5000 comments, two words: {:?}", start.elapsed());
-        let ids: Vec<_> = hits.iter().map(|h| (h.n, h.found.comment)).collect();
+        let ids: Vec<_> = hits.items.iter().map(|h| (h.n, h.found.comment)).collect();
         assert_eq!(ids, [(1, None), (2, None), (3, Some(Id(5000))), (3, Some(Id(4999))), (3, None)]);
-        assert_eq!(hits[2].found.text, "…READY 水位图 100%_");
-        assert_eq!(store.find(Id(1), "#1").unwrap()[0].found.post, Id(2));
-        assert!(store.find(Id(1), "#4").unwrap().is_empty());
-        assert!(store.find(Id(2), "ready").unwrap().is_empty());
-        assert_eq!(store.find(Id(1), "%_").unwrap().len(), 2);
-        assert_eq!(store.find(Id(1), "条评论").unwrap().len(), 50);
-        assert!(store.find(Id(1), " \t").unwrap().is_empty());
+        assert!(!hits.more);
+        assert_eq!(hits.items[2].found.text, "…READY 水位图 100%_");
+        assert_eq!(store.find(Id(1), "#1", None).unwrap().items[0].found.post, Id(2));
+        assert!(store.find(Id(1), "#4", None).unwrap().items.is_empty());
+        assert!(store.find(Id(2), "ready", None).unwrap().items.is_empty());
+        assert_eq!(store.find(Id(1), "%_", None).unwrap().items.len(), 2);
+        let many = store.find(Id(1), "条评论", None).unwrap();
+        assert_eq!(many.items.len(), 50);
+        assert!(many.more);
+        assert!(store.find(Id(1), " \t", None).unwrap().items.is_empty());
     }
 
     #[test]
@@ -170,8 +192,8 @@ mod tests {
             )
             .unwrap();
         let find = |q: &str| -> Vec<_> {
-            let hits = store.find(Id(1), q).unwrap();
-            hits.into_iter().map(|h| (h.n, h.found.comment.map(|c| c.0), h.found.by)).collect()
+            let hits = store.find(Id(1), q, None).unwrap();
+            hits.items.into_iter().map(|h| (h.n, h.found.comment.map(|c| c.0), h.found.by)).collect()
         };
         let (gem, helper, cody) = (Some("Gem".to_owned()), Some("gem".to_owned()), Some("cody".to_owned()));
         assert_eq!(find("@gem dark"), [(1, Some(4), helper.clone()), (1, Some(1), gem.clone())]);
@@ -185,5 +207,48 @@ mod tests {
         assert_eq!(find("@home"), [(1, Some(3), None)]);
         assert_eq!(find("gem"), [(1, Some(3), None)]);
         assert_eq!(find("#2"), [(2, None, gem)]);
+    }
+
+    #[test]
+    fn filters_by_section_and_reports_more_accurately() {
+        let store = Store::memory();
+        store
+            .conn()
+            .execute_batch(
+                "
+            insert into project (id,rev,name,path,sections) values (1,1,'One','/one','Feature\nIssue');
+            insert into post(id,rev,key,project,n,title,section,result,body,created_at,active_at) values
+                (1,1,'a',1,1,'Bug alpha','Issue',null,'shared word',1,1),
+                (2,1,'b',1,2,'Feat beta','Feature',null,'shared word',2,2),
+                (3,1,'c',1,3,'Unfiled gamma',null,null,'shared word',3,3);
+            with recursive series(n) as (values(1) union all select n+1 from series where n<49)
+            insert into comment(id,rev,key,post,body,created_at)
+                select n,1,'',1,'shared comment',n from series;
+            with recursive more_series(n) as (values(50) union all select n+1 from more_series where n<60)
+            insert into comment(id,rev,key,post,body,created_at)
+                select n,1,'',2,'shared comment',n from more_series;
+        ",
+            )
+            .unwrap();
+        // All sections: 3 posts + 60 comments -> >50 -> more=true
+        let all = store.find(Id(1), "shared", None).unwrap();
+        assert_eq!(all.items.len(), 50);
+        assert!(all.more);
+
+        // Issue section: 1 post + 49 comments = exact 50 -> more=false
+        let exact = store.find(Id(1), "shared", Some("Issue")).unwrap();
+        assert_eq!(exact.items.len(), 50);
+        assert!(!exact.more);
+        assert!(exact.items.iter().all(|h| h.found.post == Id(1)));
+
+        // Feature section: 1 post + 11 comments = 12 -> more=false
+        let feat = store.find(Id(1), "shared", Some("Feature")).unwrap();
+        assert_eq!(feat.items.len(), 12);
+        assert!(!feat.more);
+        assert!(feat.items.iter().all(|h| h.found.post == Id(2)));
+
+        // #N also respects section filter
+        assert_eq!(store.find(Id(1), "#1", Some("Issue")).unwrap().items.len(), 1);
+        assert!(store.find(Id(1), "#1", Some("Feature")).unwrap().items.is_empty());
     }
 }

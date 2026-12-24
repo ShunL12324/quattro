@@ -51,6 +51,18 @@ describe("parsePatch", () => {
     ]);
   });
 
+  it("marks a line that only ends differently, by its last newline or by CRLF", () => {
+    const marked = (patch: string) =>
+      parsePatch(patch).items.map((it) => (it.type === "line" ? Boolean(it.line.ending) : null));
+    expect(marked("@@ -1,2 +1,2 @@\n a\n-end\n\\ No newline at end of file\n+end\n")).toEqual([
+      null,
+      false,
+      false,
+      true,
+    ]);
+    expect(marked("@@ -1,2 +1,2 @@\n-a\r\n-b\r\n+a\n+c\n")).toEqual([null, false, false, true, false]);
+  });
+
   it("clips extremely long single lines so minified bundles cannot freeze layout", () => {
     const huge = "x".repeat(5000);
     const parsed = parsePatch(`@@ -0,0 +1,1 @@\n+${huge}\n`);
