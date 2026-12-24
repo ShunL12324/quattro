@@ -567,8 +567,10 @@ struct ChangesQuery {
 async fn group_changes(State(app): AppState, Path(key): Path<String>, Query(q): Query<ChangesQuery>) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
-    let (changes, stale) = app.changes.get(app.main_of(g.id), dir, q.fresh).await?;
-    Ok(Json(json!({ "roots": changes.roots, "roots_hidden": changes.roots_hidden, "stale": stale })))
+    let crate::changes::Snapshot { changes, stale, partial } = app.changes.get(app.main_of(g.id), dir, q.fresh).await?;
+    Ok(Json(json!({
+        "roots": changes.roots, "roots_hidden": changes.roots_hidden, "stale": stale, "partial": partial,
+    })))
 }
 
 #[derive(Deserialize)]
