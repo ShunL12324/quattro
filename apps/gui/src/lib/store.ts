@@ -634,7 +634,6 @@ export const actions = {
   fork(groupId: number, message: number | null = null) {
     actions.newThread(mainOf(state.groups, groupId), { thread: groupId, message });
   },
-  /** The boss's first words in a new thread: it begins with them. What `left` keeps of the draft goes along. */
   /**
    * Sends what the boss wrote: the conversation shows it and the composer is free at once. Messages of a
    * group go one after another. One that fails goes back into the composer, before what was typed since.
@@ -685,6 +684,7 @@ export const actions = {
     }
   },
 
+  /** The boss's first words in a new thread: it begins with them. What `left` keeps of the draft goes along. */
   async beginThread(draft: Group, text: string, attachments: string[], left: (d: Draft) => Draft) {
     const { group, message } = await state.api!.beginThread(draft.project!, text, attachments, draft.origin);
     actions.draft(draft.id, left);
