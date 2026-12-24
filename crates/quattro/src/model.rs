@@ -88,6 +88,9 @@ pub struct Member {
     pub id: i64,
     pub group_id: i64,
     pub name: String,
+    /// One or two words for its job, shown beside the name; empty when nobody gave it one.
+    #[serde(default)]
+    pub title: String,
     pub role: String,
     pub engine: String,
     pub model: Option<String>,
@@ -385,6 +388,12 @@ pub enum Event {
         group_id: i64,
         member: Member,
     },
+    /// A member has another name; everything it said and did here is under the new one.
+    MemberRenamed {
+        group_id: i64,
+        from: String,
+        to: String,
+    },
     MemberRemoved {
         group_id: i64,
         name: String,
@@ -464,6 +473,7 @@ impl Member {
             id: 0,
             group_id: 0,
             name: "<member>".into(),
+            title: String::new(),
             role: String::new(),
             engine: engine.into(),
             model: None,
