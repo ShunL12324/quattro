@@ -60,6 +60,17 @@ const urlTransform = (url: string, _kind: "link" | "image", defaultUrl: string) 
   /^(mention:[a-z][\w-]*|card:\d+|attachment:[^/\\]+|lib:[^\\]+)$/.test(url) ? url : defaultUrl;
 const extensions = [autolinksExtension()];
 
+// The blocks of a text carry a class, so the space after them is styled by it (chat.css .md-block).
+const BLOCKS = ["ul", "ol", "pre", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"] as const;
+const blocks = Object.fromEntries(
+  BLOCKS.map((Tag) => [
+    Tag,
+    ({ className, ...props }: { className?: string }) => (
+      <Tag className={className ? `md-block ${className}` : "md-block"} {...props} />
+    ),
+  ]),
+);
+
 function render(md: string): ReactNode {
   return renderMarkdownReact(md, {
     // a message that opens with --- is text, not frontmatter
@@ -67,6 +78,7 @@ function render(md: string): ReactNode {
     urlTransform,
     extensions,
     components: {
+      ...blocks,
       img: ({ src = "", alt = "" }: { src?: string; alt?: string }) =>
         src.startsWith("attachment:") ? (
           <InlineImage name={src.slice(11)} alt={alt} />
@@ -115,10 +127,10 @@ function render(md: string): ReactNode {
       p: ({ children }: { children?: ReactNode }) => {
         const parts = Children.toArray(children).filter((c) => !(typeof c === "string" && !c.trim()));
         const title = parts.length === 1 && isValidElement(parts[0]) && parts[0].type === "strong";
-        return <p className={title ? "md-title" : undefined}>{children}</p>;
+        return <p className={title ? "md-block md-title" : "md-block"}>{children}</p>;
       },
       table: ({ children }: { children?: ReactNode }) => (
-        <div className="md-table">
+        <div className="md-block md-table">
           <table>{children}</table>
         </div>
       ),

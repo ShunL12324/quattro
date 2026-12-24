@@ -6,7 +6,12 @@ import { describe, expect, it } from "vitest";
 import { MarkdownBody } from "./Markdown";
 import { separateLists, tokenize } from "./tokenize";
 
-const html = (text: string) => renderToStaticMarkup(createElement(MarkdownBody, { text, names: new Set<string>() }));
+// the class every block carries for its spacing says nothing here
+const html = (text: string) =>
+  renderToStaticMarkup(createElement(MarkdownBody, { text, names: new Set<string>() })).replaceAll(
+    ' class="md-block"',
+    "",
+  );
 
 describe("list separation", () => {
   it("starts a new paragraph when an unindented sentence follows a list without a blank line", () => {
