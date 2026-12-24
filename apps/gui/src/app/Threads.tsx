@@ -85,7 +85,8 @@ function useThreadActions(g: Group | undefined, rename: () => void): Action[] {
   ];
 }
 
-function RenameThread({ g, onDone }: { g: Group; onDone: () => void }) {
+/** `line`: the row's second line, kept under the name while it is changed in the list. */
+function RenameThread({ g, line, onDone }: { g: Group; line?: string; onDone: () => void }) {
   const { t } = useTranslation("app");
   const [name, setName] = useState(threadTitle(g));
   const left = useRef(false);
@@ -122,6 +123,7 @@ function RenameThread({ g, onDone }: { g: Group; onDone: () => void }) {
           leave(false);
         }}
       />
+      {line !== undefined && <span className="clip thread-last">{line}</span>}
     </form>
   );
 }
@@ -213,6 +215,14 @@ export function ThreadList({
                   <RenameThread
                     key={r.id}
                     g={g}
+                    line={
+                      g.last_line
+                        ? t("threads.line", {
+                            who: g.last_line.who === "boss" ? t("threads.you") : g.last_line.who,
+                            text: plain(g.last_line.text),
+                          })
+                        : ""
+                    }
                     onDone={() => {
                       setOver(false);
                       setRenaming(null);
