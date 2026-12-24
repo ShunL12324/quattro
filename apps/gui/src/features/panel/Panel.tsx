@@ -1,6 +1,6 @@
 // Side panel: the members on top (MemberList.tsx), their height set by the divider (PanelSplit.tsx); below, the
-// tabs, each scrolling on its own. The members' title folds them away, so that the
-// tab has the panel's height. Decisions waiting on the boss are not here: the pin beside the group title and the card in the conversation hold them.
+// tabs, each scrolling on its own. Picking a tab folds the members away, so that it has the
+// panel's height. Decisions waiting on the boss are not here: the pin beside the group title and the card in the conversation hold them.
 // Every tab stays rendered (React's Activity hides the others and pauses their effects), so a switch
 // only shows what is already there: the same folder, scroll and open detail as when it was left;
 // a tab's data is read again in the background when it shows.
@@ -64,14 +64,14 @@ export function Panel({ groupId }: { groupId: number }) {
         />
       </section>
       {!folded && <PanelSplit />}
-      <WorkList groupId={groupId} />
+      <WorkList groupId={groupId} onPick={(again) => fold(!again || !folded)} />
       {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
     </aside>
   );
 }
 
 /** The tabs and their content; a switch renders only this, not the members above. */
-function WorkList({ groupId }: { groupId: number }) {
+function WorkList({ groupId, onPick }: { groupId: number; onPick: (again: boolean) => void }) {
   const { t } = useTranslation("panel");
   const hasChanges = useStore((s) => !!groupChanges(s, groupId)?.roots.length);
   // the tasks are the open thread's; the folder and the library are the project's, the same in all of them
@@ -87,7 +87,12 @@ function WorkList({ groupId }: { groupId: number }) {
         className="panel-tabs"
         label={t("tabs.label")}
         value={tab}
-        onChange={(v) => actions.showTab(v)}
+        // a tab takes the panel's height; the open one again gives it back to the team
+        onChange={(v) => {
+          onPick(false);
+          actions.showTab(v);
+        }}
+        onAgain={() => onPick(true)}
         options={shown.map((v) => {
           const label = t(`tabs.${v}`);
           return {

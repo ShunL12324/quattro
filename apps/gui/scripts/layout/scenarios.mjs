@@ -337,7 +337,10 @@ export const SCENARIOS = [
     // moves nothing in it
     name: "members, a working row's peek",
     run: async ({ page, working }) => {
-      await tab(page, "任务");
+      // (a tab picked before has the panel's height: the team comes back)
+      const folded = page.locator('.team-fold[aria-expanded="false"]:visible');
+      if (await folded.count()) await folded.click();
+      await page.waitForTimeout(350);
       const tops = () =>
         page.evaluate(() =>
           [...document.querySelectorAll(".team-list .member")]
@@ -778,7 +781,7 @@ export const SCENARIOS = [
       // a document's page opens over the panel and closes with Esc: the chat keeps its end
       await tab(page, "知识");
       const doc = page.locator(".panel-tab:visible .document").first();
-      const dialog = page.locator('.detail-page[data-page="detail"]');
+      const dialog = page.locator('.detail-page[data-page="wide"]');
       if (await doc.count()) {
         await doc.click();
         await dialog.waitFor();
