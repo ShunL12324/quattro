@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { Ask, Hit, Home, Menu, MenuItem, PostGroup, PostRow, Writer } from "./index.ts";
+import { Ask, Hit, Home, Menu, MenuItem, PostGroup, PostRow, RailRow, Writer } from "./index.ts";
 
 let host: HTMLElement;
 let root: Root;
@@ -164,4 +164,54 @@ it("keeps the keyboard's focus on a post that moves to another group", () => {
   const after = host.querySelector('[data-tone="asking"] .post-row');
   expect(after).not.toBe(before);
   expect(document.activeElement).toBe(after);
+});
+
+it("opens a RailRow context menu on right-click and keyboard shortcuts, and restores focus", () => {
+  const onOpen = vi.fn();
+  const onRemove = vi.fn();
+  act(() =>
+    root.render(<RailRow label="Quattro" onClick={onOpen} menu={<MenuItem onClick={onRemove}>Remove</MenuItem>} />),
+  );
+  const row = host.querySelector<HTMLButtonElement>(".rail-row")!;
+
+  // Right-click opens menu and focuses first menu item.
+  act(() => {
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 64, clientY: 96 }));
+  });
+  expect(row.getAttribute("data-menu-open")).toBe("true");
+  expect(host.querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Quattro");
+  expect(document.activeElement?.textContent).toBe("Remove");
+
+  // Escape closes and returns focus to the row.
+  act(() => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  expect(host.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(row);
+
+  // Shift+F10 opens from keyboard.
+  act(() => {
+    row.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+  });
+  expect(host.querySelector('[role="menu"]')).not.toBeNull();
+  expect(document.activeElement?.textContent).toBe("Remove");
+
+  // Clicking outside closes the menu.
+  act(() => {
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  });
+  expect(host.querySelector('[role="menu"]')).toBeNull();
+
+  // ContextMenu key opens and clicking the item runs its handler and closes.
+  act(() => {
+    row.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }));
+  });
+  expect(host.querySelector('[role="menu"]')).not.toBeNull();
+  act(() => {
+    host.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click();
+  });
+  expect(onRemove).toHaveBeenCalledOnce();
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(row);
 });

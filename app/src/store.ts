@@ -10,6 +10,7 @@ import {
   type Project,
   type Question,
   type Refusal,
+  type Rev,
   type Session,
   type Sync,
   type Work,
@@ -136,6 +137,7 @@ export class Store {
     showReconnecting: false,
     bootError: null,
   };
+  private syncRev: Rev | null = null;
 
   private rowListeners = new Map<string, Set<Listener>>();
   private tableListeners = new Map<string, Set<Listener>>();
@@ -235,6 +237,10 @@ export class Store {
 
   getConnection(): ConnectionSnapshot {
     return this.connection;
+  }
+
+  getSyncRev(): Rev | null {
+    return this.syncRev;
   }
 
   getProjectIds(): readonly Id[] {
@@ -639,6 +645,11 @@ export class Store {
     const changedTopics = new Set<string>();
     const changedNow = new Set<string>();
     const postChanges: Array<{ prev: Post | undefined; next: Post }> = [];
+
+    if (this.syncRev !== sync.rev) {
+      this.syncRev = sync.rev;
+      changedTopics.add("sync");
+    }
 
     if (sync.reset) {
       changedTopics.add("working");

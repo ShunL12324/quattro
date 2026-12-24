@@ -209,3 +209,37 @@ test("/find reports more when over 50 matches and filters by section", async () 
     expect(rows.post.find((p) => p.id === h.post)?.section).toBe("Question");
   }
 });
+
+test("remove refuses when members work unless stop is true, resets sync, and re-adding brings posts back", async () => {
+  core = await serve({ fixture: "post" });
+  const before = await read();
+  const project = before.rows.project[0];
+  expect(before.rows.post.length).toBeGreaterThan(0);
+
+  // Fixture `post` has active working members on project 1: stop=false refuses with conflict and count.
+  const denied = await send({ key: "rm-1", do: "remove", project: project.id, stop: false });
+  expect(denied.status).toBe(409);
+  expect(await denied.json()).toMatchObject({
+    code: "conflict",
+    message: expect.stringMatching(/^\d+ members working or queued$/),
+  });
+  expect((await read()).rows.project).toHaveLength(1);
+
+  // stop=true removes the project and resets sync so the project and its posts disappear.
+  const removed = await send({ key: "rm-2", do: "remove", project: project.id, stop: true });
+  expect(removed.status).toBe(200);
+  expect(await removed.json()).toMatchObject({ id: project.id });
+  const after = await read(`db=${before.db}&since=${before.rev}`);
+  expect(after.reset).toBe(true);
+  expect(after.rows.project).toEqual([]);
+  expect(after.rows.post).toEqual([]);
+
+  // Adding the same folder back restores the project and its old posts with a reset sync.
+  const restored = await send({ key: "add-back", do: "project", path: project.path });
+  expect(restored.status).toBe(200);
+  expect(await restored.json()).toMatchObject({ id: project.id });
+  const back = await read(`db=${after.db}&since=${after.rev}`);
+  expect(back.reset).toBe(true);
+  expect(back.rows.project.map((p) => p.id)).toEqual([project.id]);
+  expect(back.rows.post.length).toBe(before.rows.post.length);
+});

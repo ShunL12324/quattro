@@ -1,7 +1,20 @@
 // Root application frame: left project rail, top connection/boot notice, non-Mac window controls,
 // and the page the address names.
-import { type Id, type Refusal, type Rev } from "@quattro/contract";
-import { Button, Empty, Frame, ImageView, Page, RailGroup, RailRow, Tool, WindowButton } from "@quattro/kit";
+import { type Id, type Project, type Refusal, type Rev } from "@quattro/contract";
+import {
+  Button,
+  Dialog,
+  Empty,
+  Frame,
+  ImageView,
+  MenuItem,
+  Notice,
+  Page,
+  RailGroup,
+  RailRow,
+  Tool,
+  WindowButton,
+} from "@quattro/kit";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { isMac, isTauri, RefusedError } from "./connection.ts";
@@ -11,10 +24,12 @@ import {
   getNavKind,
   getSavedScroll,
   moveWhyNot,
+  navigate,
   openMembers,
   openPost,
   openProject,
   openSettings,
+  parseRemoveConflictCount,
   type Runtime,
   RuntimeProvider,
   saveCurrentScroll,
@@ -26,7 +41,10 @@ import {
   useProjectIds,
   useProjectRail,
   useRoute,
+  useSyncRev,
   useText,
+  useWorkingPosts,
+  whyNot,
 } from "./hooks.tsx";
 import { listenNotificationClicks, notificationsAllowed, startPostNotifications } from "./notify.ts";
 import { Home } from "./pages/Home.tsx";
@@ -81,18 +99,75 @@ function WindowButtons() {
   );
 }
 
+function RemoveProjectDialog({ project, onClose }: { project: Project; onClose: () => void }) {
+  const t = useText();
+  const actions = useActions();
+  const workingFromStore = useWorkingPosts(project.id).size;
+  const live = useConnection().state === "live";
+  // Snapshot whether the boss already saw a working warning when opening the dialog, so a member
+  // starting right under their cursor never silently sends `stop: true`.
+  const [warnedOnOpen] = useState(() => workingFromStore > 0);
+  const [conflict, setConflict] = useState<{ count: number | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const askingStop = conflict !== null || (warnedOnOpen && workingFromStore > 0);
+  const activeCount = conflict !== null ? (conflict.count ?? workingFromStore) : workingFromStore;
+
+  const submit = async () => {
+    if (busy || !live) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await actions.removeProject(project.id, askingStop);
+      onClose();
+    } catch (err) {
+      setBusy(false);
+      if (err instanceof RefusedError && err.code === "conflict" && !askingStop) {
+        setConflict({ count: parseRemoveConflictCount(err.message) });
+        return;
+      }
+      setError(whyNot(err, t));
+    }
+  };
+
+  return (
+    <Dialog
+      title={t.removeProject.title(project.name)}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      actions={
+        <>
+          <Button onClick={onClose}>{t.removeProject.cancel}</Button>
+          <Button tone="primary" disabled={busy || !live} onClick={() => void submit()}>
+            {askingStop ? t.removeProject.stopAndConfirm : t.removeProject.confirm}
+          </Button>
+        </>
+      }
+    >
+      <Notice>{t.removeProject.note}</Notice>
+      {askingStop && (
+        <Notice>{activeCount > 0 ? t.removeProject.working(activeCount) : t.removeProject.workingUnknown}</Notice>
+      )}
+      {error && <Notice tone="error">{error}</Notice>}
+    </Dialog>
+  );
+}
+
 function ProjectRailRow({
   id,
   selected,
   membersSelected,
   showMembers,
   membersLabel,
+  onRequestRemove,
 }: {
   id: Id;
   selected: boolean;
   membersSelected: boolean;
   showMembers: boolean;
   membersLabel: string;
+  onRequestRemove: (id: Id) => void;
 }) {
   const project = useProject(id);
   const { waiting, newResult, working } = useProjectRail(id);
@@ -106,6 +181,7 @@ function ProjectRailRow({
         count={waiting}
         newResultLabel={newResult ? t.rail.newResult : undefined}
         workingLabel={working ? t.rail.working : undefined}
+        menu={<MenuItem onClick={() => onRequestRemove(project.id)}>{t.removeProject.action}</MenuItem>}
         onClick={() => openProject(project.id)}
       />
       {showMembers && (
@@ -125,15 +201,19 @@ function Shell() {
   const route = useRoute();
   const entryKey = useEntryKey();
   const projectIds = useProjectIds();
+  const syncRev = useSyncRev();
   const connection = useConnection();
   const actions = useActions();
   const [actionRefusal, setActionRefusal] = useState<Refusal | null>(null);
   const [movingProject, setMovingProject] = useState(false);
   const [moveError, setMoveError] = useState<{ project: Id; rev: Rev; message: string } | null>(null);
+  const [removingProjectId, setRemovingProjectId] = useState<Id | null>(null);
   const restoringScrollRef = useRef(false);
+  const pendingProjectRef = useRef<{ id: Id; rev: Rev } | null>(null);
 
   const activeProject = route.page === "empty" || route.page === "settings" ? null : route.project;
   const project = useProject(activeProject);
+  const removingProject = useProject(removingProjectId);
   const routeComment = route.page === "post" ? route.comment : null;
   const openImg = useOpenImage();
 
@@ -198,12 +278,25 @@ function Shell() {
     }
   }, [route.page, projectIds]);
 
+  // When the project being viewed is gone (e.g. removed), move to another project or to the empty page.
+  useEffect(() => {
+    const pending = pendingProjectRef.current;
+    if (pending && (projectIds.includes(pending.id) || (syncRev !== null && syncRev >= pending.rev))) {
+      pendingProjectRef.current = null;
+    }
+    if (syncRev === null || activeProject === null || projectIds.includes(activeProject)) return;
+    if (pendingProjectRef.current?.id === activeProject) return;
+    if (projectIds.length > 0) openProject(projectIds[0], { replace: true });
+    else navigate({ page: "empty" }, { replace: true });
+  }, [activeProject, projectIds, syncRev]);
+
   const handleAddProject = useCallback(async () => {
     const folder = await actions.pickFolder();
     if (!folder) return;
     setActionRefusal(null);
     try {
       const did = await actions.createProject(folder);
+      pendingProjectRef.current = { id: did.id, rev: did.rev };
       openProject(did.id);
     } catch (err) {
       setActionRefusal(err instanceof RefusedError ? err.code : "invalid");
@@ -247,6 +340,7 @@ function Shell() {
             membersSelected={id === activeProject && route.page === "members"}
             showMembers={id === activeProject}
             membersLabel={t.members.title}
+            onRequestRemove={setRemovingProjectId}
           />
         ))}
       </RailGroup>
@@ -318,6 +412,13 @@ function Shell() {
   return (
     <Frame rail={rail} windowButtons={<WindowButtons />} notice={notice}>
       {content}
+      {removingProject && (
+        <RemoveProjectDialog
+          key={removingProject.id}
+          project={removingProject}
+          onClose={() => setRemovingProjectId(null)}
+        />
+      )}
       {openImg && <ImageView src={openImg.src} alt={openImg.alt} closeLabel={t.post.closeImage} onClose={closeImage} />}
     </Frame>
   );
