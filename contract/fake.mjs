@@ -240,7 +240,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         state: "resting",
         tokens: { input: tokens.input + 1200, cached: tokens.cached + 15000, output: tokens.output + 300 },
       });
-      touch(post, { state: "done", result: "假后台已经回答", working: [] });
+      touch(post, { state: "done", result: "假后台已经回答", news: true, working: [] });
       doing(session, null);
       push();
     });
@@ -363,7 +363,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
           comment(post, works[2].owner, works[2].id, "走了一遍，没有问题。");
           touch(works[2], { state: "done", result: "走了一遍，没有问题", done_at: Date.now() });
           run(works[2].owner, null, null);
-          touch(post, { ...stand(), state: "done", result: "两部分都做完并验收了" });
+          touch(post, { ...stand(), state: "done", result: "两部分都做完并验收了", news: true });
         },
       ],
     ];
@@ -472,7 +472,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       if (post.work.some((w) => w !== "done")) refuse("conflict", "it has pieces of work that are not done");
       const said = comment(other, null, null, post.body);
       touch(other, { state: "doing", result: null });
-      touch(post, { state: "done", joined: into, working: [] });
+      touch(post, { state: "done", result: null, joined: into, working: [] });
       moderate(other, said.id, false);
       return said;
     },

@@ -72,7 +72,7 @@ test("a post is done as pieces of work: two at once, the third after them", asyn
   expect(rows.work.map((w) => w.state)).toEqual(["done", "done", "done"]);
   expect(rows.work[2].after).toEqual([rows.work[0].id, rows.work[1].id]);
   for (const w of rows.work) expect(rows.comment.find((c) => c.id === w.id)?.parent).toBeNull();
-  expect(rows.post.find((p) => p.id === id)?.work).toEqual(["done", "done", "done"]);
+  expect(rows.post.find((p) => p.id === id)).toMatchObject({ work: ["done", "done", "done"], news: true, working: [] });
 });
 
 test("asks the boss, and an option answers it", async () => {
@@ -95,8 +95,11 @@ test("a comment becomes its own post, and a post joins another", async () => {
   const post = async () => (await read()).rows.post.find((p) => p.id === id);
   expect(await post()).toMatchObject({ origin, body: expect.stringContaining("切回来") });
   await expect.poll(async () => (await post())?.state).toBe("done");
+  expect(await post()).toMatchObject({ news: true, working: [] });
+  await send({ key: "read", do: "seen", post: id });
+  expect((await post())?.news).toBe(false);
   await send({ key: "b", do: "join", post: id, into: 7 });
-  expect(await post()).toMatchObject({ state: "done", joined: 7 });
+  expect(await post()).toMatchObject({ state: "done", joined: 7, result: null });
 });
 
 test("refuses with a code", async () => {

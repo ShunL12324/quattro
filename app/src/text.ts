@@ -11,6 +11,8 @@ export interface Text {
   moderator: string;
   rail: {
     projects: string;
+    newResult: string;
+    working: string;
     addProject: string;
     emptyProjects: string;
     members: string;
@@ -462,6 +464,8 @@ const ZH: Text = {
   moderator: "版主",
   rail: {
     projects: "本机",
+    newResult: "有新结果",
+    working: "在做",
     addProject: "添加项目文件夹",
     emptyProjects: "还没有项目",
     members: "成员",
@@ -738,6 +742,8 @@ const EN: Text = {
   moderator: "Moderator",
   rail: {
     projects: "This computer",
+    newResult: "New result",
+    working: "Working",
     addProject: "Add project folder",
     emptyProjects: "No projects yet",
     members: "Members",

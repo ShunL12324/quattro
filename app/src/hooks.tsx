@@ -353,8 +353,15 @@ export function useProjectPostTitles(projectId: Id | null): ReadonlyMap<number, 
   );
 }
 
-export function useProjectWaitingCount(projectId: Id | null): number {
-  return useProjectPostGroups(projectId).asking.length;
+export function useProjectRail(projectId: Id) {
+  const { store } = useRuntime();
+  const { asking, done } = useProjectPostGroups(projectId);
+  const working = useWorkingPosts(projectId).size > 0;
+  const newResult = done.some((id) => {
+    const post = store.getPost(id);
+    return post?.news && post.result !== null;
+  });
+  return { waiting: asking.length, newResult, working };
 }
 
 export function usePendingPosts(projectId: Id | null): readonly PendingPost[] {
