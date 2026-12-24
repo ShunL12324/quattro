@@ -147,7 +147,12 @@ export interface Message {
   ask?: Ask | null;
   /** The boss's pick when this answers a decision with options. */
   answer?: { ask: number; choice: string } | null;
+  /** Written here: the id it was shown under before the daemon gave it its own, so its row stays the same. */
+  local?: number;
 }
+
+/** Ids from here on are this app's own, of messages the daemon has not taken yet (newer than all it has). */
+export const UNSENT = 2 ** 52;
 
 /** How far a message to another group got: delivered (there), sent (to a paired computer that is
  *  online), held (until that computer is back), failed. */

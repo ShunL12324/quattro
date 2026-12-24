@@ -13,9 +13,11 @@ mod console;
 mod engine;
 mod files;
 mod fork;
+mod heavy;
 mod im;
 mod leftovers;
 mod library;
+mod memory;
 mod merge;
 mod model;
 mod models;
@@ -51,7 +53,7 @@ fn main() {
 }
 
 /// `$QUATTRO_HOME`, or `~/.quattro`.
-fn home() -> Result<PathBuf> {
+pub(crate) fn home() -> Result<PathBuf> {
     match std::env::var_os("QUATTRO_HOME") {
         Some(h) => Ok(PathBuf::from(h)),
         None => Ok(dirs::home_dir().context("no home directory")?.join(".quattro")),
@@ -67,6 +69,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     // how the engines' CLIs are started (before any turn starts one)
     engine::launch::load(&home);
     let store = store::Store::open(&home.join("quattro.db"))?;
+    store::keep_on_disk(&home.join("quattro.db"))?;
     let interrupted = store.recover_interrupted()?;
     // what members run as `quattro`: a copy in a folder every version shares (crate::cli_copy)
     let exe = std::env::current_exe()?;

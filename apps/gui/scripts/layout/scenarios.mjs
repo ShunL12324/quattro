@@ -494,6 +494,39 @@ export const SCENARIOS = [
     },
   },
   {
+    // what the boss sends is in the conversation before the daemon answers; one that fails is back in the box
+    name: "chat: sending does not wait",
+    run: async ({ page }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "sending", detail });
+      const box = page.locator(".composer textarea:visible");
+      const words = "这句话马上就在";
+      const shown = () => page.locator(".message.own:visible").filter({ hasText: words }).count();
+      let answer;
+      const asked = new Promise((r) => (answer = r));
+      const posts = (url) => /\/api\/groups\/\d+\/messages$/.test(url.pathname);
+      await page.route(posts, async (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        await asked;
+        await route.fulfill({ status: 500, json: { error: "no" } });
+      });
+      await box.fill(words);
+      await box.press("Enter");
+      await page.waitForTimeout(250);
+      if ((await shown()) !== 1) fail("the message is not in the conversation while it is on its way");
+      if (await box.inputValue()) fail("the box still holds the message while it is on its way");
+      await box.pressSequentially("后面的");
+      answer();
+      await page.waitForTimeout(400);
+      if (await shown()) fail("a message that was not delivered stays in the conversation");
+      if ((await box.inputValue()) !== `${words}\n后面的`)
+        fail("a message that was not delivered is not back in the box");
+      await box.fill("");
+      await page.unroute(posts);
+      return out;
+    },
+  },
+  {
     // #374: each wheel step moves the messages on screen by the step, also while a page of older
     // messages comes in above them. (Headless wheel input does not animate; the jump the boss saw came
     // from Chromium's compositor-run smooth scroll in a reverse scroller.) The rows are a virtual list in
