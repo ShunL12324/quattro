@@ -529,6 +529,12 @@
 .recruit-portrait .av {
   --s: var(--avatar-recruit);
 }
+/* no name yet: the place of the portrait is kept, drawn as an outline, not left as a hole */
+.recruit-portrait .av:empty {
+  box-shadow: inset 0 0 0 var(--stroke) var(--line);
+  background: var(--seam);
+  scale: 0.8;
+}
 .recruit-name-field {
   display: flex;
   flex-direction: column;
