@@ -1252,6 +1252,91 @@ mod tests {
         assert!(app.begin_thread(g, "X", Some((other, None)), "", &none).is_err());
     }
 
+    /// Renamed while it works, with cards and a thread: all of it goes on under the new name, and
+    /// the running turn, which only knows the old one, is still it.
+    #[tokio::test]
+    async fn a_member_renamed_at_work_keeps_everything() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 8, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap().id;
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g, "lead", true, &claude).unwrap();
+            let opus = db.create_member(g, "opus", false, &claude).unwrap();
+            db.create_member(g, "kai", false, &claude).unwrap();
+            db.set_session(opus.id, Some("session")).unwrap();
+            g
+        };
+        let none = MessageExtra::default();
+        let t = app.begin_thread(g, "Footer", None, "", &none).unwrap().0.id;
+        let card = app.create_card(g, "opus", "Header", "", Some("opus"), None, &[]).unwrap().id;
+        let there = app.create_card(t, BOSS, "Footer", "", Some("opus"), None, &[]).unwrap().id;
+        let said = app.post(g, "opus", "hello @kai", &none).unwrap().id;
+        let asked = app.post(g, BOSS, "@opus @kai go", &none).unwrap().id;
+        let turn = prepare(&app, &app.member(g, "opus").unwrap()).unwrap().expect("a turn");
+        let old = member_env(&app, g, &turn.member).await;
+        assert!(old.contains(&("QUATTRO_MEMBER".into(), "opus".into())));
+
+        // who may, and to what
+        assert!(app.rename(g, "kai", "opus", "noa").is_err(), "a member does not");
+        assert!(app.rename(g, "lead", "opus", "kai").is_err(), "taken");
+        assert!(app.rename(g, "lead", "opus", "all").is_err(), "reserved");
+        assert!(app.rename(g, BOSS, "lead", "noa").is_err(), "every member's rules name @lead");
+        let before = app.member(g, "opus").unwrap();
+        let mut events = app.subscribe();
+        let m = app.rename(t, "lead", "opus", "noa").unwrap();
+        assert_eq!((m.group_id, m.name.as_str()), (t, "noa"));
+        let first = events.try_recv().unwrap();
+        assert!(
+            matches!(first, Event::MemberRenamed { group_id, from, to } if group_id == g && from == "opus" && to == "noa")
+        );
+
+        let m = app.member(g, "noa").unwrap();
+        assert_eq!((m.id, m.session_id.as_deref(), m.status.as_str()), (before.id, Some("session"), "working"));
+        assert_eq!(app.db().card(g, card).unwrap().assignee.as_deref(), Some("noa"));
+        assert_eq!(app.db().card(g, card).unwrap().created_by, "noa");
+        assert_eq!(app.db().card(t, there).unwrap().assignee.as_deref(), Some("noa"));
+        let said = app.db().message(g, said).unwrap();
+        assert_eq!((said.sender.as_str(), said.text.as_str()), ("noa", "hello @kai"));
+        let asked = app.db().message(g, asked).unwrap();
+        assert_eq!((asked.mentions, asked.text.as_str()), (vec!["noa".into(), "kai".into()], "@opus @kai go"));
+
+        // the turn at work says and does things under its old name; others may still call it by that
+        assert_eq!(app.db().add_aside(g, &turn.member.name, turn.run.id, "looking").unwrap().sender, "noa");
+        assert_eq!(app.member(g, "opus").unwrap().id, before.id);
+        app.update_card(
+            g,
+            "noa",
+            card,
+            crate::store::CardPatch { assignee: Some("opus".into()), ..Default::default() },
+        )
+        .unwrap();
+        assert_eq!(app.db().card(g, card).unwrap().assignee.as_deref(), Some("noa"));
+        assert_eq!(app.post(g, "kai", "@opus @noa done", &none).unwrap().mentions, ["noa"]);
+        settle(&app, &turn, Outcome { ok: true, session: Some("session".into()), ..Default::default() }, 0);
+        assert_eq!(app.member(g, "noa").unwrap().status, "idle");
+
+        // its next turn knows the new name, with the same conversation; a member told of it
+        let next = prepare(&app, &app.member(g, "noa").unwrap()).unwrap().expect("a turn");
+        assert_eq!(next.member.session_id.as_deref(), Some("session"));
+        assert!(next.system.contains("noa") && !next.system.contains("opus"));
+        assert!(next.prompt.contains("lead renamed opus to noa"), "{}", next.prompt);
+
+        // the old name is free again, and then someone else's
+        let codex = MemberConfig { engine: Some("codex".into()), ..Default::default() };
+        let new = app.recruit(g, BOSS, "opus", codex.clone()).unwrap();
+        assert_eq!(app.member(g, "opus").unwrap().id, new.id);
+        // without a name: one of the list, for a title that fits
+        let title = |t: &str| MemberConfig { title: Some(t.into()), ..codex.clone() };
+        let picked = app.recruit(g, BOSS, "", title("  Test   Lab ")).unwrap();
+        assert!(picked.name.len() >= 3 && picked.title == "Test Lab");
+        assert_eq!(app.member(t, &picked.name).unwrap().title, "Test Lab");
+        assert!(app.configure(g, "kai", title("everything that has to do with tests")).is_err());
+    }
+
     /// One member at work in main and in a thread at once: each turn gets its own chat, conversation,
     /// folders and cards, a message meanwhile reaches its own side only, and a stop or the switch too.
     #[tokio::test]
