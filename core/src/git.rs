@@ -73,10 +73,10 @@ fn head(branch: &str) -> String {
 /// The branch the folder has checked out.
 pub fn checked_out(dir: &Path) -> Git<String> {
     if !output(dir, &["rev-parse", "--git-dir"])?.status.success() {
-        return no("this project is not a git repository: change the files in its folder");
+        return no("this project is not a git repository");
     }
     if !output(dir, &["rev-parse", "--verify", "-q", "HEAD^{commit}"])?.status.success() {
-        return no("this repository has no commit yet: change the files in the project's folder");
+        return no("this repository has no commit yet");
     }
     let out = output(dir, &["symbolic-ref", "--short", "-q", "HEAD"])?;
     if !out.status.success() {
