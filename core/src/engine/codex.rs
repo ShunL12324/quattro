@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use super::fault::{Fault, USED_UP};
 use super::hold::{self, Held};
 use super::transcript::{read_new, str_at};
-use super::{Boxed, Engine, GIVEN, Inbox, Incoming, Job, Report, Sent, Start, path};
+use super::{Boxed, Engine, GIVEN, Inbox, Incoming, Job, Report, Sent, Start, never_given, path};
 use crate::contract::Tokens;
 use crate::model::plain_line;
 
@@ -72,7 +72,7 @@ impl Engine for Codex {
                     (Some(held), log, thread)
                 }
             };
-            let result = follow(&mut held, &mut log, &thread, turn, inbox, report).await;
+            let result = follow(&job.start, &mut held, &mut log, &thread, turn, inbox, report).await;
             if let Some(held) = held {
                 held.end(&job.dir).await;
             }
@@ -201,6 +201,7 @@ async fn open(held: &mut Held, log: &mut Log, job: &Job, thread: Option<&str>) -
 }
 
 const START_ID: i64 = 10;
+const NOT_GIVEN: &str = "Quattro stopped before sending the Codex turn";
 fn input(thread: &str, text: &str) -> Value {
     json!({"threadId":thread,"input":[{"type":"text","text":text,"text_elements":[]}]})
 }
@@ -360,6 +361,7 @@ fn difference(a: Tokens, b: Tokens) -> Tokens {
 }
 
 async fn follow(
+    start: &Start,
     held: &mut Option<Held>,
     log: &mut Log,
     thread: &str,
@@ -423,7 +425,12 @@ async fn follow(
             };
             return Err(Fault::codex(&kind, &why, limits.as_ref()).into());
         }
-        let h = held.as_mut().context("Codex ended before the turn completed")?;
+        let Some(h) = held.as_mut() else {
+            if turn.start == 0 {
+                return Err(never_given(start, NOT_GIVEN));
+            }
+            bail!("Codex ended before the turn completed");
+        };
         for (_, answer) in std::mem::take(&mut turn.requests) {
             h.give(&answer).await?;
         }
@@ -442,7 +449,7 @@ async fn follow(
             return Ok(());
         }
         if turn.start == 0 && sent_at.elapsed() > GIVEN {
-            bail!("Quattro stopped before sending the Codex turn");
+            return Err(never_given(start, NOT_GIVEN));
         }
         if (turn.id.is_none() || sent_id.is_some() || turn.steer.is_some()) && sent_at.elapsed() > ANSWER {
             return Err(Fault::away("Codex did not acknowledge the turn request").into());

@@ -325,6 +325,24 @@ async fn the_next_core_goes_on_with_a_run() {
     assert_eq!(place.lines("pids").len(), 1);
 }
 
+/// A core that ended between writing down that it hands the message over and doing so.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_came_later_is_not_given_without_the_first_message() {
+    let place = Place::new();
+    let first = place.run(tell(None, "wait"));
+    first.working().await;
+    place.go();
+    assert!(first.end().await.0.is_ok());
+    let before = place.lines("told");
+    let origin = std::fs::metadata(place.home.path().join("session/held.log")).unwrap().len();
+    let next = place.run(Start::Follow { engine_ref: "s1".into(), origin, sent: vec![] });
+    next.inbox.send(Incoming::More { wakes: vec![2], text: "second".into() }).unwrap();
+    let why = next.over.await.unwrap().unwrap_err();
+    let again = why.downcast_ref::<Fault>().map(|f| f.again);
+    assert_eq!((again, place.lines("told")), (Some(Again::Unstarted), before), "both are told again");
+    place.park().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn only_what_never_came_is_given_again() {
     let place = Place::new();

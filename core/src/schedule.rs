@@ -1,13 +1,14 @@
 //! Which sessions run now. Asked after every write and every ended run; nothing polls.
 
 use crate::flow::{self, Given};
-use crate::store::{Ready, Store};
+use crate::store::{Ready, Store, Tx};
 
 /// So many more may run when the boss caused them: talking to someone does not wait for a place.
 const FOR_THE_BOSS: usize = 2;
 
-/// Starts what may start with at most `max` runs at a time.
-pub fn start(store: &Store, max: usize) -> rusqlite::Result<Vec<Given>> {
+/// Starts what may start with at most `max` runs at a time. What each is told is read (`tell`) in the write in which
+/// it starts: what comes later is not in that, and goes to the run on the way.
+pub fn start_told<T>(store: &Store, max: usize, tell: impl Fn(&Tx, &Given) -> T) -> rusqlite::Result<Vec<(Given, T)>> {
     store.write(|tx| {
         let mut started = Vec::new();
         while let Some(next) = due(&tx.ready()?, &tx.running()?, max) {
@@ -17,10 +18,16 @@ pub fn start(store: &Store, max: usize) -> rusqlite::Result<Vec<Given>> {
                 continue;
             }
             let Some(given) = flow::begin(tx, next)? else { break };
-            started.push(given);
+            let told = tell(tx, &given);
+            started.push((given, told));
         }
         Ok(started)
     })
+}
+
+#[cfg(test)]
+pub fn start(store: &Store, max: usize) -> rusqlite::Result<Vec<Given>> {
+    Ok(start_told(store, max, |_, _| ())?.into_iter().map(|(given, ())| given).collect())
 }
 
 /// Who runs next, if there is a place: what the boss caused, then moderators, then the rest. Among those,

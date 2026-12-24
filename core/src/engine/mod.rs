@@ -11,6 +11,7 @@ use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::contract::{self, Ms, Tokens};
+use crate::model::Again;
 use crate::prompt::MAYBE_SEEN;
 
 pub mod agy;
@@ -77,6 +78,15 @@ impl Sent {
 
 /// What the last core gave shows in the engine's transcript within this long, or it never came.
 const GIVEN: Duration = Duration::from_secs(5);
+
+/// The run's own message never came. The next core that finds so tells it again, with whatever came since: given that
+/// alone, the run would end well without the first.
+fn never_given(start: &Start, why: &str) -> anyhow::Error {
+    match start {
+        Start::Follow { .. } => fault::Fault { why: why.into(), again: Again::Unstarted }.into(),
+        Start::Tell { .. } => anyhow::anyhow!("{why}"),
+    }
+}
 
 /// What comes for a session while it runs.
 #[derive(Debug)]

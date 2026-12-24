@@ -209,6 +209,22 @@ async fn one_that_is_stopped_while_it_starts_does_not_work() {
     assert_eq!(std::fs::read_to_string(&calls).unwrap(), "thread/start\nstart unanswered\n");
 }
 
+/// A core that ended between writing down that it hands the message over and doing so.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_came_later_is_not_given_without_the_first_message() {
+    let temp = home();
+    let first = run(temp.path(), Start::Tell { engine_ref: None, news: String::new(), whole: "wait".into() });
+    first.hear(Report::Says("Working".into())).await;
+    let Report::HandedOver { engine_ref, .. } = first.reports.lock().unwrap()[0].clone() else { panic!() };
+    let origin = std::fs::metadata(temp.path().join("session/held.log")).unwrap().len();
+    first.task.abort();
+    let next = run(temp.path(), Start::Follow { engine_ref, origin, sent: vec![] });
+    next.inbox.send(Incoming::More { wakes: vec![2], text: "second".into() }).unwrap();
+    let over = tokio::time::timeout(Duration::from_secs(20), next.task).await.unwrap().unwrap();
+    assert_eq!(over.unwrap_err().downcast::<Fault>().unwrap().again, Again::Unstarted, "both are told again");
+    assert_eq!(std::fs::read_to_string(temp.path().join("project/calls")).unwrap(), "thread/start\nstart wait\n");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn only_what_never_came_is_given_again() {
     let temp = home();

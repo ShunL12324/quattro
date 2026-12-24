@@ -117,10 +117,11 @@ pub async fn work(core: Arc<Core>) {
     }
     loop {
         changed.borrow_and_update();
+        let looked = crate::store::now();
         if let Err(e) = pass_on(&core).and_then(|()| start(&core)).and_then(|()| tidy(&core)) {
             log(&format!("starting runs: {e:#}"));
         }
-        let next = next_look(&core.store).unwrap_or_else(|e| {
+        let next = next_look(&core.store, looked).unwrap_or_else(|e| {
             log(&format!("when to look again: {e:#}"));
             Some(LOOK_AGAIN)
         });
@@ -165,10 +166,11 @@ async fn stop(core: &Arc<Core>) {
     while parked.join_next().await.is_some() {}
 }
 
-/// When there is something to do though nothing is written; `None`: not before the next write.
-fn next_look(store: &Store) -> rusqlite::Result<Option<Duration>> {
+/// When there is something to do though nothing is written; `None`: not before the next write. `looked`: when that
+/// was looked for last.
+fn next_look(store: &Store, looked: Ms) -> rusqlite::Result<Option<Duration>> {
     store.write(|tx| {
-        let next = tx.next_try()?;
+        let next = tx.next_try(looked)?;
         // (a folder that could not be removed: nothing else may ever happen that would have it tried again)
         let left = !tx.trees_left()?.is_empty() || !tx.wholes_left()?.is_empty();
         Ok(if left { Some(next.map_or(LOOK_AGAIN, |n| n.min(LOOK_AGAIN))) } else { next })
@@ -178,7 +180,8 @@ fn next_look(store: &Store) -> rusqlite::Result<Option<Duration>> {
 /// Runs the last core left: their engines worked on without it.
 fn pick_up(core: &Arc<Core>) -> anyhow::Result<()> {
     let mut resting = core.store.conversations()?;
-    for Open { turn, session, work, origin, since } in core.store.open_turns()? {
+    for open in core.store.open_turns()? {
+        let Open { turn, session, work, origin, .. } = open;
         resting.retain(|s| *s != session);
         let (info, sent) = core.store.write(|tx| -> rusqlite::Result<_> {
             // (first: it may give back)
@@ -194,7 +197,7 @@ fn pick_up(core: &Arc<Core>) -> anyhow::Result<()> {
             (Some(info), None) => {
                 let core = core.clone();
                 tokio::spawn(async move {
-                    if let Err(e) = look_for(&core, info, (turn, work), since, sent).await {
+                    if let Err(e) = look_for(&core, info, open, sent).await {
                         log(&format!("session {session}, which the last core was starting: {e:#}"));
                     }
                 });
@@ -221,17 +224,20 @@ fn unstarted(core: &Core, session: i64, turn: i64) -> anyhow::Result<()> {
 async fn look_for(
     core: &Arc<Core>,
     session: SessionInfo,
-    (turn, work): (i64, Option<i64>),
-    since: Ms,
+    Open { turn, work, since, engine, .. }: Open,
     sent: Vec<Sent>,
 ) -> anyhow::Result<()> {
     let id = session.id;
-    let (engine, cwd) = core.store.write(|tx| -> rusqlite::Result<_> {
+    let (now_on, cwd) = core.store.write(|tx| -> rusqlite::Result<_> {
         let Some(member) = tx.member(session.member)? else { return Ok((session.engine, String::new())) };
         Ok((member.engine, tx.project(member.project.0)?.map(|p| p.path).unwrap_or_default()))
     })?;
-    let dir = dir(core, id);
-    let Some(engine_ref) = core.engines.of(engine)?.begun(&dir, since).await else {
+    // (an older core did not write it down)
+    let engine = engine.unwrap_or(now_on);
+    let (dir, its) = (dir(core, id), core.engines.of(engine)?);
+    let Some(engine_ref) = its.begun(&dir, since).await else {
+        // (what it started before it had a conversation: the next run may be on another engine)
+        its.park(&dir, "").await;
         return unstarted(core, id, turn);
     };
     // (the rules it was started with; this core's may be others)
@@ -287,8 +293,9 @@ fn tidy(core: &Arc<Core>) -> anyhow::Result<()> {
 }
 
 fn start(core: &Arc<Core>) -> anyhow::Result<()> {
-    for Given { turn, session, work, wakes } in schedule::start(&core.store, core.max_running)? {
-        let (news, whole) = match core.store.write(|tx| tell(tx, &core.home, &session, work, &wakes, true)) {
+    let told = |tx: &Tx, given: &Given| tell(tx, &core.home, &given.session, given.work, &given.wakes, true);
+    for (Given { turn, session, work, .. }, told) in schedule::start_told(&core.store, core.max_running, told)? {
+        let (news, whole) = match told {
             Ok(t) => t,
             Err(e) => {
                 flow::end(&core.store, session.id, turn, Some(&format!("{e:#}"))).map_err(broken)?;
@@ -381,6 +388,7 @@ pub fn thread(
         seen: tx.seen(session.id, work)?,
         broke: work.map_or(Ok(None), |w| tx.last_error(w))?,
         failed: tx.failed(post)?,
+        lost: tx.given_up(post)?,
         held: tx.held(post)?,
         whole: tx.whole(post)?.and_then(|w| Some((w.branch, w.into, w.folder?))),
         origin,
@@ -395,7 +403,7 @@ pub fn thread(
 
 /// Runs the turn on its own task, reachable through `core.runs` from now on.
 fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>), start: Start) -> anyhow::Result<()> {
-    let (job, engine, told) = match job(core, &session, work, start) {
+    let (job, engine, told) = match job(core, &session, (turn, work), start) {
         Ok(j) => j,
         Err(e) => return flow::end(&core.store, session.id, turn, Some(&format!("{e:#}"))).map_err(broken),
     };
@@ -534,10 +542,19 @@ fn dir(core: &Core, session: i64) -> PathBuf {
 }
 
 /// The job, the engine it is for, and the version of the rules it tells.
-fn job(core: &Core, session: &SessionInfo, work: Option<i64>, start: Start) -> anyhow::Result<(Job, Engine, String)> {
+fn job(
+    core: &Core,
+    session: &SessionInfo,
+    (turn, work): (i64, Option<i64>),
+    start: Start,
+) -> anyhow::Result<(Job, Engine, String)> {
     let (member, project, n, moderator, piece) = core.store.write(|tx| -> anyhow::Result<_> {
         let gone = || anyhow::anyhow!("the member or its project is gone");
         let member = tx.member(session.member)?.ok_or_else(gone)?;
+        // (before anything starts there: the next core has to look on the same one)
+        if matches!(start, Start::Tell { .. }) {
+            tx.set_engine(turn, member.engine)?;
+        }
         let project = tx.project(member.project.0)?.ok_or_else(gone)?;
         let post = tx.post(session.post)?.ok_or_else(gone)?;
         let moderator = tx.member(post.moderator.0)?.ok_or_else(gone)?.name;
@@ -680,10 +697,97 @@ mod tests {
         let (title, body, owner) = ("Part".into(), "Do it".into(), "kai".into());
         let work = act(moderator, "s", Act::Start { post, title, body, owner, helpers: vec![], after: vec![] });
         store.write(|tx| tx.set_branch(work.0, Some(("post-1/1", "main", "there")))).unwrap();
-        assert_eq!(next_look(&store).unwrap(), None);
+        assert_eq!(next_look(&store, crate::store::now()).unwrap(), None);
         act(moderator, "d", Act::Drop { work, result: "Not needed".into() });
-        assert_eq!(next_look(&store).unwrap(), Some(LOOK_AGAIN));
+        assert_eq!(next_look(&store, crate::store::now()).unwrap(), Some(LOOK_AGAIN));
         store.write(|tx| tx.folder_gone(work.0)).unwrap();
-        assert_eq!(next_look(&store).unwrap(), None);
+        assert_eq!(next_look(&store, crate::store::now()).unwrap(), None);
+    }
+
+    #[derive(Default)]
+    struct StillThere(AtomicBool);
+
+    impl crate::engine::Engine for StillThere {
+        fn run<'a>(
+            &'a self,
+            _: &'a Job,
+            _: &'a mut Inbox,
+            _: &'a (dyn Fn(Report) + Send + Sync),
+        ) -> crate::engine::Boxed<'a, anyhow::Result<()>> {
+            Box::pin(std::future::pending())
+        }
+
+        fn park<'a>(&'a self, _: &'a std::path::Path, _: &'a str) -> crate::engine::Boxed<'a, ()> {
+            Box::pin(async {})
+        }
+
+        fn begun<'a>(&'a self, _: &'a std::path::Path, _: Ms) -> crate::engine::Boxed<'a, Option<String>> {
+            self.0.store(true, Ordering::SeqCst);
+            Box::pin(async { Some("already there".into()) })
+        }
+    }
+
+    fn core_with(home: &std::path::Path, engines: crate::engine::Engines) -> Arc<Core> {
+        Arc::new(Core {
+            store: Store::memory(),
+            engines,
+            home: home.to_owned(),
+            url: String::new(),
+            max_running: 3,
+            runs: Runs::default(),
+            pieces: Pieces::new(home),
+            now: Default::default(),
+            phone: Default::default(),
+            started_at: crate::store::now(),
+            quit: Default::default(),
+            stop: Default::default(),
+        })
+    }
+
+    #[tokio::test]
+    async fn a_run_is_looked_for_on_the_engine_it_started_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Arc::new(StillThere::default());
+        let engines = crate::engine::Engines { claude: old.clone(), ..crate::engine::Engines::real() };
+        let core = core_with(dir.path(), engines);
+        let act =
+            |key: &str, act: Act| flow::act(&core.store, Who::Boss, &Request { key: key.into(), act }).unwrap().id;
+        let project = act("p", Act::Project { path: dir.path().display().to_string() });
+        let worker = |member, engine| {
+            let (name, role) = ("kai".into(), "export".into());
+            Act::Member { project, member, name, role, engine, model: None }
+        };
+        let kai = act("kai", worker(None, Engine::Claude));
+        let post = act("post", Act::Post { project, body: "Export".into(), origin: None });
+        schedule::start(&core.store, 3).unwrap();
+        act("job", Act::Say { post, parent: None, body: "@kai export once".into() });
+        let run = schedule::start(&core.store, 3).unwrap().remove(0);
+        let start = Start::Tell { engine_ref: None, news: String::new(), whole: String::new() };
+        job(&core, &run.session, (run.turn, run.work), start).unwrap();
+        // it is coming up there as the boss gives its member another engine, and the next core takes over
+        act("switch", worker(Some(kai), Engine::Codex));
+        let session = core.store.write(|tx| tx.session(run.session.id)).unwrap().unwrap();
+        let open = core.store.open_turns().unwrap().into_iter().find(|o| o.turn == run.turn).unwrap();
+        look_for(&core, session, open, vec![]).await.unwrap();
+        assert!(old.0.load(Ordering::SeqCst));
+        assert!(schedule::start(&core.store, 3).unwrap().is_empty(), "a second one would start beside it");
+    }
+
+    #[test]
+    fn what_comes_as_a_run_starts_is_told_once() {
+        let (store, dir) = (Store::memory(), tempfile::tempdir().unwrap());
+        let act = |key: &str, act: Act| flow::act(&store, Who::Boss, &Request { key: key.into(), act }).unwrap().id;
+        let project = act("p", Act::Project { path: dir.path().display().to_string() });
+        let post = act("q", Act::Post { project, body: "Export".into(), origin: None });
+        let told = |tx: &Tx, given: &Given, begins: bool| {
+            tell(tx, dir.path(), &given.session, given.work, &given.wakes, begins).unwrap()
+        };
+        let (given, (_, first)) = schedule::start_told(&store, 3, |tx, given| told(tx, given, true)).unwrap().remove(0);
+        act("more", Act::Say { post, parent: None, body: "Also in centimetres.".into() });
+        let next = store.write(|tx| {
+            let more = flow::take(tx, given.session.id)?.unwrap();
+            Ok::<_, rusqlite::Error>(told(tx, &more, false).0)
+        });
+        assert!(!first.contains("centimetres") && next.unwrap().contains("centimetres"));
     }
 }

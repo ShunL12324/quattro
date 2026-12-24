@@ -58,6 +58,8 @@ pub struct Thread {
     pub broke: Option<String>,
     /// Who failed in the post, and why.
     pub failed: Vec<(i64, String)>,
+    /// What the boss said to someone who failed with it: the comment, to whom, and why.
+    pub lost: Vec<(i64, i64, String)>,
     /// Pieces the boss stopped.
     pub held: Vec<i64>,
     /// Where its pieces come together: branch, the branch that goes into, folder.
@@ -313,7 +315,7 @@ impl Thread {
         };
         let new: Vec<&Comment> = (self.comments.iter())
             .filter(|(c, w)| {
-                let woke = wakes.iter().any(|w| w.why == Why::Said && w.comment == Some(c.id.0));
+                let woke = wakes.iter().any(|w| says(w, c.id.0));
                 woke || (*w == self.work && c.id.0 > seen && c.author != Some(Id(self.me)))
             })
             .map(|(c, _)| c)
@@ -358,7 +360,7 @@ impl Thread {
         } else {
             // (what was written to it about the post itself)
             for (c, _) in self.comments.iter().filter(|(c, w)| w.is_none() && self.work != Some(c.id.0)) {
-                if wakes.iter().any(|w| w.why == Why::Said && w.comment == Some(c.id.0)) {
+                if wakes.iter().any(|w| says(w, c.id.0)) {
                     self.comment(&mut out, c, false);
                 }
             }
@@ -373,7 +375,7 @@ impl Thread {
     }
 
     fn to_do(&self, out: &mut String, wakes: &[Wake]) {
-        let said = wakes.iter().filter(|w| w.why == Why::Said);
+        let said = wakes.iter().filter(|w| matches!(w.why, Why::Said | Why::Lost));
         let new: Vec<String> = said.filter_map(|w| w.comment).map(|id| id.to_string()).collect();
         if !new.is_empty() {
             let _ = write!(out, "\nNot dealt with yet: comment {}.\n", new.join(", "));
@@ -402,6 +404,16 @@ impl Thread {
         }
         if wakes.iter().any(|w| w.why == Why::Ready) {
             out.push_str("\nThe post that this one waited for is solved, and its work is in the project. Go on now.\n");
+        }
+        for (comment, member, why) in &self.lost {
+            if wakes.iter().any(|w| w.why == Why::Lost && w.comment == Some(*comment)) {
+                let name = self.name(Id(*member));
+                let _ = write!(
+                    out,
+                    "\nComment {comment} of the boss was for {name}, whose turns about it failed: {why}\nNobody has dealt \
+                     with it. Do so yourself, or give it to someone who can.\n"
+                );
+            }
         }
         let Some(w) = self.piece() else { return };
         let (id, owner, has) = (w.id.0, self.name(w.owner), |why: Why| wakes.iter().any(|w| w.why == why));
@@ -449,6 +461,11 @@ impl Thread {
              turn ends with none of these, the post stands still until the boss comes back to it.\n",
         );
     }
+}
+
+/// It is woken for what was said there.
+fn says(wake: &Wake, comment: i64) -> bool {
+    matches!(wake.why, Why::Said | Why::Lost) && wake.comment == Some(comment)
 }
 
 /// After a `quattro solve` that names a step for the boss which did not come with it.
@@ -568,6 +585,7 @@ mod tests {
             broke: None,
             questions: vec![],
             failed: vec![],
+            lost: vec![],
             held: vec![],
             whole: None,
             origin: None,

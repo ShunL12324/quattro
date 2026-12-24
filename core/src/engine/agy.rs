@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 use super::fault::Fault;
 use super::hold::{self, Held};
 use super::transcript::{read_new, str_at};
-use super::{Boxed, Engine, GIVEN, Inbox, Incoming, Job, Report, Sent, Start, path};
+use super::{Boxed, Engine, GIVEN, Inbox, Incoming, Job, Report, Sent, Start, never_given, path};
 use crate::contract::{self, EngineInfo, Tokens};
 use crate::model::{Again, plain_line};
 
@@ -32,6 +32,7 @@ const LOOK_SOON: Duration = Duration::from_millis(40);
 const ANSWER: Duration = Duration::from_secs(90);
 /// How long a stopped run may take to end before its process is ended.
 const STOP: Duration = Duration::from_secs(10);
+const NOT_GIVEN: &str = "Quattro stopped before it gave the message";
 /// How long `agy models` may take.
 const LIST: Duration = Duration::from_secs(30);
 const NOT_INSTALLED: &str = "Antigravity is not installed (no `agy` on PATH)";
@@ -269,13 +270,20 @@ async fn follow(
             if stopped.is_some() {
                 return Ok(());
             }
+            if talk.run.prompt.is_none() {
+                return Err(never_given(&job.start, NOT_GIVEN));
+            }
             match hold::complaint(&job.dir) {
                 Some(why) => bail!("Antigravity ended before it was done: {}", plain_line(&why, 200)),
                 None => bail!("Antigravity ended before it was done"),
             }
         };
         if talk.run.prompt.is_none() && started.elapsed() > GIVEN {
-            bail!("Quattro stopped before it gave the message");
+            if stopped.is_some() {
+                report(Report::Stopped);
+                return Ok(());
+            }
+            return Err(never_given(&job.start, NOT_GIVEN));
         }
         if stopped.is_some_and(|t| t.elapsed() > STOP) {
             if let Some(h) = held.take() {
@@ -307,7 +315,7 @@ async fn follow(
             }
         }
         // (what came later waits until it is known what came before)
-        let sure = talk.unsure.is_empty();
+        let sure = talk.unsure.is_empty() && talk.run.prompt.is_some();
         tokio::select! {
             Some(incoming) = async {
                 if sure {

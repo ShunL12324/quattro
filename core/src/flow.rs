@@ -322,13 +322,16 @@ fn join(tx: &Tx, key: &str, me: Option<&SessionInfo>, post: i64, into: i64) -> R
     }
     all_done(tx, post)?;
     tx.forget_post(post, me.map(|m| m.id))?;
+    if let Some(me) = me {
+        tx.dealt_with(me.id, None)?;
+    }
     tx.join_post(post, into)?;
     for next in tx.who_waits_on(post)?.iter().filter(|p| p.id.0 != into) {
-        tx.set_waits_on(next.id.0, into)?;
+        tx.set_waits_on(next.id.0, Some(into))?;
         // (each would wait for the other: the one that got the text goes on, else the one that waits for it)
         if tx.waits_through(into, next.id.0)? {
             if tx.waits_on(into)?.is_some() {
-                tx.set_waits(into, false)?;
+                tx.waits_no_more(into)?;
             } else {
                 go_first(tx, next)?;
             }
@@ -374,6 +377,7 @@ fn stop(tx: &Tx, post: i64, work: Option<i64>) -> Result<i64, Error> {
         tx.end_runs(post, None)?;
     } else {
         tx.stop(post, work)?;
+        stands_still(tx, post)?;
     }
     Ok(post)
 }
@@ -392,8 +396,8 @@ fn resume(tx: &Tx, post: i64, work: Option<i64>) -> Result<i64, Error> {
     the_post(tx, post)?;
     open_piece(tx, post, work)?;
     tx.go_on(post, work)?;
-    tx.try_again(post)?;
-    tx.set_waits(post, false)?;
+    tx.try_again(post, work)?;
+    tx.waits_no_more(post)?;
     let there = the_post(tx, post)?;
     if there.state == PostState::Halted {
         let session = tx.session_in(post, there.moderator.0)?;
@@ -422,13 +426,13 @@ fn wait(tx: &Tx, post: i64, other: i64) -> Result<i64, Error> {
         let message = format!("#{} waits for this post itself: {what}", that.n);
         return Err(refuse(Refusal::Conflict, message));
     }
-    tx.set_waits_on(post, other)?;
+    tx.set_waits_on(post, Some(other))?;
     Ok(post)
 }
 
 /// The post waits no more, and its moderator takes it up: what it waited for waits for it.
 pub fn go_first(tx: &Tx, post: &Post) -> Result<(), Error> {
-    tx.set_waits(post.id.0, false)?;
+    tx.waits_no_more(post.id.0)?;
     let session = tx.session_in(post.id.0, post.moderator.0)?;
     Ok(tx.add_wake(session, None, Why::Idle, false)?)
 }
@@ -437,9 +441,9 @@ pub fn go_first(tx: &Tx, post: &Post) -> Result<(), Error> {
 /// now nobody goes on with it.
 fn make_way(tx: &Tx, post: i64, over: bool) -> Result<(), Error> {
     if over {
-        tx.set_waits(post, false)?;
+        tx.waits_no_more(post)?;
         for next in tx.who_waits_on(post)? {
-            tx.set_waits(next.id.0, false)?;
+            tx.set_waits_on(next.id.0, None)?;
             let session = tx.session_in(next.id.0, next.moderator.0)?;
             tx.add_wake(session, None, Why::Ready, false)?;
         }
@@ -457,6 +461,11 @@ fn make_way(tx: &Tx, post: i64, over: bool) -> Result<(), Error> {
         tx.add_wake(session, None, Why::Free, false)?;
     }
     Ok(())
+}
+
+/// Whoever waits for a post that nobody goes on with waits no more, whoever was the last at it.
+fn stands_still(tx: &Tx, post: i64) -> Result<(), Error> {
+    if the_post(tx, post)?.state == PostState::Doing { Ok(()) } else { make_way(tx, post, false) }
 }
 
 /// No open post is left lying: when nobody is at it, nobody will be and nothing is asked, its moderator is
@@ -710,6 +719,9 @@ fn solve(
         name_post(tx, post, &title, section)?;
     }
     tx.close_post(post, Some(&one_line(result)?), todo.map(one_line).transpose()?.as_deref())?;
+    if let Some(me) = me {
+        tx.dealt_with(me.id, None)?;
+    }
     make_way(tx, post, true)?;
     tx.news(post)?;
     Ok(post)
@@ -940,6 +952,7 @@ pub fn unheard(tx: &Tx, me: &Option<SessionInfo>, work: Option<i64>) -> Result<O
 /// nobody is at another.
 pub fn done(tx: &Tx, work: &Work, result: &str, went: Went) -> Result<(), Error> {
     let result = one_line(result)?;
+    tx.dealt_with(tx.session_in(work.post.0, work.owner.0)?, Some(work.id.0))?;
     if went == Went::NotYet {
         tx.set_done(work.id.0, Some(&result))?;
     } else {
@@ -1034,6 +1047,12 @@ pub fn over(store: &Store, session: i64, turn: i64, error: Option<(&str, Again)>
             }
             return Ok(());
         }
+        // what the boss said to a member who cannot be reached is the moderator's, or nobody would ever hear it
+        if !session.moderates {
+            for comment in tx.give_up(session.id)? {
+                wake(tx, session.post, the_post(tx, session.post)?.moderator.0, comment, Why::Lost, true)?;
+            }
+        }
         // a piece that nobody goes on with is the moderator's to look at, and so is the post
         if let Some(work) = work.map_or(Ok(None), |w| tx.work(w))?
             && work.state == WorkState::Doing
@@ -1044,10 +1063,7 @@ pub fn over(store: &Store, session: i64, turn: i64, error: Option<(&str, Again)>
             wake(tx, session.post, moderator.0, work.id.0, Why::Stuck, false)?;
         }
         settle(tx, session.post)?;
-        if session.moderates && the_post(tx, session.post)?.state != PostState::Doing {
-            make_way(tx, session.post, false)?;
-        }
-        Ok(())
+        stands_still(tx, session.post)
     })
 }
 
@@ -2414,5 +2430,181 @@ mod tests {
                 assert!(holds, "seed {}: {post:?}\n{:?}\nafter {last:#?}", self.seed, rows.session);
             }
         }
+    }
+
+    #[test]
+    fn what_is_solved_is_not_done_again_because_the_run_broke_off_after_it() {
+        let s = split();
+        crate::pieces::Pieces::new(s.b._dir.path())
+            .act(&s.b.store, s.moderator, &ask("finished", solve(s.post, "Finished")))
+            .unwrap();
+        let me = s.session();
+        end(&s.b.store, me.id, s.turn, Some("engine disappeared")).unwrap();
+        assert_eq!(s.b.see(s.post).rows.post[0].state, PostState::Done);
+        assert!(s.waiting().is_empty(), "already solved, scheduled again: {:?}", s.waiting());
+    }
+
+    #[test]
+    fn a_question_about_a_finished_piece_outlives_a_stop() {
+        let s = split();
+        let piece = s.piece("Export", "kai", &[]);
+        let owner = s.run("kai");
+        s.done(piece, false);
+        s.end(&owner, None);
+        s.b.boss("question", say(s.post, Some(piece.0), "Which units did you use?"));
+        let question = s.run("kai");
+        assert_eq!(question.work, Some(piece.0));
+        s.b.boss("stop", Act::Stop { post: Id(s.post), work: None });
+        // The run was stopped at the launch gate before its engine got the question.
+        s.b.store.write(|tx| tx.never_began((question.session.id, question.turn))).unwrap();
+        s.end(&question, None);
+        s.b.boss("on", Act::Resume { post: Id(s.post), work: None });
+        assert!(s.waiting().contains(&is("kai", Why::Said, Some(piece))), "lost question: {:?}", s.waiting());
+    }
+
+    #[test]
+    fn what_the_boss_said_to_one_who_fails_is_the_moderators() {
+        let s = split();
+        s.b.boss("question", say(s.post, None, "@kai Attach the receipt before closing."));
+        for _ in 0..2 {
+            let k = s.run("kai");
+            s.end(&k, Some("engine could not start"));
+        }
+        let pieces = crate::pieces::Pieces::new(s.b._dir.path());
+        let result = pieces.act(&s.b.store, s.moderator, &ask("finished", solve(s.post, "Done")));
+        let Err(Error::Refused(r)) = result else { panic!("solved without them: {result:?}") };
+        assert!(r.message.contains("Attach the receipt"), "{}", r.message);
+        // it has them now
+        pieces.act(&s.b.store, s.moderator, &ask("finished now", solve(s.post, "Done"))).unwrap();
+    }
+
+    #[test]
+    fn a_post_is_not_solved_before_the_engine_has_what_the_boss_said() {
+        let s = split();
+        s.b.boss("question", say(s.post, None, "@kai Attach the receipt before closing."));
+        let k = s.run("kai");
+        assert!(k.session.engine_ref.is_none());
+        let pieces = crate::pieces::Pieces::new(s.b._dir.path());
+        let result = pieces.act(&s.b.store, s.moderator, &ask("finished", solve(s.post, "Done")));
+        assert!(result.is_err(), "{result:?}");
+        let given = (Engine::Codex, "c1", "/there");
+        s.b.store.write(|tx| tx.handed_over((k.session.id, k.turn), given, 0, "v1")).unwrap();
+        pieces.act(&s.b.store, s.moderator, &ask("finished now", solve(s.post, "Done"))).unwrap();
+    }
+
+    #[test]
+    fn going_on_with_one_piece_leaves_the_others_as_they_are() {
+        let s = split();
+        let a = s.piece("First", "kai", &[]);
+        let b = s.piece("Second", "rex", &[]);
+        for _ in 0..2 {
+            let k = s.run("kai");
+            s.end(&k, Some("engine could not start"));
+        }
+        s.b.boss("stop", Act::Stop { post: Id(s.post), work: Some(b) });
+        assert!(!s.waiting().contains(&is("kai", Why::Starts, Some(a))));
+        s.b.boss("on", Act::Resume { post: Id(s.post), work: Some(b) });
+        assert!(
+            !s.waiting().contains(&is("kai", Why::Starts, Some(a))),
+            "also restarted first piece: {:?}",
+            s.waiting()
+        );
+    }
+
+    fn moderator_of(s: &Split, post: Id) -> Given {
+        s.b.store
+            .write(|tx| {
+                let ready = tx.ready()?.into_iter().find(|r| r.post == post.0 && r.moderates).unwrap();
+                begin(tx, &ready)
+            })
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_free_folder_does_not_end_the_wait_for_another_post() {
+        let s = split();
+        let post =
+            |body: &str| s.b.boss(body, Act::Post { project: Id(s.b.project), body: body.into(), origin: None }).id;
+        let (holder, prerequisite) = (post("uses folder"), post("makes input"));
+        let h = moderator_of(&s, holder);
+        let pieces = crate::pieces::Pieces::new(s.b._dir.path());
+        pieces.act(&s.b.store, Who::Session(h.session.id), &ask("take", Act::Place { post: holder })).unwrap();
+        assert!(pieces.act(&s.b.store, s.moderator, &ask("also", Act::Place { post: Id(s.post) })).is_err());
+        assert_eq!(s.b.store.write(|tx| tx.post(s.post)).unwrap().unwrap().waits_for, Some(holder));
+        s.ask(Act::Wait { post: Id(s.post), other: prerequisite });
+        pieces.act(&s.b.store, Who::Session(h.session.id), &ask("made", solve(holder.0, "Folder available"))).unwrap();
+        assert_eq!(
+            s.b.store.write(|tx| tx.waits_on(s.post)).unwrap(),
+            Some(prerequisite.0),
+            "unrelated input is still outstanding"
+        );
+    }
+
+    #[test]
+    fn a_stopped_post_makes_way_whoever_was_the_last_at_it() {
+        let s = split();
+        let follower =
+            s.b.boss("next", Act::Post { project: Id(s.b.project), body: "Needs folder".into(), origin: None }).id;
+        let f = moderator_of(&s, follower);
+        let pieces = crate::pieces::Pieces::new(s.b._dir.path());
+        pieces.act(&s.b.store, s.moderator, &ask("take", Act::Place { post: Id(s.post) })).unwrap();
+        assert!(
+            pieces.act(&s.b.store, Who::Session(f.session.id), &ask("also", Act::Place { post: follower })).is_err()
+        );
+        assert_eq!(s.b.store.write(|tx| tx.post(follower.0)).unwrap().unwrap().waits_for, Some(Id(s.post)));
+        end(&s.b.store, f.session.id, f.turn, None).unwrap();
+        s.piece("Current", "kai", &[]);
+        let k = s.run("kai");
+        s.rest();
+        s.b.boss("stop", Act::Stop { post: Id(s.post), work: None });
+        s.end(&k, None);
+        let next = s.b.store.write(|tx| tx.post(follower.0)).unwrap().unwrap();
+        assert_eq!(s.b.store.write(|tx| tx.post(s.post)).unwrap().unwrap().state, PostState::Halted);
+        assert_ne!(next.waits_for, Some(Id(s.post)), "waits on a halted post with no moderator running");
+    }
+
+    #[test]
+    fn whose_time_comes_just_after_the_look_is_not_forgotten() {
+        let b = bench();
+        let _ = b.post();
+        let k = b.start().remove(0);
+        over(&b.store, k.session.id, k.turn, Some(("offline", Again::Away))).unwrap();
+        assert!(b.start().is_empty());
+        b.store.write(|tx| tx.pauses_are_over()).unwrap();
+        let next = |looked: i64| b.store.write(|tx| tx.next_try(Ms(looked))).unwrap();
+        assert_eq!(next(-1), Some(std::time::Duration::ZERO), "not over yet at the last look");
+        assert_eq!(next(1), None, "there was no place for it then: what ends a run makes one");
+    }
+
+    #[test]
+    fn a_piece_that_is_done_is_not_done_again_because_the_run_broke_off_after_it() {
+        let s = split();
+        let piece = s.piece("Export", "kai", &[]);
+        let owner = s.run("kai");
+        s.done(piece, true);
+        s.end(&owner, Some("engine disappeared"));
+        s.rest();
+        assert_eq!(s.waiting(), [is("vic", Why::Done, Some(piece))]);
+    }
+
+    #[test]
+    fn a_moderator_is_told_who_did_not_hear_the_boss_and_why() {
+        let s = split();
+        let said = s.b.boss("question", say(s.post, None, "@kai Attach the receipt.")).id;
+        s.rest();
+        for _ in 0..2 {
+            let k = s.run("kai");
+            s.end(&k, Some("engine could not start"));
+        }
+        assert_eq!(s.waiting(), [is("vic", Why::Lost, None)]);
+        let vic = s.run("vic");
+        let news = s.b.store.write(|tx| {
+            Ok::<_, anyhow::Error>(crate::run::thread(tx, s.b._dir.path(), s.post, &vic.session, None)?.all(&vic.wakes))
+        });
+        let news = news.unwrap();
+        let told =
+            format!("Comment {} of the boss was for kai, whose turns about it failed: engine could not start", said.0);
+        assert!(news.contains(&told) && news.contains("Attach the receipt."), "{news}");
     }
 }

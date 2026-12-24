@@ -26,7 +26,7 @@ use tokio::io::AsyncWriteExt;
 use super::claude_config::{self as config, read_json};
 use super::fault::Fault;
 use super::transcript::{self, Seen, read_new, str_at};
-use super::{Boxed, Engine, GIVEN, Inbox, Incoming, Job, Report, Sent, Start, path};
+use super::{Boxed, Engine, GIVEN, Inbox, Incoming, Job, Report, Sent, Start, never_given, path};
 use crate::contract::{Ms, Tokens};
 use crate::log;
 use crate::model::Again;
@@ -41,6 +41,7 @@ const SETTLE: Duration = Duration::from_millis(1500);
 /// A session that shows no sign of taking the message within this long has failed the run (a resume
 /// can be slow: MCP servers starting, a long conversation loading).
 const NO_START: Duration = Duration::from_secs(5 * 60);
+const NOT_GIVEN: &str = "Quattro stopped before Claude Code had the message";
 /// How long a `claude` command may take (`--bg` returns once the session is started).
 const COMMAND: Duration = Duration::from_secs(3 * 60);
 /// How long a session may take to show up after that.
@@ -348,6 +349,9 @@ impl Claude {
         }
         // what came while it was not known whether what an earlier core gave had come
         let mut later: Vec<Sent> = vec![];
+        // (what an earlier core was handing over may never have come: nothing is given before that is known)
+        let followed = matches!(job.start, Start::Follow { .. });
+        let mut silent: Option<tokio::time::Instant> = None;
         let started = Instant::now();
         let mut idle_since: Option<Instant> = None;
         let mut delivered: Option<Instant> = None;
@@ -356,14 +360,14 @@ impl Claude {
         let mut dead: Option<u32> = None;
         let mut process = live(session).map(|l| l.pid);
         // whether the process went away during the run (nobody looked while there was no core)
-        let mut broke = process.is_none() || matches!(job.start, Start::Follow { .. });
+        let mut broke = process.is_none() || followed;
         let mut tick = tokio::time::interval(LOOK);
         loop {
             tokio::select! {
                 Some(incoming) = inbox.recv() => match incoming {
                     Incoming::More { wakes, text } => {
                         later.push(Sent { wakes, text });
-                        if run.unsure.is_empty() {
+                        if run.unsure.is_empty() && (run.seen.working || !followed) {
                             self.pass_on(job, &mut run, std::mem::take(&mut later), report).await?;
                             (idle_since, delivered) = (None, Some(Instant::now()));
                         }
@@ -406,12 +410,15 @@ impl Claude {
                             self.stop(&job.cwd, session, l.pid).await;
                         }
                         run.catch_up(report);
+                        if followed && !run.seen.working {
+                            report(Report::Stopped);
+                        }
                         return Ok(());
                     }
                 },
                 _ = tick.tick() => {
                     run.catch_up(report);
-                    if run.unsure.is_empty() || started.elapsed() > GIVEN {
+                    if (run.unsure.is_empty() || started.elapsed() > GIVEN) && (run.seen.working || !followed) {
                         let mut give: Vec<Sent> = std::mem::take(&mut run.unsure).into_iter().map(Sent::again).collect();
                         give.append(&mut later);
                         if !give.is_empty() {
@@ -452,12 +459,23 @@ impl Claude {
                         }
                         _ => {}
                     }
-                    if !run.seen.working && started.elapsed() > NO_START {
+                    let state = now.as_ref().map(|l| l.status.as_str());
+                    let quiet = match state {
+                        Some(status) => status == "idle",
+                        None => there(None, job_state(session).as_deref()) == There::Gone,
+                    };
+                    if run.seen.working || !quiet {
+                        silent = None;
+                    }
+                    let never = followed && quiet && !run.seen.working
+                        && silent.get_or_insert_with(tokio::time::Instant::now).elapsed() > COME_BACK;
+                    if never || !run.seen.working && started.elapsed() > NO_START {
                         // stopped first, so it does not take the message later with nobody following
                         if let Some(l) = now {
                             self.stop(&job.cwd, session, l.pid).await;
                         }
-                        bail!("Claude Code did not take the message within {} minutes", NO_START.as_secs() / 60);
+                        let why = format!("Claude Code did not take the message within {} minutes", NO_START.as_secs() / 60);
+                        return Err(never_given(&job.start, if never { NOT_GIVEN } else { &why }));
                     }
                 }
             }
@@ -920,6 +938,32 @@ mod tests {
         assert_eq!(took(&[meanwhile]), [Report::Took(vec![2]), Report::Took(vec![3])], "two in one");
         let turn = "Another Claude session sent a message:\nNew in post #1:\n\none\n\n\nThis came from another";
         assert_eq!(took(&[json!({"type":"user","message":{"content":turn}})]), [Report::Took(vec![1])]);
+    }
+
+    /// A core that ended between writing down that it hands the message over and doing so.
+    #[tokio::test(start_paused = true)]
+    async fn what_came_later_is_not_given_without_the_first_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = || dir.path().to_path_buf();
+        let start = Start::Follow { engine_ref: "of-no-session".into(), origin: 9, sent: vec![] };
+        let none = String::new;
+        let job = Job {
+            dir: at(),
+            cwd: at(),
+            place: at(),
+            name: none(),
+            model: None,
+            rules: none(),
+            url: none(),
+            token: none(),
+            bin: at(),
+            start,
+        };
+        let (tx, inbox) = tokio::sync::mpsc::unbounded_channel();
+        tx.send(Incoming::More { wakes: vec![2], text: "second".into() }).unwrap();
+        let claude = Claude { command: Some(vec![dir.path().join("nothing").into()]) };
+        let over = claude.run(&job, &mut Inbox::from(inbox), &|r| panic!("{r:?}")).await;
+        assert_eq!(over.unwrap_err().downcast::<Fault>().unwrap().again, Again::Unstarted, "both are told again");
     }
 
     /// What the last core gave is looked for before anything is given again.
