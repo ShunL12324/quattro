@@ -491,7 +491,7 @@ mod tests {
             assert_eq!(s.contains("## Leading the team"), lead);
             assert_eq!(s.contains("## Asking the boss"), lead);
             assert_eq!(s.contains("## Board basics"), lead);
-            assert_eq!(s.contains("quattro guide board|worktree|usage|recruit"), lead);
+            assert_eq!(s.contains("quattro guide board|worktree|recruit"), lead);
             assert!(!s.contains("collab"), "removed collab guide still mentioned");
         }
     }
