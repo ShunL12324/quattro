@@ -85,7 +85,7 @@ impl Codex {
         let command = match &self.command {
             Some(cmd) => cmd.clone(),
             None => {
-                let codex = path::find("codex", &shell.path).context("Codex is not installed")?;
+                let codex = path::working("codex", &shell.path).await.context("Codex is not installed")?;
                 let args = shell.args.iter().map(OsString::from);
                 [codex.into(), "app-server".into()].into_iter().chain(args).collect()
             }
