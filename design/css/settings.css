@@ -2,7 +2,7 @@
 :root {
   --settings-w: 748px;
   /* holds the longest English label at every UI font size */
-  --settings-nav-w: calc(var(--ui-size) * 15.7);
+  --settings-nav-w: calc(var(--ui-size) * 16.4);
   --settings-min-h: 440px;
   --settings-max-h: 640px;
   --settings-control-w: 176px;
