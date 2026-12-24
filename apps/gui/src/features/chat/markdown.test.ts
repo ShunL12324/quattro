@@ -8,8 +8,8 @@ import { separateLists, tokenize } from "./tokenize";
 
 // the class every block carries for its spacing says nothing here
 const html = (text: string) =>
-  renderToStaticMarkup(createElement(MarkdownBody, { text, names: new Set<string>() })).replaceAll(
-    ' class="md-block"',
+  renderToStaticMarkup(createElement(MarkdownBody, { text, names: new Set<string>() })).replace(
+    / class="md-block"/g,
     "",
   );
 
