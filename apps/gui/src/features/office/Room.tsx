@@ -5,6 +5,7 @@ import { type CSSProperties, memo, useEffect, useMemo, useRef } from "react";
 import { Icon } from "../../design";
 import { type Doing } from "../../design/figures";
 import { faces, layoutFor } from "./floor";
+import { live } from "./live/live";
 import { point } from "./point";
 import { stills } from "./stills";
 
@@ -13,6 +14,9 @@ export interface Seated {
   figure: string;
   doing: Doing;
 }
+
+/** The live office is not for everybody yet: only where this is set. */
+const painter = localStorage.getItem("quattro.liveOffice") === "on" ? live : stills;
 
 const at = (n: number) => Number(n.toFixed(3));
 
@@ -34,7 +38,7 @@ export const Room = memo(function Room({
   const { box, seats } = layout;
   const height = useMemo(() => layoutFor(Math.max(team, count)).box.height, [team, count]);
   const figures = useRef<HTMLDivElement>(null);
-  useEffect(() => stills(figures.current!, people, layout), [people, layout]);
+  useEffect(() => painter(figures.current!, people, layout), [people, layout]);
   return (
     <div
       className={`office-room${count ? "" : " empty"}`}

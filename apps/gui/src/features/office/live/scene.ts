@@ -1,0 +1,254 @@
+// Draws a crowd with three.js. Whatever looks alike is one call to the graphics card, which also moves the bones;
+// the light is a formula in the shader and the shadows are soft spots. The floor stays the drawing below the canvas.
+import {
+  type BufferGeometry,
+  DynamicDrawUsage,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Mesh,
+  OrthographicCamera,
+  PlaneGeometry,
+  Scene,
+  ShaderMaterial,
+  WebGLRenderer,
+} from "three";
+
+import { type Box, type Layout } from "../floor";
+import { BLEND, CHAIR, type Crowd } from "./crowd";
+import { type Clip, type Figure, type Kit, SPAN } from "./figures";
+
+const LIGHT = `
+  vec3 lit(vec3 c, vec3 n, float open) {
+    float key = max(0.0, dot(n, normalize(vec3(-2.6, -2.4, 3.4))) * 0.8 + 0.2);
+    float fill = max(0.0, dot(n, normalize(vec3(3.2, -1.0, 1.6))) * 0.7 + 0.3);
+    float back = max(0.0, dot(n, normalize(vec3(0.5, 3.0, 2.2))));
+    float sky = 0.5 + 0.5 * n.z;
+    vec3 l = vec3(0.50, 0.505, 0.52) * (0.35 + 0.65 * sky) * open * 1.16
+      + vec3(0.47) * key * mix(0.45, 1.0, open)
+      + vec3(0.185, 0.19, 0.2) * fill * open + vec3(0.16) * back * open;
+    return c * l * 1.16;
+  }
+  vec3 srgb(vec3 c) {
+    return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  }`;
+// (nothing is mixed with what is behind it: a faint figure lets the floor under the canvas through, not its own back)
+const FRAGMENT = `
+  precision mediump float;
+  varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen;
+  ${LIGHT}
+  void main() { gl_FragColor = vec4(srgb(lit(vColor, normalize(vNormal), vOpen)) * vSeen, vSeen); }`;
+
+const PEOPLE = `
+  precision highp float; precision highp int;
+  attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec4 paint;
+  attribute vec4 iAt;   // where, turned by, how visible
+  attribute vec3 iClip; // the picture in the table, the one of the movement before, how much of the new one
+  uniform highp sampler2D bones;
+  varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen;
+  vec3 turn(vec3 p, float a) {
+    float c = cos(a), s = sin(a);
+    return vec3(c * p.x - s * p.y, s * p.x + c * p.y, p.z);
+  }
+  mat4 bone(float b, float f) {
+    int x = int(b) * 3, y = int(f);
+    vec4 r0 = texelFetch(bones, ivec2(x, y), 0);
+    vec4 r1 = texelFetch(bones, ivec2(x + 1, y), 0);
+    vec4 r2 = texelFetch(bones, ivec2(x + 2, y), 0);
+    return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
+  }
+  mat4 picture(float f) {
+    mat4 m = bone(skinIndex.x, f) * skinWeight.x;
+    if (skinWeight.y > 0.0) m += bone(skinIndex.y, f) * skinWeight.y;
+    if (skinWeight.z > 0.0) m += bone(skinIndex.z, f) * skinWeight.z;
+    if (skinWeight.w > 0.0) m += bone(skinIndex.w, f) * skinWeight.w;
+    return m;
+  }
+  mat4 pose(float f) {
+    float k = fract(f);
+    mat4 m = picture(floor(f));
+    return k > 0.001 ? m * (1.0 - k) + picture(floor(f) + 1.0) * k : m;
+  }
+  void main() {
+    mat4 m = pose(iClip.x);
+    if (iClip.z < 1.0) m = pose(iClip.y) * (1.0 - iClip.z) + m * iClip.z;
+    vec3 p = (m * vec4(position * SPAN, 1.0)).xyz;
+    vNormal = turn(mat3(m) * normal, iAt.z);
+    vColor = pow(paint.rgb, vec3(2.2));
+    vOpen = paint.a;
+    vSeen = iAt.w;
+    gl_Position = projectionMatrix * viewMatrix * vec4(turn(p, iAt.z) + vec3(iAt.xy, 0.0), 1.0);
+  }`;
+
+const THINGS = `
+  precision highp float;
+  attribute vec3 iAt; // where, how visible
+  varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen;
+  void main() {
+    vColor = color;
+    vNormal = normal;
+    vOpen = mix(0.62, 1.0, smoothstep(0.0, 0.42, position.z));
+    vSeen = iAt.z;
+    gl_Position = projectionMatrix * viewMatrix * vec4(position + vec3(iAt.xy, 0.0), 1.0);
+  }`;
+
+const SHADOW = {
+  vertexShader: `
+    attribute vec4 iAt; attribute float iDark;
+    varying vec2 vPoint; varying float vDark;
+    void main() {
+      vPoint = position.xy * 2.0;
+      vDark = iDark;
+      gl_Position = projectionMatrix * viewMatrix * vec4(position.xy * iAt.zw + iAt.xy, 0.0, 1.0);
+    }`,
+  fragmentShader: `
+    precision mediump float;
+    varying vec2 vPoint; varying float vDark;
+    void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(0.35, 1.0, length(vPoint))) * vDark); }`,
+};
+
+/** One shape drawn at many places: per place, the numbers of each of its attributes. */
+class Many {
+  readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private room = 0;
+
+  constructor(
+    shape: BufferGeometry,
+    material: ShaderMaterial,
+    private readonly sizes: Record<string, number>,
+  ) {
+    const g = new InstancedBufferGeometry();
+    g.index = shape.index;
+    for (const [name, a] of Object.entries(shape.attributes)) g.setAttribute(name, a);
+    this.mesh = new Mesh(g, material);
+    this.mesh.frustumCulled = false;
+    this.fill([]);
+  }
+
+  fill(places: Record<string, readonly number[]>[]) {
+    const g = this.mesh.geometry;
+    if (places.length > this.room || !this.room) {
+      // (what the card holds for the smaller one is freed with it)
+      g.dispose();
+      this.room = Math.max(4, places.length);
+      for (const [name, size] of Object.entries(this.sizes))
+        g.setAttribute(
+          name,
+          new InstancedBufferAttribute(new Float32Array(this.room * size), size).setUsage(DynamicDrawUsage),
+        );
+    }
+    g.instanceCount = places.length;
+    this.mesh.visible = places.length > 0;
+    for (const [name, size] of Object.entries(this.sizes)) {
+      const a = g.attributes[name] as InstancedBufferAttribute;
+      places.forEach((p, i) => (a.array as Float32Array).set(p[name], i * size));
+      a.needsUpdate = true;
+    }
+  }
+}
+
+function pictureAt(figure: Figure, name: string, since: number, now: number) {
+  const c: Clip = figure.clips[name] ?? figure.clips.type;
+  if (c.n === 1) return c.start;
+  const k = Math.max(0, now - since) / c.dur;
+  return c.start + (c.once ? Math.min(1, k) : k - Math.floor(k)) * c.n * 0.9999;
+}
+
+export class Office {
+  readonly canvas = document.createElement("canvas");
+  private readonly gl: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly camera = new OrthographicCamera(-1, 1, 1, -1, -200, 200);
+  private readonly desks: Many;
+  private readonly spots: Many;
+  private readonly bodies = new Map<string, { figure: Figure; body: Many; own: Many }>();
+
+  /** Throws where there is no graphics card to speak of. */
+  constructor(kit: Kit) {
+    this.gl = new WebGLRenderer({
+      canvas: this.canvas,
+      alpha: true,
+      antialias: true,
+      stencil: false,
+      powerPreference: "low-power",
+      failIfMajorPerformanceCaveat: true,
+    });
+    this.gl.setClearAlpha(0);
+    // the view the floor is drawn from (floor.ts): 34° to the left-front, 30° from above
+    const side = (34 * Math.PI) / 180;
+    const flat = Math.cos(Math.PI / 6);
+    this.camera.up.set(0, 0, 1);
+    this.camera.position.set(Math.sin(side) * flat, -Math.cos(side) * flat, 0.5);
+    this.camera.lookAt(0, 0, 0);
+    const things = new ShaderMaterial({ vertexShader: THINGS, fragmentShader: FRAGMENT, vertexColors: true });
+    const people = new ShaderMaterial({
+      vertexShader: PEOPLE,
+      fragmentShader: FRAGMENT,
+      defines: { SPAN: SPAN.toFixed(1) },
+      uniforms: { bones: { value: kit.bones } },
+    });
+    const shadow = new ShaderMaterial({ ...SHADOW, transparent: true, depthWrite: false });
+    this.spots = this.add(new Many(new PlaneGeometry(1, 1), shadow, { iAt: 4, iDark: 1 }));
+    this.spots.mesh.renderOrder = -1;
+    this.desks = this.add(new Many(kit.furniture.desk, things, { iAt: 3 }));
+    for (const figure of kit.figures)
+      this.bodies.set(figure.who, {
+        figure,
+        body: this.add(new Many(figure.geometry, people, { iAt: 4, iClip: 3 })),
+        own: this.add(new Many(kit.furniture[`own-${figure.who}`], things, { iAt: 3 })),
+      });
+  }
+
+  private add(many: Many) {
+    this.scene.add(many.mesh);
+    return many;
+  }
+
+  /** Lets the driver build the shaders beside the page instead of holding it up. */
+  async ready() {
+    // (an empty call would be left out)
+    for (const o of this.scene.children) o.visible = true;
+    await this.gl.compileAsync(this.scene, this.camera);
+  }
+
+  /** The canvas shows this part of the room, at so many pixels. */
+  frame({ left, top, width, height }: Box, w: number, h: number) {
+    Object.assign(this.camera, { left, right: left + width, top: -top, bottom: -(top + height) });
+    this.camera.updateProjectionMatrix();
+    this.gl.setSize(w, h, false);
+  }
+
+  draw({ people }: Crowd, { plan }: Layout, now: number, seen: (name: string) => number) {
+    const at = plan.desks.map((d, i) => [d[0], d[1] + CHAIR, people[i] ? seen(people[i].name) : 1]);
+    this.desks.fill(at.map((iAt) => ({ iAt })));
+    this.spots.fill([
+      ...at.flatMap(([x, y, k]) => [
+        { iAt: [x, y - 0.6, 1.5, 0.95], iDark: [0.42 * k] },
+        { iAt: [x, y + 0.08, 0.75, 0.75], iDark: [0.4 * k] },
+      ]),
+    ]);
+    for (const [who, { figure, body, own }] of this.bodies) {
+      const mine = people.filter((p) => p.figure === who);
+      body.fill(
+        mine.map((p) => {
+          const k = p.before ? Math.min(1, (now - p.since) / BLEND) : 1;
+          return {
+            iAt: [p.x, p.y, p.a, seen(p.name)],
+            iClip: [
+              pictureAt(figure, p.clip, p.since, now),
+              p.before ? pictureAt(figure, p.before.clip, p.before.since, now) : 0,
+              k * k * (3 - 2 * k),
+            ],
+          };
+        }),
+      );
+      own.fill(mine.map((p) => ({ iAt: [p.desk[0], p.desk[1] + CHAIR, seen(p.name)] })));
+    }
+    this.gl.render(this.scene, this.camera);
+  }
+
+  close() {
+    for (const o of this.scene.children) (o as Mesh).geometry.dispose();
+    this.gl.dispose();
+    this.canvas.remove();
+  }
+}
