@@ -144,6 +144,8 @@ export function ChangeDetail(p: {
   added?: number;
   removed?: number;
   tools?: ReactNode;
+  /** Above the lines and always in sight, such as why they could not be read anew. */
+  note?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -163,12 +165,22 @@ export function ChangeDetail(p: {
         )}
         {p.tools && <div className="change-detail-tools">{p.tools}</div>}
       </header>
+      {p.note}
       <div className="change-detail-body">{p.children}</div>
     </div>
   );
 }
 
-function renderSplitCell(line: DiffLine | null, side: "left" | "right") {
+function LineText({ line, endingNote }: { line: DiffLine; endingNote?: string }) {
+  return (
+    <pre>
+      {line.text || " "}
+      {line.ending && endingNote && <small>{endingNote}</small>}
+    </pre>
+  );
+}
+
+function renderSplitCell(line: DiffLine | null, side: "left" | "right", endingNote?: string) {
   if (!line) {
     return (
       <div className="diff-line" data-kind="empty">
@@ -184,7 +196,7 @@ function renderSplitCell(line: DiffLine | null, side: "left" | "right") {
     <div className="diff-line" data-kind={line.kind}>
       <span className="diff-num">{num ?? ""}</span>
       <i className="diff-sign">{sign}</i>
-      <pre>{line.text || " "}</pre>
+      <LineText line={line} endingNote={endingNote} />
     </div>
   );
 }
@@ -199,16 +211,14 @@ export function DiffView(p: {
   cut?: boolean;
   cutNote?: string;
   emptyNote: string;
+  endingNote?: string;
   moreLabel?: (left: number) => string;
   allLabel?: (total: number) => string;
 }) {
   const parsed = useMemo(() => parsePatch(p.patch), [p.patch]);
   const splitRows = useMemo(() => (p.layout === "split" ? buildSplit(parsed.items) : []), [p.layout, parsed.items]);
-  const [limitState, setLimitState] = useState<{ patch: string; limit: number }>({
-    patch: p.patch,
-    limit: INITIAL_DIFF_ROWS,
-  });
-  const limit = limitState.patch === p.patch ? limitState.limit : INITIAL_DIFF_ROWS;
+  // It holds for newer lines of the same file too; for another file, give another `key`.
+  const [limit, setLimit] = useState(INITIAL_DIFF_ROWS);
 
   const hasLines = parsed.items.some((it) => it.type === "line");
   if (!hasLines) {
@@ -237,7 +247,7 @@ export function DiffView(p: {
               ) : (
                 <div key={idx} className="diff-split-row">
                   {renderSplitCell(it.left, "left")}
-                  {renderSplitCell(it.right, "right")}
+                  {renderSplitCell(it.right, "right", p.endingNote)}
                 </div>
               ),
             )}
@@ -254,7 +264,7 @@ export function DiffView(p: {
                   <span className="diff-num">{it.line.oldNum ?? ""}</span>
                   <span className="diff-num">{it.line.newNum ?? ""}</span>
                   <i className="diff-sign">{it.line.kind === "del" ? "−" : it.line.kind === "add" ? "+" : ""}</i>
-                  <pre>{it.line.text || " "}</pre>
+                  <LineText line={it.line} endingNote={p.endingNote} />
                 </div>
               ),
             )}
@@ -264,15 +274,9 @@ export function DiffView(p: {
 
       {left > 0 && (
         <div className="diff-more">
-          {p.moreLabel && (
-            <Button onClick={() => setLimitState({ patch: p.patch, limit: visibleCount + MORE_DIFF_ROWS })}>
-              {p.moreLabel(left)}
-            </Button>
-          )}
+          {p.moreLabel && <Button onClick={() => setLimit(visibleCount + MORE_DIFF_ROWS)}>{p.moreLabel(left)}</Button>}
           {p.allLabel && left > MORE_DIFF_ROWS && (
-            <Button onClick={() => setLimitState({ patch: p.patch, limit: rows.length })}>
-              {p.allLabel(rows.length)}
-            </Button>
+            <Button onClick={() => setLimit(rows.length)}>{p.allLabel(rows.length)}</Button>
           )}
         </div>
       )}
@@ -282,7 +286,18 @@ export function DiffView(p: {
   );
 }
 
-function ImagePane({ src, label, tone }: { src: string; label: string; tone?: "old" | "new" }) {
+function ImagePane({
+  src,
+  label,
+  brokenLabel,
+  tone,
+}: {
+  src: string;
+  label: string;
+  brokenLabel: string;
+  tone?: "old" | "new";
+}) {
+  const [broken, setBroken] = useState<string | null>(null);
   const [size, setSize] = useState<{ src: string; w: number; h: number } | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const dims = size && size.src === src ? `${size.w} × ${size.h}` : null;
@@ -292,23 +307,28 @@ function ImagePane({ src, label, tone }: { src: string; label: string; tone?: "o
         <span>{label}</span>
         {dims && <small>{dims}</small>}
       </figcaption>
-      <button
-        type="button"
-        className="image-diff-stage"
-        data-zoomed={zoomed || undefined}
-        onClick={() => setZoomed((z) => !z)}
-      >
-        <img
-          src={src}
-          alt={label}
-          onLoad={(e) => {
-            const img = e.currentTarget;
-            if (img.naturalWidth && img.naturalHeight) {
-              setSize({ src, w: img.naturalWidth, h: img.naturalHeight });
-            }
-          }}
-        />
-      </button>
+      {broken === src ? (
+        <Empty>{brokenLabel}</Empty>
+      ) : (
+        <button
+          type="button"
+          className="image-diff-stage"
+          data-zoomed={zoomed || undefined}
+          onClick={() => setZoomed((z) => !z)}
+        >
+          <img
+            src={src}
+            alt={label}
+            onError={() => setBroken(src)}
+            onLoad={(e) => {
+              const img = e.currentTarget;
+              if (img.naturalWidth && img.naturalHeight) {
+                setSize({ src, w: img.naturalWidth, h: img.naturalHeight });
+              }
+            }}
+          />
+        </button>
+      )}
     </figure>
   );
 }
@@ -327,8 +347,8 @@ export function ImageDiff(p: {
   if (!p.oldSrc && !p.newSrc) return <Empty>{p.emptyLabel}</Empty>;
   return (
     <div className="image-diff">
-      {p.oldSrc && <ImagePane src={p.oldSrc} label={p.oldLabel} tone="old" />}
-      {p.newSrc && <ImagePane src={p.newSrc} label={p.newLabel} tone="new" />}
+      {p.oldSrc && <ImagePane src={p.oldSrc} label={p.oldLabel} brokenLabel={p.emptyLabel} tone="old" />}
+      {p.newSrc && <ImagePane src={p.newSrc} label={p.newLabel} brokenLabel={p.emptyLabel} tone="new" />}
     </div>
   );
 }

@@ -156,6 +156,10 @@
 }
 
 [data-frame] > main > [role="status"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u2) var(--u5);
+  align-items: center;
   padding: var(--u3) var(--gutter);
   background: var(--hover);
   font: var(--label);

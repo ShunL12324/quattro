@@ -89,7 +89,7 @@ impl Pieces {
         lock(&self.projects).entry(path.into()).or_default().clone()
     }
 
-    /// `Branch`, `Place`, `Done`, `Merge` and `Solve`. Waits for git.
+    /// `Project`, `Move`, `Branch`, `Place`, `Done`, `Merge` and `Solve`. Waits for git.
     pub fn act(&self, store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
         if let Act::Solve { post, .. } = &request.act {
             self.bring_in(store, who, post.0, request.key.trim())?;
@@ -98,6 +98,17 @@ impl Pieces {
         let key = request.key.trim();
         if key.is_empty() {
             return Err(refuse(Refusal::Invalid, "no key"));
+        }
+        if let Act::Project { path } = &request.act {
+            // (a project's folder that was moved and is added again: another project would keep it from the first)
+            if who == Who::Boss
+                && let Ok((_, real)) = flow::folder(path)
+                && let Some(project) = store.write(|tx| tx.moved_to(Path::new(&real)))?
+                && let Ok(did) = self.relocate(store, who, project, path, key)
+            {
+                return Ok(did);
+            }
+            return flow::act(store, who, request);
         }
         if let Act::Move { project, path } = &request.act {
             return self.relocate(store, who, *project, path, key);
@@ -691,7 +702,8 @@ mod tests {
         fn does(&self, who: Who, act: Act) -> Result<Id, Refused> {
             let request = Request { key: random(), act };
             let did = match request.act {
-                Act::Move { .. }
+                Act::Project { .. }
+                | Act::Move { .. }
                 | Act::Branch { .. }
                 | Act::Place { .. }
                 | Act::Done { .. }
@@ -819,6 +831,21 @@ mod tests {
     }
 
     #[test]
+    fn a_moved_folder_that_is_added_again_is_the_same_project() {
+        let b = bench(Some(""));
+        let id = b.store.write(|tx| tx.post(b.post.0)).unwrap().unwrap().project;
+        let add = |path: &Path| b.does(Who::Boss, Act::Project { path: path.to_string_lossy().into_owned() }).unwrap();
+        // a clone is another folder, also while the first is gone
+        let (moved, clone) = (b._temp.path().join("moved"), b._temp.path().join("clone"));
+        sh(b._temp.path(), &["clone", "-q", &b.dir.to_string_lossy(), &clone.to_string_lossy()]);
+        std::fs::rename(&b.dir, &moved).unwrap();
+        assert_ne!(add(&clone), id);
+        assert_eq!(add(&moved), id);
+        let project = b.store.write(|tx| tx.project(id.0)).unwrap().unwrap();
+        assert_eq!((project.name.as_str(), project.missing), ("moved", false));
+    }
+
+    #[test]
     fn two_branches_go_in_beside_what_the_boss_has_not_committed() {
         let b = bench(Some(""));
         let ((one, kai), (two, rex)) = (b.piece("kai"), b.piece("rex"));
@@ -910,6 +937,9 @@ mod tests {
         assert_eq!(files.files[0].kind, ChangeKind::Changed);
         assert_eq!((files.files[0].added, files.files[0].removed), (1, 1));
         assert_eq!(files.files[1].r#type, ChangeType::Image);
+        b.pieces.after(&b.store, work.0).unwrap();
+        let branch = b.row(work).branch.unwrap();
+        assert_eq!((branch.files, branch.added, branch.removed), (2, 1, 1), "as many as the list has");
         assert_eq!(list(false), files);
         assert_eq!(patch(true, img).patch, "");
         let text = patch(true, "nested/a.txt");

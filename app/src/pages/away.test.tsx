@@ -171,6 +171,7 @@ describe("what happened while the boss was away", () => {
     expect(firstLine("\n## **Two** ways\nmore")).toBe("Two ways");
     expect(firstLine("---\n- [x](http://a) `b`")).toBe("x b");
     expect(firstLine("snake_case 5 * 3")).toBe("snake_case 5 * 3");
+    expect(firstLine("```ts\n__init__.py\n```")).toBe("__init__.py");
   });
 });
 
@@ -323,9 +324,51 @@ describe("the page after a day away", () => {
     const missing = open(post({ seen_at: null, state: "halted", error: "spawn ENOENT" }), {
       project: [{ id: 1, rev: 1, name: "q", path: "/q", missing: true, sections: [] }],
       comment: [comment(1, 1, 50)],
+      session: [session(1, 1, { state: "halted" })],
     });
     await missing.show(true);
     expect(panel()?.textContent).toContain(t.stop.because(t.stop.missing));
     expect(panel()?.textContent).not.toContain("spawn ENOENT");
+    // (a word from the boss would not make them go on)
+    const people = host.querySelector("aside")?.textContent;
+    expect(people).toContain(t.folder.missing);
+    expect(people).not.toContain(t.post.halted);
+  });
+
+  it("tells the first of many things, what waits always, and the rest when asked", async () => {
+    const works = Array.from({ length: 12 }, (_, i) => work(i + 1, 200 + i, { branch: branch(["a", "b", "c", "d"]) }));
+    const { show } = open(post(), { work: works });
+    await show(true);
+    const items = () => host.querySelectorAll(".away-item");
+    expect(items()).toHaveLength(8);
+    expect(items()[0].querySelectorAll("code")).toHaveLength(2);
+    const more = host.querySelector(".away > .away-more");
+    expect(more?.textContent).toBe(t.away.more(4));
+    await click(more);
+    expect(items()).toHaveLength(12);
+    expect(host.querySelector(".away > .away-more")).toBeNull();
+  });
+
+  it("tells what came while the post was left open and the boss was away, not when they only looked elsewhere", async () => {
+    const { sync, show } = open(post(), { comment: [comment(1, 1, 50)] });
+    await show(true);
+    expect(panel()).toBeNull();
+
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const leaveFor = async (minutes: number, id: Id) => {
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      await act(async () => void window.dispatchEvent(new Event("blur")));
+      await act(async () =>
+        sync({ comment: [comment(id, 1, 300 + id)], post: [post({ rev: 50 + id, seen_at: 300, news: true })] }),
+      );
+      now += minutes * 60_000;
+      vi.mocked(document.hasFocus).mockReturnValue(true);
+      await act(async () => void window.dispatchEvent(new Event("focus")));
+    };
+    await leaveFor(1, 2);
+    expect(panel()).toBeNull();
+    await leaveFor(60, 3);
+    expect(panel()?.textContent).toContain(t.away.title);
   });
 });

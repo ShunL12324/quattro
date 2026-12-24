@@ -30,6 +30,7 @@ async function waitFor(check: () => boolean, timeoutMs = 2000): Promise<void> {
 
 interface MockChangesData {
   gone?: boolean;
+  offline?: boolean;
   total?: number;
   files: ChangedFile[];
   patches?: Record<string, FilePatch>;
@@ -64,6 +65,7 @@ function createChangesHarness(byTarget: Record<string, MockChangesData>, mutateS
         headers: { "content-type": "application/json" },
       });
     }
+    if (entry.offline) throw new TypeError("Failed to fetch");
     if (entry.gone) {
       return new Response(JSON.stringify({ code: "gone", message: "gone" }), {
         status: 410,
@@ -363,6 +365,55 @@ describe("Post changes viewer", () => {
     expect(sideBtn.textContent).toContain(t.work.files(1));
     await act(async () => sideBtn.click());
     await waitFor(() => document.querySelector(".changes-sheet")?.textContent?.includes("line 1") ?? false);
+  });
+
+  it("keeps the file that is read while the piece changes, and what is there when the core cannot be reached", async () => {
+    const t = getText();
+    const file = (path: string): ChangedFile => ({ path, kind: "changed", added: 1, removed: 1, type: "text" });
+    const patch = (line: string) => ({ patch: `@@ -1,1 +1,1 @@\n-old\n+${line}\n`, cut: false });
+    const data: MockChangesData = { files: [file("b.ts")], patches: { "b.ts": patch("first") } };
+    const { store, connection } = createChangesHarness({ "work:7": data });
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+    const work7 = host.querySelectorAll<HTMLElement>(".work")[3];
+    await act(async () => work7.querySelector<HTMLButtonElement>(".work-bar > button.change")!.click());
+    const sheet = () => document.querySelector(".changes-sheet")?.textContent ?? "";
+    await waitFor(() => sheet().includes("first"));
+
+    // A turn that leaves the counts as they were, with a file that comes in before this one
+    data.files = [file("a.ts"), file("b.ts")];
+    data.patches = { "a.ts": patch("other"), "b.ts": patch("second") };
+    const sync = structuredClone(postFixture) as unknown as Sync;
+    const row = sync.rows.work.find((w) => w.id === 7)!;
+    await act(async () => {
+      store.applySync({
+        ...sync,
+        rev: sync.rev + 1,
+        reset: false,
+        rows: {
+          project: [],
+          member: [],
+          post: [],
+          comment: [],
+          work: [{ ...row, rev: sync.rev + 1 }],
+          question: [],
+          session: [],
+        },
+      });
+    });
+    await waitFor(() => sheet().includes("second"));
+    expect(document.querySelector(".change-detail-head code")?.textContent).toBe("b.ts");
+
+    data.offline = true;
+    await act(async () => document.querySelector<HTMLButtonElement>(".changes-tools button")!.click());
+    await waitFor(() => sheet().includes(t.changes.loadFailed));
+    expect(sheet()).toContain("second");
+    expect(sheet()).not.toContain(t.unreachable);
   });
 
   it("provides complete Chinese and English strings for changes UI", () => {

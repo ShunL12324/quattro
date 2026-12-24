@@ -15,6 +15,13 @@ impl Identity {
         Self { file: file_id(dir), repository: crate::git::checkpoint(dir) }
     }
 
+    /// Without a guess: the very folder, wherever it is now.
+    pub fn is(&self, dir: &Path) -> bool {
+        self.file.is_some()
+            && self.file == file_id(dir)
+            && self.repository.as_ref().is_none_or(|(at, inside)| crate::git::contains_checkpoint(dir, at, inside))
+    }
+
     pub fn matches(&self, dir: &Path) -> bool {
         let candidate = file_id(dir);
         if self.file.is_some() && self.file == candidate {

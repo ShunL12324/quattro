@@ -80,7 +80,7 @@ import {
   useWork,
   whyNot,
 } from "../hooks.tsx";
-import { AwayPanel, HEAD_ID, STOPPED_ID, UsageSection } from "./AwayPanel.tsx";
+import { AwayPanel, HEAD_ID, jumpTo, STOPPED_ID, UsageSection } from "./AwayPanel.tsx";
 import { PostChangesModal } from "./ChangesModal.tsx";
 import { Composer } from "./Composer.tsx";
 import {
@@ -227,6 +227,11 @@ const RelatedPostLink = memo(function RelatedPostLink({
   );
 });
 
+/** Without the project's folder a word from the boss does not make anyone go on. */
+function personLabels(t: Text, projectMissing: boolean) {
+  return projectMissing ? { ...t.post, halted: t.folder.missing } : t.post;
+}
+
 const SidebarPerson = memo(function SidebarPerson({
   post,
   memberId,
@@ -244,7 +249,8 @@ const SidebarPerson = memo(function SidebarPerson({
   const activeSession = sessionId !== null ? session : undefined;
   const light = postMemberLight(post, activeSession, memberId);
   const tag = memberId === post.moderator ? t.moderator : undefined;
-  const doing = personDoing(post, activeSession, nowLine, t.post);
+  const projectMissing = useProject(post.project)?.missing ?? false;
+  const doing = personDoing(post, activeSession, nowLine, personLabels(t, projectMissing));
   return <Person face={memberFace(member, light)} tag={tag} doing={doing} />;
 });
 
@@ -260,9 +266,10 @@ const SidebarSessionPerson = memo(function SidebarSessionPerson({
   const session = useSession(sessionId);
   const member = useMember(session?.member ?? null);
   const nowLine = useNow(sessionId);
+  const projectMissing = useProject(post.project)?.missing ?? false;
   if (!session || session.member === post.moderator) return null;
   const light = postMemberLight(post, session, session.member);
-  const doing = personDoing(post, session, nowLine, t.post);
+  const doing = personDoing(post, session, nowLine, personLabels(t, projectMissing));
   return <Person face={memberFace(member, light)} doing={doing} />;
 });
 
@@ -1381,10 +1388,11 @@ function PostContent({
     const el = document.getElementById(`c${commentId}`);
     if (!el) return;
     jumpedRef.current = jumpKey;
-    el.scrollIntoView?.({ block: "center" });
+    jumpTo(el);
     let frame2 = 0;
     const frame1 = requestAnimationFrame(() => {
-      document.getElementById(`c${commentId}`)?.scrollIntoView?.({ block: "center" });
+      const there = document.getElementById(`c${commentId}`);
+      if (there) jumpTo(there);
       setLitId((cur) => {
         if (cur === commentId) {
           frame2 = requestAnimationFrame(() => setLitId(commentId));
@@ -1542,7 +1550,8 @@ function PostContent({
           </>
         }
       >
-        <AwayPanel post={post} openedSeenAt={openedSeenAt} memberById={memberById} t={t} />
+        {/* (away again, with the post left open: it is told anew) */}
+        <AwayPanel key={openedSeenAt} post={post} openedSeenAt={openedSeenAt} memberById={memberById} t={t} />
         <PostHead
           id={HEAD_ID}
           title={postHeadTitle(post)}
@@ -1691,6 +1700,7 @@ function PostContent({
           postId={postId}
           target={openChanges}
           branchTotals={branchTotals}
+          folderMissing={projectMissing}
           onClose={handleCloseChanges}
           t={t}
         />
