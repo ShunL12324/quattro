@@ -789,7 +789,7 @@ export class Api {
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>
-    this.gcall<{ roots: ChangeRoot[]; stale?: boolean; roots_hidden?: number }>(
+    this.gcall<{ roots: ChangeRoot[]; stale?: boolean; roots_hidden?: number; partial?: boolean }>(
       "GET",
       id,
       `/changes${fresh ? "?fresh=true" : ""}`,
