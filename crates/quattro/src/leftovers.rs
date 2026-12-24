@@ -280,12 +280,19 @@ pub fn stop(group_id: i64, pid: u32) -> anyhow::Result<usize> {
         .iter()
         .find(|p| p.pid == pid && p.tag.as_ref().is_some_and(|(g, _)| *g == group_id))
         .ok_or_else(|| anyhow::anyhow!("no process {pid} of this group's members is running"))?;
+    Ok(end_trees(&procs, &[target.pid]))
+}
+
+/// Ends these processes and everything they started (children first); how many there were.
+pub fn end_trees(procs: &[Proc], pids: &[u32]) -> usize {
     // descendants, by walking down the parent links
-    let mut tree = vec![target.pid];
+    let mut tree = pids.to_vec();
     let mut i = 0;
     while i < tree.len() {
         let (parent, start) = (tree[i], procs.iter().find(|p| p.pid == tree[i]).map_or(0, |p| p.start));
-        tree.extend(procs.iter().filter(|p| p.parent == Some(parent) && p.start >= start).map(|p| p.pid));
+        let started = |p: &&Proc| p.parent == Some(parent) && p.start >= start;
+        let more: Vec<u32> = procs.iter().filter(started).map(|p| p.pid).filter(|p| !tree.contains(p)).collect();
+        tree.extend(more);
         i += 1;
     }
     let mut sys = System::new();
@@ -297,7 +304,7 @@ pub fn stop(group_id: i64, pid: u32) -> anyhow::Result<usize> {
             stopped += 1;
         }
     }
-    Ok(stopped)
+    stopped
 }
 
 /// A member's temp folder (its tools' TEMP/TMP/TMPDIR).

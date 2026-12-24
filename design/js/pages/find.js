@@ -199,6 +199,7 @@
         origin = bookmark();
         focus = app.contains(document.activeElement) ? document.activeElement : trigger;
         head.insertAdjacentHTML("beforeend", findBar(page));
+        head.classList.add("finding");
         bar = $(".chat-find", head);
         input = $("input", bar);
         sender = $(".select-trigger", bar);
@@ -228,6 +229,7 @@
       if (!bar) return;
       clear();
       bar.remove();
+      head.classList.remove("finding");
       bar = null;
       if (restore) {
         if (origin?.row.isConnected) {

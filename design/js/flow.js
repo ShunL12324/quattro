@@ -5,8 +5,8 @@
     return animate(
       node,
       [
-        { opacity: 0, translate: `${dx}px ${dy}px`, filter: "blur(3px)" },
-        { opacity: 1, translate: "none", filter: "blur(0)" },
+        { opacity: 0, translate: `${dx}px ${dy}px` },
+        { opacity: 1, translate: "none" },
       ],
       "step",
       "ease",

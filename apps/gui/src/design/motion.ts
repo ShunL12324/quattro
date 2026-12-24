@@ -59,13 +59,16 @@ export function animate(
 export const delay = (duration: Duration) =>
   new Promise<void>((done) => setTimeout(done, reduced() ? 0 : ms(duration)));
 
-/** Arrives into place: fades in from a small offset and a light blur. */
+/**
+ * Arrives into place: fades in from a small offset. No blur: an animated filter keeps the whole
+ * animation off the compositor, about 50 ms of main thread for each step of a member (#card-1074).
+ */
 export const arrive = (el: Element | null | undefined, dx = 0, dy = 8, lag = 0) =>
   animate(
     el,
     [
-      { opacity: 0, translate: `${dx}px ${dy}px`, filter: "blur(3px)" },
-      { opacity: 1, translate: "none", filter: "blur(0)" },
+      { opacity: 0, translate: `${dx}px ${dy}px` },
+      { opacity: 1, translate: "none" },
     ],
     "step",
     "ease",
@@ -77,8 +80,8 @@ export const reveal = (el: Element | null | undefined, lag = 0) =>
   animate(
     el,
     [
-      { opacity: 0, filter: "blur(3px)", translate: "0 4px" },
-      { opacity: 1, filter: "blur(0)", translate: "none" },
+      { opacity: 0, translate: "0 4px" },
+      { opacity: 1, translate: "none" },
     ],
     "step",
     "ease",
