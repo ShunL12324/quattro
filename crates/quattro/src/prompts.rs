@@ -247,7 +247,8 @@ fn thread(w: &Wake) -> String {
         }
         s.push_str(
             "Once its matter is finished and the boss has your report, close it as your last command here: \
-             `quattro thread close \"RESULT IN ONE LINE\"`.\n",
+             `quattro thread close \"RESULT IN ONE LINE\"`. Answering a question does not finish a matter: the boss \
+             may be writing the next message, so leave the thread open.\n",
         );
     }
     if let Some(origin) = w.origin {
