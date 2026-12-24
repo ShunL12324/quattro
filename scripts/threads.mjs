@@ -163,9 +163,10 @@ function snapshot(g) {
 const shown = async (g) => {
   const d = await api("GET", `/groups/${g}?conversation=true`);
   for (const k of ["threads", "split", "titled"]) delete d.group[k];
+  const former = await api("GET", `/groups/${g}/former`);
   // members have these since 0.1.82: empty for everyone from before
-  for (const m of d.members) for (const k of ["title", "last_turn_at"]) if (!m[k]) delete m[k];
-  return JSON.stringify([d, await api("GET", `/groups/${g}/library`), await api("GET", `/groups/${g}/former`)]);
+  for (const m of [...d.members, ...former]) for (const k of ["title", "last_turn_at"]) if (!m[k]) delete m[k];
+  return JSON.stringify([d, await api("GET", `/groups/${g}/library`), former]);
 };
 
 /** The update: a project with a history has threads from then on, and nothing else of it changes. */
