@@ -21,6 +21,7 @@ mod memory;
 mod merge;
 mod model;
 mod models;
+mod names;
 mod prompts;
 mod quota;
 mod remote;
