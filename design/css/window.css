@@ -8,7 +8,7 @@
   --rail: 216px;
   /* the rail folded to its icon column (App.tsx clips the wide rail to it while it folds) */
   --rail-compact: 60px;
-  --dock: clamp(330px, 27vw, 352px);
+  --dock: clamp(330px, 27vw, 384px);
   --page-pad: var(--u8);
   --ledge: var(--row-xl);
   --caption: var(--u4);
