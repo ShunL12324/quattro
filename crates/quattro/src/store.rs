@@ -336,6 +336,7 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         group_id: r.get("group_id")?,
         title: r.get("title")?,
         body: r.get("body")?,
+        body_left_out: false,
         status: r.get("status")?,
         flags: r.get::<_, String>("flags")?.split(',').filter(|f| !f.is_empty()).map(String::from).collect(),
         assignee: r.get("assignee")?,
@@ -507,6 +508,16 @@ fn migrate(conn: &Connection) -> Result<()> {
          WHERE ',' || flags || ',' LIKE '%,review,%'",
         [],
     )?;
+    // What every window asks for again and again, and what a posted message waits on meanwhile (one
+    // connection serves all): sums over a member's or a card's turns read from the index alone, and
+    // the few questions and boss's messages found without reading all that was said. (Here, not in
+    // the schema: an older database gets some of these columns above.)
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS runs_member ON runs(member_id, started_at, ended_at, tokens);
+         CREATE INDEX IF NOT EXISTS runs_card ON runs(group_id, card_id, tokens) WHERE card_id IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS messages_ask ON messages(group_id, id) WHERE kind = 'ask';
+         CREATE INDEX IF NOT EXISTS messages_boss ON messages(group_id, id) WHERE sender = 'boss';",
+    )?;
     Ok(())
 }
 
@@ -671,6 +682,8 @@ impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;")?;
+        // (32 MB: the default of 2 has an old group's cards and turns read from the disk each time)
+        conn.execute_batch("PRAGMA cache_size=-32000;")?;
         conn.execute_batch(SCHEMA)?;
         migrate(&conn)?;
         Ok(Self { conn })
@@ -1738,8 +1751,25 @@ impl Store {
 
     /// A group's cards, with their subtasks and dependencies filled in.
     pub fn cards(&self, group_id: i64) -> Result<Vec<Card>> {
-        let mut st = self.conn.prepare("SELECT * FROM cards WHERE group_id = ? ORDER BY id")?;
-        let mut cards: Vec<Card> = st.query_map([group_id], card_row)?.collect::<rusqlite::Result<_>>()?;
+        self.list_cards(group_id, false)
+    }
+
+    /// The same without the bodies of those done: most of what an old group's cards weigh.
+    pub fn cards_light(&self, group_id: i64) -> Result<Vec<Card>> {
+        self.list_cards(group_id, true)
+    }
+
+    fn list_cards(&self, group_id: i64, light: bool) -> Result<Vec<Card>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, group_id, title, CASE WHEN ?2 AND status = 'done' THEN '' ELSE body END AS body, status, flags,
+                    assignee, created_by, created_at, updated_at, parent
+             FROM cards WHERE group_id = ?1 ORDER BY id",
+        )?;
+        let mut cards: Vec<Card> =
+            st.query_map(params![group_id, light], card_row)?.collect::<rusqlite::Result<_>>()?;
+        for c in cards.iter_mut().filter(|c| light && c.status == "done") {
+            c.body_left_out = true;
+        }
         let deps = self.deps(group_id)?;
         let status: HashMap<i64, String> = cards.iter().map(|c| (c.id, c.status.clone())).collect();
         let parents: Vec<(i64, i64)> = cards.iter().filter_map(|c| Some((c.parent?, c.id))).collect();
@@ -2057,6 +2087,54 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The light list leaves out only the bodies of done cards; the sums and searches every window
+    /// repeats find their rows by an index.
+    #[test]
+    fn what_windows_ask_for_again_and_again_is_light() {
+        let (s, g, lead) = setup();
+        migrate(&s.conn).unwrap();
+        let open = s.create_card(g.id, "open", "the plan", None, "lead", None, &[]).unwrap();
+        let done = s.create_card(g.id, "done", "the long story", None, "lead", None, &[]).unwrap();
+        s.conn.execute("UPDATE cards SET status = 'done' WHERE id = ?", [done.0.id]).unwrap();
+        let light = s.cards_light(g.id).unwrap();
+        assert_eq!(
+            light.iter().map(|c| (&c.body[..], c.body_left_out)).collect::<Vec<_>>(),
+            [("the plan", false), ("", true)]
+        );
+        assert_eq!((light[0].id, s.card(g.id, done.0.id).unwrap().body.as_str()), (open.0.id, "the long story"));
+        let whole = serde_json::to_value(s.cards(g.id).unwrap()).unwrap();
+        assert!(whole[1]["body"] == "the long story" && whole[1].get("body_left_out").is_none(), "{whole}");
+
+        let plan = |sql: &str| -> String {
+            let mut st = s.conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+            let rows = st.query_map([], |r| r.get::<_, String>(3)).unwrap();
+            rows.map(Result::unwrap).collect::<Vec<_>>().join("; ")
+        };
+        let of = lead.id;
+        for (sql, index) in [
+            (
+                format!(
+                    "SELECT SUM(json_extract(tokens, '$.input')) FROM runs WHERE member_id = {of} AND tokens IS NOT NULL AND ended_at IS NOT NULL"
+                ),
+                "COVERING INDEX runs_member",
+            ),
+            (
+                format!("SELECT card_id, tokens FROM runs WHERE group_id = {} AND card_id IS NOT NULL", g.id),
+                "COVERING INDEX runs_card",
+            ),
+            (format!("SELECT * FROM messages WHERE group_id = {} AND kind = 'ask' ORDER BY id", g.id), "messages_ask"),
+            (
+                format!(
+                    "SELECT * FROM messages WHERE group_id = {} AND sender = 'boss' ORDER BY id DESC LIMIT 1",
+                    g.id
+                ),
+                "messages_boss",
+            ),
+        ] {
+            assert!(plan(&sql).contains(index), "{sql}: {}", plan(&sql));
+        }
+    }
 
     #[test]
     fn groups_at_the_old_relay_default_move_to_the_new_one_once() {
