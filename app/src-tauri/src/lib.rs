@@ -2,8 +2,8 @@
 //!
 //! Runs completely independently from the older Quattro app:
 //! - Own identifier (`app.quattro.forum`), single-instance lock, and data folder (`~/.quattro-forum`
-//!   or `QUATTRO_FORUM_HOME`). Never reads or passes on `QUATTRO_HOME`, `QUATTRO_PORT`,
-//!   `QUATTRO_URL`, or `QUATTRO_TOKEN`.
+//!   or `QUATTRO_FORUM_HOME`: with that it runs beside the usual one, with a lock of its own).
+//!   Never reads or passes on `QUATTRO_HOME`, `QUATTRO_PORT`, `QUATTRO_URL`, or `QUATTRO_TOKEN`.
 //! - Finds a live `quattro core` via `<data folder>/core.json`; if missing or unresponsive, starts
 //!   its own `quattro core` detached so members keep working after the window closes.
 //! - When `core.json` names another version than this app, sends `POST /quit` to the old core and
@@ -43,7 +43,36 @@ pub fn data_dir() -> Result<PathBuf, String> {
     if let Some(v) = std::env::var_os("QUATTRO_FORUM_HOME").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(v));
     }
-    std::env::home_dir().map(|h| h.join(".quattro-forum")).ok_or_else(|| "no home directory".to_string())
+    usual_dir().ok_or_else(|| "no home directory".to_string())
+}
+
+fn usual_dir() -> Option<PathBuf> {
+    std::env::home_dir().map(|h| h.join(".quattro-forum"))
+}
+
+/// Tells an app with a data folder of its own from the boss's: both can be open, each with its own lock on
+/// being the only one and its own page data. `None`: it is the boss's.
+fn apart() -> Option<String> {
+    apart_at(&data_dir().ok()?, &usual_dir()?)
+}
+
+fn apart_at(dir: &Path, usual: &Path) -> Option<String> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    // (the folder may not be there yet: then the one that will hold it says how it is written)
+    let real = |p: &Path| {
+        let p = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+        let whole = std::fs::canonicalize(&p);
+        let above = || Some(std::fs::canonicalize(p.parent()?).ok()?.join(p.file_name()?));
+        let real = whole.ok().or_else(above).unwrap_or(p);
+        if cfg!(windows) { real.to_string_lossy().to_lowercase() } else { real.to_string_lossy().into_owned() }
+    };
+    let dir = real(dir);
+    if dir == real(usual) {
+        return None;
+    }
+    let mut hash = DefaultHasher::new();
+    dir.hash(&mut hash);
+    Some(format!("at{:016x}", hash.finish()))
 }
 
 fn read_core(dir: &Path) -> Option<Core> {
@@ -440,6 +469,10 @@ pub fn run() {
     for window in &mut context.config_mut().app.windows {
         window.title = NAME.into();
     }
+    if let Some(which) = apart() {
+        let identifier = &mut context.config_mut().identifier;
+        *identifier = format!("{identifier}.{which}");
+    }
     #[cfg(windows)]
     {
         if let Some((project, post)) = std::env::args_os().nth(1).and_then(|a| notify::linked_post(a.to_str()?))
@@ -545,6 +578,20 @@ mod tests {
             pid: 1,
         };
         std::fs::write(dir.join("core.json"), serde_json::to_string(&core).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn an_app_with_its_own_data_folder_is_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let usual = dir.path().join(".quattro-forum");
+        assert_eq!(apart_at(&usual, &usual), None);
+        let own = dir.path().join("Own");
+        let before = apart_at(&own, &usual);
+        std::fs::create_dir(&own).unwrap();
+        assert!(before.is_some());
+        assert_eq!(apart_at(&own, &usual), before, "the same once the folder is there");
+        assert_eq!(apart_at(&dir.path().join("Own").join("..").join("Own"), &usual), before);
+        assert_ne!(apart_at(&dir.path().join("other"), &usual), before);
     }
 
     #[test]
