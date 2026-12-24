@@ -193,11 +193,12 @@ export const SCENARIOS = [
       if (!(await tiles.count())) fail("no room");
       if (await page.locator(".side-dock:visible, .composer:visible").count()) fail("the conversation still shows");
       // every drawing is in its tile
-      const wide = await page.evaluate(() =>
-        [...document.querySelectorAll(".office-tile")].filter((tile) => {
-          const [t, r] = [tile, tile.querySelector(".office-stage")].map((e) => e.getBoundingClientRect());
-          return r.left < t.left || r.right > t.right || r.bottom > t.bottom || r.width < 40;
-        }).length,
+      const wide = await page.evaluate(
+        () =>
+          [...document.querySelectorAll(".office-tile")].filter((tile) => {
+            const [t, r] = [tile, tile.querySelector(".office-stage")].map((e) => e.getBoundingClientRect());
+            return r.left < t.left || r.right > t.right || r.bottom > t.bottom || r.width < 40;
+          }).length,
       );
       if (wide) fail(`${wide} rooms reach out of their tile, or are not drawn`);
       if (await tiles.count()) {
