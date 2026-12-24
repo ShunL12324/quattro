@@ -367,6 +367,61 @@ describe("Post changes viewer", () => {
     await waitFor(() => document.querySelector(".changes-sheet")?.textContent?.includes("line 1") ?? false);
   });
 
+  it("shows what the moderator of a post without pieces has not committed yet, while it is at it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const data: MockChangesData = { files: [] };
+      const session = {
+        id: 99,
+        rev: 100,
+        post: 7,
+        member: 13,
+        state: "working" as const,
+        work: null,
+        error: null,
+        tokens: { input: 10, cached: 0, output: 5 },
+        changed: [],
+      };
+      const { store, connection, requested } = createChangesHarness({ "post:7": data }, (sync) => {
+        sync.rows.post.find((p) => p.id === 7)!.state = "doing";
+        sync.rows.session.push(session);
+      });
+      _resetRouteForTests({ page: "post", project: 1, postN: 110, comment: null });
+      await act(async () => {
+        root.render(
+          <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+            <Post projectId={1} postN={110} commentId={null} />
+          </RuntimeProvider>,
+        );
+      });
+      const entry = () => host.querySelector<HTMLButtonElement>("[data-post] aside button.change");
+      const asked = () => requested.filter((r) => r === "/changes?post=7").length;
+      expect(asked()).toBe(1);
+      expect(entry()).toBeNull();
+
+      data.files = [{ path: "README.md", kind: "changed", added: 2, removed: 0, type: "text" }];
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      expect(entry()?.textContent).toContain(getText().work.files(1));
+
+      // once it rests, the core is asked one last time
+      const { rows, ...rest } = structuredClone(postFixture) as unknown as Sync;
+      const none = Object.fromEntries(Object.keys(rows).map((k) => [k, []])) as unknown as Sync["rows"];
+      await act(async () =>
+        store.applySync({
+          ...rest,
+          reset: false,
+          rows: { ...none, session: [{ ...session, rev: 101, state: "resting" }] },
+        }),
+      );
+      const last = asked();
+      await act(async () => vi.advanceTimersByTimeAsync(20_000));
+      expect(asked()).toBe(last);
+      expect(entry()).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the file that is read while the piece changes, and what is there when the core cannot be reached", async () => {
     const t = getText();
     const file = (path: string): ChangedFile => ({ path, kind: "changed", added: 1, removed: 1, type: "text" });

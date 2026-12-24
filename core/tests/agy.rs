@@ -9,7 +9,7 @@ use std::time::Duration;
 use quattro_core::contract::Tokens;
 use quattro_core::engine::agy::{self, Agy};
 use quattro_core::engine::fault::Fault;
-use quattro_core::engine::{Engine, Incoming, Job, Report, Start};
+use quattro_core::engine::{Engine, Inbox, Incoming, Job, Report, Start};
 use quattro_core::model::Again;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -55,6 +55,7 @@ fn stand_in() {
         let v: Value = serde_json::from_str(&line).unwrap();
         let known = std::fs::read_to_string("sessions").unwrap_or_default();
         match v["method"].as_str() {
+            Some("initialize") if Path::new("slow").exists() => std::thread::sleep(Duration::from_secs(60)),
             Some("initialize" | "session/set_model") => send(json!({ "id": v["id"], "result": {} })),
             Some("session/new") => {
                 let id = format!("s{}", known.lines().count() + 1);
@@ -160,7 +161,8 @@ impl Place {
             bin: at("bin"),
             start,
         };
-        let (tx, mut inbox) = unbounded_channel();
+        let (tx, inbox) = unbounded_channel();
+        let mut inbox = Inbox::from(inbox);
         let reports = Arc::new(Mutex::new(Vec::new()));
         let seen = reports.clone();
         let over = tokio::spawn(async move {
@@ -353,6 +355,34 @@ async fn a_run_is_stopped_or_breaks_off() {
     assert_eq!(place.run(tell(Some("s1"), "still there?")).end().await.0, Ok(()));
     assert_eq!(place.lines("told").last().unwrap(), "s1: everything, still there?");
     place.park().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_that_is_stopped_while_it_starts_never_hears_its_message() {
+    let place = Place::new();
+    let slow = place.home.path().join("project/slow");
+    for engine_ref in [None, Some("s1")] {
+        std::fs::write(&slow, "").unwrap();
+        let (pids, told) = (place.lines("pids").len(), place.lines("told").len());
+        let run = place.run(tell(engine_ref, "work"));
+        until("its process is there", || place.lines("pids").len() > pids).await;
+        run.inbox.send(Incoming::More { wakes: vec![1], text: "more".into() }).unwrap();
+        run.inbox.send(Incoming::Stop).unwrap();
+        let asked = std::time::Instant::now();
+        run.until("it is over", |r| *r == Report::Stopped).await;
+        assert!(asked.elapsed() < Duration::from_secs(1), "{:?}", asked.elapsed());
+        assert_eq!(run.end().await, (Ok(()), vec![Report::Stopped]));
+        assert_eq!((place.running(), place.lines("told").len()), (0, told));
+        std::fs::remove_file(&slow).unwrap();
+        assert_eq!(place.run(tell(engine_ref, "again")).end().await.0, Ok(()));
+        place.park().await;
+    }
+    // before its holder can be called
+    let run = place.run(tell(Some("s1"), "work"));
+    run.inbox.send(Incoming::Stop).unwrap();
+    assert_eq!(run.end().await, (Ok(()), vec![Report::Stopped]));
+    assert_eq!(place.lines("told"), ["s1: everything, again", "s1: again"]);
+    assert_eq!(place.running(), 0);
 }
 
 /// Takes half a minute and a little of the quota: after a change to the engine, and before a release.

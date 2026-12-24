@@ -1,6 +1,7 @@
 //! Engines: how a run of a session goes on each CLI agent. An engine gets a [`Job`], tells what
 //! happens through [`Report`]s, and returns when the run is over.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -65,6 +66,52 @@ pub enum Incoming {
     Stop,
 }
 
+/// What comes for a run, in its order; only that it is to stop can be known before the rest is taken.
+pub struct Inbox {
+    from: UnboundedReceiver<Incoming>,
+    /// Came while only a stop was looked for.
+    early: VecDeque<Incoming>,
+}
+
+impl From<UnboundedReceiver<Incoming>> for Inbox {
+    fn from(from: UnboundedReceiver<Incoming>) -> Self {
+        Self { from, early: VecDeque::new() }
+    }
+}
+
+impl Inbox {
+    pub async fn recv(&mut self) -> Option<Incoming> {
+        match self.early.pop_front() {
+            Some(first) => Some(first),
+            None => self.from.recv().await,
+        }
+    }
+
+    /// Until the run is not wanted any more. What else comes is kept.
+    pub async fn stopped(&mut self) {
+        if let Some(i) = self.early.iter().position(|i| matches!(i, Incoming::Stop)) {
+            self.early.remove(i);
+            return;
+        }
+        loop {
+            match self.from.recv().await {
+                Some(Incoming::Stop) => return,
+                Some(other) => self.early.push_back(other),
+                None => std::future::pending().await,
+            }
+        }
+    }
+
+    /// What the work comes to; `None`: the run was stopped first.
+    pub async fn unless_stopped<T>(&mut self, work: impl Future<Output = T>) -> Option<T> {
+        tokio::select! {
+            biased;
+            () = self.stopped() => None,
+            done = work => Some(done),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Report {
     /// The conversation has the message, or is about to: `origin` is where this run starts in it.
@@ -79,6 +126,9 @@ pub enum Report {
     Used(Tokens),
     /// It ran a command that speaks of a commit.
     Ran(Ran),
+    /// It was stopped before it began: over for everyone, and what it was told counts as not told. The engine
+    /// returns once nothing of it is left that could still work.
+    Stopped,
 }
 
 /// A command a member ran, from when to when, and what it answered.
@@ -97,7 +147,7 @@ pub trait Engine: Send + Sync {
     fn run<'a>(
         &'a self,
         job: &'a Job,
-        inbox: &'a mut UnboundedReceiver<Incoming>,
+        inbox: &'a mut Inbox,
         report: &'a (dyn Fn(Report) + Send + Sync),
     ) -> Boxed<'a, anyhow::Result<()>>;
 

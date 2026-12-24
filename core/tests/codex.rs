@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use quattro_core::contract::{Ms, Tokens};
 use quattro_core::engine::fault::Fault;
-use quattro_core::engine::{Engine, Incoming, Job, Report, Start, codex::Codex, hold::Held};
+use quattro_core::engine::{Engine, Inbox, Incoming, Job, Report, Start, codex::Codex, hold::Held};
 use quattro_core::model::Again;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -36,6 +36,7 @@ fn stand_in() {
         let p = &v["params"];
         let ok = |result: Value| send(json!({"id":v["id"],"result":result}));
         match method {
+            "initialize" if Path::new("slow").exists() => std::thread::sleep(Duration::from_secs(60)),
             "initialize" => ok(json!({})),
             "initialized" => {}
             "thread/start" | "thread/resume" => {
@@ -58,6 +59,9 @@ fn stand_in() {
                 let id = format!("t{turn}");
                 let text = p["input"][0]["text"].as_str().unwrap();
                 writeln!(calls, "start {text}").unwrap();
+                if text == "unanswered" {
+                    continue;
+                }
                 ok(json!({"turn":{"id":id}}));
                 note("turn/started", json!({"threadId":"s","turn":{"id":id}}));
                 note("item/agentMessage/delta", json!({"threadId":"s","turnId":id,"itemId":id,"delta":"Working"}));
@@ -121,7 +125,8 @@ fn run(home: &Path, start: Start) -> Going {
         token: "test-session".into(),
         start,
     };
-    let (inbox, mut incoming) = unbounded_channel();
+    let (inbox, incoming) = unbounded_channel();
+    let mut incoming = Inbox::from(incoming);
     let reports = Arc::new(Mutex::new(Vec::new()));
     let seen = reports.clone();
     let task = tokio::spawn(async move { engine.run(&job, &mut incoming, &|r| seen.lock().unwrap().push(r)).await });
@@ -171,6 +176,29 @@ async fn a_failed_turn_says_what_it_waits_for() {
         let over = tokio::time::timeout(Duration::from_secs(20), run.task).await.unwrap().unwrap();
         assert_eq!(over.unwrap_err().downcast::<Fault>().unwrap(), Fault { why: "it failed".into(), again });
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_that_is_stopped_while_it_starts_does_not_work() {
+    let temp = home();
+    let (slow, calls) = (temp.path().join("project/slow"), temp.path().join("project/calls"));
+    std::fs::write(&slow, "").unwrap();
+    // before the conversation is open, and before Codex says that the turn began
+    for text in ["work", "unanswered"] {
+        let run = run(temp.path(), Start::Tell { engine_ref: None, news: String::new(), whole: text.into() });
+        let there = || std::fs::read_to_string(&calls).is_ok_and(|c| text == "work" || c.contains("start unanswered"));
+        while !there() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        run.inbox.send(Incoming::Stop).unwrap();
+        let asked = std::time::Instant::now();
+        run.hear(Report::Stopped).await;
+        assert!(asked.elapsed() < Duration::from_secs(1), "{:?}", asked.elapsed());
+        run.finish().await;
+        assert!(Held::find(&temp.path().join("session")).await.is_none());
+        let _ = std::fs::remove_file(&slow);
+    }
+    assert_eq!(std::fs::read_to_string(&calls).unwrap(), "thread/start\nstart unanswered\n");
 }
 
 #[tokio::test(flavor = "multi_thread")]

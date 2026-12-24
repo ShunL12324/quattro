@@ -110,6 +110,8 @@ import {
 } from "./tree.ts";
 
 const LIT_DURATION_MS = 1800;
+/** How long until the core is asked again what a moderator at work has changed. */
+const DIRECT_FILES_MS = 5000;
 const EMPTY_ID_SET: ReadonlySet<Id> = new Set();
 
 type WorkMeta = Pick<WorkRowType, "id" | "title" | "state" | "branch">;
@@ -136,20 +138,60 @@ function sameBranch(a: WorkRowType["branch"], b: WorkRowType["branch"]): boolean
   );
 }
 
-/** Sidebar "Changes" summary: covers both work branches and direct moderator commits (`session.changed`). */
+/**
+ * How many files the moderator of a post without pieces changed, committed or not; `null`: not known. No row tells
+ * of files that are not committed, so the core is asked: again and again while someone is at work, else once.
+ */
+function useDirectFiles(postId: Id, enabled: boolean, working: boolean): number | null {
+  const actions = useActions();
+  const coreTarget = useCoreTarget();
+  const [known, setKnown] = useState<{ postId: Id; files: number } | null>(null);
+
+  useEffect(() => {
+    if (!enabled || !coreTarget) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async (first: boolean) => {
+      if (first || document.visibilityState === "visible") {
+        try {
+          const { total } = await actions.getChanges({ post: postId }, controller.signal);
+          if (controller.signal.aborted) return;
+          setKnown((was) => (was?.postId === postId && was.files === total ? was : { postId, files: total }));
+        } catch {
+          // What was known stays; the window itself says why when it cannot be read.
+        }
+      }
+      if (working && !controller.signal.aborted) timer = setTimeout(() => void ask(false), DIRECT_FILES_MS);
+    };
+    void ask(true);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [actions, coreTarget, enabled, postId, working]);
+
+  return enabled && known?.postId === postId ? known.files : null;
+}
+
+/** Sidebar "Changes" summary: covers work branches and what the moderator changes directly, committed or not. */
 function SidebarChanges({
   postId,
+  direct,
   branchTotals,
   onOpen,
   t,
 }: {
   postId: Id;
+  /** Open and without pieces: its moderator may have changes that are not committed. */
+  direct: boolean;
   branchTotals: { files: number; added: number; removed: number } | null;
   onOpen: () => void;
   t: Text;
 }) {
   const sessions = usePostSessions(postId);
-  const directCount = useMemo(() => {
+  const working = sessions.some((s) => s.state === "working");
+  const directFiles = useDirectFiles(postId, direct, working);
+  const committedCount = useMemo(() => {
     if (branchTotals) return 0;
     const paths = new Set<string>();
     for (const s of sessions) {
@@ -157,6 +199,7 @@ function SidebarChanges({
     }
     return paths.size;
   }, [branchTotals, sessions]);
+  const directCount = directFiles || committedCount;
 
   if (!branchTotals && directCount === 0) return null;
   return (
@@ -1519,7 +1562,13 @@ function PostContent({
                 ))}
               </SideSection>
             )}
-            <SidebarChanges postId={postId} branchTotals={branchTotals} onOpen={handleOpenPostChanges} t={t} />
+            <SidebarChanges
+              postId={postId}
+              direct={post.state !== "done" && post.work.length === 0}
+              branchTotals={branchTotals}
+              onOpen={handleOpenPostChanges}
+              t={t}
+            />
             <UsageSection postId={postId} memberById={memberById} t={t} />
             {hasRelated && (
               <SideSection title={t.post.related}>

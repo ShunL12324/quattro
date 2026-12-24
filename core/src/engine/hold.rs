@@ -124,6 +124,19 @@ pub async fn hold(dir: &Path, setup: &str, command: &[OsString]) -> Result<()> {
 
 // ---------------------------------------------------------------- the core's side
 
+/// A holder that cannot be called yet: it ends when nobody waits for it any more.
+struct Coming(Option<std::process::Child>);
+
+impl Drop for Coming {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            // (a moment: the next one needs its files)
+            let _ = child.wait();
+        }
+    }
+}
+
 /// The connection to a holder. The holder and its process are there as long as it is.
 pub struct Held {
     read: ReadHalf<pipe::Caller>,
@@ -160,22 +173,25 @@ impl Held {
         }
         cmd.envs(env.iter().map(|(k, v)| (k, v))).current_dir(cwd);
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(complaints);
-        let mut child = os::on_its_own(&mut cmd).context("starting quattro hold")?;
+        let mut child = Coming(Some(os::on_its_own(&mut cmd).context("starting quattro hold")?));
         let deadline = Instant::now() + COME_UP;
         while Instant::now() < deadline {
             if transcript(dir).exists()
                 && let Some(held) = Self::find(dir).await
             {
                 // (waited for, so that no dead process stays behind on Unix)
-                std::thread::spawn(move || child.wait());
+                if let Some(mut child) = child.0.take() {
+                    std::thread::spawn(move || child.wait());
+                }
                 return Ok(held);
             }
-            if child.try_wait()?.is_some() {
+            if let Some(c) = &mut child.0
+                && c.try_wait()?.is_some()
+            {
                 bail!("{}", complaint(dir).unwrap_or_else(|| "it ended at once".into()));
             }
             tokio::time::sleep(Duration::from_millis(30)).await;
         }
-        let _ = child.kill();
         Err(Fault::away(format!("quattro hold did not come up within {} seconds", COME_UP.as_secs())).into())
     }
 

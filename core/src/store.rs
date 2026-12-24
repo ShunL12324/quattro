@@ -158,7 +158,7 @@ alter table post add column waits integer not null default 0;
 const MOST_FILES: usize = 200;
 
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 11] = [
+const VERSIONS: [&str; 12] = [
     SCHEMA,
     WORK_COMES,
     FILES_COME,
@@ -178,6 +178,8 @@ const VERSIONS: [&str; 11] = [
      alter table session add column cwd text;
      update session set cwd = (select project.path from post join project on project.id = post.project
          where post.id = session.post) where engine_ref is not null;",
+    // the post whose result it needs, until that is solved
+    "alter table post add column waits_on integer references post;",
 ];
 
 macro_rules! numbers {
@@ -259,15 +261,18 @@ pub enum Why {
     Idle,
     /// The post's work was refused because another post worked in the project's folder, which is through.
     Free,
+    /// The post whose result this one needs is solved.
+    Ready,
 }
 
-const WHYS: [(Why, &str); 6] = [
+const WHYS: [(Why, &str); 7] = [
     (Why::Said, "said"),
     (Why::Starts, "starts"),
     (Why::Done, "done"),
     (Why::Stuck, "stuck"),
     (Why::Idle, "idle"),
     (Why::Free, "free"),
+    (Why::Ready, "ready"),
 ];
 
 impl ToSql for Why {
@@ -643,7 +648,8 @@ const POST: &str = concat!(
         where s.post = p.id and t.error is not null and exists (select 1 from wake k where k.session = s.id
             and k.work is t.work and k.done = 0 and k.turn is null and k.until is not null) order by t.id desc limit 1),
     (select count(*) from comment where post = p.id and author is not null and created_at > ifnull(p.seen_at, -1)),
-    p.waits, case when p.waits then (select o.id from post o
+    p.waits or p.waits_on is not null, case when p.waits_on is not null then p.waits_on
+        when p.waits then (select o.id from post o
         where o.project = p.project and o.works_there and o.id <> p.id) end, (select missing from project where id = p.project)
     from post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
@@ -1192,10 +1198,25 @@ impl Tx<'_> {
         self.run("update post set works_there = ?2 where id = ?1", params![post, there]).map(drop)
     }
 
-    /// Its work goes in later.
+    /// Its work goes in later; `false`: it waits for nothing any more.
     pub fn set_waits(&self, post: i64, waits: bool) -> Sql<()> {
-        self.run("update post set waits = ?2 where id = ?1", params![post, waits])?;
+        let sql = "update post set waits = ?2, waits_on = case when ?2 then waits_on end where id = ?1";
+        self.run(sql, params![post, waits])?;
         self.touch_post(post)
+    }
+
+    /// It needs what the other one is making.
+    pub fn set_waits_on(&self, post: i64, other: i64) -> Sql<()> {
+        self.run("update post set waits_on = ?2 where id = ?1", params![post, other])?;
+        self.touch_post(post)
+    }
+
+    pub fn waits_on(&self, post: i64) -> Sql<Option<i64>> {
+        Ok(self.one("select waits_on from post where id = ?1", [post], |r| r.get(0))?.flatten())
+    }
+
+    pub fn who_waits_on(&self, post: i64) -> Sql<Vec<Post>> {
+        all(&self.tx, &format!("{POST} where p.waits_on = ?1 order by p.id"), [post], self::post)
     }
 
     pub fn waiting_posts(&self, project: i64) -> Sql<Vec<Post>> {
@@ -1837,6 +1858,12 @@ impl Tx<'_> {
         let sql = "update session set engine_ref = ?2, told = ?3, engine = ?4, cwd = ?5 where id = ?1";
         self.run(sql, params![session, engine_ref, told, engine_name(engine), cwd])?;
         self.run("update turn set origin = ?2 where id = ?1", [turn, origin]).map(drop)
+    }
+
+    /// The run was stopped before its engine began: whatever it was told, it may not have heard, its rules included.
+    pub fn never_began(&self, (session, turn): (i64, i64)) -> Sql<()> {
+        self.run("update turn set origin = null where id = ?1", [turn])?;
+        self.run("update session set told = null where id = ?1", [session]).map(drop)
     }
 
     /// What the run used so far.

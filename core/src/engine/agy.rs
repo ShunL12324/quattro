@@ -15,12 +15,11 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::fault::Fault;
 use super::hold::{self, Held};
 use super::transcript::{read_new, str_at};
-use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
+use super::{Boxed, Engine, Inbox, Incoming, Job, Report, Start, path};
 use crate::contract::{self, EngineInfo, Tokens};
 use crate::model::{Again, plain_line};
 
@@ -47,14 +46,25 @@ impl Engine for Agy {
     fn run<'a>(
         &'a self,
         job: &'a Job,
-        inbox: &'a mut UnboundedReceiver<Incoming>,
+        inbox: &'a mut Inbox,
         report: &'a (dyn Fn(Report) + Send + Sync),
     ) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
             let (held, talk) = match &job.start {
                 Start::Follow { origin, .. } => (Held::find(&job.dir).await, Talk::from(&job.dir, *origin)),
                 Start::Tell { engine_ref, news, whole } => {
-                    let (held, talk) = self.tell(job, engine_ref.as_deref(), news, whole, report).await?;
+                    let ready = self.ready(job, engine_ref.as_deref(), news, whole);
+                    let Some(ready) = inbox.unless_stopped(ready).await else {
+                        report(Report::Stopped);
+                        self.park(&job.dir, "").await;
+                        return Ok(());
+                    };
+                    let (mut held, mut talk, session, text) = ready?;
+                    talk.catch_up();
+                    talk.run = Run::default();
+                    report(Report::HandedOver { engine_ref: session.clone(), origin: talk.offset });
+                    talk.session = Some(session);
+                    talk.prompt(&mut held, text).await?;
                     (Some(held), talk)
                 }
             };
@@ -85,15 +95,14 @@ impl Agy {
         Ok(vec![agy.into(), "acp".into(), "--dangerously-skip-permissions".into()])
     }
 
-    /// Gives the message to the conversation, or starts one with everything.
-    async fn tell(
+    /// A process with the conversation open, or a new one; also its id and what to tell it.
+    async fn ready<'a>(
         &self,
         job: &Job,
         engine_ref: Option<&str>,
-        news: &str,
-        whole: &str,
-        report: &(dyn Fn(Report) + Send + Sync),
-    ) -> Result<(Held, Talk)> {
+        news: &'a str,
+        whole: &'a str,
+    ) -> Result<(Held, Talk, String, &'a str)> {
         let shell = path::user("agy").await;
         let mut dirs = vec![job.bin.clone()];
         dirs.extend(std::env::split_paths(&shell.path));
@@ -137,12 +146,7 @@ impl Agy {
             // (without the network it knows no model)
             chosen.map_err(|e| if talk.offers { anyhow!(why(e)) } else { Fault::away(why(e)).into() })?;
         }
-        talk.catch_up();
-        talk.run = Run::default();
-        report(Report::HandedOver { engine_ref: session.clone(), origin: talk.offset });
-        talk.session = Some(session);
-        talk.prompt(&mut held, text).await?;
-        Ok((held, talk))
+        Ok((held, talk, session, text))
     }
 }
 
@@ -212,7 +216,7 @@ async fn follow(
     job: &Job,
     mut held: Option<Held>,
     mut talk: Talk,
-    inbox: &mut UnboundedReceiver<Incoming>,
+    inbox: &mut Inbox,
     report: &(dyn Fn(Report) + Send + Sync),
 ) -> Result<()> {
     let started = Instant::now();
