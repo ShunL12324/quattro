@@ -416,6 +416,7 @@ mod tests {
             created_at: String::new(),
             waiting: None,
             tokens_total: None,
+            last_turn_at: None,
         }
     }
 

@@ -116,6 +116,10 @@ pub struct Member {
     /// adds the running turn's. `None` when no turn reported any, or not filled in (not stored).
     #[serde(default)]
     pub tokens_total: Option<i64>,
+    /// When its last turn in this thread ended (started, while it runs), filled in with the tokens:
+    /// the app shows who was at work here lately. `None` when it had none, or not filled in.
+    #[serde(default)]
+    pub last_turn_at: Option<String>,
 }
 
 /// What a member between turns waits on, from what the daemon knows (crate::waiting).
@@ -478,6 +482,7 @@ impl Member {
             created_at: String::new(),
             waiting: None,
             tokens_total: None,
+            last_turn_at: None,
         }
     }
 }

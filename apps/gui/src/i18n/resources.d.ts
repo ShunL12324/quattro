@@ -322,6 +322,7 @@ export interface Resources {
     "changeActions": "Change actions";
   };
   "chat": {
+    "history": "Conversation";
     "emptyTitle": "Start the conversation";
     "empty": "Say what you need — the lead takes it from there.";
     "startMessage": "Write the first message";
@@ -765,6 +766,8 @@ export interface Resources {
   };
   "members": {
     "list": {
+      "away_one": "{{count}} more";
+      "away_other": "{{count}} more";
       "title": "Members";
       "working_one": "Working {{count}}";
       "working_other": "Working {{count}}";

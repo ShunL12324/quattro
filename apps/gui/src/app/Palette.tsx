@@ -170,14 +170,14 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               ? [
                   {
                     key: "changes",
-                    icon: icon("branch"),
+                    icon: icon("diff"),
                     label: t("palette.changes"),
                     badge: kind.panel,
                     run: () => actions.showChanges(),
                   },
                   {
                     key: "commits",
-                    icon: icon("branch"),
+                    icon: icon("commit"),
                     label: t("palette.commits"),
                     badge: kind.panel,
                     run: () => actions.showTab("graph"),
@@ -288,7 +288,13 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
           key: `t${m.id}`,
           icon: icon("chat"),
           label,
-          detail: [m.sender, shortWhen(m.created_at), many && titleOf(chat)].filter(Boolean).join(" · "),
+          detail: [
+            m.sender === "boss" ? t("common:role.you") : m.sender,
+            shortWhen(m.created_at),
+            many && titleOf(chat),
+          ]
+            .filter(Boolean)
+            .join(" · "),
           badge: t("palette.section.messages"),
           run: () => {
             actions.setView("chat");
@@ -354,8 +360,14 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     return 1;
   };
 
-  // the row picked with the keyboard stays in view; a new search or category starts at the top
+  // the row picked with the keyboard stays in view; a new search or category starts at the top. Not
+  // as it opens: the first row is in view, and measuring then costs a layout of the whole page.
+  const opened = useRef(false);
   useLayoutEffect(() => {
+    if (!opened.current) {
+      opened.current = true;
+      return;
+    }
     list.current?.querySelectorAll<HTMLElement>(".palette-entry")[idx]?.scrollIntoView({ block: "nearest" });
   }, [idx, items.length]);
   useLayoutEffect(() => {
@@ -376,7 +388,6 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         <div className="palette-search">
           <Icon name="search" size={20} />
           <input
-            autoFocus
             value={q}
             placeholder={t("palette.placeholder")}
             aria-label={t("rail.search")}
