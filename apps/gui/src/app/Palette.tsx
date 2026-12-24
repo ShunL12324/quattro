@@ -58,6 +58,10 @@ function Marked({ text, term, side = 0 }: { text: string; term: string; side?: n
   return parts;
 }
 
+/** Rows drawn as it opens or the search changes; more as one comes near their end (a project has a
+ *  thousand tasks, and each key press and each row pointed at drew them all). */
+const ROWS = 60;
+
 export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
   const { t } = useTranslation(["app", "common"]);
   const groups = useStore((s) => s.groups);
@@ -70,6 +74,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<Category>("all");
   const [sel, setSel] = useState(0);
+  const [drawn, setDrawn] = useState(ROWS);
   const list = useRef<HTMLDivElement>(null);
   useScrollEdges(list);
   const term = q.trim().toLowerCase();
@@ -381,6 +386,13 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       void it.run();
     }
   };
+  const limit = Math.max(drawn, idx + ROWS / 2);
+  let left = limit;
+  const shown = sections.flatMap((s) => {
+    const some = s.items.slice(0, left);
+    left -= some.length;
+    return some.length ? [{ ...s, items: some }] : [];
+  });
   let row = -1;
   return (
     <DialogLayer title={t("rail.search")} onClose={onClose}>
@@ -399,6 +411,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
             onChange={(e) => {
               setQ(e.target.value);
               setSel(0);
+              setDrawn(ROWS);
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
@@ -427,6 +440,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               onClick={() => {
                 setCat(c);
                 setSel(0);
+                setDrawn(ROWS);
               }}
             >
               {t(`palette.categories.${c}`)}
@@ -439,8 +453,12 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
           role="listbox"
           aria-label={t("palette.results")}
           ref={list}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (limit < items.length && el.scrollHeight - el.scrollTop < 3 * el.clientHeight) setDrawn(2 * limit);
+          }}
         >
-          {sections.map((s) => (
+          {shown.map((s) => (
             <div key={s.key} className="palette-group" role="group" aria-label={s.title}>
               {cat === "all" && <h3 aria-hidden>{s.title}</h3>}
               {s.items.map((it) => {
