@@ -681,12 +681,14 @@ summary.steps-head {
   white-space: pre-line;
 }
 
-/* blocks: paragraphs and blocks spaced cleanly, list items compact, so a report's structure shows */
-:is(.text, .md, .doc-text, .decision-body) :is(p, ul, ol, pre, blockquote, .md-table, h1, h2, h3, h4, h5, h6) + * {
+/* blocks: paragraphs and blocks spaced cleanly, list items compact, so a report's structure shows.
+ * By class: a rule that says "after a <p>" or "after an <li>" makes the browser check the whole
+ * conversation again each time a message comes into view */
+:is(.text, .md, .doc-text, .decision-body) .md-block + * {
   margin-top: var(--u5);
 }
 
-:is(.text, .md, .doc-text, .decision-body) li + li {
+:is(.text, .md, .doc-text, .decision-body) li:where(:not(:first-child)) {
   margin-top: var(--u2);
 }
 
