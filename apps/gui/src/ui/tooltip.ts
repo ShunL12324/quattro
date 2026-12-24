@@ -73,12 +73,18 @@ export function installTooltip() {
   document.addEventListener(
     "keydown",
     (e) => {
-      // Esc closes the tip only, not the dialog or menu under it (its keydown default is the cancel)
-      if (e.key === "Escape" && bubble?.matches(":popover-open")) {
+      if (!anchor) return;
+      // a tip shown for the focused control: Esc closes the tip only, not the dialog or menu under
+      // it (its keydown default is the cancel)
+      const focused = anchor.contains(document.activeElement);
+      if (e.key === "Escape" && focused && bubble?.matches(":popover-open")) {
         e.preventDefault();
         e.stopPropagation();
         hide();
+        return;
       }
+      // a hover tip gives way to any key: typing elsewhere, and an Esc that belongs to what is open
+      if (!focused) hide();
     },
     true,
   );
