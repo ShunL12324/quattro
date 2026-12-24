@@ -91,6 +91,9 @@ pub struct Member {
     /// One or two words for its job, shown beside the name; empty when nobody gave it one.
     #[serde(default)]
     pub title: String,
+    /// The person the app draws for it (store/figures.rs): the project's choice, the same in all threads.
+    #[serde(default)]
+    pub figure: String,
     pub role: String,
     pub engine: String,
     pub model: Option<String>,
@@ -479,6 +482,7 @@ impl Member {
             group_id: 0,
             name: "<member>".into(),
             title: String::new(),
+            figure: String::new(),
             role: String::new(),
             engine: engine.into(),
             model: None,
