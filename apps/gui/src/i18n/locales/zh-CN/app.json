@@ -39,6 +39,7 @@
   },
   "rail": {
     "search": "搜索",
+    "searchKeys": "搜索（{{keys}}）",
     "inbox": "待我决定",
     "groups": "项目",
     "thisComputer": "本机",

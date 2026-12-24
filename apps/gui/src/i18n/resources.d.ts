@@ -56,6 +56,7 @@ export interface Resources {
     };
     "rail": {
       "search": "Search";
+      "searchKeys": "Search ({{keys}})";
       "inbox": "Decisions";
       "groups": "Projects";
       "thisComputer": "This computer";
@@ -379,7 +380,7 @@ export interface Resources {
       "remove": "Remove";
       "attach": "Attach files (or drop / paste them)";
       "mention": "Mention a member (otherwise it goes to the lead)";
-      "send": "Send · Enter (Shift+Enter for a new line)";
+      "send": "Send (Enter, Shift Enter for a new line)";
       "dropHint": "Drop to attach";
       "menuMention": "Mention a member · wakes them up";
       "menuCard": "Reference a task";
@@ -496,7 +497,7 @@ export interface Resources {
       "answeredWith": "Answered · {{choice}}";
       "yourAnswer": "Your answer";
       "more": "Details";
-      "confirmKey": "Confirm · {{key}}+Enter (Enter starts a new line)";
+      "confirmKey": "Confirm ({{key}} Enter, Enter starts a new line)";
     };
     "find": {
       "label": "Search this thread";
@@ -508,7 +509,7 @@ export interface Resources {
       "senderLabel": "Sender";
       "senderTitle": "Filter by sender";
       "older": "Older match (Enter)";
-      "newer": "Newer match (Shift+Enter)";
+      "newer": "Newer match (Shift Enter)";
       "close": "Close search, stay here (Esc returns)";
     };
     "latest": {
