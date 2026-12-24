@@ -772,6 +772,28 @@ pub enum Went {
     NotYet,
 }
 
+/// What was written to the owner in the post itself while it was at the piece, which its run does not get by
+/// itself. It is this run's now: once the piece is done, its owner has no folder to do it in.
+pub fn unheard(tx: &Tx, me: &Option<SessionInfo>, work: i64) -> Result<Option<String>, Error> {
+    let Some(me) = me else { return Ok(None) };
+    let Some((turn, Some(at))) = tx.open_turn(me.id)? else { return Ok(None) };
+    let waiting = tx.waiting(me.id, None)?;
+    if at != work || waiting.is_empty() {
+        return Ok(None);
+    }
+    tx.claim(me.id, None, turn)?;
+    let mut told = "not done yet: this was written to you meanwhile. Do what is about your piece, then say again \
+        that it is done."
+        .to_string();
+    for comment in waiting.iter().filter_map(|w| w.comment) {
+        if let Some(c) = tx.comment(comment)? {
+            let author = c.author.map_or(Ok(None), |m| tx.member(m.0))?.map_or("boss".into(), |m| m.name);
+            told += &format!("\n\nComment {comment}, from {author}:\n\n{}", c.body);
+        }
+    }
+    Ok(Some(told))
+}
+
 /// The owner says that the piece is done. The moderator hears of it when it is needed: for this one, or because
 /// nobody is at another.
 pub fn done(tx: &Tx, work: &Work, result: &str, went: Went) -> Result<(), Error> {
