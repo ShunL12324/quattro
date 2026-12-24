@@ -369,9 +369,33 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
         }
         None => start_thread(srv, ctx).await?,
     };
+    let cleared = |key: &str, now: &Option<String>| now.is_none() && saved.as_ref().is_some_and(|v| v[key].is_string());
+    if mine == Some(id.as_str()) && (cleared("model", &ctx.member.model) || cleared("effort", &ctx.member.effort)) {
+        back_to_default(srv, ctx, &id).await?;
+    }
     srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
     save_state(ctx, &id)?;
     Ok(id)
+}
+
+/// Puts a thread on the model and effort one without a choice of its own begins with: it keeps those
+/// of its last turn until others are given.
+async fn back_to_default(srv: &Server, ctx: &TurnCtx<'_>, id: &str) -> Result<()> {
+    let config = srv.call("config/read", json!({ "cwd": ctx.cwd.to_string_lossy() })).await?;
+    let all = srv.call("model/list", json!({ "limit": 100 })).await?;
+    let models = all["data"].as_array().context("model/list returned no models")?;
+    let name = |m: &Value| str_at(m, "/model").or(str_at(m, "/id")).map(String::from);
+    let model = (ctx.member.model.clone())
+        .or_else(|| str_at(&config, "/config/model").map(String::from))
+        .or_else(|| models.iter().find(|m| m["isDefault"] == true).and_then(name));
+    let effort = (ctx.member.effort.clone())
+        .or_else(|| str_at(&config, "/config/model_reasoning_effort").map(String::from))
+        .or_else(|| {
+            let m = models.iter().find(|m| name(m) == model)?;
+            str_at(m, "/defaultReasoningEffort").map(String::from)
+        });
+    srv.call("thread/settings/update", json!({ "threadId": id, "model": model, "effort": effort })).await?;
+    Ok(())
 }
 
 /// Has the server let go of a thread: one it has loaded keeps the instructions it was loaded with,
@@ -448,10 +472,14 @@ fn state_file(ctx: &TurnCtx) -> PathBuf {
     ctx.home.join("members").join(ctx.member.id.to_string()).join("codex.json")
 }
 
+fn state_of(ctx: &TurnCtx, thread: &str) -> Value {
+    json!({ "thread": thread, "setup": setup_of(ctx), "model": ctx.member.model, "effort": ctx.member.effort })
+}
+
 fn save_state(ctx: &TurnCtx, thread: &str) -> Result<()> {
     let state = state_file(ctx);
     std::fs::create_dir_all(state.parent().unwrap_or(ctx.home))?;
-    std::fs::write(&state, json!({ "thread": thread, "setup": setup_of(ctx) }).to_string())?;
+    std::fs::write(&state, state_of(ctx, thread).to_string())?;
     Ok(())
 }
 

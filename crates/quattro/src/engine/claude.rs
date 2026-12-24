@@ -811,6 +811,9 @@ fn job_state(session: &str) -> Option<String> {
     (str_at(&job, "/sessionId") == Some(session)).then(|| str_at(&job, "/state").unwrap_or("").to_string())
 }
 
+/// Whether a session's rules are kept in its transcript and used from there.
+const SNAPSHOT: &str = "--system-prompt-snapshot";
+
 /// Wakes a session that is not live with a message. Right after the session was stopped (the
 /// boss stopped the member, then wrote to it), the new process can go down with the old one:
 /// when the session does not come up soon, it is woken once more, and then has [`COME_UP`] (a
@@ -837,11 +840,24 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
         // asked each time: a first attempt that did not come up may have made the job
         let mut args: Vec<String> = vec!["--bg".into(), "--resume".into(), session.to_string()];
         if job_state(session).is_none() {
+            // its transcript holds the rules it began with (a copy's: those of the member it was
+            // copied from), and Claude Code goes on with them unless told not to
+            args.extend([SNAPSHOT.into(), "off".into()]);
+            if ctx.member.model.is_none() {
+                // (else it stays on the model it ran on last)
+                args.extend(["--model".into(), "default".into()]);
+            }
             args.extend(session_flags(ctx)?);
         }
         args.extend(["--".into(), prompt.clone()]);
         log(ctx.log, "--- claude --bg --resume ---");
-        let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
+        let mut out = claude(ctx.cwd, &args).await;
+        if out.as_ref().is_err_and(|e| e.to_string().contains(SNAPSHOT)) {
+            // a Claude Code from before it kept them
+            args.drain(3..5);
+            out = claude(ctx.cwd, &args).await;
+        }
+        let out = out.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
         let job = backgrounded(&out);
         // (a copy of the session never becomes it: not waited for)
         let copy = job.as_ref().is_some_and(|j| *j != short);
