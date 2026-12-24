@@ -2,7 +2,7 @@
 //! lock, so each act looks, does, and then writes down what it did; one that broke off in between is
 //! simply done again.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -103,7 +103,9 @@ impl Pieces {
             // (a project's folder that was moved and is added again: another project would keep it from the first)
             if who == Who::Boss
                 && let Ok((_, real)) = flow::folder(path)
-                && let Some(project) = store.write(|tx| tx.moved_to(Path::new(&real)))?
+                && let Some(project) = store.write(|tx| {
+                    if tx.project_at(&real)?.is_some() { Ok(None) } else { tx.moved_to(Path::new(&real)) }
+                })?
                 && let Ok(did) = self.relocate(store, who, project, path, key)
             {
                 return Ok(did);
@@ -213,6 +215,50 @@ impl Pieces {
         }
     }
 
+    /// Stop confirmed work and finish the removal once the last turn ends.
+    /// With `None`, the last turn records the answer under the request key.
+    pub fn remove(&self, store: &Store, who: Who, id: Id, stop: bool, key: &str) -> Result<Option<Did>, Error> {
+        if who != Who::Boss {
+            return Err(refuse(Refusal::NotAllowed, "only the boss can remove a project"));
+        }
+        let key = key.trim();
+        if key.is_empty() {
+            return Err(refuse(Refusal::Invalid, "no key"));
+        }
+        let project = store.write(|tx| tx.project(id.0))?;
+        let lane = project.as_ref().map(|p| self.project(&p.path));
+        let _only = lane.as_deref().map(lock);
+        store.write(|tx| {
+            if let Some(did) = tx.answered(key)? {
+                return Ok(Some(did));
+            }
+            let current = tx.project(id.0)?.ok_or_else(|| refuse(Refusal::NotFound, "no such project"))?;
+            if project.is_none_or(|p| p.path != current.path) {
+                return Err(refuse(Refusal::Conflict, "the project was moved while removing it"));
+            }
+            let pending = tx.removing(id)?;
+            if pending.as_deref() == Some(key) {
+                return Ok(None);
+            }
+            let busy = tx.busy_in(id)?;
+            if !stop && !busy.is_empty() {
+                let count = busy.iter().map(|s| s.member).collect::<BTreeSet<_>>().len();
+                return Err(refuse(Refusal::Conflict, format!("{count} members working or queued")));
+            }
+            if pending.is_some() {
+                return Err(refuse(Refusal::Conflict, "the project is already being removed"));
+            }
+            for post in busy.iter().map(|s| s.post).collect::<BTreeSet<_>>() {
+                tx.stop(post.0, None)?;
+            }
+            if busy.iter().any(|s| s.state == SessionState::Working) {
+                tx.begin_removal(id, key)?;
+                return Ok(None);
+            }
+            Ok(Some(tx.finish_removal(id, key)?))
+        })
+    }
+
     fn relocate(&self, store: &Store, who: Who, id: Id, path: &str, key: &str) -> Result<Did, Error> {
         if who != Who::Boss {
             return Err(refuse(Refusal::NotAllowed, "only the boss can move a project"));
@@ -227,10 +273,13 @@ impl Pieces {
             }
             let (name, path) = flow::folder(path)?;
             let current = tx.project(id.0)?.ok_or_else(|| refuse(Refusal::NotFound, "no such project"))?;
+            if tx.removing(id)?.is_some() {
+                return Err(refuse(Refusal::Conflict, "the project is being removed"));
+            }
             if current.path != project.path {
                 return Err(refuse(Refusal::Conflict, "the project was moved while choosing a folder"));
             }
-            if tx.projects()?.iter().any(|p| p.id != id && flow::same_folder(&p.path, &path)) {
+            if tx.project_at(&path)?.is_some_and(|other| other != id) {
                 return Err(refuse(Refusal::Conflict, "another project already uses this folder"));
             }
             let old = Path::new(&current.path);
@@ -560,7 +609,9 @@ impl Pieces {
         if let Some(tree) = store.write(|tx| tx.tree(work))?.filter(|t| !t.closed) {
             let project = self.project(&tree.project);
             let _only = lock(&project);
-            self.ensure(&tree)?;
+            if let Some(tree) = store.write(|tx| tx.tree(work))?.filter(|t| !t.closed) {
+                self.ensure(&tree)?;
+            }
         }
         Ok(())
     }
