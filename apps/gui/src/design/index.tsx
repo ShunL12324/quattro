@@ -3,6 +3,7 @@
 import { Component, type CSSProperties, type RefObject, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { figureFor, headOf } from "./figures";
 import { avatars, lib, stageName, STAGES } from "./helpers";
 import { reshapeFrom } from "./motion";
 
@@ -84,8 +85,14 @@ export function Avatar({
   working?: boolean;
 }) {
   const html = useMemo(() => {
-    const resolved = form || (seed ? avatars().assign(seed, {}).form : "");
-    return resolved ? avatars().portrait(resolved) : "";
+    const resolved = form || (seed ? figureFor(seed) : "");
+    const head = headOf(resolved);
+    // (the silver forms stay for the boss and the launch page)
+    return head
+      ? `<img class="face" src="${head}" alt="" draggable="false">`
+      : resolved
+        ? avatars().portrait(resolved)
+        : "";
   }, [form, seed]);
   return (
     <span
