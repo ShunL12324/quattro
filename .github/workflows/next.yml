@@ -6,7 +6,7 @@
 # replaced last, once the files it names can be downloaded.
 #
 # dry_run: the same build of master into a draft only the owner can see, which is deleted again, or with `keep` left
-# there to be fetched.
+# there to be fetched, also when one of the systems got no machine.
 name: Quattro Next
 
 on:
@@ -170,7 +170,7 @@ jobs:
   # what did not get published leaves nothing behind
   clean:
     needs: [draft, build, publish]
-    if: ${{ always() && needs.draft.result == 'success' && ((inputs.dry_run && !inputs.keep) || needs.publish.result != 'success') }}
+    if: ${{ always() && needs.draft.result == 'success' && !(inputs.dry_run && inputs.keep) && (inputs.dry_run || needs.publish.result != 'success') }}
     runs-on: ubuntu-latest
     steps:
       - run: |
