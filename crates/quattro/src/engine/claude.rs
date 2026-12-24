@@ -336,7 +336,7 @@ fn state_file(ctx: &TurnCtx) -> PathBuf {
     ctx.home.join("members").join(ctx.member.id.to_string()).join("claude.json")
 }
 
-/// What a session was started with: a different one needs a new session.
+/// What a session was started with: a different one restarts it, its conversation kept.
 fn setup_of(ctx: &TurnCtx) -> String {
     let mut h = Sha256::new();
     for part in [ctx.system, ctx.member.model.as_deref().unwrap_or(""), ctx.member.effort.as_deref().unwrap_or("")] {
@@ -739,14 +739,14 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     let setup = setup_of(&ctx);
     let state = state_file(&ctx);
     let saved = std::fs::read_to_string(&state).ok().and_then(|t| parse_json(&t));
-    // continue the session only if it was started here with the same setup
-    let session = ctx.session.filter(|s| {
-        saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s) && str_at(v, "/setup") == Some(&setup))
-    });
+    // continue the session only if it was started here
+    let session = ctx.session.filter(|s| saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s)));
     if let (Some(old), None) = (ctx.session, session) {
-        log(ctx.log, "--- the member's setup changed (or its session is from before): a new session ---");
+        log(ctx.log, "--- the member's session was not started here: a new session ---");
         forget(old).await;
     }
+    let had = saved.as_ref().and_then(|v| str_at(v, "/setup")).unwrap_or("").to_string();
+    let mut setup = setup;
 
     let (session, offset) = match session {
         Some(s) => {
@@ -757,16 +757,30 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
             // so does a reload asked for (a live session does not take new MCP servers
             // or skills; one that starts reads them)
             let (_, changed) = write_settings(&ctx)?;
-            let renewed = changed || ctx.reload;
+            // and new rules, another model or effort: they are the session's flags
+            let flags_changed = had != setup;
+            let renewed = changed || ctx.reload || flags_changed;
             let running = live(s).filter(|l| !l.socket.is_empty());
             if renewed && let Some(l) = &running {
-                let why = if changed { "the session's settings changed" } else { "reload" };
+                let why = match (flags_changed, changed) {
+                    (true, _) => "the member's setup changed",
+                    (_, true) => "the session's settings changed",
+                    _ => "reload",
+                };
                 log(ctx.log, &format!("--- {why}: restarted the session ---"));
                 let _ = claude(ctx.cwd, &["stop".into(), short_id(s)]).await;
                 // its process gone before it is woken (a wake while it goes down goes down with it)
                 let deadline = Instant::now() + Duration::from_secs(15);
                 while process_alive(l.pid) && Instant::now() < deadline {
                     tokio::time::sleep(Duration::from_millis(300)).await;
+                }
+            }
+            if flags_changed {
+                // its job keeps the flags it was started with; without one it gets the new (`wake`)
+                let _ = claude(ctx.cwd, &["rm".into(), short_id(s)]).await;
+                if job_state(s).is_some() {
+                    log(ctx.log, "--- its job is still there: the new setup comes with the next turn ---");
+                    setup = had;
                 }
             }
             match running {
@@ -803,8 +817,8 @@ fn job_state(session: &str) -> Option<String> {
 /// resume can be slow).
 ///
 /// A session that still has its job is resumed as it is: flags given then start a copy of it
-/// under a new id instead. One without (`claude rm`: a member dismissed, then brought back) gets
-/// the member's flags again.
+/// under a new id instead. One without (`claude rm`: a member dismissed, then brought back, or whose
+/// setup changed) gets the member's flags again.
 ///
 /// One whose process died is stopped first: Claude Code is about to bring it back itself, and
 /// resuming it meanwhile starts a second session with the same conversation.

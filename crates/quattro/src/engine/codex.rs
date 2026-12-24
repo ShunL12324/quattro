@@ -309,14 +309,10 @@ fn text_input(text: &str) -> Value {
     json!([{ "type": "text", "text": text, "text_elements": [] }])
 }
 
-/// What a thread was started with: a different one needs a new thread.
+/// The rules a thread was given last: different ones are told in it ([`tell_rules`]). (Model and effort go
+/// with each turn.)
 fn setup_of(ctx: &TurnCtx) -> String {
-    let mut h = Sha256::new();
-    for part in [ctx.system, ctx.member.model.as_deref().unwrap_or("")] {
-        h.update(part.as_bytes());
-        h.update([0]);
-    }
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(ctx.system.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Thread settings: full access without approvals (as members have everywhere), the member's
@@ -336,15 +332,17 @@ fn thread_params(ctx: &TurnCtx) -> Value {
     p
 }
 
-/// The member's thread on this server: its own (resumed if this server has not loaded it) when
-/// the setup is unchanged, else a new one.
+/// The member's thread on this server: its own (resumed if this server has not loaded it), else a
+/// new one.
 async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
     let setup = setup_of(ctx);
     let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t));
-    let same = ctx.session.filter(|s| {
-        saved.as_ref().is_some_and(|v| str_at(v, "/thread") == Some(*s) && str_at(v, "/setup") == Some(&setup))
-    });
-    let id = match same {
+    let mine = ctx.session.filter(|s| saved.as_ref().is_some_and(|v| str_at(v, "/thread") == Some(*s)));
+    let changed = mine.is_some() && saved.as_ref().and_then(|v| str_at(v, "/setup")) != Some(&setup);
+    if let Some(id) = mine.filter(|_| changed) {
+        unload(srv, id).await;
+    }
+    let id = match mine {
         Some(id) if srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).contains(id) => id.to_string(),
         Some(id) => {
             let mut p = thread_params(ctx);
@@ -358,6 +356,9 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
             match resumed {
                 Ok(_) => {
                     log(ctx.log, "--- codex: resumed the member's thread ---");
+                    if changed {
+                        tell_rules(srv, ctx, id).await?;
+                    }
                     id.to_string()
                 }
                 Err(e) => {
@@ -371,6 +372,30 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
     srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
     save_state(ctx, &id)?;
     Ok(id)
+}
+
+/// Has the server let go of a thread: one it has loaded keeps the instructions it was loaded with,
+/// whatever `thread/resume` gives, and goes back to them at the next compaction.
+async fn unload(srv: &Server, id: &str) {
+    if srv.call("thread/archive", json!({ "threadId": id })).await.is_ok() {
+        let _ = srv.call("thread/unarchive", json!({ "threadId": id })).await;
+    }
+    srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+}
+
+/// Tells the member its rules, in a thread that began with others: those stay in its history, and only
+/// a compaction puts the thread's present ones in their place. (As a developer message: the same words
+/// in the prompt are not always followed.)
+async fn tell_rules(srv: &Server, ctx: &TurnCtx<'_>, id: &str) -> Result<()> {
+    let text = format!(
+        "Your standing instructions have changed since this conversation began. From now on only these hold; the \
+         earlier ones no longer do:\n\n<instructions>\n{}\n</instructions>",
+        ctx.system
+    );
+    let item = json!({ "type": "message", "role": "developer", "content": [{ "type": "input_text", "text": text }] });
+    srv.call("thread/inject_items", json!({ "threadId": id, "items": [item] })).await?;
+    log(ctx.log, "--- codex: told the member its new rules ---");
+    Ok(())
 }
 
 /// A copy of a thread for the member, up to its last turn begun by then and ended (the server copies
@@ -403,6 +428,7 @@ async fn copy_thread(srv: &Server, ctx: &TurnCtx<'_>, from: &crate::fork::Source
     let r = srv.call("thread/fork", p).await?;
     let id = str_at(&r, "/thread/id").context("thread/fork returned no thread id")?.to_string();
     name_thread(srv, ctx, &id).await;
+    tell_rules(srv, ctx, &id).await?;
     srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
     save_state(ctx, &id)?;
     Ok(id)
@@ -442,6 +468,9 @@ async fn start_thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
 
 async fn start_turn(srv: &Server, ctx: &TurnCtx<'_>, thread: &str, text: &str) -> Result<String> {
     let mut p = json!({ "threadId": thread, "input": text_input(text) });
+    if let Some(m) = &ctx.member.model {
+        p["model"] = m.clone().into();
+    }
     if let Some(e) = &ctx.member.effort {
         p["effort"] = e.clone().into();
     }
