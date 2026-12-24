@@ -424,6 +424,7 @@ mod tests {
             title: None,
             titled: true,
             threads: false,
+            split: false,
             closed_at: None,
             result: None,
             origin: None,
