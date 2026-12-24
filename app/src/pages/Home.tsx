@@ -18,6 +18,7 @@ import {
   useMember,
   usePendingPosts,
   usePost,
+  usePostByNumber,
   useProject,
   useProjectMembers,
   useProjectPostSections,
@@ -102,10 +103,22 @@ const HomePostRow = memo(function HomePostRow({
   const lastMember = useMember(lastById);
   const joinedTarget = usePost(post?.joined ?? null);
   const waitsFor = usePost(post?.waits_for ?? null);
+  // (a post joined into this one comes as a comment that starts with a line of only its number)
+  const numberOnly = /^#(\d+)$/.exec(post?.last?.text ?? "");
+  const mentioned = usePostByNumber(projectId, numberOnly ? Number(numberOnly[1]) : null);
+  const joinedHere = post && mentioned?.joined === post.id ? mentioned : undefined;
+  const { seen } = useActions();
 
   const handleOpen = useCallback(() => {
-    if (post) openPost(projectId, post.n);
-  }, [projectId, post]);
+    if (!post) return;
+    if (joinedTarget) {
+      // It goes on over there; this one is not opened, so it would stay new.
+      if (post.news || post.fresh > 0) void seen(post.id);
+      openPost(projectId, joinedTarget.n);
+    } else {
+      openPost(projectId, post.n);
+    }
+  }, [projectId, post, joinedTarget, seen]);
 
   if (!post) return null;
 
@@ -136,6 +149,9 @@ const HomePostRow = memo(function HomePostRow({
     by = post.last ? (post.last.by === null ? t.boss : (lastMember?.name ?? moderator?.name)) : moderator?.name;
   } else if (isDone && post.joined !== null) {
     line = joinedTarget ? `${t.post.joinedWhy} #${joinedTarget.n} ${joinedTarget.title}` : t.post.joined;
+    by = undefined;
+  } else if (joinedHere) {
+    line = t.post.joinedHere(joinedHere.n, joinedHere.title);
     by = undefined;
   } else {
     line = toYou(post.last?.text ?? "", t.boss);
