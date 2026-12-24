@@ -860,6 +860,9 @@ export class Api {
   fileUrl = (id: number, path: string) => this.url(this.g(id, `/file?${new URLSearchParams({ path, raw: "1" })}`));
   tree = (id: number, path = "") => this.gcall<TreeEntry[]>("GET", id, `/tree?${new URLSearchParams({ path })}`);
   file = (id: number, path: string) => this.gcall<FilePreview>("GET", id, `/file?${new URLSearchParams({ path })}`);
+  /** The members of main and of every open thread of a project (each with its `group_id`). */
+  office = (project: number) => this.gcall<Member[]>("GET", project, "/office");
+  members = (id: number) => this.gcall<Member[]>("GET", id, "/members");
   conversation = async (id: number, combined: boolean) => {
     type Detail = { group: Group; members: Member[]; cards: Card[]; messages?: Message[]; asks?: Message[] };
     const parseDetail = async () => {

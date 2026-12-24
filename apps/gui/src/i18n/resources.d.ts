@@ -231,6 +231,16 @@ export interface Resources {
         "close": "Mark as done anyway";
       };
     };
+    "office": {
+      "title": "Office";
+      "working_one": "{{count}} at work";
+      "working_other": "{{count}} at work";
+      "stuck_one": "{{count}} stuck";
+      "stuck_other": "{{count}} stuck";
+      "free_one": "{{count}} member is free";
+      "free_other": "{{count}} members are free";
+      "quiet": "Nobody is at work in this project.";
+    };
   };
   "changes": {
     "loading": "Loading changes…";
