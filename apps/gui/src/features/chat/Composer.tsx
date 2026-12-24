@@ -12,7 +12,7 @@ import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
-import { actions, type Draft, getState, type Upload, useStore } from "../../lib/store";
+import { actions, type Draft, type Upload, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
 import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
@@ -297,7 +297,7 @@ export function Composer({
   const ready = !sending && !offline && (text.trim().length > 0 || files.length > 0) && files.every((f) => f.path);
   const send = async () => {
     if (!ready) return;
-    setSending(true);
+    setFailed("");
     // the arrow leaves upward and comes back from below (design's send)
     const arrow = sendBtn.current?.querySelector(".mv");
     animate(
@@ -319,23 +319,21 @@ export function Composer({
         "settle",
       ),
     );
-    const body = text.trim(),
-      attachments = files.filter((f) => f.path).map((f) => f.path!);
+    const body = text.trim();
     try {
+      if (!begins) {
+        await actions.send(groupId, body, [...mentioned]);
+        return;
+      }
+      setSending(true);
+      const attachments = files.filter((f) => f.path).map((f) => f.path!);
       // what was typed or attached while it was sending stays
       const sent = new Set(files.map((f) => f.id));
       const left = (d: Draft): Draft => ({
         text: d.text.startsWith(text) ? d.text.slice(text.length).trimStart() : d.text,
         files: d.files.filter((f) => !sent.has(f.id)),
       });
-      if (begins) {
-        await actions.beginThread(begins, body, attachments, left);
-        return;
-      }
-      await api.post(groupId, body, { reply_to: replyId, attachments });
-      actions.draft(groupId, left);
-      setFailed("");
-      if (getState().replyTo[groupId] === replyId) actions.reply(groupId, null);
+      await actions.beginThread(begins, body, attachments, left);
     } catch (e) {
       setFailed(errorText(e) || t("composer.notDelivered"));
     } finally {
