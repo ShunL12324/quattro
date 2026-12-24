@@ -196,7 +196,6 @@ mod tests {
         // an engine no member of the group uses: nothing
         engine_limited(&app, "agy", true, None);
         // once for the project, in main: not again in each of its threads
-        app.db().set_threads(lead.group_id, true).unwrap();
         let t = app.db().begin_thread(lead.group_id, "Footer", true, None).unwrap();
         engine_limited(&app, "codex", true, Some("2026-12-20T08:00:00+00:00"));
         let there = app.db().lead(t.id).unwrap();

@@ -423,7 +423,7 @@ export const MessageRow = memo(function MessageRow({
   );
 
   // said between members, not to the boss
-  const between = threads && betweenMembers(m, names);
+  const between = betweenMembers(m, names);
   let body;
   if (m.kind === "system") {
     body = <Notice m={m} groupId={groupId} rowRef={row} />;
@@ -455,7 +455,7 @@ export const MessageRow = memo(function MessageRow({
                 createdAt={m.created_at}
               />
               <RelayTo m={m} groupId={groupId} />
-              {threads && <Forks id={m.id} groupId={groupId} />}
+              <Forks id={m.id} groupId={groupId} />
             </div>
             <Avatar form="wheel" title={t("common:role.you")} />
           </div>
@@ -534,7 +534,7 @@ export const MessageRow = memo(function MessageRow({
           )}
           <Files paths={m.attachments} groupId={groupId} messageId={m.id} sender={m.sender} createdAt={m.created_at} />
           <RelayTo m={m} groupId={groupId} />
-          {threads && <Forks id={m.id} groupId={groupId} />}
+          <Forks id={m.id} groupId={groupId} />
           {showsRun && m.run_id && <RunSummary groupId={groupId} runId={m.run_id} member={m.sender} />}
         </div>
         {contextMenu}

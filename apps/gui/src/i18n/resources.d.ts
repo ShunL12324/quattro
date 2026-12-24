@@ -19,10 +19,10 @@ export interface Resources {
     "shell": {
       "reconnecting": "Lost connection to the background service. Reconnecting…";
       "bootFailed": "Background service failed to start";
-      "loadingGroups": "Loading groups…";
+      "loadingGroups": "Loading projects…";
       "firstGroup": {
-        "title": "Start with a group";
-        "body": "A group is one project. The lead recruits members as the work needs them.";
+        "title": "Start with a project";
+        "body": "Each project has its own working folder and team. The lead recruits members as the work needs them.";
       };
       "draining": "Switching to the new background service: members finish their current turn, then the new service takes over.";
       "drainingShort": "Switching to the new background service…";
@@ -36,7 +36,7 @@ export interface Resources {
       "maximize": "Maximize";
       "restore": "Restore";
       "close": "Close window";
-      "toggleRail": "Show / hide groups";
+      "toggleRail": "Show / hide projects";
     };
     "header": {
       "togglePanel": "Show / hide the side panel ({{keys}})";
@@ -48,7 +48,7 @@ export interface Resources {
       "copyPath": "Copy path";
       "pathCopied": "Path copied";
       "copyFailed": "Copy failed: {{error}}";
-      "groupSettings": "Group settings";
+      "groupSettings": "Project settings";
       "backToChat": "Back to conversation";
       "memberIn": "Member profile · in “{{thread}}”";
       "memberProfile": "Member profile";
@@ -57,13 +57,13 @@ export interface Resources {
     "rail": {
       "search": "Search";
       "inbox": "Decisions";
-      "groups": "Groups";
+      "groups": "Projects";
       "thisComputer": "This computer";
-      "noGroups": "No groups yet";
+      "noGroups": "No projects yet";
       "pairedComputers": "Remote control";
-      "machineList": "Groups by computer";
-      "newGroup": "New group ({{keys}})";
-      "newGroupHere": "New group on {{where}}";
+      "machineList": "Projects by computer";
+      "newGroup": "New project ({{keys}})";
+      "newGroupHere": "New project on {{where}}";
       "waiting_one": "{{count}} decision waiting on you";
       "waiting_other": "{{count}} decisions waiting on you";
       "unread_one": "{{count}} unread";
@@ -76,10 +76,10 @@ export interface Resources {
       "theme": "Switch theme";
       "updateReady": "Update {{version}} is ready";
       "hostRevoked": "Removed";
-      "openGroup": "Open group";
+      "openGroup": "Open project";
       "renameGroup": "Rename";
-      "groupNameRequired": "Please enter a group name";
-      "groupActions": "Group actions";
+      "groupNameRequired": "Please enter a project name";
+      "groupActions": "Project actions";
       "hostState": {
         "connecting": "Connecting…";
         "waiting_approval": "Waiting";
@@ -89,9 +89,9 @@ export interface Resources {
       };
     };
     "palette": {
-      "placeholder": "Search groups, members, tasks, messages and knowledge";
+      "placeholder": "Search projects, threads, members, tasks, messages and knowledge";
       "noMatch": "No matches";
-      "currentGroup": "Current group";
+      "currentGroup": "Current project";
       "settings": "Settings";
       "chat": "Chat";
       "tasks": "Tasks";
@@ -99,18 +99,18 @@ export interface Resources {
       "commits": "Commits";
       "files": "Files";
       "library": "Knowledge";
-      "groupSettings": "Group settings";
+      "groupSettings": "Project settings";
       "categories": {
         "label": "Search categories";
         "all": "All";
-        "groups": "Groups";
+        "groups": "Projects";
         "members": "Members";
         "tasks": "Tasks";
         "messages": "Messages";
         "library": "Knowledge";
       };
       "kind": {
-        "group": "Group";
+        "group": "Project";
         "thread": "thread";
         "member": "Member";
         "task": "Task";
@@ -134,7 +134,7 @@ export interface Resources {
       };
     };
     "newGroup": {
-      "title": "New group";
+      "title": "New project";
       "create": "Create";
       "dir": {
         "label": "Folder";
@@ -144,7 +144,7 @@ export interface Resources {
         "required": "Choose a folder";
       };
       "name": {
-        "label": "Group name";
+        "label": "Project name";
         "placeholder": "Defaults to the folder name";
       };
       "leadHint": "Takes your messages, splits the work and staffs it. The defaults are fine.";
@@ -190,7 +190,7 @@ export interface Resources {
     "inbox": {
       "loading": "Loading pending decisions…";
       "emptyTitle": "All caught up";
-      "emptyBody": "New decisions from any group will appear here.";
+      "emptyBody": "New decisions from any project will appear here.";
       "openInGroup": "Open {{group}} for context";
     };
     "threads": {
@@ -410,12 +410,12 @@ export interface Resources {
     };
     "relay": {
       "from": "from";
-      "open": "Open this group";
+      "open": "Open this project";
       "delivered": "Delivered";
       "sent": "Sent to the paired computer";
       "held": "Waits until {{computer}} is back";
       "failed": "Delivery failed: {{error}}";
-      "openNamed": "Open the source group {{group}}";
+      "openNamed": "Open the source project {{group}}";
       "fromNamed": "From {{group}}";
     };
     "run": {
@@ -499,9 +499,9 @@ export interface Resources {
       "confirmKey": "Confirm · {{key}}+Enter (Enter starts a new line)";
     };
     "find": {
-      "label": "Search messages";
-      "placeholder": "Search messages";
-      "triggerTitle": "Search messages ({{keys}})";
+      "label": "Search this thread";
+      "placeholder": "Search this thread";
+      "triggerTitle": "Search this thread ({{keys}})";
       "loading": "Searching…";
       "none": "No matches";
       "allSenders": "Everyone";
@@ -610,7 +610,7 @@ export interface Resources {
   "errors": {
     "library_too_large": "Knowledge base files can be up to 64 MiB. Send larger files as attachments.";
     "message_too_large": "Message exceeds 2 MiB. Send the content as an attachment.";
-    "group_name_empty": "The group needs a name.";
+    "group_name_empty": "The project needs a name.";
     "message_empty": "The message is empty.";
     "member_name_invalid": "“{{name}}” can't be a member name: use lowercase letters, digits, - or _, starting with a letter.";
     "member_name_taken": "There already is a member named {{name}}.";
@@ -664,10 +664,9 @@ export interface Resources {
     "launch_shell_missing": "{{program}} was not found in {{shell}}";
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
     "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
-    "thread_off": "Threads are switched off in this project. Switch them on to go on here.";
     "thread_closed": "This thread is done. Reopen it to go on.";
     "thread_unfinished": "Something in this thread is not finished yet.";
-    "main_stays": "The main chat cannot be marked as done.";
+    "main_stays": "The main thread cannot be marked as done.";
     "settings_json": "settings.json is not valid JSON: {{error}}";
     "settings_field": "settings.json: {{at}} must be {{need}}";
     "usage_no_script": "No usage script is set for {{engine}}";
@@ -801,7 +800,7 @@ export interface Resources {
       "mention": "Mention @{{name}}";
     };
     "page": {
-      "gone": "This member has left the group; its runs are below.";
+      "gone": "This member has left the project; its runs are below.";
       "recentRuns": "Recent runs";
       "noRuns": "No runs yet";
       "errored": "The last turn failed; you can retry it";
@@ -812,8 +811,8 @@ export interface Resources {
       "settingsShared": "Shared by all threads";
       "newSession": "New session";
       "newSessionDone": "New session started";
-      "dismiss": "Remove from group";
-      "dismissTitle": "Remove {{name}} from the group?";
+      "dismiss": "Remove from project";
+      "dismissTitle": "Remove {{name}} from the project?";
       "dismissBody": "Its running turn stops; assigned tasks keep their assignee until the lead reassigns them; chat history stays.";
       "olderRuns": "Older runs";
       "current": "Current turn";
@@ -960,7 +959,7 @@ export interface Resources {
     "wake_check_failing_one": "{{member}}'s wake-up #{{id}} ({{note}}) is still waiting, but its check `{{cmd}}` failed the same way {{count}} time in a row (exit {{code}}), so it may never fire";
     "wake_check_failing_other": "{{member}}'s wake-up #{{id}} ({{note}}) is still waiting, but its check `{{cmd}}` failed the same way {{count}} times in a row (exit {{code}}), so it may never fire";
     "kind": {
-      "relay_failed": "Message from another group not received";
+      "relay_failed": "Message from another project not received";
       "member_joined": "Member joined";
       "member_left": "Member left";
       "thread_closed": "Thread done";
@@ -994,7 +993,7 @@ export interface Resources {
   };
   "panel": {
     "tabs": {
-      "label": "Group panel";
+      "label": "Project panel";
       "tasks": "Tasks";
       "changes": "Changes";
       "graph": "Commits";
@@ -1003,37 +1002,24 @@ export interface Resources {
       "settings": "Settings";
     };
     "settings": {
-      "name": "Group name";
+      "name": "Project name";
       "cwd": "Working folder";
       "cwdHint": "Members start here and can also read and write other folders on this computer.";
       "chain": "Relay limit";
       "chainHint": "How many times members may wake each other while you are away. At the limit they stop and wait for you.";
-      "deleteTitle": "Delete the group {{name}}?";
-      "deleteBody": "Its members, messages and tasks are deleted with it; the files in its working folder are not touched.";
-      "deleteBodyThreads_one": "Its main chat, {{count}} thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
-      "deleteBodyThreads_other": "Its main chat, {{count}} threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
-      "delete": "Delete this group";
+      "deleteTitle": "Delete the project {{name}}?";
+      "deleteBody": "All its threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "deleteBodyThreads_one": "Its main thread, {{count}} other thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "deleteBodyThreads_other": "Its main thread, {{count}} other threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "delete": "Delete this project";
       "im": "Message channel";
-      "imHint": "The lead can push messages to your phone. Your replies there come into this group.";
+      "imHint": "The lead can push messages to your phone. Your replies there come into this project.";
       "imNone": "None";
       "imLoggedOut": "logged out";
-      "cwdRemote": "Change it on the computer the group runs on.";
+      "cwdRemote": "Change it on the computer the project runs on.";
       "chainInvalid": "Enter a whole number, 0 or more";
-      "actions": "Group actions";
-      "deleteShort": "Delete group…";
-      "threads": "Threads";
-      "threadsHint": "The conversation so far becomes main, unchanged; other matters can have a thread of their own.";
-      "threadsWait": "Backing up the data first…";
-      "threadsNone": "On. Begin a thread with the + beside this project on the left, or here.";
-      "threadsCount_one": "{{count}} thread. The members, the knowledge and the settings are shared.";
-      "threadsCount_other": "{{count}} threads. The members, the knowledge and the settings are shared.";
-      "threadsBegin": "New thread";
-      "threadsOffTitle": "Turn off threads in {{name}}?";
-      "threadsOffBody_one": "Its {{count}} thread is kept but not shown, and members at work in it stop. Turn threads on again and it is back. main goes on as before.";
-      "threadsOffBody_other": "Its {{count}} threads are kept but not shown, and members at work in them stop. Turn threads on again and they are back. main goes on as before.";
-      "threadsOff": "Turn off";
-      "threadsOnFailed": "Not turned on: {{error}}";
-      "threadsOffFailed": "Not turned off: {{error}}";
+      "actions": "Project actions";
+      "deleteShort": "Delete project…";
       "members": "Members";
       "memberCount_one": "{{count}} member";
       "memberCount_other": "{{count}} members";
@@ -1210,7 +1196,7 @@ export interface Resources {
     };
     "about": {
       "title": "About";
-      "tagline": "Work with AI agents together in groups.";
+      "tagline": "Work with AI agents together on your projects.";
       "desktop": "Desktop";
       "app": "App version";
       "browser": "(browser)";
@@ -1220,7 +1206,7 @@ export interface Resources {
     };
     "im": {
       "title": "Message channels";
-      "help": "Chat with your groups from your phone: the lead pushes what needs you; what you send goes into the group.";
+      "help": "Chat with your projects from your phone: the lead pushes what needs you; what you send goes into the project.";
       "empty": "No message channels available.";
       "login": "Log in with a QR code";
       "loggedOut": "Not logged in";
@@ -1237,18 +1223,18 @@ export interface Resources {
       "windowClosed": "Pushes not open: send the bot any message in {{channel}}";
       "held_one": "{{count}} push held until you write there";
       "held_other": "{{count}} pushes held until you write there";
-      "groups": "Groups on it";
-      "noGroups": "No group yet: pick one in a group's settings, or send /list in {{channel}}";
+      "groups": "Projects on it";
+      "noGroups": "No project yet: pick one in a project's settings, or send /list in {{channel}}";
       "focused": "current";
       "windowClosedShort": "Push is off";
     };
     "remote": {
       "title": "Remote control";
-      "help": "Use one computer's groups from another on the same Wi-Fi. Members keep running where their group was created.";
+      "help": "Use one computer's projects from another on the same Wi-Fi. Members keep running where their project was created.";
       "allow": "Allow";
       "deny": "Deny";
       "host": {
-        "allow": "Let other computers use this one's groups";
+        "allow": "Let other computers use this one's projects";
         "allowHelp": "Only computers on the same Wi-Fi, and only after you allow each. Off: nothing is open to the network. The first time, your system may ask whether to allow incoming connections: allow it.";
         "code": "Join code";
         "codeHelp": "Make a code, then enter it on the other computer. It works once, for 10 minutes.";
@@ -1262,7 +1248,7 @@ export interface Resources {
         "lastSeen": "Last seen {{when}}";
         "revoke": "Remove";
         "revokeTitle": "Remove {{name}}?";
-        "revokeBody": "It is disconnected now and can no longer use this computer's groups. To connect again it needs a new code.";
+        "revokeBody": "It is disconnected now and can no longer use this computer's projects. To connect again it needs a new code.";
         "title": "This computer";
       };
       "guest": {
@@ -1296,7 +1282,7 @@ export interface Resources {
       "prompt": {
         "title": "{{name}} wants to connect";
         "body": "{{os}} · {{address}}, on your Wi-Fi.";
-        "rights": "If you allow it, it can see and use this computer's groups as you: read, write, answer decisions and update tasks. It cannot delete groups, use message channels or change remote control.";
+        "rights": "If you allow it, it can see and use this computer's projects as you: read, write, answer decisions and update tasks. It cannot delete projects, use message channels or change remote control.";
       };
     };
   };
@@ -1306,7 +1292,7 @@ export interface Resources {
     "allDoneCount": "{{done}} / {{total}} tasks";
     "back": "Tasks";
     "unassigned": "Unassigned";
-    "leftTitle": "{{name}} has left the group";
+    "leftTitle": "{{name}} has left the project";
     "facts": {
       "created": "Created";
       "updated": "Updated";

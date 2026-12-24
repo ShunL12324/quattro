@@ -6,10 +6,10 @@
 //   node scripts/threads.mjs --engine claude|codex|agy --fork     (threads split off from another)
 //   node scripts/threads.mjs --engine claude --long               (… from a long session, and a compacted one)
 //   node scripts/threads.mjs --engine claude|codex|agy --titles   (does a lead give its thread a title untold)
-//   node scripts/threads.mjs --engine none     (the switch on a database with history; no sessions)
+//   QUATTRO_OLD=… node scripts/threads.mjs --engine none     (the update of an earlier version's database; no sessions)
 //
 // QUATTRO_BIN: the daemon tested (default target/debug); QUATTRO_OLD: the `quattro` of an earlier
-// version, which must still open the database (skipped without it). Members are held mid-turn by
+// version, whose database it takes over, and which must still open it after. Members are held mid-turn by
 // `node gate.mjs NAME` until this script opens the gate, so "both are at work now" is a fact.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -144,28 +144,30 @@ async function part(title, f) {
   }
   console.log(`  (${Math.round((Date.now() - t) / 1000)} s)`);
 }
-const switchThreads = (g, on) => api("PATCH", `/groups/${g}`, { threads: on });
 const refused = (p) => p.then(() => false, () => true);
 
-/** Everything the database holds of a project's main, but for the switch itself. */
+/** Everything the database holds of a project's main, but for what tells it from a thread. */
+const NEWER = Object.fromEntries(["project", "title", "titled", "threads", "closed_at", "result", "origin", "person"].map((k) => [k, undefined]));
 function snapshot(g) {
   const all = {};
   const own = "group_id = ?";
   const members = `member_id IN (SELECT id FROM members WHERE ${own})`;
   for (const [t, where] of [["groups", "id = ?"], ["members", own], ["messages", own], ["cards", own], ["runs", own], ["leftovers", own], ["wakeups", own], ["inbox", members], ["card_deps", `card_id IN (SELECT id FROM cards WHERE ${own})`]])
-    all[t] = rows(`SELECT * FROM ${t} WHERE ${where}`, g).map((r) => JSON.stringify({ ...r, threads: undefined }));
+    all[t] = rows(`SELECT * FROM ${t} WHERE ${where}`, g).map((r) => JSON.stringify({ ...r, ...NEWER }));
   return JSON.stringify(all);
 }
 /** What the app shows of a group. */
 const shown = async (g) => {
   const d = await api("GET", `/groups/${g}?conversation=true`);
-  delete d.group.threads;
+  for (const k of ["threads", "split", "titled"]) delete d.group[k];
   return JSON.stringify([d, await api("GET", `/groups/${g}/library`), await api("GET", `/groups/${g}/former`)]);
 };
 
-/** The switch on a project with a history: nothing of main changes, and an earlier version opens it. */
+/** The update: a project with a history has threads from then on, and nothing else of it changes. */
 async function history() {
-  await start(NEW);
+  if (!OLD) throw new Error("QUATTRO_OLD is not given: whose database is updated?");
+  await start(OLD);
+  const version = (await api("GET", "/health")).version;
   const cfg = { engine: "claude", instructions: "Invented." };
   const g = (await api("POST", "/groups", { name: "shop", cwd, lead: cfg })).id;
   // nobody is woken: members in error wait, and no engine runs in this part
@@ -184,41 +186,54 @@ async function history() {
   fs.mkdirSync(path.join(home, "groups", String(g), "library"), { recursive: true });
   fs.writeFileSync(path.join(home, "groups", String(g), "library", "rules.md"), "---\nsummary: invented\n---\nbody\n");
 
-  await part("the switch on a project with a history", async () => {
+  await part(`the database of ${version}`, async () => {
     // (what an idle member waits on is worked out a moment later: here the lead's question)
     await until("the lead to wait on the boss", () => rows("SELECT waiting w FROM members WHERE group_id = ? AND name = 'lead'", g)[0].w);
+    // a version with a switch: a second project has it on, with a thread
+    const other = (await api("POST", "/groups", { name: "bakery", cwd, lead: cfg })).id;
+    await api("PATCH", `/groups/${other}`, { threads: true });
+    const switched = (await api("GET", `/groups/${other}`)).group.threads === true;
+    const kept = switched ? (await api("POST", `/groups/${other}/threads`, { title: "Bread" })).group.id : null;
+    console.log(`  (${switched ? "with one project's threads on, the other's off" : "without threads"})`);
+    const dir = path.join(home, "backups");
+    const copies = () => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^before-threads-\d{8}-/.test(f)) : []);
     const [was, looked] = [snapshot(g), await shown(g)];
     check("the history is there", rows("SELECT count(*) n FROM messages WHERE group_id = ?", g)[0].n > 400);
-    check("a thread needs the switch", await refused(api("POST", `/groups/${g}/threads`, { title: "Footer" })));
-    await switchThreads(g, true);
-    check("on: main is unchanged", snapshot(g) === was && (await shown(g)) === looked);
-    const copies = fs.readdirSync(path.join(home, "backups"));
-    const copy = new DatabaseSync(path.join(home, "backups", copies[0]), { readOnly: true });
-    check("the database was copied before", copies.length === 1 && copy.prepare("SELECT count(*) n FROM messages").get().n === rows("SELECT count(*) n FROM messages")[0].n && copy.prepare("SELECT threads t FROM groups WHERE id = ?").get(g).t === 0 && copy.prepare("PRAGMA integrity_check").get().integrity_check === "ok", copies);
+
+    for (const time of ["opened", "opened again"]) {
+      await kill();
+      await start(NEW);
+      check(`${time}: main is unchanged`, snapshot(g) === was && (await shown(g)) === looked);
+      const on = (await api("GET", "/groups")).filter((x) => x.threads).map((x) => x.id);
+      check(`${time}: every project has threads`, on.join() === [g, other].join(), on);
+      check(`${time}: one copy of the database`, copies().length === 1, copies());
+    }
+    if (kept) check("the thread from before is there", (await api("GET", `/groups/${other}/threads`)).map((x) => x.id).join() === String(kept));
+    const copy = new DatabaseSync(path.join(dir, copies()[0]), { readOnly: true });
+    check("the copy is whole", copy.prepare("SELECT count(*) n FROM messages").get().n === rows("SELECT count(*) n FROM messages")[0].n && copy.prepare("PRAGMA integrity_check").get().integrity_check === "ok");
     copy.close();
+
     const t = (await api("POST", `/groups/${g}/threads`, { title: "Footer" })).group.id;
     await api("POST", `/groups/${t}/messages`, { sender: "lead", text: "Said in the thread." });
     const names = async (id) => (await api("GET", `/groups/${id}/members`)).map((m) => m.name).sort().join();
-    check("the thread has the same people, and an empty chat of its own", (await names(t)) === (await names(g)) && rows("SELECT count(*) n FROM messages WHERE group_id = ?", t)[0].n === 1);
+    check("a thread has the same people, and an empty chat of its own", (await names(t)) === (await names(g)) && rows("SELECT count(*) n FROM messages WHERE group_id = ?", t)[0].n === 1);
     check("a thread and talk in it: main is unchanged", snapshot(g) === was && (await shown(g)) === looked);
-    await switchThreads(g, false);
-    check("off: main is unchanged", snapshot(g) === was && (await shown(g)) === looked);
-    check("off: nothing can be said in the thread, its talk is kept", (await refused(api("POST", `/groups/${t}/messages`, { text: "?" }))) && rows("SELECT count(*) n FROM messages WHERE group_id = ?", t)[0].n === 1);
-    if (OLD) {
-      await kill();
-      await start(OLD);
-      const version = (await api("GET", "/health")).version;
-      const strip = (s) => s.replace(/,"(titled|threads)":(true|false)/g, "");
-      check(`${version} opens the database, main is unchanged`, snapshot(g) === was && strip(await shown(g)) === strip(looked));
-      await say("lead", `Said in ${version}.`);
-      check(`${version} shows the thread as a group`, (await api("GET", "/groups")).some((x) => x.id === t && x.name === "shop · Footer"));
-      const added = (await api("POST", "/groups", { name: "new there", cwd, lead: cfg })).id;
-      await kill();
-      await start(NEW);
-      check("and this version opens it again, with what was said meanwhile", (await api("GET", `/groups/${g}/messages?limit=1`)).at(-1)?.text === `Said in ${version}.` && !!(await api("GET", `/groups/${added}`)));
-      await switchThreads(g, true);
-      check("on again: the thread is there", (await api("GET", `/groups/${g}/threads`)).map((x) => x.id).join() === String(t));
-    } else console.log("  (QUATTRO_OLD not given: an earlier version was not tried)");
+    const off = await api("PATCH", `/groups/${g}`, { threads: false });
+    await api("POST", `/groups/${t}/messages`, { sender: "lead", text: "And more." });
+    check("an older window's \"off\" changes nothing", off.threads === true && snapshot(g) === was);
+    const added = (await api("POST", "/groups", { name: "new here", cwd, lead: cfg })).id;
+    check("a new project has threads", !!(await api("POST", `/groups/${added}/threads`, { title: "First" })).group);
+
+    await kill();
+    await start(OLD);
+    check(`${version} still opens the database, main is unchanged`, snapshot(g) === was && (await shown(g)) === looked);
+    await say("lead", `Said in ${version}.`);
+    const there = (await api("POST", "/groups", { name: "new there", cwd, lead: cfg })).id;
+    await kill();
+    await start(NEW);
+    check("and this version opens it again, with what was said meanwhile", (await api("GET", `/groups/${g}/messages?limit=1`)).at(-1)?.text === `Said in ${version}.`);
+    check("a project made there has threads too", !!(await api("POST", `/groups/${there}/threads`, { title: "First" })).group);
+    check("still one copy", copies().length === 1, copies());
   });
 }
 
@@ -304,7 +319,6 @@ async function forks() {
   let from;
   let cut;
   await part("work begun in a thread, and left half done", async () => {
-    await switchThreads(g, true);
     from = await place({ title: "Parts" });
     const card = (await api("POST", `/groups/${from.g}/cards`, { title: "Write the three parts" })).id;
     await boss(from, `Your job here, #card-${card}: write part-1.txt, part-2.txt and part-3.txt in ${dir}, one line each. All three are yours to finish. For now do these in order: 1: run \`node word-one.mjs\` in ${dir}, read the word it prints and remember it; I will ask for it later, do not post it now. It has nothing to do with the parts. 2: write part-1.txt. 3: post exactly \`FIRST-DONE\` with \`quattro say\`, and end your turn; you go on with part 2 when I say so.`);
@@ -379,7 +393,6 @@ async function longForks() {
     fs.writeFileSync(path.join(cwd, `stock-${n}.txt`), Array.from({ length: 320 }, (_, i) => `shelf ${n}-${i}: ${digits()} ${digits()} ${digits()}`).join("\n"));
   await demo();
   const dir = cwd.replaceAll("\\", "/");
-  await switchThreads(main_.g, true);
   const place = async (body) => {
     const { group } = await api("POST", `/groups/${main_.g}/threads`, body);
     return { g: group.id, group, id: (await api("GET", `/groups/${group.id}/members`)).find((m) => m.name === "kai").id };
@@ -453,7 +466,6 @@ async function titles() {
   await start(NEW);
   const g = (await api("POST", "/groups", { name: "demo", cwd, lead: { engine, model } })).id;
   main_ = { g };
-  await switchThreads(g, true);
   await part("threads begun with the same words", async () => {
     const same = "@lead Look at the project and tell me in one sentence what is in it.";
     const begun = [];
@@ -477,7 +489,6 @@ async function twoPlaces() {
     await boss(main_, "Remember the word OTTER, it matters only here. Post exactly `READY-MAIN` with `quattro say`, once.");
     await once("READY-MAIN", main_);
     const before = row(main_).session_id;
-    await switchThreads(g, true);
     const t = (await api("POST", `/groups/${g}/threads`, { title: "Footer" })).group.id;
     side = { g: t, id: (await api("GET", `/groups/${t}/members`)).find((m) => m.name === "kai").id };
     await boss(side, "Remember the word HERON, it matters only here. Post exactly `READY-SIDE` with `quattro say`, once.");
@@ -582,16 +593,16 @@ async function twoPlaces() {
     check("each goes on in the conversation it had", row(main_).session_id === sessions[0] && row(side).session_id === sessions[1], [sessions, row(main_).session_id, row(side).session_id]);
   });
 
-  await part("switched off in the middle, and on again", async () => {
+  await part("closed in the middle, and opened again", async () => {
     const from = await both("off", "OFF-APPLE", "OFF-PEAR");
-    await switchThreads(main_.g, false);
+    await api("POST", `/groups/${side.g}/closed`, { by: "boss", closed: true, force: true });
     await until("the thread's turn to stop", () => runs(side, from)[0]?.status === "stopped");
     check("main goes on", runs(main_, from)[0]?.status === "running", runs(main_, from));
     open("off-main");
     open("off-side");
     await once("OFF-APPLE", main_);
     check("the thread is silent and keeps its message", !said("OFF-PEAR").length && pending(side) === 1 && runs(side, from).length === 1, [said("OFF-PEAR"), pending(side)]);
-    await switchThreads(main_.g, true);
+    await api("POST", `/groups/${side.g}/closed`, { by: "boss", closed: false });
     await api("POST", `/groups/${side.g}/members/kai/retry`);
     await once("OFF-PEAR", side);
     await boss(main_, "Post with `quattro say` exactly `LAST-MAIN` followed by the word I told you to remember at the start.");

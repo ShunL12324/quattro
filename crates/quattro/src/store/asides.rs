@@ -36,17 +36,8 @@ fn aside_row(r: &Row) -> rusqlite::Result<Message> {
 }
 
 impl Store {
-    /// Keeps what a member said during a run, and clears away what is too old or too many. `None`
-    /// where asides are not kept: outside projects with their threads switched on.
-    pub fn add_aside(&self, group_id: i64, member: &str, run_id: i64, text: &str) -> Result<Option<Message>> {
-        let g = self.group(group_id)?;
-        let on = match g.project {
-            Some(p) => self.group(p)?.threads,
-            None => g.threads,
-        };
-        if !on {
-            return Ok(None);
-        }
+    /// Keeps what a member said during a run, and clears away what is too old or too many.
+    pub fn add_aside(&self, group_id: i64, member: &str, run_id: i64, text: &str) -> Result<Message> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
             &format!(
@@ -64,7 +55,7 @@ impl Store {
             params![group_id, KEEP_DAYS, PER_GROUP, run_id, PER_RUN],
         )?;
         tx.commit()?;
-        Ok(Some(self.conn.query_row("SELECT * FROM asides WHERE id = ?", [id], aside_row)?))
+        Ok(self.conn.query_row("SELECT * FROM asides WHERE id = ?", [id], aside_row)?)
     }
 
     /// The newest thing a member said while it worked.
@@ -105,7 +96,6 @@ mod tests {
         let p = s.create_group("demo", "/p").unwrap();
         s.create_member(p.id, "kai", true, &MemberConfig { engine: Some("claude".into()), ..Default::default() })
             .unwrap();
-        s.set_threads(p.id, true).unwrap();
         p.id
     }
 
@@ -114,11 +104,11 @@ mod tests {
     }
 
     fn aside(s: &Store, g: i64, run: i64, text: &str) -> i64 {
-        s.add_aside(g, "kai", run, text).unwrap().unwrap().id
+        s.add_aside(g, "kai", run, text).unwrap().id
     }
 
     #[test]
-    fn only_a_project_with_threads_keeps_them() {
+    fn each_chat_keeps_its_own() {
         let s = Store::memory();
         let p = project(&s);
         let t = s.begin_thread(p, "Footer", true, None).unwrap().id;
@@ -126,9 +116,6 @@ mod tests {
         aside(&s, p, 1, "in main");
         aside(&s, t, 2, "in the thread");
         assert_eq!(s.last_aside(t).unwrap().unwrap().text, "in the thread");
-        s.set_threads(p, false).unwrap();
-        assert!(s.add_aside(p, "kai", 1, "x").unwrap().is_none());
-        assert!(s.add_aside(t, "kai", 2, "x").unwrap().is_none());
         s.delete_group(t).unwrap();
         assert!(s.last_aside(t).unwrap().is_none(), "they go with their thread");
     }
