@@ -7,7 +7,10 @@ const SIN = Math.sin((34 * Math.PI) / 180);
 const UP = Math.cos(Math.PI / 6);
 
 /** Where a point of the room is in the picture, in units: right and down of the floor's near-left corner. */
-export const project = ([x, y, z = 0]: Point): [number, number] => [x * COS + y * SIN, -(0.5 * (y * COS - x * SIN) + z * UP)];
+export const project = ([x, y, z = 0]: Point): [number, number] => [
+  x * COS + y * SIN,
+  -(0.5 * (y * COS - x * SIN) + z * UP),
+];
 
 /** A figure's picture, in units, and where in it the middle of its desk stands on the floor (parts of its size). */
 export const FIGURE = { size: 240 / 126, x: 0.52, y: 0.77 };
@@ -19,8 +22,8 @@ const WALL = 0.85;
 /** How high the heads of the back row reach at the back wall. */
 const HEADS = 1.2;
 const SLAB = 0.14;
-/** Desks a row of the largest rooms has. */
-const WIDEST = 8;
+/** Width to height of the place a room is drawn in. */
+const ASPECT = 1.45;
 
 export interface Plan {
   /** The floor's width and depth. */
@@ -30,18 +33,7 @@ export interface Plan {
   desks: [number, number][];
 }
 
-/** Desks in rows, wider than deep and with as few gaps as possible. */
-export function plan(count: number): Plan {
-  const n = Math.max(2, count);
-  let cols = 2;
-  let best = Infinity;
-  for (let c = 2; c <= Math.min(WIDEST, n); c++) {
-    const rows = Math.ceil(n / c);
-    if (rows > c) continue;
-    const score = rows * c - n + Math.abs(c - Math.sqrt(n * 1.6)) * 0.6;
-    if (score < best) [best, cols] = [score, c];
-  }
-  if (n > WIDEST * WIDEST) cols = WIDEST;
+function rows(n: number, cols: number): Plan {
   const w = cols * SEAT[0] + 2 * PAD;
   const d = Math.ceil(n / cols) * SEAT[1] + 2 * PAD;
   return {
@@ -54,6 +46,20 @@ export function plan(count: number): Plan {
   };
 }
 
+/** Desks in the rows that draw the figures largest. */
+export function plan(count: number): Plan {
+  const n = Math.max(2, count);
+  let best = rows(n, 2);
+  let least = Infinity;
+  for (let cols = 2; cols <= n; cols++) {
+    const p = rows(n, cols);
+    const { width, height } = bounds(p);
+    const size = Math.max(width / ASPECT, height);
+    if (size < least) [best, least] = [p, size];
+  }
+  return best;
+}
+
 export interface Box {
   left: number;
   top: number;
@@ -63,13 +69,15 @@ export interface Box {
 
 /** What the room takes of the picture, the heads at the back wall included. */
 export function bounds({ w, d }: Plan): Box {
-  const at = ([
-    [0, 0, -SLAB],
-    [w, 0, -SLAB],
-    [w, d, WALL],
-    [0, d, HEADS],
-    [0, 0, WALL],
-  ] as const).map(project);
+  const at = (
+    [
+      [0, 0, -SLAB],
+      [w, 0, -SLAB],
+      [w, d, WALL],
+      [0, d, HEADS],
+      [0, 0, WALL],
+    ] as const
+  ).map(project);
   const xs = at.map((p) => p[0]);
   const ys = at.map((p) => p[1]);
   const left = Math.min(...xs);
@@ -82,18 +90,80 @@ export function faces({ w, d }: Plan): { part: string; open?: boolean; points: s
   const face = (part: string, corners: Point[], open = false) => ({
     part,
     open,
-    points: corners.map((c) => project(c).map((v) => v.toFixed(3)).join(",")).join(" "),
+    points: corners
+      .map((c) =>
+        project(c)
+          .map((v) => v.toFixed(3))
+          .join(","),
+      )
+      .join(" "),
   });
   const out = [
-    face("slab", [[0, 0], [w, 0], [w, 0, -SLAB], [0, 0, -SLAB]]),
-    face("slab side", [[w, 0], [w, d], [w, d, -SLAB], [w, 0, -SLAB]]),
-    face("ground", [[0, 0], [w, 0], [w, d], [0, d]]),
+    face("slab", [
+      [0, 0],
+      [w, 0],
+      [w, 0, -SLAB],
+      [0, 0, -SLAB],
+    ]),
+    face("slab side", [
+      [w, 0],
+      [w, d],
+      [w, d, -SLAB],
+      [w, 0, -SLAB],
+    ]),
+    face("ground", [
+      [0, 0],
+      [w, 0],
+      [w, d],
+      [0, d],
+    ]),
   ];
-  for (let y = 0.93; y < d; y += 0.93) out.push(face("joint", [[0, y], [w, y]], true));
-  out.push(face("wall side", [[0, 0], [0, d], [0, d, WALL], [0, 0, WALL]]));
-  out.push(face("wall", [[0, d], [w, d], [w, d, WALL], [0, d, WALL]]));
+  for (let y = 0.93; y < d; y += 0.93)
+    out.push(
+      face(
+        "joint",
+        [
+          [0, y],
+          [w, y],
+        ],
+        true,
+      ),
+    );
+  out.push(
+    face("wall side", [
+      [0, 0],
+      [0, d],
+      [0, d, WALL],
+      [0, 0, WALL],
+    ]),
+  );
+  out.push(
+    face("wall", [
+      [0, d],
+      [w, d],
+      [w, d, WALL],
+      [0, d, WALL],
+    ]),
+  );
   for (let y = 0.5; y + 1.3 < d; y += 1.6)
-    out.push(face("pane", [[0, y, 0.3], [0, y + 1.25, 0.3], [0, y + 1.25, 0.7], [0, y, 0.7]]));
-  out.push(face("rim", [[0, 0, WALL], [0, d, WALL], [w, d, WALL]], true));
+    out.push(
+      face("pane", [
+        [0, y, 0.3],
+        [0, y + 1.25, 0.3],
+        [0, y + 1.25, 0.7],
+        [0, y, 0.7],
+      ]),
+    );
+  out.push(
+    face(
+      "rim",
+      [
+        [0, 0, WALL],
+        [0, d, WALL],
+        [w, d, WALL],
+      ],
+      true,
+    ),
+  );
   return out;
 }

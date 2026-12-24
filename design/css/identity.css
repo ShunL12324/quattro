@@ -43,6 +43,13 @@
     animation: turn var(--live-turn) var(--live-steps) infinite;
   }
 }
+/* A member's face: its figure's head (design/people). */
+.av .face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 /* A portrait: a silver form pre-rendered for each theme (design/js/lib/avatars.js). */
 .av .form {
   display: block;
