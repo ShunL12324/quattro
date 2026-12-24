@@ -14,6 +14,7 @@ interface NoticeParams {
   relay_failed: { group: string; computer: string; reason: string };
   member_joined: { by: string; member: string; engine: string; model?: string | null; role?: string };
   member_left: { by: string; member: string };
+  thread_closed: { by: string; thread: number; title: string; result: string | null };
   member_rejoined: { by: string; member: string; memory: boolean };
   chain_paused: { count: number };
   turn_failed: { member: string; error: string };
@@ -79,6 +80,16 @@ const NOTICES: {
   member_left: {
     icon: "leave",
     text: ({ by, member }) => i18n.t("notices:member_left", { by: who(by), member }),
+  },
+  thread_closed: {
+    icon: "done",
+    text: ({ by, title, result }) =>
+      i18n.t("notices:thread_closed", {
+        by: who(by),
+        title,
+        result: result ?? undefined,
+        context: result ? "result" : undefined,
+      }),
   },
   member_rejoined: {
     icon: "restore",

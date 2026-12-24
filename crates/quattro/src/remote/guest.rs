@@ -443,7 +443,8 @@ async fn events(
     client: &reqwest::Client,
     cancel: &CancellationToken,
 ) -> Result<(), Down> {
-    let req = client.get(format!("https://{}/api/events?relay_refs=1", h.address)).bearer_auth(&h.token).send();
+    let req =
+        client.get(format!("https://{}/api/events?relay_refs=1&threads=1", h.address)).bearer_auth(&h.token).send();
     let mut res = tokio::select! {
         _ = cancel.cancelled() => return Ok(()),
         r = tokio::time::timeout(Duration::from_secs(8), req) => match r {

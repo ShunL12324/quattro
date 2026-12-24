@@ -414,7 +414,7 @@ impl Drop for IpSlot {
 
 /// What a device reaches: the daemon's API behind the device check, plus pairing.
 fn router(app: Arc<App>) -> Router {
-    crate::api::routes()
+    crate::api::routes(&app)
         .layer(axum::middleware::from_fn_with_state(app.clone(), require_device))
         .route("/remote/hello", get(hello))
         .route("/remote/pair", post(pair))
@@ -617,6 +617,9 @@ const ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/groups"),
     ("GET", "/api/groups/{g}"),
     ("PATCH", "/api/groups/{g}"),
+    ("GET", "/api/groups/{g}/threads"),
+    ("POST", "/api/groups/{g}/threads"),
+    ("POST", "/api/groups/{g}/closed"),
     ("GET", "/api/groups/{g}/messages"),
     ("POST", "/api/groups/{g}/messages"),
     ("GET", "/api/groups/{g}/attachments"),
@@ -665,7 +668,7 @@ const ALLOWED: &[(&str, &str)] = &[
 ];
 
 /// What a group edit from a paired computer may change (not its folder, not its IM channel).
-const GROUP_FIELDS: &[&str] = &["name", "chain_budget"];
+const GROUP_FIELDS: &[&str] = &["name", "chain_budget", "title"];
 
 pub fn allowed(method: &Method, route: &str) -> bool {
     ALLOWED.iter().any(|(m, r)| *m == method.as_str() && *r == route)
@@ -740,7 +743,7 @@ pub(crate) mod tests {
     pub(crate) struct Pair {
         pub(crate) host: Arc<App>,
         pub(crate) guest: Arc<App>,
-        base: String,
+        pub(crate) base: String,
         cancel: CancellationToken,
     }
 

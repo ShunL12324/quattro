@@ -59,6 +59,8 @@ pub struct App {
     pub changes: crate::changes::Cache,
     library_edit: Mutex<()>,
     events: broadcast::Sender<Event>,
+    /// Which groups are threads, and of which project (Self::project_of, for every event sent).
+    threads: Mutex<HashMap<i64, i64>>,
     /// Pinged whenever someone may need waking.
     pub wake: Notify,
     /// member id -> running turn
@@ -128,6 +130,33 @@ pub fn ask_text(ask: &crate::model::Ask, mark: &str) -> String {
 /// How the recommended option of a decision is marked in its stored text.
 pub const RECOMMENDED: &str = " (recommended)";
 
+/// A thread's title until it is given one: the first sentence of its first message, without who it
+/// is for, cut short; the first file's name when there are no words.
+fn first_words(text: &str, files: &[String]) -> String {
+    const MAX: usize = 40;
+    let words = |s: &str| s.split_whitespace().filter(|w| !w.starts_with('@')).collect::<Vec<_>>().join(" ");
+    let Some(line) = text.lines().map(words).find(|l| !l.is_empty()) else {
+        let file = files.first().and_then(|f| f.rsplit(['/', '\\']).next());
+        return file.unwrap_or(text.trim()).to_string();
+    };
+    let mut end = line.len();
+    let mut chars = line.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        // (the first three: the full-width stop, exclamation and question marks)
+        let last = matches!(c, '\u{3002}' | '\u{ff01}' | '\u{ff1f}')
+            || (matches!(c, '.' | '!' | '?') && chars.peek().is_none_or(|n| n.1 == ' '));
+        if last {
+            end = i;
+            break;
+        }
+    }
+    let sentence = if end == 0 { &line } else { &line[..end] };
+    match sentence.char_indices().nth(MAX) {
+        Some((cut, _)) => format!("{}…", sentence[..cut].trim_end()),
+        None => sentence.to_string(),
+    }
+}
+
 /// Who wakes for a message. Pure routing policy:
 /// - `@all` wakes every member except the sender;
 /// - `@name` wakes that member (never the sender);
@@ -145,12 +174,14 @@ pub fn route<'a>(sender: &str, mentions: &[String], members: &'a [Member]) -> Ve
 impl App {
     pub fn new(cfg: Config, store: Store) -> Arc<Self> {
         let (events, _) = broadcast::channel(1024);
+        let threads = store.groups().unwrap_or_default().iter().filter_map(|g| Some((g.id, g.project?))).collect();
         let remote = crate::remote::Remote::new(&cfg.home);
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
             cfg,
             store: Mutex::new(store),
             events,
+            threads: Mutex::new(threads),
             changes: Default::default(),
             library_edit: Mutex::new(()),
             wake: Notify::new(),
@@ -304,6 +335,8 @@ impl App {
             let m = db.create_member(g.id, "lead", true, &lead)?;
             (g, m)
         };
+        // (a deleted thread's number may be given again)
+        self.thread_ids().remove(&group.id);
         self.emit(Event::Group { group: group.clone() });
         self.emit_member(&member);
         Ok(group)
@@ -317,8 +350,18 @@ impl App {
         chain_budget: Option<i64>,
     ) -> Result<Group> {
         let cwd = cwd.map(project_dir).transpose()?;
-        let g = self.db().update_group(id, name, cwd.as_deref(), chain_budget)?;
+        let (g, threads) = {
+            let db = self.db();
+            if db.group(id)?.project.is_some() {
+                bail!("a thread has its project's name, folder and relay budget; change them there");
+            }
+            let g = db.update_group(id, name, cwd.as_deref(), chain_budget)?;
+            (g, db.threads(id)?)
+        };
         self.emit(Event::Group { group: g.clone() });
+        for group in threads {
+            self.emit(Event::Group { group });
+        }
         Ok(g)
     }
 
@@ -379,22 +422,144 @@ impl App {
 
     /// Begins a thread of a project: a chat of its own with the same folder and the same people,
     /// each with a conversation of its own there, blank until it is first woken.
-    pub fn begin_thread(&self, project: i64, title: &str) -> Result<Group> {
+    /// It begins with the boss's first message there; without a `title` its title is the start of
+    /// that message until the lead gives it one.
+    pub fn begin_thread(
+        &self,
+        project: i64,
+        title: &str,
+        text: &str,
+        extra: &MessageExtra,
+    ) -> Result<(Group, Option<Message>)> {
+        let silent = text.trim().is_empty() && extra.attachments.is_empty();
         let title = title.trim();
-        if title.is_empty() {
-            bail!("the thread needs a title");
+        if title.is_empty() && silent {
+            return Err(coded("message_empty", json!({}), "a thread begins with a title or a message"));
         }
         let (group, members) = {
             let db = self.db();
-            let g = db.begin_thread(project, title)?;
+            let first = first_words(text, &extra.attachments);
+            let g = db.begin_thread(project, if title.is_empty() { &first } else { title }, !title.is_empty())?;
             let members = db.members(g.id)?;
             (g, members)
         };
+        self.thread_ids().insert(group.id, project);
         self.emit(Event::Group { group: group.clone() });
         for m in &members {
             self.emit_member(m);
         }
-        Ok(group)
+        if silent {
+            return Ok((group, None));
+        }
+        match self.post(group.id, BOSS, text, extra) {
+            Ok(m) => Ok((group, Some(m))),
+            // nothing is kept of a thread that never began
+            Err(e) => {
+                self.delete_group(group.id)?;
+                Err(e)
+            }
+        }
+    }
+
+    pub fn title_thread(&self, id: i64, title: &str) -> Result<Group> {
+        let title = title.trim();
+        if title.is_empty() {
+            bail!("the thread needs a title");
+        }
+        let g = self.db().title_thread(id, title)?;
+        self.emit(Event::Group { group: g.clone() });
+        Ok(g)
+    }
+
+    /// Closes a thread with what came of it in one line; the chat it came from is told, waking
+    /// nobody. While something is unfinished there it is refused with what (`thread_unfinished`),
+    /// unless `force`: then its open questions are withdrawn, its turns stopped, its cards left as
+    /// they are. The lead never closes over an open question to the boss.
+    pub fn close_thread(&self, id: i64, by: &str, result: &str, force: bool) -> Result<Group> {
+        self.require_lead_or_boss(id, by)?;
+        let result = Some(result.trim()).filter(|r| !r.is_empty());
+        if by != BOSS && result.is_none() {
+            bail!("say in one line what came of it");
+        }
+        let (g, withdrawn, at_work, told) = {
+            let db = self.db();
+            let g = db.group(id)?;
+            let Some(project) = g.project else {
+                return Err(coded("main_stays", json!({}), "the main chat cannot be closed"));
+            };
+            db.check_on(&g)?;
+            if g.closed_at.is_some() {
+                return Ok(g);
+            }
+            let asks = db.open_asks(id)?;
+            let cards = db.cards(id)?;
+            let open: Vec<_> = cards.iter().filter(|c| c.status != "done").collect();
+            // (the lead closing it is at work itself)
+            let at_work: Vec<Member> =
+                db.members(id)?.into_iter().filter(|m| m.status == "working" && m.name != by).collect();
+            let blocked = !asks.is_empty() || !open.is_empty() || !at_work.is_empty();
+            if blocked && (!force || (by != BOSS && !asks.is_empty())) {
+                let names: Vec<&str> = at_work.iter().map(|m| m.name.as_str()).collect();
+                let line = |s: &str| s.lines().next().unwrap_or_default().to_string();
+                let asks: Vec<_> = asks
+                    .iter()
+                    .map(|a| json!({ "id": a.id, "text": line(a.ask.as_ref().map_or(&a.text, |x| &x.prompt)) }))
+                    .collect();
+                let cards: Vec<_> =
+                    open.iter().map(|c| json!({ "id": c.id, "title": c.title, "assignee": c.assignee })).collect();
+                let mut left = vec![];
+                left.extend((!asks.is_empty()).then(|| format!("{} open questions to the boss", asks.len())));
+                left.extend((!open.is_empty()).then(|| {
+                    let ids: Vec<String> = open.iter().map(|c| format!("#card-{}", c.id)).collect();
+                    format!("open cards {}", ids.join(", "))
+                }));
+                left.extend((!names.is_empty()).then(|| format!("at work: {}", names.join(", "))));
+                return Err(coded(
+                    "thread_unfinished",
+                    json!({ "asks": asks, "cards": cards, "at_work": names }),
+                    format!("this thread is not finished ({})", left.join("; ")),
+                ));
+            }
+            let (g, withdrawn) = db.close_thread(id, result)?;
+            // where it came from, if that chat still goes on; else main
+            let from = g.origin.as_ref().map(|o| o.thread).filter(|t| db.check_open(*t).is_ok());
+            (g, withdrawn, at_work, from.unwrap_or(project))
+        };
+        for m in &at_work {
+            self.stop(m.id);
+        }
+        for message in withdrawn {
+            self.emit(Event::Message { group_id: id, message });
+        }
+        self.emit(Event::Group { group: g.clone() });
+        let title = g.title.as_deref().unwrap_or_default();
+        self.system_message(told, crate::coded::Notice::thread_closed(by, id, title, result));
+        Ok(g)
+    }
+
+    /// Opens a closed thread again, as it was: what waited there goes on.
+    pub fn reopen_thread(&self, id: i64, by: &str) -> Result<Group> {
+        if by != BOSS {
+            bail!("only the boss reopens a thread");
+        }
+        let g = {
+            let db = self.db();
+            let g = db.group(id)?;
+            db.check_on(&g)?;
+            db.reopen_thread(id)?
+        };
+        self.emit(Event::Group { group: g.clone() });
+        self.wake.notify_one();
+        Ok(g)
+    }
+
+    /// The project a thread belongs to; `None` for a project.
+    pub fn project_of(&self, group_id: i64) -> Option<i64> {
+        self.thread_ids().get(&group_id).copied()
+    }
+
+    fn thread_ids(&self) -> MutexGuard<'_, HashMap<i64, i64>> {
+        self.threads.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     // ------------------------------------------------------------ messages
@@ -463,8 +628,8 @@ impl App {
         let (msg, woken, group, routed) = {
             let db = self.db();
             // (a notice still lands: a wake-up that fires waits there with the rest)
-            if sender != SYSTEM && !db.thread_on(group_id)? {
-                bail!("this thread is switched off with its project's threads");
+            if sender != SYSTEM {
+                db.check_open(group_id)?;
             }
             // a paired computer's message names only files it already sent here
             if extra.remote {
@@ -591,6 +756,11 @@ impl App {
         }
         let sender = format!("lead@{}", from["group"].as_str().unwrap_or("?"));
         let extra = MessageExtra { attachments, meta: Some(json!({ "from": from })), ..MessageExtra::default() };
+        // (a thread where nobody works any more: its project's main chat takes it, so it is not lost)
+        let group_id = match self.project_of(group_id) {
+            Some(project) if self.db().check_open(group_id).is_err() => project,
+            _ => group_id,
+        };
         let (msg, lead, revived) = self.db().receive_relay(group_id, &sender, text, &extra, receipt)?;
         self.emit(Event::Message { group_id, message: msg.clone() });
         self.deliver_live(group_id, &[lead]);
@@ -1341,6 +1511,21 @@ pub fn dunce(p: &std::path::Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_thread_without_a_title_is_called_by_its_first_sentence() {
+        let title =
+            |text: &str, files: &[&str]| first_words(text, &files.iter().map(|f| f.to_string()).collect::<Vec<_>>());
+        assert_eq!(title("@lead  Fix the footer v1.2. Then the rest", &[]), "Fix the footer v1.2");
+        assert_eq!(
+            title("\n@kai @lead\n\u{6539}\u{9875}\u{811a}\u{3002}\u{8fd8}\u{6709}", &[]),
+            "\u{6539}\u{9875}\u{811a}"
+        );
+        assert_eq!(title(&"word ".repeat(30), &[]).chars().count(), 40);
+        assert_eq!(title("", &["C:/p/.quattro/attachments/plan.pdf"]), "plan.pdf");
+        assert_eq!(title("@kai", &[]), "@kai");
+        assert_eq!(title("...", &[]), "..");
+    }
 
     /// #card-820: only the lead or the boss closes a card; a card given to someone wakes them.
     #[test]

@@ -258,7 +258,11 @@ fn group_row(r: &Row) -> rusqlite::Result<Group> {
         created_at: r.get("created_at")?,
         project: r.get("project")?,
         title: r.get("title")?,
+        titled: r.get("titled")?,
         threads: r.get("threads")?,
+        closed_at: r.get("closed_at")?,
+        result: r.get("result")?,
+        origin: r.get::<_, Option<String>>("origin")?.and_then(|o| serde_json::from_str(&o).ok()),
     })
 }
 
@@ -453,7 +457,11 @@ fn migrate(conn: &Connection) -> Result<()> {
         tx.execute_batch(
             "ALTER TABLE groups ADD COLUMN project INTEGER REFERENCES groups(id) ON DELETE CASCADE;
              ALTER TABLE groups ADD COLUMN title TEXT;
+             ALTER TABLE groups ADD COLUMN titled INTEGER NOT NULL DEFAULT 1;
              ALTER TABLE groups ADD COLUMN threads INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE groups ADD COLUMN closed_at TEXT;
+             ALTER TABLE groups ADD COLUMN result TEXT;
+             ALTER TABLE groups ADD COLUMN origin TEXT;
              ALTER TABLE members ADD COLUMN person INTEGER;",
         )?;
         tx.commit()?;
@@ -689,15 +697,19 @@ impl Store {
         cwd: Option<&str>,
         chain_budget: Option<i64>,
     ) -> Result<Group> {
+        let tx = self.conn.unchecked_transaction()?;
         if let Some(v) = name {
-            self.conn.execute("UPDATE groups SET name = ? WHERE id = ?", params![v, id])?;
+            tx.execute("UPDATE groups SET name = ? WHERE id = ?", params![v, id])?;
+            self.rename_with_project(id)?;
         }
+        // (its threads work in the same folder, each with the same relay budget)
         if let Some(v) = cwd {
-            self.conn.execute("UPDATE groups SET cwd = ? WHERE id = ?", params![v, id])?;
+            tx.execute("UPDATE groups SET cwd = ?1 WHERE id = ?2 OR project = ?2", params![v, id])?;
         }
         if let Some(v) = chain_budget {
-            self.conn.execute("UPDATE groups SET chain_budget = ? WHERE id = ?", params![v, id])?;
+            tx.execute("UPDATE groups SET chain_budget = ?1 WHERE id = ?2 OR project = ?2", params![v, id])?;
         }
+        tx.commit()?;
         self.group(id)
     }
 
@@ -1318,10 +1330,18 @@ impl Store {
     }
 
     /// A group's wake-ups (`None`: every group's), oldest first.
-    pub fn wakeups(&self, group_id: Option<i64>) -> Result<Vec<crate::wakeups::Wakeup>> {
-        let mut st = self.conn.prepare("SELECT * FROM wakeups WHERE ?1 IS NULL OR group_id = ?1 ORDER BY id")?;
+    pub fn wakeups(&self, group_id: i64) -> Result<Vec<crate::wakeups::Wakeup>> {
+        let mut st = self.conn.prepare("SELECT * FROM wakeups WHERE group_id = ? ORDER BY id")?;
         let rows = st.query_map([group_id], crate::wakeups::row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The wake-ups that may fire now: all but those of threads where nobody works (closed, or
+    /// switched off), which go on once the thread does.
+    pub fn live_wakeups(&self) -> Result<Vec<crate::wakeups::Wakeup>> {
+        let sql = format!("SELECT * FROM wakeups WHERE group_id NOT IN ({}) ORDER BY id", threads::ASLEEP);
+        let mut st = self.conn.prepare(&sql)?;
+        Ok(st.query_map([], crate::wakeups::row)?.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn delete_wakeup(&self, id: i64) -> Result<bool> {
@@ -1604,9 +1624,8 @@ impl Store {
         let sql = format!(
             "SELECT {MEMBER_COLS} FROM members m WHERE removed = 0 AND status = 'idle' AND EXISTS
              (SELECT 1 FROM inbox i WHERE i.member_id = m.id AND i.acked = 0 AND i.run_id IS NULL)
-             AND NOT EXISTS (SELECT 1 FROM groups t JOIN groups p ON p.id = t.project
-                             WHERE t.id = m.group_id AND p.threads = 0)
-             ORDER BY id"
+             AND m.group_id NOT IN ({}) ORDER BY id",
+            threads::ASLEEP
         );
         let mut st = self.conn.prepare(&sql)?;
         Ok(st.query_map([], member_row)?.collect::<rusqlite::Result<_>>()?)

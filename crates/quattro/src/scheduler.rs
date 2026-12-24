@@ -204,7 +204,7 @@ enum Budget {
     Allow,
     Deny,
     /// Denied, and this call is the one that paused the group.
-    JustPaused(Group),
+    JustPaused(Box<Group>),
 }
 
 /// Messages from the boss always wake. A member waking another (its own message) spends the
@@ -224,7 +224,11 @@ fn check_budget(db: &crate::store::Store, group: &Group, pending: &[Message]) ->
         return Ok(Budget::Allow);
     }
     if group.chain_used >= group.chain_budget {
-        return Ok(if db.pause_chain(group.id)? { Budget::JustPaused(db.group(group.id)?) } else { Budget::Deny });
+        return Ok(if db.pause_chain(group.id)? {
+            Budget::JustPaused(Box::new(db.group(group.id)?))
+        } else {
+            Budget::Deny
+        });
     }
     db.charge_chain(group.id)?;
     Ok(Budget::Allow)
@@ -241,7 +245,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         Budget::Deny => return Ok(None),
         Budget::JustPaused(g) => {
             drop(db);
-            app.emit(Event::Group { group: g.clone() });
+            app.emit(Event::Group { group: *g.clone() });
             app.system_message(g.id, crate::coded::Notice::chain_paused(g.chain_budget));
             return Ok(None);
         }
@@ -1090,7 +1094,7 @@ mod tests {
         };
         assert!(app.set_threads(g, true).unwrap().threads);
         assert_eq!(std::fs::read_dir(home.path().join("backups")).unwrap().count(), 1);
-        let t = app.begin_thread(g, "Footer").unwrap().id;
+        let t = app.begin_thread(g, "Footer", "", &MessageExtra::default()).unwrap().0.id;
         let place = |g: i64| app.member(g, "kai").unwrap();
         app.create_card(g, BOSS, "Header card", "", None, None, &[]).unwrap();
         app.create_card(t, BOSS, "Footer card", "", None, None, &[]).unwrap();
@@ -1110,7 +1114,7 @@ mod tests {
         assert_eq!(b.member.session_id, None, "a conversation of its own, blank");
         assert!(a.prompt.contains("APPLE") && !a.prompt.contains("PEAR") && !a.prompt.contains("Footer card"));
         assert!(b.prompt.contains("PEAR") && !b.prompt.contains("APPLE") && !b.prompt.contains("Header card"));
-        assert_ne!(a.system, b.system, "each names its own chat and scratch folder");
+        assert_ne!(a.system, b.system, "each names its own scratch folder");
         for name in ["QUATTRO_GROUP", "TEMP"] {
             let of = |env: Vec<(String, String)>| env.into_iter().find(|(k, _)| k == name).unwrap().1;
             assert_ne!(of(member_env(&app, g, &a.member).await), of(member_env(&app, t, &b.member).await), "{name}");

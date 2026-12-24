@@ -6,10 +6,16 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
+use serde_json::json;
 
-use super::{Store, group_row};
-use crate::model::{Group, now};
+use super::{Store, group_row, message_row};
+use crate::coded::coded;
+use crate::model::{Group, Message, now};
+
+/// The threads nobody works in: closed, or switched off with their project's.
+pub(super) const ASLEEP: &str = "SELECT t.id FROM groups t JOIN groups p ON p.id = t.project
+                                  WHERE t.closed_at IS NOT NULL OR p.threads = 0";
 
 impl Store {
     /// A project's threads, oldest first (main is the project itself, not among them).
@@ -23,34 +29,121 @@ impl Store {
         self.group(project)
     }
 
-    /// False only for a thread whose project has its threads switched off.
-    pub fn thread_on(&self, group_id: i64) -> Result<bool> {
-        match self.group(group_id)?.project {
-            Some(p) => Ok(self.group(p)?.threads),
-            None => Ok(true),
+    /// Refuses what would go on in a thread where nobody works: closed, or switched off with its
+    /// project's threads.
+    pub fn check_open(&self, group_id: i64) -> Result<()> {
+        let g = self.group(group_id)?;
+        self.check_on(&g)?;
+        if g.closed_at.is_some() {
+            return Err(coded("thread_closed", json!({}), "this thread is closed; the boss can reopen it"));
         }
+        Ok(())
+    }
+
+    /// Refuses a thread whose project has its threads switched off.
+    pub fn check_on(&self, g: &Group) -> Result<()> {
+        if let Some(p) = g.project
+            && !self.group(p)?.threads
+        {
+            return Err(coded("thread_off", json!({}), "this thread is switched off with its project's threads"));
+        }
+        Ok(())
+    }
+
+    /// A name no other group has for the project's thread `title` (names are unique: the same
+    /// title again gets a number).
+    fn thread_name(&self, project: &str, title: &str, own: i64) -> Result<String> {
+        let base = format!("{project} · {title}");
+        let mut name = base.clone();
+        let mut n = 1;
+        while self.conn.prepare("SELECT 1 FROM groups WHERE name = ? AND id != ?")?.exists(params![name, own])? {
+            n += 1;
+            name = format!("{base} ({n})");
+        }
+        Ok(name)
+    }
+
+    pub fn title_thread(&self, id: i64, title: &str) -> Result<Group> {
+        let g = self.group(id)?;
+        let p = self.group(g.project.context("not a thread")?)?;
+        let name = self.thread_name(&p.name, title, id)?;
+        self.conn
+            .execute("UPDATE groups SET name = ?, title = ?, titled = 1 WHERE id = ?", params![name, title, id])?;
+        self.group(id)
+    }
+
+    /// The project's name changed: its threads' names begin with it.
+    pub(super) fn rename_with_project(&self, project: i64) -> Result<()> {
+        let p = self.group(project)?;
+        for t in self.threads(project)? {
+            let name = self.thread_name(&p.name, t.title.as_deref().unwrap_or_default(), t.id)?;
+            self.conn.execute("UPDATE groups SET name = ? WHERE id = ?", params![name, t.id])?;
+        }
+        Ok(())
+    }
+
+    /// Closes a thread, with its open questions to the boss withdrawn (returned as they are now):
+    /// each stays in the chat as a plain message, `meta.withdrawn`.
+    pub fn close_thread(&self, id: i64, result: Option<&str>) -> Result<(Group, Vec<Message>)> {
+        let tx = self.conn.unchecked_transaction()?;
+        let asks: Vec<i64> = self.open_asks(id)?.iter().map(|a| a.id).collect();
+        for ask in &asks {
+            tx.execute(
+                "UPDATE messages SET kind = 'chat', meta = json_set(COALESCE(meta, '{}'), '$.withdrawn', json('true'))
+                 WHERE id = ?",
+                [ask],
+            )?;
+        }
+        tx.execute("UPDATE groups SET closed_at = ?, result = ? WHERE id = ?", params![now(), result, id])?;
+        tx.commit()?;
+        let asks = asks.into_iter().map(|a| self.message(id, a)).collect::<Result<_>>()?;
+        Ok((self.group(id)?, asks))
+    }
+
+    pub fn reopen_thread(&self, id: i64) -> Result<Group> {
+        self.conn.execute("UPDATE groups SET closed_at = NULL, result = NULL WHERE id = ?", [id])?;
+        self.group(id)
+    }
+
+    /// The last thing said in a chat, notices left out.
+    pub fn last_said(&self, group_id: i64) -> Result<Option<Message>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT * FROM messages WHERE group_id = ? AND kind NOT IN ('system', 'note') ORDER BY id DESC LIMIT 1",
+                [group_id],
+                message_row,
+            )
+            .optional()?)
+    }
+
+    /// Members not at work whose turn is still to come: they wait on something (crate::waiting), or
+    /// a message to them has not started a turn yet. (Who waits on the boss is not among them: the
+    /// question is counted on its own, Self::boss_waiting.)
+    pub fn waited_for(&self, group_id: i64) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare(
+            "SELECT name FROM members m WHERE group_id = ? AND removed = 0 AND status != 'working'
+             AND (json_extract(waiting, '$.kind') != 'boss' OR (status = 'idle' AND EXISTS
+                  (SELECT 1 FROM inbox i WHERE i.member_id = m.id AND i.acked = 0 AND i.run_id IS NULL)))
+             ORDER BY is_lead DESC, id",
+        )?;
+        Ok(st.query_map([group_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Makes a thread with a row for each of the project's people (their setup, no conversation yet).
-    pub fn begin_thread(&self, project: i64, title: &str) -> Result<Group> {
+    pub fn begin_thread(&self, project: i64, title: &str, titled: bool) -> Result<Group> {
         let p = self.group(project)?;
         if p.project.is_some() {
             bail!("{} is a thread itself", p.name);
         }
         if !p.threads {
-            bail!("{} has its threads switched off", p.name);
+            return Err(coded("thread_off", json!({}), format!("{} has its threads switched off", p.name)));
         }
         let tx = self.conn.unchecked_transaction()?;
-        // names are unique: the same title again gets a number
-        let mut name = format!("{} · {title}", p.name);
-        let mut n = 1;
-        while tx.prepare("SELECT 1 FROM groups WHERE name = ?")?.exists([&name])? {
-            n += 1;
-            name = format!("{} · {title} ({n})", p.name);
-        }
+        let name = self.thread_name(&p.name, title, 0)?;
         tx.execute(
-            "INSERT INTO groups (name, cwd, chain_budget, created_at, project, title) VALUES (?, ?, ?, ?, ?, ?)",
-            params![name, p.cwd, p.chain_budget, now(), project, title],
+            "INSERT INTO groups (name, cwd, chain_budget, created_at, project, title, titled) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            params![name, p.cwd, p.chain_budget, now(), project, title, titled],
         )?;
         let id = tx.last_insert_rowid();
         tx.execute(
@@ -88,14 +181,14 @@ mod tests {
         s.create_member(p.id, "lead", true, &cfg("claude")).unwrap();
         let kai = s.create_member(p.id, "kai", false, &cfg("codex")).unwrap();
         s.set_session(kai.id, Some("main-session")).unwrap();
-        assert!(s.begin_thread(p.id, "Footer").is_err(), "off until switched on");
+        assert!(s.begin_thread(p.id, "Footer", true).is_err(), "off until switched on");
         assert!(s.set_threads(p.id, true).unwrap().threads);
 
-        let a = s.begin_thread(p.id, "Footer").unwrap();
-        let b = s.begin_thread(p.id, "Footer").unwrap();
+        let a = s.begin_thread(p.id, "Footer", true).unwrap();
+        let b = s.begin_thread(p.id, "Footer", true).unwrap();
         assert_eq!((a.project, a.title.as_deref(), a.cwd.as_str()), (Some(p.id), Some("Footer"), "/p"));
         assert_ne!(a.name, b.name);
-        assert!(s.begin_thread(a.id, "deeper").is_err(), "a thread belongs to a project");
+        assert!(s.begin_thread(a.id, "deeper", true).is_err(), "a thread belongs to a project");
         assert_eq!(s.threads(p.id).unwrap().len(), 2);
         for t in [&a, &b] {
             let there = s.member_by_name(t.id, "kai").unwrap();
@@ -115,7 +208,7 @@ mod tests {
         let due = |s: &Store| s.members_to_wake().unwrap().into_iter().map(|m| m.id).collect::<Vec<_>>();
         assert_eq!(due(&s), [kai.id, there.id]);
         s.set_threads(p.id, false).unwrap();
-        assert!(!s.thread_on(a.id).unwrap() && s.thread_on(p.id).unwrap());
+        assert!(s.check_open(a.id).is_err() && s.check_open(p.id).is_ok());
         assert_eq!(due(&s), [kai.id]);
         s.set_threads(p.id, true).unwrap();
         assert_eq!(due(&s), [kai.id, there.id]);

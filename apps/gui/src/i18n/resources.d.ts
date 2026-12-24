@@ -602,6 +602,10 @@ export interface Resources {
     "launch_shell_missing": "{{program}} was not found in {{shell}}";
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
     "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
+    "thread_off": "Threads are switched off in this project. Switch them on to go on here.";
+    "thread_closed": "This thread is closed. Reopen it to go on.";
+    "thread_unfinished": "Something in this thread is not finished yet.";
+    "main_stays": "The main chat cannot be closed.";
   };
   "files": {
     "loading": "Loading…";
@@ -830,6 +834,8 @@ export interface Resources {
     "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}";
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";
     "member_left": "{{by}} dismissed {{member}}";
+    "thread_closed": "{{by}} closed the thread “{{title}}”";
+    "thread_closed_result": "{{by}} closed the thread “{{title}}”: {{result}}";
     "member_rejoined": "{{by}} restored {{member}} (previous context kept)";
     "member_rejoined_fresh": "{{by}} restored {{member}} (starting a fresh session)";
     "chain_paused_one": "Since you last spoke, members have woken each other {{count}} time in a row, so the team paused. Send a message to continue.";
@@ -878,6 +884,7 @@ export interface Resources {
       "relay_failed": "Message from another group not received";
       "member_joined": "Member joined";
       "member_left": "Member left";
+      "thread_closed": "Thread closed";
       "member_rejoined": "Member restored";
       "chain_paused": "Team paused";
       "turn_failed": "Turn failed";

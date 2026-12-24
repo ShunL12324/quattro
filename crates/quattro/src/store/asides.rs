@@ -68,7 +68,6 @@ impl Store {
     }
 
     /// The newest thing a member said while it worked.
-    #[allow(dead_code)] // (the list of threads is to use it)
     pub fn last_aside(&self, group_id: i64) -> Result<Option<Message>> {
         Ok(self
             .conn
@@ -122,7 +121,7 @@ mod tests {
     fn only_a_project_with_threads_keeps_them() {
         let s = Store::memory();
         let p = project(&s);
-        let t = s.begin_thread(p, "Footer").unwrap().id;
+        let t = s.begin_thread(p, "Footer", true).unwrap().id;
         assert_eq!(s.last_aside(t).unwrap().map(|m| m.text), None);
         aside(&s, p, 1, "in main");
         aside(&s, t, 2, "in the thread");

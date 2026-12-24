@@ -41,10 +41,10 @@ impl IntoResponse for ApiError {
             Some(c) => json!({ "error": format!("{:#}", self.0), "code": c.code, "params": c.params }),
             None => json!({ "error": format!("{:#}", self.0) }),
         };
-        let status = if coded.is_some_and(|c| c.code == "library_too_large") {
-            StatusCode::PAYLOAD_TOO_LARGE
-        } else {
-            StatusCode::BAD_REQUEST
+        let status = match coded.map(|c| c.code) {
+            Some("library_too_large") => StatusCode::PAYLOAD_TOO_LARGE,
+            Some("thread_unfinished") => StatusCode::CONFLICT,
+            _ => StatusCode::BAD_REQUEST,
         };
         (status, Json(body)).into_response()
     }
@@ -100,7 +100,7 @@ async fn message_limit_response(res: Response) -> Response {
 
 /// The daemon's API on 127.0.0.1: the app, the CLI, members (the local token).
 pub fn router(app: Arc<App>) -> Router {
-    routes()
+    routes(&app)
         // the token check runs inside CORS: a preflight is answered without it
         .layer(axum::middleware::from_fn_with_state(app.clone(), crate::auth::require))
         .layer(crate::auth::cors())
@@ -109,7 +109,7 @@ pub fn router(app: Arc<App>) -> Router {
 
 /// Every route, before access control: the local router and the one paired computers reach
 /// (crate::remote::host) put their own checks around it.
-pub fn routes() -> Router<Arc<App>> {
+pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
     let g = "/api/groups/{g}";
     Router::new()
         .route("/api/health", get(health))
@@ -125,6 +125,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
         .route(&format!("{g}/threads"), get(list_threads).post(begin_thread))
+        .route(&format!("{g}/closed"), post(close_thread))
         .route(
             &format!("{g}/messages"),
             get(list_messages).post(post_message).layer(axum::middleware::map_response(message_limit_response)),
@@ -179,6 +180,39 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/relay"), post(crate::remote::relay::from_device))
         .route("/api/relay/{id}", get(crate::remote::relay::payload))
         .route("/api/relay/{id}/ack", post(crate::remote::relay::ack))
+        .route_layer(axum::middleware::from_fn_with_state(app.clone(), thread_open))
+}
+
+/// What may still change in a closed thread: what belongs to its whole project, what its members
+/// left behind, and the thread itself (opened again, deleted).
+const IN_CLOSED: &[&str] = &["closed", "library", "members", "former", "leftovers", "read"];
+
+/// Refuses every change to a thread where nobody works (Store::check_open), whoever asks: an older
+/// window or a paired computer may not know that the thread is closed or switched off.
+async fn thread_open(
+    State(app): AppState,
+    route: axum::extract::MatchedPath,
+    params: axum::extract::RawPathParams,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let key = params.iter().find(|(name, _)| *name == "g").map(|(_, value)| value.to_string());
+    if req.method() != axum::http::Method::GET
+        && let Some(key) = key
+    {
+        // (`/api/groups/{g}/closed` → `closed`)
+        let part = route.as_str().split('/').nth(4).unwrap_or_default();
+        let kept = IN_CLOSED.contains(&part) || (part.is_empty() && req.method() == axum::http::Method::DELETE);
+        let refused = {
+            let db = app.db();
+            // (no such group: the route says so)
+            db.find_group(&key).ok().and_then(|g| if kept { db.check_on(&g) } else { db.check_open(g.id) }.err())
+        };
+        if let Some(e) = refused {
+            return ApiError(e).into_response();
+        }
+    }
+    next.run(req).await
 }
 
 fn group(app: &App, key: &str) -> anyhow::Result<Group> {
@@ -188,6 +222,9 @@ fn group(app: &App, key: &str) -> anyhow::Result<Group> {
 #[derive(Deserialize, Default)]
 struct EventsQuery {
     relay_refs: Option<String>,
+    /// Send the events of threads too, each with its `project`. An older window or a paired
+    /// computer that does not ask for them sees the project's main chat as its only one.
+    threads: Option<String>,
 }
 
 async fn events(
@@ -217,6 +254,17 @@ async fn events(
         {
             return None;
         }
+        let project = match &e {
+            Event::Relayed { event, .. } => event["project"].as_i64(),
+            _ => e.group_id().and_then(|g| app.project_of(g)),
+        };
+        if let Some(project) = project {
+            let mut event = serde_json::to_value(&e).ok().filter(|_| yes(&query.threads))?;
+            if e.group_id().is_some() {
+                event["project"] = json!(project);
+            }
+            return Some(Ok(SseEvent::default().json_data(event).unwrap_or_default()));
+        }
         if yes(&query.relay_refs) && let Event::Relay { id, item, .. } = &e {
             let data = serde_json::to_string(&e).ok()?;
             if data.len() + 8 > crate::remote::guest::EVENT_LINE_LIMIT {
@@ -242,27 +290,46 @@ fn live(rx: tokio::sync::broadcast::Receiver<Event>) -> impl Stream<Item = Event
 struct GroupListQuery {
     #[serde(default)]
     unread_limit: i64,
+    /// The threads too (EventsQuery::threads).
+    threads: Option<String>,
 }
 
 /// Groups plus what the rail needs: the newest message id (for unread) and how many
 /// messages wait on the boss.
 async fn list_groups(State(app): AppState, Query(q): Query<GroupListQuery>) -> ApiResult {
     let db = app.db();
-    let mut out = vec![];
-    for g in db.groups()? {
-        let mut v = serde_json::to_value(&g)?;
-        v["last_message_id"] = json!(db.last_shown_message_id(g.id)?);
-        if q.unread_limit > 0 {
-            v["unread_ids"] = json!(db.unread_ids(g.id, q.unread_limit.min(100))?);
-        }
-        v["conversation_snapshot"] = json!(true);
-        v["waiting"] = json!(db.boss_waiting(g.id)?);
-        v["working"] = json!(db.members(g.id)?.iter().filter(|m| m.status == "working").count());
-        v["last_mention_id"] = json!(db.last_boss_mention(g.id)?);
-        out.push(v);
-    }
-    ok(out)
+    let mut groups = db.groups()?;
+    groups.retain(|g| g.project.is_none() || yes(&q.threads));
+    ok(groups.iter().map(|g| in_list(&db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
 }
+
+/// A group or a thread as the lists show it.
+fn in_list(db: &crate::store::Store, g: &Group, unread_limit: i64) -> anyhow::Result<Value> {
+    let mut v = serde_json::to_value(g)?;
+    v["last_message_id"] = json!(db.last_shown_message_id(g.id)?);
+    if unread_limit > 0 {
+        v["unread_ids"] = json!(db.unread_ids(g.id, unread_limit.min(100))?);
+    }
+    v["conversation_snapshot"] = json!(true);
+    v["waiting"] = json!(db.boss_waiting(g.id)?);
+    let at_work: Vec<String> =
+        db.members(g.id)?.into_iter().filter(|m| m.status == "working").map(|m| m.name).collect();
+    v["working"] = json!(at_work.len());
+    v["last_mention_id"] = json!(db.last_boss_mention(g.id)?);
+    if g.threads || g.project.is_some() {
+        v["at_work"] = json!(at_work);
+        v["waited_for"] = json!(db.waited_for(g.id)?);
+        let last = db.last_said(g.id)?;
+        v["last_at"] = json!(last.as_ref().map_or(&g.created_at, |m| &m.created_at));
+        let line = db.last_aside(g.id)?.into_iter().chain(last).max_by_key(|m| m.id);
+        v["last_line"] =
+            json!(line.map(|m| json!({ "who": m.sender, "text": m.text.chars().take(LINE).collect::<String>() })));
+    }
+    Ok(v)
+}
+
+/// How much of the last thing said the lists carry.
+const LINE: usize = 200;
 
 #[derive(Deserialize)]
 struct NewGroup {
@@ -331,6 +398,8 @@ struct GroupPatch {
     /// The IM channel to put the group on (`null`: none); absent: unchanged.
     #[serde(default, deserialize_with = "present")]
     im_channel: Option<Option<String>>,
+    /// A thread's title.
+    title: Option<String>,
     /// Switches the project's threads on or off (App::set_threads).
     threads: Option<bool>,
 }
@@ -342,6 +411,9 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Strin
 
 async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Json<GroupPatch>) -> ApiResult {
     let g = group(&app, &key)?;
+    if let Some(title) = b.title {
+        return ok(app.title_thread(g.id, &title)?);
+    }
     let mut g = app.update_group(g.id, b.name.as_deref(), b.cwd.as_deref(), b.chain_budget)?;
     if let Some(channel) = b.im_channel {
         g = crate::im::bind(&app, g.id, channel.as_deref().filter(|c| !c.is_empty()))?;
@@ -353,19 +425,48 @@ async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Js
 }
 
 /// A project's threads, without main (the project itself).
-async fn list_threads(State(app): AppState, Path(key): Path<String>) -> ApiResult {
-    let g = group(&app, &key)?;
-    ok(app.db().threads(g.id)?)
+async fn list_threads(State(app): AppState, Path(key): Path<String>, Query(q): Query<GroupListQuery>) -> ApiResult {
+    let db = app.db();
+    let threads = db.threads(db.find_group(&key)?.id)?;
+    ok(threads.iter().map(|g| in_list(&db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
 }
 
 #[derive(Deserialize)]
 struct NewThread {
+    #[serde(default)]
     title: String,
+    /// The boss's first message in it.
+    #[serde(flatten)]
+    first: NewMessage,
 }
 
-async fn begin_thread(State(app): AppState, Path(key): Path<String>, Json(b): Json<NewThread>) -> ApiResult {
+async fn begin_thread(
+    State(app): AppState,
+    Path(key): Path<String>,
+    device: Option<axum::Extension<crate::remote::host::FromDevice>>,
+    Json(mut b): Json<NewThread>,
+) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.begin_thread(g.id, &b.title)?)
+    b.first.sent_from(&app, device);
+    let (group, message) = app.begin_thread(g.id, &b.title, &b.first.text, &b.first.extra)?;
+    ok(json!({ "group": group, "message": message }))
+}
+
+#[derive(Deserialize)]
+struct Closed {
+    by: Option<String>,
+    closed: bool,
+    #[serde(default)]
+    result: String,
+    #[serde(default)]
+    force: bool,
+}
+
+/// Closes a thread or opens it again (App::close_thread).
+async fn close_thread(State(app): AppState, Path(key): Path<String>, Json(b): Json<Closed>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let by = b.by.as_deref().unwrap_or(BOSS);
+    ok(if b.closed { app.close_thread(g.id, by, &b.result, b.force)? } else { app.reopen_thread(g.id, by)? })
 }
 
 async fn delete_group(State(app): AppState, Path(key): Path<String>) -> ApiResult {
@@ -717,6 +818,24 @@ struct NewMessage {
     voice: bool,
 }
 
+impl NewMessage {
+    /// The boss on a paired computer: members are told (prompts::format_message, the wake-up).
+    fn sent_from(&mut self, app: &Arc<App>, device: Option<axum::Extension<crate::remote::host::FromDevice>>) {
+        let Some(axum::Extension(d)) = device else { return };
+        self.extra.remote = true;
+        // written on that computer's IM channel: its lead pushes back there (crate::im::remote)
+        let mut meta = json!({ "device": d.name });
+        if let Some(via) = self.via.as_deref().filter(|v| crate::im::known(app, v)) {
+            meta["via"] = json!(via);
+            meta["device_id"] = json!(d.id);
+            if self.voice {
+                meta["voice"] = json!(true);
+            }
+        }
+        self.extra.meta = Some(meta);
+    }
+}
+
 async fn post_message(
     State(app): AppState,
     Path(key): Path<String>,
@@ -724,20 +843,7 @@ async fn post_message(
     Json(mut b): Json<NewMessage>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    // the boss on a paired computer: members are told (prompts::format_message, the wake-up)
-    if let Some(axum::Extension(d)) = device {
-        b.extra.remote = true;
-        // written on that computer's IM channel: its lead pushes back there (crate::im::remote)
-        let mut meta = json!({ "device": d.name });
-        if let Some(via) = b.via.as_deref().filter(|v| crate::im::known(&app, v)) {
-            meta["via"] = json!(via);
-            meta["device_id"] = json!(d.id);
-            if b.voice {
-                meta["voice"] = json!(true);
-            }
-        }
-        b.extra.meta = Some(meta);
-    }
+    b.sent_from(&app, device);
     let m = app.post(g.id, b.sender.as_deref().unwrap_or(BOSS), &b.text, &b.extra)?;
     let mut out = serde_json::to_value(&m)?;
     // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)
@@ -1324,7 +1430,7 @@ async fn relay_out(
 
 async fn list_wakeups(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.db().wakeups(Some(g.id))?)
+    ok(app.db().wakeups(g.id)?)
 }
 
 async fn create_wakeup(
@@ -1400,5 +1506,169 @@ mod upload_tests {
         let error = save_upload(dir.path(), "interrupted.mp4", Body::from_stream(stream)).await.unwrap_err();
         assert!(format!("{error:#}").contains("cut off"));
         assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    }
+}
+
+#[cfg(test)]
+mod thread_tests {
+    use super::*;
+    use axum::http::Method;
+
+    /// The daemon's API as a window (or, through it, a paired computer) reaches it.
+    struct Api {
+        client: reqwest::Client,
+        base: String,
+    }
+
+    impl Api {
+        async fn call(&self, method: Method, path: &str, body: Value) -> (u16, Value) {
+            let mut req = self.client.request(method.clone(), format!("{}{path}", self.base)).bearer_auth("local");
+            if method != Method::GET {
+                req = req.json(&body);
+            }
+            let res = req.send().await.unwrap();
+            (res.status().as_u16(), res.json().await.unwrap_or_default())
+        }
+
+        async fn get(&self, path: &str) -> Value {
+            self.call(Method::GET, path, Value::Null).await.1
+        }
+
+        async fn post(&self, path: &str, body: Value) -> (u16, Value) {
+            self.call(Method::POST, path, body).await
+        }
+
+        /// The event stream's events up to the message `text`.
+        async fn events_until(mut stream: reqwest::Response, text: &str) -> Vec<Value> {
+            let (mut buf, mut out) = (String::new(), vec![]);
+            loop {
+                let chunk = tokio::time::timeout(Duration::from_secs(20), stream.chunk()).await.unwrap().unwrap();
+                buf.push_str(&String::from_utf8_lossy(&chunk.unwrap()));
+                while let Some((line, rest)) = buf.split_once('\n') {
+                    let event = line.strip_prefix("data:").and_then(|d| serde_json::from_str::<Value>(d).ok());
+                    buf = rest.to_string();
+                    let Some(mut e) = event else { continue };
+                    if e["kind"] == "remote_event" {
+                        e = e["event"].take();
+                    }
+                    let last = e["message"]["text"] == text;
+                    out.push(e);
+                    if last {
+                        return out;
+                    }
+                }
+            }
+        }
+    }
+
+    /// A thread from its first message to its end, from a window here and from a paired computer;
+    /// what does not ask for threads (an older window, an older paired computer) goes on with main.
+    #[test]
+    fn a_thread_is_begun_closed_and_opened_again() {
+        crate::remote::host::tests::with_pair(async |pair| {
+            for (app, root, paired) in [(&pair.guest, "", false), (&pair.host, "/r/1", true)] {
+                let api = Api { client: reqwest::Client::new(), base: format!("{}{root}", pair.base) };
+                let streams = Api { client: reqwest::Client::new(), base: pair.base.clone() };
+                let on = json!({ "threads": true });
+                if paired {
+                    assert_eq!(api.call(Method::PATCH, "/groups/g", on).await.0, 403, "the switch stays there");
+                    app.set_threads(1, true).unwrap();
+                } else {
+                    assert_eq!(api.call(Method::PATCH, "/groups/g", on).await.0, 200);
+                }
+                let stream =
+                    |q: &str| streams.client.get(format!("{}/events{q}", streams.base)).bearer_auth("local").send();
+                let (older, newer) = (stream("").await.unwrap(), stream("?threads=true").await.unwrap());
+
+                let (status, begun) =
+                    api.post("/groups/g/threads", json!({ "text": "@lead Fix the footer. Then the header." })).await;
+                assert_eq!(status, 200, "{begun}");
+                let t = begun["group"]["id"].as_i64().unwrap();
+                assert_eq!(
+                    (&begun["group"]["title"], &begun["group"]["titled"]),
+                    (&json!("Fix the footer"), &json!(false))
+                );
+                assert_eq!(begun["message"]["group_id"], t);
+                assert_ne!(api.post("/groups/g/threads", json!({ "text": " " })).await.0, 200);
+                let bad = json!({ "text": "x", "reply_to": 999 });
+                assert_ne!(api.post("/groups/g/threads", bad).await.0, 200);
+
+                // the lists
+                let ids =
+                    |v: &Value| v.as_array().unwrap().iter().map(|g| g["id"].as_i64().unwrap()).collect::<Vec<_>>();
+                assert_eq!(ids(&api.get("/groups?unread_limit=9").await), [1], "main only, unless asked");
+                let all = api.get("/groups?threads=true").await;
+                assert_eq!(ids(&all), [1, t], "nothing is kept of a thread that could not begin");
+                assert_eq!(all[1], api.get("/groups/g/threads").await[0]);
+                assert_eq!((&all[1]["project"], &all[1]["working"]), (&json!(1), &json!(0)));
+                assert_eq!((&all[1]["at_work"], &all[1]["waited_for"]), (&json!([]), &json!(["lead"])));
+                assert_eq!(
+                    all[1]["last_line"],
+                    json!({ "who": "boss", "text": "@lead Fix the footer. Then the header." })
+                );
+
+                let thread = format!("/groups/{t}");
+                let named = api.call(Method::PATCH, &thread, json!({ "title": "Footer" })).await.1;
+                assert_eq!((&named["name"], &named["titled"]), (&json!("g · Footer"), &json!(true)));
+                assert_ne!(api.call(Method::PATCH, "/groups/g", json!({ "title": "Footer" })).await.0, 200);
+
+                // unfinished: refused with what is, until the boss says so
+                let ask = MessageExtra { ask: true, ..Default::default() };
+                let asked = app.post(t, "lead", "Blue or green?", &ask).unwrap().id;
+                let card = app.create_card(t, "lead", "Paint it", "", None, None, &[]).unwrap().id;
+                let closed = format!("{thread}/closed");
+                let close = |force: bool| json!({ "closed": true, "result": "Footer is blue", "force": force });
+                let (status, why) = api.post(&closed, close(false)).await;
+                assert_eq!((status, &why["code"]), (409, &json!("thread_unfinished")));
+                assert_eq!(why["params"]["asks"], json!([{ "id": asked, "text": "Blue or green?" }]));
+                assert_eq!(why["params"]["cards"], json!([{ "id": card, "title": "Paint it", "assignee": null }]));
+                assert!(app.close_thread(t, "lead", "done", true).is_err(), "not over a question to the boss");
+                assert_ne!(api.post("/groups/g/closed", close(true)).await.0, 200, "main stays");
+                let (status, g) = api.post(&closed, close(true)).await;
+                assert_eq!((status, &g["result"]), (200, &json!("Footer is blue")));
+                assert!(g["closed_at"].is_string());
+                assert_eq!(api.get(&format!("{thread}/asks")).await, json!([]));
+                assert_eq!(app.db().message(t, asked).unwrap().meta.unwrap()["withdrawn"], true);
+                let told = app.db().messages(1, 0, None, 1).unwrap().pop().unwrap();
+                assert_eq!(told.meta.unwrap()["code"], "thread_closed");
+                assert!(app.db().waited_for(1).unwrap().is_empty(), "nobody is woken");
+
+                // closed: nothing goes on there, whatever the window knows
+                let refused = async |code: &str| {
+                    let writes = [
+                        (Method::POST, "/messages", json!({ "text": "@lead go" })),
+                        (Method::POST, "/cards", json!({ "title": "x", "by": "boss" })),
+                        (Method::PATCH, "", json!({ "title": "x" })),
+                        (Method::POST, "/reload", json!({ "by": "boss", "name": "lead" })),
+                    ];
+                    for (method, path, body) in writes {
+                        let (_, e) = api.call(method, &format!("{thread}{path}"), body).await;
+                        assert_eq!(e["code"], code, "{path}: {e}");
+                    }
+                    assert!(app.db().members_to_wake().unwrap().iter().all(|m| m.group_id != t));
+                    assert!(!api.get(&format!("{thread}/messages")).await.as_array().unwrap().is_empty());
+                };
+                refused("thread_closed").await;
+                assert_eq!(api.post(&closed, json!({ "closed": false })).await.0, 200);
+                assert!(app.db().members_to_wake().unwrap().iter().any(|m| m.group_id == t), "it goes on");
+
+                app.set_threads(1, false).unwrap();
+                refused("thread_off").await;
+                assert_eq!(api.post(&closed, close(true)).await.1["code"], "thread_off");
+                assert_eq!(api.call(Method::DELETE, &thread, Value::Null).await.0, if paired { 403 } else { 400 });
+                assert_eq!(api.post("/groups/g/messages", json!({ "text": "still here" })).await.0, 200);
+
+                // the event streams: threads only for who asked
+                let seen = Api::events_until(older, "still here").await;
+                assert!(seen.iter().any(|e| e["message"]["meta"]["code"] == "thread_closed"), "main's own");
+                let of_thread = |e: &&Value| e["project"] == 1;
+                assert!(seen.iter().all(|e| e.get("project").is_none() && e["group_id"] != t && e["group"]["id"] != t));
+                let seen = Api::events_until(newer, "still here").await;
+                let kinds: Vec<&str> = seen.iter().filter(of_thread).filter_map(|e| e["kind"].as_str()).collect();
+                for kind in ["group", "member", "message", "card", "group_removed"] {
+                    assert!(kinds.contains(&kind), "{kind}: {kinds:?}");
+                }
+            }
+        });
     }
 }

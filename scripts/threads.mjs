@@ -182,6 +182,8 @@ async function history() {
   fs.writeFileSync(path.join(home, "groups", String(g), "library", "rules.md"), "---\nsummary: invented\n---\nbody\n");
 
   await part("the switch on a project with a history", async () => {
+    // (what an idle member waits on is worked out a moment later: here the lead's question)
+    await until("the lead to wait on the boss", () => rows("SELECT waiting w FROM members WHERE group_id = ? AND name = 'lead'", g)[0].w);
     const [was, looked] = [snapshot(g), await shown(g)];
     check("the history is there", rows("SELECT count(*) n FROM messages WHERE group_id = ?", g)[0].n > 400);
     check("a thread needs the switch", await refused(api("POST", `/groups/${g}/threads`, { title: "Footer" })));
@@ -191,7 +193,7 @@ async function history() {
     const copy = new DatabaseSync(path.join(home, "backups", copies[0]), { readOnly: true });
     check("the database was copied before", copies.length === 1 && copy.prepare("SELECT count(*) n FROM messages").get().n === rows("SELECT count(*) n FROM messages")[0].n && copy.prepare("SELECT threads t FROM groups WHERE id = ?").get(g).t === 0 && copy.prepare("PRAGMA integrity_check").get().integrity_check === "ok", copies);
     copy.close();
-    const t = (await api("POST", `/groups/${g}/threads`, { title: "Footer" })).id;
+    const t = (await api("POST", `/groups/${g}/threads`, { title: "Footer" })).group.id;
     await api("POST", `/groups/${t}/messages`, { sender: "lead", text: "Said in the thread." });
     const names = async (id) => (await api("GET", `/groups/${id}/members`)).map((m) => m.name).sort().join();
     check("the thread has the same people, and an empty chat of its own", (await names(t)) === (await names(g)) && rows("SELECT count(*) n FROM messages WHERE group_id = ?", t)[0].n === 1);
@@ -203,7 +205,7 @@ async function history() {
       await kill();
       await start(OLD);
       const version = (await api("GET", "/health")).version;
-      const strip = (s) => s.replaceAll('"threads":false,', "").replaceAll(',"threads":false', "");
+      const strip = (s) => s.replace(/,"(titled|threads)":(true|false)/g, "");
       check(`${version} opens the database, main is unchanged`, snapshot(g) === was && strip(await shown(g)) === strip(looked));
       await say("lead", `Said in ${version}.`);
       check(`${version} shows the thread as a group`, (await api("GET", "/groups")).some((x) => x.id === t && x.name === "shop · Footer"));
@@ -277,7 +279,7 @@ async function twoPlaces() {
     await once("READY-MAIN", main_);
     const before = row(main_).session_id;
     await switchThreads(g, true);
-    const t = (await api("POST", `/groups/${g}/threads`, { title: "Footer" })).id;
+    const t = (await api("POST", `/groups/${g}/threads`, { title: "Footer" })).group.id;
     side = { g: t, id: (await api("GET", `/groups/${t}/members`)).find((m) => m.name === "kai").id };
     await boss(side, "Remember the word HERON, it matters only here. Post exactly `READY-SIDE` with `quattro say`, once.");
     await once("READY-SIDE", side);
