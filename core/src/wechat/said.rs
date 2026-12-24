@@ -1,5 +1,6 @@
 //! What the boss writes on the phone, and where it goes.
 
+use std::cell::Cell;
 use std::sync::LazyLock;
 
 use anyhow::Result;
@@ -68,12 +69,17 @@ pub fn letter(option: i64) -> char {
     char::from(b'A' + u8::try_from(option).unwrap_or(25).min(25))
 }
 
-/// `B`, `b：but smaller`: the option, if there is one of that letter, and what is said besides.
+/// `B`, `b：but smaller`: the option, if there is one of that letter, and what is said besides. "A bit smaller" is
+/// a sentence.
 fn option(text: &str, options: usize) -> (Option<i64>, &str) {
     let mut rest = text.chars();
     let picked = rest.next().filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_uppercase() as usize - 'A' as usize);
     match picked {
         Some(n) if n < options && rest.as_str().chars().next().is_none_or(separates) => {
+            let more = rest.as_str().trim_start();
+            if more.len() < rest.as_str().len() && more.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                return (None, text);
+            }
             (i64::try_from(n).ok(), rest.as_str().trim_start_matches(separates))
         }
         _ => (None, text),
@@ -206,8 +212,10 @@ fn place(tx: &Tx, words: Words, m: &Inbound, files: Vec<String>) -> rusqlite::Re
         None => tx.last_used_project()?.or(projects.first().map(|p| p.id.0)),
     };
     // everything there is: what was kept, then this; `own`: this text goes where it says, a kept one does not
+    let passed_over = Cell::new(false);
     let whole = |text: &str, own: bool| {
-        let before = if own && !text.is_empty() { "" } else { &*kept.text };
+        passed_over.set(own && !text.is_empty() && !kept.text.is_empty());
+        let before = if passed_over.get() { "" } else { &*kept.text };
         let lines = [before, text].into_iter().map(String::from).chain(kept.files.clone()).chain(files.clone());
         lines.filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
     };
@@ -228,7 +236,7 @@ fn place(tx: &Tx, words: Words, m: &Inbound, files: Vec<String>) -> rusqlite::Re
         quoted = state.echoes.iter().find(|(echo, _)| echo == id).map(|e| e.1.clone()).unwrap_or_default();
     }
 
-    match read(&m.text) {
+    let mut placed = match read(&m.text) {
         // (pictures alone)
         Said::Text("") => {
             if let Some((at, post)) = state.went
@@ -320,7 +328,14 @@ fn place(tx: &Tx, words: Words, m: &Inbound, files: Vec<String>) -> rusqlite::Re
                 }
             }
         }
+    }?;
+    if let Placed::Does(does) = &mut placed
+        && passed_over.get()
+    {
+        let not_sent = words.pick("前面留着的那句没有送出：", "What you wrote before was not sent: ");
+        does.word.push_str(&format!("\n{not_sent}{}", first_line(&kept.text, 80)));
     }
+    Ok(placed)
 }
 
 fn no_project(words: Words) -> String {
@@ -477,8 +492,10 @@ mod tests {
     fn an_option_is_a_letter_that_stands_alone() {
         assert_eq!(option("b", 2), (Some(1), ""));
         assert_eq!(option("B：但小一点", 2), (Some(1), "但小一点"));
+        assert_eq!(option("b 但小一点", 2), (Some(1), "但小一点"));
+        assert_eq!(option("b, but smaller", 2), (Some(1), "but smaller"));
         assert_eq!(option("a\n![x](quattro:file/1)", 2), (Some(0), "![x](quattro:file/1)"));
-        for text in ["C", "Both", "好", "b2"] {
+        for text in ["C", "Both", "好", "b2", "A bit smaller please"] {
             assert_eq!(option(text, 2), (None, text));
         }
     }

@@ -837,6 +837,40 @@ test("moveProject updates path, name, and missing on the same project id, and su
   );
 });
 
+test("removeProject refuses with conflict while members work, removes on stop=true, and restores on re-add", async () => {
+  const core = await serve({ fixture: "post", pace: 20 });
+  cleanup.push(() => core.close());
+
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 25,
+    storageKey: null,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live" && store.getProjectIds().length === 1);
+  const project = store.getProject(1)!;
+  const postCount = store.post.size;
+  expect(postCount).toBeGreaterThan(0);
+
+  await expect(conn.removeProject(1, false)).rejects.toMatchObject({
+    name: "RefusedError",
+    code: "conflict",
+    message: expect.stringMatching(/^\d+ members working or queued$/),
+  });
+  expect(store.getProjectIds()).toEqual([1]);
+
+  const removed = await conn.removeProject(1, true);
+  expect(removed.id).toBe(1);
+  await waitFor(() => store.getProjectIds().length === 0 && store.post.size === 0);
+
+  const restored = await conn.createProject(project.path);
+  expect(restored.id).toBe(1);
+  await waitFor(() => store.getProjectIds().includes(1) && store.post.size === postCount);
+});
+
 test("the boss's phone is connected step by step, and a refusal says why", async () => {
   const core = await serve({ fixture: "post", pace: 5 });
   cleanup.push(() => core.close());

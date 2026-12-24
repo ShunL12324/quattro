@@ -309,6 +309,11 @@ export class Connection {
     return await this.sendImmediate({ key: makeKey(), do: "move", project, path });
   }
 
+  /** Removes a project from Quattro without touching its folder. Rejects with `RefusedError` if refused. */
+  async removeProject(project: Id, stop: boolean): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "remove", project, stop });
+  }
+
   /** Creates a new post optimistically, replacing the pending row when the real row arrives. */
   createPost(project: Id, body: string, origin: Origin | null = null): Promise<Did | null> {
     const key = makeKey();

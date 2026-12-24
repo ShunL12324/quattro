@@ -206,8 +206,8 @@ impl Tx<'_> {
 
     /// Where the boss last wrote.
     pub fn last_used_project(&self) -> Sql<Option<i64>> {
-        let sql = "select project from (select project, created_at from post where author is null union all
-            select p.project, c.created_at from comment c join post p on p.id = c.post where c.author is null)
+        let sql = "select project from (select project, created_at from listed_post where author is null union all
+            select p.project, c.created_at from comment c join listed_post p on p.id = c.post where c.author is null)
             order by created_at desc limit 1";
         self.one(sql, [], |r| r.get(0))
     }

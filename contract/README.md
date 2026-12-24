@@ -227,7 +227,7 @@ account for the core, one conversation for all projects. The core speaks to it i
 
 - "Waits" means here: shown on WeChat and still open or halted. What the phone never showed is not answered by accident.
 - Text that goes into a post with one open question answers it; a letter in front (`B`, `b：but smaller`) takes that
-  option. With several open in that post it is a comment on the post. A letter that is no option is text.
+  option. With several open in that post it is a comment on the post. A letter that is no option is text, and so is an English sentence ("A bit smaller").
 - `#12` is the post of that number that was last named in the conversation, else the one in the project last used.
 - Every text gets one line back that says where it went: `→ quattro #35, new`. No word on what then happens there.
 - A picture or file without text goes where the text less than 2 minutes before it went; else it is kept (10 minutes)

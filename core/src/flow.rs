@@ -119,7 +119,12 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 finish(tx, &piece, &one_line(result)?, (false, true))?;
                 work.0
             }
-            Act::Move { .. } | Act::Branch { .. } | Act::Place { .. } | Act::Done { .. } | Act::Merge { .. } => {
+            Act::Move { .. }
+            | Act::Remove { .. }
+            | Act::Branch { .. }
+            | Act::Place { .. }
+            | Act::Done { .. }
+            | Act::Merge { .. } => {
                 return Err(refuse(Refusal::Invalid, "this needs the project's folder"));
             }
         };
@@ -138,8 +143,12 @@ pub fn asking(tx: &Tx, who: Who) -> Result<Option<SessionInfo>, Error> {
         Who::Boss => Ok(None),
         Who::Session(id) => {
             let me = tx.session(id)?.ok_or_else(|| refuse(Refusal::Unknown, "this session is over"))?;
-            if tx.member(me.member)?.is_none_or(|m| m.left) {
-                return Err(refuse(Refusal::Unknown, "you are not a member of this project any more"));
+            let member = tx
+                .member(me.member)?
+                .filter(|m| !m.left)
+                .ok_or_else(|| refuse(Refusal::Unknown, "you are not a member of this project any more"))?;
+            if tx.removing(member.project)?.is_some() {
+                return Err(refuse(Refusal::Gone, "the project is being removed"));
             }
             Ok(Some(me))
         }
@@ -216,8 +225,14 @@ pub fn same_folder(a: &str, b: &str) -> bool {
 
 fn project(tx: &Tx, path: &str) -> Result<i64, Error> {
     let (name, path) = folder(path)?;
-    if let Some(there) = tx.projects()?.into_iter().find(|p| same_folder(&p.path, &path)) {
-        return Ok(there.id.0);
+    if let Some(id) = tx.project_at(&path)? {
+        if tx.project(id.0)?.is_none() {
+            tx.set_removed(id, false)?;
+            if let Some(project) = tx.project(id.0)? {
+                tx.check_folder(&project)?;
+            }
+        }
+        return Ok(id.0);
     }
     Ok(tx.add_project(&name, &path, &SECTIONS)?)
 }
@@ -900,12 +915,21 @@ pub fn over(store: &Store, session: i64, turn: i64, error: Option<(&str, Again)>
     store.write(|tx| {
         let Some(session) = tx.session(session)? else { return Ok(()) };
         let work = tx.open_turn(session.id)?.and_then(|t| t.1);
+        let project = tx.project_of_post(session.post)?;
         if error.is_some()
-            && let Some(project) = tx.project_of_post(session.post)?
+            && let Some(project) = &project
         {
-            tx.check_folder(&project)?;
+            tx.check_folder(project)?;
         }
         tx.end_turn(&session, turn, error)?;
+        if let Some(project) = project
+            && let Some(key) = tx.removing(project.id)?
+        {
+            if !tx.has_open_turn(project.id)? {
+                tx.finish_removal(project.id, &key)?;
+            }
+            return Ok(());
+        }
         // a piece that nobody goes on with is the moderator's to look at, and so is the post
         if let Some(work) = work.map_or(Ok(None), |w| tx.work(w))?
             && work.state == WorkState::Doing

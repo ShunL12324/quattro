@@ -332,8 +332,9 @@ async fn the_boss_goes_on_from_the_phone() {
     let n = text(&fake, "A");
     let which = arrives(&fake, n).await;
     assert!(which.starts_with("Not sent yet") && which.contains("【forum #3】broken pipe"), "{which}");
-    let n = text(&fake, "#4");
-    assert_eq!(arrives(&fake, n).await, "→ 【forum #4】taken as the answer: A. Round");
+    let n = text(&fake, "#4 B");
+    let word = "→ 【forum #4】taken as the answer: B. Square\nWhat you wrote before was not sent: A";
+    assert_eq!(arrives(&fake, n).await, word);
     assert_eq!(arrives(&fake, n + 1).await, "✅【forum #4】which colour\nIt is done");
 
     // WeChat takes no more: it waits for the boss, also through a new core, and nothing comes twice
@@ -373,6 +374,16 @@ async fn the_boss_goes_on_from_the_phone() {
     text(&fake, "+ 新的一帖");
     assert_eq!(arrives(&fake, n).await, "→ 【forum #6】开了新帖");
     assert_eq!(arrives(&fake, n + 1).await, "✅【forum #6】新的一帖\nIt is done");
+
+    // a removed project is out of it: not listed, not found, and nothing new goes there
+    let n = fake.lock().unwrap().sent.len();
+    c.ask("/do", Some(json!({ "key": "gone", "do": "remove", "project": project, "stop": true }))).await;
+    text(&fake, "?");
+    assert_eq!(arrives(&fake, n).await, "没有在等您的。");
+    text(&fake, "/forum 再来");
+    assert_eq!(arrives(&fake, n + 1).await, "项目：");
+    text(&fake, "再来");
+    assert_eq!(arrives(&fake, n + 2).await, "还没有项目，请先在电脑上加一个。");
 
     c.ask("/wechat", Some(json!({ "do": "disconnect" }))).await;
     assert_eq!(c.wechat().await.state, WeChatState::None);

@@ -34,6 +34,11 @@ impl Store {
         }
         let section = section.map(str::trim).filter(|s| !s.is_empty());
         let conn = self.conn();
+        if !conn.query_row("select exists(select 1 from listed_project where id = ?1)", [project], |r| {
+            r.get::<_, bool>(0)
+        })? {
+            return Ok(Hits { items: Vec::new(), more: false });
+        }
         if let Some(n) = query.strip_prefix('#').and_then(|s| s.parse::<u32>().ok()) {
             let sql = "select id, n, title, (select name from member where id=author) from post
                 where project=?1 and n=?2 and (?3 is null or section=?3)";
