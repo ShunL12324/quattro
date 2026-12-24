@@ -180,10 +180,12 @@ async function windows([first, second, third]) {
     const text = powershell(`[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress @(${script})`);
     return text ? [JSON.parse(text)].flat() : [];
   };
+  // (Windows Script Host cannot read one whose name is not in the computer's language)
+  const copy = path.join(out, "copy.lnk");
   const shortcuts = () =>
     Object.fromEntries(
       json(
-        `'Programs','CommonPrograms','DesktopDirectory','CommonDesktopDirectory' | ForEach-Object { Get-ChildItem ([Environment]::GetFolderPath($_)) -Recurse -Filter *uattro*.lnk } | ForEach-Object { @{ name = $_.Directory.Name + '/' + $_.BaseName; target = (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName).TargetPath } }`,
+        `'Programs','CommonPrograms','DesktopDirectory','CommonDesktopDirectory' | ForEach-Object { Get-ChildItem ([Environment]::GetFolderPath($_)) -Recurse -Filter *uattro*.lnk } | ForEach-Object { Copy-Item $_.FullName '${copy}'; @{ name = $_.Directory.Name + '/' + $_.BaseName; target = (New-Object -ComObject WScript.Shell).CreateShortcut('${copy}').TargetPath } }`,
       )
         .map((s) => [s.name, s.target.replace(local, "")])
         .sort(),
