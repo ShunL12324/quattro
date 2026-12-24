@@ -7,13 +7,13 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, GroupMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { errorText, isRemote, type Member } from "../../lib/api";
+import { errorText, type Group, isRemote, type Member } from "../../lib/api";
 import { channelName } from "../../lib/im";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { mainOf } from "../../lib/threads";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
-import { Help } from "../../ui/Form";
+import { Help, Toggle } from "../../ui/Form";
 import { Select } from "../../ui/Select";
 import { Recruit } from "../members/Recruit";
 import { Detail } from "./Detail";
@@ -48,6 +48,67 @@ function Setting({
         note && <small className="help">{note}</small>
       )}
     </div>
+  );
+}
+
+/** The switch for the project's threads. Turning it on waits for a copy of the data to be made first. */
+function ThreadsSwitch({ group, threads }: { group: Group; threads: number }) {
+  const { t } = useTranslation("panel");
+  const api = useStore((s) => s.api)!;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const on = !!group.threads;
+  const turn = async (want: boolean) => {
+    if (
+      !want &&
+      threads > 0 &&
+      !(await confirmAction({
+        title: t("settings.threadsOffTitle", { name: group.name }),
+        body: t("settings.threadsOffBody", { count: threads }),
+        action: t("settings.threadsOff"),
+      }))
+    )
+      return;
+    setBusy(true);
+    setError(null);
+    try {
+      // (its event shows or hides them, and leaves a thread that was open)
+      await api.updateGroup(group.id, { threads: want });
+    } catch (e) {
+      setError(t(want ? "settings.threadsOnFailed" : "settings.threadsOffFailed", { error: errorText(e) }));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="setting-row">
+        <div className="stack">
+          <b>{t("settings.threads")}</b>
+          <small aria-live="polite">
+            {busy && !on
+              ? t("settings.threadsWait")
+              : !on
+                ? t("settings.threadsHint")
+                : threads
+                  ? t("settings.threadsCount", { count: threads })
+                  : t("settings.threadsNone")}
+          </small>
+          {error && (
+            <small className="field-error" role="alert">
+              {error}
+            </small>
+          )}
+        </div>
+        <Toggle on={on} disabled={busy} label={t("settings.threads")} onChange={(want) => void turn(want)} />
+      </div>
+      {on && !threads && (
+        <button type="button" className="btn mini threads-begin" onClick={() => actions.newThread(group.id)}>
+          <Icon name="plus" size={14} />
+          {t("settings.threadsBegin")}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -156,6 +217,9 @@ export function GroupSettings({ groupId }: { groupId: number }) {
             />
           </Setting>
         )}
+
+        {/* (a paired computer's: switched there) */}
+        {!remote && <ThreadsSwitch key={group.id} group={group} threads={threads} />}
 
         <div className="setting-row">
           <div className="stack">
