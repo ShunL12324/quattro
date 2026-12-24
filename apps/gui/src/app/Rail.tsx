@@ -308,7 +308,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         type="button"
         data-group={g.id}
         aria-current={here ? "page" : undefined}
-        className={`group-row nav-row ${here ? "selected chosen" : ""} ${away ? "away" : ""}`}
+        className={`group-row nav-row ${here ? "selected chosen" : ""} ${away ? "away" : ""}${groupMenu?.groupId === g.id ? " menu-open" : ""}`}
         {...tip(g.name, { clipped: true })}
         aria-label={[g.name, ...why].join(" · ")}
         {...(away ? {} : prepares(() => threadToOpen(g.id)))}
