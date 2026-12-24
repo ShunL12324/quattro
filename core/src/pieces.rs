@@ -204,19 +204,29 @@ impl Pieces {
                     let message = match piece.state {
                         WorkState::Done => "is done already",
                         WorkState::Asking => "has a question open; wait for the answer, or withdraw it",
-                        _ => "is not done: its owner has not said so yet",
+                        _ => "is not done: its owner has not said so yet; you are woken then",
                     };
                     refuse(Refusal::Conflict, format!("piece {} {message}", work.0))
                 })?;
                 let left = self.uncommitted(&tree)?;
                 if !left.is_empty() {
-                    let message = format!("its folder has changes that are not committed: {}", left.join(", "));
+                    let message = format!(
+                        "piece {} has changes that are not committed; name its owner to commit them: {}",
+                        work.0,
+                        left.join(", ")
+                    );
                     return Err(refuse(Refusal::Conflict, message));
                 }
                 self.measure(store, &tree)?;
                 let whole = self.whole_of(store, &piece, &tree)?;
                 let there = whole.as_ref().and_then(|w| self.top(w.folder.as_deref()));
-                Self::merge_piece(store, there.as_deref().unwrap_or(dir), &piece, &tree)?;
+                Self::merge_piece(store, there.as_deref().unwrap_or(dir), &piece, &tree).map_err(|e| match e {
+                    Trouble::Clash(why) => {
+                        let what = format!("{why}. Name the owner of piece {} to solve them in its branch", work.0);
+                        refuse(Refusal::Conflict, what)
+                    }
+                    e => e.into(),
+                })?;
                 // (it is in: also when its owner was woken again this moment)
                 store.write(|tx| {
                     flow::merged(tx, &flow::the_work(tx, work.0)?)?;
@@ -419,8 +429,17 @@ impl Pieces {
                     format!("{why}. In {folder}, take {into} in, solve them, check, commit, and solve the post again");
                 refuse(Refusal::Conflict, what)
             }
-            Trouble::No(why) | Trouble::InTheWay(why) => {
-                refuse(Refusal::Conflict, format!("the post is not solved, its work is not in: {why}"))
+            Trouble::No(why) => {
+                let what = format!("the post is not solved, its work is not in: {why}. Ask the boss what to do");
+                refuse(Refusal::Conflict, what)
+            }
+            Trouble::InTheWay(why) => {
+                let what = format!(
+                    "the post is not solved, its work is not in: {why}\nIn {}, commit what is yours of these, and solve \
+                     the post again. Leave what is not, and ask the boss about it",
+                    whole.project
+                );
+                refuse(Refusal::Conflict, what)
             }
             e => e.into(),
         })?;
@@ -530,7 +549,12 @@ impl Pieces {
 
     /// The names a piece's branch and folder get: ones that nothing has.
     fn plan(&self, store: &Store, dir: &Path, piece: &Work) -> Result<Tree, Error> {
-        git::checked_out(dir)?;
+        git::checked_out(dir).map_err(|e| match e {
+            Trouble::No(why) => {
+                Trouble::No(format!("{why}: change the files in the project's folder, without a branch"))
+            }
+            e => e,
+        })?;
         let (post, project) = store.write(|tx| -> Result<_, Error> {
             let post = tx.post(piece.post.0)?.ok_or_else(|| refuse(Refusal::NotFound, "the post is gone"))?;
             let project = tx.project(post.project.0)?.map(|p| p.name).unwrap_or_default();
