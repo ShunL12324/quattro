@@ -12,7 +12,7 @@ import { Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
-import { dayLabel, hhmm, roleLabel } from "../../lib/format";
+import { besideName, dayLabel, hhmm } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
@@ -30,6 +30,7 @@ import {
   type ScrollBookmark,
   useChatFind,
 } from "./chatFind";
+import { chatKeys } from "./chatKeys";
 import { Composer } from "./Composer";
 import { NewThread } from "./Forks";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
@@ -56,17 +57,20 @@ const EMPTY_IDS = new Set<number>();
  *  again with its rows' real heights. Cleared when the UI or chat font size changes (#603). */
 const heights = new Map<string, number>();
 let heightsFontKey = "";
+/** The size of the conversation last shown. One prepared out of sight has no size of its own yet: with
+ *  this it draws the rows it will show, and opening it only has to show them. */
+let lastRect = { width: 0, height: 0 };
 
 /** What the conversation reads of a member: not its status or activity, which change every step it takes. */
-type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "role" | "created_at" | "cursor">;
+type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "title" | "role" | "created_at" | "cursor">;
 /** Written once for each list of members: every change of the store asks for it, in every chat kept open. */
 const seatsRead = new WeakMap<Member[], string>();
 function seatsOf(members: Member[]) {
   let json = seatsRead.get(members);
   if (json === undefined) {
     json = JSON.stringify(
-      members.map(({ id, group_id, name, is_lead, role, created_at, cursor }): Seat => {
-        return { id, group_id, name, is_lead, role, created_at, cursor };
+      members.map(({ id, group_id, name, is_lead, title, role, created_at, cursor }): Seat => {
+        return { id, group_id, name, is_lead, title, role, created_at, cursor };
       }),
     );
     seatsRead.set(members, json);
@@ -75,6 +79,7 @@ function seatsOf(members: Member[]) {
 }
 
 export function ChatView({ groupId }: { groupId: number }) {
+  const { t } = useTranslation("chat");
   const { uiSize, chatSize } = usePrefs();
   const fontKey = `${uiSize}:${chatSize}`;
   if (heightsFontKey !== fontKey) {
@@ -95,8 +100,8 @@ export function ChatView({ groupId }: { groupId: number }) {
   const members = useMemo(() => JSON.parse(seatsJson) as Seat[], [seatsJson]);
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
-  // each member's role, rebuilt only when a role changes (not on every status change)
-  const roleKey = JSON.stringify(members.map((m) => [m.name, roleLabel(m)]));
+  // what stands beside each name, rebuilt only when that changes (not on every status change)
+  const roleKey = JSON.stringify(members.map((m) => [m.name, besideName(m)]));
   const roles = useMemo(() => Object.fromEntries(JSON.parse(roleKey)) as Record<string, string>, [roleKey]);
   const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);
@@ -177,6 +182,8 @@ export function ChatView({ groupId }: { groupId: number }) {
 
   const scroller = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
+  const afterList = useRef<HTMLSpanElement>(null);
+  const [keys] = useState(() => chatKeys(scroller, afterList));
   const [showLatest, setShowLatest] = useState(false);
   const [awayUnread, setAwayUnread] = useState(0);
   const [awayMention, setAwayMention] = useState(false);
@@ -184,7 +191,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const awayUnreadRef = useRef(0);
   const awayMentionRef = useRef(false);
   // the scroller's width as the list last saw it (reading the element's would lay the page out)
-  const width = useRef(700);
+  const width = useRef(lastRect.width || 700);
   // first estimates for unmeasured rows, frozen per row so a width change does not jump the unmounted
   // spacer (.vspace) by thousands of pixels before those rows are ever drawn (#560)
   const estimates = useRef(new Map<string, number>());
@@ -204,9 +211,9 @@ export function ChatView({ groupId }: { groupId: number }) {
     },
     [groupId, rows, chatSize, names],
   );
-  // Rows drawn in one commit are measured together, once all of them have their content: a row's icons
-  // and portraits are put in as its refs are set, so measuring each row in its own ref laid the whole
-  // page out again for every row, which was most of the time of opening a group (#card-1069).
+  // Rows drawn in one commit are measured together, after all of their refs: what a ref changes between
+  // two measures lays the whole page out again for every row, which was most of the time of opening a
+  // group (#card-1069).
   // (this effect stands before the virtualizer's own, which read the sizes)
   const drawn = useRef<HTMLElement[]>([]);
   const measureRow = useRef<((el: HTMLElement | null) => void) | null>(null);
@@ -242,6 +249,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     anchorTo: "end",
     followOnAppend: true,
     initialOffset: (v) => v.getTotalSize(),
+    initialRect: lastRect,
   });
   measureRow.current = virtualizer.measureElement;
   // Rows that change height above the view (drawn for the first time, a turn's steps arriving, a
@@ -250,7 +258,11 @@ export function ChatView({ groupId }: { groupId: number }) {
   // At the newest message the list keeps the end in view itself, so the anchoring is off there (both
   // would move the rows).
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
-  if (virtualizer.scrollRect?.width) width.current = virtualizer.scrollRect.width;
+  const rect = virtualizer.scrollRect;
+  if (rect?.width) width.current = rect.width;
+  useLayoutEffect(() => {
+    if (rect?.width) lastRect = rect;
+  }, [rect]);
   const atEnd = useRef(true);
   // the reading row and its offset from the scroller's top, kept from virtualizer state (no DOM reads)
   // so a width change can restore the reader's place if Chromium drops scroll anchoring on resize
@@ -731,7 +743,16 @@ export function ChatView({ groupId }: { groupId: number }) {
 
   return (
     <div className="conversation" data-chat-group={groupId}>
-      <div className="history" ref={scroller}>
+      <div
+        className="history"
+        ref={scroller}
+        role="feed"
+        aria-label={t("history")}
+        tabIndex={0}
+        onFocus={keys.onFocus}
+        onBlur={keys.onBlur}
+        onKeyDown={keys.onKeyDown}
+      >
         <div className="stream" ref={streamRef}>
           {!loaded && !messages.length && <ChatLoading />}
           {loaded &&
@@ -755,6 +776,7 @@ export function ChatView({ groupId }: { groupId: number }) {
           {after > 0 && <div className="vspace" style={{ height: after }} />}
         </div>
       </div>
+      <span ref={afterList} tabIndex={0} aria-hidden="true" onFocus={keys.onAfterFocus} />
       <ChatComposer
         groupId={groupId}
         jumpLatest={

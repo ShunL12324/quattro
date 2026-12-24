@@ -13,6 +13,7 @@ import type { Message } from "./api";
 interface NoticeParams {
   relay_failed: { group: string; computer: string; reason: string };
   member_joined: { by: string; member: string; engine: string; model?: string | null; role?: string };
+  member_renamed: { by: string; from: string; to: string };
   member_left: { by: string; member: string };
   thread_closed: { by: string; thread: number; title: string; result: string | null };
   fork_talk_only: { member: string; why: "long" | "cut" | "failed" };
@@ -77,6 +78,10 @@ const NOTICES: {
         ? i18n.t("notices:member_joined", { by: who(by), member, setup, role })
         : i18n.t("notices:member_joined", { by: who(by), member, setup, context: "plain" });
     },
+  },
+  member_renamed: {
+    icon: "edit",
+    text: ({ by, from, to }) => i18n.t("notices:member_renamed", { by: who(by), from, to }),
   },
   member_left: {
     icon: "leave",

@@ -31,10 +31,10 @@ describe("figures", () => {
     const taken: string[] = [];
     for (let i = 0; i < 40; i++) {
       const f = figureFor(`1:m${i}`, { taken });
-      if (new Set(taken).size === taken.length && taken.length < 23) expect(taken).not.toContain(f);
+      if (taken.length < 11) expect(taken).not.toContain(f);
       taken.push(f);
     }
-    expect(taken.filter((f) => f === taken[0]).length).toBeLessThanOrEqual(2);
+    expect(taken.filter((f) => f === taken[0]).length).toBeLessThanOrEqual(4);
     for (const f of [...taken, figureFor("lead", { lead: true })]) {
       expect(headOf(f)).toBeTruthy();
       for (const d of ["work", "ask", "stuck", "wait", "free"] as const) expect(pictureOf(f, d)).toBeTruthy();

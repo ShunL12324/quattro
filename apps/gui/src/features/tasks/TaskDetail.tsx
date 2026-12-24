@@ -9,7 +9,7 @@ import { Avatar, EngineMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
 import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
-import { fullTime, hhmm } from "../../lib/format";
+import { fullTime, hhmm, nameAndTitle, shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
 import { Field, Help } from "../../ui/Form";
@@ -165,9 +165,9 @@ export function TaskDetail({ card }: { card: Card }) {
 
   const handOverChildren: Action[] = members.map((m) => ({
     id: `assign-${m.name}`,
-    label: m.name,
+    label: shownName(m.name),
     leading: <Avatar form={forms[m.name]} seed={`${card.group_id}:${m.name}`} size="sm" />,
-    meta: m.role || undefined,
+    meta: m.title || m.role || undefined,
     selected: card.assignee === m.name,
     onSelect: () => void handOver(m.name),
   }));
@@ -269,7 +269,7 @@ export function TaskDetail({ card }: { card: Card }) {
           <span className="task-owner-line">
             {card.assignee ? (
               <>
-                <span>{card.assignee}</span>
+                <span className="clip">{owner ? nameAndTitle(owner) : shownName(card.assignee)}</span>
                 {owner && <EngineMark id={owner.engine} size={12} />}
                 <Avatar
                   form={forms[card.assignee]}
@@ -527,7 +527,7 @@ function Related({ card, messages, forms }: { card: Card; messages: Message[]; f
               }}
             >
               {m.kind !== "system" && <Avatar form={forms[m.sender]} seed={`${card.group_id}:${m.sender}`} size="sm" />}
-              {m.kind !== "system" && <span className="task-msg-sender">{m.sender}</span>}
+              {m.kind !== "system" && <span className="task-msg-sender">{shownName(m.sender)}</span>}
               <span className="task-msg-text clip">{relatedText(m).slice(0, 160)}</span>
               <time>{hhmm(m.created_at)}</time>
               <Icon name="chevron-right" size={12} />

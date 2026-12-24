@@ -41,7 +41,8 @@ impl Store {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
             &format!(
-                "INSERT INTO asides (id, group_id, member, run_id, text, created_at) VALUES ({}, ?, ?, ?, ?, ?)",
+                "INSERT INTO asides (id, group_id, member, run_id, text, created_at)
+                 VALUES ({}, ?1, coalesce((SELECT member FROM runs WHERE id = ?3), ?2), ?3, ?4, ?5)",
                 super::NEXT_ID
             ),
             params![group_id, member, run_id, text, now()],

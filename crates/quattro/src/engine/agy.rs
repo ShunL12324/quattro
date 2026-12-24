@@ -277,26 +277,26 @@ pub async fn fork(ctx: &TurnCtx<'_>, from: &crate::fork::Source) -> Result<Strin
     Ok(id)
 }
 
-/// The member's session in its process: its own (loaded if the process has not opened it) while
-/// the setup is unchanged, else a new one with the member's rules and model.
+/// The member's session in its process: its own, loaded if the process has not opened it with the
+/// member's present setup (a session takes new rules as it is loaded), else a new one.
 async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
     let setup = setup_of(ctx);
     let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t));
-    let mine = ctx.session.filter(|s| {
-        saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s) && str_at(v, "/setup") == Some(&setup))
-    });
+    let mine = ctx.session.filter(|s| saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s)));
     let open = a.open.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let cwd = ctx.cwd.to_string_lossy().into_owned();
     let meta = json!({ "antigravity": { "systemPrompt": { "append": ctx.system } } });
     let id = match (mine, open) {
-        (Some(s), Some((o, _))) if o == s => s.to_string(),
+        (Some(s), Some((o, with))) if o == s && with == setup => s.to_string(),
         (Some(s), _) => {
             match a
                 .call("session/load", json!({ "sessionId": s, "cwd": cwd, "mcpServers": [], "_meta": meta }), ANSWER)
                 .await
             {
-                Ok(_) => {
+                Ok(r) => {
                     log(ctx.log, "--- agy: loaded the member's session ---");
+                    // (loaded, it is on the default model again)
+                    choose_model(a, ctx, s, &r).await?;
                     s.to_string()
                 }
                 Err(e) => {
@@ -315,14 +315,21 @@ async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
 async fn new_session(a: &Agent, ctx: &TurnCtx<'_>, cwd: &str, meta: &Value) -> Result<String> {
     let r = a.call("session/new", json!({ "cwd": cwd, "mcpServers": [], "_meta": meta }), ANSWER).await?;
     let id = str_at(&r, "/sessionId").context("session/new returned no session id")?.to_string();
-    let current = str_at(&r, "/models/currentModelId");
+    choose_model(a, ctx, &id, &r).await?;
+    log(ctx.log, "--- agy: a new session ---");
+    Ok(id)
+}
+
+/// Sets the member's model in a session just opened (`opened`: what `session/new` or `session/load` gave).
+async fn choose_model(a: &Agent, ctx: &TurnCtx<'_>, id: &str, opened: &Value) -> Result<()> {
+    let current = str_at(opened, "/models/currentModelId");
     if let Some(m) = model_id(ctx.member.model.as_deref(), ctx.member.effort.as_deref(), current) {
         a.call("session/set_model", json!({ "sessionId": id, "modelId": m }), ANSWER)
             .await
             .with_context(|| format!("choosing the model {m}"))?;
+        log(ctx.log, &format!("--- agy: on {m} ---"));
     }
-    log(ctx.log, "--- agy: a new session ---");
-    Ok(id)
+    Ok(())
 }
 
 fn prompt(a: &Agent, session: &str, text: &str) -> Result<oneshot::Receiver<Result<Value, String>>> {

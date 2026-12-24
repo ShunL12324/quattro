@@ -3,7 +3,7 @@
 // the recommended one marked, a sunken 其他想法 reply entry in the card (typing there and picking
 // an option exclude each other: one answer) and primary 确认. Once answered it folds into one line
 // in place with the settle animation; expanding it shows the question, its options and the answer.
-import { useLayoutEffect, useRef, useState } from "react";
+import { Component, type RefObject, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
@@ -29,6 +29,36 @@ function split(prompt: string): [string, string] {
   if (nl > 0) return [text.slice(0, nl), text.slice(nl + 1).trim()];
   const q = /^(.+?[?？])\s*(\S[\s\S]*)$/.exec(text);
   return q ? [q[1], q[2]] : [text, ""];
+}
+
+/** A decision answered while on screen: the card settles into its one line (design's respond()). A class,
+ *  as only that is told right before the change: its open height is read then, not at every render. */
+class Settle extends Component<{ answered: boolean; card: RefObject<HTMLElement | null> }> {
+  getSnapshotBeforeUpdate(prev: Readonly<{ answered: boolean }>) {
+    return this.props.answered && !prev.answered ? (this.props.card.current?.offsetHeight ?? null) : null;
+  }
+  componentDidUpdate(_prev: unknown, _state: unknown, from: number | null) {
+    const el = this.props.card.current;
+    if (!from || !el) return;
+    // the card's corners go from the open card's radius to the folded line's (tokens, read here:
+    // keyframes take no var())
+    const css = getComputedStyle(el);
+    animate(
+      el,
+      [
+        { height: `${from}px`, borderRadius: css.getPropertyValue("--r4") },
+        { height: `${el.offsetHeight}px`, borderRadius: css.getPropertyValue("--r3") },
+      ],
+      "shift",
+      "flow",
+    );
+    const line = el.querySelector(".decision-done");
+    reveal(line);
+    iconMotion(line?.querySelector("svg"), true);
+  }
+  render() {
+    return null;
+  }
 }
 
 export function Decision({
@@ -63,38 +93,9 @@ export function Decision({
   const [showContext, setShowContext] = useState(false);
   const card = useRef<HTMLElement & HTMLDetailsElement>(null);
   const entry = useRef<HTMLTextAreaElement>(null);
-  const openHeight = useRef(0);
   const ask = m.ask;
   const answered = !waiting || choice !== undefined;
   const Heading = heading;
-
-  // answered while on screen: the card settles into its one line (design's respond())
-  useLayoutEffect(() => {
-    const el = card.current;
-    if (!el) return;
-    if (!answered) {
-      openHeight.current = el.offsetHeight;
-      return;
-    }
-    if (!openHeight.current) return;
-    const from = openHeight.current;
-    openHeight.current = 0;
-    // the card's corners go from the open card's radius to the folded line's (tokens, read here:
-    // keyframes take no var())
-    const css = getComputedStyle(el);
-    animate(
-      el,
-      [
-        { height: `${from}px`, borderRadius: css.getPropertyValue("--r4") },
-        { height: `${el.offsetHeight}px`, borderRadius: css.getPropertyValue("--r3") },
-      ],
-      "shift",
-      "flow",
-    );
-    const line = el.querySelector(".decision-done");
-    reveal(line);
-    iconMotion(line?.querySelector("svg"), true);
-  });
 
   if (answered) {
     const answer = ask?.options.find((o) => o.id === choice)?.label ?? reply?.trim();
@@ -111,36 +112,39 @@ export function Decision({
     );
     // the question, its options and the whole answer stay one click away
     return (
-      <details className="decision answered" ref={card}>
-        <summary>
-          {line}
-          <Icon name="chevron-right" size={14} />
-        </summary>
-        <div className="decision-body answer-body">
-          {ask ? (
-            <>
-              <Heading>{plain(question, true)}</Heading>
-              {context && <MarkdownBody text={context} names={names} />}
-              <ol className="answer-options" type="A">
-                {ask.options.map((o) => (
-                  <li key={o.id}>
-                    {o.label}
-                    {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
-                  </li>
-                ))}
-              </ol>
-            </>
-          ) : (
-            <MarkdownBody text={m.text} names={names} />
-          )}
-          {answer && (
-            <div className="answer-given">
-              <small>{t("decision.yourAnswer")}</small>
-              <MarkdownBody text={answer} names={names} />
-            </div>
-          )}
-        </div>
-      </details>
+      <>
+        <details className="decision answered" ref={card}>
+          <summary>
+            {line}
+            <Icon name="chevron-right" size={14} />
+          </summary>
+          <div className="decision-body answer-body">
+            {ask ? (
+              <>
+                <Heading>{plain(question, true)}</Heading>
+                {context && <MarkdownBody text={context} names={names} />}
+                <ol className="answer-options" type="A">
+                  {ask.options.map((o) => (
+                    <li key={o.id}>
+                      {o.label}
+                      {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : (
+              <MarkdownBody text={m.text} names={names} />
+            )}
+            {answer && (
+              <div className="answer-given">
+                <small>{t("decision.yourAnswer")}</small>
+                <MarkdownBody text={answer} names={names} />
+              </div>
+            )}
+          </div>
+        </details>
+        <Settle answered card={card} />
+      </>
     );
   }
 
@@ -206,72 +210,75 @@ export function Decision({
   const canFold = !!ask && !!context && foldable(context);
   const useGrid = !!ask && ask.options.length === 2 && ask.options.every((o) => o.label.length <= 16);
   return (
-    <section className="decision open" ref={card} aria-busy={busy} aria-label={t("decision.label")}>
-      <div className="decision-heading">
-        <span className="decision-status">
-          <Icon name="beacon" size={16} />
-          {t("decision.waiting")}
-        </span>
-        {canFold && (
-          <button
-            type="button"
-            className="decision-explain"
-            aria-expanded={showContext}
-            onClick={() => setShowContext((v) => !v)}
-          >
-            {t("decision.more")}
-            <Icon name="chevron-down" size={12} />
-          </button>
-        )}
-      </div>
-      {ask ? (
-        <>
-          <Heading>{plain(question, true)}</Heading>
-          {context && (!canFold || showContext) && (
-            <div className="decision-body">
-              <MarkdownBody text={context} names={names} />
-            </div>
-          )}
-          <div className="decision-answers">
-            <div
-              className={`choices${useGrid ? " choices--grid" : ""}`}
-              inert={busy}
-              role="radiogroup"
-              aria-label={t("decision.options")}
+    <>
+      <section className="decision open" ref={card} aria-busy={busy} aria-label={t("decision.label")}>
+        <div className="decision-heading">
+          <span className="decision-status">
+            <Icon name="beacon" size={16} />
+            {t("decision.waiting")}
+          </span>
+          {canFold && (
+            <button
+              type="button"
+              className="decision-explain"
+              aria-expanded={showContext}
+              onClick={() => setShowContext((v) => !v)}
             >
-              {ask.options.map((o, i) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  role="radio"
-                  className="choice"
-                  aria-checked={picked === o.id}
-                  onClick={() => {
-                    setPicked(o.id);
-                    setText("");
-                    entry.current?.style.removeProperty("height");
-                  }}
-                >
-                  <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
-                  <span className="choice-label">{o.label}</span>
-                  {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
-                  <span className="choice-mark" aria-hidden="true">
-                    <Icon name="check" size={14} />
-                  </span>
-                </button>
-              ))}
+              {t("decision.more")}
+              <Icon name="chevron-down" size={12} />
+            </button>
+          )}
+        </div>
+        {ask ? (
+          <>
+            <Heading>{plain(question, true)}</Heading>
+            {context && (!canFold || showContext) && (
+              <div className="decision-body">
+                <MarkdownBody text={context} names={names} />
+              </div>
+            )}
+            <div className="decision-answers">
+              <div
+                className={`choices${useGrid ? " choices--grid" : ""}`}
+                inert={busy}
+                role="radiogroup"
+                aria-label={t("decision.options")}
+              >
+                {ask.options.map((o, i) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="radio"
+                    className="choice"
+                    aria-checked={picked === o.id}
+                    onClick={() => {
+                      setPicked(o.id);
+                      setText("");
+                      entry.current?.style.removeProperty("height");
+                    }}
+                  >
+                    <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
+                    <span className="choice-label">{o.label}</span>
+                    {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
+                    <span className="choice-mark" aria-hidden="true">
+                      <Icon name="check" size={14} />
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {foot}
             </div>
-            {foot}
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="decision-text">
-            <MarkdownBody text={m.text} names={names} />
-          </div>
-          <div className="decision-answers">{foot}</div>
-        </>
-      )}
-    </section>
+          </>
+        ) : (
+          <>
+            <div className="decision-text">
+              <MarkdownBody text={m.text} names={names} />
+            </div>
+            <div className="decision-answers">{foot}</div>
+          </>
+        )}
+      </section>
+      <Settle answered={false} card={card} />
+    </>
   );
 }

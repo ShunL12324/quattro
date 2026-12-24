@@ -31,7 +31,7 @@ impl Vars<'_> {
         template
             .replace("{{name}}", &self.member.name)
             .replace("{{role}}", self.member.role.trim().trim_end_matches('.'))
-            // (not a thread's title: a changed system prompt is a new session, and the title may change)
+            // (not a thread's title: a changed system prompt restarts the session, and the title may change)
             .replace("{{group}}", self.group.project_name())
             .replace("{{cwd}}", &self.group.cwd)
             .replace("{{worktrees}}", &worktrees_dir(&self.group.cwd))
@@ -150,9 +150,14 @@ fn format_team_lines(team: &[Member], verbose: bool, more: impl Fn(&Member) -> (
         };
         let (inside, after) = more(m);
         let role = if m.role.trim().is_empty() { String::new() } else { format!(": {}", m.role.trim()) };
-        s.push_str(&format!("- {} ({}{lead}){role} [{state}{inside}]{after}\n", m.name, m.engine));
+        s.push_str(&format!("- {} ({}{lead}){role} [{state}{inside}]{after}\n", who(m), m.engine));
     }
     s
+}
+
+/// A member as listed: `kai · Backend`, or the name alone without a title.
+pub fn who(m: &Member) -> String {
+    if m.title.is_empty() { m.name.clone() } else { format!("{} · {}", m.name, m.title) }
 }
 
 /// A token count in a few characters: `950`, `12.3k`, `1.2M`.
@@ -240,7 +245,7 @@ pub fn relay(used: i64, budget: i64) -> String {
 }
 
 /// Where a member woken in a thread is. (Not in the system prompt: a thread is titled later, and a
-/// changed system prompt is a new session.)
+/// changed system prompt restarts the session.)
 fn thread(w: &Wake) -> String {
     let mut s = String::from(
         "This is a thread: one matter of the group, with a chat, board and wake-ups of its own, where every `quattro` \
@@ -402,6 +407,7 @@ mod tests {
             id: 1,
             group_id: 1,
             name: "m".into(),
+            title: String::new(),
             role: "r".into(),
             engine: "claude".into(),
             model: None,
@@ -492,7 +498,7 @@ mod tests {
             assert_eq!(s.contains("## Leading the team"), lead);
             assert_eq!(s.contains("## Asking the boss"), lead);
             assert_eq!(s.contains("## Board basics"), lead);
-            assert_eq!(s.contains("quattro guide board|worktree|recruit"), lead);
+            assert_eq!(s.contains("quattro guide board|worktree|usage|recruit"), lead);
             assert!(!s.contains("collab"), "removed collab guide still mentioned");
         }
     }

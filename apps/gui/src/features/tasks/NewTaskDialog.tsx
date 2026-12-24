@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, errorText } from "../../lib/api";
+import { shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
 import { Dialog } from "../../ui/Dialog";
 import { DialogFoot, Field } from "../../ui/Form";
@@ -40,8 +41,8 @@ export function NewTaskDialog({
       { id: "", label: t("unassigned") },
       ...members.map((m) => ({
         id: m.name,
-        label: m.name,
-        desc: m.role || undefined,
+        label: shownName(m.name),
+        desc: m.title || m.role || undefined,
         icon: <Avatar form={forms[m.name]} seed={`${groupId}:${m.name}`} size="sm" />,
       })),
     ],

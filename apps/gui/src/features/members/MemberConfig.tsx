@@ -1,11 +1,12 @@
 // A member's engine · model · effort · instructions as setting rows.
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type Engine, errorText, type Member } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
 import { Field } from "../../ui/Field";
 import { Help } from "../../ui/Form";
+import { nameProblem } from "./names";
 import { EffortPicker, EnginePicker, ModelPicker } from "./setup";
 /** A setting (design/js/pages/detail.js row()): its name, with a short note under it when one is
  *  needed, on the left; the control on the right. */
@@ -48,6 +49,7 @@ const withHelp = (name: string, text: string) => (
 export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member }) {
   const { t } = useTranslation("members");
   const api = useStore((s) => s.api)!;
+  const [nameError, setNameError] = useState<string | null>(null);
   const save = (cfg: Parameters<typeof api.configure>[2]) =>
     api.configure(groupId, m.name, cfg).then(
       () => true,
@@ -58,6 +60,22 @@ export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member })
     );
   return (
     <>
+      {/* (an older daemon knows neither; the lead keeps its name: everyone's rules say @lead) */}
+      {m.title !== undefined && !m.is_lead && (
+        <SettingRow k={withHelp(t("recruit.name"), t("config.nameHelp"))} d={nameError ?? undefined}>
+          <Field
+            value={m.name}
+            validate={(v) => nameProblem(v.trim().toLowerCase())}
+            onError={setNameError}
+            onSave={(v) => save({ name: v.trim().toLowerCase() })}
+          />
+        </SettingRow>
+      )}
+      {m.title !== undefined && (
+        <SettingRow k={withHelp(t("recruit.jobTitle"), t("recruit.jobTitleHelp"))}>
+          <Field value={m.title} placeholder={t("recruit.jobTitlePlaceholder")} onSave={(v) => save({ title: v })} />
+        </SettingRow>
+      )}
       <SettingRow k={t("config.engine")} d={t("config.engineHelp")}>
         <EnginePicker value={m.engine} onChange={(e: Engine) => void save({ engine: e, model: "", effort: "" })} />
       </SettingRow>
