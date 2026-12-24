@@ -910,6 +910,9 @@ mod tests {
         assert_eq!(files.files[0].kind, ChangeKind::Changed);
         assert_eq!((files.files[0].added, files.files[0].removed), (1, 1));
         assert_eq!(files.files[1].r#type, ChangeType::Image);
+        b.pieces.after(&b.store, work.0).unwrap();
+        let branch = b.row(work).branch.unwrap();
+        assert_eq!((branch.files, branch.added, branch.removed), (2, 1, 1), "as many as the list has");
         assert_eq!(list(false), files);
         assert_eq!(patch(true, img).patch, "");
         let text = patch(true, "nested/a.txt");

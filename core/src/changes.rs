@@ -374,6 +374,12 @@ fn git_output_string(cmd: &mut Command) -> Result<String> {
     Ok(String::from_utf8(output(cmd)?)?.trim_end().into())
 }
 
+/// What a member's folder has against `base`, committed or not, new files too.
+pub(crate) fn working(folder: &Path, base: String) -> Result<Vec<ChangedFile>> {
+    let range = Range { dir: root(folder)?, base, tip: String::new(), live: true, exclude: HashSet::new() };
+    Diff::new(&range, None)?.files(None)
+}
+
 pub(crate) async fn read(
     store: std::sync::Arc<crate::core::Core>,
     allowed: Option<Id>,

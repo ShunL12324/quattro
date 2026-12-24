@@ -177,6 +177,7 @@ export interface Text {
     loadFailed: string;
     binary: string;
     noDiff: string;
+    lineEnding: string;
     cut: string;
     moreFiles: (left: number) => string;
     truncatedList: (shown: number, total: number) => string;
@@ -624,9 +625,10 @@ const ZH: Text = {
     empty: "还没有改动",
     loading: "正在读取…",
     gone: "这些改动已经找不到了",
-    loadFailed: "读取改动失败",
+    loadFailed: "没读到改动：连不上后台，请再试一次。",
     binary: "二进制文件，无法按行查看",
     noDiff: "没有行改动",
+    lineEnding: "只改了行尾的换行",
     cut: "改动太大，只显示开头部分",
     moreFiles: (left) => `再显示更多（还剩 ${left} 个）`,
     truncatedList: (shown, total) => `只列出前 ${shown} 个，共 ${total} 个文件`,
@@ -900,9 +902,10 @@ const EN: Text = {
     empty: "No changes yet",
     loading: "Loading…",
     gone: "These changes are no longer available",
-    loadFailed: "Could not load changes",
+    loadFailed: "Could not load changes: the background service cannot be reached. Try again.",
     binary: "Binary file — line changes cannot be shown",
     noDiff: "No changed lines",
+    lineEnding: "Only the line ending changed",
     cut: "This diff is too large; only the beginning is shown",
     moreFiles: (left) => `Show more (${left} left)`,
     truncatedList: (shown, total) => `Showing the first ${shown} of ${total} files`,
