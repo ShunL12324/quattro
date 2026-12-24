@@ -2274,4 +2274,23 @@ describe("Home and Post pages (Step 3)", () => {
       expect.objectContaining({ do: "remove", project: 1, stop: true }),
     ]);
   });
+
+  it("unsubscribes watchPost(null) when leaving a post page", async () => {
+    const store = new Store();
+    store.applySync(structuredClone(postFixture) as Sync);
+    const transport = createMockTransport(store);
+    const watchSpy = vi.spyOn(transport.connection, "watchPost");
+
+    _resetRouteForTests({ page: "home", project: 1 });
+    await act(async () => {
+      root.render(<App runtime={{ store, connection: transport.connection, pickFolder: async () => null }} />);
+    });
+
+    await act(async () => openPost(1, 112));
+    expect(watchSpy).toHaveBeenCalledWith(1);
+
+    // Leaving the post unmounts Post and sends watchPost(null) so core stops streaming that post.
+    await act(async () => host.querySelector<HTMLButtonElement>("button.back")!.click());
+    expect(watchSpy.mock.calls.at(-1)).toEqual([null]);
+  });
 });

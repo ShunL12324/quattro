@@ -4,8 +4,6 @@ name: Install check
 
 on:
   workflow_dispatch:
-  push:
-    branches: [q/1015-install]
 
 permissions:
   contents: read

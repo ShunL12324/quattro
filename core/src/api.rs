@@ -274,6 +274,7 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
         | Act::Place { .. }
         | Act::Done { .. }
         | Act::Merge { .. }
+        | Act::Drop { .. }
         | Act::Solve { .. } => tokio::task::spawn_blocking(move || core.pieces.act(&core.store, who, &request))
             .await
             .map_err(|e| Error::Broken(e.into()))??,

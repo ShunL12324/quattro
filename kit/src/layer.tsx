@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 const behind = "[data-frame] > :is(nav, main)";
 /** What had the focus before the first layer; one that takes another's place keeps it. */
 let back: Element | null = null;
+let openLayers = 0;
 
 /**
  * Something over the page, one at a time: the page behind is out of reach, but the window's own buttons and its bar
@@ -28,6 +29,7 @@ export function Layer(p: {
   });
 
   useLayoutEffect(() => {
+    openLayers += 1;
     if (!from?.closest(".layer")) back = from;
     const page = document.querySelectorAll<HTMLElement>(behind);
     for (const el of page) el.inert = true;
@@ -43,7 +45,14 @@ export function Layer(p: {
     return () => {
       document.removeEventListener("keydown", onKey);
       for (const el of page) el.inert = false;
+      openLayers -= 1;
       if (back instanceof HTMLElement && back.isConnected) back.focus();
+      if (openLayers === 0) {
+        const prev = back;
+        queueMicrotask(() => {
+          if (openLayers === 0 && back === prev) back = null;
+        });
+      }
     };
   }, [from]);
 

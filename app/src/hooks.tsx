@@ -805,6 +805,7 @@ export function useAttachments(
   const [error, setError] = useState<string | null>(null);
   const itemsRef = useRef(items);
   const insertRef = useRef(onInsertPaths);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -815,7 +816,9 @@ export function useAttachments(
   }, [onInsertPaths]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       for (const item of itemsRef.current) {
         if (item.src?.startsWith("blob:")) URL.revokeObjectURL(item.src);
       }
@@ -833,6 +836,7 @@ export function useAttachments(
   const uploadBatch = useCallback(
     async (list: File[]) => {
       for (const file of list) {
+        if (!mountedRef.current) return;
         const name = file.name || (file.type.startsWith("image/") ? "image.png" : "file");
         if (file.size > MAX_UPLOAD_BYTES) {
           setError(t.post.fileTooLarge);
@@ -845,12 +849,20 @@ export function useAttachments(
         setError(null);
         try {
           const uploaded = await connection.uploadFile(file, name);
+          if (!mountedRef.current) {
+            if (src?.startsWith("blob:")) URL.revokeObjectURL(src);
+            return;
+          }
           setItems((prev) =>
             prev.map((i) =>
               i.localId === localId ? { ...i, fileId: uploaded.id, name: uploaded.name, uploading: false } : i,
             ),
           );
         } catch {
+          if (!mountedRef.current) {
+            if (src?.startsWith("blob:")) URL.revokeObjectURL(src);
+            return;
+          }
           setError(t.post.uploadFailed);
           remove(localId);
         }
@@ -926,6 +938,9 @@ export function useWatchPost(postId: Id | null): void {
   useEffect(() => {
     connection.watchPost(postId);
   }, [connection, postId]);
+  useEffect(() => {
+    return () => connection.watchPost(null);
+  }, [connection]);
 }
 
 export function useActions(): AppActions {

@@ -1274,6 +1274,17 @@ impl Tx<'_> {
         Ok(self.one("select waits_on from post where id = ?1", [post], |r| r.get(0))?.flatten())
     }
 
+    /// Whether the post waits for the other one, itself or through others: for what one makes, or for the
+    /// project's folder.
+    pub fn waits_through(&self, post: i64, other: i64) -> Sql<bool> {
+        let sql = "with recursive way (id) as (select ?1 union
+            select case when p.waits_on is not null then p.waits_on when p.waits then
+                (select o.id from post o where o.project = p.project and o.works_there and o.id <> p.id) end
+            from way join post p on p.id = way.id)
+            select ?1 <> ?2 and exists (select 1 from way where id = ?2)";
+        self.tx.query_row(sql, [post, other], |r| r.get(0))
+    }
+
     pub fn who_waits_on(&self, post: i64) -> Sql<Vec<Post>> {
         all(&self.tx, &format!("{POST} where p.waits_on = ?1 order by p.id"), [post], self::post)
     }
@@ -1623,6 +1634,13 @@ impl Tx<'_> {
         all(&self.tx, &sql, [], tree)
     }
 
+    /// Posts joined to this one that have a branch of their own: number, branch, and where that was to go.
+    pub fn joined_here(&self, post: i64) -> Sql<Vec<(i64, String, String)>> {
+        let sql =
+            "select p.n, whole.branch, whole.base from whole join post p on p.id = whole.post where p.joined = ?1";
+        all(&self.tx, sql, [post], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+    }
+
     /// `None`: it has none (any more).
     pub fn set_branch(&self, work: i64, branch: Option<(&str, &str, &str)>) -> Sql<()> {
         let (name, into, folder) = branch.map_or((None, None, None), |(n, i, f)| (Some(n), Some(i), Some(f)));
@@ -1704,6 +1722,12 @@ impl Tx<'_> {
         Ok(self.one(sql, [work, model::TRIES], |r| r.get(0))?.unwrap_or(false))
     }
 
+    /// Its owner did the piece in another run (one the boss had stopped is waiting still): there is nothing to start.
+    pub fn forget_start(&self, work: i64) -> Sql<()> {
+        self.run("update wake set done = 1 where work = ?1 and why = 'starts' and turn is null and done = 0", [work])?;
+        Ok(())
+    }
+
     /// Nobody but the moderator has anything to do about the piece any more; their runs are to end.
     pub fn forget(&self, work: i64) -> Sql<()> {
         let sql = "select wake.session from wake join session s on s.id = wake.session join post on post.id = s.post
@@ -1783,9 +1807,33 @@ impl Tx<'_> {
         all(&self.tx, sql, params![session, work], row)
     }
 
+    /// Comments that wait for the session, or are on the way to a run whose engine did not take them yet: about the
+    /// post itself or the piece, or (`None`) about anything in the post.
+    pub fn unread(&self, session: i64, work: Option<i64>) -> Sql<Vec<(i64, i64)>> {
+        let sql = "select id, comment from wake where session = ?1 and why = 'said' and comment is not null
+            and done = 0 and (turn is null or before is not null) and (?2 is null or work is null or work = ?2) order by id";
+        all(&self.tx, sql, params![session, work], |r| Ok((r.get(0)?, r.get(1)?)))
+    }
+
+    /// The run was told of these another way.
+    pub fn read(&self, session: i64, turn: i64, wakes: &[(i64, i64)]) -> Sql<()> {
+        for (id, _) in wakes {
+            self.run("update wake set turn = ?2, before = null where id = ?1", [id, &turn])?;
+        }
+        self.touch_session(session)
+    }
+
+    /// Who but the session was written to by the boss and did not hear of it yet: member and comment.
+    pub fn boss_unread(&self, post: i64, but: Option<i64>) -> Sql<Vec<(i64, i64)>> {
+        let sql = "select s.member, w.comment from wake w join session s on s.id = w.session where s.post = ?1
+            and s.id is not ?2 and w.why = 'said' and w.boss and w.comment is not null and w.done = 0
+            and (w.turn is null or w.before is not null) and w.tries < ?3 order by w.id";
+        all(&self.tx, sql, params![post, but, model::TRIES], |r| Ok((r.get(0)?, r.get(1)?)))
+    }
+
     /// The comment the run was last woken for; `None`: the post itself.
     pub fn woken_by(&self, turn: i64) -> Sql<Option<i64>> {
-        let sql = "select comment from wake where turn = ?1 order by id desc limit 1";
+        let sql = "select comment from wake where turn = ?1 and before is null order by id desc limit 1";
         Ok(self.one(sql, [turn], |r| r.get(0))?.flatten())
     }
 
@@ -1946,8 +1994,8 @@ impl Tx<'_> {
     pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<(&str, Again)>) -> Sql<()> {
         let stop: i64 = self.one("select stop from turn where id = ?1", [turn], |r| r.get(0))?.unwrap_or(0);
         let stopped = stop != 0;
-        if stop == 2 {
-            // A turn interrupted by the missing folder is owed another place in the post's turn budget.
+        if stop == 2 || error.is_some_and(|(_, again)| again == Again::Unstarted) {
+            // Neither a missing folder nor an interrupted handoff consumes the post's turn budget.
             self.run("update post set turns = max(0, turns - 1) where id = ?1", [session.post])?;
         }
         let (error, again) = error.filter(|_| !stopped).map_or((None, Again::Once), |(e, again)| (Some(e), again));
@@ -1956,7 +2004,7 @@ impl Tx<'_> {
         if cut || !stopped {
             self.give_back(turn)?;
         }
-        if again != Again::Once {
+        if matches!(again, Again::Away | Again::Quota(_)) {
             self.wait_for_service(session.post, turn, again)?;
         }
         // what never reached the engine is not known

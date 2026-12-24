@@ -892,3 +892,67 @@ test("the boss's phone is connected step by step, and a refusal says why", async
   expect(await conn.setWeChat({ do: "code", code: "77" })).toMatchObject({ state: "on", qr: null, error: null });
   expect((await conn.setWeChat({ do: "disconnect" })).state).toBe("none");
 });
+
+test("clears stale now lines when leaving or switching the watched post", async () => {
+  const core = await serve({ fixture: "post", pace: 20 });
+  cleanup.push(() => core.close());
+
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 30,
+    storageKey: null,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.watchPost(1);
+  conn.start();
+  await waitFor(() => store.getPostSessionIds(1).length > 0);
+
+  store.applyNow({ session: 2, text: "正在写回复" });
+  expect(store.getNow(2)).toBe("正在写回复");
+
+  // Leaving the post clears ephemeral `now` lines so they never linger across posts.
+  conn.watchPost(null);
+  expect(store.getNow(2)).toBeNull();
+});
+
+test("evicts oldest closed posts beyond maxCachedPosts and refetches them when reopened", async () => {
+  const core = await serve({ fixture: "many", pace: 20 });
+  cleanup.push(() => core.close());
+
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 30,
+    storageKey: null,
+    maxCachedPosts: 2,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live" && store.post.size > 10);
+
+  const ids = [...store.post.values()]
+    .filter((p) => p.id >= 1000)
+    .slice(0, 4)
+    .map((p) => p.id);
+  expect(ids).toHaveLength(4);
+
+  for (const id of ids.slice(0, 3)) {
+    conn.watchPost(id);
+    await waitFor(() => conn.getPostSince(id) > 0 && store.getPostCommentIds(id).length > 0);
+  }
+
+  // With maxCachedPosts=2, opening the 3rd post evicts the 1st post's detail rows and post_since.
+  expect(conn.getPostSince(ids[0])).toBe(0);
+  expect(store.getPostCommentIds(ids[0])).toHaveLength(0);
+  expect(conn.getPostSince(ids[1])).toBeGreaterThan(0);
+  expect(conn.getPostSince(ids[2])).toBeGreaterThan(0);
+
+  // Reopening the evicted 1st post fetches its comments cleanly with post_since=0.
+  conn.watchPost(ids[0]);
+  await waitFor(() => conn.getPostSince(ids[0]) > 0 && store.getPostCommentIds(ids[0]).length > 0);
+  expect(conn.getPostSince(ids[1])).toBe(0);
+  expect(store.getPostCommentIds(ids[1])).toHaveLength(0);
+});

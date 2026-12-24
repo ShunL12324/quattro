@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::time::Instant;
 
 use crate::contract::{Engine, Id, Now};
 use crate::core::Core;
@@ -26,12 +27,19 @@ const REST: Duration = Duration::from_secs(10 * 60);
 /// How many of the project's posts a new moderator hears of: open ones, and the last done.
 const OTHER_POSTS: (i64, i64) = (60, 20);
 
+#[derive(Default)]
+struct SessionGate {
+    process: Arc<tokio::sync::Mutex<()>>,
+    /// The most recent turn and when its process may be parked.
+    rest: Option<(i64, Instant)>,
+}
+
 /// Sessions running now.
 #[derive(Default)]
 pub struct Runs {
     running: Mutex<HashMap<i64, UnboundedSender<Incoming>>>,
     /// Held while a session's process is started, used or put away.
-    gates: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>,
+    gates: Mutex<HashMap<i64, SessionGate>>,
     /// Sessions whose run was stopped while it started, until nothing is left of it: their engine is not to work.
     unwanted: Mutex<HashSet<i64>>,
     /// The core stops: a run that ends now was cut short.
@@ -60,7 +68,22 @@ impl Runs {
     }
 
     fn gate(&self, session: i64) -> Arc<tokio::sync::Mutex<()>> {
-        lock(&self.gates).entry(session).or_default().clone()
+        lock(&self.gates).entry(session).or_default().process.clone()
+    }
+
+    /// A later turn moves the deadline of the existing sleeper.
+    fn rest(&self, session: i64, turn: i64) -> Option<(Instant, Arc<tokio::sync::Mutex<()>>)> {
+        let mut gates = lock(&self.gates);
+        let gate = gates.entry(session).or_default();
+        let deadline = Instant::now() + REST;
+        if let Some(rest) = &mut gate.rest {
+            if turn >= rest.0 {
+                *rest = (turn, deadline);
+            }
+            return None;
+        }
+        gate.rest = Some((turn, deadline));
+        Some((deadline, gate.process.clone()))
     }
 }
 
@@ -116,7 +139,7 @@ async fn stop(core: &Arc<Core>) {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     // (a run that was stopped while it started may still have something to end)
-    let gates: Vec<_> = lock(&core.runs.gates).values().cloned().collect();
+    let gates: Vec<_> = lock(&core.runs.gates).values().map(|g| g.process.clone()).collect();
     for gate in gates {
         drop(gate.lock().await);
     }
@@ -152,11 +175,14 @@ fn pick_up(core: &Arc<Core>) -> anyhow::Result<()> {
                 spawn(core, info, (turn, work), Start::Follow { engine_ref, origin })?;
             }
             // it never reached its engine
-            _ => flow::end(&core.store, session, turn, Some("Quattro stopped before it started")).map_err(broken)?,
+            _ => flow::over(&core.store, session, turn, Some(("Quattro stopped before it started", Again::Unstarted)))
+                .map_err(broken)?,
         }
     }
     for session in resting {
-        put_away_later(core, session);
+        if let Some(turn) = core.store.last_turn(session)? {
+            put_away_later(core, session, turn);
+        }
     }
     Ok(())
 }
@@ -294,6 +320,7 @@ pub fn thread(
         whole: tx.whole(post)?.and_then(|w| Some((w.branch, w.into, w.folder?))),
         origin,
         joined: there.joined.map_or(Ok(None), |p| tx.post(p.0))?.map(|p| p.n),
+        joined_here: tx.joined_here(post)?,
         split_off: vec![],
         other_posts: vec![],
         post: there,
@@ -328,7 +355,7 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         let gate = core.runs.gate(id);
         let Some(_held) = inbox.unless_stopped(gate.lock()).await else {
             stopped();
-            return put_away_later(&core, id);
+            return put_away_later(&core, id, turn);
         };
         let report = |r: Report| {
             if is_over.load(Ordering::SeqCst) {
@@ -399,7 +426,7 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         }
         end(over);
         lock(&core.runs.unwanted).remove(&id);
-        put_away_later(&core, id);
+        put_away_later(&core, id, turn);
     });
     Ok(())
 }
@@ -490,17 +517,35 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job,
 }
 
 /// Puts the session's process away once it has rested, unless it ran again by then.
-fn put_away_later(core: &Arc<Core>, session: i64) {
-    let core = core.clone();
+fn put_away_later(core: &Arc<Core>, session: i64, turn: i64) {
+    let Some((mut deadline, gate)) = core.runs.rest(session, turn) else { return };
+    let core = Arc::downgrade(core);
     tokio::spawn(async move {
-        let before = core.store.last_turn(session).ok();
-        tokio::time::sleep(REST).await;
-        let gate = core.runs.gate(session);
-        let _held = gate.lock().await;
-        if core.store.last_turn(session).ok() != before {
+        loop {
+            tokio::time::sleep_until(deadline).await;
+            let Some(core) = core.upgrade() else { return };
+            let _held = gate.lock().await;
+            let turn = {
+                let mut gates = lock(&core.runs.gates);
+                let entry = gates.get_mut(&session).unwrap();
+                let (turn, until) = entry.rest.unwrap();
+                if until > Instant::now() {
+                    deadline = until;
+                    continue;
+                }
+                entry.rest = None;
+                turn
+            };
+            if core.store.last_turn(session) == Ok(Some(turn)) {
+                put_away(&core, session).await;
+            }
+            // Another run may already be waiting on this same gate.
+            let mut gates = lock(&core.runs.gates);
+            if Arc::strong_count(&gate) == 2 {
+                gates.remove(&session);
+            }
             return;
         }
-        put_away(&core, session).await;
     });
 }
 
@@ -517,6 +562,40 @@ mod tests {
     use super::*;
     use crate::contract::{Act, Request};
     use crate::model::Who;
+
+    #[tokio::test(start_paused = true)]
+    async fn repeated_turns_share_one_timer_and_release_the_session_gate() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = Arc::new(Core {
+            store: Store::memory(),
+            engines: crate::engine::Engines::real(),
+            home: dir.path().to_owned(),
+            url: String::new(),
+            max_running: 1,
+            runs: Runs::default(),
+            pieces: Pieces::new(dir.path()),
+            now: Default::default(),
+            phone: Default::default(),
+            started_at: crate::store::now(),
+            quit: Default::default(),
+            stop: Default::default(),
+        });
+        let metrics = tokio::runtime::Handle::current().metrics();
+        put_away_later(&core, 1, 1);
+        tokio::time::advance(REST / 2).await;
+        for turn in 2..=100 {
+            put_away_later(&core, 1, turn);
+        }
+        assert_eq!(metrics.num_alive_tasks(), 1);
+        tokio::time::advance(REST / 2).await;
+        tokio::task::yield_now().await;
+        assert!(lock(&core.runs.gates).contains_key(&1), "the last turn still has time");
+
+        tokio::time::advance(REST / 2).await;
+        tokio::task::yield_now().await;
+        assert!(lock(&core.runs.gates).is_empty());
+        assert_eq!(metrics.num_alive_tasks(), 0);
+    }
 
     #[test]
     fn it_looks_again_while_a_folder_is_left() {
