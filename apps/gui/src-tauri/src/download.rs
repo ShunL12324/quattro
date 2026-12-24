@@ -27,6 +27,13 @@ async fn save(daemon: &super::Daemon, resource: &str, name: &str, dir: &Path) ->
     if url.origin() != base.origin() || !matches!(route, ["file"] | ["attachments"] | ["library", "doc"]) {
         return Err("Invalid download path".into());
     }
+    // The updater plugin has reqwest built so that no client can be made, not even for plain HTTP,
+    // before a TLS provider is set, and sets one only when it looks for an update.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // The one the updater sets (an error: it was first). This client only speaks to 127.0.0.1.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
