@@ -9,6 +9,8 @@
 //   QUATTRO_OLD=… node scripts/threads.mjs --engine claude|codex|agy --setup   (a member keeps its memory when its rules,
 //                                                 model or effort change, with an update or by the boss)
 //   node scripts/threads.mjs --engine claude|codex|agy --rename   (a member renamed in the middle of a turn keeps its memory)
+//   QUATTRO_OLD=… node scripts/threads.mjs --engine claude --late   (a message in the last moment of a turn is followed, and
+//                                                 work an earlier version lost sight of is not cut off by the update)
 //   QUATTRO_OLD=… node scripts/threads.mjs --engine none     (the update of an earlier version's database; no sessions)
 //
 // QUATTRO_BIN: the daemon tested (default target/debug); QUATTRO_OLD: the `quattro` of an earlier
@@ -398,6 +400,101 @@ async function renames() {
   });
 }
 
+/** A message that reaches the inbox while the model says its last: Claude Code takes it after the turn's end. */
+async function late() {
+  if (!OLD) throw new Error("QUATTRO_OLD is not given: which version is updated?");
+  await demo(OLD);
+  const at = main_;
+  /** Tries until a message falls into the last moment of a turn (its words tell when): the gate it waits at. */
+  let n = 0;
+  const hit = async (word, wants) => {
+    for (let i = 0; i < 8; i++) {
+      await quiet();
+      const [gate, from] = [`late-${++n}`, lastRun()];
+      await boss(at, `Post exactly \`GO-${n}-\` with \`quattro say\`, then end your turn with the one word ok.`);
+      await until(`"GO-${n}-"`, () => said(`GO-${n}-`).length);
+      await sleep([300, 900, 1500, 600, 1200, 1800, 2200, 100][i]);
+      await boss(at, hold(gate, `${word}-${n}`));
+      await waiting(gate);
+      await sleep(4000);
+      const log = logs(at, from);
+      // it was taken after the turn's end (its Stop came first), and not as a turn of its own
+      const fell = runs(at, from).length === 1 && log.lastIndexOf("--- Stop ---") > log.indexOf("--- live input ---") && log.includes("--- live input ---");
+      if (fell && wants()) return { gate, from, word: `${word}-${n}` };
+      open(gate);
+      await until(`"${word}-${n}"`, () => said(`${word}-${n}`).length);
+      await sleep(3000);
+    }
+    throw new Error("no message fell into the last moment of a turn in 8 tries");
+  };
+  const status = () => row(at).status;
+  await part("work an earlier version does not follow, then the update and another message", async () => {
+    const h = await hit("SURVIVED", () => status() === "idle");
+    check("the earlier version shows it at rest", status() === "idle");
+    await kill();
+    await start(NEW);
+    await boss(at, "Post exactly `AFTER-UPDATE` with `quattro say`.");
+    await sleep(8000);
+    check("it shows as at work", status() === "working", status());
+    check("the message waits for the work before it", !said("AFTER-UPDATE").length);
+    open(h.gate);
+    await until("both", () => said(h.word).length && said("AFTER-UPDATE").length);
+    await quiet();
+    check("the work was not cut off, and both were done once, in order", said(h.word).length === 1 && said("AFTER-UPDATE").length === 1 && said(h.word)[0].id < said("AFTER-UPDATE")[0].id);
+    const from = lastRun();
+    await boss(at, "Post exactly `AND-NOW` with `quattro say`.");
+    await once("AND-NOW", at);
+    check("the turn after brings it the new version's settings", /restarted the session/.test(logs(at, from)), logs(at, from).match(/^---.*/gm));
+  });
+  await part("a message in the last moment of a turn", async () => {
+    const h = await hit("FOLLOWED", () => true);
+    check("it shows as at work", status() === "working", status());
+    check("the message is not done yet", pending(at) > 0);
+    open(h.gate);
+    await once(h.word, at);
+    check("one turn, which ended well", runs(at, h.from).map((r) => r.status).join() === "ok", runs(at, h.from));
+  });
+  await part("stopped in such work", async () => {
+    const h = await hit("NEVER", () => true);
+    await api("POST", `/groups/${at.g}/members/kai/stop`, {});
+    await until("the turn to stop", () => status() !== "working", 40_000);
+    open(h.gate);
+    await sleep(5000);
+    check("it says nothing more", !said(h.word).length);
+  });
+  await part("a command left running in the background", async () => {
+    await boss(at, "Start `node gate.mjs background` in the project folder as a background task of your Bash tool (run_in_background), do not wait for it, post exactly `STARTED` with `quattro say` and end your turn.");
+    await waiting("background");
+    await until('"STARTED"', () => said("STARTED").length);
+    await sleep(6000);
+    const dir = path.join(os.homedir(), ".claude/sessions");
+    const read = (f) => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+      } catch {
+        return {}; // (being written)
+      }
+    };
+    const own = () => fs.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).map(read).find((x) => x.sessionId === row(at).session_id)?.status;
+    console.log(`  (its session says ${await until("its status", own)}, the member is ${status()})`);
+    await api("PATCH", `/groups/${at.g}/members/kai`, { instructions: `${rule} Every message you post ends with the word ZEBRA.` });
+    await boss(at, "Post exactly `STILL-HERE` with `quattro say`.");
+    await until('"STILL-HERE"', () => said("STILL-HERE").length, 60_000);
+    check("it answers while the command runs", true);
+    open("background");
+    await quiet();
+    const from = lastRun();
+    // (the first may still find it at work, on the news that the command ended)
+    for (const word of ["AT-LAST", "AND-AGAIN"]) {
+      await boss(at, `Post exactly \`${word}\` with \`quattro say\`.`);
+      await until(`"${word}"`, () => said(word).length);
+      await quiet();
+    }
+    check("its session has the new rules by now", /setup changed: restarted the session/.test(logs(at, from)), logs(at, from).match(/^---.*/gm));
+  });
+  await finish();
+}
+
 /** Threads split off from another: kai brings its memory up to that point, and leaves the work there. */
 async function forks() {
   // each prints a word nobody says in a chat: only a session that ran it knows it
@@ -766,7 +863,7 @@ function endAll() {
 
 console.log(`daemon ${NEW}\nhome   ${home}\nengine ${engine} ${model ?? ""}`);
 try {
-  await (engine === "none" ? history() : process.argv.includes("--long") ? longForks() : process.argv.includes("--setup") ? setups() : process.argv.includes("--rename") ? renames() : process.argv.includes("--fork") ? forks() : process.argv.includes("--titles") ? titles() : twoPlaces());
+  await (engine === "none" ? history() : process.argv.includes("--long") ? longForks() : process.argv.includes("--setup") ? setups() : process.argv.includes("--late") ? late() : process.argv.includes("--rename") ? renames() : process.argv.includes("--fork") ? forks() : process.argv.includes("--titles") ? titles() : twoPlaces());
 } catch (e) {
   check("the run reached its end", false, e.stack);
 }
