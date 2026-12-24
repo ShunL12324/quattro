@@ -1,9 +1,12 @@
 // The figures of design/people: a person's face everywhere, and the person at a desk in a room.
-const files = import.meta.glob<string>("../../../../design/people/*.webp", {
-  eager: true,
-  query: "?url&no-inline",
-  import: "default",
-});
+// (the pattern names the team, so that only its pictures are in the app; the folder holds more people)
+const files = import.meta.glob<string>(
+  [
+    "../../../../design/people/{lin,dawei,xiaoyu,hao,chen,yan,mei,jun,tao,rui,bo,fang}-{head,working,waiting,idle,error}.webp",
+    "../../../../design/people/desk-empty.webp",
+  ],
+  { eager: true, query: "?url&no-inline", import: "default" },
+);
 const pictures = Object.fromEntries(
   Object.entries(files).map(([file, url]) => [file.replace(/^.*\/|\.webp$/g, ""), url]),
 );
@@ -16,7 +19,7 @@ export const pictureOf = (figure: string, doing: Doing) => pictures[`${figure}-$
 export const headOf = (figure: string) => pictures[`${figure}-head`];
 export const EMPTY_DESK = pictures["desk-empty"];
 
-const LEAD = "lead";
+const LEAD = "lin";
 const MEMBERS = Object.keys(pictures)
   .filter((p) => p.endsWith("-head"))
   .map((p) => p.slice(0, -"-head".length))
