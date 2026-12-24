@@ -249,6 +249,23 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     }
     let request: Request = serde_json::from_value(request).map_err(bad)?;
     let did = match request.act {
+        Act::Remove { project, stop } => {
+            let mut changed = core.store.changed();
+            let worker = core.clone();
+            let key = request.key.trim().to_owned();
+            let mut done = tokio::task::spawn_blocking(move || {
+                worker.pieces.remove(&worker.store, who, project, stop, &request.key)
+            })
+            .await
+            .map_err(|e| Error::Broken(e.into()))??;
+            loop {
+                if let Some(did) = done {
+                    break did;
+                }
+                changed.changed().await.map_err(|e| Error::Broken(e.into()))?;
+                done = core.store.write(|tx| tx.answered(&key))?;
+            }
+        }
         Act::Project { .. }
         | Act::Move { .. }
         | Act::Branch { .. }
@@ -394,6 +411,7 @@ async fn follow(core: &Core, mut socket: WebSocket) -> anyhow::Result<()> {
             line = told.recv() => {
                 if let (Ok((post, now)), Some(w)) = (line, &watch)
                     && w.post == Some(Id(post))
+                    && core.store.write(|tx| tx.project_of_post(post))?.is_some()
                     && !send(&mut socket, &Push::Now(now)).await
                 {
                     return Ok(());
@@ -405,8 +423,9 @@ async fn follow(core: &Core, mut socket: WebSocket) -> anyhow::Result<()> {
         changed.borrow_and_update();
         let sync = core.store.sync(w)?;
         (w.db, w.since, w.post_since) = (Some(sync.db.clone()), sync.rev, sync.rev);
+        let post = sync.post;
         let mut pushes = vec![Push::Sync(sync)];
-        if let (true, Some(post)) = (begins, w.post) {
+        if let (true, Some(post)) = (begins, post) {
             pushes.extend(core.now.of(post.0).into_iter().map(Push::Now));
         }
         for push in &pushes {

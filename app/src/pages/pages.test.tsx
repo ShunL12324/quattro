@@ -34,7 +34,10 @@ async function waitFor(check: () => boolean, timeoutMs = 2000): Promise<void> {
 }
 
 /** Tiny in-memory core transport for happy-dom page tests (real fake-core E2E runs in app/scripts/layout). */
-function createMockTransport(store: Store, opts: { refuseFirst?: boolean; refuseMoveMessage?: string } = {}) {
+function createMockTransport(
+  store: Store,
+  opts: { refuseFirst?: boolean; refuseMoveMessage?: string; refuseRemoveConflict?: string } = {},
+) {
   let rev = 1000;
   let nextPostId = 50;
   let nextPostN = 200;
@@ -123,6 +126,53 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean; refuse
           work: [],
           question: [],
           session: [],
+        },
+      });
+      return new Response(JSON.stringify({ rev, id: req.project }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (req.do === "remove") {
+      const project = store.getProject(req.project);
+      if (!project) {
+        return new Response(JSON.stringify({ code: "not_found", message: "project not found" }), { status: 404 });
+      }
+      if (!req.stop) {
+        if (opts.refuseRemoveConflict) {
+          return new Response(JSON.stringify({ code: "conflict", message: opts.refuseRemoveConflict }), {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        const working = store.getWorkingPosts(req.project);
+        if (working.size > 0) {
+          return new Response(
+            JSON.stringify({ code: "conflict", message: `${working.size} members working or queued` }),
+            {
+              status: 409,
+              headers: { "content-type": "application/json" },
+            },
+          );
+        }
+      }
+      const remainingProjects = [...store.project.values()].filter((p) => p.id !== req.project);
+      const remainingMembers = [...store.member.values()].filter((m) => m.project !== req.project);
+      const remainingPosts = [...store.post.values()].filter((p) => p.project !== req.project);
+      const remainingPostIds = new Set(remainingPosts.map((p) => p.id));
+      store.applySync({
+        db: `fixture-rm-${rev}`,
+        rev,
+        reset: true,
+        post: null,
+        rows: {
+          project: remainingProjects,
+          member: remainingMembers,
+          post: remainingPosts,
+          comment: [...store.comment.values()].filter((c) => remainingPostIds.has(c.post)),
+          work: [...store.work.values()].filter((w) => remainingPostIds.has(w.post)),
+          question: [...store.question.values()].filter((q) => remainingPostIds.has(q.post)),
+          session: [...store.session.values()].filter((s) => remainingPostIds.has(s.post)),
         },
       });
       return new Response(JSON.stringify({ rev, id: req.project }), {
@@ -2056,5 +2106,170 @@ describe("Home and Post pages (Step 3)", () => {
     expect(workEls[0].querySelector(".work-line")?.textContent).toBe("后台改好了");
     expect(workEls[1].querySelector(".work-stage")?.textContent).toBe(t.work.dropped);
     expect(workEls[1].querySelector(".work-line")?.textContent).toBe("改由另一件涵盖");
+  });
+
+  it("removes a project via rail context menu (mouse & keyboard), redirects active project, and handles empty state", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    for (const p of sync.rows.post) {
+      p.working = [];
+      p.working_on = {};
+    }
+    sync.rows.project.push(
+      { ...sync.rows.project[0], id: 2, name: "Second", path: "/second" },
+      { ...sync.rows.project[0], id: 3, name: "Third", path: "/third" },
+    );
+    store.applySync(sync);
+    const { connection, sent } = createMockTransport(store);
+
+    const t = getText();
+    const zh = getText("zh");
+    const en = getText("en");
+    expect(zh.removeProject.action).toBe("移除");
+    expect(zh.removeProject.note).toContain("Quattro");
+    expect(zh.removeProject.note).toContain("文件夹");
+    expect(zh.removeProject.note).toContain("旧帖");
+    expect(zh.removeProject.working(2)).toContain("2");
+    expect(en.removeProject.action).toBe("Remove");
+    expect(en.removeProject.note).toContain("Quattro");
+    expect(en.removeProject.note).toContain("folder");
+    expect(en.removeProject.working(1)).toContain("1 member is");
+    expect(en.removeProject.working(3)).toContain("3 members are");
+
+    await act(async () => {
+      root.render(<App runtime={{ store, connection, pickFolder: async () => null }} />);
+    });
+    await waitFor(() => window.location.pathname === "/1");
+
+    // 1. Removing a non-active project (#3) while viewing #1 leaves the current route on #1.
+    const row3 = host.querySelector<HTMLButtonElement>('.rail-row[title="Third"]')!;
+    await act(async () => {
+      row3.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 90 }));
+    });
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
+    await act(async () => {
+      [...document.querySelector('[role="dialog"]')!.querySelectorAll("button")]
+        .find((b) => b.textContent === t.removeProject.confirm)!
+        .click();
+    });
+    await waitFor(() => store.getProjectIds().length === 2);
+    expect(window.location.pathname).toBe("/1");
+
+    // 2. Open a post in #1, right-click active project #1 -> opens menu -> click Remove -> shows dialog explaining folder & old posts.
+    await act(async () => openPost(1, 104));
+    expect(window.location.pathname).toBe("/1/104");
+    const row1 = host.querySelector<HTMLButtonElement>('.rail-row[title="Quattro"]')!;
+    await act(async () => {
+      row1.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }));
+    });
+    const removeItem = document.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
+    expect(removeItem.textContent).toBe(t.removeProject.action);
+    await act(async () => removeItem.click());
+
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain(t.removeProject.title("Quattro"));
+    expect(dialog.textContent).toContain(t.removeProject.note);
+    const confirmBtn = [...dialog.querySelectorAll("button")].find((b) => b.textContent === t.removeProject.confirm)!;
+    await act(async () => confirmBtn.click());
+
+    await waitFor(() => store.getProjectIds().length === 1);
+    expect(sent.at(-1)).toMatchObject({ do: "remove", project: 1, stop: false });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    // Active project #1 was removed -> redirected to remaining project #2.
+    await waitFor(() => window.location.pathname === "/2");
+
+    // 3. Open menu on last project #2 via keyboard (Shift+F10) and remove -> lands on empty page `/`.
+    const row2 = host.querySelector<HTMLButtonElement>('.rail-row[title="Second"]')!;
+    await act(async () => {
+      row2.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    const removeItem2 = document.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
+    await act(async () => removeItem2.click());
+
+    const dialog2 = document.querySelector('[role="dialog"]')!;
+    const confirmBtn2 = [...dialog2.querySelectorAll("button")].find((b) => b.textContent === t.removeProject.confirm)!;
+    await act(async () => confirmBtn2.click());
+
+    await waitFor(() => store.getProjectIds().length === 0);
+    await waitFor(() => window.location.pathname === "/");
+    expect(host.textContent).toContain(t.empty.noProjects);
+  });
+
+  it("warns with working member count and sends stop=true, and re-asks on backend conflict for queued work", async () => {
+    // Part A: visibly working members in store -> dialog warns immediately with count and sends stop=true on confirm.
+    const storeA = new Store();
+    const syncA = structuredClone(postFixture) as Sync;
+    storeA.applySync(syncA);
+    const workingCount = storeA.getWorkingPosts(1).size;
+    expect(workingCount).toBeGreaterThan(0);
+    const transportA = createMockTransport(storeA);
+    const t = getText();
+
+    await act(async () => {
+      root.render(<App runtime={{ store: storeA, connection: transportA.connection, pickFolder: async () => null }} />);
+    });
+    const rowA = host.querySelector<HTMLButtonElement>('.rail-row[title="Quattro"]')!;
+    await act(async () => {
+      rowA.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 30 }));
+    });
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
+
+    const dialogA = document.querySelector('[role="dialog"]')!;
+    expect(dialogA.textContent).toContain(t.removeProject.note);
+    expect(dialogA.textContent).toContain(t.removeProject.working(workingCount));
+    const stopBtnA = [...dialogA.querySelectorAll("button")].find(
+      (b) => b.textContent === t.removeProject.stopAndConfirm,
+    )!;
+    await act(async () => stopBtnA.click());
+    await waitFor(() => storeA.getProjectIds().length === 0);
+    expect(transportA.sent.at(-1)).toMatchObject({ do: "remove", project: 1, stop: true });
+
+    // Part B: appears idle in store -> sends stop=false -> backend refuses with conflict ("2 members working or queued")
+    // -> dialog asks boss again with count 2 -> only after second confirm sends stop=true.
+    _resetRouteForTests({ page: "empty" });
+    const storeB = new Store();
+    const syncB = structuredClone(postFixture) as Sync;
+    for (const p of syncB.rows.post) {
+      p.working = [];
+      p.working_on = {};
+    }
+    storeB.applySync(syncB);
+    const transportB = createMockTransport(storeB, { refuseRemoveConflict: "2 members working or queued" });
+
+    await act(async () => {
+      root.render(<App runtime={{ store: storeB, connection: transportB.connection, pickFolder: async () => null }} />);
+    });
+    const rowB = host.querySelector<HTMLButtonElement>('.rail-row[title="Quattro"]')!;
+    await act(async () => {
+      rowB.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 30 }));
+    });
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
+
+    const dialogB = document.querySelector('[role="dialog"]')!;
+    expect(dialogB.textContent).not.toContain(t.removeProject.working(2));
+    const firstConfirm = [...dialogB.querySelectorAll("button")].find(
+      (b) => b.textContent === t.removeProject.confirm,
+    )!;
+    await act(async () => firstConfirm.click());
+
+    // Dialog stays open and now warns about 2 members working, waiting for boss's second confirmation.
+    await waitFor(
+      () => document.querySelector('[role="dialog"]')?.textContent?.includes(t.removeProject.working(2)) === true,
+    );
+    expect(transportB.sent.filter((r) => r.do === "remove")).toEqual([
+      expect.objectContaining({ do: "remove", project: 1, stop: false }),
+    ]);
+    expect(storeB.getProjectIds()).toEqual([1]);
+
+    const secondConfirm = [...document.querySelector('[role="dialog"]')!.querySelectorAll("button")].find(
+      (b) => b.textContent === t.removeProject.stopAndConfirm,
+    )!;
+    await act(async () => secondConfirm.click());
+
+    await waitFor(() => storeB.getProjectIds().length === 0);
+    expect(transportB.sent.filter((r) => r.do === "remove")).toEqual([
+      expect.objectContaining({ do: "remove", project: 1, stop: false }),
+      expect.objectContaining({ do: "remove", project: 1, stop: true }),
+    ]);
   });
 });

@@ -387,6 +387,59 @@ async fn a_post_is_answered_and_solved_over_live() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn remove_project_stops_confirmed_work_and_restores_history_with_the_folder() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    repository(dir.path());
+    git(dir.path(), &["branch", "keep"]);
+    std::fs::write(dir.path().join("a.txt"), "unfinished edits").unwrap();
+    let (engine, _core) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let running = c.post(dir.path(), "first", "wait here").await;
+    let first = c.until(running, |s| s.rows.session[0].tokens.input > 0).await;
+    let id = first.rows.project[0].id;
+    let another = c.did(json!({"do":"project", "key":"other", "path":home.path()})).await;
+    let queued = c.did(json!({"do":"post", "key":"queued", "project":id, "body":"ask the service"})).await;
+    let before =
+        c.until(queued, |s| s.rows.session[0].state == SessionState::Queued && s.rows.post[1].retry_at.is_some()).await;
+    let remove = |stop| json!({"do":"remove", "key":"remove", "project":id, "stop":stop});
+    let db = rusqlite::Connection::open(home.path().join("quattro.db")).unwrap();
+    let member: String = db.query_row("select token from session where post = ?1", [running], |r| r.get(0)).unwrap();
+    assert_eq!(c.ask("POST", "/do", &member, Some(remove(true))).await.0, 403);
+    let (status, error) = c.send(remove(false)).await;
+    assert_eq!((status, error), (409, json!({"code":"conflict","message":"2 members working or queued"})));
+    assert_eq!(c.sync("").await.rev, before.rev);
+
+    assert_eq!(c.did(remove(true)).await, id.0);
+    assert_eq!(c.did(remove(true)).await, id.0);
+    let open: i64 = db.query_row("select count(*) from turn where ended_at is null", [], |r| r.get(0)).unwrap();
+    assert_eq!(open, 0);
+    let hidden = c.sync(&format!("db={}&since={}&post={queued}", before.db, before.rev.0)).await;
+    assert!(hidden.reset);
+    assert_eq!(hidden.post, None);
+    assert_eq!(
+        hidden.rows,
+        Rows {
+            project: vec![before.rows.project.iter().find(|p| p.id.0 == another).unwrap().clone()],
+            ..Rows::default()
+        }
+    );
+    let hits = c.ask("GET", &format!("/find?project={}&q=service", id.0), &c.core.token, None).await;
+    assert_eq!(hits, (200, json!({"hits":[],"more":false})));
+    assert_eq!(c.send(json!({"do":"say","key":"late","post":running,"body":"hello"})).await.0, 404);
+    assert_eq!(std::fs::read(dir.path().join("a.txt")).unwrap(), b"unfinished edits");
+    git(dir.path(), &["show-ref", "--verify", "refs/heads/keep"]);
+
+    assert_eq!(c.did(json!({"do":"project","key":"restore","path":dir.path()})).await, id.0);
+    let restored = c.sync(&format!("db={}&since={}&post={queued}", hidden.db, hidden.rev.0)).await;
+    assert!(restored.reset);
+    assert_eq!(restored.rows.post.iter().map(|p| p.id.0).collect::<Vec<_>>(), [running, queued]);
+    assert_eq!(restored.rows.session[0].state, SessionState::Halted);
+    assert_eq!(engine.given.lock().unwrap().len(), 2);
+    assert_eq!(c.did(json!({"do":"remove","key":"quiet","project":id,"stop":false})).await, id.0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_missing_folder_pauses_only_its_work_until_it_returns_or_is_reselected() {
     let home = tempfile::tempdir().unwrap();
     let dir = home.path().join("old");
