@@ -63,6 +63,8 @@ export interface Member {
   /** One or two words for its job, shown beside the name ("" without one); absent from an older
    *  daemon, which cannot set one or rename a member. */
   title?: string;
+  /** Who the app draws for it (design/figures.ts), kept for the project; absent from an older daemon. */
+  figure?: string;
   role: string;
   engine: Engine;
   model: string | null;

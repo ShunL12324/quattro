@@ -1813,6 +1813,7 @@ mod tests {
             group_id: 1,
             name: name.into(),
             title: String::new(),
+            figure: String::new(),
             role: String::new(),
             engine: "claude".into(),
             model: None,

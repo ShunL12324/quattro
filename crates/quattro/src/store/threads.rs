@@ -161,8 +161,8 @@ impl Store {
     /// Gives one of the project's people a row in a thread: their setup, no conversation yet.
     fn place_member(&self, person: i64, thread: i64) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO members (group_id, name, title, role, engine, model, effort, instructions, is_lead, cursor, created_at, person)
-             SELECT ?1, name, title, role, engine, model, effort, instructions, is_lead,
+            "INSERT INTO members (group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, cursor, created_at, person)
+             SELECT ?1, name, title, figure, role, engine, model, effort, instructions, is_lead,
                     (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?1), ?2, id
              FROM members WHERE id = ?3",
             params![thread, now(), person],
