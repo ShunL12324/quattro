@@ -192,17 +192,16 @@ impl Place {
     }
 }
 
-/// Nothing runs on after a test that failed: a holder ends with the process it holds.
+/// Nothing runs on after a test that failed: what is held ends with its holder.
 impl Drop for Place {
     fn drop(&mut self) {
-        let pids =
-            self.lines("pids").iter().filter_map(|p| p.parse().ok()).map(sysinfo::Pid::from_u32).collect::<Vec<_>>();
+        let Ok(bin) = self.home.path().join("bin").canonicalize() else { return };
         let mut system = sysinfo::System::new();
-        system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&pids), true);
-        // (a number may be another program's by now)
-        let me = std::env::current_exe().ok();
-        for process in system.processes().values().filter(|p| p.exe() == me.as_deref()) {
-            process.kill();
+        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let ours =
+            |p: &&sysinfo::Process| p.exe().and_then(|e| e.canonicalize().ok()).is_some_and(|e| e.starts_with(&bin));
+        for holder in system.processes().values().filter(ours) {
+            holder.kill();
         }
     }
 }
@@ -380,9 +379,10 @@ async fn the_real_one_is_stopped_and_goes_on() {
 
     place.park().await;
     let (over, reports) =
-        run(tell(Some(&session), "Write which word I told you, then run `node --version`.")).end().await;
+        run(tell(Some(&session), "Write the word I told you, and nothing else, to the file word.txt.")).end().await;
     assert_eq!(over, Ok(()));
-    assert!(reports.iter().any(|r| matches!(r, Report::Says(t) if t.contains("KIWI"))), "{reports:?}");
+    // (in a file: whether it says it on the way or as its last word is up to the model)
+    assert!(place.lines("word.txt").iter().any(|l| l.contains("KIWI")), "{reports:?}");
     assert!(reports.iter().any(|r| matches!(r, Report::Used(t) if t.output > 0)));
     place.park().await;
     tokio::time::sleep(Duration::from_secs(12)).await;
