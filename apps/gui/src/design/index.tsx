@@ -3,8 +3,8 @@
 import { Component, type CSSProperties, type RefObject, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { avatars, lib, stageName, STAGES } from "./helpers";
 import { figureFor, headOf } from "./figures";
+import { avatars, lib, stageName, STAGES } from "./helpers";
 import { reshapeFrom } from "./motion";
 
 // Each drawing's markup parsed once: a box gets a copy of the parsed nodes. Parsing the same SVG
