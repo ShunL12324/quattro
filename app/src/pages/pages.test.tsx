@@ -1724,6 +1724,56 @@ describe("Home and Post pages (Step 3)", () => {
     expect(host.querySelector('[data-post] [role="status"][data-tone="calm"]')).toBeNull();
   });
 
+  it("updates another project's rail row as work starts, finishes, and its result is read", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    sync.rows.project.push({ ...sync.rows.project[0], id: 2, name: "Second", path: "/second" });
+    const other = { ...sync.rows.post[0], project: 2, id: 91, key: "other", working: [], news: false };
+    const running = { ...other, id: 92, key: "running", n: 2, state: "doing" as const };
+    sync.rows.post.push(other, running);
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+    await act(async () => root.render(<App runtime={{ store, connection, pickFolder: async () => null }} />));
+
+    const row = host.querySelector<HTMLButtonElement>('.rail-row[title="Second"]')!;
+    const dot = () => row.querySelector(`[aria-label="${getText().rail.newResult}"]`);
+    const update = (posts: PostRow[]) =>
+      act(() => {
+        store.applySync({
+          ...sync,
+          reset: false,
+          post: null,
+          rev: ++sync.rev,
+          rows: {
+            project: [],
+            post: posts.map((p) => ({ ...p, rev: sync.rev })),
+            member: [],
+            session: [],
+            comment: [],
+            work: [],
+            question: [],
+          },
+        });
+      });
+
+    expect(row.querySelector("small")?.textContent).toBe("1");
+    expect(row.textContent).not.toContain(getText().rail.working);
+    expect(dot()).toBeNull();
+    update([{ ...running, working: [running.moderator] }]);
+    expect(row.textContent).toContain(getText().rail.working);
+    const solved = { ...running, state: "done" as const, result: "Ready", news: true };
+    update([solved, { ...other, working: [other.moderator] }]);
+    expect(dot()).not.toBeNull();
+    expect(row.textContent).toContain(getText().rail.working);
+    expect(row.querySelector("small")?.textContent).toBe("1");
+    update([other]);
+    expect(row.textContent).not.toContain(getText().rail.working);
+    expect(dot()).not.toBeNull();
+    update([{ ...solved, news: false, seen_at: Date.now() }]);
+    expect(dot()).toBeNull();
+    expect(row.querySelector("small")?.textContent).toBe("1");
+  });
+
   it("shows missing folder notice with re-choose button across project pages, surfaces refusal message, and moves without sending resume", async () => {
     const store = new Store();
     const sync = structuredClone(postFixture) as Sync;
