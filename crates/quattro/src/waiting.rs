@@ -260,7 +260,7 @@ fn scan(app: &App, group_id: i64) -> HashMap<String, Vec<Found>> {
     let kept: Vec<(u32, u64)> =
         app.db().leftover_rows(group_id, None).unwrap_or_default().into_iter().filter_map(|r| r.process).collect();
     let now = chrono::Utc::now().timestamp().max(0) as u64;
-    waited_processes(&procs, group_id, now, &kept)
+    app.by_current_name(group_id, waited_processes(&procs, group_id, now, &kept))
 }
 
 /// At start, what every group's idle members wait on; then, every [`WATCH_EVERY`], whether the
@@ -320,6 +320,7 @@ mod tests {
             id,
             group_id: 1,
             name: name.into(),
+            title: String::new(),
             role: String::new(),
             engine: "claude".into(),
             model: None,

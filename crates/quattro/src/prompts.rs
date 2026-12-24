@@ -150,9 +150,14 @@ fn format_team_lines(team: &[Member], verbose: bool, more: impl Fn(&Member) -> (
         };
         let (inside, after) = more(m);
         let role = if m.role.trim().is_empty() { String::new() } else { format!(": {}", m.role.trim()) };
-        s.push_str(&format!("- {} ({}{lead}){role} [{state}{inside}]{after}\n", m.name, m.engine));
+        s.push_str(&format!("- {} ({}{lead}){role} [{state}{inside}]{after}\n", who(m), m.engine));
     }
     s
+}
+
+/// A member as listed: `kai · Backend`, or the name alone without a title.
+pub fn who(m: &Member) -> String {
+    if m.title.is_empty() { m.name.clone() } else { format!("{} · {}", m.name, m.title) }
 }
 
 /// A token count in a few characters: `950`, `12.3k`, `1.2M`.
@@ -402,6 +407,7 @@ mod tests {
             id: 1,
             group_id: 1,
             name: "m".into(),
+            title: String::new(),
             role: "r".into(),
             engine: "claude".into(),
             model: None,

@@ -14,6 +14,7 @@ use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group
 
 mod asides;
 mod im;
+mod names;
 mod threads;
 
 pub use im::{Asked, Said, Who};
@@ -102,6 +103,7 @@ CREATE TABLE IF NOT EXISTS members (
     id INTEGER PRIMARY KEY,
     group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL DEFAULT '',
     engine TEXT NOT NULL,
     model TEXT,
@@ -127,6 +129,13 @@ CREATE TABLE IF NOT EXISTS members (
     action TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS members_name ON members(group_id, name) WHERE removed = 0;
+-- Earlier names of a project's people (store/names.rs): a turn begun under one still uses it
+CREATE TABLE IF NOT EXISTS renames (
+    project INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    old TEXT NOT NULL,
+    person INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    PRIMARY KEY (project, old)
+);
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY,
     group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
@@ -267,7 +276,7 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 );
 "#;
 
-const MEMBER_COLS: &str = "id, group_id, name, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at, waiting";
+const MEMBER_COLS: &str = "id, group_id, name, title, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at, waiting";
 
 /// Every group and thread, for [`group_row`].
 const GROUPS: &str = "SELECT *, EXISTS (SELECT 1 FROM groups t WHERE t.project = groups.id) AS split FROM groups";
@@ -298,6 +307,7 @@ fn member_row(r: &Row) -> rusqlite::Result<Member> {
         id: r.get("id")?,
         group_id: r.get("group_id")?,
         name: r.get("name")?,
+        title: r.get("title")?,
         role: r.get("role")?,
         engine: r.get("engine")?,
         model: r.get("model")?,
@@ -516,6 +526,9 @@ fn migrate(conn: &Connection) -> Result<()> {
         )?;
         tx.commit()?;
     }
+    if !conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'title'")?.exists([])? {
+        conn.execute_batch("ALTER TABLE members ADD COLUMN title TEXT NOT NULL DEFAULT '';")?;
+    }
     // version 2: every project has threads. Only an older version still reads the column
     if version < 2 {
         conn.execute_batch("UPDATE groups SET threads = 1 WHERE project IS NULL; PRAGMA user_version = 2;")?;
@@ -652,6 +665,7 @@ pub struct MessageExtra {
 /// Fields of a member that can be set on creation or edited later.
 #[derive(Default, Clone, serde::Deserialize)]
 pub struct MemberConfig {
+    pub title: Option<String>,
     pub role: Option<String>,
     pub engine: Option<String>,
     /// `Some("")` clears the model (use the engine default).
@@ -1047,11 +1061,11 @@ impl Store {
         self.conn.query_row(&sql, [id], member_row).optional()?.with_context(|| format!("no member {id} on the team"))
     }
 
+    /// The member of that name, or whose earlier name it was.
     pub fn member_by_name(&self, group_id: i64, name: &str) -> Result<Member> {
         let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND name = ? AND removed = 0");
-        self.conn
-            .query_row(&sql, params![group_id, name], member_row)
-            .optional()?
+        let now = self.conn.query_row(&sql, params![group_id, name], member_row).optional()?;
+        now.map_or_else(|| self.member_once_named(group_id, name), |m| Ok(Some(m)))?
             .with_context(|| format!("no member named {name:?}"))
     }
 
@@ -1065,11 +1079,12 @@ impl Store {
         // A new member starts having seen everything posted before it joined.
         let cursor = self.max_message_id(group_id)?;
         self.conn.execute(
-            "INSERT INTO members (group_id, name, role, engine, model, effort, instructions, is_lead, cursor, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO members (group_id, name, title, role, engine, model, effort, instructions, is_lead, cursor, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 group_id,
                 name,
+                cfg.title.as_deref().unwrap_or(""),
                 cfg.role.as_deref().unwrap_or(""),
                 engine,
                 cfg.model.as_deref().filter(|m| !m.is_empty()),
@@ -1085,6 +1100,9 @@ impl Store {
 
     pub fn configure_member(&self, id: i64, cfg: &MemberConfig) -> Result<Member> {
         let before = self.member(id)?;
+        if let Some(v) = &cfg.title {
+            self.conn.execute("UPDATE members SET title = ? WHERE id = ?", params![v, id])?;
+        }
         if let Some(v) = &cfg.role {
             self.conn.execute("UPDATE members SET role = ? WHERE id = ?", params![v, id])?;
         }
@@ -1152,7 +1170,7 @@ impl Store {
             .find(|f| f.member.id == id)
             .with_context(|| format!("no former member {id} in this group"))?
             .member;
-        if self.member_by_name(group_id, &m.name).is_ok() {
+        if self.has_member(group_id, &m.name)? {
             return Err(coded(
                 "member_name_taken",
                 json!({ "name": m.name }),
@@ -1916,7 +1934,7 @@ impl Store {
         let t = now();
         self.conn.execute(
             "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            params![group_id, title, body, assignee, by, t, t],
+            params![group_id, title, body, owner.as_ref().map(|m| &m.name), by, t, t],
         )?;
         let id = self.conn.last_insert_rowid();
         let link = Some(after.to_vec()).filter(|a| !a.is_empty());
@@ -2761,6 +2779,7 @@ mod tests {
             engine: Some("codex".into()),
             model: Some("gpt-x".into()),
             effort: Some("high".into()),
+            title: Some("Backend".into()),
             role: Some("daemon".into()),
             instructions: Some("be brief".into()),
         };

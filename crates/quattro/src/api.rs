@@ -155,6 +155,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/library/search"), get(library_search))
         .route(&format!("{g}/members"), get(list_members).post(recruit))
         .route(&format!("{g}/former"), get(list_former))
+        .route(&format!("{g}/names"), get(names))
         .route(&format!("{g}/former/{{id}}/rejoin"), post(rejoin))
         .route(&format!("{g}/members/{{name}}"), get(show_member).patch(configure).delete(dismiss))
         .route(&format!("{g}/members/{{name}}/{{action}}"), post(member_action))
@@ -1120,9 +1121,24 @@ async fn show_member(State(app): AppState, Path((key, name)): Path<(String, Stri
 #[derive(Deserialize)]
 struct Recruit {
     by: Option<String>,
+    /// None: a free one is picked.
+    #[serde(default)]
     name: String,
     #[serde(flatten)]
     cfg: MemberConfig,
+}
+
+#[derive(Deserialize)]
+struct NamesQuery {
+    #[serde(default)]
+    like: String,
+    except: Option<String>,
+}
+
+/// Free names for a member, and what speaks against the one being typed (crate::names).
+async fn names(State(app): AppState, Path(key): Path<String>, Query(q): Query<NamesQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.names(g.id, &q.like, q.except.as_deref())?)
 }
 
 async fn recruit(State(app): AppState, Path(key): Path<String>, Json(b): Json<Recruit>) -> ApiResult {
@@ -1133,10 +1149,23 @@ async fn recruit(State(app): AppState, Path(key): Path<String>, Json(b): Json<Re
 async fn configure(
     State(app): AppState,
     Path((key, name)): Path<(String, String)>,
-    Json(b): Json<MemberConfig>,
+    Json(b): Json<Configure>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.configure(g.id, &name, b)?)
+    let name = match b.name {
+        Some(to) => app.rename(g.id, b.by.as_deref().unwrap_or(BOSS), &name, &to)?.name,
+        None => name,
+    };
+    ok(app.configure(g.id, &name, b.cfg)?)
+}
+
+#[derive(Deserialize)]
+struct Configure {
+    by: Option<String>,
+    /// Another name for the member.
+    name: Option<String>,
+    #[serde(flatten)]
+    cfg: MemberConfig,
 }
 
 #[derive(Deserialize)]
