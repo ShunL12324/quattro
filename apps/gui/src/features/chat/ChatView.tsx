@@ -539,6 +539,14 @@ export function ChatView({ groupId }: { groupId: number }) {
     prevFont.current = fontKey;
     estimates.current.clear();
     virtualizer.measure();
+    // the drawn rows at once: one that keeps its height in another size (a notice, a day) would not be
+    // measured again, and its estimate would leave the list's end a few pixels off
+    for (const row of streamRef.current?.querySelectorAll<HTMLElement>(":scope > .vrow") ?? []) {
+      const h = row.getBoundingClientRect().height;
+      if (!h) continue;
+      heights.set(`${groupId}:${row.dataset.key}`, h);
+      virtualizer.resizeItem(Number(row.dataset.index), h);
+    }
     if (!atEnd.current && !committed.current.atEnd) return;
     atEnd.current = true;
     committed.current = { atEnd: true, anchor: null };
@@ -547,7 +555,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       if (atEnd.current) virtualizer.scrollToEnd();
     });
     return () => cancelAnimationFrame(frame);
-  }, [fontKey, virtualizer]);
+  }, [fontKey, groupId, virtualizer]);
 
   // Activity disconnects layout effects before hiding this group and reconnects them on return: the
   // reading position (or being at the newest message) is kept across the switch.
