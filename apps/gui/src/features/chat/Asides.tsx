@@ -1,4 +1,4 @@
-// What members say that is not for the boss, in a project with threads: their words while they work (one line
+// What members say that is not for the boss: their words while they work (one line
 // per member between two messages) and their messages to each other (quieter, folded when long).
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

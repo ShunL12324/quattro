@@ -279,7 +279,7 @@ export const SCENARIOS = [
       await threadRow(page, "升级包的签名").click();
       await page.waitForTimeout(400);
       const out = await narrowHeader(at);
-      // a project without threads beside one that has them
+      // a project with only its main thread beside one with several
       const other = page.locator(".rail .group-row:not(.selected)").first();
       if (!(await other.count())) return [...out, { check: "header", detail: "no second project to look at" }];
       const back = page.locator(".rail .group-row.selected");
