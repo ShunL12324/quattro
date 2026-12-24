@@ -877,11 +877,7 @@ fn branch_card_id(branch: &str) -> Option<i64> {
     digits.parse().ok()
 }
 
-fn infer_owner(
-    branch: &str,
-    card_owners: &HashMap<i64, String>,
-    members: &HashSet<String>,
-) -> Option<String> {
+fn infer_owner(branch: &str, card_owners: &HashMap<i64, String>, members: &HashSet<String>) -> Option<String> {
     if let Some(id) = branch_card_id(branch)
         && let Some(owner) = card_owners.get(&id)
     {
@@ -957,10 +953,7 @@ fn parse_refs(
         }
         if let Some(target) = raw.strip_prefix("HEAD -> ") {
             is_head = true;
-            let owner = branch_owners
-                .get(target)
-                .cloned()
-                .or_else(|| infer_owner(target, card_owners, members));
+            let owner = branch_owners.get(target).cloned().or_else(|| infer_owner(target, card_owners, members));
             refs.push(GraphRef { kind: "branch", name: target.to_string(), head: true, owner, pushed: false });
             continue;
         }
@@ -976,10 +969,7 @@ fn parse_refs(
         if is_remote {
             refs.push(GraphRef { kind: "remote", name: raw.to_string(), head: false, owner: None, pushed: false });
         } else {
-            let owner = branch_owners
-                .get(raw)
-                .cloned()
-                .or_else(|| infer_owner(raw, card_owners, members));
+            let owner = branch_owners.get(raw).cloned().or_else(|| infer_owner(raw, card_owners, members));
             refs.push(GraphRef { kind: "branch", name: raw.to_string(), head: false, owner, pushed: false });
         }
     }
@@ -1009,15 +999,16 @@ fn parse_graph_log(
             continue;
         }
         let mut fields = record.splitn(7, '\x1f');
-        let (Some(sha), Some(short), Some(parents_s), Some(committed_at), Some(author), Some(decorations), Some(subject)) = (
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-        ) else {
+        let (
+            Some(sha),
+            Some(short),
+            Some(parents_s),
+            Some(committed_at),
+            Some(author),
+            Some(decorations),
+            Some(subject),
+        ) = (fields.next(), fields.next(), fields.next(), fields.next(), fields.next(), fields.next(), fields.next())
+        else {
             continue;
         };
         if sha.is_empty() {
@@ -1134,11 +1125,7 @@ pub fn graph(
             let max_arg = format!("--max-count={MAX_SHA_SCAN}");
             let raw = git(repo_path, &["log", "--all", "--topo-order", &max_arg, fmt]).unwrap_or_default();
             let all = parse_graph_log(&raw, &remotes, &branch_owners, card_owners, members);
-            let start = all
-                .iter()
-                .position(|c| c.sha == sha || c.short == sha)
-                .map(|i| i + 1)
-                .unwrap_or(all.len());
+            let start = all.iter().position(|c| c.sha == sha || c.short == sha).map(|i| i + 1).unwrap_or(all.len());
             let mut page: Vec<GraphCommit> = all.into_iter().skip(start).take(limit + 1).collect();
             let more = page.len() > limit;
             if more {
@@ -1487,12 +1474,27 @@ mod tests {
         assert!(commits[0].is_head);
         assert_eq!(commits[0].parents, vec!["bbbb2222", "cccc3333"]);
         assert_eq!(commits[0].refs.len(), 3);
-        assert_eq!(commits[0].refs[0], GraphRef { kind: "branch", name: "master".into(), head: true, owner: None, pushed: false });
-        assert_eq!(commits[0].refs[1], GraphRef { kind: "tag", name: "v0.1.51".into(), head: false, owner: None, pushed: false });
-        assert_eq!(commits[0].refs[2], GraphRef { kind: "remote", name: "origin/master".into(), head: false, owner: None, pushed: false });
+        assert_eq!(
+            commits[0].refs[0],
+            GraphRef { kind: "branch", name: "master".into(), head: true, owner: None, pushed: false }
+        );
+        assert_eq!(
+            commits[0].refs[1],
+            GraphRef { kind: "tag", name: "v0.1.51".into(), head: false, owner: None, pushed: false }
+        );
+        assert_eq!(
+            commits[0].refs[2],
+            GraphRef { kind: "remote", name: "origin/master".into(), head: false, owner: None, pushed: false }
+        );
         assert_eq!(
             commits[1].refs,
-            vec![GraphRef { kind: "branch", name: "q/606-git-graph".into(), head: false, owner: Some("moss".into()), pushed: false }]
+            vec![GraphRef {
+                kind: "branch",
+                name: "q/606-git-graph".into(),
+                head: false,
+                owner: Some("moss".into()),
+                pushed: false
+            }]
         );
     }
 
