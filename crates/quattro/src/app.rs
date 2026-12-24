@@ -287,9 +287,13 @@ impl App {
         self.emit(Event::Member { group_id: m.group_id, member });
     }
 
-    /// A member as the app shows it: with the tokens of its finished turns (Member::tokens_total).
+    /// A member as the app shows it: with the tokens of its finished turns (Member::tokens_total) and
+    /// when it last worked (Member::last_turn_at).
     pub fn with_tokens(&self, mut m: Member) -> Member {
-        m.tokens_total = self.db().member_tokens_done(m.id).ok().flatten();
+        let db = self.db();
+        m.tokens_total = db.member_tokens_done(m.id).ok().flatten();
+        m.last_turn_at = db.member_last_turn(m.id).ok().flatten();
+        drop(db);
         m
     }
 
@@ -1818,6 +1822,7 @@ mod tests {
             created_at: String::new(),
             waiting: None,
             tokens_total: None,
+            last_turn_at: None,
         }
     }
 
