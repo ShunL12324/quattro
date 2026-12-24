@@ -244,6 +244,20 @@ fn used(prompts: i64) -> Report {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_large_transcript_is_replaced_between_turns_in_the_same_conversation() {
+    let place = Place::new();
+    assert_eq!(place.run(tell(None, "hello")).end().await.0, Ok(()));
+    let log = place.home.path().join("session/held.log");
+    // Stand in for a large tool result from the completed turn.
+    std::fs::OpenOptions::new().append(true).open(&log).unwrap().write_all(&vec![b' '; (4 << 20) + 1]).unwrap();
+    assert_eq!(place.run(tell(Some("s1"), "next")).end().await.0, Ok(()));
+    assert_eq!(place.lines("pids").len(), 2);
+    assert_eq!(place.lines("told"), ["s1: everything, hello", "s1: next"]);
+    assert!(log.metadata().unwrap().len() < 4 << 20);
+    place.park().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn one_conversation_goes_on_in_one_process() {
     let place = Place::new();
     let first = place.run(tell(None, "wait"));

@@ -23,6 +23,8 @@ use super::{Boxed, Engine, Inbox, Incoming, Job, Report, Start, path};
 use crate::contract::{self, EngineInfo, Tokens};
 use crate::model::{Again, plain_line};
 
+/// Renew the holder between turns when its recovery log has grown past this size.
+const REPLAY_LIMIT: u64 = 4 << 20;
 /// How often the transcript is read while a run goes on, and while an answer is waited for.
 const LOOK: Duration = Duration::from_millis(250);
 const LOOK_SOON: Duration = Duration::from_millis(40);
@@ -120,10 +122,18 @@ impl Agy {
 
         let mut there = None;
         if let Some(held) = Held::find(&job.dir).await {
-            let talk = Talk::from(&job.dir, 0);
-            // (one that still works has nobody who follows it)
-            let same = engine_ref.is_some() && talk.session.as_deref() == engine_ref && talk.setup == setup;
-            if same && !talk.working() {
+            // A fresh holder can load the same conversation. Keep the log intact throughout a turn
+            // so that a replacement core can still follow it from its recorded offset.
+            let small = [hold::transcript(&job.dir), job.dir.join("held.err")]
+                .iter()
+                .all(|file| file.metadata().is_ok_and(|m| m.len() <= REPLAY_LIMIT));
+            if small
+                && let Some(current) = engine_ref
+                && let talk = Talk::from(&job.dir, 0)
+                && talk.session.as_deref() == Some(current)
+                && talk.setup == setup
+                && !talk.working()
+            {
                 there = Some((held, talk));
             } else {
                 held.end(&job.dir).await;
@@ -392,10 +402,16 @@ impl Talk {
     /// Everything so far; the run is what comes after `origin`.
     fn from(dir: &Path, origin: u64) -> Self {
         let mut talk = Self { file: hold::transcript(dir), offset: origin, ..Self::default() };
-        let before = std::fs::read(&talk.file).unwrap_or_default();
-        let before = &before[..before.len().min(usize::try_from(origin).unwrap_or(0))];
-        String::from_utf8_lossy(before).lines().for_each(|l| talk.line(l));
-        talk.run = Run::default();
+        if origin > 0 {
+            use std::io::Read;
+            let mut before = Vec::new();
+            if let Ok(file) = std::fs::File::open(&talk.file)
+                && file.take(origin).read_to_end(&mut before).is_ok()
+            {
+                String::from_utf8_lossy(&before).lines().for_each(|l| talk.line(l));
+            }
+            talk.run = Run::default();
+        }
         talk.catch_up();
         talk
     }

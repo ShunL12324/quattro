@@ -153,9 +153,9 @@ export class Store {
   private homeGroupsCache = new Map<Id, HomeGroups>();
   private projectPostTitlesCache = new Map<Id, ReadonlyMap<number, string>>();
   private workingPostsCache = new Map<Id, ReadonlyMap<Id, readonly Post[]>>();
-  private splitsFromCommentCache = new Map<Id, readonly Id[]>();
-  private splitsFromPostCache = new Map<Id, readonly Id[]>();
-  private joinedIntoPostCache = new Map<Id, readonly Id[]>();
+  private splitsByCommentIndex: Map<Id, readonly Id[]> | null = null;
+  private splitsByPostIndex: Map<Id, readonly Id[]> | null = null;
+  private joinedByPostIndex: Map<Id, readonly Id[]> | null = null;
   private postCommentIdsCache = new Map<Id, readonly Id[]>();
   private postCommentIndexCache = new Map<Id, CommentIndex>();
   private postChildrenCache = new Map<Id, Map<Id | null, readonly Id[]>>();
@@ -375,49 +375,60 @@ export class Store {
     return ids.size;
   }
 
+  private buildPostLinkIndexes(): {
+    splitsByComment: Map<Id, readonly Id[]>;
+    splitsByPost: Map<Id, readonly Id[]>;
+    joinedByPost: Map<Id, readonly Id[]>;
+  } {
+    if (!this.splitsByCommentIndex || !this.splitsByPostIndex || !this.joinedByPostIndex) {
+      const byComment = new Map<Id, Id[]>();
+      const byPost = new Map<Id, Id[]>();
+      const byJoined = new Map<Id, Id[]>();
+      const posts = [...this.post.values()].sort((a, b) => a.id - b.id);
+      for (const p of posts) {
+        if (p.origin) {
+          let list = byPost.get(p.origin.post);
+          if (!list) byPost.set(p.origin.post, (list = []));
+          list.push(p.id);
+          if (p.origin.comment !== null) {
+            let clist = byComment.get(p.origin.comment);
+            if (!clist) byComment.set(p.origin.comment, (clist = []));
+            clist.push(p.id);
+          }
+        }
+        if (p.joined !== null) {
+          let jlist = byJoined.get(p.joined);
+          if (!jlist) byJoined.set(p.joined, (jlist = []));
+          jlist.push(p.id);
+        }
+      }
+      this.splitsByCommentIndex = byComment;
+      this.splitsByPostIndex = byPost;
+      this.joinedByPostIndex = byJoined;
+    }
+    return {
+      splitsByComment: this.splitsByCommentIndex,
+      splitsByPost: this.splitsByPostIndex,
+      joinedByPost: this.joinedByPostIndex,
+    };
+  }
+
   /** Posts split off from `commentId`, in id order. */
   getSplitsFromComment(commentId: Id | null): readonly Id[] {
     if (commentId === null) return EMPTY_IDS;
-    let cached = this.splitsFromCommentCache.get(commentId);
-    if (!cached) {
-      const ids = [...this.post.values()]
-        .filter((p) => p.origin?.comment === commentId)
-        .sort((a, b) => a.id - b.id)
-        .map((p) => p.id);
-      cached = ids.length ? ids : EMPTY_IDS;
-      this.splitsFromCommentCache.set(commentId, cached);
-    }
-    return cached;
+    return this.buildPostLinkIndexes().splitsByComment.get(commentId) ?? EMPTY_IDS;
   }
 
   /** Posts split off from anywhere in `postId` (from the post itself or any of its comments), in id order. */
   getSplitsFromPost(postId: Id | null): readonly Id[] {
     if (postId === null) return EMPTY_IDS;
-    let cached = this.splitsFromPostCache.get(postId);
-    if (!cached) {
-      const ids = [...this.post.values()]
-        .filter((p) => p.origin?.post === postId)
-        .sort((a, b) => a.id - b.id)
-        .map((p) => p.id);
-      cached = ids.length ? ids : EMPTY_IDS;
-      this.splitsFromPostCache.set(postId, cached);
-    }
-    return cached;
+    return this.buildPostLinkIndexes().splitsByPost.get(postId) ?? EMPTY_IDS;
   }
 
   /** Posts that were joined into `postId`, in id order. */
   getJoinedIntoPost(postId: Id | null): readonly Id[] {
     if (postId === null) return EMPTY_IDS;
-    let cached = this.joinedIntoPostCache.get(postId);
-    if (!cached) {
-      const ids = [...this.post.values()]
-        .filter((p) => p.joined === postId)
-        .sort((a, b) => a.id - b.id)
-        .map((p) => p.id);
-      cached = ids.length ? ids : EMPTY_IDS;
-      this.joinedIntoPostCache.set(postId, cached);
-    }
-    return cached;
+    return this.buildPostLinkIndexes().joinedByPost.get(postId) ?? EMPTY_IDS;
   }
 
   getPostCommentIds(postId: Id | null): readonly Id[] {
@@ -678,9 +689,9 @@ export class Store {
       this.homeGroupsCache.clear();
       this.projectPostTitlesCache.clear();
       this.workingPostsCache.clear();
-      this.splitsFromCommentCache.clear();
-      this.splitsFromPostCache.clear();
-      this.joinedIntoPostCache.clear();
+      this.splitsByCommentIndex = null;
+      this.splitsByPostIndex = null;
+      this.joinedByPostIndex = null;
       this.postCommentIdsCache.clear();
       this.postCommentIndexCache.clear();
       this.postChildrenCache.clear();
@@ -760,27 +771,27 @@ export class Store {
           changedTopics.add(`posts:${prev.project}`);
         }
         if (r.origin) {
-          this.splitsFromPostCache.delete(r.origin.post);
+          this.splitsByPostIndex = null;
+          this.splitsByCommentIndex = null;
           changedTopics.add(`splits:post:${r.origin.post}`);
           if (r.origin.comment !== null) {
-            this.splitsFromCommentCache.delete(r.origin.comment);
             changedTopics.add(`splits:comment:${r.origin.comment}`);
           }
         }
         if (prev?.origin && (prev.origin.post !== r.origin?.post || prev.origin.comment !== r.origin?.comment)) {
-          this.splitsFromPostCache.delete(prev.origin.post);
+          this.splitsByPostIndex = null;
+          this.splitsByCommentIndex = null;
           changedTopics.add(`splits:post:${prev.origin.post}`);
           if (prev.origin.comment !== null) {
-            this.splitsFromCommentCache.delete(prev.origin.comment);
             changedTopics.add(`splits:comment:${prev.origin.comment}`);
           }
         }
         if (r.joined !== null) {
-          this.joinedIntoPostCache.delete(r.joined);
+          this.joinedByPostIndex = null;
           changedTopics.add(`joined:post:${r.joined}`);
         }
         if (prev?.joined !== null && prev?.joined !== undefined && prev.joined !== r.joined) {
-          this.joinedIntoPostCache.delete(prev.joined);
+          this.joinedByPostIndex = null;
           changedTopics.add(`joined:post:${prev.joined}`);
         }
         const pending = this.pendingPosts.get(r.key);
@@ -889,6 +900,63 @@ export class Store {
     const ids = [...this.now.keys()];
     this.now.clear();
     for (const id of ids) emit(this.nowListeners.get(String(id)));
+  }
+
+  /** Drops cached per-post detail rows (`comment`, `work`, `question`, `session`, `now`) and derived caches
+   *  for a closed post so memory stays bounded across a full day of opening many posts. */
+  evictPost(postId: Id): void {
+    const changedRows: string[] = [];
+    const changedTopics = new Set<string>();
+    const changedNow: string[] = [];
+
+    for (const [id, c] of this.comment) {
+      if (c.post !== postId) continue;
+      this.comment.delete(id);
+      if (this.rowListeners.has(`comment:${id}`)) changedRows.push(`comment:${id}`);
+      const childTopic = `children:${postId}:${c.parent ?? "root"}`;
+      if (this.tableListeners.has(childTopic)) changedTopics.add(childTopic);
+    }
+    for (const [id, w] of this.work) {
+      if (w.post !== postId) continue;
+      this.work.delete(id);
+      if (this.rowListeners.has(`work:${id}`)) changedRows.push(`work:${id}`);
+    }
+    for (const [id, q] of this.question) {
+      if (q.post !== postId) continue;
+      this.question.delete(id);
+      if (this.rowListeners.has(`question:${id}`)) changedRows.push(`question:${id}`);
+    }
+    for (const [id, s] of this.session) {
+      if (s.post !== postId) continue;
+      this.session.delete(id);
+      if (this.rowListeners.has(`session:${id}`)) changedRows.push(`session:${id}`);
+      if (this.now.delete(id) && this.nowListeners.has(String(id))) changedNow.push(String(id));
+    }
+
+    this.postCommentIdsCache.delete(postId);
+    this.postCommentIndexCache.delete(postId);
+    this.postChildrenCache.delete(postId);
+    this.postWorkIdsCache.delete(postId);
+    this.postQuestionIdsCache.delete(postId);
+    this.postQuestionsCache.delete(postId);
+    this.postSessionIdsCache.delete(postId);
+    this.postCommentsCache.delete(postId);
+    this.postWorksCache.delete(postId);
+    this.postSessionsCache.delete(postId);
+
+    for (const topic of [
+      `comments:${postId}`,
+      `works:${postId}`,
+      `workRows:${postId}`,
+      `questions:${postId}`,
+      `sessions:${postId}`,
+    ]) {
+      if (this.tableListeners.has(topic)) changedTopics.add(topic);
+    }
+
+    for (const key of changedRows) emit(this.rowListeners.get(key));
+    for (const topic of changedTopics) emit(this.tableListeners.get(topic));
+    for (const sid of changedNow) emit(this.nowListeners.get(sid));
   }
 
   addPendingPost(item: PendingPost): void {
