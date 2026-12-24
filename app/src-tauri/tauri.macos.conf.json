@@ -9,10 +9,12 @@
         "minWidth": 960,
         "minHeight": 600,
         "decorations": true,
+        "titleBarStyle": "Transparent",
         "shadow": true,
         "dragDropEnabled": false,
         "backgroundThrottling": "disabled"
       }
     ]
-  }
+  },
+  "bundle": { "macOS": { "signingIdentity": "-" } }
 }

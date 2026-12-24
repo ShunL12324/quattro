@@ -14,7 +14,9 @@ afterEach(() => {
 });
 
 it("preserves the shared window settings when enabling Mac decorations and background work", () => {
-  expect(mac.app.windows).toEqual([{ ...config.app.windows[0], decorations: true, backgroundThrottling: "disabled" }]);
+  expect(mac.app.windows).toEqual([
+    { ...config.app.windows[0], decorations: true, titleBarStyle: "Transparent", backgroundThrottling: "disabled" },
+  ]);
   expect(config.app.windows[0].decorations).toBe(false);
   expect(config.app.windows[0]).not.toHaveProperty("backgroundThrottling");
 });
