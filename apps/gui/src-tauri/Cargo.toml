@@ -24,6 +24,8 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.13", default-features = false }
+# (download.rs: the updater has reqwest built without a TLS provider of its own)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tempfile = "3.27"
 tokio = { version = "1", features = ["fs", "io-util"] }
 tauri-plugin-dialog = "2"

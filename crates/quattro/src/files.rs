@@ -31,7 +31,7 @@ pub struct Preview {
 }
 
 fn outside() -> anyhow::Error {
-    coded("path_outside", json!({}), "not a path inside the group's folder")
+    coded("path_outside", json!({}), "not a path inside the project's folder")
 }
 
 /// `rel` inside `root`: refuses absolute paths, `..`, and links that lead out of the folder.
@@ -42,7 +42,7 @@ pub fn inside(root: &Path, rel: &str) -> Result<PathBuf> {
     }
     let root = root.canonicalize().map_err(|_| {
         let shown = root.display().to_string();
-        coded("folder_missing", json!({ "path": shown }), format!("the group's folder {shown} is missing"))
+        coded("folder_missing", json!({ "path": shown }), format!("the project's folder {shown} is missing"))
     })?;
     let path =
         root.join(rel).canonicalize().map_err(|_| coded("file_not_found", json!({}), "no such file or folder"))?;
