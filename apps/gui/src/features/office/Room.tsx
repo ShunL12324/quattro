@@ -16,17 +16,34 @@ export interface Seated {
 
 const at = (n: number) => Number(n.toFixed(3));
 
-export const Room = memo(function Room({ people, onOpen }: { people: Seated[]; onOpen: (name: string) => void }) {
+export const Room = memo(function Room({
+  people,
+  team = 0,
+  onOpen,
+  hint,
+}: {
+  people: Seated[];
+  /** How many could be in it: the room's height is theirs, so people coming and going move nothing below it. */
+  team?: number;
+  onOpen?: (name: string) => void;
+  /** What a figure's hint says, read when it is pointed at. */
+  hint?: (name: string) => string;
+}) {
   const count = people.length;
   const { layout, floor } = useMemo(() => {
     const p = layoutFor(count);
     return { layout: p, floor: faces(p.plan) };
   }, [count]);
   const { box, seats } = layout;
+  const height = useMemo(() => layoutFor(Math.max(team, count)).box.height, [team, count]);
   const figures = useRef<HTMLDivElement>(null);
   useEffect(() => stills(figures.current!, people, layout), [people, layout]);
   return (
-    <div className={`office-room${count ? "" : " empty"}`} aria-hidden="true">
+    <div
+      className={`office-room${count ? "" : " empty"}`}
+      style={{ "--team-h": at(height) } as CSSProperties}
+      aria-hidden="true"
+    >
       <div className="office-stage" style={{ "--room-w": at(box.width), "--room-h": at(box.height) } as CSSProperties}>
         <svg viewBox={[box.left, box.top, box.width, box.height].map(at).join(" ")}>
           {floor.map((f, i) =>
@@ -44,9 +61,11 @@ export const Room = memo(function Room({ people, onOpen }: { people: Seated[]; o
             className={`office-figure ${p.doing}`}
             data-who={p.name}
             style={{ "--x": at(seats[i][0]), "--y": at(seats[i][1]) } as CSSProperties}
+            {...(hint && { "data-tip": "" })}
+            onPointerOver={hint && ((e) => e.currentTarget.setAttribute("aria-description", hint(p.name)))}
             onPointerEnter={(e) => point(e, p.name)}
             onPointerLeave={(e) => point(e, null)}
-            onClick={() => onOpen(p.name)}
+            onClick={onOpen && (() => onOpen(p.name))}
           >
             {p.doing === "stuck" && <i>!</i>}
             {p.doing === "wait" && (

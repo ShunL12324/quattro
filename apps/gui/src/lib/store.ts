@@ -27,6 +27,7 @@ import { atWindow, requestAttention, whenBack } from "./attention";
 import { batched } from "./batch";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
+import { renamed } from "./rename";
 import { chatName, draftThread, mainOf, projectOf, threadsOf } from "./threads";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
@@ -34,7 +35,8 @@ export const CACHED_VIEWS = 4;
 /** Inline attachments in a retained chat belong to its group even while another is open. */
 export const ChatGroup = createContext<number | null>(null);
 
-export type View = "chat" | "member";
+/** `office`: the open project's office, in the place of the conversation (features/office/OfficePage.tsx). */
+export type View = "chat" | "member" | "office";
 /** The side panel's tabs: what used to be the board, the changes sheet and the settings. */
 export type PanelTab = "tasks" | "changes" | "graph" | "files" | "library" | "settings";
 
@@ -323,6 +325,9 @@ async function countUnread(api: Api, groups: Group[]) {
   }));
 }
 
+/** Whether the conversation is the one on the screen. */
+const reading = (id: number) => state.active === id && state.view !== "office";
+
 /** The boss looks at the group (it shows in the focused window): what waited there is seen. */
 function lookedAt(groupId: number) {
   if (state.attention[groupId] && atWindow()) set((s) => ({ attention: { ...s.attention, [groupId]: 0 } }));
@@ -443,7 +448,7 @@ async function loadGroup(id: number, prepare = false) {
   } else {
     forget();
     if (state.api === api && state.active === id) {
-      if (!document.hidden) markSeen(id);
+      if (!document.hidden && reading(id)) markSeen(id);
       void refreshChanges(id, false);
     }
   }
@@ -735,11 +740,52 @@ export const actions = {
   },
 
   setView(view: View, focusMember: string | null = null) {
+    const back = state.view === "office" && view !== "office";
     set({ view, focusMember });
+    if (back && state.active !== null) markSeen(state.active);
+  },
+  /** The open project's office. */
+  openOffice() {
+    actions.setView("office");
+  },
+  /** Reads who is where in a project. What changed while that was read is newer and stays. */
+  async loadOffice(project: number) {
+    const { api, members: before } = state;
+    if (!api) return;
+    const threads = state.groups.filter((g) => g.project === project && !g.closed_at && !g.draft).map((g) => g.id);
+    const ids = [project, ...threads];
+    let read: Member[];
+    try {
+      // (a paired computer with an older version has no office: thread by thread)
+      read = await api.office(project).catch(async () => (await Promise.all(ids.map(api.members))).flat());
+    } catch (e) {
+      actions.fail(errorText(e));
+      return;
+    }
+    if (state.api !== api) return;
+    set((s) => ({
+      members: {
+        ...s.members,
+        ...Object.fromEntries(
+          ids.map((id) => {
+            const [was, is] = [before[id] ?? [], s.members[id] ?? []];
+            const list = read
+              .filter((m) => m.group_id === id)
+              .map((m) => {
+                const known = is.find((x) => x.id === m.id);
+                if (known && known !== was.find((x) => x.id === m.id)) return known;
+                return known ? { ...known, ...m, tokens_total: m.tokens_total ?? known.tokens_total } : m;
+              });
+            return [id, list.length ? sortMembers(list) : is];
+          }),
+        ),
+      },
+    }));
   },
   /** A tab of the side panel, shown (the conversation is where the panel lives). */
   showTab(tab: PanelTab) {
     if ((tab === "changes" || tab === "graph") && state.active !== null) void refreshChanges(state.active);
+    if (state.view === "office") actions.setView("chat");
     set({ view: "chat", focusMember: null, panelOpen: true, panelTab: tab });
   },
   /** Shows a card's detail in the 任务 tab (from a chat chip, the palette, a link, the board). */
@@ -1020,12 +1066,12 @@ function applyEvent(e: DaemonEvent) {
       // a new decision, or the boss speaking (which may answer some), changes what is open
       // (a question is withdrawn when its thread is closed: a plain message from then on)
       if (m.kind === "ask" || m.sender === "boss" || m.meta?.withdrawn) void refreshAsks(e.group_id).catch(() => {});
-      if (state.active === e.group_id && !document.hidden) markSeen(e.group_id);
+      if (reading(e.group_id) && !document.hidden) markSeen(e.group_id);
       const { notify: notifyMode, notifySound } = initialPrefs();
       if (shouldNotifyMessage(m, notifyMode)) {
-        if (document.hidden || state.active !== e.group_id) void notify(e.group_id, m, notifySound);
+        if (document.hidden || !reading(e.group_id)) void notify(e.group_id, m, notifySound);
         const unfocused = !atWindow();
-        if (unfocused || state.active !== e.group_id) {
+        if (unfocused || !reading(e.group_id)) {
           set((s) => ({ attention: { ...s.attention, [e.group_id]: (s.attention[e.group_id] ?? 0) + 1 } }));
         }
         if (unfocused) void requestAttention();
@@ -1049,6 +1095,9 @@ function applyEvent(e: DaemonEvent) {
           waited_for: withName(g.waited_for, e.member.name, waitsOn(e.member)),
         })),
       }));
+      break;
+    case "member_renamed":
+      set((s) => renamed(s, e.group_id, e.from, e.to));
       break;
     case "member_removed":
       set((s) => ({
@@ -1112,12 +1161,12 @@ function hostsChanged(hosts: RemoteHost[]) {
 
 // the window comes up on a group: what waited there is seen
 whenBack(() => {
-  if (state.active !== null) lookedAt(state.active);
+  if (state.active !== null && reading(state.active)) lookedAt(state.active);
 });
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.active !== null) {
-    markSeen(state.active);
+    if (reading(state.active)) markSeen(state.active);
     void refreshChanges(state.active);
   }
 });

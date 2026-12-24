@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import type { Message } from "../../lib/api";
 import { chatMessageId } from "../../lib/focus";
-import { hhmm, plain } from "../../lib/format";
+import { hhmm, plain, shownName } from "../../lib/format";
 import { useStore } from "../../lib/store";
 import { FOLD_SPARE, FOLDED } from "./rows";
 
@@ -30,7 +30,7 @@ export function Asides({
     <details className="asides" id={`${chatMessageId(groupId, items[0].id)}-asides`}>
       <summary>
         <Avatar form={form} seed={`${groupId}:${m.sender}`} size="sm" working={live} />
-        <b>{m.sender}</b>
+        <b>{shownName(m.sender)}</b>
         <span className="clip aside-latest" key={m.id}>
           {plain(m.text)}
         </span>

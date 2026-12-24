@@ -702,12 +702,22 @@ impl App {
                 bail!("{sender:?} is not in this group");
             }
             let known = |n: &String| n == BOSS || n == ALL || members.iter().any(|m| &m.name == n);
-            // System notices inform; they wake only whom they are for, and never wait on the boss.
-            let mut mentions: Vec<String> = if sender == SYSTEM {
-                notify.iter().map(|n| n.to_string()).filter(|n| n != BOSS && known(n)).collect()
-            } else {
-                parse_mentions(text).into_iter().filter(known).collect()
+            // (who was renamed is still reached by the earlier name)
+            let now = |n: String| {
+                if known(&n) { Some(n) } else { db.member_by_name(group_id, &n).ok().map(|m| m.name) }
             };
+            // System notices inform; they wake only whom they are for, and never wait on the boss.
+            let named: Vec<String> = if sender == SYSTEM {
+                notify.iter().filter(|n| **n != BOSS).filter_map(|n| now(n.to_string())).collect()
+            } else {
+                parse_mentions(text).into_iter().filter_map(now).collect()
+            };
+            let mut mentions: Vec<String> = vec![];
+            for n in named {
+                if !mentions.contains(&n) {
+                    mentions.push(n);
+                }
+            }
             // Replying to a message wakes its author, as if they had been mentioned.
             if let Some(id) = extra.reply_to {
                 let author = db.message(group_id, id)?.sender;
@@ -1064,26 +1074,30 @@ impl App {
         }
     }
 
-    /// Adds a member. Only the lead (or the boss) may recruit.
-    pub fn recruit(&self, group_id: i64, by: &str, name: &str, cfg: MemberConfig) -> Result<Member> {
+    /// Names nobody on the team has or had, for a new member or a rename, and what speaks against
+    /// `like` (`except`: the member being renamed).
+    pub fn names(&self, group_id: i64, like: &str, except: Option<&str>) -> Result<crate::names::Names> {
+        let main = self.main_of(group_id);
+        let db = self.db();
+        let team: Vec<String> =
+            db.members(main)?.into_iter().map(|m| m.name).filter(|n| Some(n.as_str()) != except).collect();
+        let former = db.former_members(main)?.into_iter().map(|f| f.member.name).collect();
+        Ok(crate::names::names(like, team, former))
+    }
+
+    /// Adds a member. Only the lead (or the boss) may recruit. Without a name it gets a free one.
+    pub fn recruit(&self, group_id: i64, by: &str, name: &str, mut cfg: MemberConfig) -> Result<Member> {
         self.require_lead_or_boss(group_id, by)?;
-        if !valid_name(name) {
-            return Err(coded(
-                "member_name_invalid",
-                json!({ "name": name }),
-                format!("invalid name {name:?}: lowercase letters, digits, '-' or '_', starting with a letter"),
-            ));
-        }
+        let picked = if name.is_empty() { self.names(group_id, "", None)?.suggested.into_iter().next() } else { None };
+        let name = picked.as_deref().unwrap_or(name);
+        check_name(name)?;
+        cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
         check_engine(cfg.engine.as_deref())?;
         let main = self.main_of(group_id);
         let places = {
             let db = self.db();
-            if db.member_by_name(main, name).is_ok() {
-                return Err(coded(
-                    "member_name_taken",
-                    json!({ "name": name }),
-                    format!("there already is a member named {name}"),
-                ));
+            if db.has_member(main, name)? {
+                return Err(name_taken(name));
             }
             let m = db.create_member(main, name, false, &cfg)?;
             db.place_everywhere(m.id)?;
@@ -1094,7 +1108,7 @@ impl App {
         }
         let m = self.member(group_id, name)?;
         self.team_notice(group_id, || {
-            crate::coded::Notice::member_joined(by, &m.name, &m.engine, m.model.as_deref(), &m.role)
+            crate::coded::Notice::member_joined(by, &m.name, &m.engine, m.model.as_deref(), &m.title, &m.role)
         });
         Ok(m)
     }
@@ -1170,7 +1184,39 @@ impl App {
         Ok(m)
     }
 
-    pub fn configure(&self, group_id: i64, name: &str, cfg: MemberConfig) -> Result<Member> {
+    /// Gives a member another name (lead or boss). Its conversation, cards and turns go on: they are
+    /// its row's, and what is written under the old name is rewritten (Store::rename_member).
+    pub fn rename(&self, group_id: i64, by: &str, name: &str, to: &str) -> Result<Member> {
+        self.require_lead_or_boss(group_id, by)?;
+        let m = self.member(group_id, name)?;
+        if m.name == to {
+            return Ok(m);
+        }
+        // (every member's rules say to bring things to @lead)
+        if m.is_lead {
+            return Err(coded("lead_not_renamable", json!({}), "the lead keeps its name; give it a title instead"));
+        }
+        check_name(to)?;
+        let main = self.main_of(group_id);
+        let places = {
+            let db = self.db();
+            if db.has_member(main, to)? {
+                return Err(name_taken(to));
+            }
+            let person = db.member_by_name(main, &m.name)?.id;
+            db.rename_member(person, to)?;
+            db.places(person)?
+        };
+        for p in &places {
+            self.emit(Event::MemberRenamed { group_id: p.group_id, from: m.name.clone(), to: to.to_string() });
+            self.emit_member(p);
+        }
+        self.team_notice(group_id, || crate::coded::Notice::member_renamed(by, &m.name, to));
+        self.member(group_id, to)
+    }
+
+    pub fn configure(&self, group_id: i64, name: &str, mut cfg: MemberConfig) -> Result<Member> {
+        cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
         if cfg.engine.is_some() {
             check_engine(cfg.engine.as_deref())?;
         }
@@ -1267,7 +1313,7 @@ impl App {
         use crate::leftovers::{Leftovers, found, processes, temp, temp_dir};
         let now = chrono::Utc::now().timestamp().max(0) as u64;
         let procs = processes();
-        let mut by_member = found(&procs, group_id, now);
+        let mut by_member = self.by_current_name(group_id, found(&procs, group_id, now));
         let (rows, members) = {
             let db = self.db();
             (db.leftover_rows(group_id, member)?, db.members(group_id)?)
@@ -1339,6 +1385,21 @@ impl App {
                 vec![]
             }
         }
+    }
+
+    /// Processes by the member's name now: they carry the one it had when its turn began.
+    pub fn by_current_name(
+        &self,
+        group_id: i64,
+        found: HashMap<String, Vec<crate::leftovers::Found>>,
+    ) -> HashMap<String, Vec<crate::leftovers::Found>> {
+        let db = self.db();
+        let mut out: HashMap<String, Vec<_>> = HashMap::new();
+        for (name, list) in found {
+            let name = db.member_by_name(group_id, &name).map_or(name, |m| m.name);
+            out.entry(name).or_default().extend(list);
+        }
+        out
     }
 
     /// Registers something a member left where the daemon cannot see it.
@@ -1455,9 +1516,9 @@ impl App {
     /// Changes a card as `by` asks. Only the lead and the boss (or `quattro merge`, as one of them)
     /// close a card: done is what frees the cards waiting on it, and the lead checks the work
     /// first. A card given to someone else wakes them, unless it still waits on other cards.
-    pub fn update_card(&self, group_id: i64, by: &str, id: i64, patch: CardPatch) -> Result<Card> {
-        if let Some(a) = patch.assignee.as_deref().filter(|a| !a.is_empty()) {
-            self.member(group_id, a)?;
+    pub fn update_card(&self, group_id: i64, by: &str, id: i64, mut patch: CardPatch) -> Result<Card> {
+        if let Some(a) = patch.assignee.as_mut().filter(|a| !a.is_empty()) {
+            *a = self.member(group_id, a)?.name;
         }
         let lead = self.db().lead(group_id)?.name;
         let before = self.db().card(group_id, id)?;
@@ -1555,6 +1616,37 @@ fn item_id(id: &str) -> Result<i64> {
         .parse()
         .map_err(|_| anyhow!("{id:?} is not a leftover id (a number, or p<PID> for a process)"))
 }
+
+fn check_name(name: &str) -> Result<()> {
+    if valid_name(name) {
+        return Ok(());
+    }
+    Err(coded(
+        "member_name_invalid",
+        json!({ "name": name }),
+        format!("invalid name {name:?}: lowercase letters, digits, '-' or '_', starting with a letter"),
+    ))
+}
+
+fn name_taken(name: &str) -> anyhow::Error {
+    coded("member_name_taken", json!({ "name": name }), format!("there already is a member named {name}"))
+}
+
+/// A job title is a word or two beside the name; what the member does in detail is its role.
+fn member_title(title: &str) -> Result<String> {
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    if title.chars().count() > MAX_TITLE {
+        return Err(coded(
+            "member_title_long",
+            json!({ "max": MAX_TITLE }),
+            format!("a title is one or two words, {MAX_TITLE} characters at most; the rest goes into the role"),
+        ));
+    }
+    Ok(title)
+}
+
+/// The longest job title, in characters.
+const MAX_TITLE: usize = 24;
 
 fn check_engine(engine: Option<&str>) -> Result<()> {
     match engine {
@@ -1720,6 +1812,7 @@ mod tests {
             id: 0,
             group_id: 1,
             name: name.into(),
+            title: String::new(),
             role: String::new(),
             engine: "claude".into(),
             model: None,

@@ -125,6 +125,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
         .route(&format!("{g}/threads"), get(list_threads).post(begin_thread))
+        .route(&format!("{g}/office"), get(office))
         .route(&format!("{g}/closed"), post(close_thread))
         .route(
             &format!("{g}/messages"),
@@ -155,6 +156,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/library/search"), get(library_search))
         .route(&format!("{g}/members"), get(list_members).post(recruit))
         .route(&format!("{g}/former"), get(list_former))
+        .route(&format!("{g}/names"), get(names))
         .route(&format!("{g}/former/{{id}}/rejoin"), post(rejoin))
         .route(&format!("{g}/members/{{name}}"), get(show_member).patch(configure).delete(dismiss))
         .route(&format!("{g}/members/{{name}}/{{action}}"), post(member_action))
@@ -432,6 +434,14 @@ async fn list_threads(State(app): AppState, Path(key): Path<String>, Query(q): Q
     let g = db.find_group(&key)?;
     let threads = db.threads(g.project.unwrap_or(g.id))?;
     ok(threads.iter().map(|g| in_list(&db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
+}
+
+/// Who is where in a project: the members of main and of each open thread, with what they do and when
+/// they last worked there; asked in a thread: the same.
+async fn office(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let db = app.db();
+    let g = db.find_group(&key)?;
+    ok(db.office(g.project.unwrap_or(g.id))?)
 }
 
 #[derive(Deserialize)]
@@ -1121,9 +1131,24 @@ async fn show_member(State(app): AppState, Path((key, name)): Path<(String, Stri
 #[derive(Deserialize)]
 struct Recruit {
     by: Option<String>,
+    /// None: a free one is picked.
+    #[serde(default)]
     name: String,
     #[serde(flatten)]
     cfg: MemberConfig,
+}
+
+#[derive(Deserialize)]
+struct NamesQuery {
+    #[serde(default)]
+    like: String,
+    except: Option<String>,
+}
+
+/// Free names for a member, and what speaks against the one being typed (crate::names).
+async fn names(State(app): AppState, Path(key): Path<String>, Query(q): Query<NamesQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.names(g.id, &q.like, q.except.as_deref())?)
 }
 
 async fn recruit(State(app): AppState, Path(key): Path<String>, Json(b): Json<Recruit>) -> ApiResult {
@@ -1134,10 +1159,23 @@ async fn recruit(State(app): AppState, Path(key): Path<String>, Json(b): Json<Re
 async fn configure(
     State(app): AppState,
     Path((key, name)): Path<(String, String)>,
-    Json(b): Json<MemberConfig>,
+    Json(b): Json<Configure>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.configure(g.id, &name, b)?)
+    let name = match b.name {
+        Some(to) => app.rename(g.id, b.by.as_deref().unwrap_or(BOSS), &name, &to)?.name,
+        None => name,
+    };
+    ok(app.configure(g.id, &name, b.cfg)?)
+}
+
+#[derive(Deserialize)]
+struct Configure {
+    by: Option<String>,
+    /// Another name for the member.
+    name: Option<String>,
+    #[serde(flatten)]
+    cfg: MemberConfig,
 }
 
 #[derive(Deserialize)]
@@ -1641,6 +1679,13 @@ mod thread_tests {
                     json!({ "who": "boss", "text": "@lead Fix the footer. Then the header." })
                 );
 
+                let office = api.get("/groups/g/office").await;
+                let rooms = |o: &Value| {
+                    o.as_array().unwrap().iter().map(|m| m["group_id"].as_i64().unwrap()).collect::<Vec<_>>()
+                };
+                assert_eq!(rooms(&office), [1, t], "the lead in main and in the thread");
+                assert_eq!((&office[1]["status"], &office[1]["last_turn_at"]), (&json!("idle"), &Value::Null));
+
                 let thread = format!("/groups/{t}");
                 let named = api.call(Method::PATCH, &thread, json!({ "title": "Footer" })).await.1;
                 assert_eq!((&named["name"], &named["titled"]), (&json!("g · Footer"), &json!(true)));
@@ -1681,6 +1726,7 @@ mod thread_tests {
                 let (status, g) = api.post(&closed, close(true)).await;
                 assert_eq!((status, &g["result"]), (200, &json!("Footer is blue")));
                 assert!(g["closed_at"].is_string());
+                assert!(!rooms(&api.get("/groups/g/office").await).contains(&t), "a closed thread has no room");
                 assert_eq!(api.get(&format!("{thread}/asks")).await, json!([]));
                 assert_eq!(app.db().message(t, asked).unwrap().meta.unwrap()["withdrawn"], true);
                 let told = app.db().messages(1, 0, None, 1).unwrap().pop().unwrap();
