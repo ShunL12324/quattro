@@ -97,7 +97,7 @@ Every group belongs to a project folder. Members are agents running on **Claude 
   - **Settings:** the group's settings.
 - **Messages carry images and files.** When an agent links a screenshot or a file, the chat shows it at that point in the text.
 - **English and Simplified Chinese.** The app follows your system language; change it in Settings.
-- **Members are long-lived sessions.** A message that comes in mid-turn reaches the member at once. A member that is idle for 30 seconds is put away to free memory, and the conversation picks up where it left off.
+- **Members are long-lived sessions.** A message that comes in mid-turn reaches the member at once. A member that is idle for 3 minutes is put away to free memory, and the conversation picks up where it left off.
 
 ## Install
 

@@ -23,8 +23,8 @@ use crate::{log, schedule};
 
 /// A session at rest this long gives its process's memory back, and the project's folder: Windows lets nobody
 /// rename or remove one that a process works in. Waking it again takes a second or three and no more tokens:
-/// the prompt cache does not go with the process.
-const REST: Duration = Duration::from_secs(30);
+/// the prompt cache does not go with the process. (Long enough for a boss who writes again after a minute or two.)
+const REST: Duration = Duration::from_mins(3);
 
 /// How many of the project's posts a new moderator hears of: open ones, and the last done.
 const OTHER_POSTS: (i64, i64) = (60, 20);
