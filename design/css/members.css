@@ -610,10 +610,11 @@
   flex: none;
   max-width: 40%;
 }
-.team-list .member:is(.idle, .waiting) .member-role {
+.team-list .member .member-role {
   display: block;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
+  max-width: 34%;
+  margin-right: var(--u2);
 }
 .member-doing,
 .member-why {
@@ -669,7 +670,6 @@
 .member-counts em {
   font-style: normal;
 }
-.member-jump,
 .member-retry {
   display: inline-flex;
   flex: none;
@@ -681,13 +681,6 @@
   font: var(--meta);
   font-weight: var(--weight-medium);
   white-space: nowrap;
-}
-.member-jump {
-  color: var(--warn);
-  background: var(--signal-soft);
-}
-.member-jump:hover {
-  box-shadow: 0 0 0 var(--stroke) var(--signal-line);
 }
 .member-retry {
   color: var(--ink);

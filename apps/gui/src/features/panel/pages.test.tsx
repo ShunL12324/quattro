@@ -14,12 +14,12 @@ let root: Root;
 const close = { file: vi.fn(), task: vi.fn() };
 const file = (
   <DetailPage label="file" wide onClose={close.file}>
-    file
+    <i />
   </DetailPage>
 );
 const task = (
   <DetailPage label="task" onClose={close.task}>
-    task
+    <i />
   </DetailPage>
 );
 const draw = (ui: React.ReactNode) => act(() => root.render(ui));
