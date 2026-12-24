@@ -323,6 +323,9 @@ impl Thread {
             self.comment(&mut out, c, true);
         }
         self.events(&mut out, wakes);
+        if !again(wakes).is_empty() {
+            self.place(&mut out);
+        }
         if self.moderates()
             && (self.work.is_some() || wakes.iter().any(|w| matches!(w.why, Why::Idle | Why::Free | Why::Ready)))
         {
@@ -347,6 +350,13 @@ impl Thread {
         }
         if self.moderates() || self.work.is_none() {
             self.said(&mut out, None);
+        } else {
+            // (what was written to it about the post itself)
+            for (c, _) in self.comments.iter().filter(|(c, w)| w.is_none() && self.work != Some(c.id.0)) {
+                if wakes.iter().any(|w| w.why == Why::Said && w.comment == Some(c.id.0)) {
+                    self.comment(&mut out, c, false);
+                }
+            }
         }
         self.others(&mut out);
         if let Some(w) = self.piece() {
@@ -364,6 +374,15 @@ impl Thread {
             let _ = write!(out, "\nNot dealt with yet: comment {}.\n", new.join(", "));
         }
         self.events(out, wakes);
+        self.place(out);
+    }
+
+    /// Where its piece is, for an owner that goes on: what it noted down itself may be gone with its last run.
+    fn place(&self, out: &mut String) {
+        let mine = self.piece().filter(|w| w.owner.0 == self.me && w.state != WorkState::Done);
+        if let Some((id, folder)) = mine.and_then(|w| Some((w.id.0, w.branch.as_ref()?.folder.as_deref()?))) {
+            let _ = write!(out, "\nFiles for piece {id} are changed only in the folder `{folder}`.\n");
+        }
     }
 
     /// What happened to the post or the piece.
@@ -595,6 +614,25 @@ mod tests {
         // one that goes on hears what it does not know yet, also what did not wake it, but not itself
         let news = split(8, Some(5), Some(5)).news(&[wake(Some(8), 0)]);
         assert_eq!(news, "New in post #12, piece 5 (Store):\n\n## Comment 8 from boss, to piece 5\n\nIn bytes?\n");
+        // stopped at it: what was written about the post itself comes with it, and where it had been
+        let mut t = split(8, Some(5), Some(8));
+        t.works[0].branch = Some(crate::contract::Branch {
+            name: "post-12/5".into(),
+            into: "post-12/all".into(),
+            folder: Some("/work/5".into()),
+            files: 0,
+            added: 0,
+            removed: 0,
+            merged: false,
+            paths: vec![],
+        });
+        t.comments.push((Comment { id: Id(9), body: "And the buttons?".into(), ..t.comments[0].0.clone() }, None));
+        let wakes = [Wake { why: Why::Starts, cut: true, ..wake(Some(5), 0) }, wake(Some(9), 0)];
+        for told in [t.news(&wakes), t.all(&wakes)] {
+            for part in ["The boss stopped your last turn", "And the buttons?", "only in the folder `/work/5`"] {
+                assert!(told.contains(part), "{part}: {told}");
+            }
+        }
         // a second piece of its own is told whole
         let news = split(9, Some(6), None).news(&[Wake { why: Why::Starts, ..wake(Some(6), 0) }]);
         assert!(news.contains("Test it.") && !news.contains("How long can it be?"), "{news}");

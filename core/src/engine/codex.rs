@@ -60,7 +60,10 @@ impl Engine for Codex {
                     // Write the handoff first. If the core dies before giving the request, the next core
                     // sees no turn/start and returns the wake-ups for retry. No prompt is sent twice.
                     report(Report::HandedOver { engine_ref: thread.clone(), origin: log.offset });
-                    if let Err(e) = give(&mut held, START_ID, "turn/start", input(&thread, text)).await {
+                    // (each time: a turn's folder holds for those after it)
+                    let mut start = input(&thread, text);
+                    start["cwd"] = json!(job.place);
+                    if let Err(e) = give(&mut held, START_ID, "turn/start", start).await {
                         held.end(&job.dir).await;
                         return Err(e);
                     }

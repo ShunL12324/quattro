@@ -1802,6 +1802,21 @@ impl Tx<'_> {
         all(&self.tx, sql, params![session, work], row)
     }
 
+    /// The session's own piece that its last run about it was stopped at, or broke off at.
+    pub fn broken_off(&self, session: i64) -> Sql<Option<i64>> {
+        let sql = "select w.work from wake w join work on work.id = w.work join session s on s.id = w.session
+            where w.session = ?1 and w.done = 0 and w.turn is null and (w.cut or w.tries + w.away > 0)
+                and work.owner = s.member and work.closed_at is null and work.held = 0 order by w.id limit 1";
+        self.one(sql, [session], |r| r.get(0))
+    }
+
+    /// What was written to the session about the post itself is for its run about the piece.
+    pub fn hear_at(&self, session: i64, work: i64) -> Sql<()> {
+        let sql = "update wake set work = ?2 where session = ?1 and work is null and why = 'said'
+            and comment is not null and done = 0 and turn is null";
+        self.run(sql, [session, work]).map(drop)
+    }
+
     /// Comments that wait for the session, or are on the way to a run whose engine did not take them yet: about the
     /// post itself or the piece, or (`None`) about anything in the post.
     pub fn unread(&self, session: i64, work: Option<i64>) -> Sql<Vec<(i64, i64)>> {

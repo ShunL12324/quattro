@@ -153,6 +153,7 @@ impl Place {
         let job = Job {
             dir: at("session"),
             cwd: at("project"),
+            place: at("project"),
             name: "test".into(),
             model: Some(model.into()),
             rules: "Be brief.".into(),

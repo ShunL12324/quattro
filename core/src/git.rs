@@ -322,9 +322,37 @@ pub fn remove(dir: &Path, folder: &Path) -> anyhow::Result<()> {
     git(dir, &["worktree", "prune"]).map(drop)
 }
 
+/// Not with `git branch -D`: that writes the repository's config anew each time, and on Windows whatever git of
+/// somebody else's opens it at that moment is refused.
 pub fn delete_branch(dir: &Path, branch: &str) -> anyhow::Result<()> {
     if has_branch(dir, branch)? {
-        git(dir, &["branch", "-q", "-D", "--", branch])?;
+        let there = git(dir, &["for-each-ref", "--format=%(worktreepath)", &head(branch)])?;
+        anyhow::ensure!(there.is_empty(), "the branch {branch} is checked out in {there}");
+        git(dir, &["update-ref", "-d", &head(branch)])?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_branch_goes_without_a_new_config_and_not_while_it_is_checked_out() {
+        let temp = tempfile::tempdir().unwrap();
+        let (dir, tree) = (temp.path().join("project"), temp.path().join("tree"));
+        std::fs::create_dir(&dir).unwrap();
+        git(&dir, &["init", "-q"]).unwrap();
+        git(&dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]).unwrap();
+        git(&dir, &["worktree", "add", "-q", "-b", "post-1/2", &tree.to_string_lossy()]).unwrap();
+        // (written anew, it would be another file: this one stays as it is)
+        let config = dir.join(".git/config");
+        let long_ago = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        std::fs::File::options().write(true).open(&config).unwrap().set_modified(long_ago).unwrap();
+        assert!(delete_branch(&dir, "post-1/2").is_err());
+        git(&dir, &["worktree", "remove", &tree.to_string_lossy()]).unwrap();
+        delete_branch(&dir, "post-1/2").unwrap();
+        assert!(!has_branch(&dir, "post-1/2").unwrap());
+        assert_eq!(config.metadata().unwrap().modified().unwrap(), long_ago);
+    }
 }

@@ -109,6 +109,8 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
   Naming a standing member who is not in the post yet brings them in. `@boss` wakes nobody.
 - A turn is about one piece, or about the post itself (`Session.work`). What wakes the same session about another
   piece waits for its next turn.
+- An owner whose turn at its piece was stopped or broke off goes on there first: what was written to it about the post
+  itself meanwhile comes with that turn.
 - After 40 turns in a post without a word from the boss or a piece done, no more start there: sessions with something
   to do are `halted`. The boss's next comment in the post counts anew.
 

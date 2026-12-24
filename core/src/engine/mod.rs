@@ -28,6 +28,8 @@ pub struct Job {
     pub dir: PathBuf,
     /// The project's folder: where the member works.
     pub cwd: PathBuf,
+    /// Where this run changes files: its piece's folder, else the project's.
+    pub place: PathBuf,
     /// What the engine's own lists call it.
     pub name: String,
     pub model: Option<String>,

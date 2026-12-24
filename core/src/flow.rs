@@ -964,9 +964,19 @@ pub struct Given {
 
 pub fn begin(tx: &Tx, ready: &Ready) -> rusqlite::Result<Option<Given>> {
     let Some(session) = tx.session(ready.session)? else { return Ok(None) };
-    let wakes = tx.waiting(session.id, ready.work)?;
-    let turn = tx.add_turn(&session, ready.work)?;
-    Ok(Some(Given { turn, session, work: ready.work, wakes }))
+    let mut work = ready.work;
+    // It was at a piece of its own when its last run was stopped or broke off: it goes on there, and hears in the
+    // same run what was written to it about the post meanwhile. In a run about the post it would not know where it
+    // had been, and go on in the project's folder.
+    if let Some(cut) = tx.broken_off(session.id)?
+        && work.is_none_or(|w| w == cut)
+    {
+        tx.hear_at(session.id, cut)?;
+        work = Some(cut);
+    }
+    let wakes = tx.waiting(session.id, work)?;
+    let turn = tx.add_turn(&session, work)?;
+    Ok(Some(Given { turn, session, work, wakes }))
 }
 
 /// What came for a session while it runs, about the same thing; the run has it from now on. The rest
@@ -1973,6 +1983,25 @@ mod tests {
         s.b.boss("last", Act::Stop { post: Id(s.post), work: None });
         s.b.boss("comment", say(s.post, None, "Go on"));
         assert_eq!(s.waiting(), [is("vic", Why::Stuck, Some(first)), is("vic", Why::Said, None)]);
+    }
+
+    #[test]
+    fn who_was_stopped_at_its_piece_goes_on_there_with_what_was_written_meanwhile() {
+        let s = split();
+        let first = s.piece("Store", "kai", &[]);
+        let kai = s.run("kai");
+        s.b.boss("said", say(s.post, None, "@kai And the buttons?"));
+        s.b.boss("stop", Act::Stop { post: Id(s.post), work: None });
+        s.end(&kai, None);
+        s.b.boss("on", Act::Resume { post: Id(s.post), work: None });
+        let kai = s.run("kai");
+        assert_eq!(kai.work, Some(first.0));
+        assert_eq!(
+            kai.wakes.iter().map(|w| (w.why, w.cut)).collect::<Vec<_>>(),
+            [(Why::Starts, true), (Why::Said, false)]
+        );
+        s.end(&kai, None);
+        assert!(!s.waiting().iter().any(|(name, ..)| name == "kai"));
     }
 
     #[test]

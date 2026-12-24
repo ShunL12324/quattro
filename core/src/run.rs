@@ -329,7 +329,7 @@ pub fn thread(
 
 /// Runs the turn on its own task, reachable through `core.runs` from now on.
 fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>), start: Start) -> anyhow::Result<()> {
-    let (job, engine, told) = match job(core, &session, start) {
+    let (job, engine, told) = match job(core, &session, work, start) {
         Ok(j) => j,
         Err(e) => return flow::end(&core.store, session.id, turn, Some(&format!("{e:#}"))).map_err(broken),
     };
@@ -467,14 +467,15 @@ fn dir(core: &Core, session: i64) -> PathBuf {
 }
 
 /// The job, the engine it is for, and the version of the rules it tells.
-fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job, Engine, String)> {
-    let (member, project, n, moderator) = core.store.write(|tx| -> anyhow::Result<_> {
+fn job(core: &Core, session: &SessionInfo, work: Option<i64>, start: Start) -> anyhow::Result<(Job, Engine, String)> {
+    let (member, project, n, moderator, piece) = core.store.write(|tx| -> anyhow::Result<_> {
         let gone = || anyhow::anyhow!("the member or its project is gone");
         let member = tx.member(session.member)?.ok_or_else(gone)?;
         let project = tx.project(member.project.0)?.ok_or_else(gone)?;
         let post = tx.post(session.post)?.ok_or_else(gone)?;
         let moderator = tx.member(post.moderator.0)?.ok_or_else(gone)?.name;
-        Ok((member, project, post.n, moderator))
+        let piece = work.map_or(Ok(None), |w| tx.work(w))?.filter(|w| w.owner.0 == session.member);
+        Ok((member, project, post.n, moderator, piece))
     })?;
     // a run is followed where it is; a new one is on the member's engine, and goes on with a conversation there
     let (engine, start) = match start {
@@ -501,6 +502,10 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job,
     };
     let job = Job {
         dir: dir(core, session.id),
+        place: piece
+            .and_then(|w| Some(PathBuf::from(w.branch?.folder?)))
+            .filter(|f| f.is_dir())
+            .unwrap_or_else(|| project.path.clone().into()),
         cwd: project.path.clone().into(),
         name: format!("quattro next · {} #{n} · {}", project.name, member.name),
         model: member.model,

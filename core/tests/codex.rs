@@ -58,6 +58,8 @@ fn stand_in() {
                 turn += 1;
                 let id = format!("t{turn}");
                 let text = p["input"][0]["text"].as_str().unwrap();
+                // (one that starts with what came too late for the last turn has that one's folder)
+                assert!(text == "raced" || p["cwd"].as_str().unwrap().ends_with("piece"), "in its piece's folder");
                 writeln!(calls, "start {text}").unwrap();
                 if text == "unanswered" {
                     continue;
@@ -122,6 +124,7 @@ fn run(home: &Path, start: Start) -> Going {
     let job = Job {
         dir: home.join("session"),
         cwd: home.join("project"),
+        place: home.join("piece"),
         bin: home.join("bin"),
         name: "test".into(),
         model: Some("test-model".into()),
