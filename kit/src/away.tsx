@@ -38,6 +38,7 @@ export function Away(p: {
 /**
  * One thing that happened, or waits; a click goes to it. `who` did `what`; `line`: how it ended, or what is asked.
  * `files`: the names of those that changed; `more`: there are others, and a way to see them.
+ * `extra`: inline controls below the summary (such as an `Ask`), outside the jump button.
  */
 export function AwayItem(p: {
   stage: Stage;
@@ -46,6 +47,7 @@ export function AwayItem(p: {
   line?: string;
   files?: readonly string[];
   more?: { label: string; onClick?: () => void };
+  extra?: ReactNode;
   onOpen: () => void;
 }) {
   return (
@@ -64,6 +66,7 @@ export function AwayItem(p: {
           </span>
         )}
       </button>
+      {p.extra && <div className="away-extra">{p.extra}</div>}
       {p.more &&
         (p.more.onClick ? (
           <button type="button" className="away-more" onClick={p.more.onClick}>

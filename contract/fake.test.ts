@@ -64,12 +64,27 @@ test("a comment is answered and the post solved over /live", async () => {
 
 test("a post is done as pieces of work: two at once, the third after them", async () => {
   core = await serve({ fixture: "home", pace: 5 });
-  const { id } = (await (
-    await send({ key: "a", do: "post", project: 1, body: "拆成几件做", origin: null })
-  ).json()) as Did;
-  await expect.poll(async () => (await read()).rows.post.find((p) => p.id === id)?.state).toBe("done");
+  const socket = new WebSocket(`${core.url.replace("http", "ws")}/live?token=${core.token}`);
+  socket.onopen = () => socket.send(JSON.stringify({ db: null, since: 0, post: null, post_since: 0 }));
+  const assignments: Partial<Record<number, string>>[] = [];
+  const id = await new Promise<number>((done) => {
+    socket.onmessage = ({ data }) => {
+      const push = JSON.parse(data) as Push;
+      if (!("sync" in push)) return;
+      if (push.sync.reset) return void send({ key: "a", do: "post", project: 1, body: "拆成几件做", origin: null });
+      const post = push.sync.rows.post.find((p) => p.key === "a");
+      if (!post) return;
+      assignments.push(post.working_on);
+      if (post.state === "done") done(post.id);
+    };
+  });
+  socket.close();
   const { rows } = await read(`post=${id}`);
   expect(rows.work.map((w) => w.state)).toEqual(["done", "done", "done"]);
+  const [backend, ui, check] = rows.work;
+  expect(assignments).toContainEqual({ [backend.owner]: backend.title, [ui.owner]: ui.title });
+  expect(assignments).toContainEqual({ [check.owner]: check.title });
+  expect(assignments.at(-1)).toEqual({});
   expect(rows.work[2].after).toEqual([rows.work[0].id, rows.work[1].id]);
   for (const w of rows.work) expect(rows.comment.find((c) => c.id === w.id)?.parent).toBeNull();
   expect(rows.post.find((p) => p.id === id)).toMatchObject({ work: ["done", "done", "done"], news: true, working: [] });

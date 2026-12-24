@@ -232,6 +232,10 @@
           4,
           5
         ],
+        "working_on": {
+          "4": "两台电脑重名怎么办",
+          "5": "两台电脑重名怎么办"
+        },
         "work": [
           "done",
           "done",
@@ -269,6 +273,7 @@
         "retry_at": null,
         "waits_for": null,
         "working": [],
+        "working_on": {},
         "work": [
           "done",
           "asking",
@@ -307,6 +312,10 @@
           2,
           3
         ],
+        "working_on": {
+          "2": "聊天表格",
+          "3": "知识文档表格"
+        },
         "work": [
           "done",
           "done",
@@ -345,6 +354,9 @@
         "working": [
           3
         ],
+        "working_on": {
+          "3": "状态切换动画"
+        },
         "work": [
           "done",
           "doing",
@@ -380,6 +392,7 @@
         "retry_at": 1798063920000,
         "waits_for": null,
         "working": [],
+        "working_on": {},
         "work": [
           "done",
           "doing"
@@ -414,6 +427,7 @@
         "retry_at": null,
         "waits_for": null,
         "working": [],
+        "working_on": {},
         "work": [
           "doing",
           "waiting",
@@ -449,6 +463,7 @@
         "retry_at": null,
         "waits_for": null,
         "working": [],
+        "working_on": {},
         "work": [],
         "created_at": 1798005600000,
         "active_at": 1798011000000,
@@ -480,6 +495,7 @@
         "retry_at": null,
         "waits_for": null,
         "working": [],
+        "working_on": {},
         "work": [
           "done",
           "done",
@@ -521,6 +537,7 @@
         "working": [
           15
         ],
+        "working_on": {},
         "work": [],
         "created_at": 1798010700000,
         "active_at": 1798012200000,

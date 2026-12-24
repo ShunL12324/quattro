@@ -66,10 +66,11 @@ export interface Text {
     asking: string;
     doing: string;
     done: string;
-    /** The group of posts with something new. */
+    /** The group of solved posts with unseen updates. */
     news: string;
     /** On a row: how many comments are new. */
     fresh: (count: number) => string;
+    activity: (people: readonly { name: string; title?: string }[]) => string;
     more: (count: number) => string;
     pending: string;
     searchPlaceholder: string;
@@ -134,6 +135,7 @@ export interface Text {
     fold: string;
     unfold: string;
     asks: string;
+    answered: string;
     stopped: string;
     solved: string;
     joined: string;
@@ -168,6 +170,7 @@ export interface Text {
     replyPlaceholder: string;
     stopped: string;
     stoppedNote: string;
+    dropped: string;
   };
   changes: {
     title: string;
@@ -428,9 +431,9 @@ function formatShare(share: number): string {
 const WORK_STAGE_ZH: Record<WorkState, string> = {
   waiting: "等待",
   asking: "等你",
-  doing: "进行中",
+  doing: "正在做",
   review: "待合并",
-  done: "已完成",
+  done: "做完",
 };
 
 const WORK_STAGE_EN: Record<WorkState, string> = {
@@ -528,6 +531,9 @@ const ZH: Text = {
     done: "已解决",
     news: "有新的",
     fresh: (count) => `${count} 条新的`,
+    activity: (people) =>
+      people.map(({ name, title }) => (title ? `${name} 在做${title}` : `${name} 在处理这篇帖子`)).join("，") ||
+      "等待成员开始处理",
     more: (count) => `还有 ${count} 条`,
     pending: "发送中…",
     searchPlaceholder: "搜索，@名字 只看某人说的",
@@ -590,6 +596,7 @@ const ZH: Text = {
     fold: "收起",
     unfold: "展开",
     asks: "等你回答",
+    answered: "问的，你已回答",
     stopped: "停下了，等你",
     solved: "解决了这个帖子",
     joined: "把这个帖子并入了另一帖",
@@ -627,6 +634,7 @@ const ZH: Text = {
     replyPlaceholder: "回复这件事",
     stopped: "已停下",
     stoppedNote: "这件事已停下，点继续或回复即可恢复",
+    dropped: "不做了",
   },
   changes: {
     title: "改动",
@@ -812,6 +820,9 @@ const EN: Text = {
     done: "Solved",
     news: "New",
     fresh: (count) => `${count} new`,
+    activity: (people) =>
+      people.map(({ name, title }) => `${name} is working on ${title || "this post"}`).join(", ") ||
+      "Waiting for work to start",
     more: (count) => `${count} more`,
     pending: "Sending…",
     searchPlaceholder: "Search words or @name",
@@ -874,6 +885,7 @@ const EN: Text = {
     fold: "Fold",
     unfold: "Show",
     asks: "waits for your answer",
+    answered: "asked, and you answered",
     stopped: "Stopped, waits for you",
     solved: "solved this post",
     joined: "joined this post into another",
@@ -911,6 +923,7 @@ const EN: Text = {
     replyPlaceholder: "Reply to this piece",
     stopped: "Stopped",
     stoppedNote: "This piece is stopped. Resume or reply to continue",
+    dropped: "Dropped",
   },
   changes: {
     title: "Changes",

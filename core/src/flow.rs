@@ -1356,6 +1356,9 @@ mod tests {
         let kai = s.run("kai");
         let session = s.b.see(s.post).rows.session.into_iter().find(|x| x.id.0 == kai.session.id).unwrap();
         assert_eq!((session.state, session.work), (SessionState::Working, Some(first)));
+        let post = &s.b.see(s.post).rows.post[0];
+        assert_eq!(post.working, [session.member]);
+        assert_eq!(post.working_on[&session.member], "Store");
         // what it says hangs below its piece and wakes nobody
         let said = s.by(Who::Session(kai.session.id), say(s.post, None, "Done, tests pass"));
         assert_eq!(s.work(first).last.unwrap().text, "Done, tests pass");
@@ -1367,6 +1370,7 @@ mod tests {
         assert_eq!((w.state, w.result.as_deref()), (WorkState::Review, Some("It works")));
         assert!(w.done_at.is_some());
         s.end(&kai, None);
+        assert!(s.b.see(s.post).rows.post[0].working_on.is_empty());
         assert_eq!(s.waiting(), [is("vic", Why::Done, Some(first))]);
         // not while a piece is open
         assert_eq!(s.b.code(s.moderator, solve(s.post, "r")), Refusal::Conflict);

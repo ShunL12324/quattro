@@ -624,7 +624,8 @@ const _: () = assert!(model::TRIES == 2);
 const POST: &str = concat!(
     "select p.id, p.rev, p.key, p.project, p.n, p.title, p.section, p.body, p.author, p.moderator,
     p.closed_at, p.result, p.created_at, p.active_at, c.id, c.author, c.body,
-    (select group_concat(s.member) from session s join turn t on t.session = s.id and t.ended_at is null
+    (select json_group_array(json_array(s.member, w.title) order by s.id) from session s
+        join turn t on t.session = s.id and t.ended_at is null left join work w on w.id = t.work
         where s.post = p.id),
     (select group_concat(state) from (select ",
     work_state!(),
@@ -651,7 +652,10 @@ const POST: &str = concat!(
 
 fn post(r: &Row) -> rusqlite::Result<Post> {
     let work: Option<String> = r.get(18)?;
-    let working = ids(r.get(17)?);
+    let turns: Vec<(Id, Option<String>)> = serde_json::from_str(r.get_ref(17)?.as_str()?)
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(17, rusqlite::types::Type::Text, e.into()))?;
+    let working: Vec<Id> = turns.iter().map(|(member, _)| *member).collect();
+    let working_on = turns.into_iter().filter_map(|(member, title)| Some((member, title?))).collect();
     let stands = model::Stands {
         closed: r.get::<_, Option<Ms>>(10)?.is_some(),
         asking: r.get(24)?,
@@ -694,6 +698,7 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         result: r.get(11)?,
         last: line(r, 14)?,
         working,
+        working_on,
         work: work.iter().flat_map(|w| w.split(',')).map(work_state).collect(),
         origin,
         joined: r.get(21)?,

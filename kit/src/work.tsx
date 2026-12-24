@@ -65,6 +65,7 @@ export function Work(p: {
   who: string;
   line?: string;
   stage: Stage;
+  stageLabel?: string;
   fresh?: boolean;
   stopped?: boolean;
   action?: { label: string; onClick: () => void };
@@ -96,6 +97,12 @@ export function Work(p: {
           {p.line && (
             <span className="work-line clip" title={p.line}>
               {p.line}
+            </span>
+          )}
+          {p.stageLabel && (
+            <span className="work-stage">
+              {!p.stopped && <i className="bead" aria-hidden="true" data-stage={p.stage} />}
+              {p.stageLabel}
             </span>
           )}
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">

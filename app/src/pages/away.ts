@@ -21,6 +21,10 @@ export interface AwayFact {
   readonly title?: string;
   /** Markdown, or how it ended in one line. */
   readonly line?: string;
+  /** The question's id, for `asks`. */
+  readonly question?: Id;
+  /** True when the boss just answered this question inside the away panel. */
+  readonly answered?: boolean;
   readonly files?: readonly string[];
   /** Files that changed besides, whose names were not kept. */
   readonly unnamed?: number;
@@ -42,18 +46,21 @@ export function awayFacts(
     sessions: readonly Session[];
   },
   time: AwayTime,
+  keepQuestions?: ReadonlySet<Id>,
 ): AwayFact[] {
   const byId = new Map(rows.comments.map((c) => [c.id, c]));
   const news: AwayFact[] = [];
+  const listedComments = new Set<Id>();
 
   if (isAway(post.done_at, time)) {
     const by = [post.moderator];
     if (post.joined !== null) news.push({ key: "joined", kind: "joined", by, to: { post: post.joined } });
-    else news.push({ key: "solved", kind: "solved", by, line: post.result ?? undefined, to: { place: "head" } });
+    else news.push({ key: "solved", kind: "solved", by, to: { place: "head" } });
   }
 
   const ended = rows.works.filter((w) => isAway(w.done_at, time));
   for (const w of ended.sort((a, b) => (a.done_at ?? 0) - (b.done_at ?? 0) || a.id - b.id)) {
+    listedComments.add(w.id);
     // (what is merged is with the post's other pieces, and in the project once the post is solved)
     const branch = w.branch?.merged ? w.branch : null;
     news.push({
@@ -61,7 +68,6 @@ export function awayFacts(
       kind: w.dropped ? "dropped" : w.state === "review" ? "toMerge" : "did",
       by: w.dropped ? [] : [w.owner],
       title: w.title,
-      line: w.result ?? undefined,
       files: branch?.paths,
       // (all of them without a name: from before names were kept)
       unnamed: branch?.paths.length ? branch.files - branch.paths.length : 0,
@@ -85,21 +91,33 @@ export function awayFacts(
     });
   }
 
-  const said = rows.comments.filter((c) => isCommentFresh(c, time.from) && isAway(c.created_at, time));
+  const freshComments = rows.comments.filter((c) => isCommentFresh(c, time.from) && isAway(c.created_at, time));
+  if (!news.length && !freshComments.length) return [];
+
+  const waits: AwayFact[] = rows.questions
+    .filter((q) => q.state === "open" || (keepQuestions?.has(q.id) && q.state === "answered" && q.picked !== null))
+    .map((q) => {
+      listedComments.add(q.id);
+      const asked = byId.get(q.id);
+      const by = asked?.author != null ? [asked.author] : [];
+      return {
+        key: `q${q.id}`,
+        kind: "asks",
+        by,
+        line: asked?.body,
+        question: q.id,
+        answered: q.state !== "open",
+        to: { comment: q.id },
+      };
+    });
+  if (post.state === "halted") waits.push({ key: "stopped", kind: "stopped", by: [], to: { place: "stopped" } });
+
+  const said = freshComments.filter((c) => !listedComments.has(c.id));
   if (said.length) {
     const by = [...new Set(said.flatMap((c) => (c.author === null ? [] : [c.author])))];
     news.push({ key: "said", kind: "said", by, count: said.length, to: { comment: said[0].id } });
   }
-  if (!news.length) return [];
 
-  const waits: AwayFact[] = rows.questions
-    .filter((q) => q.state === "open")
-    .map((q) => {
-      const asked = byId.get(q.id);
-      const by = asked?.author != null ? [asked.author] : [];
-      return { key: `q${q.id}`, kind: "asks", by, line: asked?.body, to: { comment: q.id } };
-    });
-  if (post.state === "halted") waits.push({ key: "stopped", kind: "stopped", by: [], to: { place: "stopped" } });
   return [...waits, ...news];
 }
 

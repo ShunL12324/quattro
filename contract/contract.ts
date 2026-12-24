@@ -122,6 +122,10 @@ seen_at: Ms | null,
  */
 working: Array<Id>, 
 /**
+ * Piece titles for the working members on a piece. Other working members are on the post itself.
+ */
+working_on: Partial<Record<Id, string>>, 
+/**
  * How its pieces of work stand, in their order; empty: it was not split.
  */
 work: Array<WorkState>, created_at: Ms, 
