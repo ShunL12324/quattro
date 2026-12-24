@@ -43,7 +43,7 @@ pub fn label(f: &RemoteFocus) -> String {
 
 /// "project · thread @ computer"; a project's own chat is called main once it has threads.
 pub fn name(f: &RemoteFocus) -> String {
-    format!("{}{} @ {}", f.name, if f.threads { " · main" } else { "" }, f.computer)
+    format!("{}{} @ {}", f.name, if f.split { " · main" } else { "" }, f.computer)
 }
 
 /// A group or a thread there, as that computer's API gives it.
@@ -55,6 +55,8 @@ pub(super) fn focus_of(host: i64, computer: &str, g: &Value) -> Option<RemoteFoc
         computer: computer.to_string(),
         project: g["project"].as_i64(),
         threads: g["threads"] == true,
+        // (0.1.81 has threads and does not tell: main is called that there whenever they are on)
+        split: g["split"].as_bool().unwrap_or(g["threads"] == true),
     })
 }
 
@@ -249,7 +251,6 @@ async fn take(app: &Arc<App>, api: &HostApi, item: &Value, receipt: &str) -> Res
     }
     let detail: Value = api.get(&format!("/groups/{group}")).await?;
     let f = focus_of(api.id, &api.name, &detail["group"]).ok_or(Never("no such group there"))?;
-    // (a thread is in a project with its threads switched on)
     let page: Vec<Message> = api.get(&format!("/groups/{group}/messages?before={}&limit=1", message + 1)).await?;
     let m = page.into_iter().find(|m| m.id == message).ok_or(Never("the message is gone there"))?;
     push(app, via, &f, Some(api), &m).await?;

@@ -177,11 +177,19 @@ impl Words {
         }
     }
 
-    /// What is different in a project with threads.
+    /// What is different in a project that has begun a thread.
     pub fn help_threads(&self) -> String {
         self.pick(
             "这个项目分了 thread：引用一条消息就回到它那边；直接打字接着上一个说；+ 内容 新开一个；? 看等你的和在做的。",
             "This project has threads: quote a message to answer where it is from; plain text goes on with the last one; + text begins a new one; ? shows what waits for you and what is at work.",
+        )
+    }
+
+    /// How a project gets its first thread.
+    pub fn help_begin(&self) -> String {
+        self.pick(
+            "+ 内容 新开一个 thread，另说一件事，和现在的对话分开。",
+            "+ text begins a new thread: another matter, apart from this conversation.",
         )
     }
 

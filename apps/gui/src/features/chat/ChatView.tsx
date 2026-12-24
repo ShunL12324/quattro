@@ -15,7 +15,7 @@ import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
 import { dayLabel, hhmm, roleLabel } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
-import { threadsOn, threadTitle } from "../../lib/threads";
+import { threadTitle } from "../../lib/threads";
 import { Asides } from "./Asides";
 import {
   applyFindHighlights,
@@ -175,7 +175,6 @@ export function ChatView({ groupId }: { groupId: number }) {
     [findHere, find.hits, foldedToAsk],
   );
 
-  const threads = useStore((s) => threadsOn(s.groups, groupId));
   const scroller = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const [showLatest, setShowLatest] = useState(false);
@@ -198,17 +197,12 @@ export function ChatView({ groupId }: { groupId: number }) {
       if (measured !== undefined) return measured;
       let est = estimates.current.get(key);
       if (est === undefined) {
-        est = estimateRow(
-          row,
-          width.current,
-          chatSize,
-          threads && row.kind === "message" && betweenMembers(row.m, names),
-        );
+        est = estimateRow(row, width.current, chatSize, row.kind === "message" && betweenMembers(row.m, names));
         estimates.current.set(key, est);
       }
       return est;
     },
-    [groupId, rows, chatSize, threads, names],
+    [groupId, rows, chatSize, names],
   );
   // Rows drawn in one commit are measured together, once all of them have their content: a row's icons
   // and portraits are put in as its refs are set, so measuring each row in its own ref laid the whole

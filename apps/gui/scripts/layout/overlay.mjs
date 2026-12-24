@@ -104,7 +104,7 @@ async function installThreads(page, groupId) {
       const list = await res.json();
       const main = list.find((g) => g.id === groupId);
       threads = threadsOf(main);
-      Object.assign(main, { threads: true, at_work: [WORKING], waited_for: [], last_at: ago(30) });
+      Object.assign(main, { at_work: [WORKING], waited_for: [], last_at: ago(30) });
       main.last_line = { who: WORKING, text: ASIDES.at(-1)[1] };
       await route.fulfill({ response: res, json: [...list, ...threads] });
     },
@@ -212,8 +212,7 @@ export async function install(page, { groupId }, { threads = false } = {}) {
         ended.run_id = FINISHED;
         finished = ended.sender;
       }
-      // threads are on: members' words while they work, and a long message from one to another
-      body.group.threads = true;
+      // members' words while they work, and a long message from one to another
       const last = body.messages.at(-1);
       body.messages.push(
         {

@@ -663,7 +663,6 @@ export interface Resources {
     "launch_shell_missing": "{{program}} was not found in {{shell}}";
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
     "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
-    "thread_off": "Threads are switched off in this project. Switch them on to go on here.";
     "thread_closed": "This thread is done. Reopen it to go on.";
     "thread_unfinished": "Something in this thread is not finished yet.";
     "main_stays": "The main chat cannot be marked as done.";
@@ -1022,19 +1021,6 @@ export interface Resources {
       "chainInvalid": "Enter a whole number, 0 or more";
       "actions": "Group actions";
       "deleteShort": "Delete group…";
-      "threads": "Threads";
-      "threadsHint": "The conversation so far becomes main, unchanged; other matters can have a thread of their own.";
-      "threadsWait": "Backing up the data first…";
-      "threadsNone": "On. Begin a thread with the + beside this project on the left, or here.";
-      "threadsCount_one": "{{count}} thread. The members, the knowledge and the settings are shared.";
-      "threadsCount_other": "{{count}} threads. The members, the knowledge and the settings are shared.";
-      "threadsBegin": "New thread";
-      "threadsOffTitle": "Turn off threads in {{name}}?";
-      "threadsOffBody_one": "Its {{count}} thread is kept but not shown, and members at work in it stop. Turn threads on again and it is back. main goes on as before.";
-      "threadsOffBody_other": "Its {{count}} threads are kept but not shown, and members at work in them stop. Turn threads on again and they are back. main goes on as before.";
-      "threadsOff": "Turn off";
-      "threadsOnFailed": "Not turned on: {{error}}";
-      "threadsOffFailed": "Not turned off: {{error}}";
       "members": "Members";
       "memberCount_one": "{{count}} member";
       "memberCount_other": "{{count}} members";
