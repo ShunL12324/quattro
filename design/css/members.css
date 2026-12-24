@@ -572,7 +572,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .team-list .member .av::after {
-    animation: turn var(--live-turn) linear infinite paused;
+    animation: turn var(--live-turn) var(--live-steps) infinite paused;
   }
   .team-list .member .av.is-working::after {
     animation-play-state: running;
