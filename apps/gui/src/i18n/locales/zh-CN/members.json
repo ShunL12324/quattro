@@ -31,7 +31,7 @@
     "mention": "提及 @{{name}}"
   },
   "page": {
-    "gone": "这个成员已经不在群里了；下面是它的运行记录",
+    "gone": "这个成员已经不在项目里了；下面是它的运行记录",
     "recentRuns": "最近运行",
     "noRuns": "还没有运行记录",
     "errored": "上一轮出错，可重试",
@@ -42,9 +42,9 @@
     "settingsShared": "所有 thread 共用",
     "newSession": "新会话",
     "newSessionDone": "已开启新会话",
-    "dismiss": "移出群",
-    "dismissTitle": "将 {{name}} 移出群？",
-    "dismissBody": "当前正在执行的一轮会立即停止；名下任务仍保留原执行人，需由群负责人改派；聊天记录保留。",
+    "dismiss": "移出项目",
+    "dismissTitle": "将 {{name}} 移出项目？",
+    "dismissBody": "当前正在执行的一轮会立即停止；名下任务仍保留原执行人，需由负责人改派；聊天记录保留。",
     "olderRuns": "更早的运行",
     "current": "当前一轮",
     "runLog": "运行日志",

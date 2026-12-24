@@ -27,7 +27,7 @@ import { atWindow, requestAttention, whenBack } from "./attention";
 import { batched } from "./batch";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
-import { chatName, draftThread, mainOf, projectOf, threadsOf, threadsOn } from "./threads";
+import { chatName, draftThread, mainOf, projectOf, threadsOf } from "./threads";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
 export const CACHED_VIEWS = 4;
@@ -362,7 +362,7 @@ export function threadToOpen(project: number) {
 /** Keeps what the thread list says of a group up to date between two reads of the list. The same list
  *  while that says nothing new: a member's step draws no group again. */
 function listed(groups: Group[], id: number, patch: (g: Group) => Partial<Group>) {
-  const g = threadsOn(groups, id) && groups.find((x) => x.id === id);
+  const g = groups.find((x) => x.id === id);
   if (!g) return groups;
   const next = { ...g, ...patch(g) };
   return (Object.keys(next) as (keyof Group)[]).every((k) => next[k] === g[k])
@@ -936,15 +936,10 @@ function applyEvent(e: DaemonEvent) {
   switch (e.kind) {
     case "group": {
       const hadNone = state.active === null;
-      const { cwd, threads } = state.groups.find((g) => g.id === e.group.id) ?? {};
+      const { cwd } = state.groups.find((g) => g.id === e.group.id) ?? {};
       set((s) => ({ groups: upsert(s.groups, whole(e.group)) }));
-      const open = state.groups.find((g) => g.id === state.active);
       if (hadNone) void actions.select(e.group.id);
-      // its threads were switched on: the list says more of it now, and of the threads kept from before
-      if (threads === false && e.group.threads) void actions.reload().catch((err) => actions.fail(errorText(err)));
-      // its threads were switched off: only main is left to be in
-      else if (open?.project === e.group.id && !e.group.threads) void actions.open(e.group.id);
-      else if (inProject(e.group.id) && cwd !== e.group.cwd) void refreshChanges(e.group.id);
+      if (inProject(e.group.id) && cwd !== e.group.cwd) void refreshChanges(e.group.id);
       break;
     }
     case "group_removed": {

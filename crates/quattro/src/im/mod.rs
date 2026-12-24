@@ -715,7 +715,7 @@ async fn deliver(
         extra.choice = Some(letter.clone());
         words = rest;
     }
-    // no receipt here: without threads the boss knows where it went, and a push is worth more for
+    // no receipt here: with one chat the boss knows where it went, and a push is worth more for
     // the lead's answer
     let sent = app.post(g.id, BOSS, words, &extra)?;
     Ok(said(Sent { message: Some(sent.id), choice: picked.map(|p| p.1) }))
@@ -791,7 +791,7 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
         let (fresh, stale): (Vec<_>, Vec<_>) =
             held.into_iter().partition(|(at, _)| at.elapsed().unwrap_or_default() < STASH_FOR);
         let sent_any = !fresh.is_empty() || !text.is_empty();
-        if g.has_threads() {
+        if g.split() {
             let own = (!text.is_empty()).then(|| Inbound { text: text.into(), ..m.clone() });
             let items: Vec<Inbound> = fresh.into_iter().map(|(_, m)| m).chain(own).collect();
             let stale: Vec<String> = stale.iter().map(|(_, s)| preview(s, w)).collect();
@@ -846,7 +846,7 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
                 Target::There(f) => {
                     let db = app.db();
                     let mut st = db.channel_state(id)?;
-                    if st.focus_remote.as_ref() == Some(f) {
+                    if st.focus_remote.as_ref().is_some_and(|c| c.host == f.host && c.group == f.group) {
                         st.focus_remote = None;
                         db.save_channel_state(&st)?;
                     }
@@ -854,15 +854,15 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
             }
             say(app, ch, &w.unbound(&g.label(), &channel)).await
         }
-        "status" | "s" | "now" | "状态" => match focused(app, id)? {
-            Some(g) if g.has_threads() => threads::overview(app, ch, &g, Some(g.label()), w).await,
+        "status" | "s" | "now" | "状态" => match threads::now(app, focused(app, id)?).await {
+            Some(g) if g.split() => threads::overview(app, ch, &g, Some(g.label()), w).await,
             Some(g) => say(app, ch, &format!("{}\n{}", g.label(), group_status(app, &g, ch, w).await?)).await,
             None => say(app, ch, &w.no_current()).await,
         },
         _ => {
             let mut help = w.help(&channel);
-            if focused(app, id)?.is_some_and(|g| g.has_threads()) {
-                help = format!("{help}\n\n{}", w.help_threads());
+            if let Some(g) = threads::now(app, focused(app, id)?).await.filter(Target::has_threads) {
+                help = format!("{help}\n\n{}", if g.split() { w.help_threads() } else { w.help_begin() });
             }
             say(app, ch, &help).await
         }
@@ -1053,9 +1053,9 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
 /// it, how to answer when it is not the focused group, and a note when pushes run low.
 /// `from` is the chat it is from (`/key text` writes to its project).
 fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, st: &ChannelState, w: Words) -> Result<String> {
-    let (key, threads) = match from {
-        Target::Here(g) => (key(g), g.threads || g.project.is_some()),
-        Target::There(f) => (remote::key(f), f.threads || f.project.is_some()),
+    let (key, several) = match from {
+        Target::Here(g) => (key(g), g.split || g.project.is_some()),
+        Target::There(f) => (remote::key(f), f.split || f.project.is_some()),
     };
     let label = format!("#{key} {}", from.name());
     // a decision's options are marked in the boss's language here (the stored text is English)
@@ -1074,7 +1074,7 @@ fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, st: &Channel
     };
     match focus.filter(|(k, _)| *k != key) {
         // (`/key text` or a plain one may be meant for another of the project's chats)
-        other if threads => {
+        other if several => {
             if m.kind == "ask" || other.is_some() {
                 out.push_str(&format!("\n{}", w.quote_here()));
             }
@@ -1750,13 +1750,14 @@ pub(super) mod tests {
                     computer: "Mac".into(),
                     project: None,
                     threads: false,
+                    split: false,
                 });
                 db.save_channel_state(&st).unwrap();
             }
             say("anyone?").await;
             assert_eq!(last(), "Not delivered to #7.3 far @ Mac: Mac: not reachable now");
             say("/7.3").await;
-            assert_eq!(last(), "No group \"7.3\".");
+            assert_eq!(last(), "No project \"7.3\".");
         });
         TEST_CHANNELS.with(|c| *c.borrow_mut() = None);
     }
@@ -1788,6 +1789,7 @@ pub(super) mod tests {
             computer: "Mac".into(),
             project: None,
             threads: false,
+            split: false,
         };
         let m: Message = serde_json::from_value(serde_json::json!({
             "id": 40, "group_id": 5, "sender": "lead", "text": "done over there", "mentions": [], "kind": "chat",

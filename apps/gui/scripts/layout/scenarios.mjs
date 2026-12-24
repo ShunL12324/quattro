@@ -279,7 +279,7 @@ export const SCENARIOS = [
       await threadRow(page, "升级包的签名").click();
       await page.waitForTimeout(400);
       const out = await narrowHeader(at);
-      // a project without threads beside one that has them
+      // a project with only its main thread beside one with several
       const other = page.locator(".rail .group-row:not(.selected)").first();
       if (!(await other.count())) return [...out, { check: "header", detail: "no second project to look at" }];
       const back = page.locator(".rail .group-row.selected");
@@ -352,7 +352,7 @@ export const SCENARIOS = [
     run: async ({ page, snap }) => {
       const out = [];
       const starts = [];
-      for (const label of ["任务", "改动", "文件", "知识", "群设置"]) {
+      for (const label of ["任务", "改动", "文件", "知识", "设置"]) {
         await tab(page, label);
         starts.push(
           await page.evaluate((label) => {
