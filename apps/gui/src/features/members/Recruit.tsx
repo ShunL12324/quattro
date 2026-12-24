@@ -19,6 +19,8 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
   const [typed, setTyped] = useState<string | null>(null);
   const [jobTitle, setJobTitle] = useState("");
   const [role, setRole] = useState("");
+  // an older daemon sends members without a title, and would drop one given here
+  const titled = useStore((s) => (s.members[groupId] ?? []).every((m) => m.title !== undefined));
   const [picked, setSetup] = useState<Setup | null>(null);
   // until the boss picks, the first engine this machine can run
   const defaultEngine = useDefaultEngine();
@@ -113,20 +115,22 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
           )}
         </div>
       </div>
-      <Field label={t("recruit.jobTitle")} htmlFor="recruit-title" help={t("recruit.jobTitleHelp")}>
-        <input
-          id="recruit-title"
-          className="input"
-          maxLength={24}
-          value={jobTitle}
-          placeholder={t("recruit.jobTitlePlaceholder")}
-          onChange={(e) => {
-            setJobTitle(e.target.value);
-            setErr("");
-          }}
-          onKeyDown={onEnter}
-        />
-      </Field>
+      {titled && (
+        <Field label={t("recruit.jobTitle")} htmlFor="recruit-title" help={t("recruit.jobTitleHelp")}>
+          <input
+            id="recruit-title"
+            className="input"
+            maxLength={24}
+            value={jobTitle}
+            placeholder={t("recruit.jobTitlePlaceholder")}
+            onChange={(e) => {
+              setJobTitle(e.target.value);
+              setErr("");
+            }}
+            onKeyDown={onEnter}
+          />
+        </Field>
+      )}
       <Field label={t("recruit.role")} htmlFor="recruit-role">
         <input
           id="recruit-role"

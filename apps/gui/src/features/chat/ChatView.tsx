@@ -12,7 +12,7 @@ import { Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
-import { besideName,dayLabel, hhmm } from "../../lib/format";
+import { besideName, dayLabel, hhmm } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
