@@ -12,11 +12,15 @@
 //! - The daemon polls each logged-in channel; the cursor, reply token and budget live in
 //!   `im_channels`, so a restart or a handover to a newer daemon continues where it was.
 //!
+//! - In a project with threads the text finds its chat by itself (`threads`): a quote, `+ text`, or
+//!   what the talk was about; one line back says where it went.
+//!
 //! The protocol of each IM lives in its driver (`Channel`); this hub is the same for all.
 
 pub mod channel;
 pub mod remote;
 mod text;
+mod threads;
 pub mod wechat;
 
 use std::collections::HashMap;
@@ -35,7 +39,7 @@ use self::channel::{Auth, Channel, Inbound, LoginStep, MediaKind, Outbound, Poll
 use self::text::Words;
 use crate::app::App;
 use crate::model::{BOSS, Event, Group, Message};
-use crate::store::{ChannelState, MessageExtra, RemoteFocus};
+use crate::store::{ChannelState, MessageExtra, RemoteFocus, Who};
 
 /// Messages the boss writes while no group is chosen are kept this long for the next `/N` (all of
 /// them, in order; older ones are not sent, and the boss is told which).
@@ -276,6 +280,7 @@ fn logged_in(app: &App, id: &str, auth: Auth) -> Result<()> {
         st.reply_token = None;
         st.last_inbound_at = None;
         st.recent.clear();
+        db.im_forget(id)?;
     }
     st.auth = Some(auth.data);
     st.owner = Some(auth.owner);
@@ -437,7 +442,10 @@ async fn receive(app: &Arc<App>, ch: &dyn Channel, m: Inbound) -> Result<()> {
     let (words, owner_ok) = {
         let db = app.db();
         let mut st = db.channel_state(id)?;
-        if m.echo || st.owner.as_deref() != Some(m.from.as_str()) || st.recent.contains(&m.id) {
+        if m.echo {
+            return db.im_echo(id, &m.text, &m.id);
+        }
+        if st.owner.as_deref() != Some(m.from.as_str()) || st.recent.contains(&m.id) {
             return Ok(());
         }
         st.recent.push(m.id.clone());
@@ -477,11 +485,16 @@ async fn receive(app: &Arc<App>, ch: &dyn Channel, m: Inbound) -> Result<()> {
         flush(app, ch).await?;
         return Ok(());
     }
-    let Some(target) = focused(app, id)? else {
+    let target = focused(app, id)?;
+    if threads::receive(app, ch, target.as_ref(), &m, words).await? {
+        flush(app, ch).await?;
+        return Ok(());
+    }
+    let Some(target) = target else {
         lock(&app.im.stash).entry(ch_id_static(ch)).or_default().push((SystemTime::now(), m));
         return say(app, ch, &format!("{}\n\n{}", words.no_current(), list_text(app, id, words).await?)).await;
     };
-    deliver(app, ch, &target, &text, &m, words).await?;
+    deliver(app, ch, &target, &text, &m, None, words).await?;
     flush(app, ch).await?;
     Ok(())
 }
@@ -490,7 +503,8 @@ fn ch_id_static(ch: &dyn Channel) -> &'static str {
     ch.id()
 }
 
-/// A group the boss writes to from a channel: one here, or one on a paired computer.
+/// A chat the boss writes to from a channel: one here, or one on a paired computer.
+#[derive(Clone, Debug)]
 enum Target {
     Here(Group),
     There(RemoteFocus),
@@ -559,10 +573,16 @@ fn focus(app: &App, id: &str, target: &Target) -> Result<()> {
     Ok(())
 }
 
-/// The boss's message into a group: as the boss, marked as from the channel (it reaches the lead,
-/// and a member it names), files kept with the group. A group on a paired computer gets it through
-/// the link to that computer; when that fails the boss is told it was not delivered.
-async fn deliver(app: &Arc<App>, ch: &dyn Channel, target: &Target, text: &str, m: &Inbound, w: Words) -> Result<()> {
+/// What became of the boss's message in its chat.
+#[derive(Debug)]
+struct Sent {
+    message: Option<i64>,
+    /// The option its letter picked.
+    choice: Option<String>,
+}
+
+/// The files of the boss's message; the boss is told of one that could not be had.
+async fn fetch(app: &App, ch: &dyn Channel, m: &Inbound, w: Words) -> Result<Vec<(String, Vec<u8>)>> {
     let mut files = vec![];
     if !m.media.is_empty() {
         let auth = auth_of(&app.db().channel_state(ch.id())?).context("logged out")?;
@@ -583,25 +603,11 @@ async fn deliver(app: &Arc<App>, ch: &dyn Channel, target: &Target, text: &str, 
             }
         }
     }
-    if text.is_empty() && files.is_empty() {
-        return Ok(());
-    }
-    let g = match target {
-        Target::Here(g) => g,
-        Target::There(f) => {
-            let sent = match remote::api(app, f.host) {
-                Some(api) => {
-                    remote::deliver(&api, f, text, files, ch.id(), m.voice).await.map_err(|e| format!("{e:#}"))
-                }
-                None => Err(w.offline(&f.computer)),
-            };
-            return match sent {
-                Ok(false) => Ok(()),
-                Ok(true) => say(app, ch, &w.outdated(&f.computer)).await,
-                Err(why) => say(app, ch, &w.not_delivered(&remote::label(f), &why)).await,
-            };
-        }
-    };
+    Ok(files)
+}
+
+/// Files kept with the group: their paths.
+fn keep_files(g: &Group, files: Vec<(String, Vec<u8>)>) -> Result<Vec<String>> {
     let mut paths = vec![];
     if !files.is_empty() {
         let dir = crate::attachments::dir(Path::new(&g.cwd));
@@ -612,25 +618,90 @@ async fn deliver(app: &Arc<App>, ch: &dyn Channel, target: &Target, text: &str, 
             paths.push(path.to_string_lossy().into_owned());
         }
     }
+    Ok(paths)
+}
+
+/// The mark of a message written on the channel.
+fn via(ch: &dyn Channel, m: &Inbound) -> Value {
     let mut meta = json!({ "via": ch.id() });
     if m.voice {
         meta["voice"] = json!(true);
     }
-    let mut extra = MessageExtra { attachments: paths, meta: Some(meta), ..MessageExtra::default() };
-    // a letter answers the decision waiting, when it is the only one and has that option (with
-    // several waiting, a stray letter could answer the wrong one: it stays text)
-    let mut text = text;
-    if let Some((letter, rest)) = option_letter(text)
-        && let [ask] = &app.db().open_asks(g.id)?[..]
-        && ask.ask.as_ref().is_some_and(|o| o.options.iter().any(|o| o.id.eq_ignore_ascii_case(letter)))
-    {
-        extra.reply_to = Some(ask.id);
-        extra.choice = Some(letter.to_string());
-        text = rest;
+    meta
+}
+
+/// The question a letter answers, the option and what is said besides: the one replied to, else the
+/// only one waiting (with several, a stray letter could answer the wrong one: it stays text).
+fn picks(open: &[Message], reply: Option<i64>, text: &str) -> Option<(i64, String, String)> {
+    let (letter, rest) = option_letter(text)?;
+    let ask = match (reply, open) {
+        (Some(r), _) => open.iter().find(|a| a.id == r)?,
+        (None, [one]) => one,
+        _ => return None,
+    };
+    let has = ask.ask.as_ref().is_some_and(|o| o.options.iter().any(|o| o.id.eq_ignore_ascii_case(letter)));
+    has.then(|| (ask.id, letter.to_uppercase(), rest.to_string()))
+}
+
+/// The boss's message into a group: as the boss, marked as from the channel (it reaches the lead,
+/// and a member it names), files kept with the group. A group on a paired computer gets it through
+/// the link to that computer; when that fails the boss is told it was not delivered (`None`).
+/// `reply`: the message there it answers.
+async fn deliver(
+    app: &Arc<App>,
+    ch: &dyn Channel,
+    target: &Target,
+    text: &str,
+    m: &Inbound,
+    reply: Option<i64>,
+    w: Words,
+) -> Result<Option<Sent>> {
+    let files = fetch(app, ch, m, w).await?;
+    if text.is_empty() && files.is_empty() {
+        return Ok(None);
     }
-    // no receipt: the boss knows where it went, and a push is worth more for the lead's answer
-    app.post(g.id, BOSS, text, &extra)?;
-    Ok(())
+    let said = |sent: Sent| {
+        threads::note(app, ch, Who::Boss, target, sent.message, text, Some(&m.id));
+        Some(sent)
+    };
+    let g = match target {
+        Target::Here(g) => g,
+        Target::There(f) => {
+            let sent = match remote::api(app, f.host) {
+                Some(api) => {
+                    remote::deliver(&api, f, text, files, ch.id(), m.voice, reply).await.map_err(|e| format!("{e:#}"))
+                }
+                None => Err(w.offline(&f.computer)),
+            };
+            return match sent {
+                Ok((sent, outdated)) => {
+                    if outdated {
+                        say(app, ch, &w.outdated(&f.computer)).await?;
+                    }
+                    Ok(said(sent))
+                }
+                Err(why) => say(app, ch, &w.not_delivered(&remote::label(f), &why)).await.map(|()| None),
+            };
+        }
+    };
+    let mut extra = MessageExtra {
+        attachments: keep_files(g, files)?,
+        meta: Some(via(ch, m)),
+        reply_to: reply.filter(|r| app.db().message(g.id, *r).is_ok()),
+        ..MessageExtra::default()
+    };
+    let open = app.db().open_asks(g.id)?;
+    let picked = picks(&open, extra.reply_to, text);
+    let mut words = text;
+    if let Some((ask, letter, rest)) = &picked {
+        extra.reply_to = Some(*ask);
+        extra.choice = Some(letter.clone());
+        words = rest;
+    }
+    // no receipt here: without threads the boss knows where it went, and a push is worth more for
+    // the lead's answer
+    let sent = app.post(g.id, BOSS, words, &extra)?;
+    Ok(said(Sent { message: Some(sent.id), choice: picked.map(|p| p.1) }))
 }
 
 /// `A`, `b`, `A：…`, `A …`: an option's letter and what follows it.
@@ -703,11 +774,26 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
         let (fresh, stale): (Vec<_>, Vec<_>) =
             held.into_iter().partition(|(at, _)| at.elapsed().unwrap_or_default() < STASH_FOR);
         let sent_any = !fresh.is_empty() || !text.is_empty();
+        if g.has_threads() {
+            let own = (!text.is_empty()).then(|| Inbound { text: text.into(), ..m.clone() });
+            let items: Vec<Inbound> = fresh.into_iter().map(|(_, m)| m).chain(own).collect();
+            let stale: Vec<String> = stale.iter().map(|(_, s)| preview(s, w)).collect();
+            let notes: Vec<String> =
+                (!stale.is_empty()).then(|| w.stash_expired(&stale, STASH_FOR.as_secs() / 60)).into_iter().collect();
+            if sent_any {
+                return match threads::place(app, ch, &g, items, notes, w).await {
+                    Ok(()) => Ok(()),
+                    Err(e) => say(app, ch, &w.not_delivered(&g.label(), &format!("{e:#}"))).await,
+                };
+            }
+            let head = notes.into_iter().chain([w.switched(&g.label())]).collect::<Vec<_>>().join("\n");
+            return threads::overview(app, ch, &g, Some(head), w).await;
+        }
         for (_, held) in fresh {
-            deliver(app, ch, &g, held.text.trim(), &held, w).await?;
+            deliver(app, ch, &g, held.text.trim(), &held, None, w).await?;
         }
         if !text.is_empty() {
-            deliver(app, ch, &g, text, m, w).await?;
+            deliver(app, ch, &g, text, m, None, w).await?;
         }
         let stale: Vec<String> = stale.iter().map(|(_, s)| preview(s, w)).collect();
         let note = (!stale.is_empty()).then(|| w.stash_expired(&stale, STASH_FOR.as_secs() / 60));
@@ -752,10 +838,17 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
             say(app, ch, &w.unbound(&g.label(), &channel)).await
         }
         "status" | "s" | "now" | "状态" => match focused(app, id)? {
+            Some(g) if g.has_threads() => threads::overview(app, ch, &g, Some(g.label()), w).await,
             Some(g) => say(app, ch, &format!("{}\n{}", g.label(), group_status(app, &g, ch, w).await?)).await,
             None => say(app, ch, &w.no_current()).await,
         },
-        _ => say(app, ch, &w.help(&channel)).await,
+        _ => {
+            let mut help = w.help(&channel);
+            if focused(app, id)?.is_some_and(|g| g.has_threads()) {
+                help = format!("{help}\n\n{}", w.help_threads());
+            }
+            say(app, ch, &help).await
+        }
     }
 }
 
@@ -781,9 +874,8 @@ async fn list_text(app: &App, id: &str, w: Words) -> Result<String> {
     };
     let mut lines = vec![w.list_head()];
     for g in &groups {
-        let members = db.members(g.id)?;
-        let working = members.iter().filter(|m| m.status == "working").count();
-        let mut line = line(&g.id.to_string(), &g.name, Some(working), db.boss_waiting(g.id)?);
+        let (working, waiting) = threads::counts(&db, g)?;
+        let mut line = line(&g.id.to_string(), &g.name, Some(working), waiting);
         match g.im_channel.as_deref() {
             Some(c) if c == id => line.push_str(&format!(" {}", w.on_this(&w.channel(c, c)))),
             Some(c) => line.push_str(&format!(" {}", w.on_other(&w.channel(c, c)))),
@@ -878,7 +970,7 @@ pub enum Pushed {
 /// A group on no channel here whose boss last wrote from the IM of a paired computer: the push is
 /// held for that computer (`relay_out`, sent on its event stream until it takes it).
 fn relay_to_device(app: &App, g: &Group, message: &Message) -> Result<Pushed> {
-    let Some((device, via)) = app.db().boss_im_device(g.id)? else { return Ok(Pushed::NoChannel) };
+    let Some((device, via)) = app.db().boss_im_device_of(g.id)? else { return Ok(Pushed::NoChannel) };
     if app.remote.device_name(device).is_none() {
         return Ok(Pushed::NoChannel); // that computer was removed since
     }
@@ -927,9 +1019,13 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
         return Ok(Pushed::Held);
     }
     let w = Words::new(&st.lang);
-    let text = compose(app, &label(&g), &key(&g), message, ch.as_ref(), &st, w)?;
-    let sent = send_with_media(app, ch.as_ref(), media_of(&g, std::slice::from_ref(message)), 0, text).await?;
-    if !sent {
+    let files = media_of(&g, std::slice::from_ref(message));
+    let from = Target::Here(g);
+    let text = compose(app, &from, message, ch.as_ref(), &st, w)?;
+    let sent = send_with_media(app, ch.as_ref(), files, 0, text.clone()).await?;
+    if sent {
+        threads::note(app, ch.as_ref(), Who::Lead, &from, Some(message.id), &text, None);
+    } else {
         app.db().outbox_add(&cid, group_id, message.id)?;
     }
     emit_status(app);
@@ -938,16 +1034,13 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
 
 /// The push's text: who and where it comes from, the message as plain text when the channel needs
 /// it, how to answer when it is not the focused group, and a note when pushes run low.
-/// `label` and `key` name the group the message is from (`/key text` writes to it).
-fn compose(
-    app: &App,
-    label: &str,
-    key: &str,
-    m: &Message,
-    ch: &dyn Channel,
-    st: &ChannelState,
-    w: Words,
-) -> Result<String> {
+/// `from` is the chat it is from (`/key text` writes to its project).
+fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, st: &ChannelState, w: Words) -> Result<String> {
+    let (key, threads) = match from {
+        Target::Here(g) => (key(g), g.threads || g.project.is_some()),
+        Target::There(f) => (remote::key(f), f.threads || f.project.is_some()),
+    };
+    let label = format!("#{key} {}", from.name());
     // a decision's options are marked in the boss's language here (the stored text is English)
     let text = m.ask.as_ref().map_or_else(|| m.text.clone(), |a| crate::app::ask_text(a, &w.recommended()));
     let body = if ch.caps().plain_text { text::plain(&text, w) } else { text };
@@ -962,8 +1055,14 @@ fn compose(
         Some(f) => Some((remote::key(f), remote::label(f))),
         None => st.focus.and_then(|f| app.db().group(f).ok()).map(|f| (f.id.to_string(), self::label(&f))),
     };
-    match focus.filter(|(k, _)| k != key) {
-        Some((_, here)) => out.push_str(&format!("\n{}", w.elsewhere(&here, key))),
+    match focus.filter(|(k, _)| *k != key) {
+        // (`/key text` or a plain one may be meant for another of the project's chats)
+        other if threads => {
+            if m.kind == "ask" || other.is_some() {
+                out.push_str(&format!("\n{}", w.quote_here()));
+            }
+        }
+        Some((_, here)) => out.push_str(&format!("\n{}", w.elsewhere(&here, &key))),
         None if m.kind == "ask" => out.push_str(&format!("\n{}", w.reply_here())),
         None => {}
     }
@@ -1125,17 +1224,19 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         if std::mem::take(&mut first) {
             parts.push(w.held(n));
         }
+        let from = Target::Here(g.clone());
         for (_, m) in &list {
-            parts.push(compose(app, &label(&g), &key(&g), m, ch, &st, w)?);
+            parts.push(compose(app, &from, m, ch, &st, w)?);
         }
         let msgs: Vec<Message> = list.iter().map(|(_, m)| m.clone()).collect();
         // each message is cut to one push already; together they can be longer
         let text = text::capped(parts.join("\n\n"), w);
-        if !send_with_media(app, ch, media_of(&g, &msgs), 0, text).await? {
+        if !send_with_media(app, ch, media_of(&g, &msgs), 0, text.clone()).await? {
             // refused again: this group's and the rest stay held
             emit_status(app);
             return Ok(n);
         }
+        msgs.iter().for_each(|m| threads::note(app, ch, Who::Lead, &from, Some(m.id), &text, None));
         app.db().outbox_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
     }
     // groups on paired computers: a decision answered there meanwhile is left out (when it can tell)
@@ -1162,15 +1263,17 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         if std::mem::take(&mut first) {
             parts.push(w.held(n));
         }
+        let from = Target::There(f.clone());
         for (_, m) in &list {
-            parts.push(compose(app, &remote::label(&f), &remote::key(&f), m, ch, &st, w)?);
+            parts.push(compose(app, &from, m, ch, &st, w)?);
         }
         let msgs: Vec<Message> = list.iter().map(|(_, m)| m.clone()).collect();
         let api = remote::api(app, f.host);
         let text = text::capped(parts.join("\n\n"), w);
-        if !remote::send_remote(app, ch, api.as_ref(), &f, &msgs, text).await? {
+        if !remote::send_remote(app, ch, api.as_ref(), &f, &msgs, text.clone()).await? {
             break;
         }
+        msgs.iter().for_each(|m| threads::note(app, ch, Who::Lead, &from, Some(m.id), &text, None));
         app.db().outbox_remote_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
     }
     emit_status(app);
@@ -1179,10 +1282,11 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
 
 // ---------------------------------------------------------------- for the lead's prompt
 
-/// The boss is away on IM: the boss's latest message in the group came from the group's channel,
+/// The boss is away on IM: the boss's latest message in the group (in any chat of its project, with
+/// threads) came from the group's channel,
 /// or from the IM of a paired computer (crate::im::remote).
 pub fn boss_away(app: &App, g: &Group) -> bool {
-    let Ok(Some(m)) = app.db().last_boss_message(g.id) else { return false };
+    let Ok(Some(m)) = app.db().last_boss_word(g.id) else { return false };
     if from_device(&m).is_some() {
         return true;
     }
@@ -1198,7 +1302,7 @@ pub fn from_device(m: &Message) -> Option<(i64, String)> {
 
 /// The paired computer and channel the boss's latest message in the group was written on.
 fn boss_device(app: &App, g: &Group) -> Option<(i64, String)> {
-    app.db().last_boss_message(g.id).ok().flatten().as_ref().and_then(from_device)
+    app.db().last_boss_word(g.id).ok().flatten().as_ref().and_then(from_device)
 }
 
 /// The channel block of the lead's wake prompt: where the boss is reachable, and whether the
@@ -1241,7 +1345,7 @@ pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
 /// The IM block for a group on no channel here whose boss writes from a paired computer's IM: the
 /// lead's pushes go there (crate::im::remote).
 fn device_block(app: &App, g: &Group) -> Option<String> {
-    let (device, via) = app.db().boss_im_device(g.id).ok()??;
+    let (device, via) = app.db().boss_im_device_of(g.id).ok()??;
     let computer = app.remote.device_name(device)?;
     let channel = app.im.channel(&via).ok()?.name();
     let boss = if boss_away(app, g) {
@@ -1266,16 +1370,16 @@ pub async fn settle(app: &App, wait: Duration) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::app::Config;
     use crate::store::{MessageExtra, Store};
     use futures_util::future::BoxFuture;
 
     /// A channel that takes every push except those for one group (its window closed for it).
-    struct Fake {
-        refuse: &'static str,
-        sent: Mutex<Vec<String>>,
+    pub(in crate::im) struct Fake {
+        pub refuse: &'static str,
+        pub sent: Mutex<Vec<String>>,
     }
 
     impl Channel for Fake {
@@ -1405,11 +1509,7 @@ mod tests {
             id: id.into(),
             from: "boss".into(),
             text: text.into(),
-            voice: false,
-            voice_without_text: false,
-            media: vec![],
-            reply_token: None,
-            echo: false,
+            ..Default::default()
         };
         receive(&app, &ch, inbound("1", "first thing")).await.unwrap();
         receive(&app, &ch, inbound("2", "second thing")).await.unwrap();
@@ -1464,11 +1564,7 @@ mod tests {
             id: id.into(),
             from: "boss".into(),
             text: text.into(),
-            voice: false,
-            voice_without_text: false,
-            media: vec![],
-            reply_token: None,
-            echo: false,
+            ..Default::default()
         };
         receive(&app, &ch, inbound("1", "Also, one thing first")).await.unwrap();
         let last = |app: &App| app.db().messages(g.id, 0, None, 1).unwrap().pop().unwrap();
@@ -1509,16 +1605,7 @@ mod tests {
             let mut n = 0;
             let mut say = async |text: &str| {
                 n += 1;
-                let m = Inbound {
-                    id: n.to_string(),
-                    from: "boss".into(),
-                    text: text.into(),
-                    voice: false,
-                    voice_without_text: false,
-                    media: vec![],
-                    reply_token: None,
-                    echo: false,
-                };
+                let m = Inbound { id: n.to_string(), from: "boss".into(), text: text.into(), ..Default::default() };
                 receive(&guest, ch.as_ref(), m).await.unwrap();
             };
             let last = || fake.sent.lock().unwrap().last().cloned().unwrap_or_default();
@@ -1611,7 +1698,14 @@ mod tests {
             {
                 let db = guest.db();
                 let mut st = db.channel_state("wechat").unwrap();
-                st.focus_remote = Some(RemoteFocus { host: 7, group: 3, name: "far".into(), computer: "Mac".into() });
+                st.focus_remote = Some(RemoteFocus {
+                    host: 7,
+                    group: 3,
+                    name: "far".into(),
+                    computer: "Mac".into(),
+                    project: None,
+                    threads: false,
+                });
                 db.save_channel_state(&st).unwrap();
             }
             say("anyone?").await;
@@ -1642,7 +1736,14 @@ mod tests {
         let cfg =
             Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
-        let f = RemoteFocus { host: 2, group: 5, name: "far".into(), computer: "Mac".into() };
+        let f = RemoteFocus {
+            host: 2,
+            group: 5,
+            name: "far".into(),
+            computer: "Mac".into(),
+            project: None,
+            threads: false,
+        };
         let m: Message = serde_json::from_value(serde_json::json!({
             "id": 40, "group_id": 5, "sender": "lead", "text": "done over there", "mentions": [], "kind": "chat",
             "reply_to": null, "attachments": [], "created_at": "2026-12-21T12:00:00"

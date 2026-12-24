@@ -429,7 +429,15 @@ fn inbound(m: &Value) -> Inbound {
     let mut media = Vec::new();
     let mut voice = false;
     let mut voice_without_text = false;
+    let (mut quoted, mut quoted_id) = (None, None);
     for it in m["item_list"].as_array().into_iter().flatten() {
+        let of = &it["ref_msg"];
+        if let Some(t) = of["message_item"]["text_item"]["text"].as_str().or(of["title"].as_str()) {
+            quoted = Some(t.to_string());
+        }
+        if let Some(id) = of["svr_id"].as_str().or(of["message_item"]["msg_id"].as_str()) {
+            quoted_id = Some(id.to_string());
+        }
         match it["type"].as_i64() {
             Some(item::TEXT) => {
                 if let Some(t) = it["text_item"]["text"].as_str() {
@@ -476,6 +484,8 @@ fn inbound(m: &Value) -> Inbound {
         voice_without_text,
         media,
         reply_token: m["context_token"].as_str().map(String::from),
+        quoted,
+        quoted_id,
         // our own pushes come back in the stream
         echo: m["message_type"].as_i64() == Some(2),
     }
@@ -580,9 +590,23 @@ mod tests {
         let m = inbound(&v["msgs"][0]);
         assert_eq!(m.id, "12345678901234567890");
         assert_eq!(m.text, "hi\n语音");
-        assert!(m.voice && !m.echo);
+        assert!(m.voice && !m.echo && m.quoted.is_none() && m.quoted_id.is_none());
         assert_eq!(m.media.len(), 1);
         assert_eq!(m.media[0].name.as_deref(), Some("a.txt"));
         assert_eq!(m.reply_token.as_deref(), Some("ct"));
+        // a quote brings the words, a title, or no more than an id
+        let raw = r#"{"msgs":[{"item_list":[{"type":1,"text_item":{"text":"yes"},"ref_msg":{"title":"cut",
+            "message_item":{"msg_id":98765432109876543210,"text_item":{"text":"the words"}}}}]},
+            {"item_list":[{"type":1,"text_item":{"text":"yes"},"ref_msg":{"title":"a title"}}]},
+            {"item_list":[{"type":1,"text_item":{"text":"yes"},"ref_msg":{"svr_id":98765432109876543210}}]}]}"#;
+        let v: Value = serde_json::from_str(&regex_quote_ids(raw)).unwrap();
+        let quote = |i: usize| {
+            let m = inbound(&v["msgs"][i]);
+            (m.quoted, m.quoted_id)
+        };
+        let id = Some("98765432109876543210".to_string());
+        assert_eq!(quote(0), (Some("the words".into()), id.clone()));
+        assert_eq!(quote(1), (Some("a title".into()), None));
+        assert_eq!(quote(2), (None, id));
     }
 }

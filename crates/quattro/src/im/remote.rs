@@ -20,15 +20,16 @@ use serde_json::{Value, json};
 
 use super::channel::Channel;
 use super::text::Words;
-use super::{Pushed, can_push, compose, emit_status, send_with_media};
+use super::threads::note;
+use super::{Pushed, Sent, Target, can_push, compose, emit_status, send_with_media};
 use crate::app::App;
 use crate::model::{Member, Message};
 use crate::remote::guest::{self, HostApi};
-use crate::store::RemoteFocus;
+use crate::store::{RemoteFocus, Who};
 
 /// `H.G`: what follows `/` to pick a group on a paired computer.
 pub fn key(f: &RemoteFocus) -> String {
-    format!("{}.{}", f.host, f.group)
+    format!("{}.{}", f.host, f.project.unwrap_or(f.group))
 }
 
 pub fn parse_key(key: &str) -> Option<(i64, i64)> {
@@ -38,6 +39,32 @@ pub fn parse_key(key: &str) -> Option<(i64, i64)> {
 
 pub fn label(f: &RemoteFocus) -> String {
     format!("#{} {} @ {}", key(f), f.name, f.computer)
+}
+
+/// "project · thread @ computer"; a project's own chat is called main once it has threads.
+pub fn name(f: &RemoteFocus) -> String {
+    format!("{}{} @ {}", f.name, if f.threads { " · main" } else { "" }, f.computer)
+}
+
+/// A group or a thread there, as that computer's API gives it.
+pub(super) fn focus_of(host: i64, computer: &str, g: &Value) -> Option<RemoteFocus> {
+    Some(RemoteFocus {
+        host,
+        group: g["id"].as_i64()?,
+        name: g["name"].as_str()?.to_string(),
+        computer: computer.to_string(),
+        project: g["project"].as_i64(),
+        threads: g["threads"] == true,
+    })
+}
+
+/// A group or a thread there as it is now; `None` when it is gone.
+pub(super) async fn group(api: &HostApi, id: i64) -> Result<Option<RemoteFocus>> {
+    match api.get::<Value>(&format!("/groups/{id}")).await {
+        Ok(detail) => Ok(focus_of(api.id, &api.name, &detail["group"])),
+        Err(e) if e.is::<guest::Refused>() => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// The host's API while it is online.
@@ -59,12 +86,7 @@ pub struct Listed {
 pub(super) fn groups_of(host: i64, computer: &str, gs: &[Value]) -> Vec<(RemoteFocus, Option<usize>, i64)> {
     gs.iter()
         .filter_map(|g| {
-            let f = RemoteFocus {
-                host,
-                group: g["id"].as_i64()?,
-                name: g["name"].as_str()?.to_string(),
-                computer: computer.to_string(),
-            };
+            let f = focus_of(host, computer, g)?;
             let working = g["working"].as_u64().map(|n| n as usize);
             Some((f, working, g["waiting"].as_i64().unwrap_or(0)))
         })
@@ -107,31 +129,37 @@ pub async fn find(app: &App, host: i64, group: i64) -> Result<Option<(RemoteFocu
 }
 
 /// The boss's message into the group there: files uploaded first, a letter answering the one
-/// decision waiting there (as for groups here). True when that computer is outdated (its lead's
+/// decision waiting there, or the one it replies to (as for groups here). True when that computer is outdated (its lead's
 /// pushes will not come back here).
-pub async fn deliver(
+pub(super) async fn deliver(
     api: &HostApi,
     f: &RemoteFocus,
     text: &str,
     files: Vec<(String, Vec<u8>)>,
     via: &str,
     voice: bool,
-) -> Result<bool> {
+    reply: Option<i64>,
+) -> Result<(Sent, bool)> {
     let mut paths = vec![];
     for (name, bytes) in files {
         paths.push(api.upload(f.group, &name, bytes).await?);
     }
     let mut body = json!({ "text": text, "attachments": paths, "via": via, "voice": voice });
-    if let Some((letter, rest)) = super::option_letter(text)
-        && let [ask] = &open_asks(api, f.group).await?[..]
-        && ask.ask.as_ref().is_some_and(|o| o.options.iter().any(|o| o.id.eq_ignore_ascii_case(letter)))
+    if let Some(r) = reply {
+        body["reply_to"] = json!(r);
+    }
+    let mut choice = None;
+    if super::option_letter(text).is_some()
+        && let Some((ask, letter, rest)) = super::picks(&open_asks(api, f.group).await?, reply, text)
     {
-        body["reply_to"] = json!(ask.id);
+        body["reply_to"] = json!(ask);
         body["choice"] = json!(letter);
         body["text"] = json!(rest);
+        choice = Some(letter);
     }
-    api.post(&format!("/groups/{}/messages", f.group), &body).await?;
-    Ok(api.get::<Vec<Value>>("/groups").await.is_ok_and(|gs| outdated(&gs)))
+    let m = api.post(&format!("/groups/{}/messages", f.group), &body).await?;
+    let old = api.get::<Vec<Value>>("/groups").await.is_ok_and(|gs| outdated(&gs));
+    Ok((Sent { message: m["id"].as_i64(), choice }, old))
 }
 
 async fn open_asks(api: &HostApi, group: i64) -> Result<Vec<Message>> {
@@ -220,8 +248,8 @@ async fn take(app: &Arc<App>, api: &HostApi, item: &Value, receipt: &str) -> Res
         return Err(Never("no such channel here").into());
     }
     let detail: Value = api.get(&format!("/groups/{group}")).await?;
-    let name = detail["group"]["name"].as_str().ok_or(Never("no such group there"))?.to_string();
-    let f = RemoteFocus { host: api.id, group, name, computer: api.name.clone() };
+    let f = focus_of(api.id, &api.name, &detail["group"]).ok_or(Never("no such group there"))?;
+    // (a thread is in a project with its threads switched on)
     let page: Vec<Message> = api.get(&format!("/groups/{group}/messages?before={}&limit=1", message + 1)).await?;
     let m = page.into_iter().find(|m| m.id == message).ok_or(Never("the message is gone there"))?;
     push(app, via, &f, Some(api), &m).await?;
@@ -242,9 +270,12 @@ pub async fn push(app: &Arc<App>, via: &str, f: &RemoteFocus, api: Option<&HostA
         return Ok(Pushed::Held);
     }
     let w = Words::new(&st.lang);
-    let text = compose(app, &label(f), &key(f), m, ch.as_ref(), &st, w)?;
-    let sent = send_remote(app, ch.as_ref(), api, f, std::slice::from_ref(m), text).await?;
-    if !sent {
+    let from = Target::There(f.clone());
+    let text = compose(app, &from, m, ch.as_ref(), &st, w)?;
+    let sent = send_remote(app, ch.as_ref(), api, f, std::slice::from_ref(m), text.clone()).await?;
+    if sent {
+        note(app, ch.as_ref(), Who::Lead, &from, Some(m.id), &text, None);
+    } else {
         app.db().outbox_remote_add(via, f, m)?;
     }
     emit_status(app);
