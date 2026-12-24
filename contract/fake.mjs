@@ -646,11 +646,12 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         );
       if (req.method === "GET" && pathname === "/find") {
         const [project, query] = [Number(q.get("project")), (q.get("q") ?? "").trim().toLowerCase()];
+        const section = (q.get("section") ?? "").trim() || null;
         const name = (id) => rows.member.find((m) => m.id === id)?.name ?? null;
         const by = rows.member.map((m) => m.name).find((n) => query.split(/\s+/).includes(`@${n.toLowerCase()}`));
         const words = by ? query.replace(`@${by.toLowerCase()}`, "").trim() : query;
         const has = (t) => !!t && t.toLowerCase().includes(words);
-        const posts = rows.post.filter((p) => p.project === project);
+        const posts = rows.post.filter((p) => p.project === project && (!section || p.section === section));
         const found = [
           ...posts
             .filter((p) =>
@@ -663,7 +664,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
             .filter((c) => has(c.body) && (!by || name(c.author) === by) && posts.some((p) => p.id === c.post))
             .map((c) => ({ post: c.post, comment: c.id, by: name(c.author), text: c.body.split("\n")[0] })),
         ];
-        return reply(200, query ? found.slice(0, 50) : []);
+        return reply(200, query ? { hits: found.slice(0, 50), more: found.length > 50 } : { hits: [], more: false });
       }
       if (req.method === "GET" && pathname === "/engines")
         return reply(200, [

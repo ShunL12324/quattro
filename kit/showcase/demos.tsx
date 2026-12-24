@@ -47,6 +47,7 @@ export function Matches({ query, exclude, open }: { query: string; exclude?: num
         n={p.n}
         title={p.title}
         time={clock(p.active_at)}
+        state={states[p.state]}
         tone={toneOf(p)}
         text={p.last?.text ?? p.body}
         onOpen={() => open(p.id)}

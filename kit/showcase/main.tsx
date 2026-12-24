@@ -135,6 +135,7 @@ function Project({ open, wide }: { open: (id: number) => void; wide: boolean }) 
                   <PostRow
                     key={p.id}
                     id={p.key}
+                    n={p.n}
                     tone={toneOf(p)}
                     face={face(
                       p.moderator,
