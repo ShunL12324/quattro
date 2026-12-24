@@ -398,8 +398,9 @@ struct GroupPatch {
     /// The IM channel to put the group on (`null`: none); absent: unchanged.
     #[serde(default, deserialize_with = "present")]
     im_channel: Option<Option<String>>,
-    /// A thread's title.
+    /// A thread's title, given by the boss or its lead.
     title: Option<String>,
+    by: Option<String>,
     /// Switches the project's threads on or off (App::set_threads).
     threads: Option<bool>,
 }
@@ -412,7 +413,7 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Strin
 async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Json<GroupPatch>) -> ApiResult {
     let g = group(&app, &key)?;
     if let Some(title) = b.title {
-        return ok(app.title_thread(g.id, &title)?);
+        return ok(app.title_thread(g.id, b.by.as_deref().unwrap_or(BOSS), &title)?);
     }
     let mut g = app.update_group(g.id, b.name.as_deref(), b.cwd.as_deref(), b.chain_budget)?;
     if let Some(channel) = b.im_channel {
@@ -424,10 +425,11 @@ async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Js
     ok(g)
 }
 
-/// A project's threads, without main (the project itself).
+/// A project's threads, without main (the project itself); asked in a thread: the same.
 async fn list_threads(State(app): AppState, Path(key): Path<String>, Query(q): Query<GroupListQuery>) -> ApiResult {
     let db = app.db();
-    let threads = db.threads(db.find_group(&key)?.id)?;
+    let g = db.find_group(&key)?;
+    let threads = db.threads(g.project.unwrap_or(g.id))?;
     ok(threads.iter().map(|g| in_list(&db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
 }
 
@@ -553,7 +555,7 @@ struct ChangesQuery {
 async fn group_changes(State(app): AppState, Path(key): Path<String>, Query(q): Query<ChangesQuery>) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
-    let (changes, stale) = app.changes.get(g.id, dir, q.fresh).await?;
+    let (changes, stale) = app.changes.get(app.main_of(g.id), dir, q.fresh).await?;
     Ok(Json(json!({ "roots": changes.roots, "roots_hidden": changes.roots_hidden, "stale": stale })))
 }
 
@@ -584,9 +586,13 @@ async fn group_graph(State(app): AppState, Path(key): Path<String>, Query(q): Qu
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
     let (card_owners, members) = {
+        // (the repository is the project's: its branches come from the cards of all its threads)
+        let main = app.main_of(g.id);
         let db = app.db();
-        let card_owners: std::collections::HashMap<i64, String> =
-            db.cards(g.id)?.into_iter().filter_map(|c| c.assignee.map(|who| (c.id, who))).collect();
+        let mut card_owners = std::collections::HashMap::new();
+        for chat in std::iter::once(main).chain(db.threads(main)?.into_iter().map(|t| t.id)) {
+            card_owners.extend(db.cards(chat)?.into_iter().filter_map(|c| c.assignee.map(|who| (c.id, who))));
+        }
         let members: std::collections::HashSet<String> = db.members(g.id)?.into_iter().map(|m| m.name).collect();
         (card_owners, members)
     };

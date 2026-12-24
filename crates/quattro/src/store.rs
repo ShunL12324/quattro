@@ -663,6 +663,13 @@ impl Store {
         Ok(st.query_map([], group_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The groups themselves, without the threads in them.
+    pub fn projects(&self) -> Result<Vec<Group>> {
+        let mut groups = self.groups()?;
+        groups.retain(|g| g.project.is_none());
+        Ok(groups)
+    }
+
     pub fn group(&self, id: i64) -> Result<Group> {
         self.conn
             .query_row("SELECT * FROM groups WHERE id = ?", [id], group_row)
@@ -713,15 +720,17 @@ impl Store {
         self.group(id)
     }
 
-    /// Puts the group on an IM channel (or none): it leaves any other channel it was on.
+    /// Puts the group on an IM channel (or none), its threads with it: it leaves any other channel
+    /// it was on.
     pub fn set_group_channel(&self, id: i64, channel: Option<&str>) -> Result<Group> {
-        self.conn.execute("UPDATE groups SET im_channel = ? WHERE id = ?", params![channel, id])?;
+        self.conn.execute("UPDATE groups SET im_channel = ?1 WHERE id = ?2 OR project = ?2", params![channel, id])?;
         self.group(id)
     }
 
-    /// The groups on an IM channel, by id.
+    /// The groups on an IM channel, by id (the boss writes to a group; a thread only pushes there).
     pub fn channel_groups(&self, channel: &str) -> Result<Vec<Group>> {
-        let mut stmt = self.conn.prepare("SELECT * FROM groups WHERE im_channel = ? ORDER BY id")?;
+        let mut stmt =
+            self.conn.prepare("SELECT * FROM groups WHERE im_channel = ? AND project IS NULL ORDER BY id")?;
         let rows = stmt.query_map([channel], group_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }

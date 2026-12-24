@@ -175,6 +175,12 @@ pub enum Cmd {
     },
     /// Print detailed rules: board, worktree, recruit
     Guide { topic: Option<String> },
+    /// A thread is one matter of the group, with a chat, board and wake-ups of its own. Without a
+    /// subcommand: the group's threads
+    Thread {
+        #[command(subcommand)]
+        cmd: Option<ThreadCmd>,
+    },
     /// Show who you are acting as
     Whoami,
     /// List an engine's models and reasoning efforts (as the engine itself reports them)
@@ -274,6 +280,21 @@ pub enum CardCmd {
         /// Cards it no longer waits on (comma-separated)
         #[arg(long, required = true, value_delimiter = ',', value_parser = card_id)]
         after: Vec<i64>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ThreadCmd {
+    /// Give the thread you are in a title (lead only)
+    Title { title: Vec<String> },
+    /// Close the thread you are in with what came of it, in one line (lead only): nothing goes on in
+    /// it until the boss reopens it. Refused while the boss has an open question there
+    Close {
+        #[arg(required = true)]
+        result: Vec<String>,
+        /// Close it although cards are open (they stay as they are) or members are at work (they stop)
+        #[arg(long)]
+        force: bool,
     },
 }
 
@@ -696,6 +717,21 @@ impl Ctx {
     }
 }
 
+/// A thread in one line: its number, title and where it stands.
+fn format_thread(t: &Value) -> String {
+    let names = |k: &str| -> Vec<&str> { t[k].as_array().into_iter().flatten().filter_map(Value::as_str).collect() };
+    let state = if t["closed_at"].is_string() {
+        format!("closed{}", t["result"].as_str().map(|r| format!(": {r}")).unwrap_or_default())
+    } else {
+        let mut parts = vec![];
+        parts.extend((!names("at_work").is_empty()).then(|| format!("at work: {}", names("at_work").join(", "))));
+        parts.extend((!names("waited_for").is_empty()).then(|| format!("waiting: {}", names("waited_for").join(", "))));
+        parts.extend(t["waiting"].as_i64().filter(|n| *n > 0).map(|n| format!("{n} open questions to the boss")));
+        if parts.is_empty() { "at rest".into() } else { parts.join(" · ") }
+    };
+    format!("#{} {} · {state}", t["id"], t["title"].as_str().unwrap_or_default())
+}
+
 fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -979,6 +1015,24 @@ pub fn run(cli: Cli) -> Result<()> {
                 let wrote = if g["wrote_to_you"] == true { " · wrote to you (answer only)" } else { "" };
                 println!("{} · {state}{wrote}", s("address"));
             }
+        }
+        Cmd::Thread { cmd: None } => {
+            let threads: Vec<Value> = c.json("GET", &ctx.path("/threads"), None)?;
+            if threads.is_empty() {
+                println!("(no threads)");
+            }
+            for t in threads {
+                println!("{}", format_thread(&t));
+            }
+        }
+        Cmd::Thread { cmd: Some(ThreadCmd::Title { title }) } => {
+            let g: Group = c.json("PATCH", &ctx.path(""), Some(json!({ "by": ctx.me, "title": title.join(" ") })))?;
+            println!("this thread is now {:?}", g.title.unwrap_or_default());
+        }
+        Cmd::Thread { cmd: Some(ThreadCmd::Close { result, force }) } => {
+            let body = json!({ "by": ctx.me, "closed": true, "result": result.join(" "), "force": force });
+            c.send("POST", &ctx.path("/closed"), Some(body))?;
+            println!("closed; end your turn");
         }
         Cmd::Models { .. } => unreachable!("handled before group resolution"),
         Cmd::Configure { name, cfg } => {

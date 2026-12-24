@@ -200,6 +200,7 @@ pub fn live(messages: &[Message]) -> String {
 /// What a member sees when woken.
 pub struct Wake<'a> {
     pub group: &'a Group,
+    pub for_lead: bool,
     pub team: &'a [Member],
     /// Routed and recent messages, oldest first, with "addressed to me" flags.
     pub messages: &'a [(Message, bool)],
@@ -227,8 +228,33 @@ pub fn relay(used: i64, budget: i64) -> String {
     )
 }
 
+/// Where a member woken in a thread is. (Not in the system prompt: a thread is titled later, and a
+/// changed system prompt is a new session.)
+fn thread(w: &Wake) -> String {
+    let mut s = String::from(
+        "This is a thread: one matter of the group, with a chat, board and wake-ups of its own, where every `quattro` \
+         command acts. The team, the knowledge base and the project folder are the whole group's; its main chat and \
+         other threads go on beside this one, and you do not see them here.\n",
+    );
+    if w.for_lead {
+        if !w.group.titled {
+            s.push_str("It has no title yet: give it a short one with `quattro thread title \"TITLE\"`.\n");
+        }
+        s.push_str(
+            "Once its matter is finished and the boss has your report, close it as your last command here: \
+             `quattro thread close \"RESULT IN ONE LINE\"`.\n",
+        );
+    }
+    s.push('\n');
+    s
+}
+
 pub fn wake(w: &Wake) -> String {
-    let mut s = format!("[quattro] You were woken up in \"{}\".\n\n## Team\n{}\n", w.group.name, format_team(w.team));
+    let mut s = format!("[quattro] You were woken up in \"{}\".\n\n", w.group.name);
+    if w.group.project.is_some() {
+        s.push_str(&thread(w));
+    }
+    s.push_str(&format!("## Team\n{}\n", format_team(w.team)));
     if let Some(r) = &w.relay {
         s.push_str(r);
         s.push('\n');
@@ -394,6 +420,35 @@ mod tests {
         }
     }
 
+    /// Woken in a thread, a member is told so, its lead also how to title and close it; in a group
+    /// itself nothing is added.
+    #[test]
+    fn a_member_woken_in_a_thread_is_told_so() {
+        let m = member(true);
+        let of = |g: &Group, for_lead: bool| {
+            wake(&Wake {
+                group: g,
+                for_lead,
+                team: std::slice::from_ref(&m),
+                messages: &[],
+                omitted: 0,
+                omitted_before: 0,
+                my_cards: &[],
+                cards: &[],
+                im: None,
+                boss_on: None,
+                library: None,
+                relay: None,
+            })
+        };
+        let new = Group { project: Some(1), title: Some("Footer".into()), titled: false, ..group() };
+        let titled = Group { titled: true, ..new.clone() };
+        assert!(!of(&group(), true).contains("thread"));
+        assert!(of(&new, false).contains("This is a thread") && !of(&new, false).contains("quattro thread"));
+        assert!(of(&new, true).contains("quattro thread title") && of(&new, true).contains("quattro thread close"));
+        assert!(!of(&titled, true).contains("quattro thread title"));
+    }
+
     /// A thread given another title goes on in the same sessions: their system prompt is the same.
     #[test]
     fn a_threads_title_is_not_in_the_system_prompt() {
@@ -471,6 +526,7 @@ mod tests {
         let woken = |boss_on: Option<String>| {
             wake(&Wake {
                 group: &g,
+                for_lead: false,
                 team: std::slice::from_ref(&m),
                 messages: &[(msg.clone(), true)],
                 omitted: 0,

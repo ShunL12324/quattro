@@ -72,7 +72,7 @@ pub async fn reach(app: &Arc<App>) -> Result<Vec<Value>> {
     {
         let db = app.db();
         // (a project is reached at its main chat; a thread's own lead can be answered by its name)
-        for g in db.groups()?.into_iter().filter(|g| g.project.is_none()) {
+        for g in db.projects()? {
             let lead = db.members(g.id)?.into_iter().find(|m| m.is_lead).map(|m| m.name).unwrap_or_default();
             out.push(json!({
                 "address": g.name, "name": g.name, "computer": null, "folder": folder(&g.cwd),

@@ -9,9 +9,9 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
-use super::{Store, group_row, message_row};
+use super::{MEMBER_COLS, Store, group_row, member_row, message_row};
 use crate::coded::coded;
-use crate::model::{Group, Message, now};
+use crate::model::{Group, Member, Message, now};
 
 /// The threads nobody works in: closed, or switched off with their project's.
 pub(super) const ASLEEP: &str = "SELECT t.id FROM groups t JOIN groups p ON p.id = t.project
@@ -142,18 +142,56 @@ impl Store {
         let tx = self.conn.unchecked_transaction()?;
         let name = self.thread_name(&p.name, title, 0)?;
         tx.execute(
-            "INSERT INTO groups (name, cwd, chain_budget, created_at, project, title, titled) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            params![name, p.cwd, p.chain_budget, now(), project, title, titled],
+            "INSERT INTO groups (name, cwd, chain_budget, im_channel, created_at, project, title, titled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params![name, p.cwd, p.chain_budget, p.im_channel, now(), project, title, titled],
         )?;
         let id = tx.last_insert_rowid();
-        tx.execute(
-            "INSERT INTO members (group_id, name, role, engine, model, effort, instructions, is_lead, cursor, created_at, person)
-             SELECT ?, name, role, engine, model, effort, instructions, is_lead, 0, ?, id
-             FROM members WHERE group_id = ? AND removed = 0 ORDER BY id",
-            params![id, now(), project],
-        )?;
+        for m in self.members(project)? {
+            self.place_member(m.id, id)?;
+        }
         tx.commit()?;
         self.group(id)
+    }
+
+    /// Gives one of the project's people a row in a thread: their setup, no conversation yet.
+    fn place_member(&self, person: i64, thread: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO members (group_id, name, role, engine, model, effort, instructions, is_lead, cursor, created_at, person)
+             SELECT ?1, name, role, engine, model, effort, instructions, is_lead,
+                    (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?1), ?2, id
+             FROM members WHERE id = ?3",
+            params![thread, now(), person],
+        )?;
+        Ok(())
+    }
+
+    /// A member's rows on the team: in the project's main chat first, then in each thread.
+    /// `member`: any of them.
+    pub fn places(&self, member: i64) -> Result<Vec<Member>> {
+        let sql = format!(
+            "SELECT {MEMBER_COLS} FROM members WHERE removed = 0 AND COALESCE(person, id) =
+             (SELECT COALESCE(person, id) FROM members WHERE id = ?) ORDER BY person IS NOT NULL, id"
+        );
+        let mut st = self.conn.prepare(&sql)?;
+        Ok(st.query_map([member], member_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// One of the project's people (their row in main) is in every thread too: back in those they
+    /// were dismissed from, new in the others.
+    pub fn place_everywhere(&self, person: i64) -> Result<()> {
+        for t in self.threads(self.member(person)?.group_id)? {
+            let row = "SELECT id, removed FROM members WHERE group_id = ? AND person = ?";
+            let there: Option<(i64, bool)> =
+                self.conn.query_row(row, [t.id, person], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+            match there {
+                Some((id, true)) => {
+                    self.restore_member(t.id, id)?;
+                }
+                Some(_) => {}
+                None => self.place_member(person, t.id)?,
+            }
+        }
+        Ok(())
     }
 
     /// Copies the whole database to `to`, which must not exist yet.
