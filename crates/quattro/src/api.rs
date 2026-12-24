@@ -279,6 +279,9 @@ async fn create_group(State(app): AppState, Json(b): Json<NewGroup>) -> ApiResul
 struct GroupQuery {
     #[serde(default)]
     conversation: bool,
+    /// Done cards without their bodies (`Card::body_left_out`).
+    #[serde(default)]
+    light: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -309,7 +312,7 @@ async fn show_group(
     Ok(Json(GroupDetail {
         group,
         members,
-        cards: db.cards(id)?,
+        cards: if q.light { db.cards_light(id)? } else { db.cards(id)? },
         messages: if q.conversation { Some(db.messages(id, 0, None, 200)?) } else { None },
         asks: if q.conversation { Some(db.open_asks(id)?) } else { None },
     }))
@@ -452,7 +455,7 @@ async fn group_graph(State(app): AppState, Path(key): Path<String>, Query(q): Qu
     let (card_owners, members) = {
         let db = app.db();
         let card_owners: std::collections::HashMap<i64, String> =
-            db.cards(g.id)?.into_iter().filter_map(|c| c.assignee.map(|who| (c.id, who))).collect();
+            db.cards_light(g.id)?.into_iter().filter_map(|c| c.assignee.map(|who| (c.id, who))).collect();
         let members: std::collections::HashSet<String> = db.members(g.id)?.into_iter().map(|m| m.name).collect();
         (card_owners, members)
     };
@@ -1021,9 +1024,10 @@ async fn reload(State(app): AppState, Path(key): Path<String>, Json(b): Json<Rel
 
 // ---------------------------------------------------------------- cards
 
-async fn list_cards(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+async fn list_cards(State(app): AppState, Path(key): Path<String>, Query(q): Query<GroupQuery>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.db().cards(g.id)?)
+    let cards = { if q.light { app.db().cards_light(g.id)? } else { app.db().cards(g.id)? } };
+    ok(cards)
 }
 
 #[derive(Deserialize)]
