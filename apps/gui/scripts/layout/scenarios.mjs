@@ -866,6 +866,19 @@ export const SCENARIOS = [
       await page.keyboard.press("Control+Comma");
       await page.waitForTimeout(600);
       const out = await snap(await checks(page, all(".sheet-dialog")));
+      // the section names fit in every language, not only the one the run uses
+      const pick = async (nth) => {
+        await page.locator(".settings-body [role=combobox]").first().click();
+        await page.locator("[role=listbox] [role=option]").nth(nth).click();
+        await page.waitForTimeout(300);
+      };
+      // the language list: follow the system, then LOCALES (zh-CN, en)
+      await pick(2);
+      const cut = await page.$$eval(".settings-nav button", (bs) =>
+        bs.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent.trim()),
+      );
+      for (const name of cut) out.push({ check: "settings", detail: `in English the section "${name}" is cut` });
+      await pick(0);
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;
