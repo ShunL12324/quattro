@@ -235,6 +235,7 @@ export function ThreadList({
                   key={r.id}
                   g={g}
                   here={r.id === active}
+                  menuOpen={menu?.id === r.id}
                   inset={r.inset}
                   forms={forms}
                   onOpen={() => {
@@ -268,6 +269,7 @@ const FACES = 3;
 function ThreadRow({
   g,
   here,
+  menuOpen,
   inset,
   forms,
   onOpen,
@@ -276,6 +278,8 @@ function ThreadRow({
 }: {
   g: Group;
   here: boolean;
+  /** its menu is open: the row shows which one the menu is for */
+  menuOpen: boolean;
   inset: boolean;
   forms: Record<string, string>;
   onOpen: () => void;
@@ -300,7 +304,7 @@ function ThreadRow({
     <button
       type="button"
       data-group={g.id}
-      className={`nav-row group-row thread-row${here ? " selected chosen" : ""}${inset ? " inset" : ""}${unread ? " unread" : ""}`}
+      className={`nav-row group-row thread-row${here ? " selected chosen" : ""}${inset ? " inset" : ""}${unread ? " unread" : ""}${menuOpen ? " menu-open" : ""}`}
       aria-current={here ? "page" : undefined}
       {...prepares(() => g.id)}
       onClick={onOpen}
