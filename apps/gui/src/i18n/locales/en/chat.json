@@ -86,12 +86,12 @@
   },
   "relay": {
     "from": "from",
-    "open": "Open this group",
+    "open": "Open this project",
     "delivered": "Delivered",
     "sent": "Sent to the paired computer",
     "held": "Waits until {{computer}} is back",
     "failed": "Delivery failed: {{error}}",
-    "openNamed": "Open the source group {{group}}",
+    "openNamed": "Open the source project {{group}}",
     "fromNamed": "From {{group}}"
   },
   "run": {
@@ -175,9 +175,9 @@
     "confirmKey": "Confirm · {{key}}+Enter (Enter starts a new line)"
   },
   "find": {
-    "label": "Search messages",
-    "placeholder": "Search messages",
-    "triggerTitle": "Search messages ({{keys}})",
+    "label": "Search this thread",
+    "placeholder": "Search this thread",
+    "triggerTitle": "Search this thread ({{keys}})",
     "loading": "Searching…",
     "none": "No matches",
     "allSenders": "Everyone",
