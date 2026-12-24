@@ -98,7 +98,7 @@ export interface State {
    *  window not focused, or another group), per group: the Dock badge / taskbar overlay
    *  (lib/attention.ts). Gone once the boss looks at the group in the focused window. */
   attention: Record<number, number>;
-  /** Increments on daemon run events so open member pages refresh live. */
+  /** Increments when a turn begins or ends, so what lists the turns or their files reads again. */
   runSeq: number;
   /** Each working member's running turn (its steps and changed files grow as it goes), keyed by
    *  liveKey(group, member); filled by run events, seeded by the member list when it opens. */
@@ -235,10 +235,22 @@ let state: State = {
   viewer: null,
 };
 const listeners = new Set<() => void>();
+let waits = false;
 
 function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
   state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
-  listeners.forEach((l) => l());
+  if (!waits) listeners.forEach((l) => l());
+}
+
+/** Several changes at once: what reads the store looks at it one time, after the last. */
+function together(change: () => void) {
+  waits = true;
+  try {
+    change();
+  } finally {
+    waits = false;
+    listeners.forEach((l) => l());
+  }
 }
 
 export const getState = () => state;
@@ -343,9 +355,16 @@ export function threadToOpen(project: number) {
   return threadsOf(state.groups, project).some((g) => g.id === last) ? last! : project;
 }
 
-/** Keeps what the thread list says of a group up to date between two reads of the list. */
-const listed = (groups: Group[], id: number, patch: (g: Group) => Partial<Group>) =>
-  threadsOn(groups, id) ? groups.map((g) => (g.id === id ? { ...g, ...patch(g) } : g)) : groups;
+/** Keeps what the thread list says of a group up to date between two reads of the list. The same list
+ *  while that says nothing new: a member's step draws no group again. */
+function listed(groups: Group[], id: number, patch: (g: Group) => Partial<Group>) {
+  const g = threadsOn(groups, id) && groups.find((x) => x.id === id);
+  if (!g) return groups;
+  const next = { ...g, ...patch(g) };
+  return (Object.keys(next) as (keyof Group)[]).every((k) => next[k] === g[k])
+    ? groups
+    : groups.map((x) => (x === g ? next : x));
+}
 
 /** The members of a project's chat, or while only a thread of it was opened, the same people as there. */
 export const teamOf = (s: State, project: number): Member[] =>
@@ -522,11 +541,14 @@ export const actions = {
         () => undefined,
       );
     };
-    const close = api.events(batched(applyEvent), (connected) => {
-      const reconnect = connected && state.connected === false;
-      set({ connected });
-      if (reconnect) refresh();
-    });
+    const close = api.events(
+      batched((events) => together(() => events.forEach(applyEvent))),
+      (connected) => {
+        const reconnect = connected && state.connected === false;
+        set({ connected });
+        if (reconnect) refresh();
+      },
+    );
     refresh();
     return close;
   },
@@ -1033,7 +1055,10 @@ function applyEvent(e: DaemonEvent) {
       break;
     case "run":
       if (e.run.ended_at && inProject(mainOf(state.groups, e.group_id))) void refreshChanges(e.group_id);
-      set((s) => ({ runSeq: s.runSeq + 1, liveRuns: withRun(s.liveRuns, e.run) }));
+      set((s) => {
+        const goesOn = e.run.status === "running" && s.liveRuns[liveKey(e.group_id, e.run.member)]?.id === e.run.id;
+        return { runSeq: goesOn ? s.runSeq : s.runSeq + 1, liveRuns: withRun(s.liveRuns, e.run) };
+      });
       break;
     case "draining":
       set({ draining: true });
@@ -1102,6 +1127,27 @@ async function notify(groupId: number, m: Message, sound: boolean) {
 
 // ------------------------------------------------------------------ derived
 
+/** A member without what it does at the moment. */
+export type Teammate = Omit<Member, "action" | "activity">;
+const teams = new Map<number, Teammate[]>();
+const sameMate = (a: Teammate, b: Teammate) =>
+  a === b ||
+  (Object.keys(b) as (keyof Member)[]).every(
+    (k) => k === "action" || k === "activity" || a[k as keyof Teammate] === b[k as keyof Teammate],
+  );
+
+/** The people of a group: the same list while they only go from step to step (many times a second when
+ *  a big team works), so those steps draw nothing but the rows that show them. */
+export function useTeam(groupId: number): Teammate[] {
+  return useStore((s) => {
+    const now = s.members[groupId] ?? EMPTY;
+    const kept = teams.get(groupId);
+    if (kept?.length === now.length && now.every((m, i) => sameMate(kept[i], m))) return kept;
+    teams.set(groupId, now);
+    return now;
+  });
+}
+
 /** Changes whenever the computer a group lives on changes state (empty for this computer's groups):
  *  an image keyed by it loads again once a paired computer is back. */
 export function useHostEpoch(groupId: number): string {
@@ -1112,6 +1158,6 @@ export function useHostEpoch(groupId: number): string {
 }
 
 /** Members at work right now, the lead first (the typing row shows them and their current step). */
-export function workingMembers(members: Member[]): Member[] {
+export function workingMembers<M extends Teammate>(members: M[]): M[] {
   return members.filter((m) => m.status === "working").sort((a, b) => Number(b.is_lead) - Number(a.is_lead));
 }
