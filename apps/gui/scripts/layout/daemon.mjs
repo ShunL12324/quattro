@@ -1,8 +1,5 @@
 // A throwaway daemon for the layout check (and the chat perf benches): its own home folder and port,
-// never the boss's. Member turns are capped at 0 (--max-running 0), and the layout seed never writes
-// as the boss or mentions the lead, so there no engine starts. A lead's turn is outside that cap,
-// though: a bench writing as the boss starts the lead's engine session, which by design outlives the
-// daemon (`claude --bg`, a codex app-server). Stopping the daemon here also ends every process started
+// never the boss's. No turn begins there (--max-running 0), so no engine starts. Stopping the daemon here also ends every process started
 // from its home folder, and it is stopped when this script exits on any path (an error, Ctrl+C).
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
