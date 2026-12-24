@@ -133,6 +133,8 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/attachments"), post(upload_attachment).get(attachment))
         .route("/api/engines", get(engines))
         .route("/api/quota", get(quota))
+        .route("/api/usage", get(usage))
+        .route("/api/usage/{engine}/check", post(usage_check))
         .route("/api/engines/{engine}/models", get(engine_models))
         .route("/api/engines/{engine}/launch", get(engine_launch).put(engine_launch_change))
         .route("/api/engines/{engine}/launch/preview", post(engine_launch_preview))
@@ -234,11 +236,13 @@ async fn events(
     device: Option<axum::Extension<crate::remote::host::FromDevice>>,
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
     let remote = remote.is_some();
+    let watching = (!remote).then(|| app.usage.watching());
     let device = device.map(|axum::Extension(d)| d.id);
     // subscribed first: a message held meanwhile comes twice at worst (the guest takes it once)
     let live = live(app.subscribe());
     let held = device.map(|d| crate::remote::relay::held(&app, d)).unwrap_or_default();
     let stream = tokio_stream::iter(held).chain(live).filter_map(move |e| {
+        let _ = &watching;
         // a message for a paired guest computer goes out on that computer's stream only
         if let Event::Relay { device: to, .. } = &e
             && device != Some(*to)
@@ -249,7 +253,7 @@ async fn events(
         if remote
             && matches!(
                 e,
-                Event::Im { .. } | Event::RemoteHost { .. } | Event::RemoteHosts { .. } | Event::Relayed { .. }
+                Event::Im { .. } | Event::RemoteHost { .. } | Event::RemoteHosts { .. } | Event::Relayed { .. } | Event::UsageSettings { .. }
             )
         {
             return None;
@@ -549,6 +553,21 @@ async fn quota(State(app): AppState, Query(q): Query<QuotaQuery>) -> ApiResult {
         crate::quota::refresh(&app).await;
     }
     ok(app.quota.list())
+}
+
+/// The settings file as it stands, and how to write a usage script (crate::usage). Nothing here
+/// changes the file or names a script to run.
+async fn usage(State(app): AppState) -> ApiResult {
+    crate::usage::reread(&app);
+    let mut v = crate::usage::show(&app);
+    v["guide"] = json!(prompts::usage_guide(&crate::usage::file(&app.cfg.home)));
+    ok(v)
+}
+
+/// Runs the engine's script now: its usage, with what went wrong if it did.
+async fn usage_check(State(app): AppState, Path(engine): Path<String>) -> ApiResult {
+    known_engine(&engine)?;
+    ok(crate::usage::check(&app, &engine).await?)
 }
 
 /// Decisions still waiting on the boss (independent of how much chat the client has loaded).
@@ -1365,6 +1384,9 @@ async fn guide(
         None => app.db().lead(g.id)?,
     };
     let topics: Vec<&str> = prompts::GUIDES.iter().map(|(t, _)| *t).collect();
+    if topic == "usage" {
+        return Ok(prompts::usage_guide(&crate::usage::file(&app.cfg.home)));
+    }
     let scratch = app.scratch_dir(member.id).to_string_lossy().replace('\\', "/");
     prompts::guide(&Vars { member: &member, group: &g, scratch: &scratch }, &topic)
         .ok_or_else(|| anyhow::anyhow!("no guide {topic:?}; topics: {}", topics.join(", ")).into())

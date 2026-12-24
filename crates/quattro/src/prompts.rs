@@ -8,10 +8,13 @@ use crate::model::{BOSS, Card, Group, Member, Message};
 const PLAYBOOK: &str = include_str!("../prompts/playbook.md");
 const LEAD: &str = include_str!("../prompts/lead.md");
 
+const USAGE: &str = include_str!("../prompts/guide-usage.md");
+
 pub const GUIDES: &[(&str, &str)] = &[
     ("board", include_str!("../prompts/guide-board.md")),
     ("worktree", include_str!("../prompts/guide-worktree.md")),
     ("recruit", include_str!("../prompts/guide-recruit.md")),
+    ("usage", USAGE),
 ];
 
 /// Values substituted into `{{key}}` placeholders.
@@ -63,6 +66,12 @@ pub fn system(v: &Vars) -> String {
 
 pub fn guide(v: &Vars, topic: &str) -> Option<String> {
     GUIDES.iter().find(|(t, _)| *t == topic).map(|(_, text)| v.render(text))
+}
+
+/// How to write a usage script (crate::usage), for members and the app alike; `file`: the settings.
+pub fn usage_guide(file: &Path) -> String {
+    let slashes = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    USAGE.replace("{{file}}", &slashes(file)).replace("{{dir}}", &slashes(file.parent().unwrap_or(file)))
 }
 
 /// One line per message: `► #12 [10:31] boss: text`.
@@ -593,7 +602,8 @@ mod tests {
         let (m, g) = (member(true), group());
         let v = Vars { member: &m, group: &g, scratch: "/s" };
         assert!(guide(&v, "collab").is_none());
-        for (topic, _) in GUIDES {
+        assert!(!usage_guide(Path::new("/h/settings.json")).contains("{{"));
+        for (topic, _) in GUIDES.iter().filter(|(t, _)| *t != "usage") {
             assert!(!guide(&v, topic).unwrap().contains("{{"), "unfilled placeholder in guide {topic}");
         }
     }

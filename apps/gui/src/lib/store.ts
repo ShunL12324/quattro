@@ -21,6 +21,7 @@ import {
   type RemoteHostStatus,
   type Run,
   UNSENT,
+  type UsageSettings,
 } from "./api";
 import { atWindow, requestAttention, whenBack } from "./attention";
 import { batched } from "./batch";
@@ -109,6 +110,8 @@ export interface State {
   im: ImStatus[];
   /** The engines' allowances, by engine (Codex, Antigravity). */
   quota: Record<string, QuotaSnapshot>;
+  /** The usage scripts (#1077), read when Settings shows them. */
+  usageSettings: UsageSettings | null;
   /** This computer's remote control: whether others may use its groups, codes, requests, devices. */
   remoteHost: RemoteHostStatus | null;
   /** The paired computers whose groups this one shows (after its own), and how each is. */
@@ -228,6 +231,7 @@ let state: State = {
   draining: false,
   im: [],
   quota: {},
+  usageSettings: null,
   remoteHost: null,
   hosts: [],
   librarySeq: {},
@@ -792,6 +796,11 @@ export const actions = {
   setPanelWide(wide: boolean) {
     if (state.panelWide !== wide) set({ panelWide: wide });
   },
+  /** Reads which usage scripts are set (an older daemon knows of none). */
+  async loadUsageSettings() {
+    const usageSettings = await state.api?.usageSettings().catch(() => null);
+    if (usageSettings) set({ usageSettings });
+  },
   appSettings(open: boolean | SettingsSection) {
     set({ appSettings: open === false ? null : open === true ? "appearance" : open });
   },
@@ -1068,6 +1077,9 @@ function applyEvent(e: DaemonEvent) {
       break;
     case "quota":
       set((s) => ({ quota: { ...s.quota, [e.snapshot.engine]: e.snapshot } }));
+      break;
+    case "usage_settings":
+      set({ usageSettings: e.settings });
       break;
     case "remote_host":
       set({ remoteHost: e.host });

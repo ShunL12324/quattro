@@ -78,6 +78,8 @@ pub struct App {
     pub remote: crate::remote::Remote,
     /// The engines' usage allowances (crate::quota).
     pub quota: crate::quota::Store,
+    /// The user's own usage scripts (crate::usage).
+    pub usage: crate::usage::Store,
     /// What the leads were told about their members' problems (crate::alerts).
     pub told: crate::alerts::Told,
 }
@@ -217,6 +219,7 @@ impl App {
             im: crate::im::Hub::default(),
             remote,
             quota: Default::default(),
+            usage: Default::default(),
             told: Default::default(),
         })
     }
