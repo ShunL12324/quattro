@@ -176,7 +176,14 @@ export function ThreadList({
   }, [rows, allDone, find]);
 
   const byId = new Map(threads.map((g) => [g.id, g]));
-  const menuItems = useThreadActions(menu ? byId.get(menu.id) : undefined, () => setRenaming(menu!.id));
+  // what the boss does to a thread here shows at once: it lets go of the held order
+  const menuItems = useThreadActions(menu ? byId.get(menu.id) : undefined, () => setRenaming(menu!.id)).map((a) => ({
+    ...a,
+    onSelect: () => {
+      setOver(false);
+      a.onSelect?.();
+    },
+  }));
   const words = find.trim().toLowerCase();
   const listed = words
     ? rows.filter((r) => {
@@ -201,7 +208,17 @@ export function ThreadList({
             )}
             {shown.map((r) => {
               const g = byId.get(r.id)!;
-              if (renaming === r.id) return <RenameThread key={r.id} g={g} onDone={() => setRenaming(null)} />;
+              if (renaming === r.id)
+                return (
+                  <RenameThread
+                    key={r.id}
+                    g={g}
+                    onDone={() => {
+                      setOver(false);
+                      setRenaming(null);
+                    }}
+                  />
+                );
               return (
                 <ThreadRow
                   key={r.id}
