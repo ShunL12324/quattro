@@ -1,5 +1,6 @@
 {
   "list": {
+    "away_other": "还有 {{count}} 人",
     "title": "成员",
     "working_other": "工作中 {{count}}",
     "waiting_other": "等待 {{count}}",

@@ -10,6 +10,7 @@ import { animate } from "../design/motion";
 import { OriginLink } from "../features/chat/Forks";
 import { ApiError, errorText, type Group } from "../lib/api";
 import { plain, shortWhen } from "../lib/format";
+import { prepares } from "../lib/prepare";
 import { actions, getState, useStore, useTeam } from "../lib/store";
 import { arrange, PARTS, projectOf, several, threadsOf, threadTitle } from "../lib/threads";
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
@@ -85,7 +86,8 @@ function useThreadActions(g: Group | undefined, rename: () => void): Action[] {
   ];
 }
 
-function RenameThread({ g, onDone }: { g: Group; onDone: () => void }) {
+/** `line`: the row's second line, kept under the name while it is changed in the list. */
+function RenameThread({ g, line, onDone }: { g: Group; line?: string; onDone: () => void }) {
   const { t } = useTranslation("app");
   const [name, setName] = useState(threadTitle(g));
   const left = useRef(false);
@@ -122,6 +124,7 @@ function RenameThread({ g, onDone }: { g: Group; onDone: () => void }) {
           leave(false);
         }}
       />
+      {line !== undefined && <span className="clip thread-last">{line}</span>}
     </form>
   );
 }
@@ -159,12 +162,13 @@ export function ThreadList({
   if (!hold && held !== wanted) setHeld(wanted);
   const rows = hold ? held : wanted;
 
-  // rows glide to a new place
+  // rows glide to a new place, and the headings and "more" of their parts with them
   const places = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     const next = new Map<string, number>();
-    for (const row of list.current?.querySelectorAll<HTMLElement>(".thread-row") ?? []) {
-      const key = row.dataset.group!;
+    for (const row of list.current?.querySelectorAll<HTMLElement>(".thread-row, section > h3, .thread-more") ?? []) {
+      const part = row.closest<HTMLElement>("section")?.dataset.part;
+      const key = row.dataset.group ?? `${row.tagName}:${part}`;
       const top = row.offsetTop;
       const was = places.current.get(key);
       next.set(key, top);
@@ -175,7 +179,14 @@ export function ThreadList({
   }, [rows, allDone, find]);
 
   const byId = new Map(threads.map((g) => [g.id, g]));
-  const menuItems = useThreadActions(menu ? byId.get(menu.id) : undefined, () => setRenaming(menu!.id));
+  // what the boss does to a thread here shows at once: it lets go of the held order
+  const menuItems = useThreadActions(menu ? byId.get(menu.id) : undefined, () => setRenaming(menu!.id)).map((a) => ({
+    ...a,
+    onSelect: () => {
+      setOver(false);
+      a.onSelect?.();
+    },
+  }));
   const words = find.trim().toLowerCase();
   const listed = words
     ? rows.filter((r) => {
@@ -200,7 +211,25 @@ export function ThreadList({
             )}
             {shown.map((r) => {
               const g = byId.get(r.id)!;
-              if (renaming === r.id) return <RenameThread key={r.id} g={g} onDone={() => setRenaming(null)} />;
+              if (renaming === r.id)
+                return (
+                  <RenameThread
+                    key={r.id}
+                    g={g}
+                    line={
+                      g.last_line
+                        ? t("threads.line", {
+                            who: g.last_line.who === "boss" ? t("threads.you") : g.last_line.who,
+                            text: plain(g.last_line.text),
+                          })
+                        : ""
+                    }
+                    onDone={() => {
+                      setOver(false);
+                      setRenaming(null);
+                    }}
+                  />
+                );
               return (
                 <ThreadRow
                   key={r.id}
@@ -273,6 +302,7 @@ function ThreadRow({
       data-group={g.id}
       className={`nav-row group-row thread-row${here ? " selected chosen" : ""}${inset ? " inset" : ""}${unread ? " unread" : ""}`}
       aria-current={here ? "page" : undefined}
+      {...prepares(() => g.id)}
       onClick={onOpen}
       onContextMenu={(e) => {
         e.preventDefault();

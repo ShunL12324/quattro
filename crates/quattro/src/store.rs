@@ -312,6 +312,7 @@ fn member_row(r: &Row) -> rusqlite::Result<Member> {
         created_at: r.get("created_at")?,
         waiting: r.get::<_, Option<String>>("waiting")?.and_then(|w| serde_json::from_str(&w).ok()),
         tokens_total: None,
+        last_turn_at: None,
     })
 }
 
@@ -2145,6 +2146,18 @@ impl Store {
         Ok((row.0 > 0).then(|| row.1.unwrap_or(0)))
     }
 
+    /// When the member's newest turn ended (started, while it runs); None when it had none.
+    pub fn member_last_turn(&self, member_id: i64) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT COALESCE(ended_at, started_at) FROM runs WHERE member_id = ? ORDER BY started_at DESC LIMIT 1",
+                [member_id],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     pub fn run(&self, id: i64) -> Result<Run> {
         Ok(self.conn.query_row("SELECT * FROM runs WHERE id = ?", [id], run_row)?)
     }
@@ -2489,13 +2502,22 @@ mod tests {
     fn finished_turns_add_up_to_one_number() {
         let (s, _g, m) = setup();
         assert_eq!(s.member_tokens_done(m.id).unwrap(), None, "no run reported any");
+        assert_eq!(s.member_last_turn(m.id).unwrap(), None);
         let used = Usage { input: 10, cache_read: 100, cache_write: 5, output: 20 };
         let done = s.create_run(&m, "").unwrap();
         s.set_run_usage(done.id, Some(&used), None).unwrap();
-        s.conn.execute("UPDATE runs SET ended_at = started_at WHERE id = ?", [done.id]).unwrap();
+        s.conn
+            .execute(
+                "UPDATE runs SET started_at = '2026-01-01T10:00:00.000+08:00', ended_at = '2026-01-01T10:05:00.000+08:00'
+                 WHERE id = ?",
+                [done.id],
+            )
+            .unwrap();
+        assert_eq!(s.member_last_turn(m.id).unwrap().as_deref(), Some("2026-01-01T10:05:00.000+08:00"));
         let running = s.create_run(&m, "").unwrap();
         s.set_run_usage(running.id, Some(&used), None).unwrap();
         assert_eq!(s.member_tokens_done(m.id).unwrap(), Some(135), "the running turn is the app's to add");
+        assert_eq!(s.member_last_turn(m.id).unwrap(), Some(running.started_at), "at work now");
     }
 
     #[test]

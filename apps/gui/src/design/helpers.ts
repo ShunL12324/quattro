@@ -6,6 +6,7 @@ import i18n from "../i18n";
 import { type Member } from "../lib/api";
 import { useStore } from "../lib/store";
 import { projectOf } from "../lib/threads";
+import { figureFor } from "./figures";
 
 export type Lib = { [k: string]: (...a: never[]) => string } & Record<string, unknown>;
 export const lib = (name: string) => (window as unknown as Record<string, Lib>)[name];
@@ -20,14 +21,14 @@ export function iconMotion(svg: Element | null | undefined, on: boolean) {
   if (svg) (lib("Q").iconMotion as unknown as ((el: Element, active: boolean) => void) | undefined)?.(svg, on);
 }
 
-/** Stable, team-unique portraits: assigned in join order, the lead always gets the director. */
+/** Stable, team-unique figures: assigned in join order, the lead always gets its own. */
 type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead">;
 
 export function formsFor(members: Seat[]): Record<string, string> {
   const out: Record<string, string> = {};
   const taken: string[] = [];
   for (const m of [...members].sort((a, b) => a.id - b.id)) {
-    const { form } = avatars().assign(`${m.group_id}:${m.name}`, { lead: m.is_lead, taken });
+    const form = figureFor(`${m.group_id}:${m.name}`, { lead: m.is_lead, taken });
     taken.push(form);
     out[m.name] = form;
   }
