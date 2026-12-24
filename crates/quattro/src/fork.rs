@@ -18,8 +18,9 @@ use crate::prompts::{format_card, format_message};
 use crate::store::Store;
 
 /// A session with more than this in its context (tokens) is not copied: it is read again with
-/// every step.
-const MAX_CONTEXT: i64 = 80_000;
+/// every step. One close to its engine's own limit is: the engine compacts the copy when it wakes,
+/// as it would have the original, and a summary of its own still tells it more than the talk does.
+const MAX_CONTEXT: i64 = 400_000;
 /// How much of the talk is given: messages up to the point, and after it.
 const BEFORE: i64 = 30;
 const AFTER: i64 = 10;

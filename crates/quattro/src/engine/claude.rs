@@ -614,27 +614,32 @@ fn new_session_id() -> Result<String> {
     Ok(format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..]))
 }
 
-/// A transcript up to the first message after `at`, under another session id. A step running then
+/// A transcript up to the first line after `at`, under another session id. A step running then
 /// is kept with its result, or left out whole when it has none yet: a session cannot go on from a
-/// call without one. `None`: no answer in it yet.
+/// call without one. A compaction is kept whole or not at all: its mark drops everything before it,
+/// and the summary that stands for that comes a few lines later. `None`: no answer in it yet.
 fn cut(text: &str, at: chrono::DateTime<chrono::FixedOffset>, id: &str) -> Option<String> {
     let mut lines = vec![];
     let mut calls = std::collections::HashSet::new();
-    // where it can end: before a message while no call is open
+    // where it can end while a call is open: before the message that made it
     let (mut end, mut answered) = (None, false);
     // (the file is written to meanwhile: a last line cut short is not taken)
     for line in text.lines() {
         let Some(mut v) = parse_json(line) else { continue };
         let kind = str_at(&v, "/type").unwrap_or("").to_string();
+        let compacted = str_at(&v, "/subtype") == Some("compact_boundary");
+        let late =
+            str_at(&v, "/timestamp").and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).is_some_and(|t| t > at);
+        if late && (calls.is_empty() || compacted) {
+            break;
+        }
+        if compacted {
+            calls.clear();
+            end = None;
+        }
         if matches!(kind.as_str(), "user" | "assistant") && v["isSidechain"] != true {
-            let late = str_at(&v, "/timestamp")
-                .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
-                .is_some_and(|t| t > at);
             if calls.is_empty() {
                 end = Some((lines.len(), answered));
-                if late {
-                    break;
-                }
             }
             for part in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
                 match str_at(part, "/type") {
@@ -1463,6 +1468,26 @@ mod tests {
         assert_eq!(kept(15), Some(4), "the step running then, with its result");
         assert_eq!(kept(25), Some(4));
         assert_eq!(kept(40), Some(4), "a call without its result is left out");
+
+        // a compaction: its mark, lines older than that, and the summary
+        let text = [
+            line("user", 1, "one".into()),
+            line("assistant", 10, "two".into()),
+            json!({ "type": "system", "subtype": "compact_boundary", "sessionId": "old",
+                    "timestamp": "2026-01-01T00:00:20.000Z" })
+            .to_string(),
+            line("attachment", 18, Value::Null),
+            line("user", 17, "the summary".into()),
+            line("assistant", 30, "three".into()),
+        ]
+        .join("\n");
+        let kept = |s: u32| {
+            let at = chrono::DateTime::parse_from_rfc3339(&format!("2026-01-01T00:00:{s:02}Z")).unwrap();
+            cut(&text, at, "new").map(|t| t.lines().count())
+        };
+        assert_eq!(kept(15), Some(2), "nothing of a compaction after it");
+        assert_eq!(kept(19), Some(2), "never its mark without its summary");
+        assert_eq!(kept(25), Some(5), "nor less than all of one before it");
     }
 
     use super::*;

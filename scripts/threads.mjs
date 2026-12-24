@@ -4,6 +4,7 @@
 //   cargo build -p quattro
 //   node scripts/threads.mjs --engine claude|codex|agy [--model ID] [--keep]
 //   node scripts/threads.mjs --engine claude|codex|agy --fork     (threads split off from another)
+//   node scripts/threads.mjs --engine claude --long               (… from a long session, and a compacted one)
 //   node scripts/threads.mjs --engine none     (the switch on a database with history; no sessions)
 //
 // QUATTRO_BIN: the daemon tested (default target/debug); QUATTRO_OLD: the `quattro` of an earlier
@@ -366,6 +367,86 @@ async function forks() {
   await finish();
 }
 
+/** Split off from a long session in the middle, and from one that was compacted after its compaction. */
+async function longForks() {
+  const words = { one: "FALCON", two: "MAGPIE", three: "PELICAN", four: "SPARROW" };
+  for (const [f, word] of Object.entries(words)) fs.writeFileSync(path.join(cwd, `word-${f}.mjs`), `console.log("word ${f} is ${word}");`);
+  // about 10,000 tokens each, nothing in them repeated
+  let seed = 7;
+  const digits = () => String((seed = (seed * 48271) % 2147483647)).padStart(10, "0");
+  for (let n = 1; n <= 80; n++)
+    fs.writeFileSync(path.join(cwd, `stock-${n}.txt`), Array.from({ length: 320 }, (_, i) => `shelf ${n}-${i}: ${digits()} ${digits()} ${digits()}`).join("\n"));
+  await demo();
+  const dir = cwd.replaceAll("\\", "/");
+  await switchThreads(main_.g, true);
+  const place = async (body) => {
+    const { group } = await api("POST", `/groups/${main_.g}/threads`, body);
+    return { g: group.id, group, id: (await api("GET", `/groups/${group.id}/members`)).find((m) => m.name === "kai").id };
+  };
+  const lost = (at) => rows("SELECT 1 FROM messages WHERE group_id = ? AND kind = 'system' AND instr(meta, 'fork_talk_only')", at.g).length;
+  const used = (at) => rows("SELECT context c FROM runs WHERE member_id = ? AND context IS NOT NULL ORDER BY id", at.id).map((r) => JSON.parse(r.c).used);
+  const from = await place({ title: "Stock" });
+  let file = 0;
+  const read = async (n, mark) => {
+    const names = Array.from({ length: n }, () => `stock-${++file}.txt`).join(", ");
+    await boss(from, `Read these files in ${dir} with the Read tool, each whole, one after the other: ${names}. Then post exactly \`${mark}\` with \`quattro say\` and end your turn.`);
+    await once(mark, from);
+  };
+  const learn = async (f) => {
+    const mark = `GOT-${f.toUpperCase()}`;
+    await boss(from, `Run \`node word-${f}.mjs\` in ${dir}, read the word it prints and remember it; I will ask for it later, do not post it now. Then post exactly \`${mark}\` with \`quattro say\` and end your turn.`);
+    await once(mark, from);
+    await sleep(1500);
+    return said(mark)[0].id;
+  };
+  const tell = async (at, word) => {
+    await boss(at, `Post one message with \`quattro say\`: \`${word}\`, then every word printed by a word-*.mjs command that you remember, or NONE. Do not run those commands to find out, and look nothing up. Then end your turn.`);
+    await once(word, at);
+    return said(word)[0]?.text ?? "";
+  };
+  const transcript = () => {
+    const root = path.join(os.homedir(), ".claude", "projects");
+    const f = fs.readdirSync(root).map((d) => path.join(root, d, `${row(from).session_id}.jsonl`)).find((f) => fs.existsSync(f));
+    return fs.readFileSync(f, "utf8");
+  };
+  const compacted = () => transcript().includes('"subtype":"compact_boundary"');
+
+  await part("split off from a long session, in the middle", async () => {
+    await read(3, "READ-A");
+    const cut = await learn("one");
+    while (used(from).at(-1) < 140_000 && file < 12) await read(1, `READ-B${file}`);
+    const late = await learn("two");
+    console.log(`  the context there: ${used(from).join(", ")}`);
+    check("the session is long, and was not compacted", used(from).at(-1) >= 140_000 && !compacted(), used(from));
+    const near = await place({ from: { thread: from.g, message: late } });
+    const x = await tell(near, "LONG-LATE");
+    check("at its last sentence: all of it", /FALCON/.test(x) && /MAGPIE/.test(x) && !lost(near) && used(near)[0] >= 140_000, [x, lost(near), used(near)]);
+    const mid = await place({ from: { thread: from.g, message: cut } });
+    const y = await tell(mid, "LONG-MID");
+    check("in the middle: only what came before", /FALCON/.test(y) && !/MAGPIE/.test(y) && !lost(mid), [y, lost(mid)]);
+    check("which is shorter", used(mid)[0] < used(near)[0] - 40_000, [used(mid), used(near)]);
+    console.log(`  the context of the copies: ${used(near)[0]}, ${used(mid)[0]}`);
+  });
+
+  await part("split off from a compacted session", async () => {
+    const before = said("GOT-TWO")[0].id;
+    while (!compacted() && file < 76) await read(4, `READ-C${file}`);
+    console.log(`  the context there: ${used(from).join(", ")}`);
+    check("the session was compacted", compacted());
+    const cut = await learn("three");
+    await learn("four");
+    const t = await place({ from: { thread: from.g, message: cut } });
+    const x = await tell(t, "AFTER-IT");
+    check("after the compaction: what came since, not what came later", /PELICAN/.test(x) && !/SPARROW/.test(x) && !lost(t), [x, lost(t)]);
+    console.log(`  ${x.replace(/\s+/g, " ")}; its context: ${used(t)[0]}`);
+    check("without what the compaction dropped", used(t)[0] < 140_000, used(t));
+    const b = await place({ from: { thread: from.g, message: before } });
+    const y = await tell(b, "BEFORE-IT");
+    check("before the compaction: as it was then", /FALCON/.test(y) && /MAGPIE/.test(y) && !/PELICAN|SPARROW/.test(y) && !lost(b), [y, lost(b), used(b)]);
+  });
+  await finish();
+}
+
 async function twoPlaces() {
   await demo();
   const g = main_.g;
@@ -547,7 +628,7 @@ function endAll() {
 
 console.log(`daemon ${NEW}\nhome   ${home}\nengine ${engine} ${model ?? ""}`);
 try {
-  await (engine === "none" ? history() : process.argv.includes("--fork") ? forks() : twoPlaces());
+  await (engine === "none" ? history() : process.argv.includes("--long") ? longForks() : process.argv.includes("--fork") ? forks() : twoPlaces());
 } catch (e) {
   check("the run reached its end", false, e.stack);
 }
