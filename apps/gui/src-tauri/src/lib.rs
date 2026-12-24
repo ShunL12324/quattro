@@ -318,6 +318,8 @@ fn open_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
 }
 
 mod download;
+#[cfg(windows)]
+mod minimised;
 mod settings;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -342,6 +344,8 @@ pub fn run() {
             if let tauri::WindowEvent::Resized(_) = _event {
                 mac_titlebar::refresh(_window);
             }
+            #[cfg(windows)]
+            minimised::follow(_window, _event);
         })
         .invoke_handler(tauri::generate_handler![
             ensure_daemon,
