@@ -23,6 +23,7 @@ import {
   UNSENT,
 } from "./api";
 import { atWindow, requestAttention, whenBack } from "./attention";
+import { batched } from "./batch";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { chatName, draftThread, mainOf, projectOf, threadsOf, threadsOn } from "./threads";
@@ -520,7 +521,7 @@ export const actions = {
         () => undefined,
       );
     };
-    const close = api.events(applyEvent, (connected) => {
+    const close = api.events(batched(applyEvent), (connected) => {
       const reconnect = connected && state.connected === false;
       set({ connected });
       if (reconnect) refresh();
