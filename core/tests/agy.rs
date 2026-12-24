@@ -39,6 +39,7 @@ fn stand_in() {
         }
     });
     let mut waiting: Option<Value> = None;
+    let mut asking: Option<Value> = None;
     loop {
         if Path::new("go").exists()
             && let Some(id) = waiting.take()
@@ -85,7 +86,7 @@ fn stand_in() {
                         let options = json!([{ "kind": "reject_once", "optionId": "no" }, { "kind": "allow_once", "optionId": "yes" }]);
                         let ask = json!({ "id": 1, "method": "session/request_permission", "params": { "options": options } });
                         send(ask);
-                        waiting = Some(v["id"].clone());
+                        asking = Some(v["id"].clone());
                     }
                     t if t.contains("offline") => {
                         says("One, two");
@@ -101,7 +102,12 @@ fn stand_in() {
                     done(&id, "cancelled");
                 }
             }
-            _ => add("answered", &v["result"]["outcome"]["optionId"].to_string()),
+            _ => {
+                add("answered", &v["result"]["outcome"]["optionId"].to_string());
+                if let Some(id) = asking.take() {
+                    done(&id, "end_turn");
+                }
+            }
         }
     }
 }
