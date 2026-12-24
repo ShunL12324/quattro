@@ -21,6 +21,9 @@ export type Row =
 const ordinary = (m: Message) =>
   m.kind === "system" && !["turn_failed", "thread_closed"].includes(noticeOf(m)?.code ?? "");
 
+/** What a message's row goes by: the id it was first shown under. */
+export const keyOf = (m: Message) => m.local ?? m.id;
+
 export function buildRows(shown: Message[]): Row[] {
   const rows: Row[] = [];
   let run: Message[] = [];
@@ -46,7 +49,7 @@ export function buildRows(shown: Message[]): Row[] {
     if (d !== day) {
       flush();
       day = d;
-      push({ kind: "day", key: `d${m.id}`, m });
+      push({ kind: "day", key: `d${keyOf(m)}`, m });
     }
     if (m.kind === "aside") {
       const said = asides.get(m.sender);
@@ -59,7 +62,7 @@ export function buildRows(shown: Message[]): Row[] {
       continue;
     }
     flush();
-    push({ kind: "message", key: `m${m.id}`, m, tight: false });
+    push({ kind: "message", key: `m${keyOf(m)}`, m, tight: false });
   }
   flush();
   return rows;

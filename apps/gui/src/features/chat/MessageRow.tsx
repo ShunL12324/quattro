@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { arrive } from "../../design/motion";
-import { errorText, type Message, sibling } from "../../lib/api";
+import { errorText, type Message, sibling, UNSENT } from "../../lib/api";
 import { chatMessageId, focusChatMessage } from "../../lib/focus";
 import { askPrompt, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
@@ -24,7 +24,7 @@ import { Files } from "./Files";
 import { Forks } from "./Forks";
 import { MarkdownBody } from "./Markdown";
 import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
-import { betweenMembers } from "./rows";
+import { betweenMembers, keyOf } from "./rows";
 import { useNear, useRun } from "./runs";
 import { Steps } from "./Steps";
 
@@ -333,8 +333,8 @@ export const MessageRow = memo(function MessageRow({
   }, [copied]);
   useLayoutEffect(() => {
     // once: a row drawn again as it scrolls back into view does not arrive again
-    if (fresh && !arrived.has(`${groupId}:${m.id}`)) {
-      arrived.add(`${groupId}:${m.id}`);
+    if (fresh && !arrived.has(`${groupId}:${keyOf(m)}`)) {
+      arrived.add(`${groupId}:${keyOf(m)}`);
       arrive(row.current);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -356,9 +356,12 @@ export const MessageRow = memo(function MessageRow({
     }
   };
 
+  // on its way to the daemon: nothing can refer to it yet
+  const unsent = m.id >= UNSENT;
   const openContext = (e: React.MouseEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest("input, textarea")) return;
     e.preventDefault();
+    if (unsent) return;
     const sel = window.getSelection();
     const text = sel && !sel.isCollapsed && row.current?.contains(sel.anchorNode) ? sel.toString().trim() : "";
     setMenuPos({ x: e.clientX, y: e.clientY, text });
@@ -368,7 +371,7 @@ export const MessageRow = memo(function MessageRow({
     if (!isContextMenuKey(e)) return;
     if ((e.target as HTMLElement).closest("input, textarea")) return;
     e.preventDefault();
-    setMenuPos(anchorFromElement(e.currentTarget));
+    if (!unsent) setMenuPos(anchorFromElement(e.currentTarget));
   };
 
   const contextItems: Action[] = [
@@ -437,7 +440,7 @@ export const MessageRow = memo(function MessageRow({
         <div className="message-in">
           {quote}
           <div className="own-row">
-            <MessageActions m={m} groupId={groupId} copied={copied} />
+            {!unsent && <MessageActions m={m} groupId={groupId} copied={copied} />}
             <div className="own-content">
               {m.text && (
                 <div className="text bubble">

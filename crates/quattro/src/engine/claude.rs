@@ -142,24 +142,20 @@ fn live(session: &str) -> Option<Live> {
 }
 
 fn process_alive(pid: u64) -> bool {
+    // (not `tasklist`: 0.2 s each time, for every member at work every few seconds)
     #[cfg(windows)]
     {
-        std::process::Command::new("tasklist")
-            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
-            .creation_flags(0x0800_0000)
-            .output()
-            // (one that could not be asked about is not known to be gone)
-            .map(|o| !o.status.success() || String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid}\"")))
-            .unwrap_or(true)
+        use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+        let pid = Pid::from(pid as usize);
+        let mut sys = System::new();
+        sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing());
+        sys.process(pid).is_some()
     }
     #[cfg(not(windows))]
     {
         std::process::Command::new("kill").args(["-0", &pid.to_string()]).status().is_ok_and(|s| s.success())
     }
 }
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt as _;
 
 /// The session's conversation is still on disk (it can be resumed).
 pub fn has_transcript(session: &str) -> bool {

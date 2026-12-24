@@ -20,9 +20,11 @@ import {
   type RemoteHost,
   type RemoteHostStatus,
   type Run,
+  UNSENT,
   type UsageSettings,
 } from "./api";
 import { atWindow, requestAttention, whenBack } from "./attention";
+import { batched } from "./batch";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { chatName, draftThread, mainOf, projectOf, threadsOf, threadsOn } from "./threads";
@@ -86,6 +88,8 @@ export interface State {
   /** What the composer holds but has not sent, per group: kept while the boss looks elsewhere
    *  (another group, a member's page) and while the chat view is not shown. */
   drafts: Record<number, Draft>;
+  /** The boss's messages on their way to the daemon, by group: the conversation shows them at once. */
+  sending: Record<number, Message[]>;
   /** Last message id the boss has seen, per group (persisted). */
   seen: Record<number, number>;
   /** Messages from others since `seen`, per group (the rail's count; 100 means 99+). */
@@ -217,6 +221,7 @@ let state: State = {
   preparedChats: [],
   replyTo: {},
   drafts: {},
+  sending: {},
   seen: loadSeen(),
   unread: {},
   attention: {},
@@ -520,7 +525,7 @@ export const actions = {
         () => undefined,
       );
     };
-    const close = api.events(applyEvent, (connected) => {
+    const close = api.events(batched(applyEvent), (connected) => {
       const reconnect = connected && state.connected === false;
       set({ connected });
       if (reconnect) refresh();
@@ -634,6 +639,56 @@ export const actions = {
   fork(groupId: number, message: number | null = null) {
     actions.newThread(mainOf(state.groups, groupId), { thread: groupId, message });
   },
+  /**
+   * Sends what the boss wrote: the conversation shows it and the composer is free at once. Messages of a
+   * group go one after another. One that fails goes back into the composer, before what was typed since.
+   */
+  async send(id: number, text: string, mentions: string[]) {
+    const api = state.api!;
+    const { files } = draftOf(id);
+    const reply_to = state.replyTo[id] ?? null;
+    const attachments = files.flatMap((f) => f.path ?? []);
+    const m: Message = {
+      id: nextUnsent++,
+      group_id: id,
+      sender: "boss",
+      kind: "chat",
+      text,
+      mentions,
+      reply_to,
+      attachments,
+      created_at: new Date().toISOString(),
+    };
+    set((s) => ({
+      sending: { ...s.sending, [id]: [...(s.sending[id] ?? []), m] },
+      // (not actions.draft: the files' thumbnails are let go once they are sent)
+      drafts: { ...s.drafts, [id]: NO_DRAFT },
+      replyTo: { ...s.replyTo, [id]: null },
+    }));
+    const request = (lastSent.get(id) ?? Promise.resolve())
+      .catch(() => {})
+      .then(() => api.post(id, text, { reply_to, attachments }));
+    lastSent.set(id, request);
+    try {
+      const sent = await request;
+      set((s) => arrived(s, id, sent, m));
+      for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview);
+    } catch (e) {
+      set((s) => {
+        const since = s.drafts[id] ?? NO_DRAFT;
+        return {
+          sending: { ...s.sending, [id]: without(s.sending[id], m) },
+          drafts: {
+            ...s.drafts,
+            [id]: { text: [text, since.text].filter(Boolean).join("\n"), files: [...files, ...since.files] },
+          },
+          replyTo: { ...s.replyTo, [id]: s.replyTo[id] ?? reply_to },
+        };
+      });
+      throw e;
+    }
+  },
+
   /** The boss's first words in a new thread: it begins with them. What `left` keeps of the draft goes along. */
   async beginThread(draft: Group, text: string, attachments: string[], left: (d: Draft) => Draft) {
     const { group, message } = await state.api!.beginThread(draft.project!, text, attachments, draft.origin);
@@ -838,6 +893,18 @@ const withName = (list: string[] = [], name: string, on: boolean) =>
 /** Waits for something other than the boss (what waits for the boss is counted on its own). */
 const waitsOn = (m: Member) => m.status !== "working" && !!m.waiting && m.waiting.kind !== "boss";
 
+let nextUnsent = UNSENT;
+/** The newest message on its way, by group: the next one waits for it, so they arrive in order. */
+const lastSent = new Map<number, Promise<unknown>>();
+const without = (list: Message[] = [], m: Message) => list.filter((x) => x.id !== m.id);
+/** Takes in a message from the daemon; `mine`: the row shown for it until now, which it takes over. */
+function arrived(s: State, id: number, m: Message, mine?: Message): Pick<State, "messages" | "sending"> {
+  return {
+    messages: { ...s.messages, [id]: upsert(s.messages[id], mine ? { ...m, local: mine.id } : m) },
+    sending: mine ? { ...s.sending, [id]: without(s.sending[id], mine) } : s.sending,
+  };
+}
+
 const draftOf = (groupId: number): Draft => state.drafts[groupId] ?? NO_DRAFT;
 /** At most one in-flight `loadOlder` page request per group, shared by concurrent `loadThrough` callers. */
 const olderInFlight = new Map<number, Promise<boolean>>();
@@ -908,11 +975,11 @@ function applyEvent(e: DaemonEvent) {
       // an @boss (asks carry one too) draws the boss's eye; only asks wait for a decision
       const toBoss = m.kind !== "system" && m.mentions.includes("boss") && m.sender !== "boss";
       set((s) => {
-        const loaded = s.messages[e.group_id];
-        const list = upsert(loaded, m);
+        // one sent from here, whose answer is still on its way
+        const mine = m.sender === "boss" ? s.sending[e.group_id]?.find((x) => x.text === m.text) : undefined;
         const fresh = m.id > (s.groups.find((g) => g.id === e.group_id)?.last_message_id ?? 0);
         return {
-          messages: { ...s.messages, [e.group_id]: list },
+          ...arrived(s, e.group_id, m, mine),
           unread:
             fresh && m.sender !== "boss"
               ? { ...s.unread, [e.group_id]: Math.min((s.unread[e.group_id] ?? 0) + 1, UNREAD_CAP) }
