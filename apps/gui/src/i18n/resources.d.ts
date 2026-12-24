@@ -533,6 +533,8 @@ export interface Resources {
       "text": "This thread is done. Reopen it to go on.";
       "back": "Back to “{{thread}}”";
       "reopen": "Reopen";
+      "stopped_one": "{{names}} is still stopped. Mention it with @ to go on.";
+      "stopped_other": "{{names}} are still stopped. Mention them with @ to go on.";
     };
   };
   "common": {

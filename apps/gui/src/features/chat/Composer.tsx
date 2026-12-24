@@ -325,7 +325,7 @@ export function Composer({
       // what was typed or attached while it was sending stays
       const sent = new Set(files.map((f) => f.id));
       const left = (d: Draft): Draft => ({
-        text: d.text === text ? "" : d.text,
+        text: d.text.startsWith(text) ? d.text.slice(text.length).trimStart() : d.text,
         files: d.files.filter((f) => !sent.has(f.id)),
       });
       if (begins) {

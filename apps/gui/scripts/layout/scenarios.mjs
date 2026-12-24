@@ -65,6 +65,62 @@ const tab = async (page, label) => {
   await page.waitForTimeout(350);
 };
 
+/**
+ * The header row under the window buttons with the side panel open, in a narrowing window: nothing in it may
+ * lie on another. The buttons are only there in the app: stand-ins with their markup take their place.
+ */
+async function narrowHeader({ page, snap }) {
+  const out = [];
+  const was = page.viewportSize();
+  for (const width of [1400, 1181, 1180, 1000, 841, 840, 800]) {
+    await page.setViewportSize({ width, height: was.height });
+    await page.waitForTimeout(500);
+    if (!(await page.locator(".team-surface:visible").count())) {
+      await page.locator(".dock-toggle").click();
+      await page.waitForTimeout(400);
+    }
+    const found = await page.evaluate((width) => {
+      const L = window.__layout;
+      document.querySelector(".desktop").classList.add("has-caption");
+      if (!document.querySelector(".windows"))
+        document
+          .querySelector(".titlebar")
+          .insertAdjacentHTML(
+            "beforeend",
+            `<div class="win-btns windows">${'<button class="ib"></button>'.repeat(3)}</div>`,
+          );
+      const parts = [
+        ...document.querySelectorAll(
+          ".windows .ib, .dock-toggle, .chat-pane > .group-head :is(h2, button), .team-surface > .section-title .tool",
+        ),
+      ].filter(L.visible);
+      const out = [];
+      parts.forEach((a, i) =>
+        parts.slice(i + 1).forEach((b) => {
+          if (a.contains(b) || b.contains(a)) return;
+          const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+          const w = Math.min(p.right, q.right) - Math.max(p.left, q.left);
+          const h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+          if (w <= 1 || h <= 1) return;
+          const name = (el) => `${el.tagName.toLowerCase()}.${el.className} "${el.ariaLabel ?? el.textContent}"`;
+          const x = Math.min(p.left, q.left) - 40;
+          const box = { x, y: 0, width: Math.max(p.right, q.right) + 40 - x, height: 64 };
+          out.push({ check: "header", detail: `at ${width} px ${name(a)} lies on ${name(b)}`, box });
+        }),
+      );
+      return out;
+    }, width);
+    out.push(...(await snap(found)));
+  }
+  await page.evaluate(() => {
+    document.querySelector(".desktop").classList.remove("has-caption");
+    document.querySelector(".windows")?.remove();
+  });
+  await page.setViewportSize(was);
+  await page.waitForTimeout(500);
+  return out;
+}
+
 const threadRow = (page, title) => page.locator(".thread-pane .thread-row").filter({ hasText: title }).first();
 const threadList = (page) =>
   page.evaluate(() => [...document.querySelectorAll(".thread-pane .thread-row")].map((r) => r.dataset.group).join());
@@ -213,6 +269,34 @@ export const SCENARIOS = [
       await page.waitForTimeout(500);
       return out;
     },
+  },
+  {
+    // the panel lies over the conversation here, so the header reaches under the window buttons
+    name: "threads: narrow header, panel open",
+    threads: true,
+    run: async (at) => {
+      const { page } = at;
+      await threadRow(page, "升级包的签名").click();
+      await page.waitForTimeout(400);
+      const out = await narrowHeader(at);
+      // a project without threads beside one that has them
+      const other = page.locator(".rail .group-row:not(.selected)").first();
+      if (!(await other.count())) return [...out, { check: "header", detail: "no second project to look at" }];
+      const back = page.locator(".rail .group-row.selected");
+      const group = await back.getAttribute("data-group");
+      await other.click();
+      await page.waitForTimeout(600);
+      if (await page.locator(".thread-pane:visible").count())
+        out.push({ check: "header", detail: "the other project has threads too" });
+      out.push(...(await narrowHeader(at)));
+      await page.locator(`.rail .group-row[data-group="${group}"]`).click();
+      await page.waitForTimeout(400);
+      return out;
+    },
+  },
+  {
+    name: "narrow header, panel open",
+    run: narrowHeader,
   },
   {
     // option A (#622): nothing unfolds; a working row's peek opens beside the list on a hover and
