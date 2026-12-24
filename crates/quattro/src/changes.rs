@@ -35,7 +35,10 @@ const SKIP: &[&str] = &[
     "Pods",
 ];
 const SCAN_DEPTH: usize = 4;
+/// Repositories listed at most …
 const MAX_ROOTS: usize = 30;
+/// … chosen among this many, those with changes first.
+const MAX_FOUND: usize = 100;
 /// Repositories read at the same time (so also the git processes).
 const MAX_WORKERS: usize = 8;
 const MAX_DIFF: usize = 400 * 1024;
@@ -487,7 +490,7 @@ fn submodule(path: &Path) -> bool {
 }
 
 /// Rooted at the group or nested under it, plus linked worktrees for those repositories: up to
-/// [`MAX_ROOTS`], and how many more were found.
+/// [`MAX_FOUND`], and how many more were found.
 fn discover(dir: &Path) -> (Vec<Checkout>, usize) {
     let mut found = vec![];
     if dir.join(".git").exists() {
@@ -498,7 +501,7 @@ fn discover(dir: &Path) -> (Vec<Checkout>, usize) {
     let mut linked = vec![];
     let mut more = 0;
     for path in found {
-        if roots.len() >= MAX_ROOTS {
+        if roots.len() >= MAX_FOUND {
             more += 1; // (its own worktrees are not looked for)
             continue;
         }
@@ -519,7 +522,7 @@ fn discover(dir: &Path) -> (Vec<Checkout>, usize) {
         if roots.iter().any(|local| local.path == r.path) {
             continue;
         }
-        if roots.len() >= MAX_ROOTS {
+        if roots.len() >= MAX_FOUND {
             more += 1;
         } else {
             roots.push(r);
@@ -957,9 +960,12 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf], old: &RootMemo) -> (Root
 }
 
 /// Every root under the group directory with its changes, reusing what `memo` still knows. `ready`
-/// gets the roots done so far, in display order, whenever there are more.
+/// gets the list so far whenever it grew: only its end grows.
 fn collect_with(dir: &Path, memo: &mut Memo, ready: impl Fn(&[Root])) -> Changes {
-    let (found, roots_hidden) = discover(dir);
+    let (found, more) = discover(dir);
+    // When not all can be listed, the group's own repository and those with changes go first.
+    let choose = found.len() > MAX_ROOTS;
+    let mut quiet = vec![];
     let dir = canon(dir);
     let paths: Vec<_> = found.iter().map(|r| r.path.clone()).collect();
     let old = std::mem::take(memo);
@@ -981,18 +987,27 @@ fn collect_with(dir: &Path, memo: &mut Memo, ready: impl Fn(&[Root])) -> Changes
         }
         drop(send);
         let mut waiting = BTreeMap::new();
+        let mut taken = 0;
         for (at, (root, kept)) in results {
             memo.insert(found[at].path.clone(), kept);
             waiting.insert(at, root);
             let before = roots.len();
-            while let Some(root) = waiting.remove(&roots.len()) {
-                roots.push(root);
+            while let Some(root) = waiting.remove(&taken) {
+                taken += 1;
+                if choose && root.kind != "repo" && root.files.is_empty() && root.ahead.is_empty() {
+                    quiet.push(root);
+                } else {
+                    roots.push(root);
+                }
             }
             if roots.len() > before {
-                ready(&roots);
+                ready(&roots[..roots.len().min(MAX_ROOTS)]);
             }
         }
     });
+    roots.append(&mut quiet);
+    let roots_hidden = more + roots.len().saturating_sub(MAX_ROOTS);
+    roots.truncate(MAX_ROOTS);
     Changes { roots, roots_hidden }
 }
 
@@ -1092,14 +1107,78 @@ fn infer_owner(branch: &str, card_owners: &HashMap<i64, String>, members: &HashS
     None
 }
 
-/// Parses `git worktree list --porcelain -z` into linked/main worktree records and branch -> owner map.
-fn parse_worktrees_porcelain(
-    raw: &str,
+/// What the graph shows of a repository besides its commits.
+#[derive(Debug, PartialEq, Eq)]
+struct Layout {
+    remotes: HashSet<String>,
+    /// The branch checked out in the picked folder (`HEAD` when detached).
+    head: Option<String>,
+    /// The main checkout and the linked worktrees that are on a branch.
+    worktrees: Vec<GraphWorktree>,
+}
+
+/// Without a process: on a busy machine each one takes longer to start than all this to read.
+fn layout(repo: &git2::Repository) -> Result<Layout> {
+    let remotes = repo.remotes()?.iter_bytes().map(|n| String::from_utf8_lossy(n).into_owned()).collect();
+    let main = git2::Repository::open(repo.commondir())?;
+    let tip = |branch: &str| {
+        let tip = main.find_reference(&format!("refs/heads/{branch}")).ok().and_then(|r| r.target());
+        tip.unwrap_or(git2::Oid::ZERO_SHA1).to_string()
+    };
+    let mut worktrees = vec![];
+    let mut add = |path: &Path, branch: String| {
+        let path = path.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_string();
+        worktrees.push(GraphWorktree { path, head: tip(&branch), branch, owner: None, pushed: false });
+    };
+    if let Some(path) = main.workdir() {
+        let branch = branch(&main)?;
+        if branch != "HEAD" {
+            add(path, branch);
+        }
+    }
+    for name in main.worktrees()?.iter_bytes() {
+        let name = std::str::from_utf8(name)?;
+        // (its HEAD is read from the repository: the folder itself may be gone)
+        let head = std::fs::read_to_string(main.path().join("worktrees").join(name).join("HEAD"))?;
+        if let Some(branch) = head.trim().strip_prefix("ref: refs/heads/") {
+            add(main.find_worktree(name)?.path(), branch.to_string());
+        }
+    }
+    let head = repo.head().is_ok().then(|| branch(repo)).transpose()?;
+    Ok(Layout { remotes, head, worktrees })
+}
+
+/// Fallback for repositories that libgit2 cannot read.
+fn git_layout(path: &Path) -> Layout {
+    let lines = git(path, &["remote"]).unwrap_or_default();
+    let head = git(path, &["rev-parse", "--abbrev-ref", "HEAD"]).ok();
+    let worktrees = git(path, &["worktree", "list", "--porcelain", "-z"]).unwrap_or_default();
+    Layout {
+        remotes: lines.lines().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect(),
+        head: head.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+        worktrees: parse_worktrees_porcelain(&worktrees),
+    }
+}
+
+/// Sets each worktree's owner, and gives the owners by branch.
+fn own_worktrees(
+    list: &mut [GraphWorktree],
     card_owners: &HashMap<i64, String>,
     members: &HashSet<String>,
-) -> (Vec<GraphWorktree>, HashMap<String, String>) {
-    let mut list = vec![];
+) -> HashMap<String, String> {
     let mut owners = HashMap::new();
+    for w in list {
+        w.owner = infer_owner(&w.branch, card_owners, members);
+        if let Some(who) = &w.owner {
+            owners.insert(w.branch.clone(), who.clone());
+        }
+    }
+    owners
+}
+
+/// Parses `git worktree list --porcelain -z` into linked/main worktree records.
+fn parse_worktrees_porcelain(raw: &str) -> Vec<GraphWorktree> {
+    let mut list = vec![];
     for record in raw.split("\0\0") {
         if record.is_empty() {
             continue;
@@ -1123,13 +1202,9 @@ fn parse_worktrees_porcelain(
             continue;
         }
         let (Some(path), Some(branch)) = (path, branch) else { continue };
-        let owner = infer_owner(&branch, card_owners, members);
-        if let Some(ref who) = owner {
-            owners.insert(branch.clone(), who.clone());
-        }
-        list.push(GraphWorktree { path, branch, owner, head, pushed: false });
+        list.push(GraphWorktree { path, branch, owner: None, head, pushed: false });
     }
-    (list, owners)
+    list
 }
 
 /// Parses the `%D` ref decoration string of a commit.
@@ -1285,26 +1360,15 @@ pub fn graph(
     let root_name = root_label(dir, repo_path, picked.kind);
     let limit = limit.unwrap_or(DEFAULT_GRAPH_LIMIT).clamp(1, MAX_GRAPH_LIMIT);
 
-    let remotes: HashSet<String> = git(repo_path, &["remote"])
-        .unwrap_or_default()
-        .lines()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect();
-
-    let wt_raw = git(repo_path, &["worktree", "list", "--porcelain", "-z"]).unwrap_or_default();
-    let (worktrees, branch_owners) = parse_worktrees_porcelain(&wt_raw, card_owners, members);
-
-    let head = git(repo_path, &["rev-parse", "--abbrev-ref", "HEAD"])
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+    let repo = git2::Repository::open(repo_path).ok();
+    let Layout { remotes, head, mut worktrees } =
+        repo.as_ref().and_then(|r| layout(r).ok()).unwrap_or_else(|| git_layout(repo_path));
+    let branch_owners = own_worktrees(&mut worktrees, card_owners, members);
 
     let fmt = "--format=%x1e%H%x1f%h%x1f%P%x1f%aI%x1f%an%x1f%D%x1f%s";
     let before = before.map(str::trim).filter(|s| !s.is_empty());
 
-    let (commits, has_more, next_before) = match before {
+    let (mut commits, has_more, next_before) = match before {
         Some(token) if token.chars().all(|c| c.is_ascii_digit()) => {
             let skip: usize = token.parse().unwrap_or(0);
             let skip_arg = format!("--skip={skip}");
@@ -1345,9 +1409,7 @@ pub fn graph(
     };
 
     // branches on the linked remote can be opened on the web
-    let repo = git2::Repository::open(repo_path).ok();
     let remote = repo.as_ref().and_then(remote_web);
-    let (mut worktrees, mut commits) = (worktrees, commits);
     if let (Some(repo), Some((name, _))) = (&repo, &remote) {
         for w in &mut worktrees {
             w.pushed = on_remote(repo, name, &w.branch);
@@ -1453,11 +1515,23 @@ mod tests {
     fn what_is_left_out_is_counted() {
         let top = std::env::temp_dir().join(format!("quattro-many-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&top);
-        for i in 0..MAX_ROOTS + 2 {
-            git2::Repository::init(top.join(format!("r{i:02}"))).unwrap();
+        for i in 0..MAX_FOUND + 2 {
+            git2::Repository::init(top.join(format!("r{i:03}"))).unwrap();
         }
         let (roots, more) = discover(&top);
-        assert_eq!((roots.len(), more), (MAX_ROOTS, 2));
+        assert_eq!((roots.len(), more), (MAX_FOUND, 2));
+        // more than are listed: those with changes come first, the others keep their order
+        git2::Repository::init(&top).unwrap();
+        for name in ["r040", "r090"] {
+            std::fs::write(top.join(name).join("new"), "x").unwrap();
+        }
+        let grew = std::cell::RefCell::new(vec![]);
+        let names = |roots: &[Root]| roots.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
+        let changes = collect_with(&top, &mut Memo::new(), |ready| grew.borrow_mut().push(names(ready)));
+        let listed = names(&changes.roots);
+        assert_eq!((listed.len(), changes.roots_hidden), (MAX_ROOTS, MAX_FOUND + 3 - MAX_ROOTS));
+        assert_eq!(listed[1..5], ["r040", "r090", "r000", "r001"]);
+        assert!(grew.into_inner().iter().all(|part| listed.starts_with(part)));
         let _ = std::fs::remove_dir_all(&top);
 
         let base = std::env::temp_dir().join(format!("quattro-ahead-{}", std::process::id()));
@@ -1750,7 +1824,8 @@ mod tests {
         members.insert("pip".to_string());
 
         let wt = "worktree /repo\0HEAD aaaa1111\0branch refs/heads/master\0\0worktree /wt/606\0HEAD bbbb2222\0branch refs/heads/q/606-git-graph\0\0";
-        let (wts, branch_owners) = parse_worktrees_porcelain(wt, &card_owners, &members);
+        let mut wts = parse_worktrees_porcelain(wt);
+        let branch_owners = own_worktrees(&mut wts, &card_owners, &members);
         assert_eq!(wts.len(), 2);
         assert_eq!(branch_owners.get("q/606-git-graph").map(String::as_str), Some("moss"));
 
@@ -1814,6 +1889,22 @@ mod tests {
         assert_eq!(page2.commits.len(), 1);
         assert!(!page2.has_more);
         assert!(page2.commits[0].refs.iter().any(|r| r.kind == "tag" && r.name == "v0.1.0"));
+
+        // Read without git, it is what git says: from both folders, with a remote, a detached
+        // worktree and one whose folder is gone.
+        run(&top, &["remote", "add", "origin", "https://github.com/o/r.git"]);
+        run(&top, &["worktree", "add", "-q", "--detach", "../loose"]);
+        run(&top, &["worktree", "add", "-q", "-b", "lost", "../lost"]);
+        std::fs::remove_dir_all(base.join("lost")).unwrap();
+        for dir in [&top, &wt, &base.join("loose")] {
+            let sorted = |mut l: Layout| {
+                l.worktrees.sort_by(|a, b| a.branch.cmp(&b.branch));
+                l
+            };
+            let native = layout(&git2::Repository::open(dir).unwrap()).unwrap();
+            assert_eq!(native.worktrees.len(), 3);
+            assert_eq!(sorted(native), sorted(git_layout(dir)));
+        }
 
         // SHA cursor also works.
         let by_sha = graph(&top, None, Some(5), Some(&page1.commits[1].sha), &card_owners, &members).unwrap();
