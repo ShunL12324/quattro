@@ -142,7 +142,10 @@ const HomePostRow = memo(function HomePostRow({
     by = post.last ? (post.last.by === null ? t.boss : lastMember?.name) : undefined;
   }
 
-  const working = post.working.map((id) => memberFace(memberById.get(id), "work"));
+  // (the moderator's face is at the row's head already)
+  const working = post.working
+    .filter((id) => id !== post.moderator)
+    .map((id) => memberFace(memberById.get(id), "work"));
   const work = post.work.length > 0 ? { stages: post.work, label: t.work.beadsLabel(post.work) } : undefined;
 
   return (

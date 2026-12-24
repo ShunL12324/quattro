@@ -96,9 +96,9 @@ export function retryWhy(
   return { line: quota ? labels.quota(when) : labels.away(when), quota };
 }
 
-/** A plain line, where members call the boss by name. */
+/** A plain line, where members call the boss by name. A call it begins with is left out: whose turn it is shows already. */
 export function toYou(line: string, you: string): string {
-  return line.replace(/@boss\b/g, `@${you}`);
+  return line.replace(/^\s*@boss\b[\s,，:：、]*(?=\S)/, "").replace(/@boss\b/g, `@${you}`);
 }
 
 /** One-line summary for a `Work`: `result` if set; for `waiting`, the titles it waits for; else `last`. */

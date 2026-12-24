@@ -1569,7 +1569,6 @@ function PostContent({
               onOpen={handleOpenPostChanges}
               t={t}
             />
-            <UsageSection postId={postId} memberById={memberById} t={t} />
             {hasRelated && (
               <SideSection title={t.post.related}>
                 {post.origin && (
@@ -1598,6 +1597,7 @@ function PostContent({
                 ))}
               </SideSection>
             )}
+            <UsageSection postId={postId} memberById={memberById} t={t} />
           </>
         }
       >
@@ -1730,7 +1730,11 @@ function PostContent({
         ) : (
           post.state === "doing" &&
           post.retry_at === null &&
-          post.waits_for === null && <Empty>{t.post.noComments}</Empty>
+          post.waits_for === null && (
+            <p role="status" data-tone="calm">
+              {t.post.noComments}
+            </p>
+          )
         )}
 
         {post.state === "halted" && <Stopped post={post} projectMissing={projectMissing} t={t} />}

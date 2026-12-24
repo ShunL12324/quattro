@@ -247,7 +247,7 @@ export function UsageSection({ postId, memberById, t }: { postId: Id; memberById
     <SideSection title={t.usage.title}>
       <UsageTotal
         amount={t.usage.total(amount(fresh))}
-        note={cached > 0 ? t.usage.reread(amount(cached)) : undefined}
+        title={cached > 0 ? t.usage.reread(amount(cached)) : undefined}
       />
       {rows.map((r) => {
         const share = fresh > 0 ? r.fresh / fresh : 0;
@@ -255,9 +255,9 @@ export function UsageSection({ postId, memberById, t }: { postId: Id; memberById
           <Usage
             key={r.id}
             name={memberById.get(r.member)?.name ?? "?"}
-            amount={`${amount(r.fresh)} · ${t.usage.share(share)}`}
+            amount={amount(r.fresh)}
             share={share}
-            title={t.usage.parts(amount(r.input), amount(r.output), amount(r.cached))}
+            title={`${t.usage.share(share)} · ${t.usage.parts(amount(r.input), amount(r.output), amount(r.cached))}`}
           />
         );
       })}

@@ -108,19 +108,9 @@
 }
 
 .usage-total {
-  display: grid;
-  gap: var(--u2);
-  margin-bottom: var(--u4);
-}
-
-.usage-total b {
-  font: var(--byline);
-  color: var(--ink);
-}
-
-.usage-total small {
-  font: var(--meta);
-  color: var(--dim);
+  margin-bottom: var(--u3);
+  font: var(--label);
+  color: var(--body-ink);
 }
 
 .usage {
@@ -249,7 +239,7 @@
 .said footer {
   margin-top: var(--u3);
   font: var(--meta);
-  color: var(--ink);
+  color: var(--muted);
 }
 
 .said [role="alert"] .button {

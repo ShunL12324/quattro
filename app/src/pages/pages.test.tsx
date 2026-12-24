@@ -1764,7 +1764,7 @@ describe("Home and Post pages (Step 3)", () => {
       tryNowBtn.click();
     });
     await waitFor(() => sent.some((r) => r.do === "resume" && r.post === p5.id && r.work === null));
-    await waitFor(() => host.querySelector('[data-post] [role="status"][data-tone="calm"]') === null);
+    await waitFor(() => !host.textContent?.includes(retryWhy(p5.error, todayLater, t.retry).line));
 
     // 2. Quota post (#108): shows quota + non-today date + time, and goes away by itself when retry_at clears.
     await act(async () => {
@@ -1797,7 +1797,7 @@ describe("Home and Post pages (Step 3)", () => {
         },
       });
     });
-    expect(host.querySelector('[data-post] [role="status"][data-tone="calm"]')).toBeNull();
+    expect(host.textContent).not.toContain(retryWhy(p4.error, twoDaysLater, t.retry).line);
   });
 
   it("says on Home and Post which post it waits for, and opens it", async () => {
@@ -1846,7 +1846,7 @@ describe("Home and Post pages (Step 3)", () => {
         },
       });
     });
-    expect(host.querySelector('[data-post] [role="status"][data-tone="calm"]')).toBeNull();
+    expect(host.textContent).not.toContain(t.waits.line(106));
   });
 
   it("updates another project's rail row as work starts, finishes, and its result is read", async () => {
@@ -1884,15 +1884,17 @@ describe("Home and Post pages (Step 3)", () => {
     expect(row.querySelector("small")?.textContent).toBe("1");
     expect(row.textContent).not.toContain(getText().rail.working);
     expect(dot()).toBeNull();
+    // (a post waits for the boss: that alone is said)
     update([{ ...running, working: [running.moderator] }]);
+    expect(row.textContent).not.toContain(getText().rail.working);
+    update([{ ...other, state: "doing", working: [other.moderator] }]);
     expect(row.textContent).toContain(getText().rail.working);
+    expect(row.querySelector("small")).toBeNull();
     const solved = { ...running, state: "done" as const, result: "Ready", news: true };
     update([solved, { ...other, working: [other.moderator] }]);
     expect(dot()).not.toBeNull();
-    expect(row.textContent).toContain(getText().rail.working);
     expect(row.querySelector("small")?.textContent).toBe("1");
     update([other]);
-    expect(row.textContent).not.toContain(getText().rail.working);
     expect(dot()).not.toBeNull();
     update([{ ...solved, news: false, seen_at: Date.now() }]);
     expect(dot()).toBeNull();

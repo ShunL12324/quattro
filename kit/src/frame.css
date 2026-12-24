@@ -112,7 +112,7 @@
   padding-inline: var(--u3);
   border-radius: var(--r2);
   background: var(--hover);
-  color: var(--muted);
+  color: var(--amber);
   font: var(--meta);
   font-variant-numeric: tabular-nums;
 }

@@ -289,6 +289,11 @@
   font: var(--meta);
 }
 
+/* A button without a face ends where the values do. */
+.setting-row > .button:last-child {
+  margin-right: calc(-1 * var(--u4));
+}
+
 .setting-row > .choice {
   flex: none;
   width: auto;

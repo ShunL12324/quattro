@@ -124,8 +124,9 @@ button.change {
 
 [data-post] aside button.change {
   width: calc(100% + var(--u4));
+  max-width: none;
   margin-inline: calc(-1 * var(--u2));
-  padding: var(--u2) var(--u3);
+  padding: var(--u2);
 }
 
 [data-post] aside button.change > span:first-child {
@@ -170,6 +171,11 @@ button.change {
   margin-right: var(--u4);
 }
 
+/* One arrow in a row: the one that opens it. */
+.work-bar > .change > .change-arrow {
+  display: none;
+}
+
 .work[data-open="true"] .work-bar > .button,
 .work[data-open="true"] .work-bar > .change {
   margin-right: var(--u5);
@@ -177,6 +183,11 @@ button.change {
 
 .work-bar > .change + .button {
   margin-left: calc(-1 * var(--u2));
+}
+
+/* There without looking for it, after everything the row says. */
+:where(.work[data-open="false"]) > .work-bar > .button {
+  color: var(--dim);
 }
 
 .work[data-stopped="true"] .work-bar > .button {
@@ -277,8 +288,12 @@ button.change {
   text-overflow: ellipsis;
 }
 
+.work[data-open="true"] > .work-bar {
+  padding-top: var(--u4);
+}
+
 .work-head[aria-expanded="true"] {
-  padding: var(--u6) var(--u6) var(--u4);
+  padding: var(--u4) var(--u6);
 }
 
 .work-head[aria-expanded="true"] .work-name {

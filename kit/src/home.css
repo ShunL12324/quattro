@@ -122,6 +122,21 @@
   color: var(--dim);
 }
 
+/* News is read next, after what waits: as clear as a post at work. */
+[data-home] [data-tone="news"] b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+[data-home] [data-tone="news"] .post-line {
+  color: var(--muted);
+}
+
+/* The count says it already. */
+.post-row:has(.post-title small) > .avatar::after {
+  content: none;
+}
+
 [data-home] time {
   text-align: right;
 }
@@ -164,8 +179,13 @@
 
 @container (width < 850px) {
   .post-row {
-    grid-template-columns: 36px minmax(0, 1fr) 106px 122px 54px 56px;
+    grid-template-columns: 36px minmax(0, 1fr) 122px 54px 56px;
     gap: var(--u5);
+  }
+
+  /* The title needs the room more; the line below it names them. */
+  .post-row > .workers {
+    display: none;
   }
 
   .beads .bead {
@@ -210,8 +230,7 @@
     grid-area: 2 / 2 / auto / -1;
   }
 
-  [data-home] button > .workers,
-  [data-home] button > small {
+  .post-row > small {
     display: none;
   }
 }
