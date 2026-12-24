@@ -81,6 +81,8 @@ export interface Member {
   /** The tokens of all its finished turns (the running one's come with the live run); null when none
    *  reported any, absent from an older daemon. */
   tokens_total?: number | null;
+  /** When it last worked in this thread; null when never, absent from an older daemon. */
+  last_turn_at?: string | null;
 }
 
 /** What an idle member waits for. Priority when several apply: wake-up > card > process.

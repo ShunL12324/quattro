@@ -1,11 +1,22 @@
-// The members, one line each (vega's option A, #621/#622): a glance tells who works, waits or is
-// stuck, without unfolding anything.
-// - working: the current command and how long, then steps · this turn · total tokens;
+// The room of the open thread (features/office), and under it a line for each who is in it: a glance tells who
+// works, waits or is stuck. Everybody else of the team is behind "N more" at the end of the list.
+// - working: the current command and how long;
 // - waiting: what for and how long (only waiting on the boss stands out, and 待你决定 opens it);
 // - idle: name and role; error: the result and 重试 (only then); stopped: the result.
-// Hovering or focusing a working row shows its whole command and the steps before it; a click or
+// Hovering or focusing a working row shows its whole command, the steps before it and the tokens; a click or
 // Enter opens the member's page (a modal, #617); right-click or Shift+F10: mention, page, run log, stop.
-import { type CSSProperties, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  memo,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon, Reshape } from "../../design";
@@ -19,6 +30,9 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
+import { point } from "../office/point";
+import { Room, type Seated } from "../office/Room";
+import { doing } from "../office/seats";
 import { useEngineLimited } from "../quota/limits";
 import { amount, countText, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
@@ -36,6 +50,23 @@ export function MemberList({
 }) {
   const { t } = useTranslation("members");
   const list = useRef<HTMLElement>(null);
+  // who has left the room is seen within a minute
+  const now = useNow(true, 60_000);
+  const seated = members.flatMap((m) => {
+    const d = doing(m, now);
+    return d ? [{ name: m.name, figure: forms[m.name], doing: d }] : [];
+  });
+  // (the same people for as long as nobody does something else: a step draws no room again)
+  const key = JSON.stringify(seated);
+  const people = useMemo(() => JSON.parse(key) as Seated[], [key]);
+  const open = useCallback((name: string) => actions.setView("member", name), []);
+  const inRoom = new Set(people.map((p) => p.name));
+  const here = members.filter((m) => inRoom.has(m.name));
+  const away = members.filter((m) => !inRoom.has(m.name));
+  // with nobody in the room the whole team is listed, until the boss folds it
+  const [unfolded, setUnfolded] = useState<boolean | null>(null);
+  const all = unfolded ?? !here.length;
+  const shown = (all ? [...here, ...away] : here).map((m) => m.id).join();
   // the scroll fades: at the top once scrolled, at the bottom while there is more
   const edges = () => {
     const el = list.current;
@@ -43,7 +74,6 @@ export function MemberList({
     el.classList.toggle("scrolled", el.scrollTop > 1);
     el.classList.toggle("more", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
   };
-  const rows = members.map((m) => m.id).join();
   useEffect(() => {
     const el = list.current;
     if (!el) return;
@@ -51,7 +81,7 @@ export function MemberList({
     watch.observe(el);
     for (const row of el.children) watch.observe(row);
     return () => watch.disconnect();
-  }, [rows]);
+  }, [shown]);
   return (
     <>
       {/* the title stays in view; only the rows below it scroll */}
@@ -64,17 +94,26 @@ export function MemberList({
           <Icon name="invite" size={16} />
         </button>
       </div>
+      <Room people={people} onOpen={open} />
       <section
         ref={list}
         className="team-list"
         aria-label={t("list.title")}
         onScroll={edges}
-        // the viewport is sized from the rows (at least six), so the tabs below keep their place
+        // the viewport is sized from the rows of the whole team (up to six), so the tabs below keep
+        // their place whoever comes and goes
         style={{ "--team-count": members.length } as CSSProperties}
       >
-        {members.map((m) => (
+        {here.map((m) => (
           <MemberRow key={m.id} groupId={groupId} m={m} form={forms[m.name]} />
         ))}
+        {away.length > 0 && here.length > 0 && (
+          <button type="button" className="team-more" aria-expanded={all} onClick={() => setUnfolded(!all)}>
+            <Icon name={all ? "chevron-down" : "chevron-right"} size={14} />
+            {t("list.away", { count: away.length })}
+          </button>
+        )}
+        {all && away.map((m) => <MemberRow key={m.id} groupId={groupId} m={m} form={forms[m.name]} />)}
       </section>
     </>
   );
@@ -83,7 +122,7 @@ export function MemberList({
 /** How long a hover rests on a working row before its peek opens (a pass over the list opens none). */
 const PEEK_DELAY = 300;
 
-/** (Memoized: a member's step draws its own row, not the whole list.) */
+/** (memoized: a member's step draws its own row only) */
 const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: string }) {
   const { t } = useTranslation(["members", "common", "chat"]);
   const api = useStore((s) => s.api)!;
@@ -168,6 +207,31 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
   // the finished turns and the running one; left out when neither reported any (never a zero)
   const total = m.tokens_total == null && turnTokens === null ? null : (m.tokens_total ?? 0) + (turnTokens ?? 0);
 
+  const counts = live && (
+    <span className="member-counts">
+      <span>
+        {run.steps} {t("chat:run.stepUnit", { count: run.steps })}
+      </span>
+      {turnTokens !== null && (
+        <>
+          <em aria-hidden="true">·</em>
+          <span>
+            {t("row.thisTurn")} <b>{amount(turnTokens)}</b>
+          </span>
+        </>
+      )}
+      {total !== null && (
+        <>
+          <em aria-hidden="true">·</em>
+          <span>
+            {t("row.total")} <b>{amount(total)}</b>
+          </span>
+        </>
+      )}
+      {(turnTokens !== null || total !== null) && <span className="member-unit">{t("chat:run.tokenUnit")}</span>}
+    </span>
+  );
+
   // the peek: a working row, hovered a moment or focused
   const timer = useRef(0);
   const show = () => {
@@ -187,8 +251,15 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
       className={`member ${state}`}
       aria-current={profiled ? "true" : undefined}
       data-status={live ? "live" : m.status}
-      onPointerEnter={show}
-      onPointerLeave={hide}
+      data-who={m.name}
+      onPointerEnter={(e) => {
+        point(e, m.name);
+        show();
+      }}
+      onPointerLeave={(e) => {
+        point(e, null);
+        hide();
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         hide();
@@ -237,7 +308,9 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
                 {t("row.limited")}
               </span>
             )}
-            {state === "idle" && role && <small className="member-role clip">{role}</small>}
+            {(state === "idle" || waiting?.kind === "boss") && role && (
+              <small className="member-role clip">{role}</small>
+            )}
             {working ? (
               <span className="member-doing">
                 <ActionLine action={currentAction(m)} live />
@@ -265,32 +338,6 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
               </span>
             ) : null}
           </span>
-          {live && (
-            <span className="member-counts">
-              <span>
-                {run.steps} {t("chat:run.stepUnit", { count: run.steps })}
-              </span>
-              {turnTokens !== null && (
-                <>
-                  <em aria-hidden="true">·</em>
-                  <span>
-                    {t("row.thisTurn")} <b>{amount(turnTokens)}</b>
-                  </span>
-                </>
-              )}
-              {total !== null && (
-                <>
-                  <em aria-hidden="true">·</em>
-                  <span>
-                    {t("row.total")} <b>{amount(total)}</b>
-                  </span>
-                </>
-              )}
-              {(turnTokens !== null || total !== null) && (
-                <span className="member-unit">{t("chat:run.tokenUnit")}</span>
-              )}
-            </span>
-          )}
         </span>
       </button>
       {waiting?.kind === "boss" && (
@@ -317,6 +364,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
           anchor={main}
           current={currentAction(m)}
           recent={recent}
+          counts={counts}
         />
       )}
       <Reshape shape={shape} target={row} />
@@ -345,12 +393,14 @@ function MemberPeek({
   anchor,
   current,
   recent,
+  counts,
 }: {
   id: string;
   open: boolean;
   anchor: RefObject<HTMLButtonElement | null>;
   current: RunAction | null;
   recent: RunAction[] | null;
+  counts: ReactNode;
 }) {
   const { t } = useTranslation("members");
   const pop = useRef<HTMLDivElement>(null);
@@ -391,6 +441,7 @@ function MemberPeek({
           ))}
         </div>
       )}
+      {counts}
     </div>
   );
 }

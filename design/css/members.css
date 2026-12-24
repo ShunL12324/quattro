@@ -533,6 +533,12 @@
 .recruit-portrait .av {
   --s: var(--avatar-recruit);
 }
+/* no name yet: the place of the portrait is kept, drawn as an outline, not left as a hole */
+.recruit-portrait .av:empty {
+  box-shadow: inset 0 0 0 var(--stroke) var(--line);
+  background: var(--seam);
+  scale: 0.8;
+}
 .recruit-name-field {
   display: flex;
   flex-direction: column;
@@ -555,7 +561,7 @@
 }
 
 /* ---- The member list's rows (option A, #622): one glanceable line per member, nothing unfolds.
- * A working row has a second line of counts; 待你决定 and 重试 are their own buttons at the row's end. */
+ * 待你决定 and 重试 are their own buttons at the row's end. */
 .team-list .member {
   position: relative;
   flex-wrap: nowrap;
@@ -587,15 +593,6 @@
   min-height: var(--panel-row);
   padding-block: var(--u2);
 }
-/* two lines (the command, then the counts) in one row of the scale (--row, 44 px) */
-.team-list .member.working > .member-summary {
-  align-items: start;
-  min-height: var(--row);
-  padding-block: var(--u1);
-}
-.team-list .member.working > .member-summary > .portrait {
-  margin-top: var(--u1);
-}
 .member-copy {
   display: flex;
   flex-direction: column;
@@ -613,7 +610,7 @@
   flex: none;
   max-width: 40%;
 }
-.team-list .member.idle .member-role {
+.team-list .member:is(.idle, .waiting) .member-role {
   display: block;
   flex: 0 1 auto;
   min-width: 0;
@@ -663,6 +660,7 @@
   font: var(--meta);
   font-variant-numeric: var(--numbers);
   color: var(--dim);
+  margin-top: var(--u4);
 }
 .member-counts b {
   font-weight: var(--weight-medium);
@@ -741,15 +739,6 @@
 }
 .member-peek-steps small {
   color: var(--dim);
-}
-@container (max-width: 285px) {
-  .member-counts {
-    gap: var(--u2);
-    font: var(--micro);
-  }
-  .member-unit {
-    display: none;
-  }
 }
 /* a member whose engine has used up its allowance (#664) */
 .member-limited {
