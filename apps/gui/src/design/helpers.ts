@@ -6,7 +6,7 @@ import i18n from "../i18n";
 import { type Member } from "../lib/api";
 import { useStore } from "../lib/store";
 import { projectOf } from "../lib/threads";
-import { figureFor } from "./figures";
+import { figureFor, headOf } from "./figures";
 
 export type Lib = { [k: string]: (...a: never[]) => string } & Record<string, unknown>;
 export const lib = (name: string) => (window as unknown as Record<string, Lib>)[name];
@@ -21,16 +21,18 @@ export function iconMotion(svg: Element | null | undefined, on: boolean) {
   if (svg) (lib("Q").iconMotion as unknown as ((el: Element, active: boolean) => void) | undefined)?.(svg, on);
 }
 
-/** Stable, team-unique figures: assigned in join order, the lead always gets its own. */
-type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead">;
+type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "figure">;
 
+/** Everyone's figure: the one the daemon keeps. An older daemon keeps none, and a newer one may name
+ *  one this app does not have: then the app chooses, in join order, without doubles while it can. */
 export function formsFor(members: Seat[]): Record<string, string> {
+  const kept = (m: Seat) => (m.figure && headOf(m.figure) ? m.figure : undefined);
+  const taken = members.flatMap((m) => kept(m) ?? []);
   const out: Record<string, string> = {};
-  const taken: string[] = [];
   for (const m of [...members].sort((a, b) => a.id - b.id)) {
-    const form = figureFor(`${m.group_id}:${m.name}`, { lead: m.is_lead, taken });
-    taken.push(form);
-    out[m.name] = form;
+    const own = kept(m);
+    out[m.name] = own ?? figureFor(`${m.group_id}:${m.name}`, { lead: m.is_lead, taken });
+    if (!own) taken.push(out[m.name]);
   }
   return out;
 }
@@ -58,15 +60,14 @@ export const groupMark = (name: string) => {
  * Portraits for a team, the same object for as long as the team is the same people: a member's
  * status or activity changing (every step it takes) must not re-render everything that draws faces.
  */
-export function useForms(members: Pick<Member, "id" | "group_id" | "name" | "is_lead">[]): Record<string, string> {
+export function useForms(members: Seat[]): Record<string, string> {
   // a project's threads have the same people in them, with the same faces
   const team = useStore((s) => {
     const g = s.groups.find((x) => x.id === members[0]?.group_id);
     return g ? projectOf(g) : members[0]?.group_id;
   });
-  const key = JSON.stringify(members.map((m) => [m.id, team, m.name, m.is_lead]));
-  return useMemo(() => {
-    const seats = JSON.parse(key) as [number, number, string, boolean][];
-    return formsFor(seats.map(([id, group_id, name, is_lead]) => ({ id, group_id, name, is_lead })));
-  }, [key]);
+  const key = JSON.stringify(
+    members.map((m): Seat => ({ id: m.id, group_id: team!, name: m.name, is_lead: m.is_lead, figure: m.figure })),
+  );
+  return useMemo(() => formsFor(JSON.parse(key) as Seat[]), [key]);
 }
