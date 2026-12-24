@@ -10,7 +10,7 @@ const NAMES: &[&str] = &[
     "bodil", "boris", "brigid", "bruno", "carlos", "celine", "chen", "chiara", "chidi", "clara", "cleo", "conor",
     "cosmo", "cyrus", "dagny", "daphne", "dario", "dawei", "delia", "dmitri", "dov", "duncan", "dusan", "edith",
     "elio", "elke", "elsa", "emil", "enzo", "eskil", "esme", "ewan", "fabio", "fang", "farah", "farid", "felix",
-    "fergus", "fiona", "flora", "freya", "frida", "fumiko", "gael", "gemma", "gideon", "goran", "gordon", "greta",
+    "fergus", "fiona", "flora", "freya", "frida", "fumiko", "gael", "gideon", "goran", "gordon", "greta",
     "gustav", "gwen", "hamid", "hana", "hao", "harald", "hassan", "hector", "heidi", "helga", "henrik", "hilde",
     "hugo", "ichiro", "igor", "ilse", "imani", "ines", "ingrid", "iris", "irma", "isla", "ivo", "jamal", "jarek",
     "jasper", "jelena", "jonas", "jorge", "jovan", "judith", "juno", "kai", "katya", "keiko", "kenji", "klaus",
