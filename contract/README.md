@@ -210,19 +210,19 @@ account for the core, one conversation for all projects. The core speaks to it i
 
 **What comes in.** Only the connected account is listened to. The first that fits:
 
-| The boss writes                               | What happens                                                                            |
-| --------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `.`                                           | what waits goes out                                                                     |
-| `?` or `？`                                   | a short list: what waits for the boss, what is at work, the projects                    |
-| `#12`                                         | how that post stands: state, result or question, last word                              |
-| `#12 text`, or a message quoted from there    | `text` goes into that post                                                              |
-| `+ text`                                      | a new post                                                                              |
-| `/name`, `/name text`                         | that project is used from now on; with text, a new post there                           |
-| anything else, one question is open           | it answers that question                                                                |
-| anything else, more than one question is open | nothing yet: the list of them; `#12` then sends the kept text there (10 minutes)        |
-| anything else                                 | a new post in the project last used from WeChat; before that, where the boss last wrote |
+| The boss writes                            | What happens                                                                            |
+| ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `.`                                        | what waits goes out                                                                     |
+| `?` or `？`                                | a short list: what waits for the boss, what is at work, the projects                    |
+| `#12`                                      | how that post stands: state, result or question, last word                              |
+| `#12 text`, or a message quoted from there | `text` goes into that post                                                              |
+| `+ text`                                   | a new post                                                                              |
+| `/name`, `/name text`                      | that project is used from now on; with text, a new post there                           |
+| anything else, one post waits for the boss | it answers its question, or lets the halted post go on                                  |
+| anything else, more than one waits         | nothing yet: the list of them; `#12` then sends the kept text there (10 minutes)        |
+| anything else                              | a new post in the project last used from WeChat; before that, where the boss last wrote |
 
-- "Open" means here: sent to WeChat and not answered. A question the phone never showed is not answered by accident.
+- "Waits" means here: shown on WeChat and still open or halted. What the phone never showed is not answered by accident.
 - Text that goes into a post with one open question answers it; a letter in front (`B`, `b：but smaller`) takes that
   option. With several open in that post it is a comment on the post. A letter that is no option is text.
 - `#12` is the post of that number that was last named in the conversation, else the one in the project last used.

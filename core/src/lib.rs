@@ -18,6 +18,7 @@ pub mod prompt;
 pub mod run;
 pub mod schedule;
 pub mod store;
+pub mod wechat;
 
 static LOG: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 

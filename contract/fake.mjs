@@ -10,6 +10,11 @@ import { WebSocketServer } from "ws";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REFUSED = { invalid: 400, unknown: 401, not_allowed: 403, not_found: 404, conflict: 409, gone: 410 };
+// a drawing that looks like a code and says nothing
+const PHONE_QR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29"><rect width="29" height="29" fill="#fff"/><path d="${Array.from(
+  { length: 441 },
+  (_, i) => ((i * 7919) % 13 < 6 ? `M${4 + (i % 21)} ${4 + Math.floor(i / 21)}h1v1h-1z` : ""),
+).join("")}"/></svg>`;
 const MAX_CHANGE_FILES = 2000;
 
 const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i;
@@ -202,6 +207,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   const later = (steps, f) => {
     const t = setTimeout(() => (timers.delete(t), f()), steps * pace);
     timers.add(t);
+    return t;
   };
   function comment(post, author, parent, body, key = randomUUID()) {
     const c = insert("comment", { key, post: post.id, parent, author, body, created_at: Date.now() });
@@ -646,6 +652,31 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     "content-type": "application/json",
   };
   const startedAt = Date.now() - (3 * 60 + 12) * 60_000;
+  // the phone: connecting goes through all its steps by itself, a code is wanted on the way (any but 0 is right)
+  let wechat = { state: "none", qr: null, error: null, waits: 0 };
+  let step = null;
+  const phone = (state, next) => {
+    timers.delete(step);
+    clearTimeout(step);
+    wechat = { state, qr: state === "scan" ? PHONE_QR : null, error: null, waits: state === "on" ? 2 : 0 };
+    if (next) step = later(1, next);
+  };
+  const connect = () => phone("starting", () => phone("scan", () => phone("confirm", () => phone("code"))));
+  const setPhone = (act) => {
+    const there = ["on", "off", "expired"].includes(wechat.state);
+    if (act.do === "connect") connect();
+    else if (act.do === "code") {
+      if (wechat.state !== "code") refuse("conflict", "no code is wanted now");
+      if (act.code === "0") {
+        phone("none");
+        wechat.error = "the QR code expired";
+      } else phone("on");
+    } else if (act.do === "cancel" || act.do === "disconnect") phone("none");
+    else if (act.do === "on" || act.do === "off") {
+      if (!there) refuse("conflict", "no account is connected");
+      phone(act.do);
+    } else refuse("invalid", "unknown act");
+  };
   const server = http.createServer(async (req, res) => {
     const reply = (status, body) => res.writeHead(status, headers).end(body && JSON.stringify(body));
     const { pathname, searchParams: q } = new URL(req.url, "http://fake");
@@ -659,6 +690,14 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       if (req.method === "GET" && pathname === "/health") return reply(200);
       if (req.method === "GET" && pathname === "/about")
         return reply(200, { version: "0.0.0", home: "C:\\Users\\boss\\.quattro-forum", started_at: startedAt });
+      if (pathname === "/wechat") {
+        if (req.method === "POST") {
+          let body = "";
+          for await (const chunk of req) body += chunk;
+          setPhone(JSON.parse(body));
+        }
+        return reply(200, wechat);
+      }
       // (it answers again at once, as one started anew)
       if (req.method === "POST" && pathname === "/stop") {
         setTimeout(() => sockets.clients.forEach((s) => s.terminate()), pace);

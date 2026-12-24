@@ -13,6 +13,7 @@ use crate::engine::Engines;
 use crate::pieces::Pieces;
 use crate::run::{self, Runs};
 use crate::store::{Store, now};
+use crate::wechat::{self, Phone};
 use crate::{api, schedule};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -27,6 +28,7 @@ pub struct Core {
     pub runs: Runs,
     pub pieces: Pieces,
     pub now: Lines,
+    pub phone: Phone,
     pub started_at: Ms,
     /// Ends the core; its members work on.
     pub quit: Notify,
@@ -74,6 +76,11 @@ pub fn home() -> PathBuf {
 
 /// Runs a core on `home` until it is told to quit or to stop. `Ok(false)`: there is one already.
 pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
+    serve_with(home, engines, Phone::default()).await
+}
+
+/// With a phone of its own, for tests.
+pub async fn serve_with(home: &Path, engines: Engines, phone: Phone) -> Result<bool> {
     std::fs::create_dir_all(home).with_context(|| format!("making {}", home.display()))?;
     // (given back by the system when the process ends, however it ends)
     let only = std::fs::File::options().create(true).truncate(false).write(true).open(home.join("core.lock"))?;
@@ -102,6 +109,7 @@ pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
         runs: Runs::default(),
         pieces: Pieces::new(home),
         now: Lines::default(),
+        phone,
         started_at: now(),
         quit: Notify::new(),
         stop: Notify::new(),
@@ -118,6 +126,7 @@ pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
         done = server => done?,
         () = run::work(core.clone()) => {}
         () = watch_folders(&core.store) => {}
+        () = wechat::work(&core) => {}
         () = core.quit.notified() => {}
     }
     let _ = std::fs::remove_file(&file);

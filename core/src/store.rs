@@ -17,6 +17,8 @@ use crate::model::{self, Again};
 
 #[path = "find.rs"]
 pub(crate) mod find;
+#[path = "wechat/data.rs"]
+pub(crate) mod phone;
 #[cfg(test)]
 #[path = "speed.rs"]
 mod speed;
@@ -158,7 +160,7 @@ alter table post add column waits integer not null default 0;
 const MOST_FILES: usize = 200;
 
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 11] = [
+const VERSIONS: [&str; 12] = [
     SCHEMA,
     WORK_COMES,
     FILES_COME,
@@ -178,6 +180,9 @@ const VERSIONS: [&str; 11] = [
      alter table session add column cwd text;
      update session set cwd = (select project.path from post join project on project.id = post.project
          where post.id = session.post) where engine_ref is not null;",
+    // the phone: how it stands (`wechat::data::State`), and what the boss was told there
+    "create table wechat (id integer primary key check (id = 1), state text not null);
+     create table told (key text primary key, shown integer not null) without rowid;",
 ];
 
 macro_rules! numbers {

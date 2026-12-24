@@ -44,7 +44,8 @@ import {
   defaultResolveTarget,
   MAX_UPLOAD_BYTES,
   RefusedError,
-  type SaveMemberInput,
+  isWindowActive,
+} from "./connection.ts";
 } from "./connection.ts";
 import { clipboardFiles, isImageName, openComputerFile, pathsText } from "./files.ts";
 import {
@@ -447,11 +448,6 @@ export function useJoinedIntoPost(postId: Id | null): readonly Id[] {
     () => store.getJoinedIntoPost(postId),
     () => store.getJoinedIntoPost(postId),
   );
-}
-
-function isWindowActive(): boolean {
-  if (typeof document === "undefined") return false;
-  return document.visibilityState === "visible" && document.hasFocus();
 }
 
 /** So long without the window, the boss was away: what came meanwhile is told as if they opened the post again. */
