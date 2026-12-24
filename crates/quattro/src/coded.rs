@@ -64,8 +64,14 @@ impl Notice {
         }
     }
 
-    pub fn member_joined(by: &str, member: &str, engine: &str, model: Option<&str>, role: &str) -> Self {
+    pub fn member_joined(by: &str, member: &str, engine: &str, model: Option<&str>, title: &str, role: &str) -> Self {
         let setup = model.map_or_else(|| engine.to_string(), |m| format!("{engine} · {m}"));
+        // (what it does, for an app that does not know titles as well)
+        let role = match (title, role) {
+            ("", role) => role.to_string(),
+            (title, "") => title.to_string(),
+            (title, role) => format!("{title}. {role}"),
+        };
         let text = if role.is_empty() {
             format!("{by} added {member} ({setup})")
         } else {
@@ -75,6 +81,14 @@ impl Notice {
             code: "member_joined",
             params: json!({ "by": by, "member": member, "engine": engine, "model": model, "role": role }),
             text,
+        }
+    }
+
+    pub fn member_renamed(by: &str, from: &str, to: &str) -> Self {
+        Self {
+            code: "member_renamed",
+            params: json!({ "by": by, "from": from, "to": to }),
+            text: format!("{by} renamed {from} to {to}: from now on mention @{to}"),
         }
     }
 
@@ -345,7 +359,7 @@ mod tests {
 
     #[test]
     fn notices_carry_their_code_and_values_beside_the_english() {
-        let n = Notice::member_joined("boss", "kai", "codex", Some("gpt-6"), "");
+        let n = Notice::member_joined("boss", "kai", "codex", Some("gpt-6"), "", "");
         assert_eq!(n.text, "boss added kai (codex · gpt-6)");
         assert_eq!(
             n.meta(),
@@ -353,7 +367,7 @@ mod tests {
                 "by": "boss", "member": "kai", "engine": "codex", "model": "gpt-6", "role": ""
             }})
         );
-        assert!(Notice::member_joined("lead", "noor", "agy", None, "tests").text.ends_with("(agy): tests"));
+        assert!(Notice::member_joined("lead", "noor", "agy", None, "QA", "tests").text.ends_with("(agy): QA. tests"));
         assert_eq!(Notice::chain_paused(30).meta()["params"]["count"], 30);
     }
 

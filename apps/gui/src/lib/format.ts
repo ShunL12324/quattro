@@ -237,3 +237,18 @@ export function timeAgo(iso: string): string | null {
 /** A member's role as shown: its own words, or for a lead without any, "the lead" in the app's language. */
 export const roleLabel = (m: { role: string; is_lead: boolean }) =>
   m.role || (m.is_lead ? i18n.t("common:role.lead") : "");
+
+/** A member's name as shown: the handle with a capital letter ("Kai"; its `@kai` stays as typed). */
+export const shownName = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+
+type Titled = { title?: string; role: string; is_lead: boolean };
+/** What stands beside a member's name: its job title, or its role until it has one. */
+export const besideName = (m: Titled) => (m.title ? `· ${m.title}` : roleLabel(m));
+
+/** Whether what was typed after `@` begins a member's job title or a word of it. */
+export const titleMatches = (m: { title?: string }, typed: string) =>
+  !!typed && !!m.title && [m.title, ...m.title.split(" ")].some((w) => w.toLowerCase().startsWith(typed));
+
+/** A member on one line: "Kai · Backend". */
+export const nameAndTitle = (m: { name: string; title?: string }) =>
+  m.title ? `${shownName(m.name)} · ${m.title}` : shownName(m.name);

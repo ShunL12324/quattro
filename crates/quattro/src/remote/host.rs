@@ -645,6 +645,7 @@ const ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/groups/{g}/members"),
     ("POST", "/api/groups/{g}/members"),
     ("GET", "/api/groups/{g}/former"),
+    ("GET", "/api/groups/{g}/names"),
     ("POST", "/api/groups/{g}/former/{id}/rejoin"),
     ("GET", "/api/groups/{g}/members/{name}"),
     ("PATCH", "/api/groups/{g}/members/{name}"),

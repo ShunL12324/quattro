@@ -24,13 +24,15 @@
   --office-rim: #ffffff;
 }
 :root {
-  --office-room-h: 224px;
-  --office-unit-max: 78px;
+  /* a lower window keeps six lines of the member list under the room */
+  --office-room-h: clamp(120px, 64vh - 300px, 224px);
+  --office-unit-max: 52px;
 }
 .office-room {
   display: grid;
   place-items: center;
-  height: var(--office-room-h);
+  /* a small team needs less: --team-h is the height of its room with everybody in it */
+  height: min(var(--office-room-h), var(--team-h) * var(--office-unit-max));
   margin: 0 var(--panel-pad);
   overflow: hidden;
   container-type: size;
@@ -99,21 +101,30 @@
 .office-room.empty .office-stage {
   opacity: 0.5;
 }
-/* what the pose alone does not say: stuck, or waiting for something */
+/* What the pose alone does not say: stuck, or waiting for something. It hangs over the far corner of the desk, the
+   one place beside a head where no neighbour's face is, and shrinks with the figures to stay there. */
 .office-figure > i {
+  --badge: clamp(9px, var(--unit) * 0.42, var(--u6));
   position: absolute;
-  top: 10%;
-  right: 14%;
+  top: 33%;
+  left: 29%;
   display: grid;
   place-items: center;
-  width: var(--u6);
-  height: var(--u6);
+  width: var(--badge);
+  height: var(--badge);
+  transform: translate(-50%, -50%);
   border-radius: var(--r1);
   background: var(--float);
   color: var(--muted);
   font: var(--micro);
+  font-size: calc(var(--badge) * 0.7);
+  line-height: 1;
   font-style: normal;
   font-weight: var(--strong);
+}
+.office-figure > i svg {
+  width: 70%;
+  height: 70%;
 }
 .office-figure.stuck > i {
   background: var(--danger-bg);
@@ -135,12 +146,6 @@
 }
 .team-more:hover {
   color: var(--ink);
-}
-/* a low window keeps its height for the list and the tabs */
-@media (max-height: 720px) {
-  :root {
-    --office-room-h: 136px;
-  }
 }
 
 /* ------------------------------------------------------------------ the office: a room per thread */
@@ -176,6 +181,7 @@
 }
 /* the rooms share the page's height; when they get too low for it, the page scrolls */
 .office-rooms {
+  --office-unit-max: 78px;
   display: grid;
   flex: 1 0 auto;
   grid-template-columns: repeat(var(--across), minmax(0, 1fr));
