@@ -25,6 +25,8 @@ mod background;
 mod clipboard;
 mod notify;
 
+/// The name the boss sees (`name.json`). What the app is installed as and where its data is do not follow it.
+const NAME: &str = env!("QUATTRO_SHOWN_NAME");
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const START_WAIT: Duration = Duration::from_secs(15);
 const QUIT_WAIT: Duration = Duration::from_secs(5);
@@ -428,17 +430,18 @@ fn show_main(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
+    for window in &mut context.config_mut().app.windows {
+        window.title = NAME.into();
+    }
     #[cfg(windows)]
-    let context = {
-        let mut context = context;
+    {
         if let Some((project, post)) = std::env::args_os().nth(1).and_then(|a| notify::linked_post(a.to_str()?))
             && let Some(main) = context.config_mut().app.windows.iter_mut().find(|w| w.label == "main")
         {
             main.url = tauri::WebviewUrl::App(format!("{project}/{post}").into());
         }
-        context
-    };
+    }
     let builder = tauri::Builder::default();
     #[cfg(any(windows, target_os = "macos"))]
     let builder = builder.on_window_event(background::on_window_event);
@@ -459,6 +462,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         // (links in texts open in the browser: its script takes clicks on `target="_blank"`)
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             ensure_core,
             clipboard::clipboard_files,

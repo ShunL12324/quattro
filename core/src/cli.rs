@@ -298,9 +298,10 @@ struct Session {
 impl Session {
     fn from_env() -> Result<Self> {
         let var = |name: &str| {
-            std::env::var(name).ok().filter(|v| !v.is_empty()).with_context(|| {
-                format!("this works only inside a member's session of Quattro Next ({name} is not set)")
-            })
+            std::env::var(name)
+                .ok()
+                .filter(|v| !v.is_empty())
+                .with_context(|| format!("this works only inside a member's session of Quattro ({name} is not set)"))
         };
         Ok(Self { url: var("QUATTRO_FORUM_URL")?, token: var("QUATTRO_FORUM_SESSION")? })
     }

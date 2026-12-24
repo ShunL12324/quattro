@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { useAbout, useActions, useConnection, useEngines, useText, useWorkingCount, whyNot } from "../hooks.tsx";
 import { notificationsAllowed } from "../notify.ts";
 import { type Prefs, setPrefs, usePrefs } from "../prefs.ts";
+import { checkForUpdate, installUpdate, isUpdatable, useUpdate } from "../updater.ts";
 import { ENGINE_NAMES, engineInfo, ENGINES } from "./members.ts";
 
 /** The time, looked at again twice a minute. */
@@ -131,6 +132,38 @@ function CoreGroup() {
   );
 }
 
+/** The app's own version, and a newer one if there is. */
+function UpdateRow() {
+  const t = useText().settings.update;
+  const state = useUpdate();
+  if (!isUpdatable()) return null;
+  const install = "update" in state ? () => void installUpdate(state.update) : undefined;
+  const says = {
+    idle: undefined,
+    checking: t.checking,
+    latest: t.latest,
+    restarting: t.restarting,
+    "check-failed": t.checkFailed,
+    "install-failed": t.installFailed,
+    ready: "update" in state ? t.installNote(state.update.version) : undefined,
+    downloading: t.downloading(state.kind === "downloading" ? state.percent : null),
+  }[state.kind];
+  const busy = state.kind === "checking" || state.kind === "downloading" || state.kind === "restarting";
+  return (
+    <SettingRow label={t.label} note={says}>
+      {install && !busy ? (
+        <Button tone="primary" onClick={install}>
+          {state.kind === "ready" ? t.install : t.retry}
+        </Button>
+      ) : (
+        <Button disabled={busy} onClick={() => void checkForUpdate()}>
+          {state.kind === "check-failed" ? t.retry : t.check}
+        </Button>
+      )}
+    </SettingRow>
+  );
+}
+
 export function Settings() {
   const t = useText();
   const prefs = usePrefs();
@@ -161,6 +194,7 @@ export function Settings() {
               onChange={(notify) => setPrefs({ notify })}
             />
           </SettingRow>
+          <UpdateRow />
         </SettingGroup>
         <SettingGroup title={t.settings.engines}>
           {ENGINES.map((e) => {

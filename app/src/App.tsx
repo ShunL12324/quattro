@@ -52,6 +52,7 @@ import { Members } from "./pages/Members.tsx";
 import { Post } from "./pages/Post.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { getPrefs } from "./prefs.ts";
+import { useUpdate } from "./updater.ts";
 
 /** Windows / Linux title bar controls for the frameless Tauri window (macOS uses native traffic lights). */
 function WindowButtons() {
@@ -198,6 +199,7 @@ function ProjectRailRow({
 
 function Shell() {
   const t = useText();
+  const update = useUpdate();
   const route = useRoute();
   const entryKey = useEntryKey();
   const projectIds = useProjectIds();
@@ -344,6 +346,9 @@ function Shell() {
           />
         ))}
       </RailGroup>
+      {(update.kind === "ready" || update.kind === "install-failed") && (
+        <RailRow icon="retry" label={t.rail.update(update.update.version)} onClick={() => openSettings()} />
+      )}
       <RailRow
         icon="settings"
         label={t.settings.title}

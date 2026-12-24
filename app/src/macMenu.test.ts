@@ -2,6 +2,7 @@ import type { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, expect, it, vi } from "vitest";
 
+import shown from "../src-tauri/name.json";
 import config from "../src-tauri/tauri.conf.json";
 import mac from "../src-tauri/tauri.macos.conf.json";
 import { installMacMenu } from "./macMenu.ts";
@@ -39,7 +40,7 @@ it("installs the Chinese native menu and connects its three shortcuts to the app
         }[];
       };
     };
-    expect(options.items.map((menu) => menu.text)).toEqual(["Quattro Next", "文件", "编辑", "显示", "窗口", "帮助"]);
+    expect(options.items.map((menu) => menu.text)).toEqual([shown.name, "文件", "编辑", "显示", "窗口", "帮助"]);
     for (const item of options.items.flatMap((menu) => menu.items)) {
       if (item.accelerator) shortcuts.set(item.accelerator, item.handler);
     }

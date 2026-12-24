@@ -2,6 +2,11 @@
 // read strings and formatters from here.
 import { type Ms, type PostState, type Refusal, type WorkState } from "@quattro/contract";
 
+import shown from "../src-tauri/name.json";
+
+/** The name the boss sees; the installer and the window read it there too. */
+const NAME = shown.name;
+
 export type Locale = "zh" | "en";
 
 export interface Text {
@@ -17,6 +22,7 @@ export interface Text {
     emptyProjects: string;
     members: string;
     settings: string;
+    update: (version: string) => string;
   };
   menu: {
     file: string;
@@ -240,6 +246,19 @@ export interface Text {
     notify: string;
     notifyNote: string;
     notifyBlocked: string;
+    update: {
+      label: string;
+      check: string;
+      checking: string;
+      latest: string;
+      install: string;
+      installNote: (version: string) => string;
+      downloading: (percent: number | null) => string;
+      restarting: string;
+      checkFailed: string;
+      installFailed: string;
+      retry: string;
+    };
     engines: string;
     ready: string;
     core: string;
@@ -482,7 +501,7 @@ const FOLDER_REFUSED_ZH: [begins: string, zh: string][] = [
 
 const ZH: Text = {
   locale: "zh",
-  appName: "Quattro Next",
+  appName: NAME,
   boss: "你",
   moderator: "版主",
   rail: {
@@ -493,6 +512,7 @@ const ZH: Text = {
     emptyProjects: "还没有项目",
     members: "成员",
     settings: "设置",
+    update: (version) => `有新版本 ${version}`,
   },
   menu: {
     file: "文件",
@@ -500,11 +520,11 @@ const ZH: Text = {
     view: "显示",
     window: "窗口",
     help: "帮助",
-    about: "关于 Quattro Next",
+    about: `关于 ${NAME}`,
     services: "服务",
-    hide: "隐藏 Quattro Next",
+    hide: `隐藏 ${NAME}`,
     hideOthers: "隐藏其他应用",
-    quit: "退出 Quattro Next",
+    quit: `退出 ${NAME}`,
     newPost: "发帖",
     back: "返回",
     undo: "撤销",
@@ -715,7 +735,20 @@ const ZH: Text = {
     themes: { system: "跟随系统", light: "浅色", dark: "深色" },
     notify: "通知",
     notifyNote: "帖子等你、停下或做完时提醒",
-    notifyBlocked: "Mac 没有允许 Quattro Next 发通知。请到“系统设置”的“通知”里允许",
+    notifyBlocked: `Mac 没有允许 ${NAME} 发通知。请到“系统设置”的“通知”里允许`,
+    update: {
+      label: "更新",
+      check: "检查更新",
+      checking: "正在检查…",
+      latest: "已经是最新",
+      install: "更新并重启",
+      installNote: (version) => `有新版本 ${version}。窗口会关一下再打开，成员手上的活不会丢。`,
+      downloading: (percent) => (percent === null ? "正在下载…" : `正在下载 ${percent}%`),
+      restarting: "正在重启…",
+      checkFailed: "没能检查更新，请看看网络",
+      installFailed: "没能更新，现在的版本照常能用",
+      retry: "重试",
+    },
     engines: "引擎",
     ready: "可用",
     core: "后台",
@@ -782,7 +815,7 @@ const ZH: Text = {
 
 const EN: Text = {
   locale: "en",
-  appName: "Quattro Next",
+  appName: NAME,
   boss: "You",
   moderator: "Moderator",
   rail: {
@@ -793,6 +826,7 @@ const EN: Text = {
     emptyProjects: "No projects yet",
     members: "Members",
     settings: "Settings",
+    update: (version) => `Update ${version} is ready`,
   },
   menu: {
     file: "File",
@@ -800,11 +834,11 @@ const EN: Text = {
     view: "View",
     window: "Window",
     help: "Help",
-    about: "About Quattro Next",
+    about: `About ${NAME}`,
     services: "Services",
-    hide: "Hide Quattro Next",
+    hide: `Hide ${NAME}`,
     hideOthers: "Hide Others",
-    quit: "Quit Quattro Next",
+    quit: `Quit ${NAME}`,
     newPost: "New Post",
     back: "Back",
     undo: "Undo",
@@ -1017,8 +1051,21 @@ const EN: Text = {
     themes: { system: "System", light: "Light", dark: "Dark" },
     notify: "Notifications",
     notifyNote: "When a post is waiting for you, stops, or is solved",
-    notifyBlocked:
-      "Your Mac does not allow Quattro Next to notify you. Allow it in System Settings, under Notifications",
+    notifyBlocked: `Your Mac does not allow ${NAME} to notify you. Allow it in System Settings, under Notifications`,
+    update: {
+      label: "Updates",
+      check: "Check for updates",
+      checking: "Checking…",
+      latest: "Up to date",
+      install: "Update and restart",
+      installNote: (version) =>
+        `Version ${version} is ready. The window closes and opens again; members lose none of their work.`,
+      downloading: (percent) => (percent === null ? "Downloading…" : `Downloading ${percent}%`),
+      restarting: "Restarting…",
+      checkFailed: "Could not check for updates. Is the network there?",
+      installFailed: "The update did not work; this version goes on as before",
+      retry: "Try again",
+    },
     engines: "Engines",
     ready: "Ready",
     core: "Background service",
