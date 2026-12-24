@@ -8,7 +8,7 @@ import { Avatar, Icon } from "../../design";
 import { arrive } from "../../design/motion";
 import { errorText, type Message, sibling, UNSENT } from "../../lib/api";
 import { chatMessageId, focusChatMessage } from "../../lib/focus";
-import { askPrompt, fullTime, hhmm, previewText } from "../../lib/format";
+import { askPrompt, fullTime, hhmm, previewText, shownName } from "../../lib/format";
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText, noticeTone } from "../../lib/notice";
@@ -296,7 +296,7 @@ export const MessageRow = memo(function MessageRow({
 }: {
   m: Message;
   forms: Record<string, string>;
-  /** The sender's role (members only). */
+  /** The sender's title or role (members only). */
   role?: string;
   names: Set<string>;
   groupId: number;
@@ -495,7 +495,7 @@ export const MessageRow = memo(function MessageRow({
             <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} />
           </button>
         ) : (
-          <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={m.sender} />
+          <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={shownName(m.sender)} />
         )}
         <div className="message-in">
           <div className="by">
@@ -503,13 +503,13 @@ export const MessageRow = memo(function MessageRow({
               <button
                 type="button"
                 className="message-name"
-                aria-label={t("message.viewMember", { name: m.sender })}
+                aria-label={t("message.viewMember", { name: shownName(m.sender) })}
                 onClick={openMember}
               >
-                <b>{m.sender}</b>
+                <b>{shownName(m.sender)}</b>
               </button>
             ) : (
-              <b>{from ? from.lead : m.sender}</b>
+              <b>{from ? from.lead : shownName(m.sender)}</b>
             )}
             {!from && role && <small className="clip sender-role">{role}</small>}
             <RelayFrom m={m} groupId={groupId} />

@@ -8,7 +8,7 @@ import { Avatar, GroupMark, Icon } from "../design";
 import { useForms } from "../design/helpers";
 import type { LibraryDoc, LibrarySearchHit, Message } from "../lib/api";
 import { goTo } from "../lib/focus";
-import { plain, shortWhen } from "../lib/format";
+import { plain, shortWhen, shownName } from "../lib/format";
 import { actions, EMPTY, getState, groupChanges, threadToOpen, useStore } from "../lib/store";
 import { mainOf, projectOf, several, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { DialogLayer } from "../ui/Dialog";
@@ -228,8 +228,8 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     const people: Item[] = members.map((m) => ({
       key: `m${m.id}`,
       icon: <Avatar form={forms[m.name]} seed={m.name} size="sm" />,
-      label: m.name,
-      detail: m.is_lead ? undefined : m.role,
+      label: shownName(m.name),
+      detail: m.title || (m.is_lead ? undefined : m.role),
       badge: m.is_lead ? t("common:role.lead") : kind.member,
       run: () => actions.setView("member", m.name),
     }));
