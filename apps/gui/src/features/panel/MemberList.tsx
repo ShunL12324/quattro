@@ -4,7 +4,7 @@
 // - waiting: what for and how long (only waiting on the boss stands out, and 待你决定 opens it);
 // - idle: name and role; error: the result and 重试 (only then); stopped: the result.
 // Hovering or focusing a working row shows its whole command, the steps before it and the tokens; a click or
-// Enter opens the member's page (a modal, #617); right-click or Shift+F10: mention, page, run log, stop.
+// Enter opens the member's page (over the panel); right-click or Shift+F10: mention, page, run log, stop.
 import {
   type CSSProperties,
   memo,
@@ -136,7 +136,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
   const row = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
-  // its page is open (a modal over the window): the row stays marked meanwhile
+  // its page is open (over the panel): the row stays marked meanwhile
   const profiled = useStore((s) => s.view === "member" && s.focusMember === m.name);
   // a decision without a card: the question it asked
   const ask = useStore((s) =>
