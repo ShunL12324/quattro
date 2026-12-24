@@ -62,8 +62,9 @@ export interface State {
   stagesOpen: Record<CardStatus, boolean>;
   /** How many finished cards the 已完成 stage shows (more on request). */
   doneShown: number;
-  /** Each group's changes: its roots, and how many more the daemon left out (it lists 30). */
-  changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number }>;
+  /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
+   *  it is still reading the others (the first time). */
+  changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number; partial: boolean }>;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
   /** Open the newest run's log when the member page loads (from a failure notice). */
@@ -374,8 +375,8 @@ async function refreshChanges(chat: number, fresh = true) {
   changesRequests.set(id, token);
   const current = () =>
     changesRequests.get(id) === token && state.api === api && state.groups.find((g) => g.id === id)?.cwd === cwd;
-  const save = ({ roots, roots_hidden }: { roots: ChangeRoot[]; roots_hidden?: number }) => {
-    if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, hidden: roots_hidden ?? 0 } } }));
+  const save = ({ roots, roots_hidden = 0, partial = false }: Awaited<ReturnType<Api["changes"]>>) => {
+    if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, hidden: roots_hidden, partial } } }));
   };
   try {
     let result = await api.changes(id, fresh && !!groupChanges(state, id));

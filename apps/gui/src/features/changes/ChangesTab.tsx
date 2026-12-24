@@ -457,6 +457,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
             </section>
           );
         })}
+        {changes?.partial && <small className="changes-note">{t("loading")}</small>}
         {!!changes?.hidden && <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>}
       </div>
 

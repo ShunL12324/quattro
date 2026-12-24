@@ -4,9 +4,10 @@
 //! worktree has that its base branch does not, and its recent commits; any of them can be
 //! opened as a diff.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -35,6 +36,8 @@ const SKIP: &[&str] = &[
 ];
 const SCAN_DEPTH: usize = 4;
 const MAX_ROOTS: usize = 30;
+/// Repositories read at the same time (so also the git processes).
+const MAX_WORKERS: usize = 8;
 const MAX_DIFF: usize = 400 * 1024;
 /// A worktree's unmerged commits listed at most.
 const MAX_AHEAD: usize = 30;
@@ -105,7 +108,7 @@ pub struct Graph {
     pub web: Option<Web>,
 }
 
-#[derive(Default, Serialize, Clone, Debug)]
+#[derive(Default, Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct FileChange {
     pub path: String,
     /// M modified · A added · D deleted · R renamed · ? untracked · U conflict
@@ -157,6 +160,9 @@ pub struct Changes {
     pub roots_hidden: usize,
 }
 
+/// How long a first request waits for the whole result before it takes what is ready.
+const FIRST_WAIT: Duration = Duration::from_millis(100);
+
 #[derive(Default)]
 pub struct Cache {
     groups: Mutex<HashMap<i64, Arc<GroupChanges>>>,
@@ -165,16 +171,20 @@ pub struct Cache {
 struct GroupChanges {
     dir: PathBuf,
     latest: Mutex<Option<(Instant, Arc<Changes>)>>,
-    scan: tokio::sync::Mutex<()>,
+    /// Held during a scan, with what it can reuse from the one before.
+    scan: Arc<tokio::sync::Mutex<Memo>>,
+    /// The first scan's repositories so far, in display order.
+    partial: tokio::sync::watch::Sender<Arc<Changes>>,
     invalidated: Mutex<Instant>,
 }
 
 impl GroupChanges {
     async fn refresh(&self, since: Instant, previous: Option<Instant>) -> Result<Arc<Changes>> {
         // Concurrent opens share one scan. A turn ending mid-scan queues a newer one.
-        let _scan = self.scan.lock().await;
+        let mut memo = self.scan.clone().lock_owned().await;
         let since = since.max(*self.invalidated.lock().unwrap());
-        if let Some((started, roots)) = &*self.latest.lock().unwrap()
+        let latest = self.latest.lock().unwrap().clone();
+        if let Some((started, roots)) = &latest
             && *started >= since
             && Some(*started) != previous
         {
@@ -182,22 +192,59 @@ impl GroupChanges {
         }
         let started = Instant::now();
         let dir = self.dir.clone();
-        let roots = Arc::new(tokio::task::spawn_blocking(move || collect(&dir)).await?);
+        let partial = latest.is_none().then(|| self.partial.clone());
+        // (the scan keeps the lock, also when nobody waits for it any more)
+        let roots = Arc::new(
+            tokio::task::spawn_blocking(move || {
+                collect_with(&dir, &mut memo, |ready| {
+                    if let Some(partial) = &partial {
+                        partial.send_replace(Arc::new(Changes { roots: ready.to_vec(), roots_hidden: 0 }));
+                    }
+                })
+            })
+            .await?,
+        );
         *self.latest.lock().unwrap() = Some((started, roots.clone()));
+        self.partial.send_replace(Default::default());
         Ok(roots)
     }
 
-    fn background(self: Arc<Self>, since: Instant) {
+    fn background(self: Arc<Self>, since: Instant) -> tokio::task::JoinHandle<Result<Arc<Changes>>> {
         tokio::spawn(async move {
-            if let Err(err) = self.refresh(since, None).await {
+            let result = self.refresh(since, None).await;
+            if let Err(err) = &result {
                 eprintln!("quattro: refreshing changes: {err}");
             }
-        });
+            result
+        })
+    }
+
+    /// The first result: all of it if that is quick, else the repositories ready by then.
+    async fn first(self: Arc<Self>, since: Instant) -> Result<Snapshot> {
+        let mut partial = self.partial.subscribe();
+        let mut scan = self.background(since);
+        let some = async {
+            tokio::time::sleep(FIRST_WAIT).await;
+            partial.wait_for(|c| !c.roots.is_empty()).await.map(|c| c.clone())
+        };
+        tokio::select! {
+            changes = &mut scan => Ok(Snapshot { changes: changes??, stale: false, partial: false }),
+            Ok(changes) = some => Ok(Snapshot { changes, stale: true, partial: true }),
+        }
     }
 }
 
+/// What a request for a group's changes gets.
+pub struct Snapshot {
+    pub changes: Arc<Changes>,
+    /// A newer result is on its way: ask again with `fresh`.
+    pub stale: bool,
+    /// The first scan is not over: more repositories follow.
+    pub partial: bool,
+}
+
 impl Cache {
-    pub async fn get(&self, id: i64, dir: PathBuf, fresh: bool) -> Result<(Arc<Changes>, bool)> {
+    pub async fn get(&self, id: i64, dir: PathBuf, fresh: bool) -> Result<Snapshot> {
         let group = {
             let mut groups = self.groups.lock().unwrap();
             if groups.get(&id).is_none_or(|g| g.dir != dir) {
@@ -207,27 +254,29 @@ impl Cache {
                         dir,
                         latest: Mutex::default(),
                         scan: Default::default(),
+                        partial: Default::default(),
                         invalidated: Mutex::new(Instant::now()),
                     }),
                 );
             }
             groups[&id].clone()
         };
+        let whole = |changes| Snapshot { changes, stale: false, partial: false };
         let since = Instant::now() - Duration::from_secs(2);
         let cached = group.latest.lock().unwrap().clone();
-        if let Some((started, roots)) = cached {
-            if fresh {
-                // Refresh even when a file changed just after the last snapshot. If another
-                // reader already refreshed that snapshot, share its result.
-                return Ok((group.refresh(since, Some(started)).await?, false));
-            }
-            let stale = started < since || started < *group.invalidated.lock().unwrap();
-            if stale {
-                group.background(since);
-            }
-            return Ok((roots, stale));
+        let Some((started, changes)) = cached else {
+            return if fresh { Ok(whole(group.refresh(since, None).await?)) } else { group.first(since).await };
+        };
+        if fresh {
+            // Refresh even when a file changed just after the last snapshot. If another
+            // reader already refreshed that snapshot, share its result.
+            return Ok(whole(group.refresh(since, Some(started)).await?));
         }
-        Ok((group.refresh(since, None).await?, false))
+        let stale = started < since || started < *group.invalidated.lock().unwrap();
+        if stale {
+            group.background(since);
+        }
+        Ok(Snapshot { changes, stale, partial: false })
     }
 
     pub fn turn_ended(&self, id: i64) {
@@ -255,7 +304,8 @@ pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Outp
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
-    let out = git_output(dir, args)?;
+    // (reading never takes the index lock, which could fail a member's own git command)
+    let out = git_output(dir, &[&["--no-optional-locks"], args].concat())?;
     // `git diff --no-index` exits 1 when the files differ; that is a result, not a failure
     let differs = args.contains(&"--no-index") && out.status.code() == Some(1);
     if !out.status.success() && !differs {
@@ -505,72 +555,60 @@ fn scan(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// Walk the same HEAD or base..HEAD range as git log without launching a process.
-fn history(repo: &git2::Repository, base: Option<&str>, limit: usize) -> Result<Vec<Commit>> {
+/// Commits as listed, and how many there are in all (with a base; else only those listed).
+type History = (Vec<Commit>, usize);
+
+/// git's English relative time.
+fn age(committed_at: &str) -> String {
+    let Ok(at) = chrono::DateTime::parse_from_rfc3339(committed_at) else { return String::new() };
+    let age = (chrono::Utc::now() - at.to_utc()).num_seconds().max(0);
+    let (count, unit) =
+        [(31536000, "year"), (2592000, "month"), (86400, "day"), (3600, "hour"), (60, "minute"), (1, "second")]
+            .into_iter()
+            .find(|(span, _)| age >= *span)
+            .map(|(span, unit)| (age / span, unit))
+            .unwrap_or((0, "second"));
+    format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
+}
+
+/// Walk the same `head` or base..head range as git log without launching a process.
+fn history(repo: &git2::Repository, head: git2::Oid, base: Option<git2::Oid>, limit: usize) -> Result<History> {
     let mut walk = repo.revwalk()?;
     walk.set_sorting(git2::Sort::TIME)?;
-    if let Err(err) = walk.push_head() {
-        if matches!(err.code(), git2::ErrorCode::UnbornBranch | git2::ErrorCode::NotFound) {
-            return Ok(vec![]);
-        }
-        return Err(err.into());
-    }
+    walk.push(head)?;
     if let Some(base) = base {
-        walk.hide(repo.revparse_single(base)?.id())?;
+        walk.hide(base)?;
     }
-    walk.take(limit)
+    let listed = walk
+        .by_ref()
+        .take(limit)
         .map(|oid| {
             let commit = repo.find_commit(oid?)?;
             let time = commit.time();
             let utc = chrono::DateTime::from_timestamp(time.seconds(), 0).context("invalid commit time")?;
             let zone = chrono::FixedOffset::east_opt(time.offset_minutes() * 60).context("invalid git timezone")?;
             let committed_at = utc.with_timezone(&zone).to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-            let age = (chrono::Utc::now() - utc).num_seconds().max(0);
-            let (count, unit) =
-                [(31536000, "year"), (2592000, "month"), (86400, "day"), (3600, "hour"), (60, "minute"), (1, "second")]
-                    .into_iter()
-                    .find(|(span, _)| age >= *span)
-                    .map(|(span, unit)| (age / span, unit))
-                    .unwrap_or((0, "second"));
             Ok(Commit {
                 sha: commit.as_object().short_id()?.as_str().context("invalid commit id")?.into(),
                 subject: String::from_utf8_lossy(commit.summary_bytes().unwrap_or_default()).into_owned(),
-                when: format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" }),
+                when: age(&committed_at),
                 committed_at,
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>>>()?;
+    let total = listed.len() + if base.is_some() { walk.count() } else { 0 };
+    Ok((listed, total))
 }
 
-/// How many commits `HEAD` has that `base` has not (counted, not read).
-fn count_ahead(path: &Path, repo: Option<&git2::Repository>, base: &str) -> usize {
-    let native = || -> Result<usize> {
-        let repo = repo.context("no repository")?;
-        let mut walk = repo.revwalk()?;
-        walk.push_head()?;
-        walk.hide(repo.revparse_single(base)?.id())?;
-        Ok(walk.count())
-    };
-    native()
-        .ok()
-        .or_else(|| git(path, &["rev-list", "--count", &format!("{base}..HEAD")]).ok()?.trim().parse().ok())
-        .unwrap_or(MAX_AHEAD)
-}
-
-fn commits(path: &Path, repo: Option<&git2::Repository>, base: Option<&str>, limit: usize) -> Vec<Commit> {
-    if let Some(repo) = repo
-        && let Ok(commits) = history(repo, base, limit)
-    {
-        return commits;
-    }
-    // Git can read repository formats and extensions unsupported by libgit2.
-    let limit = limit.to_string();
+/// Git's own log, for repository formats and extensions libgit2 cannot read.
+fn git_history(path: &Path, base: Option<&str>, limit: usize) -> History {
+    let max = limit.to_string();
     let range = base.map(|b| format!("{b}..HEAD"));
     // the subject last: it is the only field that may hold anything
     let mut args = vec!["log", "--format=%h%x09%cr%x09%cI%x09%s"];
-    args.extend(["-n", &limit]);
+    args.extend(["-n", &max]);
     args.extend(range.as_deref());
-    git(path, &args)
+    let listed: Vec<_> = git(path, &args)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
@@ -578,7 +616,53 @@ fn commits(path: &Path, repo: Option<&git2::Repository>, base: Option<&str>, lim
             let (sha, when, committed_at) = (p.next()?.into(), p.next()?.into(), p.next()?.into());
             Some(Commit { sha, when, committed_at, subject: p.next().unwrap_or("").into() })
         })
-        .collect()
+        .collect();
+    let total = match &range {
+        Some(range) if listed.len() == limit => {
+            git(path, &["rev-list", "--count", range]).ok().and_then(|n| n.trim().parse().ok())
+        }
+        _ => None,
+    };
+    let total = total.unwrap_or(listed.len());
+    (listed, total)
+}
+
+/// The history of HEAD (without its base's), read again only when one of the two moved.
+fn commits(
+    path: &Path,
+    repo: Option<&git2::Repository>,
+    base: Option<&str>,
+    limit: usize,
+    old: &RootMemo,
+    new: &mut RootMemo,
+) -> History {
+    let native = || -> Result<(HistoryKey, History)> {
+        let repo = repo.context("no repository")?;
+        let head = match repo.head() {
+            Ok(head) => head.peel_to_commit()?.id(),
+            Err(e) if matches!(e.code(), git2::ErrorCode::UnbornBranch | git2::ErrorCode::NotFound) => {
+                return Ok((None, Default::default()));
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let base = base.map(|b| repo.revparse_single(b).map(|o| o.id())).transpose()?;
+        let key = Some((head, base));
+        if old.history.0 == key {
+            let (mut listed, total) = old.history.1.clone();
+            for c in &mut listed {
+                c.when = age(&c.committed_at);
+            }
+            return Ok((key, (listed, total)));
+        }
+        Ok((key, history(repo, head, base, limit)?))
+    };
+    match native() {
+        Ok(read) => {
+            new.history = read;
+            new.history.1.clone()
+        }
+        Err(_) => git_history(path, base, limit),
+    }
 }
 
 fn native_status(repo: &git2::Repository) -> Result<Vec<FileChange>> {
@@ -645,8 +729,40 @@ fn git_status(repo: &Path) -> Vec<FileChange> {
     out
 }
 
-/// A single NUL-delimited numstat for the checkout, including both staged and unstaged edits.
-fn tracked_counts(path: &Path) -> Result<HashMap<String, Option<(u64, u64)>>> {
+/// Added and removed lines by path; none for a binary file.
+type Counts = HashMap<String, Option<(u64, u64)>>;
+
+/// Lines of the checkout's tracked files against HEAD, both staged and unstaged edits. No process is
+/// launched: on a busy Windows machine that alone can take longer than the whole scan.
+fn tracked_counts(repo: &git2::Repository) -> Result<Counts> {
+    let head = match repo.head() {
+        Ok(head) => Some(head.peel_to_tree()?),
+        Err(e) if matches!(e.code(), git2::ErrorCode::UnbornBranch | git2::ErrorCode::NotFound) => None,
+        Err(e) => return Err(e.into()),
+    };
+    let mut options = git2::DiffOptions::new();
+    options.ignore_submodules(true);
+    let mut diff = repo.diff_tree_to_workdir_with_index(head.as_ref(), Some(&mut options))?;
+    diff.find_similar(Some(git2::DiffFindOptions::new().renames(true)))?;
+    let mut counts = HashMap::new();
+    for (at, delta) in diff.deltas().enumerate() {
+        let file = if delta.status() == git2::Delta::Deleted { delta.old_file() } else { delta.new_file() };
+        let name = String::from_utf8_lossy(file.path_bytes().context("missing file path")?).into_owned();
+        // (whether a file is binary is known only once its patch is made)
+        let lines = match git2::Patch::from_diff(&diff, at)? {
+            Some(patch) if !patch.delta().flags().is_binary() => {
+                let (_, added, removed) = patch.line_stats()?;
+                Some((added as u64, removed as u64))
+            }
+            _ => None,
+        };
+        counts.insert(name, lines);
+    }
+    Ok(counts)
+}
+
+/// Fallback for repositories that libgit2 cannot read: a single NUL-delimited numstat.
+fn git_tracked_counts(path: &Path) -> Result<Counts> {
     let diff = |base: &str| {
         git(
             path,
@@ -724,14 +840,45 @@ fn untracked_lines(root: &Path, path: &Path, repo: Option<&git2::Repository>) ->
     }
 }
 
-fn status(path: &Path, repo: Option<&git2::Repository>, others: &[PathBuf]) -> Vec<FileChange> {
+/// When a file was last written, and its size.
+fn stamp(path: &Path) -> Stamp {
+    path.symlink_metadata().ok().map(|m| (m.modified().ok(), m.len()))
+}
+
+/// The changed files. Their lines are counted again only when something that decides them changed:
+/// HEAD, the index, which files are changed, or one of those files.
+fn status(
+    path: &Path,
+    repo: Option<&git2::Repository>,
+    others: &[PathBuf],
+    old: &RootMemo,
+    new: &mut RootMemo,
+) -> Vec<FileChange> {
     let mut files = repo.and_then(|r| native_status(r).ok()).unwrap_or_else(|| git_status(path));
     files.retain(|f| {
         let full = path.join(&f.path);
         !others.iter().any(|o| o != path && o.starts_with(path) && full.starts_with(o))
     });
-    let tracked =
-        if files.iter().any(|f| f.status != "?" && f.status != "U") { tracked_counts(path).ok() } else { None };
+    if files.is_empty() {
+        return files;
+    }
+    // (read before counting: a file written meanwhile no longer matches at the next scan)
+    let key = repo.map(|r| CountsKey {
+        head: r.head().ok().and_then(|h| h.target()),
+        index: stamp(&r.path().join("index")),
+        files: files.iter().map(|f| (f.path.clone(), f.status.clone(), stamp(&path.join(&f.path)))).collect(),
+    });
+    if let Some((counted, files)) = &old.counts
+        && key.as_ref() == Some(counted)
+    {
+        new.counts = old.counts.clone();
+        return files.clone();
+    }
+    let tracked = if files.iter().any(|f| f.status != "?" && f.status != "U") {
+        repo.and_then(|r| tracked_counts(r).ok()).or_else(|| git_tracked_counts(path).ok())
+    } else {
+        None
+    };
     for f in &mut files {
         let counts = match f.status.as_str() {
             "?" => untracked_lines(path, Path::new(&f.path), repo).map(|n| (n, 0)),
@@ -740,10 +887,32 @@ fn status(path: &Path, repo: Option<&git2::Repository>, others: &[PathBuf]) -> V
         };
         (f.added, f.removed) = counts.unzip();
     }
+    new.counts = key.map(|key| (key, files.clone()));
     files
 }
 
-fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf]) -> Root {
+type Stamp = Option<(Option<std::time::SystemTime>, u64)>;
+type HistoryKey = Option<(git2::Oid, Option<git2::Oid>)>;
+
+#[derive(Clone, PartialEq, Eq)]
+struct CountsKey {
+    head: Option<git2::Oid>,
+    index: Stamp,
+    files: Vec<(String, String, Stamp)>,
+}
+
+/// The slow parts of a repository's last scan, each with what it was read from.
+#[derive(Default)]
+struct RootMemo {
+    history: (HistoryKey, History),
+    counts: Option<(CountsKey, Vec<FileChange>)>,
+}
+
+/// By the repository's path; one that is gone leaves with the next scan.
+type Memo = HashMap<PathBuf, RootMemo>;
+
+fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf], old: &RootMemo) -> (Root, RootMemo) {
+    let mut memo = RootMemo::default();
     let repo = git2::Repository::open(&r.path).ok();
     let branch = repo
         .as_ref()
@@ -759,49 +928,77 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf]) -> Root {
             Err(_) => crate::app::dunce(&r.path),
         }
     };
-    let ahead = match &r.base {
-        Some(base) if base != &branch => commits(&r.path, repo.as_ref(), Some(base), MAX_AHEAD),
-        _ => vec![],
+    let mut read = |base, limit| commits(&r.path, repo.as_ref(), base, limit, old, &mut memo);
+    let (ahead, ahead_total) = match &r.base {
+        Some(base) if base != &branch => read(Some(base), MAX_AHEAD),
+        _ => Default::default(),
     };
-    let ahead_total = match &r.base {
-        Some(base) if ahead.len() == MAX_AHEAD => count_ahead(&r.path, repo.as_ref(), base),
-        _ => ahead.len(),
-    };
-    let recent = if r.kind == "worktree" { vec![] } else { commits(&r.path, repo.as_ref(), None, 5) };
+    let recent = if r.kind == "worktree" { vec![] } else { read(None, 5).0 };
     let remote = repo.as_ref().and_then(remote_web);
     let pushed = match (&repo, &remote) {
         (Some(repo), Some((name, _))) => on_remote(repo, name, &branch),
         _ => false,
     };
-    Root {
+    let files = status(&r.path, repo.as_ref(), paths, old, &mut memo);
+    let root = Root {
         path: crate::app::dunce(&r.path),
         name,
         kind: r.kind,
         branch,
         base: r.base.clone(),
-        files: status(&r.path, repo.as_ref(), paths),
+        files,
         ahead,
         ahead_total,
         recent,
         web: remote.map(|(_, web)| web),
         pushed,
-    }
+    };
+    (root, memo)
 }
 
-/// Every root under the group directory with its changes.
-pub fn collect(dir: &Path) -> Changes {
+/// Every root under the group directory with its changes, reusing what `memo` still knows. `ready`
+/// gets the roots done so far, in display order, whenever there are more.
+fn collect_with(dir: &Path, memo: &mut Memo, ready: impl Fn(&[Root])) -> Changes {
     let (found, roots_hidden) = discover(dir);
     let dir = canon(dir);
     let paths: Vec<_> = found.iter().map(|r| r.path.clone()).collect();
-    // Keep display order stable and bound concurrent git processes in large groups.
+    let old = std::mem::take(memo);
+    let none = RootMemo::default();
+    let next = AtomicUsize::new(0);
+    let (send, results) = std::sync::mpsc::channel();
     let mut roots = Vec::with_capacity(found.len());
-    for batch in found.chunks(8) {
-        std::thread::scope(|scope| {
-            let workers: Vec<_> = batch.iter().map(|r| scope.spawn(|| inspect(r, &dir, &paths))).collect();
-            roots.extend(workers.into_iter().map(|w| w.join().expect("git status worker panicked")));
-        });
-    }
+    std::thread::scope(|scope| {
+        for _ in 0..found.len().min(MAX_WORKERS) {
+            let send = send.clone();
+            let (next, found, old, none, dir, paths) = (&next, &found, &old, &none, &dir, &paths);
+            scope.spawn(move || {
+                loop {
+                    let at = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(r) = found.get(at) else { break };
+                    let _ = send.send((at, inspect(r, dir, paths, old.get(&r.path).unwrap_or(none))));
+                }
+            });
+        }
+        drop(send);
+        let mut waiting = BTreeMap::new();
+        for (at, (root, kept)) in results {
+            memo.insert(found[at].path.clone(), kept);
+            waiting.insert(at, root);
+            let before = roots.len();
+            while let Some(root) = waiting.remove(&roots.len()) {
+                roots.push(root);
+            }
+            if roots.len() > before {
+                ready(&roots);
+            }
+        }
+    });
     Changes { roots, roots_hidden }
+}
+
+#[cfg(test)]
+fn collect(dir: &Path) -> Changes {
+    collect_with(dir, &mut Memo::new(), |_| {})
 }
 
 /// A diff from one root: uncommitted (`working`, optionally one file), a worktree's unmerged work
@@ -1312,6 +1509,17 @@ mod tests {
         assert_eq!(counts("new"), Some((2, 0)));
         assert_eq!(counts("bin"), None);
         assert_eq!(counts("image.bin"), None);
+        // the same as git counts, also with line endings it converts and a file moved and edited
+        run(dir, &["config", "core.autocrlf", "true"]);
+        let text: String = (0..20).map(|n| format!("line {n}\n")).collect();
+        std::fs::write(dir.join("long"), &text).unwrap();
+        run(dir, &["add", "long"]);
+        run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "long"]);
+        run(dir, &["mv", "long", "moved"]);
+        std::fs::write(dir.join("moved"), text.replace('\n', "\r\n") + "more\r\n").unwrap();
+        let native = tracked_counts(&git2::Repository::open(dir).unwrap()).unwrap();
+        assert_eq!(native["moved"], Some((1, 0)));
+        assert_eq!(native, git_tracked_counts(dir).unwrap());
     }
 
     #[test]
@@ -1352,6 +1560,83 @@ mod tests {
         std::fs::remove_dir_all(path).unwrap();
     }
 
+    #[test]
+    fn a_scan_reuses_only_what_did_not_change() {
+        let top = std::env::temp_dir().join(format!("quattro-memo-{}", std::process::id()));
+        let main = top.join("main");
+        std::fs::create_dir_all(&main).unwrap();
+        repo(&main);
+        run(&main, &["worktree", "add", "-q", "-b", "work", "../work"]);
+        let work = top.join("work");
+        let mut memo = Memo::new();
+        // what a scan with the memo says is what one without it says
+        let mut scan = || {
+            let seen = std::cell::RefCell::new(vec![]);
+            let changes = collect_with(&main, &mut memo, |ready| seen.borrow_mut().push(ready.len()));
+            let json = |c: &Changes| {
+                let mut v = serde_json::to_value(c).unwrap();
+                for root in v["roots"].as_array_mut().unwrap() {
+                    for list in ["ahead", "recent"] {
+                        for commit in root[list].as_array_mut().unwrap() {
+                            commit.as_object_mut().unwrap().remove("when"); // may pass a second in between
+                        }
+                    }
+                }
+                v
+            };
+            assert_eq!(json(&changes), json(&collect(&main)));
+            let seen = seen.into_inner();
+            assert!(seen.is_sorted() && seen.last() == Some(&changes.roots.len()));
+            changes.roots.into_iter().find(|r| r.kind == "worktree").unwrap()
+        };
+        assert!(scan().files.is_empty());
+        // a tracked and a new file, then both edited again
+        for (text, lines) in [("one\n", 1), ("one\ntwo\n", 2), ("one\ntwo\nthree\n", 3)] {
+            std::fs::write(work.join("new.txt"), text).unwrap();
+            std::fs::write(work.join("a.txt"), text).unwrap();
+            let files = scan().files;
+            assert_eq!(files.len(), 2);
+            assert_eq!(files.iter().find(|f| f.path == "new.txt").unwrap().added, Some(lines));
+            assert_eq!(scan().files, files);
+        }
+        // staged, committed, then the base catches up
+        run(&work, &["add", "."]);
+        assert!(scan().files.iter().any(|f| f.status == "A"));
+        run(&work, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "work"]);
+        let done = scan();
+        assert!(done.files.is_empty());
+        assert_eq!((done.ahead.len(), done.ahead_total), (1, 1));
+        run(&main, &["merge", "-q", "--ff-only", "work"]);
+        assert_eq!(scan().ahead_total, 0);
+        // a worktree that is gone leaves the memo as well
+        run(&main, &["worktree", "remove", "--force", "../work"]);
+        collect_with(&main, &mut memo, |_| {});
+        assert_eq!(memo.len(), 1);
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_slow_first_scan_gives_what_is_ready_then_everything() {
+        let dir = std::env::temp_dir().join(format!("quattro-partial-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        repo(&dir);
+        let cache = Cache::default();
+        assert!(!cache.get(1, dir.clone(), true).await.unwrap().partial);
+        // as if the first scan were still at work, with one repository done
+        let group = cache.groups.lock().unwrap()[&1].clone();
+        let whole = group.latest.lock().unwrap().take().unwrap().1;
+        let scanning = group.scan.lock().await;
+        let root = whole.roots[0].clone();
+        group.partial.send_replace(Arc::new(Changes { roots: vec![root], roots_hidden: 0 }));
+        let first = cache.get(1, dir.clone(), false).await.unwrap();
+        assert!(first.partial && first.stale && first.changes.roots.len() == 1);
+        drop(scanning);
+        let rest = cache.get(1, dir.clone(), true).await.unwrap();
+        assert!(!rest.partial && !rest.stale);
+        assert!(group.partial.borrow().roots.is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[tokio::test]
     async fn changes_cache_shares_scans_and_serves_the_last_result_during_refresh() {
         let base = std::env::temp_dir().join(format!("quattro-cache-{}", std::process::id()));
@@ -1361,19 +1646,19 @@ mod tests {
         repo(&repo_dir);
         let cache = Cache::default();
         let (a, b) = tokio::join!(cache.get(1, repo_dir.clone(), false), cache.get(1, repo_dir.clone(), true));
-        let old = a.unwrap().0;
-        assert!(Arc::ptr_eq(&old, &b.unwrap().0));
+        let old = a.unwrap().changes;
+        assert!(Arc::ptr_eq(&old, &b.unwrap().changes));
         assert!(old.roots[0].files.is_empty());
         let entry = cache.groups.lock().unwrap()[&1].clone();
         let scanning = entry.scan.lock().await;
         std::fs::write(repo_dir.join("added.txt"), "new").unwrap();
         cache.turn_ended(1);
-        let (cached, stale) = cache.get(1, repo_dir.clone(), false).await.unwrap();
-        assert!(stale && Arc::ptr_eq(&old, &cached));
+        let cached = cache.get(1, repo_dir.clone(), false).await.unwrap();
+        assert!(cached.stale && !cached.partial && Arc::ptr_eq(&old, &cached.changes));
         drop(scanning);
-        let refreshed = cache.get(1, repo_dir, true).await.unwrap().0;
+        let refreshed = cache.get(1, repo_dir, true).await.unwrap().changes;
         assert_eq!(refreshed.roots[0].files[0].path, "added.txt");
-        assert!(cache.get(1, plain_dir, false).await.unwrap().0.roots.is_empty());
+        assert!(cache.get(1, plain_dir, false).await.unwrap().changes.roots.is_empty());
         let subfolder = base.join("project/only-files");
         std::fs::create_dir(&subfolder).unwrap();
         assert!(collect(&subfolder).roots.is_empty());
