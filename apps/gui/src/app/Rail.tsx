@@ -544,7 +544,8 @@ function MachineSection({
           aria-expanded={!collapsed}
           aria-controls={regionId}
           aria-label={title}
-          {...tip(title)}
+          // this computer's bar only says its name: no tip that repeats it, unless it is cut off
+          {...tip(title, { clipped: title === name })}
           onClick={onToggle}
         >
           <span className="machine-caret center" aria-hidden="true">
