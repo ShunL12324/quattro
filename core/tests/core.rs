@@ -143,6 +143,9 @@ impl Script {
         assert_eq!(quattro(job, &["title", "Length", "--section", "Question"], "").await, "named\n");
         assert!(quattro(job, &["say", "-"], "最多 **8000** 字\n\n- one").await.starts_with("said (comment "));
         assert!(quattro(job, &["read"], "").await.contains("最多 **8000** 字"));
+        if text.starts_with("follow ") && job.cwd.join("ends").exists() {
+            return Ok(());
+        }
         assert_eq!(quattro(job, &["solve", "8000 characters"], "").await, "solved\n");
         Ok(())
     }
@@ -643,7 +646,11 @@ async fn a_comment_on_the_way_is_not_lost_with_the_core() {
         first.await.unwrap().unwrap();
         assert_eq!(given(&one), before, "{body}");
 
-        // the next follows the run, which ends without a look at its inbox
+        // the next follows the run, which ends without a look at its inbox (and without solving the post: that
+        // would be refused with the comment)
+        if after == 1 {
+            std::fs::write(home.path().join("ends"), "").unwrap();
+        }
         let (two, _core) = start(home.path());
         let next = Client::find(home.path()).await;
         until("done").await;
