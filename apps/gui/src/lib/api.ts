@@ -60,6 +60,9 @@ export interface Member {
   id: number;
   group_id: number;
   name: string;
+  /** One or two words for its job, shown beside the name ("" without one); absent from an older
+   *  daemon, which cannot set one or rename a member. */
+  title?: string;
   role: string;
   engine: Engine;
   model: string | null;
@@ -324,6 +327,8 @@ export type DaemonEvent =
   | { kind: "aside"; group_id: number; message: Message }
   | { kind: "member"; group_id: number; member: Member }
   | { kind: "member_removed"; group_id: number; name: string }
+  /** Comes before the member itself under its new name (lib/rename.ts). */
+  | { kind: "member_renamed"; group_id: number; from: string; to: string }
   | { kind: "card"; group_id: number; card: Card }
   | { kind: "run"; group_id: number; run: Run }
   /** The daemon is handing over to a newer one: running turns finish, nothing new starts. */
@@ -447,6 +452,9 @@ export interface ImStatus {
 }
 
 export interface MemberConfig {
+  /** `configure` only: another name. */
+  name?: string;
+  title?: string;
   role?: string;
   engine?: Engine;
   model?: string;
@@ -965,6 +973,13 @@ export class Api {
     this.gcall<Member>("POST", id, "/members", { name, by: "boss", ...cfg });
   configure = (id: number, name: string, cfg: MemberConfig) =>
     this.gcall<Member>("PATCH", id, `/members/${encodeURIComponent(name)}`, cfg);
+  /** Free names, and what speaks against `like` (`except`: the member being renamed). */
+  names = (id: number, like = "", except = "") =>
+    this.gcall<{ suggested: string[]; alike: string | null; model: boolean }>(
+      "GET",
+      id,
+      `/names?${new URLSearchParams({ like, ...(except ? { except } : {}) })}`,
+    );
   memberAction = (id: number, name: string, action: "stop" | "retry" | "reset") =>
     this.gcall<Member>("POST", id, `/members/${encodeURIComponent(name)}/${action}`);
   dismiss = (id: number, name: string) => this.gcall("DELETE", id, `/members/${encodeURIComponent(name)}?by=boss`);

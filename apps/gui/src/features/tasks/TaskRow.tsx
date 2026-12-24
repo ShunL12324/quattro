@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { type Card, errorText } from "../../lib/api";
 import { focusComposer } from "../../lib/focus";
+import { shownName } from "../../lib/format";
 import { actions, type Teammate, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
@@ -139,7 +140,8 @@ export function TaskRow({
     const targetHasKids = (menuTarget.children?.length ?? 0) > 0;
     const handOverChildren: Action[] = members.map((m) => ({
       id: `assign-${m.name}`,
-      label: m.name,
+      label: shownName(m.name),
+      meta: m.title || undefined,
       leading: <Avatar form={forms[m.name]} seed={`${menuTarget.group_id}:${m.name}`} size="sm" />,
       selected: menuTarget.assignee === m.name,
       onSelect: () => void handOver(menuTarget, m.name),
@@ -298,7 +300,7 @@ export function TaskRow({
           <span className="task-owner">
             {card.assignee ? (
               <>
-                <small>{card.assignee}</small>
+                <small>{shownName(card.assignee)}</small>
                 <Avatar
                   form={forms[card.assignee]}
                   seed={`${card.group_id}:${card.assignee}`}
