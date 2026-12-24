@@ -15,6 +15,6 @@ describe("what a member waits for", () => {
     expect(waitingText(w("waitress tests"))).toBe("Waits on waitress tests");
     expect(waitingText(w(""))).toBe("Waits for a wake-up");
     const place = { ...w("a free place: this computer is short of memory"), kind: "memory" } as Waiting;
-    expect(waitingText(place)).toBe("Waiting for a free place: memory is short");
+    expect(waitingText(place)).toBe("Queued: memory is short");
   });
 });
