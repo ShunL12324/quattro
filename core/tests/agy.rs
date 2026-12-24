@@ -192,6 +192,21 @@ impl Place {
     }
 }
 
+/// Nothing runs on after a test that failed: a holder ends with the process it holds.
+impl Drop for Place {
+    fn drop(&mut self) {
+        let pids =
+            self.lines("pids").iter().filter_map(|p| p.parse().ok()).map(sysinfo::Pid::from_u32).collect::<Vec<_>>();
+        let mut system = sysinfo::System::new();
+        system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&pids), true);
+        // (a number may be another program's by now)
+        let me = std::env::current_exe().ok();
+        for process in system.processes().values().filter(|p| p.exe() == me.as_deref()) {
+            process.kill();
+        }
+    }
+}
+
 impl Going {
     async fn until(&self, what: &str, f: impl Fn(&Report) -> bool) {
         until(what, || self.reports.lock().unwrap().iter().any(&f)).await;

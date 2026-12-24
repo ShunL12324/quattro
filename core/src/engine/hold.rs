@@ -146,6 +146,12 @@ impl Held {
         setup: &str,
         command: &[OsString],
     ) -> Result<Self> {
+        // (a holder can be called a moment before it begins its transcript: the last one's, read then, has
+        // answers that are not for this process, and an end that the new one takes long to reach)
+        match std::fs::remove_file(transcript(dir)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).context("the last transcript"),
+            _ => {}
+        }
         let complaints = std::fs::File::create(dir.join("held.err"))?;
         let mut cmd = std::process::Command::new(bin.join(format!("quattro{}", std::env::consts::EXE_SUFFIX)));
         cmd.arg("hold").args(["--setup", setup]).arg(std::path::absolute(dir)?).arg("--").args(command);
@@ -157,7 +163,9 @@ impl Held {
         let mut child = os::on_its_own(&mut cmd).context("starting quattro hold")?;
         let deadline = Instant::now() + COME_UP;
         while Instant::now() < deadline {
-            if let Some(held) = Self::find(dir).await {
+            if transcript(dir).exists()
+                && let Some(held) = Self::find(dir).await
+            {
                 // (waited for, so that no dead process stays behind on Unix)
                 std::thread::spawn(move || child.wait());
                 return Ok(held);
