@@ -1067,6 +1067,81 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// One member at work in main and in a thread at once: each turn gets its own chat, conversation,
+    /// folders and cards, a message meanwhile reaches its own side only, and a stop or the switch too.
+    #[tokio::test]
+    async fn a_member_works_in_main_and_a_thread_at_once() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 8, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            let kai = db.create_member(g.id, "kai", false, &claude).unwrap();
+            db.set_session(kai.id, Some("main-session")).unwrap();
+            g.id
+        };
+        assert!(app.set_threads(g, true).unwrap().threads);
+        assert_eq!(std::fs::read_dir(home.path().join("backups")).unwrap().count(), 1);
+        let t = app.begin_thread(g, "Footer").unwrap().id;
+        let place = |g: i64| app.member(g, "kai").unwrap();
+        app.create_card(g, BOSS, "Header card", "", None, None, &[]).unwrap();
+        app.create_card(t, BOSS, "Footer card", "", None, None, &[]).unwrap();
+
+        let say = |g: i64, text: &str| app.post(g, BOSS, text, &MessageExtra::default()).unwrap().id;
+        say(g, "@kai APPLE");
+        say(t, "@kai PEAR");
+        let due = app.db().members_to_wake().unwrap();
+        assert_eq!(
+            due.iter().map(|m| m.id).collect::<Vec<_>>(),
+            [place(g).id, place(t).id],
+            "neither waits for the other"
+        );
+        let mut turns: Vec<Turn> = due.iter().map(|m| prepare(&app, m).unwrap().expect("a turn")).collect();
+        let (mut b, mut a) = (turns.pop().unwrap(), turns.pop().unwrap());
+        assert_eq!(a.member.session_id.as_deref(), Some("main-session"));
+        assert_eq!(b.member.session_id, None, "a conversation of its own, blank");
+        assert!(a.prompt.contains("APPLE") && !a.prompt.contains("PEAR") && !a.prompt.contains("Footer card"));
+        assert!(b.prompt.contains("PEAR") && !b.prompt.contains("APPLE") && !b.prompt.contains("Header card"));
+        assert_ne!(a.system, b.system, "each names its own chat and scratch folder");
+        for name in ["QUATTRO_GROUP", "TEMP"] {
+            let of = |env: Vec<(String, String)>| env.into_iter().find(|(k, _)| k == name).unwrap().1;
+            assert_ne!(of(member_env(&app, g, &a.member).await), of(member_env(&app, t, &b.member).await), "{name}");
+        }
+
+        // a message while both work goes to its own side's turn
+        say(t, "@kai more for the thread");
+        assert!(b.live.as_mut().unwrap().try_recv().unwrap().contains("more for the thread"));
+        assert!(a.live.as_mut().unwrap().try_recv().is_err());
+
+        // one ends: its conversation and state, not the other's
+        settle(&app, &b, Outcome { ok: true, session: Some("thread-session".into()), ..Default::default() }, 0);
+        assert_eq!((place(t).status.as_str(), place(t).session_id.as_deref()), ("idle", Some("thread-session")));
+        assert_eq!((place(g).status.as_str(), place(g).session_id.as_deref()), ("working", Some("main-session")));
+        let there = place(t).id;
+        assert!(app.db().pending(there).unwrap().is_empty());
+
+        // the switch off: the turn in the thread is stopped, main's is not
+        say(t, "@kai again");
+        let m = place(t);
+        let b = prepare(&app, &m).unwrap().expect("a turn");
+        app.set_threads(g, false).unwrap();
+        let stopped = |t: &Turn| {
+            let stop = t.stop.clone();
+            async move { tokio::time::timeout(Duration::from_millis(50), stop.notified()).await.is_ok() }
+        };
+        assert!(stopped(&b).await && !stopped(&a).await);
+        assert!(app.post(t, BOSS, "@kai", &MessageExtra::default()).is_err());
+        assert!(app.post(g, BOSS, "@kai", &MessageExtra::default()).is_ok());
+
+        // and a project takes its threads with it
+        app.delete_group(g).unwrap();
+        assert!(app.db().groups().unwrap().is_empty());
+    }
+
     /// What a member reads with `quattro read` during a turn belongs to that turn, like the task it
     /// began with: settled when the turn succeeds, pending again (once) when it fails or is stopped.
     #[tokio::test]

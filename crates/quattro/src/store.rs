@@ -12,6 +12,8 @@ use crate::coded::coded;
 
 use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
 
+mod threads;
+
 pub struct Store {
     conn: Connection,
 }
@@ -237,6 +239,9 @@ fn group_row(r: &Row) -> rusqlite::Result<Group> {
         paused: r.get("paused")?,
         im_channel: r.get("im_channel")?,
         created_at: r.get("created_at")?,
+        project: r.get("project")?,
+        title: r.get("title")?,
+        threads: r.get("threads")?,
     })
 }
 
@@ -422,6 +427,19 @@ fn migrate(conn: &Connection) -> Result<()> {
     let has_waiting = conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'waiting'")?.exists([])?;
     if !has_waiting {
         conn.execute_batch("ALTER TABLE members ADD COLUMN waiting TEXT;")?;
+    }
+    // threads (store/threads.rs): only columns, each with a default, so an older version still opens
+    // the database (it shows a thread as a group)
+    let has_threads = conn.prepare("SELECT 1 FROM pragma_table_info('groups') WHERE name = 'threads'")?.exists([])?;
+    if !has_threads {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "ALTER TABLE groups ADD COLUMN project INTEGER REFERENCES groups(id) ON DELETE CASCADE;
+             ALTER TABLE groups ADD COLUMN title TEXT;
+             ALTER TABLE groups ADD COLUMN threads INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE members ADD COLUMN person INTEGER;",
+        )?;
+        tx.commit()?;
     }
     // leads once got a default role written in (the app's "负责人", or the daemon's English
     // description); a lead's role is now empty unless someone gave it one, and the app names it
@@ -609,6 +627,7 @@ impl Store {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
         conn.execute_batch(SCHEMA).unwrap();
+        migrate(&conn).unwrap();
         Self { conn }
     }
 
@@ -1568,6 +1587,8 @@ impl Store {
         let sql = format!(
             "SELECT {MEMBER_COLS} FROM members m WHERE removed = 0 AND status = 'idle' AND EXISTS
              (SELECT 1 FROM inbox i WHERE i.member_id = m.id AND i.acked = 0 AND i.run_id IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM groups t JOIN groups p ON p.id = t.project
+                             WHERE t.id = m.group_id AND p.threads = 0)
              ORDER BY id"
         );
         let mut st = self.conn.prepare(&sql)?;

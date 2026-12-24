@@ -124,6 +124,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/im/{id}/logout", post(im_logout))
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
+        .route(&format!("{g}/threads"), get(list_threads).post(begin_thread))
         .route(
             &format!("{g}/messages"),
             get(list_messages).post(post_message).layer(axum::middleware::map_response(message_limit_response)),
@@ -323,6 +324,8 @@ struct GroupPatch {
     /// The IM channel to put the group on (`null`: none); absent: unchanged.
     #[serde(default, deserialize_with = "present")]
     im_channel: Option<Option<String>>,
+    /// Switches the project's threads on or off (App::set_threads).
+    threads: Option<bool>,
 }
 
 /// A field that is there, even as `null` (`Some(None)`), apart from one that is absent (`None`).
@@ -336,7 +339,26 @@ async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Js
     if let Some(channel) = b.im_channel {
         g = crate::im::bind(&app, g.id, channel.as_deref().filter(|c| !c.is_empty()))?;
     }
+    if let Some(on) = b.threads {
+        g = app.set_threads(g.id, on)?;
+    }
     ok(g)
+}
+
+/// A project's threads, without main (the project itself).
+async fn list_threads(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.db().threads(g.id)?)
+}
+
+#[derive(Deserialize)]
+struct NewThread {
+    title: String,
+}
+
+async fn begin_thread(State(app): AppState, Path(key): Path<String>, Json(b): Json<NewThread>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.begin_thread(g.id, &b.title)?)
 }
 
 async fn delete_group(State(app): AppState, Path(key): Path<String>) -> ApiResult {

@@ -323,6 +323,11 @@ impl App {
     }
 
     pub fn delete_group(&self, id: i64) -> Result<()> {
+        // a project's threads go with it
+        let threads = self.db().threads(id)?;
+        for t in threads {
+            self.delete_group(t.id)?;
+        }
         let members = self.db().members(id)?;
         for m in &members {
             self.stop(m.id);
@@ -334,6 +339,62 @@ impl App {
         let _ = std::fs::remove_dir_all(self.cfg.home.join("groups").join(id.to_string()));
         self.emit(Event::GroupRemoved { group_id: id });
         Ok(())
+    }
+
+    // ------------------------------------------------------------ threads
+
+    /// Switches a project's threads on or off. Before the first time the whole database is copied
+    /// to `<home>/backups`. Off: the turns in its threads are stopped and nobody is woken there until
+    /// it is on again; the project's own chat (main) is untouched either way.
+    pub fn set_threads(&self, id: i64, on: bool) -> Result<Group> {
+        let (g, off) = {
+            let db = self.db();
+            let g = db.group(id)?;
+            if g.project.is_some() {
+                bail!("{} is a thread; the switch is its project's", g.name);
+            }
+            if g.threads == on {
+                return Ok(g);
+            }
+            if on {
+                let dir = self.cfg.home.join("backups");
+                std::fs::create_dir_all(&dir)?;
+                let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+                db.backup(&dir.join(format!("before-threads-{id}-{stamp}.db")))?;
+            }
+            let g = db.set_threads(id, on)?;
+            let mut off = vec![];
+            for t in db.threads(id)?.iter().filter(|_| !on) {
+                off.extend(db.members(t.id)?);
+            }
+            (g, off)
+        };
+        for m in &off {
+            self.stop(m.id);
+        }
+        self.emit(Event::Group { group: g.clone() });
+        self.wake.notify_one();
+        Ok(g)
+    }
+
+    /// Begins a thread of a project: a chat of its own with the same folder and the same people,
+    /// each with a conversation of its own there, blank until it is first woken.
+    pub fn begin_thread(&self, project: i64, title: &str) -> Result<Group> {
+        let title = title.trim();
+        if title.is_empty() {
+            bail!("the thread needs a title");
+        }
+        let (group, members) = {
+            let db = self.db();
+            let g = db.begin_thread(project, title)?;
+            let members = db.members(g.id)?;
+            (g, members)
+        };
+        self.emit(Event::Group { group: group.clone() });
+        for m in &members {
+            self.emit_member(m);
+        }
+        Ok(group)
     }
 
     // ------------------------------------------------------------ messages
@@ -401,6 +462,10 @@ impl App {
         }
         let (msg, woken, group, routed) = {
             let db = self.db();
+            // (a notice still lands: a wake-up that fires waits there with the rest)
+            if sender != SYSTEM && !db.thread_on(group_id)? {
+                bail!("this thread is switched off with its project's threads");
+            }
             // a paired computer's message names only files it already sent here
             if extra.remote {
                 let cwd = db.group(group_id)?.cwd;

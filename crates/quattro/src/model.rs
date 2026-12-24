@@ -34,6 +34,15 @@ pub struct Group {
     /// can write to it from there. At most one per group.
     pub im_channel: Option<String>,
     pub created_at: String,
+    /// A thread: the project (its main group) it belongs to; `None` for a project itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<i64>,
+    /// A thread's title (its `name` is the project's and the title: names are unique).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// A project: whether its threads are switched on. Off, they are kept and nobody works in them.
+    #[serde(default)]
+    pub threads: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
