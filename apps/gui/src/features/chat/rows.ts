@@ -16,8 +16,10 @@ export type Row =
   /** What one member said while working, between two messages. */
   | { kind: "asides"; key: string; items: Message[]; tight: boolean };
 
-/** An ordinary event: an app notice that is not a failure (failures keep their actions in view). */
-const ordinary = (m: Message) => m.kind === "system" && noticeOf(m)?.code !== "turn_failed";
+/** An ordinary event: an app notice that is neither a failure nor what came of a thread (those keep their
+ *  actions in view). */
+const ordinary = (m: Message) =>
+  m.kind === "system" && !["turn_failed", "thread_closed"].includes(noticeOf(m)?.code ?? "");
 
 export function buildRows(shown: Message[]): Row[] {
   const rows: Row[] = [];

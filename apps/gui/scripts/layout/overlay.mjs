@@ -117,6 +117,13 @@ async function installThreads(page, groupId) {
       const group = threads.find((g) => g.id === Number(id));
       const real = async (path) => (await route.fetch({ url: `${url.origin}/api/groups/${groupId}${path}` })).json();
       if (!group) return route.fallback();
+      if (rest[0] === "closed") {
+        const params = { asks: [{ id: 1, text: group.last_line.text }], cards: [{ id: 912, title: group.title }] };
+        return route.fulfill({
+          status: 409,
+          json: { error: "not finished", code: "thread_unfinished", params: { ...params, at_work: ["iris", "mira"] } },
+        });
+      }
       if (rest.length) {
         url.pathname = ["/api/groups", groupId, ...rest].join("/");
         if (rest[0] === "messages" || rest[0] === "asks") return route.fulfill({ json: [] });

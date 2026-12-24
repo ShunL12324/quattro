@@ -4,6 +4,9 @@ import { useMemo } from "react";
 
 import i18n from "../i18n";
 import { type Member } from "../lib/api";
+import { useStore } from "../lib/store";
+import { projectOf } from "../lib/threads";
+
 export type Lib = { [k: string]: (...a: never[]) => string } & Record<string, unknown>;
 export const lib = (name: string) => (window as unknown as Record<string, Lib>)[name];
 
@@ -55,7 +58,12 @@ export const groupMark = (name: string) => {
  * status or activity changing (every step it takes) must not re-render everything that draws faces.
  */
 export function useForms(members: Pick<Member, "id" | "group_id" | "name" | "is_lead">[]): Record<string, string> {
-  const key = JSON.stringify(members.map((m) => [m.id, m.group_id, m.name, m.is_lead]));
+  // a project's threads have the same people in them, with the same faces
+  const team = useStore((s) => {
+    const g = s.groups.find((x) => x.id === members[0]?.group_id);
+    return g ? projectOf(g) : members[0]?.group_id;
+  });
+  const key = JSON.stringify(members.map((m) => [m.id, team, m.name, m.is_lead]));
   return useMemo(() => {
     const seats = JSON.parse(key) as [number, number, string, boolean][];
     return formsFor(seats.map(([id, group_id, name, is_lead]) => ({ id, group_id, name, is_lead })));

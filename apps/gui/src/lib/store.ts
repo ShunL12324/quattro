@@ -2,6 +2,7 @@
 import { createContext, useSyncExternalStore } from "react";
 
 import { isMac } from "../app/platform";
+import i18n from "../i18n";
 import {
   type Api,
   type Card,
@@ -23,7 +24,7 @@ import {
 import { atWindow, requestAttention, whenBack } from "./attention";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
-import { projectOf, threadsOf, threadsOn } from "./threads";
+import { draftThread, projectOf, threadsOf, threadsOn } from "./threads";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
 export const CACHED_VIEWS = 4;
@@ -264,6 +265,9 @@ function upsert<T extends { id: number }>(list: T[] = [], item: T): T[] {
   return [...list, item].sort((a, b) => a.id - b.id);
 }
 
+/** A group as the daemon has it now: what it leaves out of the group is not so any more (a thread open again). */
+const whole = (g: Group): Group => ({ closed_at: undefined, result: undefined, ...g });
+
 const sortMembers = (list: Member[]) => [...list].sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || a.id - b.id);
 
 /** Unread counts at most this far back (the rail shows 99+ beyond it). */
@@ -399,6 +403,18 @@ async function readGroup(api: Api, id: number) {
   const reads = groupReads.get(api);
   const combined = !!state.groups.find((g) => g.id === id)?.conversation_snapshot;
   const detail = await api.conversation(id, combined);
+  if (state.groups.find((g) => g.id === id)?.draft) {
+    // not begun: the project's team, at rest here
+    const members = detail.members.map((m) => ({
+      ...m,
+      status: "idle" as const,
+      activity: "",
+      action: null,
+      waiting: null,
+    }));
+    detail.members = members;
+    detail.cards = detail.messages = detail.asks = [];
+  }
   const { messages, asks } = detail;
   if (state.api !== api || groupReads.get(api) !== reads || !state.groups.some((g) => g.id === id)) return;
   set((s) => {
@@ -414,7 +430,7 @@ async function readGroup(api: Api, id: number) {
         g.id === id
           ? {
               ...g,
-              ...detail.group,
+              ...(!g.draft && whole(detail.group)),
               last_message_id: Math.max(g.last_message_id ?? 0, lastId),
               waiting: asks.length,
             }
@@ -503,7 +519,8 @@ export const actions = {
     );
     if (api !== state.api) return;
     groupReads.delete(api);
-    const groups = [...own, ...remote.flat()];
+    const read = [...own, ...remote.flat()];
+    const groups = [...read, ...state.groups.filter((g) => g.draft && read.some((p) => p.id === g.project))];
     set({ hosts });
     const firstLoad = !state.groupsLoaded;
     const current = state.active;
@@ -564,8 +581,38 @@ export const actions = {
   open(id: number) {
     const g = state.groups.find((x) => x.id === id);
     if (g) lastThread.set(projectOf(g), id);
+    const left = state.groups.find((x) => x.id === state.active);
     set({ view: "chat", focusMember: null });
-    return actions.select(id);
+    const opened = actions.select(id);
+    // a new thread left before anything was written in it: nothing stays of it
+    if (left?.draft && left.id !== id && !draftOf(left.id).text.trim() && !draftOf(left.id).files.length)
+      applyEvent({ kind: "group_removed", group_id: left.id });
+    return opened;
+  },
+
+  /** A new thread of the project, open and empty (the one already there, if it has not begun). */
+  newThread(project: number) {
+    const main = state.groups.find((g) => g.id === project);
+    if (!main) return;
+    const draft = draftThread(main, i18n.t("app:threads.new"));
+    if (!state.groups.some((g) => g.id === draft.id)) set((s) => ({ groups: upsert(s.groups, draft) }));
+    void actions.open(draft.id);
+  },
+  /** The boss's first words in a new thread: it begins with them. */
+  async beginThread(draft: Group, text: string, attachments: string[]) {
+    const { group, message } = await state.api!.beginThread(draft.project!, text, attachments);
+    const { [draft.id]: _begun, ...drafts } = state.drafts;
+    const here = state.active === draft.id;
+    set((s) => ({
+      drafts,
+      groups: upsert(
+        s.groups.filter((g) => g.id !== draft.id),
+        group,
+      ),
+      members: { ...s.members, [group.id]: s.members[group.id] ?? s.members[draft.id] },
+      messages: { ...s.messages, [group.id]: upsert(s.messages[group.id], message) },
+    }));
+    if (here) await actions.open(group.id);
   },
 
   setView(view: View, focusMember: string | null = null) {
@@ -725,6 +772,9 @@ const lineOf = (m: Message, g: Group): Partial<Group> => ({
 const withName = (list: string[] = [], name: string, on: boolean) =>
   list.includes(name) === on ? list : on ? [...list, name] : list.filter((n) => n !== name);
 
+/** Waits for something other than the boss (what waits for the boss is counted on its own). */
+const waitsOn = (m: Member) => m.status !== "working" && !!m.waiting && m.waiting.kind !== "boss";
+
 const draftOf = (groupId: number): Draft => state.drafts[groupId] ?? NO_DRAFT;
 /** At most one in-flight `loadOlder` page request per group, shared by concurrent `loadThrough` callers. */
 const olderInFlight = new Map<number, Promise<boolean>>();
@@ -734,7 +784,7 @@ function applyEvent(e: DaemonEvent) {
     case "group": {
       const hadNone = state.active === null;
       const { cwd, threads } = state.groups.find((g) => g.id === e.group.id) ?? {};
-      set((s) => ({ groups: upsert(s.groups, e.group) }));
+      set((s) => ({ groups: upsert(s.groups, whole(e.group)) }));
       const open = state.groups.find((g) => g.id === state.active);
       if (hadNone) void actions.select(e.group.id);
       // its threads were switched on: the list says more of it now, and of the threads kept from before
@@ -817,7 +867,8 @@ function applyEvent(e: DaemonEvent) {
         };
       });
       // a new decision, or the boss speaking (which may answer some), changes what is open
-      if (m.kind === "ask" || m.sender === "boss") void refreshAsks(e.group_id).catch(() => {});
+      // (a question is withdrawn when its thread is closed: a plain message from then on)
+      if (m.kind === "ask" || m.sender === "boss" || m.meta?.withdrawn) void refreshAsks(e.group_id).catch(() => {});
       if (state.active === e.group_id && !document.hidden) markSeen(e.group_id);
       const { notify: notifyMode, notifySound } = initialPrefs();
       if (shouldNotifyMessage(m, notifyMode)) {
@@ -844,7 +895,7 @@ function applyEvent(e: DaemonEvent) {
         members: { ...s.members, [e.group_id]: sortMembers(upsert(s.members[e.group_id], e.member)) },
         groups: listed(s.groups, e.group_id, (g) => ({
           at_work: withName(g.at_work, e.member.name, e.member.status === "working"),
-          waited_for: withName(g.waited_for, e.member.name, e.member.status !== "working" && !!e.member.waiting),
+          waited_for: withName(g.waited_for, e.member.name, waitsOn(e.member)),
         })),
       }));
       break;

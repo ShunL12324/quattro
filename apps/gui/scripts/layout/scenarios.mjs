@@ -124,6 +124,42 @@ export const SCENARIOS = [
     },
   },
   {
+    // a thread's life: not begun yet, asked about before it is done, and done
+    name: "threads: begin and finish",
+    threads: true,
+    run: async ({ page, snap }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "threads", detail });
+      const rows = page.locator(".thread-pane .thread-row");
+      const before = await rows.count();
+      await page.locator(".thread-pane-head .ib").click();
+      await page.waitForTimeout(500);
+      if ((await rows.count()) !== before + 1) fail("the new thread is not in the column");
+      if (!(await page.evaluate(() => document.activeElement?.matches(".composer textarea"))))
+        fail("the new thread's composer has no caret");
+      out.push(...(await snap(await checks(page, [...all(".new-thread"), ...all(".thread-pane")]))));
+
+      await threadRow(page, "合并被挡住时").click();
+      await page.waitForTimeout(500);
+      if ((await rows.count()) !== before) fail("a new thread left blank stays in the column");
+      await threadRow(page, "合并被挡住时").click({ button: "right" });
+      await page.locator(".action-pop:popover-open").getByText("标为已完成").click();
+      await page.waitForTimeout(400);
+      if ((await page.locator("dialog[open] .confirm-line").count()) !== 4) fail("closing does not say what is open");
+      out.push(...(await snap(await checks(page, all("dialog[open]")))));
+      await page.locator("dialog[open] .btn.ghost").click();
+      await page.waitForTimeout(300);
+
+      await threadRow(page, "每件事用自己的分支").click();
+      await page.waitForTimeout(500);
+      out.push(...(await snap(await checks(page, all(".closed-thread")))));
+      await page.locator(".closed-thread .btn:visible").first().click();
+      await page.waitForTimeout(400);
+      if (!(await rows.first().getAttribute("aria-current"))) fail("the closed thread does not lead back to main");
+      return out;
+    },
+  },
+  {
     // as the window narrows the projects fold, then the side panel, then the column; the chat keeps its room
     name: "threads: what gives way",
     threads: true,

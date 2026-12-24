@@ -51,6 +51,8 @@ export interface Group {
   last_at?: string | null;
   at_work?: string[];
   waited_for?: string[];
+  /** Only in the app: a new thread the boss has not said the first words of (lib/threads.ts, draftThread). */
+  draft?: boolean;
 }
 
 export interface Member {
@@ -130,6 +132,8 @@ export interface Message {
     via?: string;
     voice?: boolean;
     im?: string;
+    /** A question to the boss taken back when its thread was closed (its kind is chat from then on). */
+    withdrawn?: boolean;
     /** Written by another group's lead (sender `lead@<group>`); computer null: the one this group is on. */
     from?: { group: string; lead: string; computer: string | null };
     /** The sender's copy of a message to other groups: each target (`group` or `group@computer`) and how far it got. */
@@ -342,11 +346,19 @@ export interface RemoteHost {
 /** Another computer's groups share the app's group keys with this one's: theirs are negative. */
 const HOST_SPAN = 1_000_000;
 export const remoteKey = (host: number, id: number) => -(host * HOST_SPAN + id);
+/** A project's thread that has not begun: the daemon does not know it yet, so what is asked for it is
+ *  answered by its project (groupRef drops the half). One at a time per project. */
+export const draftKey = (project: number) => project + (project < 0 ? -0.5 : 0.5);
 /** Where a group key points: this computer (host null) or a paired one, and the id there. */
 export function groupRef(key: number): { host: number | null; id: number } {
-  if (key >= 0) return { host: null, id: key };
-  return { host: Math.floor(-key / HOST_SPAN), id: -key % HOST_SPAN };
+  if (key >= 0) return { host: null, id: Math.trunc(key) };
+  return { host: Math.floor(-key / HOST_SPAN), id: Math.trunc(-key % HOST_SPAN) };
 }
+/** The key of group `id` as the computer of group `key` numbers it. */
+export const sibling = (key: number, id: number) => {
+  const { host } = groupRef(key);
+  return host === null ? id : remoteKey(host, id);
+};
 export const isRemote = (key: number) => key < 0;
 
 /** A paired computer's reply or event as the app keys it: every `group_id` becomes the app's key. */
@@ -816,7 +828,20 @@ export class Api {
   };
   createGroup = (name: string, cwd: string, lead: MemberConfig) =>
     this.call<Group>("POST", "/api/groups", { name, cwd, lead });
-  updateGroup = (id: number, patch: Partial<Pick<Group, "name" | "cwd" | "chain_budget" | "im_channel">>) =>
+  /** Begins a thread of a project with the boss's first words there. */
+  beginThread = async (project: number, text: string, attachments: string[]) => {
+    const { host } = groupRef(project);
+    const begun = await this.gcall<{ group: Group; message: Message }>("POST", project, "/threads", {
+      text,
+      attachments,
+    });
+    return host === null ? begun : { ...begun, group: remoteGroup(begun.group, host) };
+  };
+  /** Closes a thread or opens it again. With something unfinished in it closing is refused
+   *  (`thread_unfinished`, with what) unless `force`. */
+  closeThread = (id: number, closed: boolean, force = false) =>
+    this.gcall<Group>("POST", id, "/closed", { closed, force });
+  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel">>) =>
     this.gcall<Group>("PATCH", id, "", patch);
 
   /** IM channels: their state, logging in and out, the language they speak in. */

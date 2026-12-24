@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { arrive } from "../../design/motion";
-import { errorText, type Message } from "../../lib/api";
+import { errorText, type Message, sibling } from "../../lib/api";
 import { chatMessageId, focusChatMessage } from "../../lib/focus";
 import { askPrompt, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
@@ -129,6 +129,9 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
   const canRetry = useStore(
     (s) => !!failedMember && !!s.members[groupId]?.some((x) => x.name === failedMember && x.status === "error"),
   );
+  // what came of a thread: a way into it, while it is there
+  const closed = notice?.code === "thread_closed" ? sibling(groupId, notice.params.thread) : null;
+  const threadHere = useStore((s) => closed !== null && s.groups.some((g) => g.id === closed));
   const text = noticeText(m);
   const when = hhmm(m.created_at);
   const tone = noticeTone(notice);
@@ -209,6 +212,13 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
               {t("common:action.retry")}
             </button>
           )}
+        </div>
+      )}
+      {threadHere && (
+        <div className="event-actions line">
+          <button type="button" className="btn ghost mini" onClick={() => void actions.open(closed!)}>
+            {t("notice.openThread")}
+          </button>
         </div>
       )}
       {menuPos && (

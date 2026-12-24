@@ -9,6 +9,7 @@ import { iconMotion, useForms } from "../../design/helpers";
 import { animate, arrive, delay, ms, reduced, roll } from "../../design/motion";
 import { type Card, type CardStatus, type Member } from "../../lib/api";
 import { actions, DONE_PAGE, EMPTY, stageCards, useStore } from "../../lib/store";
+import { takesWork } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { NewTaskDialog } from "./NewTaskDialog";
@@ -22,6 +23,7 @@ const SEGMENTS = 24;
 export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
   const { t } = useTranslation(["tasks", "common"]);
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const takes = useStore((s) => takesWork(s.groups, groupId));
   const stagesOpen = useStore((s) => s.stagesOpen);
   const doneShown = useStore((s) => s.doneShown);
   const forms = useForms(members);
@@ -67,7 +69,7 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
                 <Count value={list.length} className="board-count" />
                 <Icon name="chevron-right" size={14} />
               </button>
-              {st === "todo" && (
+              {st === "todo" && takes && (
                 <button
                   type="button"
                   className="tool mini"

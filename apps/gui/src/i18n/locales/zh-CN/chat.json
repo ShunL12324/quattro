@@ -28,7 +28,8 @@
     "more": "显示完整备注",
     "less": "收起备注",
     "failed": "本轮失败",
-    "events_other": "{{count}} 条动态"
+    "events_other": "{{count}} 条动态",
+    "openThread": "打开"
   },
   "aside": {
     "said_other": "干活时说的 {{count}} 句",
@@ -63,7 +64,8 @@
     "readonly": "只读",
     "to": "发给 {{names}}",
     "placeholderIn": "在「{{thread}}」里说…",
-    "toIn": "发到「{{thread}}」 · {{names}}"
+    "toIn": "发到「{{thread}}」 · {{names}}",
+    "placeholderNew": "说第一句，这件事就开始了"
   },
   "file": {
     "open": "{{name}} · 点击打开",
@@ -181,5 +183,15 @@
     "mention": "@你",
     "ariaNew_other": "回到最新，{{count}} 条新消息",
     "ariaNewMention_other": "回到最新，{{count}} 条新消息，有人提及你"
+  },
+  "newThread": {
+    "title": "新开一件事",
+    "body": "这里从空白开始，不带 main 里聊过的内容。文件夹、成员和知识还是这个项目的。",
+    "begin": "说出第一句才算开始；没说就离开，什么都不会留下。"
+  },
+  "closedThread": {
+    "text": "这件事已完成。要接着说，先重新打开。",
+    "back": "回到「{{thread}}」",
+    "reopen": "重新打开"
   }
 }

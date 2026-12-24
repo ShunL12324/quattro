@@ -15,7 +15,7 @@ import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
 import { dayLabel, hhmm, roleLabel } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
-import { threadsOn } from "../../lib/threads";
+import { threadsOn, threadTitle } from "../../lib/threads";
 import { Asides } from "./Asides";
 import {
   applyFindHighlights,
@@ -75,6 +75,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   }
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
   const loaded = useStore((s) => !!s.loaded[groupId]);
+  const begins = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.draft);
   const remoteOffline = useStore((s) => {
     const h = s.groups.find((g) => g.id === groupId)?.host;
     return h !== undefined && s.hosts.find((x) => x.id === h)?.state !== "online";
@@ -707,7 +708,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       <div className="history" ref={scroller}>
         <div className="stream" ref={streamRef}>
           {!loaded && !messages.length && <ChatLoading />}
-          {loaded && !messages.length && <EmptyGroup readonly={remoteOffline} />}
+          {loaded && !messages.length && (begins ? <NewThread /> : <EmptyGroup readonly={remoteOffline} />)}
           {before > 0 && <div className="vspace" style={{ height: before }} />}
           {items.map((item) => {
             const r = rows[item.index];
@@ -818,6 +819,54 @@ function reveal(
   });
 }
 
+/** A thread nothing was said in yet: what it starts with. */
+function NewThread() {
+  const { t } = useTranslation("chat");
+  return (
+    <div className="new-thread">
+      <Icon name="chat" size={24} />
+      <h2>{t("newThread.title")}</h2>
+      <p>{t("newThread.body")}</p>
+      <p>{t("newThread.begin")}</p>
+    </div>
+  );
+}
+
+/** A closed thread takes no messages: in the composer's place, that it is done and the way to open it again. */
+function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean }) {
+  const { t } = useTranslation("chat");
+  const api = useStore((s) => s.api);
+  const [busy, setBusy] = useState(false);
+  // where the line that says it is done stands: the thread it was split off, else main
+  const told = useStore((s) => {
+    const g = s.groups.find((x) => x.id === groupId);
+    const from = s.groups.find((x) => x.id === g?.origin?.thread && !x.closed_at);
+    return from ?? s.groups.find((x) => x.id === g?.project);
+  });
+  const reopen = () => {
+    setBusy(true);
+    void api
+      ?.closeThread(groupId, false)
+      .catch((e) => actions.fail(errorText(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="closed-thread">
+      <Icon name="done" size={16} />
+      <span className="fill">{t("closedThread.text")}</span>
+      {told && (
+        <button type="button" className="btn ghost mini" onClick={() => void actions.open(told.id)}>
+          <span className="clip">{t("closedThread.back", { thread: threadTitle(told) })}</span>
+        </button>
+      )}
+      <button type="button" className="btn mini" disabled={busy || offline} onClick={reopen}>
+        <Icon name="restore" size={14} />
+        {t("closedThread.reopen")}
+      </button>
+    </div>
+  );
+}
+
 /** The composer with what it reads of the group (members, cards, paused, remote offline), so their changes render it alone. */
 function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: ReactNode }) {
   const { t } = useTranslation("chat");
@@ -832,6 +881,17 @@ function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: R
     return host && host.state !== "online" ? host : undefined;
   });
   const working = workingMembers(members);
+  const closed = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.closed_at);
+  if (closed)
+    return (
+      <div className="compose-area">
+        {offlineHost && <OfflineBanner host={offlineHost} />}
+        <div className="dock">
+          {jumpLatest}
+          <ClosedThread groupId={groupId} offline={!!offlineHost} />
+        </div>
+      </div>
+    );
   return (
     <div className="compose-area">
       {offlineHost && <OfflineBanner host={offlineHost} />}
