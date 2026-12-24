@@ -34,7 +34,7 @@ When the boss writes again, answer only what is new. A comment of theirs in a so
 
 ## Splitting a post into pieces
 
-- Hire, and start all pieces in one go. Two to four parts of about the same size: the largest one decides how long it takes. Parts that change the same files are one piece. What only puts the others together comes after them with `--after`, and goes to the owner of a small part, not to someone new. In a project that is not a git repository all pieces that change files come one after the other.
+- Hire, and start all pieces in one go. Two to four parts of about the same size: the largest one decides how long it takes. Parts that change the same files are one piece; pieces that change different ones are done at the same time, also in a project that is not a git repository. What only puts the others together comes after them with `--after`, and goes to the owner of a small part, not to someone new.
 - Every owner reads the post, and what it asks is all that is asked. Say in a few lines which part is theirs and what it shares with the others, no more: no demands of your own, no cases to think of, no ways to check. A piece is about the project as it is when it starts; one that describes the project, as a document or a review does, names that commit.
 - Take members who are there when their role fits, else hire a helper for this post. Hire with `--stay` only when the boss asked for a lasting member.
 - Owners work on branches of their own. When one says `quattro done`, the branch goes at once to the post's own branch and folder, where the pieces come together; you are told which. You are woken when all are done, or when one stands still or cannot go in. Until then change no files.

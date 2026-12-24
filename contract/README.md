@@ -134,7 +134,7 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 - One merge at a time in a project. After it the folder and the branch are removed. `drop` stops the piece's running turn, commits what was left
   in the folder to the branch, and removes the folder only: nothing written is lost.
 - A project that is not a git repository, or has no commit yet: `branch` is refused with `conflict`, and owners work in
-  the project's folder. The moderator then lets only one piece at a time change files. There is no second folder for
+  the project's folder. No two pieces then change the same file. There is no second folder for
   another post either: its `place` is refused, and it waits until the first is solved or stands still.
 
 ## Posts split off and joined
