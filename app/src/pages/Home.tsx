@@ -1,6 +1,6 @@
 // Home page (Step 3): start a post (with attachments), search posts & comments in the bar
 // (remembering the search query per project while the window lives), read posts grouped into
-// 等你 / 有新的 / 进行中 / 已解决 with counts of new comments and progress beads, and open any post.
+// 等你 / 进行中 / 有新的 / 已解决 with counts of new comments and progress beads, and open any post.
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
 import type { Found, Id, Member } from "@quattro/contract";
 import { Button, Empty, Hit, Home as HomeColumn, Notice, Page, PostGroup, PostRow, Search, Select } from "@quattro/kit";
@@ -27,6 +27,8 @@ import { Composer } from "./Composer.tsx";
 import { homeModeratorLight, postTone, retryWhy, stoppedWhy, toYou } from "./format.ts";
 
 const SOLVED_INITIAL = 10;
+// Unread results pile up: only the newest are listed at first.
+const NEWS_INITIAL = 5;
 
 // Remember the search query and section filter per project in memory while the window lives so
 // returning from a hit keeps the same view on screen.
@@ -214,6 +216,7 @@ export function Home({ projectId }: { projectId: Id }) {
   const pendingPosts = usePendingPosts(projectId);
   const actions = useActions();
   const [showAllDone, setShowAllDone] = useState(false);
+  const [showAllNews, setShowAllNews] = useState(false);
   const [query, setQuery] = useProjectSearch(projectId);
   const [selectedSection, setSection] = useProjectSection(projectId);
   const [searchResult, setSearchResult] = useState<{
@@ -288,6 +291,8 @@ export function Home({ projectId }: { projectId: Id }) {
   const doingCount = visiblePending.length + doing.length;
   const projectMissing = project?.missing ?? false;
   const visibleDone = showAllDone ? done : done.slice(0, SOLVED_INITIAL);
+  const visibleNews = showAllNews ? news : news.slice(0, NEWS_INITIAL);
+  const hiddenNews = news.length - visibleNews.length;
   const hiddenDone = done.length - visibleDone.length;
   const isEmpty = asking.length === 0 && news.length === 0 && doingCount === 0 && done.length === 0;
 
@@ -361,9 +366,12 @@ export function Home({ projectId }: { projectId: Id }) {
               </PostGroup>
             )}
 
-            {news.length > 0 && (
-              <PostGroup title={t.home.news} count={news.length} tone="news">
-                {news.map((id) => (
+            {doingCount > 0 && (
+              <PostGroup title={t.home.doing} count={doingCount} tone="doing">
+                {visiblePending.map((p) => (
+                  <PendingPostRow key={p.key} pending={p} t={t} onRetry={actions.retry} />
+                ))}
+                {doing.map((id) => (
                   <HomePostRow
                     key={id}
                     projectId={projectId}
@@ -376,12 +384,18 @@ export function Home({ projectId }: { projectId: Id }) {
               </PostGroup>
             )}
 
-            {doingCount > 0 && (
-              <PostGroup title={t.home.doing} count={doingCount} tone="doing">
-                {visiblePending.map((p) => (
-                  <PendingPostRow key={p.key} pending={p} t={t} onRetry={actions.retry} />
-                ))}
-                {doing.map((id) => (
+            {news.length > 0 && (
+              <PostGroup
+                title={t.home.news}
+                count={news.length}
+                tone="news"
+                more={
+                  hiddenNews > 0 ? (
+                    <Button onClick={() => setShowAllNews(true)}>{t.home.more(hiddenNews)}</Button>
+                  ) : null
+                }
+              >
+                {visibleNews.map((id) => (
                   <HomePostRow
                     key={id}
                     projectId={projectId}

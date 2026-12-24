@@ -465,7 +465,7 @@ describe("Home and Post pages (Step 3)", () => {
     },
   );
 
-  it("renders Home four groups (等你 on top with asking + halted, 有新的, 进行中, 已解决), counts of new comments, beads, halted reason, and search Hits", async () => {
+  it("renders Home four groups (等你 on top with asking + halted, 进行中, 有新的, 已解决), counts of new comments, beads, halted reason, and search Hits", async () => {
     const store = new Store();
     const base = structuredClone(postFixture) as Sync;
     for (let i = 0; i < 10; i++) {
@@ -512,11 +512,11 @@ describe("Home and Post pages (Step 3)", () => {
     });
 
     const groups = [...host.querySelectorAll("[data-home] > section")];
-    expect(groups.map((g) => g.getAttribute("data-tone"))).toEqual(["asking", "news", "doing", "done"]);
+    expect(groups.map((g) => g.getAttribute("data-tone"))).toEqual(["asking", "doing", "news", "done"]);
 
     const askingGroup = groups[0];
-    const newsGroup = groups[1];
-    const doingGroup = groups[2];
+    const doingGroup = groups[1];
+    const newsGroup = groups[2];
     const doneGroup = groups[3];
     // Fixture: #112 (asking), #109 (asking), #104 (halted) -> 3 in 等你; #111, #108, #106, #113 -> 4 in 进行中;
     // #110 (solved, news) -> 有新的; 11 in 已解决 (10 shown)
@@ -705,6 +705,34 @@ describe("Home and Post pages (Step 3)", () => {
     for (const n of [111, 98, 110]) await act(async () => connection.seen(store.getPostByNumber(1, n)!.id));
     expect([111, 98, 110].map(groupOf)).toEqual(["doing", "done", "done"]);
     expect(host.querySelector('section[data-tone="news"]')).toBeNull();
+  });
+
+  it("lists the newest 5 of many unread results, and the rest on demand", async () => {
+    const store = new Store();
+    const base = structuredClone(postFixture) as Sync;
+    const sample = base.rows.post.find((p) => p.n === 110)!;
+    for (let i = 1; i <= 26; i++) {
+      const at = sample.active_at - i * 1000;
+      base.rows.post.push({ ...sample, id: 500 + i, key: `unread-${i}`, n: 200 + i, active_at: at });
+    }
+    store.applySync(base);
+    const { connection } = createMockTransport(store);
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Home projectId={1} />
+        </RuntimeProvider>,
+      );
+    });
+    const news = host.querySelector('section[data-tone="news"]')!;
+    const numbers = () => [...news.querySelectorAll(".post-n")].map((el) => el.textContent);
+    expect(news.querySelector("h3 small")?.textContent).toBe("27");
+    expect(numbers()).toEqual(["#110", "#201", "#202", "#203", "#204"]);
+    const more = news.querySelector<HTMLButtonElement>(":scope > button:not(.post-row)")!;
+    expect(more.textContent).toBe(getText().home.more(22));
+    await act(async () => more.click());
+    expect(numbers().length).toBe(27);
+    expect(news.querySelector(":scope > button:not(.post-row)")).toBeNull();
   });
 
   it("says that the boss saw what comes while the post is open, also when it is no news", async () => {

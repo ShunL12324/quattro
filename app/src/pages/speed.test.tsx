@@ -44,7 +44,9 @@ async function run(all: Sync) {
     );
   });
   expect(rows()).toBeLessThan(40);
-  await time("show all", () => host.querySelector<HTMLElement>('[data-tone="done"] > .button')!.click());
+  await time("show all", () => {
+    for (const more of host.querySelectorAll<HTMLElement>("section > .button")) more.click();
+  });
   expect(rows()).toBe(all.rows.post.length);
   const post = { ...store.getPost(1200)!, fresh: 1 };
   await time("one post changed", () => store.applySync({ ...all, reset: false, rows: { ...none, post: [post] } }));

@@ -262,7 +262,7 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 
 ### The pages with questions and other posts
 
-- Home: 等你 (`asking`, `halted`), 有新的 (solved with `news` or `fresh` above 0), 进行中 (doing), 已解决 (remaining solved posts).
+- Home: 等你 (`asking`, `halted`), 进行中 (doing), 有新的 (solved with `news` or `fresh` above 0; the newest 5 at first), 已解决 (remaining solved posts).
   A post is in the first one that fits. A doing row shows only the count of new comments. Other rows also mark the avatar for `news` or `fresh`.
   A doing row shows the members at work and the titles of their current pieces from `working_on`.
   A `halted` row says why: its `error` if there is one, else that it stopped and goes on when the boss writes. A `doing` row with a `retry_at` says
