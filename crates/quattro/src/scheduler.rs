@@ -1307,13 +1307,7 @@ mod tests {
         // the turn at work says and does things under its old name; others may still call it by that
         assert_eq!(app.db().add_aside(g, &turn.member.name, turn.run.id, "looking").unwrap().sender, "noa");
         assert_eq!(app.member(g, "opus").unwrap().id, before.id);
-        app.update_card(
-            g,
-            "noa",
-            card,
-            CardPatch { assignee: Some("opus".into()), ..Default::default() },
-        )
-        .unwrap();
+        app.update_card(g, "noa", card, CardPatch { assignee: Some("opus".into()), ..Default::default() }).unwrap();
         assert_eq!(app.db().card(g, card).unwrap().assignee.as_deref(), Some("noa"));
         assert_eq!(app.post(g, "kai", "@opus @noa done", &none).unwrap().mentions, ["noa"]);
         settle(&app, &turn, Outcome { ok: true, session: Some("session".into()), ..Default::default() }, 0);
