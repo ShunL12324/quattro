@@ -71,6 +71,12 @@ export function TaskDetail({ card }: { card: Card }) {
     editingRef.current = editing;
   }, [editing]);
 
+  // a done card's body comes when the card is opened
+  const bodyMissing = !!card.body_left_out;
+  useEffect(() => {
+    if (bodyMissing) actions.loadCardBody(card.group_id, card.id).catch((e) => actions.fail(errorText(e)));
+  }, [bodyMissing, card.group_id, card.id]);
+
   const startEdit = () => {
     setInitialEdit({ title: card.title, body: card.body });
     setDraftTitle(card.title);
@@ -175,7 +181,7 @@ export function TaskDetail({ card }: { card: Card }) {
     });
   }
   const menuItems: Action[] = [
-    { id: "edit", label: t("editTask"), icon: "edit", onSelect: startEdit },
+    { id: "edit", label: t("editTask"), icon: "edit", disabled: bodyMissing, onSelect: startEdit },
     {
       id: "handover",
       label: t("handOver"),
@@ -340,7 +346,7 @@ export function TaskDetail({ card }: { card: Card }) {
                 <MarkdownBody text={card.body} names={names} />
               </div>
             </Fold>
-          ) : (
+          ) : bodyMissing ? null : (
             <p className="quiet">{t("noBody")}</p>
           )}
 

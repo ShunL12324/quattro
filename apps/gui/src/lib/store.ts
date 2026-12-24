@@ -263,6 +263,15 @@ function upsert<T extends { id: number }>(list: T[] = [], item: T): T[] {
   return [...list, item].sort((a, b) => a.id - b.id);
 }
 
+/** The cards as read, each done one with the body it was already given (the list leaves them out). */
+function keepBodies(before: Card[] = [], read: Card[]) {
+  const known = new Map(before.filter((c) => !c.body_left_out).map((c) => [c.id, c]));
+  return read.map((c) => {
+    const had = c.body_left_out ? known.get(c.id) : undefined;
+    return had?.updated_at === c.updated_at ? { ...c, body: had.body, body_left_out: false } : c;
+  });
+}
+
 const sortMembers = (list: Member[]) => [...list].sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || a.id - b.id);
 
 /** Unread counts at most this far back (the rail shows 99+ beyond it). */
@@ -393,7 +402,7 @@ async function readGroup(api: Api, id: number) {
     const lastId = merged[merged.length - 1]?.id ?? 0;
     return {
       members: { ...s.members, [id]: sortMembers(detail.members) },
-      cards: { ...s.cards, [id]: detail.cards },
+      cards: { ...s.cards, [id]: keepBodies(s.cards[id], detail.cards) },
       messages: { ...s.messages, [id]: merged },
       asks: { ...s.asks, [id]: asks },
       loaded: { ...s.loaded, [id]: true },
@@ -588,6 +597,19 @@ export const actions = {
     setTimeout(() => {
       if (state.openCard === (top?.id ?? null)) set({ openCard: null });
     }, 1800);
+  },
+  /** Reads the body the group's list left out of a done card. */
+  async loadCardBody(groupId: number, id: number) {
+    const card = await state.api!.card(groupId, id);
+    set((s) => ({
+      cards: {
+        ...s.cards,
+        // (a card that changed meanwhile came whole with its event)
+        [groupId]: (s.cards[groupId] ?? []).map((c) =>
+          c.id === id && c.body_left_out ? { ...c, body: card.body, body_left_out: false } : c,
+        ),
+      },
+    }));
   },
   setStageOpen(status: CardStatus, open: boolean) {
     if (state.stagesOpen[status] === open) return;
@@ -805,7 +827,9 @@ function applyEvent(e: DaemonEvent) {
       }));
       break;
     case "card":
-      set((s) => ({ cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], e.card) } }));
+      set((s) => ({
+        cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], { ...e.card, body_left_out: false }) },
+      }));
       break;
     case "run":
       if (state.active === e.group_id && e.run.ended_at) void refreshChanges(e.group_id);

@@ -135,6 +135,8 @@ export interface Card {
   group_id: number;
   title: string;
   body: string;
+  /** A done card of a group's list comes without its body (`light`): `body` is empty, `card()` has it. */
+  body_left_out?: boolean;
   status: CardStatus;
   flags: CardFlag[];
   assignee: string | null;
@@ -775,7 +777,7 @@ export class Api {
   conversation = async (id: number, combined: boolean) => {
     type Detail = { group: Group; members: Member[]; cards: Card[]; messages?: Message[]; asks?: Message[] };
     const parseDetail = async () => {
-      const result = await this.gcall<Detail>("GET", id, combined ? "?conversation=true" : "");
+      const result = await this.gcall<Detail>("GET", id, combined ? "?conversation=true&light=true" : "?light=true");
       const { host } = groupRef(id);
       return host === null ? result : { ...result, group: remoteGroup(result.group, host) };
     };
@@ -870,6 +872,8 @@ export class Api {
     card: { title: string; body?: string; assignee?: string; parent?: number; after?: number[] },
   ) => this.gcall<Card>("POST", id, "/cards", card);
 
+  /** One card, whole. */
+  card = (id: number, cardId: number) => this.gcall<Card>("GET", id, `/cards/${cardId}`);
   updateCard = (
     id: number,
     cardId: number,
