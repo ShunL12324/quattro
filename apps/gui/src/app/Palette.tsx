@@ -9,7 +9,8 @@ import { useForms } from "../design/helpers";
 import type { LibraryDoc, LibrarySearchHit, Message } from "../lib/api";
 import { jumpToMessage } from "../lib/focus";
 import { plain, shortWhen } from "../lib/format";
-import { actions, EMPTY, groupChanges, useStore } from "../lib/store";
+import { actions, EMPTY, groupChanges, threadToOpen, useStore } from "../lib/store";
+import { projectOf } from "../lib/threads";
 import { DialogLayer } from "../ui/Dialog";
 import { Key } from "../ui/Key";
 import { KindIcon } from "../ui/KindIcon";
@@ -126,14 +127,16 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     };
     const icon = (name: string) => <Icon name={name} size={18} />;
     const go: Item[] = [
-      ...groups.map((g) => ({
-        key: `g${g.id}`,
-        icon: <GroupMark id={g.id} />,
-        label: g.name,
-        detail: g.id === active ? t("palette.currentGroup") : undefined,
-        badge: kind.group,
-        run: () => actions.open(g.id),
-      })),
+      ...groups
+        .filter((g) => g.project === undefined)
+        .map((g) => ({
+          key: `g${g.id}`,
+          icon: <GroupMark id={g.id} />,
+          label: g.name,
+          detail: groups.some((x) => x.id === active && projectOf(x) === g.id) ? t("palette.currentGroup") : undefined,
+          badge: kind.group,
+          run: () => actions.open(threadToOpen(g.id)),
+        })),
       { key: "new", icon: icon("plus"), label: t("newGroup.title"), badge: kind.command, run: onNew },
       {
         key: "settings",

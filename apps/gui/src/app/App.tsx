@@ -25,9 +25,11 @@ import { Panel } from "../features/panel/Panel";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
-import { actions, CACHED_VIEWS, ChatGroup, useStore } from "../lib/store";
+import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
+import { projectOf, several, threadsOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
+import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 import { GroupHeader, PanelToggle } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
 import { Inbox } from "./Inbox";
@@ -38,6 +40,7 @@ import { isMac } from "./platform";
 import { Rail } from "./Rail";
 import { RemoteRequests } from "./Remote";
 import { Settings } from "./Settings";
+import { ThreadPane } from "./Threads";
 import { TitleBar } from "./TitleBar";
 
 // Preparing another group must not redraw the visible conversation or panel.
@@ -56,17 +59,6 @@ function loadDockWidth(): number | null {
 
 function loadRailCompact(): boolean {
   return localStorage.getItem(RAIL_KEY) === "1";
-}
-
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, [query]);
-  return matches;
 }
 
 /** Room a moving plane's clip leaves on its still edges, so its shadow is not cut. */
@@ -108,7 +100,7 @@ function fly(
       `inset(${-SHADOW_ROOM}px ${edge(right, laidOut)}px ${-SHADOW_ROOM}px ${edge(left, laidOut)}px)`;
     anims.push(plane.animate(order({ clipPath: clip(true) }, { clipPath: clip(false) }), timing));
     const shift = (t.left + t.right - a.left - a.right) / 2;
-    for (const child of plane.children)
+    for (const child of plane.querySelectorAll(":scope > :not(.thread-pane)"))
       anims.push(child.animate(order({ translate: `${shift}px 0` }, { translate: "0 0" }), timing));
   });
   if (toggle && awayToggle && thereToggle) {
@@ -207,7 +199,7 @@ function useRailMotion(compact: boolean, root: () => HTMLElement | null) {
       anims.push(
         main.animate([{ transform: `translateX(${startX}px)` }, { transform: `translateX(${endX}px)` }], timing),
       );
-      for (const child of main.children) {
+      for (const child of main.querySelectorAll(":scope > :not(.thread-pane)")) {
         anims.push(
           child.animate(
             [{ transform: `translateX(${-startX / 2}px)` }, { transform: `translateX(${-endX / 2}px)` }],
@@ -366,7 +358,11 @@ export default function App() {
   const appRef = useRef<HTMLDivElement>(null);
 
   // Unified rail collapse: manual toggle persisted, auto-collapsed below <=965px.
-  const narrow = useMediaQuery("(max-width: 965px)");
+  // Where a project has threads the conversation keeps about 500 px beside their column: as the window narrows,
+  // first the projects fold to icons, then the side panel folds away (it opens over the conversation), last the
+  // column goes. The same widths hold in every project, so the frame does not move from one to the other.
+  const threaded = useStore((s) => s.groups.some((g) => threadsOf(s.groups, g.id).length > 0));
+  const narrow = useMediaQuery(threaded ? "(max-width: 1320px)" : "(max-width: 965px)");
   const [manualCompact, setManualCompact] = useState(loadRailCompact);
   const [narrowExpanded, setNarrowExpanded] = useState(false);
   const [wasNarrow, setWasNarrow] = useState(narrow);
@@ -374,6 +370,18 @@ export default function App() {
     setWasNarrow(narrow);
     setNarrowExpanded(false);
   }
+  const project = activeGroup && projectOf(activeGroup);
+  const noColumn = useMediaQuery(NO_THREAD_COLUMN);
+  const threadPane = useStore((s) => !noColumn && active !== null && several(s.groups, active));
+  const tight = useMediaQuery("(max-width: 1180px)") && threaded;
+  const foldedPanel = useRef(false);
+  useEffect(() => {
+    // it comes back with the room, unless it was closed by hand
+    if (tight ? getState().panelOpen : foldedPanel.current && !getState().panelOpen) {
+      foldedPanel.current = tight;
+      actions.togglePanel();
+    } else if (!tight) foldedPanel.current = false;
+  }, [tight]);
   const railAsked = narrow ? !narrowExpanded : manualCompact;
   const rail = useRailMotion(railAsked, () => appRef.current);
   const railCompact = rail.compact;
@@ -518,6 +526,7 @@ export default function App() {
       className={[
         "desktop app",
         railCompact ? "compact" : "",
+        threaded ? "threaded" : "",
         rail.flying ? "rail-flying" : "",
         !panel || !dock.laid ? "no-panel" : "",
         !panel || !dock.shown ? "panel-off" : "",
@@ -553,10 +562,11 @@ export default function App() {
           ) : (
             <>
               <section
-                className="main-card chat-pane plane"
+                className={`main-card chat-pane plane${threadPane ? " with-threads" : ""}`}
                 data-remote={activeHost ? "" : undefined}
                 data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
               >
+                {threadPane && <ThreadPane key={project} project={project!} />}
                 <GroupHeader />
                 <section className="main-body">
                   <GroupViews groupId={active} view={CachedChat} />

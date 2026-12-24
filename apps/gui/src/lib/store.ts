@@ -23,6 +23,7 @@ import {
 import { atWindow, requestAttention, whenBack } from "./attention";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
+import { projectOf, threadsOf, threadsOn } from "./threads";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
 export const CACHED_VIEWS = 4;
@@ -315,6 +316,18 @@ async function refreshAsks(id: number) {
   }));
 }
 
+/** The thread each project was left on: opening the project goes back to it. */
+const lastThread = new Map<number, number>();
+/** What a project opens on: the thread it was left on, else main. */
+export function threadToOpen(project: number) {
+  const last = lastThread.get(project);
+  return threadsOf(state.groups, project).some((g) => g.id === last) ? last! : project;
+}
+
+/** Keeps what the thread list says of a group up to date between two reads of the list. */
+const listed = (groups: Group[], id: number, patch: (g: Group) => Partial<Group>) =>
+  threadsOn(groups, id) ? groups.map((g) => (g.id === id ? { ...g, ...patch(g) } : g)) : groups;
+
 export function groupChanges(s: State, id: number | null) {
   if (id === null) return undefined;
   const cached = s.changes[id];
@@ -549,6 +562,8 @@ export const actions = {
 
   /** User opened a group (rail, palette, new group): always land in its conversation. */
   open(id: number) {
+    const g = state.groups.find((x) => x.id === id);
+    if (g) lastThread.set(projectOf(g), id);
     set({ view: "chat", focusMember: null });
     return actions.select(id);
   },
@@ -702,6 +717,14 @@ export const actions = {
   },
 };
 
+/** The list's last line and its time after `m` (words said while working do not count as a message). */
+const lineOf = (m: Message, g: Group): Partial<Group> => ({
+  last_line: { who: m.sender, text: m.text },
+  last_at: m.kind === "aside" ? g.last_at : m.created_at,
+});
+const withName = (list: string[] = [], name: string, on: boolean) =>
+  list.includes(name) === on ? list : on ? [...list, name] : list.filter((n) => n !== name);
+
 const draftOf = (groupId: number): Draft => state.drafts[groupId] ?? NO_DRAFT;
 /** At most one in-flight `loadOlder` page request per group, shared by concurrent `loadThrough` callers. */
 const olderInFlight = new Map<number, Promise<boolean>>();
@@ -710,22 +733,33 @@ function applyEvent(e: DaemonEvent) {
   switch (e.kind) {
     case "group": {
       const hadNone = state.active === null;
-      const cwd = state.groups.find((g) => g.id === e.group.id)?.cwd;
+      const { cwd, threads } = state.groups.find((g) => g.id === e.group.id) ?? {};
       set((s) => ({ groups: upsert(s.groups, e.group) }));
+      const open = state.groups.find((g) => g.id === state.active);
       if (hadNone) void actions.select(e.group.id);
+      // its threads were switched on: the list says more of it now, and of the threads kept from before
+      if (threads === false && e.group.threads) void actions.reload().catch((err) => actions.fail(errorText(err)));
+      // its threads were switched off: only main is left to be in
+      else if (open?.project === e.group.id && !e.group.threads) void actions.open(e.group.id);
       else if (state.active === e.group.id && cwd !== e.group.cwd) void refreshChanges(e.group.id);
       break;
     }
     case "group_removed": {
       const wasActive = state.active === e.group_id;
-      const next = wasActive ? (state.groups.find((g) => g.id !== e.group_id)?.id ?? null) : state.active;
+      const gone = state.groups.find((g) => g.id === e.group_id);
+      const next = wasActive
+        ? ((
+            state.groups.find((g) => g.id === gone?.project) ??
+            state.groups.find((g) => g.id !== e.group_id && g.project !== e.group_id)
+          )?.id ?? null)
+        : state.active;
       set((s) => {
         const { [e.group_id]: _m, ...messages } = s.messages;
         const { [e.group_id]: _mem, ...members } = s.members;
         const { [e.group_id]: _c, ...cards } = s.cards;
         const { [e.group_id]: _r, ...replyTo } = s.replyTo;
-        const { [e.group_id]: gone, ...drafts } = s.drafts;
-        for (const f of gone?.files ?? []) {
+        const { [e.group_id]: left, ...drafts } = s.drafts;
+        for (const f of left?.files ?? []) {
           f.cancel?.();
           if (f.preview) URL.revokeObjectURL(f.preview);
         }
@@ -771,7 +805,7 @@ function applyEvent(e: DaemonEvent) {
               ? { ...s.unread, [e.group_id]: Math.min((s.unread[e.group_id] ?? 0) + 1, UNREAD_CAP) }
               : s.unread,
           // Rail: newest id for unread, newest @boss for the "@" badge, open asks for the count.
-          groups: s.groups.map((g) =>
+          groups: listed(s.groups, e.group_id, (g) => (fresh && m.kind !== "system" ? lineOf(m, g) : {})).map((g) =>
             g.id !== e.group_id || m.id <= (g.last_message_id ?? 0)
               ? g
               : {
@@ -798,14 +832,21 @@ function applyEvent(e: DaemonEvent) {
     }
     // nothing new to read: only a conversation already loaded takes it
     case "aside":
-      set((s) =>
-        s.messages[e.group_id]
-          ? { messages: { ...s.messages, [e.group_id]: upsert(s.messages[e.group_id], e.message) } }
-          : {},
-      );
+      set((s) => ({
+        messages: s.messages[e.group_id]
+          ? { ...s.messages, [e.group_id]: upsert(s.messages[e.group_id], e.message) }
+          : s.messages,
+        groups: listed(s.groups, e.group_id, (g) => lineOf(e.message, g)),
+      }));
       break;
     case "member":
-      set((s) => ({ members: { ...s.members, [e.group_id]: sortMembers(upsert(s.members[e.group_id], e.member)) } }));
+      set((s) => ({
+        members: { ...s.members, [e.group_id]: sortMembers(upsert(s.members[e.group_id], e.member)) },
+        groups: listed(s.groups, e.group_id, (g) => ({
+          at_work: withName(g.at_work, e.member.name, e.member.status === "working"),
+          waited_for: withName(g.waited_for, e.member.name, e.member.status !== "working" && !!e.member.waiting),
+        })),
+      }));
       break;
     case "member_removed":
       set((s) => ({

@@ -191,6 +191,25 @@ export interface Resources {
       "emptyBody": "New decisions from any group will appear here.";
       "openInGroup": "Open {{group}} for context";
     };
+    "threads": {
+      "list": "Threads of {{project}}";
+      "needs": "Waiting for you";
+      "busy": "In progress";
+      "still": "At rest";
+      "done": "Done";
+      "more_one": "Show {{count}} more";
+      "more_other": "Show {{count}} more";
+      "find": "Find a thread";
+      "clear": "Clear";
+      "none": "No thread has “{{words}}”";
+      "you": "You";
+      "line": "{{who}}: {{text}}";
+      "closed": "Done";
+      "draft": "Draft";
+      "split": "Split off “{{thread}}”";
+      "atWork": "{{names}} at work";
+      "waitedFor": "{{names}} waiting";
+    };
   };
   "changes": {
     "loading": "Loading changes…";
@@ -349,6 +368,8 @@ export interface Resources {
       "remoteOffline": "{{host}} is offline — read-only";
       "readonly": "Read-only";
       "to": "To {{names}}";
+      "placeholderIn": "Message in “{{thread}}”";
+      "toIn": "To “{{thread}}” · {{names}}";
     };
     "file": {
       "open": "{{name}} · click to open";

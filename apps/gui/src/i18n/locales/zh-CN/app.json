@@ -171,5 +171,23 @@
     "emptyTitle": "已全部答复",
     "emptyBody": "有新的决定时会出现在这里。",
     "openInGroup": "打开 {{group}} 查看上下文"
+  },
+  "threads": {
+    "list": "{{project}} 的 thread",
+    "needs": "等你",
+    "busy": "在做",
+    "still": "停着",
+    "done": "已完成",
+    "more_other": "再看 {{count}} 件",
+    "find": "找 thread",
+    "clear": "清除",
+    "none": "没有找到「{{words}}」",
+    "you": "你",
+    "line": "{{who}}：{{text}}",
+    "closed": "已完成",
+    "draft": "草稿",
+    "split": "从「{{thread}}」分出来",
+    "atWork": "{{names}} 正在做",
+    "waitedFor": "{{names}} 在等"
   }
 }

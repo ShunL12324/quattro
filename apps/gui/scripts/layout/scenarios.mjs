@@ -1,6 +1,7 @@
 // The screens and states the layout check visits. A scenario is { name, run }: `run({ page, L })`
 // brings the app into its state and returns findings ({ check, detail, box }). `L(fn, ...args)` calls
 // a check from checks.js in the page; selectors are passed as strings and resolved there.
+// `threads: true`: visited in a project with some fifteen threads (overlay.mjs).
 // Add a scenario here for a new screen, or one that returns a finding when something moves
 // (a scroll anchor, a press) for a regression.
 
@@ -64,7 +65,104 @@ const tab = async (page, label) => {
   await page.waitForTimeout(350);
 };
 
+const threadRow = (page, title) => page.locator(".thread-pane .thread-row").filter({ hasText: title }).first();
+const threadList = (page) =>
+  page.evaluate(() => [...document.querySelectorAll(".thread-pane .thread-row")].map((r) => r.dataset.group).join());
+
 export const SCENARIOS = [
+  {
+    // projects | threads | chat: main first, five of the finished ones shown, one split off set in under its own
+    name: "threads: the column",
+    threads: true,
+    run: async ({ page, snap }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "threads", detail });
+      const list = [
+        ...all(".thread-pane"),
+        ...all(".chat-pane > .group-head"),
+        ["rowHeights", ".thread-row", [48]],
+        ["edges", ".thread-top", "right", ["time"], "times"],
+      ];
+      out.push(...(await snap(await checks(page, list))));
+      const rows = page.locator(".thread-pane .thread-row");
+      if ((await rows.count()) !== 13) fail(`${await rows.count()} rows, not 13`);
+      if (!(await rows.first().innerText()).startsWith("main")) fail("main is not first");
+      if ((await page.locator(".thread-pane .inset").count()) !== 1) fail("the one split off is not set in");
+      if (await page.locator(".rail .thread-row").count()) fail("a thread is in the projects' list");
+
+      // the open thread is named in the header and the composer, and takes the row's plate
+      await threadRow(page, "合并被挡住时").click();
+      await page.waitForTimeout(500);
+      const [head, asks, chosen] = await page.evaluate(() => {
+        const seen = (sel) => [...document.querySelectorAll(sel)].find(window.__layout.visible);
+        return [
+          seen(".group-head h2")?.textContent,
+          seen(".composer textarea")?.placeholder,
+          seen(".thread-row.selected")?.textContent,
+        ];
+      });
+      for (const [what, text] of Object.entries({ header: head, composer: asks, row: chosen }))
+        if (!text?.includes("合并被挡住时")) fail(`the ${what} does not name the open thread: ${text}`);
+      out.push(...(await snap(await checks(page, list))));
+
+      await page.locator(".thread-more").click();
+      await page.waitForTimeout(200);
+      if ((await rows.count()) !== 16) fail(`${await rows.count()} rows with all shown, not 16`);
+      await page.locator(".thread-find input").fill("升级");
+      await page.waitForTimeout(200);
+      if ((await rows.count()) !== 2) fail(`finding shows ${await rows.count()} rows, not 2`);
+      out.push(...(await snap(await checks(page, list))));
+      await page.locator(".thread-find input").fill("没有这个");
+      await page.waitForTimeout(200);
+      out.push(...(await snap(await checks(page, all(".thread-pane")))));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+      if ((await threadList(page)).split(",").length < 13) fail("Escape does not clear the words");
+      await rows.first().click();
+      await page.waitForTimeout(400);
+      return out;
+    },
+  },
+  {
+    // as the window narrows the projects fold, then the side panel, then the column; the chat keeps its room
+    name: "threads: what gives way",
+    threads: true,
+    run: async ({ page, snap }) => {
+      const out = [];
+      const was = page.viewportSize();
+      for (const [width, icons, panel, column] of [
+        [1400, 0, 1, 1],
+        [1320, 1, 1, 1],
+        [1181, 1, 1, 1],
+        [1180, 1, 0, 1],
+        [841, 1, 0, 1],
+        [840, 1, 0, 0],
+        [1400, 0, 1, 1],
+      ]) {
+        await page.setViewportSize({ width, height: was.height });
+        await page.waitForTimeout(700);
+        const got = await page.evaluate(() => {
+          const L = window.__layout;
+          const on = (sel) => ([...document.querySelectorAll(sel)].some(L.visible) ? 1 : 0);
+          const chat = [...document.querySelectorAll(".conversation")].find(L.visible).getBoundingClientRect().width;
+          return { state: [on(".desktop.compact"), on(".team-surface"), on(".thread-pane")].join(), chat };
+        });
+        const want = [icons, panel, column].join();
+        if (got.state !== want)
+          out.push({ check: "threads", detail: `at ${width} px icons, panel, column are ${got.state}, not ${want}` });
+        if (got.chat < 490) out.push({ check: "threads", detail: `at ${width} px the chat has ${got.chat} px` });
+        if (width === 840) {
+          await page.locator(".thread-heading > button").click();
+          await page.waitForTimeout(250);
+          out.push(...(await snap(await checks(page, all(".thread-pop:popover-open")))));
+          await page.keyboard.press("Escape");
+        }
+      }
+      await page.setViewportSize(was);
+      await page.waitForTimeout(500);
+      return out;
+    },
+  },
   {
     // option A (#622): nothing unfolds; a working row's peek opens beside the list on a hover and
     // moves nothing in it

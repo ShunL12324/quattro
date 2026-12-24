@@ -1,0 +1,342 @@
+/* A project's threads: their column beside the conversation, their list in it (or under the title, where the
+ * window has no room for the column), and what gives way to it. */
+@layer design {
+  /* ---------------------------------------------------------------- the column, in the conversation's plane */
+  .main-card.with-threads {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: 272px minmax(0, 1fr);
+  }
+
+  .with-threads > :is(.group-head, .main-body) {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .thread-pane {
+    --behind: var(--well);
+
+    display: flex;
+    grid-row: 1 / 3;
+    grid-column: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--well);
+    box-shadow: inset -1px 0 var(--seam);
+  }
+
+  .thread-pane-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: var(--ledge);
+    padding: var(--caption) var(--u5) 0 calc(var(--u4) + var(--nav-pad));
+  }
+
+  .thread-pane-head h2 {
+    margin: 0;
+    color: var(--ink);
+    font: var(--title);
+    letter-spacing: -0.02em;
+  }
+
+  .thread-find {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--u4);
+    height: var(--hit);
+    margin: 0 var(--u4) var(--u4);
+    padding: 0 var(--u3) 0 var(--nav-pad);
+    border-radius: var(--r2);
+    background: var(--hover);
+    box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+    color: var(--dim);
+  }
+
+  .thread-find:focus-within {
+    box-shadow: var(--field-focus);
+  }
+
+  .thread-find input {
+    flex: 1;
+    min-width: 0;
+    outline: none;
+    background: none;
+    color: var(--ink);
+    font: var(--label);
+  }
+
+  .thread-scroll {
+    flex: 1;
+    min-height: 0;
+    padding: 0 var(--u4) var(--u6);
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+
+  /* main stays in view */
+  .thread-scroll [data-part="main"] {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    background: var(--well);
+  }
+
+  /* ---------------------------------------------------------------- the list */
+  .thread-list {
+    /* the open row's plate lies behind the row, not behind the column */
+    isolation: isolate;
+  }
+
+  .thread-list section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--u1);
+  }
+
+  .thread-list h3 {
+    margin: 0;
+    padding: var(--u5) var(--nav-pad) var(--u1);
+    color: var(--dim);
+    font: var(--meta);
+  }
+
+  .thread-list h3 span {
+    color: var(--off);
+    font-variant-numeric: var(--numbers);
+  }
+
+  .thread-list [data-part="needs"] h3 {
+    color: var(--signal);
+  }
+
+  .thread-none {
+    margin: 0;
+    padding: var(--u6) var(--nav-pad);
+    color: var(--dim);
+    font: var(--label);
+    overflow-wrap: anywhere;
+  }
+
+  .thread-more {
+    height: var(--hit);
+    min-height: var(--hit);
+    color: var(--dim);
+    font: var(--meta);
+  }
+
+  .nav-row.thread-row {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 0;
+    height: 48px;
+    min-height: 48px;
+  }
+
+  .thread-row.inset {
+    width: calc(100% - var(--u6));
+    margin-left: var(--u6);
+  }
+
+  .thread-top,
+  .thread-last {
+    display: flex;
+    align-items: center;
+    gap: var(--u3);
+    min-width: 0;
+    height: 19px;
+  }
+
+  .thread-row time,
+  .thread-last {
+    color: var(--dim);
+    font: var(--micro);
+    font-variant-numeric: var(--numbers);
+  }
+
+  .thread-row time {
+    flex: none;
+  }
+
+  [data-part="done"] .thread-row:not(.selected) .thread-title {
+    color: var(--muted);
+  }
+
+  .thread-row.unread .thread-title {
+    color: var(--ink);
+    font-weight: var(--strong);
+  }
+
+  .thread-row.unread .thread-last {
+    color: var(--muted);
+  }
+
+  .thread-last em {
+    color: var(--warn);
+    font-style: normal;
+  }
+
+  .thread-split,
+  .thread-faces {
+    display: flex;
+    flex: none;
+  }
+
+  .thread-faces {
+    gap: var(--u2);
+    margin-right: var(--u1);
+  }
+
+  .thread-faces > .av {
+    --s: 16px;
+  }
+
+  .thread-row .pill {
+    flex: none;
+    height: 17px;
+  }
+
+  /* the open one still says that it waits for an answer */
+  .group-row.thread-row.selected .pill {
+    display: inline-flex;
+  }
+
+  .thread-new {
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 var(--u2);
+    border-radius: var(--radius-pill);
+    background: var(--current);
+    color: var(--ink);
+    font: var(--micro);
+  }
+
+  /* with the projects folded to icons, the threads' rows stay rows */
+  .desktop.compact .thread-more {
+    justify-content: flex-start;
+    padding-inline: var(--nav-pad);
+  }
+
+  .desktop.compact .nav-row.thread-row {
+    justify-content: center;
+    padding-inline: var(--nav-pad);
+  }
+
+  .desktop.compact .thread-row .pill {
+    display: inline-flex;
+  }
+
+  .desktop.compact .group-row.thread-row:has(.pill)::after {
+    content: none;
+  }
+
+  /* ---------------------------------------------------------------- the title that opens the list */
+  .group-head h2.thread-heading {
+    display: flex;
+    flex: 0 1 auto;
+    max-width: 48%;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .thread-heading > button {
+    display: flex;
+    align-items: center;
+    gap: var(--u3);
+    min-width: 0;
+    margin-left: calc(-1 * var(--u3));
+    padding: var(--u2) var(--u3);
+    border-radius: var(--r2);
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+  }
+
+  .thread-heading > button:hover {
+    background: var(--hover);
+  }
+
+  .thread-project {
+    flex: none;
+    color: var(--dim);
+    font-weight: var(--weight-label);
+  }
+
+  .thread-project::after {
+    content: "/";
+    margin-left: var(--u3);
+    color: var(--off);
+  }
+
+  .thread-pop {
+    position: fixed;
+    inset: auto;
+    width: min(320px, 100vw - 16px);
+    margin: 0;
+    padding: var(--u3);
+    overflow: auto;
+    border: 0;
+    border-radius: var(--r3);
+    background: var(--float);
+    box-shadow: var(--overlay);
+    color: var(--ink);
+  }
+
+  @container (max-width: 520px) {
+    .thread-project {
+      display: none;
+    }
+  }
+
+  /* the open thread's name takes the room of the folder's path (one folder for all of them): its icon is left */
+  .with-threads > .group-head h2 {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+
+  .with-threads > .group-head .folder-actions {
+    flex: none;
+  }
+
+  .with-threads > .group-head .folder-link .clip {
+    display: none;
+  }
+
+  /* ---------------------------------------------------------------- no room for the side panel: it lies over
+   * the conversation, under the header; its button stays at the edge */
+  @media (max-width: 1180px) {
+    .desktop.threaded .columns {
+      grid-template-columns: var(--rail) minmax(0, 1fr);
+    }
+
+    .desktop.threaded.compact .columns {
+      grid-template-columns: var(--rail-compact) minmax(0, 1fr);
+    }
+
+    .desktop.threaded .columns > .main-card {
+      border-radius: var(--r4);
+    }
+
+    .desktop.threaded .side-dock {
+      position: absolute;
+      inset: calc(var(--top-inset) + var(--ledge)) var(--frame-inset) var(--frame-inset) auto;
+      width: 340px;
+      border-radius: var(--r4);
+      box-shadow: var(--overlay);
+    }
+
+    .desktop.threaded .dock-resize {
+      display: none;
+    }
+
+    .desktop.threaded:not(.has-caption, .no-panel) > .dock-toggle {
+      right: calc(var(--frame-inset) + var(--u5));
+    }
+  }
+}

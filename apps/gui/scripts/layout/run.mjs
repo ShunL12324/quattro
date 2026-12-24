@@ -73,7 +73,13 @@ try {
   fs.mkdirSync(out, { recursive: true });
   const scenarios = SCENARIOS.filter((s) => !only || s.name.includes(only));
 
-  for (const cfg of CONFIGS) {
+  // the scenarios of a project with threads have a page of their own
+  const passes = CONFIGS.flatMap((cfg) =>
+    [false, true]
+      .map((threads) => ({ cfg, threads, visits: scenarios.filter((s) => !!s.threads === threads) }))
+      .filter((p) => p.visits.length),
+  );
+  for (const { cfg, threads, visits } of passes) {
     const tag = `${cfg.theme === "paper" ? "light" : "dark"} ${cfg.w}×${cfg.h}`;
     const ctx = await browser.newContext({
       viewport: { width: cfg.w, height: cfg.h },
@@ -87,7 +93,7 @@ try {
     page.on("pageerror", (e) =>
       findings.push({ config: tag, scenario: "page", check: "script error", detail: e.message }),
     );
-    const live = await install(page, seeded);
+    const live = await install(page, seeded, { threads });
     await page.goto(`${base}?daemon=${daemon.port}&token=${encodeURIComponent(daemon.token)}`);
     await page.locator(".rail .group-row").filter({ hasText: seeded.groupName }).first().click();
     await page.locator(".stream:visible > .vrow").first().waitFor();
@@ -109,7 +115,7 @@ try {
         if (f.box && !f.png) f.png = await page.screenshot({ clip: clipOf(f.box) }).catch(() => null);
       return list;
     };
-    for (const s of scenarios) {
+    for (const s of visits) {
       let found;
       try {
         found = await s.run({ page, snap, ...live });
