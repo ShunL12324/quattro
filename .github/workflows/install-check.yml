@@ -1,0 +1,64 @@
+# Installs, updates and removes Quattro Next for real, beside the Quattro before it, on computers that are thrown
+# away afterwards (scripts/install-check.mjs). Publishes nothing and needs no secrets; keeps its report and pictures.
+name: Install check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: install-check
+          cache-on-failure: true
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # (built once for the same sources: the check itself takes minutes)
+      - uses: actions/cache/restore@v4
+        id: built
+        with:
+          path: out
+          key: install-check-${{ matrix.os }}-${{ hashFiles('app/**', 'kit/**', 'core/**', 'contract/**', 'Cargo.lock') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: node scripts/install-check.mjs build out
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: out
+          key: ${{ steps.built.outputs.cache-primary-key }}
+      - run: node scripts/install-check.mjs run out
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.os }}
+          path: out/report
+          retention-days: 7
+          if-no-files-found: ignore

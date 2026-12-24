@@ -1167,7 +1167,8 @@ mod tests {
         let post = b.post();
         let all = b.see(post);
         assert!(all.reset);
-        let watch = Watch { db: Some(all.db.clone()), since: all.rev, post: Some(Id(post)), post_since: all.rev };
+        let watch =
+            Watch { db: Some(all.db.clone()), since: all.rev, post: Some(Id(post)), post_since: all.rev, front: false };
         let none = b.store.sync(&watch).unwrap();
         assert!(!none.reset && none.rows == Rows::default());
         b.boss("s", say(post, None, "more"));

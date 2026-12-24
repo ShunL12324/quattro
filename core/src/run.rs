@@ -580,6 +580,7 @@ mod tests {
             runs: Runs::default(),
             pieces: Pieces::new(dir.path()),
             now: Default::default(),
+            phone: Default::default(),
             started_at: crate::store::now(),
             quit: Default::default(),
             stop: Default::default(),

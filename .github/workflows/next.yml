@@ -1,0 +1,172 @@
+# Builds, signs and publishes Quattro Next (Windows x64, macOS Apple silicon) for a tag next-vX.Y.Z of master.
+# scripts/next-release.mjs pushes the tag and starts this; scripts/next-line.mjs holds the rules.
+#
+# The app before Next (branch `stable`, release.yml) updates itself from GitHub's "latest" release. So everything
+# here is a pre-release, and installed Next apps read their own list, next.json in the release `next`. It is
+# replaced last, once the files it names can be downloaded.
+#
+# dry_run: the same build of master into a draft nobody can see, which is deleted again.
+name: Quattro Next
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, e.g. next-v0.5.1 (ignored on a dry run)"
+        required: false
+      dry_run:
+        description: "Build and sign into a draft, then delete it"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: next-release
+  cancel-in-progress: false
+
+env:
+  SOURCE: ${{ inputs.dry_run && github.sha || inputs.tag }}
+  TAG: ${{ inputs.dry_run && format('next-dry-run-{0}', github.run_id) || inputs.tag }}
+  GH_REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE }}
+          fetch-depth: 0
+      - name: Only master is released as Quattro Next
+        if: ${{ !inputs.dry_run }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/master || { echo "::error::releases run on master, not $GITHUB_REF"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/master || { echo "::error::$TAG is not on master"; exit 1; }
+          node scripts/next-line.mjs check master "$TAG"
+      - run: gh release create "$TAG" --prerelease --draft --latest=false --target "$(git rev-parse HEAD)" --title "Quattro Next ${TAG#next-v}" --notes "Quattro Next ${TAG#next-v}"
+
+  build:
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: next-${{ matrix.target }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # As on the stable line: a Developer ID signature is the same in every version, so macOS keeps what the boss
+      # allowed; an ad-hoc one is only the build's hash. Unlike there, no certificate is an error: nobody is to get
+      # a package macOS refuses to open.
+      - name: Apple signing
+        if: runner.os == 'macOS'
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          KEY: ${{ secrets.APPLE_API_KEY }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          for name in CERTIFICATE CERTIFICATE_PASSWORD IDENTITY KEY ISSUER PRIVATE_KEY; do
+            test -n "${!name}" || { echo "::error::the secret for $name is not set"; exit 1; }
+          done
+          key="$RUNNER_TEMP/AuthKey_$KEY.p8"
+          printf '%s\n' "$PRIVATE_KEY" > "$key"
+          {
+            echo "APPLE_CERTIFICATE=$CERTIFICATE"
+            echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$IDENTITY"
+            echo "APPLE_API_KEY=$KEY"
+            echo "APPLE_API_ISSUER=$ISSUER"
+            echo "APPLE_API_KEY_PATH=$key"
+          } >> "$GITHUB_ENV"
+
+      - name: Build and sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # lay out the DMG window on CI too
+          TAURI_BUNDLER_DMG_IGNORE_CI: "true"
+        run: pnpm --filter @quattro/app package --target "$TARGET"
+
+      - name: Check the macOS signature
+        if: runner.os == 'macOS'
+        run: |
+          app="target/$TARGET/release/bundle/macos/Quattro Next.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          for bin in "$app" "$app/Contents/MacOS/quattro"; do
+            req=$(codesign -d -r- "$bin" 2>&1 | grep designated)
+            echo "$bin: $req"
+            echo "$req" | grep -q 'anchor apple generic' || { echo "::error::$bin is not Developer ID signed"; exit 1; }
+          done
+          spctl --assess --type execute -vv "$app"
+          xcrun stapler validate "$app"
+
+      - run: node scripts/next-line.mjs collect "$TARGET" out
+      - run: gh release upload "$TAG" out/* --clobber
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE }}
+      - name: The list of what there is
+        run: |
+          version=$(jq -r .version app/src-tauri/tauri.conf.json)
+          gh release download "$TAG" --dir out
+          node scripts/next-line.mjs list "$version" out
+          jq '.platforms |= map_values(.signature |= length)' out/next.json
+          ls -l out
+      - name: Publish as a pre-release
+        if: ${{ !inputs.dry_run }}
+        run: |
+          before=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          gh release edit "$TAG" --prerelease --latest=false --draft=false
+          after=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          test "$before" = "$after" || { echo "::error::the latest release was $before and is now $after: the app before Next would update to it"; exit 1; }
+          for url in $(jq -r '.platforms[].url' out/next.json); do
+            curl -fsSLI --retry 5 --retry-all-errors -o /dev/null "$url"
+          done
+      - name: Tell the installed apps
+        if: ${{ !inputs.dry_run }}
+        run: |
+          gh release view next > /dev/null 2>&1 || gh release create next --prerelease --latest=false --title "Quattro Next: the newest version" --notes "Installed apps read next.json here. The versions are in the releases of their own."
+          gh release upload next out/next.json --clobber
+
+  # what did not get published leaves nothing behind
+  clean:
+    needs: [draft, build, publish]
+    if: ${{ always() && needs.draft.result == 'success' && (inputs.dry_run || needs.publish.result != 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; then gh release delete "$TAG" --yes; fi

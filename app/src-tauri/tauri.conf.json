@@ -32,5 +32,12 @@
     "copyright": "© 2026 Quattro",
     "targets": "all",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg4NTU3MDczOTFFRTA4MDYKUldRR0NPNlJjM0JWaUZVa28zUXptRjFXVnp1VWllc1VacHhQTHlsM0pSNkFZcHdEQTF1T01RbVkK",
+      "endpoints": ["https://github.com/ShunL12324/quattro/releases/download/next/next.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

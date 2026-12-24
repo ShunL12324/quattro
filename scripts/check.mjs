@@ -9,7 +9,7 @@ const checks = {
   stylelint: 'stylelint --allow-empty-input "kit/src/**/*.css"',
   format: "prettier --check .",
   tests: "vitest run",
-  scripts: "node --test scripts/release-line.test.mjs",
+  scripts: "node --test scripts/release-line.test.mjs scripts/next-line.test.mjs",
 };
 
 /** Pages are put together from kit parts; colours, sizes and layout live in the kit alone. */

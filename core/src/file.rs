@@ -92,20 +92,25 @@ pub(crate) fn path(home: &Path, leaf: &str) -> PathBuf {
     home.join("files").join(leaf)
 }
 
-/// Expand only links in the actual text delivered to the session. Code examples stay examples.
-pub(crate) fn tell(tx: &Tx, home: &Path, mut text: String) -> rusqlite::Result<String> {
-    if !text.contains("quattro:file/") {
-        return Ok(text);
-    }
+/// The files a text links to. Code examples stay examples.
+pub(crate) fn named(text: &str) -> BTreeSet<i64> {
     let mut ids = BTreeSet::new();
-    for event in Parser::new(&text) {
+    if !text.contains("quattro:file/") {
+        return ids;
+    }
+    for event in Parser::new(text) {
         if let Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) = event
             && let Some(id) = dest_url.strip_prefix("quattro:file/").and_then(|n| n.parse::<i64>().ok())
         {
             ids.insert(id);
         }
     }
-    for id in ids {
+    ids
+}
+
+/// Expand only links in the actual text delivered to the session.
+pub(crate) fn tell(tx: &Tx, home: &Path, mut text: String) -> rusqlite::Result<String> {
+    for id in named(&text) {
         if let Some((_, leaf)) = tx.file(Id(id))? {
             let _ = writeln!(text, "\nFile {id}: {}", path(home, &leaf).display());
         }

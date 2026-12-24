@@ -2,6 +2,11 @@
 // read strings and formatters from here.
 import { type Ms, type PostState, type Refusal, type WorkState } from "@quattro/contract";
 
+import shown from "../src-tauri/name.json";
+
+/** The name the boss sees; the installer and the window read it there too. */
+const NAME = shown.name;
+
 export type Locale = "zh" | "en";
 
 export interface Text {
@@ -17,6 +22,7 @@ export interface Text {
     emptyProjects: string;
     members: string;
     settings: string;
+    update: (version: string) => string;
   };
   menu: {
     file: string;
@@ -240,6 +246,19 @@ export interface Text {
     notify: string;
     notifyNote: string;
     notifyBlocked: string;
+    update: {
+      label: string;
+      check: string;
+      checking: string;
+      latest: string;
+      install: string;
+      installNote: (version: string) => string;
+      downloading: (percent: number | null) => string;
+      restarting: string;
+      checkFailed: string;
+      installFailed: string;
+      retry: string;
+    };
     engines: string;
     ready: string;
     core: string;
@@ -259,6 +278,37 @@ export interface Text {
     stopped: string;
     stoppedNote: string;
     start: string;
+  };
+  wechat: {
+    title: string;
+    /** Reserved one-line note above the connect button (whether scanning here disconnects old Quattro; wording from opus/lead). */
+    oldQuattroNote: string;
+    connectLabel: string;
+    connectNote: string;
+    connect: string;
+    starting: string;
+    startingNote: string;
+    scan: string;
+    scanNote: string;
+    qrAlt: string;
+    confirm: string;
+    confirmNote: string;
+    code: string;
+    codeNote: string;
+    codeInput: string;
+    codePlaceholder: string;
+    submitCode: string;
+    cancel: string;
+    enabled: string;
+    usage: string;
+    waits: (count: number) => string;
+    disconnect: string;
+    disconnectNote: string;
+    disconnectTitle: string;
+    disconnectConfirm: string;
+    expired: string;
+    expiredNote: string;
+    reconnect: string;
   };
   /** A project whose folder cannot be found (`Project.missing`). */
   folder: {
@@ -482,7 +532,7 @@ const FOLDER_REFUSED_ZH: [begins: string, zh: string][] = [
 
 const ZH: Text = {
   locale: "zh",
-  appName: "Quattro Next",
+  appName: NAME,
   boss: "你",
   moderator: "版主",
   rail: {
@@ -493,6 +543,7 @@ const ZH: Text = {
     emptyProjects: "还没有项目",
     members: "成员",
     settings: "设置",
+    update: (version) => `有新版本 ${version}`,
   },
   menu: {
     file: "文件",
@@ -500,11 +551,11 @@ const ZH: Text = {
     view: "显示",
     window: "窗口",
     help: "帮助",
-    about: "关于 Quattro Next",
+    about: `关于 ${NAME}`,
     services: "服务",
-    hide: "隐藏 Quattro Next",
+    hide: `隐藏 ${NAME}`,
     hideOthers: "隐藏其他应用",
-    quit: "退出 Quattro Next",
+    quit: `退出 ${NAME}`,
     newPost: "发帖",
     back: "返回",
     undo: "撤销",
@@ -715,7 +766,20 @@ const ZH: Text = {
     themes: { system: "跟随系统", light: "浅色", dark: "深色" },
     notify: "通知",
     notifyNote: "帖子等你、停下或做完时提醒",
-    notifyBlocked: "Mac 没有允许 Quattro Next 发通知。请到“系统设置”的“通知”里允许",
+    notifyBlocked: `Mac 没有允许 ${NAME} 发通知。请到“系统设置”的“通知”里允许`,
+    update: {
+      label: "更新",
+      check: "检查更新",
+      checking: "正在检查…",
+      latest: "已经是最新",
+      install: "更新并重启",
+      installNote: (version) => `有新版本 ${version}。窗口会关一下再打开，成员手上的活不会丢。`,
+      downloading: (percent) => (percent === null ? "正在下载…" : `正在下载 ${percent}%`),
+      restarting: "正在重启…",
+      checkFailed: "没能检查更新，请看看网络",
+      installFailed: "没能更新，现在的版本照常能用",
+      retry: "重试",
+    },
     engines: "引擎",
     ready: "可用",
     core: "后台",
@@ -735,6 +799,37 @@ const ZH: Text = {
     stopped: "后台已停",
     stoppedNote: "点启动或重新打开 Quattro，就接着做",
     start: "启动",
+  },
+  wechat: {
+    title: "微信",
+    oldQuattroNote: "原来的 Quattro 如果也连着微信，扫码后可能会掉线；掉了的话，到那边重新扫一次。",
+    connectLabel: "连接微信",
+    connectNote: "在微信里接收待你处理的帖子并直接回复，离开电脑也不耽误",
+    connect: "连接",
+    starting: "正在准备二维码…",
+    startingNote: "请稍候，马上可以扫码",
+    scan: "用微信扫码连接",
+    scanNote: "打开手机微信扫一扫；二维码过期会自动刷新",
+    qrAlt: "连接微信的二维码",
+    confirm: "已扫码，请在手机上确认",
+    confirmNote: "在微信里点确认登录即可继续",
+    code: "输入手机上显示的数字",
+    codeNote: "微信需要确认这组验证码",
+    codeInput: "验证码",
+    codePlaceholder: "输入数字",
+    submitCode: "确认",
+    cancel: "取消",
+    enabled: "推送与回复",
+    usage: "在微信里发 ? 看清单，#12 内容 回帖，+ 内容 开新帖",
+    waits: (count) =>
+      `有 ${count} 条消息正等着发到微信：先在微信里给它发任意一句话（发一个 . 就行），发过之后才会开始推送`,
+    disconnect: "断开连接",
+    disconnectNote: "移除当前微信账号，之后需要重新扫码连接",
+    disconnectTitle: "断开微信连接？",
+    disconnectConfirm: "断开后不再往微信推送，也不会收到微信回复，以后需要重新扫码连接。",
+    expired: "微信登录已过期",
+    expiredNote: "需要重新扫码连接，恢复微信推送与回复",
+    reconnect: "重新连接",
   },
   folder: {
     missing: "文件夹不见了",
@@ -782,7 +877,7 @@ const ZH: Text = {
 
 const EN: Text = {
   locale: "en",
-  appName: "Quattro Next",
+  appName: NAME,
   boss: "You",
   moderator: "Moderator",
   rail: {
@@ -793,6 +888,7 @@ const EN: Text = {
     emptyProjects: "No projects yet",
     members: "Members",
     settings: "Settings",
+    update: (version) => `New: ${version}`,
   },
   menu: {
     file: "File",
@@ -800,11 +896,11 @@ const EN: Text = {
     view: "View",
     window: "Window",
     help: "Help",
-    about: "About Quattro Next",
+    about: `About ${NAME}`,
     services: "Services",
-    hide: "Hide Quattro Next",
+    hide: `Hide ${NAME}`,
     hideOthers: "Hide Others",
-    quit: "Quit Quattro Next",
+    quit: `Quit ${NAME}`,
     newPost: "New Post",
     back: "Back",
     undo: "Undo",
@@ -1017,8 +1113,21 @@ const EN: Text = {
     themes: { system: "System", light: "Light", dark: "Dark" },
     notify: "Notifications",
     notifyNote: "When a post is waiting for you, stops, or is solved",
-    notifyBlocked:
-      "Your Mac does not allow Quattro Next to notify you. Allow it in System Settings, under Notifications",
+    notifyBlocked: `Your Mac does not allow ${NAME} to notify you. Allow it in System Settings, under Notifications`,
+    update: {
+      label: "Updates",
+      check: "Check for updates",
+      checking: "Checking…",
+      latest: "Up to date",
+      install: "Update and restart",
+      installNote: (version) =>
+        `Version ${version} is ready. The window closes and opens again; members lose none of their work.`,
+      downloading: (percent) => (percent === null ? "Downloading…" : `Downloading ${percent}%`),
+      restarting: "Restarting…",
+      checkFailed: "Could not check for updates. Is the network there?",
+      installFailed: "The update did not work; this version goes on as before",
+      retry: "Try again",
+    },
     engines: "Engines",
     ready: "Ready",
     core: "Background service",
@@ -1039,6 +1148,39 @@ const EN: Text = {
     stopped: "The background service is stopped",
     stoppedNote: "Start it, or open Quattro again, and members go on",
     start: "Start",
+  },
+  wechat: {
+    title: "WeChat",
+    oldQuattroNote:
+      "If the old Quattro is connected to WeChat too, scanning here may sign it out; if it does, scan again there.",
+    connectLabel: "Connect WeChat",
+    connectNote: "Receive posts that wait for you and reply from WeChat while away",
+    connect: "Connect",
+    starting: "Preparing QR code…",
+    startingNote: "Hold on, the QR code will appear in a moment",
+    scan: "Scan with WeChat to connect",
+    scanNote: "Scan with WeChat on your phone; a new QR code appears automatically if it expires",
+    qrAlt: "QR code to connect WeChat",
+    confirm: "Scanned — confirm on your phone",
+    confirmNote: "Tap confirm in WeChat to continue",
+    code: "Enter the number shown on your phone",
+    codeNote: "WeChat asks for this verification number",
+    codeInput: "Verification code",
+    codePlaceholder: "Enter number",
+    submitCode: "Confirm",
+    cancel: "Cancel",
+    enabled: "Notifications and replies",
+    usage: "In WeChat, send ? for the list, #12 text to reply, + text for a new post",
+    waits: (count) =>
+      `${count === 1 ? "1 message waits" : `${count} messages wait`} to go to WeChat — write anything to it there first (even a .), as nothing can be sent before your first message`,
+    disconnect: "Disconnect",
+    disconnectNote: "Remove this WeChat account; you will need to scan again to reconnect",
+    disconnectTitle: "Disconnect WeChat?",
+    disconnectConfirm:
+      "Posts will stop going to WeChat and replies there will not arrive. You will need to scan again to reconnect.",
+    expired: "WeChat login expired",
+    expiredNote: "Scan again to reconnect WeChat",
+    reconnect: "Connect again",
   },
   folder: {
     missing: "Folder is missing",
