@@ -83,6 +83,7 @@ jobs:
       - run: mkdir -p apps/gui/dist
         shell: bash
       - run: cargo clippy -p quattro-gui --all-targets -- -D warnings
+      - run: cargo test -p quattro-gui
 
   gui:
     needs: changes
