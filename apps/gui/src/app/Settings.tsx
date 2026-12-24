@@ -1,7 +1,7 @@
 // App settings (Ctrl/⌘ ,, the rail's 设置, the palette), drawn after 「银雕」's two-column
 // settings dialog (design/css/settings.css): section navigation on the left, active section on the
-// right (appearance & language, notifications, message channels, paired computers, updates, about,
-// engines). Group settings stay in the group's side panel.
+// right (appearance & language, notifications, message channels, paired computers, engines, updates,
+// about). Group settings stay in the group's side panel.
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -40,9 +40,9 @@ const SECTIONS: { id: SettingsSection; icon: string }[] = [
   { id: "notifications", icon: "bell" },
   { id: "channels", icon: "chat" },
   { id: "remote", icon: "remote" },
+  { id: "engines", icon: "terminal" },
   { id: "updates", icon: "update" },
   { id: "about", icon: "info" },
-  { id: "engines", icon: "terminal" },
 ];
 
 const REPO = "https://github.com/ShunL12324/quattro";
