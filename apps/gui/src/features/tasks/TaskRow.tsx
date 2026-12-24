@@ -6,9 +6,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { type Card, errorText, type Member } from "../../lib/api";
+import { type Card, errorText } from "../../lib/api";
 import { focusComposer } from "../../lib/focus";
-import { actions, useStore } from "../../lib/store";
+import { actions, type Teammate, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
@@ -23,7 +23,7 @@ export function TaskRow({
 }: {
   card: Card;
   cards: Card[];
-  members: Member[];
+  members: Teammate[];
   forms: Record<string, string>;
   /** Members working now. */
   busy: Set<string>;

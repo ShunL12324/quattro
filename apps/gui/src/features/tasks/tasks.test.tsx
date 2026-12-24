@@ -116,6 +116,7 @@ vi.mock("../../lib/store", () => {
     taskDetail: 10,
   };
   return {
+    useTeam: () => MEMBERS,
     EMPTY: [],
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
     actions: {
