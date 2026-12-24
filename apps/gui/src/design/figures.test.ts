@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { formsFor } from "./helpers";
 
-const names = "lead mira otto kai iris rex \u5c0f\u96e8 tess june remy theo lumen kite wanda".split(" ");
+// (one written in Chinese)
+const written = String.fromCodePoint(0x5c0f, 0x96e8);
+const names = `lead mira otto kai iris rex ${written} tess june remy theo lumen kite wanda`.split(" ");
 const team = (figures: (string | undefined)[] = []) =>
   names.map((name, i) => ({ id: i + 1, group_id: 1, name, is_lead: i === 0, figure: figures[i] }));
 
