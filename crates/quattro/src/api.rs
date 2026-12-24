@@ -125,6 +125,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
         .route(&format!("{g}/threads"), get(list_threads).post(begin_thread))
+        .route(&format!("{g}/office"), get(office))
         .route(&format!("{g}/closed"), post(close_thread))
         .route(
             &format!("{g}/messages"),
@@ -432,6 +433,14 @@ async fn list_threads(State(app): AppState, Path(key): Path<String>, Query(q): Q
     let g = db.find_group(&key)?;
     let threads = db.threads(g.project.unwrap_or(g.id))?;
     ok(threads.iter().map(|g| in_list(&db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
+}
+
+/// Who is where in a project: the members of main and of each open thread, with what they do and when
+/// they last worked there; asked in a thread: the same.
+async fn office(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let db = app.db();
+    let g = db.find_group(&key)?;
+    ok(db.office(g.project.unwrap_or(g.id))?)
 }
 
 #[derive(Deserialize)]
@@ -1641,6 +1650,13 @@ mod thread_tests {
                     json!({ "who": "boss", "text": "@lead Fix the footer. Then the header." })
                 );
 
+                let office = api.get("/groups/g/office").await;
+                let rooms = |o: &Value| {
+                    o.as_array().unwrap().iter().map(|m| m["group_id"].as_i64().unwrap()).collect::<Vec<_>>()
+                };
+                assert_eq!(rooms(&office), [1, t], "the lead in main and in the thread");
+                assert_eq!((&office[1]["status"], &office[1]["last_turn_at"]), (&json!("idle"), &Value::Null));
+
                 let thread = format!("/groups/{t}");
                 let named = api.call(Method::PATCH, &thread, json!({ "title": "Footer" })).await.1;
                 assert_eq!((&named["name"], &named["titled"]), (&json!("g · Footer"), &json!(true)));
@@ -1681,6 +1697,7 @@ mod thread_tests {
                 let (status, g) = api.post(&closed, close(true)).await;
                 assert_eq!((status, &g["result"]), (200, &json!("Footer is blue")));
                 assert!(g["closed_at"].is_string());
+                assert!(!rooms(&api.get("/groups/g/office").await).contains(&t), "a closed thread has no room");
                 assert_eq!(api.get(&format!("{thread}/asks")).await, json!([]));
                 assert_eq!(app.db().message(t, asked).unwrap().meta.unwrap()["withdrawn"], true);
                 let told = app.db().messages(1, 0, None, 1).unwrap().pop().unwrap();
