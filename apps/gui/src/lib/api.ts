@@ -34,7 +34,7 @@ export interface Group {
   /** newest message mentioning @boss (rail "@" badge while unread) */
   last_mention_id?: number;
   waiting?: number;
-  /** Whether threads are switched on in this project. */
+  /** A project can have threads: every one here; not one on a paired computer with an older version. */
   threads?: boolean;
   /** The project this thread belongs to (its main group); absent on a project itself. */
   project?: number;
@@ -46,7 +46,7 @@ export interface Group {
   /** The thread is done; `result` says in one line how it ended. */
   closed_at?: string | null;
   result?: string | null;
-  /** Only in the list response, for a thread and a project with threads (kept up to date by the store): the last
+  /** Only in the list response (kept up to date by the store): the last
    *  thing said, also while working; when the last message came; who is at work, and who waits for something. */
   last_line?: { who: string; text: string } | null;
   last_at?: string | null;
@@ -320,7 +320,7 @@ export type DaemonEvent =
   | { kind: "group"; group: Group }
   | { kind: "group_removed"; group_id: number }
   | { kind: "message"; group_id: number; message: Message }
-  /** Words a member said while working (kind `aside`), in a project with threads. */
+  /** Words a member said while working (kind `aside`). */
   | { kind: "aside"; group_id: number; message: Message }
   | { kind: "member"; group_id: number; member: Member }
   | { kind: "member_removed"; group_id: number; name: string }
@@ -888,10 +888,8 @@ export class Api {
    *  (`thread_unfinished`, with what) unless `force`. */
   closeThread = (id: number, closed: boolean, force = false) =>
     this.gcall<Group>("POST", id, "/closed", { closed, force });
-  updateGroup = (
-    id: number,
-    patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel" | "threads">>,
-  ) => this.gcall<Group>("PATCH", id, "", patch);
+  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel">>) =>
+    this.gcall<Group>("PATCH", id, "", patch);
 
   /** IM channels: their state, logging in and out, the language they speak in. */
   im = () => this.call<ImStatus[]>("GET", "/api/im");

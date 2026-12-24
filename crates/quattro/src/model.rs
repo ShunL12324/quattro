@@ -43,9 +43,13 @@ pub struct Group {
     /// A thread: false while its title is only the start of its first message.
     #[serde(default = "yes")]
     pub titled: bool,
-    /// A project: whether its threads are switched on. Off, they are kept and nobody works in them.
+    /// True for every project: what an older window, or a computer paired with this one, needs to
+    /// see to show its threads. (An older version sends false, or nothing.)
     #[serde(default)]
     pub threads: bool,
+    /// A project that has begun a thread: only then is its own chat called main.
+    #[serde(default)]
+    pub split: bool,
     /// A thread that is finished: when it was closed, and what came of it in one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_at: Option<String>,

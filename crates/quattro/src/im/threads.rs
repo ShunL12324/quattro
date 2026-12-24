@@ -1,5 +1,6 @@
-//! Which chat a text from the boss's one IM conversation belongs to, in a project with threads.
-//! (How a project is chosen stays the hub's; a project without threads never comes here.)
+//! Which chat a text from the boss's one IM conversation belongs to. (How a project is chosen stays
+//! the hub's.) While a project has only its one chat there is nothing to tell apart: no names and no
+//! receipts, and all of this but `+ text` and the quotes begins with its first thread.
 //!
 //! - A quoted message answers in its chat, whichever project that is in.
 //! - Else the text goes on with the project last used: to the one chat that asked since the boss
@@ -44,11 +45,19 @@ impl Target {
         }
     }
 
-    /// A project whose threads are switched on.
+    /// A project that can have threads: not one on a paired computer with an older version.
     pub fn has_threads(&self) -> bool {
         match self {
-            Target::Here(g) => g.threads,
+            Target::Here(g) => g.project.is_none(),
             Target::There(f) => f.threads,
+        }
+    }
+
+    /// A project with threads beside its main chat.
+    pub fn split(&self) -> bool {
+        match self {
+            Target::Here(g) => g.split,
+            Target::There(f) => f.split,
         }
     }
 
@@ -63,7 +72,7 @@ impl Target {
 
 /// "project · thread"; a project's own chat is called main once it has threads.
 pub fn name(g: &Group) -> String {
-    if g.threads { format!("{} · main", g.name) } else { g.name.clone() }
+    if g.split { format!("{} · main", g.name) } else { g.name.clone() }
 }
 
 /// Keeps what was said on the channel with its chat.
@@ -95,14 +104,21 @@ async fn project_of(app: &App, at: &Target) -> Result<Option<Target>> {
     chat_at(app, host, project).await
 }
 
+/// The project last used, as it is now on its paired computer (as it was, while that is away).
+pub async fn now(app: &App, project: Option<Target>) -> Option<Target> {
+    match project {
+        Some(p @ Target::There(_)) => project_of(app, &p).await.unwrap_or_default().or(Some(p)),
+        here => here,
+    }
+}
+
 /// Main and the threads that are not closed.
 async fn chats(app: &App, project: &Target) -> Result<Vec<Chat>> {
     match project {
         Target::Here(g) => {
             let db = app.db();
-            let threads = if g.threads { db.threads(g.id)? } else { vec![] };
             std::iter::once(g.clone())
-                .chain(threads.into_iter().filter(|t| t.closed_at.is_none()))
+                .chain(db.threads(g.id)?.into_iter().filter(|t| t.closed_at.is_none()))
                 .map(|g| {
                     let at_work = db.members(g.id)?.into_iter().filter(|m| m.status == "working").map(|m| m.name);
                     Ok(Chat { asks: db.open_asks(g.id)?, at_work: at_work.collect(), at: Target::Here(g) })
@@ -112,7 +128,7 @@ async fn chats(app: &App, project: &Target) -> Result<Vec<Chat>> {
         Target::There(f) => {
             let api = remote::api(app, f.host).ok_or_else(unreachable)?;
             let threads: Vec<Value> =
-                if f.threads { api.get(&format!("/groups/{}/threads", f.group)).await? } else { vec![] };
+                if f.split { api.get(&format!("/groups/{}/threads", f.group)).await? } else { vec![] };
             let mut out = vec![];
             for t in std::iter::once(None).chain(threads.iter().filter(|t| t["closed_at"].is_null()).map(Some)) {
                 let at = match t {
@@ -262,12 +278,8 @@ async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &In
         }
         return Ok(true);
     }
-    let project = match project {
-        Some(p) if matches!(p, Target::There(_)) => project_of(app, p).await.unwrap_or_default().or(Some(p.clone())),
-        Some(p) => Some(p.clone()),
-        None => None,
-    };
-    let on = project.as_ref().is_some_and(Target::has_threads);
+    let project = now(app, project.cloned()).await;
+    let split = project.as_ref().is_some_and(Target::split);
     // a quote may be of another project's
     let mut quote = None;
     if is_quote(m) {
@@ -279,11 +291,8 @@ async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &In
             quote = Some((at, of, message));
         }
     }
-    if !on && !quote.as_ref().is_some_and(|(_, of, _)| of.has_threads()) {
-        return Ok(false);
-    }
-    if on && let Some(p) = &project {
-        if m.media.is_empty() && matches!(text, "?" | "？") {
+    if let Some(p) = project.as_ref().filter(|p| p.has_threads()) {
+        if split && m.media.is_empty() && matches!(text, "?" | "？") {
             overview(app, ch, p, None, w).await?;
             return Ok(true);
         }
@@ -293,6 +302,10 @@ async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &In
         {
             return begin(app, ch, p, rest.trim(), m, asked, w).await.map(|()| true);
         }
+    }
+    // nothing to tell apart, and nothing kept
+    if !split && quote.is_none() && asked.is_none() {
+        return Ok(false);
     }
     let (kept, old) = joined(asked)?;
     let (items, mut notes) = (kept.into_iter().chain([m.clone()]).collect::<Vec<_>>(), expired(&old, w));
@@ -307,7 +320,7 @@ async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &In
                 ask(app, ch, &open, all, &items, notes, w).await?;
             }
         }
-        (None, Some(p)) if is_quote(m) => {
+        (None, Some(p)) if split && is_quote(m) => {
             let open = chats(app, &p).await?;
             notes.push(w.quote_unknown());
             let all = (0..open.len()).rev().collect();
@@ -360,7 +373,8 @@ pub async fn place(
     }
 }
 
-/// Sends them into a chat and says so in one line; its project is the one last used from now on.
+/// Sends them into a chat and says so in one line, unless that is plain (the one chat of the project
+/// last used); its project is the one last used from now on.
 async fn go(
     app: &Arc<App>,
     ch: &dyn Channel,
@@ -385,8 +399,13 @@ async fn go(
         // (why is said already)
         return if notes.is_empty() { Ok(()) } else { say(app, ch, &notes.join("\n")).await };
     }
-    if let Ok(Some(project)) = project_of(app, at).await {
-        focus(app, ch.id(), &project)?;
+    let was = super::focused(app, ch.id())?.map(|p| p.place());
+    let project = project_of(app, at).await.unwrap_or_default();
+    if let Some(project) = &project {
+        focus(app, ch.id(), project)?;
+    }
+    if project.is_some_and(|p| !p.split() && was == Some(p.place())) {
+        return if notes.is_empty() { Ok(()) } else { say(app, ch, &notes.join("\n")).await };
     }
     notes.push(w.went(&at.name(), sent, choice.as_deref(), false));
     receipt(app, ch, at, &notes.join("\n")).await
@@ -530,9 +549,7 @@ pub async fn overview(app: &App, ch: &dyn Channel, project: &Target, head: Optio
 /// What is going on in a project's chats, for the list of projects: at work, and waiting.
 pub fn counts(db: &crate::store::Store, g: &Group) -> Result<(usize, i64)> {
     let mut all = vec![g.id];
-    if g.threads {
-        all.extend(db.threads(g.id)?.into_iter().filter(|t| t.closed_at.is_none()).map(|t| t.id));
-    }
+    all.extend(db.threads(g.id)?.into_iter().filter(|t| t.closed_at.is_none()).map(|t| t.id));
     let (mut working, mut waiting) = (0, 0);
     for id in all {
         working += db.members(id)?.iter().filter(|m| m.status == "working").count();
@@ -567,8 +584,8 @@ mod tests {
     }
 
     impl Phone {
-        /// A project with a lead on the channel.
-        fn new(threads: bool) -> (Self, i64) {
+        /// A project with a lead on the channel; `split`: it has begun a thread already, done since.
+        fn new(split: bool) -> (Self, i64) {
             let ch = Arc::new(Fake { refuse: "never", sent: Default::default() });
             TEST_CHANNELS.with(|c| *c.borrow_mut() = Some(vec![ch.clone() as Arc<dyn Channel>]));
             let home = tempfile::tempdir().unwrap();
@@ -583,11 +600,11 @@ mod tests {
             TEST_CHANNELS.with(|c| *c.borrow_mut() = None);
             ready(&app);
             let phone = Self { app, ch, n: Default::default(), _home: home };
-            let g = phone.project("work", threads);
+            let g = phone.project("work", split);
             (phone, g)
         }
 
-        fn project(&self, name: &str, threads: bool) -> i64 {
+        fn project(&self, name: &str, split: bool) -> i64 {
             let g = {
                 let db = self.app.db();
                 let g = db.create_group(name, &self._home.path().to_string_lossy()).unwrap().id;
@@ -596,8 +613,9 @@ mod tests {
                 g
             };
             bind(&self.app, g, Some("wechat")).unwrap();
-            if threads {
-                self.app.set_threads(g, true).unwrap();
+            if split {
+                let t = self.app.begin_thread(g, "Earlier", None, "", &MessageExtra::default()).unwrap().0.id;
+                self.app.close_thread(t, BOSS, "", true).unwrap();
             }
             g
         }
@@ -748,20 +766,37 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn without_threads_everything_is_as_it_was() {
+    async fn a_project_with_one_chat_stays_quiet_until_its_first_thread() {
         let (p, main) = Phone::new(false);
         let news = p.pushes(main, "news", &[]).await;
         assert_eq!(news, "[#1 work · lead]\nnews");
-        for text in ["+ one more", "?", "3", "hello"] {
+        for text in ["+1", "?", "3", "hello"] {
             assert_eq!(p.says(text).await, "");
             assert_eq!(p.last(main).text, text);
         }
         let other = p.project("other", false);
         let push = p.pushes(other, "from there", &[]).await;
         assert!(push.ends_with(&format!("you're in #1 work; reply with /{other} text to answer here")), "{push}");
-        assert_eq!(p.quotes(&push, "goes to the one chosen").await, "");
-        assert_eq!((p.last(main).text.as_str(), p.last(main).reply_to), ("goes to the one chosen", None));
-        assert_eq!(p.app.db().threads(main).unwrap().len(), 0);
+        // a quote goes where it is from: told only when that is another project
+        assert_eq!(p.quotes("something else", "to the one chosen").await, "");
+        assert_eq!((p.last(main).text.as_str(), p.last(main).reply_to), ("to the one chosen", None));
+        assert_eq!(p.quotes(&news, "good").await, "");
+        assert!(p.last(main).text == "good" && p.last(main).reply_to.is_some());
+        assert_eq!(p.quotes(&push, "over there").await, "→ other");
+        assert_eq!((p.last(other).text.as_str(), p.says("and on").await.as_str()), ("over there", ""));
+        assert_eq!(p.last(other).text, "and on");
+        assert!(
+            p.says("/help")
+                .await
+                .ends_with("+ text begins a new thread: another matter, apart from this conversation.")
+        );
+
+        // the first thread: from now on the two are told apart
+        assert_eq!(p.app.db().threads(other).unwrap().len(), 0);
+        assert_eq!(p.says("+ Footer").await, "→ other · Footer (new)");
+        assert_eq!(p.says("blue").await, "→ other · Footer");
+        assert!(p.pushes(other, "more", &[]).await.starts_with(&format!("[#{other} other · main · lead]")));
+        assert!(p.says("/help").await.contains("This project has threads"));
     }
 
     /// The same with the project on a paired computer.
@@ -772,7 +807,6 @@ mod tests {
         crate::remote::host::tests::with_pair(async |pair| {
             let (host, guest) = (pair.host.clone(), pair.guest.clone());
             ready(&guest);
-            host.set_threads(1, true).unwrap();
             let n = std::cell::Cell::new(0);
             let say = async |text: &str, quoted: Option<String>| {
                 n.set(n.get() + 1);
@@ -787,7 +821,10 @@ mod tests {
                 ch.sent.lock().unwrap().last().cloned().unwrap_or_default()
             };
             say("/1.1", None).await;
-            assert_eq!(say("hello", None).await, "→ g · main @ host");
+            let quiet = ch.sent.lock().unwrap().len();
+            say("hello", None).await;
+            assert_eq!(ch.sent.lock().unwrap().len(), quiet, "one chat: nothing to tell");
+            assert_eq!(host.db().last_boss_message(1).unwrap().unwrap().text, "hello");
             assert_eq!(say("+ Footer", None).await, "→ g · Footer @ host (new)");
             assert_eq!(say("blue", None).await, "→ g · Footer @ host");
             let t = host.db().threads(1).unwrap()[0].id;
