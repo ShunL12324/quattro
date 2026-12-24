@@ -769,7 +769,7 @@
 @media (prefers-reduced-motion: no-preference) {
   [data-motion="full"] .task-ring.is-running,
   :root:not([data-motion="reduce"]) .task-ring.is-running {
-    animation: turn var(--live-turn) linear infinite;
+    animation: turn var(--live-turn) var(--live-steps) infinite;
   }
 }
 
