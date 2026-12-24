@@ -171,9 +171,12 @@ pub struct Cache {
     groups: Mutex<HashMap<i64, Arc<GroupChanges>>>,
 }
 
+/// When a scan began, and what it found.
+type Scanned = (Instant, Arc<Changes>);
+
 struct GroupChanges {
     dir: PathBuf,
-    latest: Mutex<Option<(Instant, Arc<Changes>)>>,
+    latest: Arc<Mutex<Option<Scanned>>>,
     /// Held during a scan, with what it can reuse from the one before.
     scan: Arc<tokio::sync::Mutex<Memo>>,
     /// The first scan's repositories so far, in display order.
@@ -195,20 +198,21 @@ impl GroupChanges {
         }
         let started = Instant::now();
         let dir = self.dir.clone();
-        let partial = latest.is_none().then(|| self.partial.clone());
-        // (the scan keeps the lock, also when nobody waits for it any more)
-        let roots = Arc::new(
-            tokio::task::spawn_blocking(move || {
-                collect_with(&dir, &mut memo, |ready| {
-                    if let Some(partial) = &partial {
-                        partial.send_replace(Arc::new(Changes { roots: ready.to_vec(), roots_hidden: 0 }));
-                    }
-                })
-            })
-            .await?,
-        );
-        *self.latest.lock().unwrap() = Some((started, roots.clone()));
-        self.partial.send_replace(Default::default());
+        let first = latest.is_none();
+        let (latest, partial) = (self.latest.clone(), self.partial.clone());
+        // (the scan keeps the lock, also when nobody waits for it any more, and until its result is
+        // stored: who waits for the lock finds it, and does not scan again)
+        let roots = tokio::task::spawn_blocking(move || {
+            let roots = Arc::new(collect_with(&dir, &mut memo, |ready| {
+                if first {
+                    partial.send_replace(Arc::new(Changes { roots: ready.to_vec(), roots_hidden: 0 }));
+                }
+            }));
+            *latest.lock().unwrap() = Some((started, roots.clone()));
+            partial.send_replace(Default::default());
+            roots
+        })
+        .await?;
         Ok(roots)
     }
 
@@ -255,7 +259,7 @@ impl Cache {
                     id,
                     Arc::new(GroupChanges {
                         dir,
-                        latest: Mutex::default(),
+                        latest: Default::default(),
                         scan: Default::default(),
                         partial: Default::default(),
                         invalidated: Mutex::new(Instant::now()),
