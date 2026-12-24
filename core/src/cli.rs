@@ -98,11 +98,12 @@ enum Command {
         #[arg(allow_hyphen_values = true)]
         text: String,
     },
-    /// The piece's branch goes into the project's
+    /// A piece that is done but did not go in by itself goes in now
     Merge { piece: i64 },
-    /// The piece ends without being done
+    /// The piece ends without being done; its branch is kept
     Drop { piece: i64, why: String },
-    /// Ask the boss what you cannot decide; the answer wakes you
+    /// Ask the boss what you cannot decide; the answer wakes you. A new question takes the place of the open one
+    /// about the same piece, or about the post
     Ask {
         /// The piece it is about, if it is about one
         #[arg(long, value_name = "PIECE")]
@@ -138,7 +139,7 @@ enum Command {
         #[arg(value_name = "#N")]
         other: String,
     },
-    /// Your piece's own branch; prints the folder to change files in
+    /// Before you change files; prints the folder to do it in
     Branch,
     /// Your piece is done, with one line on what there is now
     Done {
@@ -298,9 +299,10 @@ struct Session {
 impl Session {
     fn from_env() -> Result<Self> {
         let var = |name: &str| {
-            std::env::var(name).ok().filter(|v| !v.is_empty()).with_context(|| {
-                format!("this works only inside a member's session of Quattro Next ({name} is not set)")
-            })
+            std::env::var(name)
+                .ok()
+                .filter(|v| !v.is_empty())
+                .with_context(|| format!("this works only inside a member's session of Quattro ({name} is not set)"))
         };
         Ok(Self { url: var("QUATTRO_FORUM_URL")?, token: var("QUATTRO_FORUM_SESSION")? })
     }
@@ -325,7 +327,9 @@ impl Session {
                     tries += 1;
                     std::thread::sleep(Duration::from_secs(1));
                 }
-                Err(e) => return Err(e).context("Quattro does not answer; nothing was sent"),
+                Err(e) => {
+                    return Err(e).context("Quattro does not answer; look with `quattro read` whether it was done");
+                }
             }
         };
         Self::answer(answer)
