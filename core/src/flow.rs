@@ -463,9 +463,11 @@ fn make_way(tx: &Tx, post: i64, over: bool) -> Result<(), Error> {
     Ok(())
 }
 
-/// Whoever waits for a post that nobody goes on with waits no more, whoever was the last at it.
+/// Whoever waits for a post that nobody goes on with waits no more, whoever was the last at it. One that was stopped
+/// may still write until its last run has ended.
 fn stands_still(tx: &Tx, post: i64) -> Result<(), Error> {
-    if the_post(tx, post)?.state == PostState::Doing { Ok(()) } else { make_way(tx, post, false) }
+    let there = the_post(tx, post)?;
+    if there.state == PostState::Doing || !there.working.is_empty() { Ok(()) } else { make_way(tx, post, false) }
 }
 
 /// No open post is left lying: when nobody is at it, nobody will be and nothing is asked, its moderator is
@@ -2489,6 +2491,9 @@ mod tests {
         assert!(result.is_err(), "{result:?}");
         let given = (Engine::Codex, "c1", "/there");
         s.b.store.write(|tx| tx.handed_over((k.session.id, k.turn), given, 0, "v1")).unwrap();
+        // (written down before the engine is given it)
+        assert!(pieces.act(&s.b.store, s.moderator, &ask("too soon", solve(s.post, "Done"))).is_err());
+        s.b.store.write(|tx| tx.heard(k.turn)).unwrap();
         pieces.act(&s.b.store, s.moderator, &ask("finished now", solve(s.post, "Done"))).unwrap();
     }
 
@@ -2606,5 +2611,44 @@ mod tests {
         let told =
             format!("Comment {} of the boss was for kai, whose turns about it failed: engine could not start", said.0);
         assert!(news.contains(&told) && news.contains("Attach the receipt."), "{news}");
+    }
+
+    #[test]
+    fn a_stopped_post_keeps_its_folder_until_its_last_run_has_ended() {
+        let s = split();
+        let next = s.b.boss("next", Act::Post { project: Id(s.b.project), body: "Next".into(), origin: None }).id;
+        let run = moderator_of(&s, next);
+        let p = crate::pieces::Pieces::new(s.b._dir.path());
+        let place = |who, id, key| p.act(&s.b.store, who, &ask(key, Act::Place { post: id }));
+        place(s.moderator, Id(s.post), "take").unwrap();
+        s.b.boss("stop", Act::Stop { post: Id(s.post), work: None });
+        assert!(place(Who::Session(run.session.id), next, "too soon").is_err(), "it may still write there");
+        s.end(&run, None);
+        assert!(s.waiting().is_empty());
+        s.rest();
+        assert_eq!(s.waiting().iter().map(|w| w.1).collect::<Vec<_>>(), [Why::Free]);
+        let run = moderator_of(&s, next);
+        place(Who::Session(run.session.id), next, "now").unwrap();
+    }
+
+    #[test]
+    fn a_request_asked_again_is_refused_with_the_same_words() {
+        let s = split();
+        let p = crate::pieces::Pieces::new(s.b._dir.path());
+        let piece = s.piece("Export", "kai", &[]);
+        let kai = Who::Session(s.run("kai").session.id);
+        let twice = |who, request: Request| {
+            for _ in 0..2 {
+                let Err(Error::Refused(r)) = p.act(&s.b.store, who, &request) else { panic!("it went through") };
+                assert!(r.message.contains("Attach the receipt"), "{}", r.message);
+            }
+        };
+        s.b.boss("about it", say(s.post, Some(piece.0), "Attach the receipt first."));
+        let done = || Act::Done { work: piece, result: "Exported".into() };
+        twice(kai, ask("done", done()));
+        p.act(&s.b.store, kai, &ask("done now", done())).unwrap();
+        s.b.boss("more", say(s.post, None, "Attach the receipt to the post."));
+        twice(s.moderator, ask("solved", solve(s.post, "Done")));
+        p.act(&s.b.store, s.moderator, &ask("solved now", solve(s.post, "Done"))).unwrap();
     }
 }

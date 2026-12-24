@@ -254,12 +254,22 @@ async fn follow(
     // when the transcript last grew
     let mut moved = (talk.offset, started);
     let mut told = Told::default();
+    // the run's first prompt, until the holder has it
+    let mut first = Some(talk.run.prompt);
     let mut tick = tokio::time::interval(LOOK);
     loop {
         // (first, so that all it said is read once it is gone)
         let there = held.is_some();
         talk.catch_up();
         told.tell(&talk.run, report);
+        if let Some(prompt) = first
+            && let Some(id) = prompt.or(talk.run.prompt)
+        {
+            first = (id > talk.held).then_some(Some(id));
+            if first.is_none() {
+                report(Report::Heard);
+            }
+        }
         while talk.on_the_way.first().is_some_and(|(id, _)| *id <= talk.held) {
             report(Report::Took(talk.on_the_way.remove(0).1));
         }

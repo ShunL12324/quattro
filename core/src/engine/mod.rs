@@ -150,6 +150,8 @@ pub enum Report {
     /// The conversation has the message, or is about to: `origin` is where this run starts in it.
     /// A core that starts later follows the run from there.
     HandedOver { engine_ref: String, origin: u64 },
+    /// The engine has what the run started with.
+    Heard,
     /// The conversation has what came on the way, by its wake-ups. What no engine took is told again.
     Took(Vec<i64>),
     /// The member's own words on what it is doing.
