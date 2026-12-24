@@ -1,6 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { askPrompt, shortTitle } from "./format";
+import { askPrompt, dayKey, shortTitle } from "./format";
+
+describe("dayKey", () => {
+  it("works out each timestamp once, however many a chat holds", () => {
+    const start = Date.parse("2026-12-24T12:00:00Z");
+    const times = Array.from({ length: 30000 }, (_, i) => new Date(start + i * 1000).toISOString());
+    const first = times.map(dayKey);
+    const worked = vi.spyOn(Date.prototype, "getDate");
+    const again = times.map(dayKey);
+    const calls = worked.mock.calls.length;
+    worked.mockRestore();
+    expect(calls).toBe(0);
+    expect(again).toEqual(first);
+  });
+});
 
 describe("askPrompt", () => {
   const options = [
