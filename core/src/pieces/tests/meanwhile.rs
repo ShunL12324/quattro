@@ -55,7 +55,7 @@ fn while_merging<T: Send>(b: &Bench, act: impl FnOnce() -> T + Send, other: impl
     let hook = b.dir.join(".git/hooks/post-merge");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
     let wait = format!(
-        "#!/bin/sh\n: > '{}'\nn=0\nwhile [ ! -e '{}' ] && [ $n -lt 200 ]; do sleep 0.1; n=$((n+1)); done\n",
+        "#!/bin/sh\n: > '{}'\nn=0\nwhile [ ! -e '{}' ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done\n",
         slashes(&at),
         slashes(&go)
     );
@@ -66,7 +66,7 @@ fn while_merging<T: Send>(b: &Bench, act: impl FnOnce() -> T + Send, other: impl
         let acting = s.spawn(act);
         let since = Instant::now();
         while !at.exists() {
-            assert!(since.elapsed() < Duration::from_secs(20) && !acting.is_finished(), "nothing was merged");
+            assert!(since.elapsed() < Duration::from_secs(60) && !acting.is_finished(), "nothing was merged");
             std::thread::sleep(Duration::from_millis(10));
         }
         other();

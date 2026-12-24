@@ -249,7 +249,7 @@ fn the_folder_has_another_branch_when_the_merge_is_ready() {
     // (the boss changed it after the first look)
     let made = sh(&b.dir, &[&ID[..], &["commit-tree", "post-1/all^{tree}", "-p", "main", "-m", "x"]].concat());
     sh(&b.dir, &["switch", "-q", "-c", "release"]);
-    let moved = git::forward(&b.dir, "main", &start, &made);
+    let moved = crate::forward::forward(&b.dir, "main", &start, &made);
     assert!(matches!(moved, Err(Trouble::InTheWay(_))), "{moved:?}");
     for branch in ["main", "release"] {
         assert_eq!(sh(&b.dir, &["rev-parse", branch]), start);
@@ -257,7 +257,177 @@ fn the_folder_has_another_branch_when_the_merge_is_ready() {
     assert_eq!((sh(&b.dir, &["status", "--porcelain"]).as_str(), b.dir.join("b.txt").exists()), ("", false));
     // nothing is left locked
     sh(&b.dir, &["switch", "-q", "main"]);
-    git::forward(&b.dir, "main", &start, &made).unwrap();
+    crate::forward::forward(&b.dir, "main", &start, &made).unwrap();
     assert_eq!((sh(&b.dir, &["rev-parse", "main"]), read(&b.dir, "b.txt")), (made, "b".into()));
     assert_eq!(sh(&b.dir, &["status", "--porcelain"]), "");
+}
+
+/// A piece that is in the post's branch, ready to be solved.
+fn ready(b: &Bench, files: &[(&str, &str)]) {
+    let (work, kai, folder) = at_work(b);
+    for (file, text) in files {
+        write(&folder, file, text);
+    }
+    commit(&folder, "merged.txt", "merged");
+    b.done(work, kai).unwrap();
+}
+
+/// Runs with each step of a change of branches, in `sh`.
+fn hook(repo: &Path, script: &str) {
+    let hooks = repo.join(".git/hooks");
+    sh(repo, &["config", "core.hooksPath", &hooks.to_string_lossy()]);
+    let file = hooks.join("reference-transaction");
+    std::fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+fn status(b: &Bench) -> String {
+    sh(&b.dir, &["status", "--porcelain"])
+}
+
+#[test]
+fn a_submodule_with_work_of_its_own_is_not_replaced() {
+    let b = bench(Some(""));
+    let from = b._temp.path().join("from");
+    repository(&from);
+    commit(&from, ".gitignore", "*.pdf\n");
+    let from = from.to_string_lossy();
+    sh(&b.dir, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", &from, "child"]);
+    commit(&b.dir, "x.txt", "x");
+    let (work, kai, folder) = at_work(&b);
+    sh(&folder, &["rm", "-q", "-f", "child"]);
+    commit(&folder, "child", "a file");
+    b.done(work, kai).unwrap();
+    write(&b.dir, "child/evidence.pdf", "the only copy");
+    assert!(b.solve().unwrap_err().message.contains("work of its own: child"));
+    assert_eq!(read(&b.dir, "child/evidence.pdf"), "the only copy");
+    std::fs::remove_file(b.dir.join("child/evidence.pdf")).unwrap();
+    // as it was fetched it can be fetched again
+    b.solve().unwrap();
+    assert_eq!((read(&b.dir, "child"), status(&b)), ("a file".into(), String::new()));
+}
+
+#[test]
+fn an_installer_is_not_taken_for_what_a_build_leaves() {
+    let b = bench(Some(""));
+    commit(&b.dir, ".gitignore", "dist/\nbin/\ntarget/\n");
+    let (work, kai, folder) = at_work(&b);
+    let left = ["bin/tool.exe", "target/release/app.exe", "dist/index.js"];
+    let made = ["dist/app.exe", "bin/app-setup.exe", "target/release/bundle/nsis/app_1_x64-setup.exe", "dist/a.tar.gz"];
+    for file in left.iter().chain(&made) {
+        write(&folder, file, "x");
+    }
+    let refused = b.done(work, kai).unwrap_err().message;
+    assert!(made.iter().all(|f| refused.contains(f)) && !left.iter().any(|f| refused.contains(f)), "{refused}");
+    for file in made {
+        std::fs::remove_file(folder.join(file)).unwrap();
+    }
+    b.done(work, kai).unwrap();
+}
+
+#[test]
+fn the_bosss_worktree_with_a_branch_of_ours_stays() {
+    let b = bench(Some(""));
+    let (work, kai, folder) = at_work(&b);
+    let branch = b.row(work).branch.unwrap().name;
+    let (own, away) = (b._temp.path().join("own"), b._temp.path().join("away"));
+    commit(&folder, "b.txt", "b");
+    b.done(work, kai).unwrap();
+    sh(&folder, &["switch", "-q", "--detach"]);
+    sh(&b.dir, &["worktree", "add", "-q", &own.to_string_lossy(), &branch]);
+    write(&own, "staged.txt", "staged");
+    sh(&own, &["add", "staged.txt"]);
+    sh(&b.dir, &["worktree", "lock", &own.to_string_lossy()]);
+    std::fs::rename(&own, &away).unwrap();
+    b.end_runs();
+    b.tidy();
+    assert!(!folder.exists() && b.row(work).branch.unwrap().folder.is_none());
+    let told = said(&b).pop().unwrap();
+    assert!(told.contains(&format!("`{branch}`")) && told.contains("/own`"), "{told}");
+    std::fs::rename(&away, &own).unwrap();
+    assert_eq!(sh(&own, &["status", "--porcelain"]), "A  staged.txt");
+    assert_eq!(sh(&own, &["branch", "--show-current"]), branch);
+}
+
+#[test]
+fn changing_branches_during_a_merge_is_refused_before_it_changes_a_file() {
+    let b = bench(Some(""));
+    sh(&b.dir, &["switch", "-q", "-c", "release"]);
+    commit(&b.dir, "release.txt", "only there");
+    sh(&b.dir, &["switch", "-q", "main"]);
+    ready(&b, &[]);
+    hook(
+        &b.dir,
+        "test \"$1\" = prepared && test ! -f .git/tried && touch .git/tried && git switch release && touch .git/went; true",
+    );
+    b.solve().unwrap();
+    assert!(b.dir.join(".git/tried").exists() && !b.dir.join(".git/went").exists());
+    assert_eq!((status(&b), b.dir.join("release.txt").exists()), (String::new(), false));
+    assert_eq!(read(&b.dir, "merged.txt"), "merged");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_merge_that_breaks_off_at_an_open_file_takes_back_what_it_wrote() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let b = bench(Some(""));
+    commit(&b.dir, "0.txt", "0");
+    commit(&b.dir, "k.txt", "k");
+    ready(&b, &[("0.txt", "zero"), ("a.txt", "revised"), ("new/z.txt", "z")]);
+    write(&b.dir, "k.txt", "the boss's");
+    let open = std::fs::OpenOptions::new().read(true).share_mode(1).open(b.dir.join("a.txt")).unwrap();
+    assert!(b.solve().unwrap_err().message.contains("a.txt"));
+    assert_eq!((status(&b).as_str(), read(&b.dir, "0.txt").as_str()), ("M k.txt", "0"));
+    assert!(!b.dir.join("new").exists());
+    drop(open);
+    b.solve().unwrap();
+    assert_eq!((read(&b.dir, "new/z.txt"), read(&b.dir, "k.txt")), ("z".into(), "the boss's".into()));
+    assert_eq!(status(&b), "M k.txt");
+}
+
+/// As a core leaves it that was killed right after git changed the files.
+#[test]
+fn files_that_are_already_what_the_merge_brings_are_not_in_its_way() {
+    let b = bench(Some(""));
+    commit(&b.dir, "gone.txt", "x");
+    let (work, kai, folder) = at_work(&b);
+    write(&folder, "a.txt", "revised");
+    std::fs::remove_file(folder.join("gone.txt")).unwrap();
+    commit(&folder, "merged.txt", "merged");
+    b.done(work, kai).unwrap();
+    write(&b.dir, "a.txt", "revised");
+    write(&b.dir, "merged.txt", "merged");
+    std::fs::remove_file(b.dir.join("gone.txt")).unwrap();
+    b.solve().unwrap();
+    assert_eq!((status(&b).as_str(), read(&b.dir, "merged.txt").as_str()), ("", "merged"));
+}
+
+#[test]
+fn a_merge_is_in_also_when_git_ends_before_it_says_so() {
+    let b = bench(Some(""));
+    ready(&b, &[]);
+    hook(&b.dir, "test \"$1\" = committed && touch .git/in && while test ! -f .git/go; do sleep 0.05; done; true");
+    let root = std::fs::canonicalize(&b.dir).unwrap();
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let until = Instant::now() + Duration::from_secs(60);
+            while !b.dir.join(".git/in").exists() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            let reached = b.dir.join(".git/in").exists();
+            let mut system = sysinfo::System::new();
+            let what = sysinfo::ProcessRefreshKind::nothing().with_cmd(sysinfo::UpdateKind::Always);
+            system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, what);
+            let its = system.processes().values().filter(|p| {
+                let here = |a: &std::ffi::OsString| Path::new(a).canonicalize().is_ok_and(|a| a == root);
+                p.cmd().iter().any(|a| a == "update-ref") && p.cmd().iter().any(here)
+            });
+            let ended = its.filter(|p| p.kill()).count();
+            std::fs::write(b.dir.join(".git/go"), "").unwrap();
+            assert!(ended > 0, "git was not there to be ended (at the hook: {reached})");
+        });
+        b.solve().unwrap();
+    });
+    assert_eq!((status(&b).as_str(), read(&b.dir, "merged.txt").as_str()), ("", "merged"));
 }

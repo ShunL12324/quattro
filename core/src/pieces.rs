@@ -50,9 +50,16 @@ struct Kept {
     files: Vec<String>,
     /// Made for commits that no branch had.
     branches: Vec<String>,
+    /// A branch that is not needed any more, and the folder that has it checked out.
+    in_use: Option<(String, String)>,
 }
 
 impl Kept {
+    fn in_use(name: &str, branch: &git::Branch) -> Self {
+        let git::Branch::InUse(folder) = branch else { return Self::default() };
+        Self { in_use: Some((name.into(), folder.clone())), ..Self::default() }
+    }
+
     /// Says so in the post, in the boss's language: by the piece's owner, or the moderator. Wakes nobody.
     fn tell(&self, store: &Store, post: i64, piece: Option<&Work>) -> anyhow::Result<()> {
         let mut lines = Vec::new();
@@ -76,6 +83,15 @@ impl Kept {
                 format!("\n有些提交不在任何分支上，留在了新分支 `{branch}`")
             } else {
                 format!("\nSome commits were on no branch; they are on a new one now, `{branch}`")
+            });
+        }
+        if let Some((branch, folder)) = &self.in_use {
+            lines.push(if chinese {
+                format!("分支 `{branch}` 用完了，但 `{folder}` 正开着它，所以都没动")
+            } else {
+                format!(
+                    "The branch `{branch}` is not needed any more, but `{folder}` has it checked out: both are left"
+                )
             });
         }
         if lines.is_empty() {
@@ -720,7 +736,7 @@ impl Pieces {
                  one is going on; then `git switch {branch}`, and `git merge {at}` if that is part of the work"
             )));
         }
-        let left = left::find(&top, dir)?;
+        let left = left::find(&top, Some(dir))?;
         if left.is_empty() {
             return Ok(None);
         }
@@ -848,7 +864,7 @@ impl Pieces {
     fn clear(&self, dir: &Path, folder: Option<&str>, branch: &str, message: &str) -> (Kept, anyhow::Result<()>) {
         let mut kept = Kept::default();
         let Some(top) = self.top(folder) else { return (kept, Ok(())) };
-        let result = self.empty(dir, &top, branch, message, &mut kept).and_then(|()| git::remove(dir, &top, branch));
+        let result = self.empty(dir, &top, branch, message, &mut kept).and_then(|()| git::remove(dir, &top));
         (kept, result)
     }
 
@@ -871,7 +887,7 @@ impl Pieces {
             }
             return Ok(());
         }
-        for left in left::find(top, dir)? {
+        for left in left::find(top, Some(dir))? {
             match left::keep(top, &left, &place, branch)? {
                 Some(branch) => kept.branches.push(branch),
                 None => kept.files.push(left.path().into()),
@@ -898,7 +914,9 @@ impl Pieces {
         let (kept, cleared) = self.clear(dir, whole.folder.as_deref(), &whole.branch, "Left when the post was solved");
         kept.tell(store, whole.post, None)?;
         cleared?;
-        if !git::delete_branch(dir, &whole.branch, &whole.into)? {
+        let branch = git::delete_branch(dir, &whole.branch, &whole.into)?;
+        Kept::in_use(&whole.branch, &branch).tell(store, whole.post, None)?;
+        if branch != git::Branch::Gone {
             return Ok(store.write(|tx| tx.set_whole(&Whole { folder: None, ..whole.clone() }))?);
         }
         Ok(store.write(|tx| tx.whole_is_in(whole.post))?)
@@ -921,7 +939,14 @@ impl Pieces {
         }
         cleared?;
         // (its branch is gone already when a core ended right after removing it)
-        let empty = !tree.dropped && git::delete_branch(dir, &tree.branch, &tree.into)?;
+        let mut empty = false;
+        if !tree.dropped {
+            let branch = git::delete_branch(dir, &tree.branch, &tree.into)?;
+            if let Some(piece) = store.write(|tx| tx.work(tree.work))? {
+                Kept::in_use(&tree.branch, &branch).tell(store, piece.post.0, Some(&piece))?;
+            }
+            empty = branch == git::Branch::Gone;
+        }
         store.write(|tx| {
             // (it never had anything of its own: the piece changed no files)
             if empty && !tree.merged { tx.set_branch(tree.work, None) } else { tx.folder_gone(tree.work) }

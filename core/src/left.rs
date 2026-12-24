@@ -55,11 +55,13 @@ const REBUILT: [&str; 44] = [
     ".sass-cache",
 ];
 
-/// What a build makes, as good as rebuilt but for something to hand over in it.
+/// What a build makes, as good as rebuilt but for something to hand over in it: a document, an archive, an installer,
+/// and in a folder for what is given to others any program. Programs elsewhere are what every build leaves.
 const BUILT: [&str; 8] = ["dist", "build", "out", "bin", "obj", "release", "gen", "generated"];
-const TO_HAND_OVER: [&str; 16] = [
+const TO_GIVE: [&str; 2] = ["dist", "release"];
+const TO_HAND_OVER: [&str; 25] = [
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "epub", "msi", "dmg", "pkg", "deb", "apk", "ipa",
-    "appimage",
+    "appimage", "aab", "msix", "appx", "iso", "zip", "7z", "rar", "tar", "tgz",
 ];
 
 const REBUILT_FILES: [&str; 6] =
@@ -101,6 +103,28 @@ fn rebuilt_file(file: &Path) -> bool {
         || file.extension().is_some_and(|e| REBUILT_KINDS.contains(&&*lower(e)))
 }
 
+fn to_hand_over(file: &Path) -> bool {
+    let name = file.file_name().map(lower).unwrap_or_default();
+    let kind = file.extension().map(lower).unwrap_or_default();
+    TO_HAND_OVER.contains(&&*kind)
+        || name.ends_with(".tar.gz")
+        || kind == "exe"
+            && (name.contains("setup")
+                || name.contains("install")
+                || file.parent().and_then(Path::file_name).is_some_and(|f| TO_GIVE.contains(&&*lower(f))))
+}
+
+/// `bundle` in cargo's `target`, one for each kind of build.
+fn bundles(target: &Path) -> Vec<PathBuf> {
+    if target.file_name().is_none_or(|n| lower(n) != "target") {
+        return Vec::new();
+    }
+    let below = |f: &Path| std::fs::read_dir(f).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    let kinds = below(target);
+    let builds = kinds.iter().flat_map(|k| below(k)).collect::<Vec<_>>();
+    kinds.iter().chain(&builds).map(|b| b.join("bundle")).filter(|b| b.is_dir()).collect()
+}
+
 /// Files and folders of repositories in a folder, without what is rebuilt. Links are not followed.
 fn walk(folder: &Path, files: &mut Vec<PathBuf>, repositories: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(folder)? {
@@ -133,15 +157,24 @@ fn same(one: &Path, other: &Path) -> bool {
 
 /// What of the working folder `top` would be gone with it, but for what the project's folder has as well and what a
 /// tool makes again.
-pub fn find(top: &Path, project: &Path) -> anyhow::Result<Vec<Left>> {
-    let project = PathBuf::from(git::git(project, &["rev-parse", "--show-toplevel"])?);
+pub fn find(top: &Path, project: Option<&Path>) -> anyhow::Result<Vec<Left>> {
+    let project = project.map(|p| git::git(p, &["rev-parse", "--show-toplevel"])).transpose()?.map(PathBuf::from);
     let short = |path: &Path| path.strip_prefix(top).unwrap_or(path).to_string_lossy().replace('\\', "/");
     let mut left = Vec::new();
     for name in git::ignored(top)? {
         let path = top.join(&name);
         // (the folder itself, if it is one, and those it is in)
         let mut folders = path.ancestors().skip(usize::from(!name.ends_with('/'))).take_while(|a| *a != top);
-        if folders.clone().any(rebuilt) || rebuilt_file(&path) || same(&path, &project.join(&name)) {
+        if folders.clone().any(rebuilt) {
+            // (where a Rust app's installers are, among all that a build leaves)
+            let mut files = Vec::new();
+            for bundle in bundles(&path) {
+                walk(&bundle, &mut files, &mut Vec::new())?;
+            }
+            left.extend(files.iter().filter(|f| to_hand_over(f)).map(|f| Left::Ignored(short(f))));
+            continue;
+        }
+        if rebuilt_file(&path) || project.as_ref().is_some_and(|p| same(&path, &p.join(&name))) {
             continue;
         }
         let built = folders.any(|f| f.file_name().is_some_and(|n| BUILT.contains(&&*lower(n))));
@@ -152,7 +185,7 @@ pub fn find(top: &Path, project: &Path) -> anyhow::Result<Vec<Left>> {
             files.push(path);
         }
         if built {
-            files.retain(|f| f.extension().is_some_and(|e| TO_HAND_OVER.contains(&&*lower(e))));
+            files.retain(|f| to_hand_over(f));
             left.extend(files.iter().map(|f| Left::Ignored(short(f))));
         } else if !files.is_empty() || !repositories.is_empty() {
             left.push(Left::Ignored(name));
