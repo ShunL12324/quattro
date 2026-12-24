@@ -194,4 +194,135 @@ describe("members and settings on the fake core", () => {
     expect(await post).not.toBeNull();
     await until(() => !!button(s.stop));
   });
+
+  it("settings walk through WeChat connect, code error, on/off switch, waits notice, disconnect confirm, and expired state", async () => {
+    // 1. Default fake core starts in `none` and steps through starting -> scan -> confirm -> code (pace=5ms, polled at 1s).
+    await act(async () => openSettings());
+    const w = t.wechat;
+    await until(() => !!box.textContent?.includes(w.connectLabel));
+
+    // Clicking connect enters `starting`, then 1s poll sees `code` (since pace=5ms advances through scan & confirm quickly).
+    await click(w.connect);
+    await until(() => !!box.textContent?.includes(w.starting));
+    await until(() => !!document.querySelector(`input[aria-label="${w.codeInput}"]`));
+
+    // Code "0" fails and returns to `none` with the core's error message shown.
+    await type(w.codeInput, "0");
+    await click(w.submitCode);
+    await until(() => !!box.textContent?.includes("the QR code expired"));
+    expect(box.textContent).toContain(w.connectLabel);
+
+    // Reconnect and enter a valid code -> `on` with waits=2 reminder & usage hint.
+    await click(w.connect);
+    await until(() => !!document.querySelector(`input[aria-label="${w.codeInput}"]`));
+    await type(w.codeInput, "4242");
+    await click(w.submitCode);
+    await until(() => !!box.textContent?.includes(w.enabled));
+    expect(box.textContent).toContain(w.usage);
+    expect(box.textContent).toContain(w.waits(2));
+
+    // Toggle switch off -> `off` (waits notice disappears); toggle back on -> `on` with waits=2.
+    const wechatSwitch = box.querySelector<HTMLInputElement>(`input[role="switch"][aria-label="${w.enabled}"]`)!;
+    expect(wechatSwitch.checked).toBe(true);
+    await act(async () => wechatSwitch.click());
+    await until(() => !wechatSwitch.checked);
+    expect(box.textContent).not.toContain(w.waits(2));
+
+    await act(async () => wechatSwitch.click());
+    await until(() => wechatSwitch.checked);
+    expect(box.textContent).toContain(w.waits(2));
+
+    // Disconnect asks once in a confirmation dialog before disconnecting.
+    await click(w.disconnect);
+    expect(document.querySelector(".dialog")?.textContent).toContain(w.disconnectTitle);
+    expect(box.textContent).toContain(w.enabled);
+    await click(w.disconnect);
+    await until(() => !document.querySelector(".dialog"));
+    await until(() => !!box.textContent?.includes(w.connectLabel));
+  });
+
+  it("shows QR code in scan state, expired reconnect, localized RefusedError, no flash before load, and both zh/en texts", async () => {
+    const zh = getText("zh");
+    const en = getText("en");
+    expect(zh.wechat.title).toBe("微信");
+    expect(en.wechat.title).toBe("WeChat");
+    expect(zh.wechat.oldQuattroNote).toContain("原来的 Quattro");
+    expect(en.wechat.oldQuattroNote).toContain("old Quattro");
+    expect(zh.wechat.waits(2)).toContain("2");
+    expect(en.wechat.waits(1)).toContain("1 message");
+    expect(en.wechat.waits(2)).toContain("2 messages");
+
+    // Mount against a dedicated fake core starting in `scan` (with QR SVG) and verify no connect flash, img src, then `expired`, then refused error.
+    const scanCore = await serve({ fixture: "post", pace: 5000, wechat: { state: "scan" } });
+    const expiredCore = await serve({ fixture: "post", pace: 5000, wechat: { state: "expired" } });
+    try {
+      const scanStore = new Store();
+      let releaseGetWeChat: (() => void) | null = null;
+      const scanConn = new Connection(scanStore, {
+        resolveTarget: async () => ({ url: scanCore.url, token: scanCore.token }),
+        storageKey: null,
+        fetch: async (url, init) => {
+          if (String(url).endsWith("/wechat") && (!init?.method || init.method === "GET")) {
+            await new Promise<void>((ok) => {
+              releaseGetWeChat = ok;
+            });
+          }
+          return fetch(url, init);
+        },
+      });
+      await act(async () => openSettings());
+      await act(async () =>
+        root.render(<App runtime={{ store: scanStore, connection: scanConn, pickFolder: async () => null }} />),
+      );
+      await until(() => releaseGetWeChat !== null);
+      // Before GET /wechat resolves, the connect button is not flashed.
+      expect(box.textContent).not.toContain(t.wechat.connectLabel);
+      releaseGetWeChat!();
+
+      await until(() => !!box.querySelector("img.qr"));
+      const qrImg = box.querySelector<HTMLImageElement>("img.qr")!;
+      expect(qrImg.src).toContain("data:image/svg+xml");
+      expect(box.textContent).toContain(t.wechat.scan);
+
+      // Cancel returns to `none` with the old-Quattro note visible above the connect button.
+      await click(t.wechat.cancel);
+      await until(() => !!box.textContent?.includes(t.wechat.connectLabel));
+      expect(box.textContent).toContain(t.wechat.oldQuattroNote);
+
+      // Expired state shows reconnect button, and RefusedError uses localized `whyNot` (not raw English message).
+      const expStore = new Store();
+      let refuseNext = false;
+      const expConn = new Connection(expStore, {
+        resolveTarget: async () => ({ url: expiredCore.url, token: expiredCore.token }),
+        storageKey: null,
+        fetch: async (url, init) => {
+          if (refuseNext && String(url).endsWith("/wechat") && init?.method === "POST") {
+            refuseNext = false;
+            return new Response(JSON.stringify({ code: "conflict", message: "no code is wanted now" }), {
+              status: 409,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          return fetch(url, init);
+        },
+      });
+      await act(async () =>
+        root.render(<App runtime={{ store: expStore, connection: expConn, pickFolder: async () => null }} />),
+      );
+      await until(() => !!box.textContent?.includes(t.wechat.expired));
+      expect(button(t.wechat.reconnect)).toBeTruthy();
+
+      refuseNext = true;
+      await click(t.wechat.reconnect);
+      await until(() => !!box.textContent?.includes(t.refusal.conflict));
+      expect(box.textContent).not.toContain("no code is wanted now");
+
+      // Next click succeeds and transitions into `starting`.
+      await click(t.wechat.reconnect);
+      await until(() => !!box.textContent?.includes(t.wechat.starting));
+    } finally {
+      await scanCore.close();
+      await expiredCore.close();
+    }
+  });
 });

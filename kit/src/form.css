@@ -160,6 +160,11 @@
   content: none;
 }
 
+.switch:disabled {
+  cursor: default;
+  opacity: 0.66;
+}
+
 .notice {
   color: var(--dim);
   font: var(--meta);
@@ -168,6 +173,10 @@
 
 .notice[data-tone="error"] {
   color: var(--error);
+}
+
+.notice[data-tone="warn"] {
+  color: var(--amber);
 }
 
 .field {
@@ -269,7 +278,8 @@
   padding-block: var(--u4);
 }
 
-.setting-row + .setting-row {
+.setting-row + .setting-row,
+.setting-row + .notice + .setting-row {
   border-top: 1px solid var(--seam);
 }
 
@@ -290,7 +300,7 @@
 }
 
 /* A button without a face ends where the values do. */
-.setting-row > .button:last-child {
+.setting-row > .button[data-tone="plain"]:last-child {
   margin-right: calc(-1 * var(--u4));
 }
 
@@ -320,6 +330,36 @@
 
 .ready[data-ok="false"] {
   color: var(--amber);
+}
+
+[data-settings] .notice {
+  padding: 0 0 var(--u4);
+}
+
+.qr {
+  display: block;
+  width: 176px;
+  height: 176px;
+  margin: var(--u3) 0 var(--u4);
+  padding: var(--u4);
+  border-radius: var(--r3);
+  background: #fff;
+  box-shadow: var(--pane-shadow);
+  image-rendering: pixelated;
+}
+
+.setting-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--u4);
+  padding-bottom: var(--u4);
+}
+
+.setting-form .input {
+  width: 12em;
+  max-width: 100%;
+  flex: 0 1 12em;
 }
 
 @container (width < 30em) {

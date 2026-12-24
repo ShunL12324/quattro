@@ -16,6 +16,8 @@ import {
   type Question,
   type Rev,
   type Session,
+  type WeChat,
+  type WeChatAct,
   type Work,
 } from "@quattro/contract";
 import { type Face, type Form, forms, type Light } from "@quattro/kit";
@@ -142,6 +144,8 @@ export interface AppActions {
   saveMember: (input: SaveMemberInput) => Promise<Did>;
   leaveMember: (member: Id) => Promise<Did>;
   getEngines: (signal?: AbortSignal) => Promise<EngineInfo[]>;
+  getWeChat: (signal?: AbortSignal) => Promise<WeChat | null>;
+  setWeChat: (act: WeChatAct) => Promise<WeChat>;
   getChanges: (target: ChangesTarget, signal?: AbortSignal) => Promise<ChangeList>;
   getChangeFile: (target: ChangesTarget, path: string, signal?: AbortSignal) => Promise<FilePatch>;
   getChangeImage: (target: ChangesTarget, path: string, side: ChangeSide, signal?: AbortSignal) => Promise<Blob | null>;
@@ -942,6 +946,8 @@ export function useActions(): AppActions {
       saveMember: (input) => connection.saveMember(input),
       leaveMember: (member) => connection.leaveMember(member),
       getEngines: (signal) => connection.getEngines(signal),
+      getWeChat: (signal) => connection.getWeChat(signal),
+      setWeChat: (act) => connection.setWeChat(act),
       getChanges: (target, signal) => connection.getChanges(target, signal),
       getChangeFile: (target, path, signal) => connection.getChangeFile(target, path, signal),
       getChangeImage: (target, path, side, signal) => connection.getChangeImage(target, path, side, signal),
