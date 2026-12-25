@@ -16,6 +16,7 @@ mod asides;
 pub mod figures;
 mod im;
 mod names;
+mod ready;
 mod threads;
 mod work;
 

@@ -655,7 +655,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         tokio::task::spawn_blocking(move || crate::heavy::end_of(&home, &group, &name));
     }
     // between turns: what it waits on (a wake-up it set, a build it started …)
-    app.waiting_changed(t.group.id);
+    crate::waiting::after_turn(app, t.group.id, (out.ok && !dismissed).then_some((t.member.id, t.run.id)));
     app.wake.notify_one();
 }
 
