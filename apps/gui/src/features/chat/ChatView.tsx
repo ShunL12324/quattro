@@ -332,7 +332,10 @@ export function ChatView({ groupId }: { groupId: number }) {
   const syncLatest = useCallback(() => {
     if (resizing.current?.mode === "end") return;
     const offset = virtualizer.scrollOffset ?? 0;
-    const gap = Math.max(0, virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0));
+    // one that follows its end is on its way there, however far the offset last heard of is
+    const gap = atEnd.current
+      ? 0
+      : Math.max(0, virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0));
     const next = nextJumpLatestState(gap, showLatestRef.current, awayUnreadRef.current);
     if (next.show !== showLatestRef.current) {
       showLatestRef.current = next.show;
@@ -587,7 +590,13 @@ export function ChatView({ groupId }: { groupId: number }) {
   useLayoutEffect(() => {
     if (resizing.current) scheduleResizeSync.current?.();
     else if (!atEnd.current) recordAnchor();
-    else keepEnd();
+    else {
+      keepEnd();
+      // A list that got shorter (rows let go of, or drawn smaller than estimated) takes the view down with
+      // it. That is not the reader leaving, also when it grows again before the scroll event tells.
+      const el = scroller.current;
+      if (el) lastEnd.current = Math.min(lastEnd.current, el.scrollHeight - el.clientHeight);
+    }
   });
 
   // What the boss sends is shown: the chat goes to its end, wherever it was.
@@ -631,6 +640,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     if (scroller.current) scroller.current.style.overflowAnchor = atEnd.current ? "none" : "auto";
     const saved = reading.current;
     if (saved) {
+      atEnd.current = saved.end;
       if (saved.end) virtualizer.scrollToEnd();
       else virtualizer.scrollToOffset(saved.offset);
     }
