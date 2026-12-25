@@ -24,6 +24,7 @@ mod model;
 mod models;
 mod names;
 mod passed;
+mod pause;
 mod places;
 mod project;
 mod prompts;
@@ -98,6 +99,8 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     for m in interrupted {
         alerts::failed(&app, &m, model::INTERRUPTED, "");
     }
+    // (what the boss paused stays so)
+    pause::changed(&app)?;
     tokio::spawn(scheduler::run(app.clone()));
     tokio::spawn(wakeups::run(app.clone()));
     tokio::spawn(waiting::run(app.clone()));

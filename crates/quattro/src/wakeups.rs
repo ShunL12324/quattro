@@ -184,21 +184,7 @@ fn tick(app: &Arc<App>) -> Result<()> {
     for w in all {
         if let Some(due) = w.due_at.as_deref().and_then(parse) {
             if due <= now {
-                // more than a minute late: no daemon ran when it was due
-                let late = (now - due).num_seconds() > 60;
-                fire(
-                    app,
-                    &w,
-                    Notice::wake_time(
-                        &w.member,
-                        w.id,
-                        &w.note,
-                        &hm(&w.created_at),
-                        &hm(&w.due_at.clone().unwrap_or_default()),
-                        late.then(|| now.format("%H:%M").to_string()),
-                        parse(&w.created_at).is_some_and(|set| short_timer(set, due)),
-                    ),
-                );
+                fire_time(app, &w, due, now, false);
             }
             continue;
         }
@@ -208,6 +194,37 @@ fn tick(app: &Arc<App>) -> Result<()> {
             continue;
         }
         start_check(app, w, cmd, cwd);
+    }
+    Ok(())
+}
+
+/// A wake-up whose time has come; `paused`: that was while the boss had paused.
+fn fire_time(app: &App, w: &Wakeup, due: DateTime<Local>, now: DateTime<Local>, paused: bool) {
+    // more than a minute late: no daemon ran when it was due, or nobody was woken
+    let late = (now - due).num_seconds() > 60;
+    let mut notice = Notice::wake_time(
+        &w.member,
+        w.id,
+        &w.note,
+        &hm(&w.created_at),
+        &hm(&w.due_at.clone().unwrap_or_default()),
+        late.then(|| now.format("%H:%M").to_string()),
+        parse(&w.created_at).is_some_and(|set| short_timer(set, due)),
+    );
+    if paused && late {
+        notice = notice.of_pause();
+    }
+    fire(app, w, notice);
+}
+
+/// The boss goes on in these chats: wake-ups that came due while they were paused fire now.
+pub fn after_pause(app: &App, groups: &[i64]) -> Result<()> {
+    let now = Local::now();
+    let all = app.db().live_wakeups()?;
+    for w in all.iter().filter(|w| groups.contains(&w.group_id)) {
+        if let Some(due) = w.due_at.as_deref().and_then(parse).filter(|due| *due <= now) {
+            fire_time(app, w, due, now, true);
+        }
     }
     Ok(())
 }
@@ -560,6 +577,38 @@ mod tests {
         let w = app.db().wakeup(added["wakeup"]["id"].as_i64().unwrap()).unwrap();
         settle(&app, &w, w.cmd.as_ref().unwrap(), Ok((Some(0), String::new())));
         create(&app, &group, timer("otto", 1)).await.unwrap();
+    }
+
+    /// One that comes due while the boss has paused waits, fires on "Go on", and says why it is late.
+    #[tokio::test]
+    async fn one_due_in_a_pause_fires_after_it() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = app.db().create_group("g", home.path().to_str().unwrap()).unwrap();
+        let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        let otto = app.db().create_member(g.id, "otto", true, &claude).unwrap();
+        crate::pause::pause(&app, None).unwrap();
+        let due = (Local::now() - chrono::Duration::minutes(5)).to_rfc3339();
+        let new = Create {
+            member: "otto".into(),
+            note: "check the CI".into(),
+            due_at: Some(due),
+            cmd: vec![],
+            cwd: None,
+            every: None,
+            card: None,
+        };
+        create(&app, &g, new).await.unwrap();
+        tick(&app).unwrap();
+        assert!(app.db().pending(otto.id).unwrap().is_empty());
+        crate::pause::go_on(&app, None).unwrap();
+        tick(&app).unwrap();
+        let told = app.db().pending(otto.id).unwrap();
+        assert!(told.len() == 1 && told[0].text.contains("the boss had paused"), "{told:?}");
     }
 
     /// A time that has passed fires once, as a notice that wakes only that member; a dismissed
