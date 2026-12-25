@@ -14,7 +14,9 @@
     "other": "等 {{what}}",
     "wakeup": "等唤醒",
     "review": "等负责人审核",
-    "boss": "待你决定"
+    "boss": "待你决定",
+    "memory": "等空位：内存不足",
+    "place": "等空位：同时工作的已满"
   },
   "row": {
     "thisTurn": "本轮",
