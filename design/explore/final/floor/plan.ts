@@ -109,7 +109,12 @@ export function lounge(n: number, next = false): Pod {
   }
   // (whoever finds no seat stands with the others)
   for (let i = seats.length; i < n; i++)
-    seats.push({ x: ((i * 0.9) % (2 * pod.hx - 1)) - pod.hx + 0.6, y: 0.3 - pod.hy, a: i % 2 ? 1.2 : -1.2, on: "feet" });
+    seats.push({
+      x: ((i * 0.9) % (2 * pod.hx - 1)) - pod.hx + 0.6,
+      y: 0.3 - pod.hy,
+      a: i % 2 ? 1.2 : -1.2,
+      on: "feet",
+    });
   return pod;
 }
 
@@ -126,8 +131,12 @@ const BETWEEN = 26;
 /** Units are never drawn smaller or larger than this (px). */
 const SMALLEST = 46;
 const LARGEST = 84;
-/** When not all fits: large enough to read, small enough to see several groups at once. */
-const READABLE = 60;
+/** Where they do not all fit, so many should be seen at once, if they stay as large as this. */
+const [SEVERAL, CLOSEST] = [4, 44];
+/** … and in a higher box as large as this part of what its height allows: a higher band shows them larger. */
+const GROWS = 0.74;
+/** A further row begins only when all are at least this large in it: first they grow. */
+const ROOMY = 58;
 
 export interface Pack {
   scale: number;
@@ -166,11 +175,11 @@ export function pack(pods: Pod[], room: Room): Pack {
   let [rows, scale] = [1, 0];
   for (let r = 1; r <= Math.max(1, pods.length); r++) {
     const high = (h / r - TEXT) / tallest;
-    if (high < SMALLEST && r > 1) break;
+    if (high < ROOMY && r > 1) break;
     let [lo, hi] = [SMALLEST, Math.max(SMALLEST, Math.min(LARGEST, high))];
     if (fill(r, lo).width > w) {
-      // it does not all fit: with as many rows as stay readable
-      if (scale <= SMALLEST) [rows, scale] = [r, Math.min(READABLE, high)];
+      // it does not all fit: with as many rows as stay large
+      [rows, scale] = [r, Math.min(LARGEST, high)];
       continue;
     }
     for (let i = 0; i < 12; i++) {
@@ -178,15 +187,23 @@ export function pack(pods: Pod[], room: Room): Pack {
       if (fill(r, mid).width > w) hi = mid;
       else lo = mid;
     }
-    if (lo > scale || fill(rows, scale).width > w) [rows, scale] = [r, lo];
+    if (r === 1 || (lo >= ROOMY && (lo > scale || fill(rows, scale).width > w))) [rows, scale] = [r, lo];
+  }
+  // a narrow band goes a little smaller, so that a few groups are seen at once
+  if (fill(rows, scale).width > w) {
+    const least = rows > 1 ? ROOMY : Math.max(CLOSEST, Math.min(LARGEST - 8, ((h - TEXT) / tallest) * GROWS));
+    const few = (k: number) => all.slice(0, SEVERAL * rows).reduce((n, _, i) => n + wide(i, k), 0) / rows - BETWEEN;
+    while (scale - 1 >= least && few(scale) > w) scale--;
   }
   // (a flat strip shows them smaller still)
-  scale = Math.max(26, scale);
+  scale = Math.max(22, scale);
   const { row, long, width } = fill(rows, scale);
   const fits = width <= w;
   const lanes: number[] = [];
   const gaps: number[][] = [];
-  const ups = Array.from({ length: rows }, (_, r) => Math.max(0, ...all.filter((_, i) => row[i] === r).map((a) => a.up)));
+  const ups = Array.from({ length: rows }, (_, r) =>
+    Math.max(0, ...all.filter((_, i) => row[i] === r).map((a) => a.up)),
+  );
   const downs = Array.from({ length: rows }, (_, r) =>
     Math.max(0, ...all.filter((_, i) => row[i] === r).map((a) => a.down)),
   );
