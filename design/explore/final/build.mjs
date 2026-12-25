@@ -1,5 +1,5 @@
 // Turns this folder into ../final.html, one file that opens by a double click.
-// Run in apps/gui, where vite lives: node ../../design/explore/right-panel/build.mjs
+// Run in apps/gui, where vite lives: node ../../design/explore/final/build.mjs
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
