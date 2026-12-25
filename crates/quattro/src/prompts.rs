@@ -408,6 +408,7 @@ mod tests {
             group_id: 1,
             name: "m".into(),
             title: String::new(),
+            figure: String::new(),
             role: "r".into(),
             engine: "claude".into(),
             model: None,

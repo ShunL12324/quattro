@@ -416,7 +416,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-.diff-lines.split > .diff-split-row > div + div {
+.diff-lines.split > .diff-split-row > div:where(:not(:first-child)) {
   border-left: var(--stroke) solid var(--edge);
 }
 

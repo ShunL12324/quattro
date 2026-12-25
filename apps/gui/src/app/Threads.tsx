@@ -8,6 +8,7 @@ import { Avatar, Icon } from "../design";
 import { useForms } from "../design/helpers";
 import { animate } from "../design/motion";
 import { OriginLink } from "../features/chat/Forks";
+import { OfficeRow } from "../features/office/OfficeRow";
 import { ApiError, errorText, type Group } from "../lib/api";
 import { plain, shortWhen } from "../lib/format";
 import { prepares } from "../lib/prepare";
@@ -141,14 +142,14 @@ export function ThreadList({
 }) {
   const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
-  const active = useStore((s) => s.active);
-  const members = useTeam(active ?? project);
+  const active = useStore((s) => (s.view === "office" ? null : s.active));
+  const members = useTeam(useStore((s) => s.active) ?? project);
   const forms = useForms(members);
   const list = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [renaming, setRenaming] = useState<number | null>(null);
-  const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number } } | null>(null);
+  const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number }; row: HTMLElement } | null>(null);
 
   const threads = useMemo(
     () => [...groups.filter((g) => g.id === project), ...threadsOf(groups, project)],
@@ -209,6 +210,7 @@ export function ThreadList({
                 {t(`threads.${part}`)} <span>{here.length}</span>
               </h3>
             )}
+            {part === "main" && !words && threads.length > 1 && <OfficeRow project={project} onPick={onPick} />}
             {shown.map((r) => {
               const g = byId.get(r.id)!;
               if (renaming === r.id)
@@ -242,7 +244,7 @@ export function ThreadList({
                     onPick?.();
                     void actions.open(r.id);
                   }}
-                  onMenu={(pos) => setMenu({ id: r.id, pos })}
+                  onMenu={(pos, row) => setMenu({ id: r.id, pos, row })}
                   onRename={() => g.project !== undefined && !g.draft && !g.closed_at && setRenaming(r.id)}
                 />
               );
@@ -257,7 +259,16 @@ export function ThreadList({
       })}
       {words && !listed.length && <p className="thread-none">{t("threads.none", { words: find.trim() })}</p>}
       {menu && menuItems.length > 0 && (
-        <ContextMenu label={t("threads.actions")} items={menuItems} pos={menu.pos} onClose={() => setMenu(null)} />
+        <ContextMenu
+          label={t("threads.actions")}
+          items={menuItems}
+          pos={menu.pos}
+          onClose={(refocus) => {
+            setMenu(null);
+            // a menu closed with Esc gives the focus back to its row
+            if (refocus) menu.row.focus({ preventScroll: true });
+          }}
+        />
       )}
     </div>
   );
@@ -283,7 +294,7 @@ function ThreadRow({
   inset: boolean;
   forms: Record<string, string>;
   onOpen: () => void;
-  onMenu: (pos: { x: number; y: number }) => void;
+  onMenu: (pos: { x: number; y: number }, row: HTMLElement) => void;
   onRename: () => void;
 }) {
   const { t } = useTranslation(["app", "common"]);
@@ -310,7 +321,7 @@ function ThreadRow({
       onClick={onOpen}
       onContextMenu={(e) => {
         e.preventDefault();
-        onMenu({ x: e.clientX, y: e.clientY });
+        onMenu({ x: e.clientX, y: e.clientY }, e.currentTarget);
       }}
       onKeyDown={(e) => {
         if (e.key === "F2") {
@@ -318,7 +329,7 @@ function ThreadRow({
           onRename();
         } else if (isContextMenuKey(e)) {
           e.preventDefault();
-          onMenu(anchorFromElement(e.currentTarget));
+          onMenu(anchorFromElement(e.currentTarget), e.currentTarget);
         }
       }}
     >
@@ -436,8 +447,9 @@ export function ThreadPane({ project }: { project: number }) {
   );
 }
 
-/** The conversation's title: the group's name, or the open thread's in a project with several. */
-export function ThreadHeading({ group }: { group: Group }) {
+/** The conversation's title: the group's name, or the open thread's in a project with several. `page`: the name
+ *  of a page that takes the conversation's place. */
+export function ThreadHeading({ group, page }: { group: Group; page?: string }) {
   const { t } = useTranslation("app");
   const project = projectOf(group);
   const name = useStore((s) => s.groups.find((g) => g.id === project)?.name ?? "");
@@ -456,8 +468,8 @@ export function ThreadHeading({ group }: { group: Group }) {
     el.style.maxHeight = `${window.innerHeight - r.bottom - 16}px`;
   }, [open]);
   const items = useThreadActions(group, () => setRenaming(group.id));
-  const title = threaded ? threadTitle(group) : group.name;
-  const menu = items.length > 0 && threaded && <Actions compact label={t("threads.actions")} items={items} />;
+  const title = page ?? (threaded ? threadTitle(group) : group.name);
+  const menu = items.length > 0 && threaded && !page && <Actions compact label={t("threads.actions")} items={items} />;
   if (renaming === group.id) return <RenameThread g={group} onDone={() => setRenaming(null)} />;
   if (!threaded || !slim)
     return (
@@ -465,7 +477,7 @@ export function ThreadHeading({ group }: { group: Group }) {
         <h2 className="clip" {...tip(title, { clipped: true })}>
           {title}
         </h2>
-        {threaded && <OriginLink groupId={group.id} />}
+        {threaded && !page && <OriginLink groupId={group.id} />}
         {menu}
       </>
     );
@@ -478,7 +490,7 @@ export function ThreadHeading({ group }: { group: Group }) {
           <Icon name="chevron-down" size={13} />
         </button>
       </h2>
-      <OriginLink groupId={group.id} />
+      {!page && <OriginLink groupId={group.id} />}
       {menu}
       <div
         ref={pop}

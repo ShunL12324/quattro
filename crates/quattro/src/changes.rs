@@ -171,9 +171,12 @@ pub struct Cache {
     groups: Mutex<HashMap<i64, Arc<GroupChanges>>>,
 }
 
+/// When a scan began, and what it found.
+type Scanned = (Instant, Arc<Changes>);
+
 struct GroupChanges {
     dir: PathBuf,
-    latest: Mutex<Option<(Instant, Arc<Changes>)>>,
+    latest: Arc<Mutex<Option<Scanned>>>,
     /// Held during a scan, with what it can reuse from the one before.
     scan: Arc<tokio::sync::Mutex<Memo>>,
     /// The first scan's repositories so far, in display order.
@@ -195,20 +198,21 @@ impl GroupChanges {
         }
         let started = Instant::now();
         let dir = self.dir.clone();
-        let partial = latest.is_none().then(|| self.partial.clone());
-        // (the scan keeps the lock, also when nobody waits for it any more)
-        let roots = Arc::new(
-            tokio::task::spawn_blocking(move || {
-                collect_with(&dir, &mut memo, |ready| {
-                    if let Some(partial) = &partial {
-                        partial.send_replace(Arc::new(Changes { roots: ready.to_vec(), roots_hidden: 0 }));
-                    }
-                })
-            })
-            .await?,
-        );
-        *self.latest.lock().unwrap() = Some((started, roots.clone()));
-        self.partial.send_replace(Default::default());
+        let first = latest.is_none();
+        let (latest, partial) = (self.latest.clone(), self.partial.clone());
+        // (the scan keeps the lock, also when nobody waits for it any more, and until its result is
+        // stored: who waits for the lock finds it, and does not scan again)
+        let roots = tokio::task::spawn_blocking(move || {
+            let roots = Arc::new(collect_with(&dir, &mut memo, |ready| {
+                if first {
+                    partial.send_replace(Arc::new(Changes { roots: ready.to_vec(), roots_hidden: 0 }));
+                }
+            }));
+            *latest.lock().unwrap() = Some((started, roots.clone()));
+            partial.send_replace(Default::default());
+            roots
+        })
+        .await?;
         Ok(roots)
     }
 
@@ -255,7 +259,7 @@ impl Cache {
                     id,
                     Arc::new(GroupChanges {
                         dir,
-                        latest: Mutex::default(),
+                        latest: Default::default(),
                         scan: Default::default(),
                         partial: Default::default(),
                         invalidated: Mutex::new(Instant::now()),
@@ -429,8 +433,11 @@ fn worktrees(path: &Path) -> Result<(Vec<PathBuf>, Option<String>)> {
         let name = branch(&main)?;
         Some(if name == "HEAD" { main.head()?.peel_to_commit()?.id().to_string() } else { name })
     };
-    for name in main.worktrees()?.iter_bytes() {
-        if let Ok(tree) = main.find_worktree(std::str::from_utf8(name)?)
+    let list = main.worktrees()?;
+    let mut names = list.iter_bytes().map(std::str::from_utf8).collect::<Result<Vec<_>, _>>()?;
+    names.sort_by_cached_key(|name| in_order(name));
+    for name in names {
+        if let Ok(tree) = main.find_worktree(name)
             && tree.path().is_dir()
         {
             paths.push(canon(tree.path()));
@@ -531,6 +538,12 @@ fn discover(dir: &Path) -> (Vec<Checkout>, usize) {
     (roots, more)
 }
 
+/// Sorts names as a Windows disk lists them. A Mac lists a folder in no order that means anything, and
+/// the order decides which repositories are left out when there are too many.
+fn in_order(name: &str) -> (String, String) {
+    (name.to_uppercase(), name.to_string())
+}
+
 fn scan(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
     if depth > SCAN_DEPTH {
         return;
@@ -553,6 +566,7 @@ fn scan(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
             subdirs.push(e.path());
         }
     }
+    subdirs.sort_by_cached_key(|d| in_order(&d.file_name().unwrap_or_default().to_string_lossy()));
     for d in subdirs {
         scan(&d, depth + 1, found);
     }
@@ -1664,8 +1678,8 @@ mod tests {
             changes.roots.into_iter().find(|r| r.kind == "worktree").unwrap()
         };
         assert!(scan().files.is_empty());
-        // a tracked and a new file, then both edited again
-        for (text, lines) in [("one\n", 1), ("one\ntwo\n", 2), ("one\ntwo\nthree\n", 3)] {
+        // a tracked and a new file, then both edited again (first to as many bytes as were committed)
+        for (text, lines) in [("two\n", 1), ("one\ntwo\n", 2), ("one\ntwo\nthree\n", 3)] {
             std::fs::write(work.join("new.txt"), text).unwrap();
             std::fs::write(work.join("a.txt"), text).unwrap();
             let files = scan().files;
