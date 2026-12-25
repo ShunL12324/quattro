@@ -1473,16 +1473,27 @@ impl Store {
         Ok(())
     }
 
-    /// The runs a daemon handing over left to this one; they are taken (cleared) as they are read,
-    /// so a daemon that crashes later does not take them twice.
-    pub fn take_handoffs(&self) -> Result<Vec<(Run, serde_json::Value)>> {
+    /// The runs a previous daemon left to this one.
+    pub fn handoffs(&self) -> Result<Vec<(Run, serde_json::Value)>> {
         let mut st =
             self.conn.prepare("SELECT * FROM runs WHERE status = 'running' AND handoff IS NOT NULL ORDER BY id")?;
         let rows: Vec<(Run, String)> = st
             .query_map([], |r| Ok((run_row(r)?, r.get::<_, String>("handoff")?)))?
             .collect::<rusqlite::Result<_>>()?;
-        self.conn.execute("UPDATE runs SET handoff = NULL WHERE handoff IS NOT NULL", [])?;
         Ok(rows.into_iter().map(|(run, h)| (run, serde_json::from_str(&h).unwrap_or_default())).collect())
+    }
+
+    /// They are taken (cleared) as they are read, so a daemon that crashes later does not take them twice.
+    pub fn take_handoffs(&self) -> Result<Vec<(Run, serde_json::Value)>> {
+        let left = self.handoffs()?;
+        self.conn.execute("UPDATE runs SET handoff = NULL WHERE handoff IS NOT NULL", [])?;
+        Ok(left)
+    }
+
+    /// The run cannot be followed on after all: it was cut short ([`Self::recover_interrupted`]).
+    pub fn clear_handoff(&self, run_id: i64) -> Result<()> {
+        self.conn.execute("UPDATE runs SET handoff = NULL WHERE id = ?", [run_id])?;
+        Ok(())
     }
 
     // ------------------------------------------------------------ messages

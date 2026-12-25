@@ -5,12 +5,13 @@
 //!   which takes messages mid-turn ([`claude`]).
 //! - Codex: one thread per member on a Codex app-server the daemon keeps; messages that arrive
 //!   mid-turn are added to the running turn ([`codex`]).
-//! - Antigravity: one `agy acp` process and session per member; a message that arrives mid-turn
-//!   is another prompt, which the running turn takes over ([`agy`]).
+//! - Antigravity: one `agy acp` process and session per member, held by a small process of its own
+//!   ([`holder`]); a message that arrives mid-turn is another prompt, which the running turn takes
+//!   over ([`agy`]).
 //!
-//! A daemon handing over to a newer one leaves the turns of engines that run outside it
-//! ([`adoptable`]) to its successor: each engine reports what following its turn needs
-//! (`TurnCtx::handoff`), and the successor follows the turn on from there (`TurnCtx::adopt`).
+//! They all run outside the daemon. One handing over to a newer one leaves its turns to it: each
+//! engine reports what following its turn needs (`TurnCtx::handoff`), and the successor follows the
+//! turn on from there (`TurnCtx::adopt`).
 
 use std::io::Write;
 use std::path::Path;
@@ -24,6 +25,7 @@ use crate::model::Member;
 pub mod agy;
 pub mod claude;
 pub mod codex;
+pub mod holder;
 pub mod launch;
 
 /// Everything an engine needs to run one turn of a member.
@@ -76,8 +78,8 @@ pub struct TurnCtx<'a> {
     /// state of it written: a turn cut short from then on (the daemon, the PC) is gone on with there,
     /// not begun again in another.
     pub started: &'a (dyn Fn(&str) + Send + Sync),
-    /// The engine reports what another daemon would need to follow this turn on (adoptable
-    /// engines, once the turn runs outside the daemon; again when it changes).
+    /// The engine reports what another daemon would need to follow this turn on, once
+    /// the turn runs; again when it changes.
     pub handoff: &'a (dyn Fn(Value) + Send + Sync),
     /// A reload of the member's engine setup was asked for (new MCP servers, skills): the engine
     /// makes its session take them before this turn (the conversation is kept).
@@ -129,10 +131,15 @@ pub fn live_input(engine: &str) -> bool {
     matches!(engine, "claude" | "codex" | "agy")
 }
 
-/// Engines whose turns run outside the daemon and can be followed on by the next one (a daemon
-/// handing over waits only for the others).
-pub fn adoptable(engine: &str) -> bool {
-    matches!(engine, "claude" | "codex")
+/// Engines whose turns a daemon follows on that finds them left by one that crashed: what they need
+/// for it is kept in the store while they run.
+pub fn outlives_a_crash(engine: &str) -> bool {
+    engine == "agy"
+}
+
+/// Whether the turn a previous daemon left (what it kept for it) can still be followed on.
+pub async fn goes_on(engine: &str, handoff: &Value) -> bool {
+    engine != "agy" || agy::goes_on(&handoff["engine"]).await
 }
 
 /// Engines whose sessions report their turns to the daemon (`POST /api/hooks/claude`): when the

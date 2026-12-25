@@ -48,8 +48,8 @@ pub struct RunHandle {
     /// For an engine that reports when it takes a message: the read cursor to set then (the newest
     /// message handed to the turn; 0 when none waits). Others are read when handed over.
     pub read_upto: Arc<std::sync::atomic::AtomicI64>,
-    /// What another daemon needs to follow the turn on, as its engine last reported it (adoptable
-    /// engines; `None` until the turn runs outside the daemon).
+    /// What another daemon needs to follow the turn on, as its engine last reported it (`None`
+    /// until the engine has the turn).
     pub handoff: Arc<Mutex<Option<serde_json::Value>>>,
     /// The boss pauses while the turn runs (crate::pause).
     pub pausing: Arc<crate::pause::Pausing>,
@@ -2000,17 +2000,14 @@ mod tests {
         assert!(rx.try_recv().is_err());
         assert_eq!(app.db().pending(lead.id).unwrap().len(), 1);
 
-        // an Antigravity turn cannot go on elsewhere: the handover waits for it
+        // one whose engine has not said how is waited for
         let kai_run = app.db().create_run(&kai, "").unwrap();
         app.running.lock().unwrap().insert(kai.id, handle(kai_run.id, None));
-        *app.running.lock().unwrap()[&kai.id].handoff.lock().unwrap() = Some(json!({}));
         assert!(!app.leave_for_successor().unwrap());
-        app.running.lock().unwrap().remove(&kai.id);
-        app.db().finish_run(kai_run.id, "ok", None).unwrap();
-
+        *app.running.lock().unwrap()[&kai.id].handoff.lock().unwrap() = Some(json!({}));
         assert!(app.leave_for_successor().unwrap());
         let left = app.db().take_handoffs().unwrap();
-        assert_eq!(left.len(), 1);
+        assert_eq!(left.len(), 2);
         assert_eq!(left[0].1["engine"]["offset"], 42);
         let _ = std::fs::remove_dir_all(&home);
     }

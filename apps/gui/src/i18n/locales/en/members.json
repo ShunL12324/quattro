@@ -22,8 +22,7 @@
     "review": "Waiting for lead review",
     "boss": "Your call",
     "memory": "Queued: memory is short",
-    "place": "Queued: too many at work",
-    "update": "Waits for the update"
+    "place": "Queued: too many at work"
   },
   "row": {
     "thisTurn": "this turn",

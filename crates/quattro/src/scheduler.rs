@@ -3,7 +3,7 @@
 //! and settles the run (ack on success, release on failure or stop).
 //!
 //! Handing over to a newer daemon: no new turn starts; once every running turn can be followed on
-//! by the next daemon (engine::adoptable), they are left to it and this daemon exits. The next
+//! by the next daemon (its engine has said how), they are left to it and this daemon exits. The next
 //! daemon takes them first thing ([`adopt`]) and settles them as if it had started them.
 
 use std::collections::HashMap;
@@ -25,9 +25,13 @@ const AMBIENT_LIMIT: i64 = 30;
 
 pub async fn run(app: Arc<App>) {
     match adopt(&app) {
-        // no Codex turn to follow on: a Codex server left running has nothing to do
-        Ok(engines) if !engines.iter().any(|e| e == "codex") => engine::codex::end_left(&app.cfg.home).await,
-        Ok(_) => {}
+        Ok(followed) => {
+            engine::agy::end_left(&app.cfg.home, &followed);
+            // no Codex turn to follow on: a Codex server left running has nothing to do
+            if !followed.iter().any(|(e, _)| e == "codex") {
+                engine::codex::end_left(&app.cfg.home).await;
+            }
+        }
         Err(e) => eprintln!("quattro: taking over the turns the previous daemon left: {e:#}"),
     }
     idle_from_start(&app);
@@ -60,10 +64,10 @@ pub async fn run(app: Arc<App>) {
 
 /// Takes over the turns a daemon handing over left to this one: each is followed on to its end and
 /// settled here, with the messages it claimed (nobody is woken twice). Messages that arrived in
-/// between go to the turn now, as they would have. Returns the engines of the turns taken.
-fn adopt(app: &Arc<App>) -> Result<Vec<String>> {
+/// between go to the turn now, as they would have. Returns the turns taken: engine and what it left.
+fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
     let left = app.db().take_handoffs()?;
-    let engines = left.iter().map(|(run, _)| run.engine.clone()).collect();
+    let mut followed = vec![];
     for (run, handoff) in left {
         let found = {
             let db = app.db();
@@ -79,12 +83,13 @@ fn adopt(app: &Arc<App>) -> Result<Vec<String>> {
         let read_upto = handoff.get("read_upto").and_then(serde_json::Value::as_i64).unwrap_or(0);
         let state = handoff.get("engine").cloned().unwrap_or_default();
         eprintln!("quattro: following on the turn of {} (run {})", member.name, run.id);
+        followed.push((run.engine.clone(), state.clone()));
         let turn = begin(app, member, group, run, String::new(), String::new(), Some(state), read_upto);
         let (group_id, member_id) = (turn.group.id, turn.member.id);
         tokio::spawn(execute(app.clone(), turn));
         app.deliver_live(group_id, &[member_id]);
     }
-    Ok(engines)
+    Ok(followed)
 }
 
 /// A member not working whose engine still holds it in memory: since when, and on which engine
@@ -553,7 +558,17 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             }
         };
         let slot = t.handoff.clone();
-        let handoff = move |state: serde_json::Value| *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
+        let kept = engine::outlives_a_crash(&t.member.engine);
+        let handoff = |state: serde_json::Value| {
+            if kept {
+                // (its messages are marked read as they are given to it: no `read_upto`)
+                let kept = app.db().set_handoff(run_id, &serde_json::json!({ "engine": state }));
+                if let Err(e) = kept {
+                    eprintln!("quattro: keeping how to follow run {run_id} on: {e:#}");
+                }
+            }
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
+        };
         let ctx = engine::TurnCtx {
             member: &t.member,
             group_name: &t.group.name,

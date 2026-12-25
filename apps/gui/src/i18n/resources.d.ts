@@ -860,7 +860,6 @@ export interface Resources {
       "boss": "Your call";
       "memory": "Queued: memory is short";
       "place": "Queued: too many at work";
-      "update": "Waits for the update";
     };
     "row": {
       "thisTurn": "this turn";
