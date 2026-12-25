@@ -218,10 +218,15 @@ impl Notice {
         }
     }
 
-    pub fn turn_failed(member: &str, error: &str) -> Self {
+    /// `run`: the turn that failed, `card` the task it was on (id and title).
+    pub fn turn_failed(member: &str, error: &str, run: &crate::model::Run, card: Option<(i64, &str)>) -> Self {
+        let at = |t: &str| chrono::DateTime::parse_from_rfc3339(t).ok();
+        let seconds = run.ended_at.as_deref().and_then(at).zip(at(&run.started_at));
+        let seconds = seconds.map(|(end, start)| (end - start).num_seconds().max(0));
+        let card = card.map(|(id, title)| json!({ "id": id, "title": title }));
         Self {
             code: "turn_failed",
-            params: json!({ "member": member, "error": error }),
+            params: json!({ "member": member, "error": error, "run": run.id, "seconds": seconds, "card": card }),
             text: format!(
                 "{member}'s turn failed: {error}. The messages sent to it are kept: message it, or retry on its page, \
                  to carry on."

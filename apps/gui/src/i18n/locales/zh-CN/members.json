@@ -137,12 +137,14 @@
     "for": {
       "now": "刚刚",
       "minutes_other": "{{count}} 分钟",
-      "hours_other": "{{count}} 小时"
+      "hours_other": "{{count}} 小时",
+      "days_other": "{{count}} 天"
     },
     "in": {
       "now": "马上",
       "minutes_other": "{{count}} 分钟后",
-      "hours_other": "{{count}} 小时后"
+      "hours_other": "{{count}} 小时后",
+      "days_other": "{{count}} 天后"
     },
     "justStarted": "刚开始工作",
     "worked": "已工作 {{time}}",
