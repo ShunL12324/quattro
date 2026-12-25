@@ -1,4 +1,4 @@
-// Turns this folder into ../right-panel.html, one file that opens by a double click.
+// Turns this folder into ../final.html, one file that opens by a double click.
 // Run in apps/gui, where vite lives: node ../../design/explore/right-panel/build.mjs
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
 const vite = createRequire(path.join(root, "apps/gui/package.json")).resolve("vite");
 const { build } = await import(pathToFileURL(vite));
-const out = fs.mkdtempSync(path.join(os.tmpdir(), "right-panel-"));
+const out = fs.mkdtempSync(path.join(os.tmpdir(), "final-"));
 await build({
   root: here,
   configFile: false,
@@ -29,5 +29,5 @@ const html = fs
   .replace(/<link rel="stylesheet"[^>]*>/g, "")
   .replace("</head>", () => `<style>${css}</style></head>`)
   .replace("</body>", () => `<script type="module">${js}</script></body>`);
-fs.writeFileSync(path.join(here, "../right-panel.html"), html);
+fs.writeFileSync(path.join(here, "../final.html"), html);
 fs.rmSync(out, { recursive: true });
