@@ -76,7 +76,6 @@
 
 .group-settings .setting-row b {
   font: var(--label);
-  font-weight: var(--strong);
   color: var(--ink);
 }
 
@@ -193,6 +192,7 @@
 .roster-list {
   display: flex;
   flex-direction: column;
+  margin-inline: calc(-1 * var(--u3));
   gap: var(--u1);
 }
 
@@ -264,7 +264,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--u3);
-  width: 100%;
+  width: calc(100% + 2 * var(--u3));
   padding: var(--u2) var(--u3);
   margin-inline: calc(-1 * var(--u3));
   border: 0;

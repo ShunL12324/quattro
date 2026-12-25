@@ -1076,12 +1076,15 @@
   font: var(--heading);
   color: var(--ink);
 }
+.subtask-sec-head > .tool {
+  margin-right: calc((var(--icon-row) - var(--hit-s)) / 2);
+}
 .subtask-sec-head .task-count {
   margin-left: auto;
   font: var(--meta);
 }
 .subtask-sec .meter-bar {
-  margin: 0 0 var(--u2) var(--u8);
+  margin: 0 0 var(--u2);
   color: var(--accent);
 }
 .subtask-sec .meter-bar.is-complete {
@@ -1097,7 +1100,8 @@
   align-items: center;
   gap: var(--u3);
   min-height: var(--hit);
-  margin-left: var(--u8);
+  /* the row's tone reaches past the edge its face ends on */
+  margin: 0 calc(-1 * var(--u3)) 0 var(--u8);
   padding: 0 var(--u3);
   border-radius: var(--r-row);
 }
@@ -1108,6 +1112,8 @@
 .subtask-line > .tree-joint {
   left: calc(-1 * var(--u6));
   width: var(--u7);
+}
+.subtask-line:first-child > .tree-joint {
   --above: var(--u2);
 }
 .subtask-check {
@@ -1133,7 +1139,7 @@
   font-weight: var(--weight-regular);
   color: var(--muted);
 }
-.subtask-open:hover {
+.subtask-line .subtask-open:hover {
   background: transparent;
 }
 .step-live {
@@ -1168,7 +1174,7 @@
   display: flex;
   align-items: center;
   gap: var(--u3);
-  width: calc(100% + var(--u8));
+  width: calc(100% + 2 * var(--u4));
   min-height: var(--hit);
   margin-inline: calc(-1 * var(--u4));
   padding: var(--u2) var(--u4);

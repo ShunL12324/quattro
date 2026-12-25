@@ -586,6 +586,7 @@ index 81c0f4a..5d11e90 100644
       return q.has("before") ? [] : words.filter((x) => !q.get("card") || x.text.includes(`#card-${q.get("card")}`));
     if (rest === "/asks") return here ? asks() : [];
     if (rest === "/changes") return { roots: gid < 60 ? roots : [] };
+    if (rest === "/names") return { suggested: ["ada", "noor", "sam"], alike: null, model: false };
     if (rest === "/diff") return { text: DIFF };
     if (rest === "/graph")
       return {

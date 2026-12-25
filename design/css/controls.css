@@ -398,7 +398,7 @@ summary:active {
   width: 36px;
   height: var(--mark);
   border-radius: var(--radius-pill);
-  background: var(--surface-track);
+  background: var(--surface-switch);
   box-shadow: var(--edge-switch);
   transition:
     background-color var(--short) var(--cross),
@@ -988,6 +988,16 @@ summary .ic-chevron-right {
 }
 .select-menu .menu-item .nm {
   font: var(--label);
+}
+/* a person: the job beside the name, as in every row */
+.select-menu .menu-item > div:has(> .nm .av) {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+}
+.select-menu .menu-item > div:has(> .nm .av) > .nm {
+  flex: none;
+  max-width: 60%;
 }
 .select-menu .menu-item .right {
   display: grid;
