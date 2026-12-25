@@ -713,6 +713,9 @@
   color: var(--bad);
 }
 .member-stamp {
+  /* Keep the pulse in place when the elapsed time first appears at ten minutes. */
+  margin-left: auto;
+  min-width: calc(var(--u3) + var(--u2) + 3.25em);
   display: inline-flex;
   align-items: center;
   gap: var(--u2);
@@ -723,7 +726,7 @@
 .member.working > .member-summary .member-stamp {
   color: var(--muted);
 }
-.member-stamp:has(.elapsed) {
+.member-stamp .elapsed {
   margin-left: auto;
 }
 .member-stamp [data-state="working"] {
