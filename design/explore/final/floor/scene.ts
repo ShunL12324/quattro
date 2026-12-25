@@ -168,7 +168,7 @@ const GROUND = {
     precision highp float; uniform vec4 uGround;
     ${COMMON}
     void main() {
-      float a = uGround.a * edge(min(260.0, uBox.x / uBox.z * 0.25), 70.0, 96.0);
+      float a = uGround.a * edge(min(300.0, uBox.x / uBox.z * 0.3), uBox.y / uBox.z * 0.42, uBox.y / uBox.z * 0.5);
       // (so soft a fade would show its steps)
       a += (fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
       gl_FragColor = vec4(uGround.rgb, clamp(a, 0.0, 1.0));
