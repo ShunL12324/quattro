@@ -45,34 +45,38 @@ function follow(
 }
 
 describe("a person", () => {
-  it.each(["idle", "wait", "type", "stuck", "ask"])("is never frozen and never jumps (%s)", (clip) => {
-    for (const [name, b] of all.slice(0, 6)) {
-      let way = 0;
-      let least = Infinity;
-      let most = 0;
-      let from = 0;
-      follow(
-        name,
-        b,
-        () => clip,
-        240,
-        (d, t) => {
-          way += Math.max(...d);
-          most = Math.max(most, ...d);
-          if (!from) from = t;
-          if (t - from < 2) return;
-          least = Math.min(least, way);
-          [way, from] = [0, t];
-        },
-      );
-      // (a room draws a unit at about 45 pixels: a pixel in two seconds, at the very quietest)
-      expect(least, `${name}: way in the quietest two seconds`).toBeGreaterThan(0.018);
-      expect(most * FPS, `${name}: the fastest, units a second`).toBeLessThan(3.6);
-    }
-  });
+  it.each(["idle", "wait", "type", "stuck", "ask", "phone says 1", "phone hears -1", "headset hears 0"])(
+    "is never frozen and never jumps (%s)",
+    (clip) => {
+      for (const [name, b] of all.slice(0, 6)) {
+        let way = 0;
+        let least = Infinity;
+        let most = 0;
+        let from = 0;
+        follow(
+          name,
+          b,
+          () => clip,
+          240,
+          (d, t) => {
+            way += Math.max(...d);
+            most = Math.max(most, ...d);
+            if (!from) from = t;
+            if (t - from < 2) return;
+            least = Math.min(least, way);
+            [way, from] = [0, t];
+          },
+        );
+        // (a room draws a unit at about 45 pixels: a pixel in two seconds, at the very quietest)
+        expect(least, `${name}: way in the quietest two seconds`).toBeGreaterThan(0.018);
+        expect(most * FPS, `${name}: the fastest, units a second`).toBeLessThan(3.6);
+      }
+    },
+  );
 
   it("turns softly from anything to anything else, at any time", () => {
-    const clips = ["idle", "ask", "type", "wait", "stuck", "listen-left", "talk", "submit", "stand"];
+    const clips = ["idle", "phone up", "phone says 1", "ask", "phone hears -1", "phone down", "type", "wait", "stuck"];
+    clips.push("headset on", "headset says 0", "headset hears 1", "submit", "headset off", "stand");
     for (const [name, b] of all.slice(0, 4)) {
       let last: number[] = [0, 0, 0, 0];
       let jolt = 0;
