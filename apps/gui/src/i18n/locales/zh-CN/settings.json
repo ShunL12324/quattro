@@ -59,7 +59,7 @@
     "pxUnit": "px",
     "motionHelp": "关闭循环动画和大部分过渡，保留状态和操作结果。",
     "newLook": "新界面",
-    "newLookHelp": "试用新的布局，还没做完；关闭后和原来一样。",
+    "newLookHelp": "总部上方是办公室，thread 都在一个列表里。关闭后和原来一样。",
     "tasksOff": "这个项目没开“thread 就是任务”。",
     "tasksOn": "为这个项目打开",
     "reduceMotion": "减少动效"

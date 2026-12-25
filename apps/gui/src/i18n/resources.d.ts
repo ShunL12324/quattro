@@ -393,6 +393,7 @@ export interface Resources {
     "history": "Conversation";
     "emptyTitle": "Start the conversation";
     "empty": "Say what you need — the lead takes it from there.";
+    "emptyLine": "Say what you need. The lead takes it from there.";
     "startMessage": "Write the first message";
     "dayTime": "{{day}} · {{time}}";
     "message": {
@@ -1325,7 +1326,7 @@ export interface Resources {
       "pxUnit": "px";
       "motionHelp": "Turns off looping animations and most transitions. States and results still show.";
       "newLook": "New look";
-      "newLookHelp": "Try the new layout. It is not finished; switched off, the app is as before.";
+      "newLookHelp": "Headquarters with the office on top, and one list of threads. Switched off, the app is as before.";
       "tasksOff": "“A thread is a task” is off in this project.";
       "tasksOn": "Turn on for this project";
       "reduceMotion": "Reduce motion";

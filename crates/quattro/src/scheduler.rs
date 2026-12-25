@@ -314,6 +314,7 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     let came = came_from(&db, &group, &member);
     let shown: Vec<i64> = messages.iter().map(|(x, _)| x.id).collect();
     let work = db.work_told(&group, member.is_lead)?;
+    let beside = if member.is_lead { db.opened_with(&group)? } else { vec![] };
     let right_now = member.is_lead.then(|| crate::right_now::text(&db, &group, &member, false)).transpose()?;
     // (after the claim: this wake-up is one of them)
     let told = match woken.filter(|n| n % crate::right_now::TELL_EVERY == 0) {
@@ -351,6 +352,7 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
         library: app.library_for_wake(&member),
         right_now,
         work,
+        beside,
         memory,
     };
     wake.origin = came.told.as_deref();

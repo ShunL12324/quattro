@@ -323,6 +323,8 @@ pub struct Wake<'a> {
     pub right_now: Option<String>,
     /// Where threads are tasks: how this one stands; in the main chat, for its lead: every open one.
     pub work: Vec<(i64, String, ThreadWork)>,
+    /// For a thread's owner: the threads opened in the same turn as it (Store::opened_with).
+    pub beside: Vec<String>,
     /// For a front desk that starts afresh: what it needs to know (crate::desk).
     pub memory: Option<String>,
 }
@@ -342,6 +344,21 @@ pub fn format_work(id: i64, title: &str, w: &ThreadWork) -> String {
     }
     if let Some(n) = &w.note {
         s.push_str(&format!("\n  last: {}: {}", n.who, n.text));
+    }
+    s
+}
+
+/// What stands above the threads opened in the same turn as one ([`format_beside`]).
+pub const BESIDE: &str = "Opened in the same turn as this thread; what they cover is their owners' work:";
+
+/// Another thread as the owner of one opened with it is told of it.
+pub fn format_beside(t: &Group, w: &ThreadWork) -> String {
+    use crate::engine::one_line;
+    let mut s = format!("- #{} {} · {} · owner {}", t.id, t.title.as_deref().unwrap_or_default(), w.state, w.owner);
+    match t.result.as_deref().filter(|_| t.closed_at.is_some()) {
+        Some(result) => s.push_str(&format!("\n  result: {}", one_line(result, 200))),
+        None if w.goal.is_empty() => {}
+        None => s.push_str(&format!("\n  goal: {}", one_line(&w.goal, 200))),
     }
     s
 }
@@ -369,6 +386,9 @@ fn work(w: &Wake) -> String {
         s.push_str("You are its owner: you answer for it.\n");
         if k.goal.is_empty() {
             s.push_str("It has no goal yet: set it with `quattro thread goal \"WHAT IS TRUE WHEN IT IS DONE\"`.\n");
+        }
+        if !w.beside.is_empty() {
+            s.push_str(&format!("\n{BESIDE}\n{}\n", w.beside.join("\n")));
         }
     }
     s.push('\n');
@@ -620,6 +640,7 @@ mod tests {
                 library: None,
                 right_now: None,
                 work: vec![],
+                beside: vec![],
                 memory: None,
             })
         };
@@ -698,15 +719,18 @@ mod tests {
                 library: None,
                 right_now: None,
                 work: vec![(5, "Footer".into(), work.clone())],
+                beside: vec!["- #6 Header".into()],
                 memory: None,
             })
         };
         let line = "#5 Footer · working · owner kai · 1 of 4 steps done · waits on thread #7\n  goal: It is right.";
         assert!(of(&g, true).contains(&format!("## Open threads\n- {line}")));
         assert!(!of(&g, false).contains("Open threads"));
-        let thread = Group { project: Some(1), ..g };
+        let thread = Group { project: Some(1), ..g.clone() };
         assert!(of(&thread, false).contains(&format!("## This task\n{line}")));
         assert!(of(&thread, true).contains("You are its owner"));
+        assert!(of(&thread, true).contains(&format!("\n{BESIDE}\n- #6 Header\n")));
+        assert!(!of(&thread, false).contains(BESIDE) && !of(&g, true).contains(BESIDE));
     }
 
     /// What cannot be taken back, whose work it is, secrets and what is visible: told to everyone,
@@ -811,6 +835,7 @@ mod tests {
                 library: None,
                 right_now: None,
                 work: vec![],
+                beside: vec![],
                 memory: None,
             })
         };
