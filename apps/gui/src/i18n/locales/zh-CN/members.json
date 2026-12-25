@@ -7,7 +7,9 @@
     "count_other": "共 {{count}} 人",
     "add": "手动添加成员（通常由负责人按需招募）",
     "error": "上一轮出错",
-    "stopped": "已停止"
+    "stopped": "已停止",
+    "resting": "休息中",
+    "fold": "收起或展开成员"
   },
   "waiting": {
     "card": "等 #{{card}}：{{what}}",
@@ -24,7 +26,9 @@
     "recent": "最近几步",
     "openAsk": "打开这个决定",
     "limited": "受限",
-    "limitedTip": "{{engine}} 额度已用完，暂时不能开始新的一轮"
+    "limitedTip": "{{engine}} 额度已用完，暂时不能开始新的一轮",
+    "asks": "有问题问你",
+    "answer": "回答"
   },
   "live": {
     "profile": "成员详情",
@@ -52,6 +56,8 @@
     "current": "当前一轮",
     "runLog": "运行日志",
     "settings": "成员设置",
+    "tasks": "手上的任务",
+    "finished": "已完成的任务",
     "noRole": "未填写",
     "editRole": "编辑职责"
   },

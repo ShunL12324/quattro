@@ -20,7 +20,7 @@ import { Select } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
 import { DiffView } from "../changes/Diff";
 import { Detail } from "../panel/Detail";
-import { type Step } from "../panel/DetailDialog";
+import { type Step } from "../panel/DetailPage";
 import { useLoadedDetail } from "../panel/useLoadedDetail";
 import { LANE_COLORS, layoutGraph, type RowLayout } from "./layout";
 
@@ -557,6 +557,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
           onBack={() => setOpen(null)}
           wide
           step={step}
+          shows={open.sha}
           className="diff-reader"
           title={null}
           tools={

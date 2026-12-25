@@ -793,6 +793,8 @@ export interface Resources {
       "add": "Add a member yourself (the lead usually recruits as needed)";
       "error": "Last turn failed";
       "stopped": "Stopped";
+      "resting": "Resting";
+      "fold": "Show or hide the team";
     };
     "waiting": {
       "card": "Waiting on #{{card}} {{what}}";
@@ -810,6 +812,8 @@ export interface Resources {
       "openAsk": "Open this decision";
       "limited": "limited";
       "limitedTip": "{{engine}} has used up its allowance; no new turns for now";
+      "asks": "Has a question for you";
+      "answer": "Answer";
     };
     "live": {
       "profile": "Member details";
@@ -837,6 +841,8 @@ export interface Resources {
       "current": "Current turn";
       "runLog": "Run log";
       "settings": "Member settings";
+      "tasks": "Tasks";
+      "finished": "Finished";
       "noRole": "Not set";
       "editRole": "Edit role";
     };

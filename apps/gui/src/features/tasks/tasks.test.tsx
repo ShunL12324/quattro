@@ -244,13 +244,14 @@ describe("Silver D6 tasks", () => {
 
   it("reads the body the list left out, and does not offer to edit before it is there", async () => {
     const editItem = (el: HTMLElement) => {
-      const tools = el.querySelector<HTMLElement>(".modal-title-tools")!;
+      const tools = el.querySelector<HTMLElement>(".page-tools")!;
       if (!tools.querySelector('[data-action-id="edit"]'))
         act(() => tools.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!.click());
       return tools.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!;
     };
     const card = { ...CARDS[2], body_left_out: true };
-    const dialog = render(<TaskDetail card={card} />);
+    render(<TaskDetail card={card} />);
+    const dialog = document.querySelector<HTMLElement>(".detail-page")!;
     expect(loadCardBodySpy).toHaveBeenCalledWith(1, 12);
     expect(dialog.textContent).not.toContain("noBody");
     expect(editItem(dialog).disabled).toBe(true);
@@ -259,10 +260,11 @@ describe("Silver D6 tasks", () => {
     expect(editItem(dialog).disabled).toBe(false);
   });
 
-  it("ticks subtasks, edits title/body, and hands over via TaskDetail in its modal", async () => {
-    const dialog = render(<TaskDetail card={CARDS[0]} />);
+  it("ticks subtasks, edits title/body, and hands over via TaskDetail on its page", async () => {
+    render(<TaskDetail card={CARDS[0]} />);
+    const dialog = document.querySelector<HTMLElement>(".detail-page")!;
 
-    // Subtask checkboxes + flags rendered inside the modal with SVG tree joints
+    // Subtask checkboxes + flags rendered on the page with SVG tree joints
     const checkboxes = [...dialog.querySelectorAll<HTMLButtonElement>(".subtask-line [role=checkbox]")];
     expect(checkboxes).toHaveLength(2);
     expect(dialog.querySelectorAll(".subtask-line .tree-joint svg.elbow")).toHaveLength(2);
@@ -275,8 +277,8 @@ describe("Silver D6 tasks", () => {
     await act(async () => checkboxes[1].click());
     expect(updateCardSpy).toHaveBeenCalledWith(1, 12, { status: "todo" });
 
-    // The modal's title-row tools: Edit and the Hand over submenu
-    const toolsHost = dialog.querySelector<HTMLElement>(".modal-title-tools")!;
+    // The page's tools: Edit and the Hand over submenu
+    const toolsHost = dialog.querySelector<HTMLElement>(".page-tools")!;
     const moreBtn = toolsHost.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!;
     act(() => moreBtn.click());
     const handOverItem = toolsHost.querySelector<HTMLButtonElement>('[data-action-id="handover"]')!;

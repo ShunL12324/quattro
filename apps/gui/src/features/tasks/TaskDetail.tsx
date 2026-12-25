@@ -1,4 +1,4 @@
-// A card's detail as a centred modal (<DetailDialog>, #617):
+// A card's detail as a page of the side panel (<DetailPage>):
 // stage badge, #id, optional parent chip, assignee portrait, title + markdown body (inline editable),
 // waiting/blocked chips, subtasks with SVG tree lines + meter bar + clickable checkboxes,
 // linked cards, related messages, and task record & token usage.
@@ -15,7 +15,7 @@ import { type Action, Actions } from "../../ui/Actions";
 import { Field, Help } from "../../ui/Form";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
-import { DetailDialog } from "../panel/DetailDialog";
+import { DetailPage } from "../panel/DetailPage";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { relatedText } from "./stage";
 import { CardLinks } from "./TaskLinks";
@@ -224,9 +224,10 @@ export function TaskDetail({ card }: { card: Card }) {
     : 0;
 
   return (
-    <DetailDialog
+    <DetailPage
       className={`task-reader-detail ${editing ? "is-editing" : ""}`}
       label={t("back")}
+      shows={card.id}
       onClose={() => {
         if (editingRef.current) {
           setEditing(false);
@@ -479,7 +480,7 @@ export function TaskDetail({ card }: { card: Card }) {
       {addingSub && (
         <NewTaskDialog groupId={card.group_id} defaultParent={card.id} onClose={() => setAddingSub(false)} />
       )}
-    </DetailDialog>
+    </DetailPage>
   );
 }
 

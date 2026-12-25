@@ -30,7 +30,8 @@ export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
   );
 }
 
-function CardLink({ id, kind, card }: { id: number; kind: string; card?: Card }) {
+/** One card as a line that opens it; `kind`: how it hangs together with the one it is shown at. */
+export function CardLink({ id, kind, card }: { id: number; kind?: string; card?: Card }) {
   const { t } = useTranslation("tasks");
   const done = card?.status === "done";
   return (
@@ -41,7 +42,7 @@ function CardLink({ id, kind, card }: { id: number; kind: string; card?: Card })
       {...tip(card ? t("links.open") : undefined)}
       onClick={() => actions.openCard(id)}
     >
-      <span className="task-link-kind">{kind}</span>
+      {kind && <span className="task-link-kind">{kind}</span>}
       {card &&
         (done ? (
           <Icon name="done" size={14} />
