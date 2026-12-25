@@ -59,47 +59,57 @@ export function desks(n: number, plant = false): Pod {
     pod.things.push({ shape: "plant", x, y, a: 0 });
     pod.spots.push([x, y, 0.75, 0.7, 0.3]);
   };
-  if (two && n % 2) green(((long - 1) / 2) * PITCH + 0.1, -0.55);
+  if (two && n % 2) green(((long - 1) / 2) * PITCH + 0.12, -1.02);
   if (plant) green(pod.hx - 0.3, 0.3);
   return pod;
 }
 
-/** Sofas and the coffee, for so many who are free. */
-export function lounge(n: number): Pod {
-  const pod: Pod = { hx: 0, hy: 1.15, seats: [], things: [], spots: [] };
-  const sofas = n > 20 ? 4 : n > 11 ? 3 : n > 5 ? 2 : 1;
-  const bar = n > 3;
-  const wide = sofas * 2.3 + (bar ? 2.15 : 0) + 0.7;
-  pod.hx = wide / 2;
-  let x = -wide / 2 + 0.2 + 1.08;
-  for (let i = 0; i < sofas; i++, x += 2.3) {
-    pod.things.push({ shape: "sofa", x, y: 0.62, a: 0 }, { shape: "table", x, y: -0.38, a: 0 });
-    pod.spots.push([x, 0.62, 2.7, 1.2, 0.26], [x, -0.38, 1.05, 1.05, 0.2]);
-    for (const k of [-0.62, 0.62, 0]) pod.seats.push({ x: x + k, y: 0.6, a: 0, on: "sofa" });
-  }
-  // (one on each sofa before the first has two neighbours)
-  const sat = pod.seats;
-  pod.seats = [0, 1, 2].flatMap((k) => Array.from({ length: sofas }, (_, i) => sat[i * 3 + k]));
-  x -= 1.08;
-  if (bar) {
-    const at = x + 0.95;
-    pod.things.push({ shape: "coffee", x: at, y: 0.6, a: 0 });
-    pod.spots.push([at, 0.6, 2.2, 1, 0.26]);
-    pod.seats.push(
-      { x: at + 0.35, y: -0.12, a: Math.PI * 0.8, on: "feet" },
-      { x: at - 0.4, y: -0.2, a: Math.PI * 1.25, on: "feet" },
-      { x: at + 0.72, y: -0.62, a: -Math.PI * 0.45, on: "feet" },
-      { x: at - 0.05, y: -0.78, a: Math.PI * 0.35, on: "feet" },
+/** So many find a place in one corner of sofas. */
+export const CORNER = 6;
+
+/** Where the free ones are: a sofa, with the coffee beside it for more than three; `next`: one more corner, of two
+ *  sofas round a table. */
+export function lounge(n: number, next = false): Pod {
+  const pod: Pod = { hx: 1.5, hy: 1.15, seats: [], things: [], spots: [] };
+  const { seats, things, spots } = pod;
+  const sofa = (x: number, y: number, a: number) => {
+    things.push({ shape: "sofa", x, y, a });
+    spots.push(a ? [x, y, 1.2, 2.7, 0.26] : [x, y, 2.7, 1.2, 0.26]);
+    return [-0.62, 0.62, 0].map((k): Seat => ({ x: a ? x - 0.02 : x + k, y: a ? y + k : y - 0.02, a, on: "sofa" }));
+  };
+  const table = (x: number, y: number) => {
+    things.push({ shape: "table", x, y, a: 0 });
+    spots.push([x, y, 1.05, 1.05, 0.2]);
+  };
+  const plant = (x: number, y: number) => {
+    things.push({ shape: "plant", x, y, a: 0 });
+    spots.push([x, y, 0.75, 0.7, 0.3]);
+  };
+  if (next) {
+    Object.assign(pod, { hx: 1.85, hy: 1.6 });
+    const [back, side] = [sofa(0.55, 1.08, 0), sofa(-1.32, -0.35, Math.PI / 2)];
+    seats.push(...back.flatMap((s, i) => [s, side[i]]));
+    table(0.35, -0.2);
+    plant(-1.35, 1.15);
+  } else if (n <= 3) {
+    seats.push(...sofa(-0.25, 0.62, 0));
+    table(-0.25, -0.38);
+    plant(1.15, 0.62);
+  } else {
+    pod.hx = 2.45;
+    seats.push(...sofa(-1.2, 0.62, 0));
+    table(-1.2, -0.38);
+    things.push({ shape: "coffee", x: 1.2, y: 0.66, a: 0 });
+    spots.push([1.2, 0.66, 2.2, 1, 0.26]);
+    seats.push(
+      { x: 1.95, y: -0.2, a: -Math.PI * 0.3, on: "feet" },
+      { x: 0.95, y: -0.3, a: Math.PI * 0.3, on: "feet" },
+      { x: 1.75, y: -0.98, a: Math.PI * 1.1, on: "feet" },
     );
-    x += 2.15;
   }
   // (whoever finds no seat stands with the others)
-  for (let i = pod.seats.length; i < n; i++) {
-    const k = i - pod.seats.length;
-    pod.seats.push({ x: -pod.hx + 0.6 + ((k * 0.9) % (wide - 1)), y: -0.95, a: k % 2 ? 1.2 : -1.2, on: "feet" });
-  }
-  pod.things.push({ shape: "plant", x: x + 0.05, y: 0.62, a: 0 });
-  pod.spots.push([x + 0.05, 0.62, 0.75, 0.7, 0.3]);
+  for (let i = seats.length; i < n; i++)
+    seats.push({ x: ((i * 0.9) % (2 * pod.hx - 1)) - pod.hx + 0.6, y: 0.3 - pod.hy, a: i % 2 ? 1.2 : -1.2, on: "feet" });
   return pod;
 }
 
