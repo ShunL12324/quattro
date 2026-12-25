@@ -152,7 +152,6 @@
       const fraction = folding && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
       list.scrollTop = from + (start - from) * fraction;
       if (folding) list.fitFrame = requestAnimationFrame(align);
-      else list.refreshEdges?.();
     }
     align();
   }

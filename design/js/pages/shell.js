@@ -241,13 +241,13 @@
     }
     const fades = new ResizeObserver(() => {
       if (!app.isConnected) return fades.disconnect();
-      for (const list of Q.all(".team-list,.panel-content", app)) setEdges(list);
+      for (const list of Q.all(".panel-content", app)) setEdges(list);
     });
     function setEdges(list) {
       list.classList.toggle("scrolled", list.scrollTop > 1);
       list.classList.toggle("more", list.scrollTop + list.clientHeight < list.scrollHeight - 1);
     }
-    for (const list of Q.all(".team-list,.panel-content", app)) {
+    for (const list of Q.all(".panel-content", app)) {
       list.addEventListener("scroll", () => setEdges(list));
       fades.observe(list);
       let observed;
