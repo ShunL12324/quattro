@@ -128,6 +128,7 @@ const Tile = memo(function Tile({
     () => (JSON.parse(people) as OfficeRoom["people"]).map((p): Seated => ({ ...p, figure: forms[p.name] })),
     [people, forms],
   );
+  const known = useStore((s) => !!s.members[room.id]?.length);
   const hint = useMemo(() => (name: string) => stepOf(room.id, name), [room.id]);
   if (!g) return null;
   const stuck = seated.filter((p) => p.doing === "stuck").length;
@@ -163,7 +164,7 @@ const Tile = memo(function Tile({
           )
         )}
       </span>
-      <Room id={room.id} people={seated} hint={hint} />
+      <Room id={room.id} people={seated} known={known} hint={hint} />
     </button>
   );
 });

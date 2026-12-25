@@ -113,6 +113,8 @@ export function turnable(room: HTMLElement, signal: AbortSignal) {
       let last = performance.now();
       let speed = { turn: 0, tilt: 0 };
       const move = (e: PointerEvent) => {
+        // (let go outside, before it was a drag)
+        if (!e.buttons) return up();
         const [dx, dy] = [e.clientX - x, e.clientY - y];
         if (!dragging) {
           if (Math.hypot(dx, dy) < STARTS) return;
