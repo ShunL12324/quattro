@@ -3,7 +3,17 @@ import { describe, expect, it } from "vitest";
 import i18n from "../i18n";
 import { type Group, groupRef, type ThreadState, type ThreadWork } from "./api";
 import { setPref } from "./prefs";
-import { arrange, draftThread, several, stateOf, takesWork, threadsOn, threadTitle } from "./threads";
+import {
+  arrange,
+  draftThread,
+  several,
+  standingOf,
+  stateOf,
+  takesWork,
+  threadsOn,
+  threadTitle,
+  waitingIn,
+} from "./threads";
 
 const main = { id: 1, name: "app", created_at: "2026-12-24T08:00:00Z", threads: true } as Group;
 const thread = (id: number, at: string, over: Partial<Group> = {}) =>
@@ -87,6 +97,33 @@ it("in the new look what failed or was stopped is apart from the questions, and 
     "13 still",
     "8 done",
   ]);
+});
+
+it("a message to the boss without an answer makes a thread at rest wait for them, in the new look only", () => {
+  const to_boss = { message: 40, who: "mira", text: "Blue or green" };
+  const asks = (state: ThreadState, more: Partial<Group> = {}) =>
+    thread(2, "2026-12-24T09:00:00Z", {
+      work: { state, owner: "kai", holders: [], waiting_on: [], after: [], to_boss } as unknown as ThreadWork,
+      ...more,
+    });
+  const part = (g: Group) => arrange([g], true)[0].part;
+  const list: [Group, string, string, number][] = [
+    [asks("idle"), "quiet", "needs", 1],
+    [asks("stopped"), "quiet", "needs", 1],
+    [asks("stopped", { failed: ["kai"] }), "failed", "failed", 0],
+    [asks("stopped", { stopped: ["kai"] }), "stopped", "stopped", 0],
+    [asks("asks", { waiting: 2 }), "asks", "needs", 2],
+    [asks("idle", { closed_at: "2026-12-24T10:00:00Z" }), "done", "done", 0],
+  ];
+  for (const [g, standing, where, count] of list)
+    expect([standingOf(g), part(g), waitingIn(g, true)]).toEqual([standing, where, count]);
+
+  // the boss answered, or an older daemon
+  const answered = asks("idle");
+  delete answered.work!.to_boss;
+  expect([standingOf(answered), waitingIn(answered, true)]).toEqual(["idle", 0]);
+  // without the switch nothing changes
+  expect([arrange([asks("idle")])[0].part, waitingIn(asks("idle"), false)]).toEqual(["still", 0]);
 });
 
 it("a project's own chat is Headquarters in the new look, with its threads as tasks or not", () => {

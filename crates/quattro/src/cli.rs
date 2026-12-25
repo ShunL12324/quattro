@@ -956,7 +956,7 @@ fn post_step(ctx: &Ctx, said: SaidArgs, step: Value, not_tried: Option<String>, 
     let v: Value = ctx.client.json("POST", &ctx.path("/messages"), Some(body))?;
     let card = v["meta"]["step"]["card"].as_i64().map(|c| format!(" on #card-{c}")).unwrap_or_default();
     println!("posted #{}{card}{}", v["id"], if note { String::new() } else { reached(&v) });
-    print!("{}", known(&v));
+    print!("{}{}", could_ask(&v), known(&v));
     Ok(())
 }
 
@@ -987,6 +987,15 @@ fn reached(v: &Value) -> String {
         }
     }
     out
+}
+
+/// What the boss gets when the one who answers for a thread names them in a plain message.
+fn could_ask(v: &Value) -> &'static str {
+    if v["could_ask"] == true {
+        "this reaches the boss as an ordinary message; a question with choices to click is `quattro ask`\n"
+    } else {
+        ""
+    }
 }
 
 /// `quattro question NAME "TEXT"`: a member's name as an argument of its own, before the text.
@@ -1214,6 +1223,7 @@ pub fn run(cli: Cli) -> Result<()> {
                 Some(json!({ "sender": ctx.me, "text": text, "attachments": attachments, "im": im })),
             )?;
             println!("posted #{}{}{}", v["id"], reached(&v), pushed_note(&v));
+            print!("{}", could_ask(&v));
         }
         Cmd::Ask { file, attach, im, options, recommend, text } => {
             let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
@@ -1934,7 +1944,8 @@ note: the boss is away on IM and sees only pushes; this was not pushed. if it is
 #[cfg(test)]
 mod tests {
     use super::{
-        BOSS, check_text, duration, given_or_moved, identity, known, reached, split_name, team_usage, to_whom, wildcard,
+        BOSS, check_text, could_ask, duration, given_or_moved, identity, known, reached, split_name, team_usage,
+        to_whom, wildcard,
     };
     use serde_json::json;
 
@@ -1946,6 +1957,14 @@ mod tests {
         let nobody = said(json!({ "wakes": [], "later": [], "mentions": [] }));
         assert_eq!(nobody, ", wakes nobody (name somebody with \"@name\" inside the quotes)");
         assert_eq!(said(json!({ "wakes": [], "later": [], "mentions": ["boss"] })), ", wakes nobody");
+    }
+
+    #[test]
+    fn a_receipt_says_what_a_plain_message_to_the_boss_is() {
+        assert!(could_ask(&json!({ "could_ask": true })).contains("`quattro ask`"));
+        for v in [json!({ "could_ask": false }), json!({})] {
+            assert_eq!(could_ask(&v), "");
+        }
     }
 
     #[test]

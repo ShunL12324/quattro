@@ -90,6 +90,9 @@ export interface ThreadWork {
   /** Threads it waits on, and of those the ones still open. */
   after: number[];
   waiting_on: number[];
+  /** While nobody is at work there: a member's latest message that names the boss, unanswered so far, and how it
+   *  begins. Absent without one and from an older daemon. */
+  to_boss?: { message: number; who: string; text: string } | null;
 }
 
 /** What a member's message says about the work. All but `note` wake whom they are for. */

@@ -92,6 +92,18 @@ pub struct ThreadWork {
     /// The threads it waits on, and those of them still open.
     pub after: Vec<i64>,
     pub waiting_on: Vec<i64>,
+    /// While nobody is at work there: a member's latest message that names the boss, when the boss has
+    /// written nothing in the thread since. (A decision still open is the state `asks`.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_boss: Option<ToBoss>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ToBoss {
+    pub message: i64,
+    pub who: String,
+    /// Its beginning.
+    pub text: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

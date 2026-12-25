@@ -9,7 +9,7 @@ use serde_json::json;
 
 use super::{Store, reaches};
 use crate::desk::{Kept, Taken};
-use crate::model::{BOSS, CardOpen, ContextUse, Group, Message, Note, Steps, ThreadWork, now};
+use crate::model::{BOSS, CardOpen, ContextUse, Group, Message, Note, Steps, ThreadWork, ToBoss, now};
 
 /// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
 /// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
@@ -233,6 +233,7 @@ impl Store {
             _ if stands()? => "stopped",
             _ => "idle",
         };
+        let to_boss = if matches!(state, "stopped" | "idle") { self.unanswered(g.id)? } else { None };
         let since = if old == state { since } else { now() };
         if old != state {
             self.begin_work(g.id)?;
@@ -264,7 +265,22 @@ impl Store {
             holders,
             after: after.into_iter().map(|(id, _)| id).collect(),
             waiting_on,
+            to_boss,
         }))
+    }
+
+    /// A member's latest message that names the boss, unless the boss wrote in the thread after it.
+    fn unanswered(&self, thread: i64) -> Result<Option<ToBoss>> {
+        let last = "SELECT id, sender, text FROM messages m WHERE group_id = ?1 AND kind = 'chat'
+                    AND instr(mentions, '\"boss\"') > 0
+                    AND EXISTS (SELECT 1 FROM members WHERE group_id = ?1 AND name = m.sender)
+                    AND NOT EXISTS (SELECT 1 FROM messages b WHERE b.group_id = ?1 AND b.sender = ?2 AND b.id > m.id)
+                    ORDER BY id DESC LIMIT 1";
+        let row = |r: &rusqlite::Row| {
+            let text: String = r.get(2)?;
+            Ok(ToBoss { message: r.get(0)?, who: r.get(1)?, text: text.chars().take(200).collect() })
+        };
+        Ok(self.conn.prepare_cached(last)?.query_row(params![thread, BOSS], row).optional()?)
     }
 
     /// Whether nothing happened in a thread after a message that gives its owner a reason to go on:
