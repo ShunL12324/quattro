@@ -196,7 +196,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     const page: Rgb = [r / 255, g / 255, b / 255];
     const dark = theme === "dark";
     const ink: Rgb = dark ? [1, 1, 1] : [0.09, 0.1, 0.2];
-    const floor = dark ? 0.045 : 0.085;
+    const floor = dark ? 0.045 : 0.06;
     const patch = mix(page, ink, dark ? 0.085 : 0.135);
     paint = {
       patch,
