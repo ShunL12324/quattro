@@ -73,6 +73,7 @@ export function Field({
   ) : (
     <input
       className={`input ${mono ? "input--mono" : ""} ${num ? "input--num" : ""}`}
+      data-saves=""
       value={v}
       {...tip(v, { clipped: true })}
       placeholder={placeholder}

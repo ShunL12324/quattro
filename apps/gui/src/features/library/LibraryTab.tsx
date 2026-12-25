@@ -19,6 +19,7 @@ import { type Action, Actions, ContextMenu } from "../../ui/Actions";
 import { confirmAction } from "../../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { Dialog } from "../../ui/Dialog";
+import { useKept } from "../../ui/kept";
 import { KindIcon } from "../../ui/KindIcon";
 import { Tally } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
@@ -636,9 +637,12 @@ function Versions({ groupId, doc, onRestored }: { groupId: number; doc: LibraryR
 function Editor({ groupId, name, onDone }: { groupId: number; name: string | null; onDone: (name?: string) => void }) {
   const { t } = useTranslation(["library", "common"]);
   const api = useStore((s) => s.api)!;
-  const [newName, setNewName] = useState("");
-  const [summary, setSummary] = useState("");
-  const [text, setText] = useState("");
+  // (`from`: the document as it was when the writing began)
+  const empty = { newName: "", summary: "", text: "", from: null as { summary: string; text: string } | null };
+  const [form, setForm] = useKept(`doc:${groupId}:${name ?? ""}`, empty);
+  const { newName, summary, text } = form;
+  const write = (part: Partial<typeof form>) => setForm({ ...form, ...part }, true);
+  const [overtaken, setOvertaken] = useState(false);
   const [loaded, setLoaded] = useState(name === null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -647,8 +651,9 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
     api.libraryDoc(groupId, name).then(
       (d) => {
         if (!live) return;
-        setSummary(d.summary);
-        setText(d.text ?? "");
+        const now = { summary: d.summary, text: d.text ?? "" };
+        if (!form.from) setForm({ ...empty, ...now, from: now }, false);
+        else setOvertaken(form.from.summary !== now.summary || form.from.text !== now.text);
         setLoaded(true);
       },
       (e) => actions.fail(errorText(e)),
@@ -668,6 +673,7 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
         mode: name === null ? "add" : "put",
         summary: summary.trim(),
       });
+      setForm(empty, false);
       onDone(doc.name);
     } catch (e) {
       actions.fail(errorText(e));
@@ -681,7 +687,7 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
       onClose={() => onDone()}
       foot={
         <>
-          <button type="button" className="btn ghost" onClick={() => onDone()}>
+          <button type="button" className="btn ghost" onClick={() => (setForm(empty, false), onDone())}>
             {t("common:action.cancel")}
           </button>
           <button type="button" className="btn primary" disabled={!ok} onClick={() => void save()}>
@@ -699,7 +705,7 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
               value={newName}
               placeholder={t("nameHint")}
               spellCheck={false}
-              onChange={(e) => setNewName(e.target.value)}
+              onChange={(e) => write({ newName: e.target.value })}
             />
           </label>
         )}
@@ -709,7 +715,7 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
             className="input"
             value={summary}
             placeholder={t("summaryHint")}
-            onChange={(e) => setSummary(e.target.value)}
+            onChange={(e) => write({ summary: e.target.value })}
           />
         </label>
         <label className="field">
@@ -720,7 +726,7 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
             value={text}
             spellCheck={false}
             disabled={!loaded}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => write({ text: e.target.value })}
             onKeyDown={(e) => {
               if (e.key === "s" && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
@@ -729,6 +735,7 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
             }}
           />
         </label>
+        {overtaken && <p className="edit-overtaken">{t("overtaken")}</p>}
       </div>
     </Dialog>
   );

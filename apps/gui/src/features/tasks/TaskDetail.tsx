@@ -13,6 +13,7 @@ import { fullTime, hhmm, nameAndTitle, shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
 import { Field, Help } from "../../ui/Form";
+import { useKept } from "../../ui/kept";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
 import { DetailPage } from "../panel/DetailPage";
@@ -30,6 +31,14 @@ const FOLD_SLACK = 48;
 /** Tokens in a few characters: 950, 12.3k, 1.25M. */
 const amount = (n: number) =>
   n < 1000 ? String(n) : n < 999_950 ? `${+(n / 1e3).toFixed(1)}k` : `${+(n / 1e6).toFixed(2)}M`;
+
+/** The title and text being written, and what they were when the writing began. */
+interface Edit {
+  title: string;
+  body: string;
+  from: { title: string; body: string };
+}
+const changed = (e: Edit) => e.title !== e.from.title || e.body !== e.from.body;
 
 export function TaskDetail({ card }: { card: Card }) {
   const { t } = useTranslation(["tasks", "common"]);
@@ -57,19 +66,16 @@ export function TaskDetail({ card }: { card: Card }) {
   const [addingSub, setAddingSub] = useState(false);
 
   // Inline edit state for title + body (PATCH /cards/{id})
-  const [editing, setEditing] = useState(false);
-  const [draftTitle, setDraftTitle] = useState(card.title);
-  const [draftBody, setDraftBody] = useState(card.body);
+  const [edit, setEdit] = useKept<Edit | null>(`card:${card.group_id}:${card.id}`, null);
+  const write = (part: Partial<Edit>) => {
+    const next = { ...edit!, ...part };
+    setEdit(next, changed(next));
+  };
+  const stopEdit = () => setEdit(null, false);
   const [titleErr, setTitleErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const editingRef = useRef(false);
-  const [initialEdit, setInitialEdit] = useState({ title: card.title, body: card.body });
   const titleInputId = useId();
   const bodyInputId = useId();
-
-  useLayoutEffect(() => {
-    editingRef.current = editing;
-  }, [editing]);
 
   // a done card's body comes when the card is opened
   const bodyMissing = !!card.body_left_out;
@@ -77,32 +83,38 @@ export function TaskDetail({ card }: { card: Card }) {
     if (bodyMissing) actions.loadCardBody(card.group_id, card.id).catch((e) => actions.fail(errorText(e)));
   }, [bodyMissing, card.group_id, card.id]);
 
+  // somebody else changed what is being written over
+  const overtaken =
+    !!edit &&
+    !bodyMissing &&
+    ((edit.title !== edit.from.title && card.title !== edit.from.title) ||
+      (edit.body !== edit.from.body && card.body !== edit.from.body));
+
   const startEdit = () => {
-    setInitialEdit({ title: card.title, body: card.body });
-    setDraftTitle(card.title);
-    setDraftBody(card.body);
+    const { title, body } = card;
     setTitleErr(null);
-    setEditing(true);
+    setEdit({ title, body, from: { title, body } }, false);
   };
 
   const saveEdit = async () => {
-    const trimmed = draftTitle.trim();
+    if (!edit) return;
+    const trimmed = edit.title.trim();
     if (!trimmed) {
       setTitleErr(t("titleRequired"));
       return;
     }
     const patch: { title?: string; body?: string } = {};
-    if (trimmed !== initialEdit.title) patch.title = trimmed;
-    if (draftBody !== initialEdit.body) patch.body = draftBody;
+    if (trimmed !== edit.from.title) patch.title = trimmed;
+    if (edit.body !== edit.from.body) patch.body = edit.body;
     if (!Object.keys(patch).length) {
-      setEditing(false);
+      stopEdit();
       return;
     }
     if (saving) return;
     setSaving(true);
     try {
       await api.updateCard(card.group_id, card.id, patch);
-      setEditing(false);
+      stopEdit();
     } catch (e) {
       actions.fail(errorText(e));
     } finally {
@@ -225,15 +237,13 @@ export function TaskDetail({ card }: { card: Card }) {
 
   return (
     <DetailPage
-      className={`task-reader-detail ${editing ? "is-editing" : ""}`}
+      className={`task-reader-detail ${edit ? "is-editing" : ""}`}
       label={t("back")}
       shows={card.id}
       onClose={() => {
-        if (editingRef.current) {
-          setEditing(false);
-          return;
-        }
-        actions.closeTask();
+        // (what is written stays for the next time; an editor nobody wrote in only closes)
+        if (edit && !changed(edit)) stopEdit();
+        else actions.closeTask();
       }}
       title={card.title}
       tools={
@@ -287,7 +297,7 @@ export function TaskDetail({ card }: { card: Card }) {
     >
       <div className="task-view" data-task={card.id}>
         <div className="task-summary">
-          {editing ? (
+          {edit ? (
             <form
               className="task-editor"
               onSubmit={(e) => {
@@ -299,10 +309,10 @@ export function TaskDetail({ card }: { card: Card }) {
                 if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                   e.preventDefault();
                   void saveEdit();
-                } else if (e.key === "Escape") {
+                } else if (e.key === "Escape" && !changed(edit)) {
                   e.preventDefault();
                   e.stopPropagation();
-                  setEditing(false);
+                  stopEdit();
                 }
               }}
             >
@@ -312,11 +322,11 @@ export function TaskDetail({ card }: { card: Card }) {
                   autoFocus
                   className="input"
                   maxLength={120}
-                  value={draftTitle}
+                  value={edit.title}
                   disabled={saving}
                   aria-invalid={titleErr ? "true" : undefined}
                   onChange={(e) => {
-                    setDraftTitle(e.target.value);
+                    write({ title: e.target.value });
                     if (titleErr) setTitleErr(null);
                   }}
                 />
@@ -326,14 +336,15 @@ export function TaskDetail({ card }: { card: Card }) {
                   id={bodyInputId}
                   className="input"
                   rows={5}
-                  value={draftBody}
+                  value={edit.body}
                   disabled={saving}
                   placeholder={t("bodyPlaceholder")}
-                  onChange={(e) => setDraftBody(e.target.value)}
+                  onChange={(e) => write({ body: e.target.value })}
                 />
               </Field>
+              {overtaken && <p className="edit-overtaken">{t("overtaken")}</p>}
               <div className="task-editor-foot">
-                <button type="button" className="btn ghost mini" disabled={saving} onClick={() => setEditing(false)}>
+                <button type="button" className="btn ghost mini" disabled={saving} onClick={stopEdit}>
                   {t("common:action.cancel")}
                 </button>
                 <button type="submit" className="btn primary mini" disabled={saving}>
