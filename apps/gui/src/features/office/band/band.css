@@ -1,0 +1,249 @@
+/* The office across the top of the middle column (the new look, #card-1202). `--floor` is its height, set on the
+   column by OfficeBand.tsx; the chat keeps that much space over its first message. */
+.band {
+  position: absolute;
+  z-index: var(--z-sticky);
+  top: var(--under-head);
+  right: 0;
+  left: 0;
+  height: var(--floor);
+}
+
+.band-floor,
+.band-words {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.band-words {
+  pointer-events: none;
+}
+
+.band-words .band-place {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+}
+
+.band-label {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  font: var(--label);
+}
+
+.band-label > * {
+  max-width: 100%;
+
+  /* (a last letter is a little wider than its box) */
+  padding: 0 var(--hair) 0 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+/* (one group in view: its name stands under the middle of it) */
+.band-words .band-label[data-here] {
+  justify-items: center;
+}
+
+.band-title {
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+:is(button.band-title, .band-asks):hover,
+.band-place[data-over] button.band-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.band-note {
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.band-label[data-tone="bad"] .band-note {
+  color: var(--bad);
+}
+
+.band-label[data-tone="warn"] .band-note {
+  color: var(--warn);
+}
+
+.band-grip {
+  position: absolute;
+  right: 0;
+  bottom: -8px;
+  left: 0;
+  height: 12px;
+  outline: none;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.band-grip::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--line-grip);
+  translate: -50%;
+  opacity: 0;
+  transition: opacity var(--fade);
+}
+
+.band-grip:is(:hover, :active, :focus-visible)::after {
+  opacity: 0.4;
+}
+
+.band-more {
+  position: absolute;
+  bottom: var(--u3);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--surface-notice);
+  box-shadow: var(--depth-menu);
+  color: var(--muted);
+}
+
+.band-more:hover {
+  color: var(--ink);
+}
+
+.band-more.to-right {
+  right: var(--u4);
+}
+
+.band-more.to-left {
+  left: var(--u4);
+}
+
+.band-more.to-left svg {
+  transform: rotate(180deg);
+}
+
+.band-tip {
+  position: absolute;
+  z-index: var(--z-menu);
+  top: 0;
+  left: 0;
+  max-width: 208px;
+  padding: var(--u3) var(--u4);
+  border-radius: var(--r-button);
+  background: var(--surface-notice);
+  box-shadow: var(--depth-menu);
+  font: var(--meta);
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--fade);
+}
+
+.band-tip[data-on] {
+  opacity: 1;
+}
+
+.band-tip b {
+  display: block;
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.band-card {
+  position: absolute;
+  z-index: var(--z-menu);
+  top: 0;
+  left: 0;
+  width: min(400px, 100% - 24px);
+  border-radius: var(--r-card);
+  background: var(--surface-notice);
+  box-shadow: var(--depth-menu);
+}
+
+.band-card .decision {
+  margin: 0;
+}
+
+/* ---- without 3D */
+.band-row {
+  display: flex;
+  gap: var(--u6);
+  height: 100%;
+  padding: var(--u4) var(--u8) 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, black var(--u8), black calc(100% - var(--u8)), transparent);
+}
+
+.band-group {
+  display: grid;
+  flex: none;
+  gap: var(--u2);
+  align-content: start;
+  min-width: 148px;
+  max-width: 260px;
+  transition: opacity var(--shift) var(--ease);
+}
+
+.band-group[data-away] {
+  opacity: 0.45;
+}
+
+.band-heads {
+  display: flex;
+  align-items: center;
+  height: 44px;
+}
+
+.band-heads button {
+  padding: 0;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.band-heads button + button {
+  margin-left: calc(-1 * var(--u2));
+}
+
+.band-heads button:last-child:not(:has(.av)) {
+  margin-left: var(--u3);
+}
+
+/* ---- the chat goes on beneath the office: messages are gone before they reach its words */
+:root[data-look="new"] .main-body .history {
+  --top: calc(var(--under-head) + var(--floor, 0px));
+
+  scroll-padding-top: calc(var(--top) + var(--lg));
+  mask-image: linear-gradient(
+    transparent calc(var(--top) + 4px),
+    black calc(var(--top) + var(--lg)),
+    black calc(100% - var(--lg)),
+    transparent
+  );
+}
+
+:root[data-look="new"] .main-body .conversation:has(> .dock > .jump-latest:not([hidden])) > .history {
+  mask-image: linear-gradient(
+    transparent calc(var(--top) + 4px),
+    black calc(var(--top) + var(--lg)),
+    black calc(100% - var(--row-xl)),
+    transparent
+  );
+}
+
+:root[data-look="new"] .main-body .stream {
+  padding-top: calc(var(--under-head) + var(--floor, 0px) + var(--lg));
+}

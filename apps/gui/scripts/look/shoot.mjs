@@ -2,9 +2,10 @@
 // two looks can be put side by side (compare.mjs). No daemon runs and nothing leaves the page.
 //
 //   pnpm look OUT [--app <apps/gui of another checkout>] [--only pictures|film] [--scene <words>] [--theme paper]
-//             [--look new] [--locale zh-CN] [--tasks off]
+//             [--look new] [--locale zh-CN] [--tasks off] [--members 40]
 //
-// `--look new` switches the new look on, `--tasks off` "A thread is a task" off in the made-up project.
+// `--look new` switches the new look on, `--tasks off` "A thread is a task" off in the made-up project,
+// `--members 3` or `--members 40` gives it a smaller or larger team.
 // `--scene` takes only the screens and moments with these words in their name (several with commas); `--theme paper` films in light.
 // The film needs ffmpeg.
 //
@@ -31,7 +32,7 @@ const locale = arg("--locale") ?? "en";
 const newLook = arg("--look") === "new";
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
   console.error(
-    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--look new] [--locale zh-CN] [--tasks off]",
+    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--look new] [--locale zh-CN] [--tasks off] [--members 40]",
   );
   process.exit(2);
 }
@@ -60,6 +61,8 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
     { locale, theme, motion: "full", ...(newLook && { newLook }) },
   );
   if (arg("--tasks") === "off") await context.addInitScript(() => (window.lookWithoutTasks = true));
+  const members = Number(arg("--members"));
+  if (members) await context.addInitScript((n) => (window.lookMembers = n), members);
   await context.addInitScript({ path: path.join(here, "standin.js") });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
