@@ -50,12 +50,22 @@ describe("the office floor", () => {
       thread(3, { work: work("waits") }),
       thread(4),
       thread(5, { work: work("idle") }),
-      thread(6, { work: work("stopped") }),
+      thread(6, { work: { ...work("working")!, owner: "kai" }, failed: ["kai"] }),
       thread(7, { waiting: 1 }),
+      thread(8, { work: work("stopped") }),
+      thread(9, { work: { ...work("stopped")!, owner: "kai" }, stopped: ["kai"] }),
     ];
-    expect(band(threads, {}).groups.map((g) => g.id)).toEqual([7, 6, 4, 2, 3]);
+    expect(band(threads, {}).groups.map((g) => [g.id, g.standing])).toEqual([
+      [7, "asks"],
+      [8, "quiet"],
+      [6, "failed"],
+      [9, "stopped"],
+      [4, "working"],
+      [2, "working"],
+      [3, "waits"],
+    ]);
     // (the open one has its desks in any case: the view goes there)
-    expect(band(threads, {}, 5).groups.map((g) => g.id)).toEqual([7, 6, 4, 2, 3, 5]);
+    expect(band(threads, {}, 5).groups.map((g) => g.id)).toEqual([7, 8, 6, 9, 4, 2, 3, 5]);
   });
 
   it("keeps whoever has just finished at the desk of the last turn", () => {
