@@ -2,12 +2,21 @@
 //! the hub's.) While a project has only its one chat there is nothing to tell apart: no names and no
 //! receipts, and all of this but `+ text` and the quotes begins with its first thread.
 //!
+//! Where a thread is a task the boss never chooses one: a project on the channel is its Headquarters
+//! (its own chat), whose lead passes messages on.
+//! - A quoted message goes to its thread; an option's letter, or a plain yes, to the only question
+//!   that waits. Anything else goes to Headquarters, with what its lead has to know to place it
+//!   ([`facts`]): the last push before it, the questions that wait, what was quoted.
+//! - The boss gets a line back only for what went into a thread, or on to one ([`went_on`]).
+//!
+//! Elsewhere:
 //! - A quoted message answers in its chat, whichever project that is in.
 //! - Else the text goes on with the project last used: to the one chat that asked since the boss
 //!   last wrote, or the one the talk was about last. Where the boss wrote in one and another spoke
 //!   since, that is not plain: the hub keeps the text and asks.
-//! - `+ text` begins a thread, `?` says what waits and what is at work.
 //! - Each text gets one line back that says where it went.
+//!
+//! `+ text` begins a thread, `?` says what waits and what is at work.
 //!
 //! What was said on the channel is kept with its chat (`im_said`): quotes are looked up there, and
 //! only questions the boss was shown count as waiting.
@@ -61,18 +70,26 @@ impl Target {
         }
     }
 
-    /// Project and thread, as the boss reads them.
-    pub fn name(&self) -> String {
+    /// A thread is a task there: the lead of its Headquarters passes messages on.
+    pub fn tasks(&self) -> bool {
         match self {
-            Target::Here(g) => name(g),
-            Target::There(f) => remote::name(f),
+            Target::Here(g) => g.thread_tasks,
+            Target::There(f) => f.tasks,
+        }
+    }
+
+    /// Project and thread, as the boss reads them.
+    pub fn name(&self, w: Words) -> String {
+        match self {
+            Target::Here(g) => name(g, w),
+            Target::There(f) => remote::name(f, w),
         }
     }
 }
 
-/// "project · thread"; a project's own chat is called main once it has threads.
-pub fn name(g: &Group) -> String {
-    if g.split { format!("{} · main", g.name) } else { g.name.clone() }
+/// "project · thread"; a project's own chat has a name too once it has threads.
+fn name(g: &Group, w: Words) -> String {
+    if g.split { format!("{} · {}", g.name, w.main_chat(g.thread_tasks)) } else { g.name.clone() }
 }
 
 /// Keeps what was said on the channel with its chat.
@@ -248,7 +265,7 @@ pub async fn receive(
         Ok(taken) => Ok(taken),
         // the boss sees no error of ours: what was not sent is said
         Err(e) => {
-            let to = project.map_or(String::new(), Target::name);
+            let to = project.map_or(String::new(), |p| p.name(w));
             say(app, ch, &w.not_delivered(&to, &format!("{e:#}"))).await.map(|()| true)
         }
     }
@@ -273,7 +290,7 @@ async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &In
             None => None,
         };
         match open {
-            Some(at) => go(app, ch, &at, items, None, vec![], w).await?,
+            Some(at) => go(app, ch, &at, items, None, None, vec![], w).await?,
             None => say(app, ch, &w.chat_gone()).await?,
         }
         return Ok(true);
@@ -292,7 +309,7 @@ async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &In
         }
     }
     if let Some(p) = project.as_ref().filter(|p| p.has_threads()) {
-        if split && m.media.is_empty() && matches!(text, "?" | "？") {
+        if (split || p.tasks()) && m.media.is_empty() && matches!(text, "?" | "？") {
             overview(app, ch, p, None, w).await?;
             return Ok(true);
         }
@@ -313,14 +330,17 @@ async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &In
         (Some((at, of, message)), _) => {
             let open = chats(app, &of).await?;
             if open.iter().any(|c| c.at.place() == at.place()) {
-                go(app, ch, &at, items, message, notes, w).await?;
+                go(app, ch, &at, items, message, None, notes, w).await?;
+            } else if of.tasks() {
+                notes.push(w.chat_closed(&at.name(w)));
+                headquarters(app, ch, &of, items, notes, w).await?;
             } else {
-                notes.push(w.chat_closed(&at.name()));
+                notes.push(w.chat_closed(&at.name(w)));
                 let all = (0..open.len()).rev().collect();
                 ask(app, ch, &open, all, &items, notes, w).await?;
             }
         }
-        (None, Some(p)) if split && is_quote(m) => {
+        (None, Some(p)) if split && !p.tasks() && is_quote(m) => {
             let open = chats(app, &p).await?;
             notes.push(w.quote_unknown());
             let all = (0..open.len()).rev().collect();
@@ -357,6 +377,9 @@ pub async fn place(
     notes: Vec<String>,
     w: Words,
 ) -> Result<()> {
+    if project.tasks() {
+        return headquarters(app, ch, project, items, notes, w).await;
+    }
     let open = chats(app, project).await?;
     let (host, id, _) = project.place();
     let found = {
@@ -368,19 +391,193 @@ pub async fn place(
         goes_on(&all, &said, last, items.last().map_or("", |m| m.text.trim()))
     };
     match found {
-        Ok(i) => go(app, ch, &open[i].at, items, None, notes, w).await,
+        Ok(i) => go(app, ch, &open[i].at, items, None, None, notes, w).await,
         Err(order) => ask(app, ch, &open, order, &items, notes, w).await,
     }
 }
 
+// ---------------------------------------------------------------- Headquarters
+
+/// Texts for a project whose Headquarters passes them on: the answer to the only question that waits
+/// goes to its chat, all else to Headquarters.
+async fn headquarters(
+    app: &Arc<App>,
+    ch: &dyn Channel,
+    project: &Target,
+    mut items: Vec<Inbound>,
+    notes: Vec<String>,
+    w: Words,
+) -> Result<()> {
+    let open = chats(app, project).await?;
+    let asks: Vec<(&Chat, &Message)> = open.iter().flat_map(|c| c.asks.iter().map(move |a| (c, a))).collect();
+    let push = { app.db().im_said(ch.id())?.into_iter().find(|s| s.who == Who::Lead) };
+    if let ([(c, a)], [m]) = (&asks[..], &mut items[..])
+        && m.media.is_empty()
+        && !is_quote(m)
+        && let Some(answer) = answers(a, c.at.place().0, push.as_ref(), &m.text)
+    {
+        m.text = answer;
+        return go(app, ch, &c.at, items, Some(a.id), None, notes, w).await;
+    }
+    let quote = items.iter().rev().find(|m| is_quote(m)).cloned();
+    let facts = facts(app, ch, project, &asks, push.as_ref(), quote.as_ref()).await;
+    go(app, ch, project, items, None, Some(&facts), notes, w).await
+}
+
+/// The text as the answer to the only question that waits, when it is plainly one: an option (by its
+/// letter or its words), or a yes or no while no lead has pushed something else since the question.
+fn answers(ask: &Message, host: i64, push: Option<&Said>, text: &str) -> Option<String> {
+    let bare =
+        |t: &str| t.trim().trim_end_matches(|c: char| c.is_whitespace() || "。.!！~,，".contains(c)).to_lowercase();
+    let text = text.trim();
+    let options = ask.ask.as_ref().map_or(&[][..], |a| &a.options[..]);
+    if let Some((letter, rest)) = option_letter(text)
+        && options.iter().any(|o| o.id.eq_ignore_ascii_case(letter))
+        // ("A new logo, please" is none)
+        && (rest.is_empty() || !text[1..].starts_with(char::is_whitespace) || !rest.starts_with(|c: char| c.is_ascii_alphabetic()))
+    {
+        return Some(text.into());
+    }
+    if let Some(o) = options.iter().find(|o| bare(&o.label) == bare(text)) {
+        return Some(o.id.clone());
+    }
+    const PLAIN: &[&str] = &[
+        "yes",
+        "y",
+        "yep",
+        "yeah",
+        "ok",
+        "okay",
+        "sure",
+        "go ahead",
+        "fine",
+        "agreed",
+        "+1",
+        "👍",
+        "no",
+        "n",
+        "nope",
+        "好",
+        "好的",
+        "可以",
+        "行",
+        "是",
+        "是的",
+        "对",
+        "嗯",
+        "同意",
+        "没问题",
+        "要",
+        "不",
+        "不行",
+        "不用",
+        "不要",
+        "不是",
+        "不可以",
+    ];
+    let since = push.is_some_and(|p| p.host != host || p.message.is_none_or(|m| m > ask.id));
+    (!since && PLAIN.contains(&bare(text).as_str())).then(|| text.into())
+}
+
+/// What the lead at Headquarters has to know to place a text (kept with it as `meta.im_facts`): the
+/// last push before it, the questions that wait, and a quote that names no open thread.
+async fn facts(
+    app: &App,
+    ch: &dyn Channel,
+    project: &Target,
+    asks: &[(&Chat, &Message)],
+    push: Option<&Said>,
+    quote: Option<&Inbound>,
+) -> Value {
+    let en = Words::new("en");
+    let line = |t: &str| crate::engine::one_line(&t.split_whitespace().collect::<Vec<_>>().join(" "), 100);
+    let chat = |at: &Target| {
+        let thread = Some(at.place().2).filter(|g| *g != at.place().1);
+        json!({ "thread": thread, "name": at.name(en) })
+    };
+    let mut out = json!({});
+    if let Some(p) = push
+        && let Ok(Some(at)) = chat_at(app, p.host, p.group).await
+    {
+        out["push"] = chat(&at);
+        if at.place().1 == project.place().1 && p.host == project.place().0 {
+            out["push"]["message"] = json!(p.message);
+        }
+        // (its first line says who and where; one that was held goes out with others)
+        let words = p.text.split_once('\n').map_or("", |(_, t)| t);
+        out["push"]["text"] = json!(line(if p.text.starts_with('📬') { "" } else { words }));
+    }
+    let waiting = asks.iter().map(|(c, a)| {
+        let mut ask = chat(&c.at);
+        ask["message"] = json!(a.id);
+        ask["text"] = json!(line(a.ask.as_ref().map_or(&a.text, |x| &x.prompt)));
+        ask
+    });
+    out["asks"] = waiting.collect();
+    if let Some(q) = quote {
+        let known = || {
+            let said = app.db().im_said(ch.id()).unwrap_or_default();
+            said.into_iter().find(|s| s.ext.is_some() && s.ext == q.quoted_id).map(|s| s.text)
+        };
+        out["quoted"] = json!(line(&q.quoted.clone().or_else(known).unwrap_or_default()));
+    }
+    out
+}
+
+/// [`facts`] as the lead reads them, before the message (prompts::format_message). A thread it went
+/// on to does not need them.
+pub fn facts_text(meta: &Value) -> String {
+    let f = &meta["im_facts"];
+    if !f.is_object() || meta["moved_from"].is_object() {
+        return String::new();
+    }
+    let say = |v: &Value| crate::engine::one_line(v.as_str().unwrap_or_default(), 100);
+    let one = |v: &Value| {
+        let id = v["message"].as_i64().map(|m| format!("#{m} ")).unwrap_or_default();
+        let place = match v["thread"].as_i64() {
+            Some(t) => format!("in thread #{t} ({})", say(&v["name"])),
+            None => format!("in {}", say(&v["name"])),
+        };
+        let text = Some(say(&v["text"])).filter(|t| !t.is_empty()).map(|t| format!(": “{t}”")).unwrap_or_default();
+        format!("{id}{place}{text}")
+    };
+    let mut s = String::new();
+    if f["quoted"].is_string() {
+        s.push_str(&format!("[quotes, from no open thread: “{}”] ", say(&f["quoted"])));
+    }
+    if f["push"].is_object() {
+        s.push_str(&format!("[the last push to the boss before this: {}] ", one(&f["push"])));
+    }
+    let asks: Vec<String> = f["asks"].as_array().into_iter().flatten().take(OFFERED).map(one).collect();
+    if !asks.is_empty() {
+        s.push_str(&format!("[questions waiting for the boss: {}] ", asks.join("; ")));
+    }
+    s
+}
+
+/// Headquarters passed a message of the boss's on to `at`: told in one line, while the channel takes
+/// one. True: it was sent.
+pub async fn went_on(app: &App, ch: &dyn Channel, at: &Target, new: bool) -> Result<bool> {
+    let st = app.db().channel_state(ch.id())?;
+    if !super::can_push(&st, ch) {
+        return Ok(false);
+    }
+    let w = Words::new(&st.lang);
+    receipt(app, ch, at, &w.went(&at.name(w), 1, None, new)).await.map(|()| true)
+}
+
+// ---------------------------------------------------------------- sending it there
+
 /// Sends them into a chat and says so in one line, unless that is plain (the one chat of the project
-/// last used); its project is the one last used from now on.
+/// last used, or its Headquarters); `about`: see [`deliver`]. Its project is the one last used from now on.
+#[allow(clippy::too_many_arguments)]
 async fn go(
     app: &Arc<App>,
     ch: &dyn Channel,
     at: &Target,
     items: Vec<Inbound>,
     reply: Option<i64>,
+    about: Option<&Value>,
     mut notes: Vec<String>,
     w: Words,
 ) -> Result<()> {
@@ -389,7 +586,7 @@ async fn go(
     let last = items.len().saturating_sub(1);
     for (i, m) in items.iter().enumerate() {
         if let Some(Sent { choice: c, .. }) =
-            deliver(app, ch, at, m.text.trim(), m, reply.filter(|_| i == last), w).await?
+            deliver(app, ch, at, m.text.trim(), m, reply.filter(|_| i == last), about, w).await?
         {
             sent += 1;
             choice = c.or(choice);
@@ -404,10 +601,11 @@ async fn go(
     if let Some(project) = &project {
         focus(app, ch.id(), project)?;
     }
-    if project.is_some_and(|p| !p.split() && was == Some(p.place())) {
+    let plain = |p: &Target| was == Some(p.place()) && (!p.split() || p.tasks() && p.place() == at.place());
+    if project.as_ref().is_some_and(plain) {
         return if notes.is_empty() { Ok(()) } else { say(app, ch, &notes.join("\n")).await };
     }
-    notes.push(w.went(&at.name(), sent, choice.as_deref(), false));
+    notes.push(w.went(&at.name(w), sent, choice.as_deref(), false));
     receipt(app, ch, at, &notes.join("\n")).await
 }
 
@@ -433,7 +631,7 @@ async fn ask(
     notes.push(w.which_chat());
     for (i, c) in offered.iter().enumerate() {
         let question = c.asks.last().map(|a| format!(" · ❓ {}", crate::engine::one_line(&a.text, 40)));
-        notes.push(format!("{} {}{}", i + 1, c.at.name(), question.unwrap_or_default()));
+        notes.push(format!("{} {}{}", i + 1, c.at.name(w), question.unwrap_or_default()));
     }
     notes.push(w.or_new());
     say(app, ch, &notes.join("\n")).await
@@ -475,13 +673,13 @@ async fn begin(
     };
     let (at, message) = match begun {
         Ok(b) => b,
-        Err(e) => return say(app, ch, &w.not_delivered(&project.name(), &format!("{e:#}"))).await,
+        Err(e) => return say(app, ch, &w.not_delivered(&project.name(w), &format!("{e:#}"))).await,
     };
     note(app, ch, Who::Boss, &at, message, &first.text, Some(&first.id));
     for m in &rest {
-        deliver(app, ch, &at, m.text.trim(), m, None, w).await?;
+        deliver(app, ch, &at, m.text.trim(), m, None, None, w).await?;
     }
-    let mut lines = vec![w.went(&at.name(), 1 + rest.len(), None, true)];
+    let mut lines = vec![w.went(&at.name(w), 1 + rest.len(), None, true)];
     if own && asked.is_some() {
         lines.push(w.still_kept());
     } else {
@@ -527,13 +725,13 @@ pub async fn overview(app: &App, ch: &dyn Channel, project: &Target, head: Optio
     if !waiting.is_empty() {
         lines.push(w.waits_for_you());
         lines.extend(
-            waiting.iter().map(|(c, a)| format!("❓ {}：{}", c.at.name(), crate::engine::one_line(&a.text, 80))),
+            waiting.iter().map(|(c, a)| format!("❓ {}：{}", c.at.name(w), crate::engine::one_line(&a.text, 80))),
         );
     }
     let working: Vec<&Chat> = open.iter().filter(|c| !c.at_work.is_empty()).collect();
     if !working.is_empty() {
         lines.push(w.is_at_work());
-        lines.extend(working.iter().map(|c| format!("· {}：{}", c.at.name(), c.at_work.join("、"))));
+        lines.extend(working.iter().map(|c| format!("· {}：{}", c.at.name(w), c.at_work.join("、"))));
     }
     if waiting.is_empty() && working.is_empty() {
         lines.push(w.all_quiet());
@@ -564,7 +762,7 @@ mod tests {
     use super::super::{TEST_CHANNELS, bind, boss_away, push, receive};
     use super::*;
     use crate::app::Config;
-    use crate::store::{MemberConfig, Store};
+    use crate::store::{ChannelState, MemberConfig, Store};
 
     fn ready(app: &App) {
         let db = app.db();
@@ -799,6 +997,108 @@ mod tests {
         assert!(p.says("/help").await.contains("This project has threads"));
     }
 
+    /// A thread is a task: the boss never chooses one.
+    #[tokio::test]
+    async fn headquarters_gets_what_is_not_plainly_for_a_thread() {
+        let (p, main) = Phone::new(true);
+        p.app.set_thread_tasks(main, true).unwrap();
+        let read = |m: &Message| crate::prompts::format_message(m, true);
+        assert_eq!(p.says("+ Footer").await, "→ work · Footer (new)");
+        let footer = p.thread(main);
+        p.says("+ Header").await;
+        let header = p.thread(main);
+
+        // plain text: Headquarters, whoever spoke last, and nothing to say about it
+        let blue = p.pushes(footer, "It is blue.\nShall I go on?", &[]).await;
+        assert_eq!(p.says("ok do that").await, "");
+        let m = p.last(main);
+        assert_eq!((m.text.as_str(), m.reply_to), ("ok do that", None));
+        let told = format!("in thread #{footer} (work · Footer): “It is blue. Shall I go on?”] ok do that");
+        assert!(read(&m).contains("[via wechat] [the last push to the boss before this: #"), "{}", read(&m));
+        assert!(read(&m).contains(&told), "{}", read(&m));
+        // its lead passes it on: the boss hears where to, and can quote that
+        let to = crate::work::To { thread: Some(footer), ..Default::default() };
+        let (there, said) = p.app.move_message(main, m.id, "lead", &to).unwrap();
+        assert!(!read(&said).contains("last push"), "{}", read(&said));
+        assert!(super::super::passed_on(&p.app, &there, &said, false).await.unwrap());
+        assert_eq!(p.ch.sent.lock().unwrap().last().unwrap(), "→ work · Footer");
+        assert_eq!(p.quotes("→ work · Footer", "and bigger").await, "→ work · Footer");
+        assert_eq!(p.last(footer).text, "and bigger");
+        let window = |closed: bool| {
+            let now = state(&p.app);
+            p.app.db().save_channel_state(&ChannelState { window_closed: closed, ..now }).unwrap();
+        };
+        // no line while the channel takes none, and none for what was written in the app
+        window(true);
+        assert!(!super::super::passed_on(&p.app, &there, &said, false).await.unwrap());
+        window(false);
+        let own = p.app.post(main, BOSS, "from the app", &MessageExtra::default()).unwrap();
+        assert!(!super::super::passed_on(&p.app, &there, &own, false).await.unwrap());
+
+        // a quote: straight to its thread
+        assert_eq!(p.quotes(&blue, "yes, go on").await, "→ work · Footer");
+        assert!(p.last(footer).reply_to.is_some());
+
+        // one question waits: its letter, its words or a yes answer it, nothing else does
+        let ask = async |g: i64, text: &str| p.pushes(g, text, &["Blue", "A green one"]).await;
+        ask(footer, "Which colour?").await;
+        assert_eq!(p.says("a new logo please").await, "");
+        assert_eq!(p.last(main).text, "a new logo please");
+        assert!(read(&p.last(main)).contains("[questions waiting for the boss: #"), "{}", read(&p.last(main)));
+        assert_eq!(p.app.db().open_asks(footer).unwrap().len(), 1);
+        assert_eq!(p.says("b").await, "→ work · Footer (picked B)");
+        ask(footer, "Which now?").await;
+        assert_eq!(p.says("a green one.").await, "→ work · Footer (picked B)");
+        ask(header, "Go?").await;
+        assert_eq!(p.says("好的").await, "→ work · Header");
+        assert!(p.app.db().open_asks(header).unwrap().is_empty() && p.last(header).reply_to.is_some());
+        // a yes after another push may be for that one
+        ask(header, "Still?").await;
+        p.pushes(footer, "Shall I delete it?", &[]).await;
+        assert_eq!(p.says("yes").await, "");
+        assert_eq!((p.last(main).text.as_str(), p.app.db().open_asks(header).unwrap().len()), ("yes", 1));
+
+        // several wait: Headquarters with the list, no number to choose
+        ask(footer, "How wide?").await;
+        assert_eq!(p.says("A").await, "");
+        let m = p.last(main);
+        assert!(m.text == "A" && read(&m).contains(": “Still?”; #") && read(&m).contains(": “How wide?”]"), "{m:?}");
+        assert_eq!(p.says("2").await, "");
+        assert_eq!(p.last(main).text, "2");
+        assert!(p.app.db().im_asked("wechat").unwrap().is_none());
+        assert!(p.says("?").await.contains("❓ work · Header：Still?"));
+
+        // a quote nobody knows, or of a thread that is done: Headquarters, with what was quoted
+        assert_eq!(p.quotes("something else", "why?").await, "");
+        assert!(read(&p.last(main)).contains("[quotes, from no open thread: “something else”]"));
+        p.app.close_thread(footer, BOSS, "", true).unwrap();
+        assert_eq!(p.quotes(&blue, "one more").await, "work · Footer is done.");
+        assert_eq!(p.last(main).text, "one more");
+        assert!(read(&p.last(main)).contains("It is blue. Shall I go on?"));
+
+        // Headquarters' own push says so, and is answered there without a line
+        let report = p.pushes(main, "All done", &[]).await;
+        assert!(report.starts_with("[#1 work · Headquarters · lead]"), "{report}");
+        assert_eq!(p.quotes(&report, "thanks").await, "");
+        assert!(p.last(main).reply_to.is_some());
+
+        // another project is chosen as before, and is its Headquarters too
+        let shop = p.project("shop", true);
+        p.app.set_thread_tasks(shop, true).unwrap();
+        assert_eq!(p.says(&format!("/{shop} open up")).await, "");
+        assert_eq!(p.last(shop).text, "open up");
+        assert_eq!(p.quotes(&report, "well done").await, "→ work · Headquarters");
+        let help = p.says("/help").await;
+        assert!(
+            help.contains("goes to the current project's Headquarters") && !help.contains("conversation"),
+            "{help}"
+        );
+    }
+
+    fn state(app: &App) -> ChannelState {
+        app.db().channel_state("wechat").unwrap()
+    }
+
     /// The same with the project on a paired computer.
     #[test]
     fn threads_on_a_paired_computer() {
@@ -846,6 +1146,33 @@ mod tests {
             assert!(say("good", None).await.contains("Not sent yet"));
             assert_eq!(say("this", Some(push)).await, "→ g · main @ host (2 messages)");
             assert_eq!(host.db().last_boss_message(1).unwrap().unwrap().reply_to, Some(m.id));
+
+            // a thread is a task there: Headquarters, with the same facts
+            host.set_thread_tasks(1, true).unwrap();
+            let quiet = ch.sent.lock().unwrap().len();
+            say("a new logo", None).await;
+            assert_eq!(ch.sent.lock().unwrap().len(), quiet, "Headquarters: nothing to tell");
+            let logo = host.db().last_boss_message(1).unwrap().unwrap();
+            let read = crate::prompts::format_message(&logo, true);
+            let push =
+                format!("[the last push to the boss before this: #{} in g · Headquarters @ host: “the report", m.id);
+            assert!(logo.text == "a new logo" && read.contains(&push), "{read}");
+            // passed on there: told here
+            let to = crate::work::To { thread: Some(t), ..Default::default() };
+            let (there, said) = host.move_message(1, logo.id, "lead", &to).unwrap();
+            assert!(super::super::passed_on(&host, &there, &said, false).await.unwrap());
+            for _ in 0..500 {
+                if ch.sent.lock().unwrap().len() > quiet && host.db().relay_held(1).unwrap().is_empty() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            assert_eq!(ch.sent.lock().unwrap()[quiet..], ["→ g · Footer @ host"]);
+            // the only question that waits is answered in its thread
+            let ask = MessageExtra { ask: true, options: vec!["Blue".into(), "Red".into()], ..Default::default() };
+            host.post(t, "lead", "Which?", &ask).unwrap();
+            assert_eq!(say("b", None).await, "→ g · Footer @ host (picked B)");
+            assert!(host.db().open_asks(t).unwrap().is_empty());
         });
         TEST_CHANNELS.with(|c| *c.borrow_mut() = None);
     }

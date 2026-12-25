@@ -37,6 +37,7 @@ use tokio_util::sync::CancellationToken;
 
 use self::channel::{Auth, Channel, Inbound, LoginStep, MediaKind, Outbound, PollError, SendError};
 use self::text::Words;
+pub use self::threads::facts_text;
 use crate::app::App;
 use crate::model::{BOSS, Event, Group, Message};
 use crate::store::{ChannelState, MessageExtra, RemoteFocus, Who};
@@ -511,7 +512,7 @@ async fn handle(app: &Arc<App>, ch: &dyn Channel, m: Inbound) -> Result<()> {
         lock(&app.im.stash).entry(ch_id_static(ch)).or_default().push((SystemTime::now(), m));
         return say(app, ch, &format!("{}\n\n{}", words.no_current(), list_text(app, id, words).await?)).await;
     };
-    deliver(app, ch, &target, &text, &m, None, words).await?;
+    deliver(app, ch, &target, &text, &m, None, None, words).await?;
     flush(app, ch).await?;
     Ok(())
 }
@@ -663,7 +664,9 @@ fn picks(open: &[Message], reply: Option<i64>, text: &str) -> Option<(i64, Strin
 /// The boss's message into a group: as the boss, marked as from the channel (it reaches the lead,
 /// and a member it names), files kept with the group. A group on a paired computer gets it through
 /// the link to that computer; when that fails the boss is told it was not delivered (`None`).
-/// `reply`: the message there it answers.
+/// `reply`: the message there it answers. `about`: what the lead has to know to place it
+/// (threads::facts); then it is known to answer no question, and a letter in it picks no option.
+#[allow(clippy::too_many_arguments)]
 async fn deliver(
     app: &Arc<App>,
     ch: &dyn Channel,
@@ -671,6 +674,7 @@ async fn deliver(
     text: &str,
     m: &Inbound,
     reply: Option<i64>,
+    about: Option<&Value>,
     w: Words,
 ) -> Result<Option<Sent>> {
     let files = fetch(app, ch, m, w).await?;
@@ -685,9 +689,9 @@ async fn deliver(
         Target::Here(g) => g,
         Target::There(f) => {
             let sent = match remote::api(app, f.host) {
-                Some(api) => {
-                    remote::deliver(&api, f, text, files, ch.id(), m.voice, reply).await.map_err(|e| format!("{e:#}"))
-                }
+                Some(api) => remote::deliver(&api, f, text, files, ch.id(), m.voice, reply, about)
+                    .await
+                    .map_err(|e| format!("{e:#}")),
                 None => Err(w.offline(&f.computer)),
             };
             return match sent {
@@ -707,7 +711,10 @@ async fn deliver(
         reply_to: reply.filter(|r| app.db().message(g.id, *r).is_ok()),
         ..MessageExtra::default()
     };
-    let open = app.db().open_asks(g.id)?;
+    if let (Some(about), Some(meta)) = (about, &mut extra.meta) {
+        meta["im_facts"] = about.clone();
+    }
+    let open = if about.is_some() { vec![] } else { app.db().open_asks(g.id)? };
     let picked = picks(&open, extra.reply_to, text);
     let mut words = text;
     if let Some((ask, letter, rest)) = &picked {
@@ -807,10 +814,10 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
             return threads::overview(app, ch, &g, Some(head), w).await;
         }
         for (_, held) in fresh {
-            deliver(app, ch, &g, held.text.trim(), &held, None, w).await?;
+            deliver(app, ch, &g, held.text.trim(), &held, None, None, w).await?;
         }
         if !text.is_empty() {
-            deliver(app, ch, &g, text, m, None, w).await?;
+            deliver(app, ch, &g, text, m, None, None, w).await?;
         }
         let stale: Vec<String> = stale.iter().map(|(_, s)| preview(s, w)).collect();
         let note = (!stale.is_empty()).then(|| w.stash_expired(&stale, STASH_FOR.as_secs() / 60));
@@ -860,8 +867,12 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
             None => say(app, ch, &w.no_current()).await,
         },
         _ => {
+            let current = threads::now(app, focused(app, id)?).await;
+            if current.as_ref().is_some_and(Target::tasks) {
+                return say(app, ch, &w.help_headquarters(&channel)).await;
+            }
             let mut help = w.help(&channel);
-            if let Some(g) = threads::now(app, focused(app, id)?).await.filter(Target::has_threads) {
+            if let Some(g) = current.filter(Target::has_threads) {
                 help = format!("{help}\n\n{}", if g.split() { w.help_threads() } else { w.help_begin() });
             }
             say(app, ch, &help).await
@@ -997,6 +1008,26 @@ fn relay_to_device(app: &App, g: &Group, message: &Message) -> Result<Pushed> {
     Ok(Pushed::Relayed)
 }
 
+/// Headquarters passed a message of the boss's on (App::move_message): where to, in one line on the
+/// channel it was written on, unless that takes no more pushes now (it is not held: the answer will
+/// say as much). True: the boss is told.
+pub async fn passed_on(app: &Arc<App>, there: &Group, said: &Message, new: bool) -> Result<bool> {
+    if let Some((device, via)) = from_device(said) {
+        if app.remote.device_name(device).is_none() {
+            return Ok(false);
+        }
+        let item = json!({ "kind": "im", "via": via, "went": { "group": there.id, "new": new } });
+        let id = app.db().relay_hold(device, &item)?;
+        app.emit(Event::Relay { device, id, item });
+        return Ok(true);
+    }
+    let via = said.meta.as_ref().and_then(|v| v["via"].as_str());
+    match via.and_then(|via| app.im.channel(via).ok()) {
+        Some(ch) => threads::went_on(app, ch.as_ref(), &Target::Here(there.clone()), new).await,
+        None => Ok(false),
+    }
+}
+
 /// The channel's own words to the boss (command replies, receipts). Not counted against what an
 /// agent can push: they follow the boss's own message.
 async fn say(app: &App, ch: &dyn Channel, text: &str) -> Result<()> {
@@ -1057,7 +1088,7 @@ fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, st: &Channel
         Target::Here(g) => (key(g), g.split || g.project.is_some()),
         Target::There(f) => (remote::key(f), f.split || f.project.is_some()),
     };
-    let label = format!("#{key} {}", from.name());
+    let label = format!("#{key} {}", from.name(w));
     // a decision's options are marked in the boss's language here (the stored text is English)
     let text = m.ask.as_ref().map_or_else(|| m.text.clone(), |a| crate::app::ask_text(a, &w.recommended()));
     let body = if ch.caps().plain_text { text::plain(&text, w) } else { text };
@@ -1751,6 +1782,7 @@ pub(super) mod tests {
                     project: None,
                     threads: false,
                     split: false,
+                    tasks: false,
                 });
                 db.save_channel_state(&st).unwrap();
             }
@@ -1790,6 +1822,7 @@ pub(super) mod tests {
             project: None,
             threads: false,
             split: false,
+            tasks: false,
         };
         let m: Message = serde_json::from_value(serde_json::json!({
             "id": 40, "group_id": 5, "sender": "lead", "text": "done over there", "mentions": [], "kind": "chat",
