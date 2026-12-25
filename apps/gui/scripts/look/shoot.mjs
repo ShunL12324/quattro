@@ -21,7 +21,7 @@ import { build, preview } from "vite";
 
 import { launchBrowser } from "../browser.mjs";
 import { freePort } from "../layout/daemon.mjs";
-import { MOMENTS, SCREENS } from "./scenes.mjs";
+import { MOMENTS, NEW_SCREENS, SCREENS } from "./scenes.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
@@ -145,7 +145,7 @@ async function pictures(browser, url) {
   const jobs = SIZES.flatMap((size) => ["dark", "paper"].map((theme) => ({ size, theme })));
   await Promise.all(
     jobs.map(async ({ size, theme }) => {
-      for (const s of picked(SCREENS)) {
+      for (const s of picked(newLook ? NEW_SCREENS : SCREENS)) {
         const w = await open(browser, url, { theme, size, scale: 2 });
         await s.go(w);
         await w.run(1);

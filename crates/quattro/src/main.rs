@@ -55,6 +55,7 @@ fn main() {
     let cli = Cli::parse();
     let result = match cli.cmd {
         Cmd::Daemon { port, max_running } => daemon(port, max_running),
+        Cmd::Hold { file, engine } => hold(&file, &engine),
         _ => cli::run(cli),
     };
     if let Err(e) = result {
@@ -71,6 +72,11 @@ pub(crate) fn home() -> Result<PathBuf> {
     }
 }
 
+#[tokio::main(flavor = "current_thread")]
+async fn hold(file: &std::path::Path, engine: &[std::ffi::OsString]) -> Result<()> {
+    engine::holder::run(file, engine).await
+}
+
 #[tokio::main]
 async fn daemon(port: u16, max_running: usize) -> Result<()> {
     let home = home()?;
@@ -81,6 +87,12 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     engine::launch::load(&home);
     let store = store::Store::open(&home.join("quattro.db"))?;
     store::keep_on_disk(&home.join("quattro.db"))?;
+    // a turn left to this daemon whose engine is gone since (the PC went down) was cut short too
+    let left = store.handoffs()?;
+    let there = futures_util::future::join_all(left.iter().map(|(run, h)| engine::goes_on(&run.engine, h))).await;
+    for (run, _) in left.iter().zip(there).filter(|(_, there)| !there).map(|(l, _)| l) {
+        store.clear_handoff(run.id)?;
+    }
     store.recover_interrupted()?;
     // what members run as `quattro`: a copy in a folder every version shares (crate::cli_copy)
     let exe = std::env::current_exe()?;

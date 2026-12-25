@@ -245,8 +245,12 @@ index 81c0f4a..5d11e90 100644
 `;
   const commit = (sha, subject, min) => ({ sha, subject, when: "", committed_at: ago(min) });
   const roots = [
+    { path: "~/shop", name: "shop", kind: "repo", branch: "main", base: null, files: [], ahead: [], recent: [] },
     {
       path: "~/shop.worktrees/42-one-page",
+      card: 42,
+      thread: OPEN,
+      shared: [{ path: "src/checkout/AddressStep.tsx", threads: [4] }],
       name: "shop",
       kind: "worktree",
       branch: "42-one-page",
@@ -262,6 +266,8 @@ index 81c0f4a..5d11e90 100644
     },
     {
       path: "~/shop.worktrees/46-fast-search",
+      card: 46,
+      thread: OPEN,
       name: "shop",
       kind: "worktree",
       branch: "46-fast-search",
@@ -273,6 +279,34 @@ index 81c0f4a..5d11e90 100644
       ahead: [],
       recent: [],
     },
+  ];
+
+  // what the daemon saw of a step when it was handed in
+  const proof = (card, by, min, files, checks) => ({
+    card,
+    moment: "done",
+    by,
+    at: ago(min),
+    since: {
+      base: "main",
+      commits: [{ id: `c${card}`, subject: cards.find((c) => c.id === card).title }],
+      files: files.map(([path, added, removed]) => ({ path, added, removed })),
+    },
+    checks: checks.map((what) => ({ member: by, what, at: ago(min + 2), took: 40, code: 0 })),
+  });
+  const proofs = [
+    proof(
+      44,
+      "Fang",
+      26,
+      [
+        ["src/checkout/useOrder.ts", 38, 6],
+        ["tests/checkout/reload.test.ts", 52, 0],
+      ],
+      ["pnpm test checkout", "pnpm tsc --noEmit"],
+    ),
+    proof(40, "Hao", 51, [["src/cart/Prices.tsx", 21, 9]], ["pnpm test cart"]),
+    proof(39, "Chen", 74, [], []),
   ];
 
   let id = 1000;
@@ -466,12 +500,12 @@ index 81c0f4a..5d11e90 100644
   const tasks = !window.lookWithoutTasks;
   groups[0].thread_tasks = tasks;
   const goals = {
-    [OPEN]: ["Address, delivery and payment on one page, on every phone", "Lin", 5, 8],
+    [OPEN]: ["Address, delivery and payment on one page, on every phone", "Lin", 5, 14],
     3: ["Results in under 100 ms while one is typing", "Hao", 2, 4],
     4: ["The whole shop in both languages by March", "Chen", 3, 7],
     6: ["A product page shows its photos within a second", "Bo", 1, 3],
     7: ["One mail when a parcel is late, not three", "Dawei", 0, 2],
-    8: ["", "Tao", 0, 0],
+    8: ["", "Dawei", 0, 0],
   };
   for (const g of groups.filter((x) => tasks && x.project === MAIN)) {
     const [goal, owner, done, total] = goals[g.id] ?? ["", "Lin", 1, 1];
@@ -546,6 +580,8 @@ index 81c0f4a..5d11e90 100644
       group_id: gid,
       ...(gid === OPEN ? {} : { status: at_work.includes(m.name) ? "working" : "idle", waiting: null }),
       ...(gid === OPEN || at_work.includes(m.name) ? {} : { action: null }),
+      // (a thread whose owner's turn ended in an error)
+      ...(gid === 8 && m.name === "Dawei" ? { status: "error" } : {}),
     }));
   }
 
@@ -610,7 +646,8 @@ index 81c0f4a..5d11e90 100644
     if (rest === "/messages")
       return q.has("before") ? [] : words.filter((x) => !q.get("card") || x.text.includes(`#card-${q.get("card")}`));
     if (rest === "/asks") return here ? asks() : [];
-    if (rest === "/changes") return { roots: gid < 60 ? roots : [] };
+    if (rest === "/changes") return { roots: gid < 60 ? roots : [], placed: true };
+    if (rest === "/facts") return here ? proofs : [];
     if (rest === "/names") return { suggested: ["ada", "noor", "sam"], alike: null, model: false };
     if (rest === "/diff") return { text: DIFF };
     if (rest === "/graph")
@@ -635,7 +672,7 @@ index 81c0f4a..5d11e90 100644
       };
     if (rest === "/runs")
       return runs
-        .filter((r) => here && (!q.get("member") || r.member === q.get("member")))
+        .filter((r) => (here || gid === 8) && (!q.get("member") || r.member === q.get("member")))
         .slice(0, Number(q.get("limit") ?? 20));
     if (rest === "/tree")
       return q.get("path")
