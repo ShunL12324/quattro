@@ -51,6 +51,11 @@ export function leave(el: HTMLElement) {
   copy.inert = true;
   copy.setAttribute("aria-hidden", "true");
   for (const node of [copy, ...copy.querySelectorAll("[id]")]) node.removeAttribute("id");
+  // a copy has the fields' first text, not what was typed
+  const typed = el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
+  copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea").forEach((field, i) => {
+    if (field.type !== "file") field.value = typed[i].value;
+  });
   // a copy never plays sound or loads a file
   for (const media of copy.querySelectorAll<HTMLMediaElement>("video, audio")) media.removeAttribute("src");
   el.after(copy);

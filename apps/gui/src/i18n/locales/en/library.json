@@ -1,4 +1,5 @@
 {
+  "overtaken": "Somebody changed this document while you were writing. Saving puts your text in place of theirs.",
   "loading": "Loading…",
   "emptyTitle": "No documents yet",
   "listLabel_one": "{{count}} document",

@@ -1,4 +1,5 @@
 {
+  "overtaken": "你编辑期间，这篇资料被别人改过。保存会用你写的内容覆盖对方的修改。",
   "loading": "正在读取…",
   "emptyTitle": "还没有知识文档",
   "listLabel_other": "共 {{count}} 篇文档",
