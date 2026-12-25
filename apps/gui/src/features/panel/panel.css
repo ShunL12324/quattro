@@ -14,7 +14,7 @@
 .work-list {
   min-height: 0;
   padding: var(--panel-pad);
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-column);
   container-type: inline-size;
 }
 
@@ -86,7 +86,7 @@
 }
 
 .group-fields > .pset-end {
-  border-top: var(--stroke) solid var(--line);
+  border-top: var(--divider-block);
   padding-top: var(--md);
 }
 

@@ -61,13 +61,22 @@ export function Avatar({
   seed?: string;
   size?: keyof typeof SIZES;
   title?: string;
-  /** the member is working: the kit's turning arc (design/css/identity.css .av.is-working) */
+  /** the member is working: the kit's activity dot (design/css/identity.css .av.is-working) */
   working?: boolean;
 }) {
   const html = useMemo(() => {
     const resolved = form || (seed ? figureFor(seed) : "");
+    // A folded bird is the author's mark. No initials to translate or assumed likeness.
+    if (resolved === "wheel")
+      return `<svg class="self" viewBox="0 0 28 28" aria-hidden="true" fill="currentColor">
+        <path opacity=".44" d="m4 9 11 4.7-3.3 4.6Z"/>
+        <path opacity=".75" d="m8 4.5 9.7 9.9-5.2 4.6Z"/>
+        <path d="m4 21.5 8.8-7.7 5.3.1-5.4 5.4Z"/>
+        <path opacity=".74" d="m12.7 19.3 6.7-10.1 2.5.5-4.3 7.2Z"/>
+        <path d="m19.4 9.2 2.4-.4L25 12l-4.5-1.1Z"/>
+      </svg>`;
     const head = headOf(resolved);
-    // (the silver forms stay for the boss and the launch page)
+    // (the launch page still uses the silver forms)
     return head
       ? `<img class="face" src="${head}" alt="" draggable="false">`
       : resolved

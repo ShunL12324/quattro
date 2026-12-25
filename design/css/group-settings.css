@@ -66,7 +66,7 @@
   gap: var(--u5);
   min-height: var(--hit-l);
   padding-top: var(--u4);
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-row);
 }
 
 .group-settings .setting-row .stack {
@@ -101,7 +101,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--u3);
-  border-top: var(--stroke) solid var(--edge);
+  border-top: var(--divider-block);
   padding-top: var(--u5);
   color: var(--bad);
 }
@@ -122,10 +122,10 @@
   flex: none;
   width: var(--group-emblem);
   height: var(--group-emblem);
-  border-radius: var(--r3);
-  background: var(--layer);
+  border-radius: var(--r-card);
+  background: var(--surface-card);
   color: var(--ink);
-  box-shadow: var(--raised);
+  box-shadow: var(--depth-raised);
 }
 
 .group-emblem .group-icon {
@@ -143,7 +143,7 @@
 .group-emblem--lg {
   width: var(--group-emblem-lg);
   height: var(--group-emblem-lg);
-  border-radius: var(--r3);
+  border-radius: var(--r-card);
 }
 
 .group-emblem--lg .group-icon,
@@ -204,7 +204,7 @@
   min-height: var(--row);
   padding: var(--u2) var(--u3);
   border: 0;
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   background: transparent;
   color: var(--ink);
   font: var(--label);
@@ -214,11 +214,11 @@
 }
 
 .roster:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 
 .roster:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 
 .roster b {
@@ -268,7 +268,7 @@
   padding: var(--u2) var(--u3);
   margin-inline: calc(-1 * var(--u3));
   border: 0;
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -276,12 +276,12 @@
 }
 
 .group-settings .group-members-btn:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .group-settings .group-members-btn:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 
 /* ------------------------------------------------------------------ new group dialog */
@@ -314,7 +314,7 @@
 }
 
 .sheet-dialog[data-dialog="new"] .block {
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-section);
   padding-top: var(--u6);
   gap: var(--u5);
 }

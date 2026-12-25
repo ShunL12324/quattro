@@ -197,7 +197,7 @@ export function TaskRow({
     });
   }
 
-  const ringPercent = kids.length > 0 ? (kidsDone / kids.length) * 100 : card.status === "doing" ? 32 : 0;
+  const ringPercent = kids.length > 0 ? (kidsDone / kids.length) * 100 : card.status === "doing" ? 50 : 0;
 
   return (
     <article
@@ -302,11 +302,7 @@ export function TaskRow({
             {card.assignee ? (
               <>
                 <small>{shownName(card.assignee)}</small>
-                <Avatar
-                  form={forms[card.assignee]}
-                  seed={`${card.group_id}:${card.assignee}`}
-                  working={!done && busy.has(card.assignee)}
-                />
+                <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} />
               </>
             ) : null}
           </span>
@@ -357,7 +353,7 @@ export function TaskRow({
                     ) : (
                       <TaskRing
                         size={14}
-                        percent={k.status === "doing" ? 35 : 0}
+                        percent={k.status === "doing" ? 50 : 0}
                         tone={toneOf(k)}
                         waiting={k.flags.includes("needs")}
                         running={kRunning}

@@ -21,6 +21,39 @@ export const SCREENS = [
     },
   },
   {
+    name: "front desk",
+    async go(w) {
+      await w.click(at(w, ".thread-row", "Front desk"));
+    },
+  },
+  {
+    name: "project settings",
+    async go(w) {
+      await panel(w);
+      await w.click(tab(w, "Settings"));
+    },
+  },
+  {
+    name: "office",
+    async go(w) {
+      await w.click(at(w, ".office-row"));
+    },
+  },
+  {
+    name: "message menu",
+    async go(w) {
+      await at(w, ".thread-row", "Front desk").click();
+      await w.run(0.6);
+      await at(w, ".message.own").click({ button: "right" });
+    },
+  },
+  {
+    name: "search",
+    async go(w) {
+      await w.click(at(w, ".search-trigger"));
+    },
+  },
+  {
     name: "member page",
     async go(w) {
       await panel(w);

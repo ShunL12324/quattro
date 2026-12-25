@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { initI18n } from "../i18n";
 import type { Card, Group, Member, Message, Run } from "./api";
 import { besideName, nameAndTitle } from "./format";
 import { renamed } from "./rename";
@@ -38,11 +39,13 @@ it("a renamed member keeps its place in its chat, and only there", () => {
   ]);
 });
 
-it("the title stands beside the name; without one, or from an older daemon, the role as before", () => {
+it("shows the title or a localised lead label, falling back to the role for older members", async () => {
+  await initI18n("en");
   const kai = { name: "kai", role: "Rust daemon", is_lead: false };
   expect([nameAndTitle({ ...kai, title: "Backend" }), besideName({ ...kai, title: "Backend" })]).toEqual([
     "Kai · Backend",
     "· Backend",
   ]);
+  expect(besideName({ ...kai, is_lead: true })).toBe("· Lead");
   expect([nameAndTitle(kai), besideName(kai)]).toEqual(["Kai", "Rust daemon"]);
 });

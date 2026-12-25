@@ -127,7 +127,8 @@
       // an icon's own shapes overlap by design
       if (parent instanceof SVGElement) continue;
       const kids = [...parent.children].filter((k) => {
-        if (!visible(k)) return false;
+        // the message box floats over the conversation by design
+        if (!visible(k) || k.matches(".compose-area")) return false;
         const c = getComputedStyle(k);
         return (
           !/absolute|fixed|sticky/.test(c.position) && c.display !== "contents" && !k.matches("[data-layout-ignore]")

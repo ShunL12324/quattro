@@ -215,14 +215,15 @@ const sectionOf = {};
 for (const [key, names] of Object.entries(sections)) for (const n of names.split(' ')) sectionOf[n] = key;
 
 function draw(name, size) {
-  const [, body, action, , weight = 1.68, extra = ''] = drawings[name];
+  const [, body, action, , , extra = ''] = drawings[name];
   const hairline = name.startsWith('caption');
-  const width = hairline ? 1 : +(weight * (size < 17 ? 1.02 : size < 24 ? .94 : size < 36 ? .87 : .72)).toFixed(2);
+  // Constant optical stroke for inline and row glyphs on the shared 24-unit grid.
+  const width = hairline ? 1 : +(30 / size).toFixed(2);
   const bodyAttrs = hairline ? 'vector-effect="non-scaling-stroke"' : extra;
   const actionAttrs = hairline ? ' vector-effect="non-scaling-stroke"' : '';
-  const face = facesInRelief[name];
-  const moving = cutFace.has(name);
-  const facet = actionFaces[name];
+  const face = size > 20 && facesInRelief[name];
+  const moving = size > 20 && cutFace.has(name);
+  const facet = size > 20 && actionFaces[name];
   // the relief plane: one translucent tone of the icon's colour
   const tone = 'fill="currentColor" fill-opacity=".2"';
   // .mv holds the whole drawing, so a glyph that turns turns about its own centre (12, 12)
@@ -231,7 +232,7 @@ function draw(name, size) {
     `${body ? `<path d="${body}" ${bodyAttrs}/>` : ''}` +
     `<g class="part"><path d="${action}" pathLength="1" ${moving ? tone : 'fill="none"'}${actionAttrs}/>` +
     `${facet ? `<path ${tone} stroke="none" d="${facet}"/>` : ''}` +
-    `${size >= 18 && etching[name] ? `<path d="${etching[name]}" stroke-width=".88" opacity=".75"/>` : ''}` +
+    `${size > 20 && etching[name] ? `<path d="${etching[name]}" stroke-width=".88" opacity=".75"/>` : ''}` +
     `</g></g></g>`;
 }
 
@@ -252,6 +253,7 @@ for (const name of [...Object.keys(alias), ...Object.keys(drawings)]) {
 }
 function icon(name, { size = 18, cls = '' } = {}) {
   const entry = ICONS[name];
+  if (size >= 12 && size <= 20 && !name.startsWith('caption')) size = size < 16 ? 14 : 16;
   if (!entry) return '';
   return `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${draw(entry.drawing, size)}</svg>`;
 }

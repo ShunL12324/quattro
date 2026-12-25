@@ -21,17 +21,15 @@
   flex-direction: column;
   width: var(--dock);
   min-height: 0;
-  border-radius: 0 var(--r4) var(--r4) 0;
+  border-radius: 0 var(--r-column) var(--r-column) 0;
   outline: none;
-  background: var(--well);
+  background: var(--surface-side);
 
-  --behind: var(--well);
+  --behind: var(--surface-side);
 
-  box-shadow:
-    inset 1px 0 var(--seam),
-    inset 0 1px var(--rim);
+  box-shadow: var(--edge-page);
   color: var(--ink);
-  animation: page-in var(--step) var(--ease);
+  animation: page-in var(--shift) var(--ease);
 }
 
 .detail-page[hidden] {
@@ -40,23 +38,23 @@
 
 /* the panel is folded away: the page lies on the conversation */
 .no-panel > .page-host > .detail-page {
-  border-radius: var(--r4);
-  background: var(--float);
+  border-radius: var(--r-column);
+  background: var(--surface-over);
 
-  --behind: var(--float);
+  --behind: var(--surface-over);
 
-  box-shadow: var(--overlay);
+  box-shadow: var(--depth-over);
 }
 
 /* code and diffs reach over the conversation's edge */
 .detail-page.is-wide {
   width: min(760px, calc(100% - var(--rail-compact) - var(--row-xl)));
-  border-radius: var(--r4);
-  background: var(--float);
+  border-radius: var(--r-column);
+  background: var(--surface-over);
 
-  --behind: var(--float);
+  --behind: var(--surface-over);
 
-  box-shadow: var(--overlay);
+  box-shadow: var(--depth-over);
 }
 
 /* the panel's button and edge lie under a wide page, and under one that takes the folded panel's place */
@@ -72,7 +70,7 @@
 
 .detail-page.leaving {
   pointer-events: none;
-  animation: page-out var(--short) var(--ease) forwards;
+  animation: page-out var(--fade) var(--exit) forwards;
 }
 
 @keyframes page-in {
@@ -195,12 +193,12 @@
    place; a wide one takes the window's height */
 @media (max-width: 1180px) {
   .desktop.threaded .detail-page {
-    border-radius: var(--r4);
-    background: var(--float);
+    border-radius: var(--r-column);
+    background: var(--surface-over);
 
-    --behind: var(--float);
+    --behind: var(--surface-over);
 
-    box-shadow: var(--overlay);
+    box-shadow: var(--depth-over);
   }
 
   .desktop.threaded .detail-page:not(.is-wide) {
