@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { type Group, groupRef } from "./api";
-import { arrange, draftThread, several, takesWork, threadsOn } from "./threads";
+import { type Group, groupRef, type ThreadState, type ThreadWork } from "./api";
+import { arrange, draftThread, several, stateOf, takesWork, threadsOn } from "./threads";
 
 const main = { id: 1, name: "app", created_at: "2026-12-24T08:00:00Z", threads: true } as Group;
 const thread = (id: number, at: string, over: Partial<Group> = {}) =>
@@ -63,5 +63,28 @@ describe("a thread not begun", () => {
       false,
     ]);
     expect([1, 2, draft.id].map((id) => takesWork(list, id))).toEqual([true, true, false]);
+  });
+});
+
+describe("a thread that is a task", () => {
+  const at = "2026-12-24T09:00:00Z";
+  const work = (state: ThreadState) =>
+    ({ goal: "", owner: "kai", state, since: at, note: null, steps: { done: 0, total: 0 } }) as unknown as ThreadWork;
+
+  it("stands in the list by its state; a stopped one waits for the boss too", () => {
+    const states: ThreadState[] = ["idle", "working", "waits", "stopped"];
+    const placed = arrange(states.map((s, i) => thread(i + 2, at, { work: work(s) })));
+    expect(placed.map((r) => [r.id, r.part])).toEqual([
+      [5, "needs"],
+      [4, "busy"],
+      [3, "busy"],
+      [2, "still"],
+    ]);
+  });
+
+  it("shows a question, its answer and the end before the daemon has worked out the state", () => {
+    expect(stateOf(thread(2, at, { waiting: 1, work: work("working") }))).toBe("asks");
+    expect(stateOf(thread(2, at, { waiting: 0, work: work("asks") }))).toBe("idle");
+    expect(stateOf(thread(2, at, { closed_at: at, work: work("working") }))).toBe("done");
   });
 });

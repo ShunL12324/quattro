@@ -293,6 +293,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         db.set_run_card(run.id, Some(one.id))?;
     }
     let came = came_from(&db, &group, &member);
+    let work = db.work_told(&group, member.is_lead)?;
     drop(db);
 
     let scratch_dir = app.scratch_dir(member.id);
@@ -316,6 +317,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         boss_on: boss_device(app, group.id),
         library: app.library_for_wake(&member),
         relay: member.is_lead.then(|| relay_line(app, group.id)).flatten(),
+        work,
     };
     wake.origin = came.told.as_deref();
     let prompt = prompts::wake(&wake);
