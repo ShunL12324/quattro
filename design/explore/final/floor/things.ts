@@ -18,7 +18,9 @@ function soft(w: number, d: number, h: number, r: number) {
   const shapes: BufferGeometry[] = [new BoxGeometry(w - 2 * r, d, h), new BoxGeometry(w, d - 2 * r, h)];
   for (const x of [-1, 1])
     for (const y of [-1, 1])
-      shapes.push(new CylinderGeometry(r, r, h, 12).rotateX(Math.PI / 2).translate(x * (w / 2 - r), y * (d / 2 - r), 0));
+      shapes.push(
+        new CylinderGeometry(r, r, h, 12).rotateX(Math.PI / 2).translate(x * (w / 2 - r), y * (d / 2 - r), 0),
+      );
   return mergeGeometries(shapes.map((s) => s.toNonIndexed()));
 }
 
@@ -30,7 +32,10 @@ function made(parts: Part[]): BufferGeometry {
       const c = new Color(colour);
       g.setAttribute(
         "color",
-        new BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3),
+        new BufferAttribute(
+          Float32Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]),
+          3,
+        ),
       );
       // (where on the screen a point is, and that it is one)
       const uv = g.attributes.uv;
