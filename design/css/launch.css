@@ -56,6 +56,8 @@
   max-width: var(--launch-max-w);
   font: var(--body);
   color: var(--muted);
+  /* centred lines of even length, no word alone on the last */
+  text-wrap: balance;
 }
 
 .launch-cta {
@@ -200,6 +202,8 @@
   max-width: 36ch;
   font: var(--body);
   color: var(--muted);
+  /* centred lines of even length, no word alone on the last */
+  text-wrap: balance;
 }
 
 .place .btn {

@@ -52,7 +52,7 @@
     "remove": "移除",
     "attach": "附件（也可以拖入或粘贴）",
     "mention": "提及成员，默认发给负责人",
-    "send": "发送 · Enter（Shift+Enter 换行）",
+    "send": "发送（Enter，Shift Enter 换行）",
     "dropHint": "松开即可附加",
     "menuMention": "提及成员 · 会唤醒对方",
     "menuCard": "引用任务",
@@ -164,7 +164,7 @@
     "answeredWith": "已答复 · {{choice}}",
     "yourAnswer": "你的答复",
     "more": "查看说明",
-    "confirmKey": "确认 · {{key}}+Enter（Enter 换行）"
+    "confirmKey": "确认（{{key}} Enter，Enter 换行）"
   },
   "find": {
     "label": "搜索当前 thread 消息",
@@ -175,9 +175,9 @@
     "allSenders": "所有人",
     "senderLabel": "发言人",
     "senderTitle": "按发言人筛选",
-    "older": "更早一条 (Enter)",
-    "newer": "较新一条 (Shift+Enter)",
-    "close": "关闭搜索，留在此处 (Esc 返回原位)"
+    "older": "更早一条（Enter）",
+    "newer": "较新一条（Shift Enter）",
+    "close": "关闭搜索，留在此处（Esc 返回原位）"
   },
   "latest": {
     "label": "回到最新",

@@ -142,7 +142,7 @@ export function GroupHeader() {
 
   const findOpen = find.groupId === group.id;
   const findShortcut = isMac ? "Meta+F" : "Control+F";
-  const findKeys = `${isMac ? "⌘" : "Ctrl+"}F`;
+  const findKeys = `${isMac ? "⌘" : "Ctrl"} F`;
 
   return (
     // the header row is the window's title bar here: it drags the window (its buttons still click)
