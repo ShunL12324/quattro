@@ -34,6 +34,13 @@ pub fn install(home: &Path, exe: &Path) -> Result<PathBuf> {
     Ok(copy)
 }
 
+/// The copy in place, else this program itself (it could not be copied).
+pub fn path(home: &Path) -> Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    let copy = home.join("cli").join(exe.file_name().unwrap_or_default());
+    Ok(if copy.is_file() { copy } else { exe })
+}
+
 /// Whether both files hold the same bytes.
 fn same(a: &Path, b: &Path) -> bool {
     let len = |p: &Path| p.metadata().map(|m| m.len()).ok();
