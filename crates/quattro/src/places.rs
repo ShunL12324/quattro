@@ -10,7 +10,6 @@
 //! Who waits longest is not always next: first those the boss wrote to, then the project, and in
 //! it the thread, with the fewest at work. A member that waits says so ([`Held`], crate::waiting), and
 //! members at rest are put away sooner meanwhile ([`PARK_SHORT`]). A turn that runs is never stopped.
-//! While an update waits (crate::handover), members whose engine cannot be handed over start nothing.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -37,7 +36,6 @@ pub const PARK_SHORT: Duration = Duration::from_secs(20);
 pub enum Why {
     Memory,
     Limit,
-    Update,
 }
 
 /// A member whose turn waits for a place.
@@ -66,7 +64,6 @@ impl Places {
         let (kind, what) = match h.why {
             Why::Memory => ("memory", "a free place: this computer is short of memory".to_string()),
             Why::Limit => ("place", format!("a free place: {max} turns run already")),
-            Why::Update => ("update", "the update".to_string()),
         };
         Some(Waiting { kind: kind.into(), what, since: h.since, until: None, wakeup: None, card: None, pid: None })
     }
@@ -161,7 +158,6 @@ pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> R
         next.push(Next { project: g.project.unwrap_or(g.id), boss, first, live, member });
     }
     let mut load = Load::of(app);
-    let updating = app.draining();
     let mut held = HashMap::new();
     let mut started = HashSet::new();
     let before = app.places.held().clone();
@@ -169,13 +165,7 @@ pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> R
         let n = next.swap_remove(i);
         let more = if n.live { 0.0 } else { 1.0 };
         let never_waits = n.boss && n.member.is_lead;
-        let update = updating && !crate::engine::adoptable(&n.member.engine);
-        if update && never_waits {
-            // the boss is not kept waiting: the switch comes now
-            app.handover.at_once();
-        }
-        let refused = || load.refuses(more, max).filter(|_| !never_waits);
-        if let Some(why) = update.then_some(Why::Update).or_else(refused) {
+        if let Some(why) = load.refuses(more, max).filter(|_| !never_waits) {
             let since = before.get(&n.member.id).map_or_else(now, |h| h.since.clone());
             held.insert(n.member.id, Held { group: n.member.group_id, why, since });
         } else {
