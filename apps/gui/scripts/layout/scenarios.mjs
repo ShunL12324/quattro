@@ -576,6 +576,121 @@ export const SCENARIOS = [
     },
   },
   {
+    // #card-1116: a page hides the panel under it, which may not take along what opens from the panel or the page
+    name: "over a page: dialogs, menus, lists",
+    run: async ({ page }) => {
+      const out = [];
+      const wait = (n = 350) => page.waitForTimeout(n);
+      const open = page.locator(".detail-page:not([hidden]):not(.leaving)");
+      const DIALOG = "dialog[open] .sheet-dialog";
+      // really seen: what is at its middle is it, or in it
+      const seen = async (sel, what) => {
+        await wait();
+        const ok = await page.evaluate((sel) => {
+          const el = [...document.querySelectorAll(sel)].filter((n) => n.getClientRects().length).pop();
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        }, sel);
+        if (!ok) out.push({ check: "over a page", detail: `${what} is not seen` });
+        return ok;
+      };
+      const esc = async () => {
+        await page.keyboard.press("Escape");
+        await wait();
+      };
+      const menu = async (what) => {
+        await open.locator(".page-tools [aria-haspopup=menu]").click();
+        await seen(".action-pop:popover-open", what);
+      };
+      const inMenu = (id) => page.locator(`.action-pop:popover-open [data-action-id="${id}"]`).click();
+      const write = async (what) => {
+        await page.keyboard.type("q");
+        const got = await page.evaluate(
+          () => document.activeElement?.closest("dialog[open]") && document.activeElement.value,
+        );
+        if (!got?.includes("q")) out.push({ check: "over a page", detail: `typing does not reach ${what}` });
+      };
+
+      await tab(page, "知识");
+      await page.locator(".panel-tab:visible .document", { hasText: ".md" }).first().click();
+      const edit = open.locator(".page-tools .btn", { hasText: "编辑" });
+      await edit.click();
+      if (await seen(DIALOG, "the document's editor")) await write("the document's editor");
+      await page
+        .locator("dialog[open] .form-foot .ghost")
+        .click({ timeout: 2000 })
+        .catch(() => esc());
+      await menu("the document's menu");
+      await inMenu("more");
+      if (await seen(DIALOG, "moving a document")) {
+        await page.locator("dialog[open] .sheet-dialog .btn", { hasText: "删除" }).click();
+        await seen(DIALOG, "the question before a document is deleted");
+        await esc();
+      }
+      await esc();
+      // the panel folds away in a narrow window, the page stays
+      const size = page.viewportSize();
+      if (size.width > 1180) {
+        await page.setViewportSize({ width: 1000, height: size.height });
+        await wait(600);
+        await edit.click();
+        await seen(DIALOG, "the document's editor with the panel folded away");
+        await page
+          .locator("dialog[open] .form-foot .ghost")
+          .click({ timeout: 2000 })
+          .catch(() => esc());
+        await page.setViewportSize(size);
+        await wait(600);
+      }
+      await esc();
+
+      await tab(page, "任务");
+      await page.locator(".task-card:visible .task-body").first().click();
+      await wait();
+      await menu("the task's menu");
+      await page.locator('.action-pop:popover-open [data-action-id="handover"]').hover();
+      await seen(".action-pop.is-submenu:popover-open", "handing a task over");
+      await esc();
+      if (await page.locator(".action-pop:popover-open").count()) await esc();
+      const sub = open.locator(".subtask-sec-head .tool");
+      if (await sub.count()) await sub.click();
+      else {
+        await menu("the task's menu");
+        await inMenu("add-sub");
+      }
+      if (await seen(DIALOG, "a new subtask")) {
+        await write("a new subtask");
+        await page.locator("dialog[open] .select-trigger").first().click();
+        await seen(".select-pop:popover-open", "a list in a new subtask");
+        await esc();
+      }
+      await page
+        .locator("dialog[open] .form-foot .ghost")
+        .click({ timeout: 2000 })
+        .catch(() => esc());
+      await esc();
+
+      // a member who is not the lead can be dismissed
+      const folded = page.locator('.team-fold[aria-expanded="false"]:visible');
+      if (await folded.count()) await folded.click();
+      await wait();
+      await page.locator(".team-list:visible .member:not(:has(.crown-mark)) .member-summary").first().click();
+      await wait();
+      await open.locator(".profile-setup-head").click();
+      await wait(500);
+      await open.locator(".profile-setup .select-trigger").first().click();
+      await seen(".select-pop:popover-open", "a list on a member's page");
+      await esc();
+      await open.locator(".profile-dismiss").click();
+      await seen(DIALOG, "the question before a member is dismissed");
+      await esc();
+      await esc();
+      if (await open.count()) out.push({ check: "over a page", detail: "Esc did not leave the member's page" });
+      return out;
+    },
+  },
+  {
     name: "task detail",
     run: async ({ page, snap }) => {
       await tab(page, "任务");

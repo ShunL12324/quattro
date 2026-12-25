@@ -9,10 +9,10 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { pushLayer } from "../../ui/dialogLayers";
+import { HOST, pushLayer } from "../../ui/dialogLayers";
 import { useScrollEdges } from "../../ui/scrollEdges";
 import { tip } from "../../ui/tooltip";
-import { closePage, HOST, leave, openPage } from "./pages";
+import { closePage, leave, openPage } from "./pages";
 
 /** Where the item stands in its list, and the way to its neighbours (absent at either end). */
 export interface Step {
