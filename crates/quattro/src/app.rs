@@ -51,6 +51,8 @@ pub struct RunHandle {
     /// What another daemon needs to follow the turn on, as its engine last reported it (adoptable
     /// engines; `None` until the turn runs outside the daemon).
     pub handoff: Arc<Mutex<Option<serde_json::Value>>>,
+    /// The boss pauses while the turn runs (crate::pause).
+    pub pausing: Arc<crate::pause::Pausing>,
     /// The member was dismissed while the turn ran: the turn ends without a word (App::dismiss).
     pub dismissed: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -400,7 +402,7 @@ impl App {
         let (g, threads) = {
             let db = self.db();
             if db.group(id)?.project.is_some() {
-                bail!("a thread has its project's name, folder and relay budget; change them there");
+                bail!("a thread has its project's name, folder; change them there");
             }
             let g = db.update_group(id, name, cwd.as_deref(), chain_budget)?;
             (g, db.threads(id)?)
@@ -557,6 +559,11 @@ impl App {
     /// unless `force`: then its open questions are withdrawn, its turns stopped, its cards left as
     /// they are. The lead never closes over an open question to the boss.
     pub fn close_thread(&self, id: i64, by: &str, result: &str, force: bool) -> Result<Group> {
+        self.close_thread_with(id, by, result, force, &[])
+    }
+
+    /// `left`: what of its work is not merged or not committed, said with the result (crate::facts).
+    pub fn close_thread_with(&self, id: i64, by: &str, result: &str, force: bool, left: &[String]) -> Result<Group> {
         self.require_lead_or_boss(id, by)?;
         let result = Some(result.trim()).filter(|r| !r.is_empty());
         if by != BOSS && result.is_none() {
@@ -613,7 +620,11 @@ impl App {
         }
         self.emit(Event::Group { group: g.clone() });
         let title = g.title.as_deref().unwrap_or_default();
-        self.system_message(told, crate::coded::Notice::thread_closed(by, id, title, result));
+        let mut notice = crate::coded::Notice::thread_closed(by, id, title, result);
+        if !left.is_empty() {
+            notice.params["facts"] = json!(left);
+        }
+        self.system_message(told, notice);
         // (its lead no longer waits on the questions withdrawn)
         self.waiting_changed(id);
         self.thread_done(&g);
@@ -794,6 +805,9 @@ impl App {
             if let Some(p) = &plan {
                 let mut meta = extra.meta.take().unwrap_or_else(|| json!({}));
                 meta["step"] = serde_json::to_value(&p.said)?;
+                if !extra.facts.is_empty() {
+                    meta["facts"] = json!(extra.facts);
+                }
                 extra.meta = Some(meta);
             }
             let extra = &extra;
@@ -923,6 +937,11 @@ impl App {
         if self.draining() {
             return;
         }
+        // paused: it waits like everything else
+        let paused = self.db().paused_since(group_id).is_ok_and(|p| p.is_some());
+        if paused {
+            return crate::pause::said(self);
+        }
         for &id in member_ids {
             let target = {
                 let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
@@ -1013,14 +1032,18 @@ impl App {
 
     /// The same, for who asks which message it became.
     pub fn notified(&self, group_id: i64, notice: crate::coded::Notice, to: &[&str]) -> Option<i64> {
-        let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
-        match self.post_waking(group_id, SYSTEM, &notice.text, &extra, to) {
+        match self.post_notice(group_id, notice, to) {
             Ok(m) => Some(m.id),
             Err(e) => {
                 eprintln!("quattro: posting a system message failed: {e:#}");
                 None
             }
         }
+    }
+
+    pub(crate) fn post_notice(&self, group_id: i64, notice: crate::coded::Notice, to: &[&str]) -> Result<Message> {
+        let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
+        self.post_waking(group_id, SYSTEM, &notice.text, &extra, to)
     }
 
     /// What a member has not seen yet (the newest from others, within [`READ_BYTES`] of text); marks
@@ -1634,7 +1657,11 @@ impl App {
             && card.status != "done"
             && card.waiting_on.is_empty()
         {
-            self.notify(group_id, crate::coded::Notice::card_assigned(card.id, &card.title, to), &[to]);
+            let mut notice = crate::coded::Notice::card_assigned(card.id, &card.title, to);
+            if !patch.facts.is_empty() {
+                notice.params["facts"] = json!(patch.facts);
+            }
+            self.notify(group_id, notice, &[to]);
         }
         if by != lead
             && before.assignee.as_deref() == Some(by)
@@ -1978,6 +2005,7 @@ mod tests {
             hooks: None,
             read_upto: Arc::default(),
             handoff: Arc::default(),
+            pausing: Arc::default(),
             dismissed: Arc::default(),
         }
     }
@@ -2499,6 +2527,7 @@ mod tests {
             hooks: None,
             read_upto: Arc::default(),
             handoff: Arc::default(),
+            pausing: Arc::default(),
             dismissed: Arc::default(),
         };
         app.running.lock().unwrap().insert(member.id, h);
@@ -2570,7 +2599,9 @@ mod tests {
         let kai = app.member(g.id, "kai").unwrap();
         assert_eq!(app.post(g.id, "kai", "before", &x).unwrap().run_id, None);
         let run = running(&app, &kai);
+        assert!(!app.db().run_posted(g.id, run).unwrap());
         assert_eq!(app.post(g.id, "kai", "working", &x).unwrap().run_id, Some(run));
+        assert!(app.db().run_posted(g.id, run).unwrap());
         assert_eq!(app.post(g.id, BOSS, "@kai hi", &x).unwrap().run_id, None);
         assert_eq!(app.post(g.id, "lead", "@kai ok", &x).unwrap().run_id, None, "not someone else's turn");
         app.running.lock().unwrap().remove(&kai.id);

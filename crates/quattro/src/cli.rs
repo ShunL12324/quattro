@@ -2,7 +2,7 @@
 //! to the daemon through these commands. Identity comes from the
 //! environment the daemon sets for agents; without it you act as the boss.
 
-use std::io::Read;
+use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
@@ -123,6 +123,9 @@ pub enum Cmd {
         /// The step (default: your one card in progress)
         #[arg(long, value_parser = card_id)]
         card: Option<i64>,
+        /// What you did not try. Commits, files and checks are added by Quattro
+        #[arg(long)]
+        not_tried: Option<String>,
     },
     /// Where threads are tasks: ask what you cannot go on without. Wakes the owner, or whom you
     /// name with `@name`
@@ -173,6 +176,8 @@ pub enum Cmd {
         #[arg(long)]
         former: bool,
     },
+    /// How the work stands: who is at work on what, who is free, what could start, what waits
+    Now,
     /// Show the group's task board
     Board {
         /// Include done cards
@@ -311,6 +316,9 @@ pub enum CardCmd {
         #[arg(value_parser = card_id)]
         id: i64,
         status: String,
+        /// Close it although its branch holds work that is not merged or not committed
+        #[arg(long)]
+        force: bool,
     },
     /// Set or clear a flag: blocked, needs
     Flag {
@@ -326,6 +334,9 @@ pub enum CardCmd {
         #[arg(value_parser = card_id)]
         id: i64,
         name: String,
+        /// Handing it back: what you did not try. Commits, files and checks are added by Quattro
+        #[arg(long)]
+        not_tried: Option<String>,
     },
     /// Edit a card's title, body or parent
     Edit {
@@ -361,7 +372,7 @@ pub enum CardCmd {
 pub enum ThreadCmd {
     /// Give the thread you are in a title (lead only)
     Title { title: Vec<String> },
-    /// Where threads are tasks: open one (lead only), from a message of the boss's
+    /// Open a thread in any project (lead only), from a message of the boss's
     /// (`thread open MESSAGE "TITLE"`) or in your own words (`thread open "TITLE" --goal …`)
     Open {
         /// The message (optional), then the title
@@ -435,7 +446,8 @@ pub enum ThreadCmd {
     Close {
         #[arg(required = true)]
         result: Vec<String>,
-        /// Close it although cards are open (they stay as they are) or members are at work (they stop)
+        /// Close it although cards are open (they stay as they are), members are at work (they stop)
+        /// or work is not merged or not committed (it stays where it is)
         #[arg(long)]
         force: bool,
     },
@@ -900,10 +912,38 @@ fn name_note(ctx: &Ctx, name: &str) {
     }
 }
 
+/// Before something is closed: what of its work is not merged or not committed. That stops it once;
+/// `force` says it is known. What is no reason to stop is returned, to be said afterwards.
+fn before_closing(ctx: &Ctx, card: Option<i64>, what: &str, force: bool) -> Result<Vec<String>> {
+    let query = card.map(|c| format!("?card={c}")).unwrap_or_default();
+    // (not knowing is no reason to stop)
+    let left: crate::facts::Left =
+        ctx.client.json("GET", &ctx.path(&format!("/left{query}")), None).unwrap_or_default();
+    if left.unfinished && !force {
+        bail!(
+            "{what} is not closed yet, because work is left:\n  - {}\nCommit and merge it (`quattro merge CARD`), or, if \
+             it is meant to stay like this, run the same command with --force.",
+            left.lines.join("\n  - ")
+        );
+    }
+    Ok(left.lines)
+}
+
+fn say_left(lines: &[String]) {
+    for l in lines {
+        println!("left as it is: {l}");
+    }
+}
+
 /// Says something about the work (crate::work).
 fn say_step(ctx: &Ctx, said: SaidArgs, step: Value) -> Result<()> {
+    say_done(ctx, said, step, None)
+}
+
+fn say_done(ctx: &Ctx, said: SaidArgs, step: Value, not_tried: Option<String>) -> Result<()> {
     let (text, attachments) = message_parts(ctx, said.file, said.text, &said.attach)?;
-    let body = json!({ "sender": ctx.me, "text": text, "attachments": attachments, "step": step });
+    let body =
+        json!({ "sender": ctx.me, "text": text, "attachments": attachments, "step": step, "not_tried": not_tried });
     let v: Value = ctx.client.json("POST", &ctx.path("/messages"), Some(body))?;
     let card = v["meta"]["step"]["card"].as_i64().map(|c| format!(" on #card-{c}")).unwrap_or_default();
     println!("posted #{}{card}", v["id"]);
@@ -1118,7 +1158,9 @@ pub fn run(cli: Cli) -> Result<()> {
             )?;
             println!("posted #{}{}", v["id"], pushed_note(&v));
         }
-        Cmd::Done { said, card } => say_step(&ctx, said, json!({ "kind": "finished", "card": card }))?,
+        Cmd::Done { said, card, not_tried } => {
+            say_done(&ctx, said, json!({ "kind": "finished", "card": card }), not_tried)?
+        }
         Cmd::Question { said, card } => say_step(&ctx, said, json!({ "kind": "question", "card": card }))?,
         Cmd::Answer { message, said } => say_step(&ctx, said, json!({ "kind": "answer", "answers": message }))?,
         Cmd::Problem { said, card } => say_step(&ctx, said, json!({ "kind": "problem", "card": card }))?,
@@ -1152,6 +1194,10 @@ pub fn run(cli: Cli) -> Result<()> {
             let usage =
                 |m: &Member| list.iter().find(|v| v["id"] == m.id).map(|v| v["usage"].clone()).unwrap_or_default();
             print!("{}", format_team_with(&team, |m| team_usage(&usage(m))));
+            let paused = crate::home().map(|h| crate::pause::paused_in(&h)).unwrap_or_default();
+            if team.first().is_some_and(|m| paused.contains(&m.group_id.to_string())) {
+                println!("  paused by the boss: nobody is woken; messages and wake-ups wait until the boss goes on");
+            }
             let wakes: Vec<Value> = c.json("GET", &ctx.path("/wakeups"), None).unwrap_or_default();
             for w in &wakes {
                 println!("  wake-up {}", wake_line(w));
@@ -1179,6 +1225,17 @@ pub fn run(cli: Cli) -> Result<()> {
 `quattro rejoin NAME` brings one back."
                 );
             }
+        }
+        Cmd::Now => {
+            // (outside a member's turn: as the lead sees it)
+            let me = if ctx.me == BOSS {
+                let team: Vec<Member> = c.json("GET", &ctx.path("/members"), None)?;
+                team.into_iter().find(|m| m.is_lead).context("this project has no lead")?.name
+            } else {
+                ctx.me.clone()
+            };
+            let v: Value = c.json("GET", &ctx.path(&format!("/now?member={}", urlencode(&me))), None)?;
+            print!("{}", v["text"].as_str().unwrap_or_default());
         }
         Cmd::Board { all } => {
             let cards: Vec<Card> = c.json("GET", &ctx.path("/cards"), None)?;
@@ -1372,7 +1429,9 @@ pub fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Thread { cmd: Some(ThreadCmd::Close { result, force }) } => {
             let body = json!({ "by": ctx.me, "closed": true, "result": result.join(" "), "force": force });
+            let left = before_closing(&ctx, None, "this thread", force)?;
             c.send("POST", &ctx.path("/closed"), Some(body))?;
+            say_left(&left);
             println!("closed; end your turn");
         }
         Cmd::Models { .. } | Cmd::Usage { .. } => unreachable!("handled before group resolution"),
@@ -1444,9 +1503,22 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             list("waits on", &card.after);
             list("waited on by", &card.unblocks);
             println!("\n{}", card.body);
+            let facts = ctx.path(&format!("/cards/{id}/facts"));
+            let proofs: Vec<crate::facts::Proof> = c.json("GET", &facts, None).unwrap_or_default();
+            if let Some(p) = proofs.first() {
+                println!("\n{}", p.in_full());
+            }
             return Ok(());
         }
-        CardCmd::Move { id, status } => patch(id, json!({ "status": status }))?,
+        CardCmd::Move { id, status, force } => {
+            let left = match status.as_str() {
+                "done" => before_closing(ctx, Some(id), &format!("#card-{id}"), force)?,
+                _ => vec![],
+            };
+            let card = patch(id, json!({ "status": status }))?;
+            say_left(&left);
+            card
+        }
         CardCmd::Flag { id, flag, off } => {
             let card: Card = c.json("GET", &ctx.path(&format!("/cards/{id}")), None)?;
             let mut flags: Vec<String> = card.flags.into_iter().filter(|f| *f != flag).collect();
@@ -1455,7 +1527,7 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             }
             patch(id, json!({ "flags": flags }))?
         }
-        CardCmd::Assign { id, name } => patch(id, json!({ "assignee": name }))?,
+        CardCmd::Assign { id, name, not_tried } => patch(id, json!({ "assignee": name, "not_tried": not_tried }))?,
         CardCmd::Edit { id, title, body, parent } => {
             if title.is_none() && body.is_none() && parent.is_none() {
                 bail!("nothing to change: pass --title, --body and/or --parent");
@@ -1613,7 +1685,7 @@ fn lib_body(file: Option<PathBuf>, stdin: bool) -> Result<Option<Vec<u8>>> {
             }
             Box::new(f)
         }
-        None if stdin => Box::new(std::io::stdin()),
+        None if stdin => Box::new(piped_input()?),
         None => return Ok(None),
     };
     let mut bytes = Vec::new();
@@ -1675,16 +1747,55 @@ fn print_messages(msgs: &[Message], me: &str) {
 /// Message text from arguments; none or `-` reads stdin.
 fn text_arg(file: Option<PathBuf>, text: Vec<String>) -> Result<String> {
     let s = if let Some(f) = file {
-        std::fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))?
+        let mut text = std::fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))?;
+        // Windows PowerShell writes the UTF-8 signature with Set-Content -Encoding utf8.
+        if text.starts_with('\u{feff}') {
+            text.drain(..'\u{feff}'.len_utf8());
+        }
+        text
     } else if text.is_empty() || text == ["-"] {
         let mut s = String::new();
-        std::io::stdin().read_to_string(&mut s)?;
+        piped_input()?.read_to_string(&mut s)?;
+        if s.trim().is_empty() {
+            bail!("{NO_INPUT}");
+        }
         s
     } else {
         text.join(" ")
     };
     check_text(&s)?;
     Ok(s)
+}
+
+const NO_INPUT: &str =
+    "nothing was posted: no input arrived. Write the text to a UTF-8 file and run the command with --file PATH";
+
+/// Refuse an empty terminal. Agent shells can also leave an unused pipe open until the CLI exits.
+/// Bound only the wait for its first byte; once input starts, the producer can take its time.
+fn piped_input() -> Result<impl Read> {
+    let input = std::io::stdin();
+    if input.is_terminal() {
+        bail!("{NO_INPUT}");
+    }
+    first_byte(input, agent_session().is_some() || std::env::var_os("QUATTRO_MEMBER").is_some())
+}
+
+fn first_byte(mut input: impl Read + Send + 'static, bounded: bool) -> Result<impl Read> {
+    let read = move || -> Result<_> {
+        let mut first = [0; 1];
+        if input.read(&mut first)? == 0 {
+            bail!("{NO_INPUT}");
+        }
+        Ok(std::io::Cursor::new(first).chain(input))
+    };
+    if !bounded {
+        return read();
+    }
+    let (send, recv) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let _ = send.send(read());
+    });
+    recv.recv_timeout(std::time::Duration::from_millis(500)).context(NO_INPUT)?
 }
 
 /// Control characters in a message mean the shell rewrote it before it got here (PowerShell turns
@@ -1696,8 +1807,7 @@ fn check_text(s: &str) -> Result<()> {
     if bad {
         bail!(
             "the text contains control characters: your shell rewrote it (backticks or backslashes were taken as escapes). \
-             Send it on stdin instead, unquoted by the shell: bash `quattro say - <<'EOF'` … `EOF`; \
-             PowerShell `@'` … `'@ | quattro say -` (the same for ask)"
+             Nothing was posted. Write the exact text to a UTF-8 file and use --file PATH."
         );
     }
     Ok(())
@@ -1791,6 +1901,36 @@ mod tests {
         assert!(!wildcard("*.png", "shot.png.txt"));
         assert!(wildcard("*", "anything"));
         assert!(!wildcard("a?", "a"));
+    }
+
+    #[test]
+    fn piped_text_keeps_its_first_byte_and_empty_input_gives_a_file_hint() {
+        use std::io::Read;
+        let bytes = "λ `code` 'title' \"$price\"\nsecond line".as_bytes();
+        let mut text = Vec::new();
+        super::first_byte(bytes, true).unwrap().read_to_end(&mut text).unwrap();
+        assert_eq!(text, bytes);
+        let err = super::first_byte(std::io::empty(), true).err().unwrap();
+        assert!(err.to_string().contains("--file PATH"));
+    }
+
+    #[test]
+    fn a_utf8_file_from_windows_keeps_the_text_without_the_encoding_signature() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("message.txt");
+        let message = "`code`\r\n\"ready\" and '$5'";
+        std::fs::write(&file, format!("\u{feff}{message}")).unwrap();
+        assert_eq!(super::text_arg(Some(file), vec![]).unwrap(), message);
+    }
+
+    #[test]
+    fn an_agent_pipe_held_open_without_input_returns_a_file_hint() {
+        use std::net::{TcpListener, TcpStream};
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let _writer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (reader, _) = listener.accept().unwrap();
+        let error = super::first_byte(reader, true).err().unwrap();
+        assert!(error.to_string().contains("nothing was posted"));
     }
 
     #[test]

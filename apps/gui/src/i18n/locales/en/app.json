@@ -37,6 +37,21 @@
     "memberProfile": "Member profile",
     "resizePanel": "Resize side panel"
   },
+  "pause": {
+    "pause": "Pause",
+    "tip": "Members stop and free the memory; nothing is lost",
+    "project": "Pause {{name}}",
+    "all": "Pause everything on this computer",
+    "paused": "Paused",
+    "allPaused": "All paused",
+    "somePaused_one": "{{count}} project paused",
+    "somePaused_other": "{{count}} projects paused",
+    "waiting_one": "{{count}} waiting",
+    "waiting_other": "{{count}} waiting",
+    "goOn": "Go on",
+    "goOnTip": "Members go on where they stopped",
+    "goOnProject": "Go on with {{name}}"
+  },
   "rail": {
     "search": "Search",
     "searchKeys": "Search ({{keys}})",
@@ -231,7 +246,7 @@
       "stopped": "Stopped",
       "done": "Done"
     },
-    "frontDesk": "Front desk"
+    "frontDesk": "Headquarters"
   },
   "office": {
     "title": "Office",

@@ -12,6 +12,7 @@ import { askPrompt, fullTime, hhmm, previewText, shownName } from "../../lib/for
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText, noticeTone } from "../../lib/notice";
+import { isPaused } from "../../lib/pause";
 import { actions, useStore } from "../../lib/store";
 import { threadsOn } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -75,10 +76,12 @@ export interface Receipt {
 /** 已读 in the receipt line: read = the member has taken it into a turn. */
 function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, string>; groupId: number }) {
   const { t } = useTranslation(["chat", "common"]);
+  const paused = useStore((s) => isPaused(s.pause, s.groups, groupId));
   const read = r.read ? r.read.split(",") : [];
   const unread = r.unread ? r.unread.split(",") : [];
   if (!read.length && !unread.length) return null;
   const sep = t("common:listSeparator");
+  const waits = paused && t("readMark.waits");
   return (
     <span
       className="read-mark"
@@ -101,7 +104,9 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
       )}
       {read.length > 0 && <span className="seen">{t("readMark.read")}</span>}
       {unread.length > 0 && (
-        <span>{read.length ? t("readMark.unreadCount", { count: unread.length }) : t("readMark.unread")}</span>
+        <span>
+          {waits || (read.length ? t("readMark.unreadCount", { count: unread.length }) : t("readMark.unread"))}
+        </span>
       )}
     </span>
   );
@@ -144,9 +149,11 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
   const canRetry = useStore(
     (s) => !!failedMember && !!s.members[groupId]?.some((x) => x.name === failedMember && x.status === "error"),
   );
-  // what came of a thread: a way into it, while it is there
-  const closed = notice?.code === "thread_closed" ? sibling(groupId, notice.params.thread) : null;
-  const threadHere = useStore((s) => closed !== null && s.groups.some((g) => g.id === closed));
+  const thread =
+    notice?.code === "thread_closed" || notice?.code === "thread_started"
+      ? sibling(groupId, notice.params.thread)
+      : null;
+  const threadHere = useStore((s) => thread !== null && s.groups.some((g) => g.id === thread));
   const text = noticeText(m);
   const when = hhmm(m.created_at);
   const tone = noticeTone(notice);
@@ -231,7 +238,7 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
       )}
       {threadHere && (
         <div className="event-actions line">
-          <button type="button" className="btn ghost mini" onClick={() => void actions.open(closed!)}>
+          <button type="button" className="btn ghost mini" onClick={() => void actions.open(thread!)}>
             {t("notice.openThread")}
           </button>
         </div>

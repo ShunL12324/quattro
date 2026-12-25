@@ -140,9 +140,13 @@ pub struct Root {
     /// repo · nested · submodule · worktree
     pub kind: &'static str,
     pub branch: String,
-    /// The branch a worktree's work is compared with (the main checkout's branch).
+    /// The branch a worktree's work is compared with ([`base`]).
     pub base: Option<String>,
     pub files: Vec<FileChange>,
+    /// Every file a worktree's branch changed since it left its base, committed or not, with the lines
+    /// from there to the file as it is now (none: not a branch with a base, or it could not be read).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed: Option<Vec<FileChange>>,
     /// The worktree's unmerged commits, newest first: [`MAX_AHEAD`] at most …
     pub ahead: Vec<Commit>,
     /// … of this many.
@@ -337,14 +341,12 @@ impl Cache {
     }
 }
 
-/// The files each branch checked out in a worktree of the repository changes, compared with the main
-/// checkout: committed there or not. Only branches `wanted` says yes to are read.
+/// The files each branch checked out in a worktree of the repository changed since it left its [`base`],
+/// committed there or not. Only branches `wanted` says yes to are read.
 pub fn touched(dir: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<(String, std::collections::BTreeSet<String>)>> {
     let list = git(dir, &["worktree", "list", "--porcelain"])?;
     let head = git(dir, &["rev-parse", "HEAD"])?;
     let mut out = vec![];
-    // (-z: names as they are, not quoted)
-    let names = |raw: String| raw.split('\0').filter(|f| !f.is_empty()).map(String::from).collect::<Vec<_>>();
     for tree in list.split("\n\n") {
         let line = |key: &str| tree.lines().find_map(|l| l.strip_prefix(key));
         let (Some(path), Some(branch)) = (line("worktree "), line("branch refs/heads/")) else { continue };
@@ -352,10 +354,9 @@ pub fn touched(dir: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<(String,
         if !wanted(branch) || !path.is_dir() {
             continue;
         }
-        let Ok(base) = git(path, &["merge-base", "HEAD", head.trim()]) else { continue };
-        let changed = git(path, &["diff", "--name-only", "-z", base.trim()])?;
-        let new = git(path, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-        out.push((branch.to_string(), names(changed).into_iter().chain(names(new)).collect()));
+        let repo = git2::Repository::open(path)?;
+        let Ok((_, left_at)) = base(&repo, branch, head.trim()) else { continue };
+        out.push((branch.to_string(), files_since(&repo, left_at)?.into_iter().map(|f| f.path).collect()));
     }
     Ok(out)
 }
@@ -371,7 +372,7 @@ pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Outp
     cmd.output().context("running git (is it installed?)")
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String> {
     // (reading never takes the index lock, which could fail a member's own git command)
     let out = git_output(dir, &[&["--no-optional-locks"], args].concat())?;
     // `git diff --no-index` exits 1 when the files differ; that is a result, not a failure
@@ -827,16 +828,72 @@ fn tracked_counts(repo: &git2::Repository) -> Result<Counts> {
         let file = if delta.status() == git2::Delta::Deleted { delta.old_file() } else { delta.new_file() };
         let name = String::from_utf8_lossy(file.path_bytes().context("missing file path")?).into_owned();
         // (whether a file is binary is known only once its patch is made)
-        let lines = match git2::Patch::from_diff(&diff, at)? {
-            Some(patch) if !patch.delta().flags().is_binary() => {
-                let (_, added, removed) = patch.line_stats()?;
-                Some((added as u64, removed as u64))
-            }
-            _ => None,
-        };
-        counts.insert(name, lines);
+        counts.insert(name, delta_lines(&diff, at)?);
     }
     Ok(counts)
+}
+
+/// Added and removed lines of a diff's file; none for a binary one.
+fn delta_lines(diff: &git2::Diff, at: usize) -> Result<Option<(u64, u64)>> {
+    Ok(match git2::Patch::from_diff(diff, at)? {
+        Some(patch) if !patch.delta().flags().is_binary() => {
+            let (_, added, removed) = patch.line_stats()?;
+            Some((added as u64, removed as u64))
+        }
+        _ => None,
+    })
+}
+
+/// The files that differ between the commit `from` and the checkout as it is now, committed or not, new
+/// ones too.
+fn files_since(repo: &git2::Repository, from: git2::Oid) -> Result<Vec<FileChange>> {
+    let root = repo.workdir().context("no working folder")?;
+    let mut options = git2::DiffOptions::new();
+    options.ignore_submodules(true).include_untracked(true).recurse_untracked_dirs(true);
+    let mut diff = repo.diff_tree_to_workdir_with_index(Some(&repo.find_commit(from)?.tree()?), Some(&mut options))?;
+    diff.find_similar(Some(git2::DiffFindOptions::new().renames(true)))?;
+    let mut files = vec![];
+    for (at, delta) in diff.deltas().enumerate() {
+        use git2::Delta;
+        let status = match delta.status() {
+            Delta::Untracked => "?",
+            Delta::Added => "A",
+            Delta::Deleted => "D",
+            Delta::Renamed => "R",
+            Delta::Conflicted => "U",
+            _ => "M",
+        };
+        let file = if status == "D" { delta.old_file() } else { delta.new_file() };
+        let path = String::from_utf8_lossy(file.path_bytes().context("missing file path")?).into_owned();
+        // (a repository inside this one has its own entry)
+        if path.ends_with('/') {
+            continue;
+        }
+        let counts = match status {
+            "?" => untracked_lines(root, Path::new(&path), Some(repo)).map(|n| (n, 0)),
+            "U" => None,
+            _ => delta_lines(&diff, at)?,
+        };
+        // committed, then put back as it was
+        if status == "M" && counts == Some((0, 0)) && delta.old_file().mode() == delta.new_file().mode() {
+            continue;
+        }
+        let (added, removed) = counts.unzip();
+        files.push(FileChange { path, status: status.into(), added, removed });
+    }
+    Ok(files)
+}
+
+/// [`files_since`] the commit where the branch left its base, compared again only when the history or the
+/// uncommitted files changed. After [`commits`] and [`status`], whose keys it uses.
+fn changed(repo: &git2::Repository, left_at: git2::Oid, old: &RootMemo, new: &mut RootMemo) -> Option<Vec<FileChange>> {
+    let key = (left_at, new.history.0, new.counts.as_ref().map(|(key, _)| key.clone()));
+    let files = match &old.changed {
+        Some((read, files)) if *read == key => files.clone(),
+        _ => files_since(repo, left_at).ok()?,
+    };
+    new.changed = Some((key, files.clone()));
+    Some(files)
 }
 
 /// Fallback for repositories that libgit2 cannot read: a single NUL-delimited numstat.
@@ -970,6 +1027,7 @@ fn status(
 }
 
 type Stamp = Option<(Option<std::time::SystemTime>, u64)>;
+type ChangedKey = (git2::Oid, HistoryKey, Option<CountsKey>);
 type HistoryKey = Option<(git2::Oid, Option<git2::Oid>)>;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -979,11 +1037,25 @@ struct CountsKey {
     files: Vec<(String, String, Stamp)>,
 }
 
+/// What the work checked out on `branch` is compared with, and the commit where it left that: a card's
+/// branch with the one it was begun from ([`crate::branch::base_of`]), others with the main checkout's.
+fn base(repo: &git2::Repository, branch: &str, main: &str) -> Result<(String, git2::Oid)> {
+    if branch_card_id(branch).is_some()
+        && let Ok(base) = crate::branch::base_of(repo, branch)
+    {
+        return Ok((base.name, base.left_at));
+    }
+    let head = repo.head()?.peel_to_commit()?.id();
+    let left_at = repo.merge_base(head, repo.revparse_single(main)?.peel_to_commit()?.id())?;
+    Ok((main.into(), left_at))
+}
+
 /// The slow parts of a repository's last scan, each with what it was read from.
 #[derive(Default)]
 struct RootMemo {
     history: (HistoryKey, History),
     counts: Option<(CountsKey, Vec<FileChange>)>,
+    changed: Option<(ChangedKey, Vec<FileChange>)>,
 }
 
 /// By the repository's path; one that is gone leaves with the next scan.
@@ -1006,9 +1078,14 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf], old: &RootMemo) -> (Root
             Err(_) => crate::app::dunce(&r.path),
         }
     };
+    let since = match (&repo, &r.base) {
+        (Some(repo), Some(main)) if *main != branch => base(repo, &branch, main).ok(),
+        _ => None,
+    };
+    let base = since.as_ref().map(|(name, _)| name).or(r.base.as_ref());
     let mut read = |base, limit| commits(&r.path, repo.as_ref(), base, limit, old, &mut memo);
-    let (ahead, ahead_total) = match &r.base {
-        Some(base) if base != &branch => read(Some(base), MAX_AHEAD),
+    let (ahead, ahead_total) = match base {
+        Some(base) if *base != branch => read(Some(base), MAX_AHEAD),
         _ => Default::default(),
     };
     let recent = if r.kind == "worktree" { vec![] } else { read(None, 5).0 };
@@ -1018,13 +1095,15 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf], old: &RootMemo) -> (Root
         _ => false,
     };
     let files = status(&r.path, repo.as_ref(), paths, old, &mut memo);
+    let changed = repo.as_ref().zip(since.as_ref()).and_then(|(r, (_, at))| changed(r, *at, old, &mut memo));
     let root = Root {
         path: crate::app::dunce(&r.path),
         name,
         kind: r.kind,
         branch,
-        base: r.base.clone(),
+        base: base.cloned(),
         files,
+        changed,
         ahead,
         ahead_total,
         recent,
@@ -1089,8 +1168,8 @@ fn collect(dir: &Path) -> Changes {
     collect_with(dir, &mut Memo::new(), |_| {})
 }
 
-/// A diff from one root: uncommitted (`working`, optionally one file), a worktree's unmerged work
-/// (`ahead`), or one commit (its sha). The root must be one of the group's roots.
+/// A diff from one root: uncommitted (`working`, optionally one file), a worktree's unmerged commits
+/// (`ahead`), those and what is uncommitted (`changed`), or one commit (its sha). The root must be one of the group's roots.
 pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<String> {
     let (roots, _) = discover(dir);
     let checkout = roots
@@ -1099,8 +1178,14 @@ pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<St
         .context("not one of this project's repositories")?;
     let repo = checkout.path;
     let file = file.filter(|f| !f.is_empty());
+    let compared = || {
+        let main = checkout.base.as_ref().context("only a worktree has a base to compare with")?;
+        let repo = git2::Repository::open(&repo)?;
+        base(&repo, &branch(&repo)?, main)
+    };
     let text = match what {
-        "working" => {
+        "working" | "changed" => {
+            let from = if what == "changed" { compared()?.1.to_string() } else { "HEAD".into() };
             let untracked = match file {
                 Some(f) => {
                     !git(&repo, &["status", "--porcelain", "--untracked-files=all", "--", f])?.trim().is_empty()
@@ -1110,14 +1195,14 @@ pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<St
             };
             match (file, untracked) {
                 (Some(f), true) => git(&repo, &["diff", "--no-color", "--no-index", "--", null_path(), f])?,
-                (Some(f), false) => git(&repo, &["diff", "--no-color", "HEAD", "--", f])
+                (Some(f), false) => git(&repo, &["diff", "--no-color", &from, "--", f])
                     .or_else(|_| git(&repo, &["diff", "--no-color", "--cached", "--", f]))?,
-                (None, _) => git(&repo, &["diff", "--no-color", "HEAD"])?,
+                (None, _) => git(&repo, &["diff", "--no-color", &from])?,
             }
         }
         "ahead" => {
-            let base = checkout.base.context("only a worktree with a base has unmerged work")?;
-            let range = format!("{base}...HEAD");
+            let name = compared().ok().map(|(name, _)| name).or(checkout.base.clone());
+            let range = format!("{}...HEAD", name.context("only a worktree with a base has unmerged work")?);
             let mut args = vec!["diff", "--no-color", range.as_str()];
             if let Some(f) = file {
                 args.extend(["--", f]);
@@ -1689,6 +1774,100 @@ mod tests {
         let native = tracked_counts(&git2::Repository::open(dir).unwrap()).unwrap();
         assert_eq!(native["moved"], Some((1, 0)));
         assert_eq!(native, git_tracked_counts(dir).unwrap());
+    }
+
+    #[test]
+    fn a_branch_lists_what_it_changed_since_it_left_its_base() {
+        let top = tempfile::tempdir().unwrap();
+        let main = top.path().join("main");
+        std::fs::create_dir_all(&main).unwrap();
+        repo(&main);
+        let commit = |dir: &Path| {
+            run(dir, &["add", "."]);
+            run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"]);
+        };
+        let text: String = (0..20).map(|n| format!("line {n}\n")).collect();
+        for (name, data) in [("both", "one\n"), ("back", "same\n"), ("gone", "one\ntwo\n"), ("old", &text)] {
+            std::fs::write(main.join(name), data).unwrap();
+        }
+        commit(&main);
+        run(&main, &["worktree", "add", "-q", "-b", "work", "../work"]);
+        let work = top.path().join("work");
+        let changed = || {
+            let root = collect(&main).roots.into_iter().find(|r| r.kind == "worktree").unwrap();
+            let mut files: Vec<_> =
+                root.changed.unwrap().into_iter().map(|f| (f.path, f.status, f.added.zip(f.removed))).collect();
+            files.sort();
+            files
+        };
+        let is = |path: &str, status: &str, lines| (path.to_string(), status.to_string(), Some(lines));
+        assert_eq!(changed(), []);
+        // committed …
+        std::fs::write(work.join("both"), "one\ntwo\n").unwrap();
+        std::fs::write(work.join("back"), "other\n").unwrap();
+        std::fs::write(work.join("文件"), "new\n").unwrap();
+        std::fs::remove_file(work.join("gone")).unwrap();
+        run(&work, &["mv", "old", "renamed"]);
+        commit(&work);
+        // … then more on top that is not, while the base goes on
+        std::fs::write(work.join("both"), "two\nthree\n").unwrap();
+        std::fs::write(work.join("back"), "same\n").unwrap();
+        std::fs::write(work.join("untracked"), "a\nb\n").unwrap();
+        std::fs::write(main.join("elsewhere"), "x\n").unwrap();
+        commit(&main);
+        let expected = [
+            is("both", "M", (2, 1)),
+            is("gone", "D", (0, 2)),
+            is("renamed", "R", (0, 0)),
+            is("untracked", "?", (2, 0)),
+            is("文件", "A", (1, 0)),
+        ];
+        assert_eq!(changed(), expected);
+        let root = crate::app::dunce(&work);
+        let both = diff(&main, &root, "changed", Some("both")).unwrap();
+        assert!(both.contains("-one") && both.contains("+two") && both.contains("+three"), "{both}");
+        assert!(diff(&main, &root, "changed", Some("untracked")).unwrap().contains("+a"));
+        // merged: nothing is left of it
+        commit(&work);
+        run(&main, &["-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "work"]);
+        assert_eq!(changed(), []);
+    }
+
+    #[test]
+    fn a_cards_branch_is_compared_with_the_one_it_was_begun_from() {
+        let top = tempfile::tempdir().unwrap();
+        let main = top.path().join("main");
+        std::fs::create_dir_all(&main).unwrap();
+        repo(&main);
+        let add = |dir: &Path, name: &str| {
+            std::fs::write(dir.join(name), "x\n").unwrap();
+            run(dir, &["add", "."]);
+            run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", name]);
+        };
+        run(&main, &["worktree", "add", "-q", "-b", "next", "../next"]);
+        add(&top.path().join("next"), "of next");
+        run(&main, &["worktree", "add", "-q", "-b", "q/7-step", "../step", "next"]);
+        let step = top.path().join("step");
+        add(&step, "own");
+        std::fs::write(step.join("draft"), "x\n").unwrap();
+        let roots = collect(&main).roots;
+        let root = |branch: &str| roots.iter().find(|r| r.branch == branch).unwrap();
+        let paths = |r: &Root| r.changed.iter().flatten().map(|f| f.path.clone()).collect::<Vec<_>>();
+        let (next, own) = (root("next"), root("q/7-step"));
+        assert_eq!(
+            (own.base.as_deref(), own.ahead_total, paths(own)),
+            (Some("next"), 1, vec!["draft".into(), "own".into()])
+        );
+        assert_eq!((next.base.clone(), next.ahead_total, paths(next)), (root_base(&main), 1, vec!["of next".into()]));
+        let ahead = diff(&main, &own.path, "ahead", None).unwrap();
+        assert!(ahead.contains("own") && !ahead.contains("of next"), "{ahead}");
+        // … and no other branch from there seems to change the same files
+        let touched = touched(&main, |b| b.starts_with("q/")).unwrap();
+        assert_eq!(touched, [("q/7-step".to_string(), ["draft", "own"].map(String::from).into())]);
+    }
+
+    fn root_base(main: &Path) -> Option<String> {
+        branch(&git2::Repository::open(main).unwrap()).ok()
     }
 
     #[test]

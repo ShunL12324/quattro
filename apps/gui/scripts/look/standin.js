@@ -394,9 +394,6 @@ index 81c0f4a..5d11e90 100644
     id: gid,
     name: title,
     cwd: "~/shop",
-    chain_budget: 40,
-    chain_used: 0,
-    paused: false,
     created_at: ago(3000 - gid),
     conversation_snapshot: true,
     last_message_id: 0,
@@ -542,6 +539,16 @@ index 81c0f4a..5d11e90 100644
     const q = url.searchParams;
     if (path === "/groups") return groups;
     if (path === "/health") return { ok: true, version: "0.1.81" };
+    if (path === "/pause") {
+      const project = body?.project ?? null;
+      const on = method === "POST";
+      const since = "2026-01-15T10:00:00Z";
+      return {
+        all: on && project === null ? since : null,
+        projects: on && project !== null ? [{ project, since }] : [],
+        waiting: on ? [{ project: project ?? groups[0].id, members: 3 }] : [],
+      };
+    }
     if (path === "/remote/host")
       return { enabled: false, port: null, addresses: [], name: "", invite: null, requests: [], devices: [] };
     if (/^\/engines\/\w+\/models$/.test(path))

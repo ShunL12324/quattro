@@ -86,6 +86,7 @@ const env = Object.fromEntries(
 );
 Object.assign(env, { QUATTRO_HOME: home });
 
+let limits = []; // more arguments for the daemon
 async function start(bin) {
   port ??= await new Promise((ok) => {
     const s = net.createServer().listen(0, "127.0.0.1", () => {
@@ -98,7 +99,7 @@ async function start(bin) {
   const copy = path.join(dir, exe);
   fs.copyFileSync(bin, copy);
   const log = fs.openSync(path.join(home, "daemon.out"), "a");
-  child = spawn(copy, ["daemon", "--port", String(port)], { env, stdio: ["ignore", log, log] });
+  child = spawn(copy, ["daemon", "--port", String(port), ...limits], { env, stdio: ["ignore", log, log] });
   await until("the daemon", async () => {
     if (child.exitCode !== null) throw new Error(`the daemon exited: ${home}/daemon.out`);
     return fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.ok, () => false);
@@ -152,7 +153,7 @@ async function part(title, f) {
 const refused = (p) => p.then(() => false, () => true);
 
 /** Everything the database holds of a project's main, but for what tells it from a thread. */
-const NEWER = Object.fromEntries(["project", "title", "figure", "titled", "threads", "closed_at", "result", "origin", "person"].map((k) => [k, undefined]));
+const NEWER = Object.fromEntries(["project", "title", "figure", "titled", "threads", "closed_at", "result", "origin", "person", "thread_tasks", "open"].map((k) => [k, undefined]));
 function snapshot(g) {
   const all = {};
   const own = "group_id = ?";
@@ -164,7 +165,9 @@ function snapshot(g) {
 /** What the app shows of a group. */
 const shown = async (g) => {
   const d = await api("GET", `/groups/${g}?conversation=true`);
-  for (const k of ["threads", "split", "titled"]) delete d.group[k];
+  for (const k of ["threads", "split", "titled", "paused", "thread_tasks"]) delete d.group[k];
+  for (const c of d.cards) if (!c.open) delete c.open;
+  d.group = Object.fromEntries(Object.entries(d.group).sort()); // (its fields come in another order since)
   const former = await api("GET", `/groups/${g}/former`);
   // members have these since 0.1.82: empty for everyone from before
   for (const m of [...d.members, ...former]) for (const k of ["title", "last_turn_at"]) if (!m[k]) delete m[k];
@@ -176,12 +179,11 @@ const shown = async (g) => {
 /** The update: a project with a history has threads from then on, and nothing else of it changes. */
 async function history() {
   if (!OLD) throw new Error("QUATTRO_OLD is not given: whose database is updated?");
+  limits = ["--max-running", "0"]; // no turn begins in this part
   await start(OLD);
   const version = (await api("GET", "/health")).version;
   const cfg = { engine: "claude", instructions: "Invented." };
   const g = (await api("POST", "/groups", { name: "shop", cwd, lead: cfg })).id;
-  // nobody is woken: members in error wait, and no engine runs in this part
-  await api("PATCH", `/groups/${g}`, { chain_budget: 0 });
   const team = ["ann", "ben", "cleo", "dan", "eve"];
   for (const [i, name] of team.entries())
     await api("POST", `/groups/${g}/members`, { ...cfg, name, engine: ["claude", "codex", "agy"][i % 3], role: `part ${i}` });
