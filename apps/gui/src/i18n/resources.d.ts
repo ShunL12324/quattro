@@ -24,8 +24,11 @@ export interface Resources {
         "title": "Start with a project";
         "body": "Each project has its own working folder and team. The lead recruits members as the work needs them.";
       };
-      "draining": "Switching to the new background service: members finish their current turn, then the new service takes over.";
+      "draining": "Switching to the new background service: the lead stays reachable, and running turns go on in the new service.";
       "drainingShort": "Switching to the new background service…";
+      "waitsFor": "Updating: waits for {{names}}";
+      "switchNow": "Switch now";
+      "switchNowTip": "They stop at a safe point and go on right after the update";
       "bootHelp": "Retry starting the background service, or quit and reopen Quattro.";
       "bootDetail": "Error details";
       "copyError": "Copy error";
@@ -857,6 +860,7 @@ export interface Resources {
       "boss": "Your call";
       "memory": "Queued: memory is short";
       "place": "Queued: too many at work";
+      "update": "Waits for the update";
     };
     "row": {
       "thisTurn": "this turn";

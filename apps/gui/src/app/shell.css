@@ -37,6 +37,10 @@
     animation: shell-appear var(--fade) var(--ease);
   }
 
+  .switch-status {
+    pointer-events: auto;
+  }
+
   /* a slow version switch: the reconnect pill's place, with a slow blinking dot */
   .switch-dot {
     flex: none;
