@@ -27,8 +27,7 @@
 
   --behind: var(--surface-side);
 
-  box-shadow:
-    var(--edge-page);
+  box-shadow: var(--edge-page);
   color: var(--ink);
   animation: page-in var(--step) var(--ease);
 }
