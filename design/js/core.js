@@ -98,6 +98,7 @@
   function initSeg(seg) {
     if (seg.dataset.ready) return; seg.dataset.ready = 1;
     const thumb = $(".thumb", seg), buttons = $$("button", seg);
+    seg.setAttribute("data-sliding", ""); // its thumb is always there
     let L = 0, R = 0, runs = [];
     const paint = () => { thumb.style.transform = `translateX(${L - 3}px)`; thumb.style.width = `${R - L}px`; };
     const edges = (b) => [b.offsetLeft, b.offsetLeft + b.offsetWidth];
