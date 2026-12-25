@@ -23,7 +23,8 @@ import { type Box, type Layout, LIFT, liftSeen, type View } from "../floor";
 import { CHAIR, type Crowd, type Person, SPEED } from "./crowd";
 import { type Figure, type Kit, SPAN } from "./figures";
 import { Life } from "./life";
-import { solve, STRIDE } from "./poses";
+import { P, solve, STRIDE } from "./poses";
+import { drinks, headset, phone } from "./things";
 
 const LIGHT = `
   vec3 lit(vec3 c, vec3 n, float open) {
@@ -122,7 +123,7 @@ class Many {
     this.fill([]);
   }
 
-  fill(places: Record<string, readonly number[]>[]) {
+  fill(places: Record<string, readonly number[] | number>[]) {
     const g = this.mesh.geometry;
     if (places.length > this.room || !this.room) {
       // (what the card holds for the smaller one is freed with it)
@@ -138,11 +139,14 @@ class Many {
     this.mesh.visible = places.length > 0;
     for (const [name, size] of Object.entries(this.sizes)) {
       const a = g.attributes[name] as InstancedBufferAttribute;
-      places.forEach((p, i) => (a.array as Float32Array).set(p[name], i * size));
+      places.forEach((p, i) => (a.array as Float32Array).set(p[name] as number[], i * size));
       a.needsUpdate = true;
     }
   }
 }
+
+/** Which drink somebody has, always the same one. */
+const kindOf = (name: string) => [...name].reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)!) >>> 0, 5) % 4;
 
 const table = (people: number) =>
   new DataTexture(new Float32Array(people * STRIDE), STRIDE / 4, people, RGBAFormat, FloatType);
@@ -156,6 +160,9 @@ export class Office {
   private readonly desks: Many;
   private readonly doors: Many;
   private readonly spots: Many;
+  private readonly phones: Many;
+  private readonly headsets: Many;
+  private readonly drinks: Many[];
   /** The bones of everybody in the room that is drawn, a row each. */
   private readonly bones = { value: table(16) };
   private readonly lives = new WeakMap<Person, Life>();
@@ -188,6 +195,10 @@ export class Office {
     const leaf = new BoxGeometry(LIFT.w / 2 - 0.02, 0.03, LIFT.h - 0.14).translate(0, 0, (LIFT.h - 0.14) / 2);
     const grey = new Float32Array(leaf.attributes.position.count * 3);
     this.doors = this.add(new Many(leaf.setAttribute("color", new BufferAttribute(grey, 3)), things, { iAt: 4 }));
+    const own = (shape: BufferGeometry) => this.add(new Many(shape, people, { iAt: 4, iRow: 1 }));
+    this.phones = own(phone());
+    this.headsets = own(headset());
+    this.drinks = drinks().map(own);
     for (const figure of kit.figures)
       this.bodies.set(figure.who, {
         figure,
@@ -269,17 +280,26 @@ export class Office {
       this.bones.value.dispose();
       this.bones.value = table(people.length + 8);
     }
-    people.forEach((p, i) => this.pose(p, i, people, now));
+    const wearing = people.map((p, i) => this.pose(p, i, people, now));
     this.bones.value.needsUpdate = true;
     for (const [who, { body, own }] of this.bodies) {
       const mine = people.flatMap((p, i) => (p.figure === who ? [[p, i] as const] : []));
       body.fill(mine.map(([p, i]) => ({ iAt: [p.x, p.y, p.a, seen(p.name)], iRow: [i] })));
       own.fill(mine.flatMap(([p]) => (p.desk ? [{ iAt: [p.desk[0], p.desk[1] + CHAIR, seen(p.name), 1] }] : [])));
     }
+    // (what is on a desk is there also while its owner walks)
+    const things = people.flatMap(({ desk, name }, i) =>
+      desk ? [{ iAt: [desk[0], desk[1] + CHAIR, 0, seen(name)], iRow: [i], kind: kindOf(name) }] : [],
+    );
+    this.phones.fill(things);
+    this.drinks.forEach((all, k) => all.fill(things.filter((t) => t.kind === k)));
+    this.headsets.fill(
+      people.flatMap((p, i) => (wearing[i] ? [{ iAt: [p.x, p.y, p.a, seen(p.name)], iRow: [i] }] : [])),
+    );
     this.gl.render(this.scene, this.camera);
   }
 
-  /** Writes the bones of one of them. */
+  /** Writes the bones of one of them. Returns whether they have a headset on. */
   private pose(p: Person, row: number, all: Person[], now: number) {
     const { build } = (this.bodies.get(p.figure) ?? this.bodies.values().next().value!).figure;
     let life = this.lives.get(p);
@@ -287,6 +307,7 @@ export class Office {
     const busy = all.some((o) => o !== p && this.lives.get(o)?.big);
     const pose = life.at(p.clip, now, busy, p.steps[0]?.way ? p.walked : null, p.speed / SPEED);
     solve(pose, build, this.bones.value.image.data as Float32Array, row * STRIDE);
+    return pose[P.headset] > 0.3;
   }
 
   close() {

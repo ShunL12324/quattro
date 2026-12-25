@@ -2,7 +2,7 @@
 import url from "@design/people/live/figures.bin?url&no-inline";
 import { BufferAttribute, BufferGeometry } from "three";
 
-import { BONES, type Build } from "./poses";
+import { BAKED, type Build } from "./poses";
 
 /** Positions are stored as 16-bit parts of this. */
 export const SPAN = 2;
@@ -33,7 +33,7 @@ export async function loadKit(): Promise<Kit> {
   const file = await new Response(packed.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   const length = new DataView(file).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, length))) as Head;
-  if (head.bones.join() !== BONES.join()) throw new Error("the people have other bones");
+  if (head.bones.join() !== BAKED.join()) throw new Error("the people have other bones");
   const base = 4 + length;
   const floats = ([at, n]: Part) => new Float32Array(file, base + at, n);
   const shorts = ([at, n]: Part) => new Uint16Array(file, base + at, n);

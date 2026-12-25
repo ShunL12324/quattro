@@ -5,6 +5,7 @@ import { type Doing } from "../../../design/figures";
 import { type Layout, LIFT, type Plan } from "../floor";
 import { type Seated } from "../Room";
 import { type Act } from "./acts";
+import { callClip, PICK, PUT } from "./life";
 
 /** A desk's middle is given; the chair stands behind it. */
 export const CHAIR = 0.35;
@@ -19,7 +20,17 @@ const RISE = 0.45;
 /** How many walk at a time, and how long somebody waits for their turn before it is old news. */
 const WALKERS = 2;
 const PATIENCE = 20;
-const TALK = 5;
+/** So many calls are acted out at a time, by so many people together; the others only have their sign. */
+const CALLS = 3;
+const CALLERS = 8;
+/** So many meet in one call, and there are signs for so many calls. */
+const MEETING = 5;
+export const SIGNS = 6;
+/** How long one speaks, at least and at most, and how long a call lasts altogether however much is said. */
+const SPEAKS = [2, 3.4] as const;
+const LONGEST = 30;
+/** A sign comes and goes in this time. */
+const FADE = 0.3;
 const DOORS = 0.45;
 
 /** At the own chair: the rows are too close to stand beside it without hiding a neighbour. */
@@ -36,8 +47,6 @@ interface Step {
   face?: number;
   /** The lift is open meanwhile. */
   open?: boolean;
-  /** Who listens. */
-  to?: Person;
   /** Set as it begins: when, and the length walked. */
   since?: number;
   gone?: number;
@@ -63,6 +72,35 @@ export interface Person {
   steps: Step[];
 }
 
+/** Some of the people talk to each other, each at the own desk: two by phone, more with headsets. */
+interface Call {
+  sign: number;
+  people: Person[];
+  /** When each of them took it up. */
+  since: Map<Person, number>;
+  began: number;
+  until: number;
+  /** Acted out, or only shown by the sign. */
+  moves: boolean;
+  set: boolean;
+  /** Who speaks, who did before, since when and until when. */
+  says: Person;
+  said: Person | null;
+  from: number;
+  next: number;
+}
+/** What hangs over somebody in a call: all of one call have the same. */
+export interface Sign {
+  who: Person;
+  sign: number;
+  set: boolean;
+  /** How visible, and how far they are the one who speaks: 0 to 1. */
+  seen: number;
+  says: number;
+}
+
+const calm = (p: Person) => p.doing !== "ask" && p.doing !== "stuck";
+const part = (t: number) => Math.min(1, Math.max(0, t));
 const chair = ([x, y]: Spot): Spot => [x, y + CHAIR];
 /** The aisle behind a row's chairs. */
 const aisle = ([, y]: Spot) => y + 0.85;
@@ -105,6 +143,7 @@ export class Crowd {
   private plan: Plan | null = null;
   private last = 0;
   private waiting: { act: Act; since: number }[] = [];
+  private calls: Call[] = [];
 
   /** Who sits where and does what. Whoever was here goes on with what they were at; others come or leave by the lift. */
   seat(people: Seated[], { plan }: Layout, now: number) {
@@ -156,7 +195,7 @@ export class Crowd {
     this.people = [...seated, ...left.filter((p) => this.leave(p, comers.length))];
   }
 
-  /** Something happened: whoever it was acts it out as soon as there is room to walk. */
+  /** Something happened: whoever it was acts it out as soon as they are free for it. */
   hear(act: Act, now: number) {
     this.waiting.push({ act, since: now });
   }
@@ -169,6 +208,7 @@ export class Crowd {
   }
   /** Everybody sits (or is gone) without a further step. */
   private settle() {
+    this.calls = [];
     this.people = this.people.filter((p) => p.desk);
     for (const p of this.people) {
       this.stop(p);
@@ -234,15 +274,106 @@ export class Crowd {
     return true;
   }
 
-  /** Begins what waits, if whoever it takes is here and free to walk. */
+  private callOf = (p: Person) => this.calls.find((c) => c.people.includes(p));
+
+  /** Calls them, or takes them into the call one of them is in; false when that has to wait. */
+  private call(all: Person[], now: number): boolean {
+    const running = [...new Set(all.flatMap((p) => this.callOf(p) ?? []))];
+    if (running.length > 1) return false;
+    let [c] = running;
+    const people = [...new Set([...(c?.people ?? []), ...all])];
+    if (people.length > MEETING) return false;
+    if (!c) {
+      const sign = Array.from({ length: SIGNS }, (_, i) => (this.signed + i) % SIGNS).find((i) =>
+        this.calls.every((o) => o.sign !== i),
+      );
+      if (sign === undefined) return false;
+      this.signed = sign + 1;
+      const acted = this.calls.filter((o) => o.moves);
+      const moves = acted.length < CALLS && acted.reduce((n, o) => n + o.people.length, 0) + people.length <= CALLERS;
+      const fresh = { sign, moves, people, set: false, since: new Map<Person, number>(), began: now, until: now };
+      c = { ...fresh, says: all[0], said: null, from: now, next: 0 };
+      this.calls.push(c);
+    }
+    // (whoever is putting the phone away picks it up again; for a third one all change to headsets)
+    const anew = now > c.until - PUT || c.set !== people.length > 2;
+    for (const p of people) if (anew || !c.since.has(p)) c.since.set(p, now);
+    c.people = people;
+    c.set = people.length > 2;
+    if (anew) c.next = now + PICK + this.breath();
+    c.until = Math.max(c.until, Math.min(c.began + LONGEST, now + PICK + PUT + Math.max(3, people.length) * 2.7));
+    return true;
+  }
+  private signed = 0;
+  private spoken = 0;
+  private breath = () => SPEAKS[0] + (SPEAKS[1] - SPEAKS[0]) * ((++this.spoken * 0.618) % 1);
+
+  /** Lets the calls go on: who speaks now, and which are over. */
+  private listen(now: number) {
+    this.calls = this.calls.filter((c) => {
+      const here = c.people.filter((p) => p.desk && !p.steps.length && this.people.includes(p));
+      if (here.length < c.people.length) {
+        c.people = here;
+        // (the last one there puts the phone away)
+        if (here.length < 2) c.until = Math.min(c.until, now + PUT);
+      }
+      if (now >= c.until || !here.length) return false;
+      if (now >= c.next || !here.includes(c.says)) {
+        c.said = c.says;
+        c.says = here[(here.indexOf(c.says) + 1) % here.length];
+        c.from = now;
+        c.next = now + this.breath();
+      }
+      return true;
+    });
+  }
+  /** What somebody does in their call; null for who only has its sign. */
+  private inCall(p: Person, now: number): string | null {
+    const c = this.callOf(p);
+    if (!c?.moves || !calm(p)) return null;
+    const thing = c.set ? "headset" : "phone";
+    if (now > c.until - PUT) return `${thing} ${c.set ? "off" : "down"}`;
+    if (now < c.since.get(p)! + PICK) return `${thing} ${c.set ? "on" : "up"}`;
+    const says = c.says === p;
+    // (who speaks to several looks at the one who spoke before)
+    const to = says
+      ? c.said && c.said !== p && c.people.includes(c.said)
+        ? c.said
+        : c.people.find((o) => o !== p)
+      : c.says;
+    return callClip(c.set, says, Math.sign(Math.round((to ?? p).x - p.x)) as -1 | 0 | 1);
+  }
+  /** The signs over all who are in a call now. */
+  signs(now: number): Sign[] {
+    return this.calls.flatMap((c) =>
+      c.people.map((who) => {
+        const turned = part((now - c.from) / FADE);
+        return {
+          who,
+          sign: c.sign,
+          set: c.set,
+          seen:
+            part((now - c.since.get(who)!) / FADE + Number(c.since.get(who)! > c.began)) * part((c.until - now) / FADE),
+          says: who === c.says ? turned : who === c.said ? 1 - turned : 0,
+        };
+      }),
+    );
+  }
+
+  /** Begins what waits, if whoever it takes is here and free. */
   private begin(now: number) {
     this.waiting = this.waiting.filter(({ act: { what, who, to }, since }) => {
       if (now - since > PATIENCE) return false;
       const p = this.people.find((o) => o.name === who);
-      const other = this.people.find((o) => o.name === to);
-      if (!p?.desk || !other?.desk || p.steps.length || other.steps.length || this.walking() >= WALKERS) return true;
+      if (!p?.desk || p.steps.length) return true;
+      if (what === "discuss") {
+        const others = to.flatMap((name) => this.people.filter((o) => o.name === name && o.desk && !o.steps.length));
+        return !others.length || !this.call([p, ...others.slice(0, MEETING - 1)], now);
+      }
+      const other = this.people.find((o) => o.name === to[0]);
+      if (!other?.desk || other.steps.length || this.callOf(p) || this.walking() >= WALKERS) return true;
       // who has a question or is stuck stays where they can be seen
-      if (p.doing === "ask" || p.doing === "stuck") return true;
+      if (!calm(p)) return true;
       const plan = this.plan!;
       // (beside the last desk of a row there is room, and nobody sits in front)
       const last = plan.desks.every(([x]) => x <= other.desk![0]);
@@ -252,8 +383,8 @@ export class Crowd {
       const face = Math.atan2(-from * 0.72, aisle(other.desk) - chair(other.desk)[1]);
       p.steps = [
         { clip: "stand", dur: RISE },
-        { clip: what === "hand" ? "carry" : "walk", way: round(there) },
-        what === "hand" ? { clip: "submit", dur: 2.4, face } : { clip: "talk", dur: TALK, face, to: other },
+        { clip: "carry", way: round(there) },
+        { clip: "submit", dur: 2.4, face },
         { clip: "walk", way: round([...there].reverse()) },
       ];
       return false;
@@ -265,8 +396,8 @@ export class Crowd {
     const dt = Math.min(0.1, Math.max(0, now - this.last));
     this.last = now;
     if (this.waiting.length) this.begin(now);
+    if (this.calls.length) this.listen(now);
     let open = false;
-    const listens = new Map<Person, string>();
     for (const p of this.people) {
       const s = p.steps[0];
       let face = 0;
@@ -286,7 +417,6 @@ export class Crowd {
           p.speed = 0;
           face = s.face ?? p.a;
           if (now - s.since >= s.dur!) p.steps.shift();
-          else if (s.to) listens.set(s.to, p.x < s.to.x ? "listen-left" : "listen-right");
         }
       }
       const d = Math.atan2(Math.sin(face - p.a), Math.cos(face - p.a));
@@ -299,8 +429,7 @@ export class Crowd {
       if (p.steps.length) continue;
       p.speed = 0;
       // (a question or a fault goes before a colleague)
-      const free = p.doing !== "ask" && p.doing !== "stuck";
-      p.clip = (free && listens.get(p)) || CLIP[p.doing];
+      p.clip = this.inCall(p, now) ?? CLIP[p.doing];
     }
     const to = Number(open);
     this.lift += Math.max(-dt * 2.6, Math.min(dt * 2.6, to - this.lift));
