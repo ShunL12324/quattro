@@ -5,7 +5,20 @@ import people from "@design/people/live/figures.bin?inline";
 import { loadKit } from "../../../../apps/gui/src/features/office/live/figures";
 import { callClip, Life } from "../../../../apps/gui/src/features/office/live/life";
 import { P } from "../../../../apps/gui/src/features/office/live/poses";
-import { CORNER, desks, ground, lounge, type Pack, pack, type Pod, reach, type Seat, seen, type Spot, TEXT } from "./plan";
+import {
+  CORNER,
+  desks,
+  ground,
+  lounge,
+  type Pack,
+  pack,
+  type Pod,
+  reach,
+  type Seat,
+  seen,
+  type Spot,
+  TEXT,
+} from "./plan";
 import { type Rgb, Stage } from "./scene";
 import { round, smooth } from "./way";
 
@@ -49,7 +62,7 @@ export interface Calls {
   onHover(id: string | null, name: string | null): void;
   /** There is no graphics card to speak of: nothing will be seen here, the places are still told. */
   onFail?(): void;
-  /** Whenever something is somewhere else. `more`: how many groups are beyond the left and the right side. */
+  /** Whenever something is somewhere else. `more`: how many groups, the sofas among them, are beyond the left and the right side. */
   onPlace(places: Place[], view: { scale: number; more: { left: number; right: number } }): void;
 }
 export interface Floor {
@@ -192,8 +205,10 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   /** Too slow for this computer: pictures only when something changes, until then. */
   let slow = 0;
-  const calm = () =>
-    still.matches || document.documentElement.dataset.motion === "reduced" || performance.now() < slow;
+  const calm = () => {
+    const { motion } = document.documentElement.dataset;
+    return (motion ? motion === "reduce" : still.matches) || performance.now() < slow;
+  };
 
   // ------------------------------------------------------------------------------------------------------- colours
   function colours() {
@@ -229,7 +244,10 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   const order = () => {
     const free = [...stands.values()].filter((s) => s.id === FREE || isCorner(s.id));
     const lead = stands.get(LEAD);
-    return [...(lead ? [lead] : []), ...groups.flatMap((g) => stands.get(g.id) ?? []), ...free];
+    const all = groups.flatMap((g) => stands.get(g.id) ?? []);
+    // (where nobody has work, the people come first)
+    const quiet = groups.every((g) => g.state === "still");
+    return [...(lead ? [lead] : []), ...(quiet ? [...free, ...all] : [...all, ...free])];
   };
   let groups: Group[] = [];
 
@@ -239,7 +257,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     if (!width || !height || !all.length) return;
     layout = pack(
       all.map((s) => s.pod),
-      { width, height, ...ROOM },
+      { width, height, ...ROOM, top: height < 150 ? 2 : ROOM.top, bottom: height < 150 ? 0 : ROOM.bottom },
     );
     const k = layout.scale;
     const old = all.map((s) => [s.x + s.dx, s.y + s.dy, s.text.width] as const);
@@ -276,23 +294,25 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
 
   function tell() {
     const more = { left: 0, right: 0 };
-    const places = order().filter((s) => !isCorner(s.id)).map((s): Place => {
-      const [x, y] = middle(s);
-      const at = onScreen(x, y);
-      const label = { x: at.x - s.text.x / view.px, y: at.y + s.text.y / view.px };
-      const { hx, hy } = s.pod;
-      const corners = [
-        [-hx, hy],
-        [hx, hy],
-        [hx, -hy],
-        [-hx, -hy],
-      ].map(([i, j]) => onScreen(x + i, y + j));
-      const [left, right] = [min(label.x, corners[3].x), max(...corners.map((c) => c.x))];
-      const inside = (min(right, width - 14) - max(left, 14)) / max(1, right - left);
-      const shown = max(0, min(1, (inside - 0.45) / 0.45)) * s.seen.value;
-      if (s.group && shown < 0.4) more[left < width / 2 ? "left" : "right"]++;
-      return { id: s.id, corners, label, width: s.text.width / view.px, shown };
-    });
+    const places = order()
+      .filter((s) => !isCorner(s.id))
+      .map((s): Place => {
+        const [x, y] = middle(s);
+        const at = onScreen(x, y);
+        const label = { x: at.x - s.text.x / view.px, y: at.y + s.text.y / view.px };
+        const { hx, hy } = s.pod;
+        const corners = [
+          [-hx, hy],
+          [hx, hy],
+          [hx, -hy],
+          [-hx, -hy],
+        ].map(([i, j]) => onScreen(x + i, y + j));
+        const [left, right] = [min(label.x, corners[3].x), max(...corners.map((c) => c.x))];
+        const inside = (min(right, width - 14) - max(left, 14)) / max(1, right - left);
+        const shown = max(0, min(1, (inside - 0.45) / 0.45)) * s.seen.value;
+        if ((s.group || s.id === FREE) && shown < 0.4) more[left < width / 2 ? "left" : "right"]++;
+        return { id: s.id, corners, label, width: s.text.width / view.px, shown };
+      });
     calls.onPlace(places, { scale: 1 / view.px, more });
   }
 
@@ -373,7 +393,9 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       const many = corners.map((id) => want.get(id)?.length ?? 0);
       put(corners[many.indexOf(min(...many))], p);
     }
-    const before = new Map([...bodies].map(([name, b]) => [name, b.at && !b.steps.length ? out(b.at, seatOf(b)!) : null]));
+    const before = new Map(
+      [...bodies].map(([name, b]) => [name, b.at && !b.steps.length ? out(b.at, seatOf(b)!) : null]),
+    );
     const last = new Map([...bodies].map(([name, b]) => [name, { at: b.at, seat: b.seat }]));
     groups = state.groups;
     for (const id of [LEAD, ...groups.map((g) => g.id), ...corners]) {
@@ -383,9 +405,15 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         if (id === LEAD) stands.delete(id);
         if (id === LEAD || !state.people.length) continue;
       }
-      const room = max(s?.room ?? 0, here.length, id === LEAD ? 1 : isCorner(id) ? CORNER : id === FREE ? (here.length > 3 ? CORNER : 1) : 2);
+      const room = max(
+        s?.room ?? 0,
+        here.length,
+        id === LEAD ? 1 : isCorner(id) ? CORNER : id === FREE ? (here.length > 3 ? CORNER : 1) : 2,
+      );
       if (!s || s.room !== room) {
-        const pod = corners.includes(id) ? lounge(room, id !== FREE) : desks(room, id === LEAD || (room < 3 && hash(id) % 3 === 0));
+        const pod = corners.includes(id)
+          ? lounge(room, id !== FREE)
+          : desks(room, id === LEAD || (room < 3 && hash(id) % 3 === 0));
         const seats = pod.seats.map((seat, i): Desk => {
           const old = s?.seats[i];
           return {
@@ -486,7 +514,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       trip = null;
       view = goal();
     }
-    for (const s of stands.values()) s.dim.to = near !== null && s.id !== near ? 0.5 : s.group?.state === "still" ? 0.55 : 0;
+    for (const s of stands.values())
+      s.dim.to = near !== null && s.id !== near ? 0.5 : s.group?.state === "still" ? 0.55 : 0;
     run();
   }
 
@@ -695,7 +724,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       frame = requestAnimationFrame(tick);
       return;
     }
-    const dt = min(0.1, (at - drawn) / 1000);
+    // (without motion everything is where it belongs in one step)
+    const dt = calm() ? 10 : min(0.1, (at - drawn) / 1000);
     drawn = at;
     beat = calm() ? 0 : dt;
     clock += beat;
