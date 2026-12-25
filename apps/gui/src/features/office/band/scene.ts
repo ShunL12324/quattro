@@ -23,7 +23,7 @@ import {
 } from "three";
 
 import { type Kit, SPAN } from "../live/figures";
-import { solve, STRIDE, type Pose } from "../live/poses";
+import { type Pose, solve, STRIDE } from "../live/poses";
 import { drinks, headset, phone } from "../live/things";
 import { TILT, TURN } from "./plan";
 import { type Shape, SHAPES } from "./things";

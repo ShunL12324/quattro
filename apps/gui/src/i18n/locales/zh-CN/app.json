@@ -258,6 +258,13 @@
     "free_other": "{{count}} 人空闲",
     "quiet": "这个项目里现在没有人在工作。",
     "turnBack": "转回原来的角度",
-    "allFree": "大家都空闲"
+    "allFree": "大家都空闲",
+    "lead": "分配工作",
+    "resting_other": "{{count}} 人空闲",
+    "asks": "有问题",
+    "answered": "已回答 · {{name}} 继续",
+    "atWork_other": "{{count}} 人在工作",
+    "more": "更多 thread",
+    "resize": "拖动调整办公室高度"
   }
 }

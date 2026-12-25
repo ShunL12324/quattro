@@ -27,6 +27,7 @@ import i18n from "../../i18n";
 import { type Action as RunAction, ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
 import { focusComposer, jumpToMessage } from "../../lib/focus";
 import { besideName, nameAndTitle, roleLabel, shownName } from "../../lib/format";
+import { useNewLook } from "../../lib/prefs";
 import { LONG, rough } from "../../lib/span";
 import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -59,6 +60,7 @@ export function MemberList({
   onAdd: () => void;
 }) {
   const { t } = useTranslation(["members", "common"]);
+  const newLook = useNewLook();
   // (the same people for as long as nobody does something else: a step draws no room again)
   const key = JSON.stringify(seatsOf(members, forms));
   const people = useMemo(() => JSON.parse(key) as Seated[], [key]);
@@ -79,14 +81,17 @@ export function MemberList({
             <Icon name="chevron-down" size={14} />
           </button>
         </div>
-        <TurnBack />
+        {!newLook && <TurnBack />}
         <button type="button" className="tool mini" {...tip(t("list.add"))} aria-label={t("list.add")} onClick={onAdd}>
           <Icon name="invite" size={16} />
         </button>
       </div>
-      <Activity mode={folded ? "hidden" : "visible"}>
-        <Room id={groupId} people={people} team={members.length} known={members.length > 0} onOpen={open} />
-      </Activity>
+      {/* (the new look has the office above the chat) */}
+      {!newLook && (
+        <Activity mode={folded ? "hidden" : "visible"}>
+          <Room id={groupId} people={people} team={members.length} known={members.length > 0} onOpen={open} />
+        </Activity>
+      )}
       <section className="team-list" aria-label={t("list.title")} hidden={folded && !rows.length}>
         {rows.map((m) => (
           <MemberRow key={m.id} groupId={groupId} m={m} form={forms[m.name]} />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type Group, type Member } from "../../../lib/api";
-import { bandOf } from "./who";
+import { bandOf, hold } from "./who";
 
 const now = Date.parse("2026-12-25T12:00:00+08:00");
 const work = (state: string) => ({ state }) as Group["work"];
@@ -9,7 +9,15 @@ const thread = (id: number, more: Partial<Group> = {}) =>
   ({ id, project: 1, created_at: `2026-12-0${id}T08:00:00+08:00`, work: work("working"), ...more }) as Group;
 const main = thread(1, { project: undefined, work: undefined });
 const at = (name: string, more: Partial<Member> = {}) =>
-  ({ name, is_lead: name === "lead", status: "idle", waiting: null, last_turn_at: null, activity: "", ...more }) as Member;
+  ({
+    name,
+    is_lead: name === "lead",
+    status: "idle",
+    waiting: null,
+    last_turn_at: null,
+    activity: "",
+    ...more,
+  }) as Member;
 const busy = { status: "working" } as const;
 const band = (threads: Group[], members: Record<number, Member[]>, here: number | null = null) =>
   bandOf(threads, members, {}, now, here);
@@ -53,7 +61,10 @@ describe("the office floor", () => {
   it("keeps whoever has just finished at the desk of the last turn", () => {
     const b = band([main, thread(2), thread(3)], {
       1: [at("mira"), at("kai")],
-      2: [at("mira", { last_turn_at: "2026-12-25T11:50:00+08:00" }), at("kai", { last_turn_at: "2026-12-25T09:00:00+08:00" })],
+      2: [
+        at("mira", { last_turn_at: "2026-12-25T11:50:00+08:00" }),
+        at("kai", { last_turn_at: "2026-12-25T09:00:00+08:00" }),
+      ],
       3: [at("mira", { last_turn_at: "2026-12-25T11:40:00+08:00" })],
     });
     expect(b.people.map((p) => p.at)).toEqual(["2", null]);
@@ -63,5 +74,14 @@ describe("the office floor", () => {
     const quiet = { 1: [at("lead"), at("mira")] };
     expect(band([main], quiet).groups).toEqual([]);
     expect(band([main], { 1: [at("lead"), at("mira", busy)] }).groups.map((g) => g.id)).toEqual([1]);
+  });
+
+  it("leaves a thread answered on the floor where it was for a moment", () => {
+    const after = band([main, thread(2), thread(3)], {});
+    expect(hold(after, { id: 2, name: "Mei", order: [2, 3] }).groups).toEqual([
+      { id: 2, standing: "idle" },
+      { id: 3, standing: "working" },
+    ]);
+    expect(hold(after, null)).toBe(after);
   });
 });

@@ -4,7 +4,7 @@ const KEY = "quattro.officeHeight";
 const SHARE = 0.27;
 const LEAST = 150;
 /** Without 3D: a row of heads with their names. */
-const FLAT = 112;
+const FLAT = 128;
 
 const read = () => {
   const n = Number(localStorage.getItem(KEY));
@@ -34,7 +34,5 @@ export function heightIn(column: number, flat: boolean, wish = chosen) {
 export function setBandHeight(px: number) {
   if (px === height) return;
   height = px;
-  if (px) document.documentElement.style.setProperty("--floor", `${px}px`);
-  else document.documentElement.style.removeProperty("--floor");
   for (const told of listeners) told();
 }
