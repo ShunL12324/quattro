@@ -400,7 +400,7 @@ impl App {
         let (g, threads) = {
             let db = self.db();
             if db.group(id)?.project.is_some() {
-                bail!("a thread has its project's name, folder and relay budget; change them there");
+                bail!("a thread has its project's name, folder; change them there");
             }
             let g = db.update_group(id, name, cwd.as_deref(), chain_budget)?;
             (g, db.threads(id)?)

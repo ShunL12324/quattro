@@ -190,10 +190,23 @@ pub fn format_team_with(team: &[Member], more: impl Fn(&Member) -> (String, Stri
     format_team_lines(team, true, more)
 }
 
+/// The team without what each is doing.
+fn format_roster(team: &[Member]) -> String {
+    let mut s = format!("- {BOSS}: the human boss\n");
+    team.iter().for_each(|m| s.push_str(&format!("- {}\n", member_head(m))));
+    s
+}
+
+/// `kai · Backend (claude): what it does`.
+fn member_head(m: &Member) -> String {
+    let lead = if m.is_lead { ", lead" } else { "" };
+    let role = if m.role.trim().is_empty() { String::new() } else { format!(": {}", m.role.trim()) };
+    format!("{} ({}{lead}){role}", who(m), m.engine)
+}
+
 fn format_team_lines(team: &[Member], verbose: bool, more: impl Fn(&Member) -> (String, String)) -> String {
     let mut s = format!("- {BOSS}: the human boss\n");
     for m in team {
-        let lead = if m.is_lead { ", lead" } else { "" };
         let state = match (m.status.as_str(), &m.waiting) {
             ("working", _) if verbose && !m.activity.is_empty() => format!("working: {}", m.activity),
             ("working", _) => working_summary(m).to_string(),
@@ -201,8 +214,7 @@ fn format_team_lines(team: &[Member], verbose: bool, more: impl Fn(&Member) -> (
             (other, _) => other.to_string(),
         };
         let (inside, after) = more(m);
-        let role = if m.role.trim().is_empty() { String::new() } else { format!(": {}", m.role.trim()) };
-        s.push_str(&format!("- {} ({}{lead}){role} [{state}{inside}]{after}\n", who(m), m.engine));
+        s.push_str(&format!("- {} [{state}{inside}]{after}\n", member_head(m)));
     }
     s
 }
@@ -294,8 +306,8 @@ pub struct Wake<'a> {
     pub boss_on: Option<String>,
     /// The group library's index, or what changed in it since the member last looked (App::library_for_wake).
     pub library: Option<String>,
-    /// For the lead: the relay budget, once most of it is spent (`relay`).
-    pub relay: Option<String>,
+    /// For the lead: how the work stands (crate::right_now).
+    pub right_now: Option<String>,
     /// Where threads are tasks: how this one stands; in the main chat, for its lead: every open one.
     pub work: Vec<(i64, String, ThreadWork)>,
     /// For a front desk that starts afresh: what it needs to know (crate::desk).
@@ -303,7 +315,7 @@ pub struct Wake<'a> {
 }
 
 /// One thread that is a task: its number and title, and how it stands.
-fn format_work(id: i64, title: &str, w: &ThreadWork) -> String {
+pub fn format_work(id: i64, title: &str, w: &ThreadWork) -> String {
     let mut s = format!("#{id} {title} · {} · owner {}", w.state, w.owner);
     if w.steps.total > 0 {
         s.push_str(&format!(" · {} of {} steps done", w.steps.done, w.steps.total));
@@ -321,11 +333,22 @@ fn format_work(id: i64, title: &str, w: &ThreadWork) -> String {
     s
 }
 
+/// Open threads told in full in a wake-up.
+const OPEN_THREADS: usize = 12;
+
 /// The task a thread is, or the open threads as the front desk sees them.
 fn work(w: &Wake) -> String {
     if w.group.project.is_none() {
-        let list: Vec<String> = w.work.iter().map(|(id, t, k)| format!("- {}\n", format_work(*id, t, k))).collect();
-        return format!("## Open threads\n{}\n", if list.is_empty() { "(none)\n".into() } else { list.concat() });
+        // those that may need the front desk first; the rest are in `quattro now`
+        let turn = |s: &str| ["stopped", "asks", "idle", "waits"].iter().position(|x| *x == s).unwrap_or(9);
+        let mut threads: Vec<_> = w.work.iter().collect();
+        threads.sort_by_key(|(id, _, k)| (turn(&k.state), *id));
+        let shown = threads.iter().take(OPEN_THREADS);
+        let mut list: String = shown.map(|(id, t, k)| format!("- {}\n", format_work(*id, t, k))).collect();
+        if threads.len() > OPEN_THREADS {
+            list.push_str(&format!("- … and {} more: `quattro now`\n", threads.len() - OPEN_THREADS));
+        }
+        return format!("## Open threads\n{}\n", if list.is_empty() { "(none)\n" } else { &list });
     }
     let Some((id, title, k)) = w.work.first() else { return String::new() };
     let mut s = format!("## This task\n{}\n", format_work(*id, title, k));
@@ -337,14 +360,6 @@ fn work(w: &Wake) -> String {
     }
     s.push('\n');
     s
-}
-
-/// The lead's line about the relay budget.
-pub fn relay(used: i64, budget: i64) -> String {
-    format!(
-        "Relay budget: members have woken each other {used} of {budget} times since the boss last spoke. At {budget} \
-         the team pauses until the boss speaks: bring the chain to a close, or tell the boss before it pauses.\n"
-    )
 }
 
 /// Where a member woken in a thread is. (Not in the system prompt: a thread is titled later, and a
@@ -387,8 +402,10 @@ pub fn wake(w: &Wake) -> String {
     if let Some(m) = &w.memory {
         s.push_str(m);
     }
-    s.push_str(&format!("## Team\n{}\n", format_team(w.team)));
-    if let Some(r) = &w.relay {
+    // (Right now says who is at work and who waits)
+    let team = if w.right_now.is_some() { format_roster(w.team) } else { format_team(w.team) };
+    s.push_str(&format!("## Team\n{team}\n"));
+    if let Some(r) = &w.right_now {
         s.push_str(r);
         s.push('\n');
     }
@@ -456,7 +473,6 @@ mod tests {
             let v = Vars { member: m, group: &g, scratch: "/s" };
             texts.push((format!("system (lead: {})", m.is_lead), system(&v)));
         }
-        texts.push(("relay".into(), relay(7, 10)));
         texts.push(("live".into(), live(&[])));
         for (what, text) in texts {
             assert_eq!(non_english(&text), None, "{what}");
@@ -544,7 +560,6 @@ mod tests {
             cwd: "/p".into(),
             chain_budget: 0,
             chain_used: 0,
-            paused: false,
             im_channel: None,
             created_at: String::new(),
             project: None,
@@ -577,7 +592,7 @@ mod tests {
                 im: None,
                 boss_on: None,
                 library: None,
-                relay: None,
+                right_now: None,
                 work: vec![],
                 memory: None,
             })
@@ -651,7 +666,7 @@ mod tests {
                 im: None,
                 boss_on: None,
                 library: None,
-                relay: None,
+                right_now: None,
                 work: vec![(5, "Footer".into(), work.clone())],
                 memory: None,
             })
@@ -741,7 +756,7 @@ mod tests {
                 im: None,
                 boss_on,
                 library: None,
-                relay: None,
+                right_now: None,
                 work: vec![],
                 memory: None,
             })

@@ -39,7 +39,7 @@ export function Composer({
   forms: Record<string, string>;
   /** Floating control anchored above the dock (jump to latest). */
   before?: ReactNode;
-  /** A line above the composer (the team paused at its hand-off limit). */
+  /** A line above the composer (who stays stopped in a reopened thread). */
   notice: ReactNode;
   /** Set when this remote group's paired computer is not online: read-only composer. */
   remoteHost?: RemoteHost;

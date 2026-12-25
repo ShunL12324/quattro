@@ -3,7 +3,6 @@
   "emptyTitle": "对话从这里开始",
   "empty": "说一句你要什么，负责人会接手。",
   "startMessage": "写第一条消息",
-  "paused": "成员之间的接力达到上限，团队已暂停。发送消息即可继续。",
   "dayTime": "{{day}} · {{time}}",
   "message": {
     "actions": "消息操作",
