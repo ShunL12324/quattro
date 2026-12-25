@@ -13,7 +13,7 @@ import { type Member } from "../../lib/api";
 import { actions, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
 import { mainOf, threadTasks } from "../../lib/threads";
 import { Seg } from "../../ui/Seg";
-import { ChangesTab } from "../changes/ChangesTab";
+import { ChangesList } from "../changes/ChangesList";
 import { FilesTab } from "../files/FilesTab";
 import { GraphTab } from "../graph/GraphTab";
 import { LibraryTab } from "../library/LibraryTab";
@@ -197,7 +197,7 @@ const TabPane = memo(function TabPane({
   return (
     <div ref={body} className="panel-tab" role="tabpanel" aria-label={label} onScroll={onScroll}>
       {tab === "tasks" && <TasksTab groupId={groupId} />}
-      {tab === "changes" && <ChangesTab key={seq} groupId={groupId} />}
+      {tab === "changes" && <ChangesList key={seq} groupId={groupId} />}
       {tab === "graph" && <GraphTab groupId={groupId} />}
       {tab === "files" && <FilesTab groupId={groupId} />}
       {tab === "library" && <LibraryTab groupId={groupId} />}
