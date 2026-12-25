@@ -9,6 +9,7 @@ import { useForms } from "../../design/helpers";
 import { errorText, type Group, sibling } from "../../lib/api";
 import { goTo } from "../../lib/focus";
 import { runError, shortWhen, shownName } from "../../lib/format";
+import { rough } from "../../lib/span";
 import { actions, EMPTY, groupChanges, useStore, useTeam } from "../../lib/store";
 import { mainOf, stateOf, threadTitle } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -20,7 +21,7 @@ import { currentAction, useLastRun } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 import { Brief } from "./Brief";
 import { type ChangedFile, diffOf, stepFiles, threadFiles, totals } from "./changedFiles";
-import { stepsOf, useSpan } from "./folds";
+import { stepsOf } from "./folds";
 import { Fold, type Mark, Part, Ring, Sep } from "./parts";
 import { Checks, DoneSteps, OpenSteps } from "./Steps";
 import { useFacts } from "./useFacts";
@@ -52,7 +53,6 @@ export function ThreadPage({ group: g }: { group: Group }) {
   const changes = useThreadChanges(groupId);
   const owner = g.work?.owner ?? "";
   const failed = useStore((s) => s.members[groupId]?.find((m) => m.name === owner)?.status === "error");
-  const span = useSpan();
 
   const steps = stepsOf(cards);
   const done = steps.filter((c) => c.status === "done").length;
@@ -84,7 +84,9 @@ export function ThreadPage({ group: g }: { group: Group }) {
             <>
               {shortWhen(g.closed_at)}
               <Sep />
-              {t("thread.took", { time: span((Date.parse(g.closed_at) - Date.parse(g.created_at)) / 1000) })}
+              {t("thread.took", {
+                time: rough(Math.max(60, (Date.parse(g.closed_at) - Date.parse(g.created_at)) / 1000)),
+              })}
             </>
           ) : (
             steps.length > 0 && t("thread.steps", { done, total: steps.length })
@@ -117,7 +119,7 @@ export function ThreadPage({ group: g }: { group: Group }) {
         fileRow={row}
       />
       {state !== "done" && <Changes groupId={groupId} files={files} row={row} />}
-      {!steps.length && state !== "done" && (
+      {!steps.length && state !== "done" && state !== "failed" && (
         <p className="rp-quiet">
           {owner && state !== "idle" ? t("thread.noSteps", { name: shownName(owner) }) : t("thread.noStepsIdle")}
         </p>
@@ -237,7 +239,6 @@ function Owner({ group: g, forms }: { group: Group; forms: Record<string, string
   const member = useStore((s) => s.members[g.id]?.find((m) => m.name === name));
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const closed = !!g.closed_at;
   const waits = stateOf(g) === "waits" ? (g.work?.waiting_on ?? []) : [];
   const titles = waits.flatMap((id) => groups.find((x) => x.id === sibling(g.id, id)) ?? []).map(threadTitle);
   const items: Action[] = members.map((m) => ({
@@ -251,27 +252,28 @@ function Owner({ group: g, forms }: { group: Group; forms: Record<string, string
         void api.updateWork(g.id, { owner: m.name }).catch((e: unknown) => actions.fail(errorText(e)));
     },
   }));
+  const who = name ? (
+    <>
+      <Avatar form={forms[name]} seed={`${g.id}:${name}`} size="sm" />
+      <b>{shownName(name)}</b>
+      <span>{t("thread.owner")}</span>
+    </>
+  ) : (
+    <span>{t("thread.noOwner")}</span>
+  );
+  if (g.closed_at) return <div className="rp-owner">{who}</div>;
   return (
     <>
       <button
         ref={button}
         type="button"
         className="rp-owner"
-        disabled={closed}
         aria-haspopup="menu"
-        {...tip(closed ? "" : t("thread.changeOwner"))}
+        {...tip(t("thread.changeOwner"))}
         onClick={(e) => setMenu(anchorFromElement(e.currentTarget))}
       >
-        {name ? (
-          <>
-            <Avatar form={forms[name]} seed={`${g.id}:${name}`} size="sm" />
-            <b>{shownName(name)}</b>
-            <span>{t("thread.owner")}</span>
-          </>
-        ) : (
-          <span>{t("thread.noOwner")}</span>
-        )}
-        {!closed && (titles.length > 0 || member?.status === "working") && (
+        {who}
+        {(titles.length > 0 || member?.status === "working") && (
           <span className="rp-end">
             {titles.length ? (
               t("thread.waitsOn", { what: titles.join(t("common:listSeparator")) })

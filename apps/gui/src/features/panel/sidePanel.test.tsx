@@ -12,7 +12,7 @@ import { getState } from "../../lib/store";
 import { Panel } from "./Panel";
 
 vi.mock("../../design", async (load) => ({ ...(await load<object>()), Icon: () => null }));
-vi.mock("./MemberList", () => ({ MemberList: () => <p>members</p> }));
+vi.mock("./MemberList", () => ({ MemberList: () => <p data-members /> }));
 vi.mock("./TabPane", () => ({ TabPane: () => null }));
 
 const at = "2026-01-15T10:00:00Z";
@@ -93,10 +93,12 @@ it("shows a thread's goal, steps, proof and files on one page", async () => {
   expect(part("next")!.textContent).toContain("Waits for “step 11”");
   expect(part("steps")!.textContent).toContain("1 finished");
   await click('[data-part="steps"] .rp-foldline');
-  expect(part("steps")!.textContent).toContain("1 file · 1 check passed");
+  expect(part("steps")!.textContent).toContain("1 file· 1 check passed");
   expect(part("changes")!.textContent).toContain("8 files");
   expect(part("changes")!.textContent).toContain("2 more");
+  await click(".rp-goal");
   expect(host.textContent).toContain("Put it on one page");
+  await click(".rp-goal");
   await click('[data-part="live"] .rp-row');
   expect(getState().taskDetail).toBe(10);
 });
@@ -133,7 +135,7 @@ it("leaves today's panel to the main chat and to everyone without the switch", a
   setPref("newLook", false);
   await show(2);
   expect(host.querySelector(".rp")).toBeNull();
-  expect(host.textContent).toContain("members");
+  expect(host.querySelector("[data-members]")).not.toBeNull();
 });
 
 it("saves a changed goal", async () => {
