@@ -475,7 +475,7 @@ export function ThreadPane({ project }: { project: number }) {
         <NewThreadButton project={project} />
       </div>
       <label className="thread-find">
-        <Icon name="search" size={15} />
+        <Icon name="search" size={16} />
         <input
           type="text"
           value={find}

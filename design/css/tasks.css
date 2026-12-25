@@ -32,11 +32,12 @@
   container-type: inline-size;
   min-height: 0;
 }
-/* Fade only the scrollable rows. */
+/* Space outside the scroll port leaves the last name fully visible. */
 .team-list {
-  --team-fade: var(--panel-pad);
+  margin-block-start: var(--panel-pad);
+  padding-block: 0;
+  padding-inline-end: var(--u1);
   overflow: auto;
-  scrollbar-width: none;
   overflow-anchor: none;
 }
 .team-surface {
@@ -52,13 +53,19 @@
 [data-team-sized] .team-surface {
   max-height: calc(100% - var(--tabs-min));
 }
-/* As tall as its rows, up to eight and the line of those at rest; the divider sets another height. */
+/* Show whole rows up to the panel limit. A manual split follows the pointer exactly. */
 .team-surface > .team-list {
+  --available: calc(100% - var(--panel-pad));
   height: var(--team-size, auto);
-  max-height: min(100%, 10 * var(--panel-row));
+  max-height: min(var(--available), 10 * var(--panel-row));
+}
+@supports (height: round(down, 9px, 2px)) {
+  .team-surface > .team-list {
+    max-height: min(round(down, var(--available), var(--panel-row)), 10 * var(--panel-row));
+  }
 }
 [data-team-sized] .team-surface > .team-list {
-  max-height: 100%;
+  max-height: var(--available);
 }
 /* the tabs have the panel's height: only who needs the boss is left above them */
 .panel[data-folded] .team-list {
@@ -133,13 +140,10 @@
   font: var(--item);
   color: var(--text-1);
 }
-/* Only the rows scroll and fade. The member count and Add button stay in view. */
+/* Only the rows scroll. The member count and Add button stay in view. */
 .team-surface > .section-title {
   margin: var(--panel-pad) var(--panel-pad) 0;
   padding: 0 0 0 var(--panel-inset);
-}
-.team-surface > .section-title + .team-list {
-  padding-top: var(--hair);
 }
 .section-caption {
   flex: 1;
@@ -1287,13 +1291,12 @@
     min-height: var(--hit);
   }
 }
-.panel-content,
-.team-list {
+.panel-content {
   --fade-top: 0px;
   --fade-bottom: 0px;
   --edge-fade: calc(var(--section) + var(--xs));
   mask-image: linear-gradient(
-    transparent var(--clear-top, 0px),
+    transparent,
     #000 var(--fade-top),
     #000 calc(100% - var(--fade-bottom)),
     transparent 100%
@@ -1302,16 +1305,8 @@
 .panel-content.scrolled {
   --fade-top: var(--edge-fade);
 }
-.team-list.scrolled {
-  --fade-top: var(--team-fade);
-  --clear-top: calc(var(--team-fade) - var(--hair));
-}
 .panel-content.more {
   --fade-bottom: var(--section);
-}
-/* (a whole line fades: a thinner edge looked like the end of the list) */
-.team-list.more {
-  --fade-bottom: calc(1.5 * var(--panel-row));
 }
 .board.moving details::details-content {
   transition: none;
