@@ -16,6 +16,7 @@ mod asides;
 pub mod figures;
 mod im;
 mod names;
+mod pause;
 mod threads;
 mod work;
 
@@ -547,6 +548,7 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     // threads that are tasks (store/work.rs): only added to, so an older version still opens it
     conn.execute_batch(work::SCHEMA)?;
+    conn.execute_batch(pause::SCHEMA)?;
     for (table, column, kind) in work::COLUMNS {
         if !conn.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?.exists([table, column])? {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind};"))?;
@@ -1546,8 +1548,8 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The wake-ups that may fire now: all but those of closed threads, which go on once the
-    /// thread is opened again.
+    /// The wake-ups that may fire now: all but those of closed threads and paused
+    /// projects, which go on once that ends.
     pub fn live_wakeups(&self) -> Result<Vec<crate::wakeups::Wakeup>> {
         let sql = format!("SELECT * FROM wakeups WHERE group_id NOT IN ({}) ORDER BY id", threads::ASLEEP);
         let mut st = self.conn.prepare(&sql)?;

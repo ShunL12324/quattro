@@ -220,6 +220,34 @@ pub fn found_older(procs: &[Proc], group_id: i64, before: u64) -> HashMap<String
     out
 }
 
+/// The topmost of what a group's members left running, of any age, that can be ended without touching
+/// what is `kept` (pid and start): not that itself, nor what it started, nor what it runs in.
+pub fn to_end(procs: &[Proc], group_id: i64, kept: &[(u32, u64)]) -> HashMap<String, Vec<Found>> {
+    let by_pid: HashMap<u32, &Proc> = procs.iter().map(|p| (p.pid, p)).collect();
+    let above = |pid: u32| -> Vec<u32> {
+        let mut up = vec![];
+        let mut at = by_pid.get(&pid).copied();
+        while let Some(p) = at.filter(|_| up.len() < 64) {
+            at = p.parent.and_then(|pp| by_pid.get(&pp).copied()).filter(|a| a.start <= p.start);
+            up.extend(at.map(|a| a.pid));
+        }
+        up
+    };
+    let kept: Vec<u32> =
+        kept.iter().filter(|(p, s)| by_pid.get(p).is_some_and(|x| x.start == *s)).map(|k| k.0).collect();
+    let around: Vec<u32> = kept.iter().flat_map(|p| above(*p)).collect();
+    let mut found = found_older(procs, group_id, u64::MAX);
+    for list in found.values_mut() {
+        list.retain(|f| {
+            !kept.contains(&f.pid) && !around.contains(&f.pid) && !above(f.pid).iter().any(|a| kept.contains(a))
+        });
+        let pids: Vec<u32> = list.iter().map(|f| f.pid).collect();
+        list.retain(|f| !above(f.pid).iter().any(|a| pids.contains(a)));
+    }
+    found.retain(|_, list| !list.is_empty());
+    found
+}
+
 /// An engine's process: a session, or a host the engine keeps for sessions (`claude daemon run`,
 /// `claude --bg-pty-host`, `codex app-server`, `agy acp` and what they start themselves).
 fn is_engine(p: &Proc) -> bool {
@@ -346,6 +374,25 @@ mod tests {
             tag: tag.map(|m| (2, m.to_string())),
             env_known: true,
         }
+    }
+
+    /// What a pause ends: the topmost of each, with nothing of what is marked "keep".
+    #[test]
+    fn a_kept_process_and_all_around_it_stay() {
+        let procs = vec![
+            p(30, 5, 300, "claude", Some("kai")),
+            p(31, 30, 310, "bash", Some("kai")),
+            p(32, 31, 320, "cargo", Some("kai")),
+            p(33, 32, 330, "rustc", Some("kai")),
+            p(40, 2, 400, "cmd", Some("kai")),      // detached, it runs …
+            p(41, 40, 410, "node", Some("kai")),    // … a server marked "keep" …
+            p(42, 41, 420, "esbuild", Some("kai")), // … with a child
+        ];
+        let got = to_end(&procs, 2, &[(41, 410)]);
+        assert_eq!(got["kai"].iter().map(|f| f.pid).collect::<Vec<_>>(), [32]);
+        // (a pid that somebody else has now protects nothing)
+        let got = to_end(&procs, 2, &[(41, 1)]);
+        assert_eq!(got["kai"].iter().map(|f| f.pid).collect::<Vec<_>>(), [32, 40]);
     }
 
     #[test]

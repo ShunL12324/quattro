@@ -1152,6 +1152,10 @@ pub fn run(cli: Cli) -> Result<()> {
             let usage =
                 |m: &Member| list.iter().find(|v| v["id"] == m.id).map(|v| v["usage"].clone()).unwrap_or_default();
             print!("{}", format_team_with(&team, |m| team_usage(&usage(m))));
+            let paused = crate::home().map(|h| crate::pause::paused_in(&h)).unwrap_or_default();
+            if team.first().is_some_and(|m| paused.contains(&m.group_id.to_string())) {
+                println!("  paused by the boss: nobody is woken; messages and wake-ups wait until the boss goes on");
+            }
             let wakes: Vec<Value> = c.json("GET", &ctx.path("/wakeups"), None).unwrap_or_default();
             for w in &wakes {
                 println!("  wake-up {}", wake_line(w));

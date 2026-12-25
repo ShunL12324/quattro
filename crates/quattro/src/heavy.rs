@@ -92,6 +92,13 @@ fn may_start(all: &[Ticket], n: u64, free: Free, now: u64) -> bool {
     first && (running.is_empty() || (running.len() < PLACES && free.holds(TAKES * (1 + growing))))
 }
 
+/// Those that take turns now: a paused project's wait aside and hold up nobody.
+fn awake(home: &Path, mut all: Vec<Ticket>) -> Vec<Ticket> {
+    let paused = crate::pause::paused_in(home);
+    all.retain(|t| t.running.is_some() || !paused.contains(&t.group));
+    all
+}
+
 fn line(t: &Ticket, now: u64) -> String {
     let who = if t.member.is_empty() { "someone" } else { &t.member };
     match t.running {
@@ -109,9 +116,14 @@ fn ahead(all: &[Ticket], n: u64, now: u64) -> String {
     format!("quattro: waiting for a place; {why}:{}", lines.concat())
 }
 
+const PAUSED: &str = "the boss has paused: commands of paused projects wait until the boss goes on";
+
 /// The queue, for `quattro heavy` without a command.
 pub fn show(home: &Path) -> Result<String> {
-    let lines: Vec<String> = queue(home, |all| Ok(all.iter().map(|t| line(t, now())).collect()))?;
+    let mut lines: Vec<String> = queue(home, |all| Ok(all.iter().map(|t| line(t, now())).collect()))?;
+    if !crate::pause::paused_in(home).is_empty() {
+        lines.insert(0, PAUSED.into());
+    }
     Ok(if lines.is_empty() { "no heavy command is running or waiting".into() } else { lines.join("\n") })
 }
 
@@ -165,6 +177,10 @@ fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], ag
     loop {
         let waits = queue(home, |all| {
             let now = now();
+            let all = awake(home, all);
+            if !all.iter().any(|t| t.n == ticket.n) {
+                return Ok(Some((vec![(0, true)], format!("quattro: {PAUSED}"))));
+            }
             if may_start(&all, ticket.n, crate::memory::free(), now) {
                 ticket.running = Some(now);
                 save(home, &ticket)?;
@@ -253,10 +269,11 @@ fn start(dir: &Path, program: &str, args: &[String], started: impl FnOnce(u32) -
     Ok(status.code().unwrap_or(1))
 }
 
-/// Ends what a member has in the queue, running or waiting (it was stopped, or left the team).
-pub fn end_of(home: &Path, group: &str, member: &str) {
+/// Ends what a member has in the queue, running or waiting (it was stopped, or left the team), and
+/// says what that was.
+pub fn end_of(home: &Path, group: &str, member: &str) -> Vec<String> {
     if !home.join("heavy").is_dir() {
-        return;
+        return vec![];
     }
     let ended = queue(home, |all| {
         let theirs: Vec<Ticket> = all.into_iter().filter(|t| t.group == group && t.member == member).collect();
@@ -264,11 +281,12 @@ pub fn end_of(home: &Path, group: &str, member: &str) {
         if !pids.is_empty() {
             crate::leftovers::end_trees(&crate::leftovers::processes(), &pids);
         }
-        Ok(())
+        Ok(theirs.into_iter().map(|t| t.what).collect())
     });
-    if let Err(e) = ended {
+    ended.unwrap_or_else(|e| {
         eprintln!("quattro: the queue of heavy commands: {e:#}");
-    }
+        vec![]
+    })
 }
 
 #[cfg(test)]
@@ -353,6 +371,18 @@ mod tests {
         assert_eq!((go(false), go(false)), ((1, 3), (1, 4)), "a failure is never remembered");
         write("good");
         assert_eq!(go(false), (0, 4));
+    }
+
+    /// A paused project's commands do not start and hold up nobody.
+    #[test]
+    fn a_paused_project_waits_aside() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join("paused.json"), "[1]").unwrap();
+        let other = Ticket { group: "2".into(), ..ticket(2, None) };
+        let left = awake(home.path(), vec![ticket(1, None), other]);
+        assert_eq!(left.iter().map(|t| t.n).collect::<Vec<_>>(), [2]);
+        assert_eq!(run(home.path(), "2", "kai", &sh("exit 3"), false).unwrap(), 3);
+        assert!(show(home.path()).unwrap().starts_with(PAUSED));
     }
 
     /// A stopped member's command ends, another's goes on.
