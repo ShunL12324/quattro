@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { initI18n } from "../../i18n";
 import { type Api } from "../../lib/api";
 import { setPref } from "../../lib/prefs";
-import { getState } from "../../lib/store";
+import { actions, getState } from "../../lib/store";
 import { Panel } from "./Panel";
 
 vi.mock("../../design", async (load) => ({ ...(await load<object>()), Icon: () => null }));
@@ -129,13 +129,41 @@ it("claims no changes and no proof where the daemon does not say whose they are"
   expect(part("live")).not.toBeNull();
 });
 
-it("leaves today's panel to the main chat and to everyone without the switch", async () => {
-  await show(1);
-  expect(host.querySelector(".rp")).toBeNull();
+it("leaves today's panel to everyone without the switch", async () => {
   setPref("newLook", false);
-  await show(2);
-  expect(host.querySelector(".rp")).toBeNull();
-  expect(host.querySelector("[data-members]")).not.toBeNull();
+  for (const id of [1, 2]) {
+    await show(id);
+    expect(host.querySelector(".rp")).toBeNull();
+    expect(host.querySelector("[data-members]")).not.toBeNull();
+  }
+});
+
+it("says in Headquarters what each member does anywhere in the project", async () => {
+  const member = (name: string, group_id: number, more = {}) => ({
+    ...{ id: group_id * 10 + name.length, group_id, name, title: "", engine: "claude", status: "idle", activity: "" },
+    ...{ action: null, waiting: null, is_lead: false, role: "", ...more },
+  });
+  const edits = { status: "working", action: { kind: "edit", target: "src/a.ts", since: at } };
+  const asks = { waiting: { kind: "boss", what: "Which colour?", since: at, until: null, card: null } };
+  const names = ["mei", "jun", "theo"];
+  let read = (_: unknown[]) => {};
+  api.office = vi.fn(() => new Promise((r) => (read = r)));
+  api.runs = vi.fn().mockResolvedValue([]);
+  api.asks = vi.fn().mockResolvedValue([]);
+  Object.assign(getState(), { members: { 1: names.map((n) => member(n, 1)) } });
+  await show(1);
+  expect(part("free")).toBeNull(); // (not known yet)
+  await act(async () =>
+    read([...names.map((n) => member(n, 1)), member("mei", 2, edits), member("jun", 3, asks), member("theo", 3)]),
+  );
+  expect(part("ask")!.textContent).toContain("JunWhich colour?");
+  expect(part("work")!.textContent).toContain("In progress1Mei");
+  expect(part("work")!.textContent).toContain("a.ts");
+  expect(part("free")!.textContent).toBe("Free1Theo");
+  const open = vi.spyOn(actions, "open").mockResolvedValue(undefined);
+  await click('[data-part="work"] .rp-row');
+  expect(open).toHaveBeenCalledWith(2);
+  open.mockRestore();
 });
 
 it("saves a changed goal", async () => {

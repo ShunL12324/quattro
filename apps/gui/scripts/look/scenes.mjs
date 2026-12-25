@@ -185,6 +185,13 @@ export const NEW_SCREENS = [
       await w.click(at(w, ".rp-row", "Tests for declined"));
     },
   },
+  {
+    name: "headquarters",
+    async go(w) {
+      await w.click(at(w, HEADQUARTERS));
+      await panel(w);
+    },
+  },
   ...[
     ["thread done", "Larger buttons"],
     ["thread failed", "What do people search"],

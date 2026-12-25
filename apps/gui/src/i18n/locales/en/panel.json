@@ -83,5 +83,12 @@
     "noSteps": "Steps appear here once {{name}} has cut up the work, with the files they change below them.",
     "noStepsIdle": "Nobody has begun. Write in the thread and someone takes it.",
     "draft": "Its goal, steps and changes appear here."
+  },
+  "team": {
+    "members": "Members",
+    "free": "Free",
+    "add": "Add a member",
+    "tasks_one": "{{count}} open task",
+    "tasks_other": "{{count}} open tasks"
   }
 }

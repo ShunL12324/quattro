@@ -4,6 +4,7 @@ import { type UIEvent, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type Group } from "../../lib/api";
+import { TeamPage } from "./TeamPage";
 import { ThreadPage } from "./ThreadPage";
 
 const scrolled = new Map<number, number>();
@@ -22,7 +23,13 @@ export function SidePanel({ group }: { group: Group }) {
         onScroll={(e: UIEvent<HTMLElement>) => scrolled.set(group.id, e.currentTarget.scrollTop)}
       >
         <div className="rp-pagebody" key={group.id}>
-          {group.draft ? <p className="rp-quiet rp-first">{t("thread.draft")}</p> : <ThreadPage group={group} />}
+          {group.draft ? (
+            <p className="rp-quiet rp-first">{t("thread.draft")}</p>
+          ) : group.project === undefined ? (
+            <TeamPage group={group} />
+          ) : (
+            <ThreadPage group={group} />
+          )}
         </div>
       </div>
     </aside>
