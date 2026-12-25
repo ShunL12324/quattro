@@ -131,6 +131,54 @@ export const SCREENS = [
   },
 ];
 
+/** With `--new`: the new look's own screens. */
+export const NEW_SCREENS = [
+  { name: "thread", go: panel },
+  {
+    name: "thread unfolded",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-goal"));
+      await w.run(0.5);
+      await w.click(at(w, ".rp-foldline", "finished"));
+      await w.run(0.5);
+      await w.click(at(w, ".rp-row.is-done", "Keep what was typed"));
+    },
+  },
+  {
+    name: "thread goal changed",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-goalline .tool"));
+    },
+  },
+  {
+    name: "thread file",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-file", "CheckoutForm.tsx"));
+    },
+  },
+  {
+    name: "thread step",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-row", "Tests for declined"));
+    },
+  },
+  ...[
+    ["thread done", "Larger buttons"],
+    ["thread failed", "What do people search"],
+    ["thread without steps", "Search feels slow"],
+  ].map(([name, title]) => ({
+    name,
+    async go(w) {
+      await w.click(at(w, ".thread-pane .thread-row", title));
+      await panel(w);
+    },
+  })),
+];
+
 /** Each begins on the main window and has its length, so that two films stay in step. */
 export const MOMENTS = [
   {

@@ -1,0 +1,772 @@
+/* The new look's side panel (design/explore/final/page.html): one page on the side surface without tabs. In a
+   thread its goal, owner, steps and changes; in Headquarters the members. And the folded talk between members. */
+.panel.rp {
+  background: var(--surface-side);
+}
+.rp-scroll {
+  --row-pad: var(--u4);
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--u4) var(--u6);
+  overflow: hidden auto;
+  scrollbar-width: none;
+  container-type: inline-size;
+}
+.rp-top {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  height: var(--ledge);
+  padding: var(--caption) 48px 0 var(--u4);
+  font: var(--label);
+  color: var(--ink);
+}
+.rp-top b {
+  white-space: nowrap;
+}
+.rp-top b,
+.rp-state b {
+  font-weight: var(--weight-medium);
+}
+.rp-state {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  margin-bottom: var(--u3);
+  font: var(--label);
+}
+.rp-count {
+  color: var(--dim);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+}
+.rp-head {
+  padding: 0 var(--u4);
+}
+.rp-goal {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--u4);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  font: var(--body);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.rp-top ~ .rp-owner {
+  padding: 0 var(--u4);
+}
+.rp-owner {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  margin-top: var(--u4);
+  font: var(--meta);
+  color: var(--dim);
+}
+.rp-owner b {
+  font-weight: var(--weight-regular);
+  color: var(--body-ink);
+}
+.rp-part {
+  margin-top: var(--u6);
+}
+.rp-part[data-part="ask"] {
+  display: grid;
+  gap: var(--u4);
+  margin-top: var(--u5);
+}
+.rp-top + .rp-part {
+  margin-top: 0;
+}
+.rp-part[data-part="steps"] {
+  margin-top: var(--u4);
+}
+.rp-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--u3);
+  min-height: 24px;
+  padding: 0 var(--u4);
+}
+.rp-heading h3 {
+  margin: 0;
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--dim);
+}
+.rp-heading .change-counts {
+  margin-left: auto;
+}
+
+/* a row: its mark, the whole title, and one quiet line of who and what */
+.rp-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--u4);
+  width: 100%;
+  min-width: 0;
+  padding: var(--u3) var(--u4);
+  border-radius: var(--r-row);
+  text-align: left;
+  transition: background-color var(--touch);
+}
+:is(.rp-row, .rp-file, .rp-foldline, .rp-member, .rp-rest-one):hover {
+  background: var(--surface-hover);
+}
+:is(.rp-row, .rp-file, .rp-foldline, .rp-member, .rp-rest-one):active {
+  background: var(--surface-press);
+}
+.rp-ring {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: var(--line-label);
+  color: var(--dim);
+}
+.rp-ring.good {
+  color: var(--good);
+}
+.rp-ring.bad {
+  color: var(--bad);
+}
+.rp-text {
+  flex: 1;
+  min-width: 0;
+}
+.rp-title {
+  display: block;
+  font: var(--label);
+  color: var(--ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.is-next .rp-title {
+  color: var(--muted);
+}
+.is-done .rp-title {
+  color: var(--muted);
+}
+.rp-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  min-width: 0;
+  margin-top: var(--u1);
+  font: var(--meta);
+  color: var(--dim);
+}
+.rp-sub-in {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rp-sub .av,
+.rp-member .av,
+.rp-rest-one .av,
+.rp-stack .av,
+.rp-ask .av,
+.rp-line .av {
+  --s: 16px;
+  flex: none;
+}
+.rp-who {
+  flex: none;
+  color: var(--muted);
+}
+.rp-doing {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-sep {
+  flex: none;
+  margin: 0 1px;
+  font-style: normal;
+  color: var(--off);
+}
+.rp-end {
+  flex: none;
+  margin-left: auto;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+.rp-children {
+  margin-left: var(--u8);
+}
+
+/* what waits for the boss: the one thing that lies higher */
+.rp-ask {
+  padding: var(--u4) var(--u4) var(--u4) var(--u5);
+  border-radius: var(--r-card);
+  background: var(--surface-answer);
+  box-shadow: var(--depth-tab);
+}
+.rp-ask-top {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--warn);
+}
+.rp-ask p {
+  margin: var(--u2) 0 var(--u4);
+  font: var(--body);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.rp-ask-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  font: var(--meta);
+  color: var(--muted);
+}
+.rp-ask-foot > .rp-sub-in {
+  white-space: normal;
+}
+.rp-link {
+  padding: 0;
+  font: inherit;
+  color: var(--muted);
+  text-align: left;
+}
+.rp-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rp-ask .btn {
+  flex: none;
+}
+
+/* one folded line */
+.rp-foldline {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 var(--u4);
+  border-radius: var(--r-row);
+  font: var(--label);
+  color: var(--muted);
+  text-align: left;
+  transition: background-color var(--touch);
+}
+.rp-foldlabel {
+  flex: none;
+}
+.rp-foldsub {
+  min-width: 0;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-chev {
+  display: grid;
+  margin-left: auto;
+  color: var(--dim);
+}
+.rp-chev svg {
+  transition: rotate var(--step) var(--ease);
+}
+[aria-expanded="true"] > .rp-chev svg {
+  rotate: 90deg;
+}
+.rp-rest {
+  justify-content: space-between;
+  margin-top: var(--u1);
+}
+.rp .unfold > div {
+  transition: opacity var(--fade) var(--ease);
+  opacity: 0;
+}
+.rp .unfold.is-open > div {
+  opacity: 1;
+}
+
+/* files, with the part of the name that tells them apart first */
+.rp-file {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 var(--u4);
+  border-radius: var(--r-row);
+  font: var(--label);
+  color: var(--body-ink);
+  text-align: left;
+}
+.rp-file .change-status {
+  width: 16px;
+}
+.rp-filename {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--u3);
+  min-width: 0;
+  white-space: nowrap;
+}
+.rp-filename b {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: var(--weight-regular);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-filename span {
+  flex: 0 100 auto;
+  min-width: 0;
+  font: var(--meta);
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-also {
+  display: grid;
+  flex: none;
+  color: var(--info);
+}
+
+/* proof */
+.rp-proof {
+  margin: 0 0 var(--u3) 32px;
+}
+.rp-proof dl {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+.rp-proof dt {
+  margin-top: var(--u3);
+  font: var(--meta);
+  color: var(--dim);
+}
+.rp-proof dd {
+  min-width: 0;
+  margin: 0;
+  font: var(--label);
+  color: var(--muted);
+}
+.rp-proof .rp-file {
+  width: calc(100% + var(--u4));
+  margin-left: calc(-1 * var(--u4));
+  min-height: 26px;
+  padding-right: var(--u4);
+}
+.rp ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rp li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--u4);
+  padding: var(--u1) 0;
+  font: var(--label);
+  color: var(--muted);
+}
+.rp li svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--good);
+}
+.rp-proof .none,
+.rp li.none {
+  color: var(--dim);
+}
+.rp-checks {
+  padding: 0 var(--u4) !important;
+}
+.rp-checks li.label {
+  margin-top: var(--u3);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--dim);
+}
+.rp-checks li.label:empty {
+  display: none;
+}
+.rp-checks li.ok,
+.rp-checks li.open {
+  color: var(--body-ink);
+}
+.rp-quiet {
+  margin: var(--u6) var(--u4) 0;
+  font: var(--label);
+  color: var(--dim);
+  text-wrap: pretty;
+}
+
+.rp-member {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 var(--u4);
+  border-radius: var(--r-row);
+  font: var(--label);
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+}
+.rp-member .av {
+  --s: 20px;
+}
+.rp-member b {
+  font-weight: var(--weight-regular);
+  color: var(--body-ink);
+}
+.rp-member .rp-doing {
+  flex: 1;
+  font: var(--meta);
+  color: var(--dim);
+}
+.rp-resting {
+  display: flex;
+  flex-wrap: wrap;
+  padding: var(--u2) 0;
+}
+.rp-rest-one {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  height: 26px;
+  padding: 0 var(--u4);
+  border-radius: var(--r-row);
+  font: var(--meta);
+  color: var(--dim);
+}
+.rp-warn {
+  color: var(--warn);
+}
+/* ---- members among themselves: a quiet line, and the messages smaller than the ones for the boss */
+.rp-talk > .rp-foldline {
+  width: calc(100% + 2 * var(--u4));
+  min-height: 30px;
+  margin-inline: calc(-1 * var(--u4));
+  font: var(--meta);
+  color: var(--dim);
+}
+.rp-talk .rp-stack .av {
+  --s: 18px;
+}
+.rp-talk .rp-foldlabel {
+  color: var(--muted);
+}
+.rp-talk .rp-foldsub {
+  flex: 1;
+}
+.rp-talk time {
+  flex: none;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+.rp-talk .rp-chev {
+  margin-left: 0;
+}
+.rp-talk .unfold > div {
+  opacity: 0;
+  transition: opacity var(--fade) var(--ease);
+}
+.rp-talk .unfold.is-open > div {
+  opacity: 1;
+}
+.rp-talk section {
+  padding: var(--u2) 0 var(--u4);
+}
+.rp-talk h4 {
+  margin: 0 0 var(--u2);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--dim);
+}
+.rp-between {
+  display: flex;
+  gap: var(--u4);
+  padding: var(--u2) 0;
+}
+.rp-between .av {
+  --s: 18px;
+  flex: none;
+  margin-top: 1px;
+}
+.rp-between > div {
+  flex: 1;
+  min-width: 0;
+}
+.rp-between .rp-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--u3);
+  color: var(--muted);
+}
+.rp-between b {
+  font-weight: var(--weight-medium);
+}
+.rp-between i {
+  font: var(--meta);
+  font-style: normal;
+  color: var(--dim);
+}
+.rp-between i::before {
+  content: "to ";
+}
+:lang(zh) .rp-between i::before {
+  content: "对 ";
+}
+.rp-between time {
+  margin-left: auto;
+}
+.rp-between p {
+  margin: 0;
+  font: var(--label);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.rp-brief {
+  padding: 0 var(--u4);
+}
+.rp-goal > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.rp-goal .rp-chev {
+  height: var(--line-body, 20px);
+  place-items: center;
+}
+.rp-brief dl {
+  display: grid;
+  gap: var(--u4);
+  margin: 0;
+  padding: var(--u4) 0 var(--u2);
+}
+.rp-told {
+  margin: 0;
+  font: var(--meta);
+  color: var(--dim);
+}
+.rp-bpart .none {
+  color: var(--dim);
+}
+.rp-bpart {
+  display: grid;
+  gap: 0;
+}
+.rp-bpart dt {
+  font: var(--meta);
+  line-height: var(--line-label);
+  color: var(--dim);
+}
+.rp-bpart dd {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--u4);
+  min-width: 0;
+  margin: 0;
+  font: var(--label);
+  color: var(--body-ink);
+}
+.rp-bpart dd > :is(span, ul) {
+  flex: 1;
+  min-width: 0;
+}
+.rp-bpart ul {
+  display: grid;
+  gap: var(--u1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rp-bpart .tool {
+  flex: none;
+  margin: calc(-1 * var(--u2)) 0;
+  opacity: 0;
+  transition: opacity var(--fade);
+}
+:is(.rp-bpart:hover, .rp-bpart:focus-within) .tool {
+  opacity: 1;
+}
+.rp-bpart time {
+  flex: none;
+  font: var(--meta);
+  line-height: var(--line-label);
+  color: var(--dim);
+}
+.rp-bpart .rp-link {
+  color: inherit;
+}
+.rp-adds .rp-link {
+  color: var(--dim);
+}
+.rp-edit {
+  flex: 1;
+}
+.rp-edit textarea {
+  width: 100%;
+  padding: var(--u3) var(--u4);
+  border: 0;
+  border-radius: var(--r-row);
+  background: var(--surface-field);
+  color: var(--ink);
+  font: var(--label);
+  resize: none;
+}
+.rp-edit > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--u3);
+  margin-top: var(--u3);
+}
+.rp-blank {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 34vh;
+  text-align: center;
+}
+.rp-blank h2 {
+  margin: 0 0 var(--u4);
+  font: var(--title);
+  color: var(--ink);
+}
+.rp-blank p {
+  max-width: 380px;
+  margin: 0;
+  font: var(--label);
+  color: var(--dim);
+  text-wrap: pretty;
+}
+
+/* ---- narrow: what a row can spare goes first */
+@container (max-width: 300px) {
+  .rp-filename span {
+    display: none;
+  }
+  .rp-rest {
+    flex-wrap: wrap;
+    gap: 0 var(--u4);
+    padding-block: var(--u3);
+  }
+  .rp-rest .rp-foldsub {
+    flex-basis: 100%;
+    white-space: normal;
+  }
+}
+
+/* ---- movement: a done step's ring, the finished line that takes it, the question one is led to */
+.rp-ring.just svg {
+  animation: rp-check var(--step) var(--ease);
+}
+.is-finishing .rp-title {
+  color: var(--muted);
+  transition: color var(--shift) var(--ease);
+}
+.rp-foldline.just {
+  animation: rp-flash var(--highlight) var(--ease);
+}
+@keyframes rp-check {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+@keyframes rp-flash {
+  from {
+    background-color: var(--surface-press);
+  }
+}
+@keyframes rp-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.rp-person .rp-title i {
+  margin-left: var(--u3);
+  font: var(--meta);
+  font-style: normal;
+  color: var(--dim);
+}
+.rp-person .rp-sub {
+  margin-top: 0;
+}
+.is-ask .rp-doing {
+  color: var(--warn);
+}
+.is-stuck .rp-doing {
+  color: var(--bad);
+}
+.rp-add {
+  margin-top: var(--u5);
+}
+.rp-failed {
+  margin: var(--u5) 0 0;
+}
+.rp-failed p {
+  margin-top: 0;
+}
+.rp-first {
+  margin-top: calc(var(--ledge) + var(--u4));
+}
+.rp-stack {
+  display: flex;
+  flex: none;
+}
+.rp-stack .av + .av {
+  margin-left: -6px;
+}
+.rp-rest-one .av {
+  --s: 20px;
+}
+.rp-goalline {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--u2);
+}
+.rp-goalline[hidden] {
+  display: none;
+}
+.rp-goalline .tool {
+  position: absolute;
+  top: 0;
+  right: 20px;
+  background: var(--surface-side);
+  margin-top: calc(-1 * var(--u1));
+  opacity: 0;
+  transition: opacity var(--fade);
+}
+:is(.rp-goalline:hover, .rp-goalline:focus-within) .tool {
+  opacity: 1;
+}
+.rp-goalline .rp-goal {
+  flex: 1;
+}
+.rp .rp-bpart li {
+  color: var(--body-ink);
+}
