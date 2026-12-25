@@ -358,6 +358,11 @@
   font: var(--meta);
   gap: var(--u3);
 }
+.profile .parts {
+  grid-auto-columns: auto;
+  justify-content: space-between;
+  white-space: nowrap;
+}
 .profile .parts b {
   font: var(--emphasis);
   color: var(--ink);
@@ -590,7 +595,8 @@
 /* the figures to choose from: heads, those of somebody else a step back */
 .figures {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  /* twelve in even rows, also in the narrow panel */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--u2);
 }
 .figures label {
