@@ -678,7 +678,7 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         tokio::task::spawn_blocking(move || crate::heavy::end_of(&home, &group, &name));
     }
     // between turns: what it waits on (a wake-up it set, a build it started …)
-    app.waiting_changed(t.group.id);
+    crate::waiting::after_turn(app, t.group.id, (out.ok && !dismissed).then_some((t.member.id, t.run.id)));
     app.wake.notify_one();
 }
 
@@ -1481,12 +1481,12 @@ mod tests {
         app.db().set_session(first.member.id, Some("new")).unwrap();
 
         app.db().recover_interrupted().unwrap();
-        assert!(app.db().members_to_wake().unwrap().is_empty(), "it waits for the retry");
-        app.retry(g, "lead").unwrap();
+        app.db().recover_interrupted().unwrap(); // another restart before dispatch
         let due = app.db().members_to_wake().unwrap();
         let again = prepare(&app, &due[0]).unwrap();
         assert_eq!(again.member.session_id.as_deref(), Some("new"));
         assert!(again.fork.is_none() && again.prompt.contains("open a thread"));
+        assert_eq!(again.prompt.matches("same job").count(), 1);
     }
 
     /// One member at work in main and in a thread at once: each turn gets its own chat, conversation,
