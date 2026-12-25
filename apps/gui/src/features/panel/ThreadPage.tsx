@@ -11,7 +11,7 @@ import { goTo } from "../../lib/focus";
 import { runError, shortWhen, shownName } from "../../lib/format";
 import { rough } from "../../lib/span";
 import { actions, EMPTY, groupChanges, useStore, useTeam } from "../../lib/store";
-import { failedOf, mainOf, type Standing, standingOf, stateOf, threadTitle } from "../../lib/threads";
+import { failedOf, mainOf, type Standing, standingOf, stateOf, threadTitle, toBossOf } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
@@ -47,7 +47,7 @@ export function ThreadPage({ group: g }: { group: Group }) {
   const { t } = useTranslation(["panel", "common"]);
   const groupId = g.id;
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
-  const ask = useStore((s) => s.asks[groupId]?.[0]?.id);
+  const decision = useStore((s) => s.asks[groupId]?.[0]?.id);
   const members = useTeam(groupId);
   const forms = useForms(members);
   const facts = useFacts(groupId, cards);
@@ -58,6 +58,8 @@ export function ThreadPage({ group: g }: { group: Group }) {
   const done = steps.filter((c) => c.status === "done").length;
   const how = standingOf(g);
   const state: State = how === "idle" && (done || g.last_at) ? "rest" : how;
+  // (what the boss is asked: a decision, or a message that names them)
+  const ask = state === "asks" ? decision : toBossOf(g)?.message;
   // (where nobody goes on, it waits for a word of the boss, as in the list)
   const word = t(`thread.state.${state === "quiet" ? "asks" : state}`);
   const proofs = useMemo(() => {
@@ -79,7 +81,7 @@ export function ThreadPage({ group: g }: { group: Group }) {
     <>
       <div className="rp-top">
         <Ring mark={MARKS[state]} />
-        {state === "asks" && ask !== undefined ? (
+        {ask !== undefined ? (
           <button type="button" className="rp-state-ask" onClick={() => void goTo(groupId, ask)}>
             <b>{word}</b>
           </button>
@@ -103,7 +105,7 @@ export function ThreadPage({ group: g }: { group: Group }) {
       <Brief group={g} />
       <Owner group={g} forms={forms} />
       {state === "failed" && <Failed group={g} name={failedOf(g)!} />}
-      {state === "done" && facts && (
+      {state === "done" && proofs.some((p) => p.checks.length > 0) && (
         <Part name="proof" label={t("thread.checks")}>
           <Checks className="rp-checks" proofs={proofs} />
         </Part>

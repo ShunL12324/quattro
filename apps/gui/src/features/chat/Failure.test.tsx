@@ -12,7 +12,7 @@ const { api, actions, state } = vi.hoisted(() => {
   const done = () => Promise.resolve();
   const api = { memberAction: vi.fn(done), updateCard: vi.fn(done), updateWork: vi.fn(done) };
   const actions = { fail: vi.fn(), showMemberLog: vi.fn(), openCard: vi.fn() };
-  return { api, actions, state: { api, groups: [], members: {}, cards: {} } as Record<string, unknown> };
+  return { api, actions, state: { api, groups: [], members: {}, cards: {}, messages: {} } as Record<string, unknown> };
 });
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
 vi.mock("../../lib/store", () => ({
@@ -50,6 +50,7 @@ beforeEach(() => {
     ],
   };
   state.cards = { 2: [{ id: 12, assignee: "rex", status: "doing" }] };
+  state.messages = { 2: [message] };
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -97,6 +98,23 @@ it("gives on the thread when the member answers for it and had no task", async (
   await click("Give to someone else");
   await choose("Mira");
   expect(api.updateWork).toHaveBeenCalledWith(2, { owner: "mira" });
+});
+
+it("leaves the buttons to the newest failure of the member", () => {
+  const again = (card: number) => ({
+    ...message,
+    id: 10,
+    kind: "system",
+    meta: { code: "turn_failed", params: { ...failed, card: { id: card, title: "x" } } },
+  });
+  const buttons = () => [...host.querySelectorAll(".event-actions button")].map((b) => b.textContent);
+  state.messages = { 2: [message, again(12)] };
+  show(failed);
+  expect(buttons()).toEqual(["Open log"]);
+  // at another task: this one can still go to somebody else
+  state.messages = { 2: [message, again(13)] };
+  show({ ...failed });
+  expect(buttons()).toEqual(["Give to someone else", "Open log"]);
 });
 
 it("offers only what still has something behind it", () => {

@@ -29,6 +29,7 @@ import {
   threadsOf,
   threadsOn,
   threadTitle,
+  toBossOf,
 } from "../lib/threads";
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
 import { confirmAction } from "../ui/confirmAction";
@@ -397,6 +398,7 @@ function ThreadRow({
   const work = g.closed_at || g.draft ? undefined : g.work;
   const state = work && stateOf(g);
   const note = count ? undefined : work?.note;
+  const toBoss = newLook ? toBossOf(g) : undefined;
   const standing = newLook && work ? standingOf(g) : undefined;
   const down = standing === "failed" || standing === "stopped" ? standing : undefined;
   const failed = failedOf(g) ?? "";
@@ -450,8 +452,8 @@ function ThreadRow({
         {work && state === work.state ? (
           <Since
             at={work.since}
-            long={state === "asks" ? LONG.asks : state === "waits" ? LONG.waits : undefined}
-            hint={`${t(`threads.state.${state}`)} · ${fullTime(work.since)}`}
+            long={state === "asks" || toBoss ? LONG.asks : state === "waits" ? LONG.waits : undefined}
+            hint={`${t(`threads.state.${toBoss ? "asks" : state}`)} · ${fullTime(work.since)}`}
           />
         ) : (
           at && <time>{shortWhen(at)}</time>
@@ -459,8 +461,8 @@ function ThreadRow({
       </span>
       <span
         className="thread-last"
-        data-need={draft ? undefined : (down ?? (count || state === "stopped" ? "ask" : undefined))}
-        aria-description={count ? t("rail.waiting", { count }) : undefined}
+        data-need={draft ? undefined : (down ?? (count || toBoss || state === "stopped" ? "ask" : undefined))}
+        aria-description={count ? t("rail.waiting", { count }) : toBoss ? t("threads.needs") : undefined}
       >
         <span
           className="clip fill"
@@ -472,11 +474,15 @@ function ThreadRow({
               ? g.result || t("threads.closed")
               : g.draft
                 ? t("threads.notBegun")
-                : down || state === "stopped"
-                  ? why || t(newLook ? "threads.stoppedLine" : "threads.state.stopped")
-                  : waitsOn
-                    ? t("threads.waitsOn", { threads: waitsOn })
-                    : (note && plain(note.text)) || preview || (count ? t("rail.decide") : "")}
+                : toBoss
+                  ? toBoss.who === work?.owner
+                    ? plain(toBoss.text)
+                    : t("threads.line", { who: shownName(toBoss.who), text: plain(toBoss.text) })
+                  : down || state === "stopped"
+                    ? why || t(newLook ? "threads.stoppedLine" : "threads.state.stopped")
+                    : waitsOn
+                      ? t("threads.waitsOn", { threads: waitsOn })
+                      : (note && plain(note.text)) || preview || (count ? t("rail.decide") : "")}
         </span>
         {!newLook && !!work?.steps.total && (
           <span className="thread-count" {...tip(t("threads.steps", work.steps))}>

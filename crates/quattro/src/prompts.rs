@@ -700,6 +700,7 @@ mod tests {
             holders: vec![],
             after: vec![],
             waiting_on: vec![7],
+            to_boss: None,
         };
         let m = member(true);
         let g = Group { thread_tasks: true, ..group() };
