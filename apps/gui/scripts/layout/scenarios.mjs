@@ -5,6 +5,8 @@
 // Add a scenario here for a new screen, or one that returns a finding when something moves
 // (a scroll anchor, a press) for a regression.
 
+import { THREAD_IDS } from "./overlay.mjs";
+
 // every scenario also sweeps its buttons for ink that touches the button's edge (lib button-padding)
 const all = (root) => [
   ["overflow", root],
@@ -272,6 +274,32 @@ export const SCENARIOS = [
           break;
         }
       }
+      return out;
+    },
+  },
+  {
+    // where a thread is the task: its goal, state, owner and steps over the chat, and a sentence moved away
+    name: "threads: tasks",
+    threads: "tasks",
+    run: async ({ page, snap }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "threads", detail });
+      // a narrow window has the list under the title
+      const go = async (id) => {
+        if (!(await page.locator(".thread-pane").count())) await page.locator(".thread-heading > button").click();
+        await page.locator(`:is(.thread-pane, .thread-pop) .thread-row[data-group="${id}"]`).click();
+        await page.waitForTimeout(500);
+      };
+      await go(THREAD_IDS.needs);
+      if (!(await page.locator(".thread-line:visible .thread-owner").count()))
+        fail("the thread does not say whose it is");
+      out.push(...(await snap(await checks(page, [...all(".thread-line"), ...all(".thread-pane")]))));
+      await go(THREAD_IDS.still);
+      if (!(await page.locator(".moved-link:visible").count())) fail("the moved sentence does not say where it is");
+      await page.locator(".moved:visible button").last().click();
+      await page.waitForTimeout(300);
+      out.push(...(await snap(await checks(page, [...all(".thread-line"), ...all(".action-pop")]))));
+      await page.keyboard.press("Escape");
       return out;
     },
   },

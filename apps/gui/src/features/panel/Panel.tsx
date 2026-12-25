@@ -11,7 +11,7 @@ import { useForms } from "../../design/helpers";
 import { animate } from "../../design/motion";
 import { type Member } from "../../lib/api";
 import { actions, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
-import { mainOf } from "../../lib/threads";
+import { mainOf, threadTasks } from "../../lib/threads";
 import { Seg } from "../../ui/Seg";
 import { ChangesTab } from "../changes/ChangesTab";
 import { FilesTab } from "../files/FilesTab";
@@ -77,9 +77,19 @@ function WorkList({ groupId, onPick }: { groupId: number; onPick: (again: boolea
   // the tasks are the open thread's; the folder and the library are the project's, the same in all of them
   const project = useStore((s) => mainOf(s.groups, groupId));
   const selected = useStore((s) => s.panelTab);
-  const tab = (selected === "changes" || selected === "graph") && !hasChanges ? "tasks" : selected;
+  // where the thread is the task, its cards are its steps
+  const steps = useStore((s) => threadTasks(s.groups, groupId) && project !== groupId);
+  const name = (v: PanelTab) => t(v === "tasks" && steps ? "tabs.steps" : `tabs.${v}`);
   const changesSeq = useStore((s) => s.changesSeq);
-  const shown = TABS.filter((v) => (v !== "changes" && v !== "graph") || hasChanges);
+  // (the front desk has none of its own, but for the open ones from before)
+  const desk = useStore(
+    (s) =>
+      threadTasks(s.groups, groupId) &&
+      project === groupId &&
+      !(s.cards[groupId] ?? []).some((c) => c.status !== "done"),
+  );
+  const shown = TABS.filter((v) => (v === "changes" || v === "graph" ? hasChanges : v !== "tasks" || !desk));
+  const tab = shown.includes(selected) ? selected : shown[0];
   return (
     <section className="work-list">
       <Seg
@@ -94,7 +104,7 @@ function WorkList({ groupId, onPick }: { groupId: number; onPick: (again: boolea
         }}
         onAgain={() => onPick(true)}
         options={shown.map((v) => {
-          const label = t(`tabs.${v}`);
+          const label = name(v);
           return {
             value: v,
             label: (
@@ -109,7 +119,7 @@ function WorkList({ groupId, onPick }: { groupId: number; onPick: (again: boolea
         <Activity key={v} mode={v === tab ? "visible" : "hidden"}>
           <TabPane
             tab={v}
-            label={t(`tabs.${v}`)}
+            label={name(v)}
             groupId={v === "tasks" || v === "settings" ? groupId : project}
             seq={v === "changes" ? changesSeq : 0}
           />

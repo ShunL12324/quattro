@@ -39,6 +39,7 @@ import { NewThread } from "./Forks";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
 import { messageOf, PART_AHEAD, PART_MAX_ROWS, PART_ROWS, partFrom, stepBack } from "./part";
 import { betweenMembers, buildRows, estimateRow, type Row, rowHas } from "./rows";
+import { ThreadLine } from "./ThreadLine";
 
 /** Rows drawn beyond each edge of the view. */
 const OVERSCAN = 10;
@@ -848,6 +849,7 @@ export function ChatView({ groupId }: { groupId: number }) {
 
   return (
     <div className="conversation" data-chat-group={groupId}>
+      <ThreadLine groupId={groupId} />
       <div
         className="history"
         ref={scroller}
