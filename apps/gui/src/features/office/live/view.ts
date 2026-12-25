@@ -82,7 +82,8 @@ function key(e: KeyboardEvent) {
   const by = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 0.5], ArrowDown: [0, -0.5] }[e.key];
   if (!by && e.key !== "Home") return;
   e.preventDefault();
-  e.stopPropagation();
+  // (every room on the page listens: once is enough)
+  e.stopImmediatePropagation();
   // (pressed again on the way: from where the last one leads)
   const from = next && aim ? aim : view;
   aim = by ? within({ turn: from.turn + by[0] * KEY, tilt: from.tilt + by[1] * KEY }) : HOME;
@@ -91,7 +92,8 @@ function key(e: KeyboardEvent) {
 
 /** Lets a room be turned with the pointer, and by keys while the focus is beside it. */
 export function turnable(room: HTMLElement, signal: AbortSignal) {
-  document.addEventListener("keydown", key, { capture: true, signal });
+  // (its own listener: the same one twice would go with the first room that closes)
+  document.addEventListener("keydown", (e) => key(e), { capture: true, signal });
   room.addEventListener("dblclick", (e) => !(e.target as HTMLElement).closest(".office-figure") && goHome(), {
     signal,
   });
