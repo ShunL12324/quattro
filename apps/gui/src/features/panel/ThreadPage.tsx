@@ -105,7 +105,7 @@ export function ThreadPage({ group: g }: { group: Group }) {
       <Brief group={g} />
       <Owner group={g} forms={forms} />
       {state === "failed" && <Failed group={g} name={failedOf(g)!} />}
-      {state === "done" && facts && (
+      {state === "done" && proofs.some((p) => p.checks.length > 0) && (
         <Part name="proof" label={t("thread.checks")}>
           <Checks className="rp-checks" proofs={proofs} />
         </Part>

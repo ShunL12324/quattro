@@ -209,6 +209,15 @@ export const NEW_SCREENS = [
     },
   },
   {
+    name: "thread without goal",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-goalline .tool"));
+      await at(w, ".rp-edit textarea").fill("");
+      await w.click(at(w, ".rp-edit .btn.primary"));
+    },
+  },
+  {
     name: "thread file",
     async go(w) {
       await panel(w);

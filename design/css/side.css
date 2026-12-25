@@ -533,6 +533,10 @@ button.rp-between p {
   flex: 1;
   min-width: 0;
 }
+.rp-goal > .none {
+  font-weight: var(--weight-regular);
+  color: var(--dim);
+}
 .rp-goal .rp-chev {
   height: var(--line-body, 20px);
   place-items: center;

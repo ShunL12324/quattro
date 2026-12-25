@@ -354,7 +354,7 @@ function DoneRow({
                 <dd>{files.length ? files.map(fileRow) : <span className="none">{t("thread.noFiles")}</span>}</dd>
               </>
             )}
-            {proof && (
+            {!!proof?.checks.length && (
               <>
                 <dt>{t("thread.checks")}</dt>
                 <dd>
@@ -380,11 +380,6 @@ export function Checks({ proofs, className }: { proofs: Proof[]; className?: str
     if (!last.has(x.what)) last.set(x.what, x);
   return (
     <ul className={className}>
-      {last.size === 0 && (
-        <li className="none">
-          <span>{t("thread.noChecks")}</span>
-        </li>
-      )}
       {[...last.values()].map((x) => (
         <li key={x.what} className={x.code === 0 ? "ok" : "failed"}>
           <Icon name={x.code === 0 ? "check" : "warning"} size={14} />
