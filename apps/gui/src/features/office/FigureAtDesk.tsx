@@ -13,7 +13,7 @@ const ALONE: Pick<Layout, "box" | "seats"> = {
 
 export function FigureAtDesk({ figure, m }: { figure: string; m: Member }) {
   const host = useRef<HTMLDivElement>(null);
-  const does = doing(m, 0) ?? "free";
+  const does = doing(m);
   useEffect(() => stills(host.current!, [{ name: m.name, figure, doing: does }], ALONE), [m.name, figure, does]);
   return <div ref={host} className="profile-figure" aria-hidden="true" />;
 }
