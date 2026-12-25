@@ -32,6 +32,7 @@ mod project;
 mod prompts;
 mod quota;
 mod remote;
+mod right_now;
 mod scheduler;
 mod served;
 mod settings_file;

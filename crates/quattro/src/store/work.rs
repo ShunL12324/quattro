@@ -246,7 +246,7 @@ impl Store {
     pub fn at_rest(&self, than: chrono::DateTime<chrono::Utc>) -> Result<Vec<(Group, ThreadWork)>> {
         let mut st = self.conn.prepare(
             "SELECT w.thread FROM thread_work w JOIN groups g ON g.id = w.thread
-             WHERE w.state = 'idle' AND w.goal != '' AND g.closed_at IS NULL AND g.paused = 0 ORDER BY w.thread",
+             WHERE w.state = 'idle' AND w.goal != '' AND g.closed_at IS NULL ORDER BY w.thread",
         )?;
         let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         let mut out = vec![];

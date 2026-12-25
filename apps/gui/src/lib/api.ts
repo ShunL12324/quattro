@@ -19,9 +19,6 @@ export interface Group {
   host?: number;
   name: string;
   cwd: string;
-  chain_budget: number;
-  chain_used: number;
-  paused: boolean;
   /** The IM channel the group is on ("wechat"); at most one per group. */
   im_channel?: string | null;
   created_at: string;
@@ -985,7 +982,7 @@ export class Api {
   undoMove = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/move`);
   /** The message is for the front desk itself (`meta.where`): it is woken with it again. */
   stayHere = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/where`);
-  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel">>) =>
+  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "im_channel">>) =>
     this.gcall<Group>("PATCH", id, "", patch);
 
   /** IM channels: their state, logging in and out, the language they speak in. */

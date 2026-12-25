@@ -181,17 +181,6 @@ impl Notice {
         }
     }
 
-    pub fn chain_paused(count: i64) -> Self {
-        Self {
-            code: "chain_paused",
-            params: json!({ "count": count }),
-            text: format!(
-                "Since the boss last spoke, members have woken each other {count} times in a row, so the team has \
-                 paused; it carries on when the boss speaks."
-            ),
-        }
-    }
-
     pub fn turn_failed(member: &str, error: &str) -> Self {
         Self {
             code: "turn_failed",
@@ -532,7 +521,6 @@ mod tests {
             }})
         );
         assert!(Notice::member_joined("lead", "noor", "agy", None, "QA", "tests").text.ends_with("(agy): QA. tests"));
-        assert_eq!(Notice::chain_paused(30).meta()["params"]["count"], 30);
     }
 
     #[test]
