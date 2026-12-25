@@ -131,14 +131,15 @@ fn passed_before(p: &Pass) -> String {
 /// Waits for a place, runs the command with this process's input, output and folder, and returns
 /// its exit code. A check that passed on the same files before only says so, unless `again`.
 pub fn run(home: &Path, group: &str, member: &str, cmd: &[String], again: bool) -> Result<i32> {
+    if std::env::var_os(INSIDE).is_some() {
+        let (program, args) = cmd.split_first().context("no command")?;
+        return start(Path::new("."), program, args, |_| Ok(()));
+    }
     run_in(&std::env::current_dir()?, home, group, member, cmd, again)
 }
 
 fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], again: bool) -> Result<i32> {
     let (program, args) = cmd.split_first().context("no command")?;
-    if std::env::var_os(INSIDE).is_some() {
-        return start(dir, program, args, |_| Ok(()));
-    }
     let before = || Check::of(home, dir, cmd).and_then(|c| c.passed()).filter(|_| !again);
     if let Some(p) = before() {
         println!("{}", passed_before(&p));
