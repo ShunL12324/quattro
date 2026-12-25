@@ -829,7 +829,13 @@ export const SCENARIOS = [
       return checks(page, [
         ...all(".conversation"),
         ["iconCentre", ".event-line, .event-group > summary"],
-        ["edges", ".event-line.run-notice", "right", [".event-actions"], "failure notice actions"],
+        [
+          "edges",
+          ".failure",
+          "left",
+          [".failure-error", ".failure-where", ".failure .event-actions"],
+          "failure notice",
+        ],
         // the element that paints a row's hover fill has the row's radius (boss #6120, #6179: an
         // event line's looked square)
         ["corners", ".group-row", rRow],

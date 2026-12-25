@@ -27,9 +27,11 @@ import i18n from "../../i18n";
 import { type Action as RunAction, ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
 import { focusComposer, jumpToMessage } from "../../lib/focus";
 import { besideName, nameAndTitle, roleLabel, shownName } from "../../lib/format";
+import { LONG, rough } from "../../lib/span";
 import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
+import { Since } from "../../ui/Since";
 import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
@@ -264,6 +266,8 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
 
   const counts = live && (
     <span className="member-counts">
+      <span>{since}</span>
+      <em aria-hidden="true">·</em>
       <span>
         {run.steps} {t("chat:run.stepUnit", { count: run.steps })}
       </span>
@@ -384,7 +388,17 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
             {working && (
               <span className="member-stamp" data-pulse={avatars().pulsePhase(m.name)}>
                 <StatusMark state="working" />
-                {live && <Elapsed since={run.started_at} />}
+                {/* (an older daemon says only when the turn began) */}
+                {m.action?.since ? (
+                  <Since at={m.action.since} from={60} long={LONG.step} />
+                ) : (
+                  live && <Since at={run.started_at} from={600} />
+                )}
+              </span>
+            )}
+            {waiting && !(waiting.until && Date.parse(waiting.until) > now) && (
+              <span className="member-stamp">
+                <Since at={waiting.since} from={60} long={waiting.kind === "boss" ? LONG.asks : LONG.waits} />
               </span>
             )}
           </span>
@@ -501,13 +515,6 @@ const verb = (a: RunAction) => i18n.t(`chat:run.action.${a.kind}`);
 /** What a member waits for while idle; null otherwise. */
 const waitingOf = (m: Member) => (m.status === "idle" && m.waiting) || null;
 
-/** A rough span: 刚刚, N 分钟, N 小时 (no ticking seconds in a list). */
-function rough(seconds: number, ahead = false) {
-  const key = seconds < 60 ? "now" : seconds < 3600 ? "minutes" : "hours";
-  const count = key === "minutes" ? Math.floor(seconds / 60) : Math.floor(seconds / 3600);
-  return i18n.t(`members:time.${ahead ? "in" : "for"}.${key}`, { count });
-}
-
 /** "已工作 8 分钟" (or that it just started), for the row's tip. */
 function workedText(since: string, now: number) {
   const seconds = Math.max(0, Math.round((now - Date.parse(since)) / 1000));
@@ -521,11 +528,4 @@ function waitedText(w: Waiting, now: number) {
   return w.until && at > now
     ? i18n.t("members:time.wakes", { time: rough(seconds, true) })
     : i18n.t("members:time.waited", { time: rough(seconds) });
-}
-
-/** How long a working member's turn has run, by the minute. */
-function Elapsed({ since }: { since: string }) {
-  const now = useNow(true, 60_000);
-  const seconds = (now - Date.parse(since)) / 1000;
-  return seconds >= 600 ? <time className="elapsed">{rough(seconds)}</time> : null;
 }
