@@ -90,40 +90,9 @@
   padding-top: var(--md);
 }
 
-/* ---- members (MemberList.tsx, design/css/tasks.css): one row each; a working member unfolds */
+/* The kit sizes the scrolling rows and leaves room for the scrollbar. */
 .team-list {
-  --team-fade: var(--panel-pad);
-  --fade-top: 0px;
-  --fade-bottom: 0px;
-
-  /* one shared text edge (16 px); hover targets bleed into the outer padding */
-  --row-pad: var(--panel-inset);
-
   position: relative;
-  min-height: 0;
-  padding: var(--panel-pad);
-  overflow: auto;
-  overflow-anchor: none;
-  scrollbar-width: none;
-  scrollbar-gutter: stable;
-  container-type: inline-size;
-  mask-image: linear-gradient(
-    transparent var(--clear-top, 0),
-    #000 var(--fade-top),
-    #000 calc(100% - var(--fade-bottom)),
-    transparent 100%
-  );
-}
-
-/* fade the scrolling rows, keep the rounded surface edge opaque */
-.team-list.scrolled {
-  --fade-top: var(--team-fade);
-  --clear-top: calc(var(--team-fade) - var(--hair));
-}
-
-.team-list.more {
-  /* (a whole line fades: a thinner edge looked like the end of the list) */
-  --fade-bottom: calc(1.5 * var(--panel-row));
 }
 
 /* the title above the list: aligned with the brand and group header on the same horizontal line */
@@ -152,10 +121,6 @@
 
 .desktop.has-caption .team-surface > .section-title > .tool {
   color: var(--muted);
-}
-
-.team-surface > .section-title + .team-list {
-  padding-top: var(--hair);
 }
 
 .team-surface .section-caption {

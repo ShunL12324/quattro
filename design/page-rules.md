@@ -17,11 +17,13 @@ Align headings and fields. Space related items by `--u2` (4 px), neighbours by `
 
 Default type is `--meta` (12 px), `--label` (13), `--body` (14), `--title` (16). Use 400 for rows, 500 for selection, 600 for pane titles and decision questions. Keep jobs beside names. Show one state and at most one portrait per row. Amber asks for a decision.
 
-## Glass, if selected
+## Glass
 
-Only [floating controls](css/floating.css) sample the backdrop. Match `--filter-head`, `--filter-composer`, `--filter-menu`, `--filter-pill` and `--filter-tab` to the chat header, message box, menu, jump button and selected tab. Never stack glass. Keep panes and cards solid.
-
-Check floating text at **4.5:1** over black and white. Windows may bend the rim. Mac uses blur, tint and rim. Fall back to solid for unsupported blur, reduced transparency, increased contrast or forced colours.
+1. Limit [glass](css/floating.css) to the chat header, composer, one menu, jump button and selected tab. Use the matching filter roles (`--filter-head`, `--filter-composer`, `--filter-menu`, `--filter-pill`, `--filter-tab`). Pick a fixed blur for legibility, currently 8 px.
+2. On Windows, stretch one small [displacement map per control type](../apps/gui/src/design/surfaces.ts) to keep the rim even. Mac uses blur, tint and rim.
+3. Build each map once. Reuse it while the control moves or grows.
+4. Keep the glass steady during fast scrolling. Use solid surfaces for unsupported blur, reduced transparency, higher contrast and forced colours.
+5. Keep messages, large panes, cards and lists over dialogs solid. Avoid stacked glass and animated blur. Check text at **4.5:1** over both black and white.
 
 ## Seven movements
 

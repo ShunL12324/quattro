@@ -56,7 +56,6 @@ export function MemberList({
   onAdd: () => void;
 }) {
   const { t } = useTranslation(["members", "common"]);
-  const list = useRef<HTMLElement>(null);
   // who has left the room is seen within a minute
   const now = useNow(true, 60_000);
   const seated = members.flatMap((m) => {
@@ -72,22 +71,6 @@ export function MemberList({
   // a team larger than the line at the end is listed there on demand
   const [all, setAll] = useState(false);
   const rows = folded ? busy.filter((m) => rank(m) < WORKS) : all ? [...busy, ...rest] : busy;
-  const shown = rows.map((m) => m.id).join();
-  // the scroll fades: at the top once scrolled, at the bottom while there is more
-  const edges = () => {
-    const el = list.current;
-    if (!el) return;
-    el.classList.toggle("scrolled", el.scrollTop > 1);
-    el.classList.toggle("more", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
-  };
-  useEffect(() => {
-    const el = list.current;
-    if (!el) return;
-    const watch = new ResizeObserver(edges);
-    watch.observe(el);
-    for (const row of el.children) watch.observe(row);
-    return () => watch.disconnect();
-  }, [shown]);
   return (
     <>
       {/* the title stays in view; only the rows below it scroll */}
@@ -107,13 +90,7 @@ export function MemberList({
       <Activity mode={folded ? "hidden" : "visible"}>
         <Room id={groupId} people={people} team={members.length} known={members.length > 0} onOpen={open} />
       </Activity>
-      <section
-        ref={list}
-        className="team-list"
-        aria-label={t("list.title")}
-        onScroll={edges}
-        hidden={folded && !rows.length}
-      >
+      <section className="team-list" aria-label={t("list.title")} hidden={folded && !rows.length}>
         {rows.map((m) => (
           <MemberRow key={m.id} groupId={groupId} m={m} form={forms[m.name]} />
         ))}

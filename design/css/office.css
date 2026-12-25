@@ -225,13 +225,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--u1);
-  padding: var(--u2) var(--u2) 0 var(--panel-inset);
+  padding: 0 var(--u2) 0 var(--panel-inset);
   font: var(--meta);
   color: var(--dim);
 }
 .team-rest > small {
   margin-right: var(--u2);
   font: inherit;
+  line-height: var(--panel-row);
 }
 .resting,
 .team-more {
@@ -239,7 +240,7 @@
   align-items: center;
   gap: var(--u2);
   max-width: 100%;
-  height: var(--hit-s);
+  height: var(--panel-row);
   padding: 0 var(--u3) 0 var(--u1);
   border-radius: var(--r-row);
   font: inherit;
