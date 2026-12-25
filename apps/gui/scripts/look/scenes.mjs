@@ -236,6 +236,15 @@ export const NEW_SCREENS = [
       await panel(w);
     },
   },
+  {
+    name: "thread step failed",
+    async go(w) {
+      await w.click(at(w, ".thread-pane .thread-row", "Shop in Dutch"));
+      await panel(w);
+      await w.page.mouse.move(900, 500); // the list holds its order under the pointer
+      await w.page.evaluate(() => window.look.helperFailed());
+    },
+  },
   ...[
     ["thread done", "Larger buttons"],
     ["thread failed", "What do people search"],

@@ -13,13 +13,14 @@ import { OfficeRow } from "../features/office/OfficeRow";
 import { useLastRun } from "../features/runs/format";
 import { ApiError, errorText, type Group, sibling } from "../lib/api";
 import { goTo } from "../lib/focus";
-import { fullTime, plain, runError, shortWhen } from "../lib/format";
+import { fullTime, plain, runError, shortWhen, shownName } from "../lib/format";
 import { useNewLook } from "../lib/prefs";
 import { prepares } from "../lib/prepare";
 import { LONG } from "../lib/span";
 import { actions, getState, useStore, useTeam } from "../lib/store";
 import {
   arrange,
+  failedOf,
   NEW_PARTS,
   PARTS,
   projectOf,
@@ -398,8 +399,11 @@ function ThreadRow({
   const note = count ? undefined : work?.note;
   const standing = newLook && work ? standingOf(g) : undefined;
   const down = standing === "failed" || standing === "stopped" ? standing : undefined;
-  const run = useLastRun(g.id, { name: work?.owner ?? "", status: "error" }, standing === "failed");
-  const why = standing === "failed" && run?.error ? runError(run.error).split("\n")[0] : "";
+  const failed = failedOf(g) ?? "";
+  const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
+  const error = standing === "failed" && run?.error ? runError(run.error).split("\n")[0] : "";
+  // (a helper is named, the owner is who a thread's line is about)
+  const why = error && failed !== work?.owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
   const waitsOn = useStore((s) =>
     newLook && state === "waits"
       ? names(

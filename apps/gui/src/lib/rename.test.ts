@@ -10,9 +10,9 @@ it("a renamed member keeps its place in its chat, and only there", () => {
     ({ id, sender, mentions, text: "@opus hi" }) as unknown as Message;
   const s = {
     groups: [
-      { id: 1, at_work: ["opus"], last_line: { who: "opus", text: "x" } },
+      { id: 1, at_work: ["opus"], last_line: { who: "opus", text: "x" }, work: { owner: "kai", holders: ["opus"] } },
       { id: 2, at_work: ["opus"] },
-    ] as Group[],
+    ] as unknown as Group[],
     members: { 1: [{ id: 5, name: "opus" }], 2: [{ id: 6, name: "opus" }] } as unknown as Record<number, Member[]>,
     messages: { 1: [msg(1, "opus", []), msg(2, "boss", ["kai", "opus"])] },
     asks: {},
@@ -32,6 +32,7 @@ it("a renamed member keeps its place in its chat, and only there", () => {
   expect([now.members[1][0].name, now.members[2][0].name]).toEqual(["noa", "opus"]);
   expect([now.cards[1][0].assignee, now.cards[1][0].created_by, now.focusMember]).toEqual(["noa", "lead", "noa"]);
   expect(Object.keys(now.liveRuns).sort()).toEqual(["1:noa", "2:opus"]);
+  expect(now.groups[0].work).toEqual({ owner: "kai", holders: ["noa"] });
   expect([now.groups[0].at_work, now.groups[0].last_line?.who, now.groups[1].at_work]).toEqual([
     ["noa"],
     "noa",
