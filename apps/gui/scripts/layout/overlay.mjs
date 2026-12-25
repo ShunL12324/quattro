@@ -322,6 +322,9 @@ export async function install(page, { groupId }, { threads = false, tasks = fals
             params: {
               member: "rex",
               error: "API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)",
+              run: 1,
+              seconds: 725,
+              card: null,
             },
           },
           created_at: new Date().toISOString(),

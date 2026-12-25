@@ -267,6 +267,11 @@ export interface Resources {
         "done": "Done";
       };
       "frontDesk": "Headquarters";
+      "stopped": "Stopped";
+      "waits": "Waiting";
+      "stoppedLine": "It stands still until you write to it";
+      "toOrigin": "Back to where it began";
+      "places": "The project's pages";
     };
     "office": {
       "title": "Office";
@@ -278,6 +283,7 @@ export interface Resources {
       "free_other": "{{count}} members are free";
       "quiet": "Nobody is at work in this project.";
       "turnBack": "Turn the room back";
+      "allFree": "Everybody is free";
     };
   };
   "changes": {
@@ -405,9 +411,15 @@ export interface Resources {
     };
     "notice": {
       "log": "View log";
+      "openLog": "Open log";
+      "tryAgain": "Try again";
+      "give": "Give to someone else";
+      "giveCard": "Its task goes to the one you choose, who starts on it";
+      "giveThread": "The one you choose answers for this thread from now on";
+      "failedAfter": "{{name}}'s turn failed after {{time}}";
+      "failedNow": "{{name}}'s turn failed";
       "more": "Show the full note";
       "less": "Hide the note";
-      "failed": "turn failed";
       "events_one": "{{count}} event";
       "events_other": "{{count}} events";
       "openThread": "Open";
@@ -449,6 +461,9 @@ export interface Resources {
       "placeholderIn": "Message in “{{thread}}”";
       "toIn": "To “{{thread}}” · {{names}}";
       "placeholderNew": "Your first words begin the thread";
+      "about": "What is it about?";
+      "toLead": "Write to the lead";
+      "toThread": "Write to this thread";
     };
     "file": {
       "open": "{{name}} · click to open";
@@ -583,6 +598,9 @@ export interface Resources {
       "fromThread": "The members bring their conversation up to that message, so there is no need to repeat it. The original thread goes on as before.";
       "whole": "The members bring their conversation in “{{thread}}” so far, so there is no need to repeat it. The original thread goes on as before.";
       "begin": "It begins with your first words; leave before that and nothing is kept.";
+      "ask": "What do you want done?";
+      "how": "Write it below. The lead finds somebody for it, and the work begins.";
+      "fromHeadquarters": "It brings what was said around that message, so there is no need to repeat it. Nothing else from Headquarters comes along.";
     };
     "closedThread": {
       "text": "This thread is done. Reopen it to go on.";
@@ -983,6 +1001,8 @@ export interface Resources {
         "minutes_other": "{{count}} min";
         "hours_one": "{{count}} h";
         "hours_other": "{{count}} h";
+        "days_one": "{{count}} day";
+        "days_other": "{{count}} days";
       };
       "in": {
         "now": "soon";
@@ -990,6 +1010,8 @@ export interface Resources {
         "minutes_other": "in {{count}} min";
         "hours_one": "in {{count}} h";
         "hours_other": "in {{count}} h";
+        "days_one": "in {{count}} day";
+        "days_other": "in {{count}} days";
       };
       "justStarted": "Just started";
       "worked": "Working for {{time}}";
@@ -1152,7 +1174,7 @@ export interface Resources {
       "deleteBodyThreads_other": "Its main thread, {{count}} other threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
       "delete": "Delete this project";
       "im": "Message channel";
-      "imHint": "The lead can push messages to your phone. Your replies there come into this project.";
+      "imHint": "The lead can push messages to your phone. What you write there goes to its Headquarters.";
       "imNone": "None";
       "imLoggedOut": "logged out";
       "cwdRemote": "Change it on the computer the project runs on.";
@@ -1400,7 +1422,7 @@ export interface Resources {
     };
     "im": {
       "title": "Message channels";
-      "help": "Chat with your projects from your phone: the lead pushes what needs you; what you send goes into the project.";
+      "help": "Chat with your projects from your phone: the lead pushes what needs you; what you write goes to the project's Headquarters.";
       "empty": "No message channels available.";
       "login": "Log in with a QR code";
       "loggedOut": "Not logged in";
