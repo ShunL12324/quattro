@@ -59,7 +59,9 @@ pub fn plan(
     }
     let owner = members.iter().find(|m| m.is_lead).context("nobody answers for this chat")?.name.clone();
     let own = sender == owner;
-    let named: Vec<String> = mentions.iter().filter(|n| *n != BOSS && *n != sender).cloned().collect();
+    let all = mentions.iter().any(|n| n == "all");
+    let named: Vec<String> =
+        members.iter().map(|m| &m.name).filter(|n| *n != sender && (all || mentions.contains(n))).cloned().collect();
     let mut said = said.clone();
     let card = |id: i64| -> Result<Card> { db.card(group.id, id) };
     let to_boss = "you answer for this thread: what you cannot settle goes to the boss with `quattro ask`";
@@ -159,11 +161,10 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
     Ok(Some(db.card(message.group_id, id)?))
 }
 
-/// Whether a plain sentence of `sender` is held back in this chat ([`HELD`]): not that of who
-/// answers for it, nor of the project's lead, who may pass something on.
-pub fn holds(db: &Store, group: &Group, members: &[Member], sender: &str, extra: &MessageExtra) -> Result<bool> {
-    let plain = group.thread_tasks && extra.step.is_none() && !extra.ask;
-    if !plain || !members.iter().any(|m| m.name == sender && !m.is_lead) {
+/// Whether whom `sender` only names is woken later ([`HELD`]), in this chat: not by who answers for
+/// it, nor by the project's lead, who may pass something on.
+pub fn holds(db: &Store, group: &Group, members: &[Member], sender: &str) -> Result<bool> {
+    if !group.thread_tasks || !members.iter().any(|m| m.name == sender && !m.is_lead) {
         return Ok(false);
     }
     Ok(db.lead(group.project.unwrap_or(group.id))?.name != sender)
@@ -258,8 +259,9 @@ impl App {
         Ok(())
     }
 
-    /// Whoever leaves the project answers for no thread any more: its lead does.
-    pub(crate) fn hand_on_threads(&self, places: &[Member]) -> Result<()> {
+    /// Whoever leaves the project answers for no thread any more: its lead does, and gets what was
+    /// not read there yet.
+    pub(crate) fn hand_on_threads(&self, places: &[Member], by: &str) -> Result<()> {
         for m in places.iter().filter(|m| m.is_lead) {
             let to = {
                 let db = self.db();
@@ -267,6 +269,14 @@ impl App {
                 db.member_by_name(m.group_id, &db.lead(project)?.name)?
             };
             self.give_thread(m.group_id, &to)?;
+            let open = {
+                let db = self.db();
+                db.hand_on_messages(m.id, to.id)?;
+                db.check_open(m.group_id).is_ok()
+            };
+            if open {
+                self.notify(m.group_id, Notice::thread_owner(by, &to.name, &m.name), &[&to.name]);
+            }
         }
         Ok(())
     }
@@ -294,7 +304,7 @@ impl App {
         }
         let g = self.begin_from(from, here.project.unwrap_or(here.id), None, to)?;
         let owner = self.db().lead(g.id)?.name;
-        let waits = !to.after.is_empty();
+        let waits = self.db().work(&g)?.is_some_and(|w| !w.waiting_on.is_empty());
         self.notify(g.id, Notice::thread_opened(by, &owner, to.goal.trim(), waits), &[&owner]);
         Ok(g)
     }
@@ -363,6 +373,7 @@ impl App {
 
     /// The new thread, before anything is said in it.
     fn begin_from(&self, from: i64, project: i64, message: Option<i64>, to: &To) -> Result<Group> {
+        self.db().check_movable(from, &to.cards)?;
         let owner = to.owner.as_deref().map(|o| self.member(from, o)).transpose()?;
         let (g, _) = self.begin_thread(project, &to.title, Some((from, message)), "", &MessageExtra::default())?;
         let ready = (|| -> Result<()> {
@@ -418,16 +429,19 @@ impl App {
                 self.notify(there.id, Notice::message_taken_back(&owner, copy), &[&owner]);
             }
         }
-        let back = {
+        let (back, lead, routed) = {
             let db = self.db();
             db.set_message_meta(from, m.id, "moved_to", None)?;
             let back = db.set_message_meta(from, m.id, "moved_back", Some(json!(true)))?;
             // (a moment later: it may only be on its way to yet another thread)
             let soon = chrono::Utc::now().timestamp_millis() + BACK.as_millis() as i64;
-            db.route_again(db.lead(from)?.id, m.id, soon)?;
-            back
+            let lead = db.lead(from)?;
+            (back, lead.name, db.route_again(lead.id, m.id, soon)?)
         };
         self.emit(Event::Message { group_id: from, message: back.clone() });
+        if !routed {
+            self.notify(from, Notice::message_moved_back(&lead, m.id), &[&lead]);
+        }
         self.waiting_changed(from);
         Ok(back)
     }
@@ -662,6 +676,22 @@ mod tests {
         assert_eq!(all, ["june", "kai", "lead"]);
         d.quiet();
 
+        // named beside what the work changes: nobody is left out
+        let card = d.app.create_card(d.thread, "kai", "Menu", "", Some("mira"), None, &[]).unwrap().id;
+        d.quiet();
+        let named =
+            d.step("mira", "done; @june please fix the header too", SaidKind::Finished, Some(card), None).unwrap();
+        assert_eq!((d.woken(), pending("june")), (vec!["kai".to_string()], vec![named.id]));
+        past();
+        assert_eq!(d.woken().len(), 2);
+        d.quiet();
+        d.step("kai", "wrong link; @june take the header", SaidKind::SentBack, Some(card), None).unwrap();
+        assert_eq!(d.woken(), ["mira", "june"], "the owner hands out the work");
+        d.quiet();
+        d.step("mira", "@all who has the port?", SaidKind::Question, None, None).unwrap();
+        assert_eq!(d.woken().len(), 3);
+        d.quiet();
+
         // switched back meanwhile: at once
         d.say("mira", "@kai the build is red, please look");
         assert_eq!(d.woken(), Vec::<String>::new());
@@ -713,6 +743,37 @@ mod tests {
         d.app.close_thread(d.thread, "kai", "blue now", false).unwrap();
         assert_eq!(d.since(), ["june"]);
 
+        // taken back while the lead's turn that moved it still runs: told, not lost with that turn
+        let m = say("and a menu");
+        let lead = d.app.db().member_by_name(d.main, "lead").unwrap();
+        let run = d.app.db().create_run(&lead, "").unwrap();
+        d.app.db().claim(lead.id, run.id).unwrap();
+        d.app.move_message(d.main, m.id, "lead", &To::default()).unwrap();
+        d.app.undo_move(d.main, m.id).unwrap();
+        d.app.db().ack_run(run.id).unwrap();
+        let left = d.app.db().pending(lead.id).unwrap();
+        assert_eq!(left[0].meta.as_ref().unwrap()["code"], "message_moved_back");
+        d.quiet();
+
+        // cards that belong together leave together
+        let add = |title: &str, parent, after: &[i64]| {
+            d.app.create_card(d.main, "lead", title, "", None, parent, after).unwrap().id
+        };
+        let first = add("First", None, &[]);
+        let (then, part) = (add("Then", None, &[first]), add("Part", Some(first), &[]));
+        for alone in [first, then, part] {
+            let to = To { cards: vec![alone], goal: "g".into(), title: "t".into(), ..To::default() };
+            let e = d.app.open_thread(d.main, "lead", &to).unwrap_err().to_string();
+            assert!(e.contains("belong together with #card-"), "{e}");
+        }
+        let to = To { cards: vec![first, then], goal: "g".into(), title: "t".into(), ..To::default() };
+        let g = d.app.open_thread(d.main, "lead", &to).unwrap();
+        let db = d.app.db();
+        assert_eq!(db.card(g.id, then).unwrap().waiting_on, [first]);
+        assert_eq!(db.card(g.id, part).unwrap().parent, Some(first));
+        drop(db);
+        d.quiet();
+
         // a thread that is only this message is closed when it is taken back
         let m = say("never mind this");
         let (g, _) = d.app.move_message(d.main, m.id, BOSS, &To::default()).unwrap();
@@ -722,9 +783,19 @@ mod tests {
         d.app.db().sql("UPDATE inbox SET not_before = 1 WHERE acked = 0 AND not_before IS NOT NULL");
         assert_eq!(d.since(), ["lead"], "it is main's again, though the lead had read it");
 
-        // an owner who leaves the project: the lead answers for the thread
-        d.app.dismiss(d.main, BOSS, "june").unwrap();
+        // an owner whose turn failed: the lead hears of it in main
         let g = d.app.db().threads(d.main).unwrap().into_iter().find(|t| t.title.as_deref() == Some("Team page"));
-        assert_eq!(d.app.db().lead(g.unwrap().id).unwrap().name, "lead");
+        let (g, lead) = (g.unwrap(), d.app.db().lead(d.main).unwrap());
+        let june = d.app.db().lead(g.id).unwrap();
+        crate::alerts::failed(&d.app, &june, "no network", "");
+        assert!(d.app.db().pending(lead.id).unwrap().last().unwrap().text.contains("Team page"));
+
+        // an owner who leaves the project: the lead answers for the thread, and has what was not read
+        let unread = d.app.post(g.id, BOSS, "one more thing", &MessageExtra::default()).unwrap().id;
+        d.app.dismiss(d.main, BOSS, "june").unwrap();
+        let now = d.app.db().lead(g.id).unwrap();
+        assert_eq!(now.name, "lead");
+        let has = d.app.db().pending(now.id).unwrap();
+        assert!(has[0].id == unread && has[1].text.contains("you answer for this thread"), "{has:?}");
     }
 }

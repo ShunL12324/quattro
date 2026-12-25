@@ -801,9 +801,15 @@ impl App {
             let mut woken = vec![];
             let mut routed = vec![];
             let mut targets = route(sender, &mentions, &members);
+            // (whom it also names hears of it as of any sentence)
+            let mut named = vec![];
             if let Some(p) = &plan {
-                targets = members.iter().filter(|m| p.to.contains(&m.name)).collect();
+                (targets, named) = members
+                    .iter()
+                    .filter(|m| p.to.contains(&m.name) || targets.iter().any(|t| t.id == m.id))
+                    .partition(|m| p.to.contains(&m.name));
             }
+            let stepped = plan.is_some();
             let step = plan.map(|p| crate::work::carry_out(&db, &p, &msg)).transpose()?.flatten();
             // moved here: the thread's owner answers for it, whoever it names
             if extra.meta.as_ref().is_some_and(|m| m.get("moved_from").is_some())
@@ -812,7 +818,7 @@ impl App {
             {
                 targets.push(lead);
             }
-            let held = crate::work::holds(&db, &here, &members, sender, extra)?
+            let held = crate::work::holds(&db, &here, &members, sender)?
                 .then(|| chrono::Utc::now().timestamp_millis() + crate::work::HELD.as_millis() as i64);
             // from an IM the boss talks to the lead: a member it names gets it too, the lead always
             if sender == BOSS
@@ -822,7 +828,9 @@ impl App {
             {
                 targets.push(lead);
             }
-            for m in targets {
+            let at_once = stepped || extra.ask;
+            let each = targets.into_iter().map(|m| (m, held.filter(|_| !at_once)));
+            for (m, held) in each.chain(named.into_iter().map(|m| (m, held))) {
                 if let Some(until) = held {
                     db.route_held(m.id, msg.id, until)?;
                 }
@@ -1171,7 +1179,7 @@ impl App {
         if places.iter().any(|m| m.is_lead && m.group_id == main) {
             return Err(coded("lead_not_dismissable", json!({}), "the lead cannot be dismissed"));
         }
-        self.hand_on_threads(&places)?;
+        self.hand_on_threads(&places, by)?;
         for m in &places {
             self.dismiss_from(m, by)?;
         }
