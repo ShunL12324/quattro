@@ -744,16 +744,26 @@
   gap: var(--u4);
 }
 
-/* the join code is always XXXX-XXXX-XXXX and the address hint is 29 characters (mono): each field
- * starts as wide as its text; where both do not fit beside the button (a large UI font), the
- * address and the button go to a second line and the code takes the first */
-.remote-join-fields .input {
-  flex: 1 0 calc(15ch + 2 * var(--u4));
+/* the join code is always XXXX-XXXX-XXXX and the address hint "Address (if it is not listed)":
+ * each field starts as wide as its text, about 8.3 and 17 em in the mono face. The address
+ * and Connect stay together; where they do not fit beside the code (a large UI font) they go to a
+ * second line and the code takes the first. */
+.remote-join-fields > .input {
+  flex: 1 0 calc(8.7em + 2 * var(--u4));
   min-width: 0;
 }
 
-.remote-join-fields .input + .input {
-  flex-basis: calc(30ch + 2 * var(--u4));
+.remote-join-address {
+  display: flex;
+  gap: var(--u4);
+  /* the free room goes to the address, not to the code beside it */
+  flex: 1000 1 auto;
+  min-width: 0;
+}
+
+.remote-join-address .input {
+  flex: 1 0 calc(17.2em + 2 * var(--u4));
+  min-width: 0;
 }
 
 .remote-nearby {
@@ -883,8 +893,8 @@
   .remote-join-fields {
     flex-direction: column;
   }
-  .remote-join-fields .input,
-  .remote-join-fields .input + .input {
+  .remote-join-fields > .input,
+  .remote-join-address {
     flex: none;
   }
 }
