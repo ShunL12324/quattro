@@ -136,7 +136,7 @@ const [SEVERAL, CLOSEST] = [4, 44];
 /** … and in a higher box as large as this part of what its height allows: a higher band shows them larger. */
 const GROWS = 0.74;
 /** A further row begins only when all are at least this large in it: first they grow. */
-const ROOMY = 58;
+const ROOMY = 52;
 
 export interface Pack {
   scale: number;
