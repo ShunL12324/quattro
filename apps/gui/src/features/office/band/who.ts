@@ -1,12 +1,11 @@
 // Who stands where on the office floor: a desk group for each thread in progress, the people at their desks there, the
 // Lead at their own, and whoever is free on the sofas.
 import { type Group, type Member } from "../../../lib/api";
-import { projectOf, stateOf } from "../../../lib/threads";
+import { projectOf, standingOf as threadStanding, type Standing } from "../../../lib/threads";
 import { currentAction } from "../../runs/format";
 import { atThread, doing } from "../seats";
 import { type Does, type Person, type State } from "./floor";
 
-export type Standing = "asks" | "stopped" | "working" | "waits" | "idle";
 export interface DeskGroup {
   id: number;
   standing: Standing;
@@ -19,20 +18,21 @@ export interface Band {
   free: number;
 }
 
-const URGENCY: Standing[] = ["asks", "stopped", "working", "waits", "idle"];
+const URGENCY: Standing[] = ["asks", "quiet", "failed", "stopped", "working", "waits", "idle", "done"];
 export const FLOOR_STATE: Record<Standing, State> = {
   asks: "ask",
-  stopped: "failed",
+  quiet: "ask",
+  failed: "failed",
+  stopped: "still",
   working: "work",
   waits: "still",
   idle: "still",
+  done: "still",
 };
 
-export function standingOf(g: Group): Standing {
-  if (g.work && g.project !== undefined) {
-    const state = stateOf(g);
-    return state === "done" ? "idle" : state;
-  }
+/** A thread stands as in the list and the panel; a talk without a task by who is at work there. */
+function standingOf(g: Group): Standing {
+  if (g.work && g.project !== undefined) return threadStanding(g);
   if (g.waiting) return "asks";
   return g.at_work?.length ? "working" : g.waited_for?.length ? "waits" : "idle";
 }

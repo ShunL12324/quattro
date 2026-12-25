@@ -10,7 +10,7 @@ import { shownName } from "../../../lib/format";
 import { prepares } from "../../../lib/prepare";
 import { rough } from "../../../lib/span";
 import { actions, ChatGroup, useStore, useTeam } from "../../../lib/store";
-import { threadTitle } from "../../../lib/threads";
+import { type Standing, threadTitle } from "../../../lib/threads";
 import { pushLayer } from "../../../ui/dialogLayers";
 import { tip } from "../../../ui/tooltip";
 import { Decision } from "../../chat/Decision";
@@ -196,6 +196,8 @@ function useBandHeight(box: React.RefObject<HTMLElement | null>, flat: boolean) 
 
 // ----------------------------------------------------------------------------------------------------------- words
 
+const TONES: Partial<Record<Standing, string>> = { asks: "warn", quiet: "warn", failed: "bad" };
+
 /** Under a group of desks: its thread, and why it looks as it does. */
 const Words = memo(function Words({
   group: { id, standing },
@@ -231,14 +233,14 @@ const Words = memo(function Words({
     ? t("office.answered", { name: shownName(answered) })
     : standing === "asks"
       ? t("office.asks")
-      : standing === "stopped"
-        ? t("threads.stopped")
+      : standing === "failed" || standing === "stopped"
+        ? t(`threads.${standing}`)
         : standing === "working"
           ? [t("office.atWork", { count: busy || (g.at_work?.length ?? 0) }), lasts(g, now)].filter(Boolean).join(" · ")
           : standing === "waits" && after
             ? t("threads.waitsOn", { threads: after })
-            : t(`threads.state.${standing === "waits" ? "waits" : "idle"}`);
-  const tone = answered ? undefined : standing === "asks" ? "warn" : standing === "stopped" ? "bad" : undefined;
+            : t(`threads.state.${standing === "quiet" ? "asks" : standing}`);
+  const tone = answered ? undefined : TONES[standing];
   return (
     <div className="band-label" data-tone={tone} data-here={here ? "" : undefined}>
       <button
@@ -250,7 +252,7 @@ const Words = memo(function Words({
       >
         {threadTitle(g)}
       </button>
-      {tone === "warn" ? (
+      {standing === "asks" && !answered ? (
         <button
           type="button"
           className="band-note band-asks"
