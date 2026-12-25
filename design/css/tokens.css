@@ -553,6 +553,13 @@
   --lift-dialog: var(--overlay);
 }
 
+/* #1121, main window first. Lead the eye from the quiet rail through threads to the chat.
+   Three surfaces (light #edeff3 / #f6f7f9 / white, dark #14161a / #1b1d22 / #212328), three inks.
+   12 px metadata, 13 px controls, 14 px reading, 16 px pane titles. Amber asks for a decision.
+   One small work pulse. Light catches the top of a floating control. Motion returns to its source.
+   Open: map these values to June's roles below, try glass over the header, composer and menu,
+   simplify rows with Remy's copy, then compare matched 1440 × 900 captures and the seven motions.
+   The other pages wait for approval. Keep keyboard focus and an opaque high-contrast alternative. */
 /* Roles: what a surface, an edge, a line, a depth and a corner is for. The components draw with these alone
    (stylelint quattro/surface-roles), so the look is changed here and not in them. An edge and a depth are whole
    box-shadow values and can stand in one list; a divider is a whole border value, 0 takes the line away.
