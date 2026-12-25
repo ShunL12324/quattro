@@ -70,6 +70,10 @@ pub struct TurnCtx<'a> {
     pub quota: &'a (dyn Fn(crate::quota::Quota) + Send + Sync),
     /// Reports an API error the engine retries by itself (crate::alerts).
     pub retried: &'a (dyn Fn(&str) + Send + Sync),
+    /// The engine reports the member's session as soon as that has the turn's message, with its own
+    /// state of it written: a turn cut short from then on (the daemon, the PC) is gone on with there,
+    /// not begun again in another.
+    pub started: &'a (dyn Fn(&str) + Send + Sync),
     /// The engine reports what another daemon would need to follow this turn on (adoptable
     /// engines, once the turn runs outside the daemon; again when it changes).
     pub handoff: &'a (dyn Fn(Value) + Send + Sync),

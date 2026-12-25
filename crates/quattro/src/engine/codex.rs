@@ -620,7 +620,11 @@ async fn follow(
     let mut unseen_step = turn.is_some();
     let mut turn = match turn {
         Some(t) => t,
-        None => start_turn(srv, ctx, thread, ctx.prompt).await?,
+        None => {
+            let turn = start_turn(srv, ctx, thread, ctx.prompt).await?;
+            (ctx.started)(thread);
+            turn
+        }
     };
     let mut progress = Progress::new();
     // steps started and not completed yet (by item id): a command may run quietly for long
@@ -888,6 +892,58 @@ mod tests {
         })
         .await;
         assert_eq!(kept, ["I read the card first.\nThen the parser.", "The last line is dropped."]);
+    }
+
+    /// A new thread is the member's once it has the message, while the turn still runs.
+    #[tokio::test]
+    async fn a_new_thread_is_reported_with_its_first_turn() {
+        crate::asides::tests::replay("codex", async |ctx| {
+            let (out, mut requests) = mpsc::unbounded_channel::<String>();
+            let srv = Server {
+                out,
+                pid: 0,
+                home: PathBuf::new(),
+                next: AtomicI64::new(1),
+                answers: Mutex::default(),
+                threads: Mutex::default(),
+                loaded: Mutex::default(),
+                turns: AtomicUsize::new(1),
+                alive: AtomicBool::new(true),
+            };
+            let reported = Mutex::new(vec![]);
+            let started = |id: &str| {
+                let state = std::fs::read_to_string(ctx.home.join("members/1/codex.json")).unwrap();
+                assert_eq!(str_at(&parse_json(&state).unwrap(), "/thread"), Some(id), "else a retry would not take it");
+                reported.lock().unwrap().push(id.to_string());
+            };
+            assert_eq!(ctx.member.id, 1);
+            let mut turn_ctx = TurnCtx { started: &started, ..ctx };
+            let server = async {
+                while let Some(r) = requests.recv().await {
+                    let r = parse_json(&r).unwrap();
+                    let method = str_at(&r, "/method").unwrap();
+                    let answer = match method {
+                        "thread/start" => json!({ "thread": { "id": "th" } }),
+                        "turn/start" => json!({ "turn": { "id": "t" } }),
+                        _ => json!({}),
+                    };
+                    assert!(reported.lock().unwrap().is_empty(), "before it has the message");
+                    let tx = srv.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap();
+                    tx.send(Ok(answer)).unwrap();
+                    if method == "turn/start" {
+                        break;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                assert_eq!(*reported.lock().unwrap(), ["th"], "at once, not at the turn's end");
+                let done = json!({ "id": "t", "status": "completed", "error": null });
+                let done = json!({ "method": "turn/completed", "params": { "threadId": "th", "turn": done } });
+                srv.threads.lock().unwrap()["th"].send(done).unwrap();
+            };
+            let (out, ()) = tokio::join!(turn(&srv, &mut turn_ctx), server);
+            assert_eq!(out.unwrap().session.as_deref(), Some("th"));
+        })
+        .await;
     }
 
     #[test]
