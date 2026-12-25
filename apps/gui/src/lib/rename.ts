@@ -33,6 +33,8 @@ export function renamed(s: Named, id: number, from: string, to: string): Partial
             ...g,
             at_work: g.at_work?.map(now),
             waited_for: g.waited_for?.map(now),
+            failed: g.failed?.map(now),
+            stopped: g.stopped?.map(now),
             last_line: g.last_line && { ...g.last_line, who: now(g.last_line.who) },
           }
         : g,

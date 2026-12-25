@@ -72,8 +72,9 @@
     color: var(--warn);
   }
 
-  :root[data-look="new"] .thread-list [data-part="stopped"] h3,
-  .thread-last[data-need="stopped"] {
+  :root[data-look="new"] .thread-list [data-part="failed"] h3,
+  .hq-text > [data-need="failed"],
+  .thread-last[data-need="failed"] {
     color: var(--bad);
   }
 
@@ -134,9 +135,14 @@
     color: var(--ink);
   }
 
-  .hq-new {
+  /* its buttons end beside the panel's, as wide as the pane is */
+  .chat-pane > .group-head > .heading-in:has(.head-more) {
+    width: calc((100% + var(--column)) / 2 - var(--head-reserve, var(--row-xl)));
+  }
+
+  .head-more {
+    display: flex;
     flex: none;
-    white-space: nowrap;
   }
 
   /* under the title, where the window has no room for the column */

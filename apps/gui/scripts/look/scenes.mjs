@@ -156,6 +156,39 @@ export const NEW_SCREENS = [
     name: `project page ${name}`,
     go: (w) => w.click(w.page.locator(".places button").nth(i)),
   })),
+  { name: "chat menu", go: (w) => w.click(at(w, ".head-more button")) },
+  {
+    name: "headquarters menu",
+    async go(w) {
+      await w.click(at(w, HEADQUARTERS));
+      await w.click(at(w, ".head-more button"));
+    },
+  },
+  {
+    name: "chat search",
+    async go(w) {
+      await w.click(at(w, ".head-more button"));
+      await w.click(w.page.getByRole("menuitem").first());
+    },
+  },
+  {
+    name: "stopped threads",
+    async go(w) {
+      await w.page.mouse.move(900, 500); // the list holds its order under the pointer
+      await w.page.evaluate(() => window.look.stop());
+    },
+  },
+  {
+    name: "settings new look",
+    async go(w) {
+      await w.page.keyboard.press("Control+,");
+      await w.run(0.5);
+      const look = w.page.locator(".settings-dialog .toggle, .settings-dialog [role=switch]").last();
+      await w.click(look);
+      await w.run(0.3);
+      await w.click(look);
+    },
+  },
   { name: "thread", go: panel },
   {
     name: "thread unfolded",

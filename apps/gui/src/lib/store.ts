@@ -1148,6 +1148,8 @@ function applyEvent(e: DaemonEvent) {
         groups: listed(s.groups, e.group_id, (g) => ({
           at_work: withName(g.at_work, e.member.name, e.member.status === "working"),
           waited_for: withName(g.waited_for, e.member.name, waitsOn(e.member)),
+          failed: withName(g.failed, e.member.name, e.member.status === "error"),
+          stopped: withName(g.stopped, e.member.name, e.member.status === "stopped"),
         })),
       }));
       break;
@@ -1157,6 +1159,10 @@ function applyEvent(e: DaemonEvent) {
     case "member_removed":
       set((s) => ({
         members: { ...s.members, [e.group_id]: (s.members[e.group_id] ?? []).filter((m) => m.name !== e.name) },
+        groups: listed(s.groups, e.group_id, (g) => ({
+          failed: withName(g.failed, e.name, false),
+          stopped: withName(g.stopped, e.name, false),
+        })),
       }));
       break;
     case "card":

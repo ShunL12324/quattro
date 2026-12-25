@@ -16,7 +16,7 @@ import { folderActions } from "./folderActions";
 /** The project's own chat, above its threads and not one of them. It says who is at work in the whole project, or
  *  what it asks the boss. */
 export function HeadquartersCard({ project, onPick }: { project: number; onPick?: () => void }) {
-  const { t } = useTranslation("app");
+  const { t } = useTranslation(["app", "common"]);
   const g = useStore((s) => s.groups.find((x) => x.id === project));
   const here = useStore((s) => s.active === project);
   const unread = useStore((s) => (here ? 0 : (s.unread[project] ?? 0)));
@@ -36,15 +36,18 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
   const [menu, setMenu] = useState<{ pos: { x: number; y: number }; row: HTMLElement } | null>(null);
   if (!g) return null;
   const items = folderActions(g, t);
+  const failed = g.waiting ? [] : (g.failed ?? []);
   const line = g.waiting
     ? question
       ? plain(question)
       : t("rail.decide")
-    : draft
-      ? t("threads.line", { who: t("threads.draft"), text: draft })
-      : working
-        ? t("office.working", { count: working })
-        : t("office.allFree");
+    : failed.length
+      ? t("threads.line", { who: failed.join(t("common:listSeparator")), text: t("threads.failed") })
+      : draft
+        ? t("threads.line", { who: t("threads.draft"), text: draft })
+        : working
+          ? t("office.working", { count: working })
+          : t("office.allFree");
   return (
     <div className="hq">
       <button
@@ -70,7 +73,11 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
         <Icon name="grid" size={18} />
         <span className="hq-text">
           <b>{threadTitle(g)}</b>
-          <span className="clip" data-need={g.waiting ? "ask" : undefined} {...tip(line, { clipped: true })}>
+          <span
+            className="clip"
+            data-need={g.waiting ? "ask" : failed.length ? "failed" : undefined}
+            {...tip(line, { clipped: true })}
+          >
             {line}
           </span>
         </span>
