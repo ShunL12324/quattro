@@ -136,7 +136,8 @@ fn due_to_park(idle: &HashMap<i64, Idle>, running: impl Fn(i64) -> bool, now: In
         .collect()
 }
 
-/// Starts a turn for every member that needs one and has a place (crate::places); puts away the engine processes of members idle for a while.
+/// Starts a turn for every member that needs one and has a place (crate::places); puts away the
+/// engine processes of members idle for a while.
 fn tick(app: &Arc<App>) -> Result<()> {
     // handing over to a newer daemon: start nothing (run() leaves once nothing runs)
     if app.draining() {
@@ -165,8 +166,23 @@ fn park_idle(app: &Arc<App>) {
     for id in due {
         // the member may have left meanwhile
         if let Ok(m) = app.db().member(id) {
-            tokio::spawn(async move { engine::park(&m).await });
+            let app = app.clone();
+            tokio::spawn(async move {
+                if !engine::park(&m).await {
+                    still_there(&app, &m);
+                }
+            });
         }
+    }
+}
+
+/// An idle member's engine could not be put away yet: it is looked at again after a while, unless a
+/// turn has begun meanwhile (its end counts then).
+fn still_there(app: &App, m: &Member) {
+    let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+    if !running.contains_key(&m.id) {
+        let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
+        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine, true));
     }
 }
 
@@ -1170,6 +1186,12 @@ mod tests {
         assert_eq!(at_work(one).len(), 7);
         assert_eq!(app.running.lock().unwrap().len(), 10);
         assert!(app.db().waited_for(one).unwrap().is_empty());
+
+        // an engine that could not be put away is looked at again; not one whose member has a turn
+        let (busy, resting) = (member(one, "a"), member(two, "lead"));
+        still_there(&app, &busy);
+        still_there(&app, &resting);
+        assert_eq!(app.idle.lock().unwrap().keys().copied().collect::<Vec<_>>(), [resting.id]);
     }
 
     /// `--max-running` holds whatever memory is free, and 0 begins nothing.

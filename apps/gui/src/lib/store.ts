@@ -970,10 +970,14 @@ let nextUnsent = UNSENT;
 /** The newest message on its way, by group: the next one waits for it, so they arrive in order. */
 const lastSent = new Map<number, Promise<unknown>>();
 const without = (list: Message[] = [], m: Message) => list.filter((x) => x.id !== m.id);
+/** With a message, new or changed. One that comes in is nearly always the newest: added at the end, however
+ *  long the chat. */
+const withMessage = (list: Message[] = [], m: Message) =>
+  list.length && list[list.length - 1].id < m.id ? [...list, m] : upsert(list, m);
 /** Takes in a message from the daemon; `mine`: the row shown for it until now, which it takes over. */
 function arrived(s: State, id: number, m: Message, mine?: Message): Pick<State, "messages" | "sending"> {
   return {
-    messages: { ...s.messages, [id]: upsert(s.messages[id], mine ? { ...m, local: mine.id } : m) },
+    messages: { ...s.messages, [id]: withMessage(s.messages[id], mine ? { ...m, local: mine.id } : m) },
     sending: mine ? { ...s.sending, [id]: without(s.sending[id], mine) } : s.sending,
   };
 }

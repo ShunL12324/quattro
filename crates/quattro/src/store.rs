@@ -737,20 +737,33 @@ fn reaches(edges: &[(i64, i64)], from: i64, to: i64) -> bool {
 
 /// How often what was saved is brought to the disk ([`keep_on_disk`]).
 const ON_DISK_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
+/// The log is written into the database every so many times: its next entry begins it anew, and that
+/// save waits for the disk, everybody behind it (100 ms and more while the disk is busy).
+const INTO_DATABASE_EVERY: u32 = 4;
 
-/// Brings what was saved to the disk while the daemon runs, over a connection of its own: nobody
-/// waits for it. (Without it the store does so itself, every 10,000 pages.)
+/// Brings what was saved to the disk while the daemon runs, beside the store: nobody waits for it but
+/// the save after [`INTO_DATABASE_EVERY`]. (Without it the store does so itself, every 40,000 pages:
+/// 160 MB, which 40 members at work do not write in between.)
 pub fn keep_on_disk(path: &Path) -> Result<()> {
     let conn = Connection::open(path)?;
+    let mut log = path.as_os_str().to_owned();
+    log.push("-wal");
     std::thread::spawn(move || {
-        loop {
+        for n in 1u32.. {
             std::thread::sleep(ON_DISK_EVERY);
-            if let Err(e) = to_disk(&conn) {
+            let done = if n % INTO_DATABASE_EVERY == 0 { to_disk(&conn) } else { log_to_disk(Path::new(&log)) };
+            if let Err(e) = done {
                 eprintln!("quattro: bringing the database to the disk: {e:#}");
             }
         }
     });
     Ok(())
+}
+
+/// The log alone holds all that was saved. (SQLite keeps no locks on this file, which closing it here
+/// would drop on a Mac.)
+fn log_to_disk(log: &Path) -> Result<()> {
+    Ok(std::fs::File::options().write(true).open(log)?.sync_data()?)
 }
 
 fn to_disk(conn: &Connection) -> Result<()> {
@@ -767,7 +780,7 @@ impl Store {
         // a save does not wait for the disk: everybody waits behind it, seconds long when the disk is
         // busy. It is with the system at once (a daemon that dies loses nothing) and on the disk
         // within [`ON_DISK_EVERY`], which a power cut may cost. The database stays whole either way.
-        conn.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=10000;")?;
+        conn.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=40000;")?;
         if let Err(e) = before_threads(&conn, path) {
             // (what follows only adds; a disk too full for a copy does not keep the daemon away)
             eprintln!("quattro: no copy of the database before threads: {e:#}");
@@ -2242,7 +2255,7 @@ mod tests {
         let file = |n: &str| dir.path().join(n);
         let s = Store::open(&file("a.db")).unwrap();
         let mode = |p: &str| s.conn.query_row(&format!("PRAGMA {p}"), [], |r| r.get::<_, i64>(0)).unwrap();
-        assert_eq!((mode("synchronous"), mode("wal_autocheckpoint")), (1, 10_000));
+        assert_eq!((mode("synchronous"), mode("wal_autocheckpoint")), (1, 40_000));
         let g = s.create_group("demo", "/p").unwrap();
         let say = |t: &str| s.insert_message(g.id, "boss", t, &[], "chat", &MessageExtra::default()).unwrap();
         // the files as they are now: what a killed daemon leaves
@@ -2259,6 +2272,7 @@ mod tests {
         to_disk(&Connection::open(file("a.db")).unwrap()).unwrap();
         assert_eq!(left("disk.db", false), ["one"]);
         say("two");
+        log_to_disk(&file("a.db-wal")).unwrap();
         assert_eq!(left("later.db", true), ["one", "two"]);
     }
 

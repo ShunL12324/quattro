@@ -1498,12 +1498,16 @@ fn short_id(session: &str) -> String {
 }
 
 /// Stops the member's session while it is idle (`claude stop` keeps the conversation; the next
-/// turn wakes it with `--resume`).
-pub async fn park(session: &str) {
-    if live(session).is_some_and(|l| l.status == "idle") {
-        let home = dirs::home_dir().unwrap_or_default();
-        let _ = claude(&home, &["stop".into(), short_id(session)]).await;
+/// turn wakes it with `--resume`). False when it is not idle: it stays.
+pub async fn park(session: &str) -> bool {
+    let Some(l) = live(session) else { return true };
+    if l.status != "idle" {
+        // (a process that died leaves its file)
+        return !process_alive(l.pid);
     }
+    let home = dirs::home_dir().unwrap_or_default();
+    let _ = claude(&home, &["stop".into(), short_id(session)]).await;
+    true
 }
 
 /// Ends a member's session for good (its conversation is dropped from Claude Code's list).
@@ -1763,6 +1767,24 @@ mod tests {
         let late = Seen { on_the_way: vec!["one more".into()], ..Seen::default() };
         assert_eq!(ending(&late, SETTLE, false, there), None, "it is about to take a message");
         assert_eq!(ending(&late, TAKES, false, there), Some(None), "it never took it: not at work for ever");
+    }
+
+    /// A session at work with no turn of ours is not put away, and that is said.
+    #[tokio::test]
+    async fn a_session_at_work_is_not_put_away() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("sessions")).unwrap();
+        MADE_UP.set(Some(dir.path().into()));
+        let session = |status: &str, pid: u32| {
+            let v = json!({"sessionId":"s-3","pid":pid,"status":status,"messagingSocketPath":"x"});
+            std::fs::write(dir.path().join("sessions").join("8.json"), v.to_string()).unwrap();
+        };
+        assert!(park("s-3").await, "nothing runs");
+        session("busy", std::process::id());
+        assert!(!park("s-3").await);
+        session("busy", u32::MAX);
+        assert!(park("s-3").await, "it died at work");
+        MADE_UP.set(None);
     }
 
     /// New settings restart a session, but not one in the middle of its work.
