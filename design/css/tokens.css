@@ -8,29 +8,29 @@
   color-scheme: dark;
 
   /* surfaces */
-  --base: #14161a;
+  --base: #151515;
   --working: #91c6fa;
-  --glass-body: rgb(39 42 49 / 78%);
-  --glass-top: rgb(33 35 40 / 82%);
-  --glass-ink: #eff1f5;
-  --glass-meta: #ebeff6;
+  --glass-body: rgb(41 41 41 / 78%);
+  --glass-top: rgb(36 36 36 / 82%);
+  --glass-ink: #f1f1f1;
+  --glass-meta: #eeeeee;
   --glass-warn: #ffe7d4;
   --glass-bad: #fff0ef;
-  --glass-rim: #ffffff29;
+  --glass-rim: #ffffff12;
   --glass-return: #ffffff0a;
-  --well: #1b1d22;
-  --paper: #212328;
+  --well: #1d1d1d;
+  --paper: #242424;
   --layer: var(--well);
-  --surface-lift: #30333a;
+  --surface-lift: #333333;
   --surface-low: var(--surface-lift);
-  --float: #30333a;
+  --float: #333333;
 
   /* ink */
-  --ink: #eff1f5;
+  --ink: #f1f1f1;
   --body-ink: var(--ink);
-  --muted: #b3bac6;
+  --muted: #bababa;
   --dim: var(--muted);
-  --off: #a5adba;
+  --off: #adadad;
 
   /* seams, edges & bevel lighting */
   --seam: #ffffff12;
@@ -47,14 +47,14 @@
   --hover: #ffffff0d;
   --press: #ffffff1a;
   --current: #ffffff16;
-  --cover: #08080ac9;
+  --cover: #080808c9;
 
   /* key, accents & status */
-  --accent: #e1e1e5;
-  --key: #edf1f8;
+  --accent: #e2e2e2;
+  --key: #f1f1f1;
   --key-hi: var(--key);
   --key-low: var(--key);
-  --on-key: #17171a;
+  --on-key: #171717;
   --good: #8ec7b4;
   --bad: #eda29d;
   --warn: #ffca7b;
@@ -66,7 +66,7 @@
   --find-row: color-mix(in srgb, var(--find-active) 7%, transparent);
   --violet: #c4bfda;
   --halo: #99bfff;
-  --mine: #303641;
+  --mine: #343434;
   --logo-hi: #ffffff;
   --logo-mid: #bdbec2;
   --logo-low: #88898c;
@@ -130,17 +130,17 @@
   color-scheme: light;
 
   /* surfaces */
-  --base: #edeff3;
+  --base: #e6e6e6;
   --working: #2e659a;
   --glass-body: rgb(255 255 255 / 76%);
   --glass-top: rgb(255 255 255 / 82%);
-  --glass-ink: #1b2029;
-  --glass-meta: #353d49;
+  --glass-ink: #1d1d1d;
+  --glass-meta: #393939;
   --glass-warn: #643200;
   --glass-bad: #642a2d;
   --glass-rim: #fffe;
   --glass-return: #ffffff63;
-  --well: #f6f7f9;
+  --well: #f1f1f1;
   --paper: #fff;
   --layer: var(--well);
   --surface-lift: #fff;
@@ -148,32 +148,32 @@
   --float: #fff;
 
   /* ink */
-  --ink: #1b2029;
+  --ink: #1d1d1d;
   --body-ink: var(--ink);
-  --muted: #515a69;
+  --muted: #575757;
   --dim: var(--muted);
-  --off: #5a6270;
+  --off: #606060;
 
   /* seams, edges & bevel lighting */
-  --seam: #1e2b4210;
-  --edge: #1e2b4214;
-  --line-heavy: #1e2b4224;
+  --seam: #20202010;
+  --edge: #20202014;
+  --line-heavy: #20202024;
   --control-edge: transparent;
   --field-edge: transparent;
   --rim: #ffffffa6;
   --light: #fff;
-  --shade: #17243e12;
-  --contact: #17243e0b;
+  --shade: #18181812;
+  --contact: #1818180b;
 
   /* interaction & overlays */
-  --hover: #22375a0d;
-  --press: #22375a19;
-  --current: #22375a13;
-  --cover: #17171e66;
+  --hover: #2929290d;
+  --press: #29292919;
+  --current: #29292913;
+  --cover: #17171766;
 
   /* key, accents & status */
-  --accent: #34343b;
-  --key: #242c39;
+  --accent: #343434;
+  --key: #292929;
   --key-hi: var(--key);
   --key-low: var(--key);
   --on-key: #ffffff;
@@ -187,7 +187,7 @@
   --on-find-active: #221300;
   --violet: #655389;
   --halo: #325d9f;
-  --mine: #eef2f8;
+  --mine: #efefef;
   --logo-hi: #56575e;
   --logo-mid: #27272c;
   --logo-low: #151519;
@@ -278,7 +278,8 @@
   --weight-semibold: 600;
   --strong: var(--weight-medium);
 
-  --text-micro: max(12px, calc(var(--ui-size) - 1px));
+  --text-min: 12px;
+  --text-micro: max(var(--text-min), calc(var(--ui-size) - 1px));
   --text-meta: var(--text-micro);
   --text-label: var(--ui-size);
   --text-body: calc(var(--ui-size) + 1px);
@@ -301,13 +302,13 @@
   /* Chat reading type scale (derived from --chat-size, default 14px) */
   --text-chat: var(--chat-size);
   --line-chat: calc(var(--chat-size) * 1.5 + 1px);
-  --text-chat-code: max(12px, calc(var(--chat-size) - 2px));
+  --text-chat-code: max(var(--text-min), calc(var(--chat-size) - 2px));
   --line-chat-code: calc(var(--text-chat-code) * 1.5 + 2px);
   --text-chat-heading: calc(var(--chat-size) + 2px);
   --line-chat-heading: calc(var(--text-chat-heading) * 1.5);
   --text-chat-sub: calc(var(--chat-size) - 1px);
   --line-chat-sub: calc(var(--text-chat-sub) * 1.5 + 0.5px);
-  --text-chat-meta: max(12px, calc(var(--chat-size) - 2px));
+  --text-chat-meta: max(var(--text-min), calc(var(--chat-size) - 2px));
   --line-chat-meta: calc(var(--text-chat-meta) + 4px);
 
   /* Type shorthands */
@@ -558,7 +559,7 @@
 }
 
 /* #1121, main window first. Lead the eye from the quiet rail through threads to the chat.
-   Three surfaces (light #edeff3 / #f6f7f9 / white, dark #14161a / #1b1d22 / #212328), three inks.
+   Three surfaces (light #e6e6e6 / #f1f1f1 / white, dark #151515 / #1d1d1d / #242424), three inks.
    12 px metadata, 13 px controls, 14 px reading, 16 px pane titles. Amber asks for a decision.
    One small work pulse. Light catches the top of a floating control. Motion returns to its source.
    Compare solid, data-depth="quiet" and data-depth="glass". Windows bends the rim only.
@@ -578,7 +579,7 @@
   --floating-bad: var(--bad);
   --under-head: 40px;
   --under-dock: 80px;
-  --surface-you: color-mix(in srgb, var(--info) 15%, var(--paper));
+  --surface-you: color-mix(in srgb, var(--ink) 9%, var(--paper));
   --surface-tab: var(--surface-lift);
   --depth-tab: var(--drop-small);
   --surface-head: var(--paper);

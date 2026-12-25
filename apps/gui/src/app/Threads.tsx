@@ -331,11 +331,14 @@ function ThreadRow({
   const { t } = useTranslation(["app", "common"]);
   const unread = useStore((s) => (here ? 0 : (s.unread[g.id] ?? 0)));
   const draft = useStore((s) => (here ? "" : (s.drafts[g.id]?.text ?? "").trim()));
-  // split off another thread than main, which is not right above it: a mark says so
+  // Keep the source of a split in the preview tooltip.
   const from = useStore((s) => (inset ? undefined : s.groups.find((x) => x.id === g.origin?.thread)));
   const last = g.last_line;
   const count = g.closed_at ? 0 : (g.waiting ?? 0);
-  const question = useStore((s) => (count ? s.asks[g.id]?.at(-1)?.text : undefined));
+  const question = useStore((s) => {
+    const asks = count ? s.asks[g.id] : undefined;
+    return asks?.[asks.length - 1]?.text;
+  });
   const preview =
     count && question
       ? plain(question)

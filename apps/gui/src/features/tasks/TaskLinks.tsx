@@ -49,7 +49,7 @@ export function CardLink({ id, kind, card }: { id: number; kind?: string; card?:
         ) : (
           <TaskRing
             size={14}
-            percent={card.status === "doing" ? 35 : 0}
+            percent={card.status === "doing" ? 50 : 0}
             tone={card.status === "doing" ? "accent" : "muted"}
           />
         ))}

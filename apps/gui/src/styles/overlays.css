@@ -82,6 +82,7 @@
   from {
     opacity: var(--leave-opacity, 1);
   }
+
   to {
     translate: var(--menu-offset);
     opacity: 0;
