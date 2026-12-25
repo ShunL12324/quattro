@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Message } from "../../lib/api";
-import { buildRows, estimateRow, rowHas } from "./rows";
+import { buildRows, estimateRow, exchanges, rowHas } from "./rows";
 
 let next = 1;
 const msg = (over: Partial<Message> & { at: string }): Message =>
@@ -20,6 +20,21 @@ const event = (at: string, code = "card_moved") =>
   msg({ at, sender: "system", kind: "system", meta: { code, params: {} } } as never);
 
 describe("buildRows", () => {
+  it("folds what members say to each other into one line in the new look, up to a message for the boss", () => {
+    const names = new Set(["kai", "mira", "jun"]);
+    const to = (sender: string, ...mentions: string[]) => msg({ at: "2026-12-15T10:00:00", sender, mentions });
+    const a = to("kai", "mira");
+    const b = to("jun", "kai");
+    const c = to("mira", "kai");
+    const all = [a, b, c, to("kai"), to("mira", "kai", "boss"), to("boss", "kai"), to("kai", "jun")];
+    const rows = buildRows(all, names);
+    expect(rows.map((r) => r.kind)).toEqual(["day", "talk", "message", "message", "message", "talk"]);
+    expect(rowHas(rows[1], b.id)).toBe(true);
+    expect(exchanges([a, b, c], names)).toEqual([[a, c], [b]]);
+    // today's look: a row each
+    expect(buildRows(all).filter((r) => r.kind === "message")).toHaveLength(all.length);
+  });
+
   it("starts each day with its divider", () => {
     const rows = buildRows([msg({ at: "2026-12-14T10:00:00" }), msg({ at: "2026-12-15T10:00:00" })]);
     expect(rows.map((r) => r.kind)).toEqual(["day", "message", "day", "message"]);

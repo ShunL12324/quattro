@@ -186,6 +186,13 @@ export const NEW_SCREENS = [
     },
   },
   {
+    name: "talk unfolded",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-talk > button", "5 messages"));
+    },
+  },
+  {
     name: "headquarters",
     async go(w) {
       await w.click(at(w, HEADQUARTERS));
