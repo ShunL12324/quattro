@@ -145,6 +145,15 @@
     flex: none;
   }
 
+  :root[data-look="new"] .chat-empty p {
+    max-width: none;
+  }
+
+  /* three dots have less ink than the drawing beside them */
+  .head-more > .ib g[stroke-width] {
+    stroke-width: 3.2;
+  }
+
   /* under the title, where the window has no room for the column */
   :root[data-look="new"] .thread-pop:popover-open {
     display: flex;

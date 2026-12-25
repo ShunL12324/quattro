@@ -510,7 +510,7 @@ index 81c0f4a..5d11e90 100644
       last_at: ago(74),
       last_line: { who: "Chen", text: "Cart is done, help pages next." },
     }),
-    group(6, "Photos load slowly on a phone", {
+    group(6, "`product.html` loads slowly on a phone", {
       at_work: ["Bo", "Rui"],
       last_at: ago(3),
       last_line: { who: "Bo", text: "Measuring the product page on the small phone." },
