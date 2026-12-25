@@ -644,6 +644,9 @@ pub struct RemoteFocus {
     /// It has begun one ([`Group::split`]).
     #[serde(default)]
     pub split: bool,
+    /// A thread is a task there ([`Group::thread_tasks`]): the lead of its main chat passes messages on.
+    #[serde(default)]
+    pub tasks: bool,
 }
 
 /// Optional parts of a message beyond its text.
