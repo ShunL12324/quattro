@@ -60,7 +60,7 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
   const [asked, setAsking] = useState<number | null>(null);
   const asking = band.groups.some((g) => g.id === asked && g.standing === "asks") ? asked : null;
   const near = band.groups.some((g) => g.id === here) ? here : null;
-  const lead = band.people.find((p) => p.lead);
+  const lead = band.people.find((p) => p.lead && p.at === null);
 
   const words = (id: string): ReactNode => {
     if (id === LEAD)
@@ -431,7 +431,7 @@ function Hint({ project, band, name }: { project: number; band: Band; name: stri
     ? `${tr(`run.action.${step.kind}`)} ${brief(step)}`
     : m?.waiting
       ? waitingText(m.waiting)
-      : p?.lead
+      : p?.lead && p.at === null
         ? t("office.lead")
         : "";
   return (
@@ -454,7 +454,7 @@ function Row({ ids, band, near, words, project }: Shown) {
     else row.current!.scrollTo({ left: 0 });
   }, [near]);
   const at = (id: string) =>
-    band.people.filter((p) => (id === LEAD ? p.lead : id === FREE ? !p.lead && p.at === null : p.at === id));
+    band.people.filter((p) => (id === LEAD || id === FREE ? p.at === null && !p.lead === (id === FREE) : p.at === id));
   return (
     <div ref={row} className="band-row">
       {ids.map((id) => {
