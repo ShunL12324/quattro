@@ -25,8 +25,8 @@
     width: 13px;
     height: 13px;
     border-radius: 50%;
-    background: var(--signal-fill);
-    box-shadow: 0 0 0 1.5px var(--surface-panel);
+    background: var(--dot-signal);
+    box-shadow: var(--cut-card);
     animation: busy-in var(--dur-base) var(--ease-enter);
   }
 
@@ -40,7 +40,7 @@
 
   /* on a working member's card the cutout ring is the card's colour */
   .ml-card .busy-badge {
-    box-shadow: 0 0 0 1.5px var(--surface-raised);
+    box-shadow: var(--cut-raised);
   }
 
   .busy-clock {
@@ -126,6 +126,6 @@
   }
 
   .ml-card:not(.is-open):has(.ml-row--work:hover) .busy-badge {
-    box-shadow: 0 0 0 1.5px var(--surface-hover);
+    box-shadow: var(--cut-hover);
   }
 }

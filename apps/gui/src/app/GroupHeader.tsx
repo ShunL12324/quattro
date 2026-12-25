@@ -8,6 +8,7 @@ import { Icon } from "../design";
 import { animate, arrive } from "../design/motion";
 import { chatFind, getChatFind, isFindShortcut, useChatFind } from "../features/chat/chatFind";
 import { ChatFindBar } from "../features/chat/ChatFindBar";
+import { ThreadLine } from "../features/chat/ThreadLine";
 import { inTauri, type Message } from "../lib/api";
 import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
@@ -206,6 +207,7 @@ export function GroupHeader() {
         </button>
         {findOpen && <ChatFindBar groupId={group.id} />}
       </div>
+      <ThreadLine key={group.id} groupId={group.id} />
     </header>
   );
 }

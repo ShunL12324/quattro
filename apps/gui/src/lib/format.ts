@@ -243,7 +243,10 @@ export const shownName = (name: string) => name.charAt(0).toUpperCase() + name.s
 
 type Titled = { title?: string; role: string; is_lead: boolean };
 /** What stands beside a member's name: its job title, or its role until it has one. */
-export const besideName = (m: Titled) => (m.title ? `· ${m.title}` : roleLabel(m));
+export const besideName = (m: Titled) => {
+  const title = m.title || (m.is_lead ? i18n.t("common:role.lead") : "");
+  return title ? `· ${title}` : roleLabel(m);
+};
 
 /** Whether what was typed after `@` begins a member's job title or a word of it. */
 export const titleMatches = (m: { title?: string }, typed: string) =>

@@ -16,7 +16,7 @@
   --nav-pad: var(--u5);
   --nav-gap: var(--u4);
   --dock-edge: var(--u6);
-  --frame-inset: var(--u4);
+  --frame-inset: 0px;
   --top-inset: var(--frame-inset);
   --nav-height: var(--panel-row);
   position: relative;
@@ -24,8 +24,8 @@
   overflow: hidden;
   width: 100%;
   height: 100%;
-  background: radial-gradient(ellipse 42% 105% at 0 0, var(--rim), transparent), var(--base);
-  box-shadow: inset 0 1px var(--rim);
+  background: var(--surface-window-lit);
+  box-shadow: var(--edge-window);
   color: var(--ink);
   font: var(--control);
 }
@@ -180,7 +180,7 @@
 
 .desktop .windows .ib:last-child:hover {
   color: var(--on-danger);
-  background: var(--danger-close);
+  background: var(--surface-window-close);
 }
 
 .desktop.has-caption .windows {
@@ -195,21 +195,21 @@
   width: var(--stroke);
   height: var(--u6);
   margin-right: var(--caption-gap);
-  background: var(--edge);
+  background: var(--line-guide);
 }
 
 .desktop.has-caption .windows .ib {
   width: var(--caption-key);
   height: var(--hit);
   min-height: var(--hit);
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
   color: var(--muted);
   pointer-events: auto;
 }
 
 .desktop.has-caption .windows .ib:not(:last-child):hover {
   color: var(--ink);
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 
 /* Right-panel toggle positioned at the dock's left edge (40926a7 & #7387) */
@@ -250,7 +250,7 @@
   background: var(--surface-hover);
   color: var(--text-2);
   white-space: nowrap;
-  box-shadow: var(--hairline);
+  box-shadow: var(--edge-chip-hover);
 }
 .release-note:disabled {
   opacity: 1;
@@ -262,7 +262,7 @@
   height: 6px;
   flex: none;
   border-radius: 50%;
-  background: var(--text-2);
+  background: var(--dot-busy);
 }
 /* The connection to the daemon dropped: a small floating pill just below the header row, centred over
  * the content. The header row itself is full of controls (and on Windows the window buttons), so it is
@@ -274,9 +274,9 @@
   translate: -50% 0;
   max-width: calc(100% - 2 * var(--rail));
   padding: var(--u2) var(--u5);
-  border-radius: var(--round);
-  background: var(--float);
-  box-shadow: var(--overlay);
+  border-radius: var(--radius-pill);
+  background: var(--surface-notice);
+  box-shadow: var(--depth-notice);
   font: var(--meta);
   color: var(--muted);
   white-space: nowrap;
@@ -298,7 +298,7 @@
   margin-top: calc(var(--ledge) + var(--u4));
   gap: var(--u2);
   color: var(--muted);
-  --behind: var(--base);
+  --behind: var(--surface-window);
 }
 
 .desktop.compact .rail {
@@ -315,7 +315,7 @@
   min-height: var(--nav-height);
   padding: 0 var(--nav-pad);
   gap: var(--nav-gap);
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   font: var(--label);
   color: var(--muted);
   text-align: left;
@@ -326,27 +326,26 @@
 
 .nav-row:hover,
 .nav-row.menu-open {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .nav-row:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 
 .search-trigger {
   height: var(--hit);
   min-height: var(--hit);
   margin-bottom: var(--u1);
-  background: var(--hover);
+  background: var(--surface-hover);
   box-shadow:
-    inset 0 0 0 var(--stroke) var(--seam),
-    inset 0 -1px var(--rim);
+    var(--edge-search);
   color: var(--dim);
 }
 
 .search-trigger:hover {
-  background: var(--current);
+  background: var(--surface-current);
   color: var(--ink);
 }
 
@@ -376,14 +375,14 @@
   min-width: var(--mark);
   height: var(--mark);
   padding: 0 var(--u2);
-  border-radius: var(--r2);
-  background: var(--current);
+  border-radius: var(--r-chip);
+  background: var(--surface-current);
   color: var(--muted);
 }
 
 .counter.pending {
   color: #191919;
-  background: var(--signal-fill);
+  background: var(--dot-signal);
   font-weight: var(--strong);
 }
 
@@ -471,16 +470,16 @@
   width: var(--u3);
   height: var(--u3);
   border-radius: 50%;
-  background: var(--idle);
+  background: var(--dot-idle);
   margin-right: var(--u3);
 }
 
 [data-connection="connected"] .machine-status::before {
-  background: var(--good);
+  background: var(--dot-good);
 }
 
 [data-connection="reconnecting"] .machine-status::before {
-  background: var(--warn);
+  background: var(--dot-warn);
 }
 
 .machine-bar .machine-add {
@@ -524,8 +523,8 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--current);
-  box-shadow: inset 0 0 0 var(--stroke) var(--edge);
+  background: var(--surface-active-row);
+  box-shadow: var(--depth-active-row);
 }
 
 .group-row.away:not(.selected) {
@@ -540,6 +539,7 @@
   width: var(--mark);
   height: var(--mark);
   flex: none;
+  /* stylelint-disable-next-line quattro/surface-roles -- an image */
   background: var(--mark-dark) center / contain no-repeat;
 }
 
@@ -584,7 +584,7 @@
   margin-top: var(--u2);
   padding: var(--u2) var(--u1) 0 var(--nav-pad);
   gap: var(--u1);
-  box-shadow: 0 -1px var(--seam);
+  box-shadow: var(--edge-foot);
   color: var(--ink);
 }
 
@@ -634,7 +634,7 @@
   content: "";
   height: var(--stroke);
   flex: 1;
-  background: var(--line);
+  background: var(--line-guide);
 }
 
 .desktop.compact .machine-caret {
@@ -663,12 +663,12 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--dim);
-  box-shadow: 0 0 0 var(--stroke) var(--base);
+  background: var(--dot-quiet);
+  box-shadow: var(--cut-window);
 }
 
 .desktop.compact .group-row:not(.selected):has(.pill.need)::after {
-  background: var(--signal-fill);
+  background: var(--dot-signal);
 }
 
 .desktop.compact .inbox .counter {
@@ -694,9 +694,9 @@
 .plane {
   min-height: 0;
   min-width: 0;
-  background: var(--paper);
-  box-shadow: var(--plane);
-  border-radius: var(--r4);
+  background: var(--surface-column);
+  box-shadow: var(--depth-column);
+  border-radius: var(--r-column);
 }
 
 .main-card {
@@ -711,12 +711,12 @@
 .columns > .main-card {
   grid-column: 2;
   grid-row: 1;
-  border-radius: var(--r4) 0 0 var(--r4);
+  border-radius: var(--r-column) 0 0 var(--r-column);
 }
 
 .desktop.no-panel .columns > .main-card,
 .columns.single > .main-card {
-  border-radius: var(--r4);
+  border-radius: var(--r-column);
 }
 
 .columns > .chat-pane {
@@ -747,7 +747,7 @@
   display: flex;
   align-items: center;
   padding: var(--caption) var(--row-xl) 0 var(--page-pad);
-  box-shadow: inset 0 -1px var(--seam);
+  box-shadow: var(--edge-head);
   container-type: inline-size;
 }
 
@@ -788,7 +788,7 @@
   min-width: 0;
   min-height: var(--hit-s);
   padding: var(--u2) var(--u4);
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
   font: var(--meta);
   color: var(--dim);
 }
@@ -803,7 +803,7 @@
 
 .folder-link:hover,
 .host-button:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
@@ -822,17 +822,17 @@
   right: 0;
   width: var(--u3);
   height: var(--u3);
-  box-shadow: 0 0 0 var(--stroke) var(--paper);
-  background: var(--idle);
+  box-shadow: var(--cut-column);
+  background: var(--dot-idle);
   border-radius: 50%;
 }
 
 .host-icon.connected::after {
-  background: var(--good);
+  background: var(--dot-good);
 }
 
 .host-icon.reconnecting::after {
-  background: var(--warn);
+  background: var(--dot-warn);
 }
 
 .host-status {
@@ -858,13 +858,11 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  border-radius: 0 var(--r4) var(--r4) 0;
+  border-radius: 0 var(--r-column) var(--r-column) 0;
   box-shadow:
-    inset 1px 0 var(--seam),
-    inset 0 1px var(--rim),
-    1px 0 1px var(--contact);
-  background: var(--well);
-  --behind: var(--well);
+    var(--edge-side);
+  background: var(--surface-side);
+  --behind: var(--surface-side);
   overflow: hidden;
   container: workspace-dock / inline-size;
 }
@@ -904,11 +902,11 @@
 }
 
 .dock-resize:hover::after {
-  background: var(--line-strong);
+  background: var(--line-grip);
 }
 
 .dock-resize:is(:active, :focus-visible)::after {
-  background: var(--halo);
+  background: var(--line-grip-active);
 }
 
 /* ------------------------------------------------------------------ inline status */
@@ -947,8 +945,8 @@
     position: absolute;
     inset: calc(var(--top-inset) + var(--ledge)) var(--frame-inset) var(--frame-inset) auto;
     width: min(calc(100% - var(--rail) - var(--u5)), 340px);
-    border-radius: var(--r4);
-    box-shadow: var(--overlay);
+    border-radius: var(--r-column);
+    box-shadow: var(--depth-over);
   }
   .desktop.compact .side-dock {
     width: min(calc(100% - var(--rail-compact) - var(--u5)), 340px);
