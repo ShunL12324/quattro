@@ -624,7 +624,7 @@
   gap: var(--u2);
 }
 /* a failed turn: whose, what the engine said, on which task, and what one can do */
-.failure {
+.turn-failure {
   display: flex;
   flex-direction: column;
   gap: var(--u3);
@@ -634,7 +634,7 @@
   box-shadow: var(--edge-chip);
   border-radius: var(--r-card);
 }
-.failure-head {
+.turn-failure-head {
   display: flex;
   align-items: center;
   gap: var(--u3);
@@ -642,20 +642,20 @@
   color: var(--bad);
   font: var(--label);
 }
-.failure-head svg {
+.turn-failure-head svg {
   flex: none;
 }
-.failure-head b {
+.turn-failure-head b {
   font-weight: var(--strong);
 }
-.failure-head time {
+.turn-failure-head time {
   margin-left: auto;
   flex: none;
   color: var(--dim);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
 }
-.failure-error {
+.turn-failure-error {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -665,19 +665,19 @@
   font: var(--label);
   overflow-wrap: anywhere;
 }
-.failure-where {
+.turn-failure-where {
   display: flex;
   gap: var(--u4);
   min-width: 0;
   color: var(--dim);
 }
-.failure-where > * {
+.turn-failure-where > * {
   min-width: 0;
 }
-.failure-where button {
+.turn-failure-where button {
   color: var(--muted);
 }
-.failure-where button:hover {
+.turn-failure-where button:hover {
   color: var(--ink);
 }
 .msg-file-chip {

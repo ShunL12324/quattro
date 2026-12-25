@@ -98,8 +98,8 @@ export function Failure({
         setMenu(anchorFromElement(e.currentTarget));
       }}
     >
-      <div className="failure">
-        <div className="failure-head">
+      <div className="turn-failure">
+        <div className="turn-failure-head">
           <Icon name="error" size={15} />
           <b className="clip">
             {seconds == null
@@ -109,12 +109,12 @@ export function Failure({
           <time {...tip(fullTime(m.created_at))}>{hhmm(m.created_at)}</time>
         </div>
         {line && (
-          <p className="failure-error" {...tip(error, { clipped: true })}>
+          <p className="turn-failure-error" {...tip(error, { clipped: true })}>
             {line}
           </p>
         )}
         {(thread || card) && (
-          <div className="failure-where">
+          <div className="turn-failure-where">
             {thread && <span className="clip">{thread}</span>}
             {card && (
               <button type="button" className="clip" onClick={() => actions.openCard(card.id)}>
