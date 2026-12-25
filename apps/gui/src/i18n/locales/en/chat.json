@@ -33,9 +33,15 @@
   },
   "notice": {
     "log": "View log",
+    "openLog": "Open log",
+    "tryAgain": "Try again",
+    "give": "Give to someone else",
+    "giveCard": "Its task goes to the one you choose, who starts on it",
+    "giveThread": "The one you choose answers for this thread from now on",
+    "failedAfter": "{{name}}'s turn failed after {{time}}",
+    "failedNow": "{{name}}'s turn failed",
     "more": "Show the full note",
     "less": "Hide the note",
-    "failed": "turn failed",
     "events_one": "{{count}} event",
     "events_other": "{{count}} events",
     "openThread": "Open"

@@ -27,6 +27,12 @@ export const SCREENS = [
   },
   { name: "new thread", go: (w) => w.click(at(w, ".thread-pane-head .ib")) },
   {
+    name: "log of a failure",
+    async go(w) {
+      await w.click(at(w, ".turn-failure button", "Open log"));
+    },
+  },
+  {
     name: "task page",
     async go(w) {
       await panel(w);
