@@ -328,6 +328,13 @@ impl Store {
         Ok(self.conn.prepare("SELECT 1 FROM cards WHERE id = ? AND status = 'done'")?.exists([card])?)
     }
 
+    /// Whether the card was closed (or changed since) within the last day.
+    pub fn done_today(&self, card: i64) -> Result<bool> {
+        let sql =
+            "SELECT 1 FROM cards WHERE id = ? AND status = 'done' AND julianday(updated_at) > julianday('now') - 1";
+        Ok(self.conn.prepare(sql)?.exists([card])?)
+    }
+
     /// The owner was told that the thread stands still (`true`), or that counts no more.
     pub fn set_nudged(&self, thread: i64, told: bool) -> Result<()> {
         self.conn.execute(
