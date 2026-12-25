@@ -369,6 +369,7 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         created_at: r.get("created_at")?,
         updated_at: r.get("updated_at")?,
         parent: r.get("parent")?,
+        since: r.get("since")?,
         // the rest is filled from the other cards (Store::cards)
         children: vec![],
         after: vec![],
@@ -1969,7 +1970,7 @@ impl Store {
     fn list_cards(&self, group_id: i64, light: bool) -> Result<Vec<Card>> {
         let mut st = self.conn.prepare(
             "SELECT id, group_id, title, CASE WHEN ?2 AND status = 'done' THEN '' ELSE body END AS body, status, flags, open,
-                    assignee, created_by, created_at, updated_at, parent
+                    assignee, created_by, created_at, updated_at, since, parent
              FROM cards WHERE group_id = ?1 ORDER BY id",
         )?;
         let mut cards: Vec<Card> =
@@ -2055,15 +2056,16 @@ impl Store {
         let owner = assignee.map(|name| self.member_by_name(group_id, name)).transpose()?;
         let t = now();
         self.conn.execute(
-            "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            params![group_id, title, body, owner.as_ref().map(|m| &m.name), by, t, t],
+            "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params![group_id, title, body, owner.as_ref().map(|m| &m.name), by, t, t, t],
         )?;
         let id = self.conn.last_insert_rowid();
         let link = Some(after.to_vec()).filter(|a| !a.is_empty());
         self.apply(group_id, id, &CardPatch { parent, link, ..CardPatch::default() })?;
         let card = self.card(group_id, id)?;
-        let handoff = if let Some(owner) = owner.filter(|_| card.waiting_on.is_empty()) {
-            let notice = crate::coded::Notice::card_assigned(card.id, &card.title, &owner.name);
+        let handoff = if let Some(owner) = owner {
+            let unfinished = crate::prompts::not_finished(&card, &self.cards(group_id)?);
+            let notice = crate::coded::Notice::card_assigned_early(card.id, &card.title, &owner.name, unfinished);
             let extra = MessageExtra { meta: Some(notice.meta()), ..Default::default() };
             let message = self.insert_message(
                 group_id,
@@ -2111,14 +2113,6 @@ impl Store {
                 "card_parent_derived",
                 json!({ "id": id, "children": card.children }),
                 format!("#card-{id} has subtasks: it moves by itself as they move (move them instead)"),
-            ));
-        }
-        if p.status.as_deref() == Some("doing") && card.status != "doing" && !card.waiting_on.is_empty() {
-            let list = card.waiting_on.iter().map(|w| format!("#card-{w}")).collect::<Vec<_>>().join(", ");
-            return Err(coded(
-                "card_waiting",
-                json!({ "id": id, "waiting_on": card.waiting_on }),
-                format!("#card-{id} waits on {list}: it can start once that is done"),
             ));
         }
 
@@ -2176,6 +2170,11 @@ impl Store {
                 self.conn.execute(&format!("UPDATE cards SET {col} = ? WHERE id = ?"), params![v, id])?;
             }
         }
+        let moved = p.status.as_ref().is_some_and(|s| *s != card.status)
+            || p.assignee.as_deref().is_some_and(|a| a != card.assignee.as_deref().unwrap_or_default());
+        if moved {
+            self.conn.execute("UPDATE cards SET since = ? WHERE id = ?", params![now(), id])?;
+        }
         if let Some(parent) = p.parent {
             self.conn
                 .execute("UPDATE cards SET parent = ? WHERE id = ?", params![Some(parent).filter(|x| *x != 0), id])?;
@@ -2200,7 +2199,7 @@ impl Store {
                 // a finished parent settles its flags too, as any finished card
                 let flags = if status == "done" { String::new() } else { c.flags.join(",") };
                 self.conn.execute(
-                    "UPDATE cards SET status = ?, flags = ?, updated_at = ? WHERE id = ?",
+                    "UPDATE cards SET status = ?1, flags = ?2, updated_at = ?3, since = ?3 WHERE id = ?4",
                     params![status, flags, now(), c.id],
                 )?;
             }
@@ -2982,16 +2981,23 @@ mod tests {
     }
 
     #[test]
-    fn a_waiting_card_cannot_start() {
+    fn a_waiting_card_can_start_and_says_what_is_not_finished() {
         let (s, g, _) = setup();
         let (a, _) = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
         let (b, _) = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
         assert_eq!(s.card(g.id, b.id).unwrap().waiting_on, [a.id]);
-        let e = mv(&s, &g, b.id, "doing").unwrap_err();
-        assert_eq!(code(e), Some("card_waiting"));
-        mv(&s, &g, a.id, "done").unwrap();
+        let b = mv(&s, &g, b.id, "doing").unwrap();
+        assert_eq!((b.status.as_str(), &b.waiting_on[..]), ("doing", &[a.id][..]));
+        let lines = crate::prompts::not_finished(&b, &s.cards(g.id).unwrap());
+        assert_eq!(lines.len(), 1);
+        let start = format!("not finished yet: #card-{} [todo] a (unassigned) · since ", a.id);
+        assert!(lines[0].starts_with(&start), "{lines:?}");
+        // only a new stage or another assignee counts for `since`
+        s.conn.execute("UPDATE cards SET since = 'then'", []).unwrap();
+        let renamed = CardPatch { title: Some("a2".into()), status: Some("todo".into()), ..Default::default() };
+        assert_eq!(s.update_card(g.id, a.id, &renamed).unwrap().since.as_deref(), Some("then"));
+        assert_ne!(mv(&s, &g, a.id, "done").unwrap().since.as_deref(), Some("then"));
         assert!(s.card(g.id, b.id).unwrap().waiting_on.is_empty());
-        assert_eq!(mv(&s, &g, b.id, "doing").unwrap().status, "doing");
     }
 
     #[test]

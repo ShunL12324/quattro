@@ -42,6 +42,13 @@ export const SCREENS = [
     },
   },
   {
+    name: "update waits",
+    async go(w) {
+      await w.page.evaluate(() => window.look.update(["Fang", "Hao"]));
+      await w.run(11);
+    },
+  },
+  {
     name: "office",
     async go(w) {
       await w.click(at(w, ".office-row"));

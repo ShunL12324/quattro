@@ -152,9 +152,8 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
     }
     let Some((id, open)) = plan.card else { return Ok(None) };
     if matches!(open, Some(SaidKind::Finished | SaidKind::SentBack)) {
-        // (one waiting on others cannot be in progress: it stays where it is)
         let c = db.card(message.group_id, id)?;
-        if c.status != "doing" && c.waiting_on.is_empty() && c.children.is_empty() {
+        if c.status != "doing" && c.children.is_empty() {
             let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
             db.update_card(message.group_id, id, &doing)?;
         }
@@ -752,7 +751,7 @@ pub async fn follow(app: Arc<App>) {
             }
             _ = look.tick() => {
                 looks = looks.wrapping_add(1);
-                if app.draining() {
+                if app.leaving() {
                     continue;
                 }
                 let app = app.clone();

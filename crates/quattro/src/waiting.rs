@@ -104,9 +104,7 @@ fn from_boss(member: &Member, k: &Known, now: &str) -> Option<Waiting> {
 
 fn from_review(member: &Member, k: &Known, last_said: Option<&Message>) -> Option<Waiting> {
     let said = last_said.filter(|m| !member.is_lead && m.mentions.iter().any(|n| n == k.lead))?;
-    let card = own_cards(member, k.cards)
-        .into_iter()
-        .find(|c| c.status == "doing" && c.waiting_on.is_empty() && names_card(&said.text, c.id))?;
+    let card = own_cards(member, k.cards).into_iter().find(|c| c.status == "doing" && names_card(&said.text, c.id))?;
     Some(on_card("review", card, &said.created_at))
 }
 
@@ -131,7 +129,10 @@ fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
 
 fn from_cards(member: &Member, cards: &[Card], now: &str) -> Option<Waiting> {
     let mine = own_cards(member, cards);
-    let blocked = |status: &str| mine.iter().find(|c| c.status == status && !c.waiting_on.is_empty()).copied();
+    // (one begun early and handed in waits for whoever looks at it)
+    let handed_in = |c: &Card| c.open.as_ref().is_some_and(|o| o.kind == crate::model::SaidKind::Finished);
+    let blocked =
+        |status: &str| mine.iter().find(|c| c.status == status && !c.waiting_on.is_empty() && !handed_in(c)).copied();
     let free_todo = mine.iter().any(|c| c.status == "todo" && c.waiting_on.is_empty());
     let card = blocked("doing").or_else(|| if free_todo { None } else { blocked("todo") })?;
     let on = card.waiting_on[0];
@@ -290,7 +291,7 @@ pub async fn run(app: Arc<App>) {
     }
     loop {
         tokio::time::sleep(WATCH_EVERY).await;
-        if app.draining() {
+        if app.leaving() {
             continue;
         }
         let watched: Vec<(i64, u32, u64)> = {
@@ -397,6 +398,7 @@ mod tests {
             after: waiting_on.to_vec(),
             waiting_on: waiting_on.to_vec(),
             unblocks: vec![],
+            since: None,
             usage: None,
         }
     }
