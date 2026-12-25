@@ -20,6 +20,9 @@ const MAX_FALLBACK_PAGES = 5;
 export const AT_END_THRESHOLD_PX = 2;
 /** Scroll distance above the newest message before "回到最新" appears (matches header height). */
 export const LATEST_REVEAL_PX = 48;
+/** Within this distance the newest message is read: the pill goes again, less far up than it comes so that it
+ *  does not flicker at one line. */
+export const LATEST_HIDE_PX = 24;
 
 export interface ScrollBookmark {
   atEnd: boolean;
@@ -64,14 +67,20 @@ export function resolveDisplayedHitId(id: number, foldedToAsk: ReadonlyMap<numbe
   return foldedToAsk.get(id) ?? id;
 }
 
-/** Compute the jump-to-latest pill visibility & unread reset using the same bottom threshold as follow(). */
+/** Whether a chat a little above its end goes along when something comes in below: nothing tells its reader
+ *  that they left the end, so they did not. One who moves right now decides for themself. */
+export function followsFromNear(gap: number, before: number, shown: boolean, moving: boolean): boolean {
+  return !shown && !moving && before <= LATEST_REVEAL_PX && gap > before + 0.5;
+}
+
+/** Compute the jump-to-latest pill visibility & unread reset from the distance to the newest end. */
 export function nextJumpLatestState(
   gap: number,
   wasShown: boolean,
   awayUnread: number,
   revealDistance = LATEST_REVEAL_PX,
 ): { show: boolean; resetUnread: boolean } {
-  if (gap <= AT_END_THRESHOLD_PX) return { show: false, resetUnread: true };
+  if (gap <= LATEST_HIDE_PX) return { show: false, resetUnread: true };
   if (gap > revealDistance || awayUnread > 0) return { show: true, resetUnread: false };
   return { show: wasShown, resetUnread: false };
 }
