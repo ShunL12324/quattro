@@ -1,0 +1,162 @@
+/* The new look's column beside the conversation and the header over it (Headquarters.tsx). Only drawn with the new
+ * look on; what it changes of today's rows and header is under the root's data-look. */
+@layer design {
+  /* ---------------------------------------------------------------- Headquarters, above the threads */
+  .hq {
+    flex: none;
+    padding: 0 var(--u4) var(--u3);
+  }
+
+  .hq-card {
+    display: flex;
+    align-items: center;
+    gap: var(--u5);
+    width: 100%;
+    min-height: 52px;
+    padding: var(--u4) var(--u5);
+    border-radius: var(--r-card);
+    background: var(--surface-card);
+    color: var(--ink);
+    text-align: left;
+    transition: background-color var(--touch);
+  }
+
+  .hq-card:not(.selected):is(:hover, .menu-open) {
+    background: var(--surface-hover);
+  }
+
+  /* (over every button's hover, controls.css) */
+  .hq > .hq-card.selected {
+    background: var(--surface-active-row);
+    box-shadow: var(--depth-active-row);
+  }
+
+  .hq-card > svg {
+    flex: none;
+  }
+
+  .hq-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .hq-text > * {
+    display: block;
+  }
+
+  .hq-text > b {
+    font: var(--body);
+    font-weight: var(--strong);
+  }
+
+  .hq-text > span {
+    color: var(--dim);
+    font: var(--meta);
+    font-variant-numeric: var(--numbers);
+  }
+
+  .hq-text > [data-need="ask"] {
+    color: var(--warn);
+  }
+
+  /* ---------------------------------------------------------------- the threads under it */
+  .thread-find[hidden] {
+    display: none;
+  }
+
+  :root[data-look="new"] .thread-find {
+    margin-top: var(--u2);
+  }
+
+  :root[data-look="new"] .thread-list [data-part="needs"] h3 {
+    color: var(--warn);
+  }
+
+  :root[data-look="new"] .thread-list [data-part="stopped"] h3,
+  .thread-last[data-need="stopped"] {
+    color: var(--bad);
+  }
+
+  /* only a new thread not begun is there: it goes with the others */
+  :root[data-look="new"] .thread-scroll [data-part="main"] {
+    position: static;
+    background: none;
+    padding-top: var(--u2);
+  }
+
+  /* ---------------------------------------------------------------- the project's own pages, at the foot */
+  .places {
+    display: grid;
+    flex: none;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--u1);
+    padding: var(--u3) var(--u4) var(--u4);
+  }
+
+  .places > button {
+    display: flex;
+    align-items: center;
+    gap: var(--u3);
+    min-width: 0;
+    height: 30px;
+    padding: 0 var(--u4);
+    border-radius: var(--r-row);
+    color: var(--muted);
+    font: var(--label);
+    transition:
+      background-color var(--touch),
+      color var(--touch);
+  }
+
+  .places > button:hover {
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
+
+  .places > button[aria-pressed="true"] {
+    background: var(--surface-current);
+    color: var(--ink);
+  }
+
+  /* ---------------------------------------------------------------- the header */
+  .hq-back {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--u2);
+    color: var(--dim);
+    font: var(--body);
+    transition: color var(--touch);
+  }
+
+  .hq-back:not(:disabled):hover {
+    background: none;
+    color: var(--ink);
+  }
+
+  .hq-new {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* under the title, where the window has no room for the column */
+  :root[data-look="new"] .thread-pop:popover-open {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  :root[data-look="new"] .thread-pop > .thread-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .thread-pop .hq-card:not(.selected, :hover) {
+    background: none;
+  }
+
+  .thread-pop > :is(.hq, .places) {
+    padding-inline: 0;
+  }
+}
