@@ -49,7 +49,7 @@ impl Store {
     pub fn spent(&self, group: i64) -> Result<Vec<Spent>> {
         let mut st = self.conn.prepare_cached(
             "SELECT c.id, c.status = 'done',
-                    CAST(SUM(julianday(COALESCE(r.ended_at, ?3)) - julianday(r.started_at)) * 1440 AS INTEGER)
+                    CAST(ROUND(SUM(julianday(COALESCE(r.ended_at, ?3)) - julianday(r.started_at)) * 1440) AS INTEGER)
              FROM (SELECT * FROM (SELECT id, status FROM cards WHERE group_id = ?1 AND status = 'done'
                                   ORDER BY updated_at DESC LIMIT ?2)
                    UNION ALL SELECT id, status FROM cards WHERE group_id = ?1 AND status = 'doing') c
