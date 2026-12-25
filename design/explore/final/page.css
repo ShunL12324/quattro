@@ -263,3 +263,5 @@ button.of-title:hover, .is-over button.of-title { text-decoration: underline; te
 :is(.rp-goalline:hover, .rp-goalline:focus-within) .tool { opacity: 1; }
 .rp-goalline .rp-goal { flex: 1; }
 .rp .rp-bpart li { color: var(--body-ink); }
+.rp-goalline { position: relative; }
+.rp-goalline .tool { position: absolute; top: 0; right: 20px; background: var(--surface-side); }
