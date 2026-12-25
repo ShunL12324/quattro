@@ -8,7 +8,7 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
 use super::{Store, reaches};
-use crate::desk::Kept;
+use crate::desk::{Kept, Taken};
 use crate::model::{BOSS, CardOpen, ContextUse, Group, Message, Note, Steps, ThreadWork, now};
 
 /// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS thread_same_files (
 CREATE TABLE IF NOT EXISTS front_desk (
     member INTEGER PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
     asked INTEGER,
+    times INTEGER NOT NULL DEFAULT 0,
     since TEXT,
     session TEXT,
     engine TEXT NOT NULL DEFAULT ''
@@ -292,8 +293,8 @@ impl Store {
     pub fn desk(&self, member: i64) -> Result<Option<Kept>> {
         Ok(self
             .conn
-            .query_row("SELECT asked, since, session, engine FROM front_desk WHERE member = ?", [member], |r| {
-                Ok(Kept { asked: r.get(0)?, since: r.get(1)?, session: r.get(2)?, engine: r.get(3)? })
+            .query_row("SELECT asked, times, since, session, engine FROM front_desk WHERE member = ?", [member], |r| {
+                Ok(Kept { asked: r.get(0)?, times: r.get(1)?, since: r.get(2)?, session: r.get(3)?, engine: r.get(4)? })
             })
             .optional()?)
     }
@@ -302,17 +303,19 @@ impl Store {
         self.conn.execute("DELETE FROM front_desk WHERE member = ?", [member])?;
         if let Some(k) = kept {
             self.conn.execute(
-                "INSERT INTO front_desk (member, asked, since, session, engine) VALUES (?, ?, ?, ?, ?)",
-                params![member, k.asked, k.since, k.session, k.engine],
+                "INSERT INTO front_desk (member, asked, times, since, session, engine) VALUES (?, ?, ?, ?, ?, ?)",
+                params![member, k.asked, k.times, k.since, k.session, k.engine],
             )?;
         }
         Ok(())
     }
 
-    /// Whether a turn that ended well took the message.
-    pub fn has_read(&self, member: i64, message: i64) -> Result<bool> {
-        let read = "SELECT 1 FROM inbox WHERE member_id = ? AND message_id = ? AND acked = 1";
-        Ok(self.conn.prepare(read)?.exists([member, message])?)
+    /// Whether a turn that ended well took the message, and whether that was the member's last one.
+    pub fn has_read(&self, member: i64, message: i64) -> Result<Option<Taken>> {
+        let read = "SELECT run_id IS (SELECT MAX(id) FROM runs WHERE member_id = ?1) FROM inbox
+                    WHERE member_id = ?1 AND message_id = ?2 AND acked = 1";
+        let last: Option<bool> = self.conn.query_row(read, [member, message], |r| r.get(0)).optional()?;
+        Ok(last.map(|last| if last { Taken::LastTurn } else { Taken::Before }))
     }
 
     /// How many tokens a member's conversation held at the end of its last turn, and when that was;
@@ -326,10 +329,17 @@ impl Store {
         Ok(Some((serde_json::from_str::<ContextUse>(&context)?.used, ended)))
     }
 
-    /// Whether the last thing a member said in a chat was a question to the boss (`quattro ask`).
-    pub fn asked_last(&self, group: i64, name: &str) -> Result<bool> {
-        let last = "SELECT kind = 'ask' FROM messages WHERE group_id = ? AND sender = ? ORDER BY id DESC LIMIT 1";
-        Ok(self.conn.query_row(last, params![group, name], |r| r.get(0)).optional()?.unwrap_or(false))
+    /// A member's latest question to the boss (`quattro ask`) before a message.
+    pub fn last_ask(&self, group: i64, name: &str, before: i64) -> Result<Option<i64>> {
+        let last = "SELECT MAX(id) FROM messages WHERE group_id = ? AND sender = ? AND kind = 'ask' AND id < ?";
+        Ok(self.conn.query_row(last, params![group, name, before], |r| r.get(0))?)
+    }
+
+    /// Whether the boss said something to a member between two messages of a chat.
+    pub fn boss_said_between(&self, group: i64, name: &str, after: i64, before: i64) -> Result<bool> {
+        let said = "SELECT 1 FROM messages WHERE group_id = ?1 AND sender = ?2 AND id > ?3 AND id < ?4
+                    AND (mentions = '[]' OR instr(mentions, '\"all\"') > 0 OR instr(mentions, '\"' || ?5 || '\"') > 0)";
+        Ok(self.conn.prepare(said)?.exists(params![group, BOSS, after, before, name])?)
     }
 
     /// The last messages between the boss and one member in a chat, oldest first.
