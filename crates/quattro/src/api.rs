@@ -127,6 +127,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/threads"), get(list_threads).post(begin_thread))
         .route(&format!("{g}/work"), axum::routing::patch(update_work))
         .route(&format!("{g}/messages/{{id}}/move"), post(move_message).delete(undo_move))
+        .route(&format!("{g}/messages/{{id}}/where"), post(ask_where).delete(stay_here))
         .route(&format!("{g}/office"), get(office))
         .route(&format!("{g}/closed"), post(close_thread))
         .route(
@@ -524,6 +525,25 @@ async fn move_message(State(app): AppState, Path((key, id)): Path<(String, i64)>
     let g = group(&app, &key)?;
     let (group, message) = app.move_message(g.id, id, b.by.as_deref().unwrap_or(BOSS), &b.to)?;
     ok(json!({ "group": group, "message": message }))
+}
+
+#[derive(Deserialize)]
+struct Where {
+    by: String,
+    threads: Vec<i64>,
+    #[serde(flatten)]
+    new: crate::work::To,
+}
+
+/// The front desk cannot tell where a message belongs (App::ask_where); the boss: here.
+async fn ask_where(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<Where>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.ask_where(g.id, id, &b.by, &b.threads, &b.new)?)
+}
+
+async fn stay_here(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.stay_here(g.id, id)?)
 }
 
 async fn undo_move(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {

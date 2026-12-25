@@ -10,6 +10,7 @@ mod cli;
 mod cli_copy;
 mod coded;
 mod console;
+mod desk;
 mod engine;
 mod files;
 mod fork;
