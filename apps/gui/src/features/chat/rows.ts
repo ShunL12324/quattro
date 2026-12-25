@@ -16,10 +16,12 @@ export type Row =
   /** What one member said while working, between two messages. */
   | { kind: "asides"; key: string; items: Message[]; tight: boolean };
 
-/** An ordinary event: an app notice that is neither a failure nor what came of a thread (those keep their
- *  actions in view). */
-const ordinary = (m: Message) =>
-  m.kind === "system" && !["turn_failed", "thread_closed"].includes(noticeOf(m)?.code ?? "");
+/** Notices that keep a line of their own: a failure and what came of a thread (they have actions), and the
+ *  paused team, which waits for the boss. */
+const HELD = ["turn_failed", "thread_closed", "chain_paused"];
+
+/** An ordinary event: an app notice that asks nothing of the boss. */
+const ordinary = (m: Message) => m.kind === "system" && !HELD.includes(noticeOf(m)?.code ?? "");
 
 /** What a message's row goes by: the id it was first shown under. */
 export const keyOf = (m: Message) => m.local ?? m.id;
