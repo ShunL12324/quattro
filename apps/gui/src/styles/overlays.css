@@ -34,7 +34,7 @@
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: var(--veil);
+  background: var(--surface-veil);
   animation: appear var(--fade) var(--ease);
 }
 

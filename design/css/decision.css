@@ -4,8 +4,6 @@
   --decision-max: 100%;
   /* the 待我决定 inbox grows with the window: 600px up to 1500, 800px from 2000 */
   --inbox-w: clamp(600px, 40vw, 800px);
-  --decision-radius: var(--r4);
-  --decision-answered-radius: var(--r3);
   --decision-option-h: var(--hit-l);
 }
 
@@ -20,8 +18,8 @@
   padding: var(--u5) var(--u6);
   border-radius: var(--decision-radius);
   background:
-    linear-gradient(143deg, var(--rim), transparent 55%), var(--layer);
-  box-shadow: inset 0 0 0 1px var(--edge);
+    var(--surface-decision);
+  box-shadow: var(--edge-decision);
   overflow: hidden;
 }
 
@@ -50,13 +48,13 @@
   min-height: var(--hit-s);
   padding: var(--u2) var(--u3);
   margin-right: calc(-1 * var(--u3));
-  border-radius: var(--r2);
+  border-radius: var(--r-block-small);
   font: var(--meta);
   color: var(--dim);
 }
 
 .decision-explain:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
@@ -117,9 +115,9 @@
   gap: var(--u4);
   min-height: var(--decision-option-h);
   padding: var(--u3) var(--u5);
-  border-radius: var(--r2);
+  border-radius: var(--r-choice);
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--edge);
+  box-shadow: var(--edge-choice);
   font: var(--label);
   color: var(--muted);
   text-align: left;
@@ -127,21 +125,20 @@
 }
 
 .choices .choice:not(:disabled):hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .choices
   .choice:not(:disabled):is([aria-pressed="true"], [aria-checked="true"]) {
-  background: var(--current);
+  background: var(--surface-current);
   color: var(--ink);
   box-shadow:
-    inset 0 0 0 1px var(--control-edge),
-    inset 0 1px var(--rim);
+    var(--edge-choice-on);
 }
 
 .choices .choice:not(:disabled):active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 
 .choice-letter {
@@ -199,20 +196,20 @@
   min-height: var(--decision-option-h);
   gap: var(--u3);
   padding: 0 var(--u5);
-  border-radius: var(--r2);
-  background: var(--well);
-  box-shadow: var(--input-shadow);
+  border-radius: var(--r-field);
+  background: var(--surface-field);
+  box-shadow: var(--edge-field);
   cursor: text;
   color: var(--dim);
   transition: box-shadow var(--short) var(--ease);
 }
 
 .decision-entry:hover {
-  box-shadow: var(--input-hover);
+  box-shadow: var(--edge-field-hover);
 }
 
 .decision-entry:focus-within {
-  box-shadow: var(--field-focus);
+  box-shadow: var(--edge-field-focus);
   color: var(--ink);
 }
 
@@ -257,8 +254,8 @@
   display: block;
   padding: var(--u4) var(--u5);
   border-radius: var(--decision-answered-radius);
-  background: var(--layer);
-  box-shadow: inset 0 0 0 1px var(--seam);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
   font: var(--label);
   color: var(--muted);
 }
@@ -270,7 +267,7 @@
   min-height: var(--hit-s);
   padding: var(--u1) var(--u3);
   margin: calc(-1 * var(--u1)) calc(-1 * var(--u3));
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   cursor: pointer;
   list-style: none;
 }
@@ -280,7 +277,7 @@
 }
 
 .decision.answered > summary:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
@@ -305,7 +302,7 @@
   gap: var(--u3);
   margin-top: var(--u4);
   padding-top: var(--u4);
-  border-top: 1px solid var(--seam);
+  border-top: var(--divider-section);
   overflow-wrap: anywhere;
 }
 
@@ -380,14 +377,14 @@
   min-height: var(--hit-s);
   padding: var(--u1) var(--u3);
   margin-left: calc(-1 * var(--u3));
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   font: var(--label);
   font-weight: var(--strong);
   color: var(--ink);
 }
 
 .inbox-group-link:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 
 .inbox-group-link .group-icon svg {
@@ -434,8 +431,8 @@
   place-items: center;
   width: var(--row);
   height: var(--row);
-  border-radius: var(--r3);
-  background: color-mix(in srgb, var(--good) 12%, transparent);
+  border-radius: var(--r-card);
+  background: var(--surface-good);
   color: var(--good);
 }
 

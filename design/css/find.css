@@ -21,7 +21,7 @@
 }
 .folder-actions > .tool[aria-expanded="true"] {
   color: var(--ink);
-  background: var(--current);
+  background: var(--surface-current);
 }
 @container (max-width: 540px) {
   .folder-actions .folder-link .clip {
@@ -93,7 +93,7 @@
   color: var(--ink);
 }
 .chat-find .select-trigger:has(.av):not(:hover, :active, :focus-visible, [aria-expanded="true"]) {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 @container (max-width: 610px) {
   .heading-in.finding h2 {
@@ -120,16 +120,16 @@
 }
 ::highlight(chat-hit) {
   color: var(--on-find-match);
-  background-color: var(--find-match);
+  background-color: var(--surface-find-match);
 }
 ::highlight(chat-active) {
   color: var(--on-find-active);
-  background-color: var(--find-active);
+  background-color: var(--surface-find-active);
 }
 /* the message of the current match: tinted whole, its words marked stronger than the others' */
 .message.find-current {
-  background: var(--find-row);
-  box-shadow: 0 0 0 var(--u3) var(--find-row);
+  background: var(--surface-find-row);
+  box-shadow: var(--edge-find-row);
 }
 
 /* One control above the entire dock, including a draft, reply or notice.
@@ -149,10 +149,10 @@
   gap: var(--u3);
   min-height: var(--hit);
   padding: var(--u2) var(--u5);
-  border-radius: var(--round);
+  border-radius: var(--radius-pill);
   color: var(--ink);
-  background: var(--float);
-  box-shadow: var(--overlay), var(--hairline);
+  background: var(--surface-pill);
+  box-shadow: var(--depth-pill), var(--edge-pill);
   font: var(--label);
   font-variant-numeric: var(--numbers);
   white-space: nowrap;
@@ -174,10 +174,10 @@
   }
 }
 .jump-latest:not(:disabled):hover {
-  background: var(--surface-lift);
+  background: var(--surface-pill-hover);
 }
 .jump-latest:not(:disabled):active {
-  background: var(--well);
+  background: var(--surface-pill-press);
 }
 @media (prefers-reduced-motion: reduce) {
   .jump-latest,
@@ -192,9 +192,9 @@
   align-items: center;
   height: var(--mark);
   padding-inline: var(--u3);
-  border-radius: var(--round);
+  border-radius: var(--radius-pill);
   margin-right: calc(-1 * var(--u3));
-  background: var(--signal-soft);
+  background: var(--surface-signal);
   color: var(--signal);
   font: var(--meta);
 }

@@ -33,18 +33,18 @@ a {
     box-shadow var(--short) var(--ease);
 }
 button {
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
 }
 button:not(:disabled):hover,
 summary:hover,
 .picker button.hover {
-  background-color: var(--hover);
+  background-color: var(--surface-hover);
   color: var(--ink);
 }
 /* Press feedback never moves or scales the target under the pointer (lib:press-feedback). */
 button:not(:disabled):active,
 summary:active {
-  background-color: var(--press);
+  background-color: var(--surface-press);
   transition-duration: var(--snap);
 }
 :where(:focus-visible) {
@@ -74,7 +74,7 @@ summary:active {
   gap: var(--u3);
   vertical-align: middle;
   white-space: nowrap;
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
   flex: none;
 }
 .btn,
@@ -87,20 +87,20 @@ summary:active {
 }
 .btn {
   color: var(--ink);
-  background: var(--surface);
-  box-shadow: var(--control-shadow);
+  background: var(--surface-control);
+  box-shadow: var(--depth-control);
   text-align: center;
 }
 .btn:not(:disabled, .ghost, .primary, .danger, .destructive):hover,
 .btn:not(:disabled, .ghost, .primary, .danger, .destructive).hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--surface-lift));
+  background: var(--surface-control-hover);
   color: var(--ink);
-  box-shadow: var(--control-shadow);
+  box-shadow: var(--depth-control);
 }
 .btn:not(:disabled, .ghost, .primary, .danger, .destructive):active,
 .btn:not(:disabled, .ghost, .primary, .danger, .destructive).pressed {
-  background: var(--well);
-  box-shadow: var(--input-shadow);
+  background: var(--surface-control-press);
+  box-shadow: var(--depth-control-press);
   transition-duration: var(--snap);
 }
 
@@ -117,7 +117,7 @@ summary:active {
 .ib.mini {
   height: var(--hit-s);
   font: var(--meta);
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
 }
 .tool.mini,
 .ib.mini {
@@ -134,13 +134,13 @@ summary:active {
 }
 :is(.tool, .ib, .btn.ghost):not(:disabled):hover,
 :is(.tool, .ib, .btn.ghost):not(:disabled).hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
   box-shadow: none;
 }
 :is(.tool, .ib, .btn.ghost):not(:disabled):active,
 :is(.tool, .ib, .btn.ghost):not(:disabled).pressed {
-  background: var(--press);
+  background: var(--surface-press);
   color: var(--ink);
   box-shadow: none;
 }
@@ -149,21 +149,21 @@ summary:active {
 .tool.primary,
 .ib.primary {
   color: var(--on-key);
-  background: linear-gradient(var(--key-hi), var(--key-low));
+  background: var(--surface-key);
   font-weight: var(--strong);
-  box-shadow: var(--key-shadow);
+  box-shadow: var(--depth-key);
 }
 :is(.btn, .tool, .ib).primary:not(:disabled):hover,
 :is(.btn, .tool, .ib).primary:not(:disabled).hover {
-  background: var(--key-hi);
+  background: var(--surface-key-hover);
   color: var(--on-key);
-  box-shadow: var(--key-shadow);
+  box-shadow: var(--depth-key);
 }
 :is(.btn, .tool, .ib).primary:not(:disabled):active,
 :is(.btn, .tool, .ib).primary:not(:disabled).pressed {
-  background: var(--key-low);
+  background: var(--surface-key-press);
   color: var(--on-key);
-  box-shadow: var(--sunken);
+  box-shadow: var(--depth-key-press);
 }
 
 /* Solid danger action (e.g. destructive confirm primary button) */
@@ -171,21 +171,21 @@ summary:active {
 .tool.danger,
 .ib.danger {
   color: var(--on-danger);
-  background: linear-gradient(var(--danger-hi), var(--danger-low));
+  background: var(--surface-danger);
   font-weight: var(--strong);
-  box-shadow: var(--key-shadow);
+  box-shadow: var(--depth-key);
 }
 :is(.btn, .tool, .ib).danger:not(:disabled):hover,
 :is(.btn, .tool, .ib).danger:not(:disabled).hover {
-  background: var(--danger-bg);
+  background: var(--surface-danger-hover);
   color: var(--on-danger);
-  box-shadow: var(--key-shadow);
+  box-shadow: var(--depth-key);
 }
 :is(.btn, .tool, .ib).danger:not(:disabled):active,
 :is(.btn, .tool, .ib).danger:not(:disabled).pressed {
-  background: var(--danger-down);
+  background: var(--surface-danger-press);
   color: var(--on-danger);
-  box-shadow: var(--sunken);
+  box-shadow: var(--depth-key-press);
 }
 
 /* Subtle destructive button (red text; outside ghost gets a hairline) */
@@ -194,14 +194,14 @@ summary:active {
 }
 .btn.destructive:not(.ghost) {
   background: transparent;
-  box-shadow: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 40%, transparent);
+  box-shadow: var(--edge-danger);
 }
 .btn.destructive:not(:disabled):hover {
-  background: var(--danger-soft);
+  background: var(--surface-danger-soft);
   color: var(--bad);
 }
 .btn.destructive:not(:disabled):active {
-  background: color-mix(in srgb, var(--bad) 18%, transparent);
+  background: var(--surface-danger-soft-press);
   color: var(--bad);
 }
 
@@ -210,7 +210,7 @@ summary:active {
   opacity: 1;
 }
 .btn:not(.ghost):disabled {
-  background: var(--hover);
+  background: var(--surface-hover);
   box-shadow: none;
 }
 :is(.btn, .tool, .ib)[aria-busy="true"] {
@@ -218,8 +218,8 @@ summary:active {
 }
 :is(.btn, .tool, .ib)[data-state="error"] {
   color: var(--bad);
-  background: var(--layer);
-  box-shadow: 0 0 0 var(--stroke) var(--bad);
+  background: var(--surface-control-busy);
+  box-shadow: var(--edge-control-error);
 }
 
 .btn[data-status] {
@@ -227,15 +227,16 @@ summary:active {
   pointer-events: none;
 }
 .btn[data-status="busy"] {
-  background: var(--layer);
+  background: var(--surface-control-busy);
   color: var(--ink);
-  box-shadow: var(--input-hover);
+  box-shadow: var(--depth-control-busy);
 }
 .btn[data-status="busy"] .ic-stage-active {
   animation: turn 840ms linear infinite;
 }
 .btn[data-status="busy"] span {
   color: transparent;
+  /* stylelint-disable-next-line quattro/surface-roles -- the light that runs through the words */
   background: linear-gradient(105deg, var(--dim) 28%, var(--ink) 48%, var(--dim) 66%) 100% 0 / 300% 100% text;
   animation: sweep 0.86s var(--cross) both;
 }
@@ -277,17 +278,17 @@ summary:active {
 .tag,
 .pill,
 .badge {
-  background: var(--hover);
+  background: var(--surface-hover);
   padding: 0 var(--u4);
   height: var(--mark);
   font: var(--meta);
   color: var(--muted);
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
   gap: var(--u2);
 }
 .badge {
   padding: var(--stroke) var(--u3);
-  background: color-mix(in srgb, currentColor 10%, transparent);
+  background: var(--surface-badge);
 }
 .badge.good {
   color: var(--good);
@@ -306,17 +307,17 @@ summary:active {
 }
 .pill {
   color: var(--dim);
-  border-radius: var(--round);
+  border-radius: var(--radius-pill);
   font-weight: var(--weight-medium);
 }
 .pill.need,
 .tag.need {
-  background: var(--signal-soft);
+  background: var(--surface-signal);
   color: var(--signal);
 }
 /* Only a pending decision count can use the solid signal. Unread counts are neutral. */
 .pin .pill.count {
-  background: var(--signal-fill);
+  background: var(--dot-signal);
   color: #191919;
   padding-inline: var(--u3);
 }
@@ -333,7 +334,7 @@ summary:active {
   align-items: center;
   gap: 0;
   padding: var(--u1);
-  border-radius: var(--r3);
+  border-radius: var(--r-track);
   background: transparent;
 }
 /* Group mutually exclusive values in one sunken track. Page tabs (.work-list > .seg) stay on the pane. */
@@ -341,20 +342,20 @@ summary:active {
 .segment {
   min-height: var(--hit);
   padding: var(--bevel);
-  border-radius: var(--r3);
-  box-shadow: var(--sunken);
-  background: var(--well);
+  border-radius: var(--r-track);
+  box-shadow: var(--depth-track);
+  background: var(--surface-track);
 }
 .seg:not(.work-list > .seg) :is(button, .thumb),
 .segment button {
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
 }
 .seg:not(.work-list > .seg) :is(button[aria-pressed="true"]:not(:active), .thumb),
 .segment button[aria-pressed="true"]:not(:active) {
-  background: var(--surface);
+  background: var(--surface-track-chosen);
   color: var(--ink);
   font-weight: var(--strong);
-  box-shadow: var(--control-shadow);
+  box-shadow: var(--depth-track-chosen);
 }
 /* While the sliding thumb is in flight (ui/Seg.tsx), only the thumb paints the selected plate.
    An attribute, not `:has(> .thumb)`: with that, rows coming into the chat restyled every button. */
@@ -365,7 +366,7 @@ summary:active {
 .seg button,
 .segment button {
   height: calc(var(--hit) - 2 * var(--bevel));
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
   padding: var(--u1) var(--u4);
   flex: 1;
   color: var(--muted);
@@ -374,12 +375,12 @@ summary:active {
 }
 .seg button[aria-pressed="true"]:not(:active) {
   color: var(--ink);
-  background: var(--selected);
+  background: var(--surface-selected);
 }
 .seg:not(.work-list > .seg) button:not(:disabled, [aria-pressed="true"]):hover,
 .segment button:not(:disabled, [aria-pressed="true"]):hover {
   color: var(--ink);
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .seg.mini:not(.work-list > .seg) {
   min-height: var(--hit-s);
@@ -396,9 +397,9 @@ summary:active {
   align-items: center;
   width: 36px;
   height: var(--mark);
-  border-radius: var(--round);
-  background: var(--well);
-  box-shadow: inset 0 0 0 var(--stroke) var(--muted), var(--input-shadow);
+  border-radius: var(--radius-pill);
+  background: var(--surface-track);
+  box-shadow: var(--edge-switch);
   transition:
     background-color var(--short) var(--cross),
     box-shadow var(--short) var(--ease);
@@ -415,32 +416,32 @@ summary:active {
   height: 12px;
   border-radius: 50%;
   margin-left: var(--u2);
-  background: linear-gradient(var(--thumb-hi), var(--thumb-low));
-  box-shadow: 0 1px 3px var(--black-shadow), 0 0 0 var(--stroke) var(--dark-rim);
+  background: var(--surface-thumb);
+  box-shadow: var(--depth-thumb);
   transition:
     transform var(--move) var(--ease),
     background-color var(--short) var(--ease);
 }
 .toggle[aria-checked="true"] {
-  background: var(--key);
-  box-shadow: inset 0 1px 2px var(--track-shadow), inset 0 0 0 var(--stroke) var(--track-edge), 0 1px var(--rim);
+  background: var(--surface-key-flat);
+  box-shadow: var(--edge-switch-on);
 }
 .toggle[aria-checked="true"]::after {
   transform: translateX(16px);
-  background: var(--sheen), var(--on-key);
+  background: var(--surface-thumb-on);
 }
 .toggle:not(:disabled):hover {
-  box-shadow: 0 0 0 3px var(--hover), inset 0 0 0 var(--stroke) var(--line-strong);
+  box-shadow: var(--edge-switch-hover);
 }
 .toggle[aria-checked="true"]:not(:disabled):hover {
-  background: var(--key-hi);
-  box-shadow: 0 0 0 3px var(--hover), inset 0 1px 2px var(--track-shadow), inset 0 0 0 var(--stroke) var(--track-edge), 0 1px var(--rim);
+  background: var(--surface-key-hover);
+  box-shadow: var(--edge-switch-on-hover);
 }
 .toggle:not(:disabled):active {
-  background-color: var(--control-edge);
+  background-color: var(--surface-track-press);
 }
 .toggle[aria-checked="true"]:not(:disabled):active {
-  background-color: var(--key-low);
+  background-color: var(--surface-key-press);
 }
 .toggle:disabled {
   opacity: 0.47;
@@ -454,9 +455,9 @@ summary:active {
   place-items: center;
   width: var(--u6);
   height: var(--u6);
-  border-radius: var(--r1);
-  background: var(--well);
-  box-shadow: inset 0 0 0 var(--stroke) var(--control-edge), var(--sunken);
+  border-radius: var(--r-tick);
+  background: var(--surface-track);
+  box-shadow: var(--edge-tick);
   color: transparent;
   transition:
     background-color var(--short) var(--ease),
@@ -464,25 +465,25 @@ summary:active {
     box-shadow var(--short) var(--ease);
 }
 [role="checkbox"]:not(:disabled):hover .tick {
-  box-shadow: inset 0 0 0 var(--stroke) var(--control-edge), var(--sunken), 0 0 0 3px var(--hover);
+  box-shadow: var(--edge-tick-hover);
 }
 [role="checkbox"][aria-checked="true"] .tick {
   color: var(--on-key);
-  background: linear-gradient(var(--key-hi), var(--key-low));
-  box-shadow: var(--key-shadow);
+  background: var(--surface-key);
+  box-shadow: var(--depth-key);
 }
 
 /* ------------------------------------------------------------------ inputs & fields */
 .input,
 .input-wrap,
 select {
-  border-radius: var(--r2);
+  border-radius: var(--r-field);
   padding: var(--u3) var(--u4);
   color: var(--ink);
-  background-color: var(--well);
+  background-color: var(--surface-field);
   height: var(--hit);
   font: var(--label);
-  box-shadow: var(--input-shadow);
+  box-shadow: var(--edge-field);
   transition:
     background-color var(--short) var(--ease),
     box-shadow var(--short) var(--ease);
@@ -514,7 +515,7 @@ select {
   margin-right: calc(-1 * var(--u3));
 }
 .input-wrap:has(input[type="search"]) {
-  border-radius: var(--r3);
+  border-radius: var(--r-search);
 }
 input[type="search"]::-webkit-search-cancel-button {
   display: none;
@@ -531,20 +532,20 @@ textarea.input {
   resize: vertical;
 }
 select option {
-  background: var(--float);
+  background: var(--surface-menu);
 }
 :is(.input, .input-wrap, select):not(:disabled):hover {
-  box-shadow: var(--input-hover);
+  box-shadow: var(--edge-field-hover);
 }
 :is(.input, select):not(:disabled):focus,
 .input-wrap:focus-within {
-  box-shadow: var(--field-focus);
+  box-shadow: var(--edge-field-focus);
   outline: none;
 }
 .input[aria-invalid="true"]:not(:disabled),
 .input[aria-invalid="true"]:is(:hover, :focus),
 .input-wrap[data-state="error"] {
-  box-shadow: inset 0 0 0 var(--stroke) var(--bad);
+  box-shadow: var(--edge-field-error);
 }
 /* Keep the error edge visible while indicating keyboard focus independently. */
 .input[aria-invalid="true"]:not(:disabled):focus-visible {
@@ -553,13 +554,13 @@ select option {
 }
 :is(.input, .input-wrap):is(:disabled, [data-state="disabled"]) {
   color: var(--off);
-  background: var(--seam);
+  background: var(--surface-control-off);
   box-shadow: none;
 }
 
 details > summary {
   list-style: none;
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
 }
 details[open] > summary .ic-chevron-right {
   rotate: 90deg;
@@ -619,13 +620,13 @@ summary .ic-chevron-right {
 .kbd {
   display: inline-grid;
   place-items: center;
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
   /* Key legends align with the fixed 12px grid of the drawn shortcut glyphs. */
   font: var(--micro);
   line-height: 1;
   color: var(--muted);
-  background: var(--hover);
-  box-shadow: inset 0 -1px var(--edge), inset 0 0 0 var(--stroke) var(--seam);
+  background: var(--surface-hover);
+  box-shadow: var(--edge-key-cap);
   height: var(--mark);
   min-width: var(--mark);
   padding: 0 var(--u2);
@@ -646,9 +647,9 @@ summary .ic-chevron-right {
   align-items: center;
   gap: var(--u3);
   padding: 0 var(--u5);
-  border-radius: var(--r2);
-  background: var(--well);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-chip);
+  background: var(--surface-chip);
+  box-shadow: var(--edge-chip);
   font: var(--meta);
   color: var(--muted);
   white-space: nowrap;
@@ -658,17 +659,17 @@ summary .ic-chevron-right {
 /* Small controls floating directly above artwork or a drag target need only a contact shadow. */
 .save-file,
 .paper-flight {
-  box-shadow: var(--float-line), 0 1px 3px light-dark(#0001, #0002);
+  box-shadow: var(--depth-small);
 }
 
 /* ------------------------------------------------------------------ menus, submenus & select */
 .menu {
   width: 340px;
   padding: var(--menu-pad);
-  border-radius: var(--r3);
-  background: var(--float);
+  border-radius: var(--r-menu);
+  background: var(--surface-menu);
   color: var(--ink);
-  box-shadow: var(--overlay);
+  box-shadow: var(--depth-menu);
   font: var(--label);
   transform-origin: bottom left;
 }
@@ -681,7 +682,7 @@ summary .ic-chevron-right {
   right: 0;
   top: 0;
   border-radius: var(--r-menu-item);
-  background: var(--hover);
+  background: var(--surface-hover);
   pointer-events: none;
 }
 .menu-item {
@@ -730,16 +731,16 @@ summary .ic-chevron-right {
 .menu-item:hover:not(:disabled, [aria-disabled="true"]),
 .menu-item[aria-expanded="true"],
 .menu-item[aria-current="true"] {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .menu-item:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .menu hr,
 .menu-sep {
   height: var(--stroke);
-  background: var(--seam);
+  background: var(--line-divider);
   width: calc(100% - 10px);
   border: none;
   margin: var(--u2) auto;
@@ -749,7 +750,7 @@ summary .ic-chevron-right {
   gap: var(--u5);
   padding: var(--u4) var(--u4) var(--u2);
   margin-top: var(--u2);
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-bar);
   font: var(--meta);
   color: var(--dim);
 }
@@ -789,7 +790,7 @@ summary .ic-chevron-right {
   color: var(--bad);
 }
 .action-pop .menu-item:focus-visible {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .action-pop .menu-sub-chev {
   color: var(--dim);
@@ -807,7 +808,7 @@ summary .ic-chevron-right {
 .action-pop .kbd {
   color: var(--dim);
   font-family: var(--font-sans);
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .action-pop.is-submenu {
   min-width: 192px;
@@ -833,7 +834,7 @@ summary .ic-chevron-right {
   width: 100%;
 }
 .cascade [aria-expanded="true"] {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .cascade .submenu {
   position: absolute;
@@ -862,33 +863,33 @@ summary .ic-chevron-right {
   gap: var(--u3);
   justify-content: space-between;
   padding: 0 var(--u4);
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
   font: var(--label);
   color: var(--ink);
   text-align: left;
-  background: var(--surface);
-  box-shadow: var(--control-shadow);
+  background: var(--surface-control);
+  box-shadow: var(--depth-control);
   transition:
     background-color var(--short) var(--ease),
     box-shadow var(--short) var(--ease);
 }
 .select-trigger:not(:disabled):hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--surface-lift));
-  box-shadow: var(--control-shadow);
+  background: var(--surface-control-hover);
+  box-shadow: var(--depth-control);
 }
 .select-trigger:not(:disabled):active {
-  background: var(--well);
-  box-shadow: var(--input-shadow);
+  background: var(--surface-control-press);
+  box-shadow: var(--depth-control-press);
   transition-duration: var(--snap);
 }
 .select-trigger[aria-expanded="true"]:not(:disabled),
 .select-trigger:not(:disabled):focus-visible {
-  box-shadow: var(--field-focus);
+  box-shadow: var(--edge-field-focus);
   outline: none;
 }
 .select-trigger:disabled {
   color: var(--off);
-  background: var(--seam);
+  background: var(--surface-control-off);
   box-shadow: none;
   opacity: 1;
 }
@@ -963,7 +964,7 @@ summary .ic-chevron-right {
   font: var(--label);
 }
 .select-menu .menu-item.active:not(:active) {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .select-menu .menu-item:not(.active):hover {
@@ -1032,9 +1033,9 @@ summary .ic-chevron-right {
   display: flex;
   align-items: center;
   gap: var(--u4);
-  border-radius: var(--r2);
-  box-shadow: inset 0 0 0 var(--stroke) color-mix(in srgb, currentColor 20%, transparent);
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-radius: var(--r-block-small);
+  box-shadow: var(--edge-note);
+  background: var(--surface-note);
   padding: var(--u3) var(--u4) var(--u3) var(--u5);
   font: var(--label);
   color: var(--info);
@@ -1058,12 +1059,11 @@ summary .ic-chevron-right {
   align-items: start;
   gap: var(--u4);
   padding: var(--u5);
-  border-radius: var(--r3);
+  border-radius: var(--r-notice);
   color: var(--ink);
-  background: var(--float);
+  background: var(--surface-notice);
   box-shadow:
-    inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 24%, transparent),
-    var(--overlay);
+    var(--edge-notice-bad), var(--depth-notice);
   font: var(--label);
 }
 .failure .ic-warning {
@@ -1085,16 +1085,16 @@ summary .ic-chevron-right {
   width: var(--u6);
   height: var(--u6);
   border-radius: 50%;
-  box-shadow: inset 0 0 0 var(--stroke) var(--control-edge);
+  box-shadow: var(--edge-help);
   line-height: var(--u6);
 }
 .info-tip,
 .tooltip {
-  border-radius: var(--r2);
+  border-radius: var(--r-tip);
   padding: var(--u3) var(--u4);
   color: var(--ink);
-  background: var(--float);
-  box-shadow: var(--overlay);
+  background: var(--surface-tip);
+  box-shadow: var(--depth-tip);
   font: var(--meta);
 }
 .info-tip {
