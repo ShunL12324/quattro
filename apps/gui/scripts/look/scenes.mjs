@@ -156,6 +156,7 @@ export const NEW_SCREENS = [
     name: `project page ${name}`,
     go: (w) => w.click(w.page.locator(".places button").nth(i)),
   })),
+  { name: "empty chat", go: (w) => w.click(at(w, ".rail button", "Garden planner")) },
   { name: "chat menu", go: (w) => w.click(at(w, ".head-more button")) },
   {
     name: "headquarters menu",

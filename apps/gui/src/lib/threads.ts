@@ -74,10 +74,14 @@ export const takesWork = (groups: Group[], id: number) => {
 };
 
 /** A thread's title; a project's own chat is its thread `main`, or its Headquarters where threads are tasks and in
- *  the new look. */
+ *  the new look, where a title cut from the first message also loses its code marks. */
 export const threadTitle = (g: Group) => {
-  if (g.project !== undefined) return g.title ?? g.name;
-  return g.thread_tasks || initialPrefs().newLook ? i18n.t("app:threads.frontDesk") : "main";
+  const { newLook } = initialPrefs();
+  if (g.project !== undefined) {
+    const title = g.title ?? g.name;
+    return (newLook && title.replace(/`/g, "").trim()) || title;
+  }
+  return g.thread_tasks || newLook ? i18n.t("app:threads.frontDesk") : "main";
 };
 
 /** How a group is called where nothing else says which project it is in: `app`, or `app · its title`. */
