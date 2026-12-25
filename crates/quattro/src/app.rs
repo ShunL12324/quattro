@@ -357,7 +357,7 @@ impl App {
     pub fn create_group(&self, name: &str, cwd: &str, lead: MemberConfig) -> Result<Group> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(coded("group_name_empty", json!({}), "the group needs a name"));
+            return Err(coded("group_name_empty", json!({}), "the project needs a name"));
         }
         let cwd = project_dir(cwd)?;
         let lead = MemberConfig {
@@ -699,7 +699,7 @@ impl App {
             }
             let members = db.members(group_id)?;
             if sender != BOSS && sender != SYSTEM && !members.iter().any(|m| m.name == sender) {
-                bail!("{sender:?} is not in this group");
+                bail!("{sender:?} is not in this project");
             }
             let known = |n: &String| n == BOSS || n == ALL || members.iter().any(|m| &m.name == n);
             // (who was renamed is still reached by the earlier name)
@@ -966,7 +966,7 @@ impl App {
     /// The boss or one of the group's members (who may change the library).
     pub(crate) fn check_writer(&self, group_id: i64, by: &str) -> Result<()> {
         if by != BOSS && !self.db().members(group_id)?.iter().any(|m| m.name == by) {
-            bail!("{by:?} is not in this group");
+            bail!("{by:?} is not in this project");
         }
         Ok(())
     }
@@ -1092,6 +1092,7 @@ impl App {
         let name = picked.as_deref().unwrap_or(name);
         check_name(name)?;
         cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
+        check_figure(cfg.figure.as_deref())?;
         check_engine(cfg.engine.as_deref())?;
         let main = self.main_of(group_id);
         let places = {
@@ -1178,7 +1179,7 @@ impl App {
         for m in &places {
             self.emit_member(m);
         }
-        let m = places.into_iter().find(|m| m.group_id == group_id).context("the member is not in this group")?;
+        let m = places.into_iter().find(|m| m.group_id == group_id).context("the member is not in this project")?;
         let memory = m.session_id.is_some();
         self.team_notice(group_id, || crate::coded::Notice::member_rejoined(by, &m.name, memory));
         Ok(m)
@@ -1217,6 +1218,7 @@ impl App {
 
     pub fn configure(&self, group_id: i64, name: &str, mut cfg: MemberConfig) -> Result<Member> {
         cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
+        check_figure(cfg.figure.as_deref())?;
         if cfg.engine.is_some() {
             check_engine(cfg.engine.as_deref())?;
         }
@@ -1433,12 +1435,11 @@ impl App {
             .map(|p| p.parse::<u32>())
             .transpose()
             .map_err(|_| anyhow!("{id:?}: a process is p<PID>"))?;
-        let found =
-            |pid: u32| -> Result<crate::leftovers::Found> {
-                self.leftovers(group_id, None)?.into_iter().flat_map(|l| l.processes).find(|f| f.pid == pid).ok_or_else(
-                    || anyhow!("no process {pid} left by this group's members (`quattro leftover` lists them)"),
-                )
-            };
+        let found = |pid: u32| -> Result<crate::leftovers::Found> {
+            self.leftovers(group_id, None)?.into_iter().flat_map(|l| l.processes).find(|f| f.pid == pid).ok_or_else(
+                || anyhow!("no process {pid} left by this project's members (`quattro leftover` lists them)"),
+            )
+        };
         match (action, pid) {
             ("keep", _) if why.trim().is_empty() => bail!("say why it stays (`keep ID \"needed for #card-N\"`)"),
             ("keep", Some(pid)) => {
@@ -1647,6 +1648,15 @@ fn member_title(title: &str) -> Result<String> {
 
 /// The longest job title, in characters.
 const MAX_TITLE: usize = 24;
+
+fn check_figure(figure: Option<&str>) -> Result<()> {
+    match figure {
+        Some(f) if !crate::store::figures::known(f) => {
+            Err(coded("figure_unknown", json!({ "figure": f }), format!("there is no figure {f:?}")))
+        }
+        _ => Ok(()),
+    }
+}
 
 fn check_engine(engine: Option<&str>) -> Result<()> {
     match engine {
@@ -2309,6 +2319,13 @@ mod tests {
             let m = app.member(g, "kai").unwrap();
             assert_eq!((m.effort.as_deref(), m.session_id.as_deref()), (Some("high"), session));
         }
+
+        // another figure: the same everywhere, one that somebody has too; none that there is not
+        let figure = |f: &str| MemberConfig { figure: Some(f.into()), ..of("codex") };
+        app.configure(a, "kai", figure("lin")).unwrap();
+        assert!([main, a, b].iter().all(|g| app.member(*g, "kai").unwrap().figure == "lin"));
+        assert!(app.configure(a, "kai", figure("nobody")).is_err());
+        assert!(app.recruit(a, BOSS, "rex", figure("nobody")).is_err() && everywhere("rex") == 0);
 
         // dismissed in main: gone everywhere; a thread begun meanwhile has them once they are back
         app.dismiss(main, "lead", "kai").unwrap();
