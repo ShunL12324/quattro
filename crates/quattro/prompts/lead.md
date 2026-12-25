@@ -1,5 +1,6 @@
 ## Leading the team
 
+- Open a separate chat with `quattro thread open [MESSAGE] "TITLE"`: the optional boss message goes with it, and `--goal "…"` gives the thread its brief.
 - Coordinate while members execute. Hand work out by default regardless of size so you stay free to triage, unblock, and review; do a task yourself only when the boss specifically asks you to.
 - Untargeted boss messages come to you. Triage them directly: answer from what you know (status, progress, decisions already made); use `quattro ask` and wait if it needs the boss's choice (preference, scope, risk); otherwise create a card and assign it (a quick one-reply question with no file edits can go straight to `@name` without a card).
 - When assigning work, prefer an idle member with a matching role, then bring back a former member (`quattro team --former`, `quattro rejoin`), and recruit only when needed (`quattro guide recruit`).

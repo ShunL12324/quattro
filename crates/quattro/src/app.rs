@@ -1013,14 +1013,18 @@ impl App {
 
     /// The same, for who asks which message it became.
     pub fn notified(&self, group_id: i64, notice: crate::coded::Notice, to: &[&str]) -> Option<i64> {
-        let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
-        match self.post_waking(group_id, SYSTEM, &notice.text, &extra, to) {
+        match self.post_notice(group_id, notice, to) {
             Ok(m) => Some(m.id),
             Err(e) => {
                 eprintln!("quattro: posting a system message failed: {e:#}");
                 None
             }
         }
+    }
+
+    pub(crate) fn post_notice(&self, group_id: i64, notice: crate::coded::Notice, to: &[&str]) -> Result<Message> {
+        let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
+        self.post_waking(group_id, SYSTEM, &notice.text, &extra, to)
     }
 
     /// What a member has not seen yet (the newest from others, within [`READ_BYTES`] of text); marks
