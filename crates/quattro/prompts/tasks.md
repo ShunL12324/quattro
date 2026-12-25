@@ -1,7 +1,9 @@
 
 ## Threads are the tasks
 
-In this project every thread is one task: it has a goal, one owner who answers for it, a state and a result. Cards in a thread are its steps. The rules here come before anything above that says otherwise.
+In this project every thread is one task: it has a goal, one owner who answers for it, a state and a result. Cards in a thread are its steps. The rules here come before anything above, or in a guide, that says otherwise.
+
+- In a thread, bring things to its owner: where other rules say `@lead`, read the owner. The project's lead sits at the front desk, in the main chat, and does not follow your work.
 
 - What wakes somebody is a change in the work, and you say it with its own command:
 
