@@ -18,6 +18,6 @@ Quattro creates (or reuses) branch `q/<id>-<slug>` from the primary branch, chec
 ## Lead workflow
 
 - After reviewing the diff and check results, run `quattro merge CARD` to merge into the primary branch, close the card, and remove the clean worktree and merged branch. Pass `--branch NAME` to merge an explicitly reviewed local branch that has no worktree.
-- If post-merge cleanup fails (for example, a shell still inside the folder), release the folder and rerun the same command — the completed merge stays intact.
+- A merged card's folder that is still in use goes by itself after a turn, once nobody is in it. If cleanup fails for another reason, rerun the same command: the completed merge stays intact.
 - For work done directly in `{{cwd}}` (outside a worktree), inspect it and run `quattro card move CARD done`.
 - Never discard unmerged work without asking its owner or the boss (`quattro ask`).

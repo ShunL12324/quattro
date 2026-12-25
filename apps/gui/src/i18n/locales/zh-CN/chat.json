@@ -188,7 +188,6 @@
   },
   "find": {
     "label": "搜索当前 thread 消息",
-    "placeholder": "搜索当前 thread 消息",
     "triggerTitle": "搜索当前 thread 消息（{{keys}}）",
     "loading": "搜索中…",
     "none": "未找到消息",

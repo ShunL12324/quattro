@@ -28,6 +28,8 @@
     "togglePanel": "收起 / 展开侧栏（{{keys}}）",
     "decisions": "待你决定 · {{count}} 条",
     "decisionList": "待你决定的问题",
+    "find": "在当前聊天中搜索",
+    "more": "更多",
     "openFolder": "打开工作目录",
     "folderActions": "工作目录操作",
     "viewFolderInFiles": "在文件中查看工作目录",
@@ -245,8 +247,9 @@
       "done": "已完成"
     },
     "frontDesk": "总部",
-    "stopped": "停住了",
+    "stopped": "已停止",
     "waits": "等待中",
+    "failed": "失败",
     "stoppedLine": "停住了，你说一句就继续",
     "toOrigin": "回到它开始的地方",
     "places": "项目的页面"
