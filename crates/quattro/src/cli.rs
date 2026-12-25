@@ -1477,6 +1477,7 @@ pub fn run(cli: Cli) -> Result<()> {
             let v: Value = c.json("POST", &path, Some(body))?;
             let title = v["group"]["title"].as_str().unwrap_or_default();
             println!("opened thread #{} {title}{}", v["group"]["id"], told(&v));
+            say_beside(c, &format!("/api/groups/{}/beside", v["group"]["id"]));
         }
         Cmd::Thread { cmd: Some(ThreadCmd::Pass { message, thread }) } => {
             let body = json!({ "by": ctx.me, "thread": thread });
@@ -1553,6 +1554,7 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
         c.json("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body))
     };
     let all = || -> Result<Vec<Card>> { c.json("GET", &ctx.path("/cards"), None) };
+    let added = matches!(cmd, CardCmd::Add { .. });
     let card: Card = match cmd {
         CardCmd::Add { title, to, body, parent, after } => c.json(
             "POST",
@@ -1624,6 +1626,9 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
         CardCmd::Unlink { id, after } => patch(id, json!({ "unlink": after }))?,
     };
     println!("{}", format_card(&card, &all()?));
+    if added {
+        say_beside(c, &ctx.path("/beside"));
+    }
     Ok(())
 }
 
@@ -1896,12 +1901,21 @@ fn check_text(s: &str) -> Result<()> {
     Ok(())
 }
 
-/// What became of an `--im` push, for the agent.
+/// The threads opened in the same turn as the one asked about: known where a thread is opened or a
+/// step added, so that nothing is done in two of them.
+fn say_beside(c: &Client, path: &str) {
+    let beside: Vec<String> = c.json("GET", path, None).unwrap_or_default();
+    if !beside.is_empty() {
+        println!("{}\n{}", crate::prompts::BESIDE, beside.join("\n"));
+    }
+}
+
 /// Whether the boss, who wrote the message on an IM channel, is told there where it went.
 fn told(v: &Value) -> &'static str {
     if v["told"] == true { " (the boss is told so on IM)" } else { "" }
 }
 
+/// What became of an `--im` push, for the agent.
 fn pushed_note(v: &Value) -> &'static str {
     if v["im_hint"] == true {
         return "

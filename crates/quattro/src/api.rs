@@ -129,6 +129,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
         .route(&format!("{g}/threads"), get(list_threads).post(begin_thread))
+        .route(&format!("{g}/beside"), get(opened_with))
         .route(&format!("{g}/work"), axum::routing::patch(update_work))
         .route(&format!("{g}/messages/{{id}}/move"), post(move_message).delete(undo_move))
         .route(&format!("{g}/messages/{{id}}/where"), post(ask_where).delete(stay_here))
@@ -509,6 +510,12 @@ async fn begin_thread(
     let from = b.from.as_ref().map(|f| (f.thread, f.message));
     let (group, message) = app.begin_thread(g.id, &b.to.title, from, &b.first.text, &b.first.extra)?;
     ok(json!({ "group": group, "message": message }))
+}
+
+/// The threads opened in the same turn as this one, as its owner is told of them.
+async fn opened_with(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.db().opened_with(&g)?)
 }
 
 #[derive(Deserialize)]
