@@ -113,6 +113,8 @@ export interface State {
   liveRuns: Record<string, Run>;
   /** The daemon is handing over to a newer one (after an update). */
   draining: boolean;
+  /** Members whose turns that waits for (an older daemon does not say). */
+  waitsFor: string[];
   /** What the boss has paused on this computer. */
   pause: Paused;
   /** IM channels (WeChat …): login, push window, groups on them. */
@@ -230,6 +232,7 @@ let state: State = {
   runSeq: 0,
   liveRuns: {},
   draining: false,
+  waitsFor: [],
   pause: { all: null, projects: [], waiting: [] },
   im: [],
   quota: {},
@@ -539,7 +542,7 @@ export const actions = {
       void actions.reload().catch((e) => actions.fail(errorText(e)));
       // a daemon that started handing over before this connection (the app asked it at launch)
       void api.health().then(
-        (h) => api === state.api && set({ draining: !!h.draining }),
+        (h) => api === state.api && set({ draining: !!h.draining, waitsFor: h.waits_for ?? [] }),
         () => undefined,
       );
       void api.paused().then(
@@ -955,6 +958,7 @@ export const actions = {
     set({ remoteHost });
   },
 
+  switchNow: () => state.api?.switchNow().catch((e) => actions.fail(errorText(e))),
   /** Stops a project or everything on this computer (null); `goOn` ends that. */
   pause: (project: number | null) => pauseWith((api) => api.pause(project)),
   goOn: (project: number | null) => pauseWith((api) => api.goOn(project)),
@@ -1146,7 +1150,7 @@ function applyEvent(e: DaemonEvent) {
       });
       break;
     case "draining":
-      set({ draining: true });
+      set({ draining: true, waitsFor: e.waits_for ?? [] });
       break;
     case "pause":
       set({ pause: e.pause });

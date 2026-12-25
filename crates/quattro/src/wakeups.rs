@@ -164,8 +164,8 @@ fn hm(t: &str) -> String {
 
 pub async fn run(app: Arc<App>) {
     loop {
-        // handing over: the next daemon goes on with them
-        if !app.draining()
+        // about to leave: the next daemon goes on with them
+        if !app.leaving()
             && let Err(e) = tick(&app)
         {
             eprintln!("quattro: wake-ups: {e:#}");

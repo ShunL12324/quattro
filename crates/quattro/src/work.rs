@@ -752,7 +752,7 @@ pub async fn follow(app: Arc<App>) {
             }
             _ = look.tick() => {
                 looks = looks.wrapping_add(1);
-                if app.draining() {
+                if app.leaving() {
                     continue;
                 }
                 let app = app.clone();
