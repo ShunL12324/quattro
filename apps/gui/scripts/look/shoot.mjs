@@ -5,7 +5,7 @@
 //             [--look new] [--locale zh-CN] [--tasks off]
 //
 // `--look new` switches the new look on, `--tasks off` "A thread is a task" off in the made-up project.
-// `--scene` takes only the screens and moments with these words in their name; `--theme paper` films in light.
+// `--scene` takes only the screens and moments with these words in their name (several with commas); `--theme paper` films in light.
 // The film needs ffmpeg.
 //
 // The film is made picture by picture: the page's clock and its animations go on by a 60th of a second, then a
@@ -42,7 +42,7 @@ const SIZES = [
   [1440, 900],
   [1100, 700],
 ];
-const picked = (list) => list.filter((s) => !scene || s.name.includes(scene));
+const picked = (list) => list.filter((s) => !scene || scene.split(",").some((words) => s.name.includes(words)));
 
 const started = Date.now();
 const log = (text) => console.log(`${((Date.now() - started) / 1000).toFixed(0)}s ${text}`);

@@ -174,7 +174,6 @@ export function GroupHeader() {
         <DecisionPin groupId={group.id} />
         {begins && (
           <button type="button" className="btn mini hq-new" onClick={() => actions.newThread(group.id)}>
-            <Icon name="plus" size={14} />
             {t("threads.begin")}
           </button>
         )}

@@ -21,11 +21,12 @@
     transition: background-color var(--touch);
   }
 
-  .hq-card:is(:hover, .menu-open) {
+  .hq-card:not(.selected):is(:hover, .menu-open) {
     background: var(--surface-hover);
   }
 
-  .hq-card.selected {
+  /* (over every button's hover, controls.css) */
+  .hq > .hq-card.selected {
     background: var(--surface-active-row);
     box-shadow: var(--depth-active-row);
   }
@@ -59,8 +60,12 @@
   }
 
   /* ---------------------------------------------------------------- the threads under it */
+  .thread-find[hidden] {
+    display: none;
+  }
+
   :root[data-look="new"] .thread-find {
-    margin-top: 0;
+    margin-top: var(--u2);
   }
 
   :root[data-look="new"] .thread-list [data-part="needs"] h3 {
@@ -75,6 +80,7 @@
   /* only a new thread not begun is there: it goes with the others */
   :root[data-look="new"] .thread-scroll [data-part="main"] {
     position: static;
+    background: none;
     padding-top: var(--u2);
   }
 
@@ -123,7 +129,8 @@
     transition: color var(--touch);
   }
 
-  .hq-back:hover {
+  .hq-back:not(:disabled):hover {
+    background: none;
     color: var(--ink);
   }
 
@@ -133,6 +140,22 @@
   }
 
   /* under the title, where the window has no room for the column */
+  :root[data-look="new"] .thread-pop:popover-open {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  :root[data-look="new"] .thread-pop > .thread-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .thread-pop .hq-card:not(.selected, :hover) {
+    background: none;
+  }
+
   .thread-pop > :is(.hq, .places) {
     padding-inline: 0;
   }
