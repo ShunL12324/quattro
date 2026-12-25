@@ -109,6 +109,7 @@ vi.mock("../../lib/store", () => {
   };
   const store = {
     api,
+    groups: [],
     cards: { 1: CARDS },
     members: { 1: MEMBERS },
     messages: { 1: [] },
