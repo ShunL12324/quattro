@@ -693,6 +693,12 @@ export interface ChangeRoot {
   web?: RepoWeb;
   /** True when `branch` exists on the linked remote. */
   pushed?: boolean;
+  /** The project's card a worktree was made for, and the thread it is a step of (none: the main chat's), as
+   *  its computer numbers it (`sibling`). */
+  card?: number;
+  thread?: number;
+  /** The branch's files, committed too, that branches of these other open threads change as well. */
+  shared?: { path: string; threads: number[] }[];
 }
 export interface Commit {
   sha: string;
@@ -895,11 +901,14 @@ export class Api {
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>
-    this.gcall<{ roots: ChangeRoot[]; stale?: boolean; roots_hidden?: number; partial?: boolean }>(
-      "GET",
-      id,
-      `/changes${fresh ? "?fresh=true" : ""}`,
-    );
+    // (`placed`: the roots say whose they are; an older daemon does not)
+    this.gcall<{
+      roots: ChangeRoot[];
+      placed?: boolean;
+      stale?: boolean;
+      roots_hidden?: number;
+      partial?: boolean;
+    }>("GET", id, `/changes${fresh ? "?fresh=true" : ""}`);
   diff = (id: number, root: string, what: string, file?: string) =>
     this.gcall<{ text: string }>("GET", id, `/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`);
   graph = (id: number, opts: { root?: string; limit?: number; before?: string } = {}) => {
