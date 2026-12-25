@@ -49,7 +49,7 @@
   align-items: center;
   justify-content: space-between;
   height: var(--row-l);
-  padding: 0 var(--u6) 0 var(--u8);
+  padding: 0 var(--place-edge);
 }
 
 .place-head h2 {
@@ -58,9 +58,35 @@
   color: var(--ink);
 }
 
+/* a page keeps the chat's column (design/css/chat.css .stream): its title and what is on it stand under the
+ * title of the thread. The rows bring `--place-inner` of their own. */
+.place-page {
+  container-type: inline-size;
+}
+
+.place-page > * {
+  --place-edge: max(var(--chat-inset), calc((100% - var(--measure)) / 2));
+  --place-inner: var(--u3);
+}
+
+@container (max-width: 610px) {
+  .place-page > * {
+    --chat-inset: var(--u6);
+  }
+}
+
+.place-page > .panel-tab:has(> .graph-tab) {
+  --place-inner: var(--panel-pad);
+}
+
 .place-page > .panel-tab {
   flex: 1;
   min-height: 0;
+  padding-inline: calc(var(--place-edge) - var(--place-inner));
+}
+
+.place-page .ptab-body {
+  max-width: 600px;
 }
 
 .chat-pages > .detail-page > .page-head {
