@@ -15,7 +15,7 @@ describe("what an event lets somebody do", () => {
     expect(actOf(said({ mentions: ["boss", "kai", "mira"] }), members)).toEqual({
       what: "discuss",
       who: "kai",
-      to: "mira",
+      to: ["mira"],
     });
     for (const m of [
       {},
@@ -29,7 +29,7 @@ describe("what an event lets somebody do", () => {
 
   it("hand in: only what the daemon calls handed back", () => {
     const back: DaemonEvent = { kind: "handed_back", group_id: 7, card: 1, member: "kai" };
-    expect(actOf(back, members)).toEqual({ what: "hand", who: "kai", to: "lead" });
+    expect(actOf(back, members)).toEqual({ what: "hand", who: "kai", to: ["lead"] });
     expect(actOf({ kind: "card", group_id: 7, card: {} as never }, members)).toBeNull();
   });
 });

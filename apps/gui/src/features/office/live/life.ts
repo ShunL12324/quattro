@@ -1,7 +1,7 @@
 // What people do with themselves: while they work, rest, wait, ask or are stuck, each goes from one small thing to the
 // next in an order and at times of their own. Nothing here repeats like a film: breath, glances and hands follow slow
 // irregular curves, and one movement runs out softly into the next, wherever it is interrupted.
-import { type Build, DESK, P, type Pose, put, SEAT, sit, SIZE, stand } from "./poses";
+import { type Build, DESK, DRINK, P, PHONE, type Pose, put, SEAT, sit, SIZE, stand } from "./poses";
 
 const { sin, cos, abs, max, min, PI } = Math;
 const TAU = PI * 2;
@@ -150,20 +150,28 @@ const read: Move = (p, b, t, now, s) => {
   p[P.sheet] = 1;
   p[P.tilt] = 0.05 * drift(now * 0.4, s + 7) - 0.15 * turn;
 };
+/** Takes the drink from the desk, drinks, holds it for a moment and puts it back; `neck`: how high that is. */
+function drink(p: Pose, b: Build, t: number, now: number, s: number, neck: number) {
+  const up = pulse(t, 0.65, 3.5, 0.7);
+  const sip = max(pulse(t, 1.1, 1.9, 0.5), 0.9 * pulse(t, 2.7, 3, 0.4) * Number(chance(4, s) > 0.4));
+  p[P.chest] += mix(0.12, -0.03, up) - 0.05 * sip;
+  look(p, mix(0.2, 0.02, up) - 0.12 * sip, 0, mix(-0.3, 0, up) + 0.4 * glance(now, s + 1, 2.3, 0.7) * up * (1 - sip));
+  const [desk, chest, mouth] = [
+    [DRINK[0] - 0.045, DRINK[1] + 0.055, DRINK[2] + 0.05],
+    [-0.13, -0.32 * b.front, neck - 0.16],
+    [-0.045, -0.06 - b.head * 1.02, neck + 0.1],
+  ];
+  const at = [0, 1, 2].map((i) => mix(mix(desk[i], chest[i], up), mouth[i], sip));
+  put(p, P.handR, at[0], at[1], at[2]);
+  put(p, P.poleR, -1, 0.1, -0.7);
+  p[P.eyes] = 1 - 0.9 * smooth(0.5, 1, sip);
+  p[P.mug] = pulse(t, 0.5, 4.2, 0.12);
+  p[P.tilt] = -0.6 * smooth(0.6, 1, sip);
+}
 const tea: Move = (p, b, t, now, s) => {
   sit(p, b);
-  const sip = max(pulse(t, 1.5, 2.5, 0.8), pulse(t, 5.4, 6.6, 0.8), pulse(t, 10.2, 11, 0.8));
-  lean(p, b, -0.05 - 0.05 * sip + 0.02 * drift(now * 0.2, s));
-  look(p, 0.02 - 0.1 * sip, 0, 0.45 * glance(now, s + 1, 3.1, 0.7) * (1 - sip));
-  const mouth = [-0.045, -0.06 - b.head * 1.02, SEAT + b.torso + 0.1] as const;
-  const low = [-0.1, -0.33 * b.front, SEAT + 0.27 + 0.008 * drift(now * 0.5, s)] as const;
-  put(p, P.handR, mix(low[0], mouth[0], sip), mix(low[1], mouth[1], sip), mix(low[2], mouth[2], sip));
-  put(p, P.poleR, -1, 0.1, -0.7);
   put(p, P.handL, 0.14, -0.39, DESK + 0.05);
-  put(p, P.poleL, 0.9, 0.35, -0.35);
-  p[P.eyes] = 1 - 0.9 * smooth(0.5, 1, sip);
-  p[P.mug] = 1;
-  p[P.tilt] = -0.6 * smooth(0.6, 1, sip);
+  drink(p, b, t, now, s, SEAT + b.torso);
 };
 const around: Move = (p, b, _, now, s) => {
   sit(p, b);
@@ -409,45 +417,96 @@ const hop: Move = (p, b, t, now, s) => {
 
 // ------------------------------------------------------------------------------------------------- with a colleague
 
-const listen =
-  (side: number): Move =>
-  (p, b, _, now, s) => {
+/** A call at the own desk; `side`: where the others sit, -1 to their right, 1 to their left. */
+const calls =
+  (side: number, set: boolean) =>
+  (p: Pose, b: Build, far = 1) => {
     sit(p, b);
-    lean(p, b, -0.08 + 0.02 * drift(now * 0.3, s), 0, side * 0.3);
-    const yes = smooth(0.2, 0.5, drift(now * 0.5, s + 1));
+    p[P.chest + 2] = side * 0.2 * far;
+    put(p, P.poleL, 0.9, -0.15, -0.8);
+    if (set) p[P.headset] = 1;
+    else p[P.phone] = p[P.ear] = 1;
+  };
+const hears = (side: number, set: boolean): Move => {
+  const call = calls(side, set);
+  return (p, b, t, now, s) => {
+    call(p, b);
+    p[P.chest] = b.hunch - 0.05 + 0.03 * drift(now * 0.3, s);
+    // yes, … yes: two small nods, then a while of listening
+    const yes = smooth(-0.15, 0.1, drift(now * 0.75, s + 1));
     look(
       p,
-      -0.06 + 0.11 * yes * (0.5 - 0.5 * cos(TAU * 1.6 * now)),
-      0.06 * side,
-      side * (0.85 + 0.08 * drift(now * 0.6, s)),
+      0.02 + 0.17 * yes * (0.5 - 0.5 * cos(TAU * 1.5 * now)),
+      0.07 * side + 0.05 * drift(now * 0.4, s + 2),
+      side * 0.4 + 0.12 * drift(now * 0.5, s + 3),
+      0.1,
     );
-    put(p, P.handL, 0.1, -0.24 * b.front, SEAT + 0.13);
-    put(p, P.handR, -0.12, -0.4, DESK + 0.05);
-    elbows(p, 1, 0.2, -0.4);
-    p[P.mouth] = 0.4 * smooth(0.55, 0.7, drift(now * 0.7, s + 3)) * abs(sin(now * 9));
+    // with both hands free: on the desk, or the chin in one of them
+    const chin = set && chance(9, s) > 0.5 ? 1 : 0;
+    if (set) put(p, P.handL, 0.12, -0.42, DESK + 0.05);
+    if (set) put(p, P.poleL, 0.9, 0.35, -0.35);
+    put(p, P.handR, mix(-0.13, -0.05, chin), mix(-0.41, -0.285, chin), mix(DESK + 0.05, SEAT + b.torso + 0.01, chin));
+    put(p, P.poleR, mix(-0.9, -0.35, chin), mix(0.3, -0.5, chin), mix(-0.4, -1, chin));
+    p[P.mouth] = 0.35 * pulse(t % 2.7, 1.5, 1.7, 0.12);
+    p[P.brows] = 0.008 * yes;
   };
-/** Both hands say something, now one, now the other. */
-const talk: Move = (p, b, _, now, s) => {
-  shift(p, b, now, s, 0.4);
-  const says = smooth(-0.55, -0.3, drift(now * 0.55, s + 1));
-  const [l, r] = [smooth(0, 0.6, drift(now * 0.9, s + 2)) * says, smooth(0, 0.6, drift(now * 0.9, s + 3)) * says];
-  for (const [k, hand, up] of [
-    [1, P.handL, l],
-    [-1, P.handR, r],
-  ] as const)
-    put(
-      p,
-      hand,
-      k * mix(0.15, 0.29, up),
-      mix(-0.2, -0.28, up),
-      b.sho + mix(-0.24, 0, up) + 0.03 * sin(now * 11 + k) * up,
-    );
-  elbows(p, 0.9, 0.6, -0.7);
-  p[P.chest + 2] = 0.13 * (l - r);
-  look(p, -0.02 + 0.06 * drift(now * 1.3, s + 4), 0.09 * (l - r), 0.15 * drift(now * 0.6, s + 5), 0);
-  p[P.mouth] = says * max(0, 0.45 + 0.55 * sin(now * 13 + 3 * drift(now * 2, s)));
-  p[P.brows] = 0.013 * (l + r);
 };
+const speaks = (side: number, set: boolean): Move => {
+  const call = calls(side, set);
+  return (p, b, _, now, s) => {
+    call(p, b);
+    const says = smooth(-0.7, -0.45, drift(now * 0.6, s + 1));
+    const [l, r] = [
+      set ? smooth(-0.1, 0.5, drift(now * 1.1, s + 2)) * says : 0,
+      smooth(-0.3, 0.4, drift(now * 1.1, s + 3)) * says,
+    ];
+    p[P.chest] = b.hunch + 0.06 + 0.04 * drift(now * 0.6, s + 4);
+    p[P.chest + 2] += 0.08 * (l - r);
+    const low = SEAT + b.torso * 0.5;
+    const beat = 0.022 * sin(now * 10);
+    if (set) {
+      put(p, P.handL, mix(0.14, 0.29, l), mix(-0.36, -0.34, l), mix(low, low + 0.17, l) + beat * l);
+      put(p, P.poleL, 0.9, 0.4, -0.7);
+    }
+    put(p, P.handR, -mix(0.14, 0.3, r), mix(-0.36, -0.34, r), mix(low, low + 0.17, r) - beat * r);
+    put(p, P.poleR, -0.9, 0.4, -0.7);
+    look(
+      p,
+      0.02 + 0.07 * drift(now * 1.3, s + 5),
+      0.08 * (l - r) + 0.04 * drift(now * 0.8, s + 6),
+      side * 0.42 + 0.14 * drift(now * 0.7, s + 7),
+      0,
+    );
+    p[P.mouth] = says * max(0, 0.45 + 0.55 * sin(now * 13 + 3 * drift(now * 2, s)));
+    p[P.brows] = 0.014 * max(l, r);
+  };
+};
+/** The hand goes to the phone and brings it to the ear, or back (`k` from 1 to 0). */
+const phone =
+  (up: boolean): Move =>
+  (p, b, t, now, s) => {
+    sit(p, b);
+    const k = up ? smooth(PICK * 0.42, PICK, t) : 1 - smooth(0, PUT * 0.65, t);
+    lean(p, b, mix(0.12, 0, k), 0, mix(0.12, 0, k));
+    look(p, mix(0.2, 0.03, k), 0, mix(0.35, 0, k) + 0.04 * drift(now, s), 0);
+    put(p, P.handL, PHONE[0], PHONE[1], PHONE[2] + 0.035);
+    put(p, P.poleL, 0.9, mix(0.35, -0.15, k), mix(-0.35, -0.8, k));
+    put(p, P.handR, -0.13, -0.42, DESK + 0.05);
+    p[P.ear] = k;
+    p[P.phone] = up ? smooth(PICK * 0.34, PICK * 0.5, t) : 1 - smooth(PUT * 0.6, PUT * 0.8, t);
+  };
+/** Both hands put the headset on, or take it off. */
+const headset =
+  (on: boolean): Move =>
+  (p, b, t) => {
+    sit(p, b);
+    const k = on ? 1 - smooth(PICK * 0.7, PICK, t) : pulse(t, 0, PUT * 0.5, 0.3);
+    hands(p, mix(0.13, b.head * 1.3, k), mix(-0.4, -0.06, k), mix(DESK + 0.06, SEAT + b.torso + b.head * 1.05, k));
+    elbows(p, 1, mix(0.35, -0.3, k), mix(-0.35, -0.6, k));
+    lean(p, b, 0.03);
+    look(p, 0.14 * k, 0, 0);
+    p[P.headset] = on ? smooth(PICK * 0.3, PICK * 0.6, t) : 1 - smooth(PUT * 0.35, PUT * 0.6, t);
+  };
 /** Holds the folder out, lays it down, and is glad. */
 const submit: Move = (p, b, t) => {
   stand(p, b);
@@ -475,6 +534,11 @@ const submit: Move = (p, b, t) => {
   p[P.tilt] = -1.35 * smooth(0.2, 0.7, t);
   p[P.mouth] = up;
   p[P.eyes] = 1 - 0.85 * up;
+};
+/** The same on the feet. */
+const gulp: Move = (p, b, t, now, s) => {
+  shift(p, b, now, s, 0.3);
+  drink(p, b, t, now, s, b.hip + b.torso);
 };
 const still: Move = (p, b, _, now, s) => {
   shift(p, b, now, s, 0.5);
@@ -513,6 +577,13 @@ function steps(p: Pose, b: Build, walked: number, pace: number) {
 
 // --------------------------------------------------------------------------------------------------- one after the other
 
+/** What somebody in a call does; `side` as in `calls`. */
+export const callClip = (set: boolean, says: boolean, side: -1 | 0 | 1) =>
+  `${set ? "headset" : "phone"} ${says ? "says" : "hears"} ${side}`;
+/** Seconds to pick the phone up (or put a headset on), and to put it away. */
+export const PICK = 1;
+export const PUT = 0.9;
+
 const HABITS: Record<string, Habit[]> = {
   type: [
     { move: type, long: [6, 16], often: 6 },
@@ -522,7 +593,7 @@ const HABITS: Record<string, Habit[]> = {
   ],
   idle: [
     { move: read, long: [8, 18], often: 3 },
-    { move: tea, long: [7.6, 13], often: 2.6 },
+    { move: tea, long: [4.6, 4.6], often: 1.8, big: true },
     { move: around, long: [6, 12], often: 2.4 },
     { move: dream, long: [6, 12], often: 1.6 },
     { move: folded, long: [6, 11], often: 1.4 },
@@ -536,6 +607,7 @@ const HABITS: Record<string, Habit[]> = {
     { move: hipsy, long: [4, 8], often: 2 },
     { move: crossed, long: [4, 8], often: 2 },
     { move: tiptoe, long: [2.6, 2.6], often: 1, big: true },
+    { move: gulp, long: [4.6, 4.6], often: 1.2, big: true },
   ],
   stuck: [
     { move: despair, long: [5, 10], often: 4 },
@@ -548,11 +620,24 @@ const HABITS: Record<string, Habit[]> = {
     { move: hold, long: [2.5, 4.5], often: 2 },
     { move: hop, long: [2, 2], often: 1, big: true },
   ],
-  "listen-left": [{ move: listen(-1), long: [60, 60], often: 1 }],
-  "listen-right": [{ move: listen(1), long: [60, 60], often: 1 }],
-  talk: [{ move: talk, long: [60, 60], often: 1 }],
-  submit: [{ move: submit, long: [60, 60], often: 1 }],
-  stand: [{ move: still, long: [60, 60], often: 1 }],
+  ...Object.fromEntries(
+    Object.entries({
+      submit,
+      stand: still,
+      "phone up": phone(true),
+      "phone down": phone(false),
+      "headset on": headset(true),
+      "headset off": headset(false),
+      ...Object.fromEntries(
+        ([-1, 0, 1] as const).flatMap((side) =>
+          ([false, true] as const).flatMap((set) => [
+            [callClip(set, true, side), speaks(side, set)],
+            [callClip(set, false, side), hears(side, set)],
+          ]),
+        ),
+      ),
+    }).map(([clip, move]) => [clip, [{ move, long: [60, 60], often: 1 }]]),
+  ),
 };
 
 /** How quickly one movement runs out into the next (a second: 1 % of it is left). */
