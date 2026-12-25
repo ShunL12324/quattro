@@ -50,6 +50,10 @@ pub struct Group {
     /// A project that has begun a thread: only then is its own chat called main.
     #[serde(default)]
     pub split: bool,
+    /// In this project a thread is a task and its cards are steps (store/work.rs); a thread has its
+    /// project's.
+    #[serde(default)]
+    pub thread_tasks: bool,
     /// A thread that is finished: when it was closed, and what came of it in one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_at: Option<String>,
@@ -70,6 +74,69 @@ impl Group {
         let title = self.title.as_ref().map(|t| format!(" · {t}"));
         title.and_then(|t| self.name.rsplit_once(&t)).map_or(&self.name, |(project, _)| project)
     }
+}
+
+/// What a thread is for and how it stands (store/work.rs), where threads are tasks.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ThreadWork {
+    pub goal: String,
+    /// The member who answers for it: the thread's lead.
+    pub owner: String,
+    /// done · asks (the boss) · working · waits · idle: the first that applies
+    pub state: String,
+    pub since: String,
+    /// The last progress anybody noted.
+    pub note: Option<Note>,
+    pub steps: Steps,
+    /// The threads it waits on, and those of them still open.
+    pub after: Vec<i64>,
+    pub waiting_on: Vec<i64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Note {
+    pub who: String,
+    pub text: String,
+    pub at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Steps {
+    pub done: i64,
+    pub total: i64,
+}
+
+/// What a message says about the work (`meta.step`): all but `note` wake whom they are for.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Said {
+    pub kind: SaidKind,
+    /// The step; `None`: the thread as a whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<i64>,
+    /// An answer: the question's message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<i64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SaidKind {
+    Finished,
+    Question,
+    Answer,
+    SentBack,
+    Problem,
+    Note,
+}
+
+/// What is open on a step.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CardOpen {
+    /// finished · question · problem · sent_back
+    pub kind: SaidKind,
+    pub by: String,
+    pub message: i64,
+    pub at: String,
 }
 
 /// Where a thread came from.
@@ -257,6 +324,9 @@ pub struct Card {
     pub body_left_out: bool,
     pub status: String,
     pub flags: Vec<String>,
+    /// What is open on it (handed in, a question, a problem, sent back); `None`: nothing.
+    #[serde(default)]
+    pub open: Option<CardOpen>,
     pub assignee: Option<String>,
     pub created_by: String,
     pub created_at: String,
@@ -382,6 +452,11 @@ pub enum Event {
     GroupRemoved {
         group_id: i64,
     },
+    /// A thread that is a task stands differently (store/work.rs).
+    Work {
+        group_id: i64,
+        work: ThreadWork,
+    },
     Message {
         group_id: i64,
         message: Message,
@@ -467,6 +542,7 @@ impl Event {
         match self {
             Event::Group { group } => Some(group.id),
             Event::GroupRemoved { group_id }
+            | Event::Work { group_id, .. }
             | Event::Message { group_id, .. }
             | Event::Aside { group_id, .. }
             | Event::Member { group_id, .. }

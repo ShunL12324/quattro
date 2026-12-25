@@ -125,6 +125,8 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
         .route(&format!("{g}/threads"), get(list_threads).post(begin_thread))
+        .route(&format!("{g}/work"), axum::routing::patch(update_work))
+        .route(&format!("{g}/messages/{{id}}/move"), post(move_message).delete(undo_move))
         .route(&format!("{g}/office"), get(office))
         .route(&format!("{g}/closed"), post(close_thread))
         .route(
@@ -317,6 +319,7 @@ fn in_list(db: &crate::store::Store, g: &Group, unread_limit: i64) -> anyhow::Re
         v["unread_ids"] = json!(db.unread_ids(g.id, unread_limit.min(100))?);
     }
     v["conversation_snapshot"] = json!(true);
+    with_work(db, g, &mut v)?;
     v["waiting"] = json!(db.boss_waiting(g.id)?);
     let at_work: Vec<String> =
         db.members(g.id)?.into_iter().filter(|m| m.status == "working").map(|m| m.name).collect();
@@ -330,6 +333,14 @@ fn in_list(db: &crate::store::Store, g: &Group, unread_limit: i64) -> anyhow::Re
     v["last_line"] =
         json!(line.map(|m| json!({ "who": m.sender, "text": m.text.chars().take(LINE).collect::<String>() })));
     Ok(v)
+}
+
+/// How a thread that is a task stands (`work`; absent where threads are only chats).
+fn with_work(db: &crate::store::Store, g: &Group, v: &mut Value) -> anyhow::Result<()> {
+    if let Some(w) = db.work(g)? {
+        v["work"] = serde_json::to_value(w)?;
+    }
+    Ok(())
 }
 
 /// How much of the last thing said the lists carry.
@@ -361,7 +372,7 @@ struct GroupQuery {
 
 #[derive(serde::Serialize)]
 struct GroupDetail {
-    group: Group,
+    group: Value,
     members: Vec<Member>,
     cards: Vec<crate::model::Card>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -385,8 +396,10 @@ async fn show_group(
         m.tokens_total = db.member_tokens_done(m.id)?;
         m.last_turn_at = db.member_last_turn(m.id)?;
     }
+    let mut shown = serde_json::to_value(&group)?;
+    with_work(&db, &group, &mut shown)?;
     Ok(Json(GroupDetail {
-        group,
+        group: shown,
         members,
         cards: if q.light { db.cards_light(id)? } else { db.cards(id)? },
         messages: match (q.conversation, q.asides) {
@@ -406,6 +419,8 @@ struct GroupPatch {
     /// The IM channel to put the group on (`null`: none); absent: unchanged.
     #[serde(default, deserialize_with = "present")]
     im_channel: Option<Option<String>>,
+    /// Whether the project's threads are tasks (crate::work).
+    thread_tasks: Option<bool>,
     /// A thread's title, given by the boss or its lead.
     title: Option<String>,
     by: Option<String>,
@@ -422,6 +437,9 @@ async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Js
         return ok(app.title_thread(g.id, b.by.as_deref().unwrap_or(BOSS), &title)?);
     }
     let mut g = app.update_group(g.id, b.name.as_deref(), b.cwd.as_deref(), b.chain_budget)?;
+    if let Some(on) = b.thread_tasks {
+        g = app.set_thread_tasks(g.id, on)?;
+    }
     if let Some(channel) = b.im_channel {
         g = crate::im::bind(&app, g.id, channel.as_deref().filter(|c| !c.is_empty()))?;
     }
@@ -446,8 +464,10 @@ async fn office(State(app): AppState, Path(key): Path<String>) -> ApiResult {
 
 #[derive(Deserialize)]
 struct NewThread {
-    #[serde(default)]
-    title: String,
+    /// The lead opens it in its own words (App::open_thread): `goal`, `owner`, `after`, `cards`.
+    by: Option<String>,
+    #[serde(flatten)]
+    to: crate::work::To,
     from: Option<ForkFrom>,
     /// The boss's first message in it.
     #[serde(flatten)]
@@ -468,10 +488,47 @@ async fn begin_thread(
     Json(mut b): Json<NewThread>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
+    if let Some(by) = b.by.as_deref().filter(|by| *by != BOSS) {
+        return ok(json!({ "group": app.open_thread(g.id, by, &b.to)?, "message": null }));
+    }
     b.first.sent_from(&app, device);
     let from = b.from.as_ref().map(|f| (f.thread, f.message));
-    let (group, message) = app.begin_thread(g.id, &b.title, from, &b.first.text, &b.first.extra)?;
+    let (group, message) = app.begin_thread(g.id, &b.to.title, from, &b.first.text, &b.first.extra)?;
     ok(json!({ "group": group, "message": message }))
+}
+
+#[derive(Deserialize)]
+struct WorkPatch {
+    by: Option<String>,
+    goal: Option<String>,
+    owner: Option<String>,
+    after: Option<Vec<i64>>,
+}
+
+/// What a thread is for, who answers for it, what it waits on (App::update_work).
+async fn update_work(State(app): AppState, Path(key): Path<String>, Json(b): Json<WorkPatch>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let by = b.by.as_deref().unwrap_or(BOSS);
+    ok(app.update_work(g.id, by, b.goal.as_deref(), b.owner.as_deref(), b.after.as_deref())?)
+}
+
+#[derive(Deserialize)]
+struct Move {
+    by: Option<String>,
+    #[serde(flatten)]
+    to: crate::work::To,
+}
+
+/// Moves a message of the boss's to another thread, or into a new one (App::move_message).
+async fn move_message(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<Move>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let (group, message) = app.move_message(g.id, id, b.by.as_deref().unwrap_or(BOSS), &b.to)?;
+    ok(json!({ "group": group, "message": message }))
+}
+
+async fn undo_move(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.undo_move(g.id, id)?)
 }
 
 #[derive(Deserialize)]
@@ -1634,6 +1691,56 @@ mod thread_tests {
                 }
             }
         }
+    }
+
+    /// Threads that are tasks, from a window here and from a paired computer.
+    #[test]
+    fn a_thread_that_is_a_task_is_shown_changed_and_moved_to() {
+        crate::remote::host::tests::with_pair(async |pair| {
+            for (app, root) in [(&pair.guest, ""), (&pair.host, "/r/1")] {
+                let api = Api { client: reqwest::Client::new(), base: format!("{}{root}", pair.base) };
+                tokio::spawn(crate::work::follow(app.clone()));
+                let events = Api { client: reqwest::Client::new(), base: pair.base.clone() };
+                let events = events.client.get(format!("{}/events?threads=true", events.base)).bearer_auth("local");
+                let events = events.send().await.unwrap();
+                let said = api.post("/groups/g/messages", json!({ "text": "The footer is wrong." })).await.1;
+                let path = format!("/groups/g/messages/{}/move", said["id"]);
+                let (status, e) = api.post(&path, json!({})).await;
+                assert_eq!((status == 200, &e["code"]), (false, &json!("thread_tasks_off")), "{e}");
+                let (status, g) = api.call(Method::PATCH, "/groups/g", json!({ "thread_tasks": true })).await;
+                assert_eq!((status, &g["thread_tasks"]), (200, &json!(true)), "{g}");
+
+                let (status, moved) = api.post(&path, json!({ "title": "Footer", "goal": "It is right." })).await;
+                assert_eq!(status, 200, "{moved}");
+                let t = moved["group"]["id"].as_i64().unwrap();
+                assert_eq!(moved["message"]["meta"]["moved_from"]["message"], said["id"]);
+                let work = api.get(&format!("/groups/{t}")).await["group"]["work"].clone();
+                assert_eq!((&work["goal"], &work["owner"]), (&json!("It is right."), &json!("lead")));
+                assert_eq!(api.get("/groups/g/threads").await[0]["work"], work);
+                let change = json!({ "goal": "Blue.", "after": [] });
+                let (status, work) = api.call(Method::PATCH, &format!("/groups/{t}/work"), change).await;
+                assert_eq!((status, &work["goal"]), (200, &json!("Blue.")), "{work}");
+
+                // what a member says about the work, and what an owner opens in its own words
+                let note = json!({ "kind": "note" });
+                let step = serde_json::from_value(json!({ "text": "on it", "step": note })).unwrap();
+                let m = app.post(t, "lead", "on it", &step).unwrap();
+                assert_eq!(m.meta.unwrap()["step"], note);
+                if root.is_empty() {
+                    let own = json!({ "by": "lead", "title": "Header", "goal": "It is there.", "after": [t] });
+                    let (status, own) = api.post("/groups/g/threads", own).await;
+                    assert_eq!((status, &own["group"]["title"]), (200, &json!("Header")), "{own}");
+                }
+
+                let (status, back) = api.call(Method::DELETE, &path, json!({})).await;
+                assert_eq!((status, &back["meta"]["moved_to"]), (200, &Value::Null), "{back}");
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                api.post("/groups/g/messages", json!({ "text": "the end" })).await;
+                let seen = Api::events_until(events, "the end").await;
+                let told: Vec<_> = seen.iter().filter(|e| e["kind"] == "work" && e["group_id"] == t).collect();
+                assert!(told.iter().any(|e| e["work"]["goal"] == "Blue."), "{told:?}");
+            }
+        });
     }
 
     /// A thread from its first message to its end, from a window here and from a paired computer;
