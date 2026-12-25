@@ -26,47 +26,27 @@ impl Store {
             .iter()
             .filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done" && c.children.is_empty())
             .collect();
-        if own.iter().any(|c| c.open.as_ref().is_some_and(|o| o.kind != SaidKind::SentBack)) {
-            return Ok(false);
-        }
-        if own.is_empty() && !(m.is_lead && g.thread_tasks && g.project.is_some()) {
-            return Ok(false);
-        }
         let work = self.work(&g)?;
         if work.as_ref().is_some_and(|w| matches!(w.state.as_str(), "asks" | "waits")) {
             return Ok(false);
         }
+        let free = |c: &Card| c.flags.is_empty() && c.waiting_on.is_empty();
         let tx = self.conn.unchecked_transaction()?;
         let mut sent = false;
-        for c in own.iter().filter(|c| c.flags.is_empty() && c.waiting_on.is_empty()) {
-            let prior = self
-                .conn
-                .query_row(
-                    "SELECT notice, reported FROM card_nudges WHERE card = ?1 AND owner = ?2 AND revision = ?3",
-                    params![c.id, m.id, c.updated_at],
-                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?)),
-                )
-                .optional()?;
-            let piece = format!("#card-{} {} ({})", c.id, c.title, c.status);
-            match prior {
-                None => {
-                    let note = self.ready_note(m, &format!(
-                        "Your turn ended. {piece} is assigned to you and ready. Nothing is scheduled to wake you for it."
-                    ))?;
-                    self.conn.execute(
-                        "INSERT OR REPLACE INTO card_nudges (card, owner, revision, notice) VALUES (?, ?, ?, ?)",
-                        params![c.id, m.id, c.updated_at, note],
-                    )?;
-                    sent = true;
-                }
-                Some((notice, false)) if self.has_read(m.id, notice)?.is_some() => {
-                    sent |= self.report_ready(&g, m, Some(&c.created_by), &piece)?;
-                    self.conn.execute("UPDATE card_nudges SET reported = 1 WHERE card = ?", [c.id])?;
-                }
-                _ => {}
+        // (with a step handed in or a question open, a member waits for somebody: that one is told)
+        if !own.iter().any(|c| c.open.as_ref().is_some_and(|o| o.kind != SaidKind::SentBack)) {
+            for c in own.iter().filter(|c| free(c)) {
+                let piece = format!("#card-{} {} ({})", c.id, c.title, c.status);
+                let note = format!(
+                    "Your turn ended. {piece} is assigned to you and ready. Nothing is scheduled to wake you for it."
+                );
+                sent |= self.nudge(&g, m, c, &note, &piece)?;
             }
         }
-        // A thread without a personal step already has a timed reminder. When that reminder was
+        if !sent && work.as_ref().is_some_and(|w| w.state != "working") {
+            sent = self.remind_whom_steps_wait_for(&g, cards)?;
+        }
+        // Beside these a thread has a timed reminder. When that reminder was
         // read and the thread still stands untouched, tell the project lead once.
         if m.is_lead && own.is_empty() && work.as_ref().is_some_and(|w| w.state == "stopped") {
             let notice = self
@@ -86,6 +66,79 @@ impl Store {
         }
         tx.commit()?;
         Ok(sent)
+    }
+
+    /// A step begun can wait for somebody of the thread who is at rest too: it was handed in, or a
+    /// question or a problem is open on it. When the thread's last turn ends like that, they hear
+    /// of it. Not while anybody has a message to come or a command that runs.
+    fn remind_whom_steps_wait_for(&self, g: &Group, cards: &[Card]) -> Result<bool> {
+        let members = self.members(g.id)?;
+        for x in &members {
+            if self.wakes(x.id)?.1 != 0 || x.waiting.as_ref().is_some_and(|w| w.kind == "process") {
+                return Ok(false);
+            }
+        }
+        let mut sent = false;
+        for c in cards {
+            if c.status == "done" || !c.children.is_empty() || !c.flags.is_empty() || !c.waiting_on.is_empty() {
+                continue;
+            }
+            let Some(who) = members.iter().find(|x| c.assignee.as_deref() == Some(&x.name)) else { continue };
+            let mut asked = vec![];
+            let what = match c.open.as_ref().map(|o| (o.kind, o.message)) {
+                Some((SaidKind::Finished, id)) => format!("{} handed it in with #{id}", who.name),
+                Some((SaidKind::Problem, id)) => format!("{} reported a problem with it in #{id}", who.name),
+                Some((SaidKind::Question, id)) => {
+                    asked = self.message(g.id, id)?.mentions;
+                    format!("{} asked about it in #{id}", who.name)
+                }
+                // (asked for in plain words: crate::waiting)
+                _ if who.waiting.as_ref().is_some_and(|w| w.kind == "review" && w.card == Some(c.id)) => {
+                    format!("{} asked for a look at it", who.name)
+                }
+                _ => continue,
+            };
+            let named = members.iter().find(|x| x.id != who.id && asked.iter().any(|n| *n == x.name || n == "all"));
+            let Some(x) = named.or_else(|| members.iter().find(|x| x.is_lead)) else { continue };
+            if x.id == who.id || x.status != "idle" || x.waiting.is_some() {
+                continue;
+            }
+            let piece = format!("#card-{} {} ({})", c.id, c.title, c.status);
+            let note = format!(
+                "{piece} waits for you: {what}. Nobody in this thread is at work and nothing is scheduled to wake you."
+            );
+            sent |= self.nudge(g, x, c, &note, &piece)?;
+        }
+        Ok(sent)
+    }
+
+    /// One reminder of a piece of work as it stands. Read, and the work left as it is: whoever gave
+    /// it hears so, once.
+    fn nudge(&self, g: &Group, m: &Member, c: &Card, note: &str, piece: &str) -> Result<bool> {
+        let prior = self
+            .conn
+            .query_row(
+                "SELECT notice, reported FROM card_nudges WHERE card = ?1 AND owner = ?2 AND revision = ?3",
+                params![c.id, m.id, c.updated_at],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?)),
+            )
+            .optional()?;
+        match prior {
+            None => {
+                let note = self.ready_note(m, note)?;
+                self.conn.execute(
+                    "INSERT OR REPLACE INTO card_nudges (card, owner, revision, notice) VALUES (?, ?, ?, ?)",
+                    params![c.id, m.id, c.updated_at, note],
+                )?;
+                Ok(true)
+            }
+            Some((notice, false)) if self.has_read(m.id, notice)?.is_some() => {
+                let sent = self.report_ready(g, m, Some(&c.created_by), piece)?;
+                self.conn.execute("UPDATE card_nudges SET reported = 1 WHERE card = ?", [c.id])?;
+                Ok(sent)
+            }
+            _ => Ok(false),
+        }
     }
 
     fn ready_note(&self, to: &Member, text: &str) -> Result<i64> {
