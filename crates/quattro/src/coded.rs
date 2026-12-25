@@ -382,6 +382,60 @@ impl Notice {
         }
     }
 
+    /// The last thread this one waited on was deleted before it was done.
+    pub fn thread_gone(owner: &str, title: &str) -> Self {
+        Self {
+            code: "thread_gone",
+            params: json!({ "owner": owner, "title": title }),
+            text: format!(
+                "@{owner} the thread \"{title}\" was deleted before it was done. This one waited on it: go on without \
+                 it if you can, else ask the boss (`quattro ask`)."
+            ),
+        }
+    }
+
+    /// Nothing goes on in the thread and it has no result: its owner is woken, once.
+    pub fn thread_still(owner: &str, goal: &str) -> Self {
+        Self {
+            code: "thread_still",
+            params: json!({ "owner": owner }),
+            text: format!(
+                "@{owner} this thread stands still: nobody works in it, nothing is awaited, and it has no result. Its \
+                 goal: {goal}\nReached: `quattro thread close \"RESULT\"`. Not reached: go on. Waiting: say on what, with \
+                 `quattro ask` (the boss), `quattro thread after` (another thread) or `quattro wake` (a time, a program). \
+                 Left as it is, the boss sees it as stopped; you are not woken for this again."
+            ),
+        }
+    }
+
+    /// Two threads change the same files. `later`: said in the one begun later, whose owner is woken.
+    pub fn same_files(owner: &str, later: bool, other: (i64, &str, &str), files: &[&str]) -> Self {
+        const NAMED: usize = 5;
+        let (id, title, theirs) = other;
+        let more = files.len().saturating_sub(NAMED);
+        let mut list = files.iter().take(NAMED).map(|f| format!("`{f}`")).collect::<Vec<_>>().join(", ");
+        if more > 0 {
+            list.push_str(&format!(" and {more} more"));
+        }
+        let text = if later {
+            format!(
+                "@{owner} this thread and thread #{id} \"{title}\" ({theirs}), begun earlier, change the same files: \
+                 {list}. Look at what it changes there. Different places: go on, and merge it in before you hand yours \
+                 over. The same places: leave them until it is done, or wait for it (`quattro thread after {id}`)."
+            )
+        } else {
+            format!(
+                "Thread #{id} \"{title}\" ({theirs}), begun later, changes the same files as this one: {list}. Its owner \
+                 knows and makes room; nothing to do here."
+            )
+        };
+        Self {
+            code: "same_files",
+            params: json!({ "thread": id, "title": title, "files": files.iter().take(NAMED).collect::<Vec<_>>(), "more": more }),
+            text,
+        }
+    }
+
     /// A message somebody is at work on went to another thread.
     pub fn message_moved(members: &[&str], id: i64, title: &str) -> Self {
         let to: String = members.iter().map(|m| format!("@{m} ")).collect();
