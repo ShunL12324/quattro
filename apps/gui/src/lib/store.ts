@@ -1,7 +1,6 @@
 // App state: a small external store fed by the daemon's event stream.
 import { createContext, useSyncExternalStore } from "react";
 
-import { isMac } from "../app/platform";
 import i18n from "../i18n";
 import {
   type Api,
@@ -12,6 +11,7 @@ import {
   errorText,
   type Group,
   type ImStatus,
+  inTauri,
   type Member,
   type Message,
   type QuotaSnapshot,
@@ -1172,16 +1172,17 @@ document.addEventListener("visibilitychange", () => {
 });
 
 async function notify(groupId: number, m: Message, sound: boolean) {
-  if (!("__TAURI_INTERNALS__" in window)) return;
-  const n = await import("@tauri-apps/plugin-notification");
-  if (!(await n.isPermissionGranted()) && (await n.requestPermission()) !== "granted") return;
+  if (!inTauri) return;
   const g = state.groups.find((x) => x.id === groupId);
   const group = g ? chatName(state.groups, g) : "Quattro";
-  n.sendNotification({
+  const notice = {
     title: `${m.sender} · ${group}`,
     body: m.text.slice(0, 200),
-    ...(sound ? { sound: isMac ? "Ping" : "Default" } : {}),
-  });
+    sound,
+    place: { group: groupId, message: m.id },
+  };
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("notify", { notice }).catch(() => undefined);
 }
 
 // ------------------------------------------------------------------ derived
