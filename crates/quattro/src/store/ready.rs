@@ -10,10 +10,7 @@ impl Store {
     /// Called under the same store lock used to establish that the member has no deliberate wait.
     pub fn remind_ready(&self, m: &Member, run: i64, cards: &[Card]) -> Result<bool> {
         let g = self.group(m.group_id)?;
-        if self.paused_since(g.id)?.is_some()
-            || g.closed_at.is_some()
-            || self.wakes(m.id)?.1 != 0
-        {
+        if self.paused_since(g.id)?.is_some() || g.closed_at.is_some() || self.wakes(m.id)?.1 != 0 {
             return Ok(false);
         }
         // The process scan runs asynchronously. Its turn might already have been superseded.
