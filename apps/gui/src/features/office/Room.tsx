@@ -24,7 +24,8 @@ const at = (n: number) => Number(n.toFixed(3));
 export const Room = memo(function Room({
   id,
   people,
-  team,
+  team = 0,
+  known = true,
   onOpen,
   hint,
 }: {
@@ -33,6 +34,8 @@ export const Room = memo(function Room({
   people: Seated[];
   /** How many could be in it: the room's height is theirs, so people coming and going move nothing below it. */
   team?: number;
+  /** Are its members loaded? Before that it is no empty room that they come into: they were here. */
+  known?: boolean;
   onOpen?: (name: string) => void;
   /** What a figure's hint says, read when it is pointed at. */
   hint?: (name: string) => string;
@@ -46,10 +49,8 @@ export const Room = memo(function Room({
     };
   }, [count]);
   const { box, seats } = layout;
-  const height = useMemo(() => layoutFor(Math.max(team ?? 0, count), LIVE).box.height, [team, count]);
+  const height = useMemo(() => layoutFor(Math.max(team, count), LIVE).box.height, [team, count]);
   const figures = useRef<HTMLDivElement>(null);
-  // (a team of nobody is one not loaded yet, no empty room that they come into: they were here)
-  const known = team !== 0 || count > 0;
   useEffect(() => (known ? painter : stills)(figures.current!, people, layout, id), [known, people, layout, id]);
   return (
     <div

@@ -173,8 +173,8 @@
 .turn-back {
   display: none;
 }
-:has(+ .office-room [data-live]) > .turn-back,
-:has(+ .office-page [data-live]) > .turn-back {
+.section-title:has(+ .office-room [data-live]) > .turn-back,
+.office-head:has(+ .office-page [data-live]) > .turn-back {
   display: inline-flex;
 }
 .office-figure > i svg {

@@ -105,7 +105,7 @@ export function MemberList({
         </button>
       </div>
       <Activity mode={folded ? "hidden" : "visible"}>
-        <Room id={groupId} people={people} team={members.length} onOpen={open} />
+        <Room id={groupId} people={people} team={members.length} known={members.length > 0} onOpen={open} />
       </Activity>
       <section
         ref={list}
