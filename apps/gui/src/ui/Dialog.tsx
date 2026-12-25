@@ -5,11 +5,9 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { reduced } from "../design/motion";
+import { layers } from "./dialogLayers";
 import { useScrollEdges } from "./scrollEdges";
 import { tip } from "./tooltip";
-
-/** The open dialog layers' close actions, the top one last. */
-const layers: { close: () => void }[] = [];
 
 /** Esc, after every nearer handler has seen it: a handler that takes it (a menu, a field, the
  *  reader) calls preventDefault; otherwise the top dialog closes. Either way the key ends handled,
