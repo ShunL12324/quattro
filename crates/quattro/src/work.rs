@@ -971,6 +971,25 @@ mod tests {
     }
 
     #[test]
+    fn the_work_says_who_holds_a_step() {
+        let d = demo("holders");
+        let give = |title: &str, to: &str, parent: Option<i64>, after: &[i64]| {
+            d.app.create_card(d.thread, "kai", title, "", Some(to), parent, after).unwrap().id
+        };
+        assert!(d.work().holders.is_empty());
+        let links = give("Links", "mira", None, &[]);
+        assert_eq!(d.work().holders, ["mira"], "given out, not begun yet");
+        give("Colours", "june", None, &[links]);
+        assert_eq!(d.work().holders, ["mira"], "one that waits on another is nobody's turn");
+        d.step("mira", "done", SaidKind::Finished, Some(links), None).unwrap();
+        assert!(d.work().holders.is_empty(), "handed in");
+        d.step("kai", "not yet", SaidKind::SentBack, Some(links), None).unwrap();
+        assert_eq!(d.work().holders, ["mira"]);
+        d.app.db().sql(&format!("UPDATE cards SET status = 'done' WHERE id = {links}"));
+        assert_eq!(d.work().holders, ["june"]);
+    }
+
+    #[test]
     fn no_message_that_asks_for_work_gets_lost() {
         let d = demo("held");
         let past = || d.app.db().sql("UPDATE inbox SET not_before = 1 WHERE acked = 0 AND not_before IS NOT NULL");

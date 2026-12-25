@@ -245,6 +245,15 @@ impl Store {
             [g.id],
             |r| Ok(Steps { done: r.get(0)?, total: r.get(1)? }),
         )?;
+        let mut held = self.conn.prepare_cached(
+            "SELECT DISTINCT assignee FROM cards c WHERE group_id = ? AND status != 'done' AND assignee IS NOT NULL
+             AND COALESCE(json_extract(open, '$.kind'), '') != 'finished'
+             AND NOT EXISTS (SELECT 1 FROM cards k WHERE k.parent = c.id)
+             AND NOT EXISTS (SELECT 1 FROM card_deps d JOIN cards a ON a.id = d.after_id
+                             WHERE d.card_id = c.id AND a.status != 'done')
+             ORDER BY assignee",
+        )?;
+        let holders = held.query_map([g.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(Some(ThreadWork {
             goal,
             owner: owner.map(|m| m.name.clone()).unwrap_or_default(),
@@ -252,6 +261,7 @@ impl Store {
             since,
             note: note.and_then(|n| serde_json::from_str(&n).ok()),
             steps,
+            holders,
             after: after.into_iter().map(|(id, _)| id).collect(),
             waiting_on,
         }))
