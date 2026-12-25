@@ -12,6 +12,7 @@ import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
 import { besideName, fileSize, previewText, shownName, titleMatches } from "../../lib/format";
+import { useNewLook } from "../../lib/prefs";
 import { actions, type Draft, type Teammate, type Upload, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
 import { KindIcon } from "../../ui/KindIcon";
@@ -72,6 +73,8 @@ export function Composer({
     const g = s.groups.find((x) => x.id === groupId);
     return g && !g.draft && several(s.groups, groupId) ? threadTitle(g) : "";
   });
+  const newLook = useNewLook();
+  const headquarters = useStore((s) => s.groups.find((x) => x.id === groupId)?.project === undefined);
   const localOffline = useStore((s) => s.connected === false);
   const remoteOffline = !!remoteHost;
   const offline = localOffline || remoteOffline;
@@ -481,10 +484,12 @@ export function Composer({
                 : localOffline
                   ? t("composer.offline")
                   : begins
-                    ? t("composer.placeholderNew")
-                    : place
-                      ? t("composer.placeholderIn", { thread: place })
-                      : t("composer.placeholder")
+                    ? t(newLook ? "composer.about" : "composer.placeholderNew")
+                    : newLook
+                      ? t(headquarters ? "composer.toLead" : "composer.toThread")
+                      : place
+                        ? t("composer.placeholderIn", { thread: place })
+                        : t("composer.placeholder")
             }
             onChange={(e) => {
               if (remoteOffline) return;

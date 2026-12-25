@@ -267,6 +267,11 @@ export interface Resources {
         "done": "Done";
       };
       "frontDesk": "Headquarters";
+      "stopped": "Stopped";
+      "waits": "Waiting";
+      "stoppedLine": "It stands still until you write to it";
+      "toOrigin": "Back to where it began";
+      "places": "The project's pages";
     };
     "office": {
       "title": "Office";
@@ -278,6 +283,7 @@ export interface Resources {
       "free_other": "{{count}} members are free";
       "quiet": "Nobody is at work in this project.";
       "turnBack": "Turn the room back";
+      "allFree": "Everybody is free";
     };
   };
   "changes": {
@@ -449,6 +455,9 @@ export interface Resources {
       "placeholderIn": "Message in “{{thread}}”";
       "toIn": "To “{{thread}}” · {{names}}";
       "placeholderNew": "Your first words begin the thread";
+      "about": "What is it about?";
+      "toLead": "Write to the lead";
+      "toThread": "Write to this thread";
     };
     "file": {
       "open": "{{name}} · click to open";
@@ -583,6 +592,9 @@ export interface Resources {
       "fromThread": "The members bring their conversation up to that message, so there is no need to repeat it. The original thread goes on as before.";
       "whole": "The members bring their conversation in “{{thread}}” so far, so there is no need to repeat it. The original thread goes on as before.";
       "begin": "It begins with your first words; leave before that and nothing is kept.";
+      "ask": "What do you want done?";
+      "how": "Write it below. The lead finds somebody for it, and the work begins.";
+      "fromHeadquarters": "It brings what was said around that message, so there is no need to repeat it. Nothing else from Headquarters comes along.";
     };
     "closedThread": {
       "text": "This thread is done. Reopen it to go on.";
@@ -1138,6 +1150,9 @@ export interface Resources {
       "library": "Knowledge";
       "settings": "Settings";
       "steps": "Steps";
+    };
+    "places": {
+      "settings": "Project settings";
     };
     "settings": {
       "name": "Project name";
