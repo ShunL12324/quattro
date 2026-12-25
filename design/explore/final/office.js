@@ -95,15 +95,16 @@ export function mountOffice(body, history, on) {
   document.addEventListener("pointerdown", (e) => { if (card && !e.target.closest(".of-card, .of-answer")) ask(null); });
 
   // ---- 3D, or flat without it
-  let floor;
+  let floor, data = null;
   const gl = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } };
-  if (real && !on.flat && gl()) floor = real.mountFloor(floorBox, { theme: on.theme(), ...calls });
-  else { flat = true; box.classList.add("is-flat"); floor = mountFlat(floorBox, calls); }
+  if (real && !on.flat && gl()) floor = real.mountFloor(floorBox, { theme: on.theme(), ...calls, onFail: goFlat });
+  else goFlat();
+  function goFlat() { floor?.stop?.(); floorBox.replaceChildren(); flat = true; box.classList.add("is-flat"); floor = mountFlat(floorBox, calls); if (data) { floor.set(data); fit(); floor.look(seen, { ms: 0 }); } }
   floorBox.addEventListener("click", (e) => { if (seen && !e.defaultPrevented && !e.target.closest("button")) on.home(); });
   fit();
   return {
     ask, theme: (t) => floor.theme(t),
-    set: (d) => { floor.set(d); known = ""; put(); },
+    set: (d) => { data = d; floor.set(d); known = ""; put(); },
     words: () => { grip.setAttribute("aria-label", on.word("grip")); grip.title = on.word("grip"); for (const b of arrows) b.setAttribute("aria-label", b.title = on.word("moreGroups")); write(); },
     look: (id) => { seen = id; box.classList.toggle("is-near", !!id); floor.look(id, { ms: 420 }); write(); },
   };
