@@ -542,6 +542,11 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             crate::alerts::retried(&app, &t.member, n, error);
         };
         let failed = || app.fork_lost(group_id, &t.member, crate::fork::Why::Failed);
+        let started = |session: &str| {
+            if let Err(e) = app.db().set_session(member_id, Some(session)) {
+                eprintln!("quattro: keeping the session of {}: {e:#}", t.member.name);
+            }
+        };
         let slot = t.handoff.clone();
         let handoff = move |state: serde_json::Value| *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
         let ctx = engine::TurnCtx {
@@ -564,6 +569,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             usage: &usage,
             quota: &quota,
             retried: &retried,
+            started: &started,
             handoff: &handoff,
             reload: t.reload,
             adopt: t.adopt.as_ref(),
@@ -1408,6 +1414,35 @@ mod tests {
         assert!(picked.name.len() >= 3 && picked.title == "Test Lab");
         assert_eq!(app.member(t, &picked.name).unwrap().title, "Test Lab");
         assert!(app.configure(g, "kai", title("everything that has to do with tests")).is_err());
+    }
+
+    /// The daemon goes down in the first turn of a session: the retry goes on in it, with the message.
+    #[tokio::test]
+    async fn a_first_turn_cut_short_is_gone_on_with_in_its_session() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 8, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap().id;
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g, "lead", true, &claude).unwrap();
+            g
+        };
+        app.post(g, BOSS, "@lead open a thread", &MessageExtra::default()).unwrap();
+        let first = prepare(&app, &app.member(g, "lead").unwrap()).unwrap().expect("a turn");
+        assert_eq!(first.member.session_id, None);
+        // what the turn stores when its engine reports the session (`TurnCtx::started`)
+        app.db().set_session(first.member.id, Some("new")).unwrap();
+
+        app.db().recover_interrupted().unwrap();
+        assert!(app.db().members_to_wake().unwrap().is_empty(), "it waits for the retry");
+        app.retry(g, "lead").unwrap();
+        let due = app.db().members_to_wake().unwrap();
+        let again = prepare(&app, &due[0]).unwrap().expect("a turn");
+        assert_eq!(again.member.session_id.as_deref(), Some("new"));
+        assert!(again.fork.is_none() && again.prompt.contains("open a thread"));
     }
 
     /// One member at work in main and in a thread at once: each turn gets its own chat, conversation,

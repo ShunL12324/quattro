@@ -111,6 +111,7 @@ pub(crate) mod tests {
             usage: &|_, _| {},
             quota: &|_| {},
             retried: &|_| {},
+            started: &|_| {},
             handoff: &|_| {},
             reload: false,
             adopt: None,
