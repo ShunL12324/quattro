@@ -497,8 +497,11 @@ pub enum Event {
     Library {
         group_id: i64,
     },
-    /// The daemon is handing over to a newer version: the turns running finish, nothing new starts.
-    Draining,
+    /// The daemon is handing over to a newer version; `waits_for`: the members whose turns it waits
+    /// for (crate::handover).
+    Draining {
+        waits_for: Vec<String>,
+    },
     /// What the boss paused, or who waits for its end, changed (crate::pause).
     Pause {
         pause: crate::pause::Paused,
