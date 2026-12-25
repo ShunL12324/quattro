@@ -68,6 +68,9 @@ export function DetailPage({
     const entry = {
       el,
       close: () => {
+        // a setting saves as it is left (ui/Field.tsx); a page that goes away would not tell it
+        const at = document.activeElement;
+        if (at instanceof HTMLElement && "saves" in at.dataset && el.contains(at)) at.blur();
         leave(el);
         closing.current();
       },

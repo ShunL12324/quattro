@@ -716,6 +716,7 @@ export interface Resources {
     "fileActions": "File actions";
   };
   "library": {
+    "overtaken": "Somebody changed this document while you were writing. Saving puts your text in place of theirs.";
     "loading": "Loading…";
     "emptyTitle": "No documents yet";
     "listLabel_one": "{{count}} document";
@@ -1328,6 +1329,7 @@ export interface Resources {
     };
   };
   "tasks": {
+    "overtaken": "Somebody changed this task while you were writing. Saving puts your text in place of theirs.";
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
     "allDone": "All done";
     "allDoneCount": "{{done}} / {{total}} tasks";
