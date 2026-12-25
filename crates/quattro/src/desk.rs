@@ -6,9 +6,10 @@
 //! - the conversation it had holds more than [`SMALL`], and it rested for [`REST`] (its engine would
 //!   read all of it anew by then, so a small start costs less, not more),
 //! - its last turn ended well (else it goes on with what it was at), and
-//! - no question of its own to the boss is open or answered by what wakes it.
+//! - its latest question to the boss is neither open nor answered by what wakes it.
 //!
-//! The first time it is asked before to write down what only it knows ([`Notice::desk_notes`]); the
+//! The first time it is asked before to write down what only it knows ([`Notice::desk_notes`]), and
+//! starts afresh only right after the turn it did that in; the
 //! conversation from before is set aside, not ended, and taken up again when threads are only chats.
 //! All of it at the beginning of a turn, so never within one; messages and wake-ups are the member's,
 //! not the session's, and stay.
@@ -36,16 +37,27 @@ const EACH: usize = 1500;
 /// The document it keeps for itself, and how much of it a new session is shown.
 pub const NOTES: &str = "front-desk.md";
 const NOTES_SHOWN: usize = 8000;
+/// So often it is asked for them without writing any: then it stays in the conversation it has.
+const ASKED: i64 = 3;
 
 /// What is kept of the front desk's sessions (`Store::desk`).
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct Kept {
     /// The message that asked it to write down what is under way.
     pub asked: Option<i64>,
+    /// How often it was asked since it last wrote.
+    pub times: i64,
     /// When it first started afresh; the conversation it had before, and on which engine.
     pub since: Option<String>,
     pub session: Option<String>,
     pub engine: String,
+}
+
+/// Which turn of a member took a message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taken {
+    LastTurn,
+    Before,
 }
 
 /// With what memory a turn begins.
@@ -62,7 +74,7 @@ pub enum Start {
 }
 
 /// Decides it, before the turn takes its messages (`pending`).
-pub fn start(db: &Store, g: &Group, m: &Member, pending: &[Message]) -> Result<Start> {
+pub fn start(db: &Store, home: &Path, g: &Group, m: &Member, pending: &[Message]) -> Result<Start> {
     if g.project.is_some() || !m.is_lead {
         return Ok(Start::Same);
     }
@@ -77,34 +89,53 @@ pub fn start(db: &Store, g: &Group, m: &Member, pending: &[Message]) -> Result<S
     if m.session_id.is_none() || asks(db, g, m, pending)? {
         return Ok(Start::Same);
     }
-    let asked = kept.as_ref().and_then(|k| k.asked);
-    if let Some(id) = asked.filter(|_| kept.as_ref().is_some_and(|k| k.since.is_none())) {
-        // it wrote it down in a turn that ended well
-        return Ok(if db.has_read(m.id, id)? { Start::Fresh } else { Start::Same });
+    let first = kept.as_ref().is_none_or(|k| k.since.is_none());
+    if let Some((k, id)) = kept.as_ref().and_then(|k| Some((k, k.asked?))).filter(|_| first) {
+        match (db.has_read(m.id, id)?, wrote(db, home, g, id)?) {
+            (None, _) => return Ok(Start::Same),
+            (Some(Taken::LastTurn), true) => return Ok(Start::Fresh),
+            // (what it wrote before other turns is old by now: it is asked again, like one that did not)
+            (Some(Taken::Before), true) => {}
+            (Some(_), false) if k.times >= ASKED => return Ok(Start::Same),
+            (Some(_), false) => {}
+        }
     }
     let Some((used, ended)) = db.last_context(m.id)? else { return Ok(Start::Same) };
     let rested = chrono::DateTime::parse_from_rfc3339(&ended).is_ok_and(|e| chrono::Utc::now() - e.to_utc() >= REST);
-    Ok(match kept {
+    Ok(match first {
         _ if used <= SMALL || !rested => Start::Same,
-        None => Start::Ask,
-        Some(_) => Start::Fresh,
+        true => Start::Ask,
+        false => Start::Fresh,
     })
 }
 
-/// Whether a question of its own is open, or answered just now: what it had in mind counts.
+/// Whether [`NOTES`] was written since a message.
+fn wrote(db: &Store, home: &Path, g: &Group, since: i64) -> Result<bool> {
+    let asked = chrono::DateTime::parse_from_rfc3339(&db.message(g.id, since)?.created_at)?;
+    let doc = crate::library::read(&crate::library::dir(home, g.id), NOTES);
+    Ok(doc.is_ok_and(|r| r.doc.updated_ms >= asked.timestamp_millis()))
+}
+
+/// Whether its latest question to the boss is open, or one answered just now: what it had in mind
+/// counts. (Older ones left open would keep its conversation for good.)
 fn asks(db: &Store, g: &Group, m: &Member, pending: &[Message]) -> Result<bool> {
-    if db.open_asks(g.id)?.iter().any(|a| a.sender == m.name) {
+    let last = db.last_ask(g.id, &m.name, i64::MAX)?;
+    if last.is_some() && db.open_asks(g.id)?.iter().any(|a| Some(a.id) == last) {
         return Ok(true);
     }
-    let asked_last = db.asked_last(g.id, &m.name)?;
-    let answered = |x: &Message| {
-        x.sender == BOSS
-            && match x.reply_to {
-                Some(id) => db.message(g.id, id).is_ok_and(|a| a.kind == "ask" && a.sender == m.name),
-                None => asked_last,
-            }
-    };
-    Ok(pending.iter().any(answered))
+    for x in pending.iter().filter(|x| x.sender == BOSS) {
+        let answers = match x.reply_to {
+            Some(id) => db.message(g.id, id).is_ok_and(|a| a.kind == "ask" && a.sender == m.name),
+            None => match db.last_ask(g.id, &m.name, x.id)? {
+                Some(ask) => !db.boss_said_between(g.id, &m.name, ask, x.id)?,
+                None => false,
+            },
+        };
+        if answers {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Gives the member the session its turn begins with. (The engine's part, off the store: [`leave`].)
@@ -221,7 +252,12 @@ impl App {
     /// Asks the lead to write down what only its conversation holds: it starts afresh after that.
     pub(crate) fn ask_desk_notes(&self, g: &Group, lead: &Member) -> Result<()> {
         let asked = self.notified(g.id, crate::coded::Notice::desk_notes(&lead.name, NOTES), &[&lead.name]);
-        self.db().set_desk(lead.id, Some(&Kept { asked, ..Kept::default() }))
+        let db = self.db();
+        let times = match db.desk(lead.id)? {
+            Some(Kept { asked: Some(id), times, .. }) if !wrote(&db, &self.cfg.home, g, id)? => times,
+            _ => 0,
+        };
+        db.set_desk(lead.id, Some(&Kept { asked, times: times + 1, ..Kept::default() }))
     }
 
     /// Threads are tasks from now on: a lead with a long conversation is asked at once.
@@ -242,8 +278,12 @@ impl App {
 /// The whole of it for one turn, before its messages are taken: the member as it begins, and how.
 pub fn begin(app: &Arc<App>, db: &Store, g: &Group, m: &Member, pending: &[Message]) -> (Member, Start) {
     let begun = (|| -> Result<(Member, Start)> {
-        let start = start(db, g, m, pending)?;
+        let start = start(db, &app.cfg.home, g, m, pending)?;
         change(db, &app.cfg.home, m, &start)?;
+        if !g.thread_tasks {
+            // a turn where threads are only chats: the next switch-on begins from the start
+            db.set_desk(m.id, None)?;
+        }
         Ok((db.member(m.id)?, start))
     })();
     match begun {
@@ -327,7 +367,7 @@ mod tests {
         fn start(&self, id: i64) -> Start {
             let db = self.app.db();
             let m = db.member(id).unwrap();
-            start(&db, &db.group(m.group_id).unwrap(), &m, &db.pending(id).unwrap()).unwrap()
+            start(&db, &self.home, &db.group(m.group_id).unwrap(), &m, &db.pending(id).unwrap()).unwrap()
         }
 
         /// One whole turn of the lead: the session it began with, what it was told, the messages it
@@ -358,6 +398,23 @@ mod tests {
             self.app.db().sql(&format!("UPDATE runs SET ended_at = '{at}'"));
         }
 
+        /// The lead writes its notes.
+        fn wrote(&self, text: &str) {
+            let mut body = tempfile::NamedTempFile::new_in(&self.home).unwrap();
+            std::io::Write::write_all(&mut body, text.as_bytes()).unwrap();
+            let library = self.app.library_dir(self.g);
+            let _ = std::fs::remove_file(library.join(NOTES));
+            let add = crate::library::Mode::Add;
+            crate::library::write(&library, NOTES, Some(body.into_temp_path()), Some("s"), "lead", add).unwrap();
+        }
+
+        /// The question for the notes that waits for the lead.
+        fn asked(&self) -> bool {
+            let db = self.app.db();
+            let waits = db.pending(self.lead).unwrap();
+            waits.iter().any(|m| m.meta.as_ref().is_some_and(|v| v["code"] == "desk_notes"))
+        }
+
         fn waits(&self) -> Vec<i64> {
             self.app.db().pending(self.lead).unwrap().iter().map(|m| m.id).collect()
         }
@@ -374,7 +431,8 @@ mod tests {
         d.app.db().set_thread_tasks(d.g, true).unwrap();
         assert_eq!(d.start(d.lead), Start::Ask, "the first time it writes down what is under way");
 
-        let first = Kept { since: Some(now()), session: Some("before".into()), engine: "agy".into(), asked: None };
+        let first =
+            Kept { since: Some(now()), session: Some("before".into()), engine: "agy".into(), ..Default::default() };
         d.app.db().set_desk(d.lead, Some(&first)).unwrap();
         assert_eq!(d.start(d.lead), Start::Fresh);
         d.ended(2);
@@ -442,18 +500,7 @@ mod tests {
         assert_eq!((had.as_deref(), prompt.contains("## Your memory")), (Some("old"), false));
 
         // … and the next turn is small, though it has not rested: with what waits, and what it wrote
-        let mut body = tempfile::NamedTempFile::new_in(&d.home).unwrap();
-        std::io::Write::write_all(&mut body, b"promised: a page by noon").unwrap();
-        let library = d.app.library_dir(d.g);
-        crate::library::write(
-            &library,
-            NOTES,
-            Some(body.into_temp_path()),
-            Some("s"),
-            "lead",
-            crate::library::Mode::Add,
-        )
-        .unwrap();
+        d.wrote("promised: a page by noon");
         let new = d.boss("and a menu");
         let (had, prompt, took) = d.turn(70_000, 1, "small");
         assert_eq!((had, took), (None, vec![new]));
@@ -494,8 +541,98 @@ mod tests {
         assert_eq!(asked.len(), 1, "the note waits: this turn did not take it");
         let (had, _, took) = d.turn(150_000, 60, "");
         assert_eq!((had.as_deref(), took), (Some("old"), asked));
+        d.wrote("nothing promised");
         d.boss("next");
         assert_eq!(d.start(d.lead), Start::Fresh);
+    }
+
+    #[tokio::test]
+    async fn a_first_small_start_needs_notes_just_written() {
+        let d = demo("notes");
+        d.boss("hello");
+        d.turn(150_000, 60, "");
+        d.wrote("from long ago");
+        let long_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+        let file = d.app.library_dir(d.g).join(NOTES);
+        std::fs::File::options().append(true).open(&file).unwrap().set_modified(long_ago).unwrap();
+        d.app.set_thread_tasks(d.g, true).unwrap();
+        assert!(d.asked());
+        d.turn(150_000, 60, "");
+
+        // it wrote, but then went on in the conversation (its question was open): asked again
+        d.wrote("day one");
+        d.boss("one");
+        assert_eq!(d.start(d.lead), Start::Fresh);
+        let ask = MessageExtra { ask: true, ..Default::default() };
+        d.app.post(d.g, "lead", "blue or green?", &ask).unwrap();
+        d.boss("green");
+        assert_eq!(d.turn(150_000, 60, "").0.as_deref(), Some("old"));
+        d.boss("two");
+        assert_eq!(d.start(d.lead), Start::Ask, "the notes are old");
+        d.turn(150_000, 60, "");
+        assert!(d.asked());
+        d.turn(150_000, 60, "");
+
+        // not written: asked twice more, then it stays as it is
+        for again in [true, true, false, false] {
+            d.boss("go on");
+            assert_eq!(d.start(d.lead), if again { Start::Ask } else { Start::Same });
+            assert_eq!(d.turn(150_000, 60, "").0.as_deref(), Some("old"));
+            assert_eq!(d.asked(), again);
+            if again {
+                d.turn(150_000, 60, "");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_question_long_forgotten_does_not_keep_it_big() {
+        let d = demo("forgotten");
+        d.boss("hello");
+        d.turn(150_000, 60, "");
+        d.app.db().set_thread_tasks(d.g, true).unwrap();
+        let ask = |text: &str| {
+            let extra = MessageExtra { ask: true, ..Default::default() };
+            d.app.post(d.g, "lead", text, &extra).unwrap();
+        };
+        ask("which name?");
+        ask("blue or green?");
+        d.app.post(d.g, "lead", "the menu is done meanwhile", &MessageExtra::default()).unwrap();
+        d.boss("blue");
+        assert_eq!(d.start(d.lead), Start::Same, "answered just now, though it said something since");
+        d.app.db().sql("UPDATE inbox SET acked = 1");
+        d.boss("thanks");
+        assert_eq!(d.app.db().open_asks(d.g).unwrap().len(), 1, "the first is still open");
+        assert_eq!(d.start(d.lead), Start::Ask);
+    }
+
+    #[tokio::test]
+    async fn switched_off_nothing_is_kept_for_the_next_time() {
+        // the lead got another engine meanwhile; and one that was asked, but did not start afresh yet
+        let other =
+            Kept { since: Some(now()), session: Some("s".into()), engine: "claude".into(), ..Default::default() };
+        let asked = Kept { asked: Some(1), times: 1, ..Default::default() };
+        for (name, kept) in [("engine", other), ("asked", asked)] {
+            let d = demo(name);
+            d.boss("hello");
+            d.turn(150_000, 60, "");
+            d.app.db().set_desk(d.lead, Some(&kept)).unwrap();
+            // off and on with no turn between: as it was
+            d.app.set_thread_tasks(d.g, true).unwrap();
+            assert_eq!(d.app.db().desk(d.lead).unwrap(), Some(kept));
+            d.app.set_thread_tasks(d.g, false).unwrap();
+            d.boss("go");
+            assert_eq!(d.turn(150_000, 60, "").0.as_deref(), Some("old"));
+            assert_eq!(d.app.db().desk(d.lead).unwrap(), None);
+
+            d.app.set_thread_tasks(d.g, true).unwrap();
+            assert!(d.asked(), "{name}: as the first time");
+            d.turn(150_000, 60, "");
+            d.wrote("all of it");
+            d.boss("next");
+            assert_eq!(d.turn(50_000, 0, "small").0, None);
+            assert_eq!(d.app.db().desk(d.lead).unwrap().unwrap().session.as_deref(), Some("old"), "set aside");
+        }
     }
 
     #[test]
