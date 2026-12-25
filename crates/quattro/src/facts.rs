@@ -292,7 +292,10 @@ fn uncommitted(dir: &Path) -> Result<Vec<String>> {
 fn now_of(app: &App, group: &Group, card: i64) -> Option<Facts> {
     let (send, wait) = std::sync::mpsc::channel();
     let (home, cwd) = (app.cfg.home.clone(), PathBuf::from(&group.cwd));
-    std::thread::spawn(move || send.send(Facts::read(&home, &cwd, card).ok()));
+    std::thread::spawn(move || {
+        // nobody listens any more once the wait is over
+        let _ = send.send(Facts::read(&home, &cwd, card).ok());
+    });
     let mut facts = wait.recv_timeout(WAIT).ok().flatten()?;
     let last = app.db().proofs(group.id, Some(card)).ok()?.into_iter().next();
     if facts.unfinished() {
