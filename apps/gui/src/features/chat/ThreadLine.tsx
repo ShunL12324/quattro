@@ -27,6 +27,7 @@ export function ThreadLine({ groupId }: { groupId: number }) {
   if (!g?.work || g.project === undefined || g.draft || !threadTasks(groups, groupId)) return null;
 
   const { goal, owner, steps, waiting_on } = g.work;
+  const progress = t("threads.steps", steps);
   const state = stateOf(g);
   const closed = state === "done";
   const save = (patch: { goal?: string; owner?: string }) =>
@@ -74,8 +75,17 @@ export function ThreadLine({ groupId }: { groupId: number }) {
         </button>
       )}
       {steps.total > 0 && (
-        <button type="button" onClick={showSteps}>
-          {t("threads.steps", steps)}
+        <button
+          type="button"
+          className="thread-steps"
+          aria-label={progress}
+          {...tip(progress, { clipped: true })}
+          onClick={showSteps}
+        >
+          <span className="thread-steps-long clip">{progress}</span>
+          <span className="thread-steps-short">
+            {steps.done}/{steps.total}
+          </span>
         </button>
       )}
       <button

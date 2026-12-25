@@ -58,6 +58,8 @@ const MAX_INLINE_PROMPT: usize = 12_000;
 thread_local! {
     /// The config folder of made-up sessions (tests).
     static MADE_UP: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    /// What sessions made up for a test are given, instead of their sockets.
+    static INBOX: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
 }
 
 fn config_dir() -> PathBuf {
@@ -688,6 +690,10 @@ fn cut(text: &str, at: chrono::DateTime<chrono::FixedOffset>, id: &str) -> Optio
 
 /// Writes a message into a live session's inbox: it takes it now, mid-turn if it is working.
 async fn deliver(live: &Live, session: &str, text: &str) -> Result<()> {
+    #[cfg(test)]
+    if INBOX.with_borrow_mut(|inbox| inbox.as_mut().map(|all| all.push(text.to_string())).is_some()) {
+        return Ok(());
+    }
     let mut frames = String::new();
     if let Some(token) = peer_token(live) {
         frames.push_str(&json!({ "type": "auth", "token": token }).to_string());
@@ -771,8 +777,9 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     }
     let had = saved.as_ref().and_then(|v| str_at(v, "/setup")).unwrap_or("").to_string();
     let mut setup = setup;
-    // the message went to a session at work on something else, whose end is not this turn's
-    let mut queued = None;
+    // the message went to a session at work on something else, whose end is not this turn's; or a
+    // process is only starting with it
+    let before;
 
     let (session, offset) = match session {
         Some(s) => {
@@ -821,19 +828,25 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
             match running {
                 Some(l) if !renewed && deliver(&l, s, ctx.prompt).await.is_ok() => {
                     log(ctx.log, "--- into the session's inbox ---");
-                    queued = (l.status != "idle").then(|| json!({ "on_the_way": [ctx.prompt] }));
+                    before = (l.status != "idle").then(|| json!({ "on_the_way": [ctx.prompt] }));
                 }
-                _ => wake(&ctx, s, ctx.prompt).await?,
+                _ => {
+                    wake(&ctx, s, ctx.prompt).await?;
+                    before = Some(json!({ "starting": true }));
+                }
             }
             (s.to_string(), offset)
         }
-        None => (launch(&ctx).await?, 0),
+        None => {
+            before = Some(json!({ "starting": true }));
+            (launch(&ctx).await?, 0)
+        }
     };
     std::fs::create_dir_all(state.parent().unwrap_or(ctx.home))?;
     std::fs::write(&state, json!({ "session": session, "setup": setup }).to_string())?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
 
-    let mut out = follow(&mut ctx, &session, offset, false, queued.as_ref()).await;
+    let mut out = follow(&mut ctx, &session, offset, false, before.as_ref()).await;
     out.session = Some(session);
     Ok(out)
 }
@@ -934,6 +947,9 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
 /// A process that dies mid-turn is brought back by Claude Code, and the session goes on where it was:
 /// that is waited for ([`ending`]), and messages that arrive meanwhile are held for it, with those
 /// the process had not taken yet (its inbox is gone with it).
+///
+/// So are messages for a process that is only starting: its inbox opens before it takes the message it
+/// was started with, and what lies there would go first.
 async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: bool, left: Option<&Value>) -> Outcome {
     let mut out = Outcome::default();
     let started = Instant::now();
@@ -945,6 +961,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
     let mut seen = Seen {
         working,
         ended: left("ended").and_then(Value::as_bool) == Some(true),
+        starting: left("starting").and_then(Value::as_bool) == Some(true),
         on_the_way: texts("on_the_way"),
         ..Seen::default()
     };
@@ -962,6 +979,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
         let state = json!({
             "session": session, "offset": offset, "working": seen.working, "ended": seen.ended,
             "pid": pid, "broke": broke, "held": held, "on_the_way": seen.on_the_way,
+            "starting": seen.starting,
         });
         if last_handoff.as_ref() != Some(&state) {
             last_handoff = Some(state.clone());
@@ -999,10 +1017,11 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
             Some(text) = incoming => {
                 log(ctx.log, &format!("--- live input ---\n{text}"));
                 // the message belongs to this run now: the session gets it, once it is there again
-                if hand_over(session, &text).await {
+                // (after those that wait already)
+                if !seen.starting && held.is_empty() && hand_over(session, &text).await {
                     seen.on_the_way.push(text);
                 } else {
-                    log(ctx.log, "--- the session's process is gone: the message waits for it ---");
+                    log(ctx.log, "--- the session cannot take it yet: the message waits ---");
                     held.push(text);
                 }
                 report(offset, &seen, process, broke, &held);
@@ -1019,6 +1038,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                 let failure = match name {
                     "UserPromptSubmit" => {
                         seen.working = true;
+                        seen.starting = false;
                         idle_since = None;
                         // the model works on it now (until its first step shows)
                         (ctx.activity)(Activity::thinking());
@@ -1040,6 +1060,10 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     _ => continue,
                 };
                 catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
+                if failure.is_none() && seen.starting {
+                    log(ctx.log, "--- not the end of what it was started with ---");
+                    continue;
+                }
                 if failure.is_none() && !seen.on_the_way.is_empty() {
                     log(ctx.log, "--- a message is still in its inbox: the turn goes on with it ---");
                     idle_since = None;
@@ -1106,7 +1130,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                         seen.working = true;
                         idle_since = None;
                         // back at work: it takes what was held for it on the way
-                        while let Some(text) = held.first() {
+                        while let Some(text) = held.first().filter(|_| !seen.starting) {
                             if !hand_over(session, text).await {
                                 break;
                             }
@@ -1192,6 +1216,8 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
 struct Seen {
     /// The session took the message (it worked, or said it took a prompt).
     working: bool,
+    /// Its process is starting with the message of this turn and has not taken it yet.
+    starting: bool,
     /// It said its last: nothing after it is left to do.
     ended: bool,
     /// Messages written to its inbox that its conversation does not show yet.
@@ -1210,7 +1236,7 @@ struct Seen {
 /// last; else it may still go on (`there`: it runs, or is coming back) and is given time for that.
 /// So is one with a message in its inbox ([`TAKES`]).
 fn ending(seen: &Seen, quiet: Duration, broke: bool, there: impl Fn() -> bool) -> Option<Option<String>> {
-    if quiet < SETTLE || (quiet < TAKES && !seen.on_the_way.is_empty()) {
+    if quiet < SETTLE || (quiet < TAKES && (seen.starting || !seen.on_the_way.is_empty())) {
         return None;
     }
     if !broke || seen.ended {
@@ -1305,6 +1331,7 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
             track_tools(&mut seen.open_tools, &v);
             seen.ended = ends(&v, seen.ended);
             if let Some(message) = message_of(&v) {
+                seen.starting = false;
                 seen.on_the_way.retain(|text| !holds(&message, text));
             }
             for (name, input) in tool_calls(&v) {
@@ -1313,7 +1340,7 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
             said(&v).for_each(ctx.said);
             if let Some(a) = activity(&v) {
                 out.did_work = true;
-                seen.working = true;
+                (seen.working, seen.starting) = (true, false);
                 (ctx.activity)(a);
             } else if thinks(&v) {
                 seen.working = true;
@@ -1369,7 +1396,7 @@ async fn take_late(
     let mut more = false;
     while let Ok(text) = rx.try_recv() {
         log(ctx.log, &format!("--- live input ---\n{text}"));
-        if hand_over(session, &text).await {
+        if held.is_empty() && hand_over(session, &text).await {
             seen.on_the_way.push(text);
             more = true;
         } else {
@@ -1881,6 +1908,80 @@ mod tests {
             .await;
             drop(said);
             MADE_UP.set(None);
+        }
+    }
+
+    /// What comes while the session is starting waits until it has taken what it was started with, and
+    /// the turn is over only when both are done. Told by the hooks, and by the transcript alone.
+    #[tokio::test]
+    async fn a_session_takes_first_what_it_was_started_with() {
+        for hooks in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let (sessions, projects) = (dir.path().join("sessions"), dir.path().join("projects").join("p"));
+            std::fs::create_dir_all(&sessions).unwrap();
+            std::fs::create_dir_all(&projects).unwrap();
+            MADE_UP.set(Some(dir.path().into()));
+            INBOX.set(Some(vec![]));
+            let status = |status: &str| {
+                let v = json!({"sessionId":"s-1","pid":std::process::id(),"status":status,"messagingSocketPath":"x"});
+                std::fs::write(sessions.join("7.json"), v.to_string()).unwrap();
+            };
+            let line = |v: Value| {
+                use std::io::Write;
+                let path = projects.join("s-1.jsonl");
+                let mut f = std::fs::File::options().create(true).append(true).open(path).unwrap();
+                writeln!(f, "{v}").unwrap();
+            };
+            let given = || INBOX.with_borrow(|i| i.clone().unwrap());
+            let (hook, mut hooks_rx) = tokio::sync::mpsc::unbounded_channel();
+            let (say, mut live_rx) = tokio::sync::mpsc::unbounded_channel();
+            let report = |name: &str| {
+                if hooks {
+                    let _ = hook.send(json!({"session_id":"s-1","hook_event_name":name}));
+                }
+            };
+            let answer = |text: &str| {
+                let said = json!([{"type":"text","text":text}]);
+                line(json!({"type":"assistant","message":{"content":said,"stop_reason":"end_turn"}}));
+            };
+            let all_done = std::cell::Cell::new(false);
+            let session = async {
+                // its inbox is open, and it already looks busy
+                status("busy");
+                say.send("the second".to_string()).unwrap();
+                say.send("the third".to_string()).unwrap();
+                tokio::time::sleep(4 * POLL).await;
+                assert_eq!(given(), Vec::<String>::new(), "hooks: {hooks}: before what it was started with");
+                report("UserPromptSubmit");
+                line(json!({"type":"user","message":{"content":"the first"}}));
+                tokio::time::sleep(4 * POLL).await;
+                assert_eq!(given(), ["the second", "the third"], "hooks: {hooks}");
+                answer("The first is done.");
+                report("Stop");
+                tokio::time::sleep(2 * POLL).await;
+                line(json!({"type":"user","message":{"content":"the second"}}));
+                line(json!({"type":"user","message":{"content":"the third"}}));
+                answer("All done.");
+                all_done.set(true);
+                status("idle");
+                report("Stop");
+            };
+            let before = json!({ "starting": true });
+            crate::asides::tests::replay("claude", async |mut ctx| {
+                (ctx.hooks, ctx.live) = (Some(&mut hooks_rx), Some(&mut live_rx));
+                let turn = async {
+                    let out = follow(&mut ctx, "s-1", 0, false, Some(&before)).await;
+                    assert!(all_done.get(), "hooks: {hooks}: over before all of it was done");
+                    out
+                };
+                let (out, ()) = tokio::time::timeout(Duration::from_secs(20), async { tokio::join!(turn, session) })
+                    .await
+                    .expect("the turn ends");
+                assert!(out.ok && out.did_work, "hooks: {hooks}");
+            })
+            .await;
+            MADE_UP.set(None);
+            INBOX.set(None);
         }
     }
 
