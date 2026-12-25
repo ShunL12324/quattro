@@ -39,6 +39,7 @@
   },
   "rail": {
     "search": "Search",
+    "searchKeys": "Search ({{keys}})",
     "inbox": "Decisions",
     "groups": "Projects",
     "thisComputer": "This computer",
