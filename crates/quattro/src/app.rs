@@ -1092,6 +1092,7 @@ impl App {
         let name = picked.as_deref().unwrap_or(name);
         check_name(name)?;
         cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
+        check_figure(cfg.figure.as_deref())?;
         check_engine(cfg.engine.as_deref())?;
         let main = self.main_of(group_id);
         let places = {
@@ -1217,6 +1218,7 @@ impl App {
 
     pub fn configure(&self, group_id: i64, name: &str, mut cfg: MemberConfig) -> Result<Member> {
         cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
+        check_figure(cfg.figure.as_deref())?;
         if cfg.engine.is_some() {
             check_engine(cfg.engine.as_deref())?;
         }
@@ -1647,6 +1649,15 @@ fn member_title(title: &str) -> Result<String> {
 
 /// The longest job title, in characters.
 const MAX_TITLE: usize = 24;
+
+fn check_figure(figure: Option<&str>) -> Result<()> {
+    match figure {
+        Some(f) if !crate::store::figures::known(f) => {
+            Err(coded("figure_unknown", json!({ "figure": f }), format!("there is no figure {f:?}")))
+        }
+        _ => Ok(()),
+    }
+}
 
 fn check_engine(engine: Option<&str>) -> Result<()> {
     match engine {
@@ -2309,6 +2320,13 @@ mod tests {
             let m = app.member(g, "kai").unwrap();
             assert_eq!((m.effort.as_deref(), m.session_id.as_deref()), (Some("high"), session));
         }
+
+        // another figure: the same everywhere, one that somebody has too; none that there is not
+        let figure = |f: &str| MemberConfig { figure: Some(f.into()), ..of("codex") };
+        app.configure(a, "kai", figure("lin")).unwrap();
+        assert!([main, a, b].iter().all(|g| app.member(*g, "kai").unwrap().figure == "lin"));
+        assert!(app.configure(a, "kai", figure("nobody")).is_err());
+        assert!(app.recruit(a, BOSS, "rex", figure("nobody")).is_err() && everywhere("rex") == 0);
 
         // dismissed in main: gone everywhere; a thread begun meanwhile has them once they are back
         app.dismiss(main, "lead", "kai").unwrap();

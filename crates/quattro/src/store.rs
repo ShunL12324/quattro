@@ -13,7 +13,7 @@ use crate::coded::coded;
 use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
 
 mod asides;
-mod figures;
+pub mod figures;
 mod im;
 mod names;
 mod threads;
@@ -674,6 +674,8 @@ pub struct MessageExtra {
 #[derive(Default, Clone, serde::Deserialize)]
 pub struct MemberConfig {
     pub title: Option<String>,
+    /// Who the app draws for it (App checks it); a new member without one gets a free one.
+    pub figure: Option<String>,
     pub role: Option<String>,
     pub engine: Option<String>,
     /// `Some("")` clears the model (use the engine default).
@@ -1101,12 +1103,13 @@ impl Store {
         // A new member starts having seen everything posted before it joined.
         let cursor = self.max_message_id(group_id)?;
         self.conn.execute(
-            "INSERT INTO members (group_id, name, title, role, engine, model, effort, instructions, is_lead, cursor, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO members (group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, cursor, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 group_id,
                 name,
                 cfg.title.as_deref().unwrap_or(""),
+                cfg.figure.as_deref().unwrap_or(""),
                 cfg.role.as_deref().unwrap_or(""),
                 engine,
                 cfg.model.as_deref().filter(|m| !m.is_empty()),
@@ -1126,6 +1129,9 @@ impl Store {
         let before = self.member(id)?;
         if let Some(v) = &cfg.title {
             self.conn.execute("UPDATE members SET title = ? WHERE id = ?", params![v, id])?;
+        }
+        if let Some(v) = &cfg.figure {
+            self.conn.execute("UPDATE members SET figure = ? WHERE id = ?", params![v, id])?;
         }
         if let Some(v) = &cfg.role {
             self.conn.execute("UPDATE members SET role = ? WHERE id = ?", params![v, id])?;
@@ -2838,6 +2844,7 @@ mod tests {
             model: Some("gpt-x".into()),
             effort: Some("high".into()),
             title: Some("Backend".into()),
+            figure: Some("mei".into()),
             role: Some("daemon".into()),
             instructions: Some("be brief".into()),
         };
@@ -2863,6 +2870,7 @@ mod tests {
             ("codex", Some("gpt-x"), Some("high"))
         );
         assert_eq!((back.role.as_str(), back.instructions.as_str()), ("daemon", "be brief"));
+        assert_eq!((back.title.as_str(), back.figure.as_str()), ("Backend", "mei"));
         assert_eq!(back.status, "idle");
         assert_eq!(back.cursor, msg.id, "it starts from now, not with a backlog");
         assert!(s.former_members(g.id).unwrap().is_empty());
