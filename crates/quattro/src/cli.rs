@@ -387,6 +387,24 @@ pub enum ThreadCmd {
         #[arg(value_parser = message_id)]
         thread: i64,
     },
+    /// Where threads are tasks: you cannot tell where a message of the boss's belongs (lead only). The app
+    /// shows the boss these threads and a new one under it; a click moves it there, without you
+    Which {
+        #[arg(value_parser = message_id)]
+        message: i64,
+        /// One to three open threads, the likeliest first
+        #[arg(required = true, value_parser = message_id)]
+        threads: Vec<i64>,
+        /// The new thread, if it is none of them: its title …
+        #[arg(long, default_value = "")]
+        title: String,
+        /// … what is true when it is done …
+        #[arg(long, default_value = "")]
+        goal: String,
+        /// … and who answers for it (default: you)
+        #[arg(long)]
+        owner: Option<String>,
+    },
     /// Where threads are tasks: say what this thread is for (owner)
     Goal {
         #[arg(required = true)]
@@ -1330,6 +1348,11 @@ pub fn run(cli: Cli) -> Result<()> {
             let body = json!({ "by": ctx.me, "thread": thread });
             let v: Value = c.json("POST", &ctx.path(&format!("/messages/{message}/move")), Some(body))?;
             println!("#{message} went to thread #{thread} {}", v["group"]["title"].as_str().unwrap_or_default());
+        }
+        Cmd::Thread { cmd: Some(ThreadCmd::Which { message, threads, title, goal, owner }) } => {
+            let body = json!({ "by": ctx.me, "threads": threads, "title": title, "goal": goal, "owner": owner });
+            c.send("POST", &ctx.path(&format!("/messages/{message}/where")), Some(body))?;
+            println!("the boss is asked under #{message}; nothing more to do for it until you are woken");
         }
         Cmd::Thread { cmd: Some(ThreadCmd::Goal { goal, thread }) } => {
             thread_work(&ctx, thread, json!({ "goal": goal.join(" ") }))?
