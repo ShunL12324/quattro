@@ -293,6 +293,7 @@ export interface Resources {
       "atWork_other": "{{count}} at work";
       "more": "More threads";
       "resize": "Drag to make the office larger or smaller";
+      "noneFree": "Nobody is free";
     };
   };
   "changes": {

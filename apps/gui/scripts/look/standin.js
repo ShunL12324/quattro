@@ -596,8 +596,10 @@ index 81c0f4a..5d11e90 100644
     return (gid < 60 ? TEAM : TEAM.slice(0, 1)).map((m) => ({
       ...m,
       group_id: gid,
-      ...(gid === OPEN ? {} : { status: at_work.includes(m.name) ? "working" : "idle", waiting: null }),
-      ...(gid === OPEN || at_work.includes(m.name) ? {} : { action: null }),
+      ...(gid === OPEN && !MORE.includes(m.name)
+        ? {}
+        : { status: at_work.includes(m.name) ? "working" : "idle", waiting: null }),
+      ...((gid === OPEN && !MORE.includes(m.name)) || at_work.includes(m.name) ? {} : { action: null }),
       // (a thread whose owner's turn ended in an error)
       ...(gid === 8 && m.name === "Dawei" ? { status: "error" } : {}),
     }));
