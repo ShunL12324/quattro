@@ -9,11 +9,9 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { reduced } from "../design/motion";
+import { layers } from "./dialogLayers";
 import { useScrollEdges } from "./scrollEdges";
 import { tip } from "./tooltip";
-
-/** The open dialog layers and their close actions, the top one last. */
-const layers: { el: HTMLDialogElement; close: () => void }[] = [];
 
 const FOCUSABLE =
   "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])";

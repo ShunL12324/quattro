@@ -29,7 +29,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tempfile = "3.27"
 tokio = { version = "1", features = ["fs", "io-util"] }
 tauri-plugin-dialog = "2"
-tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-os = "2"
@@ -54,8 +53,10 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "std",
     "objc2-core-foundation",
     "block2",
+    "NSBundle",
     "NSGeometry",
     "NSNotification",
+    "NSUserNotification",
     "NSOperation",
     "NSString",
     "NSArray",
@@ -72,6 +73,18 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_DataExchange",
     "Win32_System_Ole",
     "Win32_UI_Shell",
+] }
+# notifications and the clicks on them (src/notify_windows.rs): COM, in the versions Tauri has already
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+    "Data_Xml_Dom",
+    "UI_Notifications",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Registry",
+    "Win32_System_Variant",
+    "Win32_UI_Notifications",
+    "Win32_UI_Shell_PropertiesSystem",
 ] }
 
 [lints]
