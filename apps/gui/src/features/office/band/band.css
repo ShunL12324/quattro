@@ -16,26 +16,32 @@
   overflow: hidden;
 }
 
-/* (where it goes on beyond a side, it goes out of sight softly) */
-.band-floor:is([data-left], [data-right]) {
-  --out-left: 0px;
-  --out-right: 0px;
+/* (where it goes on beyond a side, whatever is not whole there goes out of sight) */
+@property --out-left {
+  inherits: false;
+  initial-value: 0;
+  syntax: "<length>";
+}
 
+@property --out-right {
+  inherits: false;
+  initial-value: 0;
+  syntax: "<length>";
+}
+
+.band-floor[data-cut] {
   mask-image: linear-gradient(
     90deg,
     transparent,
+    rgb(0 0 0 / 0.35) calc(var(--out-left) * 0.6),
     black var(--out-left),
     black calc(100% - var(--out-right)),
+    rgb(0 0 0 / 0.35) calc(100% - var(--out-right) * 0.6),
     transparent
   );
-}
-
-.band-floor[data-left] {
-  --out-left: 48px;
-}
-
-.band-floor[data-right] {
-  --out-right: 48px;
+  transition:
+    --out-left var(--shift),
+    --out-right var(--shift);
 }
 
 .band-words {
@@ -252,8 +258,8 @@
 
   scroll-padding-top: calc(var(--top) + var(--fade-out));
   mask-image: linear-gradient(
-    transparent calc(var(--top) + 4px),
-    rgb(0 0 0 / 0.2) calc(var(--top) + 20px),
+    transparent calc(var(--top) + 12px),
+    rgb(0 0 0 / 0.2) calc(var(--top) + 24px),
     black calc(var(--top) + var(--fade-out)),
     black calc(100% - var(--lg)),
     transparent
@@ -262,8 +268,8 @@
 
 :root[data-look="new"] .main-body .conversation:has(> .dock > .jump-latest:not([hidden])) > .history {
   mask-image: linear-gradient(
-    transparent calc(var(--top) + 4px),
-    rgb(0 0 0 / 0.2) calc(var(--top) + 20px),
+    transparent calc(var(--top) + 12px),
+    rgb(0 0 0 / 0.2) calc(var(--top) + 24px),
     black calc(var(--top) + var(--fade-out)),
     black calc(100% - var(--row-xl)),
     transparent
@@ -271,5 +277,5 @@
 }
 
 :root[data-look="new"] .main-body .stream {
-  padding-top: calc(var(--under-head) + var(--floor, 0px) + 40px);
+  padding-top: calc(var(--under-head) + var(--floor, 0px) + var(--fade-out));
 }

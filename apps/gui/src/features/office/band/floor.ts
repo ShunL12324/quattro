@@ -7,6 +7,7 @@ import {
   CORNER,
   desks,
   ground,
+  HAIR,
   lounge,
   type Pack,
   pack,
@@ -64,8 +65,9 @@ export interface Calls {
   onHover(id: string | null, name: string | null): void;
   /** There is no graphics card to speak of: nothing will be seen here, the places are still told. */
   onFail?(): void;
-  /** Whenever something is somewhere else. `more`: whether it goes on beyond the left and the right side. */
-  onPlace(places: Place[], view: { scale: number; more: { left: boolean; right: boolean } }): void;
+  /** Whenever something is somewhere else. `more`: where it goes on beyond a side, how much of it
+   *  there (px) is not whole and goes out of sight; else 0. */
+  onPlace(places: Place[], view: { scale: number; more: { left: number; right: number } }): void;
 }
 export interface Floor {
   set(state: FloorState): void;
@@ -93,8 +95,8 @@ const GLIDE = 520;
 /** Until a new pose has come to rest (s). */
 const SETTLES = 1.8;
 /** So far from a side a text goes: clear of the picture's edge, and of the arrow. */
-const [EDGE, ARROW] = [14, 48];
-const ROOM = { top: 8, side: 20, bottom: 2, arrow: ARROW };
+const [EDGE, ARROW] = [16, 48];
+const ROOM = { top: 8, side: 20, bottom: 2, arrow: ARROW, edge: EDGE };
 /** So long after the wheel has turned the columns come to rest (ms). */
 const RESTS = 160;
 
@@ -285,9 +287,10 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     const s = near === null ? undefined : stands.get(near);
     if (s && s.seen.to) {
       const r = reach(s.pod);
+      const up = r.up + HAIR;
       const free = height - ROOM.top - ROOM.bottom - TEXT;
-      const k = max(26, min(128, free / (r.up + r.down), (width - 2 * ROOM.side) / (2 * r.side)));
-      const y = ROOM.top + max(0, free - (r.up + r.down) * k) / 2 + r.up * k;
+      const k = max(26, min(128, free / (up + r.down), (width - 2 * ROOM.side) / (2 * r.side)));
+      const y = ROOM.top + max(0, free - (up + r.down) * k) / 2 + up * k;
       const [u, v] = seen(s.x, s.y);
       return { u, v: v + (y - height / 2) / k, px: 1 / k };
     }
@@ -301,9 +304,17 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   const onScreen = (x: number, y: number, z = 0) => screen(...seen(x, y, z));
   const middle = (s: Stand): Spot => [s.x + s.dx, s.y + s.dy];
 
+  /** How much at each side belongs to columns that are not whole there. */
+  function cutOff() {
+    const [left, right] = [canSlide() && slid > 1, canSlide() && slid < layout!.width - width - 1];
+    const at = layout?.at ?? [];
+    const before = at.filter((c) => c.left - slid < ARROW - 2).map((c) => c.left + c.width - slid);
+    const after = at.filter((c) => c.left + c.width - slid > width - ARROW + 2).map((c) => slid + width - c.left);
+    return { left: left ? max(ARROW, ...before) : 0, right: right ? max(ARROW, ...after) : 0 };
+  }
   function tell() {
     // (where there is more to a side, the arrow that goes there stands in the corner)
-    const more = { left: canSlide() && slid > 1, right: canSlide() && slid < layout!.width - width - 1 };
+    const more = cutOff();
     const [from, to] = [more.left ? ARROW : EDGE, width - (more.right ? ARROW : EDGE)];
     const places = order()
       .filter((s) => !isCorner(s.id))
