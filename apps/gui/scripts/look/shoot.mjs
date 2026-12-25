@@ -2,7 +2,9 @@
 // two looks can be put side by side (compare.mjs). No daemon runs and nothing leaves the page.
 //
 //   pnpm look OUT [--app <apps/gui of another checkout>] [--only pictures|film] [--scene <words>] [--theme paper]
+//             [--look new] [--locale zh-CN] [--tasks off]
 //
+// `--look new` switches the new look on, `--tasks off` "A thread is a task" off in the made-up project.
 // `--scene` takes only the screens and moments with these words in their name; `--theme paper` films in light.
 // The film needs ffmpeg.
 //
@@ -25,8 +27,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const only = arg("--only");
 const scene = arg("--scene");
+const locale = arg("--locale") ?? "en";
+const newLook = arg("--look") === "new";
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
-  console.error("pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper]");
+  console.error(
+    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--look new] [--locale zh-CN] [--tasks off]",
+  );
   process.exit(2);
 }
 const out = path.resolve(process.argv[2]);
@@ -51,8 +57,9 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
     (prefs) => {
       localStorage.setItem("quattro.prefs", JSON.stringify(prefs));
     },
-    { locale: "en", theme, motion: "full" },
+    { locale, theme, motion: "full", ...(newLook && { newLook }) },
   );
+  if (arg("--tasks") === "off") await context.addInitScript(() => (window.lookWithoutTasks = true));
   await context.addInitScript({ path: path.join(here, "standin.js") });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);

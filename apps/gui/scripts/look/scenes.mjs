@@ -11,8 +11,12 @@ async function panel(w) {
   await w.run(0.6);
 }
 
+/** The project's own chat: a row of the list, or in the new look the card above it. */
+const HEADQUARTERS = ':is(.hq-card, [data-part="main"] .thread-row)';
+
 export const SCREENS = [
   { name: "main window", go: async () => {} },
+  { name: "new thread", go: (w) => w.click(at(w, ".thread-pane-head .ib")) },
   {
     name: "task page",
     async go(w) {
@@ -23,7 +27,7 @@ export const SCREENS = [
   {
     name: "headquarters",
     async go(w) {
-      await w.click(at(w, ".thread-row", "Headquarters"));
+      await w.click(at(w, HEADQUARTERS));
     },
   },
   {
@@ -57,7 +61,7 @@ export const SCREENS = [
   {
     name: "message menu",
     async go(w) {
-      await at(w, ".thread-row", "Headquarters").click();
+      await at(w, HEADQUARTERS).click();
       await w.run(0.6);
       await at(w, ".message.own").click({ button: "right" });
     },
