@@ -191,7 +191,8 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
   const since = live ? workedText(run.started_at, now) : waiting ? waitedText(waiting, now) : "";
   const hint = [
     nameAndTitle(m),
-    roleLabel(m),
+    // (not the same word twice: "Nora · Backend · backend")
+    roleLabel(m).toLowerCase() !== m.title?.toLowerCase() && roleLabel(m),
     engine,
     since,
     live ? countText(run) : waiting ? waitingText(waiting) : "",

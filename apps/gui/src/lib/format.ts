@@ -53,7 +53,8 @@ export const shortWhen = (iso: string) => {
 };
 
 /** A timestamp's local day ("2026-12-5"), for telling days apart without formatting them. Kept per
- *  timestamp: a long chat compares every row with the one before it on each render. */
+ *  timestamp: a long chat compares every row with the one before it on each render. Without a limit, as
+ *  the messages are held as long: one smaller than the chat was emptied and filled again on every pass. */
 const dayKeys = new Map<string, string>();
 const localDay = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 export const dayKey = (iso: string) => {
@@ -61,7 +62,6 @@ export const dayKey = (iso: string) => {
   if (key === undefined) {
     const d = valid(iso);
     key = d ? localDay(d) : iso.slice(0, 10);
-    if (dayKeys.size >= 20000) dayKeys.clear();
     dayKeys.set(iso, key);
   }
   return key;
