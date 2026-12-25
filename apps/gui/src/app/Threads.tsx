@@ -13,7 +13,7 @@ import { ApiError, errorText, type Group } from "../lib/api";
 import { plain, shortWhen } from "../lib/format";
 import { prepares } from "../lib/prepare";
 import { actions, getState, useStore, useTeam } from "../lib/store";
-import { arrange, PARTS, projectOf, threadsOf, threadsOn, threadTitle } from "../lib/threads";
+import { arrange, PARTS, projectOf, stateOf, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
 import { confirmAction } from "../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
@@ -341,6 +341,10 @@ function ThreadRow({
     busy.length > 0 && t("threads.atWork", { names: names(busy) }),
     waiting.length > 0 && t("threads.waitedFor", { names: names(waiting) }),
   ].filter(Boolean);
+  // where the thread is the task: where it stands, in its owner's words, how far it is, and its owner
+  const work = g.closed_at || g.draft ? undefined : g.work;
+  const state = work && stateOf(g);
+  const line = work?.note && state !== "asks" ? { who: work.note.who, text: work.note.text } : last;
   return (
     <button
       type="button"
@@ -377,7 +381,7 @@ function ThreadRow({
         {at && <time>{shortWhen(at)}</time>}
       </span>
       <span className="thread-last">
-        <span className="clip fill">
+        <span className={`clip fill${state === "asks" ? " thread-asks" : ""}`}>
           {draft ? (
             <>
               <em>[{t("threads.draft")}]</em> {draft}
@@ -387,8 +391,8 @@ function ThreadRow({
           ) : g.draft ? (
             t("threads.notBegun")
           ) : (
-            last &&
-            t("threads.line", { who: last.who === "boss" ? t("threads.you") : last.who, text: plain(last.text) })
+            line &&
+            t("threads.line", { who: line.who === "boss" ? t("threads.you") : line.who, text: plain(line.text) })
           )}
         </span>
         {from && from.project !== undefined && (
@@ -396,14 +400,25 @@ function ThreadRow({
             <Icon name="branch" size={12} />
           </span>
         )}
-        {who.length > 0 && (
+        {!!work?.steps.total && (
+          <span className="thread-count" {...tip(t("threads.steps", work.steps))}>
+            {work.steps.done}/{work.steps.total}
+          </span>
+        )}
+        {work && (
+          <span className="thread-faces" {...tip([t("threads.owner", { name: work.owner }), ...who].join(" · "))}>
+            <Avatar form={forms[work.owner]} seed={work.owner} size="sm" working={state === "working"} />
+          </span>
+        )}
+        {state === "stopped" && <span className="pill need">{t("threads.state.stopped")}</span>}
+        {!work && who.length > 0 && (
           <span className="thread-faces" {...tip(who.join(" · "))}>
             {[...busy, ...waiting].slice(0, FACES).map((n) => (
               <Avatar key={n} form={forms[n]} seed={n} size="sm" working={busy.includes(n)} />
             ))}
           </span>
         )}
-        {!!g.waiting && !g.closed_at && (
+        {!!g.waiting && !g.closed_at && !work && (
           <span className="pill need" {...tip(t("rail.waiting", { count: g.waiting }))}>
             <Icon name="beacon" size={12} />
             {t("rail.decide")}

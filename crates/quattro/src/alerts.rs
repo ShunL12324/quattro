@@ -44,12 +44,30 @@ fn key(member: &Member, kind: &str) -> String {
     format!("m{}:{kind}", member.id)
 }
 
-/// Tells the member's lead, once for this problem (`what` tells one from another).
+/// Tells the member's lead, once for this problem (`what` tells one from another). Of who answers
+/// for a thread that is a task, the project's lead hears, in the main chat.
 fn tell(app: &App, member: &Member, kind: &str, what: &str, note: String) {
-    if member.is_lead || !app.told.first(&key(member, kind), what) {
-        return;
+    let thread = {
+        let db = app.db();
+        db.group(member.group_id).ok().filter(|g| member.is_lead && g.thread_tasks).and_then(|g| Some((g.project?, g)))
+    };
+    let (to, note) = match thread {
+        Some((project, g)) => {
+            let title = g.title.unwrap_or_default();
+            (
+                project,
+                format!(
+                    "{note} It answers for thread #{} \"{title}\": message it there, not here (`quattro --group {} say …`), or give the thread another owner (`quattro thread owner NAME --thread {}`).",
+                    g.id, g.id, g.id
+                ),
+            )
+        }
+        None if member.is_lead => return,
+        None => (member.group_id, note),
+    };
+    if app.told.first(&key(member, kind), what) {
+        app.note_to_lead(to, &note);
     }
-    app.note_to_lead(member.group_id, &note);
 }
 
 /// A member's turn failed (`log`: the run's log).

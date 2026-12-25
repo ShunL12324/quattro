@@ -994,6 +994,9 @@ function applyEvent(e: DaemonEvent) {
       if (inProject(e.group.id) && cwd !== e.group.cwd) void refreshChanges(e.group.id);
       break;
     }
+    case "work":
+      set((s) => ({ groups: listed(s.groups, e.group_id, () => ({ work: e.work })) }));
+      break;
     case "group_removed": {
       const wasActive = state.active === e.group_id;
       const gone = state.groups.find((g) => g.id === e.group_id);

@@ -13,7 +13,7 @@ import { actions, useStore, useTeam } from "../../lib/store";
 import { mainOf } from "../../lib/threads";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
-import { Help } from "../../ui/Form";
+import { Help, Toggle } from "../../ui/Form";
 import { Select } from "../../ui/Select";
 import { Recruit } from "../members/Recruit";
 import { Detail } from "./Detail";
@@ -155,6 +155,25 @@ export function GroupSettings({ groupId }: { groupId: number }) {
               ]}
             />
           </Setting>
+        )}
+
+        {group.thread_tasks !== undefined && (
+          <div className="setting-row">
+            <div className="stack">
+              <b>{t("settings.threadTasks")}</b>
+              <small>{t("settings.threadTasksHelp")}</small>
+            </div>
+            <Toggle
+              on={group.thread_tasks}
+              label={t("settings.threadTasks")}
+              onChange={(on) =>
+                void api
+                  .setThreadTasks(group.id, on)
+                  .then(() => actions.reload())
+                  .catch((e: unknown) => actions.fail(errorText(e)))
+              }
+            />
+          </div>
         )}
 
         <div className="setting-row">

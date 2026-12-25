@@ -86,6 +86,8 @@ pub struct App {
     pub told: crate::alerts::Told,
     /// Whose turn waits for a place (crate::places).
     pub places: crate::places::Places,
+    /// How the threads stand, for the app.
+    pub work: crate::work::Watch,
 }
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
@@ -226,6 +228,7 @@ impl App {
             usage: Default::default(),
             told: Default::default(),
             places: Default::default(),
+            work: Default::default(),
         })
     }
 
@@ -277,6 +280,12 @@ impl App {
     }
 
     pub fn emit(&self, e: Event) {
+        // (how a thread stands follows from these: crate::work)
+        if let Event::Group { .. } | Event::Message { .. } | Event::Member { .. } | Event::Card { .. } = &e
+            && let Some(group) = e.group_id()
+        {
+            self.mark(group);
+        }
         let _ = self.events.send(e);
     }
 
@@ -595,6 +604,7 @@ impl App {
         self.system_message(told, crate::coded::Notice::thread_closed(by, id, title, result));
         // (its lead no longer waits on the questions withdrawn)
         self.waiting_changed(id);
+        self.thread_done(&g);
         Ok(g)
     }
 
@@ -686,7 +696,7 @@ impl App {
         if text.is_empty() && extra.attachments.is_empty() {
             return Err(coded("message_empty", json!({}), "empty message"));
         }
-        let (msg, woken, group, routed) = {
+        let (msg, woken, group, routed, step) = {
             let db = self.db();
             // (a notice still lands: a wake-up that fires waits there with the rest)
             if sender != SYSTEM {
@@ -757,6 +767,19 @@ impl App {
                     extra.meta = Some(meta);
                 }
             }
+            // what a member says about the work wakes whom it is for (crate::work)
+            let here = db.group(group_id)?;
+            let plan = match &extra.step {
+                Some(said) if sender != BOSS && sender != SYSTEM => {
+                    Some(crate::work::plan(&db, &here, &members, sender, said, &mentions)?)
+                }
+                _ => None,
+            };
+            if let Some(p) = &plan {
+                let mut meta = extra.meta.take().unwrap_or_else(|| json!({}));
+                meta["step"] = serde_json::to_value(&p.said)?;
+                extra.meta = Some(meta);
+            }
             let extra = &extra;
             let kind = if extra.note {
                 "note"
@@ -778,6 +801,25 @@ impl App {
             let mut woken = vec![];
             let mut routed = vec![];
             let mut targets = route(sender, &mentions, &members);
+            // (whom it also names hears of it as of any sentence)
+            let mut named = vec![];
+            if let Some(p) = &plan {
+                (targets, named) = members
+                    .iter()
+                    .filter(|m| p.to.contains(&m.name) || targets.iter().any(|t| t.id == m.id))
+                    .partition(|m| p.to.contains(&m.name));
+            }
+            let stepped = plan.is_some();
+            let step = plan.map(|p| crate::work::carry_out(&db, &p, &msg)).transpose()?.flatten();
+            // moved here: the thread's owner answers for it, whoever it names
+            if extra.meta.as_ref().is_some_and(|m| m.get("moved_from").is_some())
+                && let Some(lead) = members.iter().find(|m| m.is_lead)
+                && !targets.iter().any(|t| t.id == lead.id)
+            {
+                targets.push(lead);
+            }
+            let held = crate::work::holds(&db, &here, &members, sender)?
+                .then(|| chrono::Utc::now().timestamp_millis() + crate::work::HELD.as_millis() as i64);
             // from an IM the boss talks to the lead: a member it names gets it too, the lead always
             if sender == BOSS
                 && extra.meta.as_ref().is_some_and(|m| m.get("via").is_some())
@@ -786,17 +828,31 @@ impl App {
             {
                 targets.push(lead);
             }
-            for m in targets {
+            let at_once = stepped || extra.ask;
+            let each = targets.into_iter().map(|m| (m, held.filter(|_| !at_once)));
+            for (m, held) in each.chain(named.into_iter().map(|m| (m, held))) {
+                if let Some(until) = held {
+                    db.route_held(m.id, msg.id, until)?;
+                }
                 if let Some(member) = db.wake_with(m, msg.id)? {
                     woken.push(member);
                 }
-                routed.push(m.id);
+                if held.is_none() {
+                    routed.push(m.id);
+                }
             }
-            (msg, woken, group, routed)
+            (msg, woken, group, routed, step)
         };
         // a note is for its members only: the app never shows it (crate::alerts)
         if !extra.note {
             self.emit(Event::Message { group_id, message: msg.clone() });
+        }
+        if let Some(card) = step {
+            if card.open.as_ref().is_some_and(|o| o.kind == crate::model::SaidKind::Finished) {
+                self.emit(Event::HandedBack { group_id, card: card.id, member: sender.to_string() });
+            }
+            self.emit(Event::Card { group_id, card });
+            self.waiting_changed(group_id);
         }
         self.deliver_live(group_id, &routed);
         for m in &woken {
@@ -1117,10 +1173,13 @@ impl App {
     pub fn dismiss(&self, group_id: i64, by: &str, name: &str) -> Result<()> {
         self.require_lead_or_boss(group_id, by)?;
         let m = self.member(group_id, name)?;
-        if m.is_lead {
+        let places = self.db().places(m.id)?;
+        // (in a thread the lead is whoever answers for it)
+        let main = self.main_of(group_id);
+        if places.iter().any(|m| m.is_lead && m.group_id == main) {
             return Err(coded("lead_not_dismissable", json!({}), "the lead cannot be dismissed"));
         }
-        let places = self.db().places(m.id)?;
+        self.hand_on_threads(&places, by)?;
         for m in &places {
             self.dismiss_from(m, by)?;
         }
@@ -1194,11 +1253,11 @@ impl App {
             return Ok(m);
         }
         // (every member's rules say to bring things to @lead)
-        if m.is_lead {
+        let main = self.main_of(group_id);
+        if self.db().places(m.id)?.iter().any(|m| m.is_lead && m.group_id == main) {
             return Err(coded("lead_not_renamable", json!({}), "the lead keeps its name; give it a title instead"));
         }
         check_name(to)?;
-        let main = self.main_of(group_id);
         let places = {
             let db = self.db();
             if db.has_member(main, to)? {
@@ -1296,7 +1355,7 @@ impl App {
         }
     }
 
-    fn require_lead_or_boss(&self, group_id: i64, by: &str) -> Result<()> {
+    pub(crate) fn require_lead_or_boss(&self, group_id: i64, by: &str) -> Result<()> {
         if by == BOSS {
             return Ok(());
         }

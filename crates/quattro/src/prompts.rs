@@ -3,10 +3,18 @@
 
 use std::path::Path;
 
-use crate::model::{BOSS, Card, Group, Member, Message};
+use crate::model::{BOSS, Card, Group, Member, Message, Said, SaidKind, ThreadWork};
 
 const PLAYBOOK: &str = include_str!("../prompts/playbook.md");
 const LEAD: &str = include_str!("../prompts/lead.md");
+/// Where threads are tasks (crate::work): for everyone; for who answers for a thread; and, instead
+/// of the lead's duties, for the lead in the main chat.
+const TASKS: &str = include_str!("../prompts/tasks.md");
+const OWNER: &str = include_str!("../prompts/owner.md");
+const FRONT_DESK: &str = include_str!("../prompts/front-desk.md");
+/// Where the part of the lead's duties begins that they keep: about the boss, other projects and IM
+/// channels; and where the board's begins, which the front desk has no use for.
+const KEPT: (&str, &str) = ("## Asking the boss", "## Board basics");
 
 const USAGE: &str = include_str!("../prompts/guide-usage.md");
 
@@ -51,9 +59,19 @@ pub fn worktrees_dir(cwd: &str) -> String {
 /// Standing rules for a member: playbook, lead duties, custom instructions.
 pub fn system(v: &Vars) -> String {
     let mut s = v.render(PLAYBOOK);
+    let tasks = v.group.thread_tasks;
+    if tasks {
+        s.push_str(&v.render(TASKS));
+    }
     if v.member.is_lead {
         s.push('\n');
-        s.push_str(&v.render(LEAD));
+        let desk = v.group.project.is_none();
+        let kept = &LEAD[LEAD.find(KEPT.0).unwrap_or(0)..];
+        s.push_str(&match (tasks, desk) {
+            (false, _) => v.render(LEAD),
+            (true, false) => v.render(OWNER) + "\n" + &v.render(kept),
+            (true, true) => v.render(FRONT_DESK) + &v.render(&kept[..kept.find(KEPT.1).unwrap_or(kept.len())]),
+        });
     }
     let custom = v.member.instructions.trim();
     if !custom.is_empty() {
@@ -96,7 +114,7 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
             .collect();
         format!("[sent to {}] ", each.join(", "))
     });
-    let on = format!("{on}{}{}", from.unwrap_or_default(), to.unwrap_or_default());
+    let on = format!("{on}{}{}{}", from.unwrap_or_default(), to.unwrap_or_default(), about_work(m));
     let text = m.text.trim().replace('\n', "\n      ");
     let reply = m.reply_to.map(|id| format!("(reply to #{id}) ")).unwrap_or_default();
     let files = if m.attachments.is_empty() {
@@ -105,6 +123,34 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
         format!("\n      attachments: {}", m.attachments.join(", "))
     };
     format!("{marker} #{} [{time}] {sender}: {via}{on}{ask}{reply}{text}{files}", m.id)
+}
+
+/// What a message says about the work, and where it went (crate::work).
+fn about_work(m: &Message) -> String {
+    let Some(meta) = &m.meta else { return String::new() };
+    let mut s = String::new();
+    if let Ok(step) = serde_json::from_value::<Said>(meta["step"].clone()) {
+        let what = match step.kind {
+            SaidKind::Finished => "finished".to_string(),
+            SaidKind::Question => format!("question, reply with `quattro answer {}`", m.id),
+            SaidKind::Answer => step.answers.map_or("answer".into(), |id| format!("answer to #{id}")),
+            SaidKind::SentBack => "sent back".into(),
+            SaidKind::Problem => "problem".into(),
+            SaidKind::Note => "progress".into(),
+        };
+        let card = step.card.map(|c| format!(", #card-{c}")).unwrap_or_default();
+        s.push_str(&format!("[{what}{card}] "));
+    }
+    if let Some(t) = meta["moved_to"]["thread"].as_i64() {
+        s.push_str(&format!("[went to thread #{t}, which answers for it] "));
+    }
+    if meta["moved_back"] == true {
+        s.push_str("[the boss took it back from a thread: it is for this chat] ");
+    }
+    if meta["withdrawn"] == true {
+        s.push_str("[taken back by the boss] ");
+    }
+    s
 }
 
 /// Concise working state for wake-up prompts: action category instead of raw command lines.
@@ -181,6 +227,16 @@ pub fn format_card(c: &Card, all: &[Card]) -> String {
         s.push_str(&format!(" · subtask of #card-{p}"));
     }
     s.push_str(&waits(c));
+    if let Some(o) = &c.open {
+        let what = match o.kind {
+            SaidKind::Finished => "finished, not looked at yet",
+            SaidKind::Question => "open question",
+            SaidKind::Problem => "problem",
+            SaidKind::SentBack => "sent back",
+            SaidKind::Answer | SaidKind::Note => "",
+        };
+        s.push_str(&format!(" · {what} (#{} from {})", o.message, o.by));
+    }
     s
 }
 
@@ -234,6 +290,45 @@ pub struct Wake<'a> {
     pub library: Option<String>,
     /// For the lead: the relay budget, once most of it is spent (`relay`).
     pub relay: Option<String>,
+    /// Where threads are tasks: how this one stands; in the main chat, for its lead: every open one.
+    pub work: Vec<(i64, String, ThreadWork)>,
+}
+
+/// One thread that is a task: its number and title, and how it stands.
+fn format_work(id: i64, title: &str, w: &ThreadWork) -> String {
+    let mut s = format!("#{id} {title} · {} · owner {}", w.state, w.owner);
+    if w.steps.total > 0 {
+        s.push_str(&format!(" · {} of {} steps done", w.steps.done, w.steps.total));
+    }
+    if !w.waiting_on.is_empty() {
+        let on: Vec<String> = w.waiting_on.iter().map(|t| format!("#{t}")).collect();
+        s.push_str(&format!(" · waits on thread {}", on.join(", ")));
+    }
+    if !w.goal.is_empty() {
+        s.push_str(&format!("\n  goal: {}", w.goal.replace('\n', "\n  ")));
+    }
+    if let Some(n) = &w.note {
+        s.push_str(&format!("\n  last: {}: {}", n.who, n.text));
+    }
+    s
+}
+
+/// The task a thread is, or the open threads as the front desk sees them.
+fn work(w: &Wake) -> String {
+    if w.group.project.is_none() {
+        let list: Vec<String> = w.work.iter().map(|(id, t, k)| format!("- {}\n", format_work(*id, t, k))).collect();
+        return format!("## Open threads\n{}\n", if list.is_empty() { "(none)\n".into() } else { list.concat() });
+    }
+    let Some((id, title, k)) = w.work.first() else { return String::new() };
+    let mut s = format!("## This task\n{}\n", format_work(*id, title, k));
+    if w.for_lead {
+        s.push_str("You are its owner: you answer for it.\n");
+        if k.goal.is_empty() {
+            s.push_str("It has no goal yet: set it with `quattro thread goal \"WHAT IS TRUE WHEN IT IS DONE\"`.\n");
+        }
+    }
+    s.push('\n');
+    s
 }
 
 /// The lead's line about the relay budget.
@@ -277,6 +372,9 @@ pub fn wake(w: &Wake) -> String {
     let mut s = format!("[quattro] You were woken up in \"{}\".\n\n", w.group.name);
     if w.group.project.is_some() {
         s.push_str(&thread(w));
+    }
+    if w.group.thread_tasks && (w.for_lead || w.group.project.is_some()) {
+        s.push_str(&work(w));
     }
     s.push_str(&format!("## Team\n{}\n", format_team(w.team)));
     if let Some(r) = &w.relay {
@@ -429,6 +527,7 @@ mod tests {
 
     fn group() -> Group {
         Group {
+            thread_tasks: false,
             id: 1,
             name: "g".into(),
             cwd: "/p".into(),
@@ -468,6 +567,7 @@ mod tests {
                 boss_on: None,
                 library: None,
                 relay: None,
+                work: vec![],
             })
         };
         let new = Group { project: Some(1), title: Some("Footer".into()), titled: false, ..group() };
@@ -487,6 +587,68 @@ mod tests {
         for (title, name) in [("Footer", "g · Footer"), ("Footer", "g · Footer (2)"), ("a · b", "g · a · b")] {
             assert_eq!(of(&Group { project: Some(1), title: Some(title.into()), name: name.into(), ..group() }), main);
         }
+    }
+
+    /// Where threads are tasks: everyone's rules, the front desk's brief in the main chat, the
+    /// owner's in a thread; elsewhere nothing of it.
+    #[test]
+    fn who_answers_for_a_task_has_a_brief_of_their_own() {
+        let of = |lead: bool, project: Option<i64>, thread_tasks: bool| {
+            let m = member(lead);
+            system(&Vars { member: &m, group: &Group { thread_tasks, project, ..group() }, scratch: "/s" })
+        };
+        let headings = |s: &str| -> Vec<String> {
+            s.lines().filter_map(|l| l.strip_prefix("## ")).skip(4).map(String::from).collect()
+        };
+        let about = ["Asking the boss", "Cross-group coordination", "IM channels"];
+        let tasks = "Threads are the tasks";
+        assert_eq!(headings(&of(false, Some(1), true)), [tasks]);
+        assert_eq!(headings(&of(true, None, true)), [&[tasks, "The front desk"][..], &about].concat());
+        let owner = [&[tasks, "Answering for this thread"][..], &about, &["Board basics"]].concat();
+        assert_eq!(headings(&of(true, Some(1), true)), owner);
+        assert_eq!(headings(&of(true, None, false)), [&["Leading the team"][..], &about, &["Board basics"]].concat());
+        assert_eq!(of(true, None, false), of(true, Some(1), false));
+        for s in [of(true, None, true), of(true, Some(1), true)] {
+            assert!(!s.contains("{{") && non_english(&s).is_none());
+        }
+
+        // the wake-up: the front desk sees every open thread, a member in a thread its own
+        let work = ThreadWork {
+            goal: "It is right.".into(),
+            owner: "kai".into(),
+            state: "working".into(),
+            since: String::new(),
+            note: None,
+            steps: crate::model::Steps { done: 1, total: 4 },
+            after: vec![],
+            waiting_on: vec![7],
+        };
+        let m = member(true);
+        let g = Group { thread_tasks: true, ..group() };
+        let of = |g: &Group, for_lead: bool| {
+            wake(&Wake {
+                group: g,
+                for_lead,
+                origin: None,
+                team: std::slice::from_ref(&m),
+                messages: &[],
+                omitted: 0,
+                omitted_before: 0,
+                my_cards: &[],
+                cards: &[],
+                im: None,
+                boss_on: None,
+                library: None,
+                relay: None,
+                work: vec![(5, "Footer".into(), work.clone())],
+            })
+        };
+        let line = "#5 Footer · working · owner kai · 1 of 4 steps done · waits on thread #7\n  goal: It is right.";
+        assert!(of(&g, true).contains(&format!("## Open threads\n- {line}")));
+        assert!(!of(&g, false).contains("Open threads"));
+        let thread = Group { project: Some(1), ..g };
+        assert!(of(&thread, false).contains(&format!("## This task\n{line}")));
+        assert!(of(&thread, true).contains("You are its owner"));
     }
 
     #[test]
@@ -567,6 +729,7 @@ mod tests {
                 boss_on,
                 library: None,
                 relay: None,
+                work: vec![],
             })
         };
         let s = woken(Some("PC-1".into()));

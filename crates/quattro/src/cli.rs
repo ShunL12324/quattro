@@ -115,6 +115,50 @@ pub enum Cmd {
         recommend: Option<String>,
         text: Vec<String>,
     },
+    /// Where threads are tasks: your step is finished. Wakes the thread's owner, who closes it or
+    /// sends it back
+    Done {
+        #[command(flatten)]
+        said: SaidArgs,
+        /// The step (default: your one card in progress)
+        #[arg(long, value_parser = card_id)]
+        card: Option<i64>,
+    },
+    /// Where threads are tasks: ask what you cannot go on without. Wakes the owner, or whom you
+    /// name with `@name`
+    Question {
+        #[command(flatten)]
+        said: SaidArgs,
+        #[arg(long, value_parser = card_id)]
+        card: Option<i64>,
+    },
+    /// Where threads are tasks: answer a member's question. Wakes who asked
+    Answer {
+        /// The question's message
+        #[arg(value_parser = message_id)]
+        message: i64,
+        #[command(flatten)]
+        said: SaidArgs,
+    },
+    /// Where threads are tasks: you are stuck, or the goal will be missed. Wakes the owner
+    Problem {
+        #[command(flatten)]
+        said: SaidArgs,
+        #[arg(long, value_parser = card_id)]
+        card: Option<i64>,
+    },
+    /// Where threads are tasks: send a step back with what to change (owner only). Wakes who did it
+    Back {
+        #[arg(value_parser = card_id)]
+        card: i64,
+        #[command(flatten)]
+        said: SaidArgs,
+    },
+    /// Where threads are tasks: progress in one line, shown on the thread. Wakes nobody
+    Note {
+        #[command(flatten)]
+        said: SaidArgs,
+    },
     /// Show messages you have not seen yet
     Read {
         /// Show history before this message id instead (does not mark anything read)
@@ -229,6 +273,17 @@ pub enum Cmd {
     Reload { name: Option<String> },
 }
 
+/// What is said along with a change of the work.
+#[derive(clap::Args)]
+pub struct SaidArgs {
+    #[arg(long)]
+    file: Option<PathBuf>,
+    /// A file to show with it; repeatable
+    #[arg(long = "attach")]
+    attach: Vec<PathBuf>,
+    text: Vec<String>,
+}
+
 #[derive(Subcommand)]
 pub enum CardCmd {
     /// Add a card
@@ -306,6 +361,57 @@ pub enum CardCmd {
 pub enum ThreadCmd {
     /// Give the thread you are in a title (lead only)
     Title { title: Vec<String> },
+    /// Where threads are tasks: open one (lead only), from a message of the boss's
+    /// (`thread open MESSAGE "TITLE"`) or in your own words (`thread open "TITLE" --goal …`)
+    Open {
+        /// The message (optional), then the title
+        #[arg(required = true)]
+        what: Vec<String>,
+        /// What is true when it is done, and all its owner needs to know
+        #[arg(long, default_value = "")]
+        goal: String,
+        /// Who answers for it (default: you)
+        #[arg(long)]
+        owner: Option<String>,
+        /// Threads it waits on (comma-separated)
+        #[arg(long, value_delimiter = ',', value_parser = message_id)]
+        after: Vec<i64>,
+        /// Cards of this chat that become its steps (comma-separated)
+        #[arg(long, value_delimiter = ',', value_parser = card_id)]
+        cards: Vec<i64>,
+    },
+    /// Where threads are tasks: pass a message of the boss's on to an open thread (lead only)
+    Pass {
+        #[arg(value_parser = message_id)]
+        message: i64,
+        #[arg(value_parser = message_id)]
+        thread: i64,
+    },
+    /// Where threads are tasks: say what this thread is for (owner)
+    Goal {
+        #[arg(required = true)]
+        goal: Vec<String>,
+        /// Another thread (lead)
+        #[arg(long, value_parser = message_id)]
+        thread: Option<i64>,
+    },
+    /// Where threads are tasks: somebody else answers for this thread from now on (owner). They are
+    /// told
+    Owner {
+        name: String,
+        /// Another thread (lead)
+        #[arg(long, value_parser = message_id)]
+        thread: Option<i64>,
+    },
+    /// Where threads are tasks: the threads this one waits on, all of them; its owner is woken when
+    /// the last is done. Without any: none
+    After {
+        #[arg(value_delimiter = ',', value_parser = message_id)]
+        after: Vec<i64>,
+        /// Another thread (lead)
+        #[arg(long, value_parser = message_id)]
+        thread: Option<i64>,
+    },
     /// Close the thread you are in with what came of it, in one line (lead only): nothing goes on in
     /// it until the boss reopens it. Refused while the boss has an open question there
     Close {
@@ -396,6 +502,12 @@ fn card_id(s: &str) -> Result<i64, String> {
     let t = t.strip_prefix('#').unwrap_or(t);
     let t = t.strip_prefix("card-").unwrap_or(t);
     t.parse().map_err(|_| format!("{s:?} is not a card id (e.g. 12 or #card-12)"))
+}
+
+/// A message or thread number as written anywhere: `12`, `#12`.
+fn message_id(s: &str) -> Result<i64, String> {
+    let t = s.trim();
+    t.strip_prefix('#').unwrap_or(t).parse().map_err(|_| format!("{s:?} is not a number (e.g. 12 or #12)"))
 }
 
 #[derive(Subcommand)]
@@ -770,6 +882,30 @@ fn name_note(ctx: &Ctx, name: &str) {
     }
 }
 
+/// Says something about the work (crate::work).
+fn say_step(ctx: &Ctx, said: SaidArgs, step: Value) -> Result<()> {
+    let (text, attachments) = message_parts(ctx, said.file, said.text, &said.attach)?;
+    let body = json!({ "sender": ctx.me, "text": text, "attachments": attachments, "step": step });
+    let v: Value = ctx.client.json("POST", &ctx.path("/messages"), Some(body))?;
+    let card = v["meta"]["step"]["card"].as_i64().map(|c| format!(" on #card-{c}")).unwrap_or_default();
+    println!("posted #{}{card}", v["id"]);
+    Ok(())
+}
+
+/// Changes what a thread is for, who answers for it or what it waits on.
+fn thread_work(ctx: &Ctx, thread: Option<i64>, mut body: Value) -> Result<()> {
+    body["by"] = json!(ctx.me);
+    let path = thread.map_or_else(|| ctx.path("/work"), |t| format!("/api/groups/{t}/work"));
+    let w: Value = ctx.client.json("PATCH", &path, Some(body))?;
+    println!(
+        "owner {} · {} · goal: {}",
+        w["owner"].as_str().unwrap_or("?"),
+        w["state"].as_str().unwrap_or("?"),
+        w["goal"]
+    );
+    Ok(())
+}
+
 /// A thread in one line: its number, title and where it stands.
 fn format_thread(t: &Value) -> String {
     let names = |k: &str| -> Vec<&str> { t[k].as_array().into_iter().flatten().filter_map(Value::as_str).collect() };
@@ -777,6 +913,8 @@ fn format_thread(t: &Value) -> String {
         format!("closed{}", t["result"].as_str().map(|r| format!(": {r}")).unwrap_or_default())
     } else {
         let mut parts = vec![];
+        parts.extend(t["work"]["owner"].as_str().map(|o| format!("owner {o}")));
+        parts.extend(t["work"]["state"].as_str().map(str::to_string));
         parts.extend((!names("at_work").is_empty()).then(|| format!("at work: {}", names("at_work").join(", "))));
         parts.extend((!names("waited_for").is_empty()).then(|| format!("waiting: {}", names("waited_for").join(", "))));
         parts.extend(t["waiting"].as_i64().filter(|n| *n > 0).map(|n| format!("{n} open questions to the boss")));
@@ -962,6 +1100,12 @@ pub fn run(cli: Cli) -> Result<()> {
             )?;
             println!("posted #{}{}", v["id"], pushed_note(&v));
         }
+        Cmd::Done { said, card } => say_step(&ctx, said, json!({ "kind": "finished", "card": card }))?,
+        Cmd::Question { said, card } => say_step(&ctx, said, json!({ "kind": "question", "card": card }))?,
+        Cmd::Answer { message, said } => say_step(&ctx, said, json!({ "kind": "answer", "answers": message }))?,
+        Cmd::Problem { said, card } => say_step(&ctx, said, json!({ "kind": "problem", "card": card }))?,
+        Cmd::Back { card, said } => say_step(&ctx, said, json!({ "kind": "sent_back", "card": card }))?,
+        Cmd::Note { said } => say_step(&ctx, said, json!({ "kind": "note" }))?,
         Cmd::Read { before: Some(before), limit } => {
             let msgs: Vec<Message> =
                 c.json("GET", &ctx.path(&format!("/messages?before={before}&limit={limit}")), None)?;
@@ -1169,6 +1313,32 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Thread { cmd: Some(ThreadCmd::Title { title }) } => {
             let g: Group = c.json("PATCH", &ctx.path(""), Some(json!({ "by": ctx.me, "title": title.join(" ") })))?;
             println!("this thread is now {:?}", g.title.unwrap_or_default());
+        }
+        Cmd::Thread { cmd: Some(ThreadCmd::Open { mut what, goal, owner, after, cards }) } => {
+            let from = (what.len() > 1).then(|| message_id(&what[0]).ok()).flatten();
+            if from.is_some() {
+                what.remove(0);
+            }
+            let body = json!({
+                "by": ctx.me, "title": what.join(" "), "goal": goal, "owner": owner, "after": after, "cards": cards,
+            });
+            let path = from.map_or_else(|| ctx.path("/threads"), |m| ctx.path(&format!("/messages/{m}/move")));
+            let v: Value = c.json("POST", &path, Some(body))?;
+            println!("opened thread #{} {}", v["group"]["id"], v["group"]["title"].as_str().unwrap_or_default());
+        }
+        Cmd::Thread { cmd: Some(ThreadCmd::Pass { message, thread }) } => {
+            let body = json!({ "by": ctx.me, "thread": thread });
+            let v: Value = c.json("POST", &ctx.path(&format!("/messages/{message}/move")), Some(body))?;
+            println!("#{message} went to thread #{thread} {}", v["group"]["title"].as_str().unwrap_or_default());
+        }
+        Cmd::Thread { cmd: Some(ThreadCmd::Goal { goal, thread }) } => {
+            thread_work(&ctx, thread, json!({ "goal": goal.join(" ") }))?
+        }
+        Cmd::Thread { cmd: Some(ThreadCmd::Owner { name, thread }) } => {
+            thread_work(&ctx, thread, json!({ "owner": name.trim_start_matches('@') }))?
+        }
+        Cmd::Thread { cmd: Some(ThreadCmd::After { after, thread }) } => {
+            thread_work(&ctx, thread, json!({ "after": after }))?
         }
         Cmd::Thread { cmd: Some(ThreadCmd::Close { result, force }) } => {
             let body = json!({ "by": ctx.me, "closed": true, "result": result.join(" "), "force": force });

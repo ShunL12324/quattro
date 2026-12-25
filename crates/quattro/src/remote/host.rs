@@ -621,6 +621,9 @@ const ALLOWED: &[(&str, &str)] = &[
     ("POST", "/api/groups/{g}/threads"),
     ("GET", "/api/groups/{g}/office"),
     ("POST", "/api/groups/{g}/closed"),
+    ("PATCH", "/api/groups/{g}/work"),
+    ("POST", "/api/groups/{g}/messages/{id}/move"),
+    ("DELETE", "/api/groups/{g}/messages/{id}/move"),
     ("GET", "/api/groups/{g}/messages"),
     ("POST", "/api/groups/{g}/messages"),
     ("GET", "/api/groups/{g}/attachments"),
@@ -670,7 +673,7 @@ const ALLOWED: &[(&str, &str)] = &[
 ];
 
 /// What a group edit from a paired computer may change (not its folder, not its IM channel).
-const GROUP_FIELDS: &[&str] = &["name", "chain_budget", "title"];
+const GROUP_FIELDS: &[&str] = &["name", "chain_budget", "title", "thread_tasks"];
 
 pub fn allowed(method: &Method, route: &str) -> bool {
     ALLOWED.iter().any(|(m, r)| *m == method.as_str() && *r == route)
