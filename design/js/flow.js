@@ -63,6 +63,7 @@
     button.setAttribute("aria-pressed", "true");
     seg.slide?.cancel();
     $(".thumb", seg)?.remove();
+    seg.removeAttribute("data-sliding");
     if (reduced() || !button.offsetWidth) return;
     const end = anchor(button).getBoundingClientRect();
     const bounds = seg.getBoundingClientRect();
@@ -70,6 +71,7 @@
     bg.className = "thumb";
     bg.style.cssText = `left:${end.left - bounds.left}px;top:${end.top - bounds.top}px;width:${end.width}px;height:${end.height}px`;
     seg.append(bg);
+    seg.setAttribute("data-sliding", "");
     const run = animate(
       bg,
       [
@@ -80,7 +82,10 @@
       "ease",
     );
     seg.slide = run;
-    run.onfinish = run.oncancel = () => bg.remove();
+    run.onfinish = run.oncancel = () => {
+      if (bg.isConnected) seg.removeAttribute("data-sliding");
+      bg.remove();
+    };
   }
   function enter(app, previous) {
     if (reduced()) return;

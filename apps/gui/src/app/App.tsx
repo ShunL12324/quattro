@@ -44,6 +44,7 @@ import { RemoteRequests } from "./Remote";
 import { Settings } from "./Settings";
 import { ThreadPane } from "./Threads";
 import { TitleBar } from "./TitleBar";
+import { useTrafficLightInset } from "./trafficLights";
 
 // Preparing another group must not redraw the visible conversation or panel.
 const CachedChat = memo(ChatView);
@@ -523,6 +524,7 @@ export default function App() {
     s.taskDetail === null || s.active === null ? undefined : s.cards[s.active]?.find((c) => c.id === s.taskDetail),
   );
   const hasCaption = inTauri && !isMac;
+  const lights = useTrafficLightInset();
   const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
 
   return (
@@ -538,6 +540,7 @@ export default function App() {
         panel && dock.shown && !dock.laid ? "dock-flying" : "",
         hasCaption ? "has-caption" : "",
         inTauri && isMac ? "is-mac" : "",
+        inTauri && isMac && lights === 0 ? "is-fullscreen" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -546,7 +549,7 @@ export default function App() {
       // lies under it: the frame and the gaps between planes (here), and each column's header row
       data-tauri-drag-region
     >
-      <TitleBar railCompact={railCompact} onToggleRail={toggleRail} />
+      <TitleBar railCompact={railCompact} onToggleRail={toggleRail} lights={lights} />
       {panel && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext.Provider value={active === null ? null : groupRef(active).host}>

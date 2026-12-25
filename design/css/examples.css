@@ -21,6 +21,10 @@
 .desktop:has(.columns.inspecting) .panel-toggle {
   visibility: hidden;
 }
+/* The app's dialogs set the root's data-dialog-open instead (window.css). */
+.desktop:has(.shade) :is(.group-head h2, .profile-in h1) {
+  font-weight: 400;
+}
 .desktop.has-caption .team-surface > .section-title {
   margin-top: 0;
   padding-right: var(--caption-reserve);
