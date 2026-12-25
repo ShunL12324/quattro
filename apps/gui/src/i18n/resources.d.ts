@@ -1221,6 +1221,8 @@ export interface Resources {
       "resetSize": "Reset {{label}} to default ({{px}} px)";
       "pxUnit": "px";
       "motionHelp": "Turns off looping animations and most transitions. States and results still show.";
+      "newLook": "New look";
+      "newLookHelp": "Try the new layout. It is not finished; switched off, the app is as before.";
       "reduceMotion": "Reduce motion";
     };
     "engines": {
