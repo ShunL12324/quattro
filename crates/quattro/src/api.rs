@@ -668,9 +668,12 @@ struct ChangesQuery {
 async fn group_changes(State(app): AppState, Path(key): Path<String>, Query(q): Query<ChangesQuery>) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
-    let crate::changes::Snapshot { changes, stale, partial } = app.changes.get(app.main_of(g.id), dir, q.fresh).await?;
+    let main = app.main_of(g.id);
+    let crate::changes::Snapshot { changes, stale, partial } = app.changes.get(main, dir, q.fresh).await?;
+    let (roots, hidden) = app.placed(main, g.id, &changes)?;
+    // (`placed`: the roots say whose they are; an older daemon does not)
     Ok(Json(json!({
-        "roots": changes.roots, "roots_hidden": changes.roots_hidden, "stale": stale, "partial": partial,
+        "roots": roots, "roots_hidden": hidden, "placed": true, "stale": stale, "partial": partial,
     })))
 }
 
