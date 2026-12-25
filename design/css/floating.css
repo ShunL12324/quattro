@@ -21,7 +21,9 @@ body > #quattro-filters {
 }
 /* a list over a dialog is solid: what blurs under it is the dialog's own buttons */
 dialog :is(.action-pop, .select-pop, .menu, .picker) {
-  background: var(--surface-dialog);
+  /* so its quiet words need not stand out as over glass */
+  --dim: var(--text-4);
+  background: var(--surface-over);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

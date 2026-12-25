@@ -612,9 +612,9 @@
 
   /* Surfaces: what floats over others */
   --surface-menu: var(--float);
-  --surface-menu-chosen: var(--layer);
+  --surface-menu-chosen: var(--selected);
   --surface-tip: var(--float);
-  --surface-dialog: var(--float);
+  --surface-dialog: var(--paper);
   --surface-over: var(--float);
   --surface-notice: var(--float);
   --surface-peek: var(--float);
@@ -647,6 +647,7 @@
   --surface-track: var(--hover);
   --surface-track-chosen: var(--surface);
   --surface-track-press: var(--press);
+  --surface-switch: color-mix(in srgb, var(--ink) 50%, transparent);
   --surface-thumb: var(--thumb-hi);
   --surface-thumb-on: var(--on-key);
   --surface-meter: var(--seam);
@@ -782,8 +783,8 @@
   --edge-field-error: inset 0 0 0 var(--stroke) var(--bad);
   --edge-field-quiet: none;
   --edge-search: none;
-  --edge-switch: inset 0 0 0 var(--stroke) var(--muted);
-  --edge-switch-hover: 0 0 0 3px var(--hover), inset 0 0 0 var(--stroke) var(--line-heavy);
+  --edge-switch: none;
+  --edge-switch-hover: 0 0 0 3px var(--hover);
   --edge-switch-on: var(--drop-small);
   --edge-switch-on-hover: 0 0 0 3px var(--hover), var(--edge-switch-on);
   --edge-tick: inset 0 0 0 var(--stroke) var(--muted);
