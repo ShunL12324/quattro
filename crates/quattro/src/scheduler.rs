@@ -1225,21 +1225,20 @@ mod tests {
         app.waiting_changed(one);
         assert_eq!(waits(one, "c").as_deref(), Some("memory"));
 
-        // the boss's lead in the main chat never waits; one in a thread, or a member, does
+        // a lead the boss wrote to never waits, in the main chat or in a thread; a member does
         let hello = MessageExtra::default();
         let thread = app.begin_thread(one, "", None, "one more matter", &hello).unwrap().0.id;
         say(one, BOSS, "@lead @f both of you");
         tick(&app).unwrap();
         assert_eq!(at_work(one), ["lead", "a", "b"]);
-        assert_eq!(waits(thread, "lead").as_deref(), Some("memory"));
+        assert_eq!(at_work(thread), ["lead"]);
+        assert_eq!(waits(one, "f").as_deref(), Some("memory"));
         assert_eq!(member(one, "c").waiting.unwrap().since, since, "the same wait");
 
-        // room for one more (five just begun still grow): the one the boss wrote to, in the thread or
-        // the main chat, before who waits longer
-        memory(gb(4) + 6 * (150 << 20) + (50 << 20));
+        // room for one more (six just begun still grow): the one the boss wrote to, before who waits longer
+        memory(gb(4) + 7 * (150 << 20) + (50 << 20));
         tick(&app).unwrap();
-        let begun = (at_work(one).contains(&"f".to_string()), at_work(thread) == ["lead"]);
-        assert!(begun.0 != begun.1, "{begun:?}");
+        assert!(at_work(one).contains(&"f".to_string()));
         assert_eq!(waits(one, "c").as_deref(), Some("memory"));
 
         // plenty of memory: everyone begins, each once
