@@ -459,6 +459,7 @@ export interface MemberConfig {
   /** `configure` only: another name. */
   name?: string;
   title?: string;
+  figure?: string;
   role?: string;
   engine?: Engine;
   model?: string;
