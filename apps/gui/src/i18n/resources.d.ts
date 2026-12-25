@@ -216,6 +216,7 @@ export interface Resources {
       "waitedFor": "{{names}} waiting";
       "new": "New thread";
       "begin": "New thread";
+      "first": "Give each matter a thread of its own, with its own chat and tasks.";
       "beginIn": "New thread in {{project}}";
       "notBegun": "Not begun";
       "actions": "Thread actions";

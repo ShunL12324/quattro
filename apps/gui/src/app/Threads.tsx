@@ -13,7 +13,7 @@ import { ApiError, errorText, type Group } from "../lib/api";
 import { plain, shortWhen } from "../lib/format";
 import { prepares } from "../lib/prepare";
 import { actions, getState, useStore, useTeam } from "../lib/store";
-import { arrange, PARTS, projectOf, several, threadsOf, threadTitle } from "../lib/threads";
+import { arrange, PARTS, projectOf, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
 import { confirmAction } from "../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
@@ -226,7 +226,7 @@ export function ThreadList({
                 {t(`threads.${part}`)} <span>{here.length}</span>
               </h3>
             )}
-            {part === "main" && !words && threads.length > 1 && <OfficeRow project={project} onPick={onPick} />}
+            {part === "main" && !words && <OfficeRow project={project} onPick={onPick} />}
             {shown.map((r) => {
               const g = byId.get(r.id)!;
               if (renaming === r.id)
@@ -419,12 +419,12 @@ function ThreadRow({
   );
 }
 
-export function NewThreadButton({ project, className = "ib mini" }: { project: number; className?: string }) {
+function NewThreadButton({ project }: { project: number }) {
   const { t } = useTranslation("app");
   return (
     <button
       type="button"
-      className={className}
+      className="ib mini"
       aria-label={t("threads.begin")}
       {...tip(t("threads.begin"))}
       onClick={() => actions.newThread(project)}
@@ -438,6 +438,7 @@ export function NewThreadButton({ project, className = "ib mini" }: { project: n
 export function ThreadPane({ project }: { project: number }) {
   const { t } = useTranslation("app");
   const name = useStore((s) => s.groups.find((g) => g.id === project)?.name ?? "");
+  const alone = useStore((s) => !threadsOf(s.groups, project).length);
   const [find, setFind] = useState("");
   const list = useRef<HTMLDivElement>(null);
   return (
@@ -483,18 +484,27 @@ export function ThreadPane({ project }: { project: number }) {
       </label>
       <div className="thread-scroll" ref={list}>
         <ThreadList project={project} find={find} />
+        {alone && !find.trim() && (
+          <div className="thread-first">
+            <p>{t("threads.first")}</p>
+            <button type="button" className="btn" onClick={() => actions.newThread(project)}>
+              <Icon name="plus" size={14} />
+              {t("threads.begin")}
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   );
 }
 
-/** The conversation's title: the group's name, or the open thread's in a project with several. `page`: the name
+/** The conversation's title: the open thread's, or the group's name where it cannot have threads. `page`: the name
  *  of a page that takes the conversation's place. */
 export function ThreadHeading({ group, page }: { group: Group; page?: string }) {
   const { t } = useTranslation("app");
   const project = projectOf(group);
   const name = useStore((s) => s.groups.find((g) => g.id === project)?.name ?? "");
-  const threaded = useStore((s) => several(s.groups, group.id));
+  const threaded = useStore((s) => threadsOn(s.groups, group.id));
   const slim = useMediaQuery(NO_THREAD_COLUMN);
   const [renaming, setRenaming] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
