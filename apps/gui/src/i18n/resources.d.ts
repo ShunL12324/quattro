@@ -1139,6 +1139,9 @@ export interface Resources {
       "settings": "Settings";
       "steps": "Steps";
     };
+    "places": {
+      "settings": "Project settings";
+    };
     "settings": {
       "name": "Project name";
       "cwd": "Working folder";

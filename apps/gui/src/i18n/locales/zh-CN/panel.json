@@ -9,6 +9,9 @@
     "settings": "设置",
     "steps": "步骤"
   },
+  "places": {
+    "settings": "项目设置"
+  },
   "settings": {
     "name": "项目名",
     "cwd": "工作目录",
