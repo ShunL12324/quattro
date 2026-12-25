@@ -39,10 +39,6 @@
 /* the panel is folded away: the page lies on the conversation */
 .no-panel > .page-host > .detail-page {
   border-radius: var(--r-column);
-  background: var(--surface-over);
-
-  --behind: var(--surface-over);
-
   box-shadow: var(--depth-over);
 }
 
@@ -50,10 +46,6 @@
 .detail-page.is-wide {
   width: min(760px, calc(100% - var(--rail-compact) - var(--row-xl)));
   border-radius: var(--r-column);
-  background: var(--surface-over);
-
-  --behind: var(--surface-over);
-
   box-shadow: var(--depth-over);
 }
 
@@ -194,10 +186,6 @@
 @media (max-width: 1180px) {
   .desktop.threaded .detail-page {
     border-radius: var(--r-column);
-    background: var(--surface-over);
-
-    --behind: var(--surface-over);
-
     box-shadow: var(--depth-over);
   }
 

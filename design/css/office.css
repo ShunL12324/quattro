@@ -284,7 +284,8 @@
   gap: var(--u4);
   min-width: 0;
   min-height: 0;
-  padding: var(--u4) var(--u6) var(--u6);
+  /* with a tile's own margin its words start on the edge of the page's name */
+  padding: var(--u4) var(--u4) var(--u6);
   overflow: hidden auto;
   scrollbar-width: none;
   container-type: inline-size;
