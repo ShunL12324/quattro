@@ -575,6 +575,8 @@ export interface Resources {
       "gone": "In a thread that is gone";
       "undo": "Undo";
       "from": "From {{thread}}";
+      "where": "Where does this belong?";
+      "stay": "Keep it here";
     };
   };
   "common": {

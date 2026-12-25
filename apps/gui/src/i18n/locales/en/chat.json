@@ -221,6 +221,8 @@
     "moved": "In {{thread}}",
     "gone": "In a thread that is gone",
     "undo": "Undo",
-    "from": "From {{thread}}"
+    "from": "From {{thread}}",
+    "where": "Where does this belong?",
+    "stay": "Keep it here"
   }
 }

@@ -24,7 +24,7 @@ import { Files } from "./Files";
 import { Forks } from "./Forks";
 import { MarkdownBody } from "./Markdown";
 import { moveAction } from "./moveAction";
-import { MovedFrom, MovedTo } from "./Moved";
+import { MovedFrom, MovedTo, Where } from "./Moved";
 import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
 import { betweenMembers, keyOf } from "./rows";
 import { useNear, useRun } from "./runs";
@@ -467,7 +467,7 @@ export const MessageRow = memo(function MessageRow({
             </div>
             <Avatar form="you" title={t("common:role.you")} />
           </div>
-          <div className="receipt" data-moved={m.meta?.moved_to ? "" : undefined}>
+          <div className="receipt" data-moved={m.meta?.where ? "ask" : m.meta?.moved_to ? "" : undefined}>
             {m.meta?.via && (
               <span className="im-tag">
                 {m.meta.voice
@@ -478,7 +478,8 @@ export const MessageRow = memo(function MessageRow({
             <MovedFrom m={m} groupId={groupId} />
             {time}
             {m.meta?.moved_to && <MovedTo m={m} groupId={groupId} />}
-            {readBy !== undefined && !m.meta?.moved_to && (
+            {m.meta?.where && <Where m={m} groupId={groupId} />}
+            {readBy !== undefined && !m.meta?.moved_to && !m.meta?.where && (
               <ReadMark r={{ read: readBy, unread: unreadBy ?? "" }} forms={forms} groupId={groupId} />
             )}
           </div>
