@@ -24,11 +24,14 @@ import { OfficePage } from "../features/office/OfficePage";
 import { DetailPage } from "../features/panel/DetailPage";
 import { closePages } from "../features/panel/pages";
 import { Panel } from "../features/panel/Panel";
+import { ProjectPlaces } from "../features/panel/ProjectPlaces";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { followClicks } from "../lib/clicked";
+import { initialPrefs, useNewLook } from "../lib/prefs";
 import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
+import { useNewLook } from "../lib/prefs";
 import { projectOf, several, threadsOn, threadTitle } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -50,6 +53,7 @@ import { useTrafficLightInset } from "./trafficLights";
 // Preparing another group must not redraw the visible conversation or panel.
 const CachedChat = memo(ChatView);
 const CachedPanel = memo(Panel);
+const CachedPlaces = memo(ProjectPlaces);
 
 const DOCK_KEY = "quattro.dockWidth";
 const RAIL_KEY = "quattro.railCompact";
@@ -350,6 +354,8 @@ export default function App() {
   const activeHost = useStore((s) =>
     activeGroup?.host === undefined ? undefined : s.hosts.find((h) => h.id === activeGroup.host),
   );
+  const newLook = useNewLook();
+  const place = useStore((s) => s.place);
   const view = useStore((s) => s.view);
   const focusMember = useStore((s) => s.focusMember);
   const panelOpen = useStore((s) => s.panelOpen);
@@ -376,7 +382,8 @@ export default function App() {
   }
   const project = activeGroup && projectOf(activeGroup);
   const noColumn = useMediaQuery(NO_THREAD_COLUMN);
-  const threadPane = useStore((s) => !noColumn && active !== null && threadsOn(s.groups, active));
+  const newLook = useNewLook();
+  const threadPane = useStore((s) => !noColumn && active !== null && (newLook || threadsOn(s.groups, active)));
   const tight = useMediaQuery("(max-width: 1180px)") && threaded;
   const foldedPanel = useRef(false);
   const folding = useRef(false);
@@ -390,7 +397,8 @@ export default function App() {
   }, [tight]);
   // the pages go with the panel when it is closed by hand; a window made narrow keeps what is being read
   useEffect(() => {
-    if (!panelOpen && !folding.current) closePages();
+    // (with the new look they are not the panel's)
+    if (!panelOpen && !folding.current && !initialPrefs().newLook) closePages();
     folding.current = false;
   }, [panelOpen]);
   const railAsked = narrow ? !narrowExpanded : manualCompact;
@@ -589,6 +597,11 @@ export default function App() {
                   <GroupHeader />
                   <section className="main-body">
                     <GroupViews groupId={active} view={CachedChat} />
+                    {newLook && (
+                      <div className="chat-pages" data-place={place ?? undefined}>
+                        <GroupViews groupId={project!} view={CachedPlaces} />
+                      </div>
+                    )}
                   </section>
                 </Activity>
               </section>

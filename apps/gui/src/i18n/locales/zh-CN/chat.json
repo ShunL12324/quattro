@@ -72,7 +72,10 @@
     "to": "发给 {{names}}",
     "placeholderIn": "在「{{thread}}」里说…",
     "toIn": "发到「{{thread}}」 · {{names}}",
-    "placeholderNew": "说第一句，这件事就开始了"
+    "placeholderNew": "说第一句，这件事就开始了",
+    "about": "是什么事？",
+    "toLead": "写给主管",
+    "toThread": "在这个 thread 里说"
   },
   "file": {
     "open": "{{name}} · 点击打开",
@@ -198,7 +201,10 @@
     "fromMain": "这里会带上那句话前后的对话，不用重讲；main 里别的内容不带。",
     "fromThread": "成员会带着到那句话为止的会话过来，不用重讲。原来的 thread 照常继续。",
     "whole": "成员会带着「{{thread}}」到现在为止的会话过来，不用重讲。原来的 thread 照常继续。",
-    "begin": "说出第一句才算开始；没说就离开，什么都不会留下。"
+    "begin": "说出第一句才算开始；没说就离开，什么都不会留下。",
+    "ask": "想做什么？",
+    "how": "写在下面，主管会安排人，然后开始。",
+    "fromHeadquarters": "这里会带上那句话前后的对话，不用重讲；总部里别的内容不带。"
   },
   "closedThread": {
     "text": "这件事已完成。要接着说，先重新打开。",

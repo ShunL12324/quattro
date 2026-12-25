@@ -11,11 +11,13 @@
 @import "./overlays.css";
 @import "../app/shell.css";
 @import "../app/threads.css";
+@import "../app/headquarters.css";
 @import "../features/runs/runs.css";
 @import "../features/chat/chat.css";
 @import "../features/chat/composer.css";
 @import "../features/panel/panel.css";
 @import "../features/panel/detail.css";
+@import "../features/panel/newlook.css";
 @import "../features/tasks/tasks.css";
 @import "../features/files/filetree.css";
 @import "../features/changes/changes.css";
