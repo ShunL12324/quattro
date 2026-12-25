@@ -118,8 +118,10 @@ export function lounge(n: number, next = false): Pod {
   return pod;
 }
 
-/** The top of the hair of somebody on a sofa, and of somebody who stands (or gets up from a desk). */
-const [HIGH_SITS, HIGH_STANDS] = [1.3, 1.52];
+/** Where the head of somebody on a sofa ends, and of somebody who stands (or gets up from a desk) … */
+const [HIGH_SITS, HIGH_STANDS] = [1.2, 1.42];
+/** … and the air above that, below the edge of the picture. */
+export const HAIR = 0.12;
 
 /** How far a pod reaches from its middle, in the picture. */
 export function reach({ hx, hy, seats }: Pod) {
@@ -138,7 +140,7 @@ const LARGEST = 84;
 /** What stands in one row alone is at least so large; smaller than ROOMY a second one that is not needed is not begun. */
 const [ALONE, ROOMY] = [46, 52];
 /** Where one row does not hold them all there are more: this small, if need be, and not larger than this until all fit. */
-const [SMALL, USUAL] = [20, 38];
+const [SMALL, USUAL] = [17, 38];
 /** … and where there is no room for a second row, no larger than this. */
 const CLOSEST = 40;
 
@@ -159,8 +161,9 @@ export interface Room {
   top: number;
   side: number;
   bottom: number;
-  /** Kept free at both sides for the arrows, where not all fits. */
+  /** Kept free at a side for the arrow that goes there, and where there is none, when not all fits. */
   arrow: number;
+  edge: number;
 }
 
 /** Puts the groups into rows, each into the row that is shortest so far: the first ones stand at the left. Where not
@@ -179,7 +182,7 @@ export function pack(pods: Pod[], room: Room): Pack {
     const most = (of: "up" | "down", r: number) => Math.max(0, ...all.map((a, i) => (row[i] === r ? a[of] : 0)));
     const ups = long.map((_, r) => most("up", r));
     const downs = long.map((_, r) => most("down", r));
-    const high = [...ups, ...downs].reduce((n, x) => n + x, 0) * k + rows * TEXT + (rows - 1) * AIR;
+    const high = [...ups, ...downs].reduce((n, x) => n + x, HAIR) * k + rows * TEXT + (rows - 1) * AIR;
     return { row, long, ups, downs, width: Math.max(...long) - BETWEEN, high };
   };
   /** The largest they can be in so many rows; `all`: with every one of them in the box. */
@@ -219,7 +222,7 @@ export function pack(pods: Pod[], room: Room): Pack {
   const lanes: number[] = [];
   const feet: number[] = [];
   const air = Math.max(0, h - high) / (rows + 1);
-  let y = room.top + air;
+  let y = room.top + HAIR * scale + air;
   for (let r = 0; r < rows; r++) {
     feet[r] = y + (ups[r] + downs[r]) * scale;
     lanes[r] = feet[r] + 14;
@@ -241,15 +244,15 @@ export function pack(pods: Pod[], room: Room): Pack {
     const free = Math.max(80, room.width - 2 * room.arrow) + BETWEEN;
     const cell = free / Math.max(1, Math.floor(free / (TEXT_WIDE + BETWEEN))) - BETWEEN;
     const stops: number[] = [];
-    let x = room.arrow;
+    let x = room.edge;
     for (let first = 0; first < pods.length; first += rows) {
       const mine = pods.flatMap((_, i) => (i >= first && i < first + rows ? [i] : []));
       const wide = Math.max(cell, ...mine.map((i) => all[i].side * 2 * scale));
       for (const i of mine) put(i, x, wide);
-      stops.push(x - room.arrow);
+      stops.push(first ? x - room.arrow : 0);
       x += wide + BETWEEN;
     }
-    const width = Math.max(room.width, x - BETWEEN + room.arrow);
+    const width = Math.max(room.width, x - BETWEEN + room.edge);
     const last = width - room.width;
     return { scale, at, lanes, stops: [...stops.filter((s) => s < last - 1), last], width };
   }

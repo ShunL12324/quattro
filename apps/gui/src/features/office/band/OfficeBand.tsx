@@ -1,6 +1,16 @@
 // The office across the top of the middle column (the new look): the floor with everybody at their desks, the words
 // under each group, a question answered where it is asked, and the band's height. The chat goes on beneath it.
-import { memo, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  memo,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../../design";
@@ -301,7 +311,7 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
   const host = useRef<HTMLDivElement>(null);
   const labels = useRef(new Map<string, HTMLElement>());
   const [floor, setFloor] = useState<Floor | null>(null);
-  const [more, setMore] = useState({ left: false, right: false });
+  const [more, setMore] = useState({ left: 0, right: 0 });
   const [over, setOver] = useState<{ id: string | null; name: string | null }>({ id: null, name: null });
   const hint = useRef<HTMLDivElement>(null);
   const places = useRef<Place[]>([]);
@@ -380,8 +390,8 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
       <div
         ref={host}
         className="band-floor"
-        data-left={(near === null && more.left) || undefined}
-        data-right={(near === null && more.right) || undefined}
+        data-cut={(near === null && more.left + more.right > 0) || undefined}
+        style={{ "--out-left": `${more.left}px`, "--out-right": `${more.right}px` } as CSSProperties}
         onPointerMove={(e) => {
           const at = hint.current;
           if (!at) return;
@@ -412,7 +422,7 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
       {(["left", "right"] as const).map(
         (side) =>
           near === null &&
-          more[side] && (
+          more[side] > 0 && (
             <button
               key={side}
               type="button"

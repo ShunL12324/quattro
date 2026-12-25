@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { desks, lounge, pack } from "./plan";
 
-const room = { width: 560, height: 235, top: 8, side: 20, bottom: 2, arrow: 48 };
+const room = { width: 560, height: 235, top: 8, side: 20, bottom: 2, arrow: 48, edge: 16 };
 const groups = (...sizes: number[]) => sizes.map((n) => desks(n));
 
 describe("the groups on the floor", () => {
@@ -16,10 +16,13 @@ describe("the groups on the floor", () => {
   it("keep about that size for a large one, six places in view", () => {
     expect(many.lanes.length).toBe(2);
     expect(many.scale).toBeGreaterThan(few.scale * 0.85);
+    const end = many.stops[many.stops.length - 1];
     for (const stop of many.stops) {
-      const whole = many.at.filter((p) => p.left - stop >= 47 && p.left + p.width - stop <= room.width - 47);
+      const whole = many.at.filter(
+        (p) => p.left - stop >= (stop ? 47 : 16) && p.left + p.width - stop <= room.width - (stop < end ? 47 : 16),
+      );
       // (the last one alone in its column)
-      expect(whole.length).toBeGreaterThanOrEqual(stop === many.stops[many.stops.length - 1] ? 5 : 6);
+      expect(whole.length).toBeGreaterThanOrEqual(stop === end ? 5 : 6);
     }
     expect(many.at.slice(0, 6).every((p) => p.left + p.width <= room.width - 47)).toBe(true);
   });
