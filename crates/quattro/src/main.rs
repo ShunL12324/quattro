@@ -5,6 +5,8 @@ mod app;
 mod asides;
 mod attachments;
 mod auth;
+#[allow(dead_code)] // (until the proof at hand-in uses the rest, #card-1186)
+mod branch;
 mod changes;
 mod cli;
 mod cli_copy;
