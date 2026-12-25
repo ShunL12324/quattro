@@ -1396,37 +1396,54 @@ impl Store {
         Ok(())
     }
 
-    /// After a daemon restart nothing is running but the turns a daemon handing over left to this
-    /// one (`handoff`): interrupted members wait for an explicit retry, since their turn may have
-    /// changed files.
-    /// Returns the members whose turn was cut short (now in error).
-    pub fn recover_interrupted(&self) -> Result<Vec<Member>> {
-        use crate::model::INTERRUPTED;
-        const LEFT: &str = "SELECT id FROM runs WHERE status = 'running' AND handoff IS NOT NULL";
-        let cut: Vec<i64> = {
-            let sql = format!(
-                "SELECT id FROM members WHERE status = 'working' AND removed = 0
-                 AND id NOT IN (SELECT member_id FROM runs WHERE id IN ({LEFT}))"
-            );
-            let mut st = self.conn.prepare(&sql)?;
-            st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+    /// Requeue unfinished requests with their original owner. A planned handover keeps its claims.
+    /// Commit the notice, claims and run status together so restarting recovery is safe.
+    pub fn recover_interrupted(&self) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let detected = now();
+        let cut = {
+            let mut st = self.conn.prepare("SELECT * FROM runs WHERE status = 'running' AND handoff IS NULL")?;
+            st.query_map([], run_row)?.collect::<rusqlite::Result<Vec<_>>>()?
         };
+        for run in cut {
+            let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE id = ? AND removed = 0 AND status = 'working'");
+            let owner = self.conn.query_row(&sql, [run.member_id], member_row).optional()?;
+            let pending = {
+                let mut st = self
+                    .conn
+                    .prepare("SELECT message_id FROM inbox WHERE run_id = ? AND acked = 0 ORDER BY message_id")?;
+                st.query_map([run.id], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?
+            };
+            if let Some(member) = owner.filter(|_| !pending.is_empty()) {
+                let command = member.action.as_ref().filter(|a| a.kind == "run").map(|a| a.target.as_str());
+                let notice = crate::coded::Notice::resume_turn(&member.name, &detected, command, false);
+                let mut meta = notice.meta();
+                meta["interrupted_run"] = json!(run.id);
+                meta["replayed"] = json!(pending);
+                let msg = self.insert_message(
+                    run.group_id,
+                    crate::model::SYSTEM,
+                    &notice.text,
+                    std::slice::from_ref(&member.name),
+                    "system",
+                    &MessageExtra { meta: Some(meta), ..Default::default() },
+                )?;
+                self.route(member.id, msg.id)?;
+            }
+            self.finish_run(run.id, "stopped", Some(crate::model::INTERRUPTED))?;
+        }
         self.conn.execute(
-            &format!("UPDATE inbox SET run_id = NULL WHERE acked = 0 AND (run_id IS NULL OR run_id NOT IN ({LEFT}))"),
+            "UPDATE inbox SET run_id = NULL WHERE acked = 0 AND run_id IS NOT NULL
+             AND run_id NOT IN (SELECT id FROM runs WHERE status = 'running')",
             [],
         )?;
         self.conn.execute(
-            "UPDATE runs SET status = 'failed', error = ?, ended_at = started_at WHERE status = 'running' AND handoff IS NULL",
-            [INTERRUPTED],
+            "UPDATE members SET status = 'idle', activity = '', action = NULL, waiting = NULL WHERE status = 'working'
+             AND id NOT IN (SELECT member_id FROM runs WHERE status = 'running')",
+            [],
         )?;
-        self.conn.execute(
-            &format!(
-                "UPDATE members SET status = 'error', activity = ? WHERE status = 'working'
-                 AND id NOT IN (SELECT member_id FROM runs WHERE id IN ({LEFT}))"
-            ),
-            [INTERRUPTED],
-        )?;
-        cut.into_iter().map(|id| self.member(id)).collect()
+        tx.commit()?;
+        Ok(())
     }
 
     /// Runs still running (a daemon handing over leaves only when each can be followed on).
@@ -2742,10 +2759,10 @@ mod tests {
         assert_eq!(s.run(runs[0].id).unwrap().status, "running");
         assert_eq!(s.member(lead.id).unwrap().status, "working");
         assert!(s.pending(lead.id).unwrap().is_empty(), "the lead's message stays with its run: no second wake");
-        assert_eq!(s.run(runs[1].id).unwrap().status, "failed");
-        assert_eq!(s.member(kai.id).unwrap().status, "error");
-        assert_eq!(s.pending(kai.id).unwrap().len(), 1);
-        assert!(s.members_to_wake().unwrap().is_empty());
+        assert_eq!(s.run(runs[1].id).unwrap().status, "stopped");
+        assert_eq!(s.member(kai.id).unwrap().status, "idle");
+        assert_eq!(s.pending(kai.id).unwrap().len(), 2);
+        assert_eq!(s.members_to_wake().unwrap()[0].id, kai.id);
 
         let taken = s.take_handoffs().unwrap();
         assert_eq!(taken.len(), 1);
@@ -2755,8 +2772,8 @@ mod tests {
 
         // a later crash: the run (no longer handed over) is interrupted like any other
         s.recover_interrupted().unwrap();
-        assert_eq!(s.run(runs[0].id).unwrap().status, "failed");
-        assert_eq!(s.pending(lead.id).unwrap().len(), 1);
+        assert_eq!(s.run(runs[0].id).unwrap().status, "stopped");
+        assert_eq!(s.pending(lead.id).unwrap().len(), 2);
     }
 
     #[test]

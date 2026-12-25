@@ -146,8 +146,14 @@ const NOTICES: {
     icon: "restore",
     text: ({ member, paused, seconds }) => {
       if (!paused) return i18n.t("notices:resume_turn", { member });
-      const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, s = seconds % 60;
-      const duration = h ? i18n.t("chat:run.hm", { h, m }) : m ? i18n.t("chat:run.ms", { m, s: String(s).padStart(2, "0") }) : i18n.t("chat:run.s", { s });
+      const h = Math.floor(seconds / 3600),
+        m = Math.floor(seconds / 60) % 60,
+        s = seconds % 60;
+      const duration = h
+        ? i18n.t("chat:run.hm", { h, m })
+        : m
+          ? i18n.t("chat:run.ms", { m, s: String(s).padStart(2, "0") })
+          : i18n.t("chat:run.s", { s });
       return i18n.t("notices:resume_turn_paused", { member, duration });
     },
     detail: ({ paused, command }) =>

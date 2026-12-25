@@ -392,6 +392,19 @@ pub fn wake(w: &Wake) -> String {
         s.push_str(r);
         s.push('\n');
     }
+    let mut replayed = std::collections::BTreeSet::new();
+    for (message, mine) in w.messages {
+        if *mine
+            && message.sender == crate::model::SYSTEM
+            && let Some(ids) = message.meta.as_ref().and_then(|m| m["replayed"].as_array())
+        {
+            replayed.extend(ids.iter().filter_map(|id| id.as_i64()));
+        }
+    }
+    if !replayed.is_empty() {
+        let ids: Vec<_> = replayed.iter().map(|id| format!("#{id}")).collect();
+        s.push_str(&format!("Resuming your interrupted turn. Messages {} belonged to that turn. Check its session and results before continuing.\n\n", ids.join(", ")));
+    }
     s.push_str("## New messages (oldest first, ► = addressed to you)\n");
     for (m, mine) in w.messages {
         s.push_str(&format_message(m, *mine));
