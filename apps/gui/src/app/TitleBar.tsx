@@ -1,7 +1,7 @@
 // Window chrome (design/css/window.css, Silver 40926a7): brand + rail toggle on the left and, on
 // Windows, the window buttons at the right end of the header row (#610). Nothing else sits in that
-// row: a lost daemon connection or a slow version switch shows as a floating pill below it (#613,
-// #614), and a new release waits in the rail's update row. On macOS, native traffic lights sit in
+// row: a lost daemon connection shows as a floating pill below it (#613), a slow version switch as a
+// line of its own under the whole app (#614, #card-1205), and a new release waits in the rail's update row. On macOS, native traffic lights sit in
 // the header row (mac_titlebar.rs).
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,8 +20,8 @@ const LIGHTS_GAP = 14;
 /** How long a version switch may take before the title bar mentions it. */
 const SWITCH_QUIET_MS = 10_000;
 
-/** A version switch that takes a while (members finishing their turn): the floating pill below the
- *  header row, the details on hover. */
+/** A version switch that takes a while (members finishing their turn): a line at the window's foot, the
+ *  details on hover. It can stay for minutes, so the app gives it room (shell.css) and it covers nothing. */
 function SwitchHint() {
   const { t, i18n } = useTranslation("app");
   const draining = useStore((s) => s.draining && s.connected !== false);
@@ -37,10 +37,14 @@ function SwitchHint() {
       setAsked(false);
     };
   }, [draining]);
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-switch-line", shown);
+    return () => document.documentElement.removeAttribute("data-switch-line");
+  }, [shown]);
   if (!shown) return null;
   const list = new Intl.ListFormat(i18n.language, { type: "conjunction" });
   return (
-    <div className="connection-status switch-status" role="status" {...tip(t("shell.draining"))}>
+    <div className="switch-line" role="status" {...tip(t("shell.draining"))}>
       <span className="switch-dot" />
       <span className="clip">
         {names.length ? t("shell.waitsFor", { names: list.format(names) }) : t("shell.drainingShort")}
