@@ -6,6 +6,7 @@ import { Avatar, Icon } from "../design";
 import type { RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { shortWhen } from "../lib/format";
+import { useNewLook } from "../lib/prefs";
 import { actions } from "../lib/store";
 import { tip } from "../ui/tooltip";
 
@@ -140,6 +141,13 @@ export function FirstGroup() {
 
 export function EmptyGroup({ readonly = false }: { readonly?: boolean }) {
   const { t } = useTranslation("chat");
+  // the new look has its picture above the chat, the office band
+  if (useNewLook())
+    return (
+      <div className="chat-empty place">
+        <p>{t("emptyLine")}</p>
+      </div>
+    );
   return (
     <div className="chat-empty place">
       <EmptyArt kind="chat" />
