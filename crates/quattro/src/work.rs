@@ -104,7 +104,9 @@ pub fn plan(
             }
             (vec![owner], Some(SaidKind::Finished))
         }
-        SaidKind::Question if named.is_empty() && own => bail!("name whom you ask (`@name`); {to_boss}"),
+        SaidKind::Question if named.is_empty() && own => {
+            bail!("name whom you ask: `quattro question NAME \"…\"`; {to_boss}")
+        }
         SaidKind::Question if named.is_empty() => (vec![owner], Some(SaidKind::Question)),
         SaidKind::Question => (named, Some(SaidKind::Question)),
         SaidKind::Problem if own => bail!("{to_boss}"),
@@ -876,6 +878,18 @@ mod tests {
     }
 
     #[test]
+    fn a_message_knows_whom_it_wakes() {
+        let d = demo("whom");
+        let whom = |m: Message| d.app.db().wakes_whom(m.id).unwrap();
+        let names = |n: &[&str]| n.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(whom(d.say("kai", "@mira please commit")), (names(&["mira"]), vec![]), "the owner's words");
+        assert_eq!(whom(d.say("mira", "@june look")), (vec![], names(&["june"])), "held");
+        assert_eq!(whom(d.say("kai", "please commit")), (vec![], vec![]));
+        let asked = d.step("mira", "@june which colour?", SaidKind::Question, None, None).unwrap();
+        assert_eq!(whom(asked), (names(&["june"]), vec![]));
+    }
+
+    #[test]
     fn lead_opens_ordinary_chats_with_or_without_a_boss_message() {
         let d = demo("ordinary-chat");
         d.app.set_thread_tasks(d.main, false).unwrap();
@@ -1135,6 +1149,113 @@ mod tests {
             assert_eq!(hq_notes.len(), 1);
             assert_eq!(hq_notes[0].kind, "note");
             assert!(db.pending(who.id).unwrap().is_empty());
+        }
+    }
+
+    impl Demo {
+        /// `who` takes what waits for them, does nothing about it and ends the turn.
+        fn turn(&self, who: &str) {
+            let ended = {
+                let db = self.app.db();
+                let m = db.member_by_name(self.thread, who).unwrap();
+                let run = db.create_run(&m, "").unwrap();
+                db.claim(m.id, run.id).unwrap();
+                db.ack_run(run.id).unwrap();
+                db.finish_run(run.id, "ok", None).unwrap();
+                (m.id, run.id)
+            };
+            crate::waiting::after_turn(&self.app, self.thread, Some(ended));
+        }
+
+        fn begun(&self, who: &str) -> i64 {
+            let id = self.app.create_card(self.thread, "kai", "Links", "", Some(who), None, &[]).unwrap().id;
+            let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+            self.app.update_card(self.thread, who, id, doing).unwrap();
+            self.quiet();
+            id
+        }
+    }
+
+    #[test]
+    fn a_step_begun_that_waits_for_somebody_at_rest_reminds_them_once() {
+        let nobody = Vec::<String>::new();
+        // handed in, and its owner only says so
+        let d = demo("handed-in");
+        let id = d.begun("mira");
+        d.step("mira", "The links work.", SaidKind::Finished, Some(id), None).unwrap();
+        d.turn("mira");
+        assert_eq!(d.woken(), ["kai"], "by the hand-in, with nothing added");
+        d.say("kai", "Please commit (whose name got lost)");
+        d.turn("kai");
+        assert_eq!(d.woken(), ["kai"]);
+        let told = {
+            let db = d.app.db();
+            let told = db.pending(db.lead(d.thread).unwrap().id).unwrap();
+            assert_eq!((told.len(), told[0].kind.as_str()), (1, "note"));
+            told[0].text.clone()
+        };
+        assert!(told.contains(&format!("#card-{id}")) && told.contains("mira handed it in"), "{told}");
+        // read, and left: Headquarters hears of it, once; the thread's own reminder adds nothing
+        d.turn("kai");
+        assert_eq!(d.since(), ["lead"]);
+        d.turn("kai");
+        d.work();
+        d.app.wake_owners(chrono::Utc::now() + chrono::Duration::minutes(1)).unwrap();
+        assert_eq!(d.woken(), nobody);
+
+        // a question put to june goes to june
+        let d = demo("asked");
+        let id = d.begun("mira");
+        d.step("mira", "@june which colour?", SaidKind::Question, Some(id), None).unwrap();
+        d.turn("june");
+        assert_eq!(d.woken(), ["june"]);
+
+        // begun and left lying: whoever has it
+        let d = demo("left");
+        d.begun("mira");
+        d.turn("mira");
+        assert_eq!(d.woken(), ["mira"]);
+    }
+
+    #[test]
+    fn a_step_that_waits_for_something_real_reminds_nobody() {
+        for case in ["at work", "command", "wake-up", "boss", "held", "thread"] {
+            let d = demo(&format!("real-{}", case.replace(' ', "-")));
+            let id = d.begun("mira");
+            d.step("mira", "The links work.", SaidKind::Finished, Some(id), None).unwrap();
+            d.quiet();
+            let set =
+                |what: &str, who: &str| d.app.db().sql(&format!("UPDATE members SET {what} WHERE name = '{who}'"));
+            let waits = |kind: &str| format!("waiting = '{}'", json!({ "kind": kind, "what": "x", "since": "" }));
+            match case {
+                "at work" => set("status = 'working'", "june"),
+                "command" | "wake-up" => {
+                    // (what members wait on is worked out again at the end of a turn: asked directly)
+                    set(&waits(if case == "command" { "process" } else { "wakeup" }), "june");
+                    let db = d.app.db();
+                    let kai = db.lead(d.thread).unwrap();
+                    let run = db.create_run(&kai, "").unwrap();
+                    db.finish_run(run.id, "ok", None).unwrap();
+                    let cards = db.cards_light(d.thread).unwrap();
+                    assert!(!db.remind_ready(&kai, run.id, &cards).unwrap(), "{case}");
+                    continue;
+                }
+                "boss" => {
+                    let ask = MessageExtra { ask: true, ..Default::default() };
+                    d.app.post(d.thread, "kai", "Blue?", &ask).unwrap();
+                }
+                "held" => {
+                    d.say("mira", "@june have a look");
+                }
+                _ => {
+                    let to = To { title: "Next".into(), goal: "g".into(), owner: Some("june".into()), ..To::default() };
+                    let other = d.app.open_thread(d.main, "lead", &to).unwrap().id;
+                    d.app.db().set_after(d.thread, &[other]).unwrap();
+                    d.quiet();
+                }
+            }
+            d.turn("kai");
+            assert!(!d.woken().contains(&"kai".to_string()), "{case}");
         }
     }
 

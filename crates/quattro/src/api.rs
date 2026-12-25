@@ -1000,6 +1000,9 @@ async fn post_message(
         }
     };
     let mut out = serde_json::to_value(&m)?;
+    let (now, later) = app.db().wakes_whom(m.id)?;
+    out["wakes"] = json!(now);
+    out["later"] = json!(later);
     // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)
     if b.extra.im {
         out["pushed"] = serde_json::to_value(crate::im::push(&app, g.id, &m).await?)?;
