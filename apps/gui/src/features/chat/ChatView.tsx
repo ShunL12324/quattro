@@ -5,6 +5,7 @@
 // older pages arriving above and rows growing out of view keep the reader's rows where they are.
 import { measureElement, useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { ChatLoading, EmptyGroup, OfflineBanner } from "../../app/Launch";
@@ -24,6 +25,7 @@ import {
   clearFindHighlights,
   foldedAskId,
   getChatFind,
+  type Known,
   nextJumpLatestState,
   registerChatScroll,
   resolveDisplayedHitId,
@@ -34,6 +36,7 @@ import { chatKeys } from "./chatKeys";
 import { Composer } from "./Composer";
 import { NewThread } from "./Forks";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
+import { messageOf, PART_AHEAD, PART_MAX_ROWS, PART_ROWS, partFrom, stepBack } from "./part";
 import { betweenMembers, buildRows, estimateRow, type Row, rowHas } from "./rows";
 
 /** Rows drawn beyond each edge of the view. */
@@ -91,7 +94,10 @@ export function ChatView({ groupId }: { groupId: number }) {
   }
   const taken = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
   const sending = useStore((s) => s.sending[groupId] ?? EMPTY) as Message[];
-  const messages = useMemo(() => (sending.length ? [...taken, ...sending] : taken), [taken, sending]);
+  // the first message of the part this view works with (./part); 0: all that are held
+  const [from, setFrom] = useState(0);
+  const part = useMemo(() => partFrom(taken, from), [taken, from]);
+  const messages = useMemo(() => (sending.length ? [...part, ...sending] : part), [part, sending]);
   const loaded = useStore((s) => !!s.loaded[groupId]);
   const begins = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.draft);
   const remoteOffline = useStore((s) => {
@@ -108,7 +114,8 @@ export function ChatView({ groupId }: { groupId: number }) {
   const roles = useMemo(() => Object.fromEntries(JSON.parse(roleKey)) as Record<string, string>, [roleKey]);
   const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);
-  const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  // a quoted message or a decision may be further back than the part
+  const byId = useMemo(() => ({ get: (id: number) => messageOf(taken, id) }), [taken]);
   // decisions answered with an option (the answer's `choice`) or in words (the boss's first reply to it),
   // and the last message of each turn (its summary goes under that one). An answer that only says the
   // option ("B: label", as the daemon words a bare pick) shows in place on its decision, not again as a bubble.
@@ -167,6 +174,10 @@ export function ChatView({ groupId }: { groupId: number }) {
   latest.current = rows;
   const byIdRef = useRef(byId);
   byIdRef.current = byId;
+  const takenRef = useRef(taken);
+  takenRef.current = taken;
+  const partRef = useRef(part);
+  partRef.current = part;
 
   const find = useChatFind();
   const findHere = find.groupId === groupId;
@@ -321,7 +332,10 @@ export function ChatView({ groupId }: { groupId: number }) {
   const syncLatest = useCallback(() => {
     if (resizing.current?.mode === "end") return;
     const offset = virtualizer.scrollOffset ?? 0;
-    const gap = Math.max(0, virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0));
+    // one that follows its end is on its way there, however far the offset last heard of is
+    const gap = atEnd.current
+      ? 0
+      : Math.max(0, virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0));
     const next = nextJumpLatestState(gap, showLatestRef.current, awayUnreadRef.current);
     if (next.show !== showLatestRef.current) {
       showLatestRef.current = next.show;
@@ -576,7 +590,13 @@ export function ChatView({ groupId }: { groupId: number }) {
   useLayoutEffect(() => {
     if (resizing.current) scheduleResizeSync.current?.();
     else if (!atEnd.current) recordAnchor();
-    else keepEnd();
+    else {
+      keepEnd();
+      // A list that got shorter (rows let go of, or drawn smaller than estimated) takes the view down with
+      // it. That is not the reader leaving, also when it grows again before the scroll event tells.
+      const el = scroller.current;
+      if (el) lastEnd.current = Math.min(lastEnd.current, el.scrollHeight - el.clientHeight);
+    }
   });
 
   // What the boss sends is shown: the chat goes to its end, wherever it was.
@@ -620,6 +640,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     if (scroller.current) scroller.current.style.overflowAnchor = atEnd.current ? "none" : "auto";
     const saved = reading.current;
     if (saved) {
+      atEnd.current = saved.end;
       if (saved.end) virtualizer.scrollToEnd();
       else virtualizer.scrollToOffset(saved.offset);
     }
@@ -631,12 +652,28 @@ export function ChatView({ groupId }: { groupId: number }) {
     };
   }, [virtualizer]);
 
-  // Older pages, asked for while the first rows loaded come near the view.
-  const loadingOlder = useRef(false);
+  // The part of the chat this view works with. At the newest message, one grown long lets go of its older
+  // rows (they stay in the store), but not during a search or a jump, which look for a row further back.
+  // Away from it, more comes in once the first rows are near the view: between two moves of the reader if
+  // there is time, as the list then writes where it was, and a wheel that has gone on is set back.
+  // One or the other, never both: they would undo each other without end.
   const hasMore = useRef(true);
   const top = items[0]?.index ?? 0;
+  const scrolling = virtualizer.isScrolling;
+  useLayoutEffect(() => {
+    if (!ready) return;
+    if (atEnd.current) {
+      if (rows.length <= PART_MAX_ROWS || revealing.current || findHere) return;
+      const first = rows[rows.length - PART_ROWS];
+      setFrom(first.kind === "day" || first.kind === "message" ? first.m.id : first.items[0].id);
+      hasMore.current = true;
+    } else if (part !== taken && top <= (scrolling ? OVERSCAN : PART_AHEAD)) setFrom(stepBack(taken, from));
+  }, [ready, rows, findHere, top, scrolling, from, part, taken]);
+
+  // Older pages, asked for while the first rows loaded come near the view.
+  const loadingOlder = useRef(false);
   useEffect(() => {
-    if (!ready || top > PAGE_AHEAD || loadingOlder.current || !hasMore.current) return;
+    if (part !== taken || !ready || top > PAGE_AHEAD || loadingOlder.current || !hasMore.current) return;
     let active = true;
     loadingOlder.current = true;
     actions
@@ -649,7 +686,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     return () => {
       active = false;
     };
-  }, [groupId, ready, top, messages.length]);
+  }, [groupId, ready, top, part, taken]);
 
   // Keep CSS.highlights in sync as virtual rows mount/unmount or the current match changes.
   useLayoutEffect(() => {
@@ -703,6 +740,10 @@ export function ChatView({ groupId }: { groupId: number }) {
       cancelResize.current?.();
       holdUntil.current = Math.max(holdUntil.current, performance.now() + REVEAL_GRACE_MS);
       revealing.current += 1;
+      // a row further back than the part: the part reaches there first (an answer shows on its decision)
+      const held = takenRef.current;
+      const target = Math.min(id, messageOf(held, id)?.answer?.ask ?? id);
+      if (partRef.current !== held && target < partRef.current[0].id) flushSync(() => setFrom(stepBack(held, target)));
       return reveal(virtualizer, latest.current, id, groupId, byIdRef.current, isAlive).finally(() => {
         revealing.current = Math.max(0, revealing.current - 1);
         holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
@@ -856,7 +897,7 @@ function reveal(
   rows: Row[],
   id: number,
   groupId: number,
-  byId?: Map<number, Message>,
+  byId?: Known,
   alive: () => boolean = () => true,
 ): Promise<HTMLElement | null> {
   let targetId = id;
