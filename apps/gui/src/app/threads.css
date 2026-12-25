@@ -157,6 +157,18 @@
     opacity: 1;
   }
 
+  /* The chosen surface comes from the list. The conversation stays readable during the switch. */
+  .thread-row.selected::before {
+    animation: thread-select var(--fade) var(--ease);
+  }
+
+  @keyframes thread-select {
+    from {
+      translate: calc(-1 * var(--u2)) 0;
+      opacity: 0;
+    }
+  }
+
   .thread-row.inset {
     width: calc(100% - var(--u6));
     margin-left: var(--u6);

@@ -21,6 +21,7 @@ export function installSurfaces() {
     const map = rimMap();
     if (!map) return;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("id", "quattro-filters");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("width", "0");
     svg.setAttribute("height", "0");

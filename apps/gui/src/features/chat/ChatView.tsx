@@ -418,7 +418,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         const rowEl = child as HTMLElement;
         if (!rowEl.dataset.key) continue;
         const rect = rowEl.getBoundingClientRect();
-        if (rect.bottom > top) return { atEnd: false, key: rowEl.dataset.key, top: rect.top - top };
+        if (rect.bottom > top + UNDER_HEAD) return { atEnd: false, key: rowEl.dataset.key, top: rect.top - top };
       }
     }
     if (anchor.current) return { atEnd: false, key: anchor.current.key, top: anchor.current.top };

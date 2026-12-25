@@ -42,6 +42,7 @@ function leaveMenu(pop: HTMLElement) {
   for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
   copy.setAttribute("aria-hidden", "true");
   copy.classList.add("leaving");
+  copy.style.setProperty("--leave-opacity", getComputedStyle(pop).opacity);
   copy.style.left = `${box.left}px`;
   copy.style.top = `${box.top}px`;
   (pop.closest("dialog[open]") ?? document.body).append(copy);
@@ -226,6 +227,7 @@ function ActionMenuPop({
     if (posX !== undefined && posY !== undefined) {
       pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, posX)) + "px";
       pop.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, posY)) + "px";
+      pop.toggleAttribute("data-above", posY > pop.offsetTop + h / 2);
     } else if (box) {
       const r = box.getBoundingClientRect();
       const panel = box.closest(".panel")?.getBoundingClientRect();
@@ -235,6 +237,7 @@ function ActionMenuPop({
       const y = r.bottom + h + 12 <= window.innerHeight ? r.bottom + 4 : r.top - h - 4;
       pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x)) + "px";
       pop.style.top = Math.max(8, y) + "px";
+      pop.toggleAttribute("data-above", y < r.top);
     }
     pop.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
     const dismiss = () => {

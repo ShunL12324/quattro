@@ -39,10 +39,7 @@ export function Seg<T extends string>({
     const before = shown.current;
     shown.current = value;
     if (!seg || before === value) return;
-    const pick = (v: string) => {
-      const button = seg.querySelector<HTMLElement>(`button[data-v="${CSS.escape(v)}"]`);
-      return button;
-    };
+    const pick = (v: string) => seg.querySelector<HTMLElement>(`button[data-v="${CSS.escape(v)}"]`);
     const target = pick(value);
     // A second press continues from the in-flight indicator.
     const moving = seg.querySelector<HTMLElement>(":scope > .thumb");

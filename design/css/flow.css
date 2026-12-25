@@ -34,7 +34,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--surface-selected);
+  background: var(--surface-active-row);
   border-radius: inherit;
 }
 /* A profile opened in place overlays the retained chat inside the same card. */

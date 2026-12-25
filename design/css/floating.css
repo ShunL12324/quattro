@@ -1,6 +1,6 @@
 /* The text stays sharp. Only the backdrop of the outermost floating surface is filtered.
  * Solid is the default, with an independent opt-in for the edge displacement on Chromium. */
-body > svg[aria-hidden][width="0"] {
+body > #quattro-filters {
   position: absolute;
   pointer-events: none;
 }
@@ -31,4 +31,7 @@ body > svg[aria-hidden][width="0"] {
   --text-1: var(--floating-ink);
   --text-2: var(--floating-meta);
   --text-3: var(--floating-meta);
+  --off: var(--floating-meta);
+  --bad: var(--floating-bad);
+  --warn: var(--floating-warn);
 }

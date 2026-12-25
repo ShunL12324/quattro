@@ -771,7 +771,23 @@ summary .ic-chevron-right {
   overflow: visible;
   color: var(--ink);
   font: var(--label);
-  animation: appear var(--short) var(--ease);
+  --menu-offset: 0 calc(-1 * var(--u2));
+  animation: menu-arrive var(--fade) var(--ease);
+}
+.action-pop[data-above] {
+  --menu-offset: 0 var(--u2);
+}
+.action-pop.is-submenu {
+  --menu-offset: calc(-1 * var(--u2)) 0;
+}
+.action-pop.is-submenu.reverse {
+  --menu-offset: var(--u2) 0;
+}
+@keyframes menu-arrive {
+  from {
+    translate: var(--menu-offset);
+    opacity: 0;
+  }
 }
 .action-pop .menu-item {
   width: 100%;

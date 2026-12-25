@@ -13,7 +13,9 @@
   --glass-body: rgb(39 42 49 / 78%);
   --glass-top: rgb(33 35 40 / 82%);
   --glass-ink: #eff1f5;
-  --glass-meta: #e0e5ef;
+  --glass-meta: #ebeff6;
+  --glass-warn: #ffe7d4;
+  --glass-bad: #fff0ef;
   --glass-rim: #ffffff29;
   --glass-return: #ffffff0a;
   --well: #1b1d22;
@@ -133,7 +135,9 @@
   --glass-body: rgb(255 255 255 / 76%);
   --glass-top: rgb(255 255 255 / 82%);
   --glass-ink: #1b2029;
-  --glass-meta: #37404e;
+  --glass-meta: #353d49;
+  --glass-warn: #643200;
+  --glass-bad: #642a2d;
   --glass-rim: #fffe;
   --glass-return: #ffffff63;
   --well: #f6f7f9;
@@ -557,8 +561,8 @@
    Three surfaces (light #edeff3 / #f6f7f9 / white, dark #14161a / #1b1d22 / #212328), three inks.
    12 px metadata, 13 px controls, 14 px reading, 16 px pane titles. Amber asks for a decision.
    One small work pulse. Light catches the top of a floating control. Motion returns to its source.
-   Open: map these values to June's roles below, try glass over the header, composer and menu,
-   simplify rows with Remy's copy, then compare matched 1440 × 900 captures and the seven motions.
+   Compare solid, data-depth="quiet" and data-depth="glass". Windows bends the rim only.
+   Open: review the two themes at 1440 × 900, then check the seven motions.
    The other pages wait for approval. Keep keyboard focus and an opaque high-contrast alternative. */
 /* Roles: what a surface, an edge, a line, a depth and a corner is for. The components draw with these alone
    (stylelint quattro/surface-roles), so the look is changed here and not in them. An edge and a depth are whole
@@ -570,6 +574,8 @@
   --surface-window: var(--base);
   --floating-ink: var(--ink);
   --floating-meta: var(--muted);
+  --floating-warn: var(--warn);
+  --floating-bad: var(--bad);
   --under-head: 40px;
   --under-dock: 80px;
   --surface-you: color-mix(in srgb, var(--info) 15%, var(--paper));
@@ -896,6 +902,8 @@
     :root[data-depth="glass"] {
       --floating-ink: var(--glass-ink);
       --floating-meta: var(--glass-meta);
+      --floating-warn: var(--glass-warn);
+      --floating-bad: var(--glass-bad);
       --surface-composer: var(--glass-body);
       --edge-composer: var(--glass-depth);
       --edge-composer-hover: var(--glass-depth);
