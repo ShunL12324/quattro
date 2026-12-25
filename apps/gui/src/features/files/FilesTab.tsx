@@ -20,7 +20,7 @@ import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
 import { VideoPlayer } from "../media/VideoPlayer";
 import { Detail } from "../panel/Detail";
-import { type Step } from "../panel/DetailDialog";
+import { type Step } from "../panel/DetailPage";
 
 /** A file size with the locale's digits (the units are the same everywhere). */
 const size = (n: number | null) => (n === null ? "" : fileSize(n));
@@ -479,6 +479,7 @@ function Preview({
     <Detail
       className="files-reader"
       step={step}
+      shows={entry.path}
       back={t("back")}
       onBack={onBack}
       title={entry.name}

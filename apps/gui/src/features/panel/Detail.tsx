@@ -1,9 +1,9 @@
-// A detail opened from a right-panel tab (a file, a diff, a document, the group overview) as a centred
-// modal (#630, vega's option A): DetailDialog with the tab's name as its label. Its tab keeps its list
+// A detail opened from a right-panel tab (a file, a diff, a document, the group overview) as a page of
+// the panel: DetailPage with the tab's name as its label. Its tab keeps its list
 // and its scroll behind it; closing it gives the focus back to the row last viewed.
 import { type ReactNode } from "react";
 
-import { DetailDialog, type Step } from "./DetailDialog";
+import { DetailPage, type Step } from "./DetailPage";
 
 export function Detail({
   back,
@@ -15,9 +15,10 @@ export function Detail({
   className = "",
   wide = true,
   step,
+  shows,
   children,
 }: {
-  /** What it is, in the title row: the tab's name ("改动", "文件", "资料"). */
+  /** What it is: the tab's name ("改动", "文件", "资料"). */
   back: string;
   /** Closes it. */
   onBack: () => void;
@@ -29,14 +30,16 @@ export function Detail({
   actions?: ReactNode;
   /** A variant of the frame (the library's reader: `doc-reader`). */
   className?: string;
-  /** Code and diffs open wide; a document or the overview at reading width. */
+  /** Code, diffs and documents open wide; the overview at the panel's width. */
   wide?: boolean;
   /** Its place in the tab's list, for ← → and the pager. */
   step?: Step;
+  /** The item shown (a path, a name): asking for another one brings the page to the front. */
+  shows?: string | number;
   children: ReactNode;
 }) {
   return (
-    <DetailDialog
+    <DetailPage
       label={back}
       title={title}
       sub={sub}
@@ -45,9 +48,10 @@ export function Detail({
       className={className}
       wide={wide}
       step={step}
+      shows={shows}
       onClose={onBack}
     >
       {children}
-    </DetailDialog>
+    </DetailPage>
   );
 }

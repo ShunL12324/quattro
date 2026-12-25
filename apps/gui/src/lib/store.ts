@@ -54,6 +54,8 @@ export interface State {
   focusMember: string | null;
   /** The side panel's open tab. */
   panelTab: PanelTab;
+  /** The team at the top of the side panel is folded away: a tab has its height. */
+  teamFolded: boolean;
   /** The panel shows a detail (a task, a diff, a file) and is wider for it. */
   panelWide: boolean;
   /** The card just pointed at (from a chat chip or the palette, or the detail left): scrolled to
@@ -205,6 +207,7 @@ let state: State = {
   view: "chat",
   focusMember: null,
   panelTab: "tasks",
+  teamFolded: false,
   panelWide: false,
   openCard: null,
   taskDetail: null,
@@ -867,6 +870,9 @@ export const actions = {
   },
   latestRunShown() {
     set({ openLatestRun: false });
+  },
+  foldTeam(teamFolded: boolean) {
+    set({ teamFolded });
   },
   togglePanel() {
     set((s) => ({ panelOpen: !s.panelOpen }));

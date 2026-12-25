@@ -111,7 +111,7 @@
     transparent var(--clear-top, 0),
     #000 var(--fade-top),
     #000 calc(100% - var(--fade-bottom)),
-    transparent calc(100% - var(--clear-bottom, 0px))
+    transparent 100%
   );
 }
 
@@ -122,8 +122,8 @@
 }
 
 .team-list.more {
-  --fade-bottom: var(--panel-pad);
-  --clear-bottom: calc(var(--panel-pad) - var(--hair));
+  /* (a whole line fades: a thinner edge looked like the end of the list) */
+  --fade-bottom: calc(1.5 * var(--panel-row));
 }
 
 /* the title above the list: aligned with the brand and group header on the same horizontal line */
