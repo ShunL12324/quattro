@@ -16,7 +16,8 @@ await build({
   configFile: false,
   logLevel: "warn",
   base: "./",
-  resolve: { alias: { "@design": path.join(root, "design") } },
+  assetsInclude: ["**/*.bin"],
+  resolve: { alias: { "@design": path.join(root, "design"), "three/addons": path.join(root, "apps/gui/node_modules/three/examples/jsm"), three: path.join(root, "apps/gui/node_modules/three") } },
   build: { outDir: out, emptyOutDir: true, chunkSizeWarningLimit: 1e6, assetsInlineLimit: (f) => !f.endsWith(".woff2"), cssCodeSplit: false, modulePreload: false },
 });
 const dir = path.join(out, "assets");
