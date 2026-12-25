@@ -27,8 +27,9 @@ type Head = {
   bones: string[];
 };
 
-export async function loadKit(): Promise<Kit> {
-  const packed = await fetch(url);
+/** `from`: where the file is, if not beside the app. */
+export async function loadKit(from = url): Promise<Kit> {
+  const packed = await fetch(from);
   if (!packed.ok || !packed.body) throw new Error(`the people did not load: ${packed.status}`);
   const file = await new Response(packed.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   const length = new DataView(file).getUint32(0, true);
