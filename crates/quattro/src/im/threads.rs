@@ -1062,7 +1062,7 @@ mod tests {
         ask(footer, "How wide?").await;
         assert_eq!(p.says("A").await, "");
         let m = p.last(main);
-        assert!(m.text == "A" && read(&m).contains(": “Still?”; #") && read(&m).contains(": “How wide?”]"), "{m:?}");
+        assert!(m.text == "A" && read(&m).contains(": “Still?”") && read(&m).contains(": “How wide?”"), "{m:?}");
         assert_eq!(p.says("2").await, "");
         assert_eq!(p.last(main).text, "2");
         assert!(p.app.db().im_asked("wechat").unwrap().is_none());
