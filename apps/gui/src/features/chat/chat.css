@@ -112,7 +112,7 @@
 @keyframes msg-flash {
   0%,
   25% {
-    background: var(--flash-bg);
+    background: var(--surface-flash);
   }
 
   100% {
@@ -197,12 +197,12 @@
   gap: var(--u4);
   min-height: var(--hit-s);
   padding: var(--u1) var(--u4) var(--u1) 0;
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   cursor: pointer;
 }
 
 .asides > summary:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--muted);
 }
 
@@ -290,13 +290,13 @@
 .quiet-more > button {
   margin-left: calc(-1 * var(--u3));
   padding: var(--u1) var(--u3);
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
   color: var(--dim);
   font: var(--meta);
 }
 
 .quiet-more > button:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
@@ -331,8 +331,8 @@
   gap: var(--u4);
   max-width: 100%;
   padding: var(--u4) var(--u5);
-  border-radius: var(--r2);
-  background: var(--tint);
+  border-radius: var(--r-block-small);
+  background: var(--surface-tint);
   color: var(--muted);
   font: var(--label);
   text-align: left;
@@ -370,8 +370,8 @@
   max-width: min(100%, 460px);
   min-height: var(--hit-s);
   padding: var(--u2) var(--u4);
-  border-radius: var(--r2);
-  background: var(--tint);
+  border-radius: var(--r-block-small);
+  background: var(--surface-tint);
   color: var(--muted);
   font: var(--meta);
   text-align: left;
@@ -389,7 +389,7 @@
 
 .fork-said:hover,
 .fork-link:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
@@ -398,9 +398,9 @@
   align-items: center;
   gap: var(--u4);
   padding: var(--u4) var(--u5);
-  border-radius: var(--r3);
-  background: var(--well);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-card);
+  background: var(--surface-sunken);
+  box-shadow: var(--edge-card);
   color: var(--muted);
   font: var(--label);
 }
@@ -550,9 +550,9 @@ summary.steps-head {
   grid-template-rows: 224px;
   place-items: center;
   padding: var(--u2);
-  border-radius: calc(var(--r3) - var(--u2));
+  border-radius: var(--r-card-inner);
   overflow: hidden;
-  background-color: var(--well);
+  background-color: var(--surface-sunken);
 }
 
 .sheet-preview img {
@@ -560,7 +560,7 @@ summary.steps-head {
   max-width: 100%;
   max-height: 100%;
   margin: 0;
-  border-radius: var(--r1);
+  border-radius: var(--r-picture);
   object-fit: contain;
   transition: transform var(--shift) var(--settle);
 }
@@ -756,14 +756,14 @@ summary.steps-head {
 
 :is(.text, .md, .doc-text, .decision-body) blockquote {
   padding: var(--u2) var(--u4);
-  border-left: 3px solid var(--line-heavy);
+  border-left: var(--divider-blockquote);
   color: var(--muted);
 }
 
 :is(.text, .md, .doc-text, .decision-body) hr {
   margin: var(--u5) 0;
   border: 0;
-  border-top: 1px solid var(--seam);
+  border-top: var(--divider-rule);
 }
 
 :is(.text, .md, .doc-text, .decision-body) a {

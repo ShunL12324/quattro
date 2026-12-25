@@ -6,7 +6,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-left: var(--stroke) solid var(--line);
+  border-left: var(--divider-column-strong);
   transition:
     opacity var(--fade),
     translate var(--shift) var(--flow),
@@ -94,15 +94,15 @@
   transition: background-color var(--short) var(--ease);
 }
 .panel-split:hover::after {
-  background: var(--line-strong);
+  background: var(--line-grip);
 }
 .panel-split:is(:active, :focus-visible)::after {
-  background: var(--halo);
+  background: var(--line-grip-active);
 }
 .work-list {
   position: relative;
-  background: var(--well);
-  box-shadow: inset 0 var(--stroke) var(--line);
+  background: var(--surface-side);
+  box-shadow: var(--edge-pane);
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -158,7 +158,7 @@
   transition: background var(--step);
 }
 .member.open {
-  background: var(--selected);
+  background: var(--surface-selected);
   overflow: clip;
 }
 .member-summary {
@@ -385,7 +385,7 @@
 }
 /* Keep the model, context and controls pinned below the scrollable history. */
 .member-model {
-  border-top: var(--stroke) solid var(--line);
+  border-top: var(--divider-block);
   padding-top: var(--sm);
   color: var(--text-2);
   font: var(--meta);
@@ -442,16 +442,16 @@
 }
 .context-bar {
   display: block;
-  background: var(--line);
-  border-radius: 4px;
+  background: var(--surface-meter-strong);
+  border-radius: var(--r-bar);
 }
 .context-bar:before {
   content: "";
   display: block;
   width: var(--percent);
   height: 4px;
-  border-radius: 4px;
-  background: var(--text-3);
+  border-radius: var(--r-bar);
+  background: var(--dot-past);
 }
 .work-list > .seg {
   flex: none;
@@ -502,7 +502,7 @@
   inset: auto 0 var(--hair);
   height: var(--hair);
   border-radius: var(--radius-pill);
-  background: var(--text-1);
+  background: var(--dot-strong);
 }
 @container (max-width:318px) {
   .metrics {
@@ -604,11 +604,11 @@
   text-align: left;
 }
 .board-stage-title:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .board-stage-title:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .board-stage-title b {
   font: inherit;
@@ -665,16 +665,16 @@
 }
 .task-body:hover,
 .task-body:focus-visible {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .task-body:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .task-body[aria-current="page"],
 .task-card.marked > .task-body {
-  background: var(--current);
-  box-shadow: inset 0 0 0 var(--stroke) var(--edge);
+  background: var(--surface-current);
+  box-shadow: var(--edge-selected);
   color: var(--ink);
 }
 .task-body[aria-current="page"] .task-title {
@@ -865,15 +865,15 @@
 }
 .child-task:hover,
 .child-task:focus-visible {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .child-task:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .child-task[aria-current="page"] {
-  background: var(--current);
-  box-shadow: inset 0 0 0 var(--stroke) var(--edge);
+  background: var(--surface-current);
+  box-shadow: var(--edge-selected);
   color: var(--ink);
 }
 .child-task .child-ring {
@@ -905,9 +905,9 @@
   gap: 0;
   min-height: var(--panel-row);
   padding: 0 var(--u2) 0 var(--u4);
-  border-radius: var(--r2);
-  background: var(--well);
-  box-shadow: var(--input-shadow);
+  border-radius: var(--r-field);
+  background: var(--surface-field);
+  box-shadow: var(--edge-field);
   font: var(--label);
 }
 .rename input {
@@ -918,13 +918,13 @@
   color: var(--ink);
 }
 .rename:hover {
-  box-shadow: var(--input-hover);
+  box-shadow: var(--edge-field-hover);
 }
 .rename:has(input:focus) {
-  box-shadow: var(--field-focus);
+  box-shadow: var(--edge-field-focus);
 }
 .rename[data-state="error"] {
-  box-shadow: inset 0 0 0 var(--stroke) var(--bad);
+  box-shadow: var(--edge-field-error);
 }
 .rename .name-error {
   width: 100%;
@@ -976,12 +976,12 @@
   gap: var(--u2);
   max-width: 100%;
   padding: var(--u1) var(--u3);
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
   font: var(--meta);
   color: var(--muted);
 }
 .task-parent-chip:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .task-owner-line {
@@ -1028,17 +1028,17 @@
   align-self: flex-start;
   padding: var(--u3) var(--u4);
   margin-left: calc(-1 * var(--u4));
-  border-radius: var(--r2);
+  border-radius: var(--r-chip);
   color: var(--warn);
   font: var(--body);
   font-weight: var(--strong);
 }
 .waiting-chip:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--warn);
 }
 .waiting-chip:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 
 /* Inline title + body editor inside task detail */
@@ -1066,7 +1066,7 @@
   flex-direction: column;
   gap: var(--u3);
   padding-top: var(--u5);
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-section);
 }
 .subtask-sec-head {
   display: flex;
@@ -1100,11 +1100,11 @@
   min-height: var(--hit);
   margin-left: var(--u8);
   padding: 0 var(--u3);
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
 }
 .subtask-line:hover,
 .subtask-line:focus-within {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .subtask-line > .tree-joint {
   left: calc(-1 * var(--u6));
@@ -1118,13 +1118,13 @@
   flex: none;
   padding: var(--u2);
   margin: calc(-1 * var(--u2));
-  border-radius: var(--r1);
+  border-radius: var(--r-tick);
 }
 .subtask-open {
   flex: 1;
   min-width: 0;
   padding: var(--u2);
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
   font: var(--label);
   font-weight: var(--strong);
   color: var(--ink);
@@ -1173,19 +1173,19 @@
   min-height: var(--hit);
   margin-inline: calc(-1 * var(--u4));
   padding: var(--u2) var(--u4);
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   font: var(--label);
   color: var(--body-ink);
   text-align: left;
 }
 .task-link:not(:disabled):hover,
 .task-msg:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .task-link:not(:disabled):active,
 .task-msg:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .task-link-kind {
   flex: none;
@@ -1265,16 +1265,16 @@
   gap: var(--u2);
   padding: var(--u2) var(--u4);
   margin-left: calc(-1 * var(--u4));
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
   font: var(--meta);
   color: var(--muted);
 }
 .fold-toggle:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .fold-toggle:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .fold-toggle svg {
   transition: rotate var(--move) var(--ease);

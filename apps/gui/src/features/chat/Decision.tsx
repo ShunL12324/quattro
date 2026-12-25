@@ -46,8 +46,8 @@ class Settle extends Component<{ answered: boolean; card: RefObject<HTMLElement 
     animate(
       el,
       [
-        { height: `${from}px`, borderRadius: css.getPropertyValue("--r4") },
-        { height: `${el.offsetHeight}px`, borderRadius: css.getPropertyValue("--r3") },
+        { height: `${from}px`, borderRadius: css.getPropertyValue("--decision-radius") },
+        { height: `${el.offsetHeight}px`, borderRadius: css.getPropertyValue("--decision-answered-radius") },
       ],
       "shift",
       "flow",

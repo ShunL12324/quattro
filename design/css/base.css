@@ -5,7 +5,7 @@
 }
 body {
   margin: 0;
-  background: var(--surface-base);
+  background: var(--surface-window);
   color: var(--text-1);
   font: var(--control);
   font-variant-numeric: var(--numbers);
@@ -222,7 +222,7 @@ svg {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--accent) 28%, var(--paper));
+  background: var(--surface-selection);
   color: var(--ink);
 }
 .mono {

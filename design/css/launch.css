@@ -15,7 +15,7 @@
 /* ------------------------------------------------------------------ full-pane launch canvas */
 
 .blank-card {
-  background: radial-gradient(ellipse 510px 340px at 50% 46%, var(--tint), transparent), var(--paper);
+  background: var(--surface-empty);
 }
 
 .blank {
@@ -102,9 +102,9 @@
   width: min(100%, var(--launch-error-w));
   margin-top: var(--u2);
   padding: var(--u4) var(--u5);
-  border-radius: var(--r2);
-  background: var(--well);
-  box-shadow: var(--sunken);
+  border-radius: var(--r-code);
+  background: var(--surface-sunken);
+  box-shadow: var(--depth-sunken);
   text-align: left;
 }
 
@@ -148,6 +148,7 @@
   z-index: -1;
   inset: auto 14% 0;
   height: 14%;
+  /* stylelint-disable-next-line quattro/surface-roles -- the shadow under a drawing */
   background: radial-gradient(closest-side, var(--contact), transparent);
 }
 
@@ -262,8 +263,8 @@
   display: block;
   position: relative;
   overflow: hidden;
-  background: var(--seam);
-  border-radius: var(--r2);
+  background: var(--surface-skeleton);
+  border-radius: var(--r-block-small);
 }
 
 .skeleton-avatar {
@@ -295,6 +296,7 @@
   content: "";
   position: absolute;
   inset: 0;
+  /* stylelint-disable-next-line quattro/surface-roles -- the light that runs over the skeleton */
   background: linear-gradient(100deg, transparent, var(--hover), transparent);
   animation: launch-glide 1600ms linear infinite;
 }
@@ -338,8 +340,8 @@
   align-items: center;
   gap: var(--u4);
   padding: var(--u4) var(--page-pad);
-  border-top: var(--stroke) solid var(--seam);
-  background: var(--paper);
+  border-top: var(--divider-bar);
+  background: var(--surface-inner);
   font: var(--meta);
   color: var(--body-ink);
   flex: none;
@@ -366,11 +368,11 @@
 }
 
 .composer[data-compose="disabled"] {
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  box-shadow: var(--edge-composer-off);
 }
 
 .composer[data-compose="disabled"]:hover {
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  box-shadow: var(--edge-composer-off);
 }
 
 .composer[data-compose="disabled"] textarea:disabled {

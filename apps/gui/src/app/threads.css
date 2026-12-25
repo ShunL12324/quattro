@@ -14,7 +14,7 @@
   }
 
   .thread-pane {
-    --behind: var(--well);
+    --behind: var(--surface-side);
 
     display: flex;
     grid-row: 1 / 3;
@@ -22,8 +22,8 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    background: var(--well);
-    box-shadow: inset -1px 0 var(--seam);
+    background: var(--surface-side);
+    box-shadow: var(--edge-thread-column);
   }
 
   .thread-pane-head {
@@ -49,14 +49,14 @@
     height: var(--hit);
     margin: 0 var(--u4) var(--u4);
     padding: 0 var(--u3) 0 var(--nav-pad);
-    border-radius: var(--r2);
-    background: var(--hover);
-    box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+    border-radius: var(--r-field);
+    background: var(--surface-hover);
+    box-shadow: var(--edge-field-quiet);
     color: var(--dim);
   }
 
   .thread-find:focus-within {
-    box-shadow: var(--field-focus);
+    box-shadow: var(--edge-field-focus);
   }
 
   .thread-find input {
@@ -81,7 +81,7 @@
     position: sticky;
     z-index: 2;
     top: 0;
-    background: var(--well);
+    background: var(--surface-side);
   }
 
   /* ---------------------------------------------------------------- the list */
@@ -228,7 +228,7 @@
     height: 16px;
     padding: 0 var(--u2);
     border-radius: var(--radius-pill);
-    background: var(--current);
+    background: var(--surface-current);
     color: var(--ink);
     font: var(--micro);
   }
@@ -288,14 +288,14 @@
     min-width: 0;
     margin-left: calc(-1 * var(--u3));
     padding: var(--u2) var(--u3);
-    border-radius: var(--r2);
+    border-radius: var(--r-button);
     color: inherit;
     font: inherit;
     letter-spacing: inherit;
   }
 
   .thread-heading > button:hover {
-    background: var(--hover);
+    background: var(--surface-hover);
   }
 
   .thread-project {
@@ -318,9 +318,9 @@
     padding: var(--u3);
     overflow: auto;
     border: 0;
-    border-radius: var(--r3);
-    background: var(--float);
-    box-shadow: var(--overlay);
+    border-radius: var(--r-menu);
+    background: var(--surface-menu);
+    box-shadow: var(--depth-menu);
     color: var(--ink);
   }
 
@@ -344,13 +344,13 @@
     min-width: 0;
     max-width: 160px;
     padding: var(--u2) var(--u3);
-    border-radius: var(--r2);
+    border-radius: var(--r-button);
     color: var(--dim);
     font: var(--meta);
   }
 
   .origin-link:hover {
-    background: var(--hover);
+    background: var(--surface-hover);
     color: var(--ink);
   }
 
@@ -381,15 +381,15 @@
     }
 
     .desktop.threaded .columns > .main-card {
-      border-radius: var(--r4);
+      border-radius: var(--r-column);
     }
 
     .desktop.threaded .side-dock {
       position: absolute;
       inset: calc(var(--top-inset) + var(--ledge)) var(--frame-inset) var(--frame-inset) auto;
       width: 340px;
-      border-radius: var(--r4);
-      box-shadow: var(--overlay);
+      border-radius: var(--r-column);
+      box-shadow: var(--depth-over);
     }
 
     .desktop.threaded .dock-resize {

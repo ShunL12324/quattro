@@ -116,6 +116,6 @@
   display: block;
   width: var(--percent);
   height: var(--meter);
-  border-radius: var(--r1);
-  background: var(--info);
+  border-radius: var(--r-bar);
+  background: var(--dot-info);
 }
