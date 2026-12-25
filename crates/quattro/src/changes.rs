@@ -1037,7 +1037,7 @@ pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<St
     let checkout = roots
         .into_iter()
         .find(|r| crate::app::dunce(&r.path) == root || same(&r.path, Path::new(root)))
-        .context("not one of this group's repositories")?;
+        .context("not one of this project's repositories")?;
     let repo = checkout.path;
     let file = file.filter(|f| !f.is_empty());
     let text = match what {
@@ -1365,7 +1365,7 @@ pub fn graph(
         Some(want) => discovered
             .iter()
             .find(|r| crate::app::dunce(&r.path) == want || same(&r.path, Path::new(want)))
-            .context("not one of this group's repositories")?,
+            .context("not one of this project's repositories")?,
         None => choices[0],
     };
 
@@ -1926,7 +1926,9 @@ mod tests {
         assert_eq!(by_sha.commits[0].sha, page2.commits[0].sha);
 
         // Unrelated root path is rejected.
-        assert!(graph(&top, Some("/somewhere/else"), None, None, &card_owners, &members).is_err());
+        let err =
+            format!("{:#}", graph(&top, Some("/somewhere/else"), None, None, &card_owners, &members).unwrap_err());
+        assert_eq!(err, "not one of this project's repositories");
         let _ = std::fs::remove_dir_all(&base);
     }
 }

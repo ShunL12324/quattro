@@ -88,9 +88,11 @@ export interface Member {
 }
 
 /** What an idle member waits for. Priority when several apply: wake-up > card > process.
- *  `review` (a card handed back to the lead) and `boss` (a decision for the boss) come with #card-202. */
+ *  `review` (a card handed back to the lead) and `boss` (a decision for the boss) come with #card-202.
+ *  Before them all: it has messages, but its turn waits for a place, as memory is short (`memory`) or
+ *  as many run as may (`place`). */
 export interface Waiting {
-  kind: "wakeup" | "card" | "process" | "review" | "boss";
+  kind: "wakeup" | "card" | "process" | "review" | "boss" | "memory" | "place";
   /** wakeup: its note · card, review, boss: the card's title · process: program and subcommand ("cargo build"). */
   what: string;
   /** When the wake-up was set, the process started or the card wait was first seen. */
@@ -459,6 +461,7 @@ export interface MemberConfig {
   /** `configure` only: another name. */
   name?: string;
   title?: string;
+  figure?: string;
   role?: string;
   engine?: Engine;
   model?: string;

@@ -79,6 +79,12 @@
   overflow-y: auto;
 }
 
+.settings-tabs {
+  display: flex;
+  flex-direction: inherit;
+  gap: inherit;
+}
+
 .settings-nav h1 {
   margin: 0 var(--u5) var(--u5);
   font: var(--body);
@@ -105,7 +111,7 @@
   color: var(--ink);
 }
 
-.settings-nav button[aria-pressed="true"] {
+.settings-nav button[aria-selected="true"] {
   font-weight: var(--strong);
   color: var(--ink);
   background: var(--surface-lift);
@@ -742,6 +748,12 @@
   min-width: 0;
 }
 
+/* the join code is always XXXX-XXXX-XXXX: its field is as wide as that, the address gets the rest */
+.remote-join-fields .input:first-child {
+  flex: none;
+  width: calc(15ch + 2 * var(--u4));
+}
+
 .remote-nearby {
   display: flex;
   flex-wrap: wrap;
@@ -868,6 +880,9 @@
   }
   .remote-join-fields {
     flex-direction: column;
+  }
+  .remote-join-fields .input:first-child {
+    width: auto;
   }
 }
 

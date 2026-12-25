@@ -26,6 +26,7 @@ import { Panel } from "../features/panel/Panel";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
+import { followClicks } from "../lib/clicked";
 import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
 import { projectOf, several, threadsOf, threadTitle } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
@@ -493,6 +494,7 @@ export default function App() {
   // what waits for the boss, on the app's icon (Dock badge / taskbar overlay)
   const waiting = useStore((s) => Object.values(s.attention).reduce((a, b) => a + b, 0));
   useEffect(() => void showWaiting(waiting), [waiting]);
+  useEffect(() => (groupsLoaded ? followClicks() : undefined), [groupsLoaded]);
 
   useEffect(() => {
     const blockFileNav = (e: DragEvent) => {

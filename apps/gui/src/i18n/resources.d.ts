@@ -56,6 +56,7 @@ export interface Resources {
     };
     "rail": {
       "search": "Search";
+      "searchKeys": "Search ({{keys}})";
       "inbox": "Decisions";
       "groups": "Projects";
       "thisComputer": "This computer";
@@ -389,7 +390,7 @@ export interface Resources {
       "remove": "Remove";
       "attach": "Attach files (or drop / paste them)";
       "mention": "Mention a member (otherwise it goes to the lead)";
-      "send": "Send · Enter (Shift+Enter for a new line)";
+      "send": "Send (Enter, Shift Enter for a new line)";
       "dropHint": "Drop to attach";
       "menuMention": "Mention a member · wakes them up";
       "menuCard": "Reference a task";
@@ -506,7 +507,7 @@ export interface Resources {
       "answeredWith": "Answered · {{choice}}";
       "yourAnswer": "Your answer";
       "more": "Details";
-      "confirmKey": "Confirm · {{key}}+Enter (Enter starts a new line)";
+      "confirmKey": "Confirm ({{key}} Enter, Enter starts a new line)";
     };
     "find": {
       "label": "Search this thread";
@@ -518,7 +519,7 @@ export interface Resources {
       "senderLabel": "Sender";
       "senderTitle": "Filter by sender";
       "older": "Older match (Enter)";
-      "newer": "Newer match (Shift+Enter)";
+      "newer": "Newer match (Shift Enter)";
       "close": "Close search, stay here (Esc returns)";
     };
     "latest": {
@@ -624,6 +625,7 @@ export interface Resources {
     "message_empty": "The message is empty.";
     "member_name_invalid": "“{{name}}” can't be a member name: use lowercase letters, digits, - or _, starting with a letter.";
     "member_name_taken": "There already is a member named {{name}}.";
+    "figure_unknown": "This version does not have that figure.";
     "member_title_long": "A title is one or two words, at most {{max}} characters.";
     "lead_not_renamable": "The lead keeps its name; give it a title instead.";
     "lead_not_dismissable": "The lead can't be dismissed.";
@@ -797,6 +799,8 @@ export interface Resources {
       "wakeup": "Waits for a wake-up";
       "review": "Waiting for lead review";
       "boss": "Your call";
+      "memory": "Queued: memory is short";
+      "place": "Queued: too many at work";
     };
     "row": {
       "thisTurn": "this turn";
@@ -853,6 +857,13 @@ export interface Resources {
       "instructions": "Custom instructions";
       "instructionsHelp": "Added to the system prompt on every turn";
       "instructionsPlaceholder": "For example: run cargo test before merging.";
+    };
+    "figure": {
+      "label": "Figure";
+      "one": "Figure {{n}}";
+      "taken": "{{names}} has this one";
+      "choose": "Choose a figure";
+      "old": "That computer runs an older version of Quattro, which cannot change the figure. Update it first.";
     };
     "recruit": {
       "title": "Add member";
