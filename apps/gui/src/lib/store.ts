@@ -43,6 +43,10 @@ export type View = "chat" | "member" | "office";
 /** The side panel's tabs: what used to be the board, the changes sheet and the settings. */
 export type PanelTab = "tasks" | "changes" | "graph" | "files" | "library" | "settings";
 
+/** The project's own pages, which the new look opens in the place of the chat (ProjectPlaces.tsx). */
+export type Place = Extract<PanelTab, "files" | "graph" | "library" | "settings">;
+const PLACES: readonly string[] = ["files", "graph", "library", "settings"] satisfies Place[];
+
 export type SettingsSection = "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines";
 
 export interface State {
@@ -57,6 +61,8 @@ export interface State {
   focusMember: string | null;
   /** The side panel's open tab. */
   panelTab: PanelTab;
+  /** The new look: the project's page open in the place of the chat. */
+  place: Place | null;
   /** The team at the top of the side panel is folded away: a tab has its height. */
   teamFolded: boolean;
   /** The panel shows a detail (a task, a diff, a file) and is wider for it. */
@@ -205,6 +211,7 @@ let state: State = {
   view: "chat",
   focusMember: null,
   panelTab: "tasks",
+  place: null,
   teamFolded: false,
   panelWide: false,
   openCard: null,
@@ -647,6 +654,7 @@ export const actions = {
       preparedChats: state.preparedChats.filter((prepared) => prepared !== id),
       openCard: null,
       taskDetail: null,
+      place: null,
       stageShown: STAGE_PAGE,
       panelWide: false,
     });
@@ -805,7 +813,17 @@ export const actions = {
   showTab(tab: PanelTab) {
     if ((tab === "changes" || tab === "graph") && state.active !== null) void refreshChanges(state.active);
     if (state.view === "office") actions.setView("chat");
+    if (initialPrefs().newLook) {
+      // no tabs: the project's pages take the chat's place, the rest is in the panel
+      const place = PLACES.includes(tab) ? (tab as Place) : null;
+      set({ view: "chat", focusMember: null, taskDetail: null, place, ...(place ? {} : { panelOpen: true }) });
+      return;
+    }
     set({ view: "chat", focusMember: null, panelOpen: true, panelTab: tab });
+  },
+  /** The new look: back from a page of the project to the chat. */
+  closePlace() {
+    if (state.place) set({ place: null });
   },
   /** Shows a card's detail in the 任务 tab (from a chat chip, the palette, a link, the board). */
   openCard(id: number) {

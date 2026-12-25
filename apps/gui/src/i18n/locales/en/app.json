@@ -249,7 +249,12 @@
       "stopped": "Stopped",
       "done": "Done"
     },
-    "frontDesk": "Headquarters"
+    "frontDesk": "Headquarters",
+    "stopped": "Stopped",
+    "waits": "Waiting",
+    "stoppedLine": "It stands still until you write to it",
+    "toOrigin": "Back to where it began",
+    "places": "The project's pages"
   },
   "office": {
     "title": "Office",
@@ -260,6 +265,7 @@
     "free_one": "{{count}} member is free",
     "free_other": "{{count}} members are free",
     "quiet": "Nobody is at work in this project.",
-    "turnBack": "Turn the room back"
+    "turnBack": "Turn the room back",
+    "allFree": "Everybody is free"
   }
 }

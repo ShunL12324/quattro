@@ -45,7 +45,7 @@ export function desks(n: number, plant = false): Pod {
   const pod: Pod = { hx: 0, hy: 0, seats: [], things: [], spots: [] };
   const two = n > 2;
   const long = two ? Math.ceil(n / 2) : n;
-  const left = plant ? 0.3 : 0;
+  const left = plant ? 0.22 : 0;
   pod.hx = (long * PITCH) / 2 + 0.16 + left;
   pod.hy = two ? 1.36 : 0.8;
   for (let i = 0; i < n; i++) {
@@ -57,7 +57,7 @@ export function desks(n: number, plant = false): Pod {
   }
   const green = (x: number, y: number) => {
     pod.things.push({ shape: "plant", x, y, a: 0 });
-    pod.spots.push([x, y, 0.75, 0.7, 0.3]);
+    pod.spots.push([x, y, 0.55, 0.5, 0.3]);
   };
   if (two && n % 2) green(((long - 1) / 2) * PITCH + 0.12, -1.02);
   if (plant) green(pod.hx - 0.3, 0.3);
@@ -83,7 +83,7 @@ export function lounge(n: number, next = false): Pod {
   };
   const plant = (x: number, y: number) => {
     things.push({ shape: "plant", x, y, a: 0 });
-    spots.push([x, y, 0.75, 0.7, 0.3]);
+    spots.push([x, y, 0.55, 0.5, 0.3]);
   };
   if (next) {
     Object.assign(pod, { hx: 1.85, hy: 1.6 });
@@ -126,17 +126,16 @@ export function reach({ hx, hy, seats }: Pod) {
 
 /** Kept free below each group for its text, and how wide that is at least (px). */
 export const TEXT = 40;
-const TEXT_WIDE = 132;
-const BETWEEN = 26;
-/** Units are never drawn smaller or larger than this (px). */
-const SMALLEST = 46;
+const TEXT_WIDE = 124;
+const BETWEEN = 10;
+/** Units are never drawn larger than this (px). */
 const LARGEST = 84;
-/** Where they do not all fit, so many should be seen at once, if they stay as large as this. */
-const [SEVERAL, CLOSEST] = [4, 44];
-/** … and in a higher box as large as this part of what its height allows: a higher band shows them larger. */
-const GROWS = 0.74;
-/** A further row begins only when all are at least this large in it: first they grow. */
-const ROOMY = 52;
+/** What stands in one row alone is at least so large; smaller than ROOMY a second one that is not needed is not begun. */
+const [ALONE, ROOMY] = [46, 52];
+/** Where one row does not hold them all there are more: this small, if need be, and not larger than this until all fit. */
+const [SMALL, USUAL] = [24, 38];
+/** … and where there is no room for a second row, no larger than this. */
+const CLOSEST = 40;
 
 export interface Pack {
   scale: number;
@@ -161,7 +160,6 @@ export interface Room {
 export function pack(pods: Pod[], room: Room): Pack {
   const all = pods.map(reach);
   const [w, h] = [Math.max(80, room.width - 2 * room.side), Math.max(60, room.height - room.top - room.bottom)];
-  const tallest = Math.max(1, ...all.map((r) => r.up + r.down));
   const wide = (i: number, k: number) => Math.max(TEXT_WIDE, all[i].side * 2 * k) + BETWEEN;
   const fill = (rows: number, k: number) => {
     const long = Array<number>(rows).fill(0);
@@ -170,45 +168,47 @@ export function pack(pods: Pod[], room: Room): Pack {
       long[r] += wide(i, k);
       return r;
     });
-    return { row, long, width: Math.max(...long) - BETWEEN };
+    const most = (of: "up" | "down", r: number) => Math.max(0, ...all.map((a, i) => (row[i] === r ? a[of] : 0)));
+    const ups = long.map((_, r) => most("up", r));
+    const downs = long.map((_, r) => most("down", r));
+    const high = [...ups, ...downs].reduce((n, x) => n + x, 0) * k + rows * TEXT;
+    return { row, long, ups, downs, width: Math.max(...long) - BETWEEN, high };
   };
-  let [rows, scale] = [1, 0];
-  for (let r = 1; r <= Math.max(1, pods.length); r++) {
-    const high = (h / r - TEXT) / tallest;
-    if (high < ROOMY && r > 1) break;
-    let [lo, hi] = [SMALLEST, Math.max(SMALLEST, Math.min(LARGEST, high))];
-    if (fill(r, lo).width > w) {
-      // it does not all fit: with as many rows as stay large
-      [rows, scale] = [r, Math.min(LARGEST, high)];
-      continue;
-    }
+  /** The largest they can be in so many rows; `all`: with every one of them in the box. */
+  const largest = (rows: number, from: number, to: number, every: boolean) => {
+    const ok = (k: number) => {
+      const f = fill(rows, k);
+      return f.high <= h && (!every || f.width <= w);
+    };
+    if (!ok(from)) return 0;
+    let [lo, hi] = [from, to];
     for (let i = 0; i < 12; i++) {
       const mid = (lo + hi) / 2;
-      if (fill(r, mid).width > w) hi = mid;
-      else lo = mid;
+      if (ok(mid)) lo = mid;
+      else hi = mid;
     }
-    if (r === 1 || (lo >= ROOMY && (lo > scale || fill(rows, scale).width > w))) [rows, scale] = [r, lo];
+    return lo;
+  };
+  let rows = 1;
+  let scale = largest(1, ALONE, LARGEST, true);
+  // (all in one row: another one only to be larger)
+  const least = scale ? Math.max(ROOMY, scale) : SMALL;
+  for (let r = 2; r <= pods.length; r++) {
+    const k = largest(r, least, LARGEST, true);
+    if (k > scale) [rows, scale] = [r, k];
   }
-  // a narrow band goes a little smaller, so that a few groups are seen at once
-  if (fill(rows, scale).width > w) {
-    const least = rows > 1 ? ROOMY : Math.max(CLOSEST, Math.min(LARGEST - 8, ((h - TEXT) / tallest) * GROWS));
-    const few = (k: number) => all.slice(0, SEVERAL * rows).reduce((n, _, i) => n + wide(i, k), 0) / rows - BETWEEN;
-    while (scale - 1 >= least && few(scale) > w) scale--;
+  // not all of them fit: as many rows as there is room for, and no larger for it
+  for (let r = pods.length; r > 1 && !scale; r--) {
+    const k = largest(r, SMALL, USUAL, false);
+    if (k) [rows, scale] = [r, k];
   }
-  // (a flat strip shows them smaller still)
-  scale = Math.max(22, scale);
-  const { row, long, width } = fill(rows, scale);
+  // a low band has a single row, a flat strip a smaller one still
+  scale ||= largest(1, 22, CLOSEST, false) || 22;
+  const { row, long, ups, downs, width, high } = fill(rows, scale);
   const fits = width <= w;
   const lanes: number[] = [];
   const gaps: number[][] = [];
-  const ups = Array.from({ length: rows }, (_, r) =>
-    Math.max(0, ...all.filter((_, i) => row[i] === r).map((a) => a.up)),
-  );
-  const downs = Array.from({ length: rows }, (_, r) =>
-    Math.max(0, ...all.filter((_, i) => row[i] === r).map((a) => a.down)),
-  );
-  const used = ups.reduce((n, u, r) => n + (u + downs[r]) * scale + TEXT, 0);
-  const air = Math.max(0, h - used) / (rows + 1);
+  const air = Math.max(0, h - high) / (rows + 1);
   const at: Pack["at"] = [];
   let y = room.top + air;
   for (let r = 0; r < rows; r++) {
