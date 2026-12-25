@@ -329,6 +329,9 @@ pub struct Card {
     pub created_by: String,
     pub created_at: String,
     pub updated_at: String,
+    /// Since when it is in this stage with this assignee (`None`: from before this was kept).
+    #[serde(default)]
+    pub since: Option<String>,
     /// The card this one is a subtask of (one level: a parent has no parent). A parent's status
     /// follows its children's (store::derived_status).
     #[serde(default)]
@@ -339,7 +342,7 @@ pub struct Card {
     /// The cards it waits on (all of them, done or not).
     #[serde(default)]
     pub after: Vec<i64>,
-    /// The cards it still waits on (not done yet): empty means it is free to start.
+    /// The cards it still waits on (not done yet). Whether to begin before that is the assignee's call.
     #[serde(default)]
     pub waiting_on: Vec<i64>,
     /// The cards that wait on this one.

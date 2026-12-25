@@ -275,6 +275,18 @@ pub fn waits(c: &Card) -> String {
     format!(" · waits on {}", list.join(", "))
 }
 
+/// What the card still waits on, a line for each: which card, how far it is, who has it, since when.
+pub fn not_finished(c: &Card, all: &[Card]) -> Vec<String> {
+    all.iter()
+        .filter(|w| c.waiting_on.contains(&w.id))
+        .map(|w| {
+            let since = w.since.as_deref().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
+            let since = since.map(|t| format!(" · since {}", crate::facts::clock(t.timestamp()))).unwrap_or_default();
+            format!("not finished yet: {}{since}", format_card(w, all))
+        })
+        .collect()
+}
+
 /// Messages for a member that arrive while its turn is running (engines that take input mid-turn).
 pub fn live(messages: &[Message]) -> String {
     let mut s = String::from("[quattro] New messages while you work (oldest first):\n");
