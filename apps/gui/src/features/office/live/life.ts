@@ -601,6 +601,25 @@ const HABITS: Record<string, Habit[]> = {
     { move: neck, long: [3.9, 3.9], often: 1 },
     { move: nod, long: [7.6, 7.6], often: 0.7, big: true },
   ],
+  // (a page in the hands; the screen; and rest where there is no desk)
+  read: [{ move: read, long: [8, 18], often: 1 }],
+  watch: [
+    { move: study, long: [5, 11], often: 3 },
+    { move: think, long: [2.8, 4.5], often: 1 },
+  ],
+  rest: [
+    { move: around, long: [6, 12], often: 3 },
+    { move: folded, long: [6, 11], often: 2 },
+    { move: read, long: [8, 18], often: 2 },
+    { move: neck, long: [3.9, 3.9], often: 0.6 },
+    { move: stretch, long: [3.5, 3.5], often: 0.8, big: true },
+    { move: nod, long: [7.6, 7.6], often: 0.5, big: true },
+  ],
+  about: [
+    { move: still, long: [4, 9], often: 2 },
+    { move: hipsy, long: [4, 8], often: 1 },
+    { move: crossed, long: [4, 8], often: 1.4 },
+  ],
   wait: [
     { move: lookout, long: [4, 8], often: 2.4 },
     { move: watch, long: [3.8, 4.4], often: 2.6 },
