@@ -18,6 +18,7 @@ mod im;
 mod names;
 mod now;
 mod pause;
+mod ready;
 mod threads;
 mod work;
 
