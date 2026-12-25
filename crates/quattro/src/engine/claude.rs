@@ -32,6 +32,9 @@ use crate::model::{ContextUse, Usage};
 const POLL: Duration = Duration::from_millis(600);
 /// Idle this long (after working) ends the turn: a short idle between steps is not the end.
 const SETTLE: Duration = Duration::from_millis(1500);
+/// An idle session takes a message in its inbox at once; one it has not taken after this long does
+/// not keep the turn open any more.
+const TAKES: Duration = Duration::from_secs(10);
 /// A session that is gone this long after the message, with no sign of having taken it, is woken.
 const REWAKE: Duration = Duration::from_secs(15);
 /// A session that shows no sign of taking the message within this long has failed the turn (a
@@ -51,7 +54,17 @@ const MAX_INLINE_PROMPT: usize = 12_000;
 
 // ---------------------------------------------------------------- where Claude Code keeps things
 
+#[cfg(test)]
+thread_local! {
+    /// The config folder of made-up sessions (tests).
+    static MADE_UP: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
 fn config_dir() -> PathBuf {
+    #[cfg(test)]
+    if let Some(dir) = MADE_UP.with_borrow(Clone::clone) {
+        return dir;
+    }
     config_dir_var().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude"))
 }
 
@@ -383,6 +396,10 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
         "hooks": hooks,
         // the boss reaches members through Quattro's IM channels, not a WeChat plugin of their own
         "enabledPlugins": { "cc-wechat@cc-wechat": false },
+        // nobody sees a member's screen: the user's own status line, a command run every few seconds,
+        // would only start processes (and read as something the member waits on). An empty command
+        // switches it off; `null`, or leaving it out, keeps the user's
+        "statusLine": { "type": "command", "command": "" },
     });
     let file = dir.join("claude-settings.json");
     let text = serde_json::to_string_pretty(&settings)?;
@@ -747,6 +764,8 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     }
     let had = saved.as_ref().and_then(|v| str_at(v, "/setup")).unwrap_or("").to_string();
     let mut setup = setup;
+    // the message went to a session at work on something else, whose end is not this turn's
+    let mut queued = None;
 
     let (session, offset) = match session {
         Some(s) => {
@@ -756,11 +775,20 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
             // started with the old one is restarted, keeping its conversation
             // so does a reload asked for (a live session does not take new MCP servers
             // or skills; one that starts reads them)
-            let (_, changed) = write_settings(&ctx)?;
+            let (settings, changed) = write_settings(&ctx)?;
             // and new rules, another model or effort: they are the session's flags
-            let flags_changed = had != setup;
-            let renewed = changed || ctx.reload || flags_changed;
+            let mut flags_changed = had != setup;
+            let mut renewed = changed || ctx.reload || flags_changed;
             let running = live(s).filter(|l| !l.socket.is_empty());
+            if renewed && running.as_ref().is_some_and(|l| at_work(l, s)) {
+                // at work on something no turn follows: not cut off, it takes this message after that
+                log(ctx.log, "--- the session is at work: it is restarted with its new setup next time ---");
+                (renewed, flags_changed) = (false, false);
+                setup = had.clone();
+                // (a line more: the settings count as changed again then)
+                use std::io::Write;
+                writeln!(std::fs::File::options().append(true).open(settings)?)?;
+            }
             if renewed && let Some(l) = &running {
                 let why = match (flags_changed, changed) {
                     (true, _) => "the member's setup changed",
@@ -786,6 +814,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
             match running {
                 Some(l) if !renewed && deliver(&l, s, ctx.prompt).await.is_ok() => {
                     log(ctx.log, "--- into the session's inbox ---");
+                    queued = (l.status != "idle").then(|| json!({ "on_the_way": [ctx.prompt] }));
                 }
                 _ => wake(&ctx, s, ctx.prompt).await?,
             }
@@ -797,7 +826,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     std::fs::write(&state, json!({ "session": session, "setup": setup }).to_string())?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
 
-    let mut out = follow(&mut ctx, &session, offset, false, None).await;
+    let mut out = follow(&mut ctx, &session, offset, false, queued.as_ref()).await;
     out.session = Some(session);
     Ok(out)
 }
@@ -891,6 +920,9 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
 /// fallback — hooks turned off by a policy, a process that died: idle for a moment, the turn is
 /// over. It also covers a turn that leaves background tasks running, which the session goes on
 /// with after its `Stop`.
+///
+/// A message that reached the inbox while the model said its last is taken only after the `Stop`: the
+/// turn goes on with it, unless it is not taken within [`TAKES`].
 ///
 /// A process that dies mid-turn is brought back by Claude Code, and the session goes on where it was:
 /// that is waited for ([`ending`]), and messages that arrive meanwhile are held for it, with those
@@ -1001,6 +1033,11 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     _ => continue,
                 };
                 catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
+                if failure.is_none() && !seen.on_the_way.is_empty() {
+                    log(ctx.log, "--- a message is still in its inbox: the turn goes on with it ---");
+                    idle_since = None;
+                    continue;
+                }
                 if failure.is_none() {
                     let more = take_late(ctx, session, &mut live_rx, &mut held, &mut seen).await;
                     match give_held(ctx, session, &mut held, &mut seen).await {
@@ -1108,6 +1145,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                 // handed to a session that was going down (stopped just before): wake it with the message
                 if !seen.working && !rewoken && started.elapsed() > REWAKE && process.is_none() {
                     rewoken = true;
+                    held.retain(|text| text != ctx.prompt);
                     log(ctx.log, "--- the session went away before taking the message; waking it ---");
                     if let Err(e) = wake(ctx, session, ctx.prompt).await {
                         out.error = Some(format!("{e:#}"));
@@ -1163,8 +1201,9 @@ struct Seen {
 /// Whether a session quiet for this long is done with its turn, and how (`Some(None)`: well). One
 /// whose process never went away is, once it settled. After a break it is only when it had said its
 /// last; else it may still go on (`there`: it runs, or is coming back) and is given time for that.
+/// So is one with a message in its inbox ([`TAKES`]).
 fn ending(seen: &Seen, quiet: Duration, broke: bool, there: impl Fn() -> bool) -> Option<Option<String>> {
-    if quiet < SETTLE {
+    if quiet < SETTLE || (quiet < TAKES && !seen.on_the_way.is_empty()) {
         return None;
     }
     if !broke || seen.ended {
@@ -1172,6 +1211,16 @@ fn ending(seen: &Seen, quiet: Duration, broke: bool, there: impl Fn() -> bool) -
     }
     let cut = || seen.error.clone().or(Some("the Claude Code session ended before the turn was done".into()));
     (quiet >= COME_BACK || !there()).then(cut)
+}
+
+/// Whether the model is at work in a session. (Its status alone does not tell: with a command left
+/// running in the background, a server for instance, it is not `idle` either, for as long as that runs.)
+fn at_work(l: &Live, session: &str) -> bool {
+    let done = || {
+        let said = transcript(session).map(|p| read_new(&p, &mut 0)).unwrap_or_default();
+        said.iter().filter_map(|line| parse_json(line)).fold(false, |so_far, v| ends(&v, so_far))
+    };
+    l.status != "idle" && process_alive(l.pid) && !done()
 }
 
 /// Whether an entry leaves the turn at its end: the model's last word, with nothing after it.
@@ -1710,6 +1759,84 @@ mod tests {
         assert_eq!(ending(&done, Duration::ZERO, true, gone), None);
         let more = after(&[said("end_turn"), json!({"type":"user","message":{"content":"and?"}})]);
         assert!(cut(ending(&more, SETTLE, true, gone)), "told more after its last word");
+
+        let late = Seen { on_the_way: vec!["one more".into()], ..Seen::default() };
+        assert_eq!(ending(&late, SETTLE, false, there), None, "it is about to take a message");
+        assert_eq!(ending(&late, TAKES, false, there), Some(None), "it never took it: not at work for ever");
+    }
+
+    /// New settings restart a session, but not one in the middle of its work.
+    #[test]
+    fn a_session_is_at_work_until_its_last_word() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("projects").join("p");
+        std::fs::create_dir_all(&project).unwrap();
+        MADE_UP.set(Some(dir.path().into()));
+        let live = |status: &str| Live { pid: std::process::id().into(), status: status.into(), socket: "x".into() };
+        let said = |reason: &str| json!({"type":"assistant","message":{"content":[],"stop_reason":reason}}).to_string();
+        let write = |lines: &[String]| std::fs::write(project.join("s-2.jsonl"), lines.join("\n") + "\n").unwrap();
+        write(&[said("end_turn"), json!({"type":"user","message":{"content":"go"}}).to_string(), said("tool_use")]);
+        assert!(at_work(&live("busy"), "s-2") && at_work(&live("shell"), "s-2"), "a command it waits for");
+        assert!(!at_work(&live("idle"), "s-2"));
+        assert!(!at_work(&Live { pid: u32::MAX.into(), ..live("busy") }, "s-2"), "it died and left its file");
+        write(&[said("tool_use"), said("end_turn"), json!({"type":"system"}).to_string()]);
+        assert!(!at_work(&live("shell"), "s-2"), "only a command in the background runs on");
+        MADE_UP.set(None);
+    }
+
+    /// A message in the inbox when the session says its last is taken just after, as a prompt of its
+    /// own: the turn goes on until that is done. Told by the hooks, and by the status file alone.
+    #[tokio::test]
+    async fn a_message_taken_just_after_the_end_belongs_to_the_turn() {
+        for hooks in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let (sessions, projects) = (dir.path().join("sessions"), dir.path().join("projects").join("p"));
+            std::fs::create_dir_all(&sessions).unwrap();
+            std::fs::create_dir_all(&projects).unwrap();
+            MADE_UP.set(Some(dir.path().into()));
+            let status = |status: &str| {
+                let v = json!({"sessionId":"s-1","pid":std::process::id(),"status":status,"messagingSocketPath":"x"});
+                std::fs::write(sessions.join("7.json"), v.to_string()).unwrap();
+            };
+            let line = |v: Value| {
+                use std::io::Write;
+                let path = projects.join("s-1.jsonl");
+                let mut f = std::fs::File::options().create(true).append(true).open(path).unwrap();
+                writeln!(f, "{v}").unwrap();
+            };
+            status("idle");
+            line(json!({"type":"system"}));
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let stop = || {
+                if hooks {
+                    let _ = tx.send(json!({"session_id":"s-1","hook_event_name":"Stop"}));
+                }
+            };
+            let session = async {
+                stop();
+                // (by the status file the end shows after SETTLE)
+                tokio::time::sleep(if hooks { Duration::from_millis(100) } else { SETTLE + 3 * POLL }).await;
+                status("busy");
+                line(json!({"type":"user","message":{"content":"and one more"}}));
+                tokio::time::sleep(2 * POLL).await;
+                let said = json!([{"type":"text","text":"Did that one too."}]);
+                line(json!({"type":"assistant","message":{"content":said,"stop_reason":"end_turn"}}));
+                status("idle");
+                stop();
+            };
+            let left = json!({ "on_the_way": ["and one more"] });
+            let said = crate::asides::tests::replay("claude", async |mut ctx| {
+                ctx.hooks = Some(&mut rx);
+                let turn = follow(&mut ctx, "s-1", 0, true, Some(&left));
+                let (out, ()) = tokio::time::timeout(Duration::from_secs(20), async { tokio::join!(turn, session) })
+                    .await
+                    .expect("the turn ends");
+                assert!(out.ok && out.did_work, "hooks: {hooks}: the turn ended before the message was done");
+            })
+            .await;
+            drop(said);
+            MADE_UP.set(None);
+        }
     }
 
     /// A message in the inbox of a process that dies is lost with it: it counts as taken only once the

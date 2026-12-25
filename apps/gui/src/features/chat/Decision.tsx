@@ -121,9 +121,9 @@ export function Decision({
           <div className="decision-body answer-body">
             {ask ? (
               <>
-                <Heading>{plain(question, true)}</Heading>
+                <Heading className="md-block">{plain(question, true)}</Heading>
                 {context && <MarkdownBody text={context} names={names} />}
-                <ol className="answer-options" type="A">
+                <ol className="md-block answer-options" type="A">
                   {ask.options.map((o) => (
                     <li key={o.id}>
                       {o.label}
