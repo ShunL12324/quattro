@@ -722,6 +722,16 @@ impl App {
         }
     }
 
+    /// Whether a member's plain message names the boss in an open thread that member answers for, where
+    /// it could be a decision to click (`quattro ask`).
+    pub fn could_ask(&self, g: &Group, m: &Message) -> Result<bool> {
+        let task = g.project.is_some() && g.thread_tasks && g.closed_at.is_none();
+        Ok(task
+            && m.kind == "chat"
+            && m.mentions.iter().any(|n| n == BOSS)
+            && self.db().lead(g.id).is_ok_and(|l| l.name == m.sender))
+    }
+
     /// The thread may stand differently: looked at soon ([`follow`]).
     pub(crate) fn mark(&self, group: i64) {
         self.work.marked.lock().unwrap_or_else(|e| e.into_inner()).insert(group);
@@ -1034,6 +1044,59 @@ mod tests {
         assert_eq!(d.work().holders, ["mira"]);
         d.app.db().sql(&format!("UPDATE cards SET status = 'done' WHERE id = {links}"));
         assert_eq!(d.work().holders, ["june"]);
+    }
+
+    #[test]
+    fn a_word_to_the_boss_stands_until_the_boss_writes() {
+        let d = demo("to-boss");
+        let to_boss = || d.work().to_boss.map(|b| (b.message, b.who));
+        assert_eq!(to_boss(), None);
+        let first = d.say("mira", "@boss the blue or the green one").id;
+        assert_eq!(to_boss(), Some((first, "mira".into())), "whoever of the team it is, and with no question mark");
+        d.say("kai", "the colour is yours to pick");
+        assert_eq!(to_boss(), Some((first, "mira".into())), "what the team says after it changes nothing");
+        let own = d.say("kai", "@boss (a) blue (b) green").id;
+        assert_eq!(to_boss(), Some((own, "kai".into())));
+
+        // not while somebody is at work, and again when they stop without an answer
+        d.app.db().sql("UPDATE members SET status = 'working' WHERE name = 'june'");
+        assert_eq!((d.work().state.as_str(), to_boss()), ("working", None));
+        d.app.db().sql("UPDATE members SET status = 'idle' WHERE name = 'june'");
+        assert_eq!(to_boss(), Some((own, "kai".into())));
+
+        d.say(BOSS, "blue");
+        d.quiet();
+        assert_eq!((d.work().state.as_str(), to_boss()), ("idle", None), "answered");
+
+        d.say("kai", "@boss it is in");
+        d.app.close_thread(d.thread, "kai", "The button is blue", false).unwrap();
+        assert_eq!((d.work().state.as_str(), to_boss()), ("done", None));
+    }
+
+    #[test]
+    fn the_owner_of_a_thread_asks_the_boss_there() {
+        let d = demo("owner-asks");
+        let ask = |chat: i64, who: &str| {
+            let extra = MessageExtra { ask: true, ..Default::default() };
+            d.app.post(chat, who, "Blue or green?", &extra)
+        };
+        let refused = |chat: i64, who: &str| ask(chat, who).unwrap_err().to_string();
+        assert!(refused(d.thread, "mira").contains("bring it to @kai"));
+        assert!(refused(d.main, "kai").contains("bring it to @lead"));
+        ask(d.thread, "kai").unwrap();
+        let w = d.work();
+        assert_eq!((w.state.as_str(), w.to_boss), ("asks", None), "a decision is counted as one");
+
+        // the receipt of a plain message says so to the one who could have asked
+        let could = |m: &Message| {
+            let g = d.app.db().group(m.group_id).unwrap();
+            d.app.could_ask(&g, m).unwrap()
+        };
+        assert!(could(&d.say("kai", "@boss which one?")));
+        assert!(!could(&d.say("mira", "@boss which one?")));
+        assert!(!could(&d.say("kai", "@mira which one?")));
+        let plain = d.app.post(d.main, "lead", "@boss hello", &MessageExtra::default()).unwrap();
+        assert!(!could(&plain), "in Headquarters nothing changes");
     }
 
     #[test]

@@ -6,7 +6,7 @@ import { goTo } from "../../lib/focus";
 import { plain } from "../../lib/format";
 import { useNewLook } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
-import { threadTitle } from "../../lib/threads";
+import { threadTitle, waitingIn } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
 
 const useGroup = (id: number | undefined) => useStore((s) => s.groups.find((g) => g.id === id));
@@ -102,10 +102,12 @@ export function Forks({ id, groupId, except }: { id: number; groupId: number; ex
 function Fork({ id }: { id: number }) {
   const { t } = useTranslation(["app", "common"]);
   const g = useGroup(id);
+  const newLook = useNewLook();
   if (!g) return null;
+  const needs = !g.closed_at && waitingIn(g, newLook) > 0;
   const state = g.closed_at
     ? t("threads.closed")
-    : g.waiting
+    : needs
       ? t("threads.needs")
       : g.at_work?.length
         ? t("threads.atWork", { names: g.at_work.join(t("common:listSeparator")) })
@@ -113,7 +115,7 @@ function Fork({ id }: { id: number }) {
   return (
     <button
       type="button"
-      className={`fork-link${g.waiting && !g.closed_at ? " needs" : ""}`}
+      className={`fork-link${needs ? " needs" : ""}`}
       {...tip(g.result ?? (g.last_line ? plain(g.last_line.text) : ""))}
       onClick={() => void goTo(id)}
     >
