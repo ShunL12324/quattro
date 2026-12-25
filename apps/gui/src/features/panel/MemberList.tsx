@@ -279,8 +279,9 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
     .filter(Boolean)
     .join(" · ");
   const state = working ? "working" : waiting ? "waiting" : m.status;
-  // what the row looks like: a change glides (idle ↔ working, the counts arriving, a wait beginning)
-  const shape = `${state} ${live ? "live" : m.status} ${waiting?.kind ?? ""}`;
+  // Counts arrive in the peek only. Replaying the whole row when they arrive
+  // would put a copy of the previous action over the new step's own reveal.
+  const shape = `${state} ${waiting?.kind ?? ""}`;
   // its engine has used up its allowance: no new turns until it resets
   const limited = useEngineLimited(m.engine);
   const turnTokens = live && run.tokens ? tokenSum(run.tokens) : null;
