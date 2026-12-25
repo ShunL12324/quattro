@@ -94,7 +94,7 @@ vi.mock("../../design", () => ({
 }));
 
 vi.mock("../../design/helpers", () => ({
-  useForms: () => ({ lead: "knot", iris: "wheel", mira: "petals" }),
+  useForms: () => ({ lead: "knot", iris: "band", mira: "petals" }),
 }));
 
 vi.mock("../chat/Markdown", () => ({
@@ -216,7 +216,7 @@ describe("Silver D6 tasks", () => {
         card={CARDS[0]}
         cards={CARDS}
         members={MEMBERS}
-        forms={{ lead: "knot", iris: "wheel", mira: "petals" }}
+        forms={{ lead: "knot", iris: "band", mira: "petals" }}
         busy={new Set(["iris"])}
       />,
     );
@@ -385,7 +385,7 @@ describe("Silver D6 tasks", () => {
         card={CARDS[0]}
         cards={CARDS}
         members={MEMBERS}
-        forms={{ lead: "knot", iris: "wheel", mira: "petals" }}
+        forms={{ lead: "knot", iris: "band", mira: "petals" }}
         busy={new Set(["iris"])}
       />,
     );
@@ -405,7 +405,7 @@ describe("Silver D6 tasks", () => {
           card={{ ...CARDS[0] }}
           cards={CARDS}
           members={MEMBERS}
-          forms={{ lead: "knot", iris: "wheel", mira: "petals" }}
+          forms={{ lead: "knot", iris: "band", mira: "petals" }}
           busy={new Set(["iris"])}
         />,
       ),

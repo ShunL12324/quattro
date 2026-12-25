@@ -452,7 +452,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
 
         <div className="user-row">
           <span className="user-id wide">
-            <Avatar form="wheel" size="sm" />
+            <Avatar form="you" size="sm" />
             <span className="clip fill">{t("common:role.you")}</span>
           </span>
           <ThemeSwitch />

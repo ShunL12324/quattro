@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { FIGURES, headOf } from "./figures";
 import { formsFor } from "./helpers";
 
 // (one written in Chinese)
@@ -14,6 +15,12 @@ describe("who has which figure", () => {
     expect(Object.values(formsFor(team())).join(" ")).toBe(
       "lin dawei fang tao jun xiaoyu mei bo rui chen hao yan rui tao",
     );
+  });
+
+  it("keeps the user's own for the user", () => {
+    expect(FIGURES).not.toContain("you");
+    expect(headOf("you")).toBeUndefined();
+    expect(formsFor(team(["lin", "you"])).mira).not.toBe("you");
   });
 
   it("shows the ones the daemon keeps, and chooses a free one for a figure it does not know", () => {

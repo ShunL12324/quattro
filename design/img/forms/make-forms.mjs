@@ -54,7 +54,6 @@ const models={
   twist:[ring(.59,[-.46,.2,.63],2,.28,.54)],
   orbit:[ring(.18,[0,.95,.45]),ring(.18,[0,.08,-.95]),ring(.18,[0,.66,1.1])],
   frame:[tube(loop(4,.11,PI/4,.08),.33,[0,.45,.36],0,.91,.36,64)],
-  wheel:[ring(.33,[0,.25,-.4],0,1,.66,36)],
   ruffle:[ring(.37,[0,.32,.63],3,.6,.6,42)],
   cross:petals(4,.35,.64,.06,.77),
   // made for #card-535 with the same primitives
