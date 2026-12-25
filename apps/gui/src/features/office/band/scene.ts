@@ -50,10 +50,6 @@ const COMMON = `
   float edge(float side, float top, float bottom) {
     vec2 p = gl_FragCoord.xy / uBox.z, s = uBox.xy / uBox.z;
     return smoothstep(0.0, side, min(p.x, s.x - p.x)) * smoothstep(0.0, top, s.y - p.y) * smoothstep(0.0, bottom, p.y);
-  }
-  // comes and goes dot by dot: nothing is mixed with what is behind it
-  void sieve(float seen) {
-    if (seen < 0.99 && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= seen) discard;
   }`;
 
 const PEOPLE = {
@@ -88,9 +84,9 @@ const PEOPLE = {
     varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen; varying float vDim;
     ${COMMON}
     void main() {
-      sieve(vSeen);
       vec3 c = mix(srgb(lit(vColor, normalize(vNormal), vOpen)), uDim, vDim);
-      float a = edge(26.0, 1.0, 6.0);
+      // (what comes or goes lets the page through, not what stands behind it)
+      float a = edge(26.0, 1.0, 6.0) * vSeen;
       gl_FragColor = vec4(c * a, a);
     }`,
 };
@@ -115,7 +111,6 @@ const THINGS = {
     ${COMMON}
     float chance(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
-      sieve(vSeen);
       vec3 c = srgb(lit(vColor, normalize(vNormal), vOpen));
       if (vLit.z > 1.5) {
         // lines of a page, as long as chance has it
@@ -125,7 +120,8 @@ const THINGS = {
         c = mix(c, mix(uScreen, uScreen * 0.55, line * 0.7), vMore.y);
       } else if (vLit.z > 0.5) c = mix(c, vec3(1.0, 0.98, 0.93), vMore.y);
       c = mix(c, uDim, vMore.x);
-      float a = edge(26.0, 1.0, 6.0);
+      // (what comes or goes lets the page through, not what stands behind it)
+      float a = edge(26.0, 1.0, 6.0) * vSeen;
       gl_FragColor = vec4(c * a, a);
     }`,
 };

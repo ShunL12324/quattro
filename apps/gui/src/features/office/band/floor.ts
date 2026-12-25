@@ -59,6 +59,8 @@ export interface Calls {
   theme: "dark" | "light";
   /** Where the file of the figures is, if not beside the app. */
   people?: string;
+  /** Where the page writes, over the host: the wheel turns the floor there too. */
+  words?: HTMLElement | null;
   onGroup(id: string): void;
   onPerson(name: string): void;
   onFree(): void;
@@ -207,7 +209,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   const bodies = new Map<string, Body>();
   /** What is seen: the middle and the length of a px. */
   let view = { u: 0, v: 0, px: 1 / 60 };
-  let trip: { from: typeof view; since: number; ms: number } | null = null;
+  let trip: { from: typeof view; since: number; ms: number; turns: boolean } | null = null;
   let glide: { since: number } | null = null;
   let paint = { patch: [0, 0, 0] as Rgb, ask: [0, 0, 0] as Rgb, failed: [0, 0, 0] as Rgb };
 
@@ -316,6 +318,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     // (where there is more to a side, the arrow that goes there stands in the corner)
     const more = cutOff();
     const [from, to] = [more.left ? ARROW : EDGE, width - (more.right ? ARROW : EDGE)];
+    // (on the way to a group no text runs across the others: theirs go first, its own comes at the end)
+    const come = trip?.turns ? min(1, (performance.now() - trip.since) / trip.ms) : 1;
     const places = order()
       .filter((s) => !isCorner(s.id))
       .map((s): Place => {
@@ -333,7 +337,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         const inside = (min(right, width - EDGE) - max(left, EDGE)) / max(1, right - left);
         // (a text is never seen cut off: it goes before it reaches a side; that of the open thread stands in the middle)
         const cut = s.id === near ? 0 : max(from - label.x, label.x + s.text.width / view.px - to, 0);
-        const shown = max(0, min(1, (inside - 0.45) / 0.45, 1 - cut / 12)) * s.seen.value;
+        const turn = near === null ? 1 : s.id === near ? max(0, come * 2 - 1) : max(0, 1 - come * 4);
+        const shown = max(0, min(1, (inside - 0.45) / 0.45, 1 - cut / 12)) * s.seen.value * turn;
         return { id: s.id, corners, label, width: s.text.width / view.px, shown };
       });
     calls.onPlace(places, { scale: 1 / view.px, more });
@@ -531,8 +536,9 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   }
 
   // ------------------------------------------------------------------------------------------------------ pictures
-  function move(ms: number, now = performance.now()) {
-    if (ms && !calm()) trip = { from: { ...view }, since: now, ms };
+  /** `turns`: to another group. */
+  function move(ms: number, now = performance.now(), turns = trip?.turns ?? false) {
+    if (ms && !calm()) trip = { from: { ...view }, since: now, ms, turns };
     else {
       trip = null;
       view = goal();
@@ -873,26 +879,23 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     on,
   );
   let turning: { from: number; timer: ReturnType<typeof setTimeout> } | null = null;
-  host.addEventListener(
-    "wheel",
-    (e) => {
-      if (!canSlide() || e.ctrlKey) return;
-      const by = abs(e.deltaX) > abs(e.deltaY) ? e.deltaX : e.deltaY;
-      const from = turning?.from ?? slid;
-      if (!slide(slid + by * (e.deltaMode ? 24 : 1))) return;
-      e.preventDefault();
-      clearTimeout(turning?.timer);
-      const timer = setTimeout(() => {
-        turning = null;
-        rest(from);
-      }, RESTS);
-      turning = { from, timer };
-      trip = null;
-      view = goal();
-      moved();
-    },
-    { ...on, passive: false },
-  );
+  const wheel = (e: WheelEvent) => {
+    if (!canSlide() || e.ctrlKey) return;
+    const by = abs(e.deltaX) > abs(e.deltaY) ? e.deltaX : e.deltaY;
+    const from = turning?.from ?? slid;
+    if (!slide(slid + by * (e.deltaMode ? 24 : 1))) return;
+    e.preventDefault();
+    clearTimeout(turning?.timer);
+    const timer = setTimeout(() => {
+      turning = null;
+      rest(from);
+    }, RESTS);
+    turning = { from, timer };
+    trip = null;
+    view = goal();
+    moved();
+  };
+  for (const el of [host, calls.words]) el?.addEventListener("wheel", wheel, { ...on, passive: false });
   /** The view was moved by hand: the words go along with the next picture. */
   let telling = false;
   function moved() {
@@ -957,6 +960,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   return {
     set,
     look(id, { from, ms = 320 } = {}) {
+      const turns = id !== near;
       near = id;
       if (from) {
         // the same picture, seen from the box as it is now
@@ -970,7 +974,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         }
       }
       if (!given) return;
-      move(ms);
+      move(ms, undefined, turns);
       paintNow();
     },
     side(to) {
