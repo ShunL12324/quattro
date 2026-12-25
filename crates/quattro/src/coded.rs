@@ -237,6 +237,30 @@ impl Notice {
         }
     }
 
+    /// The same for a card that still waits: on what (`unfinished`: crate::prompts::not_finished).
+    pub fn card_assigned_early(card: i64, title: &str, member: &str, mut unfinished: Vec<String>) -> Self {
+        let mut notice = Self::card_assigned(card, title, member);
+        if !unfinished.is_empty() {
+            unfinished.push(
+                "whether to begin before that is your call; if you have not begun when the last is done, you are woken"
+                    .into(),
+            );
+            notice.params["facts"] = json!(unfinished);
+        }
+        notice
+    }
+
+    /// A card is done, and `card`, begun before that by `member`, waits on nothing any more.
+    pub fn card_free(done: i64, card: i64, title: &str, member: &str) -> Self {
+        Self {
+            code: "card_free",
+            params: json!({ "done": done, "card": card, "title": title, "member": member }),
+            text: format!(
+                "#card-{done} is done: #card-{card} ({title}), which {member} has begun, waits on nothing now."
+            ),
+        }
+    }
+
     /// A card is done, and `card` waited only on it: its assignee (`member`) can start; without
     /// one, the lead is told.
     pub fn card_ready(done: i64, card: i64, title: &str, member: Option<&str>) -> Self {

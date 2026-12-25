@@ -35,6 +35,7 @@ interface NoticeParams {
   resume_turn: { member: string; since: string; seconds: number; paused: boolean; command: string | null };
   turn_failed: { member: string; error: string };
   card_ready: { done: number; card: number; title: string; member: string | null };
+  card_free: { done: number; card: number; title: string; member: string };
   card_assigned: { card: number; title: string; member: string };
   card_children_done: { card: number; title: string };
   reloaded: { member: string };
@@ -172,6 +173,10 @@ const NOTICES: {
       member
         ? i18n.t("notices:card_ready", { done, card, title, member })
         : i18n.t("notices:card_ready", { done, card, title, context: "nobody" }),
+  },
+  card_free: {
+    icon: "tasks",
+    text: ({ done, card, title, member }) => i18n.t("notices:card_free", { done, card, title, member }),
   },
   card_assigned: {
     icon: "person",
