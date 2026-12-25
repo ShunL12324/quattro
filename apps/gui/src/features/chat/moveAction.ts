@@ -9,7 +9,7 @@ import { type Action } from "../../ui/Actions";
 const OFFERED = 12;
 
 /** Moves the message (one already moved comes back first); `thread` null: into a new one. */
-async function move(groupId: number, m: Message, thread: number | null) {
+export async function move(groupId: number, m: Message, thread: number | null) {
   const { api } = getState();
   if (!api) return;
   if (m.meta?.moved_to) await api.undoMove(groupId, m.id);
