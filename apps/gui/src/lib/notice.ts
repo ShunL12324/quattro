@@ -20,6 +20,9 @@ interface NoticeParams {
   thread_owner: { by: string; member: string; before: string };
   thread_goal: { owner: string; goal: string };
   thread_ready: { owner: string; title: string; result: string | null };
+  thread_gone: { owner: string; title: string };
+  thread_still: { owner: string };
+  same_files: { thread: number; title: string; files: string[]; more: number };
   message_moved: { id: number; title: string };
   message_taken_back: { id: number };
   message_moved_back: { id: number };
@@ -108,6 +111,14 @@ const NOTICES: {
   thread_owner: { icon: "invite", text: (p) => i18n.t("notices:thread_owner", p) },
   thread_goal: { icon: "done", text: (p) => i18n.t("notices:thread_goal", p) },
   thread_ready: { icon: "done", text: (p) => i18n.t("notices:thread_ready", p) },
+  thread_gone: { icon: "warning", tone: "warn", text: (p) => i18n.t("notices:thread_gone", p) },
+  thread_still: { icon: "warning", tone: "warn", text: (p) => i18n.t("notices:thread_still", p) },
+  same_files: {
+    icon: "warning",
+    tone: "warn",
+    text: ({ title, files, more }) => i18n.t("notices:same_files", { title, count: files.length + more }),
+    detail: ({ files, more }) => [...files, ...(more ? [`+${more}`] : [])].join("\n"),
+  },
   message_moved: { icon: "done", text: (p) => i18n.t("notices:message_moved", p) },
   message_taken_back: { icon: "done", text: (p) => i18n.t("notices:message_taken_back", p) },
   message_moved_back: { icon: "done", text: (p) => i18n.t("notices:message_moved_back", p) },
