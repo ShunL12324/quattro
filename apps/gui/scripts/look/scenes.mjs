@@ -16,7 +16,11 @@ const HEADQUARTERS = ':is(.hq-card, [data-part="main"] .thread-row)';
 
 export const SCREENS = [
   { name: "main window", go: async () => {} },
-  { name: "project page", go: (w) => w.click(w.page.locator(".places button").nth(2)) }, // (the new look only)
+  // the project's own pages, in the place of the chat (the new look only)
+  ...["files", "commits", "knowledge", "settings"].map((name, i) => ({
+    name: `project page ${name}`,
+    go: (w) => w.click(w.page.locator(".places button").nth(i)),
+  })),
   {
     name: "list under the title", // (the new look only)
     go: async (w) => {
