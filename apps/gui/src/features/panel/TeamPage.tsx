@@ -8,14 +8,14 @@ import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Group, type Member } from "../../lib/api";
 import { goTo } from "../../lib/focus";
-import { nameAndTitle, shownName } from "../../lib/format";
+import { nameAndTitle, runError, shownName } from "../../lib/format";
 import { LONG } from "../../lib/span";
 import { actions, EMPTY, type Teammate, useStore, useTeam } from "../../lib/store";
 import { threadsOf, threadTitle } from "../../lib/threads";
 import { Since } from "../../ui/Since";
 import { tip } from "../../ui/tooltip";
 import { Recruit } from "../members/Recruit";
-import { currentAction, useLiveRun, waitingText } from "../runs/format";
+import { currentAction, useLastRun, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 import { MemberMenu } from "./MemberMenu";
 import { Fold, Part, Row } from "./parts";
@@ -118,6 +118,7 @@ function PersonRow({ project, m, kind, form }: { project: number; m: Member; kin
   const ask = useStore((s) => (kind === "ask" ? s.asks[thread]?.filter((a) => a.sender === m.name).pop() : undefined));
   const { run } = useLiveRun(thread, m, false);
   const w = m.waiting;
+  const last = useLastRun(thread, m, kind === "stuck");
   const said =
     kind === "work" ? (
       <ActionLine action={currentAction(m)} live />
@@ -125,6 +126,8 @@ function PersonRow({ project, m, kind, form }: { project: number; m: Member; kin
       w?.what || ask?.text || t("members:row.asks")
     ) : kind === "wait" ? (
       waitingText(w!, true)
+    ) : last?.error ? (
+      runError(last.error)
     ) : (
       t("members:list.error")
     );

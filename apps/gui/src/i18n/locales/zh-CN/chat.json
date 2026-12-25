@@ -50,6 +50,12 @@
     "unfold": "展开全文",
     "fold": "收起"
   },
+  "talk": {
+    "people": "{{names}}和另外 {{count}} 人",
+    "messages_other": "{{count}} 条消息",
+    "says": "{{name}}：",
+    "to": "对 {{names}}"
+  },
   "composer": {
     "placeholder": "发消息",
     "everyone": "全体成员（很少需要）",

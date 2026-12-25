@@ -24,7 +24,7 @@ import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
 import { besideName, dayLabel, hhmm } from "../../lib/format";
 import { isPaused } from "../../lib/pause";
-import { usePrefs } from "../../lib/prefs";
+import { useNewLook, usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { projectOf, threadTitle } from "../../lib/threads";
 import { bandHeight, onBandHeight } from "../office/band/height";
@@ -49,7 +49,8 @@ import { Composer } from "./Composer";
 import { NewThread } from "./Forks";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
 import { messageOf, PART_AHEAD, PART_MAX_ROWS, PART_ROWS, partFrom, stepBack } from "./part";
-import { betweenMembers, buildRows, estimateRow, type Row, rowHas } from "./rows";
+import { betweenMembers, buildRows, estimateRow, foldsAway, type Row, rowHas } from "./rows";
+import { Talk } from "./Talk";
 
 /** Rows drawn beyond each edge of the view. */
 const OVERSCAN = 10;
@@ -134,6 +135,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   // decisions answered with an option (the answer's `choice`) or in words (the boss's first reply to it),
   // and the last message of each turn (its summary goes under that one). An answer that only says the
   // option ("B: label", as the daemon words a bare pick) shows in place on its decision, not again as a bubble.
+  const newLook = useNewLook();
   const { choices, replies, lastOfRun, shown, foldedToAsk } = useMemo(() => {
     const choices = new Map<number, string>();
     const replies = new Map<number, string>();
@@ -151,11 +153,18 @@ export function ChatView({ groupId }: { groupId: number }) {
       } else if (m.sender === "boss" && m.reply_to && m.text && byId.get(m.reply_to)?.kind === "ask") {
         if (!replies.has(m.reply_to)) replies.set(m.reply_to, m.text);
       }
-      if (m.run_id && m.sender !== "boss" && m.kind !== "system" && m.kind !== "aside") runs.set(m.run_id, m.id);
+      if (
+        m.run_id &&
+        m.sender !== "boss" &&
+        m.kind !== "system" &&
+        m.kind !== "aside" &&
+        !(newLook && foldsAway(m, names))
+      )
+        runs.set(m.run_id, m.id);
     }
     const shown = folded.size ? messages.filter((m) => !folded.has(m.id)) : messages;
     return { choices, replies, lastOfRun: new Set(runs.values()), shown, foldedToAsk };
-  }, [messages, byId]);
+  }, [messages, byId, newLook, names]);
   // the boss's latest message: the ones before it keep their receipt line without the readers
   const lastOwn = useMemo(() => {
     for (let i = shown.length - 1; i >= 0; i--)
@@ -184,7 +193,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const [baseline, setBaseline] = useState<number | null>(null);
   if (baseline === null && loaded) setBaseline(taken[taken.length - 1]?.id ?? 0);
   const ready = baseline !== null;
-  const rows = useMemo(() => buildRows(shown), [shown]);
+  const rows = useMemo(() => buildRows(shown, newLook ? names : undefined), [shown, newLook, names]);
   const latest = useRef(rows);
   latest.current = rows;
   const byIdRef = useRef(byId);
@@ -482,6 +491,30 @@ export function ChatView({ groupId }: { groupId: number }) {
       });
     },
     [scrollToEnd, syncLatest, virtualizer],
+  );
+
+  /** The boss opens or closes something in a row: its top stays where it is, also at the end of the chat, which
+   *  would otherwise move the row's own line away from under the pointer. `change` draws at once. */
+  const holdRow = useCallback(
+    (inside: HTMLElement, change: () => void) => {
+      const el = scroller.current;
+      const row = inside.closest<HTMLElement>(".vrow");
+      if (!el || !row) return change();
+      const mark = {
+        atEnd: false,
+        key: row.dataset.key,
+        top: row.getBoundingClientRect().top - el.getBoundingClientRect().top,
+      };
+      atEnd.current = false;
+      el.style.overflowAnchor = "auto";
+      holdUntil.current = performance.now() + REVEAL_GRACE_MS;
+      change();
+      // (measured now: the list keeps its end once more, and is put back before anything is painted)
+      virtualizer.measureElement(row);
+      restore(mark);
+      requestAnimationFrame(() => restore(mark));
+    },
+    [restore, virtualizer],
   );
 
   useLayoutEffect(() => {
@@ -855,6 +888,10 @@ export function ChatView({ groupId }: { groupId: number }) {
       <DayLine m={r.m} />
     ) : r.kind === "message" ? (
       one(r.m)
+    ) : r.kind === "talk" ? (
+      <Talk groupId={groupId} items={r.items} names={names} forms={forms} hold={holdRow}>
+        {one}
+      </Talk>
     ) : r.kind === "asides" ? (
       <Asides
         groupId={groupId}
@@ -979,7 +1016,15 @@ function reveal(
   }
   if (index < 0) return Promise.resolve(null);
   const found = () => {
-    const el = document.getElementById(chatMessageId(groupId, targetId));
+    const at = chatMessageId(groupId, targetId);
+    const row = rows[index];
+    // said between members: the stretch is built once it is open
+    if (row.kind === "talk" && !document.getElementById(at))
+      document
+        .getElementById(`${chatMessageId(groupId, row.items[0].id)}-talk`)
+        ?.querySelector<HTMLElement>('[aria-expanded="false"]')
+        ?.click();
+    const el = document.getElementById(at);
     // an event folded into a run: open the run so it shows
     const run = el?.closest("details");
     if (run && !run.open) run.open = true;

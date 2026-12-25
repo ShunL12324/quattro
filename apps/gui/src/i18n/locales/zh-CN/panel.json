@@ -63,7 +63,6 @@
     "checkFailed": "{{check}}：未通过",
     "changed": "改动",
     "noFiles": "没有改动文件",
-    "openStep": "打开这一步",
     "owner": "负责人",
     "noOwner": "还没有负责人",
     "changeOwner": "更换负责人",
@@ -76,7 +75,10 @@
     "waitsOn": "等“{{what}}”",
     "noSteps": "{{name}} 拆分好工作后，这里会列出步骤，下面是改动的文件。",
     "noStepsIdle": "还没人开始。在 thread 里说一句，就会有人接手。",
-    "draft": "目标、步骤和改动会显示在这里。"
+    "draft": "目标、步骤和改动会显示在这里。",
+    "said": "相关消息",
+    "noWords": "还没有",
+    "openStep": "打开这一步"
   },
   "team": {
     "members": "成员",

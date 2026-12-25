@@ -67,6 +67,13 @@ export function ThreadPage({ group: g }: { group: Group }) {
   const roots = changes?.roots;
   const files = useMemo(() => (roots ? threadFiles(roots, proofs, groupId, groupId) : []), [roots, proofs, groupId]);
   const { row, reader } = useDiffs(groupId, files);
+  const filesOf = (card: number) =>
+    stepFiles(
+      roots ?? [],
+      proofs.find((p) => p.card === card),
+      groupId,
+      card,
+    );
 
   return (
     <>
@@ -101,23 +108,9 @@ export function ThreadPage({ group: g }: { group: Group }) {
           <Checks className="rp-checks" proofs={proofs} />
         </Part>
       )}
-      {state !== "done" && <OpenSteps groupId={groupId} cards={cards} forms={forms} />}
+      {state !== "done" && <OpenSteps groupId={groupId} cards={cards} forms={forms} filesOf={filesOf} fileRow={row} />}
       {state === "done" && <Changes groupId={groupId} files={files} row={row} />}
-      <DoneSteps
-        groupId={groupId}
-        cards={cards}
-        forms={forms}
-        proofs={facts}
-        filesOf={(card) =>
-          stepFiles(
-            roots ?? [],
-            proofs.find((p) => p.card === card),
-            groupId,
-            card,
-          )
-        }
-        fileRow={row}
-      />
+      <DoneSteps groupId={groupId} cards={cards} forms={forms} proofs={facts} filesOf={filesOf} fileRow={row} />
       {state !== "done" && <Changes groupId={groupId} files={files} row={row} />}
       {!steps.length && state !== "done" && state !== "failed" && (
         <p className="rp-quiet">

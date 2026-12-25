@@ -377,6 +377,27 @@ index 81c0f4a..5d11e90 100644
     say("boss", "Much better. Can the total be a little larger?", 58),
     say("Mei", "Done, it has the size of the headings now.", 52),
     say("Fang", "What a customer typed now stays when the page is reloaded (#card-44). Checked in three browsers.", 26),
+    say(
+      "Mei",
+      "@Jun which answer does the bank send for a card that has run out? I only have the one for no money left.",
+      25,
+      {
+        mentions: ["Jun"],
+      },
+    ),
+    say("Jun", "@Mei `expired_card`. There are nine in all, and #card-43 has a test for each.", 24, {
+      mentions: ["Mei"],
+    }),
+    say("Chen", "@Hao the order now keeps the delivery day. Can you send it with the total?", 24, {
+      mentions: ["Hao"],
+    }),
+    say("Hao", "@Chen yes, as `cart.day`. It is empty until an address is filled in.", 23, { mentions: ["Chen"] }),
+    say(
+      "Mei",
+      "@Jun then I group them: three can be tried again, six need another card. The page says which of the two it is, and never the bank's own words.",
+      22,
+      { mentions: ["Jun"] },
+    ),
     say("boss", "Good. How far is the page itself?", 21),
     say(
       "Lin",
