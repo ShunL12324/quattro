@@ -73,7 +73,7 @@ describe("DialogLayer, Tab", () => {
       <>
         <button id="a">a</button>
         <details>
-          <summary id="s">more</summary>
+          <summary id="s">s</summary>
         </details>
       </>,
     );
