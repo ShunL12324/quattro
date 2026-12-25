@@ -110,7 +110,9 @@ export function seenFrom({ plan, box }: Layout, view: View): Box {
     const at: Point[] = [0, w].flatMap((x) => [0, d].flatMap((y) => [-SLAB, WALL].map((z) => [x, y, z] as const)));
     // (the heads of whoever stands at a desk)
     at.push(...plan.desks.map(([x, y]) => [x, y + 0.35, HEADS + 0.2] as const));
-    if (plan.lift) at.push([w, d + LIFT.d, LIFT.h * far(v.turn).back]);
+    if (plan.lift)
+      for (const x of [w - LIFT.x - LIFT.w / 2, w - LIFT.x + LIFT.w / 2])
+        for (const y of [d, d + LIFT.d]) at.push([x, y, LIFT.h * far(v.turn).back]);
     return around(at.map((p) => project(p, v)));
   };
   const [now, home] = [whole(view), whole(HOME)];
