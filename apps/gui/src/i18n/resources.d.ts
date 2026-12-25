@@ -405,9 +405,15 @@ export interface Resources {
     };
     "notice": {
       "log": "View log";
+      "openLog": "Open log";
+      "tryAgain": "Try again";
+      "give": "Give to someone else";
+      "giveCard": "Its task goes to the one you choose, who starts on it";
+      "giveThread": "The one you choose answers for this thread from now on";
+      "failedAfter": "{{name}}'s turn failed after {{time}}";
+      "failedNow": "{{name}}'s turn failed";
       "more": "Show the full note";
       "less": "Hide the note";
-      "failed": "turn failed";
       "events_one": "{{count}} event";
       "events_other": "{{count}} events";
       "openThread": "Open";
@@ -983,6 +989,8 @@ export interface Resources {
         "minutes_other": "{{count}} min";
         "hours_one": "{{count}} h";
         "hours_other": "{{count}} h";
+        "days_one": "{{count}} day";
+        "days_other": "{{count}} days";
       };
       "in": {
         "now": "soon";
@@ -990,6 +998,8 @@ export interface Resources {
         "minutes_other": "in {{count}} min";
         "hours_one": "in {{count}} h";
         "hours_other": "in {{count}} h";
+        "days_one": "in {{count}} day";
+        "days_other": "in {{count}} days";
       };
       "justStarted": "Just started";
       "worked": "Working for {{time}}";
