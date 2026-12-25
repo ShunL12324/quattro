@@ -623,7 +623,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         }
         Ok((run, Some(m))) => {
             app.changes.turn_ended(app.main_of(t.group.id));
-            app.emit(Event::Run { group_id: t.group.id, run });
+            app.emit(Event::Run { group_id: t.group.id, run: run.clone() });
             app.emit_member(&m);
             // it asked to reload: woken to go on (its next turn reloads); a turn that did not end
             // well reloads next time without a wake
@@ -635,7 +635,9 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             }
             if !out.ok && !out.stopped && paused.is_none() {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
-                app.system_message(t.group.id, crate::coded::Notice::turn_failed(&t.member.name, &why));
+                let card = run.card_id.and_then(|id| app.db().card(t.group.id, id).ok());
+                let card = card.as_ref().map(|c| (c.id, c.title.as_str()));
+                app.system_message(t.group.id, crate::coded::Notice::turn_failed(&t.member.name, &why, &run, card));
                 // and its lead hears of it, woken (only it sees this)
                 let log = app.runs_dir().join(t.run.id.to_string()).join("output.log");
                 crate::alerts::failed(app, &m, &why, &log.to_string_lossy());
@@ -1000,7 +1002,11 @@ mod tests {
             assert!(db.unseen(g.id, 0, "mira", 100, usize::MAX).unwrap().iter().all(|m| m.id != note));
             assert!(db.unseen(g.id, 0, "lead", 100, usize::MAX).unwrap().iter().any(|m| m.id == note));
             // the visible notice in the chat stays as it was
-            assert!(chat.iter().any(|m| m.kind == "system" && m.text.starts_with("kai's turn failed")));
+            let told = chat.iter().find(|m| m.kind == "system" && m.text.starts_with("kai's turn failed")).unwrap();
+            // it names the turn, which the member's page of this chat lists
+            let meta = serde_json::to_value(&told.meta).unwrap();
+            assert_eq!(meta["params"]["run"], db.runs(g.id, Some("kai"), None, 20).unwrap()[0].id);
+            assert!(meta["params"]["seconds"].is_i64() && meta["params"]["card"].is_null());
         }
         while let Ok(e) = events.try_recv() {
             if let Event::Message { message, .. } = e {
