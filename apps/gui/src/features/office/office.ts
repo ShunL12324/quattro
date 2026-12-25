@@ -1,7 +1,7 @@
 // Who is where in a project: a room for each open thread with somebody in it or a question for the boss.
 import { type Doing } from "../../design/figures";
 import { type Group, type Member } from "../../lib/api";
-import { doing } from "./seats";
+import { atThread, doing } from "./seats";
 
 export interface OfficeRoom {
   id: number;
@@ -22,10 +22,9 @@ export interface Office {
 export function officeOf(threads: Group[], members: Record<number, Member[]>, now: number): Office {
   const rooms = threads
     .map((g): OfficeRoom => {
-      const people = (members[g.id] ?? []).flatMap((m) => {
-        const d = doing(m, now);
-        return d ? [{ name: m.name, doing: d }] : [];
-      });
+      const people = (members[g.id] ?? [])
+        .filter((m) => atThread(m, now))
+        .map((m) => ({ name: m.name, doing: doing(m) }));
       return { id: g.id, asks: !!g.waiting, people };
     })
     .filter((r) => r.asks || r.people.length > 0);
