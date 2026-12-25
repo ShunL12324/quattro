@@ -193,7 +193,7 @@
   font-style: normal;
   color: var(--off);
 }
-.rp-foldsub .rp-sep {
+:is(.rp-foldsub, .rp-end) .rp-sep {
   margin: 0 var(--u2);
 }
 .rp-end {

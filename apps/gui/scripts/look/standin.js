@@ -725,6 +725,12 @@ index 81c0f4a..5d11e90 100644
       if ("thread_tasks" in body) groups[0].thread_tasks = body.thread_tasks;
       return groups.find((g) => g.id === gid);
     }
+    if (rest === "/work" && method === "PATCH") {
+      const g = groups.find((x) => x.id === gid);
+      g.work = { ...g.work, ...body };
+      send({ kind: "work", group_id: gid, work: g.work });
+      return g;
+    }
     if (rest === "" && method === "GET")
       return {
         group: groups.find((g) => g.id === gid),
