@@ -34,7 +34,7 @@
       ${own ? "" : `<div class="by line"><b>${esc(name)}</b><small class="clip${source ? "" : " sender-role"}">${source ? "来自 " + esc(source) : team[name][1]}</small><time>${time}</time>${actions}</div>`}
       ${own ? '<div class="own-row"><div class="own-content">' : ""}
       <div class="text">${body}</div>${extra}
-      ${own ? `</div>${av("wheel", 34)}</div>` : ""}
+      ${own ? `</div>${av("you", 34)}</div>` : ""}
       ${own ? `<div class="receipt line">${actions}<time>${time}</time>${av("lead", 16)}<span class="seen">已读</span></div>` : ""}</div>
     </article>`;
   }

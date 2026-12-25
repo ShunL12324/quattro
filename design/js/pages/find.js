@@ -56,7 +56,7 @@
   function findBar(page) {
     const senders = [
       { id: "", name: "所有人", icon: i("people") },
-      { id: "boss", name: "我", icon: Q.av("wheel", 18) },
+      { id: "boss", name: "我", icon: Q.av("you", 18) },
       ...Q.roster(page).map(([name]) => ({ id: name, name, icon: Q.av(name, 18) })),
     ];
     return `<div class="chat-find" role="search" aria-label="搜索本群消息">

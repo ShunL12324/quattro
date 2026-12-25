@@ -57,7 +57,7 @@
       ${empty ? "" : machine(groups.slice(4), active, waiting, offline ? "offline" : "connected")}
     </div>
     <div class="rail-foot"><button class="nav-row rail-util" data-act="remote" aria-label="远程控制">${i("remote")}<span class="wide">远程控制</span></button>
-    <div class="user-row"><span class="user-id wide">${Q.av("wheel", 20)}我</span>${tool("theme", "切换主题", "theme", "mini wide")}${tool("dial", "设置", "settings", "mini")}</div></div></aside>`;
+    <div class="user-row"><span class="user-id wide">${Q.av("you", 20)}我</span>${tool("theme", "切换主题", "theme", "mini wide")}${tool("dial", "设置", "settings", "mini")}</div></div></aside>`;
   const chrome = (page) => `<div class="chrome titlebar"><div class="brand"><span class="brand-mark wide">${QLogo.mark({ size: 20 })}${QWordmark.wordmark({ height: 9 })}</span>${tool("sidebar", "切换群列表", "rail", "mini rail-toggle")}</div><span class="fill"></span>
     ${page === "reconnecting" ? `<div class="connection-status line" role="status">${i("link", 16)}<span class="clip">正在重连…</span></div>` : ""}
     ${page === "update" ? '<button class="release-note line" data-act="previewUpdate" title="预览更新和重启"><span class="update-dot"></span>新版本 0.1.21</button>' : ""}

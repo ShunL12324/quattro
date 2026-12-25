@@ -5,7 +5,8 @@
 (() => {
   const FORMS = {
     knot: { cn: "结", kind: "lead" },
-    wheel: { cn: "轮", kind: "boss" },
+    // the user: a person of design/people in a fox hood, which no member can have
+    you: { cn: "狐", kind: "boss" },
     petals: { cn: "瓣" }, twist: { cn: "绞" }, orbit: { cn: "轨" }, frame: { cn: "框" },
     drop: { cn: "滴" }, ruffle: { cn: "皱" }, cross: { cn: "十" }, clover: { cn: "三叶" },
     crown: { cn: "冠" }, eight: { cn: "八" }, chain: { cn: "链" }, band: { cn: "带" },

@@ -465,7 +465,7 @@ export const MessageRow = memo(function MessageRow({
                 except={m.meta?.moved_to && sibling(groupId, m.meta.moved_to.thread)}
               />
             </div>
-            <Avatar form="wheel" title={t("common:role.you")} />
+            <Avatar form="you" title={t("common:role.you")} />
           </div>
           <div className="receipt" data-moved={m.meta?.moved_to ? "" : undefined}>
             {m.meta?.via && (
