@@ -212,12 +212,7 @@ mod tests {
         let run = db.create_run(&kai, "").unwrap();
         db.claim(kai.id, run.id).unwrap();
         db.set_status(kai.id, "working", "").unwrap();
-        db.set_activity(
-            kai.id,
-            "running",
-            Some(&crate::model::Action { kind: "run".into(), target: "cargo test".into() }),
-        )
-        .unwrap();
+        db.set_activity(kai.id, "running", Some(&crate::model::Action::new("run", "cargo test"))).unwrap();
         db.set_run_stats(run.id, 2, &["receipt.txt".into()]).unwrap();
         db.recover_interrupted().unwrap();
         assert!(db.pending(lead.id).unwrap().is_empty());

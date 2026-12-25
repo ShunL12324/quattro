@@ -129,7 +129,7 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
 /// What a message says about the work, and where it went (crate::work).
 fn about_work(m: &Message) -> String {
     let Some(meta) = &m.meta else { return String::new() };
-    let mut s = String::new();
+    let mut s = crate::im::facts_text(meta);
     if let Ok(step) = serde_json::from_value::<Said>(meta["step"].clone()) {
         let what = match step.kind {
             SaidKind::Finished => "finished".to_string(),

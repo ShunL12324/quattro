@@ -45,6 +45,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   // older runs than the ones listed can be asked for
   const [moreRuns, setMoreRuns] = useState(false);
   const [loadingRuns, setLoadingRuns] = useState(false);
+  const [runsRead, setRunsRead] = useState(false);
   const [openRun, setOpenRun] = useState<number | null>(null);
   // the open run's log, kept with the run it belongs to: its live last part (`start`: the byte
   // offset it begins at; null from an older daemon, which cannot page back) and the earlier
@@ -60,12 +61,6 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     earlier && shownLog && earlier.run === openRun && earlier.joins === shownLog.start ? earlier : null;
   const logText = shownLog && (shownEarlier?.text ?? "") + shownLog.text;
   const earliestShown = shownEarlier?.start ?? shownLog?.start ?? null;
-  // from a failure notice: open the newest run as soon as the runs are known
-  const openLatest = useStore((s) => s.openLatestRun);
-  if (openLatest && runs.length && openRun === null) setOpenRun(runs[0].id);
-  useEffect(() => {
-    if (openLatest && openRun !== null) actions.latestRunShown();
-  }, [openLatest, openRun]);
   const [busyAct, setBusyAct] = useState<"stop" | "retry" | "reset" | null>(null);
   const [editingRole, setEditingRole] = useState(false);
   const [setup, setSetup] = useState(false);
@@ -84,9 +79,12 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           if (!older.length) setMoreRuns(list.length >= RUNS_PAGE);
           return [...list, ...older];
         });
+        setRunsRead(true);
       },
       () => {
-        if (active) setRuns([]);
+        if (!active) return;
+        setRuns([]);
+        setRunsRead(true);
       },
     );
     return () => {
@@ -102,6 +100,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       setRuns((prev) => [...prev, ...older.filter((r) => r.id < (prev[prev.length - 1]?.id ?? Infinity))]);
       setMoreRuns(older.length >= RUNS_PAGE);
     } catch (e) {
+      actions.runShown();
       actions.fail(errorText(e));
     } finally {
       setLoadingRuns(false);
@@ -186,12 +185,23 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   /** Opens a run's log and brings its row into view (the current turn's 运行日志). */
   const showLog = (id: number) => {
     setOpenRun(id);
-    requestAnimationFrame(() =>
-      document
-        .getElementById(`run-${id}`)
-        ?.scrollIntoView({ block: "start", behavior: reduced() ? "instant" : "smooth" }),
-    );
+    bringRun(id);
   };
+
+  // the run to open (a failure names its own) as soon as the runs are known; an older one is looked for further back
+  const wanted = useStore((s) => s.runToOpen);
+  const found = wanted === "latest" ? runs[0]?.id : runs.find((r) => r.id === wanted)?.id;
+  if (wanted !== null && runsRead && found !== undefined && openRun !== found) setOpenRun(found);
+  useEffect(() => {
+    if (wanted === null || !runsRead) return;
+    if (found !== undefined) bringRun(found);
+    else if (wanted !== "latest" && moreRuns && (runs[runs.length - 1]?.id ?? 0) > wanted) {
+      if (loadingRuns) return;
+      const next = setTimeout(() => void loadOlderRuns());
+      return () => clearTimeout(next);
+    }
+    actions.runShown();
+  });
 
   const runList = (
     <section className="panel-card stack runs">
@@ -219,7 +229,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           ))}
         </div>
       ) : (
-        <small className="runs-quiet">{t("page.noRuns")}</small>
+        runsRead && <small className="runs-quiet">{t("page.noRuns")}</small>
       )}
       {moreRuns && (
         <button
@@ -437,6 +447,13 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     </div>
   );
 }
+
+const bringRun = (id: number) =>
+  requestAnimationFrame(() =>
+    document
+      .getElementById(`run-${id}`)
+      ?.scrollIntoView({ block: "start", behavior: reduced() ? "instant" : "smooth" }),
+  );
 
 /** How many finished tasks are listed at first. */
 const TASKS_SHOWN = 5;
