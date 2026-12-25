@@ -233,6 +233,14 @@ export const NEW_SCREENS = [
     },
   },
   {
+    name: "step page",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-row", "Tests for declined"));
+      await w.click(w.page.locator(".rp-open").first());
+    },
+  },
+  {
     name: "talk unfolded",
     async go(w) {
       await panel(w);

@@ -143,6 +143,7 @@ function StepRow({
 }) {
   const { t } = useTranslation(["panel", "tasks", "common"]);
   const [open, toggle] = useFold(`${groupId}/step-${c.id}`);
+  const current = useStore((s) => s.taskDetail === c.id);
   const member = useStore((s) => s.members[groupId]?.find((m) => m.name === c.assignee));
   const { run } = useLiveRun(groupId, member ?? NOBODY, false);
   // (a run that names no step is on the only one its member has)
@@ -203,6 +204,7 @@ function StepRow({
       }
       end={works ? <Since at={run.started_at} /> : undefined}
       expanded={begun ? open : undefined}
+      current={current}
       // (one not begun has a page only where something is written there)
       onClick={begun ? toggle : c.body ? () => actions.openCard(c.id) : undefined}
     />
@@ -222,7 +224,7 @@ function StepRow({
             )}
             <About groupId={groupId} card={c.id} />
           </dl>
-          <button type="button" className="rp-link" onClick={() => actions.openCard(c.id)}>
+          <button type="button" className="rp-link rp-open" onClick={() => actions.openCard(c.id)}>
             {t("thread.openStep")}
           </button>
         </div>
@@ -313,6 +315,7 @@ function DoneRow({
 }) {
   const { t } = useTranslation("panel");
   const [open, toggle] = useFold(`${groupId}/step-${c.id}`);
+  const current = useStore((s) => s.taskDetail === c.id);
   const passed = proof?.checks.filter((x) => x.code === 0).length ?? 0;
   const told = !!files || !!proof;
   const said = [
@@ -325,6 +328,7 @@ function DoneRow({
       title={c.title}
       className="is-done"
       expanded={told ? open : undefined}
+      current={current}
       sub={
         (c.assignee || said.length > 0) && (
           <>
@@ -363,7 +367,7 @@ function DoneRow({
               </>
             )}
           </dl>
-          <button type="button" className="rp-link" onClick={() => actions.openCard(c.id)}>
+          <button type="button" className="rp-link rp-open" onClick={() => actions.openCard(c.id)}>
             {t("thread.openStep")}
           </button>
         </div>
