@@ -726,6 +726,9 @@
 .member.working > .member-summary .member-stamp {
   color: var(--muted);
 }
+.member-stamp:lang(zh) {
+  min-width: calc(var(--u3) + var(--u2) + 3.6em);
+}
 .member-stamp .elapsed {
   margin-left: auto;
 }
