@@ -143,6 +143,8 @@ export interface Action {
   kind: "read" | "edit" | "run" | "search" | "web" | "write" | "think" | "tool";
   /** File, command, query or address; for `tool`, the tool's name and main argument. */
   target: string;
+  /** Since when a member is on it (only on `Member.action`; not from an older daemon). */
+  since?: string;
 }
 
 /** A decision's options (`quattro ask --option`): show `prompt` and a button per option. */

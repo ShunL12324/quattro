@@ -10,7 +10,7 @@ import i18n from "../i18n";
 import type { Message } from "./api";
 
 /** The values each notice carries (crate::coded::Notice). */
-interface NoticeParams {
+export interface NoticeParams {
   relay_failed: { group: string; computer: string; reason: string };
   member_joined: { by: string; member: string; engine: string; model?: string | null; role?: string };
   member_renamed: { by: string; from: string; to: string };
@@ -33,7 +33,14 @@ interface NoticeParams {
   member_rejoined: { by: string; member: string; memory: boolean };
   chain_paused: { count: number };
   resume_turn: { member: string; since: string; seconds: number; paused: boolean; command: string | null };
-  turn_failed: { member: string; error: string };
+  /** (`run`, `seconds` and `card`, the task it was on: not from an older daemon) */
+  turn_failed: {
+    member: string;
+    error: string;
+    run?: number;
+    seconds?: number | null;
+    card?: { id: number; title: string } | null;
+  };
   card_ready: { done: number; card: number; title: string; member: string | null };
   card_assigned: { card: number; title: string; member: string };
   card_children_done: { card: number; title: string };

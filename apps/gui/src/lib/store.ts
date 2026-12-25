@@ -76,7 +76,7 @@ export interface State {
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
   /** Open the newest run's log when the member page loads (from a failure notice). */
-  openLatestRun: boolean;
+  runToOpen: number | "latest" | null;
   panelOpen: boolean;
   /** The new-group dialog is open (one instance for the rail, palette, empty state and ⌘N). */
   creating: boolean;
@@ -211,7 +211,7 @@ let state: State = {
   stageShown: STAGE_PAGE,
   changes: {},
   changesSeq: 0,
-  openLatestRun: false,
+  runToOpen: null,
   panelOpen: true,
   creating: false,
   appSettings: null,
@@ -876,12 +876,12 @@ export const actions = {
     actions.showTab("changes");
     set((s) => ({ changesSeq: s.changesSeq + 1 }));
   },
-  /** A member's page with its newest run's log open (the failure notice's 看日志). */
-  showMemberLog(name: string) {
-    set({ view: "member", focusMember: name, openLatestRun: true });
+  /** A member's page with a run's log open: the one named, or its newest. */
+  showMemberLog(name: string, run: number | "latest" = "latest") {
+    set({ view: "member", focusMember: name, runToOpen: run });
   },
-  latestRunShown() {
-    set({ openLatestRun: false });
+  runShown() {
+    set({ runToOpen: null });
   },
   foldTeam(teamFolded: boolean) {
     set({ teamFolded });
