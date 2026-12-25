@@ -2,6 +2,7 @@
   "history": "Conversation",
   "emptyTitle": "Start the conversation",
   "empty": "Say what you need — the lead takes it from there.",
+  "emptyLine": "Say what you need. The lead takes it from there.",
   "startMessage": "Write the first message",
   "dayTime": "{{day}} · {{time}}",
   "message": {
