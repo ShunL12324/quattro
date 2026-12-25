@@ -331,6 +331,15 @@ impl Notice {
         }
     }
 
+    /// An ordinary thread has opened. The main chat links to it.
+    pub fn thread_started(by: &str, thread: i64, title: &str) -> Self {
+        Self {
+            code: "thread_started",
+            params: json!({ "by": by, "thread": thread, "title": title }),
+            text: format!("{by} opened thread #{thread} \"{title}\""),
+        }
+    }
+
     /// A thread is closed: said where it came from (the project's main chat, or another thread).
     pub fn thread_closed(by: &str, thread: i64, title: &str, result: Option<&str>) -> Self {
         let what = result.map(|r| format!(": {r}")).unwrap_or_default();
