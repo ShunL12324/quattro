@@ -1316,7 +1316,7 @@ export interface Resources {
       "motionHelp": "Turns off looping animations and most transitions. States and results still show.";
       "newLook": "New look";
       "newLookHelp": "Try the new layout. It is not finished; switched off, the app is as before.";
-      "tasksOff": "This project still has one chat for everything. Threads as tasks are off.";
+      "tasksOff": "“A thread is a task” is off in this project.";
       "tasksOn": "Turn on for this project";
       "reduceMotion": "Reduce motion";
     };
