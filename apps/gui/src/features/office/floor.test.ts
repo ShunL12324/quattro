@@ -38,7 +38,7 @@ describe("a room's plan", () => {
 });
 
 describe("a room seen from elsewhere", () => {
-  it("is at home exactly as drawn, and keeps the floor's corners in the picture all the way round", () => {
+  it("is at home exactly as drawn, and keeps its corners in the picture all the way round", () => {
     for (const count of [1, 3, 8, 12, 25, 40]) {
       const layout = layoutFor(count, true);
       const { w, d } = layout.plan;
@@ -47,12 +47,13 @@ describe("a room seen from elsewhere", () => {
       const beyond = (view: typeof HOME) => {
         const b = seenFrom(layout, view);
         const k = layout.box.width / b.width;
-        const out = [0, w].flatMap((x) =>
-          [0, d].map((y) => {
-            const [px, py] = project([x, y, 0], view);
-            return Math.max(b.left - px, px - b.left - b.width, b.top - py, py - b.top - b.height) * k;
-          }),
-        );
+        const at = [0, w].flatMap((x) => [0, d].map((y) => [x, y, 0] as const));
+        // (seen from behind the lift has faded away)
+        const lift = [0.1, 1.2].flatMap((x) => [0, 0.5].map((y) => [w - x, d + y, 1.95] as const));
+        const out = (Math.cos(view.turn) > 0.25 ? [...at, ...lift] : at).map((p) => {
+          const [px, py] = project(p, view);
+          return Math.max(b.left - px, px - b.left - b.width, b.top - py, py - b.top - b.height) * k;
+        });
         return Math.max(...out);
       };
       for (let turn = -180; turn < 180; turn += 10)
