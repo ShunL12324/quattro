@@ -1236,13 +1236,6 @@ export interface Resources {
       "noStepsIdle": "Nobody has begun. Write in the thread and someone takes it.";
       "draft": "Its goal, steps and changes appear here.";
     };
-    "span": {
-      "now": "just now";
-      "minutes": "{{min}} min";
-      "hours": "{{h}} h {{min}} min";
-      "days_one": "{{count}} day";
-      "days_other": "{{count}} days";
-    };
   };
   "settings": {
     "title": "Settings";

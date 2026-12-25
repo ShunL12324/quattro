@@ -77,11 +77,5 @@
     "noSteps": "{{name}} 拆分好工作后，这里会列出步骤，下面是改动的文件。",
     "noStepsIdle": "还没人开始。在 thread 里说一句，就会有人接手。",
     "draft": "目标、步骤和改动会显示在这里。"
-  },
-  "span": {
-    "now": "刚刚",
-    "minutes": "{{min}} 分钟",
-    "hours": "{{h}} 小时 {{min}} 分",
-    "days_other": "{{count}} 天"
   }
 }

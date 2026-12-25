@@ -24,18 +24,12 @@
 .rp-top b {
   white-space: nowrap;
 }
-.rp-top b,
-.rp-state b {
+.rp-top b {
   font-weight: var(--weight-medium);
 }
-.rp-state {
-  display: flex;
-  align-items: center;
-  gap: var(--u4);
-  margin-bottom: var(--u3);
-  font: var(--label);
-}
 .rp-count {
+  display: flex;
+  gap: var(--u2);
   color: var(--dim);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
@@ -114,10 +108,10 @@
   text-align: left;
   transition: background-color var(--touch);
 }
-:is(.rp-row, .rp-file, .rp-foldline, .rp-member, .rp-rest-one):hover {
+:is(.rp-row, .rp-file, .rp-foldline, .rp-rest-one):hover {
   background: var(--surface-hover);
 }
-:is(.rp-row, .rp-file, .rp-foldline, .rp-member, .rp-rest-one):active {
+:is(.rp-row, .rp-file, .rp-foldline, .rp-rest-one):active {
   background: var(--surface-press);
 }
 .rp-ring {
@@ -170,7 +164,6 @@
   white-space: nowrap;
 }
 .rp-sub .av,
-.rp-member .av,
 .rp-rest-one .av,
 .rp-stack .av,
 .rp-ask .av,
@@ -289,10 +282,6 @@
 [aria-expanded="true"] > .rp-chev svg {
   rotate: 90deg;
 }
-.rp-rest {
-  justify-content: space-between;
-  margin-top: var(--u1);
-}
 .rp .unfold > div {
   transition: opacity var(--fade) var(--ease);
   opacity: 0;
@@ -398,17 +387,7 @@
 .rp-checks {
   padding: 0 var(--u4) !important;
 }
-.rp-checks li.label {
-  margin-top: var(--u3);
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  color: var(--dim);
-}
-.rp-checks li.label:empty {
-  display: none;
-}
-.rp-checks li.ok,
-.rp-checks li.open {
+.rp-checks li.ok {
   color: var(--body-ink);
 }
 .rp-quiet {
@@ -418,32 +397,6 @@
   text-wrap: pretty;
 }
 
-.rp-member {
-  display: flex;
-  align-items: center;
-  gap: var(--u3);
-  width: 100%;
-  min-width: 0;
-  min-height: 28px;
-  padding: 0 var(--u4);
-  border-radius: var(--r-row);
-  font: var(--label);
-  color: var(--muted);
-  text-align: left;
-  white-space: nowrap;
-}
-.rp-member .av {
-  --s: 20px;
-}
-.rp-member b {
-  font-weight: var(--weight-regular);
-  color: var(--body-ink);
-}
-.rp-member .rp-doing {
-  flex: 1;
-  font: var(--meta);
-  color: var(--dim);
-}
 .rp-resting {
   display: flex;
   flex-wrap: wrap;
@@ -458,9 +411,6 @@
   border-radius: var(--r-row);
   font: var(--meta);
   color: var(--dim);
-}
-.rp-warn {
-  color: var(--warn);
 }
 /* ---- members among themselves: a quiet line, and the messages smaller than the ones for the boss */
 .rp-talk > .rp-foldline {
@@ -532,12 +482,6 @@
   font-style: normal;
   color: var(--dim);
 }
-.rp-between i::before {
-  content: "to ";
-}
-:lang(zh) .rp-between i::before {
-  content: "对 ";
-}
 .rp-between time {
   margin-left: auto;
 }
@@ -564,11 +508,6 @@
   gap: var(--u4);
   margin: 0;
   padding: var(--u4) 0 var(--u2);
-}
-.rp-told {
-  margin: 0;
-  font: var(--meta);
-  color: var(--dim);
 }
 .rp-bpart .none {
   color: var(--dim);
@@ -620,9 +559,6 @@
 .rp-bpart .rp-link {
   color: inherit;
 }
-.rp-adds .rp-link {
-  color: var(--dim);
-}
 .rp-edit {
   flex: 1;
 }
@@ -642,39 +578,11 @@
   gap: var(--u3);
   margin-top: var(--u3);
 }
-.rp-blank {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  min-height: 34vh;
-  text-align: center;
-}
-.rp-blank h2 {
-  margin: 0 0 var(--u4);
-  font: var(--title);
-  color: var(--ink);
-}
-.rp-blank p {
-  max-width: 380px;
-  margin: 0;
-  font: var(--label);
-  color: var(--dim);
-  text-wrap: pretty;
-}
 
 /* ---- narrow: what a row can spare goes first */
 @container (max-width: 300px) {
   .rp-filename span {
     display: none;
-  }
-  .rp-rest {
-    flex-wrap: wrap;
-    gap: 0 var(--u4);
-    padding-block: var(--u3);
-  }
-  .rp-rest .rp-foldsub {
-    flex-basis: 100%;
-    white-space: normal;
   }
 }
 
@@ -700,9 +608,14 @@
     background-color: var(--surface-press);
   }
 }
+/* another thread's page takes the place at once and only fades in */
+.rp-pagebody {
+  animation: rp-in var(--fade) var(--ease);
+}
 @keyframes rp-in {
   from {
     opacity: 0;
+    translate: 0 4px;
   }
 }
 

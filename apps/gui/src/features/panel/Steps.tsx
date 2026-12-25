@@ -4,17 +4,17 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { type Card, type Proof } from "../../lib/api";
+import { type Card, type Member, type Proof } from "../../lib/api";
 import { cardIndex, subtasks } from "../../lib/cards";
 import { shownName } from "../../lib/format";
-import { actions, liveKey, useStore } from "../../lib/store";
+import { actions, useStore } from "../../lib/store";
+import { Since } from "../../ui/Since";
 import { Unfold } from "../../ui/Unfold";
-import { useNow } from "../chat/runs";
-import { currentAction, runSeconds } from "../runs/format";
+import { currentAction, useLiveRun } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 import { usePart } from "../tasks/usePart";
 import { type ChangedFile } from "./changedFiles";
-import { stepsOf, useFold, useSpan } from "./folds";
+import { stepsOf, useFold } from "./folds";
 import { Fold, type Mark, Part, Ring, Row, Sep } from "./parts";
 
 /** Rows drawn at a time in a list that can be long. */
@@ -22,6 +22,9 @@ const PAGE = 30;
 /** How long a step done just now stays where it was, with its check (design: 700 ms), before it folds away. */
 const REST_MS = 700;
 const GONE_MS = 1000;
+
+/** Stands in for the member of a step nobody has. */
+const NOBODY = { name: "", status: "idle", activity: "" } as Member;
 
 /** The cards of a list as rows: a subtask lies under its card where that is in the list too. */
 const tops = (list: Card[]) => {
@@ -130,16 +133,15 @@ function StepRow({
   done: boolean;
 }) {
   const { t } = useTranslation(["panel", "tasks", "common"]);
-  const span = useSpan();
   const member = useStore((s) => s.members[groupId]?.find((m) => m.name === c.assignee));
-  const run = useStore((s) => (c.assignee ? s.liveRuns[liveKey(groupId, c.assignee)] : undefined));
+  const { run } = useLiveRun(groupId, member ?? NOBODY, false);
   // (a run that names no step is on the only one its member has)
   const only = useStore((s) => {
     const own = s.cards[groupId]?.filter((x) => x.status === "doing" && x.assignee === c.assignee) ?? [];
     return run && own.length === 1 ? own[0].id : undefined;
   });
-  const works = !!run && !done && c.status === "doing" && member?.status === "working" && (run?.card_id ?? only) === c.id;
-  const now = useNow(works, 60_000);
+  const works =
+    !!run && !done && c.status === "doing" && member?.status === "working" && (run.card_id ?? only) === c.id;
   const asks = c.flags.includes("needs") || (c.open?.kind === "question" && member?.waiting?.kind === "boss");
   const stuck = c.flags.includes("blocked") || c.open?.kind === "problem";
   const mark: Mark = done
@@ -182,7 +184,7 @@ function StepRow({
           </>
         )
       }
-      end={works && run ? span(runSeconds(run, now)) : undefined}
+      end={works ? <Since at={run.started_at} /> : undefined}
       onClick={() => actions.openCard(c.id)}
     />
   );

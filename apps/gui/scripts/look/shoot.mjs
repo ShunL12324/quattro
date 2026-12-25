@@ -37,7 +37,6 @@ if (!process.argv[2] || process.argv[2].startsWith("--")) {
 }
 const out = path.resolve(process.argv[2]);
 const app = path.resolve(arg("--app") ?? path.join(here, "../.."));
-const newLook = process.argv.includes("--new");
 const FPS = 60;
 const SIZES = [
   [1440, 900],
