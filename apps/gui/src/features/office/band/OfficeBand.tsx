@@ -25,7 +25,7 @@ const FREE = "free";
 /** How long a group stays as it is after its question was answered here. */
 const ANSWERED = 2000;
 /** Below the band the messages come out of nothing over so many pixels (band.css). */
-const FADE = 16;
+const FADE = 40;
 /** This computer cannot draw the floor: found out once. */
 let noFloor = false;
 
@@ -35,19 +35,22 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
   const [flat, setFlat] = useState(noFloor);
   const connected = useStore((s) => s.connected);
   const threads = useStore((s) =>
-    floorThreads(s.groups, project)
+    floorThreads(s.groups, project, null)
       .map((g) => g.id)
       .join(),
   );
   // the threads not opened yet are read together; after that the events keep them up to date
+  const [read, setRead] = useState(false);
   useEffect(() => {
-    if (connected !== false) void actions.loadOffice(project);
+    if (connected !== false) void actions.loadOffice(project).finally(() => setRead(true));
   }, [project, threads, connected]);
+  // (nobody is put anywhere before it is known where they all are: the floor would be built twice)
+  const known = useStore((s) => read || threads.split(",").every((id) => s.members[Number(id)]?.length));
   const now = useNow(true, 60_000);
   const forms = useForms(useTeam(project));
   const here = active === project ? null : active;
-  const read = useMemo(() => bandReader(project, forms, here, now), [project, forms, here, now]);
-  const key = useStore(read);
+  const reader = useMemo(() => bandReader(project, forms, here, now), [project, forms, here, now]);
+  const key = useStore(reader);
   const [held, setHeld] = useState<Held | null>(null);
   const band = useMemo(() => hold(JSON.parse(key) as Band, held), [key, held]);
   useEffect(() => {
@@ -93,17 +96,22 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
       />
     );
   };
-  const ids = [
-    ...band.groups.map((g) => String(g.id)),
-    ...(band.free || (!flat && band.people.some((p) => !p.lead)) ? [FREE] : []),
-    ...(lead ? [LEAD] : []),
-  ];
+  const groups = band.groups.map((g) => String(g.id));
+  const ids = known
+    ? [
+        ...groups.slice(0, band.ahead),
+        ...(lead ? [LEAD] : []),
+        ...groups.slice(band.ahead),
+        ...((band.free || !flat) && band.people.some((p) => !p.lead) ? [FREE] : []),
+      ]
+    : [];
   return (
     <section ref={box} className={flat ? "band is-flat" : "band"} aria-label={t("office.title")}>
       {flat ? (
         <Row ids={ids} band={band} near={near} words={words} project={project} />
       ) : (
         <Drawn
+          known={known}
           ids={ids}
           band={band}
           near={near}
@@ -142,7 +150,7 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
           band={box}
           onClose={() => setAsking(null)}
           onAnswered={(name) => {
-            setHeld({ id: asking, name, order: band.groups.map((g) => g.id) });
+            setHeld({ id: asking, name, order: band.groups.map((g) => g.id), ahead: band.ahead });
             setAsking(null);
           }}
         />
@@ -288,7 +296,7 @@ const dark = () => document.documentElement.dataset.theme !== "paper";
 const person = (name: string) => actions.setView("member", nameOf(name));
 const team = () => actions.showTab("tasks");
 
-function Drawn({ ids, band, near, words, project, onFail }: Shown & { onFail: () => void }) {
+function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { known: boolean; onFail: () => void }) {
   const { t } = useTranslation("app");
   const host = useRef<HTMLDivElement>(null);
   const labels = useRef(new Map<string, HTMLElement>());
@@ -335,7 +343,7 @@ function Drawn({ ids, band, near, words, project, onFail }: Shown & { onFail: ()
           onPlace(all, view) {
             places.current = all;
             put();
-            const [left, right] = [view.more.left > 0, view.more.right > 0];
+            const { left, right } = view.more;
             setMore((was) => (was.left === left && was.right === right ? was : { left, right }));
           },
         });
@@ -355,11 +363,13 @@ function Drawn({ ids, band, near, words, project, onFail }: Shown & { onFail: ()
 
   const looked = useRef<Floor | null>(null);
   useEffect(() => {
-    floor?.set({
-      groups: band.groups.map((g) => ({ id: String(g.id), state: FLOOR_STATE[g.standing] })),
-      people: band.people,
-    });
-  }, [floor, band]);
+    if (known)
+      floor?.set({
+        groups: band.groups.map((g) => ({ id: String(g.id), state: FLOOR_STATE[g.standing] })),
+        ahead: band.ahead,
+        people: band.people,
+      });
+  }, [floor, band, known]);
   useEffect(() => {
     floor?.look(near === null ? null : String(near), { ms: looked.current === floor ? 420 : 0 });
     looked.current = floor;
@@ -370,6 +380,8 @@ function Drawn({ ids, band, near, words, project, onFail }: Shown & { onFail: ()
       <div
         ref={host}
         className="band-floor"
+        data-left={(near === null && more.left) || undefined}
+        data-right={(near === null && more.right) || undefined}
         onPointerMove={(e) => {
           const at = hint.current;
           if (!at) return;
