@@ -17,6 +17,7 @@ import { useNow } from "../chat/runs";
 import { brief, currentAction, waitingText } from "../runs/format";
 import { across, type Office, officeOf, type OfficeRoom } from "./office";
 import { Room, type Seated } from "./Room";
+import { TurnBack } from "./TurnBack";
 
 export function OfficePage({ project }: { project: number }) {
   const { t } = useTranslation("app");
@@ -64,6 +65,7 @@ export function OfficePage({ project }: { project: number }) {
           {t("office.working", { count: working })}
           {stuck > 0 && <em>{t("office.stuck", { count: stuck })}</em>}
         </span>
+        <TurnBack />
       </header>
       <section className="office-page" aria-label={t("office.title")}>
         <div
@@ -126,6 +128,7 @@ const Tile = memo(function Tile({
     () => (JSON.parse(people) as OfficeRoom["people"]).map((p): Seated => ({ ...p, figure: forms[p.name] })),
     [people, forms],
   );
+  const known = useStore((s) => !!s.members[room.id]?.length);
   const hint = useMemo(() => (name: string) => stepOf(room.id, name), [room.id]);
   if (!g) return null;
   const stuck = seated.filter((p) => p.doing === "stuck").length;
@@ -161,7 +164,7 @@ const Tile = memo(function Tile({
           )
         )}
       </span>
-      <Room people={seated} hint={hint} />
+      <Room id={room.id} people={seated} known={known} hint={hint} />
     </button>
   );
 });

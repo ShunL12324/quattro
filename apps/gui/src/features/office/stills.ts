@@ -4,9 +4,9 @@ import { FIGURE, type Layout } from "./floor";
 import { type Seated } from "./Room";
 import { FRAMES, now, onBeat } from "./strips";
 
-/** Draws a room's people into `host`, which covers the drawing of the floor, until what it returns is called.
- *  A "point" event on the host names the one pointed at (null: nobody). */
-export type Painter = (host: HTMLElement, people: Seated[], layout: Pick<Layout, "box" | "seats">) => () => void;
+/** Draws the people of a room (the project or thread it belongs to) into `host`, which covers the drawing of the
+ *  floor, until what it returns is called. A "point" event on the host names the one pointed at (null: nobody). */
+export type Painter = (host: HTMLElement, people: Seated[], layout: Layout, room: number) => () => void;
 
 const images = new Map<string, HTMLImageElement>();
 function imageOf(url: string) {
@@ -19,11 +19,27 @@ function imageOf(url: string) {
   return img;
 }
 
+/** Calls `see` when the window comes to a screen of another scale: a size on the page does not change by that. */
+export function onScale(see: () => void, signal: AbortSignal) {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+    "change",
+    () => {
+      see();
+      onScale(see, signal);
+    },
+    { once: true, signal },
+  );
+}
+
 /** How visible the others are while one is pointed at. */
 const FAINT = 0.4;
 
 /** Keeps the figures drawn: at each beat while somebody works, and when a picture, the size or the pointer changes. */
-export const stills: Painter = (host, people, { seats, box: { width } }) => {
+export const stills = (
+  host: HTMLElement,
+  people: Seated[],
+  { seats, box: { width } }: Pick<Layout, "box" | "seats">,
+): (() => void) => {
   const canvas = host.appendChild(document.createElement("canvas"));
   const pen = canvas.getContext("2d")!;
   const over = new AbortController();
@@ -53,7 +69,7 @@ export const stills: Painter = (host, people, { seats, box: { width } }) => {
     },
     { signal: over.signal },
   );
-  const size = new ResizeObserver(() => {
+  const fit = () => {
     const w = Math.round(canvas.clientWidth * devicePixelRatio);
     const h = Math.round(canvas.clientHeight * devicePixelRatio);
     if (w === canvas.width && h === canvas.height) return;
@@ -61,8 +77,10 @@ export const stills: Painter = (host, people, { seats, box: { width } }) => {
     canvas.height = h;
     pen.imageSmoothingQuality = "high";
     again();
-  });
+  };
+  const size = new ResizeObserver(fit);
   size.observe(canvas);
+  onScale(fit, over.signal);
   again();
   const stop = people.some((p) => p.doing === "work") ? onBeat(canvas, paint) : undefined;
   return () => {

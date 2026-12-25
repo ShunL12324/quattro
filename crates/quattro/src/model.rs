@@ -410,6 +410,12 @@ pub enum Event {
         group_id: i64,
         card: Card,
     },
+    /// A card's owner gave it to the lead: its work is handed in.
+    HandedBack {
+        group_id: i64,
+        card: i64,
+        member: String,
+    },
     Run {
         group_id: i64,
         run: Run,
@@ -466,6 +472,7 @@ impl Event {
             | Event::Member { group_id, .. }
             | Event::MemberRemoved { group_id, .. }
             | Event::Card { group_id, .. }
+            | Event::HandedBack { group_id, .. }
             | Event::Run { group_id, .. }
             | Event::Library { group_id } => Some(*group_id),
             _ => None,

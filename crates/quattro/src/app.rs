@@ -1545,6 +1545,13 @@ impl App {
         {
             self.notify(group_id, crate::coded::Notice::card_assigned(card.id, &card.title, to), &[to]);
         }
+        if by != lead
+            && before.assignee.as_deref() == Some(by)
+            && card.assignee.as_deref() == Some(lead.as_str())
+            && card.status != "done"
+        {
+            self.emit(Event::HandedBack { group_id, card: card.id, member: by.into() });
+        }
         // started while its assignee works: that turn works on it (its tokens count for the card)
         if patch.status.as_deref() == Some("doing")
             && card.children.is_empty()
@@ -1786,14 +1793,37 @@ mod tests {
         assert_eq!(told(&kai), 1, "the same assignee again");
         app.update_card(g.id, "lead", c.id, assign("")).unwrap();
         assert_eq!(told(&kai), 1, "unassigned");
+        // handed back: only when the owner itself gives it to the lead
+        let mut events = app.events.subscribe();
+        let mut handed = || {
+            let mut out = vec![];
+            while let Ok(e) = events.try_recv() {
+                if let Event::HandedBack { card, member, .. } = e {
+                    out.push((card, member));
+                }
+            }
+            out
+        };
+        app.update_card(g.id, "lead", c.id, assign("kai")).unwrap();
+        app.update_card(g.id, "mira", c.id, assign("lead")).unwrap();
+        assert_eq!(handed(), [], "given by somebody else");
+        app.update_card(g.id, "lead", c.id, assign("kai")).unwrap();
+        app.update_card(g.id, "kai", c.id, assign("mira")).unwrap();
+        assert_eq!(handed(), [], "passed on to another member");
+        app.update_card(g.id, "lead", c.id, assign("kai")).unwrap();
+        app.update_card(g.id, "kai", c.id, assign("lead")).unwrap();
+        app.update_card(g.id, "kai", c.id, assign("lead")).unwrap();
+        assert_eq!(handed(), [(c.id, "kai".to_string())], "once");
+        app.update_card(g.id, "lead", c.id, assign("")).unwrap();
+        let (told_kai, told_mira) = (told(&kai), told(&mira));
         // taken by oneself: nobody to wake
         app.update_card(g.id, "mira", c.id, assign("mira")).unwrap();
-        assert_eq!(told(&mira), 0);
+        assert_eq!(told(&mira), told_mira);
         // still waiting on another card: told when it is free, not now
         let first = card("first", &[]);
         let later = card("later", &[first.id]);
         app.update_card(g.id, "lead", later.id, assign("kai")).unwrap();
-        assert_eq!(told(&kai), 1);
+        assert_eq!(told(&kai), told_kai);
         app.update_card(g.id, "lead", first.id, status("done")).unwrap();
         let ready = app.db().pending(kai.id).unwrap();
         assert!(ready.iter().any(|x| x.meta.as_ref().is_some_and(|v| v["code"] == "card_ready")), "{ready:?}");

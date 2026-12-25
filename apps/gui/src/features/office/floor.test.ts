@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bounds, FIGURE, plan, project } from "./floor";
+import { bounds, FIGURE, HOME, layoutFor, plan, project, seenFrom } from "./floor";
 
 describe("a room's plan", () => {
   it.each([0, 1, 2, 3, 5, 9, 12, 25, 40, 90])("seats %i people without two at one desk", (n) => {
@@ -33,6 +33,32 @@ describe("a room's plan", () => {
         expect(y - FIGURE.size * (FIGURE.y - 0.05)).toBeGreaterThan(box.top - 0.15);
         expect(y + FIGURE.size * (0.98 - FIGURE.y)).toBeLessThan(box.top + box.height + 0.05);
       }
+    }
+  });
+});
+
+describe("a room seen from elsewhere", () => {
+  it("is at home exactly as drawn, and keeps its corners in the picture all the way round", () => {
+    for (const count of [1, 3, 8, 12, 25, 40]) {
+      const layout = layoutFor(count, true);
+      const { w, d } = layout.plan;
+      const home = seenFrom(layout, HOME);
+      for (const k of ["left", "top", "width", "height"] as const) expect(home[k]).toBeCloseTo(layout.box[k], 9);
+      const beyond = (view: typeof HOME) => {
+        const b = seenFrom(layout, view);
+        const k = layout.box.width / b.width;
+        const at = [0, w].flatMap((x) => [0, d].map((y) => [x, y, 0] as const));
+        // (seen from behind the lift has faded away)
+        const lift = [0.1, 1.2].flatMap((x) => [0, 0.5].map((y) => [w - x, d + y, 1.95] as const));
+        const out = (Math.cos(view.turn) > 0.25 ? [...at, ...lift] : at).map((p) => {
+          const [px, py] = project(p, view);
+          return Math.max(b.left - px, px - b.left - b.width, b.top - py, py - b.top - b.height) * k;
+        });
+        return Math.max(...out);
+      };
+      for (let turn = -180; turn < 180; turn += 10)
+        for (const tilt of [16, 30, 45, 62])
+          expect(beyond({ turn: (turn * Math.PI) / 180, tilt: (tilt * Math.PI) / 180 })).toBeLessThan(1e-6);
     }
   });
 });
