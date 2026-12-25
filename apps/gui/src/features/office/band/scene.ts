@@ -22,9 +22,9 @@ import {
   WebGLRenderer,
 } from "three";
 
-import { type Kit, SPAN } from "../../../../apps/gui/src/features/office/live/figures";
-import { solve, STRIDE, type Pose } from "../../../../apps/gui/src/features/office/live/poses";
-import { drinks, headset, phone } from "../../../../apps/gui/src/features/office/live/things";
+import { type Kit, SPAN } from "../live/figures";
+import { solve, STRIDE, type Pose } from "../live/poses";
+import { drinks, headset, phone } from "../live/things";
 import { TILT, TURN } from "./plan";
 import { type Shape, SHAPES } from "./things";
 
