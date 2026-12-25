@@ -1,0 +1,71 @@
+/* The new look (#card-1197): the project's pages, and every detail page, take the place of the chat. */
+.chat-pages {
+  display: contents;
+}
+
+/* The chat keeps its size, its place and its draft under a page, out of sight and out of reach. */
+.main-body:has(> .chat-pages[data-place]) > .conversation,
+.desktop[data-page] .main-body:has(> .chat-pages) > .conversation {
+  visibility: hidden;
+}
+
+.place-page,
+:root[data-look="new"] .chat-pages > .detail-page {
+  position: absolute;
+  z-index: var(--z-sticky);
+  inset: var(--under-head) 0 0;
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 0;
+  outline: none;
+  background: var(--surface-column);
+  box-shadow: none;
+
+  --behind: var(--surface-column);
+}
+
+/* a file or a diff lies on the page it was opened from */
+:root[data-look="new"] .chat-pages > .detail-page {
+  z-index: var(--z-menu);
+}
+
+:root[data-look="new"] .chat-pages > .detail-page[hidden] {
+  display: none;
+}
+
+.place-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--row-l);
+  padding: 0 var(--u6) 0 var(--u8);
+}
+
+.place-head h2 {
+  margin: 0;
+  font: var(--title);
+  color: var(--ink);
+}
+
+.place-page > .panel-tab {
+  flex: 1;
+  min-height: 0;
+}
+
+.chat-pages > .detail-page > .page-head {
+  height: var(--row-l);
+  padding: 0 var(--u6);
+}
+
+/* the panel is not what these pages lie on */
+:root[data-look="new"] .desktop[data-page] .side-dock > .panel > * {
+  visibility: inherit;
+}
+
+:root[data-look="new"] .desktop[data-page] :is(.dock-toggle, .dock-resize) {
+  visibility: visible;
+}

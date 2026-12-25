@@ -11,8 +11,21 @@ async function panel(w) {
   await w.run(0.6);
 }
 
+/** The project's own chat: a row of the list, or in the new look the card above it. */
+const HEADQUARTERS = ':is(.hq-card, [data-part="main"] .thread-row)';
+
 export const SCREENS = [
   { name: "main window", go: async () => {} },
+  { name: "project page", go: (w) => w.click(w.page.locator(".places button").nth(2)) }, // (the new look only)
+  {
+    name: "list under the title", // (the new look only)
+    go: async (w) => {
+      await w.page.setViewportSize({ width: 820, height: 700 });
+      await w.run(0.5);
+      await w.click(w.page.locator(".thread-heading button"));
+    },
+  },
+  { name: "new thread", go: (w) => w.click(at(w, ".thread-pane-head .ib")) },
   {
     name: "log of a failure",
     async go(w) {
@@ -29,7 +42,7 @@ export const SCREENS = [
   {
     name: "headquarters",
     async go(w) {
-      await w.click(at(w, ".thread-row", "Headquarters"));
+      await w.click(at(w, HEADQUARTERS));
     },
   },
   {
@@ -63,7 +76,7 @@ export const SCREENS = [
   {
     name: "message menu",
     async go(w) {
-      await at(w, ".thread-row", "Headquarters").click();
+      await at(w, HEADQUARTERS).click();
       await w.run(0.6);
       await at(w, ".message.own").click({ button: "right" });
     },

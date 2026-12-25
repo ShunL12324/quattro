@@ -2,6 +2,7 @@
 // project's first group, which is its `main` thread; only the folder, the library and the settings are shared.
 import i18n from "../i18n";
 import { draftKey, type Group, type ThreadState } from "./api";
+import { initialPrefs } from "./prefs";
 
 /** The project a group belongs to: itself, or for a thread its main group. */
 export const projectOf = (g: Group) => g.project ?? g.id;
@@ -47,9 +48,12 @@ export const takesWork = (groups: Group[], id: number) => {
   return !g?.draft && !g?.closed_at;
 };
 
-/** A thread's title; a project's own chat is its thread `main`, or its front desk where threads are tasks. */
-export const threadTitle = (g: Group) =>
-  g.project !== undefined ? (g.title ?? g.name) : g.thread_tasks ? i18n.t("app:threads.frontDesk") : "main";
+/** A thread's title; a project's own chat is its thread `main`, or its Headquarters where threads are tasks and in
+ *  the new look. */
+export const threadTitle = (g: Group) => {
+  if (g.project !== undefined) return g.title ?? g.name;
+  return g.thread_tasks || initialPrefs().newLook ? i18n.t("app:threads.frontDesk") : "main";
+};
 
 /** How a group is called where nothing else says which project it is in: `app`, or `app · its title`. */
 export const chatName = (groups: Group[], g: Group) => {
@@ -78,7 +82,10 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
 
 /** Where a thread stands: main; waiting for the boss (or stopped, for the boss to look at); someone at work or waiting for something; at rest; closed. */
 export const PARTS = ["main", "needs", "busy", "still", "done"] as const;
-export type Part = (typeof PARTS)[number];
+/** The new look's parts: main is not among the threads (only a new one not begun stands there), one that stopped is
+ *  apart from the questions, and one that waits or rests from those at work. */
+export const NEW_PARTS = ["main", "needs", "stopped", "busy", "still", "done"] as const;
+export type Part = (typeof NEW_PARTS)[number];
 export interface Placed {
   id: number;
   part: Part;
@@ -98,14 +105,24 @@ function partOf(g: Group): Part {
   return g.at_work?.length || g.waited_for?.length ? "busy" : "still";
 }
 
+function newPartOf(g: Group): Part {
+  if (g.work && !g.draft) {
+    const state = stateOf(g);
+    if (state === "stopped") return "stopped";
+    if (state === "waits") return "still";
+  }
+  return partOf(g);
+}
+
 /** The threads in the list's order: by part, in each the latest message first. One split off another stands
  *  right under it when both are in the same part (main is above them all: those split off it are not set in). */
-export function arrange(threads: Group[]): Placed[] {
+export function arrange(threads: Group[], newLook = false): Placed[] {
+  const [parts, placeOf] = newLook ? [NEW_PARTS, newPartOf] : [PARTS, partOf];
   const at = (g: Group) => Date.parse(g.closed_at ?? g.last_at ?? g.created_at) || 0;
   const out: Placed[] = [];
-  for (const part of PARTS) {
+  for (const part of parts) {
     const here = threads
-      .filter((g) => partOf(g) === part)
+      .filter((g) => placeOf(g) === part)
       .sort((a, b) => Number(!!a.draft) - Number(!!b.draft) || at(b) - at(a) || b.id - a.id);
     const origin = (g: Group) =>
       here.find((o) => o.project !== undefined && o.id !== g.id && o.id === g.origin?.thread);

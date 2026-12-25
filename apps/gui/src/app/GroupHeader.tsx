@@ -9,14 +9,15 @@ import { animate, arrive } from "../design/motion";
 import { chatFind, getChatFind, isFindShortcut, useChatFind } from "../features/chat/chatFind";
 import { ChatFindBar } from "../features/chat/ChatFindBar";
 import { ThreadLine } from "../features/chat/ThreadLine";
-import { inTauri, type Message } from "../lib/api";
+import type { Message } from "../lib/api";
 import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
-import { openFolder } from "../lib/reveal";
+import { useNewLook } from "../lib/prefs";
 import { actions, EMPTY, getState, useStore } from "../lib/store";
-import { mainOf } from "../lib/threads";
-import { type Action, Actions } from "../ui/Actions";
+import { mainOf, threadsOn } from "../lib/threads";
+import { Actions } from "../ui/Actions";
 import { tip } from "../ui/tooltip";
+import { folderActions } from "./folderActions";
 import { isMac } from "./platform";
 import { HostLabel } from "./Rail";
 import { ThreadHeading } from "./Threads";
@@ -35,6 +36,9 @@ export function GroupHeader() {
   const view = useStore((s) => s.view);
   const order = useStore((s) => s.groups.map((g) => g.id).join());
   const find = useChatFind();
+  const newLook = useNewLook();
+  // (the new look's button for a new thread is in Headquarters only)
+  const begins = useStore((s) => newLook && group?.project === undefined && threadsOn(s.groups, s.active ?? 0));
   const id = group?.id;
   const inner = useRef<HTMLDivElement>(null);
   const shown = useRef<number | null>(null);
@@ -112,34 +116,7 @@ export function GroupHeader() {
     actions.showTab(tab);
   };
 
-  const folderItems: Action[] = [
-    ...(!host && inTauri && group.cwd
-      ? [
-          {
-            id: "open-folder",
-            label: t("header.openFolder"),
-            icon: "folder-open",
-            key: "O",
-            onSelect: () => void openFolder(group.cwd),
-          },
-        ]
-      : []),
-    ...(group.cwd
-      ? [
-          {
-            id: "copy-path",
-            label: t("header.copyPath"),
-            icon: "copy",
-            key: "C",
-            onSelect: () =>
-              void navigator.clipboard.writeText(group.cwd).then(
-                () => setCopied(true),
-                (e: unknown) => actions.fail(t("header.copyFailed", { error: String(e) })),
-              ),
-          },
-        ]
-      : []),
-  ];
+  const folderItems = folderActions(group, t, () => setCopied(true));
 
   const findOpen = find.groupId === group.id;
   const findShortcut = isMac ? "Meta+F" : "Control+F";
@@ -160,7 +137,7 @@ export function GroupHeader() {
             <HostLabel host={host} />
           </button>
         )}
-        {group.cwd && (
+        {group.cwd && !newLook && (
           <div
             className="folder-actions"
             onContextMenu={(e) => {
@@ -195,19 +172,27 @@ export function GroupHeader() {
         )}
         <span className="fill" />
         <DecisionPin groupId={group.id} />
-        <button
-          type="button"
-          className="ib find-trigger"
-          aria-label={t("chat:find.label")}
-          aria-keyshortcuts={findShortcut}
-          {...tip(t("chat:find.triggerTitle", { keys: findKeys }))}
-          onClick={(e) => chatFind.open(group.id, e.currentTarget)}
-        >
-          <Icon name="search" size={18} />
-        </button>
+        {begins && (
+          <button type="button" className="btn mini hq-new" onClick={() => actions.newThread(group.id)}>
+            {t("threads.begin")}
+          </button>
+        )}
+        {!newLook && (
+          <button
+            type="button"
+            className="ib find-trigger"
+            aria-label={t("chat:find.label")}
+            aria-keyshortcuts={findShortcut}
+            {...tip(t("chat:find.triggerTitle", { keys: findKeys }))}
+            onClick={(e) => chatFind.open(group.id, e.currentTarget)}
+          >
+            <Icon name="search" size={18} />
+          </button>
+        )}
         {findOpen && <ChatFindBar groupId={group.id} />}
       </div>
-      <ThreadLine key={group.id} groupId={group.id} />
+      {/* (the new look has the goal on top of the thread's panel) */}
+      {!newLook && <ThreadLine key={group.id} groupId={group.id} />}
     </header>
   );
 }
