@@ -277,6 +277,15 @@ export function ThreadList({
 /** How many of those at work a row shows. */
 const FACES = 3;
 
+/** Moves the focus to the row above or below in the same list; above the first is the find field (the pane has one). */
+function stepRow(row: HTMLElement, by: 1 | -1) {
+  const pane = row.closest(".thread-pane, .thread-pop");
+  const rows = Array.from(pane?.querySelectorAll<HTMLElement>(".thread-row") ?? []);
+  const next = rows[rows.indexOf(row) + by];
+  if (next) next.focus();
+  else if (by < 0) pane?.querySelector<HTMLElement>(".thread-find input")?.focus();
+}
+
 function ThreadRow({
   g,
   here,
@@ -327,6 +336,9 @@ function ThreadRow({
         if (e.key === "F2") {
           e.preventDefault();
           onRename();
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          stepRow(e.currentTarget, e.key === "ArrowDown" ? 1 : -1);
         } else if (isContextMenuKey(e)) {
           e.preventDefault();
           onMenu(anchorFromElement(e.currentTarget), e.currentTarget);
@@ -426,6 +438,10 @@ export function ThreadPane({ project }: { project: number }) {
               setFind("");
             }
             if (e.key === "Enter" && find.trim()) list.current?.querySelector<HTMLElement>(".thread-row")?.click();
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              list.current?.querySelector<HTMLElement>(".thread-row")?.focus();
+            }
           }}
         />
         {find && (

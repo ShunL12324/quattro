@@ -322,6 +322,14 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
           if (e.key === "F2" && !away && api) {
             e.preventDefault();
             startGroupRename(g);
+          } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            // the projects of every computer form one list for the arrows
+            e.preventDefault();
+            const rows = Array.from(
+              e.currentTarget.closest(".machine-list")?.querySelectorAll<HTMLElement>(".group-row:not(.thread-row)") ??
+                [],
+            );
+            rows[rows.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
           } else if (isContextMenuKey(e)) {
             e.preventDefault();
             setGroupMenu({ groupId: g.id, away, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
@@ -360,7 +368,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         type="button"
         className="search search-trigger nav-row"
         aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-        {...tip(`${t("rail.search")} · ${MOD} K`)}
+        {...tip(t("rail.searchKeys", { keys: `${MOD} K` }))}
         onClick={() => setPalette(true)}
       >
         <Icon name="search" size={18} />
