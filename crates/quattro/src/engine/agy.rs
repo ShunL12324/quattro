@@ -374,6 +374,7 @@ async fn follow(
     // the newest prompt: the turn is over when it is answered (an earlier one ends when a newer
     // one takes over)
     let mut answer = prompt(a, session, ctx.prompt)?;
+    (ctx.started)(session);
     let mut stopping = false;
     // what the agent shows now: the text it is writing (since its last step), or thinking
     let mut text = String::new();
@@ -594,6 +595,54 @@ mod tests {
                 "One more check.",
             ]
         );
+    }
+
+    /// A new session is the member's once it has the message, while the turn still runs.
+    #[tokio::test]
+    async fn a_new_session_is_reported_with_its_first_prompt() {
+        crate::asides::tests::replay("agy", async |ctx| {
+            let (out, mut requests) = mpsc::unbounded_channel::<String>();
+            let a = Agent {
+                out,
+                next: AtomicI64::new(1),
+                answers: Mutex::default(),
+                sessions: Mutex::default(),
+                open: Mutex::default(),
+                started_with: String::new(),
+                turns: AtomicUsize::new(1),
+                alive: AtomicBool::new(true),
+            };
+            let reported = Mutex::new(vec![]);
+            let started = |id: &str| {
+                let state = std::fs::read_to_string(ctx.home.join("members/1/agy.json")).unwrap();
+                assert_eq!(
+                    str_at(&parse_json(&state).unwrap(), "/session"),
+                    Some(id),
+                    "else a retry would not take it"
+                );
+                reported.lock().unwrap().push(id.to_string());
+            };
+            assert_eq!(ctx.member.id, 1);
+            let mut turn_ctx = TurnCtx { started: &started, ..ctx };
+            let agent = async {
+                let mut next = async || {
+                    let r = parse_json(&requests.recv().await.unwrap()).unwrap();
+                    let tx = a.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap();
+                    (str_at(&r, "/method").unwrap().to_string(), tx)
+                };
+                let (method, tx) = next().await;
+                assert_eq!((method.as_str(), reported.lock().unwrap().len()), ("session/new", 0));
+                tx.send(Ok(json!({ "sessionId": "s" }))).unwrap();
+                let (method, tx) = next().await;
+                assert_eq!(method, "session/prompt");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                assert_eq!(*reported.lock().unwrap(), ["s"], "at once, not at the turn's end");
+                tx.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap();
+            };
+            let (out, ()) = tokio::join!(turn(&a, &mut turn_ctx), agent);
+            assert_eq!(out.unwrap().session.as_deref(), Some("s"));
+        })
+        .await;
     }
 
     #[test]
