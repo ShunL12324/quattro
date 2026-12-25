@@ -1,0 +1,14 @@
+{
+  "lin": {"thigh": 0.1836, "shin": 0.2376, "ankle": 0.05, "hip": 0.4712, "torso": 0.42, "neck": 0.8912, "shw": 0.15824, "sho": 0.8312, "arm": 0.235, "hipw": 0.09, "head": 0.2619, "hunch": 0, "front": 1},
+  "dawei": {"thigh": 0.1666, "shin": 0.2156, "ankle": 0.05, "hip": 0.4322, "torso": 0.472, "neck": 0.9042, "shw": 0.22016, "sho": 0.8442, "arm": 0.2538, "hipw": 0.09, "head": 0.2646, "hunch": 0, "front": 1.53},
+  "xiaoyu": {"thigh": 0.1428, "shin": 0.1848, "ankle": 0.05, "hip": 0.3776, "torso": 0.368, "neck": 0.7456, "shw": 0.16856, "sho": 0.6856, "arm": 0.235, "hipw": 0.09, "head": 0.297, "hunch": 0, "front": 1.08},
+  "hao": {"thigh": 0.2244, "shin": 0.2904, "ankle": 0.05, "hip": 0.5648, "torso": 0.432, "neck": 0.9968, "shw": 0.18232, "sho": 0.9368, "arm": 0.2632, "hipw": 0.09, "head": 0.2511, "hunch": 0, "front": 1},
+  "chen": {"thigh": 0.1496, "shin": 0.1936, "ankle": 0.05, "hip": 0.3932, "torso": 0.4, "neck": 0.7932, "shw": 0.172, "sho": 0.7332, "arm": 0.235, "hipw": 0.09, "head": 0.2808, "hunch": 0.12, "front": 1.26},
+  "yan": {"thigh": 0.1938, "shin": 0.2508, "ankle": 0.05, "hip": 0.4946, "torso": 0.4, "neck": 0.8946, "shw": 0.15136, "sho": 0.8346, "arm": 0.235, "hipw": 0.09, "head": 0.2646, "hunch": 0, "front": 1},
+  "mei": {"thigh": 0.204, "shin": 0.264, "ankle": 0.05, "hip": 0.518, "torso": 0.416, "neck": 0.934, "shw": 0.16856, "sho": 0.874, "arm": 0.2444, "hipw": 0.09, "head": 0.2565, "hunch": 0, "front": 1},
+  "jun": {"thigh": 0.1972, "shin": 0.2552, "ankle": 0.05, "hip": 0.5024, "torso": 0.448, "neck": 0.9504, "shw": 0.18232, "sho": 0.8904, "arm": 0.2491, "hipw": 0.09, "head": 0.2565, "hunch": 0, "front": 1},
+  "tao": {"thigh": 0.1564, "shin": 0.2024, "ankle": 0.05, "hip": 0.4088, "torso": 0.4, "neck": 0.8088, "shw": 0.19952, "sho": 0.7488, "arm": 0.235, "hipw": 0.09, "head": 0.2754, "hunch": 0, "front": 1.28},
+  "rui": {"thigh": 0.153, "shin": 0.198, "ankle": 0.05, "hip": 0.401, "torso": 0.36, "neck": 0.761, "shw": 0.15824, "sho": 0.701, "arm": 0.235, "hipw": 0.09, "head": 0.2916, "hunch": 0, "front": 1},
+  "bo": {"thigh": 0.1836, "shin": 0.2376, "ankle": 0.05, "hip": 0.4712, "torso": 0.464, "neck": 0.9352, "shw": 0.23048, "sho": 0.8752, "arm": 0.2538, "hipw": 0.09, "head": 0.2565, "hunch": 0, "front": 1.12},
+  "fang": {"thigh": 0.1666, "shin": 0.2156, "ankle": 0.05, "hip": 0.4322, "torso": 0.4, "neck": 0.8322, "shw": 0.17544, "sho": 0.7722, "arm": 0.235, "hipw": 0.09, "head": 0.2754, "hunch": 0, "front": 1.18}
+}

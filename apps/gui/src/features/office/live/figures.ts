@@ -1,38 +1,30 @@
 // The people of the live office, prepared beforehand (design/people/live): gzip of a head as JSON and its data.
 import url from "@design/people/live/figures.bin?url&no-inline";
-import { BufferAttribute, BufferGeometry, DataTexture, HalfFloatType, RGBAFormat } from "three";
+import { BufferAttribute, BufferGeometry } from "three";
+
+import { BONES, type Build } from "./poses";
 
 /** Positions are stored as 16-bit parts of this. */
 export const SPAN = 2;
 
-/** Pictures `start` to `start + n` of the table of bones; `once`: it stays at its last one. */
-export interface Clip {
-  start: number;
-  n: number;
-  dur: number;
-  once: boolean;
-}
 export interface Figure {
   who: string;
-  clips: Record<string, Clip>;
+  build: Build;
   geometry: BufferGeometry;
 }
 export interface Kit {
   figures: Figure[];
   furniture: Record<string, BufferGeometry>;
-  bones: DataTexture;
 }
 
 type Part = [at: number, length: number];
 type Head = {
-  figures: ({ who: string; clips: Record<string, Clip> } & Record<
+  figures: ({ who: string; build: Build } & Record<
     "position" | "normal" | "paint" | "skinIndex" | "skinWeight" | "index",
     Part
   >)[];
   furniture: Record<string, Record<"position" | "normal" | "color" | "index", Part>>;
-  nBones: number;
-  rows: number;
-  bones: Part;
+  bones: string[];
 };
 
 export async function loadKit(): Promise<Kit> {
@@ -41,6 +33,7 @@ export async function loadKit(): Promise<Kit> {
   const file = await new Response(packed.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   const length = new DataView(file).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, length))) as Head;
+  if (head.bones.join() !== BONES.join()) throw new Error("the people have other bones");
   const base = 4 + length;
   const floats = ([at, n]: Part) => new Float32Array(file, base + at, n);
   const shorts = ([at, n]: Part) => new Uint16Array(file, base + at, n);
@@ -54,7 +47,7 @@ export async function loadKit(): Promise<Kit> {
     g.setAttribute("skinIndex", new BufferAttribute(bytes(f.skinIndex), 4));
     g.setAttribute("skinWeight", new BufferAttribute(bytes(f.skinWeight), 4, true));
     g.setIndex(new BufferAttribute(shorts(f.index), 1));
-    return { who: f.who, clips: f.clips, geometry: g };
+    return { who: f.who, build: f.build, geometry: g };
   });
   const furniture = Object.fromEntries(
     Object.entries(head.furniture).map(([name, f]) => {
@@ -65,7 +58,5 @@ export async function loadKit(): Promise<Kit> {
       return [name, g];
     }),
   );
-  const bones = new DataTexture(shorts(head.bones), head.nBones * 3, head.rows, RGBAFormat, HalfFloatType);
-  bones.needsUpdate = true;
-  return { figures, furniture, bones };
+  return { figures, furniture };
 }

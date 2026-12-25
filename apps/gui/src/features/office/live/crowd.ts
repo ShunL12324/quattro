@@ -1,18 +1,21 @@
-// The people of a room and what they are at, without any drawing: where each one is, turned where, in which movement.
+// The people of a room and what they are at, without any drawing: where each one is, turned where, doing what. How
+// that looks is life.ts.
 // Lengths are those of floor.ts; times are seconds of a clock the caller gives.
 import { type Doing } from "../../../design/figures";
 import { type Layout, LIFT, type Plan } from "../floor";
 import { type Seated } from "../Room";
 import { type Act } from "./acts";
 
-/** How long one movement takes to turn into the next. */
-export const BLEND = 0.28;
 /** A desk's middle is given; the chair stands behind it. */
 export const CHAIR = 0.35;
-/** Units a second; a round of the walking movement covers 0.54. */
-const SPEED = 1.25;
-/** Radians a second. */
-const TURN = 11;
+/** Units a second, and how soon somebody is that fast (units a second, each second). */
+export const SPEED = 1.25;
+const START = 3.2;
+/** Radians a second at most, and how softly a turn ends. */
+const TURN = 7;
+const SETTLE = 11;
+/** Up from the chair before the first step. */
+const RISE = 0.45;
 /** How many walk at a time, and how long somebody waits for their turn before it is old news. */
 const WALKERS = 2;
 const PATIENCE = 20;
@@ -21,8 +24,6 @@ const DOORS = 0.45;
 
 /** At the own chair: the rows are too close to stand beside it without hiding a neighbour. */
 const CLIP: Record<Doing, string> = { work: "type", free: "idle", stuck: "stuck", ask: "ask", wait: "wait" };
-/** Movements of a single picture. */
-const STILL = new Set(["idle", "stand"]);
 
 type Spot = readonly [x: number, y: number];
 
@@ -40,6 +41,8 @@ interface Step {
   /** Set as it begins: when, and the length walked. */
   since?: number;
   gone?: number;
+  /** How long the way is. */
+  long?: number;
 }
 
 export interface Person {
@@ -53,15 +56,12 @@ export interface Person {
   /** Turned by this; 0 looks to the front, over the desk. */
   a: number;
   clip: string;
-  since: number;
-  /** The movement before, while it turns into this one. */
-  before: { clip: string; since: number } | null;
+  /** How far they have come on their feet, and how fast they are now. */
+  walked: number;
+  speed: number;
   /** What is left of a walk; at the own desk when there is nothing. */
   steps: Step[];
 }
-
-/** What has to be drawn: every picture the screen shows, the beat of moving hands, or nothing. */
-export type Need = "smooth" | "beat" | "still";
 
 const chair = ([x, y]: Spot): Spot => [x, y + CHAIR];
 /** The aisle behind a row's chairs. */
@@ -110,7 +110,7 @@ export class Crowd {
   seat(people: Seated[], { plan }: Layout, now: number) {
     const first = !this.plan;
     // (nobody watched for a while: what happened meanwhile is over)
-    if (now - this.last > 1) this.settle(now);
+    if (now - this.last > 1) this.settle();
     this.last = now;
     const known = new Map(this.people.map((p) => [p.name, p]));
     const names = new Set(people.map((p) => p.name));
@@ -126,8 +126,6 @@ export class Crowd {
       }
       const [x, y] = chair(desk);
       if (!p) {
-        // (each some way into the movement, so nobody types in step)
-        const since = now - (i * 0.37 + 1);
         const fresh: Person = {
           name,
           figure,
@@ -137,11 +135,11 @@ export class Crowd {
           y,
           a: 0,
           clip: CLIP[doing],
-          since,
-          before: null,
+          walked: 0,
+          speed: 0,
           steps: [],
         };
-        return first ? fresh : this.come(fresh, now);
+        return first ? fresh : this.come(fresh);
       }
       Object.assign(p, { name, figure, doing });
       if (!p.desk || p.desk[0] !== desk[0] || p.desk[1] !== desk[1]) {
@@ -153,7 +151,7 @@ export class Crowd {
       if ((doing === "ask" || doing === "stuck") && p.steps.length) this.home(p);
       return p;
     });
-    this.people = [...seated, ...left.filter((p) => this.leave(p, now))];
+    this.people = [...seated, ...left.filter((p) => this.leave(p))];
   }
 
   /** Something happened: whoever it was acts it out as soon as there is room to walk. */
@@ -162,25 +160,18 @@ export class Crowd {
   }
 
   private walking = () => this.people.filter((p) => p.steps.length).length;
-  private play(p: Person, clip: string, now: number) {
-    if (p.clip === clip) return;
-    p.before = { clip: p.clip, since: p.since };
-    p.clip = clip;
-    p.since = now;
-  }
   private stop(p: Person) {
     p.steps = [];
   }
   /** Everybody sits (or is gone) without a further step. */
-  private settle(now: number) {
+  private settle() {
     this.people = this.people.filter((p) => p.desk);
     for (const p of this.people) {
       this.stop(p);
       [p.x, p.y] = chair(p.desk!);
       p.a = 0;
       p.clip = CLIP[p.doing];
-      p.since = Math.min(p.since, now);
-      p.before = null;
+      p.speed = 0;
     }
     this.lift = 0;
   }
@@ -195,11 +186,11 @@ export class Crowd {
     p.steps = [this.back(p, Math.hypot(x - p.desk[0], y - chair(p.desk)[1]) < 1 ? [chair(p.desk)] : near.slice(1))];
   }
 
-  private come(p: Person, now: number): Person {
+  private come(p: Person): Person {
     const plan = this.plan!;
     if (!plan.lift || this.walking() >= WALKERS) return p;
     const at = cabin(plan);
-    Object.assign(p, { x: at[0], y: at[1], clip: "stand", since: now });
+    Object.assign(p, { x: at[0], y: at[1], clip: "stand" });
     p.steps = [
       { clip: "stand", dur: DOORS, face: 0, open: true },
       { clip: "walk", way: [at, door(plan)], open: true },
@@ -208,7 +199,7 @@ export class Crowd {
     return p;
   }
   /** Sends somebody out; false when they are simply gone. */
-  private leave(p: Person, now: number) {
+  private leave(p: Person) {
     const plan = this.plan!;
     if (!p.desk) return p.steps.length > 0;
     p.desk = null;
@@ -232,7 +223,7 @@ export class Crowd {
       { clip: "stand", dur: 0.3, face: 0, open: true },
       { clip: "stand", dur: DOORS, face: 0 },
     ];
-    this.play(p, "stand", now);
+    p.clip = "stand";
     return true;
   }
 
@@ -251,6 +242,7 @@ export class Crowd {
       const there = way(plan, p.desk, spot);
       const face = Math.atan2(-from * 0.72, aisle(other.desk) - chair(other.desk)[1]);
       p.steps = [
+        { clip: "stand", dur: RISE },
         { clip: what === "hand" ? "carry" : "walk", way: round(there) },
         what === "hand" ? { clip: "submit", dur: 2.4, face } : { clip: "talk", dur: TALK, face, to: other },
         { clip: "walk", way: round([...there].reverse()) },
@@ -259,12 +251,11 @@ export class Crowd {
     });
   }
 
-  step(now: number): Need {
-    if (now - this.last > 1) this.settle(now);
+  step(now: number) {
+    if (now - this.last > 1) this.settle();
     const dt = Math.min(0.1, Math.max(0, now - this.last));
     this.last = now;
     if (this.waiting.length) this.begin(now);
-    let need: Need = this.waiting.length ? "beat" : "still";
     let open = false;
     const listens = new Map<Person, string>();
     for (const p of this.people) {
@@ -272,39 +263,38 @@ export class Crowd {
       let face = 0;
       if (s) {
         s.since ??= now;
-        this.play(p, s.clip, now);
+        p.clip = s.clip;
         open ||= !!s.open;
         if (s.way) {
-          s.gone = (s.gone ?? 0) + dt * SPEED;
+          s.long ??= s.way.reduce((n, b, i, w) => (i ? n + Math.hypot(b[0] - w[i - 1][0], b[1] - w[i - 1][1]) : 0), 0);
+          // (nobody starts or stops from one moment to the next)
+          const left = Math.max(0, s.long - (s.gone ?? 0));
+          p.speed = Math.min(SPEED, p.speed + START * dt, Math.sqrt(2 * START * left) + 0.12);
+          s.gone = (s.gone ?? 0) + p.speed * dt;
+          p.walked += p.speed * dt;
           face = this.along(p, s.way, s.gone);
         } else {
+          p.speed = 0;
           face = s.face ?? p.a;
           if (now - s.since >= s.dur!) p.steps.shift();
           else if (s.to) listens.set(s.to, p.x < s.to.x ? "listen-left" : "listen-right");
         }
       }
       const d = Math.atan2(Math.sin(face - p.a), Math.cos(face - p.a));
-      p.a = Math.abs(d) < 0.01 ? face : p.a + Math.max(-TURN * dt, Math.min(TURN * dt, d));
-      if (s || p.a !== face) need = "smooth";
+      const turn = d * (1 - Math.exp(-SETTLE * dt));
+      p.a = Math.abs(d) < 0.004 ? face : p.a + Math.max(-TURN * dt, Math.min(TURN * dt, turn));
     }
     // whoever left by the lift is gone when its doors are shut
     this.people = this.people.filter((p) => p.desk || p.steps.length);
     for (const p of this.people) {
-      if (!p.steps.length) {
-        // (a question or a fault goes before a colleague)
-        const free = p.doing !== "ask" && p.doing !== "stuck";
-        this.play(p, (free && listens.get(p)) || CLIP[p.doing], now);
-      }
-      if (p.before && now - p.since >= BLEND) p.before = null;
-      if (p.before) need = "smooth";
-      else if (need === "still" && !STILL.has(p.clip)) need = "beat";
+      if (p.steps.length) continue;
+      p.speed = 0;
+      // (a question or a fault goes before a colleague)
+      const free = p.doing !== "ask" && p.doing !== "stuck";
+      p.clip = (free && listens.get(p)) || CLIP[p.doing];
     }
     const to = Number(open);
-    if (this.lift !== to) {
-      this.lift += Math.max(-dt * 2.6, Math.min(dt * 2.6, to - this.lift));
-      need = "smooth";
-    }
-    return need;
+    this.lift += Math.max(-dt * 2.6, Math.min(dt * 2.6, to - this.lift));
   }
 
   /** Puts somebody so far along a way; at its end the step is done. Returns where they look. */

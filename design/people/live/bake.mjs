@@ -1,6 +1,6 @@
 // Bakes the people for the live office in the app (apps/gui/src/features/office/live): node bake.mjs FOLDER_OF_GLB
 // Needs three and three-mesh-bvh beside it. Writes figures.bin: gzip of [length of the head][head as JSON][data].
-// Bones of every clip go into one table, the soft shade between body parts into the corners of the mesh.
+// The soft shade between body parts goes into the corners of the mesh.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ const { loadGlbs } = await import("./figure.js");
 
 const here = path.dirname(fileURLToPath(import.meta.url)), dir = process.argv[2], SPAN = 2;
 const read = (f) => { const b = fs.readFileSync(path.join(dir, f)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+const builds = JSON.parse(fs.readFileSync(path.join(here, "builds.json"), "utf8"));
 const kit = await loadGlbs(Object.fromEntries(fs.readdirSync(dir).filter((f) => f.endsWith(".glb")).sort().map((f) => [f.slice(0, -4), read(f)])));
 const parts = [];
 let size = 0;
@@ -48,14 +49,12 @@ const figures = kit.figures.map((f) => {
     w[w.indexOf(Math.max(...w))] += 255 - w.reduce((x, y) => x + y);
     for (let k = 0; k < 4; k++) { si[i * 4 + k] = a.skinIndex.getComponent(i, k); sw[i * 4 + k] = w[k]; }
   }
-  return { who: f.who, clips: f.clips, position: add(pos), normal: add(nor), paint: add(paint), skinIndex: add(si), skinWeight: add(sw), index: add(Uint16Array.from(g.index.array)), faces: g.index.count / 3 };
+  return { who: f.who, build: builds[f.who], position: add(pos), normal: add(nor), paint: add(paint), skinIndex: add(si), skinWeight: add(sw), index: add(Uint16Array.from(g.index.array)), faces: g.index.count / 3 };
 });
-const bones = new Uint16Array(kit.rows.length * kit.nBones * 12);
-kit.rows.forEach((r, i) => r.forEach((v, j) => (bones[i * kit.nBones * 12 + j] = THREE.DataUtils.toHalfFloat(v))));
 const furniture = Object.fromEntries(Object.entries(kit.furniture).map(([k, g]) => [k, { position: add(g.attributes.position.array), normal: add(g.attributes.normal.array), color: add(g.attributes.color.array), index: add(Uint16Array.from(g.index.array)) }]));
-const head = { furniture, figures, nBones: kit.nBones, rows: kit.rows.length, bones: add(bones) };
+const head = { furniture, figures, bones: kit.bones };
 // (the head is padded so that the data begins at a multiple of four)
 const text = JSON.stringify(head), json = Buffer.from(text + " ".repeat((4 - (Buffer.byteLength(text) % 4)) % 4)), length = Buffer.alloc(4);
 length.writeUInt32LE(json.length);
 fs.writeFileSync(path.join(here, "figures.bin"), zlib.gzipSync(Buffer.concat([length, json, ...parts]), { level: 9 }));
-console.log(`${figures.length} people, ${figures.map((f) => f.faces).join("/")} faces, ${(size / 1e3).toFixed(0)} KB, of it movements ${(bones.byteLength / 1e3).toFixed(0)} KB in ${kit.rows.length} pictures`);
+console.log(`${figures.length} people, ${figures.map((f) => f.faces).join("/")} faces, ${(size / 1e3).toFixed(0)} KB`);
