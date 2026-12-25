@@ -21,7 +21,8 @@ import { confirmAction } from "../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { tip } from "../ui/tooltip";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
-import { folderActions, HeadquartersCard, Places } from "./Headquarters";
+import { folderActions } from "./folderActions";
+import { HeadquartersCard, Places } from "./Headquarters";
 
 /** Finished threads shown before the rest is asked for. */
 const DONE_SHOWN = 5;

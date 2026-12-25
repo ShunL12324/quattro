@@ -16,6 +16,15 @@ const HEADQUARTERS = ':is(.hq-card, [data-part="main"] .thread-row)';
 
 export const SCREENS = [
   { name: "main window", go: async () => {} },
+  { name: "project page", go: (w) => w.click(w.page.locator(".places button").nth(2)) }, // (the new look only)
+  {
+    name: "list under the title", // (the new look only)
+    go: async (w) => {
+      await w.page.setViewportSize({ width: 820, height: 700 });
+      await w.run(0.5);
+      await w.click(w.page.locator(".thread-heading button"));
+    },
+  },
   { name: "new thread", go: (w) => w.click(at(w, ".thread-pane-head .ib")) },
   {
     name: "task page",
