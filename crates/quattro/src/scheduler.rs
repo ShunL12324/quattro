@@ -136,7 +136,8 @@ fn due_to_park(idle: &HashMap<i64, Idle>, running: impl Fn(i64) -> bool, now: In
         .collect()
 }
 
-/// Starts a turn for every member that needs one and has a place (crate::places); puts away the engine processes of members idle for a while.
+/// Starts a turn for every member that needs one and has a place (crate::places); puts away the
+/// engine processes of members idle for a while.
 fn tick(app: &Arc<App>) -> Result<()> {
     // handing over to a newer daemon: start nothing (run() leaves once nothing runs)
     if app.draining() {
