@@ -21,9 +21,9 @@ export const SCREENS = [
     },
   },
   {
-    name: "front desk",
+    name: "headquarters",
     async go(w) {
-      await w.click(at(w, ".thread-row", "Front desk"));
+      await w.click(at(w, ".thread-row", "Headquarters"));
     },
   },
   {
@@ -31,6 +31,14 @@ export const SCREENS = [
     async go(w) {
       await panel(w);
       await w.click(tab(w, "Settings"));
+    },
+  },
+  {
+    name: "paused project",
+    async go(w) {
+      await w.click(at(w, ".rail-foot .rail-util", "Pause"));
+      await w.run(0.6);
+      await w.click(w.page.getByRole("menuitem").first());
     },
   },
   {
@@ -42,7 +50,7 @@ export const SCREENS = [
   {
     name: "message menu",
     async go(w) {
-      await at(w, ".thread-row", "Front desk").click();
+      await at(w, ".thread-row", "Headquarters").click();
       await w.run(0.6);
       await at(w, ".message.own").click({ button: "right" });
     },

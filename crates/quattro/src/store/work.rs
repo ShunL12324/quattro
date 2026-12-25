@@ -13,6 +13,7 @@ use crate::model::{BOSS, CardOpen, ContextUse, Group, Message, Note, Steps, Thre
 
 /// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
 /// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
+/// (`card_facts.facts`: a crate::facts::Proof, one for each time a card was handed in, merged or closed)
 /// (`inbox.not_before`: epoch ms until which a message alone does not wake its member)
 pub(super) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_work (
@@ -39,7 +40,13 @@ CREATE TABLE IF NOT EXISTS front_desk (
     since TEXT,
     session TEXT,
     engine TEXT NOT NULL DEFAULT ''
-);";
+);
+CREATE TABLE IF NOT EXISTS card_facts (
+    id INTEGER PRIMARY KEY,
+    card INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    facts TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS card_facts_card ON card_facts(card);";
 
 pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("groups", "thread_tasks", "INTEGER NOT NULL DEFAULT 0"),
@@ -237,10 +244,11 @@ impl Store {
     /// The threads with a goal that have been at rest since before `than` and whose owner was not
     /// told yet.
     pub fn at_rest(&self, than: chrono::DateTime<chrono::Utc>) -> Result<Vec<(Group, ThreadWork)>> {
-        let mut st = self.conn.prepare(
+        let mut st = self.conn.prepare(&format!(
             "SELECT w.thread FROM thread_work w JOIN groups g ON g.id = w.thread
-             WHERE w.state = 'idle' AND w.goal != '' AND g.closed_at IS NULL AND g.paused = 0 ORDER BY w.thread",
-        )?;
+             WHERE w.state = 'idle' AND w.goal != '' AND g.id NOT IN ({}) ORDER BY w.thread",
+            super::threads::ASLEEP
+        ))?;
         let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         let mut out = vec![];
         for id in ids {
@@ -435,6 +443,24 @@ impl Store {
             [to, from],
         )?;
         Ok(())
+    }
+
+    pub fn add_proof(&self, p: &crate::facts::Proof) -> Result<()> {
+        let facts = serde_json::to_string(p)?;
+        self.conn.execute("INSERT INTO card_facts (card, facts) VALUES (?, ?)", params![p.card, facts])?;
+        Ok(())
+    }
+
+    /// What was known at each hand-in and end of a card, the newest first; without a card, of every
+    /// card of the chat, each one's newest only.
+    pub fn proofs(&self, group_id: i64, card: Option<i64>) -> Result<Vec<crate::facts::Proof>> {
+        let mut st = self.conn.prepare(
+            "SELECT f.facts FROM card_facts f JOIN cards c ON c.id = f.card
+             WHERE c.group_id = ?1 AND (c.id = ?2 OR (?2 IS NULL AND f.id =
+                (SELECT MAX(id) FROM card_facts WHERE card = c.id))) ORDER BY f.id DESC",
+        )?;
+        let all = st.query_map(params![group_id, card], |r| r.get::<_, String>(0))?;
+        all.map(|f| Ok(serde_json::from_str(&f?)?)).collect()
     }
 
     /// Sets (`Some`) or takes away one value of a message's `meta`.

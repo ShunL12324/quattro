@@ -141,6 +141,13 @@ impl Notice {
         }
     }
 
+    /// The same, late because the boss had paused.
+    pub fn of_pause(mut self) -> Self {
+        self.params["paused"] = json!(true);
+        self.text = self.text.replace("Quattro was not running", "the boss had paused");
+        self
+    }
+
     /// A member's wake-up whose condition holds now, with the tail of the check's output.
     pub fn wake_condition(member: &str, id: i64, note: &str, at: &str, checks: i64, cmd: &str, out: &str) -> Self {
         let mut text = format!("@{member} wake-up #{id}: {note} (condition met at {at} after {checks} checks: {cmd})");
@@ -181,13 +188,32 @@ impl Notice {
         }
     }
 
-    pub fn chain_paused(count: i64) -> Self {
+    /// Sent only to the member who owned the interrupted work.
+    pub fn resume_turn(member: &str, since: &str, command: Option<&str>, paused: bool) -> Self {
+        let seconds = chrono::DateTime::parse_from_rfc3339(since)
+            .map(|t| (chrono::Utc::now() - t.to_utc()).num_seconds().max(0))
+            .unwrap_or_default();
+        let reason = if paused {
+            let hours = seconds / 3600;
+            let minutes = seconds / 60 % 60;
+            let elapsed = if hours > 0 {
+                format!("{hours} h {minutes} min")
+            } else if minutes > 0 {
+                format!("{minutes} min")
+            } else {
+                format!("{seconds} s")
+            };
+            format!("after a pause of {elapsed} (since {since})")
+        } else {
+            format!("after a daemon interruption detected at {since}")
+        };
+        let label = if paused { "Ended by the pause" } else { "Last reported command" };
+        let last = command.map(|c| format!(" {label}: {c}.")).unwrap_or_default();
         Self {
-            code: "chain_paused",
-            params: json!({ "count": count }),
+            code: "resume_turn",
+            params: json!({ "member": member, "since": since, "seconds": seconds, "paused": paused, "command": command }),
             text: format!(
-                "Since the boss last spoke, members have woken each other {count} times in a row, so the team has \
-                 paused; it carries on when the boss speaks."
+                "{member} will continue {reason}. The interrupted request is the same job. Check the session and existing results first, and continue only what remains. No other member needs to take it over.{last}"
             ),
         }
     }
@@ -331,6 +357,15 @@ impl Notice {
         }
     }
 
+    /// An ordinary thread has opened. The main chat links to it.
+    pub fn thread_started(by: &str, thread: i64, title: &str) -> Self {
+        Self {
+            code: "thread_started",
+            params: json!({ "by": by, "thread": thread, "title": title }),
+            text: format!("{by} opened thread #{thread} \"{title}\""),
+        }
+    }
+
     /// A thread is closed: said where it came from (the project's main chat, or another thread).
     pub fn thread_closed(by: &str, thread: i64, title: &str, result: Option<&str>) -> Self {
         let what = result.map(|r| format!(": {r}")).unwrap_or_default();
@@ -452,7 +487,7 @@ impl Notice {
             code: "desk_notes",
             params: json!({ "owner": owner }),
             text: format!(
-                "@{owner} you are the front desk now, and start with a small memory from your next turn on. Write down \
+                "@{owner} you are Headquarters now, this project's main chat, and start with a small memory from your next turn on. Write down \
                  what is under way and stands nowhere else, in the knowledge base as `{file}` (`quattro lib add {file} \
                  --summary \"…\"`, or `update`; under 6,000 characters): what you promised the boss, what you wait for, \
                  what each of your wake-ups is about, open cards that need a word, and decisions not in the knowledge \
@@ -523,7 +558,6 @@ mod tests {
             }})
         );
         assert!(Notice::member_joined("lead", "noor", "agy", None, "QA", "tests").text.ends_with("(agy): QA. tests"));
-        assert_eq!(Notice::chain_paused(30).meta()["params"]["count"], 30);
     }
 
     #[test]

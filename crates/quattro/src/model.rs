@@ -24,12 +24,10 @@ pub struct Group {
     pub id: i64,
     pub name: String,
     pub cwd: String,
-    /// How many agent-to-agent wakes may happen before the boss speaks again.
+    /// No longer used (members waking each other stop nobody): for older apps, which show it.
     pub chain_budget: i64,
     /// Agent-triggered runs since the boss last spoke.
     pub chain_used: i64,
-    /// Agents stop waking each other until the boss speaks again.
-    pub paused: bool,
     /// The IM channel the group is on ("wechat"): its lead can reach the boss there, and the boss
     /// can write to it from there. At most one per group.
     pub im_channel: Option<String>,
@@ -501,6 +499,10 @@ pub enum Event {
     },
     /// The daemon is handing over to a newer version: the turns running finish, nothing new starts.
     Draining,
+    /// What the boss paused, or who waits for its end, changed (crate::pause).
+    Pause {
+        pause: crate::pause::Paused,
+    },
     /// The IM channels changed (login, window, pushes, groups on them): crate::im::Status, each.
     Im {
         channels: serde_json::Value,

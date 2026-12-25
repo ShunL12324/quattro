@@ -5,6 +5,7 @@ mod app;
 mod asides;
 mod attachments;
 mod auth;
+mod branch;
 mod changes;
 mod cli;
 mod cli_copy;
@@ -12,6 +13,7 @@ mod coded;
 mod console;
 mod desk;
 mod engine;
+mod facts;
 mod files;
 mod fork;
 mod heavy;
@@ -24,11 +26,13 @@ mod model;
 mod models;
 mod names;
 mod passed;
+mod pause;
 mod places;
 mod project;
 mod prompts;
 mod quota;
 mod remote;
+mod right_now;
 mod scheduler;
 mod served;
 mod settings_file;
@@ -76,7 +80,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     engine::launch::load(&home);
     let store = store::Store::open(&home.join("quattro.db"))?;
     store::keep_on_disk(&home.join("quattro.db"))?;
-    let interrupted = store.recover_interrupted()?;
+    store.recover_interrupted()?;
     // what members run as `quattro`: a copy in a folder every version shares (crate::cli_copy)
     let exe = std::env::current_exe()?;
     let bin = cli_copy::install(&home, &exe).unwrap_or_else(|e| {
@@ -94,10 +98,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     address::publish(&home, port)?;
     let app = app::App::new(app::Config { home: home.clone(), port, max_running, bin, token }, store);
     eprintln!("quattro daemon on http://127.0.0.1:{port}, data in {}", home.display());
-    // turns the daemon before went down in: their leads hear of it
-    for m in interrupted {
-        alerts::failed(&app, &m, model::INTERRUPTED, "");
-    }
+    pause::changed(&app)?;
     tokio::spawn(scheduler::run(app.clone()));
     tokio::spawn(wakeups::run(app.clone()));
     tokio::spawn(waiting::run(app.clone()));

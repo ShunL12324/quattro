@@ -54,6 +54,21 @@ export interface Resources {
       "memberProfile": "Member profile";
       "resizePanel": "Resize side panel";
     };
+    "pause": {
+      "pause": "Pause";
+      "tip": "Members stop and free the memory; nothing is lost";
+      "project": "Pause {{name}}";
+      "all": "Pause everything on this computer";
+      "paused": "Paused";
+      "allPaused": "All paused";
+      "somePaused_one": "{{count}} project paused";
+      "somePaused_other": "{{count}} projects paused";
+      "waiting_one": "{{count}} waiting";
+      "waiting_other": "{{count}} waiting";
+      "goOn": "Go on";
+      "goOnTip": "Members go on where they stopped";
+      "goOnProject": "Go on with {{name}}";
+    };
     "rail": {
       "search": "Search";
       "searchKeys": "Search ({{keys}})";
@@ -248,7 +263,7 @@ export interface Resources {
         "stopped": "Stopped";
         "done": "Done";
       };
-      "frontDesk": "Front desk";
+      "frontDesk": "Headquarters";
     };
     "office": {
       "title": "Office";
@@ -357,7 +372,6 @@ export interface Resources {
     "emptyTitle": "Start the conversation";
     "empty": "Say what you need — the lead takes it from there.";
     "startMessage": "Write the first message";
-    "paused": "Members reached their relay limit, so the team paused. Send a message to continue.";
     "dayTime": "{{day}} · {{time}}";
     "message": {
       "actions": "Message actions";
@@ -379,6 +393,12 @@ export interface Resources {
       "unreadCount_other": "{{count}} unread";
       "readBy": "{{names}} read it";
       "unreadBy": "{{names}} haven't read it";
+      "waits": "Waits until you go on";
+    };
+    "byBoss": {
+      "project": "You paused this project. Messages wait until you go on.";
+      "all": "You paused everything on this computer. Messages wait until you go on.";
+      "goOn": "Go on";
     };
     "notice": {
       "log": "View log";
@@ -710,7 +730,7 @@ export interface Resources {
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
     "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
     "thread_closed": "This thread is done. Reopen it to go on.";
-    "thread_tasks_off": "In this project threads are only chats. Switch on “threads are tasks” in its settings first.";
+    "thread_tasks_off": "This action needs task threads. You can open an ordinary thread here, or turn on “A thread is a task” in project settings.";
     "already_moved": "This message was moved already.";
     "thread_unfinished": "Something in this thread is not finished yet.";
     "main_stays": "The main thread cannot be marked as done.";
@@ -987,6 +1007,7 @@ export interface Resources {
     "member_left": "{{by}} dismissed {{member}}";
     "member_renamed": "{{by}} renamed {{from}} to {{to}}";
     "thread_closed": "{{by}} marked the thread “{{title}}” as done";
+    "thread_started": "{{by}} opened the thread “{{title}}”";
     "thread_closed_result": "{{by}} marked the thread “{{title}}” as done: {{result}}";
     "thread_opened": "{{by}} opened this thread for {{owner}}: {{goal}}";
     "thread_owner": "{{member}} answers for this thread now (before: {{before}})";
@@ -1008,6 +1029,10 @@ export interface Resources {
     "member_rejoined_fresh": "{{by}} restored {{member}} (starting a fresh session)";
     "chain_paused_one": "Since you last spoke, members have woken each other {{count}} time in a row, so the team paused. Send a message to continue.";
     "chain_paused_other": "Since you last spoke, members have woken each other {{count}} times in a row, so the team paused. Send a message to continue.";
+    "resume_turn": "{{member}} will continue the interrupted work after the restart. No action needed.";
+    "resume_turn_paused": "{{member}} will continue after a pause of {{duration}}.";
+    "pause_command": "Ended by the pause: {{command}}";
+    "resume_command": "Last reported command: {{command}}";
     "turn_failed": "{{member}}'s turn failed: {{error}}. Pending messages are kept; send a message or retry on the member page to continue.";
     "card_ready": "#card-{{done}} is done; {{member}} can start #card-{{card}} ({{title}})";
     "card_ready_nobody": "#card-{{done}} is done; #card-{{card}} ({{title}}) is ready to assign";
@@ -1036,6 +1061,7 @@ export interface Resources {
     "library_updated_file": "{{by}} updated {{name}} in the knowledge base";
     "wake_time": "{{member}} timed wake-up #{{id}}: {{note}} (set {{set}} for {{due}})";
     "wake_time_late": "{{member}} timed wake-up #{{id}}: {{note}} (due {{due}}, fired {{fired}}: Quattro was not running)";
+    "wake_time_paused": "{{member}} timed wake-up #{{id}}: {{note}} (due {{due}}, fired {{fired}}: you had paused)";
     "wake_condition_one": "{{member}} condition wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} check)";
     "wake_condition_other": "{{member}} condition wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} checks)";
     "wake_failed": "{{member}} wake-up #{{id}} can no longer run: {{note}} ({{why}})";
@@ -1054,6 +1080,7 @@ export interface Resources {
       "member_left": "Member left";
       "member_renamed": "Member renamed";
       "thread_closed": "Thread done";
+      "thread_started": "Thread opened";
       "thread_opened": "Opened";
       "thread_owner": "New owner";
       "thread_goal": "Goal";
@@ -1069,6 +1096,7 @@ export interface Resources {
       "fork_talk_only": "Started without its memory";
       "member_rejoined": "Member restored";
       "chain_paused": "Team paused";
+      "resume_turn": "Resuming work";
       "turn_failed": "Turn failed";
       "card_ready": "Task ready";
       "card_assigned": "Task assigned";
@@ -1109,8 +1137,6 @@ export interface Resources {
       "name": "Project name";
       "cwd": "Working folder";
       "cwdHint": "Members start here and can also read and write other folders on this computer.";
-      "chain": "Relay limit";
-      "chainHint": "How many times members may wake each other while you are away. At the limit they stop and wait for you.";
       "deleteTitle": "Delete the project {{name}}?";
       "deleteBody": "All its threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
       "deleteBodyThreads_one": "Its main thread, {{count}} other thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
@@ -1121,7 +1147,6 @@ export interface Resources {
       "imNone": "None";
       "imLoggedOut": "logged out";
       "cwdRemote": "Change it on the computer the project runs on.";
-      "chainInvalid": "Enter a whole number, 0 or more";
       "actions": "Project actions";
       "deleteShort": "Delete project…";
       "members": "Members";
