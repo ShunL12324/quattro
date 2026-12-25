@@ -98,8 +98,8 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
 /** Where a thread stands: main; waiting for the boss (or stopped, for the boss to look at); someone at work or waiting for something; at rest; closed. */
 export const PARTS = ["main", "needs", "busy", "still", "done"] as const;
 /** The new look's parts: main is not among the threads (only a new one not begun stands there), one that failed or
- *  was stopped is apart from the questions, and one that waits or rests from those at work. */
-export const NEW_PARTS = ["main", "needs", "failed", "stopped", "busy", "still", "done"] as const;
+ *  was stopped is apart from the questions, and one that waits for something from those at work and at rest. */
+export const NEW_PARTS = ["main", "needs", "failed", "stopped", "busy", "waits", "still", "done"] as const;
 export type Part = (typeof NEW_PARTS)[number];
 export interface Placed {
   id: number;
@@ -125,7 +125,7 @@ function newPartOf(g: Group): Part {
   const standing = standingOf(g);
   if (standing === "failed" || standing === "stopped") return standing;
   if (standing === "quiet") return "needs";
-  return standing === "waits" ? "still" : partOf(g);
+  return standing === "waits" ? standing : partOf(g);
 }
 
 /** The threads in the list's order: by part, in each the latest message first. One split off another stands
