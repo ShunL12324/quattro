@@ -31,6 +31,7 @@ interface NoticeParams {
   fork_talk_only: { member: string; why: "long" | "cut" | "failed" };
   member_rejoined: { by: string; member: string; memory: boolean };
   chain_paused: { count: number };
+  resume_turn: { member: string; since: string; seconds: number; paused: boolean; command: string | null };
   turn_failed: { member: string; error: string };
   card_ready: { done: number; card: number; title: string; member: string | null };
   card_assigned: { card: number; title: string; member: string };
@@ -140,6 +141,17 @@ const NOTICES: {
     icon: "pause",
     tone: "warn",
     text: ({ count }) => i18n.t("notices:chain_paused", { count }),
+  },
+  resume_turn: {
+    icon: "restore",
+    text: ({ member, paused, seconds }) => {
+      if (!paused) return i18n.t("notices:resume_turn", { member });
+      const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, s = seconds % 60;
+      const duration = h ? i18n.t("chat:run.hm", { h, m }) : m ? i18n.t("chat:run.ms", { m, s: String(s).padStart(2, "0") }) : i18n.t("chat:run.s", { s });
+      return i18n.t("notices:resume_turn_paused", { member, duration });
+    },
+    detail: ({ paused, command }) =>
+      command ? i18n.t(paused ? "notices:pause_command" : "notices:resume_command", { command }) : "",
   },
   turn_failed: {
     icon: "error",
