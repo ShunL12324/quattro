@@ -65,7 +65,6 @@
     "checks": "Checks",
     "passed_one": "{{count}} check passed",
     "passed_other": "{{count}} checks passed",
-    "noChecks": "No checks recorded",
     "checkFailed": "{{check}}: failed",
     "changed": "Changed",
     "noFiles": "No files changed",
@@ -90,6 +89,8 @@
     "members": "Members",
     "free": "Free",
     "add": "Add a member",
+    "more_one": "{{count}} more thread",
+    "more_other": "{{count}} more threads",
     "tasks_one": "{{count}} open task",
     "tasks_other": "{{count}} open tasks"
   }

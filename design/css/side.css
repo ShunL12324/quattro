@@ -193,7 +193,7 @@
   font-style: normal;
   color: var(--off);
 }
-.rp-foldsub .rp-sep {
+:is(.rp-foldsub, .rp-end) .rp-sep {
   margin: 0 var(--u2);
 }
 .rp-end {
@@ -532,6 +532,10 @@ button.rp-between p {
 .rp-goal > span:first-child {
   flex: 1;
   min-width: 0;
+}
+.rp-goal > .none {
+  font-weight: var(--weight-regular);
+  color: var(--dim);
 }
 .rp-goal .rp-chev {
   height: var(--line-body, 20px);

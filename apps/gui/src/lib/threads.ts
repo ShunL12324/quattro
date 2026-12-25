@@ -42,7 +42,7 @@ export const failedOf = (g: Group) =>
 
 /** How a thread stands in the new look, by one rule for the list and the side panel: it failed when its owner's last
  *  turn did, or a helper's with a step there while nobody is at work, and is stopped only when somebody stopped the
- *  owner. `quiet`: nobody goes on, so it waits for the boss. */
+ *  owner. `quiet`: nobody goes on, or the last word to the boss has no answer, so it waits for the boss. */
 export type Standing = ThreadState | "failed" | "quiet";
 export function standingOf(g: Group): Standing {
   const state = stateOf(g);
@@ -52,8 +52,14 @@ export function standingOf(g: Group): Standing {
   if (failed === owner || (failed && state !== "working")) return "failed";
   if (state === "working") return state;
   if (g.stopped?.includes(owner)) return "stopped";
-  return state === "stopped" ? "quiet" : state;
+  return state === "stopped" || (state === "idle" && g.work?.to_boss) ? "quiet" : state;
 }
+
+/** The message a thread waits for the boss with in the new look, where no decision is open. */
+export const toBossOf = (g: Group) => (g.work && !g.draft && standingOf(g) === "quiet" && g.work.to_boss) || undefined;
+
+/** How much waits for the boss in a group: its open decisions, else in the new look a message to them. */
+export const waitingIn = (g: Group, newLook: boolean) => g.waiting || (newLook && toBossOf(g) ? 1 : 0);
 
 /** Whether the group's project has threads beside main, so that a thread has to be named. */
 export const several = (groups: Group[], id: number) => {

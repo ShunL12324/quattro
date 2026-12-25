@@ -909,7 +909,7 @@ export interface Resources {
       "asks": "Your call";
       "answer": "Answer";
       "queued": "Queued";
-      "check": "Waits for a check";
+      "check": "Waits for a condition";
       "review": "Waits for review";
       "card": "Waits for {{what}}";
     };
@@ -1236,7 +1236,6 @@ export interface Resources {
       "checks": "Checks";
       "passed_one": "{{count}} check passed";
       "passed_other": "{{count}} checks passed";
-      "noChecks": "No checks recorded";
       "checkFailed": "{{check}}: failed";
       "changed": "Changed";
       "noFiles": "No files changed";
@@ -1261,6 +1260,8 @@ export interface Resources {
       "members": "Members";
       "free": "Free";
       "add": "Add a member";
+      "more_one": "{{count}} more thread";
+      "more_other": "{{count}} more threads";
       "tasks_one": "{{count}} open task";
       "tasks_other": "{{count}} open tasks";
     };
