@@ -926,6 +926,53 @@ mod tests {
     }
 
     #[test]
+    fn threads_opened_in_one_turn_know_of_each_other() {
+        let d = demo("beside");
+        let of = |id: i64| {
+            let db = d.app.db();
+            db.opened_with(&db.group(id).unwrap()).unwrap()
+        };
+        let to = |title: &str, owner: &str| To {
+            title: title.into(),
+            goal: format!("{title} is right.\nMore."),
+            owner: Some(owner.into()),
+            ..To::default()
+        };
+        let said = |text: &str| d.app.post(d.main, BOSS, text, &MessageExtra::default()).unwrap().id;
+        let turn = || {
+            // (times are kept to the millisecond)
+            std::thread::sleep(Duration::from_millis(5));
+            let db = d.app.db();
+            db.create_run(&db.lead(d.main).unwrap(), "").unwrap().id
+        };
+        let end = |run: i64| {
+            std::thread::sleep(Duration::from_millis(5));
+            d.app.db().finish_run(run, "ok", None).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+        };
+
+        let run = turn();
+        let (code, _) = d.app.move_message(d.main, said("code and a line"), "lead", &to("Code", "kai")).unwrap();
+        assert_eq!(of(code.id), Vec::<String>::new(), "alone, and not with the thread of before");
+        let line = d.app.open_thread(d.main, "lead", &to("Line", "mira")).unwrap();
+        let other = d.app.move_message(d.main, said("something else"), "lead", &to("Else", "june")).unwrap().0;
+        end(run);
+        d.quiet();
+        let seen = |id: i64, title: &str, owner: &str| {
+            format!("- #{id} {title} · idle · owner {owner}\n  goal: {title} is right.")
+        };
+        assert_eq!(of(code.id), [seen(line.id, "Line", "mira")], "not one begun at another message");
+        assert_eq!(of(line.id), [seen(code.id, "Code", "kai"), seen(other.id, "Else", "june")]);
+
+        let run = turn();
+        d.app.open_thread(d.main, "lead", &to("Later", "june")).unwrap();
+        end(run);
+        d.app.close_thread(line.id, "mira", "It is in.", true).unwrap();
+        assert_eq!(of(code.id), [format!("- #{} Line · done · owner mira\n  result: It is in.", line.id)]);
+        assert!(of(d.main).is_empty() && of(d.thread).is_empty());
+    }
+
+    #[test]
     fn a_change_of_the_work_wakes_whom_it_is_for() {
         use SaidKind::*;
         let d = demo("wakes");
