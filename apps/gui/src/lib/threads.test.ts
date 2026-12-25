@@ -99,6 +99,14 @@ it("a project's own chat is Headquarters in the new look, with its threads as ta
   setPref("newLook", false);
 });
 
+it("a title shows without its code marks in the new look", () => {
+  const titled = (title: string) => threadTitle({ ...main, id: 2, project: 1, title });
+  expect(titled("Run `sleep 240` in")).toBe("Run `sleep 240` in");
+  setPref("newLook", true);
+  expect(["Run `sleep 240` in", "Run `sle", "`"].map(titled)).toEqual(["Run sleep 240 in", "Run sle", "`"]);
+  setPref("newLook", false);
+});
+
 it("a project on an older computer, its threads switched off there, shows as one with a single chat", () => {
   const list = [main, thread(2, "2026-12-24T09:00:00Z")];
   expect([threadsOn(list, 2), several(list, 1)]).toEqual([true, true]);
