@@ -77,6 +77,7 @@ export function Avatar({
   return (
     <span
       ref={working ? restAway : undefined}
+      data-pulse={working && seed ? avatars().pulsePhase(seed.replace(/^\d+:/, "")) : undefined}
       className={`av ${SIZES[size]} ${working ? "is-working" : ""}`}
       // a portrait with a title stands for that member; one beside the name is decoration
       {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}

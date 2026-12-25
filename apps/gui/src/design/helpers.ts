@@ -14,6 +14,7 @@ export const lib = (name: string) => (window as unknown as Record<string, Lib>)[
 export type Avatars = {
   assign: (id: string, o: { lead?: boolean; taken?: string[] }) => { form: string };
   portrait: (form: string) => string;
+  pulsePhase: (name: string) => number;
 };
 export const avatars = () => lib("QAvatars") as unknown as Avatars;
 
