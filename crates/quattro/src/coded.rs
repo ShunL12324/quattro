@@ -199,6 +199,36 @@ impl Notice {
         }
     }
 
+    /// Sent only to the member who owned the interrupted work.
+    pub fn resume_turn(member: &str, since: &str, command: Option<&str>, paused: bool) -> Self {
+        let seconds = chrono::DateTime::parse_from_rfc3339(since)
+            .map(|t| (chrono::Utc::now() - t.to_utc()).num_seconds().max(0))
+            .unwrap_or_default();
+        let reason = if paused {
+            let hours = seconds / 3600;
+            let minutes = seconds / 60 % 60;
+            let elapsed = if hours > 0 {
+                format!("{hours} h {minutes} min")
+            } else if minutes > 0 {
+                format!("{minutes} min")
+            } else {
+                format!("{seconds} s")
+            };
+            format!("after a pause of {elapsed} (since {since})")
+        } else {
+            format!("after a daemon interruption detected at {since}")
+        };
+        let label = if paused { "Ended by the pause" } else { "Last reported command" };
+        let last = command.map(|c| format!(" {label}: {c}.")).unwrap_or_default();
+        Self {
+            code: "resume_turn",
+            params: json!({ "member": member, "since": since, "seconds": seconds, "paused": paused, "command": command }),
+            text: format!(
+                "{member} will continue {reason}. The interrupted request is the same job. Check the session and existing results first, and continue only what remains. No other member needs to take it over.{last}"
+            ),
+        }
+    }
+
     pub fn turn_failed(member: &str, error: &str) -> Self {
         Self {
             code: "turn_failed",
