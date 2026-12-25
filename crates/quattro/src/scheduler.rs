@@ -871,7 +871,7 @@ mod tests {
             (g.id, db.create_member(g.id, "kai", false, &claude).unwrap())
         };
         app.post(g, BOSS, "@kai go", &MessageExtra::default()).unwrap();
-        let turn = prepare(&app, &kai).unwrap().expect("kai's turn starts");
+        let turn = prepare(&app, &kai).unwrap();
         crate::pause::pause(&app, Some(g)).unwrap();
         turn.pausing.safe_point(&turn.stop);
         let out = Outcome { error: Some("gone".into()), session: Some("s1".into()), ..Default::default() };
@@ -883,7 +883,7 @@ mod tests {
         assert!(app.db().members_to_wake().unwrap().is_empty());
         crate::pause::go_on(&app, Some(g)).unwrap();
         let kai = app.db().members_to_wake().unwrap()[0].clone();
-        let again = prepare(&app, &kai).unwrap().expect("it goes on");
+        let again = prepare(&app, &kai).unwrap();
         assert!(again.prompt.contains("@kai go") && again.prompt.contains("pause"), "{}", again.prompt);
         assert_eq!(again.member.session_id.as_deref(), Some("s1"));
     }
