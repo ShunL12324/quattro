@@ -29,19 +29,23 @@
     woodpecker: "leopard", penguin: "seal", shoebill: "bear",
   };
   const current = (id) => troupe[birds[id] || id] || id;
+  function memberHash(id) {
+    let hash = 7;
+    for (const c of String(id)) hash = (hash * 31 + c.codePointAt(0)) >>> 0;
+    return hash;
+  }
   function assign(id, { lead = false, taken = [] } = {}) {
     if (lead) return { form: "knot" };
     const used = new Set(Array.from(taken, current));
     const unused = MEMBER_IDS.filter((key) => !used.has(key));
     const pool = unused.length ? unused : MEMBER_IDS;
-    let hash = 7;
-    for (const c of String(id)) hash = (hash * 31 + c.codePointAt(0)) >>> 0;
-    return { form: pool[hash % pool.length] };
+    return { form: pool[memberHash(id) % pool.length] };
   }
   /** A portrait's markup: an element the stylesheet paints with the form for the current theme. */
   const portrait = (id) => {
     const form = FORMS[current(id)] ? current(id) : MEMBER_IDS[0];
     return `<i class="form" data-form="${form}" aria-hidden="true"></i>`;
   };
-  window.QAvatars = { FORMS, FORM_IDS, MEMBER_IDS, assign, portrait };
+  const pulsePhase = (name) => memberHash(name) % 4;
+  window.QAvatars = { FORMS, FORM_IDS, MEMBER_IDS, assign, portrait, pulsePhase };
 })();

@@ -186,7 +186,7 @@
     const detail = live ? progress(run) : `<div class="progress stack">
       ${wait ? `<div class="line waiting-for">${i(wait.icon, 14)}<span>${esc(wait.label)}</span></div>`
         : `<span class="member-idle">${note}</span>`}</div>`;
-    const value = state ? `<span class="member-stamp${wait?.icon === "beacon" ? " attention" : ""}">
+    const value = state ? `<span class="member-stamp${wait?.icon === "beacon" ? " attention" : ""}" data-pulse="${QAvatars.pulsePhase(name)}">
         ${working ? Q.statusMark(state) : ""}${time}</span>`
       : status === "error" || status === "stopped" ? `<span class="line member-outcome${status === "error" ? " alert" : ""}">${i(status === "error" ? "warning" : "stop", 14)}${note}</span>` : "";
     return `<article class="member ${state || status} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">

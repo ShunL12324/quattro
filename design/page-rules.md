@@ -35,6 +35,6 @@ Return to the source. Allow interruption. Press changes tone without shrinking. 
 | Menu | Travel `--u2` from the trigger and back | In `--fade` (140 ms) · `--ease`, out `--touch` (80 ms) · `--exit` |
 | Task | Slide `--u5` from the right, reverse on Back | In `--shift` (240 ms) · `--ease`, out `--fade` · `--exit` |
 | Chat | Lift sent text `--u5`, new replies `--u2`. Keep earlier text still | `--step` · `--ease` |
-| Work | Reveal only the action. Pulse one dot beside the reserved time slot | `--step` · `--ease`, then `--work-pulse` (2.4 s) · ease-in-out |
+| Work | Reveal only the action. Pulse one dot beside the reserved time slot | `--step` · `--ease`, then a 2.4 s ease-in-out pulse |
 | Thread | Move selection `--u2` from the left. Keep the header still | `--fade` · `--ease` |
 | Jump | Raise the button `--u3` above the composer, lower it at the end | `--fade` · `--ease` |

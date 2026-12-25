@@ -42,12 +42,22 @@
 .member-stamp [data-state="working"] > * {
   display: none;
 }
-:root:not([data-motion="reduce"]) .av.is-working:not([data-away])::after,
-:root:not([data-motion="reduce"]) .member-stamp [data-state="working"] {
-  animation: working-pulse var(--work-pulse) ease-in-out infinite;
+:root:not([data-motion="reduce"], [data-motion="off"]) .av.is-working:not([data-away])::after,
+:root:not([data-motion="reduce"], [data-motion="off"]) .member-stamp [data-state="working"] {
+  /* Four columns of the same 2.4 s ease-in-out pulse (1 → 0.42 → 1),
+   * spaced 600 ms apart. Selecting a column costs no per-frame style update. */
+  mask-image: url("../img/working-pulse.png");
+  mask-size: 400% 100%;
+  mask-position: var(--pulse-position, 0%) center;
 }
-@keyframes working-pulse {
-  50% { opacity: 0.42; }
+[data-pulse="1"] {
+  --pulse-position: calc(100% / 3);
+}
+[data-pulse="2"] {
+  --pulse-position: calc(200% / 3);
+}
+[data-pulse="3"] {
+  --pulse-position: 100%;
 }
 
 /* A member's face: its figure's head (design/people). */
