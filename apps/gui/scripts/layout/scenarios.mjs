@@ -161,6 +161,28 @@ export const SCENARIOS = [
         if (!text?.includes("合并被挡住时")) fail(`the ${what} does not name the open thread: ${text}`);
       out.push(...(await snap(await checks(page, list))));
 
+      // the list is one Tab stop, on the open thread; the arrows move it, Tab and Shift+Tab leave it
+      const stops = () => page.locator(".thread-pane .thread-row[tabindex='0']");
+      if (
+        (await stops().count()) !== 1 ||
+        !(await stops()
+          .first()
+          .evaluate((r) => r.matches(".selected")))
+      )
+        fail(`${await stops().count()} Tab stops in the thread list, not 1 on the open thread`);
+      else {
+        await stops().first().focus();
+        await page.keyboard.press("ArrowDown");
+        const moved = await page.evaluate(() => document.activeElement?.matches(".thread-row:not(.selected)"));
+        if (!moved || (await stops().count()) !== 1) fail("ArrowDown does not move the one Tab stop");
+        for (const key of ["Tab", "Shift+Tab"]) {
+          await stops().first().focus();
+          await page.keyboard.press(key);
+          if (await page.evaluate(() => !!document.activeElement?.closest(".thread-pane .thread-row")))
+            fail(`${key} stays in the thread list`);
+        }
+      }
+
       await page.locator(".thread-more").click();
       await page.waitForTimeout(200);
       if ((await rows.count()) !== 16) fail(`${await rows.count()} rows with all shown, not 16`);
@@ -946,6 +968,36 @@ export const SCENARIOS = [
         bs.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent.trim()),
       );
       for (const name of cut) out.push({ check: "settings", detail: `in English the section "${name}" is cut` });
+      // the hints of the remote join fields fit, in English, at the default and the largest UI font
+      const hints = async (size) => {
+        await page.locator(".settings-nav [role=tab]").nth(3).click();
+        await page.locator(".remote-join-fields input").first().waitFor();
+        await page.waitForTimeout(300);
+        const cutHints = await page.$$eval(".remote-join-fields input", (fields) => {
+          const ctx = document.createElement("canvas").getContext("2d");
+          return fields
+            .filter((f) => {
+              const cs = getComputedStyle(f);
+              ctx.font = cs.font;
+              // the drawn width: an input's clientWidth already leaves its padding out
+              const room = f.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+              f.dataset.need = `${Math.ceil(ctx.measureText(f.placeholder).width)} px in ${Math.floor(room)}`;
+              return ctx.measureText(f.placeholder).width > room + 0.5;
+            })
+            .map((f) => `${f.placeholder}" (${f.dataset.need})`);
+        });
+        for (const hint of cutHints) out.push({ check: "settings", detail: `at UI ${size} the hint "${hint} is cut` });
+        const lines = await page.$$eval(".remote-join-fields > *", (es) => new Set(es.map((e) => e.offsetTop)).size);
+        if (size === "13 px" && lines > 1)
+          out.push({ check: "settings", detail: "at UI 13 px the join fields take two lines" });
+        await page.locator(".settings-nav [role=tab]").first().click();
+        await page.waitForTimeout(200);
+      };
+      await hints("13 px");
+      const step = page.locator(".settings-body .px-step");
+      for (let i = 0; i < 3; i++) await step.nth(1).click();
+      await hints("16 px");
+      for (let i = 0; i < 3; i++) await step.nth(0).click();
       await pick(0);
       // ui/Dialog keeps the focus inside the dialog by itself (it is not modal): Tab goes round it
       for (let i = 0; i < 30; i++) {
