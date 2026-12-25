@@ -47,7 +47,7 @@
   --caption-offset: calc(var(--caption-reserve) + var(--u4));
 }
 
-.desktop.is-mac:not(:has(.chrome--fullscreen)) {
+.desktop.is-mac:not(.is-fullscreen) {
   --caption: var(--u6);
 }
 
@@ -958,8 +958,9 @@
   }
 }
 
-/* The foreground surface owns the only bold title. */
-.desktop:is(:has(.shade), :has(.dialog-layer[open])) :is(.group-head h2, .profile-in h1) {
+/* The foreground surface owns the only bold title. The root says that a dialog is open (ui/Dialog.tsx):
+   `:has()` on the window is asked again for every row that comes into the chat. */
+:root[data-dialog-open] .desktop :is(.group-head h2, .profile-in h1) {
   font-weight: 400;
 }
 

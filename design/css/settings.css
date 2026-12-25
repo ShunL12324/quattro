@@ -79,6 +79,12 @@
   overflow-y: auto;
 }
 
+.settings-tabs {
+  display: flex;
+  flex-direction: inherit;
+  gap: inherit;
+}
+
 .settings-nav h1 {
   margin: 0 var(--u5) var(--u5);
   font: var(--body);
@@ -105,7 +111,7 @@
   color: var(--ink);
 }
 
-.settings-nav button[aria-pressed="true"] {
+.settings-nav button[aria-selected="true"] {
   font-weight: var(--strong);
   color: var(--ink);
   background: var(--surface-lift);
@@ -734,11 +740,29 @@
 
 .remote-join-fields {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--u4);
 }
 
-.remote-join-fields .input {
-  flex: 1;
+/* the join code is always XXXX-XXXX-XXXX and the address hint "Address (if it is not listed)":
+ * each field starts as wide as its text, about 8.3 and 17 em in the mono face. The address
+ * and Connect stay together; where they do not fit beside the code (a large UI font) they go to a
+ * second line and the code takes the first. */
+.remote-join-fields > .input {
+  flex: 1 0 calc(8.7em + 2 * var(--u4));
+  min-width: 0;
+}
+
+.remote-join-address {
+  display: flex;
+  gap: var(--u4);
+  /* the free room goes to the address, not to the code beside it */
+  flex: 1000 1 auto;
+  min-width: 0;
+}
+
+.remote-join-address .input {
+  flex: 1 0 calc(17.2em + 2 * var(--u4));
   min-width: 0;
 }
 
@@ -868,6 +892,10 @@
   }
   .remote-join-fields {
     flex-direction: column;
+  }
+  .remote-join-fields > .input,
+  .remote-join-address {
+    flex: none;
   }
 }
 

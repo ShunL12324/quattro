@@ -177,14 +177,16 @@ pub fn shared_process(engine: &str) -> bool {
 
 /// The member is idle: put its engine process away to free memory. Its conversation is kept, and
 /// the next turn brings it back (a stopped Claude Code session is resumed, the Codex app-server
-/// restarted and the thread resumed, an Antigravity session loaded in a new process).
-pub async fn park(member: &Member) {
+/// restarted and the thread resumed, an Antigravity session loaded in a new process). False when its
+/// session is at work, with no turn of ours, and stays.
+pub async fn park(member: &Member) -> bool {
     match (member.engine.as_str(), member.session_id.as_deref()) {
-        ("claude", Some(s)) => claude::park(s).await,
+        ("claude", Some(s)) => return claude::park(s).await,
         ("codex", _) => codex::park().await,
         ("agy", _) => agy::park(member.id).await,
         _ => {}
     }
+    true
 }
 
 /// Whether the member's conversation can still be resumed (a member brought back after a while):

@@ -26,6 +26,9 @@ const MEMBERS = Object.keys(pictures)
   .filter((f) => f !== LEAD)
   .sort();
 
+/** Everyone there is to choose from. */
+export const FIGURES = [LEAD, ...MEMBERS];
+
 /** The figure a name gets: the lead's own, else one that is not taken for as long as there is one. */
 export function figureFor(id: string, { lead = false, taken = [] as string[] } = {}): string {
   if (lead) return LEAD;

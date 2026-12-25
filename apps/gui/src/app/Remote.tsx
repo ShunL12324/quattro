@@ -250,17 +250,19 @@ function GuestPart() {
             autoCapitalize="characters"
             onChange={(e) => setCode(e.target.value.toUpperCase())}
           />
-          <input
-            className="input input--mono"
-            value={address}
-            placeholder={t("remote.guest.addressHint")}
-            aria-label={t("remote.guest.address")}
-            spellCheck={false}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-          <button type="submit" className="btn primary" disabled={busy || !codeOk}>
-            {t("remote.guest.join")}
-          </button>
+          <div className="remote-join-address">
+            <input
+              className="input input--mono"
+              value={address}
+              placeholder={t("remote.guest.addressHint")}
+              aria-label={t("remote.guest.address")}
+              spellCheck={false}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+            <button type="submit" className="btn primary" disabled={busy || !codeOk}>
+              {t("remote.guest.join")}
+            </button>
+          </div>
         </div>
         {nearby !== null && !nearby.length && <span className="aset-row-help">{t("remote.guest.noneNearby")}</span>}
       </form>

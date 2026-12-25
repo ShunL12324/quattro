@@ -5,6 +5,7 @@
 // older pages arriving above and rows growing out of view keep the reader's rows where they are.
 import { measureElement, useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { ChatLoading, EmptyGroup, OfflineBanner } from "../../app/Launch";
@@ -24,6 +25,7 @@ import {
   clearFindHighlights,
   foldedAskId,
   getChatFind,
+  type Known,
   nextJumpLatestState,
   registerChatScroll,
   resolveDisplayedHitId,
@@ -34,6 +36,7 @@ import { chatKeys } from "./chatKeys";
 import { Composer } from "./Composer";
 import { NewThread } from "./Forks";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
+import { messageOf, PART_AHEAD, PART_MAX_ROWS, PART_ROWS, partFrom, stepBack } from "./part";
 import { betweenMembers, buildRows, estimateRow, type Row, rowHas } from "./rows";
 
 /** Rows drawn beyond each edge of the view. */
@@ -62,15 +65,18 @@ let heightsFontKey = "";
 let lastRect = { width: 0, height: 0 };
 
 /** What the conversation reads of a member: not its status or activity, which change every step it takes. */
-type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "title" | "role" | "created_at" | "cursor">;
+type Seat = Pick<
+  Member,
+  "id" | "group_id" | "name" | "is_lead" | "title" | "figure" | "role" | "created_at" | "cursor"
+>;
 /** Written once for each list of members: every change of the store asks for it, in every chat kept open. */
 const seatsRead = new WeakMap<Member[], string>();
 function seatsOf(members: Member[]) {
   let json = seatsRead.get(members);
   if (json === undefined) {
     json = JSON.stringify(
-      members.map(({ id, group_id, name, is_lead, title, role, created_at, cursor }): Seat => {
-        return { id, group_id, name, is_lead, title, role, created_at, cursor };
+      members.map(({ id, group_id, name, is_lead, title, figure, role, created_at, cursor }): Seat => {
+        return { id, group_id, name, is_lead, title, figure, role, created_at, cursor };
       }),
     );
     seatsRead.set(members, json);
@@ -88,7 +94,10 @@ export function ChatView({ groupId }: { groupId: number }) {
   }
   const taken = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
   const sending = useStore((s) => s.sending[groupId] ?? EMPTY) as Message[];
-  const messages = useMemo(() => (sending.length ? [...taken, ...sending] : taken), [taken, sending]);
+  // the first message of the part this view works with (./part); 0: all that are held
+  const [from, setFrom] = useState(0);
+  const part = useMemo(() => partFrom(taken, from), [taken, from]);
+  const messages = useMemo(() => (sending.length ? [...part, ...sending] : part), [part, sending]);
   const loaded = useStore((s) => !!s.loaded[groupId]);
   const begins = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.draft);
   const remoteOffline = useStore((s) => {
@@ -105,7 +114,8 @@ export function ChatView({ groupId }: { groupId: number }) {
   const roles = useMemo(() => Object.fromEntries(JSON.parse(roleKey)) as Record<string, string>, [roleKey]);
   const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);
-  const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  // a quoted message or a decision may be further back than the part
+  const byId = useMemo(() => ({ get: (id: number) => messageOf(taken, id) }), [taken]);
   // decisions answered with an option (the answer's `choice`) or in words (the boss's first reply to it),
   // and the last message of each turn (its summary goes under that one). An answer that only says the
   // option ("B: label", as the daemon words a bare pick) shows in place on its decision, not again as a bubble.
@@ -137,26 +147,24 @@ export function ChatView({ groupId }: { groupId: number }) {
       if (shown[i].sender === "boss" && shown[i].kind !== "system") return shown[i].id;
     return 0;
   }, [shown]);
-  // 已读 under every boss message: who it reached (as the daemon routes it, among the members there when it
-  // was sent) and who has picked it up
-  const receipts = useMemo(() => {
-    const out = new Map<number, Receipt>();
-    for (const m of messages) {
-      if (m.sender !== "boss" || m.kind !== "chat") continue;
-      const present = members.filter((x) => Date.parse(x.created_at) <= Date.parse(m.created_at));
-      const ment = m.mentions;
-      const replied = m.reply_to ? byId.get(m.reply_to)?.sender : undefined;
-      const to = ment.includes("all") ? present : present.filter((x) => ment.includes(x.name) || x.name === replied);
-      const reached = to.length ? to : present.filter((x) => x.is_lead);
-      const names = (read: boolean) =>
-        reached
-          .filter((x) => x.cursor >= m.id === read)
-          .map((x) => x.name)
-          .join(",");
-      out.set(m.id, { read: names(true), unread: names(false) });
-    }
-    return out;
-  }, [messages, members, byId]);
+  // 已读 under a boss message: who it reached (as the daemon routes it, among the members there when it was
+  // sent) and who has picked it up. Asked for the rows drawn only: a chat holds thousands of messages.
+  const joined = useMemo(() => members.map((x) => ({ ...x, at: Date.parse(x.created_at) })), [members]);
+  const receiptOf = (m: Message): Receipt | undefined => {
+    if (m.sender !== "boss" || m.kind !== "chat") return undefined;
+    const sent = Date.parse(m.created_at);
+    const present = joined.filter((x) => x.at <= sent);
+    const ment = m.mentions;
+    const replied = m.reply_to ? byId.get(m.reply_to)?.sender : undefined;
+    const to = ment.includes("all") ? present : present.filter((x) => ment.includes(x.name) || x.name === replied);
+    const reached = to.length ? to : present.filter((x) => x.is_lead);
+    const names = (read: boolean) =>
+      reached
+        .filter((x) => x.cursor >= m.id === read)
+        .map((x) => x.name)
+        .join(",");
+    return { read: names(true), unread: names(false) };
+  };
   // Only new arrivals animate. A conversation opened from the rail is visible immediately.
   const [baseline, setBaseline] = useState<number | null>(null);
   if (baseline === null && loaded) setBaseline(taken[taken.length - 1]?.id ?? 0);
@@ -166,6 +174,10 @@ export function ChatView({ groupId }: { groupId: number }) {
   latest.current = rows;
   const byIdRef = useRef(byId);
   byIdRef.current = byId;
+  const takenRef = useRef(taken);
+  takenRef.current = taken;
+  const partRef = useRef(part);
+  partRef.current = part;
 
   const find = useChatFind();
   const findHere = find.groupId === groupId;
@@ -264,6 +276,22 @@ export function ChatView({ groupId }: { groupId: number }) {
     if (rect?.width) lastRect = rect;
   }, [rect]);
   const atEnd = useRef(true);
+  // the end's offset when the list was last there: only a move above it leaves the end. A list that
+  // grew before its own scroll landed is still followed.
+  const lastEnd = useRef(0);
+  const revealing = useRef(0);
+  /** Whether the chat is at its end or follows it; one that follows is scrolled there. */
+  const keepEnd = useCallback(() => {
+    const offset = virtualizer.scrollOffset ?? 0;
+    const end = virtualizer.getTotalSize() - (virtualizer.scrollRect?.height ?? 0);
+    if (end - offset <= AT_END_THRESHOLD_PX) {
+      lastEnd.current = end;
+      return true;
+    }
+    if (!atEnd.current || revealing.current || offset < lastEnd.current - AT_END_THRESHOLD_PX) return false;
+    virtualizer.scrollToEnd();
+    return true;
+  }, [virtualizer]);
   // the reading row and its offset from the scroller's top, kept from virtualizer state (no DOM reads)
   // so a width change can restore the reader's place if Chromium drops scroll anchoring on resize
   const anchor = useRef<{ key: string; top: number } | null>(null);
@@ -278,7 +306,6 @@ export function ChatView({ groupId }: { groupId: number }) {
   const resizing = useRef<{ mode: "end" } | { mode: "row"; key: string; top: number } | null>(null);
   const lastSize = useRef<{ width: number; height: number } | null>(null);
   const holdUntil = useRef(-Infinity);
-  const revealing = useRef(0);
   const revealGen = useRef(0);
   const cancelResize = useRef<(() => void) | null>(null);
   const scheduleResizeSync = useRef<(() => void) | null>(null);
@@ -305,7 +332,10 @@ export function ChatView({ groupId }: { groupId: number }) {
   const syncLatest = useCallback(() => {
     if (resizing.current?.mode === "end") return;
     const offset = virtualizer.scrollOffset ?? 0;
-    const gap = Math.max(0, virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0));
+    // one that follows its end is on its way there, however far the offset last heard of is
+    const gap = atEnd.current
+      ? 0
+      : Math.max(0, virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0));
     const next = nextJumpLatestState(gap, showLatestRef.current, awayUnreadRef.current);
     if (next.show !== showLatestRef.current) {
       showLatestRef.current = next.show;
@@ -325,6 +355,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     cancelResize.current?.();
     const el = scroller.current;
     atEnd.current = true;
+    lastEnd.current = virtualizer.scrollOffset ?? 0;
     committed.current = { atEnd: true, anchor: null };
     if (el) el.style.overflowAnchor = "none";
     showLatestRef.current = false;
@@ -471,8 +502,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     // it lays nothing out (#498)
     const follow = () => {
       if (resizing.current?.mode === "end") return;
-      const offset = virtualizer.scrollOffset ?? 0;
-      const end = virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0) <= AT_END_THRESHOLD_PX;
+      const end = keepEnd();
       if (end !== atEnd.current) {
         atEnd.current = end;
         el.style.overflowAnchor = end ? "none" : "auto";
@@ -546,7 +576,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       el.removeEventListener("pointerdown", onUserInput);
       el.removeEventListener("keydown", onKeyDown);
     };
-  }, [virtualizer, recordAnchor, scheduleCommit, syncLatest]);
+  }, [virtualizer, keepEnd, recordAnchor, scheduleCommit, syncLatest]);
   const items = virtualizer.getVirtualItems();
   const renderedKeys = items.map((it) => it.key).join(",");
   // the rows not drawn, as space before and after the drawn ones (the space under the last row is the
@@ -555,11 +585,28 @@ export function ChatView({ groupId }: { groupId: number }) {
   const after = Math.max(0, virtualizer.getTotalSize() - PAD_END - (items[items.length - 1]?.end ?? 0));
 
   // Keep the saved reading row current after settled commits, and re-sync after commits that land
-  // while a width change is settling.
+  // while a width change is settling. At the end, the end is kept here: the list itself follows only a
+  // row added after the last one, not one that comes in above a message still on its way.
   useLayoutEffect(() => {
     if (resizing.current) scheduleResizeSync.current?.();
     else if (!atEnd.current) recordAnchor();
+    else {
+      keepEnd();
+      // A list that got shorter (rows let go of, or drawn smaller than estimated) takes the view down with
+      // it. That is not the reader leaving, also when it grows again before the scroll event tells.
+      const el = scroller.current;
+      if (el) lastEnd.current = Math.min(lastEnd.current, el.scrollHeight - el.clientHeight);
+    }
   });
+
+  // What the boss sends is shown: the chat goes to its end, wherever it was.
+  const newestSent = sending[sending.length - 1]?.id ?? 0;
+  const lastSent = useRef(newestSent);
+  useLayoutEffect(() => {
+    if (newestSent <= lastSent.current) return;
+    lastSent.current = newestSent;
+    scrollToEnd();
+  }, [newestSent, scrollToEnd]);
 
   // Live UI or chat font size change: drop stale estimates, re-measure rows, and keep the newest end pinned.
   const prevFont = useRef(fontKey);
@@ -593,6 +640,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     if (scroller.current) scroller.current.style.overflowAnchor = atEnd.current ? "none" : "auto";
     const saved = reading.current;
     if (saved) {
+      atEnd.current = saved.end;
       if (saved.end) virtualizer.scrollToEnd();
       else virtualizer.scrollToOffset(saved.offset);
     }
@@ -604,12 +652,28 @@ export function ChatView({ groupId }: { groupId: number }) {
     };
   }, [virtualizer]);
 
-  // Older pages, asked for while the first rows loaded come near the view.
-  const loadingOlder = useRef(false);
+  // The part of the chat this view works with. At the newest message, one grown long lets go of its older
+  // rows (they stay in the store), but not during a search or a jump, which look for a row further back.
+  // Away from it, more comes in once the first rows are near the view: between two moves of the reader if
+  // there is time, as the list then writes where it was, and a wheel that has gone on is set back.
+  // One or the other, never both: they would undo each other without end.
   const hasMore = useRef(true);
   const top = items[0]?.index ?? 0;
+  const scrolling = virtualizer.isScrolling;
+  useLayoutEffect(() => {
+    if (!ready) return;
+    if (atEnd.current) {
+      if (rows.length <= PART_MAX_ROWS || revealing.current || findHere) return;
+      const first = rows[rows.length - PART_ROWS];
+      setFrom(first.kind === "day" || first.kind === "message" ? first.m.id : first.items[0].id);
+      hasMore.current = true;
+    } else if (part !== taken && top <= (scrolling ? OVERSCAN : PART_AHEAD)) setFrom(stepBack(taken, from));
+  }, [ready, rows, findHere, top, scrolling, from, part, taken]);
+
+  // Older pages, asked for while the first rows loaded come near the view.
+  const loadingOlder = useRef(false);
   useEffect(() => {
-    if (!ready || top > PAGE_AHEAD || loadingOlder.current || !hasMore.current) return;
+    if (part !== taken || !ready || top > PAGE_AHEAD || loadingOlder.current || !hasMore.current) return;
     let active = true;
     loadingOlder.current = true;
     actions
@@ -622,7 +686,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     return () => {
       active = false;
     };
-  }, [groupId, ready, top, messages.length]);
+  }, [groupId, ready, top, part, taken]);
 
   // Keep CSS.highlights in sync as virtual rows mount/unmount or the current match changes.
   useLayoutEffect(() => {
@@ -676,6 +740,10 @@ export function ChatView({ groupId }: { groupId: number }) {
       cancelResize.current?.();
       holdUntil.current = Math.max(holdUntil.current, performance.now() + REVEAL_GRACE_MS);
       revealing.current += 1;
+      // a row further back than the part: the part reaches there first (an answer shows on its decision)
+      const held = takenRef.current;
+      const target = Math.min(id, messageOf(held, id)?.answer?.ask ?? id);
+      if (partRef.current !== held && target < partRef.current[0].id) flushSync(() => setFrom(stepBack(held, target)));
       return reveal(virtualizer, latest.current, id, groupId, byIdRef.current, isAlive).finally(() => {
         revealing.current = Math.max(0, revealing.current - 1);
         holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
@@ -703,26 +771,29 @@ export function ChatView({ groupId }: { groupId: number }) {
     focusComposer();
   }, [groupId, scrollToEnd]);
 
-  const one = (m: Message) => (
-    <MessageRow
-      key={m.id}
-      m={m}
-      forms={forms}
-      role={roles[m.sender]}
-      names={names}
-      groupId={groupId}
-      earlier={m.id < lastOwn && m.sender === "boss"}
-      waiting={waiting.has(m.id)}
-      choice={choices.get(m.id)}
-      reply={replies.get(m.id)}
-      quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
-      readBy={receipts.get(m.id)?.read}
-      unreadBy={receipts.get(m.id)?.unread}
-      fresh={baseline !== null && m.id > baseline}
-      showsRun={lastOfRun.has(m.id)}
-      findCurrent={findCurrentId === m.id}
-    />
-  );
+  const one = (m: Message) => {
+    const receipt = receiptOf(m);
+    return (
+      <MessageRow
+        key={m.id}
+        m={m}
+        forms={forms}
+        role={roles[m.sender]}
+        names={names}
+        groupId={groupId}
+        earlier={m.id < lastOwn && m.sender === "boss"}
+        waiting={waiting.has(m.id)}
+        choice={choices.get(m.id)}
+        reply={replies.get(m.id)}
+        quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
+        readBy={receipt?.read}
+        unreadBy={receipt?.unread}
+        fresh={baseline !== null && m.id > baseline}
+        showsRun={lastOfRun.has(m.id)}
+        findCurrent={findCurrentId === m.id}
+      />
+    );
+  };
   const draw = (r: Row) =>
     r.kind === "day" ? (
       <DayLine m={r.m} />
@@ -826,7 +897,7 @@ function reveal(
   rows: Row[],
   id: number,
   groupId: number,
-  byId?: Map<number, Message>,
+  byId?: Known,
   alive: () => boolean = () => true,
 ): Promise<HTMLElement | null> {
   let targetId = id;

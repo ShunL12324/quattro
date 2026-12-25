@@ -3,11 +3,12 @@
 // their memory. Own home and port, never the installed daemon.
 //
 //   cargo build --release -p quattro
-//   node scripts/many.mjs PATH-TO-QUATTRO [--members 40] [--seconds 45] [--windows 2]
+//   node scripts/many.mjs PATH-TO-QUATTRO [--members 40] [--seconds 45] [--windows 2] [--places 64]
 //
 // Members sit in projects of ten; each turn is a step every two seconds or so for 10 to 25 seconds, says
 // something to a teammate and ends. Meanwhile the boss posts, and windows open projects and read the
-// events. At the end: how long requests took, and whether every message reached whom it woke, once.
+// events. `--places`: the most turns at once, to see
+// members wait. At the end: how long requests took, and whether every message reached whom it woke, once.
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -31,7 +32,7 @@ async function main() {
     const i = process.argv.indexOf(`--${name}`);
     return i < 0 ? or : Number(process.argv[i + 1]);
   };
-  const [MEMBERS, SECONDS, WINDOWS] = [arg("members", 40), arg("seconds", 45), arg("windows", 2)];
+  const [MEMBERS, SECONDS, WINDOWS, PLACES] = [arg("members", 40), arg("seconds", 45), arg("windows", 2), arg("places", 64)];
   const bin = path.resolve(process.argv[2]);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "quattro-many-"));
   const config = path.join(home, "claude");
@@ -141,7 +142,7 @@ async function main() {
       s.close(() => ok(p));
     });
   });
-  const child = spawn(bin, ["daemon", "--port", String(port), "--max-running", String(MEMBERS + 10)], {
+  const child = spawn(bin, ["daemon", "--port", String(port), "--max-running", String(PLACES)], {
     env: { ...env, QUATTRO_HOME: home },
     stdio: ["ignore", "ignore", fs.openSync(path.join(home, "daemon.err"), "w")],
   });
@@ -217,6 +218,9 @@ async function main() {
   [events, bytes] = [0, 0];
   const [c0, begun] = [cpu(), Date.now()];
   const atWork = [];
+  const db = new DatabaseSync(path.join(home, "quattro.db"), { readOnly: true });
+  const one = (sql) => Object.values(db.prepare(sql).get())[0];
+  const waited = { memory: 0, place: 0 }; // the most members at once that waited for a place
   let k = 0;
   while (Date.now() - begun < SECONDS * 1000) {
     const g = groups[k++ % groups.length];
@@ -226,14 +230,13 @@ async function main() {
     await api("GET", `/groups/${g.id}/changes`, null, "its changes");
     await api("GET", "/health", null, "nothing asked (health)");
     atWork.push([...sessions.values()].filter((s) => s.working).length);
+    for (const kind in waited) waited[kind] = Math.max(waited[kind], one(`SELECT COUNT(*) FROM members WHERE json_extract(waiting, '$.kind') = '${kind}'`));
     await sleep(400);
   }
   const seconds = (Date.now() - begun) / 1000;
   const cores = (cpu() - c0) / seconds;
   const rate = [events / WINDOWS / seconds, bytes / WINDOWS / seconds / 1024];
   ending = true;
-  const db = new DatabaseSync(path.join(home, "quattro.db"), { readOnly: true });
-  const one = (sql) => Object.values(db.prepare(sql).get())[0];
   const open = () => one("SELECT COUNT(*) FROM inbox WHERE acked = 0") + one("SELECT COUNT(*) FROM runs WHERE status = 'running'");
   for (let i = 0; i < 300 && open(); i++) await sleep(200);
 
@@ -246,7 +249,7 @@ async function main() {
   }
   console.table(row);
   atWork.sort((a, b) => a - b);
-  console.log(`at work: ${atWork[atWork.length >> 1]} (median); daemon: ${cores.toFixed(2)} cores; each window: ${rate[0].toFixed(0)} events/s, ${rate[1].toFixed(0)} KB/s; fell behind ${behind} times`);
+  console.log(`at work: ${atWork[atWork.length >> 1]} (median), ${atWork.at(-1)} at most; waited for a place at once: ${waited.memory} (memory), ${waited.place} (limit); daemon: ${cores.toFixed(2)} cores; each window: ${rate[0].toFixed(0)} events/s, ${rate[1].toFixed(0)} KB/s; fell behind ${behind} times`);
   const byMessage = new Map(sent);
   const due = db.prepare("SELECT message_id, member_id FROM inbox").all();
   const count = ({ message_id, member_id }) => heard.filter(([m, t]) => m === member_id && t.includes(byMessage.get(message_id) ?? "\0")).length;

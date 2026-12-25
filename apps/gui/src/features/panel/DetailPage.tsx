@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { pushLayer } from "../../ui/layers";
+import { pushLayer } from "../../ui/dialogLayers";
 import { useScrollEdges } from "../../ui/scrollEdges";
 import { tip } from "../../ui/tooltip";
 import { closePage, HOST, leave, openPage } from "./pages";
@@ -74,7 +74,7 @@ export function DetailPage({
     };
     el.hidden = false;
     const take = openPage(entry);
-    const drop = pushLayer(entry);
+    const drop = pushLayer({ ...entry, page: true });
     if (!el.contains(before)) el.focus({ preventScroll: true });
     return () => {
       drop();

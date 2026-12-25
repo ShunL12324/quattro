@@ -49,6 +49,7 @@ export function Seg<T extends string>({
     const moving = seg.querySelector<HTMLElement>(":scope > .thumb");
     const first = (moving ?? pick(before))?.getBoundingClientRect();
     seg.querySelectorAll(":scope > .thumb").forEach((t) => t.remove());
+    seg.removeAttribute("data-sliding");
     if (!target || !first?.width || !target.offsetWidth) return;
     const end = target.getBoundingClientRect();
     const bounds = seg.getBoundingClientRect();
@@ -56,6 +57,12 @@ export function Seg<T extends string>({
     plate.className = "thumb";
     plate.style.cssText = `left:${end.left - bounds.left}px;top:${end.top - bounds.top}px;width:${end.width}px;height:${end.height}px`;
     seg.append(plate);
+    seg.setAttribute("data-sliding", "");
+    const arrive = () => {
+      // a plate that a second press replaced still ends its run; the newer one keeps the mark
+      if (plate.isConnected) seg.removeAttribute("data-sliding");
+      plate.remove();
+    };
     const run = animate(
       plate,
       [
@@ -65,8 +72,8 @@ export function Seg<T extends string>({
       "step",
       "ease",
     );
-    if (!run) return plate.remove();
-    run.onfinish = run.oncancel = () => plate.remove();
+    if (!run) return arrive();
+    run.onfinish = run.oncancel = arrive;
   }, [value]);
 
   return (

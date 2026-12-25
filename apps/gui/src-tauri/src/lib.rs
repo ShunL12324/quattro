@@ -318,6 +318,9 @@ fn open_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
 }
 
 mod download;
+#[cfg(windows)]
+mod minimised;
+mod notify;
 mod settings;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -325,12 +328,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_os::init())
         .setup(|app| {
             #[cfg(desktop)]
             app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            notify::install(app.handle());
             #[cfg(target_os = "macos")]
             if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
                 mac_titlebar::install(&window);
@@ -342,6 +345,8 @@ pub fn run() {
             if let tauri::WindowEvent::Resized(_) = _event {
                 mac_titlebar::refresh(_window);
             }
+            #[cfg(windows)]
+            minimised::follow(_window, _event);
         })
         .invoke_handler(tauri::generate_handler![
             ensure_daemon,
@@ -350,6 +355,8 @@ pub fn run() {
             open_folder,
             clipboard::clipboard_files,
             download::open_download,
+            notify::notify,
+            notify::clicked_notification,
             settings::set_usage_script,
             settings::open_settings_file,
             #[cfg(target_os = "macos")]

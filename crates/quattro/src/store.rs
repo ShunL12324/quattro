@@ -13,7 +13,7 @@ use crate::coded::coded;
 use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
 
 mod asides;
-mod figures;
+pub mod figures;
 mod im;
 mod names;
 mod threads;
@@ -674,6 +674,8 @@ pub struct MessageExtra {
 #[derive(Default, Clone, serde::Deserialize)]
 pub struct MemberConfig {
     pub title: Option<String>,
+    /// Who the app draws for it (App checks it); a new member without one gets a free one.
+    pub figure: Option<String>,
     pub role: Option<String>,
     pub engine: Option<String>,
     /// `Some("")` clears the model (use the engine default).
@@ -735,20 +737,33 @@ fn reaches(edges: &[(i64, i64)], from: i64, to: i64) -> bool {
 
 /// How often what was saved is brought to the disk ([`keep_on_disk`]).
 const ON_DISK_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
+/// The log is written into the database every so many times: its next entry begins it anew, and that
+/// save waits for the disk, everybody behind it (100 ms and more while the disk is busy).
+const INTO_DATABASE_EVERY: u32 = 4;
 
-/// Brings what was saved to the disk while the daemon runs, over a connection of its own: nobody
-/// waits for it. (Without it the store does so itself, every 10,000 pages.)
+/// Brings what was saved to the disk while the daemon runs, beside the store: nobody waits for it but
+/// the save after [`INTO_DATABASE_EVERY`]. (Without it the store does so itself, every 40,000 pages:
+/// 160 MB, which 40 members at work do not write in between.)
 pub fn keep_on_disk(path: &Path) -> Result<()> {
     let conn = Connection::open(path)?;
+    let mut log = path.as_os_str().to_owned();
+    log.push("-wal");
     std::thread::spawn(move || {
-        loop {
+        for n in 1u32.. {
             std::thread::sleep(ON_DISK_EVERY);
-            if let Err(e) = to_disk(&conn) {
+            let done = if n % INTO_DATABASE_EVERY == 0 { to_disk(&conn) } else { log_to_disk(Path::new(&log)) };
+            if let Err(e) = done {
                 eprintln!("quattro: bringing the database to the disk: {e:#}");
             }
         }
     });
     Ok(())
+}
+
+/// The log alone holds all that was saved. (SQLite keeps no locks on this file, which closing it here
+/// would drop on a Mac.)
+fn log_to_disk(log: &Path) -> Result<()> {
+    Ok(std::fs::File::options().write(true).open(log)?.sync_data()?)
 }
 
 fn to_disk(conn: &Connection) -> Result<()> {
@@ -765,7 +780,7 @@ impl Store {
         // a save does not wait for the disk: everybody waits behind it, seconds long when the disk is
         // busy. It is with the system at once (a daemon that dies loses nothing) and on the disk
         // within [`ON_DISK_EVERY`], which a power cut may cost. The database stays whole either way.
-        conn.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=10000;")?;
+        conn.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=40000;")?;
         if let Err(e) = before_threads(&conn, path) {
             // (what follows only adds; a disk too full for a copy does not keep the daemon away)
             eprintln!("quattro: no copy of the database before threads: {e:#}");
@@ -802,7 +817,7 @@ impl Store {
         self.conn
             .query_row(&format!("{GROUPS} WHERE id = ?"), [id], group_row)
             .optional()?
-            .with_context(|| format!("no group {id}"))
+            .with_context(|| format!("no project {id}"))
     }
 
     /// Finds a group by id or name.
@@ -813,7 +828,7 @@ impl Store {
         self.conn
             .query_row(&format!("{GROUPS} WHERE name = ?"), [key], group_row)
             .optional()?
-            .with_context(|| format!("no group named {key:?}"))
+            .with_context(|| format!("no project named {key:?}"))
     }
 
     pub fn create_group(&self, name: &str, cwd: &str) -> Result<Group> {
@@ -1093,7 +1108,7 @@ impl Store {
 
     pub fn lead(&self, group_id: i64) -> Result<Member> {
         let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND is_lead = 1 AND removed = 0");
-        self.conn.query_row(&sql, [group_id], member_row).optional()?.context("the group has no lead")
+        self.conn.query_row(&sql, [group_id], member_row).optional()?.context("the project has no lead")
     }
 
     pub fn create_member(&self, group_id: i64, name: &str, is_lead: bool, cfg: &MemberConfig) -> Result<Member> {
@@ -1101,12 +1116,13 @@ impl Store {
         // A new member starts having seen everything posted before it joined.
         let cursor = self.max_message_id(group_id)?;
         self.conn.execute(
-            "INSERT INTO members (group_id, name, title, role, engine, model, effort, instructions, is_lead, cursor, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO members (group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, cursor, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 group_id,
                 name,
                 cfg.title.as_deref().unwrap_or(""),
+                cfg.figure.as_deref().unwrap_or(""),
                 cfg.role.as_deref().unwrap_or(""),
                 engine,
                 cfg.model.as_deref().filter(|m| !m.is_empty()),
@@ -1126,6 +1142,9 @@ impl Store {
         let before = self.member(id)?;
         if let Some(v) = &cfg.title {
             self.conn.execute("UPDATE members SET title = ? WHERE id = ?", params![v, id])?;
+        }
+        if let Some(v) = &cfg.figure {
+            self.conn.execute("UPDATE members SET figure = ? WHERE id = ?", params![v, id])?;
         }
         if let Some(v) = &cfg.role {
             self.conn.execute("UPDATE members SET role = ? WHERE id = ?", params![v, id])?;
@@ -1192,7 +1211,7 @@ impl Store {
             .former_members(group_id)?
             .into_iter()
             .find(|f| f.member.id == id)
-            .with_context(|| format!("no former member {id} in this group"))?
+            .with_context(|| format!("no former member {id} in this project"))?
             .member;
         if self.has_member(group_id, &m.name)? {
             return Err(coded(
@@ -1800,6 +1819,16 @@ impl Store {
         Ok(st.query_map([], member_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Of a member's pending messages: whether the boss wrote one, and the id of the oldest.
+    pub fn wakes(&self, member_id: i64) -> Result<(bool, i64)> {
+        Ok(self.conn.query_row(
+            "SELECT IFNULL(MAX(m.sender = ?), 0), IFNULL(MIN(m.id), 0) FROM inbox i JOIN messages m ON m.id = i.message_id
+             WHERE i.member_id = ? AND i.acked = 0 AND i.run_id IS NULL",
+            params![crate::model::BOSS, member_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
     /// Pending routed messages of a member, oldest first.
     pub fn pending(&self, member_id: i64) -> Result<Vec<Message>> {
         let mut st = self.conn.prepare(
@@ -2226,7 +2255,7 @@ mod tests {
         let file = |n: &str| dir.path().join(n);
         let s = Store::open(&file("a.db")).unwrap();
         let mode = |p: &str| s.conn.query_row(&format!("PRAGMA {p}"), [], |r| r.get::<_, i64>(0)).unwrap();
-        assert_eq!((mode("synchronous"), mode("wal_autocheckpoint")), (1, 10_000));
+        assert_eq!((mode("synchronous"), mode("wal_autocheckpoint")), (1, 40_000));
         let g = s.create_group("demo", "/p").unwrap();
         let say = |t: &str| s.insert_message(g.id, "boss", t, &[], "chat", &MessageExtra::default()).unwrap();
         // the files as they are now: what a killed daemon leaves
@@ -2243,6 +2272,7 @@ mod tests {
         to_disk(&Connection::open(file("a.db")).unwrap()).unwrap();
         assert_eq!(left("disk.db", false), ["one"]);
         say("two");
+        log_to_disk(&file("a.db-wal")).unwrap();
         assert_eq!(left("later.db", true), ["one", "two"]);
     }
 
@@ -2828,6 +2858,7 @@ mod tests {
             model: Some("gpt-x".into()),
             effort: Some("high".into()),
             title: Some("Backend".into()),
+            figure: Some("mei".into()),
             role: Some("daemon".into()),
             instructions: Some("be brief".into()),
         };
@@ -2853,6 +2884,7 @@ mod tests {
             ("codex", Some("gpt-x"), Some("high"))
         );
         assert_eq!((back.role.as_str(), back.instructions.as_str()), ("daemon", "be brief"));
+        assert_eq!((back.title.as_str(), back.figure.as_str()), ("Backend", "mei"));
         assert_eq!(back.status, "idle");
         assert_eq!(back.cursor, msg.id, "it starts from now, not with a backlog");
         assert!(s.former_members(g.id).unwrap().is_empty());
