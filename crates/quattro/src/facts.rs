@@ -246,7 +246,7 @@ fn some(list: &[String], all: usize) -> String {
     if all > NAMED { format!("{shown} and {} more", all - NAMED) } else { shown }
 }
 
-fn clock(at: i64) -> String {
+pub fn clock(at: i64) -> String {
     let at = chrono::DateTime::from_timestamp(at, 0).unwrap_or_default().with_timezone(&chrono::Local);
     let today = at.date_naive() == chrono::Local::now().date_naive();
     at.format(if today { "%H:%M" } else { "%m-%d %H:%M" }).to_string()
@@ -292,7 +292,10 @@ fn uncommitted(dir: &Path) -> Result<Vec<String>> {
 fn now_of(app: &App, group: &Group, card: i64) -> Option<Facts> {
     let (send, wait) = std::sync::mpsc::channel();
     let (home, cwd) = (app.cfg.home.clone(), PathBuf::from(&group.cwd));
-    std::thread::spawn(move || send.send(Facts::read(&home, &cwd, card).ok()));
+    std::thread::spawn(move || {
+        // nobody listens any more once the wait is over
+        let _ = send.send(Facts::read(&home, &cwd, card).ok());
+    });
     let mut facts = wait.recv_timeout(WAIT).ok().flatten()?;
     let last = app.db().proofs(group.id, Some(card)).ok()?.into_iter().next();
     if facts.unfinished() {
@@ -395,6 +398,18 @@ pub fn merge(app: &App, group: &Group, id: i64, by: &str, branch: Option<&str>) 
         }
     }
     report
+}
+
+/// The card's branch that holds work its base has not, or files not committed; `None`: nothing to merge.
+pub fn unmerged(cwd: &Path, card: i64) -> Result<Option<String>> {
+    let Ok(repo) = Repository::open(cwd) else { return Ok(None) };
+    for branch in of_card(&repo, card)? {
+        let committed = !crate::branch::since_base(&repo, &branch)?.commits.is_empty();
+        if committed || checkout(cwd, &branch)?.is_some_and(|dir| uncommitted(&dir).is_ok_and(|f| !f.is_empty())) {
+            return Ok(Some(branch));
+        }
+    }
+    Ok(None)
 }
 
 /// What of a card, or of every card of the chat, is not merged or not committed.
@@ -583,6 +598,24 @@ mod tests {
         assert!(read.contains("1 commit, 1 file +1 -1"), "{read}");
         assert!(read.contains("not tried: nothing said"), "said, not refused: {read}");
         assert_eq!(w.proofs()[0].moment, Moment::HandedIn);
+    }
+
+    #[test]
+    fn its_owner_closes_a_card_with_nothing_to_merge() {
+        let w = work();
+        let done = || CardPatch { status: Some("done".into()), ..Default::default() };
+        let refused = |by: &str| {
+            let e = change(&w.app, &w.thread, by, w.card, done()).unwrap_err();
+            e.downcast_ref::<crate::coded::Coded>().unwrap().code
+        };
+        std::fs::write(w.tree.join("n.txt"), "x").unwrap();
+        assert_eq!(refused("kai"), "card_done_unmerged", "not committed");
+        commit(&w.tree, &[("a.txt", "one\n2\n")], "links");
+        assert_eq!(refused("kai"), "card_done_unmerged", "not merged");
+        merge(&w.app, &w.thread, w.card, "lead", None).unwrap();
+        let again = CardPatch { status: Some("doing".into()), ..Default::default() };
+        change(&w.app, &w.thread, "lead", w.card, again).unwrap();
+        assert_eq!(change(&w.app, &w.thread, "kai", w.card, done()).unwrap().status, "done");
     }
 
     #[test]

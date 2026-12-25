@@ -152,9 +152,8 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
     }
     let Some((id, open)) = plan.card else { return Ok(None) };
     if matches!(open, Some(SaidKind::Finished | SaidKind::SentBack)) {
-        // (one waiting on others cannot be in progress: it stays where it is)
         let c = db.card(message.group_id, id)?;
-        if c.status != "doing" && c.waiting_on.is_empty() && c.children.is_empty() {
+        if c.status != "doing" && c.children.is_empty() {
             let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
             db.update_card(message.group_id, id, &doing)?;
         }
@@ -752,7 +751,7 @@ pub async fn follow(app: Arc<App>) {
             }
             _ = look.tick() => {
                 looks = looks.wrapping_add(1);
-                if app.draining() {
+                if app.leaving() {
                     continue;
                 }
                 let app = app.clone();
@@ -1113,6 +1112,30 @@ mod tests {
         assert_eq!(now.name, "lead");
         let has = d.app.db().pending(now.id).unwrap();
         assert!(has[0].id == unread && has[1].text.contains("you answer for this thread"), "{has:?}");
+    }
+
+    #[test]
+    fn an_ignored_thread_reminder_reaches_headquarters_once() {
+        let d = demo("thread-reminder");
+        d.work();
+        d.app.wake_owners(chrono::Utc::now() + chrono::Duration::minutes(1)).unwrap();
+        let (who, run, hq) = {
+            let db = d.app.db();
+            let who = db.lead(d.thread).unwrap();
+            let run = db.create_run(&who, "").unwrap();
+            db.claim(who.id, run.id).unwrap();
+            db.ack_run(run.id).unwrap();
+            db.finish_run(run.id, "ok", None).unwrap();
+            (who, run, db.lead(d.main).unwrap())
+        };
+        for _ in 0..2 {
+            crate::waiting::after_turn(&d.app, d.thread, Some((who.id, run.id)));
+            let db = d.app.db();
+            let hq_notes = db.pending(hq.id).unwrap();
+            assert_eq!(hq_notes.len(), 1);
+            assert_eq!(hq_notes[0].kind, "note");
+            assert!(db.pending(who.id).unwrap().is_empty());
+        }
     }
 
     #[tokio::test]
