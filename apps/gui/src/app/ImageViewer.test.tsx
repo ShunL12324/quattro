@@ -25,13 +25,15 @@ let host: HTMLDivElement | null = null;
 let root: ReturnType<typeof createRoot> | null = null;
 
 beforeEach(() => {
-  // happy-dom implements showModal/close, ensure showModal mirrors browsers focusing the first
-  // focusable descendant so the test exercises the real bug (#890).
-  vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) {
+  // ui/Dialog opens with show() and then the top layer (showPopover, missing in happy-dom); show()
+  // focuses the first focusable descendant as browsers do, so the test exercises the real bug (#890).
+  vi.spyOn(HTMLDialogElement.prototype, "show").mockImplementation(function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
     const first = this.querySelector<HTMLElement>("button:not(:disabled), input, textarea, [tabindex='0']");
     first?.focus();
   });
+  HTMLElement.prototype.showPopover ??= () => {};
+  HTMLElement.prototype.hidePopover ??= () => {};
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function (this: HTMLDialogElement) {
     this.removeAttribute("open");
   });
