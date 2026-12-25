@@ -237,7 +237,9 @@ export class Crowd {
       // who has a question or is stuck stays where they can be seen
       if (p.doing === "ask" || p.doing === "stuck") return true;
       const plan = this.plan!;
-      const from = p.desk[0] < other.desk[0] ? -1 : 1;
+      // (beside the last desk of a row there is room, and nobody sits in front)
+      const last = plan.desks.every(([x]) => x <= other.desk![0]);
+      const from = p.desk[0] < other.desk[0] && !last ? -1 : 1;
       const spot: Spot = [other.desk[0] + from * 0.72, aisle(other.desk)];
       const there = way(plan, p.desk, spot);
       const face = Math.atan2(-from * 0.72, aisle(other.desk) - chair(other.desk)[1]);

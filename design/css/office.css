@@ -160,9 +160,10 @@
   font-style: normal;
   font-weight: var(--strong);
 }
+/* (the live room is seen from anywhere: right above the own head it is never anybody else's) */
 .office-stage[data-live] .office-figure > i {
-  top: 42%;
-  left: -53%;
+  top: -7%;
+  left: 50%;
 }
 .office-figure > i svg {
   width: 70%;

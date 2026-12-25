@@ -19,10 +19,26 @@ function plain(m, turn, bone) {
   geo.setIndex([...m.geometry.index.array]);
   return turn ? geo.applyMatrix4(turn) : geo;
 }
+// The card somebody with a question holds up: the studio's has a "!", as the mark of a fault has. Here it asks, and on
+// both sides, since the room can be turned.
+function asking({ geometry: g }) {
+  const c = g.attributes.color, dark = (i) => c.getX(i) < 0.5, ink = [...g.index.array].find(dark), blank = new THREE.BufferGeometry();
+  for (const k of ["position", "normal", "color"]) blank.setAttribute(k, new THREE.BufferAttribute(Float32Array.from({ length: c.count * 3 }, (_, i) => g.attributes[k].getComponent((i / 3) | 0, i % 3)), 3));
+  const at = [...g.index.array];
+  blank.setIndex(at.filter((_, i) => !dark(at[i - (i % 3)])));
+  const hook = Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1.05 - (i / 8) * 1.3); return new THREE.Vector3(0.037 * Math.cos(a), 0.171 + 0.037 * Math.sin(a), 0); });
+  const line = new THREE.CatmullRomCurve3([...hook, new THREE.Vector3(0.004, 0.128, 0), new THREE.Vector3(0, 0.106, 0)]);
+  const mark = [new THREE.TubeGeometry(line, 28, 0.0145, 8), new THREE.SphereGeometry(0.0145, 8, 6).translate(...line.getPoint(0)), new THREE.SphereGeometry(0.0145, 8, 6).translate(...line.getPoint(1)), new THREE.SphereGeometry(0.0185, 10, 8).translate(0, 0.071, 0)].map((m) => {
+    m.deleteAttribute("uv");
+    return m.setAttribute("color", new THREE.BufferAttribute(Float32Array.from({ length: m.attributes.position.count * 3 }, (_, i) => c.getComponent(ink, i % 3)), 3)).translate(0, 0, 0.016);
+  });
+  return { geometry: mergeGeometries([blank, ...mark, ...mark.map((m) => m.clone().rotateY(Math.PI))]) };
+}
 export async function loadGlbs({ props, ...files }) {
   const upright = new THREE.Matrix4().makeRotationX(Math.PI / 2), figures = [], goods = {};
   let bones = [];
   (await new GLTFLoader().parseAsync(props, "")).scene.traverse((o) => o.isMesh && (goods[o.name] = o));
+  goods.card = asking(goods.card);
   for (const [who, buffer] of Object.entries(files)) {
     const g = await new GLTFLoader().parseAsync(buffer, ""), skins = [];
     g.scene.traverse((o) => o.isSkinnedMesh && skins.push(o));
