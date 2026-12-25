@@ -42,6 +42,7 @@ export interface NoticeParams {
     card?: { id: number; title: string } | null;
   };
   card_ready: { done: number; card: number; title: string; member: string | null };
+  card_free: { done: number; card: number; title: string; member: string };
   card_assigned: { card: number; title: string; member: string };
   card_children_done: { card: number; title: string };
   reloaded: { member: string };
@@ -179,6 +180,10 @@ const NOTICES: {
       member
         ? i18n.t("notices:card_ready", { done, card, title, member })
         : i18n.t("notices:card_ready", { done, card, title, context: "nobody" }),
+  },
+  card_free: {
+    icon: "tasks",
+    text: ({ done, card, title, member }) => i18n.t("notices:card_free", { done, card, title, member }),
   },
   card_assigned: {
     icon: "person",

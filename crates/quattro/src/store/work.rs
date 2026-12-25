@@ -58,6 +58,7 @@ CREATE INDEX IF NOT EXISTS card_facts_card ON card_facts(card);";
 pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("groups", "thread_tasks", "INTEGER NOT NULL DEFAULT 0"),
     ("cards", "open", "TEXT"),
+    ("cards", "since", "TEXT"),
     ("inbox", "not_before", "INTEGER"),
     ("thread_work", "nudged", "INTEGER"),
 ];
@@ -199,7 +200,7 @@ impl Store {
         }
         // (not a program left running: its end wakes nobody)
         let awaited = |m: &crate::model::Member| {
-            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
+            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place" | "update"))
         };
         let owner = members.iter().find(|m| m.is_lead);
         // it has a goal and no result, and its owner went down or was told so already

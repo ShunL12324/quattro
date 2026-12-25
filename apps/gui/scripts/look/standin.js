@@ -694,5 +694,5 @@ index 81c0f4a..5d11e90 100644
     close() {}
   };
   localStorage.setItem("quattro.seen", JSON.stringify(Object.fromEntries(groups.map((g) => [g.id, 99_999]))));
-  window.look = { step };
+  window.look = { step, update: (waits_for) => send({ kind: "draining", waits_for }) };
 })();

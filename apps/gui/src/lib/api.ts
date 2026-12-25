@@ -125,7 +125,7 @@ export interface Member {
  *  Before them all: it has messages, but its turn waits for a place, as memory is short (`memory`) or
  *  as many run as may (`place`). */
 export interface Waiting {
-  kind: "wakeup" | "card" | "process" | "review" | "boss" | "memory" | "place";
+  kind: "wakeup" | "card" | "process" | "review" | "boss" | "memory" | "place" | "update";
   /** wakeup: its note · card, review, boss: the card's title · process: program and subcommand ("cargo build"). */
   what: string;
   /** When the wake-up was set, the process started or the card wait was first seen. */
@@ -389,7 +389,7 @@ export type DaemonEvent =
   | { kind: "handed_back"; group_id: number; card: number; member: string }
   | { kind: "run"; group_id: number; run: Run }
   /** The daemon is handing over to a newer one: running turns finish, nothing new starts. */
-  | { kind: "draining" }
+  | { kind: "draining"; waits_for?: string[] }
   /** The boss paused a project or everything, went on, or more members wait for it. */
   | { kind: "pause"; pause: Paused }
   /** An IM channel changed (login, push window, groups on it). */
@@ -898,7 +898,10 @@ export class Api {
     return host === null ? list : list.map((g) => remoteGroup(g, host));
   };
   /** Its version, and whether it is handing over to a newer daemon (after an update). */
-  health = () => this.call<{ ok: boolean; version: string; draining?: boolean }>("GET", "/api/health");
+  health = () =>
+    this.call<{ ok: boolean; version: string; draining?: boolean; waits_for?: string[] }>("GET", "/api/health");
+  /** An update that waits for turns at work: they stop at the next safe point and go on after it. */
+  switchNow = () => this.call<{ ok: boolean }>("POST", "/api/handover/now");
   paused = () => this.call<Paused>("GET", "/api/pause");
   /** Stops a project (its main group) or everything (null). */
   pause = (project: number | null) => this.call<Paused>("POST", "/api/pause", { project });

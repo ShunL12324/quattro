@@ -46,6 +46,14 @@ pub struct Waiting {
     pub members: i64,
 }
 
+/// Why a turn is asked to stop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    Boss,
+    /// It holds up the switch to a newer daemon (crate::handover).
+    Update,
+}
+
 /// A running turn's part in it (RunHandle::pausing).
 #[derive(Default)]
 pub struct Pausing(Mutex<Asked>);
@@ -53,8 +61,8 @@ pub struct Pausing(Mutex<Asked>);
 #[derive(Default)]
 struct Asked {
     /// To stop at the next safe point; since when it is paused.
-    asked: Option<String>,
-    cut: Option<String>,
+    asked: Option<(String, Cause)>,
+    cut: Option<(String, Cause)>,
 }
 
 impl Pausing {
@@ -62,21 +70,32 @@ impl Pausing {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn ask(&self, since: Option<String>) {
-        self.lock().asked = since;
+    /// `false`: it was asked before. (What the boss says counts more than an update.)
+    fn ask(&self, since: String, cause: Cause) -> bool {
+        let mut a = self.lock();
+        if a.cut.is_some() || a.asked.as_ref().is_some_and(|(_, c)| cause == Cause::Update || *c == cause) {
+            return false;
+        }
+        a.asked = Some((since, cause));
+        true
+    }
+
+    /// The pause is over; an update still wants it to stop.
+    fn take_back(&self) {
+        self.lock().asked.take_if(|(_, c)| *c == Cause::Boss);
     }
 
     /// The turn is at a safe point: it ends here if it was asked to.
     pub fn safe_point(&self, stop: &Notify) {
         let mut a = self.lock();
-        if let Some(since) = a.asked.take() {
-            a.cut = Some(since);
+        if let Some(asked) = a.asked.take() {
+            a.cut = Some(asked);
             stop.notify_one();
         }
     }
 
-    /// Since when it is paused, for a turn the pause ended.
-    pub fn cut(&self) -> Option<String> {
+    /// For a turn it ended: since when it was to stop, and why.
+    pub fn cut(&self) -> Option<(String, Cause)> {
         self.lock().cut.clone()
     }
 }
@@ -139,6 +158,11 @@ pub fn ask(app: &Arc<App>, member: i64, group: i64) {
         Ok(None) => return,
         Err(e) => return eprintln!("quattro: pausing: {e:#}"),
     };
+    stop_soon(app, member, since, Cause::Boss);
+}
+
+/// Asks a running turn to stop at its next safe point, at the latest after [`GRACE`].
+pub fn stop_soon(app: &Arc<App>, member: i64, since: String, cause: Cause) {
     // between two steps now (thinking, writing): at once
     let between = app.db().member(member).is_ok_and(|m| m.action.is_some_and(|a| !a.is_step()));
     let Some((pausing, stop)) = ({
@@ -147,7 +171,9 @@ pub fn ask(app: &Arc<App>, member: i64, group: i64) {
     }) else {
         return;
     };
-    pausing.ask(Some(since));
+    if !pausing.ask(since, cause) {
+        return;
+    }
     if between {
         return pausing.safe_point(&stop);
     }
@@ -168,7 +194,7 @@ pub fn go_on(app: &Arc<App>, project: Option<i64>) -> Result<()> {
     {
         let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
         for h in running.values().filter(|h| free.contains(&h.group)) {
-            h.pausing.ask(None);
+            h.pausing.take_back();
         }
     }
     let cut = app.db().take_cut()?;
