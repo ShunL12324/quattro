@@ -86,6 +86,9 @@ pub struct ThreadWork {
     /// The last progress anybody noted.
     pub note: Option<Note>,
     pub steps: Steps,
+    /// The members with a step they could be at work on: not finished or handed in, waiting on no other.
+    #[serde(default)]
+    pub holders: Vec<String>,
     /// The threads it waits on, and those of them still open.
     pub after: Vec<i64>,
     pub waiting_on: Vec<i64>,

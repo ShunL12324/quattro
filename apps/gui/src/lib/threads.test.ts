@@ -45,8 +45,8 @@ describe("arrange", () => {
 });
 
 it("in the new look what failed or was stopped is apart from the questions, and what waits from those at work", () => {
-  const work = (state: ThreadState) => ({
-    work: { state, owner: "kai", waiting_on: [], after: [] } as unknown as ThreadWork,
+  const work = (state: ThreadState, holders?: string[]) => ({
+    work: { state, owner: "kai", holders, waiting_on: [], after: [] } as unknown as ThreadWork,
   });
   const at = (n: number) => `2026-12-24T09:0${n}:00Z`;
   const list = [
@@ -57,6 +57,11 @@ it("in the new look what failed or was stopped is apart from the questions, and 
     thread(11, at(1), { ...work("waits"), failed: ["kai"] }),
     thread(12, at(0), { ...work("idle"), failed: ["kai"] }),
     thread(13, at(1), { ...work("idle"), failed: ["mira"] }),
+    // (one with a step there holds it up, but not while others are at work or the boss is asked)
+    thread(14, at(1), { ...work("idle", ["mira"]), failed: ["mira"] }),
+    thread(15, at(0), { ...work("waits", ["june", "mira"]), failed: ["mira"] }),
+    thread(16, at(1), { ...work("working", ["mira"]), failed: ["mira"] }),
+    thread(17, at(1), { ...work("asks", ["mira"]), waiting: 1, failed: ["mira"] }),
     thread(3, at(3), work("waits")),
     thread(4, at(4), work("idle")),
     thread(5, at(5), work("working")),
@@ -68,11 +73,15 @@ it("in the new look what failed or was stopped is apart from the questions, and 
     "7 main",
     "6 needs",
     "10 needs",
+    "17 needs",
     "2 failed",
+    "14 failed",
     "11 failed",
+    "15 failed",
     "12 failed",
     "9 stopped",
     "5 busy",
+    "16 busy",
     "3 waits",
     "4 still",
     "13 still",

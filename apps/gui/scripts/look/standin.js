@@ -547,7 +547,7 @@ index 81c0f4a..5d11e90 100644
   const goals = {
     [OPEN]: ["Address, delivery and payment on one page, on every phone", "Lin", 5, 14],
     3: ["Results in under 100 ms while one is typing", "Hao", 2, 4],
-    4: ["The whole shop in both languages by March", "Chen", 3, 7],
+    4: ["The whole shop in both languages by March", "Chen", 1, 3],
     6: ["A product page shows its photos within a second", "Bo", 1, 3],
     7: ["One mail when a parcel is late, not three", "Dawei", 0, 2],
     8: ["", "Dawei", 0, 0],
@@ -590,6 +590,20 @@ index 81c0f4a..5d11e90 100644
         work: { ...groups.find((g) => g.id === id).work, state: "stopped", since: ago(6) },
       });
   };
+
+  /** The turn of a member with a step in a thread fails while nobody else is at work there. */
+  const helperFailed = () => {
+    const g = groups.find((x) => x.id === 4);
+    g.failed = ["Bo"];
+    runs.find((r) => r.member === "Bo").error = "The connection was lost.";
+    send({ kind: "member", group_id: 4, member: { ...teamOf(4).find((m) => m.name === "Bo"), status: "error" } });
+    send({ kind: "work", group_id: 4, work: { ...g.work, holders: ["Bo", "Chen"] } });
+  };
+  const steps = [
+    { ...card(81, "German texts for the help pages", "doing", "Bo", 74), group_id: 4 },
+    { ...card(82, "Dutch texts for the help pages", "todo", "Chen", 80), group_id: 4 },
+    { ...card(83, "The cart in both languages", "done", "Chen", 90), group_id: 4 },
+  ];
 
   const event = (kind, more) => send({ kind, group_id: OPEN, ...more });
   /** A member of the open thread begins a step, and a turn if it was at rest. */
@@ -702,7 +716,7 @@ index 81c0f4a..5d11e90 100644
       return {
         group: groups.find((g) => g.id === gid),
         members,
-        cards: here ? cards : [],
+        cards: here ? cards : gid === 4 ? steps : [],
         messages: words,
         asks: here ? asks() : [],
       };
@@ -746,7 +760,11 @@ index 81c0f4a..5d11e90 100644
       };
     if (rest === "/runs")
       return runs
-        .filter((r) => (here || stopped || gid === 8) && (!q.get("member") || r.member === q.get("member")))
+        .filter(
+          (r) =>
+            (here || stopped || groups.find((g) => g.id === gid)?.failed?.length) &&
+            (!q.get("member") || r.member === q.get("member")),
+        )
         .slice(0, Number(q.get("limit") ?? 20));
     if (rest === "/tree")
       return q.get("path")
@@ -809,5 +827,5 @@ index 81c0f4a..5d11e90 100644
     close() {}
   };
   localStorage.setItem("quattro.seen", JSON.stringify(Object.fromEntries(groups.map((g) => [g.id, 99_999]))));
-  window.look = { step, stop, update: (waits_for) => send({ kind: "draining", waits_for }) };
+  window.look = { step, stop, helperFailed, update: (waits_for) => send({ kind: "draining", waits_for }) };
 })();
