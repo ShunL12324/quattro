@@ -579,7 +579,6 @@
   --floating-bad: var(--bad);
   --under-head: 40px;
   --under-dock: 80px;
-  --surface-you: color-mix(in srgb, var(--ink) 9%, var(--paper));
   --surface-tab: var(--surface-lift);
   --depth-tab: var(--drop-small);
   --surface-head: var(--paper);

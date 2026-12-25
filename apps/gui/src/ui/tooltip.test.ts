@@ -45,7 +45,7 @@ describe("eslint rule quattro/no-native-title", () => {
 
   it("allows React component title props and tip() spreads", () => {
     expect(lint(`<Dialog title="Settings"><button {...tip("Close")} /></Dialog>`)).toHaveLength(0);
-    expect(lint(`<Avatar form="wheel" title="You" />`)).toHaveLength(0);
+    expect(lint(`<Avatar form="you" title="You" />`)).toHaveLength(0);
     expect(lint(`<Select title="Filter" items={[]} />`)).toHaveLength(0);
   });
 });

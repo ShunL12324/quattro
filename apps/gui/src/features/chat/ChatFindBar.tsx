@@ -29,7 +29,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
   const senderItems: SelectItem[] = useMemo(
     () => [
       { id: "", label: t("find.allSenders"), icon: <Icon name="people" size={16} /> },
-      { id: "boss", label: t("common:role.you"), icon: <Avatar form="wheel" size="sm" /> },
+      { id: "boss", label: t("common:role.you"), icon: <Avatar form="you" size="sm" /> },
       ...members.map((m) => ({
         id: m.name,
         label: m.name,
