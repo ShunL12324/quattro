@@ -758,6 +758,13 @@ export function Settings() {
                     label={t("appearance.reduceMotion")}
                   />
                 </Row>
+                <Row title={t("appearance.newLook")} help={t("appearance.newLookHelp")}>
+                  <Toggle
+                    on={prefs.newLook}
+                    onChange={(on) => setPref("newLook", on)}
+                    label={t("appearance.newLook")}
+                  />
+                </Row>
               </div>
             )}
             {section === "notifications" && <NotificationsSection />}
