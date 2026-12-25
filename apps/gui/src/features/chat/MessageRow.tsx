@@ -23,6 +23,8 @@ import { Decision } from "./Decision";
 import { Files } from "./Files";
 import { Forks } from "./Forks";
 import { MarkdownBody } from "./Markdown";
+import { moveAction } from "./moveAction";
+import { MovedFrom, MovedTo } from "./Moved";
 import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
 import { betweenMembers, keyOf } from "./rows";
 import { useNear, useRun } from "./runs";
@@ -398,6 +400,7 @@ export const MessageRow = memo(function MessageRow({
       key: "B",
       onSelect: () => actions.fork(groupId, m.id),
     });
+  if (menuPos) contextItems.push(...moveAction(groupId, m));
   if (m.attachments.length > 0 && api) {
     contextItems.push({
       id: "save",
@@ -467,8 +470,10 @@ export const MessageRow = memo(function MessageRow({
                   : t("message.via", { channel: channelName(m.meta.via) })}
               </span>
             )}
+            <MovedFrom m={m} groupId={groupId} />
             {time}
-            {readBy !== undefined && (
+            {m.meta?.moved_to && <MovedTo m={m} groupId={groupId} />}
+            {readBy !== undefined && !m.meta?.moved_to && (
               <ReadMark r={{ read: readBy, unread: unreadBy ?? "" }} forms={forms} groupId={groupId} />
             )}
           </div>

@@ -200,5 +200,14 @@
     "back": "回到「{{thread}}」",
     "reopen": "重新打开",
     "stopped_other": "{{names}} 还停着，@ 一下就会继续。"
+  },
+  "move": {
+    "to": "移到 thread",
+    "move": "移走",
+    "new": "新的 thread",
+    "moved": "在「{{thread}}」",
+    "gone": "所在的 thread 已不在",
+    "undo": "撤回",
+    "from": "来自「{{thread}}」"
   }
 }
