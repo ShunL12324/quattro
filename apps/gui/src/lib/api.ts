@@ -711,6 +711,31 @@ export interface ChangeRoot {
   /** The branch's files, committed too, that branches of these other open threads change as well. */
   shared?: { path: string; threads: number[] }[];
 }
+/** A check a member ran: passed with `code` 0. */
+export interface Pass {
+  member: string;
+  /** The command in a few words. */
+  what: string;
+  /** When it ended (unix seconds), and how long it took. */
+  at: number;
+  took: number;
+  code: number;
+}
+/** What the daemon saw for a card when it was handed in, merged or closed. */
+export interface Proof {
+  card: number;
+  moment: "handed_in" | "merged" | "merge_refused" | "closed";
+  by: string;
+  at: string;
+  /** What its branch had beside the branch it left; null: the card had no branch. */
+  since: {
+    base: string;
+    commits: { id: string; subject: string }[];
+    files: { path: string; added: number | null; removed: number | null }[];
+  } | null;
+  /** On exactly these files, the newest first. */
+  checks: Pass[];
+}
 export interface Commit {
   sha: string;
   subject: string;
@@ -945,6 +970,8 @@ export class Api {
   /** Where a file of the group's folder is served as it is (a paired computer's file reaches this
    *  one only through the local daemon; see openDownload). */
   fileUrl = (id: number, path: string) => this.url(this.g(id, `/file?${new URLSearchParams({ path, raw: "1" })}`));
+  /** The latest proof of each card that has one (an older daemon has no such list: it fails). */
+  facts = (id: number) => this.gcall<Proof[]>("GET", id, "/facts");
   tree = (id: number, path = "") => this.gcall<TreeEntry[]>("GET", id, `/tree?${new URLSearchParams({ path })}`);
   file = (id: number, path: string) => this.gcall<FilePreview>("GET", id, `/file?${new URLSearchParams({ path })}`);
   /** The members of main and of every open thread of a project (each with its `group_id`). */

@@ -1,10 +1,10 @@
 // Pictures and a film of the app as a checkout has it, on made-up data (standin.js), always the same way, so that
 // two looks can be put side by side (compare.mjs). No daemon runs and nothing leaves the page.
 //
-//   pnpm look OUT [--app <apps/gui of another checkout>] [--only pictures|film] [--scene <words>] [--theme paper]
+//   pnpm look OUT [--app <apps/gui of another checkout>] [--only pictures|film] [--scene <words>] [--theme paper] [--new]
 //
-// `--scene` takes only the screens and moments with these words in their name; `--theme paper` films in light.
-// The film needs ffmpeg.
+// `--scene` takes only the screens and moments with these words in their name; `--theme paper` films in light;
+// `--new` switches the new look on. The film needs ffmpeg.
 //
 // The film is made picture by picture: the page's clock and its animations go on by a 60th of a second, then a
 // screenshot is taken. So it shows how a movement is meant, not whether this computer keeps up with it. Not in step
@@ -19,18 +19,19 @@ import { build, preview } from "vite";
 
 import { launchBrowser } from "../browser.mjs";
 import { freePort } from "../layout/daemon.mjs";
-import { MOMENTS, SCREENS } from "./scenes.mjs";
+import { MOMENTS, NEW_SCREENS, SCREENS } from "./scenes.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const only = arg("--only");
 const scene = arg("--scene");
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
-  console.error("pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper]");
+  console.error("pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--new]");
   process.exit(2);
 }
 const out = path.resolve(process.argv[2]);
 const app = path.resolve(arg("--app") ?? path.join(here, "../.."));
+const newLook = process.argv.includes("--new");
 const FPS = 60;
 const SIZES = [
   [1440, 900],
@@ -51,7 +52,7 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
     (prefs) => {
       localStorage.setItem("quattro.prefs", JSON.stringify(prefs));
     },
-    { locale: "en", theme, motion: "full" },
+    { locale: "en", theme, motion: "full", newLook },
   );
   await context.addInitScript({ path: path.join(here, "standin.js") });
   const page = await context.newPage();
@@ -138,7 +139,7 @@ async function pictures(browser, url) {
   const jobs = SIZES.flatMap((size) => ["dark", "paper"].map((theme) => ({ size, theme })));
   await Promise.all(
     jobs.map(async ({ size, theme }) => {
-      for (const s of picked(SCREENS)) {
+      for (const s of picked(newLook ? NEW_SCREENS : SCREENS)) {
         const w = await open(browser, url, { theme, size, scale: 2 });
         await s.go(w);
         await w.run(1);

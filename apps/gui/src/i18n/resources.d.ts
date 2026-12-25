@@ -1169,6 +1169,58 @@ export interface Resources {
       "threadTasksHelp": "Each thread has a goal, an owner and a state; its tasks are steps. Nothing is lost when you switch it off.";
     };
     "resizeMembers": "Resize the members area";
+    "thread": {
+      "state": {
+        "asks": "Waiting for you";
+        "working": "In progress";
+        "waits": "Waiting";
+        "idle": "Not begun";
+        "rest": "At rest";
+        "stopped": "Stopped";
+        "failed": "Failed";
+        "done": "Done";
+      };
+      "steps": "{{done}} of {{total}} steps";
+      "took": "took {{time}}";
+      "live": "In progress";
+      "next": "To do";
+      "finished_one": "{{count}} finished";
+      "finished_other": "{{count}} finished";
+      "changes": "Changes";
+      "files_one": "{{count}} file";
+      "files_other": "{{count}} files";
+      "moreFiles_one": "{{count}} more";
+      "moreFiles_other": "{{count}} more";
+      "also": "Also changed in “{{threads}}”";
+      "checks": "Checks";
+      "passed_one": "{{count}} check passed";
+      "passed_other": "{{count}} checks passed";
+      "noChecks": "No checks recorded";
+      "checkFailed": "{{check}}: failed";
+      "changed": "Changed";
+      "noFiles": "No files changed";
+      "openStep": "Open the step";
+      "owner": "Owner";
+      "noOwner": "No owner yet";
+      "changeOwner": "Change the owner";
+      "goal": "Goal";
+      "noGoal": "No goal written yet";
+      "editGoal": "Change the goal";
+      "words": "Your words";
+      "showWords": "Show it in the chat";
+      "again": "Try again";
+      "waitsOn": "Waits for “{{what}}”";
+      "noSteps": "Steps appear here once {{name}} has cut up the work, with the files they change below them.";
+      "noStepsIdle": "Nobody has begun. Write in the thread and someone takes it.";
+      "draft": "Its goal, steps and changes appear here.";
+    };
+    "span": {
+      "now": "just now";
+      "minutes": "{{min}} min";
+      "hours": "{{h}} h {{min}} min";
+      "days_one": "{{count}} day";
+      "days_other": "{{count}} days";
+    };
   };
   "settings": {
     "title": "Settings";
