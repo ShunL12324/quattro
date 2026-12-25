@@ -84,6 +84,9 @@ export interface ThreadWork {
   note: { who: string; text: string; at: string } | null;
   /** Its steps (cards without subtasks). */
   steps: { done: number; total: number };
+  /** The members with a step they could be at work on (not finished or handed in, waiting on no other); absent
+   *  from an older daemon. */
+  holders?: string[];
   /** Threads it waits on, and of those the ones still open. */
   after: number[];
   waiting_on: number[];

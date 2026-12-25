@@ -36,14 +36,20 @@ export const threadTasks = (groups: Group[], id: number) => {
 export const stateOf = (g: Group): ThreadState =>
   g.closed_at ? "done" : g.waiting ? "asks" : g.work?.state === "asks" ? "idle" : (g.work?.state ?? "idle");
 
+/** Whose failed turn holds a thread up: its owner's, or that of a member with an open step there. */
+export const failedOf = (g: Group) =>
+  [g.work?.owner ?? "", ...(g.work?.holders ?? [])].find((name) => g.failed?.includes(name));
+
 /** How a thread stands in the new look, by one rule for the list and the side panel: it failed when its owner's last
- *  turn did, and is stopped only when somebody stopped the owner. `quiet`: nobody goes on, so it waits for the boss. */
+ *  turn did, or a helper's with a step there while nobody is at work, and is stopped only when somebody stopped the
+ *  owner. `quiet`: nobody goes on, so it waits for the boss. */
 export type Standing = ThreadState | "failed" | "quiet";
 export function standingOf(g: Group): Standing {
   const state = stateOf(g);
   const owner = g.work?.owner ?? "";
   if (state === "done" || state === "asks") return state;
-  if (g.failed?.includes(owner)) return "failed";
+  const failed = failedOf(g);
+  if (failed === owner || (failed && state !== "working")) return "failed";
   if (state === "working") return state;
   if (g.stopped?.includes(owner)) return "stopped";
   return state === "stopped" ? "quiet" : state;
