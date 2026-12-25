@@ -366,6 +366,7 @@ mod tests {
 
     fn card(id: i64, title: &str, assignee: &str, status: &str, waiting_on: &[i64]) -> Card {
         Card {
+            open: None,
             id,
             group_id: 1,
             title: title.into(),

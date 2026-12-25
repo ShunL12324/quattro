@@ -16,6 +16,12 @@ interface NoticeParams {
   member_renamed: { by: string; from: string; to: string };
   member_left: { by: string; member: string };
   thread_closed: { by: string; thread: number; title: string; result: string | null };
+  thread_opened: { by: string; owner: string; goal: string };
+  thread_owner: { by: string; member: string; before: string };
+  thread_goal: { owner: string; goal: string };
+  thread_ready: { owner: string; title: string; result: string | null };
+  message_moved: { id: number; title: string };
+  message_taken_back: { id: number };
   fork_talk_only: { member: string; why: "long" | "cut" | "failed" };
   member_rejoined: { by: string; member: string; memory: boolean };
   chain_paused: { count: number };
@@ -97,6 +103,12 @@ const NOTICES: {
         context: result ? "result" : undefined,
       }),
   },
+  thread_opened: { icon: "done", text: (p) => i18n.t("notices:thread_opened", p) },
+  thread_owner: { icon: "invite", text: (p) => i18n.t("notices:thread_owner", p) },
+  thread_goal: { icon: "done", text: (p) => i18n.t("notices:thread_goal", p) },
+  thread_ready: { icon: "done", text: (p) => i18n.t("notices:thread_ready", p) },
+  message_moved: { icon: "done", text: (p) => i18n.t("notices:message_moved", p) },
+  message_taken_back: { icon: "done", text: (p) => i18n.t("notices:message_taken_back", p) },
   fork_talk_only: {
     icon: "fork",
     text: ({ member, why }) =>

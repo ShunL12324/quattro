@@ -1,0 +1,730 @@
+//! Threads that are tasks (`Group::thread_tasks`): the work is what wakes a member, the chat is
+//! where it is told. Each thread has a goal, an owner (its lead) and a state (Store::work); its
+//! cards are its steps.
+//!
+//! Who is woken at once:
+//! - by the boss: always, as in any chat;
+//! - by what a member says about the work (`quattro done | question | answer | problem | back`,
+//!   [`Said`]): whom it is for ([`plan`]);
+//! - by the owner's plain words to a member: the owner hands out the work;
+//! - by a card given, freed or finished, a wake-up, a thread waited on that is done.
+//!
+//! Progress (`quattro note`) wakes nobody. Any other plain sentence to a member is held back
+//! ([`HELD`]): it comes along with the next thing that wakes them, or wakes them itself then. So
+//! nothing said to somebody is lost, whatever it was called.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use serde_json::json;
+use tokio::sync::Notify;
+
+use crate::app::App;
+use crate::coded::{Notice, coded};
+use crate::model::{BOSS, Card, CardOpen, Event, Group, Member, Message, Note, Said, SaidKind, ThreadWork};
+use crate::store::{CardPatch, MessageExtra, Store};
+
+/// How long a plain sentence waits for something else to wake its member.
+pub const HELD: Duration = Duration::from_secs(600);
+/// How soon a message moved back wakes who answers for its chat.
+const BACK: Duration = Duration::from_secs(5);
+/// How much of a progress note is kept as the thread's line.
+const LINE: usize = 200;
+
+/// What a member's words about the work do.
+pub struct Plan {
+    /// Whom they wake.
+    pub to: Vec<String>,
+    /// The step they are about, and what is open on it from now on (`None`: nothing).
+    card: Option<(i64, Option<SaidKind>)>,
+    /// The thread's line from now on.
+    line: bool,
+    pub said: Said,
+}
+
+/// Works out what `sender`'s words about the work do, before they are posted. `mentions`: the
+/// members they name.
+pub fn plan(
+    db: &Store,
+    group: &Group,
+    members: &[Member],
+    sender: &str,
+    said: &Said,
+    mentions: &[String],
+) -> Result<Plan> {
+    if !group.thread_tasks {
+        return Err(tasks_off());
+    }
+    let owner = members.iter().find(|m| m.is_lead).context("nobody answers for this chat")?.name.clone();
+    let own = sender == owner;
+    let named: Vec<String> = mentions.iter().filter(|n| *n != BOSS && *n != sender).cloned().collect();
+    let mut said = said.clone();
+    let card = |id: i64| -> Result<Card> { db.card(group.id, id) };
+    let to_boss = "you answer for this thread: what you cannot settle goes to the boss with `quattro ask`";
+    let (to, open) = match said.kind {
+        SaidKind::Note => (vec![], None),
+        SaidKind::Finished => {
+            if own {
+                bail!(
+                    "you answer for this thread yourself: close a step with `quattro card move N done` (or `quattro \
+                     merge N`), and the thread with `quattro thread close \"RESULT\"`"
+                );
+            }
+            if said.card.is_none() {
+                // their one step in progress, else the one not begun, when that is clear
+                let cards = db.cards_light(group.id)?;
+                let one = |status: &str| {
+                    let mut mine = cards.iter().filter(|c| {
+                        c.assignee.as_deref() == Some(sender) && c.status == status && c.children.is_empty()
+                    });
+                    mine.next().map(|c| (c.id, mine.next().is_none()))
+                };
+                said.card = one("doing").or_else(|| one("todo")).filter(|(_, only)| *only).map(|(id, _)| id);
+            }
+            if let Some(id) = said.card {
+                let c = card(id)?;
+                if c.assignee.as_deref() != Some(sender) {
+                    bail!("#card-{id} is not yours: {}", c.assignee.as_deref().unwrap_or("nobody has it"));
+                }
+                if c.status == "done" {
+                    bail!("#card-{id} is done already");
+                }
+            }
+            (vec![owner], Some(SaidKind::Finished))
+        }
+        SaidKind::Question if named.is_empty() && own => bail!("name whom you ask (`@name`); {to_boss}"),
+        SaidKind::Question if named.is_empty() => (vec![owner], Some(SaidKind::Question)),
+        SaidKind::Question => (named, Some(SaidKind::Question)),
+        SaidKind::Problem if own => bail!("{to_boss}"),
+        SaidKind::Problem => (vec![owner], Some(SaidKind::Problem)),
+        SaidKind::SentBack => {
+            if !own {
+                bail!("only {owner}, who answers for this thread, sends a step back");
+            }
+            let id = said.card.context("which step goes back?")?;
+            let to = card(id)?.assignee.with_context(|| format!("#card-{id} has nobody to go back to"))?;
+            if to == sender {
+                bail!("#card-{id} is your own step");
+            }
+            (vec![to], Some(SaidKind::SentBack))
+        }
+        SaidKind::Answer => {
+            let id = said.answers.context("which message do you answer?")?;
+            let asked = db.message(group.id, id)?;
+            if asked.sender == sender || !members.iter().any(|m| m.name == asked.sender) {
+                bail!("#{id} is not a member's question");
+            }
+            // the step it was asked on is free of it
+            let on = db.cards_light(group.id)?.into_iter().find(|c| c.open.as_ref().is_some_and(|o| o.message == id));
+            said.card = said.card.or(on.map(|c| c.id));
+            (vec![asked.sender], None)
+        }
+    };
+    let card = match (said.card, said.kind) {
+        (None, _) | (_, SaidKind::Note) => None,
+        (Some(id), _) => {
+            card(id)?;
+            Some((id, open))
+        }
+    };
+    let line = matches!(said.kind, SaidKind::Note | SaidKind::Finished | SaidKind::Problem);
+    Ok(Plan { to, card, line, said })
+}
+
+/// What the plan changes beside the chat, once its message is there. Returns the step as it is now.
+pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Card>> {
+    if plan.line {
+        let line = message.text.lines().find(|l| !l.trim().is_empty()).unwrap_or_default();
+        let text = line.trim().chars().take(LINE).collect();
+        db.set_note(message.group_id, &Note { who: message.sender.clone(), text, at: message.created_at.clone() })?;
+    }
+    let Some((id, open)) = plan.card else { return Ok(None) };
+    if matches!(open, Some(SaidKind::Finished | SaidKind::SentBack)) {
+        // (one waiting on others cannot be in progress: it stays where it is)
+        let c = db.card(message.group_id, id)?;
+        if c.status != "doing" && c.waiting_on.is_empty() && c.children.is_empty() {
+            let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+            db.update_card(message.group_id, id, &doing)?;
+        }
+    }
+    let open = open.map(|kind| CardOpen {
+        kind,
+        by: message.sender.clone(),
+        message: message.id,
+        at: message.created_at.clone(),
+    });
+    db.set_card_open(message.group_id, id, open.as_ref())?;
+    Ok(Some(db.card(message.group_id, id)?))
+}
+
+/// Whether a plain sentence of `sender` is held back in this chat ([`HELD`]): not that of who
+/// answers for it, nor of the project's lead, who may pass something on.
+pub fn holds(db: &Store, group: &Group, members: &[Member], sender: &str, extra: &MessageExtra) -> Result<bool> {
+    let plain = group.thread_tasks && extra.step.is_none() && !extra.ask;
+    if !plain || !members.iter().any(|m| m.name == sender && !m.is_lead) {
+        return Ok(false);
+    }
+    Ok(db.lead(group.project.unwrap_or(group.id))?.name != sender)
+}
+
+fn tasks_off() -> anyhow::Error {
+    coded(
+        "thread_tasks_off",
+        json!({}),
+        "in this project threads are only chats; the boss can make them tasks in its settings",
+    )
+}
+
+/// Where a message of the boss's goes.
+#[derive(Default, Clone, serde::Deserialize)]
+pub struct To {
+    /// An open thread of the project (or its main chat); else a new one, with the rest of this.
+    pub thread: Option<i64>,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub goal: String,
+    pub owner: Option<String>,
+    #[serde(default)]
+    pub after: Vec<i64>,
+    /// Cards of the chat it comes from that become its steps.
+    #[serde(default)]
+    pub cards: Vec<i64>,
+}
+
+impl App {
+    /// Switches a project to threads that are tasks, or back. Nothing is changed or lost either way.
+    pub fn set_thread_tasks(&self, project: i64, on: bool) -> Result<Group> {
+        let (g, threads) = {
+            let db = self.db();
+            let g = db.set_thread_tasks(project, on)?;
+            (g, db.threads(project)?)
+        };
+        self.emit(Event::Group { group: g.clone() });
+        for group in threads {
+            self.emit(Event::Group { group });
+        }
+        self.wake.notify_one();
+        Ok(g)
+    }
+
+    /// Changes what a thread is for, who answers for it (they are told) or what it waits on.
+    pub fn update_work(
+        &self,
+        thread: i64,
+        by: &str,
+        goal: Option<&str>,
+        owner: Option<&str>,
+        after: Option<&[i64]>,
+    ) -> Result<ThreadWork> {
+        self.may_steer(thread, by)?;
+        self.tasks_on(thread)?;
+        let lead = self.db().lead(thread)?;
+        let new = owner.map(|o| self.member(thread, o)).transpose()?.filter(|m| m.id != lead.id);
+        {
+            let db = self.db();
+            if let Some(goal) = goal {
+                db.set_goal(thread, goal)?;
+            }
+            if let Some(after) = after {
+                db.set_after(thread, after)?;
+            }
+        }
+        if let Some(new) = &new {
+            self.give_thread(thread, new)?;
+            self.notify(thread, Notice::thread_owner(by, &new.name, &lead.name), &[&new.name]);
+        } else if by == BOSS
+            && let Some(goal) = goal.map(str::trim).filter(|g| !g.is_empty())
+        {
+            self.notify(thread, Notice::thread_goal(&lead.name, goal), &[&lead.name]);
+        }
+        self.mark(thread);
+        let db = self.db();
+        let g = db.group(thread)?;
+        db.work(&g)?.context("threads are not tasks in this project")
+    }
+
+    fn give_thread(&self, thread: i64, to: &Member) -> Result<()> {
+        let members = {
+            let db = self.db();
+            db.set_owner(thread, to.id)?;
+            db.members(thread)?
+        };
+        for m in &members {
+            self.emit_member(m);
+        }
+        Ok(())
+    }
+
+    /// Whoever leaves the project answers for no thread any more: its lead does.
+    pub(crate) fn hand_on_threads(&self, places: &[Member]) -> Result<()> {
+        for m in places.iter().filter(|m| m.is_lead) {
+            let to = {
+                let db = self.db();
+                let Some(project) = db.group(m.group_id)?.project else { continue };
+                db.member_by_name(m.group_id, &db.lead(project)?.name)?
+            };
+            self.give_thread(m.group_id, &to)?;
+        }
+        Ok(())
+    }
+
+    fn tasks_on(&self, group: i64) -> Result<Group> {
+        let g = self.db().group(group)?;
+        if !g.thread_tasks {
+            return Err(tasks_off());
+        }
+        Ok(g)
+    }
+
+    /// The boss, who answers for the chat, or the project's lead.
+    fn may_steer(&self, chat: i64, by: &str) -> Result<()> {
+        let main = self.main_of(chat);
+        if self.db().lead(main)?.name == by { Ok(()) } else { self.require_lead_or_boss(chat, by) }
+    }
+
+    /// The lead begins a thread in its own words: its owner is told the goal and goes on from there.
+    pub fn open_thread(&self, from: i64, by: &str, to: &To) -> Result<Group> {
+        self.may_steer(from, by)?;
+        let here = self.tasks_on(from)?;
+        if to.goal.trim().is_empty() || to.title.trim().is_empty() {
+            bail!("a thread needs a title, and a goal that says all its owner needs to know");
+        }
+        let g = self.begin_from(from, here.project.unwrap_or(here.id), None, to)?;
+        let owner = self.db().lead(g.id)?.name;
+        let waits = !to.after.is_empty();
+        self.notify(g.id, Notice::thread_opened(by, &owner, to.goal.trim(), waits), &[&owner]);
+        Ok(g)
+    }
+
+    /// Moves one of the boss's messages to another thread, or into a new one it begins: said there
+    /// again, where the owner is woken; here it stays, with where it went (`meta.moved_to`).
+    pub fn move_message(&self, from: i64, id: i64, by: &str, to: &To) -> Result<(Group, Message)> {
+        self.may_steer(from, by)?;
+        let here = self.tasks_on(from)?;
+        let project = here.project.unwrap_or(here.id);
+        let m = self.db().message(from, id)?;
+        if m.sender != BOSS {
+            bail!("#{id} is not from the boss: only what the boss said moves, and only that opens a thread");
+        }
+        if m.meta.as_ref().is_some_and(|v| v.get("moved_to").is_some()) {
+            return Err(coded("already_moved", json!({ "id": id }), format!("#{id} was moved already")));
+        }
+        let there = match to.thread {
+            Some(t) if t == from => bail!("#{id} is there already"),
+            Some(t) => {
+                let db = self.db();
+                let g = db.group(t)?;
+                if g.project.unwrap_or(g.id) != project {
+                    bail!("{} is not a thread of this project", g.name);
+                }
+                db.check_open(t)?;
+                g
+            }
+            None => self.begin_from(from, project, Some(id), to)?,
+        };
+        let begun = to.thread.is_none();
+        let mut meta = m.meta.clone().unwrap_or_else(|| json!({}));
+        if let Some(m) = meta.as_object_mut() {
+            m.remove("moved_back");
+        }
+        meta["moved_from"] = json!({ "thread": from, "message": id });
+        let extra = MessageExtra { attachments: m.attachments.clone(), meta: Some(meta), ..Default::default() };
+        let said = match self.post(there.id, BOSS, &m.text, &extra) {
+            Ok(s) => s,
+            Err(e) => {
+                // nothing is kept of a thread that never began (its steps go back where they were)
+                if begun {
+                    self.db().move_cards(there.id, &to.cards, from)?;
+                    self.delete_group(there.id)?;
+                }
+                return Err(e);
+            }
+        };
+        let (left, taken) = {
+            let db = self.db();
+            db.unroute(id)?;
+            db.set_message_meta(from, id, "moved_back", None)?;
+            let to = json!({ "thread": there.id, "message": said.id });
+            (db.set_message_meta(from, id, "moved_to", Some(to))?, db.taken_by(id)?)
+        };
+        self.emit(Event::Message { group_id: from, message: left });
+        // whoever is at work on it here leaves it to the thread
+        let taken: Vec<&str> = taken.iter().map(String::as_str).filter(|n| *n != by).collect();
+        if !taken.is_empty() {
+            let title = there.title.as_deref().unwrap_or("main");
+            self.notify(from, Notice::message_moved(&taken, id, title), &taken);
+        }
+        self.waiting_changed(from);
+        Ok((self.db().group(there.id)?, said))
+    }
+
+    /// The new thread, before anything is said in it.
+    fn begin_from(&self, from: i64, project: i64, message: Option<i64>, to: &To) -> Result<Group> {
+        let owner = to.owner.as_deref().map(|o| self.member(from, o)).transpose()?;
+        let (g, _) = self.begin_thread(project, &to.title, Some((from, message)), "", &MessageExtra::default())?;
+        let ready = (|| -> Result<()> {
+            {
+                let db = self.db();
+                db.set_goal(g.id, &to.goal)?;
+                db.set_after(g.id, &to.after)?;
+            }
+            if let Some(o) = &owner {
+                let there = self.member(g.id, &o.name)?;
+                self.give_thread(g.id, &there)?;
+            }
+            // (last: what fails before leaves the cards where they are)
+            self.db().move_cards(from, &to.cards, g.id)
+        })();
+        if let Err(e) = ready {
+            self.delete_group(g.id)?;
+            return Err(e);
+        }
+        if !to.cards.is_empty() {
+            let cards = self.db().cards(g.id)?;
+            for card in cards {
+                self.emit(Event::Card { group_id: g.id, card });
+            }
+        }
+        self.db().group(g.id)
+    }
+
+    /// Takes a move back. The message counts where it was first said again; the thread it went to is
+    /// told, and closed when it began with this message and has nothing else.
+    pub fn undo_move(&self, from: i64, id: i64) -> Result<Message> {
+        let (m, there, copy) = {
+            let db = self.db();
+            let m = db.message(from, id)?;
+            let to = m.meta.as_ref().and_then(|v| v.get("moved_to")).cloned().context("that message was not moved")?;
+            let thread = to["thread"].as_i64().context("moved to nowhere")?;
+            (m, db.group(thread).ok(), to["message"].as_i64().unwrap_or_default())
+        };
+        if let Some(there) = there {
+            let (withdrawn, empty) = {
+                let db = self.db();
+                let w = db.set_message_meta(there.id, copy, "withdrawn", Some(json!(true)))?;
+                db.unroute(copy)?;
+                let began = there.origin.as_ref().is_some_and(|o| o.thread == from && o.message == Some(id));
+                (w, began && db.cards_light(there.id)?.is_empty() && db.boss_said_only(there.id, copy)?)
+            };
+            self.emit(Event::Message { group_id: there.id, message: withdrawn });
+            if there.closed_at.is_some() {
+            } else if empty {
+                self.close_thread(there.id, BOSS, "", true)?;
+            } else {
+                let owner = self.db().lead(there.id)?.name;
+                self.notify(there.id, Notice::message_taken_back(&owner, copy), &[&owner]);
+            }
+        }
+        let back = {
+            let db = self.db();
+            db.set_message_meta(from, m.id, "moved_to", None)?;
+            let back = db.set_message_meta(from, m.id, "moved_back", Some(json!(true)))?;
+            // (a moment later: it may only be on its way to yet another thread)
+            let soon = chrono::Utc::now().timestamp_millis() + BACK.as_millis() as i64;
+            db.route_again(db.lead(from)?.id, m.id, soon)?;
+            back
+        };
+        self.emit(Event::Message { group_id: from, message: back.clone() });
+        self.waiting_changed(from);
+        Ok(back)
+    }
+
+    /// Threads that waited only on this one, now closed, can go on: their owners are woken.
+    pub(crate) fn thread_done(&self, closed: &Group) {
+        let free = self.db().freed_by(closed.id).unwrap_or_default();
+        for g in free {
+            let Ok(owner) = self.db().lead(g.id).map(|m| m.name) else { continue };
+            let title = closed.title.as_deref().unwrap_or_default();
+            self.notify(g.id, Notice::thread_ready(&owner, title, closed.result.as_deref()), &[&owner]);
+        }
+        self.mark_project(closed);
+    }
+
+    /// Every open thread of its project may stand differently now.
+    fn mark_project(&self, g: &Group) {
+        let threads = g.project.and_then(|p| self.db().threads(p).ok()).unwrap_or_default();
+        for t in threads {
+            self.mark(t.id);
+        }
+    }
+
+    /// The thread may stand differently: looked at soon ([`follow`]).
+    pub(crate) fn mark(&self, group: i64) {
+        self.work.marked.lock().unwrap_or_else(|e| e.into_inner()).insert(group);
+        self.work.changed.notify_one();
+    }
+}
+
+/// The threads to look at again, and how each stood when the app was last told.
+#[derive(Default)]
+pub struct Watch {
+    marked: Mutex<HashSet<i64>>,
+    told: Mutex<HashMap<i64, ThreadWork>>,
+    changed: Notify,
+}
+
+/// Tells the app how threads stand, whenever that changes. Beside the changes themselves: what comes
+/// in one go is told once, and nothing that holds the store waits for it.
+pub async fn follow(app: Arc<App>) {
+    loop {
+        app.work.changed.notified().await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        tell(&app);
+    }
+}
+
+fn tell(app: &App) {
+    let marked = std::mem::take(&mut *app.work.marked.lock().unwrap_or_else(|e| e.into_inner()));
+    for id in marked {
+        let work = {
+            let db = app.db();
+            db.group(id).and_then(|g| db.work(&g))
+        };
+        let mut told = app.work.told.lock().unwrap_or_else(|e| e.into_inner());
+        match work {
+            Ok(Some(w)) if told.get(&id) != Some(&w) => {
+                told.insert(id, w.clone());
+                drop(told);
+                app.emit(Event::Work { group_id: id, work: w });
+            }
+            Ok(Some(_)) => {}
+            // (gone, or its project was switched back)
+            _ => drop(told.remove(&id)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::app::Config;
+    use crate::store::MemberConfig;
+
+    struct Demo {
+        app: Arc<App>,
+        home: PathBuf,
+        main: i64,
+        /// A thread kai answers for.
+        thread: i64,
+    }
+
+    impl Drop for Demo {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.home);
+        }
+    }
+
+    fn demo(name: &str) -> Demo {
+        let home = std::env::temp_dir().join(format!("quattro-work-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let main = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            for (name, lead) in [("lead", true), ("kai", false), ("mira", false), ("june", false)] {
+                db.create_member(g.id, name, lead, &claude).unwrap();
+            }
+            g.id
+        };
+        app.set_thread_tasks(main, true).unwrap();
+        let to = To { title: "Footer".into(), goal: "It is right.".into(), owner: Some("kai".into()), ..To::default() };
+        let thread = app.open_thread(main, "lead", &to).unwrap().id;
+        let demo = Demo { app, home, main, thread };
+        assert_eq!(demo.woken(), ["kai"], "its owner is told");
+        demo.quiet();
+        demo
+    }
+
+    impl Demo {
+        /// Who is woken now, in the thread and in main.
+        fn woken(&self) -> Vec<String> {
+            self.app.db().members_to_wake().unwrap().into_iter().map(|m| m.name).collect()
+        }
+
+        /// Everybody has read everything.
+        fn quiet(&self) {
+            self.app.db().sql("UPDATE inbox SET acked = 1");
+        }
+
+        fn say(&self, who: &str, text: &str) -> Message {
+            self.app.post(self.thread, who, text, &MessageExtra::default()).unwrap()
+        }
+
+        fn step(
+            &self,
+            who: &str,
+            text: &str,
+            kind: SaidKind,
+            card: Option<i64>,
+            answers: Option<i64>,
+        ) -> Result<Message> {
+            let extra = MessageExtra { step: Some(Said { kind, card, answers }), ..Default::default() };
+            self.app.post(self.thread, who, text, &extra)
+        }
+
+        /// Who was woken since the last look.
+        fn since(&self) -> Vec<String> {
+            let w = self.woken();
+            self.quiet();
+            w
+        }
+
+        fn work(&self) -> ThreadWork {
+            let db = self.app.db();
+            db.work(&db.group(self.thread).unwrap()).unwrap().unwrap()
+        }
+    }
+
+    #[test]
+    fn a_change_of_the_work_wakes_whom_it_is_for() {
+        use SaidKind::*;
+        let d = demo("wakes");
+        let card = d.app.create_card(d.thread, "kai", "Links", "", Some("mira"), None, &[]).unwrap().id;
+        assert_eq!(d.since(), ["mira"], "a step given");
+        let open = |id| d.app.db().card(d.thread, id).unwrap().open.map(|o| o.kind);
+
+        d.step("mira", "half of it", Note, None, None).unwrap();
+        assert_eq!(d.since(), Vec::<String>::new(), "progress wakes nobody");
+        assert_eq!(d.work().note.unwrap().text, "half of it");
+
+        let q = d.step("mira", "which colour?", Question, Some(card), None).unwrap();
+        assert_eq!((d.since(), open(card)), (vec!["kai".to_string()], Some(Question)));
+        d.step("kai", "the blue one", Answer, None, Some(q.id)).unwrap();
+        assert_eq!((d.since(), open(card)), (vec!["mira".to_string()], None), "free of the question again");
+
+        d.step("mira", "done, in q/1", Finished, None, None).unwrap();
+        assert_eq!((d.since(), open(card)), (vec!["kai".to_string()], Some(Finished)), "her one step");
+        assert_eq!(d.app.db().card(d.thread, card).unwrap().status, "doing", "the owner says when it is done");
+        assert!(d.step("june", "hm", SentBack, Some(card), None).is_err(), "only the owner");
+        d.step("kai", "the last link is wrong", SentBack, Some(card), None).unwrap();
+        assert_eq!((d.since(), open(card)), (vec!["mira".to_string()], Some(SentBack)));
+
+        d.step("mira", "no access", Problem, None, None).unwrap();
+        assert_eq!(d.since(), ["kai"]);
+        d.step("mira", "@june how did you do it?", Question, None, None).unwrap();
+        assert_eq!(d.since(), ["june"], "whom a question names");
+
+        d.say(BOSS, "faster please");
+        assert_eq!(d.since(), ["kai"], "the boss, always");
+        d.say(BOSS, "@june and you?");
+        assert_eq!(d.since(), ["june"]);
+        d.say("kai", "@june take the header too");
+        assert_eq!(d.since(), ["june"], "the owner hands out the work");
+        d.say("lead", "@june a word from main");
+        assert_eq!(d.since(), ["june"]);
+
+        // where threads are only chats, a member's mention wakes as it always did
+        d.app.set_thread_tasks(d.main, false).unwrap();
+        assert!(d.step("mira", "done", Finished, None, None).is_err());
+        d.say("mira", "@june look");
+        assert_eq!(d.since(), ["june"]);
+    }
+
+    #[test]
+    fn no_message_that_asks_for_work_gets_lost() {
+        let d = demo("held");
+        let past = || d.app.db().sql("UPDATE inbox SET not_before = 1 WHERE acked = 0 AND not_before IS NOT NULL");
+        let pending = |name: &str| -> Vec<i64> {
+            let db = d.app.db();
+            let m = db.member_by_name(d.thread, name).unwrap();
+            db.pending(m.id).unwrap().iter().map(|m| m.id).collect()
+        };
+        // a plain sentence that asks for work: not at once …
+        let asked = d.say("mira", "@june please fix the header as well").id;
+        assert_eq!(d.woken(), Vec::<String>::new());
+        assert_eq!(d.work().state, "idle", "nobody is at work on it yet");
+        // … but by itself when nothing else wakes her
+        assert_eq!(pending("june"), [asked]);
+        past();
+        assert_eq!(d.woken(), ["june"]);
+        d.quiet();
+
+        // … or along with what wakes her sooner
+        let asked = d.say("mira", "@june and the menu").id;
+        let sooner = d.say(BOSS, "@june hello").id;
+        assert_eq!(d.woken(), ["june"]);
+        assert_eq!(pending("june"), [asked, sooner]);
+        d.quiet();
+
+        // to everybody, to the owner, and to one whose turn failed
+        d.app.db().sql("UPDATE members SET status = 'error' WHERE name = 'june'");
+        d.say("mira", "@all the port is taken, please move");
+        past();
+        let mut all = d.woken();
+        all.sort();
+        assert_eq!(all, ["june", "kai", "lead"]);
+        d.quiet();
+
+        // switched back meanwhile: at once
+        d.say("mira", "@kai the build is red, please look");
+        assert_eq!(d.woken(), Vec::<String>::new());
+        d.app.set_thread_tasks(d.main, false).unwrap();
+        assert_eq!(d.woken(), ["kai"]);
+    }
+
+    #[tokio::test]
+    async fn a_message_of_the_boss_goes_to_a_thread_and_back() {
+        let d = demo("move");
+        let say = |text: &str| d.app.post(d.main, BOSS, text, &MessageExtra::default()).unwrap();
+        let card = d.app.create_card(d.main, "lead", "Old", "", Some("mira"), None, &[]).unwrap().id;
+        d.quiet();
+
+        // into an open one: its owner is woken, not the lead
+        let m = say("make the footer blue");
+        let to = To { thread: Some(d.thread), ..To::default() };
+        assert!(d.app.move_message(d.main, m.id, "mira", &to).is_err(), "not anybody");
+        let (g, there) = d.app.move_message(d.main, m.id, "lead", &to).unwrap();
+        assert_eq!((g.id, there.sender.as_str(), d.woken()), (d.thread, BOSS, vec!["kai".to_string()]));
+        let left = d.app.db().message(d.main, m.id).unwrap();
+        assert_eq!(left.meta.unwrap()["moved_to"], json!({ "thread": d.thread, "message": there.id }));
+        assert!(d.app.move_message(d.main, m.id, BOSS, &to).is_err(), "once");
+        let back = d.app.undo_move(d.main, m.id).unwrap();
+        assert!(back.meta.unwrap().get("moved_to").is_none());
+        assert!(d.app.db().group(d.thread).unwrap().closed_at.is_none(), "it had more than this");
+        d.quiet();
+
+        // into a new one, with a card of main's as its step
+        let m = say("a page for the team");
+        let to = To {
+            title: "Team page".into(),
+            goal: "It is there.".into(),
+            owner: Some("mira".into()),
+            after: vec![d.thread],
+            cards: vec![card],
+            ..To::default()
+        };
+        let (g, _) = d.app.move_message(d.main, m.id, "lead", &to).unwrap();
+        assert_eq!(d.since(), ["mira"]);
+        let w = d.app.db().work(&g).unwrap().unwrap();
+        assert_eq!((w.owner.as_str(), w.goal.as_str(), w.steps.total), ("mira", "It is there.", 1));
+        assert_eq!((w.state.as_str(), w.waiting_on), ("waits", vec![d.thread]));
+        assert!(d.app.update_work(d.thread, BOSS, None, None, Some(&[g.id])).is_err(), "a loop");
+        // another answers for it
+        d.app.update_work(g.id, "lead", None, Some("june"), None).unwrap();
+        assert_eq!(d.since(), ["june"]);
+        // the one it waited on is done
+        d.app.close_thread(d.thread, "kai", "blue now", false).unwrap();
+        assert_eq!(d.since(), ["june"]);
+
+        // a thread that is only this message is closed when it is taken back
+        let m = say("never mind this");
+        let (g, _) = d.app.move_message(d.main, m.id, BOSS, &To::default()).unwrap();
+        d.app.undo_move(d.main, m.id).unwrap();
+        assert!(d.app.db().group(g.id).unwrap().closed_at.is_some());
+        assert_eq!(d.woken(), Vec::<String>::new());
+        d.app.db().sql("UPDATE inbox SET not_before = 1 WHERE acked = 0 AND not_before IS NOT NULL");
+        assert_eq!(d.since(), ["lead"], "it is main's again, though the lead had read it");
+
+        // an owner who leaves the project: the lead answers for the thread
+        d.app.dismiss(d.main, BOSS, "june").unwrap();
+        let g = d.app.db().threads(d.main).unwrap().into_iter().find(|t| t.title.as_deref() == Some("Team page"));
+        assert_eq!(d.app.db().lead(g.unwrap().id).unwrap().name, "lead");
+    }
+}

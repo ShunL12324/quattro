@@ -955,8 +955,7 @@ export class Api {
   closeThread = (id: number, closed: boolean, force = false) =>
     this.gcall<Group>("POST", id, "/closed", { closed, force });
   /** Switches a project to threads that are tasks, or back: nothing is lost either way. */
-  setThreadTasks = (project: number, on: boolean) =>
-    this.gcall<Group>("PATCH", project, "", { thread_tasks: on });
+  setThreadTasks = (project: number, on: boolean) => this.gcall<Group>("PATCH", project, "", { thread_tasks: on });
   /** A thread's goal, its owner (a member's name; they are told), or the threads it waits on (all of
    *  them, ids as the daemon has them). */
   updateWork = (thread: number, patch: { goal?: string; owner?: string; after?: number[] }) =>
