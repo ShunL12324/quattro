@@ -361,7 +361,7 @@ pub enum CardCmd {
 pub enum ThreadCmd {
     /// Give the thread you are in a title (lead only)
     Title { title: Vec<String> },
-    /// Where threads are tasks: open one (lead only), from a message of the boss's
+    /// Open a thread in any project (lead only), from a message of the boss's
     /// (`thread open MESSAGE "TITLE"`) or in your own words (`thread open "TITLE" --goal …`)
     Open {
         /// The message (optional), then the title
