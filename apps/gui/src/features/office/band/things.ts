@@ -125,7 +125,7 @@ const plant = () =>
       [0.03, -0.1, 1.05, 0.15],
       [-0.08, 0.1, 0.72, 0.16],
     ].map(([x, y, z, r], i): Part => [ball(r, x, y, z, 1.15), C.leaf[i % 3]]),
-  ]);
+  ]).scale(0.62, 0.62, 0.62);
 
 function sofa(seats: number) {
   const w = seats * 0.62 + 0.3;
