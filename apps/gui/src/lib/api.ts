@@ -19,9 +19,6 @@ export interface Group {
   host?: number;
   name: string;
   cwd: string;
-  chain_budget: number;
-  chain_used: number;
-  paused: boolean;
   /** The IM channel the group is on ("wechat"); at most one per group. */
   im_channel?: string | null;
   created_at: string;
@@ -684,6 +681,9 @@ export interface ChangeRoot {
   /** `added` / `removed`: the file's changed lines (null for binary files or when git can't count them;
    *  older daemons leave them out). */
   files: { path: string; status: string; added?: number | null; removed?: number | null }[];
+  /** Every file the branch changed since it left `base`, committed or not, counted from there to now (its
+   *  diff: `changed`). Only for a worktree; older daemons leave it out. */
+  changed?: ChangeRoot["files"];
   /** The first 30 commits not yet in `base`. */
   ahead: Commit[];
   /** How many there are in all (older daemons leave it out: then 30 may mean more). */
@@ -982,7 +982,7 @@ export class Api {
   undoMove = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/move`);
   /** The message is for the front desk itself (`meta.where`): it is woken with it again. */
   stayHere = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/where`);
-  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel">>) =>
+  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "im_channel">>) =>
     this.gcall<Group>("PATCH", id, "", patch);
 
   /** IM channels: their state, logging in and out, the language they speak in. */

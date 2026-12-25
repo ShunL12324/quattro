@@ -176,7 +176,6 @@ async function main() {
   const claude = { engine: "claude" };
   for (let left = MEMBERS; left > 0; left -= 10) {
     const g = await api("POST", "/groups", { name: `p${groups.length}`, cwd: repo, lead: claude });
-    await api("PATCH", `/groups/${g.id}`, { chain_budget: 100_000 });
     const names = ["lead"];
     for (let i = 1; i < Math.min(10, left); i++) names.push((await api("POST", `/groups/${g.id}/members`, { name: `m${i}`, ...claude })).name);
     groups.push({ id: g.id, names });

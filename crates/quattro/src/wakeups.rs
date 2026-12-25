@@ -10,9 +10,6 @@
 //!   something to say (or exit 126/127: a program not found) is told to its member once, and stays.
 //! - On Windows a check's bare `bash` / `sh` is Git Bash: the one on PATH is often WSL's launcher,
 //!   where the `C:/…` paths a check names do not exist.
-//! - A wake-up is a notice from the system, so the turn it starts counts against the group's chain
-//!   budget like a member waking a member, and waits while the team is paused (a member re-arming
-//!   "in 1 minute" every turn would otherwise run up cost with nobody watching).
 //! - Kept in the database: a restart or a handover goes on with them; a time missed while no
 //!   daemon ran fires at start and says so.
 
