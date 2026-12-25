@@ -5,7 +5,7 @@ import people from "@design/people/live/figures.bin?inline";
 import { loadKit } from "../../../../apps/gui/src/features/office/live/figures";
 import { callClip, Life } from "../../../../apps/gui/src/features/office/live/life";
 import { P } from "../../../../apps/gui/src/features/office/live/poses";
-import { desks, ground, lounge, type Pack, pack, type Pod, reach, type Seat, seen, type Spot, TEXT } from "./plan";
+import { CORNER, desks, ground, lounge, type Pack, pack, type Pod, reach, type Seat, seen, type Spot, TEXT } from "./plan";
 import { type Rgb, Stage } from "./scene";
 import { round, smooth } from "./way";
 
@@ -47,6 +47,8 @@ export interface Calls {
   onPerson(name: string): void;
   onFree(): void;
   onHover(id: string | null, name: string | null): void;
+  /** There is no graphics card to speak of: nothing will be seen here, the places are still told. */
+  onFail?(): void;
   /** Whenever something is somewhere else. `more`: how many groups are beyond the left and the right side. */
   onPlace(places: Place[], view: { scale: number; more: { left: number; right: number } }): void;
 }
@@ -63,6 +65,9 @@ export interface Floor {
 
 const LEAD = "lead";
 const FREE = "free";
+/** The corners of sofas beside the first one. */
+const isCorner = (id: string) => id.startsWith("free ");
+const corner = (i: number) => (i ? `free ${i}` : FREE);
 /** Units a second, how soon somebody is that fast, and how quickly they turn. */
 const [SPEED, START, TURN] = [1.25, 3.2, 11];
 /** So many walk at a time; the others are there at once. */
@@ -70,6 +75,8 @@ const WALKERS = 8;
 /** Pictures a second for the people's own small movement: while the window is in front, and behind others. */
 const [FRONT, BEHIND] = [30, 10];
 const GLIDE = 520;
+/** Until a new pose has come to rest (s). */
+const SETTLES = 1.8;
 const ROOM = { top: 14, side: 30, bottom: 6 };
 
 /** Moves softly from one value to the next. */
@@ -96,6 +103,8 @@ interface Desk extends Seat {
   /** How far the chair is pulled out, and whether its screen and lamp are on. */
   out: Soft;
   lit: Soft;
+  /** How far the page on the screen has gone. */
+  page: number;
 }
 interface Stand {
   id: string;
@@ -137,6 +146,9 @@ interface Body {
   steps: Step[];
   seen: Soft;
   dim: number;
+  /** Their own time: it stands still for whoever is not at work, after the last movement has run out. */
+  time: number;
+  until: number;
 }
 
 const { min, max, abs, hypot } = Math;
@@ -150,7 +162,6 @@ const mix = (a: Rgb, b: Rgb, k: number): Rgb => [0, 1, 2].map((i) => a[i] + (b[i
 
 let kit: ReturnType<typeof loadKit> | null = null;
 
-/** Throws nothing where there is no graphics card: `onPlace` still tells the places; the canvas stays empty. */
 export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   const over = new AbortController();
   const canvas = document.createElement("canvas");
@@ -179,7 +190,10 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   let paint = { patch: [0, 0, 0] as Rgb, ask: [0, 0, 0] as Rgb, failed: [0, 0, 0] as Rgb };
 
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  const calm = () => still.matches || document.documentElement.dataset.motion === "reduced";
+  /** Too slow for this computer: pictures only when something changes, until then. */
+  let slow = 0;
+  const calm = () =>
+    still.matches || document.documentElement.dataset.motion === "reduced" || performance.now() < slow;
 
   // ------------------------------------------------------------------------------------------------------- colours
   function colours() {
@@ -200,8 +214,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     const patch = mix(page, ink, dark ? 0.085 : 0.135);
     paint = {
       patch,
-      ask: mix(patch, dark ? [0.86, 0.6, 0.2] : [0.96, 0.7, 0.24], dark ? 0.24 : 0.34),
-      failed: mix(patch, dark ? [0.86, 0.3, 0.27] : [0.93, 0.36, 0.32], dark ? 0.27 : 0.3),
+      ask: mix(patch, dark ? [0.86, 0.6, 0.2] : [0.96, 0.7, 0.24], dark ? 0.15 : 0.22),
+      failed: mix(patch, dark ? [0.86, 0.3, 0.27] : [0.93, 0.36, 0.32], dark ? 0.18 : 0.2),
     };
     stage?.dress([...ink, floor], patch, dark ? 1.5 : 1, dark ? "#a9c6ea" : "#cfe0f3");
     for (const s of stands.values()) tint(s);
@@ -213,9 +227,9 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
 
   // -------------------------------------------------------------------------------------------------------- layout
   const order = () => {
-    const free = stands.get(FREE);
+    const free = [...stands.values()].filter((s) => s.id === FREE || isCorner(s.id));
     const lead = stands.get(LEAD);
-    return [...(lead ? [lead] : []), ...groups.flatMap((g) => stands.get(g.id) ?? []), ...(free ? [free] : [])];
+    return [...(lead ? [lead] : []), ...groups.flatMap((g) => stands.get(g.id) ?? []), ...free];
   };
   let groups: Group[] = [];
 
@@ -262,7 +276,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
 
   function tell() {
     const more = { left: 0, right: 0 };
-    const places = order().map((s): Place => {
+    const places = order().filter((s) => !isCorner(s.id)).map((s): Place => {
       const [x, y] = middle(s);
       const at = onScreen(x, y);
       const label = { x: at.x - s.text.x / view.px, y: at.y + s.text.y / view.px };
@@ -290,16 +304,19 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     const [x, y] = middle(b.at!);
     return { x: x + s.x + s.dx, y: y + s.y + s.dy, a: s.a };
   }
+  /** Whose hands and screens move: everybody else holds still. */
+  const works = (b: Body) =>
+    /type|read|watch|talk/.test(b.who.does) && (b.at?.id === LEAD || /work|ask/.test(b.at?.group?.state ?? ""));
   const upright = (b: Body) =>
     b.steps.length > 0 || seatOf(b)?.on === "feet" || (seatOf(b)?.on === "desk" && /ask|wait/.test(b.who.does));
-  function clip(b: Body, now: number) {
+  function clip(b: Body) {
     const on = seatOf(b)?.on;
     if (on === "sofa") return "rest";
     if (on === "feet") return "about";
     const { does } = b.who;
     if (does === "free") return "idle";
     if (does !== "talk") return does;
-    return callClip(true, Math.floor((now + (b.seed % 7)) / 3.1) % 2 === 0, ((b.seed % 3) - 1) as -1 | 0 | 1);
+    return callClip(true, Math.floor((b.time + (b.seed % 7)) / 3.1) % 2 === 0, ((b.seed % 3) - 1) as -1 | 0 | 1);
   }
   /** From a place to the free floor beside its group: [the place, …, outside]. */
   function out(s: Stand, seat: Seat): Spot[] {
@@ -326,6 +343,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     ];
   }
   function settle(b: Body) {
+    b.until = clock + SETTLES;
     b.steps = [];
     b.speed = 0;
     if (b.at) Object.assign(b, home(b));
@@ -341,19 +359,33 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     const put = (id: string, p: Person) => want.set(id, [...(want.get(id) ?? []), p]);
     const known = new Set(state.groups.map((g) => g.id));
     for (const p of state.people) put(p.at !== null && known.has(p.at) ? p.at : p.lead ? LEAD : FREE, p);
+    // (the free ones: as many corners as they need, each stays in theirs)
+    const free = want.get(FREE) ?? [];
+    const corners = Array.from({ length: Math.max(1, Math.ceil(free.length / CORNER)) }, (_, i) => corner(i));
+    want.set(FREE, []);
+    const homeless = free.filter((p) => {
+      const id = bodies.get(p.name)?.at?.id;
+      const stays = id !== undefined && corners.includes(id) && (want.get(id)?.length ?? 0) < CORNER;
+      if (stays) put(id, p);
+      return !stays;
+    });
+    for (const p of homeless) {
+      const many = corners.map((id) => want.get(id)?.length ?? 0);
+      put(corners[many.indexOf(min(...many))], p);
+    }
     const before = new Map([...bodies].map(([name, b]) => [name, b.at && !b.steps.length ? out(b.at, seatOf(b)!) : null]));
     const last = new Map([...bodies].map(([name, b]) => [name, { at: b.at, seat: b.seat }]));
     groups = state.groups;
-    for (const id of [LEAD, ...groups.map((g) => g.id), FREE]) {
+    for (const id of [LEAD, ...groups.map((g) => g.id), ...corners]) {
       const here = want.get(id) ?? [];
       let s = stands.get(id);
       if (!here.length && (id === LEAD || (id === FREE && !s))) {
         if (id === LEAD) stands.delete(id);
         if (id === LEAD || !state.people.length) continue;
       }
-      const room = max(s?.room ?? 0, here.length, id === LEAD || id === FREE ? 1 : 2);
+      const room = max(s?.room ?? 0, here.length, id === LEAD ? 1 : isCorner(id) ? CORNER : id === FREE ? (here.length > 3 ? CORNER : 1) : 2);
       if (!s || s.room !== room) {
-        const pod = id === FREE ? lounge(room) : desks(room, id === LEAD || (room < 3 && hash(id) % 3 === 0));
+        const pod = corners.includes(id) ? lounge(room, id !== FREE) : desks(room, id === LEAD || (room < 3 && hash(id) % 3 === 0));
         const seats = pod.seats.map((seat, i): Desk => {
           const old = s?.seats[i];
           return {
@@ -362,6 +394,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
             dy: old && softly && id !== FREE ? old.y + old.dy - seat.y : 0,
             out: old?.out ?? new Soft(0),
             lit: old?.lit ?? new Soft(0),
+            page: old?.page ?? i * 1.7,
           };
         });
         if (s) Object.assign(s, { pod, seats, room });
@@ -396,12 +429,12 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         else
           bodies.set(p.name, {
             ...{ who: p, life: null, seed: hash(p.name), at: s, seat: i, x: 0, y: 0, a: 0, walked: 0, speed: 0 },
-            ...{ steps: [], dim: 0, seen: new Soft(first ? 1 : 0, 1) },
+            ...{ steps: [], dim: 0, seen: new Soft(first ? 1 : 0, 1), time: hash(p.name) % 60, until: 0 },
           });
       }
     }
     for (const [id, s] of stands)
-      if (id !== LEAD && id !== FREE && !known.has(id)) {
+      if (id !== LEAD && !corners.includes(id) && !known.has(id)) {
         s.seen.to = 0;
         s.group = null;
         if (!softly) stands.delete(id);
@@ -415,6 +448,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     for (const p of state.people) {
       const b = bodies.get(p.name)!;
       if (b.who.figure !== p.figure) b.life = null;
+      if (b.who.does !== p.does) b.until = clock + SETTLES;
       b.who = p;
       b.seen.to = 1;
     }
@@ -457,6 +491,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   }
 
   let clock = 0;
+  /** How much of it went by since the last picture. */
+  let beat = 0;
   let frame = 0;
   let last = 0;
   let drawn = 0;
@@ -491,7 +527,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         d.dx *= left;
         d.dy *= left;
       }
-      s.over.to = Number(pointed.id === id || marked === id);
+      s.over.to = Number([pointed.id, marked].includes(shared(s)));
       for (const x of [s.seen, s.dim, ...s.tone]) busy = x.step(dt, 7) || busy;
       busy = s.over.step(dt, 14) || busy;
       if (!s.seen.value && !s.seen.to) stands.delete(id);
@@ -524,6 +560,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         s.gone += dt;
         b.a = turned(b.a, s.face ?? b.a, dt);
         if (s.gone >= s.dur!) b.steps.shift();
+        if (!b.steps.length) b.until = clock + SETTLES;
       }
     }
     const taken = new Map<Desk, Body>();
@@ -532,6 +569,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       for (const d of s.seats) {
         const b = taken.get(d);
         const [x, y] = [s.x + s.dx + d.x, s.y + s.dy + d.y];
+        if (b && works(b)) d.page += 0.8 * beat;
         const here = !!b && hypot(b.x - x, b.y - y) < 0.7;
         d.out.to = Number(here && (upright(b) || b.steps.length > 0));
         d.lit.to = Number(here && !b.steps.length);
@@ -568,7 +606,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     const far = r / view.px;
     return p.x > -far && p.x < width + far && p.y > -far && p.y < height + 2 * far;
   };
-  /** Somebody in the picture who breathes. */
+  /** Somebody in the picture who moves. */
   let alive = false;
 
   function draw() {
@@ -584,12 +622,12 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       const dark = seen * (1 - 0.75 * dim);
       for (const [i, j, w, d, k] of pod.spots) stage.spot(x + i, y + j, w, d, k * dark);
       for (const t of pod.things) stage.thing(t.shape, x + t.x, y + t.y, t.a, seen, dim);
-      s.seats.forEach((d, i) => {
+      s.seats.forEach((d) => {
         if (d.on !== "desk") return;
         const at = { x: x + d.x + d.dx, y: y + d.y + d.dy, a: d.a };
         // (a desk nobody sits at is a little fainter than the others)
         const faint = max(dim, 0.3 * (1 - d.lit.value) * (1 - d.out.value));
-        stage!.thing("desk", at.x, at.y, at.a, seen, faint, d.lit.value, Math.floor(clock * 0.8 + i * 1.7) % 512);
+        stage!.thing("desk", at.x, at.y, at.a, seen, faint, d.lit.value, Math.floor(d.page) % 512);
         const chair = local(at, 0, 0.46 * d.out.value);
         stage!.thing("chair", chair[0], chair[1], at.a, seen, faint);
         const under = local(at, 0, -0.5);
@@ -607,8 +645,17 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       const walks = !!b.steps[0]?.way;
       const mine = b.life.big;
       const others = big - Number(mine);
-      const what = b.steps[0]?.clip ?? clip(b, clock);
-      const pose = b.life.at(what, clock, others > 0, walks ? b.walked : null, b.speed / SPEED);
+      const what = b.steps[0]?.clip ?? clip(b);
+      const moves = b.steps.length > 0 || works(b) || clock < b.until;
+      if (moves && calm()) {
+        // (without motion the new pose is there at once)
+        for (let i = 0; i < 20 && clock < b.until; i++) b.life.at(what, (b.time += 0.1), others > 0);
+        b.until = 0;
+      } else if (moves || (b.life.pose[P.eyes] < 0.9 && clock < b.until + 0.6)) {
+        b.time += beat;
+        alive = true;
+      }
+      const pose = b.life.at(what, b.time, others > 0, walks ? b.walked : null, b.speed / SPEED);
       big = others + Number(b.life.big);
       const dim = b.at?.dim.value ?? 0;
       // (somebody on their way is nobody's)
@@ -620,13 +667,14 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       }
       stage.person(figure, pose, b.x, b.y, b.a, b.seen.value, b.dim, pose[P.headset] > 0.3, desk);
       if (b.steps.length || s?.on === "feet") stage.spot(b.x, b.y, 0.66, 0.6, 0.42 * b.seen.value);
-      alive = true;
     }
     stage.draw(view.u, view.v, 1 / view.px, width, height);
   }
 
   const gaps: number[] = [];
   let rate = 1000 / 60;
+  /** How often in a row the pictures came too slowly. */
+  let heavy = 0;
   function run() {
     if (!frame && awake() && given) frame = requestAnimationFrame(tick);
   }
@@ -635,7 +683,11 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     frame = 0;
     if (!awake()) return;
     const gap = at - last;
-    if (last && gap < 60 && gaps.push(gap) >= 20) rate = gaps.splice(0).sort((a, b) => a - b)[10];
+    if (last && gap < 300 && document.hasFocus() && gaps.push(gap) >= 20) {
+      rate = gaps.splice(0).sort((a, b) => a - b)[10];
+      heavy = rate > 45 ? heavy + 1 : 0;
+      if (heavy > 2) [slow, heavy] = [at + 300_000, 0];
+    }
     last = at;
     // (whoever only breathes does so in fewer pictures; anything on its way gets all of them)
     const every = settled && !trip && !glide ? 1000 / (document.hasFocus() ? FRONT : BEHIND) : 0;
@@ -645,17 +697,18 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     }
     const dt = min(0.1, (at - drawn) / 1000);
     drawn = at;
-    const from = clock;
-    if (!calm()) clock += dt;
+    beat = calm() ? 0 : dt;
+    clock += beat;
     const was = `${view.u} ${view.v} ${view.px} ${!!glide}`;
     settled = !step(at, dt);
     draw();
     if (was !== `${view.u} ${view.v} ${view.px} ${!!glide}` || glide || !settled) tell();
-    if (!settled || (alive && clock > from)) run();
+    if (!settled || (alive && beat)) run();
   }
   /** Draws now, between two pictures: after a new size the canvas would be empty until the next. */
   function paintNow() {
     if (!given || !width) return;
+    beat = 0;
     step(performance.now(), 0);
     draw();
     tell();
@@ -664,6 +717,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   }
 
   // ------------------------------------------------------------------------------------------------------- pointer
+  const shared = (s: Stand) => (isCorner(s.id) ? FREE : s.id);
   function hit(x: number, y: number): { id: string | null; name: string | null } {
     let best: Body | null = null;
     let front = -Infinity;
@@ -673,13 +727,13 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       if (abs(x - p.x) > 0.25 / view.px || y > p.y + 0.12 / view.px || y < p.y - high / view.px) continue;
       if (p.y > front) [best, front] = [b, p.y];
     }
-    if (best) return { id: best.steps.length ? null : (best.at?.id ?? null), name: best.who.name };
+    if (best) return { id: best.steps.length || !best.at ? null : shared(best.at), name: best.who.name };
     const [u, v] = [view.u + (x - width / 2) * view.px, view.v - (y - height / 2) * view.px];
     for (const z of [0, 0.5]) {
       const [gx, gy] = ground(u, v - z * 0.857);
       for (const s of stands.values()) {
         const [mx, my] = middle(s);
-        if (s.seen.to && abs(gx - mx) < s.pod.hx && abs(gy - my) < s.pod.hy) return { id: s.id, name: null };
+        if (s.seen.to && abs(gx - mx) < s.pod.hx && abs(gy - my) < s.pod.hy) return { id: shared(s), name: null };
       }
     }
     return { id: null, name: null };
@@ -816,6 +870,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       canvas.style.opacity = "1";
     } catch (e) {
       console.error("the floor cannot be drawn", e);
+      calls.onFail?.();
     }
   })();
 
