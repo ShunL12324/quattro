@@ -684,6 +684,9 @@ export interface ChangeRoot {
   /** `added` / `removed`: the file's changed lines (null for binary files or when git can't count them;
    *  older daemons leave them out). */
   files: { path: string; status: string; added?: number | null; removed?: number | null }[];
+  /** Every file the branch changed since it left `base`, committed or not, counted from there to now (its
+   *  diff: `changed`). Only for a worktree; older daemons leave it out. */
+  changed?: ChangeRoot["files"];
   /** The first 30 commits not yet in `base`. */
   ahead: Commit[];
   /** How many there are in all (older daemons leave it out: then 30 may mean more). */
