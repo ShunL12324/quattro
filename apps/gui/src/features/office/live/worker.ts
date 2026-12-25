@@ -99,6 +99,7 @@ function draw(id: number, p: Place) {
   p.crowd.step(now);
   const box = seenFrom(p.layout, view);
   if (p.groundOf !== view) floor(p, p.layout, box);
+  office.dress(p.colours["lift door"]);
   office.draw(p.crowd, p.layout, view, box, w, h, now, (name) =>
     p.pointed !== null && p.pointed !== name ? FAINT : 1,
   );
