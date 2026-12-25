@@ -12,6 +12,9 @@
 //! 5. `process`: a process it started that still runs (crate::leftovers, ones marked "keep" aside):
 //!    the newest of those not started by another of them (`cargo build`, not each `rustc` under it).
 //!
+//! Before all of these comes a member with messages whose turn waits for a place (`memory`, `place`:
+//! crate::places).
+//!
 //! Worked out for a group's idle members when a turn ends, when wake-ups or cards change, at start,
 //! and when a process waited on ends (looked up by pid every [`WATCH_EVERY`]); kept on the member
 //! (`waiting`, cleared by any new status) and sent with its event. Never per request.
@@ -226,7 +229,8 @@ pub fn apply(app: &App, group_id: i64, procs: &HashMap<String, Vec<Found>>) -> R
     for m in members.iter().filter(|m| m.status == "idle") {
         let last_said = app.db().last_message_from(group_id, &m.name)?;
         let theirs = Theirs { procs: procs.get(&m.name).map_or(&[][..], Vec::as_slice), last_said: last_said.as_ref() };
-        let w = compute(m, &known, &theirs, m.waiting.as_ref(), &now);
+        let w = (app.places.waited_for(m.id, app.cfg.max_running))
+            .or_else(|| compute(m, &known, &theirs, m.waiting.as_ref(), &now));
         let changed = app.db().set_waiting(m.id, w.as_ref())?;
         if let Some(m) = changed {
             app.emit_member(&m);

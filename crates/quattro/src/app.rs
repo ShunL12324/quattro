@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::json;
@@ -22,8 +23,7 @@ pub const READ_BYTES: usize = 4 << 20;
 pub struct Config {
     pub home: PathBuf,
     pub port: u16,
-    /// Member turns that may run at the same time, across all groups. Leads are not counted: a
-    /// lead can always wake and coordinate.
+    /// The most turns at the same time, across all groups (crate::places); 0: none begins.
     pub max_running: usize,
     /// The `quattro` members run: its folder goes first on their PATH (crate::cli_copy).
     pub bin: PathBuf,
@@ -35,10 +35,12 @@ pub struct Config {
 pub struct RunHandle {
     pub stop: Arc<Notify>,
     pub run_id: i64,
-    /// A lead's turn: outside the cap on running turns (Config::max_running).
-    pub lead: bool,
-    /// A turn in a thread (its leads have a cap of their own, scheduler::THREAD_LEADS).
-    pub thread: bool,
+    pub group: i64,
+    /// The project the group belongs to (a main chat: itself).
+    pub project: i64,
+    /// When it began, for one whose engine started with it and still grows; `None` when the engine
+    /// was in memory before.
+    pub begun: Option<Instant>,
     /// Messages for the turn while it runs; `None` when its engine takes input only at the start.
     pub input: Option<mpsc::UnboundedSender<String>>,
     /// The engine's reports about the turn (engine::reports_turns), passed on to it.
@@ -82,6 +84,8 @@ pub struct App {
     pub usage: crate::usage::Store,
     /// What the leads were told about their members' problems (crate::alerts).
     pub told: crate::alerts::Told,
+    /// Whose turn waits for a place (crate::places).
+    pub places: crate::places::Places,
 }
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
@@ -221,6 +225,7 @@ impl App {
             quota: Default::default(),
             usage: Default::default(),
             told: Default::default(),
+            places: Default::default(),
         })
     }
 
@@ -352,7 +357,7 @@ impl App {
     pub fn create_group(&self, name: &str, cwd: &str, lead: MemberConfig) -> Result<Group> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(coded("group_name_empty", json!({}), "the group needs a name"));
+            return Err(coded("group_name_empty", json!({}), "the project needs a name"));
         }
         let cwd = project_dir(cwd)?;
         let lead = MemberConfig {
@@ -694,7 +699,7 @@ impl App {
             }
             let members = db.members(group_id)?;
             if sender != BOSS && sender != SYSTEM && !members.iter().any(|m| m.name == sender) {
-                bail!("{sender:?} is not in this group");
+                bail!("{sender:?} is not in this project");
             }
             let known = |n: &String| n == BOSS || n == ALL || members.iter().any(|m| &m.name == n);
             // (who was renamed is still reached by the earlier name)
@@ -961,7 +966,7 @@ impl App {
     /// The boss or one of the group's members (who may change the library).
     pub(crate) fn check_writer(&self, group_id: i64, by: &str) -> Result<()> {
         if by != BOSS && !self.db().members(group_id)?.iter().any(|m| m.name == by) {
-            bail!("{by:?} is not in this group");
+            bail!("{by:?} is not in this project");
         }
         Ok(())
     }
@@ -1087,6 +1092,7 @@ impl App {
         let name = picked.as_deref().unwrap_or(name);
         check_name(name)?;
         cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
+        check_figure(cfg.figure.as_deref())?;
         check_engine(cfg.engine.as_deref())?;
         let main = self.main_of(group_id);
         let places = {
@@ -1173,7 +1179,7 @@ impl App {
         for m in &places {
             self.emit_member(m);
         }
-        let m = places.into_iter().find(|m| m.group_id == group_id).context("the member is not in this group")?;
+        let m = places.into_iter().find(|m| m.group_id == group_id).context("the member is not in this project")?;
         let memory = m.session_id.is_some();
         self.team_notice(group_id, || crate::coded::Notice::member_rejoined(by, &m.name, memory));
         Ok(m)
@@ -1212,6 +1218,7 @@ impl App {
 
     pub fn configure(&self, group_id: i64, name: &str, mut cfg: MemberConfig) -> Result<Member> {
         cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
+        check_figure(cfg.figure.as_deref())?;
         if cfg.engine.is_some() {
             check_engine(cfg.engine.as_deref())?;
         }
@@ -1428,12 +1435,11 @@ impl App {
             .map(|p| p.parse::<u32>())
             .transpose()
             .map_err(|_| anyhow!("{id:?}: a process is p<PID>"))?;
-        let found =
-            |pid: u32| -> Result<crate::leftovers::Found> {
-                self.leftovers(group_id, None)?.into_iter().flat_map(|l| l.processes).find(|f| f.pid == pid).ok_or_else(
-                    || anyhow!("no process {pid} left by this group's members (`quattro leftover` lists them)"),
-                )
-            };
+        let found = |pid: u32| -> Result<crate::leftovers::Found> {
+            self.leftovers(group_id, None)?.into_iter().flat_map(|l| l.processes).find(|f| f.pid == pid).ok_or_else(
+                || anyhow!("no process {pid} left by this project's members (`quattro leftover` lists them)"),
+            )
+        };
         match (action, pid) {
             ("keep", _) if why.trim().is_empty() => bail!("say why it stays (`keep ID \"needed for #card-N\"`)"),
             ("keep", Some(pid)) => {
@@ -1650,6 +1656,15 @@ fn member_title(title: &str) -> Result<String> {
 /// The longest job title, in characters.
 const MAX_TITLE: usize = 24;
 
+fn check_figure(figure: Option<&str>) -> Result<()> {
+    match figure {
+        Some(f) if !crate::store::figures::known(f) => {
+            Err(coded("figure_unknown", json!({ "figure": f }), format!("there is no figure {f:?}")))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn check_engine(engine: Option<&str>) -> Result<()> {
     match engine {
         Some(e) if crate::model::ENGINES.contains(&e) => Ok(()),
@@ -1865,8 +1880,9 @@ mod tests {
         RunHandle {
             stop: Arc::default(),
             run_id,
-            lead: false,
-            thread: false,
+            group: 1,
+            project: 1,
+            begun: None,
             input,
             hooks: None,
             read_upto: Arc::default(),
@@ -2334,6 +2350,13 @@ mod tests {
             assert_eq!((m.effort.as_deref(), m.session_id.as_deref()), (Some("high"), session));
         }
 
+        // another figure: the same everywhere, one that somebody has too; none that there is not
+        let figure = |f: &str| MemberConfig { figure: Some(f.into()), ..of("codex") };
+        app.configure(a, "kai", figure("lin")).unwrap();
+        assert!([main, a, b].iter().all(|g| app.member(*g, "kai").unwrap().figure == "lin"));
+        assert!(app.configure(a, "kai", figure("nobody")).is_err());
+        assert!(app.recruit(a, BOSS, "rex", figure("nobody")).is_err() && everywhere("rex") == 0);
+
         // dismissed in main: gone everywhere; a thread begun meanwhile has them once they are back
         app.dismiss(main, "lead", "kai").unwrap();
         assert_eq!(everywhere("kai"), 0);
@@ -2378,8 +2401,9 @@ mod tests {
         let h = RunHandle {
             stop: Arc::default(),
             run_id: run.id,
-            lead: member.is_lead,
-            thread: false,
+            group: member.group_id,
+            project: member.group_id,
+            begun: None,
             input: None,
             hooks: None,
             read_upto: Arc::default(),

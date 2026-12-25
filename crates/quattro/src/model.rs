@@ -131,7 +131,8 @@ pub struct Member {
 /// What a member between turns waits on, from what the daemon knows (crate::waiting).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Waiting {
-    /// wakeup · card · process
+    /// wakeup · card · process · review · boss; memory · place: its turn waits for one
+    /// (crate::places)
     pub kind: String,
     /// One line: the wake-up's note; the title of the card waited on; the program and its
     /// subcommand (`cargo build`).

@@ -240,7 +240,7 @@ pub fn make_worktree(app: &App, group: &Group, id: i64, by: &str, slug: Option<&
     let card = app.db().card(group.id, id)?;
     ensure!(card.status != "done", "#card-{id} is done");
     ensure!(card.children.is_empty(), "#card-{id} follows its subtasks; make a worktree for each of them");
-    ensure!(app.db().member_by_name(group.id, by).is_ok() || by == BOSS, "{by:?} is not in this group");
+    ensure!(app.db().member_by_name(group.id, by).is_ok() || by == BOSS, "{by:?} is not in this project");
     let folder = Path::new(&group.cwd);
     ensure!(folder.join(".git").try_exists()?, "no Git checkout at {}", folder.display());
     let repo = primary(folder)?;
@@ -425,7 +425,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(p.dir().join("file.txt")).unwrap(), "two");
         // someone outside the group may not
         let other = p.app.create_card(p.group.id, "lead", "next", "", None, None, &[]).unwrap().id;
-        assert!(make_worktree(&p.app, &p.group, other, "stranger", None).is_err());
+        let err = format!("{:#}", make_worktree(&p.app, &p.group, other, "stranger", None).unwrap_err());
+        assert_eq!(err, "\"stranger\" is not in this project");
         let _ = std::fs::remove_dir_all(p.root.join("project.worktrees"));
     }
 
