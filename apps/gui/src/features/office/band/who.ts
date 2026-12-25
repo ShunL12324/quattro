@@ -1,5 +1,5 @@
 // Who stands where on the office floor: a desk group for each thread in progress, the people at their desks there, the
-// Lead at their own, and whoever is free on the sofas.
+// Lead at their own while they sit at no thread's, and whoever is free on the sofas.
 import { type Group, type Member } from "../../../lib/api";
 import { projectOf, type Standing, standingOf as threadStanding } from "../../../lib/threads";
 import { currentAction } from "../../runs/format";
@@ -68,23 +68,23 @@ export function bandOf(
         const m = named.get(g.id)!.get(one.name);
         return m ? [{ thread: g.id, m, does: doesOf(m) }] : [];
       })
-      // (the Lead has a desk of their own for what happens in main)
-      .filter((s) => !(one === lead && s.thread === main!.id))
       .sort((a, b) => a.thread - b.thread);
-    const busy = seats.filter((s) => s.does !== "free");
-    const figure = forms[one.name];
-    if (one === lead) people.push({ name: one.name, figure, at: null, does: doesOf(one), lead: true });
-    else if (!busy.length) {
+    // (what the Lead does in main, they do at a desk of their own, which is there while they sit at no thread's)
+    const leads = one === lead;
+    const busy = seats.filter((s) => s.does !== "free" && !(leads && s.thread === main!.id));
+    const who = { figure: forms[one.name], ...(leads && { lead: true }) };
+    if (!busy.length) {
       // after a turn they stay at their desk for a while: at the one of the last turn
-      const stays = seats
-        .filter((s) => s.thread !== main!.id && s.m.last_turn_at && atThread(s.m, now))
+      const does = leads ? doesOf(one) : "free";
+      const last = seats
+        .filter((s) => (leads || s.thread !== main!.id) && s.m.last_turn_at && atThread(s.m, now))
         .sort((a, b) => Date.parse(b.m.last_turn_at!) - Date.parse(a.m.last_turn_at!))[0];
-      people.push({ name: one.name, figure, at: stays ? String(stays.thread) : null, does: "free" });
-      if (stays) at.add(stays.thread);
+      const stays = does === "free" && last && last.thread !== main!.id ? last.thread : null;
+      people.push({ ...who, name: one.name, at: stays === null ? null : String(stays), does });
+      if (stays !== null) at.add(stays);
     }
     busy.forEach((s, i) => {
-      const name = i || one === lead ? another(one.name, s.thread) : one.name;
-      people.push({ name, figure, at: String(s.thread), does: s.does });
+      people.push({ ...who, name: i ? another(one.name, s.thread) : one.name, at: String(s.thread), does: s.does });
       at.add(s.thread);
     });
   }
