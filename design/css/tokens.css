@@ -490,7 +490,6 @@
   --glass-filter: blur(var(--glass-blur)) saturate(1.18);
   --icon-row: 16px;
   --icon-inline: 14px;
-  --work-pulse: 2.4s;
 }
 
 /* Recompute material surfaces and shadows inside nested theme previews as well as the window. */

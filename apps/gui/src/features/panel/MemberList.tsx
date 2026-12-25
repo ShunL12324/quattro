@@ -22,6 +22,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon, Reshape } from "../../design";
+import { avatars } from "../../design/helpers";
 import i18n from "../../i18n";
 import { type Action as RunAction, ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
 import { focusComposer, jumpToMessage } from "../../lib/focus";
@@ -381,7 +382,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
               </span>
             ) : null}
             {working && (
-              <span className="member-stamp">
+              <span className="member-stamp" data-pulse={avatars().pulsePhase(m.name)}>
                 <StatusMark state="working" />
                 {live && <Elapsed since={run.started_at} />}
               </span>
