@@ -52,9 +52,45 @@ export interface Group {
   last_at?: string | null;
   at_work?: string[];
   waited_for?: string[];
+  /** On a project: here a thread is the task, and its cards are steps (`setThreadTasks`). Off, or absent
+   *  from an older daemon: threads and cards as they were. */
+  thread_tasks?: boolean;
+  /** On a thread of such a project: what it is for and how it stands. In the lists, with the thread
+   *  itself, and by the event `work`; a `group` event comes without it: keep the last one. */
+  work?: ThreadWork;
   /** Only in the app: a new thread the boss has not said the first words of (lib/threads.ts, draftThread). */
   draft?: boolean;
 }
+
+/** How a thread stands, worked out by the daemon; the first that applies:
+ *  - `done`: closed, with `result`
+ *  - `asks`: a question to the boss is open (`waiting` counts them)
+ *  - `working`: somebody works, or their turn is about to begin
+ *  - `waits`: nobody works, but something is awaited: another thread (`waiting_on`), a wake-up, a
+ *    running program
+ *  - `stopped`: it stands still although its owner was reminded once (not sent yet: the next version)
+ *  - `idle`: none of these, a talk that rests. */
+export type ThreadState = "idle" | "working" | "waits" | "asks" | "stopped" | "done";
+
+export interface ThreadWork {
+  /** What is to come out of it; "" until the owner or the boss says so. */
+  goal: string;
+  /** The member who answers for it (the thread's `is_lead` member). */
+  owner: string;
+  state: ThreadState;
+  /** Since when it is in that state. */
+  since: string;
+  /** The last progress anybody noted, in their words: the line that says where it stands. */
+  note: { who: string; text: string; at: string } | null;
+  /** Its steps (cards without subtasks). */
+  steps: { done: number; total: number };
+  /** Threads it waits on, and of those the ones still open. */
+  after: number[];
+  waiting_on: number[];
+}
+
+/** What a member's message says about the work. All but `note` wake whom they are for. */
+export type StepKind = "finished" | "question" | "answer" | "sent_back" | "problem" | "note";
 
 export interface Member {
   id: number;
@@ -142,6 +178,13 @@ export interface Message {
     via?: string;
     voice?: boolean;
     im?: string;
+    /** Said about the work, not only in the chat: what, the step (absent: the whole thread), and for an
+     *  answer the question's message. */
+    step?: { kind: StepKind; card?: number; answers?: number };
+    /** The boss's message now stands in another thread (its text stays here, for the line that says so) … */
+    moved_to?: { thread: number; message: number };
+    /** … and there, where it was first said. */
+    moved_from?: { thread: number; message: number };
     /** A question to the boss taken back when its thread was closed (its kind is chat from then on). */
     withdrawn?: boolean;
     /** Written by another group's lead (sender `lead@<group>`); computer null: the one this group is on. */
@@ -180,6 +223,9 @@ export interface Card {
   created_by: string;
   created_at: string;
   updated_at: string;
+  /** What is open on this step; null when nothing is, absent from an older daemon. `finished` waits for
+   *  the owner to accept it (done) or send it back; `sent_back`: its member goes on with it. */
+  open?: { kind: "finished" | "question" | "problem" | "sent_back"; by: string; message: number; at: string } | null;
   /** The card this one is a subtask of (one level only). A parent's status is derived from its subtasks. */
   parent?: number | null;
   /** Its subtasks, ascending. */
@@ -326,6 +372,8 @@ export interface QuotaWindow {
 export type DaemonEvent =
   | { kind: "group"; group: Group }
   | { kind: "group_removed"; group_id: number }
+  /** A thread's goal, owner, state or steps changed (whole; projects with `thread_tasks`). */
+  | { kind: "work"; group_id: number; work: ThreadWork }
   | { kind: "message"; group_id: number; message: Message }
   /** Words a member said while working (kind `aside`). */
   | { kind: "aside"; group_id: number; message: Message }
@@ -906,6 +954,20 @@ export class Api {
    *  (`thread_unfinished`, with what) unless `force`. */
   closeThread = (id: number, closed: boolean, force = false) =>
     this.gcall<Group>("POST", id, "/closed", { closed, force });
+  /** Switches a project to threads that are tasks, or back: nothing is lost either way. */
+  setThreadTasks = (project: number, on: boolean) =>
+    this.gcall<Group>("PATCH", project, "", { thread_tasks: on });
+  /** A thread's goal, its owner (a member's name; they are told), or the threads it waits on (all of
+   *  them, ids as the daemon has them). */
+  updateWork = (thread: number, patch: { goal?: string; owner?: string; after?: number[] }) =>
+    this.gcall<ThreadWork>("PATCH", thread, "/work", patch);
+  /** Moves a message of the boss's to another thread of the project (`to`), or into a new one it begins.
+   *  There its owner is woken; here the message stays with `meta.moved_to`. */
+  moveMessage = (id: number, message: number, to: { thread: number } | { title?: string }) =>
+    this.gcall<{ group: Group; message: Message }>("POST", id, `/messages/${message}/move`, to);
+  /** Takes such a move back (`id`, `message`: where it was first said): the thread is told to leave it, and
+   *  one that began with it and has nothing else is closed. */
+  undoMove = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/move`);
   updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel">>) =>
     this.gcall<Group>("PATCH", id, "", patch);
 
