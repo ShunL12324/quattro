@@ -61,6 +61,12 @@ async function confirmPadding(page, found) {
 }
 
 const tab = async (page, label) => {
+  // (in a small window the panel may be folded away)
+  const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
+  if (await folded.count()) {
+    await folded.click();
+    await page.waitForTimeout(400);
+  }
   await page.locator(".panel-tabs:visible [role=tab]").filter({ hasText: label }).first().click();
   await page.waitForTimeout(350);
 };
