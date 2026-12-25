@@ -749,9 +749,9 @@ pub fn keep_on_disk(path: &Path) -> Result<()> {
     let mut log = path.as_os_str().to_owned();
     log.push("-wal");
     std::thread::spawn(move || {
-        for n in 1u32.. {
+        for n in (1..=INTO_DATABASE_EVERY).cycle() {
             std::thread::sleep(ON_DISK_EVERY);
-            let done = if n % INTO_DATABASE_EVERY == 0 { to_disk(&conn) } else { log_to_disk(Path::new(&log)) };
+            let done = if n == INTO_DATABASE_EVERY { to_disk(&conn) } else { log_to_disk(Path::new(&log)) };
             if let Err(e) = done {
                 eprintln!("quattro: bringing the database to the disk: {e:#}");
             }

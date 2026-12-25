@@ -61,6 +61,12 @@ async function confirmPadding(page, found) {
 }
 
 const tab = async (page, label) => {
+  // (in a small window the panel may be folded away)
+  const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
+  if (await folded.count()) {
+    await folded.click();
+    await page.waitForTimeout(400);
+  }
   await page.locator(".panel-tabs:visible [role=tab]").filter({ hasText: label }).first().click();
   await page.waitForTimeout(350);
 };
@@ -323,6 +329,70 @@ export const SCENARIOS = [
     },
   },
   {
+    // a project nobody has begun a thread in: the column is there from the first frame, with main in it
+    name: "threads: only main",
+    run: async ({ page, snap }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "only main", detail });
+      const rows = page.locator(".thread-pane .thread-row");
+      if ((await rows.count()) !== 1 || (await rows.first().getAttribute("aria-current")) !== "page")
+        fail(`${await rows.count()} rows, not main alone and chosen`);
+      if (!(await page.locator(".group-head:visible h2").innerText()).startsWith("main"))
+        fail("the header is not main's");
+      out.push(...(await snap(await checks(page, [...all(".thread-pane"), ...all(".chat-pane > .group-head")]))));
+
+      // the first thread takes the hint's place; left blank, it brings it back
+      await page.locator(".thread-first .btn").click();
+      await page.waitForTimeout(400);
+      if ((await rows.count()) !== 2 || (await page.locator(".thread-first").count()))
+        fail("the hint stays beside a thread");
+      await rows.first().click();
+      await page.waitForTimeout(400);
+      if (!(await page.locator(".thread-first").count())) fail("a thread left blank takes the hint away");
+
+      await page.locator(".thread-pane .office-row").click();
+      await page.waitForTimeout(500);
+      if (!(await page.locator(".office-page:visible").count())) fail("the office does not open");
+      out.push(...(await snap(await checks(page, [...all(".office-head"), ...all(".office-page")]))));
+      await rows.first().click();
+      await page.waitForTimeout(400);
+
+      // loaded again: nothing moves once the projects are there; and a project that cannot have threads has no column
+      for (const threads of [true, false]) {
+        const other = await page.context().newPage();
+        if (!threads)
+          await other.route(/\/api\/groups(\/\d+)?(\?|$)/, async (route) => {
+            const res = await route.fetch();
+            const json = await res.json();
+            for (const g of Array.isArray(json) ? json : [json.group ?? json]) g.threads = false;
+            await route.fulfill({ response: res, json });
+          });
+        await other.addInitScript(() => {
+          window.__frames = [];
+          const look = () => {
+            const box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+            const [rail, chat] = [box(".rail"), box(".chat-pane .group-head")];
+            if (rail && chat) {
+              const now = `${!!box(".thread-pane")} ${Math.round(rail.width)} ${Math.round(chat.left)}`;
+              if (window.__frames.at(-1) !== now) window.__frames.push(now);
+            }
+            requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        });
+        await other.setViewportSize(page.viewportSize());
+        await other.goto(page.url());
+        await other.locator(".composer:visible").first().waitFor();
+        await other.waitForTimeout(600);
+        const frames = await other.evaluate(() => window.__frames);
+        if (frames.length !== 1) fail(`the frame moves while the app opens: ${frames.join(" → ")}`);
+        if (!frames.at(-1)?.startsWith(String(threads))) fail(`threads ${threads}: ${frames.at(-1)}`);
+        await other.close();
+      }
+      return out;
+    },
+  },
+  {
     // as the window narrows the projects fold, then the side panel, then the column; the chat keeps its room
     name: "threads: what gives way",
     threads: true,
@@ -378,8 +448,8 @@ export const SCENARIOS = [
       const group = await back.getAttribute("data-group");
       await other.click();
       await page.waitForTimeout(600);
-      if (await page.locator(".thread-pane:visible").count())
-        out.push({ check: "header", detail: "the other project has threads too" });
+      if ((await page.locator(".thread-pane:visible .thread-row").count()) !== 1)
+        out.push({ check: "header", detail: "the other project does not show its one thread" });
       out.push(...(await narrowHeader(at)));
       await page.locator(`.rail .group-row[data-group="${group}"]`).click();
       await page.waitForTimeout(400);
@@ -1438,6 +1508,73 @@ export const SCENARIOS = [
       await tab(page, "任务");
       await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await page.waitForTimeout(200);
+      return out;
+    },
+  },
+  {
+    // the button is for a reader who is away from the newest message, not for one it just came in for
+    // (last: its messages stay in the conversation)
+    name: "chat: no jump button at the newest message",
+    run: async ({ page, groupId }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "jump button", detail });
+      const history = page.locator(".history:visible").first();
+      const latest = page.locator(".conversation:visible .jump-latest").first();
+      let id = 2 ** 41;
+      const say = (kind = "chat") =>
+        page.evaluate(
+          ([group_id, id, kind]) =>
+            window.__layoutEvent({
+              kind: kind === "aside" ? "aside" : "message",
+              group_id,
+              message: {
+                id,
+                group_id,
+                sender: "kai",
+                text: "又一句。",
+                mentions: [],
+                kind,
+                reply_to: null,
+                attachments: [],
+                meta: null,
+                created_at: new Date().toISOString(),
+              },
+            }),
+          [groupId, id++, kind],
+        );
+      const gap = () => history.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+      const up = async (px) => {
+        await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        await page.waitForTimeout(300);
+        await history.evaluate((el, px) => (el.scrollTop -= px), px);
+        await page.waitForTimeout(400);
+      };
+      for (const px of [0, 3, 30, 45]) {
+        await up(px);
+        await say();
+        await page.waitForTimeout(400);
+        if ((await gap()) > 2 || !(await latest.isHidden()))
+          fail(
+            `a message that comes in ${px} px above the end: ${await gap()} px away, button ${await latest.isVisible()}`,
+          );
+      }
+      // further up the chat stays, and the button tells how many came
+      await up(200);
+      await say();
+      await say();
+      await page.waitForTimeout(400);
+      if ((await gap()) < 250) fail(`a message moved a reader 200 px above the end to ${await gap()} px`);
+      if (!/2/.test(await latest.innerText())) fail(`two new messages read "${await latest.innerText()}"`);
+      // the end comes to the reader: what is below them folds
+      for (let i = 0; i < 4; i++) await say("aside");
+      await up(0);
+      const run = page.locator(".history:visible .asides summary").last();
+      await run.click();
+      await up(80);
+      if (await latest.isHidden()) fail("no button 80 px above the end");
+      await run.click();
+      await page.waitForTimeout(500);
+      if ((await gap()) <= 2 && !(await latest.isHidden())) fail("the button stays after the end came to the reader");
       return out;
     },
   },

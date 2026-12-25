@@ -29,7 +29,7 @@ import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { followClicks } from "../lib/clicked";
 import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
-import { projectOf, several, threadsOf, threadTitle } from "../lib/threads";
+import { projectOf, several, threadsOn, threadTitle } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
@@ -362,10 +362,10 @@ export default function App() {
   const appRef = useRef<HTMLDivElement>(null);
 
   // Unified rail collapse: manual toggle persisted, auto-collapsed below <=965px.
-  // Where a project has threads the conversation keeps about 500 px beside their column: as the window narrows,
+  // Where projects can have threads the conversation keeps about 500 px beside their column: as the window narrows,
   // first the projects fold to icons, then the side panel folds away (it opens over the conversation), last the
   // column goes. The same widths hold in every project, so the frame does not move from one to the other.
-  const threaded = useStore((s) => s.groups.some((g) => threadsOf(s.groups, g.id).length > 0));
+  const threaded = useStore((s) => !s.groups.length || s.groups.some((g) => g.threads));
   const narrow = useMediaQuery(threaded ? "(max-width: 1320px)" : "(max-width: 965px)");
   const [manualCompact, setManualCompact] = useState(loadRailCompact);
   const [narrowExpanded, setNarrowExpanded] = useState(false);
@@ -376,7 +376,7 @@ export default function App() {
   }
   const project = activeGroup && projectOf(activeGroup);
   const noColumn = useMediaQuery(NO_THREAD_COLUMN);
-  const threadPane = useStore((s) => !noColumn && active !== null && several(s.groups, active));
+  const threadPane = useStore((s) => !noColumn && active !== null && threadsOn(s.groups, active));
   const tight = useMediaQuery("(max-width: 1180px)") && threaded;
   const foldedPanel = useRef(false);
   const folding = useRef(false);
@@ -522,8 +522,8 @@ export default function App() {
   }, [error]);
 
   const head = groupsLoaded && active !== null;
-  // the office has no side panel; without threads beside main there is no office
-  const office = useStore((s) => s.view === "office" && s.active !== null && several(s.groups, s.active)) && head;
+  // the office has no side panel; where a project cannot have threads there is no office
+  const office = useStore((s) => s.view === "office" && s.active !== null && threadsOn(s.groups, s.active)) && head;
   const panel = head && !office;
   // every detail is a page of the dock: a member's and a task's here; a file's, a diff's, a document's and
   // the project overview from their tab

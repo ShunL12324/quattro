@@ -334,5 +334,5 @@ export async function install(page, { groupId }, { threads = false } = {}) {
       });
     },
   );
-  return { working: WORKING };
+  return { working: WORKING, groupId };
 }
