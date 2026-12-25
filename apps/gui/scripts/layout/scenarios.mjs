@@ -1693,4 +1693,58 @@ export const SCENARIOS = [
       return out;
     },
   },
+  {
+    // a chat at its end lets go of its older rows, and a notice comes in above the last row before the browser
+    // has told where that left the view
+    name: "chat: stays at its end while older rows are let go",
+    run: async ({ page, groupId }) => {
+      const got = await page.evaluate(async (group_id) => {
+        const el = [...document.querySelectorAll(".history")].find((x) => x.offsetParent);
+        el.scrollTop = el.scrollHeight;
+        await new Promise((r) => setTimeout(r, 400));
+        let id = 2 ** 42;
+        const say = (kind, text) =>
+          window.__layoutEvent({
+            kind: "message",
+            group_id,
+            message: {
+              id: ++id,
+              group_id,
+              sender: kind === "system" ? "system" : "kai",
+              text,
+              kind,
+              mentions: [],
+              reply_to: null,
+              attachments: [],
+              meta: null,
+              created_at: new Date().toISOString(),
+            },
+          });
+        let [cuts, left, high] = [0, 0, 0];
+        const rows = new MutationObserver(() => {
+          const height = el.scrollHeight;
+          const last = [...el.querySelectorAll(".vrow")].at(-1);
+          const cut = height < high - 3000 && last.dataset.key.startsWith("s");
+          high = cut ? 0 : Math.max(high, height);
+          if (!cut) return;
+          cuts++;
+          say("system", "一条动态");
+        });
+        rows.observe(el, { childList: true, subtree: true });
+        const anchor = new MutationObserver(() => (left += el.style.overflowAnchor === "auto" ? 1 : 0));
+        anchor.observe(el, { attributeFilter: ["style"] });
+        for (let i = 0; i < 700; i++) {
+          say(i % 2 ? "aside" : "chat", `第 ${i} 句`);
+          await new Promise((r) => setTimeout(r, 5));
+        }
+        await new Promise((r) => setTimeout(r, 600));
+        rows.disconnect();
+        anchor.disconnect();
+        return { cuts, left, gap: Math.round(el.scrollHeight - el.clientHeight - el.scrollTop) };
+      }, groupId);
+      if (!got.cuts) return [{ check: "stays at the end", detail: "no older rows were let go of" }];
+      if (!got.left && got.gap <= 2) return [];
+      return [{ check: "stays at the end", detail: `left it ${got.left} times by itself, now ${got.gap} px above it` }];
+    },
+  },
 ];
