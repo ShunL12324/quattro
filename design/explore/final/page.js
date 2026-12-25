@@ -1,21 +1,22 @@
-// The right panel for "a thread is a task" (#card-1179): a clickable page in the app's own window, made-up work.
+// The final version of the new look (#card-1198): one page to click through, in the app's own window, made-up work.
 import "../../../apps/gui/src/styles/index.css";
 import "./page.css";
 import "@design/js/lib/icons.js";
 import { installSurfaces } from "../../../apps/gui/src/design/surfaces";
-import { cards, HEAD, JOB, mainChat, project, threads } from "./data.js";
-import { events, LAST, size, smallChat } from "./hq.js";
-import { exchanges, names, stretches, TALK } from "./talk.js";
+import { HEAD, JOB, mainChat, project, threads } from "./data.js";
+import { size, smallChat } from "./hq.js";
+import { mountOffice } from "./office.js";
+import { exchanges, names, stretches } from "./talk.js";
 import shell from "./shell.html?raw";
-import fewRoom from "./room-few.html?raw";
 import { F, W } from "./words.js";
 
 const $ = (s, e = document) => e.querySelector(s);
 const heads = import.meta.glob("../../people/*-head.webp", { eager: true, query: "?inline", import: "default" });
 const headOf = (n) => heads[`../../people/${n}-head.webp`];
 const url = new URLSearchParams(location.search);
-const view = { open: "checkout", on: true, lang: 0, theme: "dark", narrow: false, today: false, size: 0, office: false, missing: false, members: null, apart: false };
+const view = { open: "main", lang: 0, theme: "dark", size: 0, brief: false };
 const folds = new Map(); // what the boss folded or opened, by thread and part
+
 
 $("#root").innerHTML = shell.replace(/^<html[^>]*>/, "").replace(/\/assets\/([a-z]+)-head-[^"]*\.webp/g, (_, n) => headOf(n));
 installSurfaces();
@@ -28,7 +29,6 @@ const w = (k) => T(W[k]);
 const icon = (n, size = 16) => `<span class="svgbox">${window.QIcons.icon(n, { size })}</span>`;
 const face = (n, cls = "av--sm") => `<span class="av ${cls}"><img class="face" src="${headOf(HEAD[n])}" alt="" draggable="false"></span>`;
 const by = (id) => threads.find((t) => t.id === id);
-const count = (t, s) => t.steps.filter((x) => x.state === s).length;
 
 // ---- rows
 
@@ -46,6 +46,7 @@ const RING = {
   waits: () => ring("muted", { waiting: true }),
   done: () => `<span class="rp-ring good">${window.QIcons.icon("check", { size: 16 })}</span>`,
 };
+RING.failed = () => `<span class="rp-ring rp-bad">${window.QIcons.icon("warning", { size: 16 })}</span>`;
 RING.new = RING.works; RING.idle = RING.next;
 const row = ({ mark, title, sub = "", end = "", cls = "", attr = "" }) =>
   `<button type="button" class="rp-row ${cls}" ${attr}>${mark}<span class="rp-text"><span class="rp-title">${title}</span>${sub || end ? `<span class="rp-sub"><span class="rp-sub-in">${sub}</span>${end ? `<span class="rp-end">${end}</span>` : ""}</span>` : ""}</span></button>`;
@@ -53,7 +54,7 @@ const who = (n) => (n ? `${face(n)}<span class="rp-who">${n}</span>` : "");
 const heading = (label, extra = "", tail = "") => `<div class="rp-heading"><h3>${label}</h3>${extra ? `<span class="rp-count">${extra}</span>` : ""}${tail}</div>`;
 const section = (name, html, cls = "") => (html ? `<section class="rp-part ${cls}" data-part="${name}">${html}</section>` : "");
 function fold(key, label, body, { open = false, mark = "", sub = "" } = {}) {
-  const id = `${view.on ? view.open : "off"}/${key}`, is = folds.get(id) ?? open;
+  const id = `${view.open}/${key}`, is = folds.get(id) ?? open;
   return `<div class="rp-fold"><button type="button" class="rp-foldline" aria-expanded="${is}" data-fold="${esc(id)}">${mark}<span class="rp-foldlabel">${label}</span>${sub ? `<span class="rp-foldsub">${sub}</span>` : ""}<span class="rp-chev">${window.QIcons.icon("chevron-right", { size: 14 }) ?? ""}</span></button><div class="unfold ${is ? "is-open" : ""}" ${is ? "" : "inert"}><div>${body}</div></div></div>`;
 }
 const counts = (f) => `<span class="change-counts">${f.add ? `<small class="chg-add">+${f.add}</small>` : ""}${f.del ? `<small class="chg-del">−${f.del}</small>` : ""}</span>`;
@@ -64,39 +65,64 @@ function fileRow(f) {
 const sum = (files) => counts({ add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0) });
 const sep = `<i class="rp-sep">·</i>`;
 
-/** What a finished step has to show for itself. `data-missing`: what Quattro does not record yet. */
+/** What a finished step has to show for itself. */
 const passedRows = (l) => l.length ? l.map((c) => `<li class="ok">${window.QIcons.icon("check", { size: 14 })}<span>${T(c)}</span></li>`).join("") : `<li class="none"><span>${w("nochecks")}</span></li>`;
-const untriedRows = (l) => l.map((c) => `<li class="open"><i></i><span>${T(c)}</span></li>`).join("");
 const proof = (s) => `<div class="rp-proof"><dl>
   <dt>${w("changed")}</dt><dd>${s.files.length ? s.files.map(fileRow).join("") : `<span class="none">${w("nofiles")}</span>`}</dd>
-  <dt>${w("passed")}</dt><dd><ul>${passedRows(s.passed)}</ul></dd>
-  ${s.untried.length ? `<dt>${w("untried")}</dt><dd data-missing><ul>${untriedRows(s.untried)}</ul></dd>` : ""}</dl></div>`;
+  <dt>${w("passed")}</dt><dd><ul>${passedRows(s.passed)}</ul></dd></dl></div>`;
 function doneRow(s, key) {
-  const said = [s.files.length ? T(F.files(s.files.length)) : "", s.passed.length ? T(F.passed(s.passed.length)) : "", s.untried.length ? T(F.untried(s.untried.length)) : ""].filter(Boolean).join(sep);
-  const id = `${view.on ? view.open : "off"}/${key}`, is = folds.get(id) ?? false;
+  const said = [s.files.length ? T(F.files(s.files.length)) : "", s.passed.length ? T(F.passed(s.passed.length)) : ""].filter(Boolean).join(sep);
+  const id = `${view.open}/${key}`, is = folds.get(id) ?? false;
   return `<div class="rp-fold rp-donestep">${row({ mark: RING.done(), title: T(s.title), sub: `${who(s.who)}${said ? sep + said : ""}`, cls: "is-done", attr: `aria-expanded="${is}" data-fold="${esc(id)}"` })}<div class="unfold ${is ? "is-open" : ""}" ${is ? "" : "inert"}><div>${proof(s)}</div></div></div>`;
 }
-const liveRow = (s, i) => row({ mark: s.parts ? ring("accent", { part: s.done / s.total, running: true }) : RING.works(), title: T(s.title), sub: `${who(s.who)}${sep}<span class="rp-doing">${T(s.doing)}</span>`, end: T(F.min(s.min)), attr: `data-task data-step="${i}"` });
-const nextRow = (s) => row({ mark: RING.next(), title: T(s.title), sub: `${s.who ? who(s.who) + sep : ""}<span class="rp-doing">${T(s.why)}</span>`, cls: "is-next", attr: "data-task" });
-const askCard = (t, link) => `<div class="rp-ask"><div class="rp-ask-top">${icon("choice", 14)}<span>${w("yours")}</span><span class="rp-end">${T(F.min(t.min))}</span></div><p>${T(t.ask.text)}</p>
-  <div class="rp-ask-foot"><span class="rp-sub-in">${link ? `<button type="button" class="rp-link" data-open="${t.id ?? ""}">${T(t.title)}</button>` : `${face(t.ask.who)}<span>${T(F.asks(t.ask.who))}${sep}${T(F.holds(t.ask.holds))}</span>`}</span><button type="button" class="btn primary mini" data-answer="${t.id ?? ""}">${w("answer")}</button></div></div>`;
+const liveRow = (s, i) => row({ mark: s.parts ? ring("accent", { part: s.done / s.total, running: true }) : RING.works(), title: T(s.title), sub: `${who(s.who)}${sep}<span class="rp-doing">${T(s.doing)}</span>`, end: T(F.min(s.min)), attr: `data-step="${esc(L(s.title))}"` });
+const nextRow = (s) => row({ mark: RING.next(), title: T(s.title), sub: `${s.who ? who(s.who) + sep : ""}<span class="rp-doing">${T(s.why)}</span>`, cls: "is-next", attr: `data-step="${esc(L(s.title))}"` });
 
-let pageOpen = null;
+// ---- who sits where
 
-// ---- the panel's pages
+/** One desk for each person: with the thread that asks, failed or runs a step of theirs. */
+function seats() {
+  const seen = new Map(), sit = (n, t, does, doing, min) => n && n !== "Lead" && !seen.has(n) && seen.set(n, { who: n, in: t, does, doing, min });
+  const does = (d) => (/^(Reading|Opening)/.test(d) ? "read" : /^(Running|Sent|Made|Copied|Starting)/.test(d) ? "watch" : "type");
+  for (const t of threads) {
+    if (t.state === "asks") sit(t.ask.who, t, "ask", W.asksYou, t.min);
+    if (t.state === "failed") sit(t.owner, t, "stuck", t.why, t.min);
+    if (t.state === "new") sit(t.owner, t, "read", t.doing, t.min);
+    for (const s of t.steps) if (s.state === "works") sit(s.who, t, does(s.doing[0]), s.doing, s.min);
+  }
+  return [...seen.values()];
+}
+const resting = () => { const at = seats().map((s) => s.who); return Object.keys(HEAD).filter((n) => n !== "Lead" && !at.includes(n)); };
+const URGENT = { asks: 0, failed: 1, works: 2, new: 2, waits: 3, idle: 4 };
+const onFloor = () => threads.filter((t) => t.state in URGENT).sort((a, b) => URGENT[a.state] - URGENT[b.state]);
+function floorData() {
+  const at = seats();
+  return {
+    groups: onFloor().map((t) => ({ id: t.id, state: { asks: "ask", failed: "failed", works: "work", new: "work" }[t.state] ?? "still" })),
+    people: Object.entries(HEAD).map(([name, figure]) => { const s = at.find((x) => x.who === name); return { name, figure, at: s?.in.id ?? null, does: s?.does ?? (name === "Lead" ? "type" : "free"), ...(name === "Lead" ? { lead: true } : {}) }; }),
+  };
+}
+/** The words under a group of desks: its title, and why it looks as it does. */
+function label(id) {
+  if (id === "lead") return { title: "Lead", note: w("leadNote") };
+  if (id === "free") return { title: T(F.free(resting().length)), note: "" };
+  const t = by(id); if (!t) return null;
+  const n = seats().filter((s) => s.in === t).length;
+  const note = t.state === "asks" ? w("asksYou") : t.state === "failed" ? w("failed") : t.state === "waits" ? T(F.waitsFor((by(t.after) ?? t).title)) : t.state === "idle" ? w("nobody") : T(F.atWork(n)) + (t.min ? sep + T(F.min(t.min)) : "");
+  return { title: T(t.title), note, tone: { asks: "warn", failed: "bad" }[t.state] ?? "", ask: t.state === "asks" };
+}
 
-const PLACES = [["files", "folder"], ["commits", "history"], ["library", "book"], ["settings", "gear"]];
-const places = () => `<div class="rp-places" role="toolbar" aria-label="${T(["Project", "项目"])}">${PLACES.map(([k, i]) => `<button type="button" class="ib mini" data-place="${k}" title="${w(k)}" aria-label="${w(k)}" aria-pressed="${pageOpen === k}">${icon(i)}</button>`).join("")}</div>`;
+// ---- the panel: in Headquarters the team, in a thread its goal, steps and changes
+
 const top = (mark, words, count) => `<div class="rp-top">${mark}<b>${words}</b><span class="rp-count">${count}</span></div>`;
-
 function threadPage(t) {
   const live = t.steps.filter((s) => s.state === "works"), next = t.steps.filter((s) => s.state === "next"), fin = t.steps.filter((s) => s.state === "done");
-  const state = [RING[t.state](), w(t.state), t.steps.length && t.state !== "done" ? T(view.narrow ? F.parts(fin.length, t.steps.length) : F.steps(fin.length, t.steps.length)) : t.state === "done" ? `${t.time}${sep}${T(F.took(t.min))}` : ""];
-  const head = `${top(...state)}<header class="rp-head">${t.state === "done" ? `<p class="rp-goal">${T(t.result)}</p>` : ""}<div class="rp-owner">${t.owner ? `${face(t.owner, "")}<b>${t.owner}</b><span>${w("owner")}</span>${t.doing ? `<span class="rp-end">${T(t.doing)}</span>` : ""}` : `<span>${w("noOwner")}</span>`}</div></header>`;
+  const state = top(RING[t.state](), w(t.state), t.steps.length && t.state !== "done" ? T(F.steps(fin.length, t.steps.length)) : t.state === "done" ? `${t.time}${sep}${T(F.took(t.min))}` : "");
+  const owner = `<div class="rp-owner">${t.owner ? `${face(t.owner, "")}<b>${t.owner}</b><span>${w("owner")}</span>${t.doing ? `<span class="rp-end">${T(t.doing)}</span>` : ""}` : `<span>${w("noOwner")}</span>`}</div>`;
   const finished = fin.length ? fold("fin", T(F.finished(fin.length)), fin.map((s, i) => doneRow(s, `s${i}`)).join(""), { mark: RING.done() }) : "";
-  if (t.state === "done")
-    return head + section("proof", heading(w("checks")) + `<ul class="rp-checks">${passedRows(t.passed)}<li class="label" data-missing>${t.untried.length ? w("untried") : ""}</li>${t.untried.length ? untriedRows(t.untried) : ""}</ul>`) + changes(t) + section("steps", finished);
-  return head + section("ask", t.ask ? askCard(t) : "") +
+  const headHtml = state + briefPart(t) + owner + (t.state === "failed" ? `<div class="rp-ask rp-failed"><p>${T(t.why)}</p><div class="rp-ask-foot"><span class="rp-sub-in">${T(t.kept)}</span><button type="button" class="btn mini" data-again="${t.id}">${w("again")}</button></div></div>` : "");
+  if (t.state === "done") return headHtml + section("proof", heading(w("checks")) + `<ul class="rp-checks">${passedRows(t.passed)}</ul>`) + changes(t) + section("steps", finished);
+  return headHtml +
     section("live", live.length ? heading(w("works"), live.length) + live.map(liveRow).join("") : "") +
     section("next", next.length ? heading(w("next"), next.length) + next.map(nextRow).join("") : "") +
     section("steps", finished) + changes(t) +
@@ -104,206 +130,157 @@ function threadPage(t) {
 }
 function changes(t) {
   const max = 6, first = t.files.slice(0, max), others = t.files.slice(max);
-  if (!t.files.length) return "";
-  return section("changes", heading(w("changes"), T(F.files(t.files.length)), sum(t.files)) + first.map(fileRow).join("") + (others.length ? fold("files", T(F.more(others.length)), others.map(fileRow).join("")) : "") +
-    `<button type="button" class="rp-foldline rp-rest" data-place="commits"><span class="rp-foldlabel">${w("rest")}</span><span class="rp-foldsub">${w("restSub")}</span></button>`);
+  return t.files.length ? section("changes", heading(w("changes"), T(F.files(t.files.length)), sum(t.files)) + first.map(fileRow).join("") + (others.length ? fold("files", T(F.more(others.length)), others.map(fileRow).join("")) : "")) : "";
 }
-const threadRow = (t) => {
-  const s = t.steps.find((x) => x.state === "works"), n = count(t, "done"), total = t.steps.length;
-  const sub = t.state === "waits" ? T(F.waitsFor((by(t.after) ?? t).title)) : t.state === "done" ? T(F.files(t.files.length)) + sep + T(F.passed(t.passed.length)) + (t.untried.length ? sep + T(F.untried(t.untried.length)) : "") : t.state === "idle" ? `<span class="rp-warn">${w("owned")}</span>` : T(s?.doing ?? t.doing ?? "");
-  const mark = t.state === "works" ? ring("accent", { part: total ? n / total : 0, running: true }) : RING[t.state]();
-  return row({ mark, title: T(t.title), sub: `${t.owner ? who(t.owner) + sep : ""}<span class="rp-doing">${sub}</span>`, end: t.state === "done" ? t.time : total ? T(F.parts(n, total)) : "", cls: `is-${t.state === "done" ? "done" : t.state === "works" || t.state === "new" ? "live" : "next"}`, attr: `data-open="${t.id}"` });
-};
-/** Many questions at once stay one block: the question, its thread, one button each. */
-const askList = (l) => `<div class="rp-ask rp-asks"><div class="rp-ask-top">${icon("choice", 14)}<span>${w("yours")}</span><span>${l.length}</span></div>${l.map((t) => `<div class="rp-askrow"><span class="rp-text"><b>${T(t.ask.text)}</b><button type="button" class="rp-link" data-open="${t.id}">${T(t.title)}</button></span><span class="rp-end">${T(F.min(t.min))}</span><button type="button" class="btn mini" data-answer="${t.id}">${w("answer")}</button></div>`).join("")}</div>`;
-function mainPage() {
-  const of = (...s) => threads.filter((t) => s.includes(t.state));
-  const ask = of("asks"), live = of("works", "new"), still = [...of("idle"), ...of("waits")], fin = of("done"), free = resting();
-  const list = (name, label, l) => section(name, l.length ? heading(label, l.length) + l.map(threadRow).join("") : "");
-  return top("", w("project"), T(F.threads(threads.length))) + section("ask", ask.length > 1 ? askList(ask) : ask.map((t) => askCard(t, true)).join("")) + list("live", w("works"), live) + list("next", w("waits"), still) +
-    section("steps", fin.length ? fold("fin", w("done"), fin.map(threadRow).join(""), { mark: RING.done(), sub: fin.length }) : "") +
-    section("free", free.length ? heading(w("free"), free.length) + people(free) : "") +
-    section("changes", `<button type="button" class="rp-foldline rp-rest" data-place="commits"><span class="rp-foldlabel">${w("loose")}</span><span class="rp-foldsub">${w("looseSub")}</span></button>`);
-}
-function offPage() {
-  const all = cards.asks.length + cards.works.length + cards.next.length;
-  return top("", w("tasks"), all) + section("ask", cards.asks.map((t) => askCard(t, true)).join("")) +
-    section("live", heading(w("works"), cards.works.length) + cards.works.map((s, i) => liveRow(s, i) + (s.parts ? `<div class="rp-children">${s.parts.map((p, j) => (p.state === "works" ? liveRow(p, j) : nextRow(p))).join("")}</div>` : "")).join("")) +
-    section("next", heading(w("next"), cards.next.length) + cards.next.map(nextRow).join("")) +
-    section("steps", fold("fin", w("done"), cards.done.map(([d, n, l], i) => heading(T(d), n) + l.map((s, j) => doneRow(s, `d${i}-${j}`)).join("") + (n > l.length ? `<button type="button" class="rp-foldline rp-more" data-task>${T(F.more(n - l.length))}</button>` : "")).join(""), { mark: RING.done(), sub: 300 })) +
-    section("changes", `<button type="button" class="rp-foldline rp-rest" data-place="commits"><span class="rp-foldlabel">${w("allChanges")}</span><span class="rp-foldsub">${w("allChangesSub")}</span></button>`);
+const memberRow = (s) => row({ mark: face(s.who, ""), title: `${s.who}<i>${T(JOB[s.who])}</i>`, sub: `<span class="rp-doing">${T(s.doing)}</span>`, end: s.min ? T(F.min(s.min)) : "", cls: `rp-person ${s.does === "ask" ? "is-ask" : s.does === "stuck" ? "is-stuck" : ""}`, attr: `data-open="${s.in.id}" title="${T(s.in.title)}"` });
+const person = (n) => `<span class="rp-rest-one" title="${T(JOB[n])}">${face(n, "")}<span>${n}</span></span>`;
+function teamPage() {
+  const live = seats(), free = resting();
+  return top("", w("members"), Object.keys(HEAD).length) +
+    section("live", live.length ? heading(w("works"), live.length) + live.map(memberRow).join("") : "") +
+    section("free", free.length ? heading(w("free"), free.length) + `<div class="rp-resting">${free.map(person).join("")}</div>` : "") +
+    `<button type="button" class="rp-foldline rp-add">${icon("plus", 16)}<span class="rp-foldlabel">${w("addMember")}</span></button>`;
 }
 
-// ---- the members, at the foot of the project's own panel. A thread names its people in its steps
+// ---- the project's own pages: they open where the chat is, under the floor, from the four words below the threads
 
-function atWork() {
-  const seen = new Map();
-  for (const t of threads) for (const s of t.id === "db" && view.size < 1 && view.open !== "db" ? t.steps.slice(0, 1) : t.steps) if (s.state === "works" && !seen.has(s.who)) seen.set(s.who, { ...s, in: t });
-  return [...seen.values()];
-}
-const resting = () => { const at = atWork().map((s) => s.who); return Object.keys(HEAD).filter((n) => !at.includes(n)); };
-const person = (n) => `<button type="button" class="rp-rest-one" data-task title="${T(JOB[n])}">${face(n)}<span>${n}</span></button>`;
-const people = (l) => { const max = 9, more = l.slice(max); return `<div class="rp-resting">${l.slice(0, max).map(person).join("")}</div>${more.length ? fold("free", T(F.more(more.length)), `<div class="rp-resting">${more.map(person).join("")}</div>`) : ""}`; };
-const memberRow = (s) => `<button type="button" class="rp-member" data-task>${face(s.who)}<b>${s.who}</b><span class="rp-doing">${T(s.doing)}</span><span class="rp-end">${T(F.min(s.min))}</span></button>`;
-const fullRoom = $(".office-room").outerHTML;
-const room = () => (view.size < 0 ? fewRoom : fullRoom);
-function foot() {
-  const live = atWork(), open = view.members ?? view.size < 0;
-  return `<footer class="rp-foot"><button type="button" class="rp-foldline" data-members aria-expanded="${open}"><span class="rp-stack">${live.slice(0, 5).map((s) => face(s.who)).join("")}</span><span class="rp-foldlabel">${T(F.atWork(live.length))}</span><span class="rp-chev">${window.QIcons.icon("chevron-right", { size: 14 })}</span></button>
-  <div class="unfold ${open ? "is-open" : ""}" ${open ? "" : "inert"}><div><div class="rp-team"><button type="button" class="rp-room" data-office title="${w("office")}">${room()}</button>${live.map(memberRow).join("")}<button type="button" class="rp-foldline" data-task>${icon("plus", 14)}<span class="rp-foldlabel">${w("addMember")}</span></button></div></div></div></footer>`;
-}
-
-// ---- the project's own pages, read where the chat is
-
-function openPage(kind, path) {
+let pageOpen = null;
+const PLACES = [["files", "folder"], ["commits", "history"], ["library", "book"], ["settings", "gear"]];
+function openPage(kind, what) {
   pageOpen = kind;
   $(".rp-page")?.remove();
-  document.querySelectorAll("[data-place]").forEach((b) => b.matches(".ib") && b.setAttribute("aria-pressed", String(b.dataset.place === kind)));
+  left();
+  $(".conversation").inert = !!kind;
   if (!kind) return;
   const p = document.createElement("section");
   p.className = "rp-page";
   const line = (a, b, c = "") => `<div class="rp-line"><span class="rp-text"><span class="rp-title">${a}</span>${b ? `<span class="rp-sub">${b}</span>` : ""}</span><span class="rp-end">${c}</span></div>`;
+  const step = kind === "step" && by(view.open).steps.find((s) => L(s.title) === what);
   const body = {
-    files: () => `<div class="rp-tree">${project.files.map(([f, d]) => `<button type="button" class="rp-file" style="--d:${d - 1}" data-task>${icon(/\./.test(f) ? "file" : "folder")}<span class="rp-filename"><b>${esc(f.split("/").pop())}</b></span></button>`).join("")}</div>`,
-    commits: () => project.commits.map(([m, who, at]) => line(T(m), `${face(who)}${who}`, at)).join(""),
+    files: () => `<div class="rp-tree">${project.files.map(([f, d]) => (/\./.test(f) ? `<button type="button" class="rp-file" style="--d:${d - 1}" data-diff="${f}">${icon("file")}<span class="rp-filename"><b>${esc(f.split("/").pop())}</b></span></button>` : `<div class="rp-file" style="--d:${d - 1}">${icon("folder")}<span class="rp-filename"><b>${esc(f.split("/").pop())}</b></span></div>`)).join("")}</div>`,
+    commits: () => project.commits.map(([m, n, at]) => line(T(m), `${face(n, "")}${n}`, at)).join(""),
     library: () => project.library.map(([a, b]) => line(T(a), T(b))).join(""),
     settings: () => project.settings.map(([a, b]) => line(T(a), "", T(b))).join(""),
+    step: () => `<div class="rp-stepline">${RING[step.state]()}<span>${w(step.state)}</span>${step.who ? sep + who(step.who) : ""}${step.min ? sep + T(F.min(step.min)) : ""}</div><p class="rp-steptext">${T(step.doing ?? step.why ?? "")}</p>${step.files ? proof(step) : ""}`,
     diff: () => `<div class="diff-scroll"><div class="diff-lines"><div class="rp-code ctx">export function Checkout() {</div><div class="rp-code del">  return &lt;Steps pages={3} /&gt;;</div><div class="rp-code ins">  return (</div><div class="rp-code ins">    &lt;OnePage&gt;</div><div class="rp-code ins">      &lt;Address /&gt;</div><div class="rp-code ins">      &lt;Payment /&gt;</div><div class="rp-code ins">    &lt;/OnePage&gt;</div><div class="rp-code ins">  );</div><div class="rp-code ctx">}</div></div></div>`,
   }[kind]();
-  p.innerHTML = `<header><h2>${path ? esc(path) : w(kind)}</h2><button type="button" class="ib mini" data-close aria-label="${w("close")}" title="${w("close")} (Esc)">${icon("close")}</button></header><div class="rp-page-in">${body}</div>`;
-  $(".main-card").append(p);
+  p.innerHTML = `<header><h2>${what ? esc(what) : w(kind)}</h2><button type="button" class="ib mini" data-close aria-label="${w("close")}" title="${w("close")} (Esc)">${icon("close")}</button></header><div class="rp-page-in">${body}</div>`;
+  $(".main-body").append(p);
 }
 
 // ---- the window around it
 
-const main = $(".main-card"), pane = $(".thread-pane"), panel = $(".panel");
-const old = panel.innerHTML;
+const main = $(".main-card"), pane = $(".thread-pane"), panel = $(".panel"), stream = $(".stream"), history = $(".history");
 const YOU = $(".message.own .av").outerHTML;
-$(".group-head .folder-link .clip").textContent = "~/shop";
-$(".thread-pane-head").insertAdjacentHTML("afterend", `<div class="rp-hq"></div><div class="rp-places-left"></div>`);
-$(".group-head").insertAdjacentHTML("beforeend", `<section class="thread-line"></section>`);
+$(".thread-pane-head").insertAdjacentHTML("afterend", `<div class="rp-hq"></div>`);
+pane.insertAdjacentHTML("beforeend", `<nav class="rp-places"></nav>`);
+for (const x of [".tool", ".folder-actions", ".find-trigger"]) $(`.group-head ${x}`)?.remove();
+main.classList.add("with-threads"); main.prepend(pane);
+panel.classList.add("rp"); panel.innerHTML = `<div class="rp-scroll"></div>`;
+$(".group-head .fill").insertAdjacentHTML("afterend", `<button type="button" class="btn mini rp-new" data-open="blank">${icon("plus", 14)}<span></span></button>`);
+$(".group-head h2").insertAdjacentHTML("beforebegin", `<button type="button" class="rp-back" data-open="main"></button>`);
 
+// the words of the window itself, in the chosen language
+const FRAME = [];
+{ const known = new Map([["Search", "搜索"], ["Decisions", "决定"], ["This computer", "这台电脑"], ["Remote control", "远程控制"], ["You", "你"], ["Shop", "商店"], ["Garden planner", "花园规划"], ["Tax letters", "税务信件"]]);
+  const walk = document.createTreeWalker($("#root"), NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const zh = known.get(walk.currentNode.data.trim()); if (zh) FRAME.push([walk.currentNode, walk.currentNode.data, zh]); } }
+if (innerWidth < 1100) { $(".desktop").classList.add("no-panel"); $(".dock-toggle")?.setAttribute("aria-expanded", "false"); }
+
+let query = "";
 function left() {
-  const last = (t) => (t.state === "asks" ? t.ask.text : (t.chat.at(-1)?.[2] ?? t.title));
-  const one = (t) => `<button type="button" class="nav-row group-row thread-row ${view.open === t.id ? "selected chosen" : ""}" data-open="${t.id}"><span class="thread-top"><span class="clip fill thread-title">${T(t.title)}</span><time>${t.time}</time></span><span class="thread-last" ${t.state === "asks" ? 'data-need="ask"' : ""}><span class="clip fill">${T(last(t))}</span></span></button>`;
-  const part = (k, label, l) => (l.length ? `<section data-part="${k}"><h3>${label} <span>${l.length}</span></h3>${l.map(one).join("")}</section>` : "");
-  const of = (...s) => threads.filter((t) => s.includes(t.state));
-  const wait = of("asks").length;
-  $(".rp-hq").innerHTML = view.today ? "" : `<button type="button" class="rp-hqrow ${view.open === "main" ? "is-on" : ""}" data-open="main"><span class="rp-hqicon">${icon("grid", 18)}</span><span class="rp-text"><b>${w("main")}</b><span>${T(F.atWork(atWork().length))}${wait ? `${sep}<span class="rp-warn">${T(F.waitYou(wait))}</span>` : ""}</span></span></button>`;
-  $(".thread-list").innerHTML = (view.today ? `<section data-part="main"><button type="button" class="nav-row group-row office-row"><span class="svgbox">${window.QIcons.icon("grid", { size: 16 })}</span><span class="clip fill">${w("officeName")}</span><span class="office-count">8</span></button><button type="button" class="nav-row group-row thread-row ${view.open === "main" ? "selected chosen" : ""}" data-open="main"><span class="thread-top"><span class="clip fill thread-title">${L(["main", "main"])}</span><time>20:02</time></span><span class="thread-last"><span class="clip fill">${T(mainChat[3][2])}</span></span></button></section>` : "") +
-    part("needs", w("asks"), of("asks")) + part("busy", w("works"), of("works", "new")) + part("still", w("waits"), of("waits", "idle")) + part("done", w("done"), of("done"));
-  $(".rp-places-left").innerHTML = view.today ? "" : places();
+  const last = (t) => (t.state === "asks" ? t.ask.text : t.state === "failed" ? t.why : (t.chat.at(-1)?.[2] ?? t.title));
+  const one = (t) => `<button type="button" class="nav-row group-row thread-row ${view.open === t.id ? "selected chosen" : ""}" data-open="${t.id}" ${view.open === t.id ? 'aria-current="page"' : ""}><span class="thread-top"><span class="clip fill thread-title">${T(t.title)}</span><time>${t.time}</time></span><span class="thread-last" ${t.state === "asks" ? 'data-need="ask"' : t.state === "failed" ? 'data-need="failed"' : ""}><span class="clip fill">${T(last(t))}</span></span></button>`;
+  const part = (k, name, l) => (l.length ? `<section data-part="${k}"><h3>${name} <span>${l.length}</span></h3>${l.map(one).join("")}</section>` : "");
+  const of = (...s) => threads.filter((t) => s.includes(t.state) && L(t.title).toLowerCase().includes(query));
+  const n = seats().length, ask = threads.filter((t) => t.state === "asks").length;
+  $(".rp-hq").innerHTML = `<button type="button" class="rp-hqrow ${view.open === "main" ? "is-on" : ""}" data-open="main"><span class="rp-hqicon">${icon("grid", 18)}</span><span class="rp-text"><b>${w("main")}</b><span>${n ? T(F.atWork(n)) : w("allFree")}</span></span></button>`;
+  $(".thread-list").innerHTML = part("needs", w("asks"), of("asks")) + part("failed", w("failed"), of("failed")) + part("busy", w("works"), of("works", "new")) + part("still", w("waits"), of("waits", "idle")) + part("done", w("done"), of("done"));
+  $(".rp-places").innerHTML = PLACES.map(([k, i]) => `<button type="button" data-place="${k}" aria-pressed="${pageOpen === k}">${icon(i)}<span>${w(k === "settings" ? "settingsShort" : k)}</span></button>`).join("");
+  const badge = $(".inbox .counter"); badge.textContent = ask; badge.style.visibility = ask ? "" : "hidden";
 }
-let pick = null;
+const picks = {};
+/** The question with its answers: the same card in the thread and on the floor. */
 function decision(t) {
   if (!t.ask) return "";
-  return `<section class="decision open"><div class="decision-heading"><span class="decision-status">${icon("choice")}${w("yours")}</span></div><h3>${T(t.ask.text)}</h3><div class="decision-answers"><div class="choices" role="radiogroup">${t.ask.choices.map((c, i) => `<button type="button" role="radio" class="choice" aria-checked="${pick === i}" data-pick="${i}"><span class="choice-letter">${"AB"[i]}</span><span class="choice-label">${T(c)}</span><span class="choice-mark">${icon("check")}</span></button>`).join("")}</div><div class="decision-foot"><label class="decision-entry"><textarea class="decision-reply" rows="1" placeholder="${w("own")}"></textarea></label><button type="button" class="btn primary" data-confirm ${pick === null ? "disabled" : ""}>${w("confirm")}</button></div></div></section>`;
+  const pick = picks[t.id] ?? null;
+  return `<section class="decision open" data-of="${t.id}"><div class="decision-heading"><span class="decision-status">${icon("choice")}${w("yours")}</span></div><h3>${T(t.ask.text)}</h3><div class="decision-answers"><div class="choices" role="radiogroup">${t.ask.choices.map((c, i) => `<button type="button" role="radio" class="choice" aria-checked="${pick === i}" data-pick="${i}"><span class="choice-letter">${"AB"[i]}</span><span class="choice-label">${T(c)}</span><span class="choice-mark">${icon("check")}</span></button>`).join("")}</div><div class="decision-foot"><label class="decision-entry"><textarea class="decision-reply" rows="1" placeholder="${w("own")}"></textarea></label><button type="button" class="btn primary" data-confirm ${pick === null ? "disabled" : ""}>${w("confirm")}</button></div></div></section>`;
 }
-// ---- the brief: what a thread began with, on top of it. Folded it is the goal, open every part can be changed
+// ---- the goal on top of a thread's panel. A click opens what it began with, every part can be changed
 let editing = null;
-const PARTS = [["done", "doneWhen"], ["decisions", "decisions"], ["files", "startFiles"], ["tasks", "about"]];
 const textOf = (t, k) => (k === "goal" ? L(t.goal) : t.brief[k].map(L).join("\n"));
 const editor = (t, k) => `<div class="rp-edit"><textarea rows="${Math.max(2, textOf(t, k).split("\n").length + 1)}">${esc(textOf(t, k))}</textarea><div><button type="button" class="btn mini" data-cancel>${w("cancel")}</button><button type="button" class="btn primary mini" data-save>${w("save")}</button></div></div>`;
-function briefLine(t) {
-  const b = (t.brief ??= { from: "you", words: t.chat[0]?.[0] === "you" ? t.chat[0].slice(1) : null, done: [], decisions: [], files: [], tasks: [] });
-  const open = view.brief ?? (t.state === "new" && b.from === "hq");
-  const line = (k, label, html) => `<div class="rp-bpart"><dt>${w(label)}</dt><dd>${editing === k ? editor(t, k) : `${html}<button type="button" class="tool mini" data-edit="${k}" title="${w("edit")}" aria-label="${w("edit")}">${icon("edit", 14)}</button>`}</dd></div>`;
-  const list = (k) => `<ul>${b[k].map((x) => `<li>${k === "files" ? `<button type="button" class="rp-link" data-diff="${esc(x)}">${esc(x)}</button>` : T(x)}</li>`).join("")}</ul>`;
-  const empty = PARTS.filter(([k]) => !b[k].length && editing !== k);
-  return `<button type="button" class="rp-foldline" data-brief aria-expanded="${open}"><span class="rp-foldlabel">${L(t.goal) === L(t.title) ? w("noGoal") : T(t.goal)}</span><span class="rp-foldsub">${b.changed ? T(F.told(t.owner ?? L(W.main))) : w(b.from === "hq" ? "byHq" : "byYou")}</span><span class="rp-chev">${window.QIcons.icon("chevron-right", { size: 14 })}</span></button>
-  <div class="unfold ${open ? "is-open" : ""}" ${open ? "" : "inert"}><div><dl class="rp-brief">
-    ${line("goal", "goal", `<span>${T(t.goal)}</span>`)}
-    ${PARTS.filter(([k]) => b[k].length || editing === k).map(([k, l]) => line(k, l, list(k))).join("")}
-    ${b.words ? `<div class="rp-bpart"><dt>${w("words")}</dt><dd><span class="rp-quote">${T(b.words[1])}</span><time>${b.words[0]}</time></dd></div>` : ""}
-    ${empty.length ? `<div class="rp-bpart"><dt>${w("add")}</dt><dd class="rp-adds">${empty.map(([k, l]) => `<button type="button" class="rp-link" data-edit="${k}">${w(l)}</button>`).join("")}</dd></div>` : ""}
-  </dl></div></div>`;
+function briefPart(t) {
+  const b = (t.brief ??= { words: t.chat[0]?.[0] === "you" ? t.chat[0].slice(1) : null, done: [] });
+  const part = (k, name, html) => `<div class="rp-bpart"><dt>${w(name)}</dt><dd>${editing === k ? editor(t, k) : html + (k ? `<button type="button" class="tool mini" data-edit="${k}" title="${w("edit")}" aria-label="${w("edit")}">${icon("edit", 14)}</button>` : "")}</dd></div>`;
+  const edits = editing === "goal";
+  return `<div class="rp-brief">${edits ? editor(t, "goal") : ""}<div class="rp-goalline" ${edits ? "hidden" : ""}><button type="button" class="rp-goal" data-brief aria-expanded="${view.brief}"><span>${T(t.state === "done" ? t.result : t.goal)}</span><span class="rp-chev">${window.QIcons.icon("chevron-right", { size: 14 })}</span></button>${t.state === "done" ? "" : `<button type="button" class="tool mini" data-edit="goal" title="${w("editGoal")}" aria-label="${w("editGoal")}">${icon("edit", 14)}</button>`}</div>
+  <div class="unfold ${view.brief ? "is-open" : ""}" ${view.brief ? "" : "inert"}><div><dl>
+    ${t.state === "done" ? `<div class="rp-bpart"><dt>${w("goal")}</dt><dd><span>${T(t.goal)}</span></dd></div>` : ""}
+    ${part("done", "doneWhen", b.done.length ? `<ul>${b.done.map((x) => `<li>${T(x)}</li>`).join("")}</ul>` : `<span class="none">${w("notSaid")}</span>`)}
+    ${b.words ? part("", "words", `<span>${T(b.words[1])}</span>`) : ""}
+    ${b.changed ? `<p class="rp-told">${T(F.told(t.owner ?? L(W.main)))}</p>` : ""}
+  </dl></div></div></div>`;
 }
 function saveBrief() {
   const t = by(view.open), text = $(".rp-edit textarea").value.trim();
   if (editing === "goal") { if (text) t.goal = text; } else t.brief[editing] = text.split("\n").filter(Boolean);
-  t.brief.changed = true; editing = null; view.brief = true; draw();
-}
-
-// ---- headquarters: what happened to the threads, one line each, with the conversation between
-const EVENT = { began: () => ring("accent", { part: 0.5 }), asks: () => RING.asks(), failed: () => `<span class="rp-ring rp-bad">${window.QIcons.icon("warning", { size: 16 })}</span>`, done: () => RING.done() };
-function eventRow([kind, at, id, why]) {
-  const t = by(id); if (!t) return "";
-  const said = kind === "done" ? [T(t.result), T(F.files(t.files.length)), T(F.passed(t.passed.length)), t.untried.length ? T(F.untried(t.untried.length)) : ""].filter(Boolean).slice(1).join(sep) : kind === "asks" ? T(t.ask?.text ?? "") : kind === "failed" ? T(why) : `${t.owner}${sep}${T(t.goal)}`;
-  return `<div class="vrow rp-eventrow"><button type="button" class="rp-event" data-open="${id}">${EVENT[kind]()}<span class="rp-text"><span class="rp-title"><b>${T(t.title)}</b><i>${w(kind === "done" ? "finishedEvent" : kind)}</i></span><span class="rp-sub">${said}</span></span><time>${at}</time></button></div>`;
-}
-function hqOffice() {
-  const rooms = threads.map((t) => [t, atWork().filter((s) => s.in === t)]).filter(([t, l]) => l.length || t.state === "asks"), rest = threads.length - rooms.length;
-  return `<div class="rp-office"><div class="rp-room">${room()}</div>${rooms.map(([t, l]) => `<section class="rp-floor"><div><button type="button" class="rp-link rp-floortitle" data-open="${t.id}">${T(t.title)}</button>${t.ask ? `<div class="rp-floorask"><span class="rp-warn">${T(t.ask.text)}</span><button type="button" class="btn primary mini" data-answer="${t.id}">${w("answer")}</button></div>` : ""}${l.map(memberRow).join("")}</div></section>`).join("")}${rest ? `<p class="rp-quiet">${T(F.quiet(rest))}</p>` : ""}</div>`;
+  t.brief.changed = true; editing = null; side();
 }
 // ---- what members say to each other: one quiet line where it happened, the messages under it
 const between = ([, at, text, from, to]) => `<div class="rp-between">${face(from, "")}<div><span class="rp-title"><b>${from}</b><i>${to.join(", ")}</i><time>${at}</time></span><p>${T(text)}</p></div></div>`;
 function talkLine(l) {
-  const x = exchanges(l), who = names(l), last = l.at(-1), id = `${view.on ? view.open : "off"}/talk/${l[0][1]}${l[0][3]}${l.length}`, is = folds.get(id) ?? false;
+  const x = exchanges(l), who = names(l), last = l.at(-1), id = `${view.open}/talk/${l[0][1]}${l[0][3]}${l.length}`, is = folds.get(id) ?? false;
   return `<div class="rp-talk"><button type="button" class="rp-foldline" aria-expanded="${is}" data-fold="${esc(id)}"><span class="rp-stack">${who.slice(0, 3).map((n) => face(n, "")).join("")}</span><span class="rp-foldlabel">${T(F.people(who))}</span><span class="rp-foldsub">${T(F.said(l.length))}${sep}${x.length > 1 ? `${last[3]}: ` : ""}${T(last[2])}</span><time>${last[1]}</time><span class="rp-chev">${window.QIcons.icon("chevron-right", { size: 14 })}</span></button><div class="unfold ${is ? "is-open" : ""}" ${is ? "" : "inert"}><div>${x.map((g) => `<section>${x.length > 1 ? `<h4>${T(F.people(names(g)))}</h4>` : ""}${g.map(between).join("")}</section>`).join("")}</div></div></div>`;
 }
+
+// ---- the chat
+const threadLine = (at, t, kind) => `<button type="button" class="rp-event" data-open="${t.id}">${kind === "failed" ? RING.failed() : kind === "done" ? RING.done() : ring("accent", { part: 0.5 })}<span class="rp-title">${T(F[kind](L(t.title)))}</span><time>${at}</time></button>`;
+/** What went on while the boss was away: one line, open for the threads behind it. */
+function awayLine(l) {
+  const n = (k) => l.filter((e) => e[0] === k).length, id = "main/away", is = folds.get(id) ?? false;
+  return `<div class="vrow rp-talk"><button type="button" class="rp-foldline" aria-expanded="${is}" data-fold="${id}">${icon("history", 16)}<span class="rp-foldlabel">${T(F.away(n("done"), n("failed")))}</span><span class="rp-chev">${window.QIcons.icon("chevron-right", { size: 14 })}</span></button><div class="unfold ${is ? "is-open" : ""}" ${is ? "" : "inert"}><div>${l.map(([k, at, x]) => threadLine(at, by(x), k)).join("")}</div></div></div>`;
+}
 function chat() {
-  const t = view.on ? by(view.open) : null, hq = view.on && view.open === "main", blank = view.on && view.open === "blank", head = $(".group-head");
-  $(".group-head h2").textContent = !view.on ? L(["Shop", "商店"]) : t ? L(t.title) : blank ? L(W.newThread) : view.today ? "main" : L(W.main);
-  let seg = $(".rp-seg"); if (!seg) { $(".group-head .fill").insertAdjacentHTML("beforebegin", `<div class="rp-seg" role="tablist"></div>`); seg = $(".rp-seg"); }
-  seg.innerHTML = hq && !view.today ? [["talk", "talk"], ["office", "officeName"]].map(([k, l]) => `<button type="button" role="tab" data-view="${k}" aria-selected="${view.office === (k === "office")}">${w(l)}</button>`).join("") : "";
-  $(".rp-officebox")?.remove();
-  if (hq && view.office) { const o = document.createElement("div"); o.className = "rp-officebox"; o.innerHTML = hqOffice(); $(".main-body").append(o); }
+  const t = by(view.open), hq = view.open === "main", blank = view.open === "blank";
+  $(".group-head h2").textContent = t ? L(t.title) : L(blank ? W.newThread : W.main);
+  $(".rp-back").innerHTML = hq ? "" : `${w("main")}${window.QIcons.icon("chevron-right", { size: 14 })}`;
+  $(".rp-new span").textContent = L(W.newThread);
+  main.dataset.at = hq ? "hq" : "thread";
   const say = (x) => {
     const [n, at, text] = x;
-    if (n === "fold") return `<div class="vrow rp-eventrow">${(view.apart ? exchanges(at) : [at]).map(talkLine).join("")}</div>`;
-    if (n === "to") return say([x[3], at, [`@${x[4].join(" @")} ${text[0]}`, `@${x[4].join(" @")} ${text[1]}`]]);
-    if (n === "event") return eventRow(["began", at, text]);
+    if (n === "away") return at.every((e) => by(e[2])) ? awayLine(at) : "";
+    if (n === "fold") return `<div class="vrow">${talkLine(at)}</div>`;
+    if (n === "event") return by(text) ? `<div class="vrow">${threadLine(at, by(text), "opened")}</div>` : "";
     if (n === "you") return `<div class="vrow"><article class="message own"><div class="message-in"><div class="own-row"><div class="own-content"><div class="text bubble"><p class="md-block">${T(text)}</p></div></div>${YOU}</div><div class="receipt"><time>${at}</time></div></div></article></div>`;
-    return `<div class="vrow"><article class="message">${face(n, "")}<div class="message-in"><div class="by"><b>${n}</b><small class="clip sender-role">${T(JOB[n])}</small><time>${at}</time></div>${text ? `<div class="text"><p class="md-block">${T(text)}</p></div>` : t.ask ? decision(t) : `<div class="text"><p class="md-block">${T(["Thank you. The work goes on.", "谢谢，继续做了。"])}</p></div>`}</div></article></div>`;
+    return `<div class="vrow"><article class="message">${face(n, "")}<div class="message-in"><div class="by"><b>${n}</b>${n === "Lead" ? "" : `<small class="clip sender-role">${T(JOB[n])}</small>`}<time>${at}</time></div>${text ? `<div class="text"><p class="md-block">${T(text)}</p></div>` : decision(t)}</div></article></div>`;
   };
-  const list = t?.chat ?? (view.size < 0 ? smallChat : mainChat).filter((m) => (view.on && !view.today) || m[0] !== "event").map((m, i) => (view.on ? m : OFFSAID[i] ?? m));
-  const since = hq && !view.today && view.size >= 0 ? `<div class="vrow"><h3 class="rp-since">${T(F.since(L(LAST)))}</h3></div><div class="vrow rp-eventrow">${events.map((e) => eventRow(e).replace("vrow rp-eventrow", "")).join("")}</div>` : "";
-  $(".stream").innerHTML = blank ? `<div class="rp-blank"><h2>${w("blank")}</h2><p>${w("blankSub")}</p></div>` : since + (view.today ? list : stretches(list)).map(say).join("");
-  $(".composer textarea").placeholder = L(["Write a message", "写消息"]);
-  // today the header repeats goal, steps, owner and state. New: the brief is here, the rest is the panel's, nothing twice
-  const line = $(".group-head > .thread-line");
-  line.style.display = t ? "" : "none";
-  head.classList.toggle("rp-lined", !!t);
-  line.classList.toggle("rp-briefline", !view.today);
-  if (t) line.innerHTML = !view.today ? briefLine(t) : `<span class="clip fill">${T(t.state === "done" ? t.result : t.goal)}</span>${t.steps.length ? `<span>${T(F.steps(count(t, "done"), t.steps.length))}</span>` : ""}${t.owner ? face(t.owner) + t.owner : ""}<span>${w(t.state)}</span>`;
+  const list = t?.chat ?? (view.size < 0 ? smallChat : view.size > 1 ? mainChat.slice(0, -5) : mainChat);
+  stream.innerHTML = blank ? `<div class="rp-blank"><h2>${w("blank")}</h2><p>${w("blankSub")}</p></div>` : stretches(list).map(say).join("");
+  $(".composer textarea").placeholder = L(blank ? W.blankWrite : hq ? W.writeHq : W.write);
 }
-const OFFSAID = { 1: ["Lead", "20:01", ["One task waits for you: the refunds. Four are in progress, the checkout is ready to try at about 20:20.", "有一项任务等你：退款。四项进行中，结账大约 20:20 可以试。"]], 3: ["Lead", "20:02", ["Hugo takes it. Your words, the date and the rule about prices are in the task.", "交给 Hugo。你的原话、日期和价格规则都写进任务了。"]] };
+const now = "20:04";
 /** By hand: the first message is the whole form. The thread is there at once, the owner a moment later. */
 async function send(box) {
   const text = box.value.trim(); if (!text) return;
   box.value = "";
-  const at = "20:04";
-  if (view.open !== "blank") { (by(view.open)?.chat ?? mainChat).push(["you", at, text]); return draw(); }
-  const cut = text.split(/[.。?？!！\n]/)[0].slice(0, 60), id = `own${threads.length}`;
-  const t = { id, state: "new", owner: null, time: at, min: 0, title: cut, goal: cut, doing: ["Headquarters looks for an owner", "总部正在找负责人"], steps: [], files: [], chat: [["you", at, text]] };
-  threads.unshift(t); go(id, true);
+  const t0 = by(view.open);
+  if (view.open !== "blank") {
+    const l = t0?.chat ?? (view.size < 0 ? smallChat : mainChat);
+    l.push(["you", now, text]); chat(); bottom(true); return;
+  }
+  const cut = text.split(/[.。?？!！\n]/)[0].slice(0, 60), id = `own${threads.length}`, owner = resting()[0] ?? "Lead";
+  const t = { id, state: "new", owner: null, time: now, min: 0, title: cut, goal: cut, doing: W.findOwner, steps: [], files: [], chat: [["you", now, text]] };
+  threads.unshift(t); go(id);
   await wait(1600);
-  Object.assign(t, { owner: "Nils", doing: ["Reading your message", "正在看你的消息"] }); t.chat.push(["Nils", at, ["I have it. I begin now.", "收到，现在开始。"]]);
-  if (view.open === id) draw();
+  Object.assign(t, { owner, doing: ["Reading your message", "正在看你的消息"] }); t.chat.push([owner, now, ["I have it. I begin now.", "收到，现在开始。"]]);
+  draw(); if (view.open === id) bottom(true);
 }
-
-// ---- today's panel: the app's own markup, its list filled with the same work
-function todayPanel() {
-  panel.innerHTML = old;
-  const t = view.on ? by(view.open) : null;
-  if (t && t.steps.length === 0) { $(".task-tab", panel).innerHTML = `<p class="panel-note">${T(["No steps yet", "还没有步骤"])}</p>`; }
-  const item = (s) => `<article class="task-card"><button type="button" class="task-body"><span class="task-ring-box">${RING[s.state]()}</span><span class="task-title clip fill">${T(s.title)}</span><span class="task-owner">${s.who ? `<small>${s.who}</small>${face(s.who, "")}` : ""}</span></button></article>`;
-  const stage = (k, label, n, l) => (n ? `<section class="board-stage open" data-stage="${k}"><div class="task-heading"><button type="button" class="board-stage-title"><b>${label}</b><span class="board-count">${n}</span>${icon("chevron-right", 14)}</button></div><div class="board-stage-list">${l.map(item).join("")}</div></section>` : "");
-  const all = threads.flatMap((x) => x.steps), fin = all.filter((s) => s.state === "done");
-  const l = t ? t.steps : [...cards.works, ...cards.next], d = t ? l.filter((s) => s.state === "done") : [...fin, ...fin].slice(0, 40);
-  if (!t || t.steps.length) $(".task-tab", panel).innerHTML = `<section class="board">${stage("doing", w("works"), l.filter((s) => s.state === "works").length, l.filter((s) => s.state === "works"))}${stage("todo", w("next"), l.filter((s) => s.state === "next").length, l.filter((s) => s.state === "next"))}${stage("done", w("done"), t ? d.length : 300, d)}</section>`;
-  if (t) { const b = $(".panel-tab-label", panel); b.textContent = b.dataset.label = L(["Steps", "步骤"]); }
-}
+const bottom = (smooth) => history.scrollTo({ top: history.scrollHeight, behavior: smooth && !still() ? "smooth" : "auto" });
 
 function side(moved) {
-  if (view.today) { panel.classList.remove("rp"); todayPanel(); return; }
-  panel.classList.add("rp");
-  const keep = moved ? 0 : ($(".rp-scroll")?.scrollTop ?? 0);
-  if (!$(".rp-scroll", panel)) panel.innerHTML = `<div class="rp-scroll"></div><div class="rp-footbox"></div>`;
-  const s = $(".rp-scroll"), t = by(view.open);
-  s.innerHTML = `<div class="rp-pagebody">${!view.on ? offPage() : t ? threadPage(t) : view.open === "blank" ? `<p class="rp-quiet">${w("blankPanel")}</p>` : mainPage()}</div>`;
+  const s = $(".rp-scroll"), keep = moved ? 0 : s.scrollTop, t = by(view.open);
+  s.innerHTML = `<div class="rp-pagebody">${t ? threadPage(t) : view.open === "blank" ? `<p class="rp-quiet rp-first">${w("blankPanel")}</p>` : teamPage()}</div>`;
   s.scrollTop = keep;
-  const f = view.on && (view.open !== "main" || view.office) ? "" : foot(), box = $(".rp-footbox"); if (box.dataset.is !== f) { box.innerHTML = f; box.dataset.is = f; }
   if (moved && !still()) s.firstChild.animate([{ opacity: 0, translate: "0 4px" }, { opacity: 1, translate: "0 0" }], { duration: 140, easing: "cubic-bezier(0.2, 0.72, 0.2, 1)" });
 }
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -311,110 +288,111 @@ const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function draw(moved = false) {
   const root = document.documentElement;
   root.dataset.theme = view.theme === "dark" ? "dark" : "paper"; root.lang = view.lang ? "zh" : "en";
-  root.classList.toggle("rp-show-missing", view.missing);
-  const d = $(".desktop"); d.style.setProperty("--dock-size", view.narrow ? "252px" : "384px");
-  main.classList.toggle("with-threads", view.on); if (view.on) main.prepend(pane); else pane.remove();
-  const badge = [...document.querySelectorAll(".rail *")].find((e) => !e.children.length && /^\d+$/.test(e.textContent.trim()));
-  if (badge) badge.textContent = view.on ? threads.filter((t) => t.state === "asks").length : cards.asks.length;
-  if (badge) badge.style.visibility = badge.textContent === "0" ? "hidden" : "";
-  if (view.on) left();
-  let slot = $(".rp-places-head"); if (!slot) { $(".group-head .fill").insertAdjacentHTML("beforebegin", `<span class="rp-places-head"></span>`); slot = $(".rp-places-head"); }
-  slot.innerHTML = !view.on && !view.today ? places() : "";
-  chat(); side(moved); strip();
+  for (const [node, ...x] of FRAME) node.data = L(x);
+  $(".thread-find input").placeholder = L(W.find);
+  left(); chat(); side(moved); strip();
+  office.set(floorData()); office.words();
+  if (moved) { office.look(by(view.open) ? view.open : null); bottom(); }
 }
 
 // ---- movement
-
 const wait = (ms) => new Promise((r) => setTimeout(r, still() ? 0 : ms));
-const close = (el) => (still() ? Promise.resolve() : el.animate([{ height: `${el.offsetHeight}px`, opacity: 1 }, { height: 0, opacity: 0 }], { duration: 240, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" }).finished);
+const close = (el) => { el.style.overflow = "hidden"; return still() ? Promise.resolve() : el.animate([{ height: `${el.offsetHeight}px`, opacity: 1 }, { height: 0, opacity: 0 }], { duration: 240, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" }).finished; };
 let busy = false;
-/** A step is done: its ring fills to a check, the row rests a moment, folds, and the finished line counts it. */
+/** A step is done: its ring fills to a check, the row rests a moment, folds, and the finished line counts it. Its person walks off. */
 async function finishStep() {
-  if (busy || view.today) return;
-  if (!view.on || !by(view.open)?.steps.some((s) => s.state === "works")) { view.on = true; go("checkout"); await wait(400); }
-  const t = by(view.open), i = t.steps.findIndex((s) => s.state === "works"), s = t.steps[i];
-  if (!s) return;
+  const runs = (x) => x?.steps.some((s) => s.state === "works"), t = runs(by(view.open)) ? by(view.open) : threads.find((x) => x.state === "works" && runs(x));
+  if (busy || !t) return;
+  const i = t.steps.findIndex((s) => s.state === "works"), s = t.steps[i], el = view.open === t.id && $(".rp-part[data-part='live'] .rp-row");
   busy = true;
-  const el = $(".rp-part[data-part='live'] .rp-row");
-  el.classList.add("is-finishing");
-  $(".rp-ring", el).outerHTML = RING.done().replace("rp-ring", "rp-ring just");
-  await wait(700);
-  el.style.overflow = "hidden"; el.style.minHeight = 0; await close(el);
-  t.steps.splice(i, 1); t.steps.push(done(s));
-  const n = t.steps.find((x) => x.state === "next"); if (n && !t.ask) Object.assign(n, { state: "works", doing: ["Just begun", "刚开始"], min: 1 });
-  if (t.steps.every((x) => x.state === "done")) Object.assign(t, { state: "done", result: t.goal, passed: s.passed ?? [["Types", "类型"]], untried: [] });
+  if (el) {
+    el.classList.add("is-finishing");
+    $(".rp-ring", el).outerHTML = RING.done().replace("rp-ring", "rp-ring just");
+    await wait(700);
+    el.style.minHeight = 0; await close(el);
+  }
+  t.steps.splice(i, 1); t.steps.push({ state: "done", title: s.title, who: s.who, files: t.files.slice(0, 2), passed: [["Types", "类型"], ["Unit tests, 212", "单元测试 212 项"]] });
+  begin(t.steps.find((x) => x.state === "next" && x.who));
+  if (t.steps.every((x) => x.state === "done")) Object.assign(t, { state: "done", time: now, result: t.goal, passed: [["Types", "类型"], ["Unit tests, 212", "单元测试 212 项"]] });
   busy = false;
   draw();
-  $("[data-part='steps'] > .rp-fold > .rp-foldline")?.classList.add("just");
+  if (el) $("[data-part='steps'] > .rp-fold > .rp-foldline")?.classList.add("just");
 }
-const done = (s) => ({ state: "done", title: s.title, who: s.who, files: by(view.open).files.slice(0, 2), passed: [["Types", "类型"], ["Unit tests, 212", "单元测试 212 项"]], untried: [] });
-async function answered() {
-  const t = by(view.open), el = $(".rp-ask");
-  if (el) { el.style.overflow = "hidden"; await close(el); }
-  const text = $(".decision-reply")?.value.trim() || t.ask.choices[pick] || "";
-  delete t.ask; t.state = "works"; pick = null;
-  t.steps.filter((s) => s.state === "next").forEach((s, i) => Object.assign(s, i ? { why: ["Next", "下一步"] } : { state: "works", doing: ["Just begun", "刚开始"], min: 1 }));
-  t.chat = [...t.chat.slice(0, -1), ["you", "20:03", text], [t.owner, "20:03", ["Thank you, I go on with that.", "谢谢，我按这个继续。"]]];
-  draw();
+const begin = (s) => s && Object.assign(s, { state: "works", doing: ["Reading what is there", "正在看现有内容"], min: 1 });
+async function answered(card) {
+  const t = by(card.dataset.of), text = $(".decision-reply", card).value.trim() || t.ask.choices[picks[t.id]];
+  await close(card);
+  const who = t.ask.who;
+  delete t.ask; t.state = "works"; delete picks[t.id];
+  const next = t.steps.filter((s) => s.state === "next");
+  next.forEach((s, i) => (i ? (s.why = W.nextUp) : begin(s)));
+  t.chat = [...t.chat.filter((m) => m[2]), ["you", now, text], [who, now, ["Thank you, I go on with that.", "谢谢，我按这个继续。"]]];
+  office.ask(null); draw(); if (view.open === t.id) bottom(true);
+}
+function again(t) {
+  const s = t.steps.find((x) => x.state === "next"); begin(s); s.doing = ["Sent 121 of 214", "已发 121 / 214"];
+  t.state = "works"; t.chat.push(["you", now, W.again], [t.owner, now, ["The server answers again. I send the other 94.", "服务器恢复了，我补发剩下的 94 封。"]]);
+  draw(); bottom(true);
 }
 
-// ---- the strip above the window: this page's own controls
-const STATES = [["checkout", ["At work", "工作中"]], ["refund", ["Waits for you", "等你"]], ["gift", ["New", "新的"]], ["tax", ["Finished", "已完成"]], ["db", ["12 at work", "12 人工作"]], ["blank", ["You start one", "自己开一个"]], ["talk", ["Members talk", "成员对话"]], ["main", ["Headquarters", "总部"]], ["main1", ["30 threads", "30 个 thread"]], ["main-1", ["1 thread", "1 个 thread"]], ["off", ["Switch off", "开关关闭"]]];
-const stateNow = () => (!view.on ? "off" : view.open === "main" ? (view.size ? `main${view.size}` : "main") : view.open);
+// ---- the line above the window: only what stands in for a real project's size, its settings, and time that passes
+const SIZES = [[-1, ["3 members", "3 名成员"]], [0, ["14", "14"]], [1, ["40", "40"]], [2, ["All free", "全部空闲"]]];
 function strip() {
   const b = (on, attr, text) => `<button type="button" class="${on ? "on" : ""}" aria-pressed="${on}" ${attr}>${T(text)}</button>`;
-  $("#strip").innerHTML = `<div class="set">${STATES.map(([k, x]) => b(k === stateNow(), `data-state="${k}"`, x)).join("")}</div>
-  <div class="set">${b(!view.today, "data-today=''", ["New", "新"])}${b(view.today, "data-today='1'", ["Today", "现在"])}</div><div class="set">${b(view.narrow, "data-set='narrow'", ["Narrow", "窄"])}${b(view.missing, "data-set='missing'", ["Not recorded yet", "尚无数据"])}</div>
-  ${view.open === "talk" && view.on && !view.today ? `<div class="set">${b(!view.apart, "data-apart=''", ["One line", "合成一行"])}${b(view.apart, "data-apart='1'", ["Each exchange", "每组一行"])}</div>` : ""}<div class="set">${b(false, "data-play", ["▸ Finish a step", "▸ 完成一步"])}</div><div class="set">${b(false, "data-lang", view.lang ? "EN" : "中文")}${b(false, "data-theme-next", view.theme === "dark" ? ["Light", "浅色"] : ["Dark", "深色"])}</div>`;
+  $("#strip").innerHTML = SIZES.map(([k, x]) => b(k === view.size, `data-size="${k}"`, x)).join("") + `<i></i>` + b(false, "data-play", ["Finish a step", "完成一步"]) + `<i></i>` + b(false, "data-theme-next", view.theme === "dark" ? ["Light", "浅色"] : ["Dark", "深色"]) + b(false, "data-lang", view.lang ? "English" : "中文");
 }
-let noteTimer;
-function note(text) { let n = $(".rp-note"); if (!n) { n = document.createElement("div"); n.className = "rp-note"; document.body.append(n); } n.textContent = L(text); n.classList.add("on"); clearTimeout(noteTimer); noteTimer = setTimeout(() => n.classList.remove("on"), 1800); }
-/** Our own chat stands in the list only while one looks at it. */
-function own(id) { const i = threads.indexOf(TALK); if (i >= 0) threads.splice(i, 1); if (id === "talk") threads.unshift(TALK); }
-function go(id, inside) {
-  openPage(null); pick = null; editing = null; view.office = false; view.brief = null;
-  if (!inside) { const n = +(id.match(/^main(-?1)$/)?.[1] ?? 0); if (n !== view.size) { view.size = n; size(n); view.members = null; } if (n) id = "main"; }
-  own(id); view.on = id !== "off"; if (view.on) view.open = id;
+function go(id) {
+  if (pageOpen) openPage(null);
+  editing = null; view.brief = false; office.ask(null); view.open = id;
   draw(true);
+  if (id === "blank") $(".composer textarea").focus();
 }
+
+const office = mountOffice($(".main-body"), history, {
+  flat: url.has("flat"), theme: () => view.theme, headOf, label, word: (k) => L(W[k]), decision: (id) => decision(by(id)), esc,
+  tip: (n) => { const s = seats().find((x) => x.who === n); return n === "Lead" ? `<b>Lead</b>${w("leadNote")}` : `<b>${n}</b>${s ? T(s.doing) : w("free")}`; },
+  open: (id) => go(id === view.open ? "main" : id), home: () => view.open !== "main" && go("main"),
+  person: (n) => { const s = seats().find((x) => x.who === n); go(s && s.in.id !== view.open ? s.in.id : "main"); },
+  free: () => { if (view.open !== "main") go("main"); const f = $("[data-part='free']"); f?.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" }); f?.classList.add("rp-look"); },
+});
 
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  const d = b.dataset;
-  if (d.state) go(d.state);
-  else if (d.today !== undefined) { view.today = !!d.today; openPage(null); draw(); }
-  else if (d.apart !== undefined) { view.apart = !!d.apart; draw(); }
-  else if (d.set) { view[d.set] = !view[d.set]; draw(); }
-  else if (d.lang !== undefined) { view.lang = 1 - view.lang; openPage(null); draw(); }
-  else if (d.themeNext !== undefined) { view.theme = view.theme === "dark" ? "light" : "dark"; draw(); }
+  const d = b.dataset, unfold = (is) => { b.setAttribute("aria-expanded", is); const u = b.nextElementSibling; u.classList.toggle("is-open", is); u.inert = !is; };
+  if (d.size) { view.size = +d.size; size(view.size); go("main"); }
+  else if (d.lang !== undefined) { view.lang = 1 - view.lang; if (pageOpen) openPage(null); draw(); }
+  else if (d.themeNext !== undefined) { view.theme = view.theme === "dark" ? "light" : "dark"; draw(); office.theme(view.theme); }
   else if (d.play !== undefined) finishStep();
-  else if (d.fold) { const is = b.getAttribute("aria-expanded") !== "true"; folds.set(d.fold, is); b.setAttribute("aria-expanded", is); const u = b.nextElementSibling; u.classList.toggle("is-open", is); u.inert = !is; }
-  else if (d.members !== undefined) { view.members = b.getAttribute("aria-expanded") !== "true"; b.setAttribute("aria-expanded", view.members); const u = b.nextElementSibling; u.classList.toggle("is-open", view.members); u.inert = !view.members; b.parentElement.classList.toggle("is-open", view.members); $(".rp-footbox").dataset.is = ""; }
-  else if (d.answer !== undefined) { if (d.answer && (view.open !== d.answer || !view.on)) go(d.answer, true); if (!d.answer) return note(["Opens the question, as today", "打开问题，与现在相同"]); $(".decision")?.scrollIntoView({ block: "center" }); $(".decision .choice")?.focus(); $(".decision")?.classList.add("rp-look"); }
-  else if (d.open) go(d.open, true);
-  else if (d.pick) { pick = +d.pick; chat(); }
-  else if (d.confirm !== undefined) answered();
-  else if (d.brief !== undefined) { view.brief = b.getAttribute("aria-expanded") !== "true"; editing = null; b.setAttribute("aria-expanded", view.brief); const u = b.nextElementSibling; u.classList.toggle("is-open", view.brief); u.inert = !view.brief; }
-  else if (d.edit) { editing = d.edit; chat(); const x = $(".rp-edit textarea"); x.focus(); x.select(); }
+  else if (d.fold) { const is = b.getAttribute("aria-expanded") !== "true"; folds.set(d.fold, is); unfold(is); }
+  else if (d.again) again(by(d.again));
+  else if (d.open) go(d.open);
+  else if (d.pick) { const c = b.closest(".decision"), t = by(c.dataset.of); picks[t.id] = +d.pick; for (const x of c.querySelectorAll(".choice")) x.setAttribute("aria-checked", x === b); $("[data-confirm]", c).disabled = false; }
+  else if (d.confirm !== undefined) answered(b.closest(".decision"));
+  else if (d.brief !== undefined) { view.brief = !view.brief; b.setAttribute("aria-expanded", view.brief); const u = $(".rp-brief .unfold"); u.classList.toggle("is-open", view.brief); u.inert = !view.brief; }
+  else if (d.edit) { editing = d.edit; side(); const x = $(".rp-edit textarea"); x.focus(); x.select(); }
   else if (d.save !== undefined) saveBrief();
-  else if (d.cancel !== undefined) { editing = null; chat(); }
-  else if (d.view) { view.office = d.view === "office"; openPage(null); chat(); side(); }
-  else if (d.office !== undefined) { view.office = true; if (view.on) go("main", true); view.office = true; chat(); side(); }
+  else if (d.cancel !== undefined) { editing = null; side(); }
   else if (d.diff) openPage("diff", d.diff);
-  else if (d.place) openPage(pageOpen === d.place && b.matches(".ib") ? null : d.place);
+  else if (d.step) openPage("step", d.step);
+  else if (d.place) openPage(pageOpen === d.place ? null : d.place);
   else if (d.close !== undefined) openPage(null);
-  else if (d.task !== undefined || panel.contains(b)) note(["Opens as today", "打开方式与现在相同"]);
+  else if (b.matches(".search-trigger")) $(".thread-find input").focus();
+  else if (b.matches(".inbox")) { const t = threads.find((x) => x.state === "asks"); if (t) go(t.id); }
+  else if (b.matches(".dock-toggle")) { const off = $(".desktop").classList.toggle("no-panel"); b.setAttribute("aria-expanded", !off); }
 });
-document.addEventListener("input", (e) => { if (e.target.matches(".decision-reply")) $("[data-confirm]").disabled = !e.target.value.trim(); });
+document.addEventListener("input", (e) => {
+  if (e.target.matches(".decision-reply")) { const c = e.target.closest(".decision"); $("[data-confirm]", c).disabled = !e.target.value.trim() && picks[c.dataset.of] === undefined; }
+  if (e.target.matches(".thread-find input")) { query = e.target.value.trim().toLowerCase(); left(); }
+  if (e.target.matches(".composer textarea")) $(".composer .send").disabled = !e.target.value.trim();
+});
 $(".thread-pane-head .ib").dataset.open = "blank";
-$(".composer .send").dataset.send = "";
+$(".composer .send").addEventListener("click", () => send($(".composer textarea")));
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { if (editing) { editing = null; chat(); } else openPage(null); }
+  if (e.key === "Escape") { if (editing) { editing = null; side(); } else if (office.ask()) office.ask(null); else if (pageOpen) openPage(null); }
   if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
   if (e.target.matches(".rp-edit textarea") && e.ctrlKey) { e.preventDefault(); saveBrief(); }
   if (e.target.matches(".composer textarea")) { e.preventDefault(); send(e.target); }
 });
 
-for (const [k, v] of url) if (k === "state") { view.on = v !== "off"; if (view.on) view.open = v; } else if (k === "lang") view.lang = v === "zh" ? 1 : 0; else if (k === "theme") view[k] = v; else if (k === "size") size((view.size = +v)); else if (k in view || k === "brief") view[k] = v === "1";
-own(view.open);
-draw();
+view.lang = url.get("lang") === "zh" ? 1 : 0; view.theme = url.get("theme") ?? "dark"; view.size = +(url.get("size") ?? 0); size(view.size);
+go(url.get("open") ?? "main");

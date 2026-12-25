@@ -1,9 +1,9 @@
 // Made-up work of a made-up shop. Every text is [English, Chinese]; a plain string is the same in both.
 export const JOB = {
   Lead: ["Lead", "主管"], Kai: ["Backend", "后端"], June: ["Frontend", "前端"], Otto: ["Checks", "检查"], Tess: ["Testing", "测试"], Stella: ["Design", "设计"],
-  Remy: ["Product", "产品"], Hugo: ["Engineer", "工程师"], Theo: ["Media", "媒体"], Rex: ["Servers", "服务器"], Nils: ["Data", "数据"], Wanda: ["Review", "审阅"],
+  Remy: ["Product", "产品"], Hugo: ["Engineer", "工程师"], Theo: ["Media", "媒体"], Rex: ["Servers", "服务器"], Nils: ["Data", "数据"], Wanda: ["Review", "审阅"], Ada: ["Frontend", "前端"], Milo: ["Engineer", "工程师"],
 };
-export const HEAD = { Lead: "lin", Kai: "yan", June: "bo", Otto: "dawei", Tess: "fang", Stella: "xiaoyu", Remy: "hao", Hugo: "jun", Theo: "rui", Rex: "chen", Nils: "mei", Wanda: "tao" };
+export const HEAD = { Lead: "lin", Kai: "yan", June: "bo", Otto: "dawei", Tess: "fang", Stella: "xiaoyu", Remy: "hao", Hugo: "jun", Theo: "rui", Rex: "chen", Nils: "mei", Wanda: "tao", Ada: "iris", Milo: "finn" };
 
 const works = (title, who, doing, min) => ({ state: "works", title, who, doing, min });
 const next = (title, who, why) => ({ state: "next", title, who, why });
@@ -22,7 +22,7 @@ export const threads = [
     ask: { text: ["Refund to the card, or as shop credit?", "退回银行卡，还是退成店内余额？"], who: "Kai", holds: 2,
       choices: [["To the card", "退回银行卡"], ["As shop credit", "退成店内余额"]] },
     steps: [
-      works(["Show what can be refunded in an order", "在订单里显示哪些可以退"], "June", ["Editing Order.tsx", "正在改 Order.tsx"], 9),
+      works(["Show what can be refunded in an order", "在订单里显示哪些可以退"], "Ada", ["Editing Order.tsx", "正在改 Order.tsx"], 9),
       next(["Send the money back", "把钱退回去"], "Kai", ["Waits for your answer", "等你的回答"]),
       next(["Tell the customer by mail", "发邮件告诉顾客"], "Rex", ["Waits for your answer", "等你的回答"]),
       done(["Read how the payment service refunds", "弄清支付服务怎样退款"], "Hugo"),
@@ -76,16 +76,8 @@ export const threads = [
     title: ["Move the shop to the new database", "把商店搬到新数据库"],
     goal: ["The new database takes over on Monday, without a minute offline", "周一换成新数据库，一分钟也不停"],
     steps: [
-      works(["Plan the order of the tables", "排好各张表的先后"], "Lead", ["Reading schema.sql", "正在看 schema.sql"], 4),
-      works(["Orders and refunds", "订单和退款"], "Kai", ["Editing orders.rs", "正在改 orders.rs"], 31),
-      works(["Pages that read prices", "读取价格的页面"], "June", ["Editing Price.tsx", "正在改 Price.tsx"], 12),
-      works(["Compare both databases row by row", "逐行比对两个数据库"], "Otto", ["Running compare --all", "正在跑 compare --all"], 22),
-      works(["Try a day of real orders on the copy", "用副本试一天的真实订单"], "Tess", ["Opening the test shop", "正在打开测试商店"], 7),
-      works(["A page that says how far the move is", "显示搬迁进度的页面"], "Stella", ["Writing move.html", "正在写 move.html"], 15),
-      works(["What customers see if it stops half way", "中途停下时顾客看到什么"], "Remy", ["Writing notes", "正在写说明"], 9),
-      works(["Customers and addresses", "顾客和地址"], "Hugo", ["Editing customers.rs", "正在改 customers.rs"], 27),
-      works(["Pictures and their sizes", "图片和尺寸"], "Theo", ["Copying 14 of 31 GB", "已复制 14 / 31 GB"], 48),
-      works(["A second server that can take over at once", "随时能接手的第二台服务器"], "Rex", ["Starting shop-2", "正在启动 shop-2"], 5),
+      next(["Orders and refunds", "订单和退款"], "Kai", ["Waits for the comparison", "等比对结果"]),
+      next(["Try a day of real orders on the copy", "用副本试一天的真实订单"], "Tess", ["Waits for the comparison", "等比对结果"]),
       works(["Numbers of the last three years", "过去三年的数据"], "Nils", ["Running import 2024", "正在导入 2024 年"], 38),
       works(["Read every change once more", "把每处改动再看一遍"], "Wanda", ["Reading orders.rs", "正在看 orders.rs"], 3),
       next(["Switch the shop over", "把商店切过去"], "Rex", ["Waits for the comparison", "等比对结果"]),
@@ -94,19 +86,19 @@ export const threads = [
         done([x, ["选定数据库", "复制表结构", "用户和权限", "库存数量", "搜索索引", "优惠券", "邮件队列", "每小时备份"][i]], ["Lead", "Kai", "Rex", "Nils", "Otto", "Kai", "Rex", "Rex"][i], i ? [file("M", `server/move/${i}.rs`, 40 + i * 7, i * 3)] : [], i ? [TYPES, UNIT] : [])),
     ],
     files: Array.from({ length: 41 }, (_, i) => file("M", ["server/orders.rs", "server/customers.rs", "src/parts/Price.tsx", "server/move/compare.rs", "server/schema.sql", "design/move.html"][i] ?? `server/move/${i}.rs`, 210 - i * 4, 40 - (i % 30), i === 0 ? "refund" : undefined)),
-    chat: [["you", "18:22", ["Everyone on the move today, please. It has to be ready on Monday.", "今天所有人都做搬迁，周一必须好。"]], ["Lead", "19:57", ["Twelve steps run at the same time. The comparison decides when we switch, it ends at about 21:00.", "十二步同时在做。什么时候切换看比对结果，大约 21:00 出来。"]]],
+    chat: [["you", "18:22", ["Please move the shop to the new database. It has to be ready on Monday.", "请把商店搬到新数据库，周一必须好。"]], ["Lead", "19:57", ["Nils imports the last three years, Wanda reads every change. The comparison decides when we switch, it ends at about 21:00.", "Nils 在导入过去三年的数据，Wanda 在检查每处改动。什么时候切换看比对结果，大约 21:00 结束。"]]],
   },
   {
     id: "search", state: "works", owner: "Otto", time: "19:52", min: 33,
     title: ["Search answers before the customer stops typing", "顾客还没打完字，搜索就有结果"], goal: ["Results in a tenth of a second", "十分之一秒内出结果"],
-    steps: [works(["Keep the last searches in memory", "把最近的搜索放在内存里"], "Hugo", ["Editing search.rs", "正在改 search.rs"], 11), next(["Measure with ten thousand products", "用一万件商品测速度"], "Otto", ["Next", "下一步"]), done(["Find what is slow", "找出慢在哪里"], "Otto")],
-    files: [file("M", "server/search.rs", 73, 20)], chat: [["Otto", "19:52", ["The slow part is the first letter. Hugo keeps those answers in memory.", "慢在第一个字母。Hugo 把这些结果放进内存。"]]],
+    steps: [works(["Keep the last searches in memory", "把最近的搜索放在内存里"], "Milo", ["Editing search.rs", "正在改 search.rs"], 11), next(["Measure with ten thousand products", "用一万件商品测速度"], "Otto", ["Next", "下一步"]), done(["Find what is slow", "找出慢在哪里"], "Otto")],
+    files: [file("M", "server/search.rs", 73, 20)], chat: [["Otto", "19:52", ["The slow part is the first letter. Milo keeps those answers in memory.", "慢在第一个字母。Milo 把这些结果放进内存。"]]],
   },
   {
-    id: "mail", state: "works", owner: "Rex", time: "19:49", min: 21,
+    id: "mail", state: "failed", why: ["The mail server does not answer", "邮件服务器没有响应"], kept: ["120 of 214 are sent", "214 封已发 120 封"], owner: "Rex", time: "19:49", min: 21,
     title: ["Send order mails again after the mail server was away", "邮件服务器恢复后补发订单邮件"], goal: ["No order without its mail", "每张订单都有邮件"],
-    steps: [works(["Send the 214 missing mails", "补发 214 封邮件"], "Rex", ["Sent 120 of 214", "已发 120 / 214"], 8), done(["Find the orders without a mail", "找出没有邮件的订单"], "Nils"), done(["Try again by itself next time", "以后自动重试"], "Rex", [file("M", "server/mail.rs", 38, 6)], [TYPES, UNIT], [["A mail server that is away for a day", "邮件服务器停一整天"]])],
-    files: [file("M", "server/mail.rs", 38, 6)], chat: [["Rex", "19:49", ["120 of 214 are out. Nobody gets one twice.", "214 封已发 120 封，不会重复。"]]],
+    steps: [next(["Send the 214 missing mails", "补发 214 封邮件"], "Rex", ["120 of 214 are sent", "214 封已发 120 封"]), done(["Find the orders without a mail", "找出没有邮件的订单"], "Nils"), done(["Try again by itself next time", "以后自动重试"], "Rex", [file("M", "server/mail.rs", 38, 6)], [TYPES, UNIT], [["A mail server that is away for a day", "邮件服务器停一整天"]])],
+    files: [file("M", "server/mail.rs", 38, 6)], chat: [["Rex", "19:49", ["The mail server stopped answering. 120 of 214 mails are out, nobody gets one twice.", "邮件服务器没有响应了。214 封已发 120 封，不会重复。"]]],
   },
   {
     id: "slow", state: "works", owner: "Theo", time: "19:44", min: 40,
@@ -150,29 +142,21 @@ export const threads = [
 ];
 
 export const mainChat = [
+  ["you", "17:02", ["People complain that the price in the cart is higher than in the list.", "有人抱怨购物车里的价格比列表里高。"]],
+  ["Lead", "17:03", ["Kai looks into it. The list shows prices without tax, the cart adds it. I would show the tax everywhere.", "Kai 在查。列表里是不含税的价格，购物车加上了税。我建议所有地方都显示含税价。"]],
+  ["you", "17:05", ["Yes, everywhere.", "好，都显示含税价。"]],
+  ["to", "17:06", ["The list, the cart and the mail get the same price with tax. Can you take the mail?", "列表、购物车和邮件都用同一个含税价。邮件你来改？"], "Kai", ["Rex"]],
+  ["to", "17:09", ["Yes. I need the tax of each country from you first.", "可以。我先要你给各国的税率。"], "Rex", ["Kai"]],
+  ["to", "17:21", ["It is in server/tax.rs now.", "在 server/tax.rs 里了。"], "Kai", ["Rex"]],
+  ["you", "18:20", ["The product page looks crowded. I am away for an hour or two.", "商品页看起来很挤。我离开一两个小时。"]],
+  ["Lead", "18:20", ["Stella draws two versions of it. You choose when you are back.", "Stella 会画两个版本，你回来选。"]],
+  ["away", [["done", "18:42", "tax"], ["failed", "19:49", "mail"]]],
   ["you", "20:01", ["What is open today?", "今天还有什么没做完？"]],
-  ["Lead", "20:01", ["Two threads wait for you: the refunds and the product page. Five are in progress, the checkout is ready to try at about 20:20.", "有两个 thread 等你：退款和商品页。五个进行中，结账大约 20:20 可以试。"]],
+  ["Lead", "20:01", ["Two threads have a question for you: the refunds and the product page. The order mails stopped, the mail server does not answer. The rest is on its way, and the checkout is ready to try at about 20:20.", "有两个 thread 要问你：退款和商品页。订单邮件停了，邮件服务器没有响应。其余都在进行，结账大约 20:20 可以试。"]],
   ["you", "20:02", ["Customers ask for gift cards before New Year.", "新年前顾客想买礼品卡。"]],
-  ["Lead", "20:02", ["Hugo has it, in its own thread: Gift cards.", "Hugo 在做，已单独开了 thread：礼品卡。"]],
+  ["event", "20:02", "gift"],
+  ["Lead", "20:02", ["Hugo takes it, in a thread of its own. Your words, the date and the rule about prices are in it.", "交给 Hugo，单独开了 thread。你的原话、日期和价格规则都写进去了。"]],
 ];
-
-// a project whose switch is off: cards with their parts
-const t = (id) => threads.find((x) => x.id === id);
-export const cards = {
-  asks: [{ title: t("refund").title, ask: t("refund").ask, owner: "Kai", min: 14 }],
-  works: [
-    { ...works(t("checkout").title, "June", ["Editing Checkout.tsx", "正在改 Checkout.tsx"], 18), parts: t("checkout").steps.slice(0, 4), done: 3, total: 7 },
-    { ...works(t("search").title, "Otto", ["Running the speed test", "正在测速度"], 11) },
-    { ...works(t("mail").title, "Rex", ["Sent 120 of 214", "已发 120 / 214"], 8) },
-    { ...works(t("slow").title, "Theo", ["Made 300 of 900", "已完成 300 / 900"], 14) },
-  ],
-  next: [next(["Weekly numbers for the shop owner in one mail", "每周数据合成一封邮件"], "Nils", ["Next", "下一步"]), next(t("pay").title, "Kai", ["Waits for Checkout on one page", "等“一页完成结账”"]), next(t("cert").title, null, ["Nobody has it", "还没人负责"])],
-  done: [
-    [["Today", "今天"], 12, [...t("tax").steps, ...t("checkout").steps.filter((s) => s.state === "done")]],
-    [["Yesterday", "昨天"], 31, t("db").steps.filter((s) => s.state === "done").slice(0, 5)],
-    [["Earlier", "更早"], 257, t("db").steps.filter((s) => s.state === "done").slice(5)],
-  ],
-};
 
 export const project = {
   files: [["src", 1], ["src/checkout", 2], ["src/checkout/Address.tsx", 3], ["src/checkout/Payment.tsx", 3], ["src/pages", 2], ["src/pages/Checkout.tsx", 3], ["server", 1], ["server/orders.rs", 2], ["server/refunds.rs", 2], ["README.md", 1]],
@@ -184,5 +168,5 @@ export const project = {
     [["How the shop speaks", "商店的用词"], ["Short sentences, no exclamation marks, prices with tax", "短句，不用感叹号，价格含税"]], [["Which phones we test", "测试用的手机"], ["Three phones, one of them five years old", "三台手机，其中一台用了五年"]],
     [["Payment service", "支付服务"], ["What it can do, its limits, whom to call", "能做什么、有什么限制、找谁"]], [["Rules for a release", "发布规则"], ["Never on a Friday, always with a way back", "周五不发布，随时能退回"]],
   ],
-  settings: [[["Name", "名称"], ["Shop", "商店"]], [["Folder", "文件夹"], "~/shop"], [["Lead", "主管"], "Lead"], [["At work at the same time", "同时工作的人数"], "8"], [["A thread is a task", "一个 thread 就是一个任务"], ["On", "开"]]],
+  settings: [[["Name", "名称"], ["Shop", "商店"]], [["Folder", "文件夹"], "~/shop"], [["Lead", "主管"], "Lead"], [["At work at the same time", "同时工作的人数"], "8"]],
 };
