@@ -6,10 +6,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { initI18n } from "../../i18n";
-import { type Api } from "../../lib/api";
+import { type Api, type Card } from "../../lib/api";
 import * as focus from "../../lib/focus";
 import { setPref } from "../../lib/prefs";
 import { actions, getState } from "../../lib/store";
+import { TaskDetail } from "../tasks/TaskDetail";
 import { Panel } from "./Panel";
 
 vi.mock("../../design", async (load) => ({ ...(await load<object>()), Icon: () => null }));
@@ -108,10 +109,28 @@ it("shows a thread's goal, steps, proof and files on one page", async () => {
   // a step at work opens in place, with what was said about it
   expect(getState().taskDetail).toBeFalsy();
   expect(part("live")!.querySelector(".rp-livestep .rp-between")!.textContent).toContain("Put it on one page");
+  expect(host.querySelector('[aria-current="page"]')).toBeNull();
   await click('[data-part="live"] .rp-link');
   expect(getState().taskDetail).toBe(10);
+  // its row stays marked while that page is open
+  const marked = [...host.querySelectorAll('.rp-row[aria-current="page"]')];
+  expect(marked.map((x) => x.querySelector(".rp-title")!.textContent)).toEqual(["step 10"]);
   // one not begun, with nothing written on it, has nothing to open
   expect(part("next")!.querySelector<HTMLButtonElement>(".rp-row")!.disabled).toBe(true);
+});
+
+it("calls a card a step on its page in a thread, and a task elsewhere", async () => {
+  Object.assign(getState(), { cards: { 2: cards, 9: [{ ...cards[0], group_id: 9 }] } });
+  const page = async (group_id: number) => {
+    const c = { ...cards[0], group_id } as unknown as Card;
+    await act(async () => root.render(<TaskDetail key={group_id} card={c} />));
+    return document.querySelector(".detail-page:not(.leaving)")!.textContent!;
+  };
+  const step = await page(2);
+  expect(step).toContain("Step record");
+  expect(step).toContain("Nobody has mentioned this step in the chat yet");
+  expect(step).not.toMatch(/task/i);
+  expect(await page(9)).toContain("Task record");
 });
 
 it("a thread whose word to the boss has no answer waits for them, one click from that message", async () => {

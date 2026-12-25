@@ -20,6 +20,7 @@ import { amount, contextShown, currentAction, tokenSum, useLiveRun, useRunSecond
 import { ActionLine, Duration, RunMetrics, Usage } from "../runs/RunParts";
 import { CardLink } from "../tasks/TaskLinks";
 import { usePart } from "../tasks/usePart";
+import { useStepWords } from "../tasks/useTaskText";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
 import { useModels } from "./models";
 import { RunLog } from "./RunLog";
@@ -462,7 +463,7 @@ const OPEN_SHOWN = 20;
 
 /** What the member has on its desk in this thread, and what it finished (newest first). */
 function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
-  const { t } = useTranslation(["members", "common"]);
+  const t = useStepWords(useTranslation(["members", "common"]).t, groupId);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const [all, setAll] = useState(false);
   // (a task with subtasks is done through them)

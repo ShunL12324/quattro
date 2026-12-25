@@ -429,6 +429,7 @@ export interface Resources {
       "tryAgain": "Try again";
       "give": "Give to someone else";
       "giveCard": "Its task goes to the one you choose, who starts on it";
+      "giveCard_step": "Its step goes to the one you choose, who starts on it";
       "giveThread": "The one you choose answers for this thread from now on";
       "failedAfter": "{{name}}'s turn failed after {{time}}";
       "failedNow": "{{name}}'s turn failed";
@@ -470,6 +471,7 @@ export interface Resources {
       "dropHint": "Drop to attach";
       "menuMention": "Mention a member · wakes them up";
       "menuCard": "Reference a task";
+      "menuCard_step": "Reference a step";
       "viewImage": "View {{name}}";
       "label": "Message";
       "everyoneShort": "everyone";
@@ -940,6 +942,7 @@ export interface Resources {
       "runLog": "Run log";
       "settings": "Member settings";
       "tasks": "Tasks";
+      "tasks_step": "Steps";
       "finished": "Finished";
       "noRole": "Not set";
       "editRole": "Edit role";
@@ -1528,10 +1531,12 @@ export interface Resources {
   };
   "tasks": {
     "overtaken": "Somebody changed this task while you were writing. Saving puts your text in place of theirs.";
+    "overtaken_step": "Somebody changed this step while you were writing. Saving puts your text in place of theirs.";
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
     "allDone": "All done";
     "allDoneCount": "{{done}} / {{total}} tasks";
     "back": "Tasks";
+    "back_step": "Steps";
     "unassigned": "Unassigned";
     "leftTitle": "{{name}} has left the project";
     "facts": {
@@ -1545,9 +1550,11 @@ export interface Resources {
     "relatedAll_one": "Show all {{count}}";
     "relatedAll_other": "Show all {{count}}";
     "noRelated": "Nobody has mentioned this task in the chat yet";
+    "noRelated_step": "Nobody has mentioned this step in the chat yet";
     "usage": {
       "title": "Usage";
       "hint": "Tokens of the turns that worked on this task (a parent's include its subtasks')";
+      "hint_step": "Tokens of the turns that worked on this step (its substeps' included)";
       "tokens": "tokens";
       "runs_one": "{{count}} turn";
       "runs_other": "{{count}} turns";
@@ -1555,6 +1562,7 @@ export interface Resources {
     };
     "cite": "Cite";
     "copyId": "Copy task ID";
+    "copyId_step": "Copy step ID";
     "copiedId": "Copied ID";
     "complete": "Mark done";
     "reopen": "Reopen";
@@ -1563,41 +1571,58 @@ export interface Resources {
     "waitsOnTitle": "Blocked until {{ids}} finished";
     "progress": "{{done}} of {{total}} subtasks done";
     "parentHint": "The parent is done when all its subtasks are.";
+    "parentHint_step": "The step is done when all its substeps are.";
     "subtasksOf": "Subtasks of {{title}}";
     "subtaskLabel": "{{title}}, {{state}}, {{owner}}";
     "running": "Running";
     "newTask": "New task";
+    "newTask_step": "New step";
     "newSubtask": "Add subtask";
+    "newSubtask_step": "Add substep";
     "addTask": "Add task";
+    "addTask_step": "Add step";
     "editTask": "Edit task";
+    "editTask_step": "Edit step";
     "rename": "Rename";
     "handOver": "Hand over";
     "openDetail": "Open details";
     "moreActions": "More task actions";
+    "moreActions_step": "More step actions";
     "titleLabel": "Title";
     "titlePlaceholder": "Enter task title";
+    "titlePlaceholder_step": "Enter step title";
     "titleRequired": "Please enter a title";
+    "titleRequired_step": "Please enter a title";
     "bodyLabel": "Description";
     "bodyPlaceholder": "Optional, Markdown supported";
     "assigneeLabel": "Assign to";
     "parentLabel": "Parent task";
+    "parentLabel_step": "Part of";
     "parentNone": "None (standalone)";
+    "parentNone_step": "None (standalone)";
     "afterLabel": "Waits on";
+    "afterLabel_step": "Waits on";
     "afterNone": "None";
     "links": {
       "title": "Linked tasks";
+      "title_step": "Linked steps";
       "children": "Subtasks";
+      "children_step": "Substeps";
       "parent": "Parent";
+      "parent_step": "Part of";
       "after": "Waits on";
       "unblocks": "Unblocks";
       "open": "Show this task";
+      "open_step": "Show this step";
       "gone": "Removed";
     };
     "more_other": "Show {{count}} more";
     "more_one": "Show {{count}} more";
     "boardProgress": "Overall · {{done}} of {{total}} done";
     "record": "Task record";
+    "record_step": "Step record";
     "recordUsage": "Task record & usage";
+    "recordUsage_step": "Step record & usage";
     "open": {
       "finished": "Finished, not checked";
       "question": "Question";
