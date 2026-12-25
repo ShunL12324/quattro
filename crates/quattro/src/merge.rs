@@ -170,7 +170,7 @@ fn empty_staged(tree: &Path) -> Result<()> {
     Err(e).with_context(|| format!("deleting {}", path.display()))
 }
 
-/// The folder passed every check and could not be removed: somebody is still in it, or holds a file.
+/// The folder passed every check and could not be removed for now: somebody is in it, or holds a file.
 #[derive(Debug)]
 struct InUse;
 
@@ -178,6 +178,25 @@ impl std::fmt::Display for InUse {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str("the folder is still in use")
     }
+}
+
+/// Git could not move or remove a folder. Only what somebody holds is worth another try; the rest
+/// (submodules, for one) Git refuses every time.
+fn refused(e: anyhow::Error) -> anyhow::Error {
+    if format!("{e:#}").contains("Permission denied") { e.context(InUse) } else { e }
+}
+
+/// Removes a checkout that passed its checks (on Windows after [`stage_removal`]).
+fn remove_tree(dir: &Path, tree: &Path) -> Result<()> {
+    #[cfg(windows)]
+    if tree.try_exists()? {
+        empty_staged(tree).context(InUse)?;
+    }
+    // what is left may no longer look clean to Git
+    git(dir, &["worktree", "remove", "--force", "--", tree.to_str().context("worktree path is not UTF-8")?])
+        .with_context(|| format!("removing {}", tree.display()))
+        .map_err(refused)?;
+    Ok(())
 }
 
 fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oid) -> Result<String> {
@@ -199,15 +218,9 @@ fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oi
         }
         let original = tree.display().to_string();
         #[cfg(windows)]
-        let tree = if tree.try_exists()? && !staged(&tree) { stage_removal(dir, &tree).context(InUse)? } else { tree };
-        #[cfg(windows)]
-        if tree.try_exists()? {
-            empty_staged(&tree).context(InUse)?;
-        }
-        // checked above (or before it was staged): what is left may no longer look clean to Git
-        git(dir, &["worktree", "remove", "--force", "--", tree.to_str().context("worktree path is not UTF-8")?])
-            .with_context(|| format!("removing {}", tree.display()))
-            .context(InUse)?;
+        let tree =
+            if tree.try_exists()? && !staged(&tree) { stage_removal(dir, &tree).map_err(refused)? } else { tree };
+        remove_tree(dir, &tree)?;
         format!("removed {original}")
     } else {
         "no worktree to remove".to_owned()
@@ -270,7 +283,16 @@ pub fn make_worktree(app: &App, group: &Group, id: i64, by: &str, slug: Option<&
     };
     let reference = format!("refs/heads/{branch}");
     let shown = |p: &Path| p.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/");
-    if let Some(tree) = worktree(&dir, &reference)? {
+    let mut found = worktree(&dir, &reference)?;
+    if found.as_deref().is_some_and(staged) {
+        // begun again while its folder was being removed: files are missing there, so a fresh one
+        let _lock = lock(&repo)?;
+        found = worktree(&dir, &reference)?;
+        if let Some(half) = found.take_if(|t| staged(t)) {
+            remove_tree(&dir, &half).context("removing what is left of its folder from before; try again")?;
+        }
+    }
+    if let Some(tree) = found {
         return Ok(format!("{}\nbranch {branch} (already there)", shown(&tree)));
     }
     // (git gives the work dir with a trailing separator)
@@ -299,15 +321,15 @@ fn lock(repo: &Repository) -> Result<std::fs::File> {
 
 /// Removes the folders of merged steps that were in use then (whoever merges often stands in it):
 /// when a turn ended. Exactly those, and only as [`cleanup`] would at the merge: never with
-/// uncommitted files or newer commits.
+/// uncommitted files or newer commits. One still in use a day later stays, and the log says why.
 pub fn tidy(app: &App) -> Result<()> {
     let folders = app.db().merged_folders()?;
     for f in folders {
         match tidy_one(app, &f) {
             Ok(true) => app.db().forget_merged_folder(f.card)?,
-            // (in use, or with files not committed: looked at again after the next turn)
+            // (with files not committed, or in use: looked at again after the next turn)
             Ok(false) => {}
-            Err(e) if e.is::<InUse>() => {}
+            Err(e) if e.is::<InUse>() && app.db().done_today(f.card)? => {}
             Err(e) => {
                 eprintln!("quattro: the folder of #card-{} stays: {e:#}", f.card);
                 app.db().forget_merged_folder(f.card)?;
@@ -400,8 +422,11 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
         Err(e) if e.is::<InUse>() => {
             let repo = dir.to_str().context("repository path is not UTF-8")?.to_owned();
             app.db().keep_merged_folder(&MergedFolder { card: id, repo, branch, tip: tip.to_string() })?;
+            eprintln!("quattro: the folder of #card-{id} stays for now: {e:#}");
+            let why = crate::engine::one_line(&e.root_cause().to_string(), 300);
             Ok(format!(
-                "{summary}\nCleanup: its folder is still in use; Quattro removes it after a turn, once nobody is in it"
+                "{summary}\nCleanup: its folder is still in use; Quattro removes it after a turn, once nobody is in \
+                 it ({why})"
             ))
         }
         Err(e) => Err(e.context(format!("{summary}\nCleanup: incomplete; retry the same command"))),
@@ -687,6 +712,58 @@ target/
         assert!(!tree.exists());
         assert!(p.app.db().merged_folders().unwrap().is_empty());
         assert!(git(p.dir(), &["branch", "--list", "q/*"]).unwrap().is_empty(), "its branch too");
+    }
+
+    /// Git never moves a checkout with submodules: said as it is, and not tried again.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_git_refuses_to_move_is_not_called_in_use() {
+        let p = Project::new("submodule");
+        p.init();
+        let tree = p.tree();
+        let other = p.dir().to_str().unwrap().to_owned();
+        git(&tree, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", &other, "sub"]).unwrap();
+        git(&tree, &["commit", "-qm", "with a submodule"]).unwrap();
+        let error = format!("{:#}", p.merge().unwrap_err());
+        assert!(error.contains("Cleanup: incomplete") && error.contains("submodules"), "{error}");
+        assert!(p.done() && tree.is_dir());
+        assert!(p.app.db().merged_folders().unwrap().is_empty());
+    }
+
+    /// In use for more than a day: it stays, and nobody tries again.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_held_for_a_day_is_given_up() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let p = Project::new("held-long");
+        p.init();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+        let _held = OpenOptions::new().read(true).share_mode(3).open(tree.join("file.txt")).unwrap();
+        let said = p.merge().unwrap();
+        assert!(said.contains("still in use") && said.contains("Permission denied"), "{said}");
+        tidy(&p.app).unwrap();
+        assert_eq!(p.app.db().merged_folders().unwrap().len(), 1);
+        p.app.db().sql("UPDATE cards SET updated_at = '2020-01-01T00:00:00.000+08:00'");
+        tidy(&p.app).unwrap();
+        assert!(tree.is_dir() && p.app.db().merged_folders().unwrap().is_empty());
+    }
+
+    /// A step begun again while its folder was half deleted gets a whole one.
+    #[cfg(windows)]
+    #[test]
+    fn a_half_deleted_folder_is_not_handed_out() {
+        let p = Project::new("half-deleted");
+        p.init();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+        let half = stage_removal(p.dir(), &tree).unwrap();
+        std::fs::remove_file(half.join("file.txt")).unwrap();
+        let said = make_worktree(&p.app, &p.group, p.card, BOSS, None).unwrap();
+        assert!(said.contains("(new)") && !said.contains(".quattro-cleanup-"), "{said}");
+        let fresh = PathBuf::from(said.lines().next().unwrap());
+        assert_eq!(std::fs::read_to_string(fresh.join("file.txt")).unwrap(), "delivered");
+        assert!(!half.exists() && clean(&fresh, true).is_ok());
     }
 
     #[test]
