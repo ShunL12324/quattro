@@ -25,6 +25,28 @@ export const SCREENS = [
       await w.click(w.page.locator(".thread-heading button"));
     },
   },
+  { name: "chat menu", go: (w) => w.click(at(w, ".head-more button")) }, // (the new look only)
+  {
+    name: "headquarters menu", // (the new look only)
+    async go(w) {
+      await w.click(at(w, HEADQUARTERS));
+      await w.click(at(w, ".head-more button"));
+    },
+  },
+  {
+    name: "chat search", // (the new look only)
+    async go(w) {
+      await w.click(at(w, ".head-more button"));
+      await w.click(w.page.getByRole("menuitem").first());
+    },
+  },
+  {
+    name: "stopped threads", // (the new look only)
+    async go(w) {
+      await w.page.mouse.move(900, 500); // the list holds its order under the pointer
+      await w.page.evaluate(() => window.look.stop());
+    },
+  },
   { name: "new thread", go: (w) => w.click(at(w, ".thread-pane-head .ib")) },
   {
     name: "log of a failure",

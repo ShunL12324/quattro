@@ -44,11 +44,13 @@ describe("arrange", () => {
   });
 });
 
-it("in the new look what stopped is apart from the questions, and what waits from those at work", () => {
+it("in the new look what failed or was stopped is apart from the questions, and what waits from those at work", () => {
   const work = (state: ThreadState) => ({ work: { state, waiting_on: [], after: [] } as unknown as ThreadWork });
   const at = (n: number) => `2026-12-24T09:0${n}:00Z`;
   const list = [
     thread(2, at(2), work("stopped")),
+    thread(9, at(2), work("stopped")),
+    thread(10, at(2), work("stopped")),
     thread(3, at(3), work("waits")),
     thread(4, at(4), work("idle")),
     thread(5, at(5), work("working")),
@@ -56,10 +58,13 @@ it("in the new look what stopped is apart from the questions, and what waits fro
     thread(7, at(7), { draft: true }),
     thread(8, at(8), { ...work("done"), closed_at: at(9) }),
   ];
-  expect(arrange(list, true).map((r) => `${r.id} ${r.part}`)).toEqual([
+  const still = { 2: { why: "failed", error: "" }, 9: { why: "stopped", error: "" } } as const;
+  expect(arrange(list, true, still).map((r) => `${r.id} ${r.part}`)).toEqual([
     "7 main",
     "6 needs",
-    "2 stopped",
+    "10 needs",
+    "2 failed",
+    "9 stopped",
     "5 busy",
     "4 still",
     "3 still",

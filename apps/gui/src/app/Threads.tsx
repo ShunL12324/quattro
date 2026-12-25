@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../design";
 import { useForms } from "../design/helpers";
 import { animate } from "../design/motion";
+import { chatFind } from "../features/chat/chatFind";
 import { OriginLink } from "../features/chat/Forks";
 import { OfficeRow } from "../features/office/OfficeRow";
 import { ApiError, errorText, type Group, sibling } from "../lib/api";
@@ -16,7 +17,17 @@ import { useNewLook } from "../lib/prefs";
 import { prepares } from "../lib/prepare";
 import { LONG } from "../lib/span";
 import { actions, getState, useStore, useTeam } from "../lib/store";
-import { arrange, NEW_PARTS, PARTS, projectOf, stateOf, threadsOf, threadsOn, threadTitle } from "../lib/threads";
+import {
+  arrange,
+  NEW_PARTS,
+  PARTS,
+  projectOf,
+  stateOf,
+  type Still,
+  threadsOf,
+  threadsOn,
+  threadTitle,
+} from "../lib/threads";
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
 import { confirmAction } from "../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
@@ -25,6 +36,10 @@ import { tip } from "../ui/tooltip";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 import { folderActions } from "./folderActions";
 import { HeadquartersCard, Places } from "./Headquarters";
+import { isMac } from "./platform";
+import { useStandstill } from "./standstill";
+
+const NONE: Group[] = [];
 
 /** Finished threads shown before the rest is asked for. */
 const DONE_SHOWN = 5;
@@ -182,7 +197,8 @@ export function ThreadList({
     [groups, project, newLook],
   );
   // the order holds while the pointer is over the list; a thread that came or went changes it at once
-  const wanted = useMemo(() => arrange(threads, newLook), [threads, newLook]);
+  const still = useStandstill(newLook ? threads : NONE);
+  const wanted = useMemo(() => arrange(threads, newLook, still), [threads, newLook, still]);
   const [held, setHeld] = useState(wanted);
   const sameSet = held.length === wanted.length && wanted.every((r) => held.some((h) => h.id === r.id));
   const hold = over && sameSet;
@@ -281,6 +297,7 @@ export function ThreadList({
                   tabStop={r.id === stop}
                   menuOpen={menu?.id === r.id}
                   inset={r.inset}
+                  still={still[r.id]}
                   forms={forms}
                   lead={lead}
                   onOpen={() => {
@@ -333,6 +350,7 @@ function ThreadRow({
   tabStop,
   menuOpen,
   inset,
+  still,
   forms,
   lead,
   onOpen,
@@ -346,6 +364,8 @@ function ThreadRow({
   /** its menu is open: the row shows which one the menu is for */
   menuOpen: boolean;
   inset: boolean;
+  /** why it stands still, once that is known */
+  still?: Still;
   forms: Record<string, string>;
   lead?: string;
   onOpen: () => void;
@@ -439,7 +459,9 @@ function ThreadRow({
       </span>
       <span
         className="thread-last"
-        data-need={stopped ? "stopped" : (count || state === "stopped") && !draft ? "ask" : undefined}
+        data-need={
+          stopped && still?.why !== "quiet" ? still?.why : (count || state === "stopped") && !draft ? "ask" : undefined
+        }
         aria-description={count ? t("rail.waiting", { count }) : undefined}
       >
         <span
@@ -453,7 +475,7 @@ function ThreadRow({
               : g.draft
                 ? t("threads.notBegun")
                 : state === "stopped"
-                  ? t(newLook ? "threads.stoppedLine" : "threads.state.stopped")
+                  ? still?.error || t(newLook ? "threads.stoppedLine" : "threads.state.stopped")
                   : waitsOn
                     ? t("threads.waitsOn", { threads: waitsOn })
                     : (note && plain(note.text)) || preview || (count ? t("rail.decide") : "")}
@@ -574,15 +596,47 @@ export function ThreadPane({ project }: { project: number }) {
   );
 }
 
+/** The new look's one button for what else can be done with the open chat (a right-click on its title has the most of
+ *  it too). */
+export function ChatMenu({ group, onRename }: { group: Group; onRename: () => void }) {
+  const { t } = useTranslation("app");
+  const [first, ...rest] = useThreadActions(group, onRename);
+  const items: Action[] = [
+    {
+      id: "find",
+      label: t("header.find"),
+      icon: "search",
+      key: isMac ? "⌘F" : "Ctrl F",
+      onSelect: () => chatFind.open(group.id),
+    },
+    ...folderActions(group, t).filter((a) => a.id === "open-folder"),
+    ...(first ? [{ ...first, separatorBefore: true }, ...rest] : []),
+  ];
+  return (
+    <span className="head-more">
+      <Actions bar label={t("header.more")} items={items} />
+    </span>
+  );
+}
+
 /** The conversation's title: the open thread's, or the group's name where it cannot have threads. `page`: the name
- *  of a page that takes the conversation's place. */
-export function ThreadHeading({ group, page }: { group: Group; page?: string }) {
+ *  of a page that takes the conversation's place. `renaming`: its title is a field now. */
+export function ThreadHeading({
+  group,
+  page,
+  renaming = false,
+  onRenaming,
+}: {
+  group: Group;
+  page?: string;
+  renaming?: boolean;
+  onRenaming?: (on: boolean) => void;
+}) {
   const { t } = useTranslation("app");
   const project = projectOf(group);
   const name = useStore((s) => s.groups.find((g) => g.id === project)?.name ?? "");
   const threaded = useStore((s) => threadsOn(s.groups, group.id));
   const slim = useMediaQuery(NO_THREAD_COLUMN);
-  const [renaming, setRenaming] = useState<number | null>(null);
   const newLook = useNewLook();
   const [open, setOpen] = useState(false);
   const [headMenu, setHeadMenu] = useState<{ x: number; y: number } | null>(null);
@@ -596,10 +650,10 @@ export function ThreadHeading({ group, page }: { group: Group; page?: string }) 
     el.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - el.offsetWidth - 8))}px`;
     el.style.maxHeight = `${window.innerHeight - r.bottom - 16}px`;
   }, [open]);
-  const items = useThreadActions(group, () => setRenaming(group.id));
+  const items = useThreadActions(group, () => onRenaming?.(true));
   const title = page ?? (threaded ? threadTitle(group) : group.name);
   const menu = items.length > 0 && threaded && !page && <Actions compact label={t("threads.actions")} items={items} />;
-  if (renaming === group.id) return <RenameThread g={group} onDone={() => setRenaming(null)} />;
+  if (renaming) return <RenameThread g={group} onDone={() => onRenaming?.(false)} />;
   if (newLook) {
     const main = group.project === undefined;
     const said = page ?? threadTitle(group);
