@@ -11,14 +11,16 @@ import { OriginLink } from "../features/chat/Forks";
 import { OfficeRow } from "../features/office/OfficeRow";
 import { ApiError, errorText, type Group, sibling } from "../lib/api";
 import { goTo } from "../lib/focus";
-import { plain, shortWhen } from "../lib/format";
+import { fullTime, plain, shortWhen } from "../lib/format";
 import { useNewLook } from "../lib/prefs";
 import { prepares } from "../lib/prepare";
+import { LONG } from "../lib/span";
 import { actions, getState, useStore, useTeam } from "../lib/store";
 import { arrange, NEW_PARTS, PARTS, projectOf, stateOf, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
 import { confirmAction } from "../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
+import { Since } from "../ui/Since";
 import { tip } from "../ui/tooltip";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 import { folderActions } from "./folderActions";
@@ -424,7 +426,16 @@ function ThreadRow({
         <span className="clip fill thread-title" {...tip(threadTitle(g), { clipped: true })}>
           {threadTitle(g)}
         </span>
-        {at && <time>{shortWhen(at)}</time>}
+        {/* (a question just asked, before the daemon counts it: the time of day) */}
+        {work && state === work.state ? (
+          <Since
+            at={work.since}
+            long={state === "asks" ? LONG.asks : state === "waits" ? LONG.waits : undefined}
+            hint={`${t(`threads.state.${state}`)} · ${fullTime(work.since)}`}
+          />
+        ) : (
+          at && <time>{shortWhen(at)}</time>
+        )}
       </span>
       <span
         className="thread-last"

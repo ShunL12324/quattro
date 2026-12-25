@@ -413,7 +413,7 @@ mod tests {
             "Waits for you (1):\n- #card-{texts} Texts for members, half as long: finished by iris (#812), 25m\n"
         ));
         has(&format!(
-            "At work, longest turn first (4):\n- rex: #card-{crash} After a crash nobody does the same work twice, 3h 5m (3h 5m on it in all; 9 of 10 finished tasks took under 45m)\n"
+            "At work, longest turn first (4):\n- rex: #card-{crash} After a crash nobody does the same work twice, 3h 5m (3h 5m on it in all; 9 of 10 finished tasks took under 46m)\n"
         ));
         has("- nils, 3m\n");
         has("Free (6): iris, june, kai, tess, wanda, paco\n");

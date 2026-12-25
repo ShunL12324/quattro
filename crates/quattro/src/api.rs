@@ -531,8 +531,11 @@ struct Move {
 /// Moves a message of the boss's to another thread, or into a new one (App::move_message).
 async fn move_message(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<Move>) -> ApiResult {
     let g = group(&app, &key)?;
-    let (group, message) = app.move_message(g.id, id, b.by.as_deref().unwrap_or(BOSS), &b.to)?;
-    ok(json!({ "group": group, "message": message }))
+    let by = b.by.as_deref().unwrap_or(BOSS);
+    let (group, message) = app.move_message(g.id, id, by, &b.to)?;
+    // (it is moved, whatever becomes of the line to the boss)
+    let told = by != BOSS && crate::im::passed_on(&app, &group, &message, b.to.thread.is_none()).await.unwrap_or(false);
+    ok(json!({ "group": group, "message": message, "told": told }))
 }
 
 #[derive(Deserialize)]
@@ -951,6 +954,9 @@ struct NewMessage {
     /// … as a voice message.
     #[serde(default)]
     voice: bool,
+    /// … and what its lead has to know to place it (crate::im::threads::facts).
+    #[serde(default)]
+    about: Option<Value>,
 }
 
 impl NewMessage {
@@ -965,6 +971,9 @@ impl NewMessage {
             meta["device_id"] = json!(d.id);
             if self.voice {
                 meta["voice"] = json!(true);
+            }
+            if let Some(about) = self.about.take().filter(Value::is_object) {
+                meta["im_facts"] = about;
             }
         }
         self.extra.meta = Some(meta);

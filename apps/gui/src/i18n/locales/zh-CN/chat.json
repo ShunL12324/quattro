@@ -32,9 +32,15 @@
   },
   "notice": {
     "log": "查看日志",
+    "openLog": "打开日志",
+    "tryAgain": "再试一次",
+    "give": "交给别人",
+    "giveCard": "任务转给你选的人接着做",
+    "giveThread": "以后由你选的人负责这件事",
+    "failedAfter": "{{name}} 做了 {{time}} 后失败",
+    "failedNow": "{{name}} 本轮失败",
     "more": "显示完整备注",
     "less": "收起备注",
-    "failed": "本轮失败",
     "events_other": "{{count}} 条动态",
     "openThread": "打开"
   },
