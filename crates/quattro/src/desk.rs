@@ -166,7 +166,8 @@ pub fn leave(m: &Member, keep: bool) {
 pub fn told(app: &App, g: &Group, m: &Member, start: &Start, shown: &[i64]) -> Result<Option<String>> {
     let desk = g.project.is_none() && g.thread_tasks && m.is_lead;
     let back = *start == Start::Back;
-    if !back && !(desk && m.session_id.is_none()) {
+    let small = desk && m.session_id.is_none();
+    if !back && !small {
         return Ok(None);
     }
     let (lately, wakeups) = {
