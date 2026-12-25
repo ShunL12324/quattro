@@ -804,7 +804,7 @@ impl Store {
         self.conn
             .query_row(&format!("{GROUPS} WHERE id = ?"), [id], group_row)
             .optional()?
-            .with_context(|| format!("no group {id}"))
+            .with_context(|| format!("no project {id}"))
     }
 
     /// Finds a group by id or name.
@@ -815,7 +815,7 @@ impl Store {
         self.conn
             .query_row(&format!("{GROUPS} WHERE name = ?"), [key], group_row)
             .optional()?
-            .with_context(|| format!("no group named {key:?}"))
+            .with_context(|| format!("no project named {key:?}"))
     }
 
     pub fn create_group(&self, name: &str, cwd: &str) -> Result<Group> {
@@ -1095,7 +1095,7 @@ impl Store {
 
     pub fn lead(&self, group_id: i64) -> Result<Member> {
         let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND is_lead = 1 AND removed = 0");
-        self.conn.query_row(&sql, [group_id], member_row).optional()?.context("the group has no lead")
+        self.conn.query_row(&sql, [group_id], member_row).optional()?.context("the project has no lead")
     }
 
     pub fn create_member(&self, group_id: i64, name: &str, is_lead: bool, cfg: &MemberConfig) -> Result<Member> {
@@ -1198,7 +1198,7 @@ impl Store {
             .former_members(group_id)?
             .into_iter()
             .find(|f| f.member.id == id)
-            .with_context(|| format!("no former member {id} in this group"))?
+            .with_context(|| format!("no former member {id} in this project"))?
             .member;
         if self.has_member(group_id, &m.name)? {
             return Err(coded(

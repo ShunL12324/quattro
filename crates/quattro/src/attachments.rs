@@ -134,7 +134,7 @@ fn local_file(target: &str, cwd: &Path) -> Option<PathBuf> {
 pub fn not_network(path: &str) -> Result<()> {
     let p = path.trim_start();
     if p.chars().take(2).filter(|c| matches!(c, '/' | '\\')).count() == 2 {
-        bail!("not an attachment of this group");
+        bail!("not an attachment of this project");
     }
     Ok(())
 }
@@ -144,12 +144,12 @@ pub fn check_own(paths: &[String], cwd: &Path) -> Result<()> {
     if paths.is_empty() {
         return Ok(());
     }
-    let dir = dir(cwd).canonicalize().map_err(|_| anyhow::anyhow!("not an attachment of this group"))?;
+    let dir = dir(cwd).canonicalize().map_err(|_| anyhow::anyhow!("not an attachment of this project"))?;
     for p in paths {
         not_network(p)?;
         let ok = Path::new(p).canonicalize().is_ok_and(|c| c.starts_with(&dir) && c.is_file());
         if !ok {
-            bail!("not an attachment of this group: {p}");
+            bail!("not an attachment of this project: {p}");
         }
     }
     Ok(())
@@ -223,6 +223,8 @@ mod tests {
         let name = out.split("attachment:").nth(1).unwrap().split(')').next().unwrap();
         assert!(named(&cwd, name).is_ok());
         assert!(named(&cwd, "../my notes.md").is_err());
+        let net_err = format!("{:#}", not_network("//server/share/x").unwrap_err());
+        assert_eq!(net_err, "not an attachment of this project");
         let _ = std::fs::remove_dir_all(cwd);
     }
 
