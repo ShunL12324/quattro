@@ -24,6 +24,8 @@ const LEAD = "lead";
 const FREE = "free";
 /** How long a group stays as it is after its question was answered here. */
 const ANSWERED = 2000;
+/** Below the band the messages come out of nothing over so many pixels (band.css). */
+const FADE = 16;
 /** This computer cannot draw the floor: found out once. */
 let noFloor = false;
 
@@ -71,7 +73,9 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
     if (id === FREE)
       return (
         <div className="band-label">
-          <span className="band-title">{t("office.resting", { count: band.free })}</span>
+          <span className="band-title">
+            {band.free ? t("office.resting", { count: band.free }) : t("office.noneFree")}
+          </span>
         </div>
       );
     const g = band.groups.find((x) => String(x.id) === id)!;
@@ -89,7 +93,7 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
       />
     );
   };
-  const ids = [...band.groups.map((g) => String(g.id)), ...(band.free ? [FREE] : []), ...(lead ? [LEAD] : [])];
+  const ids = [...band.groups.map((g) => String(g.id)), ...(band.free || !flat ? [FREE] : []), ...(lead ? [LEAD] : [])];
   return (
     <section ref={box} className={flat ? "band is-flat" : "band"} aria-label={t("office.title")}>
       {flat ? (
@@ -155,7 +159,7 @@ function useBandHeight(box: React.RefObject<HTMLElement | null>, flat: boolean) 
       const next = heightIn(high, flat);
       // (the chat hears of it once its own space has changed)
       column.style.setProperty("--floor", `${next.height}px`);
-      setBandHeight(next.height);
+      setBandHeight(next.height + FADE);
       setSize((was) => (was.height === next.height && was.most === next.most ? was : next));
     };
     fit.current();
@@ -389,6 +393,7 @@ function Drawn({ ids, band, near, words, project, onFail }: Shown & { onFail: ()
       </div>
       {(["left", "right"] as const).map(
         (side) =>
+          near === null &&
           more[side] && (
             <button
               key={side}

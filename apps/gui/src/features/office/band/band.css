@@ -36,7 +36,9 @@
 
 .band-label > * {
   max-width: 100%;
-  padding: 0;
+
+  /* (a last letter is a little wider than its box) */
+  padding: 0 var(--hair) 0 0;
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
@@ -223,10 +225,10 @@
 :root[data-look="new"] .main-body .history {
   --top: calc(var(--under-head) + var(--floor, 0px));
 
-  scroll-padding-top: var(--top);
+  scroll-padding-top: calc(var(--top) + var(--lg));
   mask-image: linear-gradient(
-    transparent var(--top),
-    black calc(var(--top) + 12px),
+    transparent calc(var(--top) + 4px),
+    black calc(var(--top) + var(--lg)),
     black calc(100% - var(--lg)),
     transparent
   );
@@ -234,13 +236,13 @@
 
 :root[data-look="new"] .main-body .conversation:has(> .dock > .jump-latest:not([hidden])) > .history {
   mask-image: linear-gradient(
-    transparent var(--top),
-    black calc(var(--top) + 12px),
+    transparent calc(var(--top) + 4px),
+    black calc(var(--top) + var(--lg)),
     black calc(100% - var(--row-xl)),
     transparent
   );
 }
 
 :root[data-look="new"] .main-body .stream {
-  padding-top: calc(var(--under-head) + var(--floor, 0px));
+  padding-top: calc(var(--under-head) + var(--floor, 0px) + var(--lg));
 }

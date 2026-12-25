@@ -318,8 +318,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         ].map(([i, j]) => onScreen(x + i, y + j));
         const [left, right] = [min(label.x, corners[3].x), max(...corners.map((c) => c.x))];
         const inside = (min(right, width - EDGE) - max(left, EDGE)) / max(1, right - left);
-        // (a text is never seen cut off: it goes before it reaches a side)
-        const cut = max(from - label.x, label.x + s.text.width / view.px - to, 0);
+        // (a text is never seen cut off: it goes before it reaches a side; that of the open thread stands in the middle)
+        const cut = s.id === near ? 0 : max(from - label.x, label.x + s.text.width / view.px - to, 0);
         const shown = max(0, min(1, (inside - 0.45) / 0.45, 1 - cut / 12)) * s.seen.value;
         if ((s.group || s.id === FREE) && shown < 0.4) more[left < width / 2 ? "left" : "right"]++;
         return { id: s.id, corners, label, width: s.text.width / view.px, shown };

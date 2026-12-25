@@ -265,6 +265,7 @@
     "answered": "已回答 · {{name}} 继续",
     "atWork_other": "{{count}} 人在工作",
     "more": "更多 thread",
-    "resize": "拖动调整办公室高度"
+    "resize": "拖动调整办公室高度",
+    "noneFree": "没有人空闲"
   }
 }
