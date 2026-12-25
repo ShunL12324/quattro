@@ -13,6 +13,7 @@ import { Unfold } from "../../ui/Unfold";
 import { currentAction, useLiveRun } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 import { usePart } from "../tasks/usePart";
+import { About } from "./About";
 import { type ChangedFile } from "./changedFiles";
 import { stepsOf, useFold } from "./folds";
 import { Fold, type Mark, Part, Ring, Row, Sep } from "./parts";
@@ -68,10 +69,14 @@ export function OpenSteps({
   groupId,
   cards,
   forms,
+  filesOf,
+  fileRow,
 }: {
   groupId: number;
   cards: Card[];
   forms: Record<string, string>;
+  filesOf?: (card: number) => ChangedFile[] | undefined;
+  fileRow?: (f: ChangedFile) => ReactNode;
 }) {
   const { t } = useTranslation("panel");
   const just = useJustDone(cards);
@@ -94,6 +99,7 @@ export function OpenSteps({
           part={kids.length ? (kids.length - kids.filter((k) => k.status !== "done").length) / kids.length : undefined}
           waits={(c.waiting_on ?? []).map((id) => index.get(id)?.title ?? `#${id}`)}
           done={just.has(c.id)}
+          files={fileRow && filesOf?.(c.id)?.map(fileRow)}
         />
         {open.length > 0 && <div className="rp-children">{open.map(step)}</div>}
       </Unfold>
@@ -124,6 +130,7 @@ function StepRow({
   part,
   waits,
   done,
+  files,
 }: {
   groupId: number;
   card: Card;
@@ -131,8 +138,11 @@ function StepRow({
   part?: number;
   waits: string[];
   done: boolean;
+  /** The rows of what it changed so far; undefined where nothing says so. */
+  files?: ReactNode[];
 }) {
   const { t } = useTranslation(["panel", "tasks", "common"]);
+  const [open, toggle] = useFold(`${groupId}/step-${c.id}`);
   const member = useStore((s) => s.members[groupId]?.find((m) => m.name === c.assignee));
   const { run } = useLiveRun(groupId, member ?? NOBODY, false);
   // (a run that names no step is on the only one its member has)
@@ -170,7 +180,8 @@ function StepRow({
   ) : c.open ? (
     t(`tasks:open.${c.open.kind}`)
   ) : null;
-  return (
+  const begun = c.status !== "todo";
+  const row = (
     <Row
       mark={<Ring mark={mark} part={part} just={done} />}
       title={c.title}
@@ -185,8 +196,32 @@ function StepRow({
         )
       }
       end={works ? <Since at={run.started_at} /> : undefined}
-      onClick={() => actions.openCard(c.id)}
+      expanded={begun ? open : undefined}
+      // (one not begun has a page only where something is written there)
+      onClick={begun ? toggle : c.body ? () => actions.openCard(c.id) : undefined}
     />
+  );
+  if (!begun) return row;
+  return (
+    <div className="rp-fold rp-livestep">
+      {row}
+      <Unfold open={open}>
+        <div className="rp-proof">
+          <dl>
+            {files && (
+              <>
+                <dt>{t("thread.changed")}</dt>
+                <dd>{files.length ? files : <span className="none">{t("thread.noFiles")}</span>}</dd>
+              </>
+            )}
+            <About groupId={groupId} card={c.id} />
+          </dl>
+          <button type="button" className="rp-link" onClick={() => actions.openCard(c.id)}>
+            {t("thread.openStep")}
+          </button>
+        </div>
+      </Unfold>
+    </div>
   );
 }
 
