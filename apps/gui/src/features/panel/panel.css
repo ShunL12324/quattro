@@ -73,12 +73,7 @@
 }
 
 /* ---- group settings (GroupSettings.tsx): the kit's .group-fields rows (label | field, the help or
- * the error under the field); what the app adds is the short number field and its error */
-.group-fields .input--num {
-  width: 72px;
-  text-align: left;
-}
-
+ * the error under the field); what the app adds is the error */
 .group-fields .field-error {
   grid-column: 2;
   font: var(--meta);

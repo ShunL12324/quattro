@@ -248,7 +248,7 @@ export interface Resources {
         "stopped": "Stopped";
         "done": "Done";
       };
-      "frontDesk": "Front desk";
+      "frontDesk": "Headquarters";
     };
     "office": {
       "title": "Office";
@@ -357,7 +357,6 @@ export interface Resources {
     "emptyTitle": "Start the conversation";
     "empty": "Say what you need — the lead takes it from there.";
     "startMessage": "Write the first message";
-    "paused": "Members reached their relay limit, so the team paused. Send a message to continue.";
     "dayTime": "{{day}} · {{time}}";
     "message": {
       "actions": "Message actions";
@@ -1111,8 +1110,6 @@ export interface Resources {
       "name": "Project name";
       "cwd": "Working folder";
       "cwdHint": "Members start here and can also read and write other folders on this computer.";
-      "chain": "Relay limit";
-      "chainHint": "How many times members may wake each other while you are away. At the limit they stop and wait for you.";
       "deleteTitle": "Delete the project {{name}}?";
       "deleteBody": "All its threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
       "deleteBodyThreads_one": "Its main thread, {{count}} other thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
@@ -1123,7 +1120,6 @@ export interface Resources {
       "imNone": "None";
       "imLoggedOut": "logged out";
       "cwdRemote": "Change it on the computer the project runs on.";
-      "chainInvalid": "Enter a whole number, 0 or more";
       "actions": "Project actions";
       "deleteShort": "Delete project…";
       "members": "Members";

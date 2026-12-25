@@ -16,11 +16,16 @@ mod asides;
 pub mod figures;
 mod im;
 mod names;
+<<<<<<< HEAD
 mod ready;
+=======
+mod now;
+>>>>>>> threads
 mod threads;
 mod work;
 
 pub use im::{Asked, Said, Who};
+pub use now::AtWork;
 
 pub struct Store {
     conn: Connection,
@@ -44,7 +49,7 @@ CREATE TABLE IF NOT EXISTS groups (
     cwd TEXT NOT NULL,
     chain_budget INTEGER NOT NULL DEFAULT 100,
     chain_used INTEGER NOT NULL DEFAULT 0,
-    paused INTEGER NOT NULL DEFAULT 0,
+    paused INTEGER NOT NULL DEFAULT 0, -- no longer used; an older version still reads it
     im_channel TEXT,
     created_at TEXT NOT NULL
 );
@@ -293,7 +298,6 @@ fn group_row(r: &Row) -> rusqlite::Result<Group> {
         cwd: r.get("cwd")?,
         chain_budget: r.get("chain_budget")?,
         chain_used: r.get("chain_used")?,
-        paused: r.get("paused")?,
         im_channel: r.get("im_channel")?,
         created_at: r.get("created_at")?,
         project: r.get("project")?,
@@ -679,6 +683,12 @@ pub struct MessageExtra {
     /// What a member says about the work, not only in the chat (crate::work).
     #[serde(default)]
     pub step: Option<crate::model::Said>,
+    /// With a finished step: what was not tried …
+    #[serde(default)]
+    pub not_tried: Option<String>,
+    /// … and what Quattro knows about the work, in a few lines (crate::facts).
+    #[serde(skip)]
+    pub facts: Vec<String>,
     /// Set by the daemon (App::post): the sender's turn, the decision's options, the answer's choice.
     #[serde(skip)]
     pub run_id: Option<i64>,
@@ -719,6 +729,11 @@ pub struct CardPatch {
     pub link: Option<Vec<i64>>,
     /// Cards it no longer waits on.
     pub unlink: Option<Vec<i64>>,
+    /// Handed back to the lead: what was not tried …
+    pub not_tried: Option<String>,
+    /// … and what Quattro knows about the work, in a few lines (crate::facts).
+    #[serde(skip)]
+    pub facts: Vec<String>,
 }
 
 /// A parent's status, from its children's: all done → done; any started (doing or done) → doing;
@@ -875,7 +890,7 @@ impl Store {
             tx.execute("UPDATE groups SET name = ? WHERE id = ?", params![v, id])?;
             self.rename_with_project(id)?;
         }
-        // (its threads work in the same folder, each with the same relay budget)
+        // (its threads work in the same folder, each with the same settings)
         if let Some(v) = cwd {
             tx.execute("UPDATE groups SET cwd = ?1 WHERE id = ?2 OR project = ?2", params![v, id])?;
         }
@@ -1059,20 +1074,16 @@ impl Store {
         Ok(())
     }
 
-    /// The boss spoke: agents may wake each other again.
+    /// The boss spoke: members waking each other are counted anew.
     pub fn reset_chain(&self, group_id: i64) -> Result<()> {
-        self.conn.execute("UPDATE groups SET chain_used = 0, paused = 0 WHERE id = ?", [group_id])?;
+        self.conn.execute("UPDATE groups SET chain_used = 0 WHERE id = ?", [group_id])?;
         Ok(())
     }
 
-    pub fn charge_chain(&self, group_id: i64) -> Result<()> {
-        self.conn.execute("UPDATE groups SET chain_used = chain_used + 1 WHERE id = ?", [group_id])?;
-        Ok(())
-    }
-
-    /// Marks the group paused; returns false if it already was.
-    pub fn pause_chain(&self, group_id: i64) -> Result<bool> {
-        Ok(self.conn.execute("UPDATE groups SET paused = 1 WHERE id = ? AND paused = 0", [group_id])? > 0)
+    /// Counts a member waking another; how many times that is since the boss last spoke.
+    pub fn charge_chain(&self, group_id: i64) -> Result<i64> {
+        let sql = "UPDATE groups SET chain_used = chain_used + 1 WHERE id = ? RETURNING chain_used";
+        Ok(self.conn.query_row(sql, [group_id], |r| r.get(0))?)
     }
 
     // ------------------------------------------------------------ members
