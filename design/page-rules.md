@@ -7,7 +7,7 @@
 | Part | Use in either theme |
 | --- | --- |
 | Layout | `--surface-window` for projects, `--surface-side` for threads and team, `--surface-column` for chat |
-| Task or member | `--surface-side` in the panel, `--surface-over` with `--depth-over` over chat |
+| Task or member | `--surface-side`, with `--depth-over` where it lies over chat. Sections lie flat on the page's one edge; a row's hover tone reaches past it |
 | Settings or dialog | Headings and gaps between sections. One `--surface-dialog` with `--depth-dialog` around a dialog |
 | Card or decision | `--surface-card` with `--r-card`, or `--surface-decision` with `--decision-radius` and `--surface-answer` choices |
 | Navigation | `--surface-hover` and `--surface-press` for feedback, `--surface-active-row` with `--depth-active-row` for selection |

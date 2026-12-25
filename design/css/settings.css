@@ -1,8 +1,8 @@
 /* App settings and shared setting rows / blocks kit styles. Owned by slice D10 (#card-558). */
 :root {
-  --settings-w: 748px;
+  --settings-w: 760px;
   /* holds the longest English label at every UI font size */
-  --settings-nav-w: calc(var(--ui-size) * 16.4);
+  --settings-nav-w: calc(var(--ui-size) * 17);
   --settings-min-h: 440px;
   --settings-max-h: 640px;
   --settings-control-w: 176px;
@@ -19,6 +19,9 @@
 .aset-row-help {
   color: var(--muted);
   font: var(--meta);
+  /* a block of its own, so that lines are balanced and a range such as 13–20 px stays whole */
+  display: inline-block;
+  text-wrap: balance;
 }
 .row-setting + .row-setting {
   /* Put the divider midway between the two controls. */
@@ -434,7 +437,9 @@
 .radio-list {
   display: flex;
   flex-direction: column;
-  gap: var(--u3);
+  gap: var(--u1);
+  /* the dots stand on the page's edge, a row's tone reaches past it */
+  margin-inline: calc(-1 * var(--u5));
 }
 
 .radio-option {
@@ -444,13 +449,18 @@
   width: 100%;
   padding: var(--u4) var(--u5);
   border-radius: var(--r-choice);
-  box-shadow: var(--edge-choice);
   text-align: left;
   color: var(--ink);
 }
 
 .radio-option:not(:disabled):hover {
   background: var(--surface-hover);
+}
+
+/* what works is said in a word, not in a box */
+.settings-body .badge.good {
+  padding: 0;
+  background: none;
 }
 
 .radio-option[aria-checked="true"] {

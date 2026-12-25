@@ -209,8 +209,8 @@
   text-overflow: ellipsis;
 }
 .profile-status--working {
-  color: var(--good);
-  background: var(--surface-good);
+  color: var(--working);
+  background: var(--surface-note);
 }
 .profile-status--waiting {
   color: var(--warn);
@@ -233,6 +233,10 @@
   color: var(--dim);
   min-width: 0;
 }
+/* its words start on the edge of the role above when it wraps */
+.profile-meta > .btn {
+  margin-left: calc(-1 * var(--u4));
+}
 .profile-meta-engine {
   display: flex;
   flex-basis: 100%;
@@ -254,8 +258,14 @@
 
 /* the member's page: one column in reading order (#628) */
 .profile-body {
-  gap: var(--u5);
+  gap: var(--u8);
   min-width: 0;
+}
+/* its sections lie flat on the page, on the edge of the name above them: only what a turn used has a surface */
+.profile-body > .panel-card,
+.group-overview > .panel-card {
+  padding: 0;
+  background: none;
 }
 /* what is set once: one line until it is opened */
 .profile-setup-head {
@@ -319,7 +329,6 @@
   width: 100%;
   min-height: 76px;
   resize: vertical;
-  background: var(--surface-inner);
 }
 .profile .session-reset {
   min-width: calc(6em + var(--xl) + 2 * var(--sm));
@@ -418,9 +427,11 @@
   flex: none;
   color: var(--muted);
 }
-.profile .run-ok .run-glyph,
+.profile .run-ok .run-glyph {
+  color: var(--dim);
+}
 .profile .run-running .run-glyph {
-  color: var(--good);
+  color: var(--working);
 }
 .profile .run-failed .run-glyph {
   color: var(--bad);
@@ -548,7 +559,7 @@
 /* ---- Recruit dialog portrait header */
 .recruit-heading {
   display: grid;
-  grid-template-columns: var(--field-label, 104px) minmax(0, 1fr);
+  grid-template-columns: var(--field-label, 124px) minmax(0, 1fr);
   align-items: center;
   gap: var(--u2) var(--md);
 }

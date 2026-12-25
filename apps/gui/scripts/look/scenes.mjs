@@ -77,6 +77,43 @@ export const SCREENS = [
       await w.click(w.page.locator("dialog[open] .select-trigger").first());
     },
   },
+  { name: "decisions", go: (w) => w.click(at(w, ".inbox")) },
+  { name: "new project", go: (w) => w.page.keyboard.press("Control+n") },
+  {
+    name: "add member",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".team-surface .section-title .tool"));
+    },
+  },
+  {
+    name: "notifications",
+    async go(w) {
+      await w.click(at(w, ".rail [aria-label=Settings]"));
+      await w.run(0.5);
+      await w.click(at(w, ".settings-nav button", "Notifications"));
+    },
+  },
+  {
+    name: "members overview",
+    async go(w) {
+      await panel(w);
+      await w.click(tab(w, "Settings"));
+      await w.run(0.5);
+      await w.click(at(w, ".group-settings .btn", "Overview"));
+    },
+  },
+  {
+    name: "member settings",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".team-surface .member-summary", "Dawei"));
+      await w.run(0.5);
+      await w.click(at(w, ".profile-setup-head"));
+      await w.run(0.5);
+      await w.page.mouse.wheel(0, 900);
+    },
+  },
 ];
 
 /** Each begins on the main window and has its length, so that two films stay in step. */
