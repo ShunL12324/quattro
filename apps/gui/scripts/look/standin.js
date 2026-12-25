@@ -488,6 +488,18 @@ index 81c0f4a..5d11e90 100644
   }
 
   let send = () => {};
+  /** Threads stand still: the owner of one failed, one was stopped, nobody goes on with the third. */
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    runs.find((r) => r.member === "Chen").status = "stopped";
+    for (const id of [7, 4, 8])
+      send({
+        kind: "work",
+        group_id: id,
+        work: { ...groups.find((g) => g.id === id).work, state: "stopped", since: ago(6) },
+      });
+  };
 
   const event = (kind, more) => send({ kind, group_id: OPEN, ...more });
   /** A member of the open thread begins a step, and a turn if it was at rest. */
@@ -635,7 +647,7 @@ index 81c0f4a..5d11e90 100644
       };
     if (rest === "/runs")
       return runs
-        .filter((r) => here && (!q.get("member") || r.member === q.get("member")))
+        .filter((r) => (here || stopped) && (!q.get("member") || r.member === q.get("member")))
         .slice(0, Number(q.get("limit") ?? 20));
     if (rest === "/tree")
       return q.get("path")
@@ -695,5 +707,5 @@ index 81c0f4a..5d11e90 100644
     close() {}
   };
   localStorage.setItem("quattro.seen", JSON.stringify(Object.fromEntries(groups.map((g) => [g.id, 99_999]))));
-  window.look = { step, update: (waits_for) => send({ kind: "draining", waits_for }) };
+  window.look = { step, stop, update: (waits_for) => send({ kind: "draining", waits_for }) };
 })();

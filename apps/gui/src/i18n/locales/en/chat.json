@@ -191,7 +191,6 @@
   },
   "find": {
     "label": "Search this thread",
-    "placeholder": "Search this thread",
     "triggerTitle": "Search this thread ({{keys}})",
     "loading": "Searching…",
     "none": "No matches",

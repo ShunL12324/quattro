@@ -82,10 +82,15 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
 
 /** Where a thread stands: main; waiting for the boss (or stopped, for the boss to look at); someone at work or waiting for something; at rest; closed. */
 export const PARTS = ["main", "needs", "busy", "still", "done"] as const;
-/** The new look's parts: main is not among the threads (only a new one not begun stands there), one that stopped is
- *  apart from the questions, and one that waits or rests from those at work. */
-export const NEW_PARTS = ["main", "needs", "stopped", "busy", "still", "done"] as const;
+/** The new look's parts: main is not among the threads (only a new one not begun stands there), one that failed or
+ *  was stopped is apart from the questions, and one that waits or rests from those at work. */
+export const NEW_PARTS = ["main", "needs", "failed", "stopped", "busy", "still", "done"] as const;
 export type Part = (typeof NEW_PARTS)[number];
+/** Why a thread stands still: its owner's turn failed, somebody stopped it, or nobody goes on. */
+export interface Still {
+  why: "failed" | "stopped" | "quiet";
+  error: string;
+}
 export interface Placed {
   id: number;
   part: Part;
@@ -105,10 +110,11 @@ function partOf(g: Group): Part {
   return g.at_work?.length || g.waited_for?.length ? "busy" : "still";
 }
 
-function newPartOf(g: Group): Part {
+function newPartOf(g: Group, why?: Still["why"]): Part {
   if (g.work && !g.draft) {
     const state = stateOf(g);
-    if (state === "stopped") return "stopped";
+    // (where nobody goes on, it waits for a word of the boss)
+    if (state === "stopped") return why === "failed" || why === "stopped" ? why : "needs";
     if (state === "waits") return "still";
   }
   return partOf(g);
@@ -116,8 +122,9 @@ function newPartOf(g: Group): Part {
 
 /** The threads in the list's order: by part, in each the latest message first. One split off another stands
  *  right under it when both are in the same part (main is above them all: those split off it are not set in). */
-export function arrange(threads: Group[], newLook = false): Placed[] {
-  const [parts, placeOf] = newLook ? [NEW_PARTS, newPartOf] : [PARTS, partOf];
+export function arrange(threads: Group[], newLook = false, still: Record<number, Still> = {}): Placed[] {
+  const parts = newLook ? NEW_PARTS : PARTS;
+  const placeOf = (g: Group) => (newLook ? newPartOf(g, still[g.id]?.why) : partOf(g));
   const at = (g: Group) => Date.parse(g.closed_at ?? g.last_at ?? g.created_at) || 0;
   const out: Placed[] = [];
   for (const part of parts) {
