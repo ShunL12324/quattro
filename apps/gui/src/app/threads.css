@@ -47,7 +47,7 @@
     align-items: center;
     gap: var(--u4);
     height: var(--hit);
-    margin: 0 var(--u4) var(--u4);
+    margin: var(--u4) var(--u4) var(--u2);
     padding: 0 var(--u3) 0 var(--nav-pad);
     border-radius: var(--r-field);
     background: var(--surface-hover);
@@ -97,6 +97,9 @@
   }
 
   .thread-list h3 {
+    display: flex;
+    align-items: baseline;
+    gap: var(--u4);
     margin: 0;
     padding: var(--u5) var(--nav-pad) var(--u1);
     color: var(--dim);
@@ -281,6 +284,7 @@
   /* ---------------------------------------------------------------- a thread that is a task */
   .thread-count {
     flex: none;
+    color: var(--muted);
   }
 
   /* a long title in the menu that moves a message */
@@ -321,7 +325,7 @@
     flex: none;
     max-width: 30%;
     min-height: var(--hit-s);
-    padding: 0 var(--u3);
+    padding: 0 var(--u2);
     border-radius: var(--r-button);
   }
 
@@ -334,7 +338,8 @@
   .thread-line > .thread-goal {
     flex: 1;
     max-width: none;
-    margin-left: calc(-1 * var(--u3));
+    min-width: 0;
+    margin-left: calc(-1 * var(--u2));
     color: var(--ink);
     text-align: left;
   }
@@ -350,10 +355,39 @@
   .thread-goal-field {
     min-width: 0;
     height: var(--hit-s);
+    margin-left: calc(-1 * var(--u2));
+    padding: 0 var(--u2);
+    border-radius: var(--r-field);
     outline: none;
-    background: none;
+    background: var(--surface-field);
+    box-shadow: var(--edge-field-focus);
     color: var(--ink);
     font: var(--label);
+  }
+
+  .thread-line > :is(.thread-owner, .thread-state, .thread-steps) {
+    font: var(--meta);
+    font-variant-numeric: var(--numbers);
+  }
+
+  .thread-line > button:is(.thread-state, .thread-steps) {
+    max-width: none;
+    white-space: nowrap;
+  }
+
+  .thread-steps-short {
+    display: none;
+  }
+
+  /* Keep the goal readable alongside the panel. The full count remains the accessible name. */
+  @container (max-width: 640px) {
+    .thread-steps-long {
+      display: none;
+    }
+
+    .thread-steps-short {
+      display: inline;
+    }
   }
 
   .thread-owner {
