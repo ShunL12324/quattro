@@ -3,17 +3,19 @@
 // drawing happens in a worker (worker.ts); the page only says who is there and what they do.
 import { reduced } from "../../../design/motion";
 import { type Layout, project, seenFrom, type View } from "../floor";
-import { type Painter, stills } from "../stills";
+import { onScale, type Painter, stills } from "../stills";
 import { onAct } from "./acts";
 import { CHAIR } from "./crowd";
 import { onView, turnable, view } from "./view";
 import { type Heard, type Told } from "./worker";
 
-/** How often a graphics card that was taken away is tried again. */
+/** How often a graphics card that is taken away again and again is tried anew; then not for REST (ms). */
 const TRIES = 3;
+const REST = 10 * 60_000;
 
-let losses = 0;
-/** The worker once it can draw; null when it never will. */
+/** When it was taken away, within the last while. */
+let losses: number[] = [];
+/** The worker once it can draw; null when it cannot. */
 let made: Promise<Worker | null> | null = null;
 let ready: Worker | null = null;
 /** What the rooms on the page do when the graphics card is taken away. */
@@ -24,12 +26,15 @@ interface Place {
   room: number;
   canvas: HTMLCanvasElement;
   tell: (m: Told, hand?: Transferable[]) => void;
+  /** Who is not at the desk: no mark hangs over an empty chair. */
+  away: string[];
   /** Runs out when nobody goes on with it: the room is gone. */
   end?: number;
 }
 /** By their element: a change of who is there goes on from what is shown. */
 const places = new WeakMap<HTMLElement, Place>();
 const drawn = new Map<number, () => void>();
+const moved = new Map<number, (names: string[]) => void>();
 let ids = 0;
 
 const idle = () =>
@@ -58,6 +63,15 @@ const inView = (host: HTMLElement, over: AbortSignal) =>
     });
   });
 
+/** It worked before: the pictures for a while, then another try. */
+function rest() {
+  made = Promise.resolve(null);
+  setTimeout(() => {
+    made = null;
+    for (const again of [...onLoss]) again();
+  }, REST);
+}
+
 async function make(): Promise<Worker | null> {
   if (!("transferControlToOffscreen" in HTMLCanvasElement.prototype)) return null;
   await idle();
@@ -72,7 +86,9 @@ async function make(): Promise<Worker | null> {
   watch.signal.addEventListener("abort", onView(look));
   look(view);
   return new Promise((done) => {
+    let ended = false;
     const over = () => {
+      ended = true;
       watch.abort();
       worker.terminate();
       if (ready === worker) ready = null;
@@ -80,18 +96,31 @@ async function make(): Promise<Worker | null> {
     const failed = (why: unknown) => {
       console.warn("The office stays with its pictures:", why);
       over();
+      if (losses.length) rest();
       done(null);
     };
-    worker.onerror = (e) => failed(e.message);
+    const lost = () => {
+      over();
+      const now = performance.now();
+      losses = [...losses.filter((t) => now - t < REST), now];
+      if (losses.length > TRIES) rest();
+      else made = null;
+      done(null);
+      for (const gone of [...onLoss]) gone();
+    };
+    worker.onerror = (e) => {
+      if (ended) return;
+      if (ready !== worker) return failed(e.message);
+      console.warn("The office starts anew:", e.message);
+      lost();
+    };
     worker.onmessage = ({ data: m }: MessageEvent<Heard>) => {
+      if (ended) return;
       if (m.what === "ready") done((ready = worker));
+      else if (m.what === "away") moved.get(m.id)?.(m.names);
       else if (m.what === "drawn") drawn.get(m.id)?.();
       else if (m.what === "failed") failed(m.why);
-      else {
-        over();
-        made = ++losses > TRIES ? Promise.resolve(null) : null;
-        for (const lost of [...onLoss]) lost();
-      }
+      else lost();
     };
   });
 }
@@ -146,6 +175,7 @@ export const live: Painter = (host, people, layout, room) => {
     if (!own) return;
     clearTimeout(own.end);
     drawn.delete(own.id);
+    moved.delete(own.id);
     own.tell({ what: "close", id: own.id });
     own.canvas.remove();
     places.delete(host);
@@ -154,6 +184,8 @@ export const live: Painter = (host, people, layout, room) => {
     // (the pictures have theirs where React put them)
     stage?.querySelectorAll<HTMLElement>(".office-figure").forEach((el, i) => {
       el.style.zIndex = "";
+      el.style.removeProperty("--k");
+      el.removeAttribute("data-away");
       el.style.setProperty("--x", String(layout.seats[i]?.[0] ?? 0));
       el.style.setProperty("--y", String(layout.seats[i]?.[1] ?? 0));
     });
@@ -172,24 +204,36 @@ export const live: Painter = (host, people, layout, room) => {
     if (own?.room !== room) {
       leave();
       const canvas = host.appendChild(document.createElement("canvas"));
-      own = { id: ++ids, room, canvas, tell: (m, hand = []) => worker.postMessage(m, hand) };
+      own = { id: ++ids, room, canvas, away: [], tell: (m, hand = []) => worker.postMessage(m, hand) };
       places.set(host, own);
       const far = canvas.transferControlToOffscreen();
       own.tell({ what: "open", id: own.id, canvas: far }, [far]);
       // (the pictures stay until there is something to see)
       canvas.style.visibility = "hidden";
-      drawn.set(own.id, () => {
+    }
+    const mine = own;
+    const { id, canvas, tell } = mine;
+    clearTimeout(mine.end);
+    const stage = host.parentElement!;
+    if (!stage.hasAttribute("data-live")) {
+      undo ??= stills(host, people, layout);
+      drawn.set(id, () => {
         canvas.style.visibility = "";
-        host.parentElement?.setAttribute("data-live", "");
+        stage.setAttribute("data-live", "");
         undo?.();
         undo = null;
-        place(host.parentElement!, layout, view);
+        place(stage, layout, view);
       });
-      undo ??= stills(host, people, layout);
     }
-    const { id, canvas, tell } = own;
-    clearTimeout(own.end);
-    const stage = host.parentElement!;
+    const marks = () =>
+      stage
+        .querySelectorAll<HTMLElement>(".office-figure")
+        .forEach((el) => el.toggleAttribute("data-away", mine.away.includes(el.dataset.who!)));
+    marks();
+    moved.set(id, (names) => {
+      mine.away = names;
+      marks();
+    });
     const paint = () => tell({ what: "paint", id, colours: coloursOf(stage) });
     paint();
     tell({ what: "seat", id, people, layout });
@@ -201,12 +245,14 @@ export const live: Painter = (host, people, layout, room) => {
     const theme = new MutationObserver(paint);
     theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
     turnable(stage, signal);
-    const size = new ResizeObserver(() => {
+    const fit = () => {
       const w = Math.round(canvas.clientWidth * devicePixelRatio);
       const h = Math.round(canvas.clientHeight * devicePixelRatio);
       if (w && h) tell({ what: "size", id, w, h, css: canvas.clientWidth });
-    });
+    };
+    const size = new ResizeObserver(fit);
     size.observe(canvas);
+    onScale(fit, signal);
     let seen = false;
     const shown = () => tell({ what: "shown", id, on: seen && !document.hidden });
     const sight = new IntersectionObserver((entries) => {

@@ -35,6 +35,7 @@ import { useNow } from "../chat/runs";
 import { point } from "../office/point";
 import { Room, type Seated } from "../office/Room";
 import { doing } from "../office/seats";
+import { TurnBack } from "../office/TurnBack";
 import { useEngineLimited } from "../quota/limits";
 import { amount, countText, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
@@ -98,6 +99,7 @@ export function MemberList({
             <Icon name="chevron-down" size={14} />
           </button>
         </div>
+        <TurnBack />
         <button type="button" className="tool mini" {...tip(t("list.add"))} aria-label={t("list.add")} onClick={onAdd}>
           <Icon name="invite" size={16} />
         </button>

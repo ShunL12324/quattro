@@ -116,6 +116,7 @@ export class Crowd {
     const names = new Set(people.map((p) => p.name));
     const left = this.people.filter((p) => !names.has(p.name));
     this.plan = plan;
+    const comers: Person[] = [];
     const seated = people.map(({ name, figure, doing }, i): Person => {
       const desk = plan.desks[i];
       let p = known.get(name);
@@ -139,7 +140,8 @@ export class Crowd {
           speed: 0,
           steps: [],
         };
-        return first ? fresh : this.come(fresh);
+        if (!first && this.come(fresh, comers.length)) comers.push(fresh);
+        return fresh;
       }
       Object.assign(p, { name, figure, doing });
       if (!p.desk || p.desk[0] !== desk[0] || p.desk[1] !== desk[1]) {
@@ -151,7 +153,7 @@ export class Crowd {
       if ((doing === "ask" || doing === "stuck") && p.steps.length) this.home(p);
       return p;
     });
-    this.people = [...seated, ...left.filter((p) => this.leave(p))];
+    this.people = [...seated, ...left.filter((p) => this.leave(p, comers.length))];
   }
 
   /** Something happened: whoever it was acts it out as soon as there is room to walk. */
@@ -160,6 +162,8 @@ export class Crowd {
   }
 
   private walking = () => this.people.filter((p) => p.steps.length).length;
+  /** At a desk of the room, but not there now. */
+  away = () => this.people.filter((p) => p.desk && p.steps.length).map((p) => p.name);
   private stop(p: Person) {
     p.steps = [];
   }
@@ -186,9 +190,11 @@ export class Crowd {
     p.steps = [this.back(p, Math.hypot(x - p.desk[0], y - chair(p.desk)[1]) < 1 ? [chair(p.desk)] : near.slice(1))];
   }
 
-  private come(p: Person): Person {
+  /** Lets somebody come in; false when they are simply here. The lift brings one at a time. */
+  private come(p: Person, others: number): boolean {
     const plan = this.plan!;
-    if (!plan.lift || this.walking() >= WALKERS) return p;
+    const full = others > 0 || this.people.some((o) => o.steps.some((s) => s.open)) || this.walking() >= WALKERS;
+    if (!plan.lift || full || p.doing === "ask" || p.doing === "stuck") return false;
     const at = cabin(plan);
     Object.assign(p, { x: at[0], y: at[1], clip: "stand" });
     p.steps = [
@@ -196,15 +202,16 @@ export class Crowd {
       { clip: "walk", way: [at, door(plan)], open: true },
       { clip: "walk", way: round(way(plan, p.desk!, door(plan)).reverse()) },
     ];
-    return p;
+    return true;
   }
   /** Sends somebody out; false when they are simply gone. */
-  private leave(p: Person) {
+  private leave(p: Person, comers: number) {
     const plan = this.plan!;
     if (!p.desk) return p.steps.length > 0;
     p.desk = null;
     this.stop(p);
-    if (!plan.lift || this.walking() >= WALKERS || p.doing === "ask" || p.doing === "stuck") return false;
+    const full = this.walking() + comers >= WALKERS;
+    if (!plan.lift || full || p.doing === "ask" || p.doing === "stuck") return false;
     // (from where they are, along the nearest aisle)
     const rows = [...new Set(plan.desks.map(aisle))];
     const lane = rows.reduce((a, b) => (Math.abs(b - p.y) < Math.abs(a - p.y) ? b : a));

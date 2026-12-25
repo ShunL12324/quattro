@@ -242,6 +242,7 @@ export interface Resources {
       "free_one": "{{count}} member is free";
       "free_other": "{{count}} members are free";
       "quiet": "Nobody is at work in this project.";
+      "turnBack": "Turn the room back";
     };
   };
   "changes": {

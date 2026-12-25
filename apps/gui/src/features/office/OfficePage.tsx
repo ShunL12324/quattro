@@ -17,6 +17,7 @@ import { useNow } from "../chat/runs";
 import { brief, currentAction, waitingText } from "../runs/format";
 import { across, type Office, officeOf, type OfficeRoom } from "./office";
 import { Room, type Seated } from "./Room";
+import { TurnBack } from "./TurnBack";
 
 export function OfficePage({ project }: { project: number }) {
   const { t } = useTranslation("app");
@@ -64,6 +65,7 @@ export function OfficePage({ project }: { project: number }) {
           {t("office.working", { count: working })}
           {stuck > 0 && <em>{t("office.stuck", { count: stuck })}</em>}
         </span>
+        <TurnBack />
       </header>
       <section className="office-page" aria-label={t("office.title")}>
         <div

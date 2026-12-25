@@ -218,6 +218,7 @@
     "working_other": "{{count}} 人在工作",
     "stuck_other": "{{count}} 人卡住",
     "free_other": "{{count}} 人空闲",
-    "quiet": "这个项目里现在没有人在工作。"
+    "quiet": "这个项目里现在没有人在工作。",
+    "turnBack": "转回原来的角度"
   }
 }
