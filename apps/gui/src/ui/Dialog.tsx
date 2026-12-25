@@ -4,12 +4,13 @@
 // rest of the page inert restyles all of it, ~25 ms on open and again on close (#card-1080). What the
 // inert page gave is kept by hand: the layer covers the window (no pointer reaches the page), Tab
 // stays inside the top dialog and a focus that lands outside it goes back in.
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { reduced } from "../design/motion";
-import { pushLayer, topDialog } from "./dialogLayers";
+import { HOST, pushLayer, topDialog } from "./dialogLayers";
 import { useScrollEdges } from "./scrollEdges";
 import { tip } from "./tooltip";
 
@@ -82,6 +83,8 @@ export function DialogLayer({
   focusField?: boolean;
 }) {
   const layer = useRef<HTMLDialogElement>(null);
+  // (looked up once: another place would build the dialog anew)
+  const [host] = useState(() => document.querySelector(HOST));
   // read once, as the dialog opens
   const focusFirst = useRef(focusField);
   const closeRef = useRef(onClose);
@@ -117,7 +120,7 @@ export function DialogLayer({
         back.focus({ preventScroll: true });
     };
   }, []);
-  return (
+  const dialog = (
     <dialog
       ref={layer}
       popover="manual"
@@ -143,6 +146,7 @@ export function DialogLayer({
       {children}
     </dialog>
   );
+  return host ? createPortal(dialog, host) : dialog;
 }
 
 export function Dialog({
