@@ -107,6 +107,7 @@ pub(crate) mod tests {
             hooks: None,
             activity: &|a| asides.next(&a),
             said: &|text| asides.said(text),
+            posted: &|| Ok(false),
             step: &|_| {},
             usage: &|_, _| {},
             quota: &|_| {},

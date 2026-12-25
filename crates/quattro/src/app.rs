@@ -2599,7 +2599,9 @@ mod tests {
         let kai = app.member(g.id, "kai").unwrap();
         assert_eq!(app.post(g.id, "kai", "before", &x).unwrap().run_id, None);
         let run = running(&app, &kai);
+        assert!(!app.db().run_posted(g.id, run).unwrap());
         assert_eq!(app.post(g.id, "kai", "working", &x).unwrap().run_id, Some(run));
+        assert!(app.db().run_posted(g.id, run).unwrap());
         assert_eq!(app.post(g.id, BOSS, "@kai hi", &x).unwrap().run_id, None);
         assert_eq!(app.post(g.id, "lead", "@kai ok", &x).unwrap().run_id, None, "not someone else's turn");
         app.running.lock().unwrap().remove(&kai.id);
