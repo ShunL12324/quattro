@@ -1008,9 +1008,18 @@ impl App {
 
     /// A notice that wakes the members it is for.
     pub fn notify(&self, group_id: i64, notice: crate::coded::Notice, to: &[&str]) {
+        self.notified(group_id, notice, to);
+    }
+
+    /// The same, for who asks which message it became.
+    pub fn notified(&self, group_id: i64, notice: crate::coded::Notice, to: &[&str]) -> Option<i64> {
         let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
-        if let Err(e) = self.post_waking(group_id, SYSTEM, &notice.text, &extra, to) {
-            eprintln!("quattro: posting a system message failed: {e:#}");
+        match self.post_waking(group_id, SYSTEM, &notice.text, &extra, to) {
+            Ok(m) => Some(m.id),
+            Err(e) => {
+                eprintln!("quattro: posting a system message failed: {e:#}");
+                None
+            }
         }
     }
 

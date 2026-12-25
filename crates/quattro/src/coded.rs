@@ -436,6 +436,32 @@ impl Notice {
         }
     }
 
+    /// The boss: a message whose place was asked for is for the front desk, still at that turn.
+    pub fn message_stays(owner: &str, id: i64) -> Self {
+        Self {
+            code: "message_stays",
+            params: json!({ "id": id }),
+            text: format!("@{owner} the boss says that #{id} belongs in this chat, in no thread: answer it here."),
+        }
+    }
+
+    /// The front desk's conversation got long: before it starts afresh for the first time it writes down
+    /// what only that holds. `file`: the document it keeps for itself.
+    pub fn desk_notes(owner: &str, file: &str) -> Self {
+        Self {
+            code: "desk_notes",
+            params: json!({ "owner": owner }),
+            text: format!(
+                "@{owner} you are the front desk now, and start with a small memory from your next turn on. Write down \
+                 what is under way and stands nowhere else, in the knowledge base as `{file}` (`quattro lib add {file} \
+                 --summary \"…\"`, or `update`; under 6,000 characters): what you promised the boss, what you wait for, \
+                 what each of your wake-ups is about, open cards that need a word, and decisions not in the knowledge \
+                 base yet. You are shown it at every new start. The chat, threads, cards and wake-ups stay as they are: \
+                 do not copy them. No message to the boss about this."
+            ),
+        }
+    }
+
     /// A message somebody is at work on went to another thread.
     pub fn message_moved(members: &[&str], id: i64, title: &str) -> Self {
         let to: String = members.iter().map(|m| format!("@{m} ")).collect();
