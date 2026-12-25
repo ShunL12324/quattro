@@ -34,7 +34,7 @@ import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
 import { point } from "../office/point";
 import { Room, type Seated } from "../office/Room";
-import { doing } from "../office/seats";
+import { seatsOf } from "../office/seats";
 import { TurnBack } from "../office/TurnBack";
 import { useEngineLimited } from "../quota/limits";
 import { amount, countText, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
@@ -57,14 +57,8 @@ export function MemberList({
 }) {
   const { t } = useTranslation(["members", "common"]);
   const list = useRef<HTMLElement>(null);
-  // who has left the room is seen within a minute
-  const now = useNow(true, 60_000);
-  const seated = members.flatMap((m) => {
-    const d = doing(m, now);
-    return d ? [{ name: m.name, figure: forms[m.name], doing: d }] : [];
-  });
   // (the same people for as long as nobody does something else: a step draws no room again)
-  const key = JSON.stringify(seated);
+  const key = JSON.stringify(seatsOf(members, forms));
   const people = useMemo(() => JSON.parse(key) as Seated[], [key]);
   const open = useCallback((name: string) => actions.setView("member", name), []);
   const busy = members.filter((m) => rank(m) < REST).sort((a, b) => rank(a) - rank(b));

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { figureFor, headOf, pictureOf } from "../../design/figures";
 import { type Member } from "../../lib/api";
-import { doing, LINGER } from "./seats";
+import { atThread, doing, LINGER, seatsOf } from "./seats";
 
 const now = Date.parse("2026-12-25T12:00:00+08:00");
 const member = (over: Partial<Member>) => ({ status: "idle", waiting: null, last_turn_at: null, ...over }) as Member;
@@ -11,18 +11,30 @@ const ago = (ms: number) => new Date(now - ms).toISOString();
 
 describe("who is in the room", () => {
   it("shows what somebody does", () => {
-    expect(doing(member({ status: "working" }), now)).toBe("work");
-    expect(doing(member({ status: "error" }), now)).toBe("stuck");
-    expect(doing(member({ waiting: waits("boss") }), now)).toBe("ask");
-    expect(doing(member({ waiting: waits("card") }), now)).toBe("wait");
+    expect(doing(member({ status: "working" }))).toBe("work");
+    expect(doing(member({ status: "error" }))).toBe("stuck");
+    expect(doing(member({ waiting: waits("boss") }))).toBe("ask");
+    expect(doing(member({ waiting: waits("card") }))).toBe("wait");
+    expect(doing(member({}))).toBe("free");
   });
 
-  it("keeps who worked here lately, and nobody else", () => {
-    expect(doing(member({ last_turn_at: ago(LINGER - 1000) }), now)).toBe("free");
-    expect(doing(member({ last_turn_at: ago(LINGER + 1000) }), now)).toBeNull();
-    expect(doing(member({ status: "stopped", last_turn_at: ago(1000) }), now)).toBe("free");
-    expect(doing(member({}), now)).toBeNull();
-    expect(doing(member({ last_turn_at: undefined }), now)).toBe("free");
+  it("seats the whole team beside its list, also when nobody has worked for long or ever", () => {
+    const team = [member({ name: "lead" }), member({ name: "kai", last_turn_at: ago(9 * LINGER) })];
+    team.push(member({ name: "mira", status: "working" }));
+    expect(seatsOf(team, { lead: "lin", kai: "bo", mira: "yan" })).toEqual([
+      { name: "lead", figure: "lin", doing: "free" },
+      { name: "kai", figure: "bo", doing: "free" },
+      { name: "mira", figure: "yan", doing: "work" },
+    ]);
+  });
+
+  it("keeps in a thread's room of the Office who is at it or was lately, and nobody else", () => {
+    expect(atThread(member({ status: "error" }), now)).toBe(true);
+    expect(atThread(member({ last_turn_at: ago(LINGER - 1000) }), now)).toBe(true);
+    expect(atThread(member({ status: "stopped", last_turn_at: ago(1000) }), now)).toBe(true);
+    expect(atThread(member({ last_turn_at: ago(LINGER + 1000) }), now)).toBe(false);
+    expect(atThread(member({}), now)).toBe(false);
+    expect(atThread(member({ last_turn_at: undefined }), now)).toBe(true);
   });
 });
 
