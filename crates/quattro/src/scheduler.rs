@@ -914,7 +914,8 @@ mod tests {
         assert_eq!((run.status.as_str(), run.error), ("stopped", None));
         assert!(app.db().members_to_wake().unwrap().is_empty());
         crate::pause::go_on(&app, Some(g)).unwrap();
-        let again = prepare(&app, &app.db().members_to_wake().unwrap()[0].clone()).unwrap().expect("it goes on");
+        let kai = app.db().members_to_wake().unwrap()[0].clone();
+        let again = prepare(&app, &kai).unwrap().expect("it goes on");
         assert!(again.prompt.contains("@kai go") && again.prompt.contains("pause"), "{}", again.prompt);
         assert_eq!(again.member.session_id.as_deref(), Some("s1"));
     }
