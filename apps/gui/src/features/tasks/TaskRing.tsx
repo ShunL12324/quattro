@@ -1,6 +1,8 @@
 // Silver task primitives: circular progress ring (24x24 viewBox, r=9 so its optical left margin
 // matches --inset-round and Icon name="done") and SVG tree-line joint (trunk + smooth curved elbow).
 
+import { restAway } from "../../lib/away";
+
 export type RingTone = "accent" | "good" | "muted" | "warn" | "bad";
 
 const R = 9;
@@ -26,6 +28,7 @@ export function TaskRing({
   const stroke = size <= 14 ? 2.2 : size >= 36 ? 1.8 : 2;
   return (
     <svg
+      ref={running ? restAway : undefined}
       className={`task-ring ${tone} ${running ? "is-running" : ""}`}
       width={size}
       height={size}

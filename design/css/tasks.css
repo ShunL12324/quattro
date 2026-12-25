@@ -771,6 +771,10 @@
   :root:not([data-motion="reduce"]) .task-ring.is-running {
     animation: turn var(--live-turn) var(--live-steps) infinite;
   }
+  /* out of view (the app marks it, lib/away.ts) */
+  :root .task-ring.is-running[data-away] {
+    animation-play-state: paused;
+  }
 }
 
 /* Subtasks with SVG tree lines (board & detail) */
