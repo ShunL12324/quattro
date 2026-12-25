@@ -512,9 +512,9 @@
 }
 /* (in the panel: a way to the message, two lines of it) */
 button.rp-between {
-  width: calc(100% + 2 * var(--u3));
-  margin-inline: calc(-1 * var(--u3));
-  padding: var(--u2) var(--u3);
+  width: calc(100% + var(--u3));
+  margin-left: calc(-1 * var(--u3));
+  padding: var(--u2) var(--u4) var(--u2) var(--u3);
   border-radius: var(--r-row);
   text-align: left;
   transition: background-color var(--touch);
