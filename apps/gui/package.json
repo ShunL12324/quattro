@@ -17,7 +17,9 @@
     "i18n:types": "node scripts/check-i18n.mjs --write-types",
     "test": "vitest run",
     "installer-art": "node scripts/installer-art.mjs",
-    "layout": "node scripts/layout/run.mjs"
+    "layout": "node scripts/layout/run.mjs",
+    "look": "node scripts/look/shoot.mjs",
+    "look:compare": "node scripts/look/compare.mjs"
   },
   "dependencies": {
     "@tanstack/markdown": "^1.2.1",
