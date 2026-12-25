@@ -22,6 +22,7 @@ interface NoticeParams {
   thread_ready: { owner: string; title: string; result: string | null };
   message_moved: { id: number; title: string };
   message_taken_back: { id: number };
+  message_moved_back: { id: number };
   fork_talk_only: { member: string; why: "long" | "cut" | "failed" };
   member_rejoined: { by: string; member: string; memory: boolean };
   chain_paused: { count: number };
@@ -109,6 +110,7 @@ const NOTICES: {
   thread_ready: { icon: "done", text: (p) => i18n.t("notices:thread_ready", p) },
   message_moved: { icon: "done", text: (p) => i18n.t("notices:message_moved", p) },
   message_taken_back: { icon: "done", text: (p) => i18n.t("notices:message_taken_back", p) },
+  message_moved_back: { icon: "done", text: (p) => i18n.t("notices:message_moved_back", p) },
   fork_talk_only: {
     icon: "fork",
     text: ({ member, why }) =>

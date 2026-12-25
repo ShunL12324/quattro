@@ -378,7 +378,7 @@ impl Notice {
         Self {
             code: "thread_ready",
             params: json!({ "owner": owner, "title": title, "result": result }),
-            text: format!("@{owner} the thread \"{title}\" is done{what}. This one waited on it and can go on now."),
+            text: format!("@{owner} the thread \"{title}\" is done{what}\nThis one waited on it and can go on now."),
         }
     }
 
@@ -400,6 +400,17 @@ impl Notice {
             text: format!(
                 "@{owner} the boss took #{id} back from this thread: stop what was begun for it and leave its files \
                  as they are."
+            ),
+        }
+    }
+
+    /// A message moved away counts here again, while the lead is still at the turn it came in with.
+    pub fn message_moved_back(owner: &str, id: i64) -> Self {
+        Self {
+            code: "message_moved_back",
+            params: json!({ "id": id }),
+            text: format!(
+                "@{owner} the boss took #{id} back from the thread it went to: it is for this chat after all."
             ),
         }
     }

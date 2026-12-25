@@ -226,6 +226,34 @@ impl Store {
         Ok(())
     }
 
+    /// Refuses cards that cannot leave their chat alone: one that waits on a card staying there, or
+    /// that such a card waits on (nobody would hear when it is done), a part of another, and one
+    /// whose assignee is at work on it.
+    pub fn check_movable(&self, from: i64, cards: &[i64]) -> Result<()> {
+        let all = self.cards_light(from)?;
+        let goes = |id: i64| {
+            cards.contains(&id) || all.iter().any(|c| c.id == id && c.parent.is_some_and(|p| cards.contains(&p)))
+        };
+        let mut linked = std::collections::BTreeSet::new();
+        for c in &all {
+            linked.extend(
+                c.waiting_on.iter().filter(|w| goes(**w) != goes(c.id)).map(|w| if goes(c.id) { *w } else { c.id }),
+            );
+            linked.extend(c.parent.filter(|p| goes(c.id) && !goes(*p)));
+        }
+        if !linked.is_empty() {
+            let list: Vec<String> = linked.iter().map(|c| format!("#card-{c}")).collect();
+            bail!("these belong together with {}: take them along too, or unlink them first", list.join(", "));
+        }
+        let working: Vec<_> = self.members(from)?.into_iter().filter(|m| m.status == "working").collect();
+        for c in all.iter().filter(|c| goes(c.id) && c.status == "doing") {
+            if let Some(m) = working.iter().find(|m| c.assignee.as_ref() == Some(&m.name)) {
+                bail!("{} is at work on #card-{} right now: take it along when that turn is over", m.name, c.id);
+            }
+        }
+        Ok(())
+    }
+
     /// Moves a chat's cards, with their subtasks, to another of the project: they become its steps.
     pub fn move_cards(&self, from: i64, cards: &[i64], to: i64) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
@@ -252,11 +280,23 @@ impl Store {
         Ok(())
     }
 
-    /// The same for a message its member may have read already: it counts once more.
-    pub fn route_again(&self, member_id: i64, message_id: i64, until: i64) -> Result<()> {
+    /// The same for a message its member may have read already: it counts once more. `false`: a
+    /// turn that runs now has taken it, and would be done with it at its end.
+    pub fn route_again(&self, member_id: i64, message_id: i64, until: i64) -> Result<bool> {
         let read = "DELETE FROM inbox WHERE member_id = ? AND message_id = ? AND acked = 1";
         self.conn.execute(read, [member_id, message_id])?;
-        self.route_held(member_id, message_id, until)
+        self.route_held(member_id, message_id, until)?;
+        let taken = "SELECT 1 FROM inbox WHERE member_id = ? AND message_id = ? AND run_id IS NOT NULL";
+        Ok(!self.conn.prepare(taken)?.exists([member_id, message_id])?)
+    }
+
+    /// What one member has not read yet goes to another, in the same chat.
+    pub fn hand_on_messages(&self, from: i64, to: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE OR IGNORE inbox SET member_id = ?, run_id = NULL WHERE member_id = ? AND acked = 0",
+            [to, from],
+        )?;
+        Ok(())
     }
 
     /// Sets (`Some`) or takes away one value of a message's `meta`.
