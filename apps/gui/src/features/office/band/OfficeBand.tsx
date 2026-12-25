@@ -309,6 +309,7 @@ const team = () => actions.showTab("tasks");
 function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { known: boolean; onFail: () => void }) {
   const { t } = useTranslation("app");
   const host = useRef<HTMLDivElement>(null);
+  const written = useRef<HTMLDivElement>(null);
   const labels = useRef(new Map<string, HTMLElement>());
   const [floor, setFloor] = useState<Floor | null>(null);
   const [more, setMore] = useState({ left: 0, right: 0 });
@@ -345,6 +346,7 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
         if (!live) return;
         made = mountFloor(host.current!, {
           theme: dark() ? "dark" : "light",
+          words: written.current,
           onGroup: (id) => void actions.open(Number(id) === nearest.current ? project : Number(id)),
           onPerson: person,
           onFree: team,
@@ -403,7 +405,7 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
           if (near !== null && !e.defaultPrevented) void actions.open(project);
         }}
       />
-      <div className="band-words">
+      <div ref={written} className="band-words">
         {ids.map((id) => (
           <div
             key={id}
