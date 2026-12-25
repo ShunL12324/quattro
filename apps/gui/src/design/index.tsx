@@ -66,8 +66,15 @@ export function Avatar({
 }) {
   const html = useMemo(() => {
     const resolved = form || (seed ? figureFor(seed) : "");
+    // A folded bird is the author's mark. No initials to translate or assumed likeness.
     if (resolved === "wheel")
-      return '<svg class="self" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="9" r="3.6"/><path d="M5.4 19.1c.3-3.3 2.6-5.2 6.6-5.2s6.3 1.9 6.6 5.2a10 10 0 0 1-13.2 0Z"/></svg>';
+      return `<svg class="self" viewBox="0 0 28 28" aria-hidden="true" fill="currentColor">
+        <path opacity=".44" d="m4 9 11 4.7-3.3 4.6Z"/>
+        <path opacity=".75" d="m8 4.5 9.7 9.9-5.2 4.6Z"/>
+        <path d="m4 21.5 8.8-7.7 5.3.1-5.4 5.4Z"/>
+        <path opacity=".74" d="m12.7 19.3 6.7-10.1 2.5.5-4.3 7.2Z"/>
+        <path d="m19.4 9.2 2.4-.4L25 12l-4.5-1.1Z"/>
+      </svg>`;
     const head = headOf(resolved);
     // (the launch page still uses the silver forms)
     return head

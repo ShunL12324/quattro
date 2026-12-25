@@ -687,9 +687,8 @@
 }
 .team-list .member .member-role {
   display: block;
-  flex: 0 3 auto;
-  min-width: min(30%, 5ch);
-  max-width: 34%;
+  flex: none;
+  max-width: 30%;
   margin-right: var(--u2);
 }
 .member-doing,
@@ -724,8 +723,15 @@
 .member.working > .member-summary .member-stamp {
   color: var(--muted);
 }
+.member-stamp:has(.elapsed) {
+  margin-left: auto;
+}
 .member-stamp [data-state="working"] {
   color: var(--good);
+}
+/* A step changing shape briefly leaves a copy of the old line in place. */
+.member.outgoing .member-stamp {
+  visibility: hidden;
 }
 .member-counts {
   display: flex;

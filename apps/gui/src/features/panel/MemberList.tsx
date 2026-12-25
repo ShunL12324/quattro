@@ -406,13 +406,12 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
                 <span className="clip">{t(m.status === "error" ? "list.error" : "list.stopped")}</span>
               </span>
             ) : null}
-            <span className="fill" />
-            {working ? (
+            {working && (
               <span className="member-stamp">
                 <StatusMark state="working" />
                 {live && <Elapsed since={run.started_at} />}
               </span>
-            ) : null}
+            )}
           </span>
         </span>
       </button>

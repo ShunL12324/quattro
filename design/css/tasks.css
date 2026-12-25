@@ -775,15 +775,11 @@
   stroke-linecap: round;
   overflow: visible;
 }
-.task-ring .ring-track {
-  opacity: 0.24;
-}
-.task-ring .ring-arc {
-  transform: rotate(-90deg);
-  transform-origin: center;
-}
 .task-ring.accent {
-  color: var(--accent);
+  color: var(--muted);
+}
+.task-ring.accent.is-running {
+  color: var(--working);
 }
 .task-ring.good {
   color: var(--good);
@@ -797,19 +793,6 @@
 .task-ring.bad {
   color: var(--bad);
 }
-/* a running ring turns as a whole: the <svg> box is composited, while turning the arc inside it
- * would lay the SVG out again every frame */
-@media (prefers-reduced-motion: no-preference) {
-  [data-motion="full"] .task-ring.is-running,
-  :root:not([data-motion="reduce"]) .task-ring.is-running {
-    animation: turn var(--live-turn) var(--live-steps) infinite;
-  }
-  /* out of view (the app marks it, lib/away.ts) */
-  :root .task-ring.is-running[data-away] {
-    animation-play-state: paused;
-  }
-}
-
 /* Subtasks with SVG tree lines (board & detail) */
 .task-children {
   display: flex;
