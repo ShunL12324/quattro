@@ -153,7 +153,7 @@ async function part(title, f) {
 const refused = (p) => p.then(() => false, () => true);
 
 /** Everything the database holds of a project's main, but for what tells it from a thread. */
-const NEWER = Object.fromEntries(["project", "title", "figure", "titled", "threads", "closed_at", "result", "origin", "person"].map((k) => [k, undefined]));
+const NEWER = Object.fromEntries(["project", "title", "figure", "titled", "threads", "closed_at", "result", "origin", "person", "thread_tasks", "open"].map((k) => [k, undefined]));
 function snapshot(g) {
   const all = {};
   const own = "group_id = ?";
@@ -165,7 +165,9 @@ function snapshot(g) {
 /** What the app shows of a group. */
 const shown = async (g) => {
   const d = await api("GET", `/groups/${g}?conversation=true`);
-  for (const k of ["threads", "split", "titled", "paused"]) delete d.group[k];
+  for (const k of ["threads", "split", "titled", "paused", "thread_tasks"]) delete d.group[k];
+  for (const c of d.cards) if (!c.open) delete c.open;
+  d.group = Object.fromEntries(Object.entries(d.group).sort()); // (its fields come in another order since)
   const former = await api("GET", `/groups/${g}/former`);
   // members have these since 0.1.82: empty for everyone from before
   for (const m of [...d.members, ...former]) for (const k of ["title", "last_turn_at"]) if (!m[k]) delete m[k];
