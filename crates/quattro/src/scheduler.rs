@@ -16,7 +16,7 @@ use tokio::sync::{Notify, mpsc};
 
 use crate::app::{App, RunHandle};
 use crate::engine::{self, Outcome};
-use crate::model::{BOSS, Event, Group, Member, Message, Run, SYSTEM};
+use crate::model::{BOSS, Card, Event, Group, Member, Message, Run, SYSTEM};
 use crate::places;
 use crate::prompts::{self, Vars, Wake};
 
@@ -255,6 +255,18 @@ fn woken_by_member(db: &crate::store::Store, group: &Group, pending: &[Message])
     db.charge_chain(group.id).map(Some)
 }
 
+/// The member's card that what woke it is about: given, free now, answered, sent back. Of several the
+/// first that can be worked on.
+fn woken_for(pending: &[Message], mine: &[Card]) -> Option<i64> {
+    let about = |x: &Message| {
+        let meta = x.meta.as_ref()?;
+        let id = meta["params"]["card"].as_i64().or(meta["step"]["card"].as_i64())?;
+        mine.iter().find(|c| c.id == id && c.children.is_empty())
+    };
+    let cards: Vec<&Card> = pending.iter().filter_map(about).collect();
+    cards.iter().find(|c| c.waiting_on.is_empty()).or(cards.first()).map(|c| c.id)
+}
+
 /// Claims the member's pending messages for a new run and builds its prompt.
 pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     let db = app.db();
@@ -273,6 +285,17 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     let member = db.set_status(m.id, "working", "starting")?;
     let reload = db.take_reload(m.id)?;
 
+    let cards = db.cards(m.group_id)?;
+    let my_cards: Vec<_> =
+        cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done").cloned().collect();
+    // the turn works on the card it was woken for, else on the member's one card in progress, if it
+    // has exactly one (not a parent). Known from the start: a turn can fail before it begins the card
+    let doing: Vec<_> = my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty()).collect();
+    let only = if let [one] = doing[..] { Some(one.id) } else { None };
+    if let Some(card) = woken_for(&pending, &my_cards).or(only) {
+        db.set_run_card(run.id, Some(card))?;
+    }
+
     // Routed messages always; recent unrouted chat as context, capped.
     let ambient = db.unseen(m.group_id, m.cursor, &m.name, AMBIENT_LIMIT, usize::MAX)?;
     // unseen messages left out are all older than the window (routed ones older still are shown)
@@ -288,13 +311,6 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     let omitted = (db.count_unseen(m.group_id, m.cursor, &m.name)? - shown).max(0);
 
     let team = db.members(m.group_id)?;
-    let cards = db.cards(m.group_id)?;
-    let my_cards: Vec<_> =
-        cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done").cloned().collect();
-    // the turn works on the member's one card in progress, if it has exactly one (not a parent)
-    if let [one] = my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty()).collect::<Vec<_>>()[..] {
-        db.set_run_card(run.id, Some(one.id))?;
-    }
     let came = came_from(&db, &group, &member);
     let shown: Vec<i64> = messages.iter().map(|(x, _)| x.id).collect();
     let work = db.work_told(&group, member.is_lead)?;
@@ -841,7 +857,8 @@ mod tests {
         assert_eq!(s.files, ["/work/app/a.rs", "/work/app/src/b.rs"], "once each, scratch left out");
     }
 
-    /// A turn works on the member's one card in progress; with two, on neither (no guessing).
+    /// A turn works on the card it was woken for, else on the member's one card in progress; with
+    /// two of these, on neither (no guessing).
     #[tokio::test]
     async fn a_turn_works_on_the_one_card_in_progress() {
         let home = std::env::temp_dir().join(format!("quattro-turn-card-{}", std::process::id()));
@@ -870,9 +887,65 @@ mod tests {
             app.db().run(t.run.id).unwrap().card_id
         };
         assert_eq!(turn("@kai go"), Some(one));
-        doing("two");
+        let two = doing("two");
+        assert_eq!(turn("@kai and now"), Some(two), "just given");
         assert_eq!(turn("@kai and now"), None);
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// #card-1208: a turn that fails before it can begin its card names it all the same.
+    #[tokio::test]
+    async fn a_turn_that_fails_at_its_start_names_its_card() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 32, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            let kai = db.create_member(g.id, "kai", false, &claude).unwrap();
+            (g, kai)
+        };
+        // the card the failure in the chat names, which the app offers to give to someone else
+        let fails = || {
+            let member = app.db().member(kai.id).unwrap();
+            let turn = prepare(&app, &member).unwrap();
+            settle(&app, &turn, Outcome { error: Some("no such model".into()), ..Default::default() }, 0);
+            let db = app.db();
+            let chat = db.messages(g.id, 0, None, 100).unwrap();
+            let failed = chat.iter().rfind(|m| m.meta.as_ref().is_some_and(|v| v["code"] == "turn_failed")).unwrap();
+            let named = failed.meta.as_ref().unwrap()["params"]["card"]["id"].as_i64();
+            assert_eq!(named, db.run(turn.run.id).unwrap().card_id);
+            named
+        };
+        let read = || app.db().sql("DELETE FROM inbox");
+        let given =
+            |title: &str, after: &[i64]| app.create_card(g.id, "lead", title, "", Some("kai"), None, after).unwrap().id;
+
+        // nothing to do with a card
+        app.post(g.id, BOSS, "@kai hello", &MessageExtra::default()).unwrap();
+        assert_eq!(fails(), None);
+        read();
+        let one = given("one", &[]);
+        assert_eq!(fails(), Some(one), "just given, not begun");
+        read();
+        // with several, the one that woke it: also before the one in progress
+        let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+        app.update_card(g.id, "kai", one, doing).unwrap();
+        let two = given("two", &[]);
+        assert_eq!(fails(), Some(two));
+        read();
+        // of two at once, the one that can begin
+        given("later", &[one]);
+        let three = given("three", &[]);
+        assert_eq!(fails(), Some(three));
+        read();
+        // a card of somebody else is not its own
+        app.create_card(g.id, "kai", "for the lead", "", Some("lead"), None, &[]).unwrap();
+        app.post(g.id, BOSS, "@kai hello", &MessageExtra::default()).unwrap();
+        assert_eq!(fails(), Some(one), "the one in progress, as before");
     }
 
     /// A wake shows the routed message however old, the newest unrouted chat from others, and
