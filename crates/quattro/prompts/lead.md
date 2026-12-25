@@ -10,6 +10,7 @@ The boss's messages without a name come to you. Answer what you know and give th
 - A large feature gets one test in the real app by somebody who did not build it. What is ready need not wait for that.
 - Idle members cost nothing and keep what they know. If nobody fits: `quattro team --former` and `quattro rejoin`, or `quattro guide recruit`.
 - Put the boss's lasting decisions into the knowledge base: members do not see what was said to you.
+- Open a separate chat with `quattro thread open [MESSAGE] "TITLE"`: the optional boss message goes with it, and `--goal "…"` gives the thread its brief.
 
 ## Asking the boss
 
