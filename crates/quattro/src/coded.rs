@@ -141,6 +141,13 @@ impl Notice {
         }
     }
 
+    /// The same, late because the boss had paused.
+    pub fn of_pause(mut self) -> Self {
+        self.params["paused"] = json!(true);
+        self.text = self.text.replace("Quattro was not running", "the boss had paused");
+        self
+    }
+
     /// A member's wake-up whose condition holds now, with the tail of the check's output.
     pub fn wake_condition(member: &str, id: i64, note: &str, at: &str, checks: i64, cmd: &str, out: &str) -> Self {
         let mut text = format!("@{member} wake-up #{id}: {note} (condition met at {at} after {checks} checks: {cmd})");
@@ -178,6 +185,36 @@ impl Notice {
             code: "wake_failed",
             params: json!({ "member": member, "id": id, "note": note, "why": why }),
             text: format!("@{member} wake-up #{id}: {note}: {why}"),
+        }
+    }
+
+    /// Sent only to the member who owned the interrupted work.
+    pub fn resume_turn(member: &str, since: &str, command: Option<&str>, paused: bool) -> Self {
+        let seconds = chrono::DateTime::parse_from_rfc3339(since)
+            .map(|t| (chrono::Utc::now() - t.to_utc()).num_seconds().max(0))
+            .unwrap_or_default();
+        let reason = if paused {
+            let hours = seconds / 3600;
+            let minutes = seconds / 60 % 60;
+            let elapsed = if hours > 0 {
+                format!("{hours} h {minutes} min")
+            } else if minutes > 0 {
+                format!("{minutes} min")
+            } else {
+                format!("{seconds} s")
+            };
+            format!("after a pause of {elapsed} (since {since})")
+        } else {
+            format!("after a daemon interruption detected at {since}")
+        };
+        let label = if paused { "Ended by the pause" } else { "Last reported command" };
+        let last = command.map(|c| format!(" {label}: {c}.")).unwrap_or_default();
+        Self {
+            code: "resume_turn",
+            params: json!({ "member": member, "since": since, "seconds": seconds, "paused": paused, "command": command }),
+            text: format!(
+                "{member} will continue {reason}. The interrupted request is the same job. Check the session and existing results first, and continue only what remains. No other member needs to take it over.{last}"
+            ),
         }
     }
 

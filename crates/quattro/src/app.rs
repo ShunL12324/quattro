@@ -51,6 +51,8 @@ pub struct RunHandle {
     /// What another daemon needs to follow the turn on, as its engine last reported it (adoptable
     /// engines; `None` until the turn runs outside the daemon).
     pub handoff: Arc<Mutex<Option<serde_json::Value>>>,
+    /// The boss pauses while the turn runs (crate::pause).
+    pub pausing: Arc<crate::pause::Pausing>,
     /// The member was dismissed while the turn ran: the turn ends without a word (App::dismiss).
     pub dismissed: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -934,6 +936,11 @@ impl App {
         // follows on (a message in flight to a turn left behind would be lost)
         if self.draining() {
             return;
+        }
+        // paused: it waits like everything else
+        let paused = self.db().paused_since(group_id).is_ok_and(|p| p.is_some());
+        if paused {
+            return crate::pause::said(self);
         }
         for &id in member_ids {
             let target = {
@@ -1998,6 +2005,7 @@ mod tests {
             hooks: None,
             read_upto: Arc::default(),
             handoff: Arc::default(),
+            pausing: Arc::default(),
             dismissed: Arc::default(),
         }
     }
@@ -2519,6 +2527,7 @@ mod tests {
             hooks: None,
             read_upto: Arc::default(),
             handoff: Arc::default(),
+            pausing: Arc::default(),
             dismissed: Arc::default(),
         };
         app.running.lock().unwrap().insert(member.id, h);

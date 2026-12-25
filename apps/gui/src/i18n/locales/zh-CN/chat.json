@@ -22,7 +22,13 @@
     "unread": "未读",
     "unreadCount_other": "{{count}} 人未读",
     "readBy": "{{names}} 已读",
-    "unreadBy": "{{names}} 未读"
+    "unreadBy": "{{names}} 未读",
+    "waits": "继续后送达"
+  },
+  "byBoss": {
+    "project": "你已暂停此项目。消息会在继续后送达。",
+    "all": "你已暂停这台电脑上的所有项目。消息会在继续后送达。",
+    "goOn": "继续"
   },
   "notice": {
     "log": "查看日志",
