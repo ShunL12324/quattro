@@ -71,7 +71,7 @@ export function mountOffice(body, history, on) {
     const ids = places.map((p) => p.id).join(); if (ids !== known) { known = ids; write(); }
     for (const p of places) {
       const el = labels.get(p.id); if (!el) continue;
-      const xs = p.corners.map((c) => c.x), shown = p.shown ?? 1;
+      const xs = p.corners.map((c) => c.x), inside = p.label.x >= 0 && p.label.x + Math.min(el.scrollWidth, p.width ?? 260) <= body.clientWidth + 4, shown = inside ? p.shown ?? 1 : 0;
       el.style.transform = `translate(${Math.round(p.label.x)}px, ${Math.round(p.label.y)}px)`;
       el.style.maxWidth = `${Math.round(p.width ?? Math.max(132, Math.min(260, Math.max(...xs) - p.label.x)))}px`;
       el.style.opacity = shown; el.inert = shown < 0.4;
@@ -95,15 +95,16 @@ export function mountOffice(body, history, on) {
   document.addEventListener("pointerdown", (e) => { if (card && !e.target.closest(".of-card, .of-answer")) ask(null); });
 
   // ---- 3D, or flat without it
-  let floor;
+  let floor, data = null;
   const gl = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } };
-  if (real && !on.flat && gl()) floor = real.mountFloor(floorBox, { theme: on.theme(), ...calls });
-  else { flat = true; box.classList.add("is-flat"); floor = mountFlat(floorBox, calls); }
+  if (real && !on.flat && gl()) floor = real.mountFloor(floorBox, { theme: on.theme(), ...calls, onFail: goFlat });
+  else goFlat();
+  function goFlat() { floor?.stop?.(); floorBox.replaceChildren(); flat = true; box.classList.add("is-flat"); floor = mountFlat(floorBox, calls); if (data) { floor.set(data); fit(); floor.look(seen, { ms: 0 }); } }
   floorBox.addEventListener("click", (e) => { if (seen && !e.defaultPrevented && !e.target.closest("button")) on.home(); });
   fit();
   return {
-    ask, theme: (t) => floor.theme(t),
-    set: (d) => { floor.set(d); known = ""; put(); },
+    ask, bottom: () => box.getBoundingClientRect().bottom, theme: (t) => floor.theme(t),
+    set: (d) => { data = d; floor.set(d); known = ""; put(); },
     words: () => { grip.setAttribute("aria-label", on.word("grip")); grip.title = on.word("grip"); for (const b of arrows) b.setAttribute("aria-label", b.title = on.word("moreGroups")); write(); },
     look: (id) => { seen = id; box.classList.toggle("is-near", !!id); floor.look(id, { ms: 420 }); write(); },
   };
