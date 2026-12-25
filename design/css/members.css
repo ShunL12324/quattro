@@ -648,7 +648,7 @@
   .team-list .member .av::after {
     animation: turn var(--live-turn) var(--live-steps) infinite paused;
   }
-  .team-list .member .av.is-working::after {
+  .team-list .member .av.is-working:not([data-away])::after {
     animation-play-state: running;
   }
 }
