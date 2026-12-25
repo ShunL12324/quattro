@@ -208,6 +208,8 @@
     "moved": "在「{{thread}}」",
     "gone": "所在的 thread 已不在",
     "undo": "撤回",
-    "from": "来自「{{thread}}」"
+    "from": "来自「{{thread}}」",
+    "where": "这句话属于哪里？",
+    "stay": "留在这里"
   }
 }

@@ -435,6 +435,21 @@
     color: var(--ink);
   }
 
+  /* the front desk asks where it belongs: the question beside the time, the answers in one row under it */
+  .receipt[data-moved="ask"] {
+    flex-wrap: wrap;
+    row-gap: var(--u1);
+  }
+
+  .where {
+    flex: 0 0 100%;
+    justify-content: end;
+  }
+
+  .where-ask {
+    color: var(--warn);
+  }
+
   /* ---------------------------------------------------------------- the title that opens the list */
   .group-head h2.thread-heading {
     display: flex;
