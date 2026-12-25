@@ -10,9 +10,8 @@ impl Store {
     /// Called under the same store lock used to establish that the member has no deliberate wait.
     pub fn remind_ready(&self, m: &Member, run: i64, cards: &[Card]) -> Result<bool> {
         let g = self.group(m.group_id)?;
-        if g.paused
+        if self.paused_since(g.id)?.is_some()
             || g.closed_at.is_some()
-            || g.project.map(|p| self.group(p)).transpose()?.is_some_and(|p| p.paused)
             || self.wakes(m.id)?.1 != 0
         {
             return Ok(false);

@@ -23,7 +23,7 @@ use crate::prompts::{self, Vars};
 use crate::store::{CardPatch, MemberConfig, MessageExtra};
 
 type AppState = State<Arc<App>>;
-type ApiResult<T = Json<Value>> = Result<T, ApiError>;
+pub(crate) type ApiResult<T = Json<Value>> = Result<T, ApiError>;
 
 pub struct ApiError(anyhow::Error);
 
@@ -115,6 +115,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/health", get(health))
         .route("/api/events", get(events))
         .route("/api/handover", post(handover))
+        .route("/api/pause", get(crate::pause::show).post(crate::pause::begin).delete(crate::pause::end))
         .route("/api/hooks/claude", post(claude_hook))
         .route("/api/im", get(im_status))
         .route("/api/im/{id}", axum::routing::patch(im_patch))
