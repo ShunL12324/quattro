@@ -1441,4 +1441,71 @@ export const SCENARIOS = [
       return out;
     },
   },
+  {
+    // the button is for a reader who is away from the newest message, not for one it just came in for
+    // (last: its messages stay in the conversation)
+    name: "chat: no jump button at the newest message",
+    run: async ({ page, groupId }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "jump button", detail });
+      const history = page.locator(".history:visible").first();
+      const latest = page.locator(".conversation:visible .jump-latest").first();
+      let id = 2 ** 41;
+      const say = (kind = "chat") =>
+        page.evaluate(
+          ([group_id, id, kind]) =>
+            window.__layoutEvent({
+              kind: kind === "aside" ? "aside" : "message",
+              group_id,
+              message: {
+                id,
+                group_id,
+                sender: "kai",
+                text: "又一句。",
+                mentions: [],
+                kind,
+                reply_to: null,
+                attachments: [],
+                meta: null,
+                created_at: new Date().toISOString(),
+              },
+            }),
+          [groupId, id++, kind],
+        );
+      const gap = () => history.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+      const up = async (px) => {
+        await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        await page.waitForTimeout(300);
+        await history.evaluate((el, px) => (el.scrollTop -= px), px);
+        await page.waitForTimeout(400);
+      };
+      for (const px of [0, 3, 30, 45]) {
+        await up(px);
+        await say();
+        await page.waitForTimeout(400);
+        if ((await gap()) > 2 || !(await latest.isHidden()))
+          fail(
+            `a message that comes in ${px} px above the end: ${await gap()} px away, button ${await latest.isVisible()}`,
+          );
+      }
+      // further up the chat stays, and the button tells how many came
+      await up(200);
+      await say();
+      await say();
+      await page.waitForTimeout(400);
+      if ((await gap()) < 250) fail(`a message moved a reader 200 px above the end to ${await gap()} px`);
+      if (!/2/.test(await latest.innerText())) fail(`two new messages read "${await latest.innerText()}"`);
+      // the end comes to the reader: what is below them folds
+      for (let i = 0; i < 4; i++) await say("aside");
+      await up(0);
+      const run = page.locator(".history:visible .asides summary").last();
+      await run.click();
+      await up(80);
+      if (await latest.isHidden()) fail("no button 80 px above the end");
+      await run.click();
+      await page.waitForTimeout(500);
+      if ((await gap()) <= 2 && !(await latest.isHidden())) fail("the button stays after the end came to the reader");
+      return out;
+    },
+  },
 ];

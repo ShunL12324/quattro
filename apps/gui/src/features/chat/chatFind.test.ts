@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import type { Message } from "../../lib/api";
 import {
-  AT_END_THRESHOLD_PX,
   filterSearchHits,
   findTextRanges,
   foldedAskId,
+  followsFromNear,
   isFindShortcut,
+  LATEST_HIDE_PX,
   LATEST_REVEAL_PX,
   nextJumpLatestState,
   resolveDisplayedHitId,
@@ -189,14 +190,28 @@ describe("isFindShortcut", () => {
   });
 });
 
+describe("followsFromNear", () => {
+  it("goes along from a few pixels above the end, where no button shows", () => {
+    for (const before of [3, 10, 30, LATEST_REVEAL_PX])
+      expect(followsFromNear(before + 66, before, false, false)).toBe(true);
+  });
+
+  it("leaves a reader who is further up, is moving, or has the button", () => {
+    expect(followsFromNear(LATEST_REVEAL_PX + 67, LATEST_REVEAL_PX + 1, false, false)).toBe(false);
+    expect(followsFromNear(96, 30, false, true)).toBe(false);
+    expect(followsFromNear(96, 30, true, false)).toBe(false);
+    expect(followsFromNear(30, 30, false, false)).toBe(false);
+  });
+});
+
 describe("nextJumpLatestState", () => {
-  it("hides and resets unread only within the shared AT_END_THRESHOLD_PX", () => {
+  it("hides and resets unread once the newest message is in view", () => {
     expect(nextJumpLatestState(0, true, 3)).toEqual({ show: false, resetUnread: true });
-    expect(nextJumpLatestState(AT_END_THRESHOLD_PX, true, 3)).toEqual({ show: false, resetUnread: true });
-    // Just above AT_END_THRESHOLD_PX (e.g. 3-4 px): must NOT hide or clear unread.
-    expect(nextJumpLatestState(AT_END_THRESHOLD_PX + 1, true, 0)).toEqual({ show: true, resetUnread: false });
-    expect(nextJumpLatestState(AT_END_THRESHOLD_PX + 2, false, 2)).toEqual({ show: true, resetUnread: false });
-    expect(nextJumpLatestState(AT_END_THRESHOLD_PX + 2, false, 0)).toEqual({ show: false, resetUnread: false });
+    expect(nextJumpLatestState(LATEST_HIDE_PX, true, 3)).toEqual({ show: false, resetUnread: true });
+    // between the two distances it stays as it was, and new messages below show it
+    expect(nextJumpLatestState(LATEST_HIDE_PX + 1, true, 0)).toEqual({ show: true, resetUnread: false });
+    expect(nextJumpLatestState(LATEST_HIDE_PX + 1, false, 2)).toEqual({ show: true, resetUnread: false });
+    expect(nextJumpLatestState(LATEST_HIDE_PX + 1, false, 0)).toEqual({ show: false, resetUnread: false });
   });
 
   it("shows once scrolled past LATEST_REVEAL_PX even with zero unread", () => {
