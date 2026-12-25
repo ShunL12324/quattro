@@ -1,9 +1,6 @@
 // The detail pages that are open over the side panel (DetailPage.tsx).
 import { reduced } from "../../design/motion";
 
-/** The place in the window the pages are drawn in (App.tsx puts it over the columns). */
-export const HOST = ".page-host";
-
 interface Page {
   el: HTMLElement;
   close: () => void;
