@@ -75,8 +75,14 @@ function doneRow(s, key) {
   const id = `${view.open}/${key}`, is = folds.get(id) ?? false;
   return `<div class="rp-fold rp-donestep">${row({ mark: RING.done(), title: T(s.title), sub: `${who(s.who)}${said ? sep + said : ""}`, cls: "is-done", attr: `aria-expanded="${is}" data-fold="${esc(id)}"` })}<div class="unfold ${is ? "is-open" : ""}" ${is ? "" : "inert"}><div>${proof(s)}</div></div></div>`;
 }
-const liveRow = (s, i) => row({ mark: s.parts ? ring("accent", { part: s.done / s.total, running: true }) : RING.works(), title: T(s.title), sub: `${who(s.who)}${sep}<span class="rp-doing">${T(s.doing)}</span>`, end: T(F.min(s.min)), attr: `data-step="${esc(L(s.title))}"` });
-const nextRow = (s) => row({ mark: RING.next(), title: T(s.title), sub: `${s.who ? who(s.who) + sep : ""}<span class="rp-doing">${T(s.why)}</span>`, cls: "is-next", attr: `data-step="${esc(L(s.title))}"` });
+/** A step at work opens in place: what its person changed so far, and what was said about it. */
+function liveRow(s) {
+  const t = by(view.open), id = `${t.id}/${L(s.title)}`, is = folds.get(id) ?? false, at = s.doing[0].split(" ").at(-1);
+  const files = t.files.filter((f) => f.path.endsWith(`/${at}`)), said = t.chat.filter((m) => m[0] === "to" && [m[3], ...m[4]].includes(s.who)).slice(-2);
+  const more = `<div class="rp-proof"><dl><dt>${w("changed")}</dt><dd>${files.length ? files.map(fileRow).join("") : `<span class="none">${w("nofiles")}</span>`}</dd>${said.length ? `<dt>${w("saidLast")}</dt><dd>${said.map(between).join("")}</dd>` : ""}</dl></div>`;
+  return `<div class="rp-fold rp-livestep">${row({ mark: s.parts ? ring("accent", { part: s.done / s.total, running: true }) : RING.works(), title: T(s.title), sub: `${who(s.who)}${sep}<span class="rp-doing">${T(s.doing)}</span>`, end: T(F.min(s.min)), attr: `aria-expanded="${is}" data-fold="${esc(id)}"` })}<div class="unfold ${is ? "is-open" : ""}" ${is ? "" : "inert"}><div>${more}</div></div></div>`;
+}
+const nextRow = (s) => row({ mark: RING.next(), title: T(s.title), sub: `${s.who ? who(s.who) + sep : ""}<span class="rp-doing">${T(s.why)}</span>`, cls: "is-next", attr: "disabled" });
 
 // ---- who sits where
 
@@ -94,7 +100,8 @@ function seats() {
 }
 const resting = () => { const at = seats().map((s) => s.who); return Object.keys(HEAD).filter((n) => n !== "Lead" && !at.includes(n)); };
 const URGENT = { asks: 0, failed: 1, works: 2, new: 2, waits: 3, idle: 4 };
-const onFloor = () => threads.filter((t) => t.state in URGENT).sort((a, b) => URGENT[a.state] - URGENT[b.state]);
+const rank = (t) => (t.id === justAnswered ? 0 : URGENT[t.state]);
+const onFloor = () => threads.filter((t) => t.state in URGENT).sort((a, b) => rank(a) - rank(b));
 function floorData() {
   const at = seats();
   return {
@@ -102,13 +109,15 @@ function floorData() {
     people: Object.entries(HEAD).map(([name, figure]) => { const s = at.find((x) => x.who === name); return { name, figure, at: s?.in.id ?? null, does: s?.does ?? (name === "Lead" ? "type" : "free"), ...(name === "Lead" ? { lead: true } : {}) }; }),
   };
 }
+let justAnswered = null, answerRest = 0;
 /** The words under a group of desks: its title, and why it looks as it does. */
 function label(id) {
-  if (id === "lead") return { title: "Lead", note: w("leadNote") };
+  if (id === "lead") return { title: T(JOB.Lead), note: w("leadNote") };
   if (id === "free") return { title: T(F.free(resting().length)), note: "" };
   const t = by(id); if (!t) return null;
   const n = seats().filter((s) => s.in === t).length;
   const note = t.state === "asks" ? w("asksYou") : t.state === "failed" ? w("failed") : t.state === "waits" ? T(F.waitsFor((by(t.after) ?? t).title)) : t.state === "idle" ? w("nobody") : T(F.atWork(n)) + (t.min ? sep + T(F.min(t.min)) : "");
+  if (justAnswered === id) return { title: T(t.title), note: T(F.goesOn(t.owner)), tone: "good" };
   return { title: T(t.title), note, tone: { asks: "warn", failed: "bad" }[t.state] ?? "", ask: t.state === "asks" };
 }
 
@@ -155,13 +164,11 @@ function openPage(kind, what) {
   const p = document.createElement("section");
   p.className = "rp-page";
   const line = (a, b, c = "") => `<div class="rp-line"><span class="rp-text"><span class="rp-title">${a}</span>${b ? `<span class="rp-sub">${b}</span>` : ""}</span><span class="rp-end">${c}</span></div>`;
-  const step = kind === "step" && by(view.open).steps.find((s) => L(s.title) === what);
   const body = {
     files: () => `<div class="rp-tree">${project.files.map(([f, d]) => (/\./.test(f) ? `<button type="button" class="rp-file" style="--d:${d - 1}" data-diff="${f}">${icon("file")}<span class="rp-filename"><b>${esc(f.split("/").pop())}</b></span></button>` : `<div class="rp-file" style="--d:${d - 1}">${icon("folder")}<span class="rp-filename"><b>${esc(f.split("/").pop())}</b></span></div>`)).join("")}</div>`,
     commits: () => project.commits.map(([m, n, at]) => line(T(m), `${face(n, "")}${n}`, at)).join(""),
     library: () => project.library.map(([a, b]) => line(T(a), T(b))).join(""),
     settings: () => project.settings.map(([a, b]) => line(T(a), "", T(b))).join(""),
-    step: () => `<div class="rp-stepline">${RING[step.state]()}<span>${w(step.state)}</span>${step.who ? sep + who(step.who) : ""}${step.min ? sep + T(F.min(step.min)) : ""}</div><p class="rp-steptext">${T(step.doing ?? step.why ?? "")}</p>${step.files ? proof(step) : ""}`,
     diff: () => `<div class="diff-scroll"><div class="diff-lines"><div class="rp-code ctx">export function Checkout() {</div><div class="rp-code del">  return &lt;Steps pages={3} /&gt;;</div><div class="rp-code ins">  return (</div><div class="rp-code ins">    &lt;OnePage&gt;</div><div class="rp-code ins">      &lt;Address /&gt;</div><div class="rp-code ins">      &lt;Payment /&gt;</div><div class="rp-code ins">    &lt;/OnePage&gt;</div><div class="rp-code ins">  );</div><div class="rp-code ctx">}</div></div></div>`,
   }[kind]();
   p.innerHTML = `<header><h2>${what ? esc(what) : w(kind)}</h2><button type="button" class="ib mini" data-close aria-label="${w("close")}" title="${w("close")} (Esc)">${icon("close")}</button></header><div class="rp-page-in">${body}</div>`;
@@ -177,7 +184,6 @@ pane.insertAdjacentHTML("beforeend", `<nav class="rp-places"></nav>`);
 for (const x of [".tool", ".folder-actions", ".find-trigger"]) $(`.group-head ${x}`)?.remove();
 main.classList.add("with-threads"); main.prepend(pane);
 panel.classList.add("rp"); panel.innerHTML = `<div class="rp-scroll"></div>`;
-$(".group-head .fill").insertAdjacentHTML("afterend", `<button type="button" class="btn mini rp-new" data-open="blank">${icon("plus", 14)}<span></span></button>`);
 $(".group-head h2").insertAdjacentHTML("beforebegin", `<button type="button" class="rp-back" data-open="main"></button>`);
 
 // the words of the window itself, in the chosen language
@@ -244,7 +250,6 @@ function chat() {
   const t = by(view.open), hq = view.open === "main", blank = view.open === "blank";
   $(".group-head h2").textContent = t ? L(t.title) : L(blank ? W.newThread : W.main);
   $(".rp-back").innerHTML = hq ? "" : `${w("main")}${window.QIcons.icon("chevron-right", { size: 14 })}`;
-  $(".rp-new span").textContent = L(W.newThread);
   main.dataset.at = hq ? "hq" : "thread";
   const say = (x) => {
     const [n, at, text] = x;
@@ -275,6 +280,10 @@ async function send(box) {
   Object.assign(t, { owner, doing: ["Reading your message", "正在看你的消息"] }); t.chat.push([owner, now, ["I have it. I begin now.", "收到，现在开始。"]]);
   draw(); if (view.open === id) bottom(true);
 }
+/** What was just opened in the chat stays above the message field. */
+function reveal(el) {
+  setTimeout(() => { const under = el.getBoundingClientRect().bottom + 12 - $(".composer").getBoundingClientRect().top, room = el.getBoundingClientRect().top - office.bottom() - 24; if (under > 0) history.scrollBy({ top: Math.min(under, room), behavior: still() ? "auto" : "smooth" }); }, still() ? 0 : 240);
+}
 const bottom = (smooth) => history.scrollTo({ top: history.scrollHeight, behavior: smooth && !still() ? "smooth" : "auto" });
 
 function side(moved) {
@@ -289,7 +298,7 @@ function draw(moved = false) {
   const root = document.documentElement;
   root.dataset.theme = view.theme === "dark" ? "dark" : "paper"; root.lang = view.lang ? "zh" : "en";
   for (const [node, ...x] of FRAME) node.data = L(x);
-  $(".thread-find input").placeholder = L(W.find);
+  $(".thread-find input").placeholder = L(W.find); { const b = $(".thread-pane-head .ib"); b.title = L(W.newThread); b.setAttribute("aria-label", b.title); }
   left(); chat(); side(moved); strip();
   office.set(floorData()); office.words();
   if (moved) { office.look(by(view.open) ? view.open : null); bottom(); }
@@ -309,7 +318,7 @@ async function finishStep() {
     el.classList.add("is-finishing");
     $(".rp-ring", el).outerHTML = RING.done().replace("rp-ring", "rp-ring just");
     await wait(700);
-    el.style.minHeight = 0; await close(el);
+    el.style.minHeight = 0; await close(el.closest(".rp-fold"));
   }
   t.steps.splice(i, 1); t.steps.push({ state: "done", title: s.title, who: s.who, files: t.files.slice(0, 2), passed: [["Types", "类型"], ["Unit tests, 212", "单元测试 212 项"]] });
   begin(t.steps.find((x) => x.state === "next" && x.who));
@@ -327,7 +336,8 @@ async function answered(card) {
   const next = t.steps.filter((s) => s.state === "next");
   next.forEach((s, i) => (i ? (s.why = W.nextUp) : begin(s)));
   t.chat = [...t.chat.filter((m) => m[2]), ["you", now, text], [who, now, ["Thank you, I go on with that.", "谢谢，我按这个继续。"]]];
-  office.ask(null); draw(); if (view.open === t.id) bottom(true);
+  justAnswered = t.id; office.ask(null); draw(); if (view.open === t.id) bottom(true);
+  clearTimeout(answerRest); answerRest = setTimeout(() => { justAnswered = null; office.set(floorData()); office.words(); }, 2200);
 }
 function again(t) {
   const s = t.steps.find((x) => x.state === "next"); begin(s); s.doing = ["Sent 121 of 214", "已发 121 / 214"];
@@ -363,7 +373,7 @@ document.addEventListener("click", (e) => {
   else if (d.lang !== undefined) { view.lang = 1 - view.lang; if (pageOpen) openPage(null); draw(); }
   else if (d.themeNext !== undefined) { view.theme = view.theme === "dark" ? "light" : "dark"; draw(); office.theme(view.theme); }
   else if (d.play !== undefined) finishStep();
-  else if (d.fold) { const is = b.getAttribute("aria-expanded") !== "true"; folds.set(d.fold, is); unfold(is); }
+  else if (d.fold) { const is = b.getAttribute("aria-expanded") !== "true"; folds.set(d.fold, is); unfold(is); if (is && b.closest(".stream")) reveal(b.closest(".vrow")); }
   else if (d.again) again(by(d.again));
   else if (d.open) go(d.open);
   else if (d.pick) { const c = b.closest(".decision"), t = by(c.dataset.of); picks[t.id] = +d.pick; for (const x of c.querySelectorAll(".choice")) x.setAttribute("aria-checked", x === b); $("[data-confirm]", c).disabled = false; }
@@ -373,7 +383,6 @@ document.addEventListener("click", (e) => {
   else if (d.save !== undefined) saveBrief();
   else if (d.cancel !== undefined) { editing = null; side(); }
   else if (d.diff) openPage("diff", d.diff);
-  else if (d.step) openPage("step", d.step);
   else if (d.place) openPage(pageOpen === d.place ? null : d.place);
   else if (d.close !== undefined) openPage(null);
   else if (b.matches(".search-trigger")) $(".thread-find input").focus();
