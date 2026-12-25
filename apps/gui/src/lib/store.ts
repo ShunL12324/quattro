@@ -821,6 +821,10 @@ export const actions = {
     }
     set({ view: "chat", focusMember: null, panelOpen: true, panelTab: tab });
   },
+  /** What a project changed, read again: a thread's page lists its own part. */
+  readChanges(chat: number) {
+    void refreshChanges(chat);
+  },
   /** The new look: back from a page of the project to the chat. */
   closePlace() {
     if (state.place) set({ place: null });

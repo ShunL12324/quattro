@@ -10,18 +10,29 @@ import { useTranslation } from "react-i18next";
 import { useForms } from "../../design/helpers";
 import { animate } from "../../design/motion";
 import { type Member } from "../../lib/api";
+import { useNewLook } from "../../lib/prefs";
 import { actions, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
 import { mainOf, threadTasks } from "../../lib/threads";
 import { Seg } from "../../ui/Seg";
 import { Recruit } from "../members/Recruit";
 import { MemberList } from "./MemberList";
 import { PanelSplit } from "./PanelSplit";
+import { SidePanel } from "./SidePanel";
 import { TabPane } from "./TabPane";
 
 /** The tabs, by their words alone (`panel:tabs.<value>`); the open one is underlined. */
 const TABS: PanelTab[] = ["tasks", "changes", "graph", "files", "library", "settings"];
 
 export function Panel({ groupId }: { groupId: number }) {
+  const newLook = useNewLook();
+  // where a thread is the task: its own page, and the members in Headquarters
+  const group = useStore((s) =>
+    newLook && threadTasks(s.groups, groupId) ? s.groups.find((x) => x.id === groupId) : undefined,
+  );
+  return group ? <SidePanel group={group} /> : <TabbedPanel groupId={groupId} />;
+}
+
+function TabbedPanel({ groupId }: { groupId: number }) {
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const forms = useForms(members);
   const [adding, setAdding] = useState(false);
