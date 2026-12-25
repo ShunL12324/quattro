@@ -269,7 +269,7 @@ function UpdateSection({ version }: { version: string | null }) {
             <b>{t("update.status.ready", { version: state.update.version })}</b>
             <small>{t("update.note")}</small>
           </div>
-          <button type="button" className="btn mini primary" onClick={() => void installUpdate(state.update)}>
+          <button type="button" className="btn mini primary" onClick={() => void installUpdate()}>
             {t("update.install")}
           </button>
         </div>
@@ -277,7 +277,7 @@ function UpdateSection({ version }: { version: string | null }) {
       {state.kind === "ready" && state.update.body && <p className="aset-notes">{state.update.body}</p>}
       <Row title={current} help={status}>
         {state.kind === "ready" ? null : state.kind === "failed" && state.update ? (
-          <button type="button" className="btn mini primary" onClick={() => void installUpdate(state.update!)}>
+          <button type="button" className="btn mini primary" onClick={() => void installUpdate()}>
             {t("update.install")}
           </button>
         ) : (
