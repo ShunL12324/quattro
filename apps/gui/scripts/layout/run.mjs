@@ -115,9 +115,19 @@ try {
         if (f.box && !f.png) f.png = await page.screenshot({ clip: clipOf(f.box) }).catch(() => null);
       return list;
     };
+    // in a small window the side panel lies over the conversation: open for its own scenarios, away for the chat's
+    const panelFor = async (name) => {
+      if (cfg.w > 1180 || name.startsWith("threads:")) return;
+      const toggle = page.locator(".dock-toggle:visible");
+      if ((await toggle.getAttribute("aria-expanded")) !== String(!name.startsWith("chat:"))) {
+        await toggle.click();
+        await page.waitForTimeout(400);
+      }
+    };
     for (const s of visits) {
       let found;
       try {
+        await panelFor(s.name);
         found = await s.run({ page, snap, ...live });
       } catch (e) {
         found = [{ check: "scenario failed", detail: String(e.message).split("\n")[0] }];

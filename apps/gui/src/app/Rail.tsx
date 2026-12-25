@@ -22,7 +22,6 @@ import { tip } from "../ui/tooltip";
 import { Unfold } from "../ui/Unfold";
 import { Palette } from "./Palette";
 import { isMac } from "./platform";
-import { NewThreadButton } from "./Threads";
 
 const MOD = isMac ? "⌘" : "Ctrl";
 
@@ -276,8 +275,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
     const all = [g, ...threads];
     const here = all.some((x) => x.id === active);
     const unread = here ? 0 : all.reduce((sum, x) => sum + (unreadCounts[x.id] ?? 0), 0);
-    const waiting =
-      here && (view === "chat" || threads.length > 0) ? 0 : all.reduce((sum, x) => sum + (x.waiting ?? 0), 0);
+    const waiting = here && (view === "chat" || g.threads) ? 0 : all.reduce((sum, x) => sum + (x.waiting ?? 0), 0);
     const mentioned = !here && all.some((x) => (x.last_mention_id ?? 0) > (seen[x.id] ?? 0));
     const why = [
       unread > 0 && t("rail.unread", { count: unread }),
@@ -300,9 +298,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
           {unread > 99 ? "99+" : unread}
         </span>
       ) : null;
-    // its first thread is begun here; with several, their column has the button
-    const begins = here && !away && !!g.threads && !threads.length;
-    const line = (
+    return (
       <button
         key={g.id}
         type="button"
@@ -340,13 +336,6 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         <span className="wide clip fill">{g.name}</span>
         {badge}
       </button>
-    );
-    if (!begins) return line;
-    return (
-      <div key={g.id} className="project-line">
-        {line}
-        <NewThreadButton project={g.id} className="ib mini wide" />
-      </div>
     );
   };
 
