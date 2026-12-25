@@ -46,6 +46,7 @@ export function Row({
   end,
   className = "",
   expanded,
+  current,
   hint,
   opens,
   onClick,
@@ -56,6 +57,8 @@ export function Row({
   end?: ReactNode;
   className?: string;
   expanded?: boolean;
+  /** Its page is the one open. */
+  current?: boolean;
   hint?: string;
   /** The thread a click opens: made ready while the pointer rests on the row. */
   opens?: number;
@@ -67,6 +70,7 @@ export function Row({
       type="button"
       className={`rp-row ${className}`}
       aria-expanded={expanded}
+      aria-current={current ? "page" : undefined}
       disabled={!onClick}
       {...tip(hint)}
       {...(opens === undefined ? {} : prepares(() => opens))}

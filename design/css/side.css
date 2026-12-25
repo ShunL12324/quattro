@@ -121,6 +121,10 @@
 ):active {
   background: var(--surface-press);
 }
+/* its page is open beside the panel */
+:is(.rp-row, .rp-file)[aria-current="page"] {
+  background: var(--surface-current);
+}
 .rp-ring {
   display: grid;
   flex: none;
@@ -249,6 +253,10 @@
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* opens a page: reads as a link at rest */
+.rp-link.rp-open {
+  color: var(--info);
 }
 .rp-ask .btn {
   flex: none;
