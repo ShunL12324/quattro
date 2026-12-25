@@ -153,9 +153,9 @@ enum Dest {
 fn resolve(app: &App, own: &Group, address: &str) -> Result<Dest> {
     let (name, computer) = split(address.trim());
     let Some(computer) = computer else {
-        let g = app.db().find_group(name).map_err(|_| anyhow!("no group {name:?} here (see `quattro groups`)"))?;
+        let g = app.db().find_group(name).map_err(|_| anyhow!("no project {name:?} here (see `quattro groups`)"))?;
         if g.id == own.id {
-            bail!("{name:?} is your own group: write in the chat");
+            bail!("{name:?} is your own project: write in the chat");
         }
         return Ok(Dest::Here(g));
     };
@@ -168,7 +168,7 @@ fn resolve(app: &App, own: &Group, address: &str) -> Result<Dest> {
     if let Some((device, computer)) = device {
         let wrote = app.db().relay_peers()?.into_iter().any(|(d, g, _)| d == device && g == name);
         if !wrote {
-            bail!("{computer} is paired as a guest: you can answer its groups once they write to you");
+            bail!("{computer} is paired as a guest: you can answer its projects once they write to you");
         }
         return Ok(Dest::Guest { device, group: name.to_string() });
     }
@@ -191,10 +191,10 @@ pub struct Out {
 pub async fn send(app: &Arc<App>, group: Group, b: Out) -> Result<Value> {
     let is_lead = app.db().members(group.id)?.iter().any(|m| m.name == b.by && m.is_lead);
     if !is_lead && b.by != BOSS {
-        bail!("only the lead writes to other groups; ask your lead");
+        bail!("only the lead writes to other projects; ask your lead");
     }
     if b.to.is_empty() {
-        bail!("no group to send to");
+        bail!("no project to send to");
     }
     let cwd = PathBuf::from(&group.cwd);
     crate::attachments::check_own(&b.attachments, &cwd)?;
@@ -524,7 +524,7 @@ async fn receive_files(
     item: &Value,
     key: &str,
 ) -> Result<()> {
-    let from_group = item["from_group"].as_str().context("missing source group")?;
+    let from_group = item["from_group"].as_str().context("missing source project")?;
     let dir = crate::attachments::dir(Path::new(&group.cwd));
     let names = |k: &str| item[k].as_array().into_iter().flatten().filter_map(Value::as_str);
     let mut stored = HashMap::new();
@@ -602,6 +602,8 @@ mod tests {
         let v = send(&app, a.clone(), out).await.unwrap();
         let states: Vec<&str> = v["to"].as_array().unwrap().iter().map(|t| t["state"].as_str().unwrap()).collect();
         assert_eq!(states, ["delivered", "failed", "failed"]);
+        assert!(v["to"][1]["error"].as_str().unwrap().starts_with("no project \"nowhere\" here"));
+        assert_eq!(v["to"][2]["error"].as_str().unwrap(), "\"app\" is your own project: write in the chat");
 
         {
             let db = app.db();

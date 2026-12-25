@@ -279,7 +279,7 @@ pub fn stop(group_id: i64, pid: u32) -> anyhow::Result<usize> {
     let target = procs
         .iter()
         .find(|p| p.pid == pid && p.tag.as_ref().is_some_and(|(g, _)| *g == group_id))
-        .ok_or_else(|| anyhow::anyhow!("no process {pid} of this group's members is running"))?;
+        .ok_or_else(|| anyhow::anyhow!("no process {pid} of this project's members is running"))?;
     Ok(end_trees(&procs, &[target.pid]))
 }
 
