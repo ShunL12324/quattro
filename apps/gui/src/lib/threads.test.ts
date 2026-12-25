@@ -73,8 +73,8 @@ it("in the new look what failed or was stopped is apart from the questions, and 
     "12 failed",
     "9 stopped",
     "5 busy",
+    "3 waits",
     "4 still",
-    "3 still",
     "13 still",
     "8 done",
   ]);

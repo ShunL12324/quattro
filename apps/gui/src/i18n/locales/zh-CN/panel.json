@@ -39,11 +39,11 @@
   "resizeMembers": "调整成员区的高度",
   "thread": {
     "state": {
-      "asks": "等你处理",
-      "working": "进行中",
+      "asks": "等你",
+      "working": "在做",
       "waits": "等待中",
       "idle": "未开始",
-      "rest": "暂停中",
+      "rest": "停着",
       "stopped": "已停止",
       "failed": "失败",
       "done": "已完成"

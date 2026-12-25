@@ -261,7 +261,7 @@ export function ThreadList({
           <section key={part} data-part={part}>
             {part !== "main" && (
               <h3>
-                {t(`threads.${newLook && part === "still" ? "waits" : part}`)} <span>{here.length}</span>
+                {t(`threads.${part}`)} <span>{here.length}</span>
               </h3>
             )}
             {part === "main" && !words && !newLook && <OfficeRow project={project} onPick={onPick} />}
