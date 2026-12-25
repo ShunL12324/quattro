@@ -1,6 +1,10 @@
 // What lies over the window (dialogs) or over the side panel (its pages, #card-1095): which of it Esc closes,
 // and what goes when the app goes somewhere else by itself.
 
+/** The place in the window the layers are drawn in (App.tsx puts it over the columns), whatever they were opened
+ *  from: the panel hides what is in it while a page lies over it, and folds away in a narrow window. */
+export const HOST = ".page-host";
+
 interface Layer {
   el: HTMLElement;
   close: () => void;
