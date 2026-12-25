@@ -60,6 +60,8 @@ thread_local! {
     static MADE_UP: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
     /// What sessions made up for a test are given, instead of their sockets.
     static INBOX: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+    /// What the `claude` command prints in a test, instead of being run.
+    static PRINTS: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 fn config_dir() -> PathBuf {
@@ -351,6 +353,13 @@ fn state_file(ctx: &TurnCtx) -> PathBuf {
     ctx.home.join("members").join(ctx.member.id.to_string()).join("claude.json")
 }
 
+fn save_state(ctx: &TurnCtx, session: &str, setup: &str) -> Result<()> {
+    let file = state_file(ctx);
+    std::fs::create_dir_all(file.parent().unwrap_or(ctx.home))?;
+    std::fs::write(file, json!({ "session": session, "setup": setup }).to_string())?;
+    Ok(())
+}
+
 /// What a session was started with: a different one restarts it, its conversation kept.
 fn setup_of(ctx: &TurnCtx) -> String {
     let mut h = Sha256::new();
@@ -422,6 +431,10 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
 // ---------------------------------------------------------------- the claude command
 
 async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
+    #[cfg(test)]
+    if let Some(printed) = PRINTS.with_borrow(Clone::clone) {
+        return Ok(printed);
+    }
     let mut cmd = super::launch::get("claude").command("claude", args.iter().cloned()).await;
     cmd.current_dir(cwd).stdin(std::process::Stdio::null()).kill_on_drop(true);
     #[cfg(windows)]
@@ -586,6 +599,8 @@ async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
     let deadline = Instant::now() + COME_UP;
     while Instant::now() < deadline {
         if let Some(id) = full_id(&short) {
+            save_state(ctx, &id, &setup_of(ctx))?;
+            (ctx.started)(&id);
             return Ok(id);
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -621,9 +636,7 @@ pub async fn fork(ctx: &TurnCtx<'_>, from: &crate::fork::Source) -> Result<Strin
     let id = new_session_id()?;
     let copy = cut(&text, from.at, &id).context("nothing was said in it by then")?;
     tokio::fs::write(source.with_file_name(format!("{id}.jsonl")), copy).await?;
-    let state = state_file(ctx);
-    std::fs::create_dir_all(state.parent().unwrap_or(ctx.home))?;
-    std::fs::write(&state, json!({ "session": id, "setup": setup_of(ctx) }).to_string())?;
+    save_state(ctx, &id, &setup_of(ctx))?;
     Ok(id)
 }
 
@@ -767,8 +780,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     let cwd = ctx.cwd.to_path_buf();
     tokio::task::spawn_blocking(move || trust(&cwd)).await??;
     let setup = setup_of(&ctx);
-    let state = state_file(&ctx);
-    let saved = std::fs::read_to_string(&state).ok().and_then(|t| parse_json(&t));
+    let saved = std::fs::read_to_string(state_file(&ctx)).ok().and_then(|t| parse_json(&t));
     // continue the session only if it was started here
     let session = ctx.session.filter(|s| saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s)));
     if let (Some(old), None) = (ctx.session, session) {
@@ -842,8 +854,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
             (launch(&ctx).await?, 0)
         }
     };
-    std::fs::create_dir_all(state.parent().unwrap_or(ctx.home))?;
-    std::fs::write(&state, json!({ "session": session, "setup": setup }).to_string())?;
+    save_state(&ctx, &session, &setup)?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
 
     let mut out = follow(&mut ctx, &session, offset, false, before.as_ref()).await;
@@ -875,9 +886,14 @@ const SNAPSHOT: &str = "--system-prompt-snapshot";
 /// One whose process died is stopped first: Claude Code is about to bring it back itself, and
 /// resuming it meanwhile starts a second session with the same conversation.
 async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
+    wake_within(ctx, session, text, [Duration::from_secs(20), COME_UP]).await
+}
+
+/// `waits`: how long each attempt has to come up.
+async fn wake_within(ctx: &TurnCtx<'_>, session: &str, text: &str, waits: [Duration; 2]) -> Result<()> {
     let prompt = inline(ctx, text).await?;
     let short = short_id(session);
-    for attempt in 1..=2 {
+    for (attempt, wait) in (1..).zip(waits) {
         if job_state(session).is_some_and(|s| s != "stopped") {
             let pid = live(session).map(|l| l.pid);
             let _ = claude(ctx.cwd, &["stop".into(), short.clone()]).await;
@@ -910,9 +926,12 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
         let job = backgrounded(&out);
         // (a copy of the session never becomes it: not waited for)
         let copy = job.as_ref().is_some_and(|j| *j != short);
-        let deadline = Instant::now() + if attempt == 1 { Duration::from_secs(20) } else { COME_UP };
+        let deadline = Instant::now() + wait;
         while !copy && Instant::now() < deadline {
             if live(session).is_some_and(|l| process_alive(l.pid)) {
+                // (new to the member when it was made for this turn: `fork`. One that never comes up
+                // is not its session: the next turn makes another, told all a new one is)
+                (ctx.started)(session);
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -930,7 +949,7 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
     }
-    bail!("the Claude Code session {} did not come up within {} minutes", short, COME_UP.as_secs() / 60)
+    bail!("the Claude Code session {} did not come up within {} minutes", short, waits[1].as_secs() / 60)
 }
 
 /// Reads the session until its turn ends; messages arriving meanwhile go into its inbox.
@@ -1834,6 +1853,56 @@ mod tests {
         assert!(!park("s-3").await);
         session("busy", u32::MAX);
         assert!(park("s-3").await, "it died at work");
+        MADE_UP.set(None);
+    }
+
+    /// A session is the member's once it has the message, whether new or a copy woken with it.
+    #[tokio::test]
+    async fn a_new_session_is_reported_as_it_starts() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("sessions")).unwrap();
+        MADE_UP.set(Some(dir.path().into()));
+        PRINTS.set(Some("backgrounded · 2a5a5728 · kai".into()));
+        let id = "2a5a5728-0000-4000-8000-000000000000";
+        let v = json!({"sessionId":id,"pid":std::process::id(),"status":"busy","messagingSocketPath":"x"});
+        std::fs::write(dir.path().join("sessions").join("9.json"), v.to_string()).unwrap();
+        crate::asides::tests::replay("claude", async |ctx| {
+            let reported = std::sync::Mutex::new(vec![]);
+            let started = |id: &str| {
+                let state = std::fs::read_to_string(ctx.home.join("members/1/claude.json")).unwrap();
+                assert_eq!(
+                    str_at(&parse_json(&state).unwrap(), "/session"),
+                    Some(id),
+                    "else a retry would not take it"
+                );
+                reported.lock().unwrap().push(id.to_string());
+            };
+            assert_eq!(ctx.member.id, 1);
+            let ctx = TurnCtx { started: &started, ..ctx };
+            assert_eq!(launch(&ctx).await.unwrap(), id);
+            assert_eq!(*reported.lock().unwrap(), [id]);
+
+            // a copy is woken, and reported once it is there
+            reported.lock().unwrap().clear();
+            let file = dir.path().join("sessions").join("9.json");
+            std::fs::remove_file(&file).unwrap();
+            let comes_up = async {
+                tokio::time::sleep(Duration::from_millis(700)).await;
+                assert!(reported.lock().unwrap().is_empty(), "it has not come up");
+                std::fs::write(&file, v.to_string()).unwrap();
+            };
+            let (woken, ()) = tokio::join!(wake(&ctx, id, "go"), comes_up);
+            woken.unwrap();
+            assert_eq!(*reported.lock().unwrap(), [id]);
+
+            // one that never comes up is not: the next turn begins anew
+            reported.lock().unwrap().clear();
+            std::fs::remove_file(&file).unwrap();
+            assert!(wake_within(&ctx, id, "go", [Duration::from_millis(100); 2]).await.is_err());
+            assert!(reported.lock().unwrap().is_empty());
+        })
+        .await;
+        PRINTS.set(None);
         MADE_UP.set(None);
     }
 

@@ -1069,7 +1069,14 @@ impl App {
         let action = match change {
             crate::library::Change::Added => "added",
             crate::library::Change::Updated => "updated",
-            crate::library::Change::Same => return Ok(doc),
+            crate::library::Change::Same => {
+                // (asked for its notes, the front desk says with this that they are right as they are)
+                let main = self.main_of(group_id);
+                if doc.name == crate::desk::NOTES && self.db().lead(main)?.name == by {
+                    return crate::library::touch(&root, name);
+                }
+                return Ok(doc);
+            }
         };
         self.library_changed(group_id, by, action, &doc);
         Ok(doc)

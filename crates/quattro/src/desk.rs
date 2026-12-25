@@ -109,7 +109,7 @@ pub fn start(db: &Store, home: &Path, g: &Group, m: &Member, pending: &[Message]
     })
 }
 
-/// Whether [`NOTES`] was written since a message.
+/// Whether [`NOTES`] was written since a message (the same text again counts: `App::library_write`).
 fn wrote(db: &Store, home: &Path, g: &Group, since: i64) -> Result<bool> {
     let asked = chrono::DateTime::parse_from_rfc3339(&db.message(g.id, since)?.created_at)?;
     let doc = crate::library::read(&crate::library::dir(home, g.id), NOTES);
@@ -583,6 +583,28 @@ mod tests {
                 d.turn(150_000, 60, "");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn the_same_notes_again_are_an_answer() {
+        let d = demo("same");
+        d.boss("hello");
+        d.turn(150_000, 60, "");
+        d.wrote("all of it");
+        let file = d.app.library_dir(d.g).join(NOTES);
+        let long_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+        std::fs::File::options().append(true).open(&file).unwrap().set_modified(long_ago).unwrap();
+        d.app.set_thread_tasks(d.g, true).unwrap();
+        assert!(d.asked());
+        d.turn(150_000, 60, "");
+        d.boss("next");
+        assert_eq!(d.start(d.lead), Start::Ask, "the notes are old");
+
+        let before = std::fs::read(&file).unwrap();
+        let body = crate::library::test_body(&d.app.library_dir(d.g), b"all of it");
+        d.app.library_write(d.g, NOTES, Some(body), None, "lead", crate::library::Mode::Update).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        assert_eq!(d.start(d.lead), Start::Fresh);
     }
 
     #[tokio::test]
