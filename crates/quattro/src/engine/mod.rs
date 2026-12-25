@@ -59,6 +59,8 @@ pub struct TurnCtx<'a> {
     /// Reports what the model wrote, each piece whole and once, before the step that follows it
     /// (crate::asides). Not its thinking.
     pub said: &'a (dyn Fn(&str) + Send + Sync),
+    /// Whether the daemon received a chat message or decision from this run.
+    pub posted: &'a (dyn Fn() -> Result<bool> + Send + Sync),
     /// Reports a step the agent took (a tool call) with the files it changes (an edit; paths as
     /// the agent gives them, none for other tools).
     pub step: &'a (dyn Fn(Vec<String>) + Send + Sync),
