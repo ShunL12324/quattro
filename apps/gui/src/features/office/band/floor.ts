@@ -99,6 +99,8 @@ const SETTLES = 1.8;
 /** So far from a side a text goes: clear of the picture's edge, and of the arrow. */
 const [EDGE, ARROW] = [16, 48];
 const ROOM = { top: 8, side: 20, bottom: 2, arrow: ARROW, edge: EDGE };
+/** As wide as a text gets, about. */
+const WORDS = 240;
 /** So long after the wheel has turned the columns come to rest (ms). */
 const RESTS = 160;
 
@@ -168,6 +170,8 @@ interface Body {
   speed: number;
   steps: Step[];
   seen: Soft;
+  /** Nearly gone while they walk past a text: it can be read all the time. */
+  past: Soft;
   dim: number;
   /** Their own time: it stands still for whoever is not at work, after the last movement has run out. */
   time: number;
@@ -306,6 +310,14 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   const onScreen = (x: number, y: number, z = 0) => screen(...seen(x, y, z));
   const middle = (s: Stand): Spot => [s.x + s.dx, s.y + s.dy];
 
+  /** Where texts are: their middle, their upper edge, and half as wide. */
+  let texts: { x: number; y: number; half: number }[] = [];
+  /** Whether somebody is behind a text, or just about to be. */
+  function covers(b: Body) {
+    const p = onScreen(b.x, b.y);
+    const [side, high] = [0.35 / view.px + 4, 1.3 / view.px + 8];
+    return texts.some((t) => abs(p.x - t.x) < t.half + side && p.y > t.y - 8 && p.y - high < t.y + TEXT);
+  }
   /** How much at each side belongs to columns that are not whole there. */
   function cutOff() {
     const [left, right] = [canSlide() && slid > 1, canSlide() && slid < layout!.width - width - 1];
@@ -340,6 +352,13 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         const turn = near === null ? 1 : s.id === near ? max(0, come * 2 - 1) : max(0, 1 - come * 4);
         const shown = max(0, min(1, (inside - 0.45) / 0.45, 1 - cut / 12)) * s.seen.value * turn;
         return { id: s.id, corners, label, width: s.text.width / view.px, shown };
+      });
+    texts = places
+      .filter((p) => p.shown > 0.1)
+      .map(({ id, corners, label, width: wide }) => {
+        const half = min(wide, WORDS) / 2;
+        const x = id === near ? (corners[0].x + corners[2].x) / 2 : label.x + half;
+        return { x, y: label.y, half };
       });
     calls.onPlace(places, { scale: 1 / view.px, more });
   }
@@ -485,7 +504,14 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         else
           bodies.set(p.name, {
             ...{ who: p, life: null, seed: hash(p.name), at: s, seat: i, x: 0, y: 0, a: 0, walked: 0, speed: 0 },
-            ...{ steps: [], dim: 0, seen: new Soft(first ? 1 : 0, 1), time: hash(p.name) % 60, until: 0 },
+            ...{
+              steps: [],
+              dim: 0,
+              seen: new Soft(first ? 1 : 0, 1),
+              past: new Soft(1),
+              time: hash(p.name) % 60,
+              until: 0,
+            },
           });
       }
     }
@@ -591,6 +617,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       if (!s.seen.value && !s.seen.to) stands.delete(id);
     }
     for (const [name, b] of bodies) {
+      b.past.to = b.steps.length && covers(b) ? 0.08 : 1;
+      busy = b.past.step(dt, 14) || busy;
       busy = b.seen.step(dt, 8) || busy;
       if (!b.seen.value && !b.seen.to) {
         bodies.delete(name);
@@ -723,8 +751,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         const [x, y] = middle(b.at);
         desk = { x: x + s.x + s.dx, y: y + s.y + s.dy, a: s.a, drink: b.seed % 4 };
       }
-      stage.person(figure, pose, b.x, b.y, b.a, b.seen.value, b.dim, pose[P.headset] > 0.3, desk);
-      if (b.steps.length || s?.on === "feet") stage.spot(b.x, b.y, 0.66, 0.6, 0.42 * b.seen.value);
+      stage.person(figure, pose, b.x, b.y, b.a, b.seen.value, b.dim, pose[P.headset] > 0.3, desk, b.past.value);
+      if (b.steps.length || s?.on === "feet") stage.spot(b.x, b.y, 0.66, 0.6, 0.42 * b.seen.value * b.past.value);
     }
     stage.draw(view.u, view.v, 1 / view.px, width, height);
   }
