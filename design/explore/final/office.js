@@ -9,18 +9,21 @@ export function mountOffice(body, history, on) {
   box.innerHTML = `<div class="of-floor"></div><div class="of-words"></div><div class="of-grip" role="separator" aria-orientation="horizontal" tabindex="0"></div>`;
   body.append(box);
   const [floorBox, words, grip] = box.children;
+  // more groups to a side: an arrow that goes there
+  const arrows = [-1, 1].map((d) => { const b = document.createElement("button"); b.type = "button"; b.className = `of-more ${d < 0 ? "to-left" : ""}`; b.innerHTML = window.QIcons.icon("chevron-right", { size: 16 }); b.hidden = true; b.onclick = () => floor.side?.(d); box.append(b); return b; });
+  const more = (m) => arrows.forEach((b, i) => { b.hidden = !(i ? m?.right : m?.left); });
   const tip = Object.assign(document.createElement("div"), { className: "of-tip" });
   body.append(tip);
 
   // ---- height: about a quarter of the window, what the boss chose if it still fits, a strip when the window is low
   let chosen = +(sessionStorage.getItem("floor") ?? 0), height = 0, flat = false;
-  const limits = () => [flat ? 128 : 112, Math.max(112, Math.round(body.clientHeight * 0.6))];
+  const limits = () => [flat ? 128 : 150, Math.max(150, Math.round(body.clientHeight * 0.6))];
   function fit() {
     const [least, most] = limits(), h = flat ? 128 : Math.min(most, Math.max(least, chosen || Math.round(body.clientHeight * 0.27)));
     if (h === height) return;
-    const by = h - height; height = h;
+    const at = history.scrollTop + h - height; height = h;
     body.style.setProperty("--floor", `${h}px`);
-    history.scrollTop += by;
+    history.scrollTop = at;
     grip.setAttribute("aria-valuenow", h);
   }
   const choose = (h) => { chosen = h; sessionStorage.setItem("floor", h); fit(); };
@@ -42,7 +45,7 @@ export function mountOffice(body, history, on) {
     head: on.headOf,
     onGroup: (id) => on.open(id), onPerson: (n) => on.person(n), onFree: () => on.free(),
     onHover: (id, name) => { for (const [k, el] of labels) el.classList.toggle("is-over", k === id); tip.classList.toggle("on", !!name); if (name) tip.innerHTML = on.tip(name); },
-    onPlace: (l) => { places = l; put(); },
+    onPlace: (l, view) => { places = l; more(view?.more); put(); },
   };
   floorBox.addEventListener("pointermove", (e) => { const r = body.getBoundingClientRect(); tip.style.transform = `translate(${Math.min(e.clientX - r.left + 14, r.width - 220)}px, ${e.clientY - r.top + 16}px)`; });
   floorBox.addEventListener("pointerleave", () => tip.classList.remove("on"));
@@ -70,7 +73,7 @@ export function mountOffice(body, history, on) {
       const el = labels.get(p.id); if (!el) continue;
       const xs = p.corners.map((c) => c.x), shown = p.shown ?? 1;
       el.style.transform = `translate(${Math.round(p.label.x)}px, ${Math.round(p.label.y)}px)`;
-      el.style.maxWidth = `${Math.max(132, Math.min(260, Math.max(...xs) - p.label.x))}px`;
+      el.style.maxWidth = `${Math.round(p.width ?? Math.max(132, Math.min(260, Math.max(...xs) - p.label.x)))}px`;
       el.style.opacity = shown; el.inert = shown < 0.4;
     }
     hang();
@@ -96,12 +99,12 @@ export function mountOffice(body, history, on) {
   const gl = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } };
   if (real && !on.flat && gl()) floor = real.mountFloor(floorBox, { theme: on.theme(), ...calls });
   else { flat = true; box.classList.add("is-flat"); floor = mountFlat(floorBox, calls); }
-  floorBox.addEventListener("click", (e) => { if (seen && !e.defaultPrevented && (e.target === floorBox || e.target.matches(".flat"))) on.home(); });
+  floorBox.addEventListener("click", (e) => { if (seen && !e.defaultPrevented && !e.target.closest("button")) on.home(); });
   fit();
   return {
     ask, theme: (t) => floor.theme(t),
     set: (d) => { floor.set(d); known = ""; put(); },
-    words: () => { grip.setAttribute("aria-label", on.word("grip")); grip.title = on.word("grip"); write(); },
+    words: () => { grip.setAttribute("aria-label", on.word("grip")); grip.title = on.word("grip"); for (const b of arrows) b.setAttribute("aria-label", b.title = on.word("moreGroups")); write(); },
     look: (id) => { seen = id; box.classList.toggle("is-near", !!id); floor.look(id, { ms: 420 }); write(); },
   };
 }
