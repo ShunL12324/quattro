@@ -197,13 +197,6 @@ export function TaskRow({
     });
   }
 
-  const ringTone: RingTone = card.flags.includes("blocked")
-    ? "bad"
-    : card.flags.includes("needs")
-      ? "warn"
-      : card.status === "doing"
-        ? "accent"
-        : "muted";
   const ringPercent = kids.length > 0 ? (kidsDone / kids.length) * 100 : card.status === "doing" ? 32 : 0;
 
   return (
@@ -292,7 +285,7 @@ export function TaskRow({
               <TaskRing
                 percent={ringPercent}
                 size={16}
-                tone={ringTone}
+                tone={toneOf(card)}
                 waiting={card.flags.includes("needs")}
                 running={isRunning}
               />
@@ -346,7 +339,9 @@ export function TaskRow({
                   aria-current={currentId === k.id ? "page" : undefined}
                   aria-label={t("subtaskLabel", {
                     title: k.title,
-                    state: t(`common:stage.${k.status}`),
+                    state: [t(`common:stage.${k.status}`), ...k.flags.map((f) => t(`common:flag.${f}`))].join(
+                      t("common:listSeparator"),
+                    ),
                     owner: kOwner,
                   })}
                   onClick={() => actions.openCard(k.id)}
@@ -363,12 +358,14 @@ export function TaskRow({
                       <TaskRing
                         size={14}
                         percent={k.status === "doing" ? 35 : 0}
-                        tone={k.status === "doing" ? "accent" : "muted"}
+                        tone={toneOf(k)}
+                        waiting={k.flags.includes("needs")}
                         running={kRunning}
                       />
                     )}
                   </span>
                   <span className="clip fill">{k.title}</span>
+                  <TaskFlags card={k} waiting={k.waiting_on ?? []} />
                   {k.assignee && <span className="assignee">{k.assignee}</span>}
                   {k.assignee && (
                     <Avatar
@@ -401,6 +398,16 @@ export function TaskRow({
     </article>
   );
 }
+
+/** The colour of a task's ring. */
+const toneOf = (card: Card): RingTone =>
+  card.flags.includes("blocked")
+    ? "bad"
+    : card.flags.includes("needs")
+      ? "warn"
+      : card.status === "doing"
+        ? "accent"
+        : "muted";
 
 /** Compact inline flags on a task or subtask row (blocked / needs boss / waiting on cards). */
 export function TaskFlags({ card, waiting }: { card: Card; waiting: number[] }) {
