@@ -42,7 +42,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--text-2);
+  background: var(--dot-busy);
   animation: breathe 2.4s ease-in-out infinite;
 }
 @keyframes breathe {
@@ -72,12 +72,12 @@
 
 .flag--needs {
   color: var(--signal);
-  background: var(--signal-soft);
+  background: var(--surface-signal);
 }
 
 .flag--blocked {
   color: var(--danger);
-  background: var(--danger-soft);
+  background: var(--surface-danger-soft);
 }
 
 /* Stage pips: three fixed slots — past solid dot, current capsule, future ring —
@@ -102,22 +102,22 @@
   width: 6px;
   height: 6px;
   border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 1.25px var(--line-strong);
+  box-shadow: var(--edge-pip);
 }
 
 .track .pips i.past {
-  background: var(--text-3);
+  background: var(--dot-past);
   box-shadow: none;
 }
 
 .track .pips i.now {
   width: 16px;
-  background: var(--text-1);
+  background: var(--dot-strong);
   box-shadow: none;
 }
 
 .track.done .pips i {
-  background: var(--text-3);
+  background: var(--dot-past);
 }
 
 .track .stage-txt {
@@ -148,7 +148,7 @@
 .track--lg .pips i {
   width: 8px;
   height: 8px;
-  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  box-shadow: var(--edge-pip-lg);
 }
 
 .track--lg .pips i.now {
@@ -178,32 +178,32 @@
   height: 7px;
   border-radius: 50%;
   flex: none;
-  background: var(--dim);
-  box-shadow: inset 0 1px 1px var(--bright-rim);
+  background: var(--dot-quiet);
+  box-shadow: var(--depth-dot);
 }
 .dot.busy,
 .dot.online {
-  background: var(--good);
+  background: var(--dot-good);
 }
 .dot.waiting {
-  background: var(--muted);
+  background: var(--dot-stopped);
 }
 .dot.idle {
-  background: var(--idle);
+  background: var(--dot-idle);
 }
 .dot.error {
-  background: var(--bad);
+  background: var(--dot-bad);
 }
 .dot.stopped {
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--idle);
+  box-shadow: var(--edge-dot-stopped);
 }
 
 .meter-bar {
-  background: var(--seam);
+  background: var(--surface-meter);
   height: var(--meter);
-  border-radius: var(--r1);
-  box-shadow: inset 0 1px var(--shade);
+  border-radius: var(--r-bar);
+  box-shadow: var(--depth-meter);
   overflow: hidden;
 }
 .meter-bar i {

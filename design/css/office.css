@@ -113,8 +113,8 @@
   width: var(--badge);
   height: var(--badge);
   transform: translate(-50%, -50%);
-  border-radius: var(--r1);
-  background: var(--float);
+  border-radius: var(--r-inline);
+  background: var(--surface-small);
   color: var(--muted);
   font: var(--micro);
   font-size: calc(var(--badge) * 0.7);
@@ -127,12 +127,12 @@
   height: 70%;
 }
 .office-figure.stuck > i {
-  background: var(--danger-bg);
+  background: var(--dot-stuck);
   color: var(--on-danger);
 }
 /* a figure's line in the list, pointed at in the room */
 .team-list .member.pointed {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 /* the title folds the team away and brings it back */
 .team-fold {
@@ -142,13 +142,13 @@
   height: var(--hit-s);
   margin-left: calc(-1 * var(--u3));
   padding: 0 var(--u3);
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
 }
 .team-fold:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .team-fold:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .team-fold svg {
   color: var(--dim);
@@ -168,10 +168,10 @@
 }
 /* who needs the boss */
 .team-list .member[data-need] {
-  background: var(--signal-soft);
+  background: var(--surface-signal);
 }
 .team-list .member[data-need="stuck"] {
-  background: var(--danger-soft);
+  background: var(--surface-danger-soft);
 }
 .team-list .member[data-need] + .member[data-need] {
   margin-top: var(--u1);
@@ -210,12 +210,12 @@
 }
 .resting:is(:hover, [aria-current="true"]),
 .team-more:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .resting:active,
 .team-more:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 
 /* ------------------------------------------------------------------ the office: a room per thread */
@@ -274,15 +274,15 @@
   min-width: 0;
   max-height: 420px;
   padding: 0 0 var(--u4);
-  border-radius: var(--r3);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-card);
+  box-shadow: var(--edge-card);
   text-align: left;
 }
 :is(.office-tile, .office-free):hover {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .office-tile.asks {
-  box-shadow: inset 0 0 0 var(--stroke) var(--signal-line);
+  box-shadow: var(--edge-signal);
 }
 .office-cap {
   display: flex;
@@ -330,8 +330,8 @@
   gap: var(--u5);
   min-height: 52px;
   padding: var(--u3) var(--u5);
-  border-radius: var(--r3);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-card);
+  box-shadow: var(--edge-card);
   text-align: left;
 }
 .office-faces {

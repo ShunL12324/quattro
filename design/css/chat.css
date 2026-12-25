@@ -3,14 +3,6 @@
   --avatar-chat: 34px;
   --row-gap: var(--u6);
   --flash-duration: 1.4s;
-  --quote-border: var(--line-heavy);
-}
-:root,
-[data-theme] {
-  --flash-bg: color-mix(in srgb, var(--warn) 17%, transparent);
-  --mention-bg: color-mix(in srgb, var(--info) 12%, transparent);
-  --mention-boss-bg: color-mix(in srgb, var(--warn) 12%, transparent);
-  --file-mark-bg: color-mix(in srgb, var(--info) 13%, transparent);
 }
 
 .conversation {
@@ -70,12 +62,12 @@
   flex: none;
   width: var(--avatar-chat);
   height: var(--avatar-chat);
-  border-radius: var(--r2);
-  background: var(--tint);
+  border-radius: var(--r-chip);
+  background: var(--surface-tint);
   color: var(--muted);
 }
 .relay-origin:not(:disabled):hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .relay-origin .group-icon svg {
@@ -90,10 +82,10 @@
   place-items: center;
   width: var(--u6);
   height: var(--u6);
-  background: var(--paper);
+  background: var(--surface-column);
   color: var(--dim);
   border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--seam);
+  box-shadow: var(--edge-badge);
 }
 /* The sender's portrait and name open its details. */
 .message-who,
@@ -117,7 +109,7 @@
 .message-name {
   padding-inline: var(--u2);
   margin-inline: calc(-1 * var(--u2));
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
 }
 .message-name:hover b {
   text-decoration: underline;
@@ -250,12 +242,12 @@
 .own .bubble {
   max-width: 100%;
   min-width: 0;
-  background: var(--mine);
-  border-radius: var(--r4) var(--r2) var(--r4) var(--r4);
+  background: var(--surface-own);
+  border-radius: var(--r-bubble) var(--r-bubble-tail) var(--r-bubble) var(--r-bubble);
   color: var(--ink);
   padding: var(--u4) var(--u6);
   white-space: pre-wrap;
-  box-shadow: inset 0 0 0 1px var(--rim);
+  box-shadow: var(--edge-bubble);
 }
 .own .text:empty {
   display: none;
@@ -289,14 +281,14 @@
 .read-avs .av {
   --s: var(--avatar-inline);
   margin-left: calc(-1 * var(--u2));
-  box-shadow: 0 0 0 1px var(--paper);
+  box-shadow: var(--cut-column);
 }
 [data-theme="paper"] .read-avs .av,
 [data-theme="light"] .read-avs .av {
-  background: linear-gradient(var(--tray-hi), var(--tray-low));
+  background: var(--surface-avatar);
   padding: var(--stroke);
-  border-radius: var(--r1);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  border-radius: var(--r-avatar-compact);
+  box-shadow: var(--edge-avatar);
 }
 /* where a message came from or went (来自微信, 已推送到微信): quiet metadata on the time's line,
  * in its type and colour, not a chip */
@@ -313,10 +305,10 @@
   gap: var(--u2);
   min-height: var(--mark);
   padding: 0 var(--u3);
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
   font: var(--micro);
   color: var(--dim);
-  background: var(--tint);
+  background: var(--surface-tint);
   white-space: nowrap;
 }
 .relay-name {
@@ -397,13 +389,13 @@
   height: var(--chip-h);
   padding: 0 var(--u3);
   border: 0;
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
   font: var(--meta);
   font-weight: var(--strong);
   white-space: nowrap;
   color: var(--body-ink);
-  background: var(--hover);
-  box-shadow: inset 0 0 0 1px var(--seam);
+  background: var(--surface-hover);
+  box-shadow: var(--edge-chip);
   cursor: pointer;
 }
 :is(.text, .decision-body) .task-ref {
@@ -416,11 +408,11 @@
   font-variant-numeric: var(--numbers);
 }
 .task-ref:not(:disabled):hover {
-  background: var(--tint);
+  background: var(--surface-tint);
   color: var(--ink);
 }
 .task-ref:not(:disabled):active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .mention {
   display: inline-flex;
@@ -430,14 +422,14 @@
   top: var(--chip-lift, 0);
   height: var(--chip-h, var(--mark));
   padding: 0 var(--u2);
-  border-radius: var(--r1);
-  background: var(--mention-bg);
+  border-radius: var(--r-inline);
+  background: var(--surface-mention);
   color: var(--info);
   font-weight: var(--weight-medium);
   white-space: nowrap;
 }
 .mention--boss {
-  background: var(--mention-boss-bg);
+  background: var(--surface-mention-boss);
   color: var(--warn);
 }
 /* Inline code: quiet chip sharing the line's --chip-h box with mentions and task chips. */
@@ -448,8 +440,8 @@
   max-width: 100%;
   vertical-align: middle;
   padding: 0 var(--u2);
-  border-radius: var(--r1);
-  background: var(--hover);
+  border-radius: var(--r-inline);
+  background: var(--surface-hover);
   font: var(--code);
   line-height: var(--chip-h);
   color: var(--accent);
@@ -461,9 +453,9 @@
 :is(.text, .md, .doc-text, .decision-body) pre {
   max-width: 100%;
   padding: var(--u5);
-  border-radius: var(--r3);
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--seam);
+  border-radius: var(--r-code-block);
+  background: var(--surface-sunken);
+  box-shadow: var(--edge-code);
   overflow-x: auto;
   overflow-wrap: normal;
   font: var(--code);
@@ -490,8 +482,8 @@
   width: fit-content;
   max-width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--edge);
-  border-radius: var(--r2);
+  border: var(--divider-table-edge);
+  border-radius: var(--r-block-small);
   white-space: normal;
 }
 .md-table table {
@@ -505,7 +497,7 @@
 .md-table :is(th, td) {
   min-width: 5.5em;
   padding: var(--u3) var(--u5);
-  border-bottom: 1px solid var(--seam);
+  border-bottom: var(--divider-table);
   text-align: left;
   vertical-align: top;
   white-space: pre-line;
@@ -516,7 +508,7 @@
   font: var(--meta);
   font-weight: var(--strong);
   color: var(--muted);
-  background: var(--layer);
+  background: var(--surface-table-head);
   white-space: nowrap;
 }
 :is(.text, .decision-body) .md-table th {
@@ -568,7 +560,7 @@
 .notice.day::before,
 .notice.day::after {
   content: "";
-  background: var(--seam);
+  background: var(--line-divider);
   height: var(--stroke);
   flex: 1;
 }
@@ -638,18 +630,18 @@
   width: fit-content;
   max-width: min(100%, 360px);
   padding: var(--u3) var(--u4);
-  background: var(--layer);
-  box-shadow: inset 0 0 0 1px var(--seam);
-  border-radius: var(--r3);
+  background: var(--surface-card);
+  box-shadow: var(--edge-chip);
+  border-radius: var(--r-card);
   color: var(--ink);
   text-align: left;
 }
 .msg-file-chip:not(:disabled):hover {
-  background: var(--hover);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  background: var(--surface-hover);
+  box-shadow: var(--edge-chip-hover);
 }
 .msg-file-chip:not(:disabled):active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .msg-file-mark {
   display: grid;
@@ -657,8 +649,8 @@
   flex: none;
   width: var(--hit);
   height: var(--hit);
-  border-radius: var(--r2);
-  background: var(--file-mark-bg);
+  border-radius: var(--r-chip);
+  background: var(--surface-file-mark);
   color: var(--info);
 }
 .msg-file-name {
@@ -674,17 +666,17 @@
   position: relative;
   text-align: left;
   margin-top: var(--u4);
-  background: var(--layer);
-  border-radius: var(--r3);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  background: var(--surface-card);
+  border-radius: var(--r-card);
+  box-shadow: var(--edge-choice);
   display: block;
   padding: var(--u2);
   width: min(380px, 100%);
   isolation: isolate;
 }
 .sheet:not(:disabled):hover {
-  background: var(--layer);
-  box-shadow: inset 0 0 0 1px var(--control-edge);
+  background: var(--surface-card);
+  box-shadow: var(--edge-choice-hover);
 }
 .sheet > .meta {
   padding: var(--u3) var(--u3) var(--u2);
@@ -699,11 +691,11 @@
   display: flex;
   align-items: center;
   justify-content: space-evenly;
-  border-radius: calc(var(--r3) - var(--u2));
+  border-radius: var(--r-card-inner);
   overflow: hidden;
   height: 108px;
   padding: var(--u3);
-  background-color: var(--well);
+  background-color: var(--surface-sunken);
 }
 .cast .av {
   max-width: 20%;
@@ -748,7 +740,7 @@
   display: block;
   max-width: 100%;
   max-height: 100%;
-  border-radius: var(--r1);
+  border-radius: var(--r-picture);
   object-fit: contain;
   pointer-events: none;
 }
@@ -758,10 +750,10 @@
   place-items: center;
   width: var(--hit-l);
   height: var(--hit-l);
-  border-radius: var(--round);
+  border-radius: var(--radius-pill);
   color: var(--ink);
-  background: var(--float);
-  box-shadow: var(--lift);
+  background: var(--surface-small);
+  box-shadow: var(--depth-play);
   transition: transform var(--shift) var(--settle);
 }
 .sheet.is-video:hover .sheet-play {
@@ -781,7 +773,7 @@
   flex-wrap: wrap;
   gap: var(--u3);
   padding: var(--u2) 0;
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   font: var(--meta);
   color: var(--dim);
 }
@@ -824,10 +816,10 @@
 }
 .steps > .stack,
 .steps-list {
-  background: var(--layer);
-  box-shadow: inset 0 0 0 1px var(--seam);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
   padding: var(--u5) var(--u6);
-  border-radius: var(--r3);
+  border-radius: var(--r-card);
   margin-top: var(--u2);
   font: var(--label);
 }
@@ -846,7 +838,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--u2);
-  border-left: 1px solid var(--edge);
+  border-left: var(--divider-trace);
   margin: var(--u3) 0 var(--u3) var(--u2);
   padding-left: var(--u5);
 }
@@ -854,7 +846,7 @@
   font: var(--meta);
   color: var(--dim);
   padding-top: var(--u2);
-  border-top: 1px solid var(--seam);
+  border-top: var(--divider-bar);
 }
 .rhythm {
   gap: var(--u2);
@@ -887,18 +879,18 @@
   color: var(--muted);
   margin: var(--u1) 0 var(--u3);
   padding: var(--u1) var(--u3) var(--u1) var(--u4);
-  border-left: 2px solid var(--quote-border);
-  border-radius: 0 var(--r1) var(--r1) 0;
+  border-left: var(--divider-quote);
+  border-radius: 0 var(--r-inline) var(--r-inline) 0;
   text-align: left;
 }
 .quote:not(:disabled):hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 /* Decision card styles live in design/css/decision.css (slice D3). */
 .pin {
   color: var(--signal);
-  background: var(--signal-soft);
+  background: var(--surface-signal);
   padding: var(--tight) var(--md);
   border-radius: var(--r-button);
   text-align: left;
@@ -921,11 +913,11 @@
   width: min(344px, 100vw - var(--xl));
   padding: var(--menu-pad);
   overflow: auto;
-  background: var(--surface-float);
+  background: var(--surface-menu);
   color: var(--text-1);
   border: none;
   border-radius: var(--r-menu);
-  box-shadow: var(--lift);
+  box-shadow: var(--depth-menu);
   transition:
     opacity var(--touch) var(--ease),
     display var(--touch) allow-discrete,
@@ -991,7 +983,7 @@
 @keyframes msg-flash {
   0%,
   25% {
-    background: var(--flash-bg);
+    background: var(--surface-flash);
   }
   100% {
     background: transparent;
