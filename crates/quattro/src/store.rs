@@ -1800,6 +1800,16 @@ impl Store {
         Ok(st.query_map([], member_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Of a member's pending messages: whether the boss wrote one, and the id of the oldest.
+    pub fn wakes(&self, member_id: i64) -> Result<(bool, i64)> {
+        Ok(self.conn.query_row(
+            "SELECT IFNULL(MAX(m.sender = ?), 0), IFNULL(MIN(m.id), 0) FROM inbox i JOIN messages m ON m.id = i.message_id
+             WHERE i.member_id = ? AND i.acked = 0 AND i.run_id IS NULL",
+            params![crate::model::BOSS, member_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
     /// Pending routed messages of a member, oldest first.
     pub fn pending(&self, member_id: i64) -> Result<Vec<Message>> {
         let mut st = self.conn.prepare(
