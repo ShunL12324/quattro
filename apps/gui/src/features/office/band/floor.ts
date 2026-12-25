@@ -414,7 +414,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       let s = stands.get(id);
       if (!here.length && (id === LEAD || (id === FREE && !s))) {
         if (id === LEAD) stands.delete(id);
-        if (id === LEAD || !state.people.length) continue;
+        if (id === LEAD || state.people.every((p) => p.lead)) continue;
       }
       const room = max(
         s?.room ?? 0,

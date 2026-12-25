@@ -668,7 +668,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   // the rows not drawn, as space before and after the drawn ones (the space under the last row is the
   // stream's own padding, part of the list's total as paddingEnd)
   const before = Math.max(0, (items[0]?.start ?? 0) - head);
-  const after = Math.max(0, virtualizer.getTotalSize() - PAD_END - (items[items.length - 1]?.end ?? 0));
+  const after = Math.max(0, virtualizer.getTotalSize() - PAD_END - (items[items.length - 1]?.end ?? head - UNDER_HEAD));
 
   // Keep the saved reading row current after settled commits, and re-sync after commits that land
   // while a width change is settling. At the end, the end is kept here: the list itself follows only a
