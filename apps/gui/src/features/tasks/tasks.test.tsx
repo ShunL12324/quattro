@@ -313,6 +313,51 @@ describe("Silver D6 tasks", () => {
     expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Updated title" });
   });
 
+  it("keeps what is written in a task for the next time, until it is saved or cancelled", async () => {
+    const open = (card: Card) => {
+      if (root) act(() => root!.unmount());
+      render(<TaskDetail card={card} />);
+      return document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    };
+    const editor = (page: HTMLElement) => page.querySelector<HTMLTextAreaElement>(".task-editor textarea");
+    const type = (page: HTMLElement, text: string) => {
+      act(() => page.querySelector<HTMLButtonElement>(".page-tools button[aria-haspopup=menu]")!.click());
+      act(() => page.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(editor(page), text);
+        editor(page)!.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    type(open(CARDS[0]), "Half a thought");
+
+    // another task has its own text; Back leaves with the text kept
+    expect(editor(open(CARDS[1]))).toBeNull();
+    let page = open(CARDS[0]);
+    expect(editor(page)!.value).toBe("Half a thought");
+    expect(page.querySelector(".edit-overtaken")).toBeNull();
+    act(() => page.querySelector<HTMLButtonElement>(".page-head .btn")!.click());
+    expect(closeTaskSpy).toHaveBeenCalled();
+
+    // changed by somebody else meanwhile: it says so
+    page = open({ ...CARDS[0], body: "Theirs" });
+    expect(editor(page)!.value).toBe("Half a thought");
+    expect(page.querySelector(".edit-overtaken")).toBeTruthy();
+
+    updateCardSpy.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => page.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!.click());
+    expect(editor(open(CARDS[0]))!.value).toBe("Half a thought");
+
+    page = open(CARDS[0]);
+    act(() => page.querySelector<HTMLButtonElement>(".task-editor-foot button")!.click());
+    expect(editor(open(CARDS[0]))).toBeNull();
+
+    page = open(CARDS[0]);
+    type(page, "Whole");
+    await act(async () => page.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!.click());
+    expect(updateCardSpy).toHaveBeenLastCalledWith(1, 10, { body: "Whole" });
+    expect(editor(open(CARDS[0]))).toBeNull();
+  });
+
   it("keeps context menu open across rerenders, does not steal focus on blur, and acts on right-clicked subtask", async () => {
     const externalInput = document.createElement("input");
     document.body.append(externalInput);

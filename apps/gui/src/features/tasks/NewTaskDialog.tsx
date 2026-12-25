@@ -9,6 +9,7 @@ import { shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
 import { Dialog } from "../../ui/Dialog";
 import { DialogFoot, Field } from "../../ui/Form";
+import { useKept } from "../../ui/kept";
 import { Select, type SelectItem } from "../../ui/Select";
 
 export function NewTaskDialog({
@@ -28,11 +29,10 @@ export function NewTaskDialog({
   const titleId = useId();
   const bodyId = useId();
 
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [assignee, setAssignee] = useState("");
-  const [parent, setParent] = useState<string>(defaultParent ? String(defaultParent) : "");
-  const [after, setAfter] = useState<string>("");
+  const empty = { title: "", body: "", assignee: "", parent: defaultParent ? String(defaultParent) : "", after: "" };
+  const [form, setForm] = useKept(`new-card:${groupId}:${defaultParent ?? ""}`, empty);
+  const { title, body, assignee, parent, after } = form;
+  const write = (part: Partial<typeof form>) => setForm({ ...form, ...part }, true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -88,6 +88,7 @@ export function NewTaskDialog({
         after: after ? [Number(after)] : undefined,
       });
       actions.setStageOpen("todo", true);
+      setForm(empty, false);
       onClose();
       if (!created.parent) actions.openCard(created.id);
     } catch (e) {
@@ -103,7 +104,7 @@ export function NewTaskDialog({
       onClose={onClose}
       foot={
         <DialogFoot
-          secondary={{ label: t("common:action.cancel"), onClick: onClose }}
+          secondary={{ label: t("common:action.cancel"), onClick: () => (setForm(empty, false), onClose()) }}
           primary={{ label: t("addTask"), onClick: () => void submit(), busy: saving }}
         />
       }
@@ -117,7 +118,7 @@ export function NewTaskDialog({
           placeholder={t("titlePlaceholder")}
           aria-invalid={error ? "true" : undefined}
           onChange={(e) => {
-            setTitle(e.target.value);
+            write({ title: e.target.value });
             if (error) setError(null);
           }}
         />
@@ -129,20 +130,25 @@ export function NewTaskDialog({
           rows={3}
           value={body}
           placeholder={t("bodyPlaceholder")}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => write({ body: e.target.value })}
         />
       </Field>
       <Field label={t("assigneeLabel")}>
-        <Select items={memberItems} value={assignee} onChange={setAssignee} label={t("assigneeLabel")} />
+        <Select
+          items={memberItems}
+          value={assignee}
+          onChange={(v) => write({ assignee: v })}
+          label={t("assigneeLabel")}
+        />
       </Field>
       {parentItems.length > 1 && (
         <Field label={t("parentLabel")}>
-          <Select items={parentItems} value={parent} onChange={setParent} label={t("parentLabel")} />
+          <Select items={parentItems} value={parent} onChange={(v) => write({ parent: v })} label={t("parentLabel")} />
         </Field>
       )}
       {afterItems.length > 1 && (
         <Field label={t("afterLabel")}>
-          <Select items={afterItems} value={after} onChange={setAfter} label={t("afterLabel")} />
+          <Select items={afterItems} value={after} onChange={(v) => write({ after: v })} label={t("afterLabel")} />
         </Field>
       )}
     </Dialog>
