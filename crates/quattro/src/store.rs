@@ -678,6 +678,12 @@ pub struct MessageExtra {
     /// What a member says about the work, not only in the chat (crate::work).
     #[serde(default)]
     pub step: Option<crate::model::Said>,
+    /// With a finished step: what was not tried …
+    #[serde(default)]
+    pub not_tried: Option<String>,
+    /// … and what Quattro knows about the work, in a few lines (crate::facts).
+    #[serde(skip)]
+    pub facts: Vec<String>,
     /// Set by the daemon (App::post): the sender's turn, the decision's options, the answer's choice.
     #[serde(skip)]
     pub run_id: Option<i64>,
@@ -718,6 +724,11 @@ pub struct CardPatch {
     pub link: Option<Vec<i64>>,
     /// Cards it no longer waits on.
     pub unlink: Option<Vec<i64>>,
+    /// Handed back to the lead: what was not tried …
+    pub not_tried: Option<String>,
+    /// … and what Quattro knows about the work, in a few lines (crate::facts).
+    #[serde(skip)]
+    pub facts: Vec<String>,
 }
 
 /// A parent's status, from its children's: all done → done; any started (doing or done) → doing;

@@ -557,6 +557,11 @@ impl App {
     /// unless `force`: then its open questions are withdrawn, its turns stopped, its cards left as
     /// they are. The lead never closes over an open question to the boss.
     pub fn close_thread(&self, id: i64, by: &str, result: &str, force: bool) -> Result<Group> {
+        self.close_thread_with(id, by, result, force, &[])
+    }
+
+    /// `left`: what of its work is not merged or not committed, said with the result (crate::facts).
+    pub fn close_thread_with(&self, id: i64, by: &str, result: &str, force: bool, left: &[String]) -> Result<Group> {
         self.require_lead_or_boss(id, by)?;
         let result = Some(result.trim()).filter(|r| !r.is_empty());
         if by != BOSS && result.is_none() {
@@ -613,7 +618,11 @@ impl App {
         }
         self.emit(Event::Group { group: g.clone() });
         let title = g.title.as_deref().unwrap_or_default();
-        self.system_message(told, crate::coded::Notice::thread_closed(by, id, title, result));
+        let mut notice = crate::coded::Notice::thread_closed(by, id, title, result);
+        if !left.is_empty() {
+            notice.params["facts"] = json!(left);
+        }
+        self.system_message(told, notice);
         // (its lead no longer waits on the questions withdrawn)
         self.waiting_changed(id);
         self.thread_done(&g);
@@ -794,6 +803,9 @@ impl App {
             if let Some(p) = &plan {
                 let mut meta = extra.meta.take().unwrap_or_else(|| json!({}));
                 meta["step"] = serde_json::to_value(&p.said)?;
+                if !extra.facts.is_empty() {
+                    meta["facts"] = json!(extra.facts);
+                }
                 extra.meta = Some(meta);
             }
             let extra = &extra;
@@ -1634,7 +1646,11 @@ impl App {
             && card.status != "done"
             && card.waiting_on.is_empty()
         {
-            self.notify(group_id, crate::coded::Notice::card_assigned(card.id, &card.title, to), &[to]);
+            let mut notice = crate::coded::Notice::card_assigned(card.id, &card.title, to);
+            if !patch.facts.is_empty() {
+                notice.params["facts"] = json!(patch.facts);
+            }
+            self.notify(group_id, notice, &[to]);
         }
         if by != lead
             && before.assignee.as_deref() == Some(by)

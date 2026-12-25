@@ -123,6 +123,9 @@ pub enum Cmd {
         /// The step (default: your one card in progress)
         #[arg(long, value_parser = card_id)]
         card: Option<i64>,
+        /// What you did not try. Commits, files and checks are added by Quattro
+        #[arg(long)]
+        not_tried: Option<String>,
     },
     /// Where threads are tasks: ask what you cannot go on without. Wakes the owner, or whom you
     /// name with `@name`
@@ -311,6 +314,9 @@ pub enum CardCmd {
         #[arg(value_parser = card_id)]
         id: i64,
         status: String,
+        /// Close it although its branch holds work that is not merged or not committed
+        #[arg(long)]
+        force: bool,
     },
     /// Set or clear a flag: blocked, needs
     Flag {
@@ -326,6 +332,9 @@ pub enum CardCmd {
         #[arg(value_parser = card_id)]
         id: i64,
         name: String,
+        /// Handing it back: what you did not try. Commits, files and checks are added by Quattro
+        #[arg(long)]
+        not_tried: Option<String>,
     },
     /// Edit a card's title, body or parent
     Edit {
@@ -435,7 +444,8 @@ pub enum ThreadCmd {
     Close {
         #[arg(required = true)]
         result: Vec<String>,
-        /// Close it although cards are open (they stay as they are) or members are at work (they stop)
+        /// Close it although cards are open (they stay as they are), members are at work (they stop)
+        /// or work is not merged or not committed (it stays where it is)
         #[arg(long)]
         force: bool,
     },
@@ -900,10 +910,38 @@ fn name_note(ctx: &Ctx, name: &str) {
     }
 }
 
+/// Before something is closed: what of its work is not merged or not committed. That stops it once;
+/// `force` says it is known. What is no reason to stop is returned, to be said afterwards.
+fn before_closing(ctx: &Ctx, card: Option<i64>, what: &str, force: bool) -> Result<Vec<String>> {
+    let query = card.map(|c| format!("?card={c}")).unwrap_or_default();
+    // (not knowing is no reason to stop)
+    let left: crate::facts::Left =
+        ctx.client.json("GET", &ctx.path(&format!("/left{query}")), None).unwrap_or_default();
+    if left.unfinished && !force {
+        bail!(
+            "{what} is not closed yet, because work is left:\n  - {}\nCommit and merge it (`quattro merge CARD`), or, if \
+             it is meant to stay like this, run the same command with --force.",
+            left.lines.join("\n  - ")
+        );
+    }
+    Ok(left.lines)
+}
+
+fn say_left(lines: &[String]) {
+    for l in lines {
+        println!("left as it is: {l}");
+    }
+}
+
 /// Says something about the work (crate::work).
 fn say_step(ctx: &Ctx, said: SaidArgs, step: Value) -> Result<()> {
+    say_done(ctx, said, step, None)
+}
+
+fn say_done(ctx: &Ctx, said: SaidArgs, step: Value, not_tried: Option<String>) -> Result<()> {
     let (text, attachments) = message_parts(ctx, said.file, said.text, &said.attach)?;
-    let body = json!({ "sender": ctx.me, "text": text, "attachments": attachments, "step": step });
+    let body =
+        json!({ "sender": ctx.me, "text": text, "attachments": attachments, "step": step, "not_tried": not_tried });
     let v: Value = ctx.client.json("POST", &ctx.path("/messages"), Some(body))?;
     let card = v["meta"]["step"]["card"].as_i64().map(|c| format!(" on #card-{c}")).unwrap_or_default();
     println!("posted #{}{card}", v["id"]);
@@ -1118,7 +1156,9 @@ pub fn run(cli: Cli) -> Result<()> {
             )?;
             println!("posted #{}{}", v["id"], pushed_note(&v));
         }
-        Cmd::Done { said, card } => say_step(&ctx, said, json!({ "kind": "finished", "card": card }))?,
+        Cmd::Done { said, card, not_tried } => {
+            say_done(&ctx, said, json!({ "kind": "finished", "card": card }), not_tried)?
+        }
         Cmd::Question { said, card } => say_step(&ctx, said, json!({ "kind": "question", "card": card }))?,
         Cmd::Answer { message, said } => say_step(&ctx, said, json!({ "kind": "answer", "answers": message }))?,
         Cmd::Problem { said, card } => say_step(&ctx, said, json!({ "kind": "problem", "card": card }))?,
@@ -1365,7 +1405,9 @@ pub fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Thread { cmd: Some(ThreadCmd::Close { result, force }) } => {
             let body = json!({ "by": ctx.me, "closed": true, "result": result.join(" "), "force": force });
+            let left = before_closing(&ctx, None, "this thread", force)?;
             c.send("POST", &ctx.path("/closed"), Some(body))?;
+            say_left(&left);
             println!("closed; end your turn");
         }
         Cmd::Models { .. } | Cmd::Usage { .. } => unreachable!("handled before group resolution"),
@@ -1437,9 +1479,21 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             list("waits on", &card.after);
             list("waited on by", &card.unblocks);
             println!("\n{}", card.body);
+            let proofs: Vec<crate::facts::Proof> = c.json("GET", &ctx.path(&format!("/cards/{id}/facts")), None)?;
+            if let Some(p) = proofs.first() {
+                println!("\n{}", p.in_full());
+            }
             return Ok(());
         }
-        CardCmd::Move { id, status } => patch(id, json!({ "status": status }))?,
+        CardCmd::Move { id, status, force } => {
+            let left = match status.as_str() {
+                "done" => before_closing(ctx, Some(id), &format!("#card-{id}"), force)?,
+                _ => vec![],
+            };
+            let card = patch(id, json!({ "status": status }))?;
+            say_left(&left);
+            card
+        }
         CardCmd::Flag { id, flag, off } => {
             let card: Card = c.json("GET", &ctx.path(&format!("/cards/{id}")), None)?;
             let mut flags: Vec<String> = card.flags.into_iter().filter(|f| *f != flag).collect();
@@ -1448,7 +1502,7 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             }
             patch(id, json!({ "flags": flags }))?
         }
-        CardCmd::Assign { id, name } => patch(id, json!({ "assignee": name }))?,
+        CardCmd::Assign { id, name, not_tried } => patch(id, json!({ "assignee": name, "not_tried": not_tried }))?,
         CardCmd::Edit { id, title, body, parent } => {
             if title.is_none() && body.is_none() && parent.is_none() {
                 bail!("nothing to change: pass --title, --body and/or --parent");
