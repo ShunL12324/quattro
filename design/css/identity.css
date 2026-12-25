@@ -49,14 +49,6 @@
 @keyframes working-pulse {
   50% { opacity: 0.42; }
 }
-.av .self {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--surface-you);
-  color: var(--muted);
-  border-radius: 50%;
-}
 
 /* A member's face: its figure's head (design/people). */
 .av .face {
@@ -79,11 +71,9 @@
 [data-theme="paper"] .av .form[data-form="knot"] {
   background-image: url("../img/forms/knot-light.webp");
 }
-.av .form[data-form="wheel"] {
-  background-image: url("../img/forms/wheel-dark.webp");
-}
-[data-theme="paper"] .av .form[data-form="wheel"] {
-  background-image: url("../img/forms/wheel-light.webp");
+/* the user, the same in both themes */
+.av .form[data-form="you"] {
+  background-image: url("../people/you-head.webp");
 }
 .av .form[data-form="petals"] {
   background-image: url("../img/forms/petals-dark.webp");
