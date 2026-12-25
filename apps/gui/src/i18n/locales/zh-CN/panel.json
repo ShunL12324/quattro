@@ -59,7 +59,6 @@
     "also": "“{{threads}}”也改了这个文件",
     "checks": "检查",
     "passed_other": "{{count}} 项检查通过",
-    "noChecks": "没有检查记录",
     "checkFailed": "{{check}}：未通过",
     "changed": "改动",
     "noFiles": "没有改动文件",
@@ -84,6 +83,7 @@
     "members": "成员",
     "free": "空闲",
     "add": "添加成员",
+    "more_other": "还有 {{count}} 个线程",
     "tasks_other": "{{count}} 个未完成任务"
   }
 }

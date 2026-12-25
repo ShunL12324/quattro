@@ -34,7 +34,7 @@
     "asks": "Your call",
     "answer": "Answer",
     "queued": "Queued",
-    "check": "Waits for a check",
+    "check": "Waits for a condition",
     "review": "Waits for review",
     "card": "Waits for {{what}}"
   },

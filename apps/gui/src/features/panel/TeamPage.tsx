@@ -18,7 +18,7 @@ import { Recruit } from "../members/Recruit";
 import { currentAction, useLastRun, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 import { MemberMenu } from "./MemberMenu";
-import { Fold, Part, Row } from "./parts";
+import { Fold, Part, Row, Sep } from "./parts";
 import { OpenSteps } from "./Steps";
 import { type Seat, type Team, teamOf } from "./team";
 
@@ -105,10 +105,22 @@ export function TeamPage({ group: g }: { group: Group }) {
 
 function Person({ project, seat, kind, form }: { project: number; seat: Seat; kind: Kind; form?: string }) {
   const m = useStore((s) => s.members[seat.thread]?.find((x) => x.name === seat.name));
-  return m ? <PersonRow project={project} m={m} kind={kind} form={form} /> : null;
+  return m ? <PersonRow project={project} m={m} kind={kind} more={seat.more} form={form} /> : null;
 }
 
-function PersonRow({ project, m, kind, form }: { project: number; m: Member; kind: Kind; form?: string }) {
+function PersonRow({
+  project,
+  m,
+  kind,
+  more,
+  form,
+}: {
+  project: number;
+  m: Member;
+  kind: Kind;
+  more: number;
+  form?: string;
+}) {
   const { t } = useTranslation(["panel", "members"]);
   const thread = m.group_id;
   const title = useStore((s) => {
@@ -146,8 +158,18 @@ function PersonRow({ project, m, kind, form }: { project: number; m: Member; kin
         className={`rp-person ${kind === "ask" ? "is-ask" : kind === "stuck" ? "is-stuck" : ""}`}
         sub={<span className="rp-doing">{said}</span>}
         end={
-          since && (
-            <Since at={since} from={60} long={kind === "work" ? LONG.step : kind === "ask" ? LONG.asks : LONG.waits} />
+          (more > 0 || since) && (
+            <>
+              {more > 0 && t("team.more", { count: more })}
+              {more > 0 && since && <Sep />}
+              {since && (
+                <Since
+                  at={since}
+                  from={60}
+                  long={kind === "work" ? LONG.step : kind === "ask" ? LONG.asks : LONG.waits}
+                />
+              )}
+            </>
           )
         }
         hint={title}
