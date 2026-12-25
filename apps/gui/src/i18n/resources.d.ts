@@ -405,9 +405,15 @@ export interface Resources {
     };
     "notice": {
       "log": "View log";
+      "openLog": "Open log";
+      "tryAgain": "Try again";
+      "give": "Give to someone else";
+      "giveCard": "Its task goes to the one you choose, who starts on it";
+      "giveThread": "The one you choose answers for this thread from now on";
+      "failedAfter": "{{name}}'s turn failed after {{time}}";
+      "failedNow": "{{name}}'s turn failed";
       "more": "Show the full note";
       "less": "Hide the note";
-      "failed": "turn failed";
       "events_one": "{{count}} event";
       "events_other": "{{count}} events";
       "openThread": "Open";
@@ -706,7 +712,6 @@ export interface Resources {
     "daemon_timeout": "The background service did not come up on port {{port}} within {{seconds}} s. See ~/.quattro/daemon.log.";
     "daemon_exited": "The background service stopped while starting ({{status}}). The end of ~/.quattro/daemon.log:\n{{log}}";
     "card_parent_derived": "A parent task moves with its subtasks; it can't be moved manually.";
-    "card_waiting": "#{{id}} can't start yet: it waits on {{waiting_on}}.";
     "remote_offline": "That computer cannot be reached right now (it may be off, or busy). Try again in a moment.";
     "remote_forbidden": "That can only be done on the computer itself.";
     "revoked": "That computer has removed this one.";
@@ -731,7 +736,8 @@ export interface Resources {
     "launch_program_in_shell": "{{program}} is not a file on PATH, but your login shell runs it (an alias or a function)";
     "launch_shell_missing": "{{program}} was not found in {{shell}}";
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
-    "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
+    "card_done_unmerged": "#card-{{card}} has work on {{branch}} that is not merged: @{{lead}} merges it, and that closes it.";
+    "card_done_lead_only": "#card-{{card}} is closed by its assignee or by @{{lead}}.";
     "thread_closed": "This thread is done. Reopen it to go on.";
     "thread_tasks_off": "This action needs task threads. You can open an ordinary thread here, or turn on “A thread is a task” in project settings.";
     "already_moved": "This message was moved already.";
@@ -982,6 +988,8 @@ export interface Resources {
         "minutes_other": "{{count}} min";
         "hours_one": "{{count}} h";
         "hours_other": "{{count}} h";
+        "days_one": "{{count}} day";
+        "days_other": "{{count}} days";
       };
       "in": {
         "now": "soon";
@@ -989,6 +997,8 @@ export interface Resources {
         "minutes_other": "in {{count}} min";
         "hours_one": "in {{count}} h";
         "hours_other": "in {{count}} h";
+        "days_one": "in {{count}} day";
+        "days_other": "in {{count}} days";
       };
       "justStarted": "Just started";
       "worked": "Working for {{time}}";
@@ -1038,6 +1048,7 @@ export interface Resources {
     "resume_command": "Last reported command: {{command}}";
     "turn_failed": "{{member}}'s turn failed: {{error}}. Pending messages are kept; send a message or retry on the member page to continue.";
     "card_ready": "#card-{{done}} is done; {{member}} can start #card-{{card}} ({{title}})";
+    "card_free": "#card-{{done}} is done; #card-{{card}} ({{title}}), which {{member}} has begun, waits on nothing now";
     "card_ready_nobody": "#card-{{done}} is done; #card-{{card}} ({{title}}) is ready to assign";
     "card_children_done": "All subtasks of #card-{{card}} ({{title}}) are done; ready for lead review";
     "reloaded": "{{member}} reloaded MCP servers and skills and resumed";
@@ -1102,6 +1113,7 @@ export interface Resources {
       "resume_turn": "Resuming work";
       "turn_failed": "Turn failed";
       "card_ready": "Task ready";
+      "card_free": "Task no longer waits";
       "card_assigned": "Task assigned";
       "card_children_done": "All subtasks done";
       "reloaded": "Reloaded";
@@ -1146,7 +1158,7 @@ export interface Resources {
       "deleteBodyThreads_other": "Its main thread, {{count}} other threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
       "delete": "Delete this project";
       "im": "Message channel";
-      "imHint": "The lead can push messages to your phone. Your replies there come into this project.";
+      "imHint": "The lead can push messages to your phone. What you write there goes to its Headquarters.";
       "imNone": "None";
       "imLoggedOut": "logged out";
       "cwdRemote": "Change it on the computer the project runs on.";
@@ -1224,6 +1236,8 @@ export interface Resources {
       "resetSize": "Reset {{label}} to default ({{px}} px)";
       "pxUnit": "px";
       "motionHelp": "Turns off looping animations and most transitions. States and results still show.";
+      "newLook": "New look";
+      "newLookHelp": "Try the new layout. It is not finished; switched off, the app is as before.";
       "reduceMotion": "Reduce motion";
     };
     "engines": {
@@ -1340,7 +1354,7 @@ export interface Resources {
     };
     "im": {
       "title": "Message channels";
-      "help": "Chat with your projects from your phone: the lead pushes what needs you; what you send goes into the project.";
+      "help": "Chat with your projects from your phone: the lead pushes what needs you; what you write goes to the project's Headquarters.";
       "empty": "No message channels available.";
       "login": "Log in with a QR code";
       "loggedOut": "Not logged in";

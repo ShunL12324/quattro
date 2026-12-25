@@ -218,10 +218,15 @@ impl Notice {
         }
     }
 
-    pub fn turn_failed(member: &str, error: &str) -> Self {
+    /// `run`: the turn that failed, `card` the task it was on (id and title).
+    pub fn turn_failed(member: &str, error: &str, run: &crate::model::Run, card: Option<(i64, &str)>) -> Self {
+        let at = |t: &str| chrono::DateTime::parse_from_rfc3339(t).ok();
+        let seconds = run.ended_at.as_deref().and_then(at).zip(at(&run.started_at));
+        let seconds = seconds.map(|(end, start)| (end - start).num_seconds().max(0));
+        let card = card.map(|(id, title)| json!({ "id": id, "title": title }));
         Self {
             code: "turn_failed",
-            params: json!({ "member": member, "error": error }),
+            params: json!({ "member": member, "error": error, "run": run.id, "seconds": seconds, "card": card }),
             text: format!(
                 "{member}'s turn failed: {error}. The messages sent to it are kept: message it, or retry on its page, \
                  to carry on."
@@ -234,6 +239,30 @@ impl Notice {
             code: "card_assigned",
             params: json!({ "card": card, "title": title, "member": member }),
             text: format!("@{member} #card-{card} {title}"),
+        }
+    }
+
+    /// The same for a card that still waits: on what (`unfinished`: crate::prompts::not_finished).
+    pub fn card_assigned_early(card: i64, title: &str, member: &str, mut unfinished: Vec<String>) -> Self {
+        let mut notice = Self::card_assigned(card, title, member);
+        if !unfinished.is_empty() {
+            unfinished.push(
+                "whether to begin before that is your call; if you have not begun when the last is done, you are woken"
+                    .into(),
+            );
+            notice.params["facts"] = json!(unfinished);
+        }
+        notice
+    }
+
+    /// A card is done, and `card`, begun before that by `member`, waits on nothing any more.
+    pub fn card_free(done: i64, card: i64, title: &str, member: &str) -> Self {
+        Self {
+            code: "card_free",
+            params: json!({ "done": done, "card": card, "title": title, "member": member }),
+            text: format!(
+                "#card-{done} is done: #card-{card} ({title}), which {member} has begun, waits on nothing now."
+            ),
         }
     }
 
