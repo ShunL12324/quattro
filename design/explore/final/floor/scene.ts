@@ -360,7 +360,12 @@ export class Stage {
 
   /** Shows what was put on the floor since the last picture; `u`, `v` is the middle, `k` px a unit. */
   draw(u: number, v: number, k: number, w: number, h: number) {
-    Object.assign(this.camera, { left: u - w / 2 / k, right: u + w / 2 / k, top: v + h / 2 / k, bottom: v - h / 2 / k });
+    Object.assign(this.camera, {
+      left: u - w / 2 / k,
+      right: u + w / 2 / k,
+      top: v + h / 2 / k,
+      bottom: v - h / 2 / k,
+    });
     this.camera.updateProjectionMatrix();
     for (const many of this.all) if (many !== this.all[0]) many.flush();
     if (!this.grounded) this.all[0].flush();
