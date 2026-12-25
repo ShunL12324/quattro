@@ -183,6 +183,10 @@ export interface Message {
     step?: { kind: StepKind; card?: number; answers?: number };
     /** The boss's message now stands in another thread (its text stays here, for the line that says so) … */
     moved_to?: { thread: number; message: number };
+    /** On a message of the boss's in the main chat: the front desk cannot tell where it belongs. One to
+     *  three open threads, and what a new one would be called (`null`: named from the message). Gone once
+     *  it is moved or stays (`moveMessage` with `{ thread }`, or `{}` for the new one; `stayHere`). */
+    where?: { threads: number[]; title: string | null };
     /** … and there, where it was first said. */
     moved_from?: { thread: number; message: number };
     /** A question to the boss taken back when its thread was closed (its kind is chat from then on). */
@@ -967,6 +971,8 @@ export class Api {
   /** Takes such a move back (`id`, `message`: where it was first said): the thread is told to leave it, and
    *  one that began with it and has nothing else is closed. */
   undoMove = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/move`);
+  /** The message is for the front desk itself (`meta.where`): it is woken with it again. */
+  stayHere = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/where`);
   updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel">>) =>
     this.gcall<Group>("PATCH", id, "", patch);
 
