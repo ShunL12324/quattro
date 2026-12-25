@@ -798,6 +798,8 @@ export interface Resources {
       "wakeup": "Waits for a wake-up";
       "review": "Waiting for lead review";
       "boss": "Your call";
+      "memory": "Queued: memory is short";
+      "place": "Queued: too many at work";
     };
     "row": {
       "thisTurn": "this turn";
