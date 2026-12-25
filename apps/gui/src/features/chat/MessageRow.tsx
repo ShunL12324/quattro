@@ -13,6 +13,7 @@ import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText, noticeTone } from "../../lib/notice";
 import { isPaused } from "../../lib/pause";
+import { useNewLook } from "../../lib/prefs";
 import { actions, useStore } from "../../lib/store";
 import { threadsOn } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -20,6 +21,7 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { ChatMessage } from "../media/chatMedia";
 import { Quiet } from "./Asides";
+import { Between } from "./Between";
 import { Decision } from "./Decision";
 import { Failure } from "./Failure";
 import { Files } from "./Files";
@@ -28,7 +30,7 @@ import { MarkdownBody } from "./Markdown";
 import { moveAction } from "./moveAction";
 import { MovedFrom, MovedTo, Where } from "./Moved";
 import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
-import { betweenMembers, keyOf } from "./rows";
+import { betweenMembers, foldsAway, keyOf, toMembers } from "./rows";
 import { useNear, useRun } from "./runs";
 import { Steps } from "./Steps";
 
@@ -291,6 +293,7 @@ export const MessageRow = memo(function MessageRow({
 }) {
   // memo'd: the hook re-renders it when the language changes
   const { t } = useTranslation(["chat", "common"]);
+  const newLook = useNewLook();
   const threads = useStore((s) => threadsOn(s.groups, groupId));
   const api = useStore((s) => s.api);
   const row = useRef<RowEl>(null);
@@ -452,6 +455,31 @@ export const MessageRow = memo(function MessageRow({
             )}
           </div>
         </div>
+        {contextMenu}
+      </article>
+    );
+  } else if (newLook && foldsAway(m, names)) {
+    // one of a folded stretch (Talk)
+    body = (
+      <article
+        ref={row}
+        className={findCurrent ? "rp-between find-current" : "rp-between"}
+        tabIndex={-1}
+        id={chatMessageId(groupId, m.id)}
+        onContextMenu={openContext}
+        onKeyDown={keyContext}
+      >
+        <Between m={m} to={toMembers(m, names)} groupId={groupId} form={forms[m.sender]}>
+          {quote}
+          {m.text && (
+            <Quiet text={m.text} whole={findCurrent}>
+              <MarkdownBody text={m.text} names={names} />
+            </Quiet>
+          )}
+          <Files paths={m.attachments} groupId={groupId} messageId={m.id} sender={m.sender} createdAt={m.created_at} />
+          <RelayTo m={m} groupId={groupId} />
+          <Forks id={m.id} groupId={groupId} />
+        </Between>
         {contextMenu}
       </article>
     );

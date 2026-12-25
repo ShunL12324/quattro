@@ -69,7 +69,6 @@
     "checkFailed": "{{check}}: failed",
     "changed": "Changed",
     "noFiles": "No files changed",
-    "openStep": "Open the step",
     "owner": "Owner",
     "noOwner": "No owner yet",
     "changeOwner": "Change the owner",
@@ -82,7 +81,10 @@
     "waitsOn": "Waits for “{{what}}”",
     "noSteps": "Steps appear here once {{name}} has cut up the work, with the files they change below them.",
     "noStepsIdle": "Nobody has begun. Write in the thread and someone takes it.",
-    "draft": "Its goal, steps and changes appear here."
+    "draft": "Its goal, steps and changes appear here.",
+    "said": "Said about it",
+    "noWords": "Nothing yet",
+    "openStep": "Open the step"
   },
   "team": {
     "members": "Members",
