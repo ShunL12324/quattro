@@ -1,7 +1,7 @@
 // Who stands where on the office floor: a desk group for each thread in progress, the people at their desks there, the
 // Lead at their own, and whoever is free on the sofas.
 import { type Group, type Member } from "../../../lib/api";
-import { projectOf, standingOf as threadStanding, type Standing } from "../../../lib/threads";
+import { projectOf, type Standing,standingOf as threadStanding } from "../../../lib/threads";
 import { currentAction } from "../../runs/format";
 import { atThread, doing } from "../seats";
 import { type Does, type Person, type State } from "./floor";
