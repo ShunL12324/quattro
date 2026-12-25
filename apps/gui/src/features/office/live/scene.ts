@@ -4,20 +4,25 @@ import {
   BoxGeometry,
   BufferAttribute,
   type BufferGeometry,
+  DataTexture,
   DynamicDrawUsage,
+  FloatType,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
   OrthographicCamera,
   PlaneGeometry,
+  RGBAFormat,
   Scene,
   ShaderMaterial,
   WebGLRenderer,
 } from "three";
 
 import { type Layout, LIFT } from "../floor";
-import { BLEND, CHAIR, type Crowd } from "./crowd";
-import { type Clip, type Figure, type Kit, SPAN } from "./figures";
+import { CHAIR, type Crowd, type Person, SPEED } from "./crowd";
+import { type Figure, type Kit, SPAN } from "./figures";
+import { Life } from "./life";
+import { solve, STRIDE } from "./poses";
 
 const LIGHT = `
   vec3 lit(vec3 c, vec3 n, float open) {
@@ -44,35 +49,25 @@ const PEOPLE = `
   precision highp float; precision highp int;
   attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec4 paint;
   attribute vec4 iAt;   // where, turned by, how visible
-  attribute vec3 iClip; // the picture in the table, the one of the movement before, how much of the new one
+  attribute float iRow; // whose bones, in the table
   uniform highp sampler2D bones;
   varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen;
   vec3 turn(vec3 p, float a) {
     float c = cos(a), s = sin(a);
     return vec3(c * p.x - s * p.y, s * p.x + c * p.y, p.z);
   }
-  mat4 bone(float b, float f) {
-    int x = int(b) * 3, y = int(f);
+  mat4 bone(float b) {
+    int x = int(b) * 3, y = int(iRow);
     vec4 r0 = texelFetch(bones, ivec2(x, y), 0);
     vec4 r1 = texelFetch(bones, ivec2(x + 1, y), 0);
     vec4 r2 = texelFetch(bones, ivec2(x + 2, y), 0);
     return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
   }
-  mat4 picture(float f) {
-    mat4 m = bone(skinIndex.x, f) * skinWeight.x;
-    if (skinWeight.y > 0.0) m += bone(skinIndex.y, f) * skinWeight.y;
-    if (skinWeight.z > 0.0) m += bone(skinIndex.z, f) * skinWeight.z;
-    if (skinWeight.w > 0.0) m += bone(skinIndex.w, f) * skinWeight.w;
-    return m;
-  }
-  mat4 pose(float f) {
-    float k = fract(f);
-    mat4 m = picture(floor(f));
-    return k > 0.001 ? m * (1.0 - k) + picture(floor(f) + 1.0) * k : m;
-  }
   void main() {
-    mat4 m = pose(iClip.x);
-    if (iClip.z < 1.0) m = pose(iClip.y) * (1.0 - iClip.z) + m * iClip.z;
+    mat4 m = bone(skinIndex.x) * skinWeight.x;
+    if (skinWeight.y > 0.0) m += bone(skinIndex.y) * skinWeight.y;
+    if (skinWeight.z > 0.0) m += bone(skinIndex.z) * skinWeight.z;
+    if (skinWeight.w > 0.0) m += bone(skinIndex.w) * skinWeight.w;
     vec3 p = (m * vec4(position * SPAN, 1.0)).xyz;
     vNormal = turn(mat3(m) * normal, iAt.z);
     vColor = pow(paint.rgb, vec3(2.2));
@@ -148,22 +143,21 @@ class Many {
   }
 }
 
-function pictureAt(figure: Figure, name: string, since: number, now: number) {
-  const c: Clip = figure.clips[name] ?? figure.clips.type;
-  if (c.n === 1) return c.start;
-  const k = Math.max(0, now - since) / c.dur;
-  return c.start + (c.once ? Math.min(1, k) : k - Math.floor(k)) * c.n * 0.9999;
-}
+const table = (people: number) =>
+  new DataTexture(new Float32Array(people * STRIDE), STRIDE / 4, people, RGBAFormat, FloatType);
 
 export class Office {
   /** Every room is drawn here and copied to its own canvas: there is one graphics context, however many rooms. */
-  readonly canvas = document.createElement("canvas");
+  readonly canvas = new OffscreenCanvas(1, 1);
   private readonly gl: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly camera = new OrthographicCamera(-1, 1, 1, -1, -200, 200);
   private readonly desks: Many;
   private readonly doors: Many;
   private readonly spots: Many;
+  /** The bones of everybody in the room that is drawn, a row each. */
+  private readonly bones = { value: table(16) };
+  private readonly lives = new WeakMap<Person, Life>();
   private readonly bodies = new Map<string, { figure: Figure; body: Many; own: Many }>();
 
   /** Throws where there is no graphics card to speak of. */
@@ -189,7 +183,7 @@ export class Office {
       vertexShader: PEOPLE,
       fragmentShader: FRAGMENT,
       defines: { SPAN: SPAN.toFixed(1) },
-      uniforms: { bones: { value: kit.bones } },
+      uniforms: { bones: this.bones },
     });
     const shadow = new ShaderMaterial({ ...SHADOW, transparent: true, depthWrite: false });
     this.spots = this.add(new Many(new PlaneGeometry(1, 1), shadow, { iAt: 4, iDark: 1 }));
@@ -201,7 +195,7 @@ export class Office {
     for (const figure of kit.figures)
       this.bodies.set(figure.who, {
         figure,
-        body: this.add(new Many(figure.geometry, people, { iAt: 4, iClip: 3 })),
+        body: this.add(new Many(figure.geometry, people, { iAt: 4, iRow: 1 })),
         own: this.add(new Many(kit.furniture[`own-${figure.who}`], things, { iAt: 4 })),
       });
   }
@@ -257,29 +251,32 @@ export class Office {
         .filter((p) => p.steps.length)
         .map((p) => ({ iAt: [p.x, p.y, 0.62, 0.55], iDark: [0.5 * seen(p.name)] })),
     ]);
-    for (const [who, { figure, body, own }] of this.bodies) {
-      const mine = people.filter((p) => p.figure === who);
-      body.fill(
-        mine.map((p) => {
-          const k = p.before ? Math.min(1, (now - p.since) / BLEND) : 1;
-          return {
-            iAt: [p.x, p.y, p.a, seen(p.name)],
-            iClip: [
-              pictureAt(figure, p.clip, p.since, now),
-              p.before ? pictureAt(figure, p.before.clip, p.before.since, now) : 0,
-              k * k * (3 - 2 * k),
-            ],
-          };
-        }),
-      );
-      own.fill(mine.flatMap((p) => (p.desk ? [{ iAt: [p.desk[0], p.desk[1] + CHAIR, seen(p.name), 1] }] : [])));
+    if (people.length > this.bones.value.image.height) {
+      this.bones.value.dispose();
+      this.bones.value = table(people.length + 8);
+    }
+    people.forEach((p, i) => this.pose(p, i, people, now));
+    this.bones.value.needsUpdate = true;
+    for (const [who, { body, own }] of this.bodies) {
+      const mine = people.flatMap((p, i) => (p.figure === who ? [[p, i] as const] : []));
+      body.fill(mine.map(([p, i]) => ({ iAt: [p.x, p.y, p.a, seen(p.name)], iRow: [i] })));
+      own.fill(mine.flatMap(([p]) => (p.desk ? [{ iAt: [p.desk[0], p.desk[1] + CHAIR, seen(p.name), 1] }] : [])));
     }
     this.gl.render(this.scene, this.camera);
+  }
+
+  /** Writes the bones of one of them. */
+  private pose(p: Person, row: number, all: Person[], now: number) {
+    const { build } = (this.bodies.get(p.figure) ?? this.bodies.values().next().value!).figure;
+    let life = this.lives.get(p);
+    if (!life) this.lives.set(p, (life = new Life(p.name, build)));
+    const busy = all.some((o) => o !== p && this.lives.get(o)?.big);
+    const pose = life.at(p.clip, now, busy, p.steps[0]?.way ? p.walked : null, p.speed / SPEED);
+    solve(pose, build, this.bones.value.image.data as Float32Array, row * STRIDE);
   }
 
   close() {
     for (const o of this.scene.children) (o as Mesh).geometry.dispose();
     this.gl.dispose();
-    this.canvas.remove();
   }
 }

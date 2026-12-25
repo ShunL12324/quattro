@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type Doing } from "../../../design/figures";
 import { layoutFor } from "../floor";
 import { type Act } from "./acts";
-import { BLEND, CHAIR, Crowd } from "./crowd";
+import { CHAIR, Crowd } from "./crowd";
 
 const FACES = ["lin", "bo", "chen", "dawei", "fang", "hao"];
 const people = (...doing: (Doing | null)[]) =>
@@ -15,29 +15,17 @@ const room = (n: number) => layoutFor(n, true);
 function run(crowd: Crowd, from: number, seconds: number) {
   let most = 0;
   const clips = new Map<string, Set<string>>();
-  let need = crowd.step(from);
+  crowd.step(from);
   for (let t = from; t <= from + seconds; t += 1 / 60) {
-    need = crowd.step(t);
+    crowd.step(t);
     most = Math.max(most, crowd.people.filter((p) => p.steps.length).length);
     for (const p of crowd.people) clips.set(p.name, (clips.get(p.name) ?? new Set()).add(p.clip));
   }
-  return { most, clips, need };
+  return { most, clips };
 }
 const seatedAt = (crowd: Crowd) => crowd.people.every((p) => p.x === p.desk![0] && p.y === p.desk![1] + CHAIR && !p.a);
 
 describe("a crowd", () => {
-  it("is drawn only as often as something moves", () => {
-    const crowd = new Crowd();
-    crowd.seat(people("free", "free"), room(2), 10);
-    expect(crowd.step(10)).toBe("still");
-    crowd.seat(people("free", "work"), room(2), 11);
-    expect(crowd.step(11)).toBe("smooth");
-    expect(crowd.step(11 + BLEND + 0.01)).toBe("beat");
-    crowd.seat(people("free", "free"), room(2), 12);
-    expect(crowd.step(12)).toBe("smooth");
-    expect(crowd.step(12 + BLEND + 0.01)).toBe("still");
-  });
-
   it("sits down who is here when the room is opened; nobody walks in", () => {
     const crowd = new Crowd();
     crowd.seat(people("work", "free", "ask"), room(3), 0);
@@ -53,7 +41,6 @@ describe("a crowd", () => {
     expect([...clips.get("p0")!]).toEqual(expect.arrayContaining(["walk", "talk", "idle"]));
     expect([...clips.get("p4")!].some((c) => c.startsWith("listen"))).toBe(true);
     expect(seatedAt(crowd)).toBe(true);
-    expect(crowd.step(126)).toBe("still");
   });
 
   it("carries handed-in work to the lead", () => {

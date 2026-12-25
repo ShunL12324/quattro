@@ -1,40 +1,33 @@
 // The live office behind the pictures: they stand until it is ready, and again whenever it cannot be drawn (no graphics
-// card, one taken away, less motion wanted). It is made once, for the first room that is looked at, and kept.
+// card, one taken away, less motion wanted). It is made once, for the first room that is looked at, and kept. The
+// drawing happens in a worker (worker.ts); the page only says who is there and what they do.
 import { reduced } from "../../../design/motion";
 import { type Painter, stills } from "../stills";
-import { onBeat } from "../strips";
 import { onAct } from "./acts";
-import { Crowd, type Need } from "./crowd";
-import { type Office } from "./scene";
+import { type Heard, type Told } from "./worker";
 
-/** How visible the others are while one is pointed at (as with the pictures). */
-const FAINT = 0.4;
-/** The least time between two pictures while somebody moves. */
-const SMOOTH = 14;
-/** A key pressed this short a time ago may not be on the screen yet: nothing is drawn before it. */
-const KEY = 16;
-/** So long after a key somebody is typing: the room keeps to the pictures' beat then, for a page that draws all the
- * time puts every key on the screen later. */
-const TYPING = 500;
 /** How often a graphics card that was taken away is tried again. */
 const TRIES = 3;
 
-const clock = () => performance.now() / 1000;
-
-/** When a key was last pressed. */
-let typed = -Infinity;
-addEventListener("keydown", () => (typed = performance.now()), { capture: true, passive: true });
-
-const typing = (within: number) => performance.now() - typed < within;
-
 let losses = 0;
-let made: Promise<Office | null> | null = null;
-/** The office while it can be drawn, for rooms opened after the first. */
-let ready: Office | null = null;
+/** The worker once it can draw; null when it never will. */
+let made: Promise<Worker | null> | null = null;
+let ready: Worker | null = null;
 /** What the rooms on the page do when the graphics card is taken away. */
 const onLoss = new Set<() => void>();
-/** Rooms on the page, for as long as their element: a change of who is there goes on from what is shown. */
-const rooms = new WeakMap<HTMLElement, { room: number; crowd: Crowd; canvas: HTMLCanvasElement }>();
+
+interface Place {
+  id: number;
+  room: number;
+  canvas: HTMLCanvasElement;
+  tell: (m: Told, hand?: Transferable[]) => void;
+  /** Runs out when nobody goes on with it: the room is gone. */
+  end?: number;
+}
+/** By their element: a change of who is there goes on from what is shown. */
+const places = new WeakMap<HTMLElement, Place>();
+const drawn = new Map<number, () => void>();
+let ids = 0;
 
 const idle = () =>
   new Promise<void>((done) => {
@@ -62,25 +55,39 @@ const inView = (host: HTMLElement, over: AbortSignal) =>
     });
   });
 
-async function make(): Promise<Office | null> {
-  try {
-    await idle();
-    const [{ Office: Drawn }, { loadKit }] = await Promise.all([import("./scene"), import("./figures")]);
-    const kit = await loadKit();
-    await idle();
-    const office = new Drawn(kit);
-    office.canvas.addEventListener("webglcontextlost", () => {
-      ready = null;
-      office.close();
-      made = ++losses > TRIES ? Promise.resolve(null) : null;
-      for (const lost of [...onLoss]) lost();
-    });
-    await office.ready();
-    return (ready = office);
-  } catch (e) {
-    console.warn("The office stays with its pictures:", e);
-    return null;
-  }
+async function make(): Promise<Worker | null> {
+  if (!("transferControlToOffscreen" in HTMLCanvasElement.prototype)) return null;
+  await idle();
+  const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  const tell = (m: Told) => worker.postMessage(m);
+  const watch = new AbortController();
+  const front = () => tell({ what: "front", on: document.hasFocus() });
+  addEventListener("focus", front, { signal: watch.signal });
+  addEventListener("blur", front, { signal: watch.signal });
+  front();
+  return new Promise((done) => {
+    const over = () => {
+      watch.abort();
+      worker.terminate();
+      if (ready === worker) ready = null;
+    };
+    const failed = (why: unknown) => {
+      console.warn("The office stays with its pictures:", why);
+      over();
+      done(null);
+    };
+    worker.onerror = (e) => failed(e.message);
+    worker.onmessage = ({ data: m }: MessageEvent<Heard>) => {
+      if (m.what === "ready") done((ready = worker));
+      else if (m.what === "drawn") drawn.get(m.id)?.();
+      else if (m.what === "failed") failed(m.why);
+      else {
+        over();
+        made = ++losses > TRIES ? Promise.resolve(null) : null;
+        for (const lost of [...onLoss]) lost();
+      }
+    };
+  });
 }
 
 /** Draws a room with the live office as soon as it is there, with the pictures until then. */
@@ -89,86 +96,70 @@ export const live: Painter = (host, people, layout, room) => {
   let undo: (() => void) | null = null;
   let stop: AbortController | null = null;
 
+  const leave = () => {
+    const own = places.get(host);
+    if (!own) return;
+    clearTimeout(own.end);
+    drawn.delete(own.id);
+    own.tell({ what: "close", id: own.id });
+    own.canvas.remove();
+    places.delete(host);
+    host.parentElement?.removeAttribute("data-live");
+  };
   const still = () => {
     stop?.abort();
     stop = null;
-    rooms.get(host)?.canvas.remove();
-    rooms.delete(host);
-    host.parentElement?.removeAttribute("data-live");
+    leave();
     undo ??= stills(host, people, layout);
   };
 
-  const show = (office: Office) => {
+  const show = (worker: Worker) => {
     stop = new AbortController();
     const { signal } = stop;
-    let own = rooms.get(host);
+    let own = places.get(host);
     if (own?.room !== room) {
-      own?.canvas.remove();
-      own = { room, crowd: new Crowd(), canvas: document.createElement("canvas") };
-      rooms.set(host, own);
-      host.append(own.canvas);
+      leave();
+      const canvas = host.appendChild(document.createElement("canvas"));
+      own = { id: ++ids, room, canvas, tell: (m, hand = []) => worker.postMessage(m, hand) };
+      places.set(host, own);
+      const far = canvas.transferControlToOffscreen();
+      own.tell({ what: "open", id: own.id, canvas: far }, [far]);
+      // (the pictures stay until there is something to see)
+      canvas.style.visibility = "hidden";
+      drawn.set(own.id, () => {
+        canvas.style.visibility = "";
+        host.parentElement?.setAttribute("data-live", "");
+        undo?.();
+        undo = null;
+      });
+      undo ??= stills(host, people, layout);
     }
-    const { crowd, canvas } = own;
-    const pen = canvas.getContext("2d")!;
-    let pointed: string | null = null;
-    let frame = 0;
-    let last = 0;
-    let need: Need = "smooth";
-    const seen = (name: string) => (pointed !== null && pointed !== name ? FAINT : 1);
-    const paint = () => {
-      const { width: w, height: h } = canvas;
-      const now = clock();
-      need = crowd.step(now);
-      office.draw(crowd, layout, w, h, now, seen);
-      pen.clearRect(0, 0, w, h);
-      pen.drawImage(office.canvas, 0, office.canvas.height - h, w, h, 0, 0, w, h);
-      last = performance.now();
-      if (need === "smooth" && !frame && !typing(TYPING)) frame = requestAnimationFrame(next);
-    };
-    const next = () => {
-      frame = 0;
-      if (typing(TYPING)) return;
-      if (performance.now() - last < SMOOTH) frame = requestAnimationFrame(next);
-      else paint();
-    };
-    const fit = () => {
+    const { id, canvas, tell } = own;
+    clearTimeout(own.end);
+    tell({ what: "seat", id, people, layout });
+    const size = new ResizeObserver(() => {
       const w = Math.round(canvas.clientWidth * devicePixelRatio);
       const h = Math.round(canvas.clientHeight * devicePixelRatio);
-      if (!w || !h || (w === canvas.width && h === canvas.height)) return;
-      canvas.width = w;
-      canvas.height = h;
-      paint();
-    };
-    crowd.seat(people, layout, clock());
-    fit();
-    paint();
-    const size = new ResizeObserver(fit);
+      if (w && h) tell({ what: "size", id, w, h });
+    });
     size.observe(canvas);
-    host.addEventListener(
-      "point",
-      (e) => {
-        pointed = (e as CustomEvent<string | null>).detail;
-        paint();
-      },
-      { signal },
-    );
-    // (the beat stands still while the room is not on the screen, the window is hidden or less motion is wanted)
-    const rest = onBeat(canvas, () => {
-      if (!frame && need !== "still" && !typing(KEY)) paint();
+    let seen = false;
+    const shown = () => tell({ what: "shown", id, on: seen && !document.hidden });
+    const view = new IntersectionObserver((entries) => {
+      seen = entries[entries.length - 1].isIntersecting;
+      shown();
     });
-    const deaf = onAct(room, (act) => {
-      crowd.hear(act, clock());
-      need = "beat";
+    view.observe(canvas);
+    document.addEventListener("visibilitychange", shown, { signal });
+    host.addEventListener("point", (e) => tell({ what: "point", id, name: (e as CustomEvent<string | null>).detail }), {
+      signal,
     });
+    const deaf = onAct(room, (act) => tell({ what: "act", id, act }));
     signal.addEventListener("abort", () => {
-      cancelAnimationFrame(frame);
       size.disconnect();
-      rest();
+      view.disconnect();
       deaf();
     });
-    host.parentElement?.setAttribute("data-live", "");
-    undo?.();
-    undo = null;
   };
 
   const raise = async () => {
@@ -178,11 +169,11 @@ export const live: Painter = (host, people, layout, room) => {
     still();
     if (!made) {
       if (!people.length) return;
-      // (three.js and the people are 2.5 MB: only for a room that is looked at, never while the app starts)
+      // (three.js and the people are 2 MB: only for a room that is looked at, never while the app starts)
       await inView(host, over.signal);
     }
-    const office = await (made ??= make());
-    if (!over.signal.aborted && office && !reduced() && !stop) show(office);
+    const worker = await (made ??= make());
+    if (!over.signal.aborted && worker && !reduced() && !stop) show(worker);
   };
 
   const lost = () => {
@@ -202,5 +193,7 @@ export const live: Painter = (host, people, layout, room) => {
     motion.disconnect();
     stop?.abort();
     undo?.();
+    const own = places.get(host);
+    if (own) own.end = window.setTimeout(leave);
   };
 };
