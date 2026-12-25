@@ -1,7 +1,7 @@
 /* Member list, expanded card, profile reader, run log and recruit dialog kit styles.
    Owned by slice D5 (#card-558). Overrides earlier member rules in tasks.css (loaded prior in kit.css). */
 :root {
-  --avatar-profile: 64px;
+  --profile-figure: 132px;
   --avatar-recruit: 56px;
   --member-open-bg: var(--layer);
   --member-open-edge: var(--seam);
@@ -165,10 +165,16 @@
   padding-block: var(--u2) var(--u4);
   min-width: 0;
 }
-.profile-intro .av {
-  --s: var(--avatar-profile);
-  background: transparent;
-  box-shadow: none;
+.profile-figure {
+  flex: none;
+  width: var(--profile-figure);
+  height: var(--profile-figure);
+  margin-block: calc(-1 * var(--u4));
+}
+.profile-figure > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .profile-who {
   display: flex;
@@ -236,11 +242,9 @@
   color: var(--dim);
   min-width: 0;
 }
-.profile-meta-sep {
-  color: var(--off);
-}
 .profile-meta-engine {
-  display: inline-flex;
+  display: flex;
+  flex-basis: 100%;
   align-items: center;
   gap: var(--u2);
   color: var(--muted);
@@ -261,6 +265,33 @@
 .profile-body {
   gap: var(--u5);
   min-width: 0;
+}
+/* what is set once: one line until it is opened */
+.profile-setup-head {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  width: 100%;
+  min-height: var(--hit);
+  color: var(--ink);
+  text-align: left;
+}
+.profile-setup-head > .fill {
+  flex: 1;
+}
+.profile-setup-head small {
+  font: var(--meta);
+  color: var(--dim);
+}
+.profile-setup-head svg {
+  color: var(--dim);
+  transition: rotate var(--shift) var(--ease);
+}
+.profile-setup-head[aria-expanded="true"] > .fill ~ .svgbox svg {
+  rotate: 180deg;
+}
+.profile-setup-rows {
+  padding-top: var(--u4);
 }
 .profile-end {
   display: flex;
@@ -326,6 +357,11 @@
   box-shadow: inset 0 0 0 var(--stroke) var(--seam);
   font: var(--meta);
   gap: var(--u3);
+}
+.profile .parts {
+  grid-auto-columns: auto;
+  justify-content: space-between;
+  white-space: nowrap;
 }
 .profile .parts b {
   font: var(--emphasis);
@@ -559,7 +595,8 @@
 /* the figures to choose from: heads, those of somebody else a step back */
 .figures {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  /* twelve in even rows, also in the narrow panel */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--u2);
 }
 .figures label {
@@ -674,10 +711,11 @@
   flex: none;
   max-width: 40%;
 }
-.team-list .member:is(.idle, .waiting) .member-role {
+.team-list .member .member-role {
   display: block;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
+  max-width: 34%;
+  margin-right: var(--u2);
 }
 .member-doing,
 .member-why {
@@ -733,7 +771,6 @@
 .member-counts em {
   font-style: normal;
 }
-.member-jump,
 .member-retry {
   display: inline-flex;
   flex: none;
@@ -745,13 +782,6 @@
   font: var(--meta);
   font-weight: var(--weight-medium);
   white-space: nowrap;
-}
-.member-jump {
-  color: var(--warn);
-  background: var(--signal-soft);
-}
-.member-jump:hover {
-  box-shadow: 0 0 0 var(--stroke) var(--signal-line);
 }
 .member-retry {
   color: var(--ink);

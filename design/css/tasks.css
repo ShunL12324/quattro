@@ -45,18 +45,28 @@
   overflow: clip;
   flex: none;
   grid-template-rows: auto auto minmax(0, 1fr);
-  max-height: 64%;
+  max-height: 68%;
 }
 /* a height set with the divider: the members may take what the tabs leave, their minimum kept
    (also when the window gets shorter) */
 [data-team-sized] .team-surface {
   max-height: calc(100% - var(--tabs-min));
 }
-/* Sized from the whole team, not from who is in the room: people coming and going scroll the list
-   but cannot move the tabs. */
+/* As tall as its rows, up to eight and the line of those at rest; the divider sets another height. */
 .team-surface > .team-list {
-  height: var(--team-size, calc(clamp(3, var(--team-count) + 1, 6) * var(--panel-row) + var(--hair) + var(--panel-pad)));
+  height: var(--team-size, auto);
+  max-height: min(100%, 10 * var(--panel-row));
+}
+[data-team-sized] .team-surface > .team-list {
   max-height: 100%;
+}
+/* the tabs have the panel's height: only who needs the boss is left above them */
+.panel[data-folded] .team-list {
+  height: auto;
+  max-height: calc(3 * var(--panel-row));
+}
+.panel[data-folded] .team-surface {
+  max-height: none;
 }
 /* The divider between the members and the tabs: a line that takes a drag (10 px tall), shown on
    hover and while moved or focused. */
@@ -90,6 +100,8 @@
   background: var(--halo);
 }
 .work-list {
+  position: relative;
+  background: var(--well);
   box-shadow: inset 0 var(--stroke) var(--line);
   display: flex;
   flex-direction: column;
@@ -927,6 +939,9 @@
 .task-empty .panel-note {
   padding: 0;
   margin: 0;
+  /* Chinese breaks at its commas, so no word stands alone on the last line (text-wrap: pretty leaves it there) */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* Task detail in main-area reader */
@@ -1272,7 +1287,7 @@
     transparent var(--clear-top, 0px),
     #000 var(--fade-top),
     #000 calc(100% - var(--fade-bottom)),
-    transparent calc(100% - var(--clear-bottom, 0px))
+    transparent 100%
   );
 }
 .panel-content.scrolled {
@@ -1285,9 +1300,9 @@
 .panel-content.more {
   --fade-bottom: var(--section);
 }
+/* (a whole line fades: a thinner edge looked like the end of the list) */
 .team-list.more {
-  --fade-bottom: var(--panel-pad);
-  --clear-bottom: calc(var(--panel-pad) - var(--hair));
+  --fade-bottom: calc(1.5 * var(--panel-row));
 }
 .board.moving details::details-content {
   transition: none;

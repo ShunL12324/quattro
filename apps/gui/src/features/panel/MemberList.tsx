@@ -1,12 +1,14 @@
-// The room of the open thread (features/office), and under it a line for each who is in it: a glance tells who
-// works, waits or is stuck. Everybody else of the team is behind "N more" at the end of the list.
+// The room of the open thread (features/office), and under it a line for each who does something: who asks the boss
+// and who is stuck first, then who works, then who waits. Those at rest share one line at the end. Folded (while
+// a tab below has the panel's height) only the ones who need the boss are left.
 // - working: the current command and how long;
 // - waiting: what for and how long (only waiting on the boss stands out, and 待你决定 opens it);
 // - idle: name and role; error: the result and 重试 (only then); stopped: the result.
 // Hovering or focusing a working row shows its whole command, the steps before it and the tokens; a click or
-// Enter opens the member's page (a modal, #617); right-click or Shift+F10: mention, page, run log, stop.
+// Enter opens the member's page (over the panel); right-click or Shift+F10: mention, page, run log, stop.
+import { type TFunction } from "i18next";
 import {
-  type CSSProperties,
+  Activity,
   memo,
   type ReactNode,
   type RefObject,
@@ -41,14 +43,18 @@ export function MemberList({
   groupId,
   members,
   forms,
+  folded,
+  onFold,
   onAdd,
 }: {
   groupId: number;
   members: Member[];
   forms: Record<string, string>;
+  folded: boolean;
+  onFold: () => void;
   onAdd: () => void;
 }) {
-  const { t } = useTranslation("members");
+  const { t } = useTranslation(["members", "common"]);
   const list = useRef<HTMLElement>(null);
   // who has left the room is seen within a minute
   const now = useNow(true, 60_000);
@@ -60,13 +66,12 @@ export function MemberList({
   const key = JSON.stringify(seated);
   const people = useMemo(() => JSON.parse(key) as Seated[], [key]);
   const open = useCallback((name: string) => actions.setView("member", name), []);
-  const inRoom = new Set(people.map((p) => p.name));
-  const here = members.filter((m) => inRoom.has(m.name));
-  const away = members.filter((m) => !inRoom.has(m.name));
-  // with nobody in the room the whole team is listed, until the boss folds it
-  const [unfolded, setUnfolded] = useState<boolean | null>(null);
-  const all = unfolded ?? !here.length;
-  const shown = (all ? [...here, ...away] : here).map((m) => m.id).join();
+  const busy = members.filter((m) => rank(m) < REST).sort((a, b) => rank(a) - rank(b));
+  const rest = members.filter((m) => rank(m) === REST);
+  // a team larger than the line at the end is listed there on demand
+  const [all, setAll] = useState(false);
+  const rows = folded ? busy.filter((m) => rank(m) < WORKS) : all ? [...busy, ...rest] : busy;
+  const shown = rows.map((m) => m.id).join();
   // the scroll fades: at the top once scrolled, at the bottom while there is more
   const edges = () => {
     const el = list.current;
@@ -87,37 +92,122 @@ export function MemberList({
       {/* the title stays in view; only the rows below it scroll */}
       <div className="section-title" data-tauri-drag-region="deep">
         <div className="section-caption">
-          <h3 {...tip(t("list.count", { count: members.length }))}>{t("list.title")}</h3>
-          <span className="team-count">{members.length}</span>
+          <button type="button" className="team-fold" aria-expanded={!folded} {...tip(t("list.fold"))} onClick={onFold}>
+            <h3>{t("list.title")}</h3>
+            <span className="team-count">{members.length}</span>
+            <Icon name="chevron-down" size={14} />
+          </button>
         </div>
         <button type="button" className="tool mini" {...tip(t("list.add"))} aria-label={t("list.add")} onClick={onAdd}>
           <Icon name="invite" size={16} />
         </button>
       </div>
-      <Room people={people} team={members.length} onOpen={open} />
+      <Activity mode={folded ? "hidden" : "visible"}>
+        <Room people={people} team={members.length} onOpen={open} />
+      </Activity>
       <section
         ref={list}
         className="team-list"
         aria-label={t("list.title")}
         onScroll={edges}
-        // the viewport is sized from the rows of the whole team (up to six), so the tabs below keep
-        // their place whoever comes and goes
-        style={{ "--team-count": members.length } as CSSProperties}
+        hidden={folded && !rows.length}
       >
-        {here.map((m) => (
+        {rows.map((m) => (
           <MemberRow key={m.id} groupId={groupId} m={m} form={forms[m.name]} />
         ))}
-        {away.length > 0 && here.length > 0 && (
-          <button type="button" className="team-more" aria-expanded={all} onClick={() => setUnfolded(!all)}>
-            <Icon name={all ? "chevron-down" : "chevron-right"} size={14} />
-            {t("list.away", { count: away.length })}
-          </button>
+        {!folded && rest.length > 0 && (
+          <div className="team-rest">
+            <small>{t("list.resting")}</small>
+            {!all &&
+              rest
+                .slice(0, REST_SHOWN)
+                .map((m) => <RestingMember key={m.id} groupId={groupId} m={m} form={forms[m.name]} />)}
+            {rest.length > REST_SHOWN && (
+              <button type="button" className="team-more" aria-expanded={all} onClick={() => setAll(!all)}>
+                {all ? t("common:action.collapse") : t("list.away", { count: rest.length - REST_SHOWN })}
+              </button>
+            )}
+          </div>
         )}
-        {all && away.map((m) => <MemberRow key={m.id} groupId={groupId} m={m} form={forms[m.name]} />)}
       </section>
     </>
   );
 }
+
+/** Where a member stands in the list: who needs the boss first, the resting ones last. */
+const WORKS = 2;
+const REST = 4;
+function rank(m: Member) {
+  if (m.status === "error") return 1;
+  if (m.status === "working") return WORKS;
+  if (m.status === "idle" && m.waiting) return m.waiting.kind === "boss" ? 0 : 3;
+  return REST;
+}
+
+/** How many resting members the line at the end shows by name. */
+const REST_SHOWN = 8;
+
+/** Puts @name at the end of the draft and goes there. */
+function mention(groupId: number, name: string) {
+  actions.draft(groupId, (d) => {
+    const sep = d.text && !/\s$/.test(d.text) ? " " : "";
+    return { text: `${d.text}${sep}@${name} ` };
+  });
+  actions.setView("chat");
+  requestAnimationFrame(focusComposer);
+}
+
+/** What a right-click on a member offers. */
+const menuOf = (t: TFunction<["members", "common", "chat"]>, groupId: number, name: string): Action[] => [
+  { id: "mention", label: t("live.mention", { name }), icon: "at", onSelect: () => mention(groupId, name) },
+  { id: "profile", label: t("live.profile"), icon: "person", onSelect: () => actions.setView("member", name) },
+  { id: "log", label: t("live.log"), icon: "run", onSelect: () => actions.showMemberLog(name) },
+];
+
+/** Somebody at rest: the portrait and the name, in the line at the end. */
+const RestingMember = memo(function RestingMember({ groupId, m, form }: { groupId: number; m: Member; form?: string }) {
+  const { t } = useTranslation(["members", "common", "chat"]);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const open = useStore((s) => s.view === "member" && s.focusMember === m.name);
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="resting"
+        aria-current={open ? "true" : undefined}
+        {...tip(
+          [nameAndTitle(m), roleLabel(m), m.status === "stopped" ? t("list.stopped") : ""].filter(Boolean).join(" · "),
+        )}
+        onClick={() => actions.setView("member", m.name)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenu({ x: e.clientX, y: e.clientY });
+        }}
+        onKeyDown={(e) => {
+          if (!isContextMenuKey(e)) return;
+          e.preventDefault();
+          setMenu(anchorFromElement(e.currentTarget));
+        }}
+      >
+        <Avatar form={form} size="sm" />
+        <span className="clip">{shownName(m.name)}</span>
+      </button>
+      {menu && (
+        <ContextMenu
+          label={t("live.actions")}
+          items={menuOf(t, groupId, m.name)}
+          pos={menu}
+          onClose={(refocus) => {
+            setMenu(null);
+            if (refocus) button.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+    </>
+  );
+});
 
 /** How long a hover rests on a working row before its peek opens (a pass over the list opens none). */
 const PEEK_DELAY = 300;
@@ -136,7 +226,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
   const row = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
-  // its page is open (a modal over the window): the row stays marked meanwhile
+  // its page is open (over the panel): the row stays marked meanwhile
   const profiled = useStore((s) => s.view === "member" && s.focusMember === m.name);
   // a decision without a card: the question it asked
   const ask = useStore((s) =>
@@ -154,14 +244,6 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
       setBusy(false);
     }
   };
-  const mention = () => {
-    actions.draft(groupId, (d) => {
-      const sep = d.text && !/\s$/.test(d.text) ? " " : "";
-      return { text: `${d.text}${sep}@${m.name} ` };
-    });
-    actions.setView("chat");
-    requestAnimationFrame(focusComposer);
-  };
   const open = () => actions.setView("member", m.name);
   // 待你决定: the card it waits on, or the question it asked
   const decide = () => {
@@ -169,11 +251,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
     else if (ask) void jumpToMessage(groupId, ask.id);
     else open();
   };
-  const contextItems: Action[] = [
-    { id: "mention", label: t("live.mention", { name: m.name }), icon: "at", onSelect: mention },
-    { id: "profile", label: t("live.profile"), icon: "person", onSelect: open },
-    { id: "log", label: t("live.log"), icon: "run", onSelect: () => actions.showMemberLog(m.name) },
-  ];
+  const contextItems = menuOf(t, groupId, m.name);
   if (working)
     contextItems.push({
       id: "stop",
@@ -253,6 +331,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
       aria-current={profiled ? "true" : undefined}
       data-status={live ? "live" : m.status}
       data-who={m.name}
+      data-need={waiting?.kind === "boss" ? "ask" : m.status === "error" ? "stuck" : undefined}
       onPointerEnter={(e) => {
         point(e, m.name);
         show();
@@ -309,14 +388,16 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
                 {t("row.limited")}
               </span>
             )}
-            {(state === "idle" || waiting?.kind === "boss") && role && (
-              <small className="member-role clip">{role}</small>
-            )}
+            {role && <small className="member-role clip">{role}</small>}
             {working ? (
               <span className="member-doing">
                 <ActionLine action={currentAction(m)} live />
               </span>
-            ) : waiting && waiting.kind !== "boss" ? (
+            ) : waiting?.kind === "boss" ? (
+              <span className="member-why ask">
+                <span className="clip">{t("row.asks")}</span>
+              </span>
+            ) : waiting ? (
               <span className="member-why">
                 <Icon name={WAIT_ICON[waiting.kind] ?? "clock"} size={14} />
                 <span className="clip">{waitingText(waiting)}</span>
@@ -344,12 +425,11 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
       {waiting?.kind === "boss" && (
         <button
           type="button"
-          className="member-jump"
+          className="member-retry"
           {...tip(waiting.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk"))}
           onClick={decide}
         >
-          {waitingText(waiting)}
-          <Icon name="chevron-right" size={13} />
+          {t("row.answer")}
         </button>
       )}
       {m.status === "error" && (
