@@ -164,6 +164,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/members/{{name}}"), get(show_member).patch(configure).delete(dismiss))
         .route(&format!("{g}/members/{{name}}/{{action}}"), post(member_action))
         .route(&format!("{g}/reload"), post(reload))
+        .route(&format!("{g}/now"), get(right_now))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
         .route(&format!("{g}/cards/{{id}}/facts"), get(card_facts))
@@ -1345,6 +1346,19 @@ async fn merge_card(State(app): AppState, Path((key, id)): Path<(String, i64)>, 
     let report =
         tokio::task::spawn_blocking(move || crate::facts::merge(&app, &g, id, &b.by, b.branch.as_deref())).await??;
     ok(report)
+}
+
+#[derive(Deserialize)]
+struct NowFor {
+    member: String,
+}
+
+/// How the work stands, for a member (`quattro now`).
+async fn right_now(State(app): AppState, Path(key): Path<String>, Query(q): Query<NowFor>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let me = app.member(g.id, &q.member)?;
+    let text = crate::right_now::text(&app.db(), &g, &me, true)?;
+    ok(json!({ "text": text }))
 }
 
 async fn show_card(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {

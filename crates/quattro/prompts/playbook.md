@@ -30,6 +30,7 @@ This is what you cannot know by yourself. Advice comes with its reason: when you
 quattro say --file PATH [--attach F]...                # post a message (--attach adds files at the end)
 quattro read [--before ID]                             # unread messages, or older ones
 quattro team                                           # who is there, and at what
+quattro now                                            # who is free, what could start, what waits
 quattro board                                          # the cards; `quattro card …` edits them
 quattro worktree CARD [--slug S]
 quattro wake --in 20m | --at 14:30 "note"
