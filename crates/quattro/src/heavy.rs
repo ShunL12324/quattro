@@ -152,7 +152,7 @@ fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], ag
             n: all.last().map_or(1, |t| t.n + 1),
             group: group.into(),
             member: member.into(),
-            what: crate::leftovers::brief(&name, args),
+            what: crate::passed::brief(&name, args),
             running: None,
             processes: me,
         };
@@ -198,14 +198,17 @@ fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], ag
         queue(home, |_| save(home, &ticket))
     })?;
     if let Some(check) = check {
-        if code != 0 {
-            check.forget();
-        } else if Check::of(home, dir, cmd).is_some_and(|c| c.same(&check)) {
-            // (files changed while it ran, by it or by anyone: which of them passed is not known)
-            let pass = Pass { member: member.into(), what: ticket.what.clone(), at: now() as i64, took: now() - since };
-            if let Err(e) = check.remember(&pass) {
-                eprintln!("quattro: this pass is not remembered: {e:#}");
-            }
+        let (member, what) = (member.into(), ticket.what.clone());
+        let ran = Pass { member, what, at: now() as i64, took: now() - since, code, ..Pass::default() };
+        // (files changed while it ran, by it or by anyone: which of them it ran on is not known)
+        let known = Check::of(home, dir, cmd).is_some_and(|c| c.same(&check));
+        let kept = match code {
+            0 if known => check.remember(&ran),
+            0 => Ok(()),
+            _ => check.failed(&ran, known),
+        };
+        if let Err(e) = kept {
+            eprintln!("quattro: how this check ended is not remembered: {e:#}");
         }
     }
     Ok(code)

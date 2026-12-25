@@ -6,7 +6,7 @@ Chat is for discussion; the board is the live source of truth the boss reads, so
 
 Cards move through three stages: `todo` (agreed, not started), `doing` (active, or handed back awaiting the lead; requires an assignee), and `done` (merged or finished).
 
-- Move your card to `doing` when you start. When you finish, commit your work, note the branch in the card body, and hand it back to `@lead` while leaving it in `doing` — Quattro restricts `done` to the lead, the boss, and `quattro merge` so nothing closes before review.
+- Move your card to `doing` when you start. When you finish, commit your work, note the branch in the card body, and hand it back (`quattro card assign ID lead [--not-tried "…"]`; Quattro adds commits, files and the checks it knows) while leaving it in `doing` — Quattro restricts `done` to the lead, the boss, and `quattro merge` so nothing closes before review.
 - Members may add follow-up cards in `todo` and let `@lead` know.
 - Two optional flags sit beside the stage and clear automatically on `done`: `+blocked` (cannot proceed; record the reason in the body and `@` whoever can unblock it) and `+needs` (waiting on a boss decision via `quattro ask`).
 

@@ -116,6 +116,7 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
     });
     let on = format!("{on}{}{}{}", from.unwrap_or_default(), to.unwrap_or_default(), about_work(m));
     let text = m.text.trim().replace('\n', "\n      ");
+    let text = format!("{text}{}", crate::facts::of_message(m));
     let reply = m.reply_to.map(|id| format!("(reply to #{id}) ")).unwrap_or_default();
     let files = if m.attachments.is_empty() {
         String::new()
