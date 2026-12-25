@@ -6,6 +6,7 @@ import { type Engine, errorText, type Member } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
 import { Field } from "../../ui/Field";
 import { Help } from "../../ui/Form";
+import { FigurePicker } from "./FigurePicker";
 import { nameProblem } from "./names";
 import { EffortPicker, EnginePicker, ModelPicker } from "./setup";
 /** A setting (design/js/pages/detail.js row()): its name, with a short note under it when one is
@@ -58,6 +59,12 @@ export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member })
         return false;
       },
     );
+  const saveFigure = (figure: string) =>
+    api.configure(groupId, m.name, { figure }).then(
+      // (0.1.82 keeps figures, but takes no other one: a paired computer can still have it)
+      (now) => now.figure !== figure && actions.fail(t("figure.old")),
+      (e) => actions.fail(errorText(e)),
+    );
   return (
     <>
       {/* (an older daemon knows neither; the lead keeps its name: everyone's rules say @lead) */}
@@ -74,6 +81,11 @@ export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member })
       {m.title !== undefined && (
         <SettingRow k={withHelp(t("recruit.jobTitle"), t("recruit.jobTitleHelp"))}>
           <Field value={m.title} placeholder={t("recruit.jobTitlePlaceholder")} onSave={(v) => save({ title: v })} />
+        </SettingRow>
+      )}
+      {m.figure !== undefined && (
+        <SettingRow k={t("figure.label")} stack>
+          <FigurePicker groupId={groupId} value={m.figure} except={m.name} onChange={(f) => void saveFigure(f)} />
         </SettingRow>
       )}
       <SettingRow k={t("config.engine")} d={t("config.engineHelp")}>

@@ -1010,6 +1010,14 @@ export const SCENARIOS = [
       );
       for (const name of cut) out.push({ check: "settings", detail: `in English the section "${name}" is cut` });
       await pick(0);
+      // ui/Dialog keeps the focus inside the dialog by itself (it is not modal): Tab goes round it
+      for (let i = 0; i < 30; i++) {
+        await page.keyboard.press(i % 3 ? "Tab" : "Shift+Tab");
+        if (!(await page.evaluate(() => !!document.activeElement?.closest("dialog[open]")))) {
+          out.push({ check: "settings", detail: "Tab left the open dialog" });
+          break;
+        }
+      }
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;
