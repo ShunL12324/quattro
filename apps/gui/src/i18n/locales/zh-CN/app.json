@@ -196,6 +196,7 @@
     "waitedFor": "{{names}} 在等",
     "new": "新的 thread",
     "begin": "新开 thread",
+    "first": "一件事开一个 thread，聊天和任务都分开。",
     "beginIn": "在「{{project}}」里新开 thread",
     "notBegun": "还没开始",
     "actions": "thread 操作",
