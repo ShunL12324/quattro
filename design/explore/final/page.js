@@ -116,7 +116,7 @@ function label(id) {
   if (id === "free") return { title: T(F.free(resting().length)), note: "" };
   const t = by(id); if (!t) return null;
   const n = seats().filter((s) => s.in === t).length;
-  const note = t.state === "asks" ? w("asksYou") : t.state === "failed" ? w("failed") : t.state === "waits" ? T(F.waitsFor((by(t.after) ?? t).title)) : t.state === "idle" ? w("nobody") : T(F.atWork(n)) + (t.min ? sep + T(F.min(t.min)) : "");
+  const note = t.state === "asks" ? w("asksShort") : t.state === "failed" ? w("failed") : t.state === "waits" ? T(F.waitsFor((by(t.after) ?? t).title)) : t.state === "idle" ? w("nobody") : T(F.atWork(n)) + (t.min ? sep + T(F.min(t.min)) : "");
   if (justAnswered === id) return { title: T(t.title), note: T(F.goesOn(t.owner)), tone: "good" };
   return { title: T(t.title), note, tone: { asks: "warn", failed: "bad" }[t.state] ?? "", ask: t.state === "asks" };
 }
