@@ -59,6 +59,8 @@
   "launch_program_not_executable": "{{file}} 没有执行权限（chmod +x）",
   "card_done_lead_only": "只有负责人能把任务标为完成：请把 #card-{{card}} 交回给 @{{lead}}，由负责人验收后完成或合并。",
   "thread_closed": "这个 thread 已完成，重新打开后才能继续。",
+  "thread_tasks_off": "这个项目里 thread 只是聊天，请先在项目设置里打开「thread 就是任务」。",
+  "already_moved": "这条消息已经移动过了。",
   "thread_unfinished": "这个 thread 里还有没收尾的事。",
   "main_stays": "main 不能标为已完成。",
   "settings_json": "settings.json 不是有效的 JSON：{{error}}",
