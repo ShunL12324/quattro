@@ -16,6 +16,28 @@
   overflow: hidden;
 }
 
+/* (where it goes on beyond a side, it goes out of sight softly) */
+.band-floor:is([data-left], [data-right]) {
+  --out-left: 0px;
+  --out-right: 0px;
+
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black var(--out-left),
+    black calc(100% - var(--out-right)),
+    transparent
+  );
+}
+
+.band-floor[data-left] {
+  --out-left: 48px;
+}
+
+.band-floor[data-right] {
+  --out-right: 48px;
+}
+
 .band-words {
   pointer-events: none;
 }
@@ -222,14 +244,17 @@
   margin-left: var(--u3);
 }
 
-/* ---- the chat goes on beneath the office: messages are gone before they reach its words */
+/* ---- the chat goes on beneath the office: messages are gone before they reach its words, over two lines, so that no
+   half of one is read */
 :root[data-look="new"] .main-body .history {
   --top: calc(var(--under-head) + var(--floor, 0px));
+  --fade-out: 40px;
 
-  scroll-padding-top: calc(var(--top) + var(--lg));
+  scroll-padding-top: calc(var(--top) + var(--fade-out));
   mask-image: linear-gradient(
     transparent calc(var(--top) + 4px),
-    black calc(var(--top) + var(--lg)),
+    rgb(0 0 0 / 0.2) calc(var(--top) + 20px),
+    black calc(var(--top) + var(--fade-out)),
     black calc(100% - var(--lg)),
     transparent
   );
@@ -238,12 +263,13 @@
 :root[data-look="new"] .main-body .conversation:has(> .dock > .jump-latest:not([hidden])) > .history {
   mask-image: linear-gradient(
     transparent calc(var(--top) + 4px),
-    black calc(var(--top) + var(--lg)),
+    rgb(0 0 0 / 0.2) calc(var(--top) + 20px),
+    black calc(var(--top) + var(--fade-out)),
     black calc(100% - var(--row-xl)),
     transparent
   );
 }
 
 :root[data-look="new"] .main-body .stream {
-  padding-top: calc(var(--under-head) + var(--floor, 0px) + var(--lg));
+  padding-top: calc(var(--under-head) + var(--floor, 0px) + 40px);
 }
