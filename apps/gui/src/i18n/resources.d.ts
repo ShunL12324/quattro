@@ -1007,6 +1007,10 @@ export interface Resources {
     "member_rejoined_fresh": "{{by}} restored {{member}} (starting a fresh session)";
     "chain_paused_one": "Since you last spoke, members have woken each other {{count}} time in a row, so the team paused. Send a message to continue.";
     "chain_paused_other": "Since you last spoke, members have woken each other {{count}} times in a row, so the team paused. Send a message to continue.";
+    "resume_turn": "{{member}} will continue the interrupted work after the restart. No action needed.";
+    "resume_turn_paused": "{{member}} will continue after a pause of {{duration}}.";
+    "pause_command": "Ended by the pause: {{command}}";
+    "resume_command": "Last reported command: {{command}}";
     "turn_failed": "{{member}}'s turn failed: {{error}}. Pending messages are kept; send a message or retry on the member page to continue.";
     "card_ready": "#card-{{done}} is done; {{member}} can start #card-{{card}} ({{title}})";
     "card_ready_nobody": "#card-{{done}} is done; #card-{{card}} ({{title}}) is ready to assign";
@@ -1068,6 +1072,7 @@ export interface Resources {
       "fork_talk_only": "Started without its memory";
       "member_rejoined": "Member restored";
       "chain_paused": "Team paused";
+      "resume_turn": "Resuming work";
       "turn_failed": "Turn failed";
       "card_ready": "Task ready";
       "card_assigned": "Task assigned";
