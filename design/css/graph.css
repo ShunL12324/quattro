@@ -27,7 +27,7 @@
   flex-direction: column;
   gap: var(--u3);
   padding: var(--u2) var(--graph-pad-x) var(--u4);
-  border-bottom: var(--stroke) solid var(--seam);
+  border-bottom: var(--divider-bar);
 }
 
 .graph-head-row {
@@ -78,8 +78,8 @@
   padding: var(--u1) var(--u3);
   border: 0;
   border-radius: var(--r-inline);
-  background: var(--tint);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  background: var(--surface-tint);
+  box-shadow: var(--edge-chip);
   font: var(--micro);
   color: var(--body-ink);
   white-space: nowrap;
@@ -88,12 +88,12 @@
 }
 
 .graph-wt-chip:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .graph-wt-chip:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 
 .graph-wt-chip .av {
@@ -138,16 +138,16 @@
 }
 
 .graph-row:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .graph-row:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 
 .graph-row[aria-current="page"] {
-  background: var(--current);
+  background: var(--surface-current);
   color: var(--ink);
 }
 
@@ -244,7 +244,7 @@ a.graph-sha:is(:hover, :focus-visible) {
 }
 
 a.graph-sha:focus-visible {
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
   outline-offset: var(--focus-inside);
 }
 
@@ -263,29 +263,29 @@ a.graph-sha:focus-visible {
   max-width: 100%;
   height: var(--graph-chip-h);
   padding: 0 var(--u2);
-  border-radius: var(--r1);
-  background: var(--tint);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-inline);
+  background: var(--surface-tint);
+  box-shadow: var(--edge-chip);
   font: var(--micro);
   color: var(--muted);
   white-space: nowrap;
 }
 
 .graph-ref[data-head="true"] {
-  background: color-mix(in srgb, var(--info) 16%, transparent);
-  box-shadow: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--info) 38%, transparent);
+  background: var(--surface-ref-head);
+  box-shadow: var(--edge-ref-head);
   color: var(--info);
 }
 
 .graph-ref[data-kind="branch"][data-owner="true"]:not([data-head="true"]) {
-  background: color-mix(in srgb, var(--good) 14%, transparent);
-  box-shadow: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--good) 32%, transparent);
+  background: var(--surface-ref-owner);
+  box-shadow: var(--edge-ref-owner);
   color: var(--good);
 }
 
 .graph-ref[data-kind="tag"] {
-  background: var(--signal-soft);
-  box-shadow: inset 0 0 0 var(--stroke) var(--signal-line);
+  background: var(--surface-signal);
+  box-shadow: var(--edge-signal);
   color: var(--warn);
 }
 

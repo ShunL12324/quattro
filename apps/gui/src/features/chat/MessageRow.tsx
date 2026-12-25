@@ -337,7 +337,8 @@ export const MessageRow = memo(function MessageRow({
     // once: a row drawn again as it scrolls back into view does not arrive again
     if (fresh && !arrived.has(`${groupId}:${keyOf(m)}`)) {
       arrived.add(`${groupId}:${keyOf(m)}`);
-      arrive(row.current);
+      // A sent line comes from the composer. Replies settle a shorter distance.
+      arrive(row.current, 0, m.sender === "boss" ? 12 : 4);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const from = m.meta?.from;
@@ -466,7 +467,7 @@ export const MessageRow = memo(function MessageRow({
             </div>
             <Avatar form="wheel" title={t("common:role.you")} />
           </div>
-          <div className="receipt">
+          <div className="receipt" data-moved={m.meta?.moved_to ? "" : undefined}>
             {m.meta?.via && (
               <span className="im-tag">
                 {m.meta.voice

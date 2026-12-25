@@ -18,38 +18,24 @@
   container-type: inline-size;
 }
 
-/* a thread that is a task has its line above the stream (ThreadLine.tsx) */
-.conversation:has(> .thread-line) {
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-
-/* the line stays under the header: the conversation is as high as the pane, and a short one's messages
- * lie at its end */
-.columns:not(.single) .thread-tasks > .main-body {
-  grid-template-rows: minmax(0, 1fr);
-}
-
-.thread-tasks .stream {
-  justify-content: flex-end;
-}
-
 /* During an Activity switch both views may briefly participate in layout. Give them the
  * same track so saving the outgoing view's reading position uses its normal height. */
 .main-body > .conversation {
   grid-area: 1 / 1;
 }
 
-/* design .history: it fades out under the group header and into the dock. It scrolls from the top;
- * the browser's scroll anchoring holds the rows in view when rows above them change (ChatView.tsx). */
+/* The overlap is padding in the virtual list, never an offset on its measured rows. */
+.chat-pane > .main-body {
+  margin-top: calc(-1 * var(--under-head));
+}
+
 .history {
   display: flex;
   flex-direction: column;
+  margin-bottom: calc(-1 * var(--under-dock));
   overflow: hidden auto;
-}
-
-/* The app wraps .dock inside .compose-area (for OfflineBanner), so mirror find.css's fade rule. */
-.conversation:has(.dock > .jump-latest:not([hidden])) > .history {
-  mask-image: linear-gradient(transparent, #000 var(--row), #000 calc(100% - var(--row-xl)), transparent);
+  scroll-padding-block: var(--under-head) var(--under-dock);
+  mask-image: linear-gradient(transparent, black var(--lg), black calc(100% - var(--lg)), transparent);
 }
 
 /* the group header, the messages and the composer share one centred column */
@@ -66,7 +52,7 @@
   flex: none;
   min-height: 100%;
   gap: 0;
-  padding-top: 0;
+  padding-block: var(--under-head) calc(var(--under-dock) + var(--lg));
 }
 
 /* A row of the list: the kit's space between rows (.stream --row-gap) is its top padding, so it is part of
@@ -127,7 +113,7 @@
 @keyframes msg-flash {
   0%,
   25% {
-    background: var(--flash-bg);
+    background: var(--surface-flash);
   }
 
   100% {
@@ -153,6 +139,12 @@
   right: calc(var(--avatar-chat) + var(--u5));
   bottom: calc(-1 * var(--row-gap));
   margin: 0;
+}
+
+/* a moved message's line has buttons: it takes its own height, clear of the next bubble */
+.vrow > .own.earlier .receipt[data-moved] {
+  position: static;
+  margin: var(--u2) calc(var(--avatar-chat) + var(--u5)) 0 0;
 }
 
 .vrow > .own.earlier .read-mark {
@@ -212,12 +204,12 @@
   gap: var(--u4);
   min-height: var(--hit-s);
   padding: var(--u1) var(--u4) var(--u1) 0;
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   cursor: pointer;
 }
 
 .asides > summary:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--muted);
 }
 
@@ -305,13 +297,13 @@
 .quiet-more > button {
   margin-left: calc(-1 * var(--u3));
   padding: var(--u1) var(--u3);
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
   color: var(--dim);
   font: var(--meta);
 }
 
 .quiet-more > button:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
@@ -346,8 +338,8 @@
   gap: var(--u4);
   max-width: 100%;
   padding: var(--u4) var(--u5);
-  border-radius: var(--r2);
-  background: var(--tint);
+  border-radius: var(--r-block-small);
+  background: var(--surface-tint);
   color: var(--muted);
   font: var(--label);
   text-align: left;
@@ -385,8 +377,8 @@
   max-width: min(100%, 460px);
   min-height: var(--hit-s);
   padding: var(--u2) var(--u4);
-  border-radius: var(--r2);
-  background: var(--tint);
+  border-radius: var(--r-block-small);
+  background: var(--surface-tint);
   color: var(--muted);
   font: var(--meta);
   text-align: left;
@@ -404,7 +396,7 @@
 
 .fork-said:hover,
 .fork-link:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
@@ -413,9 +405,9 @@
   align-items: center;
   gap: var(--u4);
   padding: var(--u4) var(--u5);
-  border-radius: var(--r3);
-  background: var(--well);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-card);
+  background: var(--surface-sunken);
+  box-shadow: var(--edge-card);
   color: var(--muted);
   font: var(--label);
 }
@@ -565,9 +557,9 @@ summary.steps-head {
   grid-template-rows: 224px;
   place-items: center;
   padding: var(--u2);
-  border-radius: calc(var(--r3) - var(--u2));
+  border-radius: var(--r-card-inner);
   overflow: hidden;
-  background-color: var(--well);
+  background-color: var(--surface-sunken);
 }
 
 .sheet-preview img {
@@ -575,7 +567,7 @@ summary.steps-head {
   max-width: 100%;
   max-height: 100%;
   margin: 0;
-  border-radius: var(--r1);
+  border-radius: var(--r-picture);
   object-fit: contain;
   transition: transform var(--shift) var(--settle);
 }
@@ -772,14 +764,14 @@ summary.steps-head {
 
 :is(.text, .md, .doc-text, .decision-body) blockquote {
   padding: var(--u2) var(--u4);
-  border-left: 3px solid var(--line-heavy);
+  border-left: var(--divider-blockquote);
   color: var(--muted);
 }
 
 :is(.text, .md, .doc-text, .decision-body) hr {
   margin: var(--u5) 0;
   border: 0;
-  border-top: 1px solid var(--seam);
+  border-top: var(--divider-rule);
 }
 
 :is(.text, .md, .doc-text, .decision-body) a {

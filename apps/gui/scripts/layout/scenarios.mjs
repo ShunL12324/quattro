@@ -144,7 +144,7 @@ export const SCENARIOS = [
       const list = [
         ...all(".thread-pane"),
         ...all(".chat-pane > .group-head"),
-        ["rowHeights", ".thread-row", [48]],
+        ["rowHeights", ".thread-row", [50]],
         ["edges", ".thread-top", "right", ["time"], "times"],
       ];
       out.push(...(await snap(await checks(page, list))));
@@ -703,7 +703,7 @@ export const SCENARIOS = [
       const folded = page.locator('.team-fold[aria-expanded="false"]:visible');
       if (await folded.count()) await folded.click();
       await wait();
-      await page.locator(".team-list:visible .member:not(:has(.crown-mark)) .member-summary").first().click();
+      await page.locator(".team-list:visible .member:not([data-who='lead']) .member-summary").first().click();
       await wait();
       await open.locator(".profile-setup-head").click();
       await wait(500);

@@ -3,16 +3,9 @@
 :root {
   --profile-figure: 132px;
   --avatar-recruit: 56px;
-  --member-open-bg: var(--layer);
-  --member-open-edge: var(--seam);
   /* the lead's crown, a disc on its portrait's top-right corner */
   --crown-badge: 14px;
   --crown-badge-out: -5px;
-}
-[data-theme="paper"],
-[data-theme="light"] {
-  --member-open-bg: var(--paper);
-  --member-open-edge: var(--edge);
 }
 
 /* ---- Member list (right dock top surface) */
@@ -27,17 +20,16 @@
 }
 /* the member whose page is open (a modal over the window, #617) */
 .member[aria-current="true"]:not(.open) {
-  background: var(--current);
+  background: var(--surface-current);
   border-radius: var(--r-row);
 }
 .member.open {
-  background: var(--member-open-bg);
-  box-shadow: inset 0 0 0 var(--stroke) var(--member-open-edge);
+  background: var(--surface-member-open);
+  box-shadow: var(--edge-member-open);
   border-radius: var(--r-row);
 }
 .member-summary b.clip {
   font: var(--label);
-  font-weight: var(--strong);
   color: var(--body-ink);
   transition: color var(--short);
 }
@@ -66,12 +58,11 @@
   place-items: center;
   width: var(--crown-badge);
   height: var(--crown-badge);
-  border-radius: var(--round);
+  border-radius: var(--radius-pill);
   color: var(--body-ink);
-  background: var(--float);
+  background: var(--surface-small);
   box-shadow:
-    0 0 0 var(--stroke) var(--edge),
-    0 1px 2px var(--shade);
+    var(--depth-mark);
   pointer-events: auto;
 }
 .member-state [data-state="working"] {
@@ -108,23 +99,23 @@
   color: var(--muted);
 }
 .member-body .member-model {
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-section);
   padding-top: var(--u4);
   color: var(--muted);
 }
 .member-body .context-bar,
 .usage .context-bar {
-  background: var(--seam);
+  background: var(--surface-meter);
   height: var(--meter);
-  border-radius: var(--r1);
-  box-shadow: inset 0 1px var(--shade);
+  border-radius: var(--r-bar);
+  box-shadow: var(--depth-meter);
   overflow: hidden;
 }
 .member-body .context-bar::before,
 .usage .context-bar::before {
   height: 100%;
   border-radius: inherit;
-  background: var(--info);
+  background: var(--dot-info);
 }
 .member-body .member-tools .btn {
   color: var(--muted);
@@ -139,9 +130,9 @@
   flex-direction: column;
   width: 100%;
   padding: var(--u6);
-  border-radius: var(--r3);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
-  background: var(--layer);
+  border-radius: var(--r-card);
+  box-shadow: var(--edge-card);
+  background: var(--surface-card);
   font: var(--label);
   gap: var(--u5);
   min-width: 0;
@@ -208,8 +199,8 @@
   gap: var(--u2);
   max-width: 100%;
   padding: var(--u1) var(--u3);
-  border-radius: var(--round);
-  background: var(--hover);
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
   font: var(--meta);
   font-weight: var(--weight-medium);
   color: var(--muted);
@@ -219,15 +210,15 @@
 }
 .profile-status--working {
   color: var(--good);
-  background: color-mix(in srgb, var(--good) 12%, transparent);
+  background: var(--surface-good);
 }
 .profile-status--waiting {
   color: var(--warn);
-  background: var(--signal-soft);
+  background: var(--surface-signal);
 }
 .profile-status--error {
   color: var(--bad);
-  background: var(--danger-soft);
+  background: var(--surface-danger-soft);
 }
 .profile-title {
   font: var(--body);
@@ -300,7 +291,7 @@
 }
 
 .profile .panel-card .row-setting + .row-setting {
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-row);
   padding-top: var(--u4);
 }
 .profile .panel-card .row-setting {
@@ -328,7 +319,7 @@
   width: 100%;
   min-height: 76px;
   resize: vertical;
-  background: var(--paper);
+  background: var(--surface-inner);
 }
 .profile .session-reset {
   min-width: calc(6em + var(--xl) + 2 * var(--sm));
@@ -352,9 +343,9 @@
 /* Current turn & context summary cards */
 .profile .panel-card .usage {
   padding: var(--u5);
-  border-radius: var(--r2);
-  background: var(--paper);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-code);
+  background: var(--surface-inner);
+  box-shadow: var(--edge-inner);
   font: var(--meta);
   gap: var(--u3);
 }
@@ -387,7 +378,7 @@
   margin-inline: calc(-1 * var(--u3));
 }
 .profile .turn + .turn {
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-row);
   padding-top: var(--u1);
 }
 .profile .run-row {
@@ -398,7 +389,7 @@
   min-height: var(--hit-l);
   padding: var(--u2) var(--u3);
   border: 0;
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   background: transparent;
   font: var(--label);
   color: var(--body-ink);
@@ -407,13 +398,13 @@
   transition: background-color var(--snap);
 }
 .profile .run-row:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .profile .run-row[aria-expanded="true"] {
-  background: var(--current);
+  background: var(--surface-current);
 }
 .profile .run-row:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .profile .run-row .run-chevron {
   flex: none;
@@ -471,9 +462,9 @@
 
 .profile .runlog {
   margin: var(--u2) var(--u3) var(--u3);
-  border-radius: var(--r2);
-  background: var(--paper);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-code);
+  background: var(--surface-inner);
+  box-shadow: var(--edge-code);
 }
 .profile .runlog--empty {
   padding: var(--u5);
@@ -485,7 +476,7 @@
   align-items: center;
   gap: var(--u3);
   padding: var(--u3) var(--u4);
-  border-bottom: var(--stroke) solid var(--seam);
+  border-bottom: var(--divider-bar);
   font: var(--meta);
   color: var(--dim);
 }
@@ -539,8 +530,8 @@
   margin: 0;
   padding: var(--u4);
   overflow: auto;
-  border-radius: var(--r1);
-  background: var(--well);
+  border-radius: var(--r-inline);
+  background: var(--surface-sunken);
   font: var(--code);
   color: var(--body-ink);
   white-space: pre-wrap;
@@ -573,7 +564,7 @@
   position: relative;
   padding: 0;
   border: 0;
-  border-radius: var(--round);
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--dim);
 }
@@ -585,9 +576,9 @@
   place-items: center;
   width: var(--xl);
   height: var(--xl);
-  border-radius: var(--round);
-  background: var(--layer);
-  box-shadow: 0 0 0 var(--hair) var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  box-shadow: var(--edge-figure);
 }
 .recruit-figure:hover {
   color: var(--ink);
@@ -609,20 +600,20 @@
 .figures img {
   width: 40px;
   height: 40px;
-  border-radius: var(--round);
+  border-radius: var(--radius-pill);
 }
 .figures .is-taken img {
   opacity: 0.45;
 }
 .figures label:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .figures label:hover img,
 .figures label:has(:checked) img {
   opacity: 1;
 }
 .figures label:has(:checked) {
-  background: var(--selected);
+  background: var(--surface-selected);
 }
 .figures label:has(:focus-visible) {
   outline: var(--focus-ring);
@@ -636,8 +627,8 @@
 }
 /* no name yet: the place of the portrait is kept, drawn as an outline, not left as a hole */
 .recruit-portrait .av:empty {
-  box-shadow: inset 0 0 0 var(--stroke) var(--line);
-  background: var(--seam);
+  box-shadow: var(--edge-avatar);
+  background: var(--surface-skeleton);
   scale: 0.8;
 }
 .recruit-name-field {
@@ -672,23 +663,6 @@
 /* A row changing shape (idle ↔ working, #card-874; design/js/flow.js reshape): the old row stays
  * for a moment as a still .outgoing copy over the new one, a .member inside the .member. The rules
  * that differ by state below therefore read the row's own children (>), so the copy keeps its look. */
-/* The working arc on a row's portrait fades in and out with the row: it stays drawn on an idle
- * portrait (identity.css), transparent and paused where it stopped, so it neither pops nor snaps back. */
-.team-list .member .av::after {
-  opacity: 0;
-  transition: opacity var(--fade) var(--ease);
-}
-.team-list .member .av.is-working::after {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .team-list .member .av::after {
-    animation: turn var(--live-turn) var(--live-steps) infinite paused;
-  }
-  .team-list .member .av.is-working:not([data-away])::after {
-    animation-play-state: running;
-  }
-}
 .team-list .member-summary {
   height: auto;
   min-height: var(--panel-row);
@@ -714,7 +688,7 @@
 .team-list .member .member-role {
   display: block;
   flex: none;
-  max-width: 34%;
+  max-width: 30%;
   margin-right: var(--u2);
 }
 .member-doing,
@@ -739,6 +713,9 @@
   color: var(--bad);
 }
 .member-stamp {
+  /* Keep the pulse in place when the elapsed time first appears at ten minutes. */
+  margin-left: auto;
+  min-width: calc(var(--u3) + var(--u2) + 3.25em);
   display: inline-flex;
   align-items: center;
   gap: var(--u2);
@@ -749,8 +726,18 @@
 .member.working > .member-summary .member-stamp {
   color: var(--muted);
 }
+.member-stamp:lang(zh) {
+  min-width: calc(var(--u3) + var(--u2) + 3.6em);
+}
+.member-stamp .elapsed {
+  margin-left: auto;
+}
 .member-stamp [data-state="working"] {
   color: var(--good);
+}
+/* A step changing shape briefly leaves a copy of the old line in place. */
+.member.outgoing .member-stamp {
+  visibility: hidden;
 }
 .member-counts {
   display: flex;
@@ -778,15 +765,15 @@
   gap: var(--u2);
   height: var(--hit-s);
   padding: 0 var(--u3);
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
   font: var(--meta);
   font-weight: var(--weight-medium);
   white-space: nowrap;
 }
 .member-retry {
   color: var(--ink);
-  background: var(--surface-lift);
-  box-shadow: var(--control-shadow);
+  background: var(--surface-control-flat);
+  box-shadow: var(--depth-control);
 }
 /* a working row's peek: beside the row, over the chat */
 .member-peek {
@@ -796,9 +783,9 @@
   width: min(420px, 40vw);
   padding: var(--u5);
   border: 0;
-  border-radius: var(--r3);
-  background: var(--float);
-  box-shadow: var(--overlay);
+  border-radius: var(--r-menu);
+  background: var(--surface-peek);
+  box-shadow: var(--depth-peek);
   color: var(--body-ink);
   font: var(--meta);
   animation: appear var(--short) var(--ease);
@@ -828,7 +815,7 @@
   gap: var(--u2);
   margin-top: var(--u4);
   padding-top: var(--u4);
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-bar);
   color: var(--muted);
 }
 .member-peek-steps small {
@@ -838,8 +825,8 @@
 .member-limited {
   flex: none;
   padding: 0 var(--u2);
-  border-radius: var(--r1);
+  border-radius: var(--r-inline);
   font: var(--micro);
   color: var(--bad);
-  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  background: var(--surface-danger-soft);
 }
