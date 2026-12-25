@@ -1,4 +1,10 @@
 /* The new look (#card-1197): the project's pages, and every detail page, take the place of the chat. */
+
+/* how high the office's band above the chat is: the pages begin under it */
+:root[data-look="new"] {
+  --floor: 0px;
+}
+
 .chat-pages {
   display: contents;
 }
@@ -13,7 +19,7 @@
 :root[data-look="new"] .chat-pages > .detail-page {
   position: absolute;
   z-index: var(--z-sticky);
-  inset: var(--under-head) 0 0;
+  inset: calc(var(--under-head) + var(--floor)) 0 0;
   display: flex;
   flex-direction: column;
   width: auto;
@@ -23,6 +29,7 @@
   outline: none;
   background: var(--surface-column);
   box-shadow: none;
+  animation: rp-in var(--fade) var(--ease);
 
   --behind: var(--surface-column);
 }
