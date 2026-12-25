@@ -3,7 +3,7 @@
 // scrolls first), Tab goes through the buttons of that message, then on to the message box.
 import type { FocusEvent, KeyboardEvent, RefObject } from "react";
 
-const MESSAGE = '[id*="-m"][tabindex="-1"], .event-group > summary, .asides > summary';
+const MESSAGE = '[id*="-m"][tabindex="-1"], .event-group > summary, .asides > summary, .rp-talk > button';
 const CONTROL = 'button, a[href], summary, input, textarea, video, audio, [tabindex="0"]';
 const shown = (el: Element) => el.getClientRects().length > 0;
 

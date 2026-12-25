@@ -16,7 +16,6 @@ const HEADQUARTERS = ':is(.hq-card, [data-part="main"] .thread-row)';
 
 export const SCREENS = [
   { name: "main window", go: async () => {} },
-  { name: "project page", go: (w) => w.click(w.page.locator(".places button").nth(2)) }, // (the new look only)
   {
     name: "list under the title", // (the new look only)
     go: async (w) => {
@@ -152,6 +151,11 @@ export const SCREENS = [
 
 /** With `--new`: the new look's own screens. */
 export const NEW_SCREENS = [
+  // the project's own pages, in the place of the chat
+  ...["files", "commits", "knowledge", "settings"].map((name, i) => ({
+    name: `project page ${name}`,
+    go: (w) => w.click(w.page.locator(".places button").nth(i)),
+  })),
   { name: "thread", go: panel },
   {
     name: "thread unfolded",
@@ -183,6 +187,13 @@ export const NEW_SCREENS = [
     async go(w) {
       await panel(w);
       await w.click(at(w, ".rp-row", "Tests for declined"));
+    },
+  },
+  {
+    name: "talk unfolded",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-talk > button", "5 messages"));
     },
   },
   {

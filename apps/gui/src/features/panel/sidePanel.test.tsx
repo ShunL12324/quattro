@@ -66,7 +66,11 @@ beforeEach(async () => {
   api = {
     facts: vi.fn().mockResolvedValue(facts),
     changes: vi.fn().mockResolvedValue({ roots, placed: true }),
-    messages: vi.fn().mockResolvedValue([{ id: 5, sender: "boss", kind: "chat", text: "Put it on one page" }]),
+    messages: vi
+      .fn()
+      .mockResolvedValue([
+        { id: 5, sender: "boss", kind: "chat", mentions: [], text: "Put it on one page", created_at: at },
+      ]),
     updateWork: vi.fn().mockResolvedValue({}),
     diff: vi.fn().mockResolvedValue({ text: "" }),
   };
@@ -100,7 +104,13 @@ it("shows a thread's goal, steps, proof and files on one page", async () => {
   expect(host.textContent).toContain("Put it on one page");
   await click(".rp-goal");
   await click('[data-part="live"] .rp-row');
+  // a step at work opens in place, with what was said about it
+  expect(getState().taskDetail).toBeFalsy();
+  expect(part("live")!.querySelector(".rp-livestep .rp-between")!.textContent).toContain("Put it on one page");
+  await click('[data-part="live"] .rp-link');
   expect(getState().taskDetail).toBe(10);
+  // one not begun, with nothing written on it, has nothing to open
+  expect(part("next")!.querySelector<HTMLButtonElement>(".rp-row")!.disabled).toBe(true);
 });
 
 it("keeps what was unfolded and where it was scrolled to while another thread is shown", async () => {
@@ -145,20 +155,27 @@ it("says in Headquarters what each member does anywhere in the project", async (
   });
   const edits = { status: "working", action: { kind: "edit", target: "src/a.ts", since: at } };
   const asks = { waiting: { kind: "boss", what: "Which colour?", since: at, until: null, card: null } };
-  const names = ["mei", "jun", "theo"];
+  const names = ["mei", "jun", "theo", "bo"];
   let read = (_: unknown[]) => {};
   api.office = vi.fn(() => new Promise((r) => (read = r)));
-  api.runs = vi.fn().mockResolvedValue([]);
+  api.runs = vi.fn().mockResolvedValue([{ status: "failed", error: "Signed out" }]);
   api.asks = vi.fn().mockResolvedValue([]);
   Object.assign(getState(), { members: { 1: names.map((n) => member(n, 1)) } });
   await show(1);
   expect(part("free")).toBeNull(); // (not known yet)
   await act(async () =>
-    read([...names.map((n) => member(n, 1)), member("mei", 2, edits), member("jun", 3, asks), member("theo", 3)]),
+    read([
+      ...names.map((n) => member(n, 1)),
+      member("mei", 2, edits),
+      member("jun", 3, asks),
+      member("theo", 3),
+      member("bo", 3, { status: "error" }),
+    ]),
   );
   expect(part("ask")!.textContent).toContain("JunWhich colour?");
   expect(part("work")!.textContent).toContain("In progress1Mei");
   expect(part("work")!.textContent).toContain("a.ts");
+  expect(part("stuck")!.textContent).toContain("BoSigned out");
   expect(part("free")!.textContent).toBe("Free1Theo");
   const open = vi.spyOn(actions, "open").mockResolvedValue(undefined);
   await click('[data-part="work"] .rp-row');
