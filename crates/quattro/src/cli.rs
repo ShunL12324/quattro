@@ -86,8 +86,12 @@ pub enum Cmd {
     },
     /// Run a heavy command (a build, a full test run, a browser) when it is its turn on this computer:
     /// two at a time over all projects, one while memory is short. Its output and exit code are the
-    /// command's own. Without a command: who is running and waiting
+    /// command's own. Without a command: who is running and waiting. A check (tests, lint, types) that
+    /// passed on exactly these files, uncommitted ones included, only says so and is not run again
     Heavy {
+        /// Run it even if it passed on these files before
+        #[arg(long)]
+        again: bool,
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         cmd: Vec<String>,
     },
@@ -1017,14 +1021,14 @@ pub fn run(cli: Cli) -> Result<()> {
     }
 
     // (no daemon, no group: anyone on this computer)
-    if let Cmd::Heavy { cmd } = &cli.cmd {
+    if let Cmd::Heavy { cmd, again } = &cli.cmd {
         let home = crate::home()?;
         if cmd.is_empty() {
             println!("{}", crate::heavy::show(&home)?);
             return Ok(());
         }
         let var = |name: &str| std::env::var(name).unwrap_or_default();
-        std::process::exit(crate::heavy::run(&home, &var("QUATTRO_GROUP"), &var("QUATTRO_MEMBER"), cmd)?);
+        std::process::exit(crate::heavy::run(&home, &var("QUATTRO_GROUP"), &var("QUATTRO_MEMBER"), cmd, *again)?);
     }
 
     // Model lists belong to an engine, not a group.
