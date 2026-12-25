@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { initI18n } from "../../i18n";
 import { type Api } from "../../lib/api";
+import * as focus from "../../lib/focus";
 import { setPref } from "../../lib/prefs";
 import { actions, getState } from "../../lib/store";
 import { Panel } from "./Panel";
@@ -111,6 +112,18 @@ it("shows a thread's goal, steps, proof and files on one page", async () => {
   expect(getState().taskDetail).toBe(10);
   // one not begun, with nothing written on it, has nothing to open
   expect(part("next")!.querySelector<HTMLButtonElement>(".rp-row")!.disabled).toBe(true);
+});
+
+it("a thread whose word to the boss has no answer waits for them, one click from that message", async () => {
+  const jump = vi.spyOn(focus, "goTo").mockResolvedValue();
+  const to_boss = { message: 40, who: "bo", text: "Blue or green" };
+  const at3 = group(3, { project: 1, work: { ...work, state: "idle", steps: { done: 0, total: 0 }, to_boss } });
+  Object.assign(getState(), { groups: [...groups.slice(0, 2), at3] });
+  await show(3);
+  expect(host.querySelector(".rp-top")!.textContent).toContain("Waiting for you");
+  await click(".rp-state-ask");
+  expect(jump).toHaveBeenCalledWith(3, 40);
+  jump.mockRestore();
 });
 
 it("says that a step's member failed, there and in the thread, and lets that member try again", async () => {

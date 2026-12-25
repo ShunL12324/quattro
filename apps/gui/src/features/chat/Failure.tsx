@@ -8,7 +8,7 @@ import { useForms } from "../../design/helpers";
 import { errorText, type Message } from "../../lib/api";
 import { chatMessageId } from "../../lib/focus";
 import { fullTime, hhmm, runError, shownName } from "../../lib/format";
-import type { NoticeParams } from "../../lib/notice";
+import { noticeOf, type NoticeParams } from "../../lib/notice";
 import { actions, getState, useStore, useTeam } from "../../lib/store";
 import { projectOf, threadTasks, threadTitle } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -34,15 +34,25 @@ export function Failure({
   const { member, run, seconds, card } = failed;
   const team = useTeam(groupId);
   const forms = useForms(team);
-  // (an old notice keeps just its log)
   const stands = team.some((x) => x.name === member && x.status === "error");
+  // what the member failed at after this: trying again is about the last failure, giving a task away about the last
+  // one of that task; what is behind it keeps just its log
+  const later = useStore((s) => {
+    if (!stands) return "";
+    const next = (s.messages[groupId] ?? []).flatMap((x) => {
+      const n = x.id > m.id ? noticeOf(x) : null;
+      return n?.code === "turn_failed" && n.params.member === member ? [n.params.card?.id] : [];
+    });
+    return !next.length ? "" : next.includes(card?.id) ? "same" : "other";
+  });
+  const retries = stands && !later;
   const thread = useStore((s) => {
     const g = s.groups.find((x) => x.id === groupId);
     return g && projectOf(g) !== g.id ? threadTitle(g) : "";
   });
   // what can go to someone else: its task while that is still theirs, else the thread it answers for
   const gives = useStore((s) => {
-    if (!stands) return null;
+    if (!stands || later === "same") return null;
     const c = card && s.cards[groupId]?.find((x) => x.id === card.id);
     if (c) return c.assignee === member && c.status !== "done" ? "card" : null;
     const g = s.groups.find((x) => x.id === groupId);
@@ -72,7 +82,7 @@ export function Failure({
   const retry = () => orFail(getState().api?.memberAction(groupId, member, "retry"));
   const log = () => actions.showMemberLog(member, run);
   const items: Action[] = [{ id: "log", label: t("notice.log"), icon: "run", onSelect: log }];
-  if (stands) items.unshift({ id: "retry", label: t("notice.tryAgain"), icon: "retry", onSelect: retry });
+  if (retries) items.unshift({ id: "retry", label: t("notice.tryAgain"), icon: "retry", onSelect: retry });
   items.push({
     id: "copy",
     label: t("message.copy"),
@@ -124,7 +134,7 @@ export function Failure({
           </div>
         )}
         <div className="event-actions line">
-          {stands && (
+          {retries && (
             <button type="button" className="btn mini" onClick={retry}>
               <Icon name="retry" size={13} />
               {t("notice.tryAgain")}
