@@ -40,7 +40,10 @@ export const Room = memo(function Room({
   const count = people.length;
   const { layout, floor } = useMemo(() => {
     const p = layoutFor(count, LIVE);
-    return { layout: p, floor: faces(p.plan) };
+    return {
+      layout: p,
+      floor: faces(p.plan).map((f) => ({ ...f, points: f.corners.map((c) => c.map(at).join()).join(" ") })),
+    };
   }, [count]);
   const { box, seats } = layout;
   const height = useMemo(() => layoutFor(Math.max(team, count), LIVE).box.height, [team, count]);

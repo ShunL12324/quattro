@@ -366,19 +366,19 @@ const shrug: Move = (p, b, t, now, s) => {
   p[P.brows] = 0.02 * k;
 };
 
-/** On the feet, the card high over the head; `swing`: how far it goes. */
+/** On the feet, the card high over the head, in the hand that is nearer at home; `swing`: how far it goes. */
 function card(p: Pose, b: Build, now: number, s: number, swing: number, pace: number) {
   stand(p, b);
   const w = sin(TAU * pace * now + s) * swing;
   p[P.hips] = 0.02 * w;
   p[P.hips + 2] += 0.01;
-  lean(p, b, -0.03, 0.08 + 0.05 * w);
-  put(p, P.handR, -(b.shw + 0.04) - 0.09 * w, -0.04, b.sho + b.arm * 1.97);
-  put(p, P.poleR, -1, 0.2, -0.3);
-  put(p, P.handL, b.shw + 0.08, -0.02, b.hip + 0.06);
-  put(p, P.poleL, 1, 0.5, 0);
+  lean(p, b, -0.03, -0.08 + 0.05 * w);
+  put(p, P.handL, b.shw + 0.06 + 0.09 * w, -0.04, b.sho + b.arm * 1.97);
+  put(p, P.poleL, 1, 0.2, -0.3);
+  put(p, P.handR, -(b.shw + 0.08), -0.02, b.hip + 0.06);
+  put(p, P.poleR, -1, 0.5, 0);
   p[P.card] = 1;
-  p[P.tilt] = -0.22 * w;
+  p[P.tilt] = 0.22 * w;
   p[P.brows] = 0.02;
   p[P.toeL] = p[P.toeR] = 0.18;
   p[P.footL + 2] += 0.01;
