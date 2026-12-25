@@ -16,106 +16,13 @@ import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
-import { Detail } from "../panel/Detail";
 import { type Step } from "../panel/DetailPage";
 import { useLoadedDetail } from "../panel/useLoadedDetail";
-import { DiffView } from "./Diff";
-
-/** An open diff target. Heading getters run on render so they follow a language switch. */
-export interface OpenDiff {
-  key: string;
-  title: () => string;
-  sub: () => string;
-  branch?: string;
-  base?: string | null;
-  filePath?: string;
-  commits?: Commit[];
-  aheadLabel?: () => string;
-  load: () => Promise<string>;
-  reveal?: string;
-}
-
-/** git's one-letter status → the key of its name (`changes:status.<name>`). */
-const STATUS = { M: "modified", A: "added", "?": "added", D: "deleted", R: "moved", U: "conflict" } as const;
-const statusOf = (s: string) => STATUS[s as keyof typeof STATUS];
-const statusLetter = (s: string) => (s === "?" ? "A" : s);
+import { BranchStatus, DiffReader, FileCounts } from "./DiffReader";
+import { aheadCount, joinPath, type OpenDiff, statusLetter, statusOf } from "./files";
 
 /** When a commit was made, in the app's language (git's English when the daemon predates committed_at). */
 const ago = (c: Commit) => (c.committed_at && timeAgo(c.committed_at)) || c.when;
-
-function joinPath(dir: string, rel: string) {
-  return `${dir.replace(/[\\/]+$/, "")}/${rel}`;
-}
-
-/** An older daemon lists at most 30 commits ahead and no total: 30 may then mean more. */
-const AHEAD_LISTED = 30;
-
-/** A root's commits not yet in its base, counted ("30+" when an older daemon gives no total). */
-function aheadCount(r: ChangeRoot, key: "ahead" | "commitCount") {
-  const base = r.base ?? "";
-  if (r.ahead_total !== undefined) return i18n.t(`changes:${key}`, { count: r.ahead_total, base });
-  return r.ahead.length >= AHEAD_LISTED
-    ? i18n.t(`changes:${key}`, { count: r.ahead.length, base, context: "more" })
-    : i18n.t(`changes:${key}`, { count: r.ahead.length, base });
-}
-
-/** Read-only status summary for a branch/root, derived strictly from real git data. */
-function BranchStatus({ root }: { root: ChangeRoot }) {
-  const { t } = useTranslation("changes");
-  const hasConflict = root.files.some((f) => f.status === "U");
-  if (hasConflict) {
-    return (
-      <span className="branch-status" data-merge="conflict">
-        <Icon name="warning" size={14} />
-        <span className="clip">{t("mergeStatus.conflict")}</span>
-      </span>
-    );
-  }
-  if (root.ahead.length > 0) {
-    return (
-      <span className="branch-status" data-merge="ahead">
-        <Icon name="branch" size={14} />
-        <span className="clip">{aheadCount(root, "ahead")}</span>
-      </span>
-    );
-  }
-  if (root.files.length > 0) {
-    return (
-      <span className="branch-status" data-merge="dirty">
-        <Icon name="edit" size={14} />
-        <span className="clip">{t("mergeStatus.uncommitted", { count: root.files.length })}</span>
-      </span>
-    );
-  }
-  return (
-    <span className="branch-status" data-merge="clean">
-      <Icon name="done" size={14} />
-      <span className="clip">{t("allCommitted")}</span>
-    </span>
-  );
-}
-
-/** A file's change counts (`+54 −8`), or the change word when git can't count lines (or deleted/conflict). */
-function FileCounts({ status, added, removed }: { status: string; added?: number | null; removed?: number | null }) {
-  const { t } = useTranslation("changes");
-  const name = statusOf(status);
-  const word = name ? t(`status.${name}.short`) : status;
-  const counted = typeof added === "number" && typeof removed === "number" && status !== "D" && status !== "U";
-  const wordTone = status === "D" ? "is-bad" : status === "U" ? "is-warn" : "";
-  return (
-    <span className="change-counts" {...tip(name ? t(`status.${name}.full`) : status)}>
-      {counted ? (
-        <>
-          {added > 0 && <small className="chg-add">+{added}</small>}
-          {removed > 0 && <small className="chg-del">−{removed}</small>}
-          {!added && !removed && <small className="chg-word">{word}</small>}
-        </>
-      ) : (
-        <small className={`chg-word ${wordTone}`}>{word}</small>
-      )}
-    </span>
-  );
-}
 
 /** Summed +added / -removed across a root's uncommitted files. */
 function RootTotals({ root }: { root: ChangeRoot }) {
@@ -146,8 +53,6 @@ export function ChangesList({ groupId, thread }: { groupId: number; thread?: num
   const roots = own ? all.filter((r) => r.thread !== undefined && sibling(groupId, r.thread) === thread) : all;
   const detail = useLoadedDetail((o: OpenDiff) => o.load());
   const open = detail.shown?.item ?? null;
-  const diff = detail.shown?.value;
-  const diffErr = detail.shown?.error ?? null;
   // the row clicked is marked at once, before its diff shows
   const current = detail.asked;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -158,7 +63,6 @@ export function ChangesList({ groupId, thread }: { groupId: number; thread?: num
   } | null>(null);
 
   const show = detail.show;
-  const retry = detail.retry;
 
   const toggleRoot = (path: string) => setCollapsed((prev) => ({ ...prev, [path]: !prev[path] }));
   // every diff the list offers, in its order (filled while the list draws), for ← → in the open one
@@ -482,48 +386,13 @@ export function ChangesList({ groupId, thread }: { groupId: number; thread?: num
       )}
 
       {open && (
-        <Detail
+        <DiffReader
+          groupId={groupId}
           back={t("back")}
-          onBack={detail.close}
-          wide
-          step={stepOf(current ?? open)}
-          shows={open.key}
-          className="diff-reader"
-          title={null}
-          tools={
-            diff ? (
-              <button type="button" className="btn mini ghost" onClick={() => void navigator.clipboard.writeText(diff)}>
-                <Icon name="copy" size={14} />
-                {t("common:action.copy")}
-              </button>
-            ) : undefined
-          }
-          actions={
-            open.reveal &&
-            inTauri &&
-            // a paired computer's folders are not on this one
-            !isRemote(groupId) && (
-              <button type="button" className="btn" onClick={() => reveal(open.reveal!)}>
-                <Icon name="folder" />
-                {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
-              </button>
-            )
-          }
-        >
-          <DiffView
-            branch={open.branch}
-            base={open.base}
-            status={activeRoot ? <BranchStatus root={activeRoot} /> : undefined}
-            title={open.title()}
-            sub={open.sub()}
-            filePath={open.filePath}
-            commits={open.commits}
-            aheadLabel={open.aheadLabel?.()}
-            text={diff}
-            error={diffErr}
-            onRetry={retry}
-          />
-        </Detail>
+          detail={detail}
+          step={stepOf(detail.asked ?? open)}
+          root={activeRoot}
+        />
       )}
     </>
   );
