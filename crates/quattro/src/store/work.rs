@@ -265,7 +265,6 @@ impl Store {
             if w.state == "idle" && since.is_ok_and(|s| s < than) {
                 let owner = self.lead(id)?;
                 if owner.waiting.is_some()
-                    || g.project.map(|p| self.group(p)).transpose()?.is_some_and(|p| p.paused)
                     || self
                         .conn
                         .prepare_cached(
