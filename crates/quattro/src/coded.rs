@@ -452,7 +452,7 @@ impl Notice {
             code: "desk_notes",
             params: json!({ "owner": owner }),
             text: format!(
-                "@{owner} you are the front desk now, and start with a small memory from your next turn on. Write down \
+                "@{owner} you are Headquarters now, this project's main chat, and start with a small memory from your next turn on. Write down \
                  what is under way and stands nowhere else, in the knowledge base as `{file}` (`quattro lib add {file} \
                  --summary \"…\"`, or `update`; under 6,000 characters): what you promised the boss, what you wait for, \
                  what each of your wake-ups is about, open cards that need a word, and decisions not in the knowledge \
