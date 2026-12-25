@@ -58,7 +58,12 @@
       "Payments",
       "idle",
       null,
-      wait("boss", "Who pays the fee when an order is refunded?", 48, 6),
+      wait(
+        "boss",
+        "Who pays the fee when an order is refunded? The shop can carry it, or it comes off what the customer gets back.",
+        48,
+        6,
+      ),
     ),
     seat(7, "Rui", "claude", "Design", "working", on("write", "src/cart/EmptyCart.tsx", 1)),
     seat(8, "Dawei", "agy", "Mail", "error"),
