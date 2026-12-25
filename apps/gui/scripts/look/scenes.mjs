@@ -14,6 +14,12 @@ async function panel(w) {
 export const SCREENS = [
   { name: "main window", go: async () => {} },
   {
+    name: "log of a failure",
+    async go(w) {
+      await w.click(at(w, ".turn-failure button", "Open log"));
+    },
+  },
+  {
     name: "task page",
     async go(w) {
       await panel(w);

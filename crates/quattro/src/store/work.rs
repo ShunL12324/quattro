@@ -58,6 +58,7 @@ CREATE INDEX IF NOT EXISTS card_facts_card ON card_facts(card);";
 pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("groups", "thread_tasks", "INTEGER NOT NULL DEFAULT 0"),
     ("cards", "open", "TEXT"),
+    ("cards", "since", "TEXT"),
     ("inbox", "not_before", "INTEGER"),
     ("thread_work", "nudged", "INTEGER"),
 ];

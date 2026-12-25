@@ -743,6 +743,10 @@
 .member-stamp .elapsed {
   margin-left: auto;
 }
+/* it lasts long: a hint, nothing follows from it */
+.elapsed[data-long] {
+  color: var(--warn);
+}
 .member-stamp [data-state="working"] {
   color: var(--good);
 }

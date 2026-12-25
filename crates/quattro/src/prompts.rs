@@ -129,7 +129,7 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
 /// What a message says about the work, and where it went (crate::work).
 fn about_work(m: &Message) -> String {
     let Some(meta) = &m.meta else { return String::new() };
-    let mut s = String::new();
+    let mut s = crate::im::facts_text(meta);
     if let Ok(step) = serde_json::from_value::<Said>(meta["step"].clone()) {
         let what = match step.kind {
             SaidKind::Finished => "finished".to_string(),
@@ -273,6 +273,18 @@ pub fn waits(c: &Card) -> String {
     }
     let list: Vec<String> = c.waiting_on.iter().map(|w| format!("#card-{w}")).collect();
     format!(" · waits on {}", list.join(", "))
+}
+
+/// What the card still waits on, a line for each: which card, how far it is, who has it, since when.
+pub fn not_finished(c: &Card, all: &[Card]) -> Vec<String> {
+    all.iter()
+        .filter(|w| c.waiting_on.contains(&w.id))
+        .map(|w| {
+            let since = w.since.as_deref().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
+            let since = since.map(|t| format!(" · since {}", crate::facts::clock(t.timestamp()))).unwrap_or_default();
+            format!("not finished yet: {}{since}", format_card(w, all))
+        })
+        .collect()
 }
 
 /// Messages for a member that arrive while its turn is running (engines that take input mid-turn).

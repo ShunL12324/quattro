@@ -1,6 +1,6 @@
 // App-level preferences (the settings dialog): language, theme, typography sizes, motion and desktop
 // notifications. Kept in localStorage; theme, motion and font sizes are applied to <html> as
-// data-theme / data-motion / --ui-size / --chat-size (the stylesheets read them), the language through i18n.
+// data-theme / data-look / data-motion / --ui-size / --chat-size (the stylesheets read them), the language through i18n.
 import { useSyncExternalStore } from "react";
 
 import { finishMotion } from "../design/motion";
@@ -26,6 +26,8 @@ export interface Prefs {
   notifySound: boolean;
   uiSize: number;
   chatSize: number;
+  /** The new look (#card-1201), not confirmed yet: off is the app as it was. */
+  newLook: boolean;
 }
 
 const KEY = "quattro.prefs";
@@ -38,6 +40,7 @@ const DEFAULTS: Prefs = {
   notifySound: true,
   uiSize: DEFAULT_UI_SIZE,
   chatSize: DEFAULT_CHAT_SIZE,
+  newLook: false,
 };
 
 export function clampFontSize(value: unknown, min: number, max: number, fallback: number): number {
@@ -62,6 +65,7 @@ function load(): Prefs {
     return {
       ...DEFAULTS,
       ...raw,
+      newLook: raw.newLook === true,
       uiSize: clampFontSize(raw.uiSize, UI_SIZE_MIN, UI_SIZE_MAX, DEFAULT_UI_SIZE),
       chatSize: clampFontSize(raw.chatSize, CHAT_SIZE_MIN, CHAT_SIZE_MAX, DEFAULT_CHAT_SIZE),
     };
@@ -78,6 +82,8 @@ function apply() {
   const root = document.documentElement;
   const paper = prefs.theme === "paper" || (prefs.theme === "system" && light.matches);
   root.dataset.motion = prefs.motion;
+  if (prefs.newLook) root.dataset.look = "new";
+  else delete root.dataset.look;
   if (prefs.uiSize === DEFAULT_UI_SIZE) root.style.removeProperty("--ui-size");
   else root.style.setProperty("--ui-size", `${prefs.uiSize}px`);
   if (prefs.chatSize === DEFAULT_CHAT_SIZE) root.style.removeProperty("--chat-size");
@@ -127,3 +133,6 @@ export const usePrefs = () =>
     },
     () => prefs,
   );
+
+/** Whether the new look is on. Everything new asks this; in CSS it is `:root[data-look="new"]`. */
+export const useNewLook = () => usePrefs().newLook;

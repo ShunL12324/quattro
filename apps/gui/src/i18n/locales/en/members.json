@@ -144,14 +144,18 @@
       "minutes_one": "{{count}} min",
       "minutes_other": "{{count}} min",
       "hours_one": "{{count}} h",
-      "hours_other": "{{count}} h"
+      "hours_other": "{{count}} h",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
     },
     "in": {
       "now": "soon",
       "minutes_one": "in {{count}} min",
       "minutes_other": "in {{count}} min",
       "hours_one": "in {{count}} h",
-      "hours_other": "in {{count}} h"
+      "hours_other": "in {{count}} h",
+      "days_one": "in {{count}} day",
+      "days_other": "in {{count}} days"
     },
     "justStarted": "Just started",
     "worked": "Working for {{time}}",

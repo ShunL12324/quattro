@@ -227,11 +227,19 @@ pub struct Action {
     /// The file, command, query or address, whole (the app shortens it); for `tool`, the tool's
     /// name and its main argument.
     pub target: String,
+    /// Since when a member is on it (only on `Member.action`, set by the store).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
 }
 
 impl Action {
     pub fn new(kind: &str, target: impl Into<String>) -> Self {
-        Self { kind: kind.into(), target: target.into() }
+        Self { kind: kind.into(), target: target.into(), since: None }
+    }
+
+    /// The same step (its `since` aside).
+    pub fn same(&self, o: &Action) -> bool {
+        (&self.kind, &self.target) == (&o.kind, &o.target)
     }
 
     /// Thinking or writing its answer: not a step of its own.
@@ -329,6 +337,9 @@ pub struct Card {
     pub created_by: String,
     pub created_at: String,
     pub updated_at: String,
+    /// Since when it is in this stage with this assignee (`None`: from before this was kept).
+    #[serde(default)]
+    pub since: Option<String>,
     /// The card this one is a subtask of (one level: a parent has no parent). A parent's status
     /// follows its children's (store::derived_status).
     #[serde(default)]
@@ -339,7 +350,7 @@ pub struct Card {
     /// The cards it waits on (all of them, done or not).
     #[serde(default)]
     pub after: Vec<i64>,
-    /// The cards it still waits on (not done yet): empty means it is free to start.
+    /// The cards it still waits on (not done yet). Whether to begin before that is the assignee's call.
     #[serde(default)]
     pub waiting_on: Vec<i64>,
     /// The cards that wait on this one.
