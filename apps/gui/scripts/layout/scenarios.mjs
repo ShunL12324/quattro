@@ -691,6 +691,90 @@ export const SCENARIOS = [
     },
   },
   {
+    // a project with a thousand open tasks draws the first part of them, and every one can be reached
+    name: "tasks: a thousand open",
+    run: async ({ page }) => {
+      const out = [];
+      const fail = (detail) => out.push({ check: "many tasks", detail });
+      const other = await page.context().newPage();
+      other.setDefaultTimeout(10000);
+      other.on("pageerror", (e) => fail(`script error: ${e.message.split("\n")[0]}`));
+      await other.route(
+        (url) => /\/api\/groups\/\d+$/.test(url.pathname) && url.searchParams.has("conversation"),
+        async (route) => {
+          const res = await route.fetch();
+          const body = await res.json();
+          const made = Array.from({ length: 1000 }, (_, i) => ({
+            ...body.cards[0],
+            id: 5000 + i,
+            title: `很多任务 ${i}`,
+            body: "",
+            status: "todo",
+            flags: [],
+            assignee: null,
+            parent: null,
+            // (the newest one has forty subtasks)
+            children: i === 999 ? Array.from({ length: 40 }, (_, k) => 7000 + k) : [],
+          }));
+          const subs = made[999].children.map((id) => ({
+            ...made[0],
+            id,
+            title: `子任务 ${id}`,
+            parent: 5999,
+            children: [],
+          }));
+          await route.fulfill({ response: res, json: { ...body, cards: [...body.cards, ...made, ...subs] } });
+        },
+      );
+      try {
+        await other.goto(page.url());
+        await other.locator(".stream:visible > .vrow").first().waitFor();
+        await tab(other, "任务");
+        const todo = other.locator('.board-stage[data-stage="todo"]:visible');
+        const rows = todo.locator(".task-card");
+        await rows.first().waitFor();
+        if ((await rows.count()) !== 50) fail(`${await rows.count()} rows drawn at first, not 50`);
+        if (+(await todo.locator(".board-count").textContent()) < 1000) fail("the stage does not count all of them");
+        const lines = rows.first().locator(".child-task-row");
+        if ((await lines.count()) !== 20) fail(`${await lines.count()} of 40 subtasks drawn at first, not 20`);
+        await rows.first().locator(".task-more").click();
+        if ((await lines.count()) !== 40) fail(`${await lines.count()} of 40 subtasks after "show more"`);
+        await todo.locator(".board-stage-list > .task-more").click();
+        if ((await rows.count()) !== 100) fail(`${await rows.count()} rows after "show more", not 100`);
+
+        const last = rows.last().locator(".task-body");
+        // (a menu closes when what is under it scrolls)
+        await last.scrollIntoViewIfNeeded();
+        await other.waitForTimeout(300);
+        await last.click({ button: "right" });
+        if (!(await other.locator("[role=menu]:visible").count())) fail("no menu on the last row drawn");
+        await other.keyboard.press("Escape");
+        await last.focus();
+        await other.keyboard.press("F2");
+        if (!(await todo.locator(".rename input").count())) fail("F2 does not rename the last row drawn");
+        await other.keyboard.press("Escape");
+
+        // one far down the list, found by the search: back on the board it is there, in view
+        await other.keyboard.press("Control+k");
+        await other.keyboard.type("很多任务 500");
+        await other.waitForTimeout(300);
+        await other.keyboard.press("Enter");
+        await other.locator('.detail-page[data-page="detail"]').waitFor();
+        await other.waitForTimeout(400);
+        await other.keyboard.press("Escape");
+        await other.waitForTimeout(1200);
+        const seen = await other.evaluate(() => {
+          const box = document.querySelector("#task-5500")?.getBoundingClientRect();
+          return !!box && box.top >= 0 && box.bottom <= innerHeight ? null : JSON.stringify(box ?? "not drawn");
+        });
+        if (seen) fail(`a task far down the list is not in view after its page: ${seen}`);
+      } finally {
+        await other.close();
+      }
+      return out;
+    },
+  },
+  {
     name: "task detail",
     run: async ({ page, snap }) => {
       await tab(page, "任务");

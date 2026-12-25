@@ -1,0 +1,131 @@
+// What shoot.mjs takes: the screens as pictures, and the moments of the film. `w` is its window (page, point, click, run).
+
+const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
+const tab = (w, name) => w.page.locator(".panel-tabs:visible [role=tab]", { hasText: name });
+const task = (w, title) => at(w, ".task-card .task-body", title);
+/** In a narrow window the right side is folded away at first. */
+async function panel(w) {
+  const toggle = at(w, ".dock-toggle");
+  if ((await toggle.getAttribute("aria-expanded")) === "true") return;
+  await w.click(toggle);
+  await w.run(0.6);
+}
+
+export const SCREENS = [
+  { name: "main window", go: async () => {} },
+  {
+    name: "task page",
+    async go(w) {
+      await panel(w);
+      await w.click(task(w, "Checkout on one page"));
+    },
+  },
+  {
+    name: "member page",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".team-surface .member-summary", "Mei"));
+    },
+  },
+  {
+    name: "settings",
+    async go(w) {
+      await w.click(at(w, ".rail [aria-label=Settings]"));
+    },
+  },
+  {
+    name: "dialog with menu",
+    async go(w) {
+      await panel(w);
+      await w.click(task(w, "Checkout on one page"));
+      await w.run(0.6);
+      await w.click(at(w, ".subtask-sec-head .tool"));
+      await w.run(0.6);
+      await w.click(w.page.locator("dialog[open] .select-trigger").first());
+    },
+  },
+];
+
+/** Each begins on the main window and has its length, so that two films stay in step. */
+export const MOMENTS = [
+  {
+    name: "A tab is chosen",
+    seconds: 4,
+    async go(w) {
+      for (const name of ["Changes", "Knowledge", "Tasks"]) {
+        await w.click(tab(w, name));
+        await w.run(0.7);
+      }
+    },
+  },
+  {
+    name: "A menu opens and closes",
+    seconds: 4,
+    async go(w) {
+      await w.click(at(w, ".thread-pane .thread-row", "Search feels slow"), { button: "right" });
+      await w.run(0.5);
+      await w.point(w.page.locator("[role=menu]:popover-open [role=menuitem]").nth(2), 0.6);
+      await w.run(0.4);
+      await w.page.keyboard.press("Escape");
+    },
+  },
+  {
+    name: "A task opens and goes back",
+    seconds: 4.5,
+    async go(w) {
+      await w.click(task(w, "Checkout on one page"));
+      await w.run(1.4);
+      await w.click(at(w, ".detail-page .page-head .btn.ghost", "Back"));
+    },
+  },
+  {
+    name: "A message is sent, the answer grows",
+    seconds: 6,
+    async before(w) {
+      await w.click(at(w, ".composer textarea"));
+    },
+    async go(w) {
+      for (const key of "Can Bo try it on a phone today?") {
+        await w.page.keyboard.type(key);
+        await w.run(0.035);
+      }
+      await w.run(0.3);
+      await w.page.keyboard.press("Enter");
+    },
+  },
+  {
+    name: "A member goes to work",
+    seconds: 4.5,
+    async go(w) {
+      const step = (...args) => w.page.evaluate((a) => window.look.step(...a), ["Fang", ...args]);
+      await w.run(0.6);
+      await step("read", "src/checkout/OrderTotal.tsx");
+      await w.run(1.4);
+      await step("edit", "src/checkout/OrderTotal.tsx");
+    },
+  },
+  {
+    name: "Another thread",
+    seconds: 4,
+    async go(w) {
+      await w.click(at(w, ".thread-pane .thread-row", "Search feels slow"));
+      await w.run(1);
+      await w.click(at(w, ".thread-pane .thread-row", "Checkout on one page"));
+    },
+  },
+  {
+    name: "Up the chat, and down with the button",
+    seconds: 4.5,
+    async before(w) {
+      await w.point(at(w, ".history"));
+    },
+    async go(w) {
+      for (let n = 0; n < 75; n++) {
+        await w.page.mouse.wheel(0, -16 * Math.sin((Math.PI * n) / 75) - 1);
+        await w.run(1 / 60);
+      }
+      await w.run(0.5);
+      await w.click(at(w, ".jump-latest"));
+    },
+  },
+];
