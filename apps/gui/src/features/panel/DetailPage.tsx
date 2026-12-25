@@ -3,13 +3,15 @@
 // page, which reaches over the conversation's edge while it is open. Back and Esc close it; ← → (or the pager)
 // step to the previous or next item of the list it came from. The panel under it keeps its tab and its scroll,
 // and the focus goes back to the row last viewed.
+// With the new look every page takes the place of the chat instead (features/panel/newlook.css).
 // Pages can lie on each other (a task opened from the chat over a file): the newest shows, Back uncovers the next.
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { HOST, pushLayer } from "../../ui/dialogLayers";
+import { useNewLook } from "../../lib/prefs";
+import { CHAT_HOST, HOST, pushLayer } from "../../ui/dialogLayers";
 import { useScrollEdges } from "../../ui/scrollEdges";
 import { tip } from "../../ui/tooltip";
 import { closePage, leave, openPage } from "./pages";
@@ -53,6 +55,7 @@ export function DetailPage({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const newLook = useNewLook();
   const page = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const closing = useRef(onClose);
@@ -164,6 +167,6 @@ export function DetailPage({
         </div>
       </div>
     </section>,
-    document.querySelector(HOST) ?? document.body,
+    document.querySelector(newLook ? CHAT_HOST : HOST) ?? document.querySelector(HOST) ?? document.body,
   );
 }
