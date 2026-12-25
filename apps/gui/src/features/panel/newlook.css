@@ -1,4 +1,5 @@
 /* The new look (#card-1197): the project's pages, and every detail page, take the place of the chat. */
+
 /* how high the office's band above the chat is: the pages begin under it */
 :root[data-look="new"] {
   --floor: 0px;
