@@ -1115,6 +1115,30 @@ mod tests {
         assert!(has[0].id == unread && has[1].text.contains("you answer for this thread"), "{has:?}");
     }
 
+    #[test]
+    fn an_ignored_thread_reminder_reaches_headquarters_once() {
+        let d = demo("thread-reminder");
+        d.work();
+        d.app.wake_owners(chrono::Utc::now() + chrono::Duration::minutes(1)).unwrap();
+        let (who, run, hq) = {
+            let db = d.app.db();
+            let who = db.lead(d.thread).unwrap();
+            let run = db.create_run(&who, "").unwrap();
+            db.claim(who.id, run.id).unwrap();
+            db.ack_run(run.id).unwrap();
+            db.finish_run(run.id, "ok", None).unwrap();
+            (who, run, db.lead(d.main).unwrap())
+        };
+        for _ in 0..2 {
+            crate::waiting::after_turn(&d.app, d.thread, Some((who.id, run.id)));
+            let db = d.app.db();
+            let hq_notes = db.pending(hq.id).unwrap();
+            assert_eq!(hq_notes.len(), 1);
+            assert_eq!(hq_notes[0].kind, "note");
+            assert!(db.pending(who.id).unwrap().is_empty());
+        }
+    }
+
     #[tokio::test]
     async fn a_thread_that_stands_still_wakes_its_owner_once() {
         let d = demo("still");
