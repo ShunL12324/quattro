@@ -740,18 +740,20 @@
 
 .remote-join-fields {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--u4);
 }
 
+/* the join code is always XXXX-XXXX-XXXX and the address hint is 29 characters (mono): each field
+ * starts as wide as its text; where both do not fit beside the button (a large UI font), the
+ * address and the button go to a second line and the code takes the first */
 .remote-join-fields .input {
-  flex: 1;
+  flex: 1 0 calc(15ch + 2 * var(--u4));
   min-width: 0;
 }
 
-/* the join code is always XXXX-XXXX-XXXX: its field is as wide as that, the address gets the rest */
-.remote-join-fields .input:first-child {
-  flex: none;
-  width: calc(15ch + 2 * var(--u4));
+.remote-join-fields .input + .input {
+  flex-basis: calc(30ch + 2 * var(--u4));
 }
 
 .remote-nearby {
@@ -881,8 +883,9 @@
   .remote-join-fields {
     flex-direction: column;
   }
-  .remote-join-fields .input:first-child {
-    width: auto;
+  .remote-join-fields .input,
+  .remote-join-fields .input + .input {
+    flex: none;
   }
 }
 
