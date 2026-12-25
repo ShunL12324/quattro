@@ -360,7 +360,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         {...tip(t("rail.searchKeys", { keys: `${MOD} K` }))}
         onClick={() => setPalette(true)}
       >
-        <Icon name="search" size={18} />
+        <Icon name="search" size={16} />
         <span className="wide clip fill">{t("rail.search")}</span>
         <span className="wide search-keys">{`${MOD} K`}</span>
       </button>
