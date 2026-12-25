@@ -24,6 +24,7 @@ import {
   chatFind,
   clearFindHighlights,
   foldedAskId,
+  followsFromNear,
   getChatFind,
   type Known,
   nextJumpLatestState,
@@ -329,25 +330,51 @@ export function ChatView({ groupId }: { groupId: number }) {
     }
   }, [virtualizer, scheduleCommit]);
 
-  const syncLatest = useCallback(() => {
-    if (resizing.current?.mode === "end") return;
-    const offset = virtualizer.scrollOffset ?? 0;
-    // one that follows its end is on its way there, however far the offset last heard of is
-    const gap = atEnd.current
-      ? 0
-      : Math.max(0, virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0));
-    const next = nextJumpLatestState(gap, showLatestRef.current, awayUnreadRef.current);
-    if (next.show !== showLatestRef.current) {
-      showLatestRef.current = next.show;
-      setShowLatest(next.show);
+  // the distance to the end the button was last decided on
+  const lastGap = useRef(0);
+  const syncLatest = useCallback(
+    (known?: number) => {
+      if (resizing.current?.mode === "end") return;
+      const offset = virtualizer.scrollOffset ?? 0;
+      // one that follows its end is on its way there, however far the offset last heard of is
+      const gap = atEnd.current
+        ? 0
+        : Math.max(0, known ?? virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0));
+      lastGap.current = gap;
+      const next = nextJumpLatestState(gap, showLatestRef.current, awayUnreadRef.current);
+      if (next.show !== showLatestRef.current) {
+        showLatestRef.current = next.show;
+        setShowLatest(next.show);
+      }
+      if (next.resetUnread && (awayUnreadRef.current > 0 || awayMentionRef.current)) {
+        awayUnreadRef.current = 0;
+        awayMentionRef.current = false;
+        setAwayUnread(0);
+        setAwayMention(false);
+      }
+    },
+    [virtualizer],
+  );
+
+  // The rows changed under a reader who is not at the end, and no scroll event tells: the end may have come
+  // to them (a turn folded), or gone from under one who was as good as there. The distance is taken from the
+  // reading row, as the offset last heard of is wrong once rows above it changed.
+  const rowsChanged = useCallback(() => {
+    const height = virtualizer.scrollRect?.height;
+    const row = anchor.current && virtualizer.getVirtualItems().find((it) => it.key === anchor.current?.key);
+    if (!height || !row || !anchor.current || revealing.current) return;
+    const offset = row.start - anchor.current.top;
+    const gap = virtualizer.getTotalSize() - offset - height;
+    const moving = virtualizer.isScrolling || performance.now() < holdUntil.current;
+    if (gap <= AT_END_THRESHOLD_PX || followsFromNear(gap, lastGap.current, showLatestRef.current, moving)) {
+      atEnd.current = true;
+      lastEnd.current = Math.min(offset, virtualizer.scrollOffset ?? 0);
+      if (scroller.current) scroller.current.style.overflowAnchor = "none";
+      scheduleCommit();
+      keepEnd();
     }
-    if (next.resetUnread && (awayUnreadRef.current > 0 || awayMentionRef.current)) {
-      awayUnreadRef.current = 0;
-      awayMentionRef.current = false;
-      setAwayUnread(0);
-      setAwayMention(false);
-    }
-  }, [virtualizer]);
+    syncLatest(gap);
+  }, [virtualizer, keepEnd, scheduleCommit, syncLatest]);
 
   const scrollToEnd = useCallback(() => {
     revealGen.current += 1;
@@ -589,8 +616,10 @@ export function ChatView({ groupId }: { groupId: number }) {
   // row added after the last one, not one that comes in above a message still on its way.
   useLayoutEffect(() => {
     if (resizing.current) scheduleResizeSync.current?.();
-    else if (!atEnd.current) recordAnchor();
-    else {
+    else if (!atEnd.current) {
+      rowsChanged();
+      if (!atEnd.current) recordAnchor();
+    } else {
       keepEnd();
       // A list that got shorter (rows let go of, or drawn smaller than estimated) takes the view down with
       // it. That is not the reader leaving, also when it grows again before the scroll event tells.
