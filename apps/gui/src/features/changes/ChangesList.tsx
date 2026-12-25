@@ -1,5 +1,5 @@
-// The 改动 tab (「银雕」 design-next/work.js changesPanel): read-only view of every repository and
-// worktree under the group's directory, with collapsible branch sections, read-only merge/uncommitted
+// What changed: read-only view of every repository and worktree under the project's directory, or only of those
+// made for one thread's cards, with collapsible branch sections, read-only merge/uncommitted
 // status, M/A/D/R/U file rows, unmerged commits, and recent commits. No human git actions.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import i18n from "../../i18n";
-import { type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
+import { type ChangeRoot, type Commit, errorText, inTauri, isRemote, sibling } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { branchWebUrl, webUrlLabel } from "../../lib/gitWeb";
 import { openExternalUrl, reveal } from "../../lib/reveal";
@@ -134,12 +134,16 @@ function RootTotals({ root }: { root: ChangeRoot }) {
   );
 }
 
-export function ChangesTab({ groupId }: { groupId: number }) {
+/** `thread`: only that thread's own work; without it the whole project's. */
+export function ChangesList({ groupId, thread }: { groupId: number; thread?: number }) {
   const { t } = useTranslation(["changes", "common"]);
   const api = useStore((s) => s.api)!;
 
   const changes = useStore((s) => groupChanges(s, groupId));
-  const roots = changes?.roots ?? EMPTY;
+  const all = changes?.roots ?? EMPTY;
+  // (an older daemon does not say whose they are: all)
+  const own = thread !== undefined && !!changes?.placed;
+  const roots = own ? all.filter((r) => r.thread !== undefined && sibling(groupId, r.thread) === thread) : all;
   const detail = useLoadedDetail((o: OpenDiff) => o.load());
   const open = detail.shown?.item ?? null;
   const diff = detail.shown?.value;
@@ -458,7 +462,10 @@ export function ChangesTab({ groupId }: { groupId: number }) {
           );
         })}
         {changes?.partial && <small className="changes-note">{t("loading")}</small>}
-        {!!changes?.hidden && <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>}
+        {own && !roots.length && !changes.partial && <small className="changes-note">{t("noneInThread")}</small>}
+        {!own && !!changes?.hidden && (
+          <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>
+        )}
       </div>
 
       {rowMenu && (
