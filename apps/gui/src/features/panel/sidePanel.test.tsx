@@ -113,6 +113,30 @@ it("shows a thread's goal, steps, proof and files on one page", async () => {
   expect(part("next")!.querySelector<HTMLButtonElement>(".rp-row")!.disabled).toBe(true);
 });
 
+it("says that a step's member failed, there and in the thread, and lets that member try again", async () => {
+  const bo = { id: 7, group_id: 2, name: "bo", title: "", engine: "claude", status: "error", activity: "" };
+  const own = [
+    card(20, "doing", { assignee: "bo" }),
+    card(21, "todo", { assignee: "bo" }),
+    card(22, "doing", { assignee: "bo", open: { kind: "finished", by: "bo", message: 1, at } }),
+    card(23, "doing", { assignee: "mei" }),
+  ];
+  const at2 = { ...groups[1], failed: ["bo"] };
+  const held = { ...work, steps: { done: 0, total: 4 }, state: "idle", holders: ["bo", "mei"] };
+  api.runs = vi.fn().mockResolvedValue([{ status: "failed", error: "Signed out" }]);
+  api.memberAction = vi.fn().mockResolvedValue({});
+  const base = { members: { 2: [bo] }, cards: { 2: own } };
+  Object.assign(getState(), { ...base, groups: [groups[0], { ...at2, work: held }] });
+  await show(2);
+  const rows = [...host.querySelectorAll(".rp-row")].map((r) => r.textContent!);
+  expect(rows.filter((r) => r.includes("Failed"))).toEqual([expect.stringContaining("step 20")]);
+  expect(host.querySelector(".is-stuck")!.textContent).toContain("step 20");
+  expect(host.querySelector(".rp-top")!.textContent).toContain("Failed");
+  expect(host.querySelector(".rp-failed")!.textContent).toContain("Bo: Signed out");
+  await click(".rp-failed button");
+  expect(api.memberAction).toHaveBeenCalledWith(2, "bo", "retry");
+});
+
 it("keeps what was unfolded and where it was scrolled to while another thread is shown", async () => {
   await show(2);
   await click(".rp-goal");

@@ -11,7 +11,7 @@ import { goTo } from "../../lib/focus";
 import { runError, shortWhen, shownName } from "../../lib/format";
 import { rough } from "../../lib/span";
 import { actions, EMPTY, groupChanges, useStore, useTeam } from "../../lib/store";
-import { mainOf, type Standing, standingOf, stateOf, threadTitle } from "../../lib/threads";
+import { failedOf, mainOf, type Standing, standingOf, stateOf, threadTitle } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
@@ -102,7 +102,7 @@ export function ThreadPage({ group: g }: { group: Group }) {
       </div>
       <Brief group={g} />
       <Owner group={g} forms={forms} />
-      {state === "failed" && <Failed groupId={groupId} owner={owner} />}
+      {state === "failed" && <Failed group={g} name={failedOf(g)!} />}
       {state === "done" && facts && (
         <Part name="proof" label={t("thread.checks")}>
           <Checks className="rp-checks" proofs={proofs} />
@@ -291,23 +291,26 @@ function Owner({ group: g, forms }: { group: Group; forms: Record<string, string
   );
 }
 
-/** Its owner's turn ended in an error: why, and the way on. */
-function Failed({ groupId, owner }: { groupId: number; owner: string }) {
-  const { t } = useTranslation("panel");
+/** The turn of its owner, or of a helper with a step there, ended in an error: why, and the way on. */
+function Failed({ group: { id: groupId, work }, name }: { group: Group; name: string }) {
+  const { t } = useTranslation(["panel", "app"]);
   const api = useStore((s) => s.api)!;
-  const member = useStore((s) => s.members[groupId]?.find((m) => m.name === owner));
+  const member = useStore((s) => s.members[groupId]?.find((m) => m.name === name));
   const [busy, setBusy] = useState(false);
-  const run = useLastRun(groupId, member!, true);
+  const run = useLastRun(groupId, member ?? { name, status: "error" }, true);
   const again = () => {
     setBusy(true);
     void api
-      .memberAction(groupId, owner, "retry")
+      .memberAction(groupId, name, "retry")
       .catch((e: unknown) => actions.fail(errorText(e)))
       .finally(() => setBusy(false));
   };
+  // (a helper is named even where nothing says why, for "Try again" is theirs)
+  const helper = name !== work?.owner;
+  const why = run?.error ? runError(run.error) : helper && run !== undefined ? t("thread.state.failed") : "";
   return (
     <div className="rp-ask rp-failed">
-      {run?.error && <p>{runError(run.error)}</p>}
+      {why && <p>{helper ? t("app:threads.line", { who: shownName(name), text: why }) : why}</p>}
       <div className="rp-ask-foot">
         <button type="button" className="btn mini" disabled={busy} onClick={again}>
           {t("thread.again")}
