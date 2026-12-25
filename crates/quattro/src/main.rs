@@ -36,6 +36,7 @@ mod usage;
 mod user_path;
 mod waiting;
 mod wakeups;
+mod work;
 
 use std::path::PathBuf;
 
@@ -99,6 +100,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     tokio::spawn(scheduler::run(app.clone()));
     tokio::spawn(wakeups::run(app.clone()));
     tokio::spawn(waiting::run(app.clone()));
+    tokio::spawn(work::follow(app.clone()));
     im::start(&app);
     remote::start(&app);
     models::start(&home);

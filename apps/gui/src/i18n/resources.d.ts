@@ -707,6 +707,8 @@ export interface Resources {
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
     "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
     "thread_closed": "This thread is done. Reopen it to go on.";
+    "thread_tasks_off": "In this project threads are only chats. Switch on “threads are tasks” in its settings first.";
+    "already_moved": "This message was moved already.";
     "thread_unfinished": "Something in this thread is not finished yet.";
     "main_stays": "The main thread cannot be marked as done.";
     "settings_json": "settings.json is not valid JSON: {{error}}";
@@ -979,6 +981,12 @@ export interface Resources {
     "member_renamed": "{{by}} renamed {{from}} to {{to}}";
     "thread_closed": "{{by}} marked the thread “{{title}}” as done";
     "thread_closed_result": "{{by}} marked the thread “{{title}}” as done: {{result}}";
+    "thread_opened": "{{by}} opened this thread for {{owner}}: {{goal}}";
+    "thread_owner": "{{member}} answers for this thread now (before: {{before}})";
+    "thread_goal": "Goal: {{goal}}";
+    "thread_ready": "The thread “{{title}}” is done, so this one can go on";
+    "message_moved": "#{{id}} went to the thread “{{title}}”";
+    "message_taken_back": "You took #{{id}} back from this thread";
     "fork_talk_only_long": "{{member}}'s conversation in the original thread is too long to copy, so it starts here with what was said around that point";
     "fork_talk_only_cut": "{{member}}'s conversation in the original thread cannot be copied up to that point, so it starts here with what was said around it";
     "fork_talk_only": "{{member}}'s conversation in the original thread could not be copied, so it starts here with what was said around that point";
@@ -1032,6 +1040,12 @@ export interface Resources {
       "member_left": "Member left";
       "member_renamed": "Member renamed";
       "thread_closed": "Thread done";
+      "thread_opened": "Opened";
+      "thread_owner": "New owner";
+      "thread_goal": "Goal";
+      "thread_ready": "Can go on";
+      "message_moved": "Moved";
+      "message_taken_back": "Taken back";
       "fork_talk_only": "Started without its memory";
       "member_rejoined": "Member restored";
       "chain_paused": "Team paused";

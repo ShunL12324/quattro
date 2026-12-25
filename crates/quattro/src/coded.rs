@@ -341,6 +341,69 @@ impl Notice {
         }
     }
 
+    /// A thread has another owner: the new one is woken.
+    pub fn thread_owner(by: &str, member: &str, before: &str) -> Self {
+        Self {
+            code: "thread_owner",
+            params: json!({ "by": by, "member": member, "before": before }),
+            text: format!(
+                "@{member} you answer for this thread from now on (given by {by}, before you {before}): read what was \
+                 said here and its steps, then take it to its goal."
+            ),
+        }
+    }
+
+    /// The lead began a thread for its owner.
+    pub fn thread_opened(by: &str, owner: &str, goal: &str, waits: bool) -> Self {
+        let when = if waits { " It waits on other threads first: you are woken when they are done." } else { "" };
+        Self {
+            code: "thread_opened",
+            params: json!({ "by": by, "owner": owner, "goal": goal }),
+            text: format!("@{owner} {by} opened this thread and you answer for it. Goal: {goal}{when}"),
+        }
+    }
+
+    /// The boss set the thread's goal.
+    pub fn thread_goal(owner: &str, goal: &str) -> Self {
+        Self {
+            code: "thread_goal",
+            params: json!({ "owner": owner, "goal": goal }),
+            text: format!("@{owner} the boss set this thread's goal: {goal}"),
+        }
+    }
+
+    /// The last thread this one waited on is done.
+    pub fn thread_ready(owner: &str, title: &str, result: Option<&str>) -> Self {
+        let what = result.map(|r| format!(": {r}")).unwrap_or_default();
+        Self {
+            code: "thread_ready",
+            params: json!({ "owner": owner, "title": title, "result": result }),
+            text: format!("@{owner} the thread \"{title}\" is done{what}. This one waited on it and can go on now."),
+        }
+    }
+
+    /// A message somebody is at work on went to another thread.
+    pub fn message_moved(members: &[&str], id: i64, title: &str) -> Self {
+        let to: String = members.iter().map(|m| format!("@{m} ")).collect();
+        Self {
+            code: "message_moved",
+            params: json!({ "id": id, "title": title }),
+            text: format!("{to}#{id} went to the thread \"{title}\", which answers for it now: leave it to that one."),
+        }
+    }
+
+    /// The boss took back a message that was moved here.
+    pub fn message_taken_back(owner: &str, id: i64) -> Self {
+        Self {
+            code: "message_taken_back",
+            params: json!({ "id": id }),
+            text: format!(
+                "@{owner} the boss took #{id} back from this thread: stop what was begun for it and leave its files \
+                 as they are."
+            ),
+        }
+    }
+
     /// Every subtask of a card is done, so the card is too: the lead checks the result.
     pub fn card_children_done(card: i64, title: &str, lead: &str) -> Self {
         Self {
