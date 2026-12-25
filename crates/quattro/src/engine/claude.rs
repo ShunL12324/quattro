@@ -363,6 +363,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Claude Code makes its summary this much below the window it is given (its documentation: at 367,000
+/// of 400,000, at 967,000 of a million).
+const RESERVE: u64 = 33_000;
+
 /// Settings for the member's session: messages from Quattro are accepted without approval, edits
 /// happen in the group's folder (not a worktree), and its tools know who they are. Returns the
 /// file, and whether it changed (a session reads it when its process starts).
@@ -386,7 +390,7 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
             .iter()
             .map(|e| (e.to_string(), hook.clone()))
             .collect();
-    let settings = json!({
+    let mut settings = json!({
         "crossSessionInbound": "accept",
         // a project's own MCP servers (.mcp.json) start without asking: a session started in the
         // background cannot answer that question and waits on it for good
@@ -401,6 +405,9 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
         // switches it off; `null`, or leaving it out, keeps the user's
         "statusLine": { "type": "command", "command": "" },
     });
+    if let Some(tokens) = ctx.memory() {
+        settings["autoCompactWindow"] = (tokens + RESERVE).into();
+    }
     let file = dir.join("claude-settings.json");
     let text = serde_json::to_string_pretty(&settings)?;
     let changed = std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str());
@@ -1682,6 +1689,22 @@ mod tests {
             assert!(trust_in(&f, &keys).is_err(), "{bad:?}");
             assert_eq!(std::fs::read_to_string(&f).unwrap(), bad, "left as it was");
         }
+    }
+
+    /// The summary comes at the project's number of tokens, or when Claude Code itself makes one.
+    #[tokio::test]
+    async fn a_session_is_told_when_to_summarise() {
+        crate::asides::tests::replay("claude", async |ctx| {
+            let window = || {
+                let (file, changed) = write_settings(&ctx).unwrap();
+                (parse_json(&std::fs::read_to_string(file).unwrap()).unwrap()["autoCompactWindow"].as_u64(), changed)
+            };
+            assert_eq!((window(), window()), ((Some(183_000), true), (Some(183_000), false)));
+            std::fs::create_dir(ctx.cwd.join(".quattro")).unwrap();
+            std::fs::write(ctx.cwd.join(".quattro/settings.json"), r#"{ "memory": 0 }"#).unwrap();
+            assert_eq!(window(), (None, true));
+        })
+        .await;
     }
 
     /// Turns of several members starting together trust their folders
