@@ -9,7 +9,7 @@ use git2::{BranchType, Oid, Repository, RepositoryState};
 use crate::app::App;
 use crate::changes::git_output;
 use crate::model::{BOSS, Group};
-use crate::store::CardPatch;
+use crate::store::{CardPatch, MergedFolder};
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
     let out = git_output(dir, args)?;
@@ -170,6 +170,16 @@ fn empty_staged(tree: &Path) -> Result<()> {
     Err(e).with_context(|| format!("deleting {}", path.display()))
 }
 
+/// The folder passed every check and could not be removed: somebody is still in it, or holds a file.
+#[derive(Debug)]
+struct InUse;
+
+impl std::fmt::Display for InUse {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("the folder is still in use")
+    }
+}
+
 fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oid) -> Result<String> {
     ensure!(repo.head()?.name()? == target && contains(repo, tip)?, "target checkout changed; branch kept");
     ensure!(repo.refname_to_id(reference)? == tip, "source branch has new commits; branch kept");
@@ -183,19 +193,21 @@ fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oi
                 "worktree changed; kept {}",
                 tree.display()
             );
+            ensure!(!attached.path().join("locked").try_exists()?, "worktree is locked; kept {}", tree.display());
             drop(attached);
             clean(&tree, true)?;
         }
         let original = tree.display().to_string();
         #[cfg(windows)]
-        let tree = if tree.try_exists()? && !staged(&tree) { stage_removal(dir, &tree)? } else { tree };
+        let tree = if tree.try_exists()? && !staged(&tree) { stage_removal(dir, &tree).context(InUse)? } else { tree };
         #[cfg(windows)]
         if tree.try_exists()? {
-            empty_staged(&tree)?;
+            empty_staged(&tree).context(InUse)?;
         }
         // checked above (or before it was staged): what is left may no longer look clean to Git
         git(dir, &["worktree", "remove", "--force", "--", tree.to_str().context("worktree path is not UTF-8")?])
-            .with_context(|| format!("removing {}", tree.display()))?;
+            .with_context(|| format!("removing {}", tree.display()))
+            .context(InUse)?;
         format!("removed {original}")
     } else {
         "no worktree to remove".to_owned()
@@ -277,6 +289,64 @@ pub fn make_worktree(app: &App, group: &Group, id: i64, by: &str, slug: Option<&
     Ok(format!("{}\nbranch {branch} (new)", shown(&tree)))
 }
 
+/// One integration per repository, even for groups sharing a checkout or during daemon handover.
+fn lock(repo: &Repository) -> Result<std::fs::File> {
+    let path = repo.commondir().join("quattro-merge.lock");
+    let lock = OpenOptions::new().create(true).truncate(false).write(true).open(path)?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+/// Removes the folders of merged steps that were in use then (whoever merges often stands in it):
+/// when a turn ended. Exactly those, and only as [`cleanup`] would at the merge: never with
+/// uncommitted files or newer commits.
+pub fn tidy(app: &App) -> Result<()> {
+    let folders = app.db().merged_folders()?;
+    for f in folders {
+        match tidy_one(app, &f) {
+            Ok(true) => app.db().forget_merged_folder(f.card)?,
+            // (in use, or with files not committed: looked at again after the next turn)
+            Ok(false) => {}
+            Err(e) if e.is::<InUse>() => {}
+            Err(e) => {
+                eprintln!("quattro: the folder of #card-{} stays: {e:#}", f.card);
+                app.db().forget_merged_folder(f.card)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether nothing is left to do for it.
+fn tidy_one(app: &App, f: &MergedFolder) -> Result<bool> {
+    let dir = Path::new(&f.repo);
+    if !dir.join(".git").try_exists()? {
+        return Ok(true);
+    }
+    let repo = Repository::open(dir)?;
+    let _lock = lock(&repo)?;
+    let reference = format!("refs/heads/{}", f.branch);
+    let tip = Oid::from_str(&f.tip)?;
+    // begun again, removed by hand, or worked on since: no longer ours to remove
+    if !app.db().is_done(f.card)? || repo.refname_to_id(&reference).ok() != Some(tip) {
+        return Ok(true);
+    }
+    // (another branch may be checked out for a while)
+    let target = repo.head()?.name()?.to_owned();
+    if !contains(&repo, tip)? {
+        return Ok(false);
+    }
+    if let Some(tree) = worktree(dir, &reference)?
+        && tree.try_exists()?
+        && !staged(&tree)
+        && clean(&tree, true).is_err()
+    {
+        return Ok(false);
+    }
+    cleanup(&repo, dir, &reference, &target, tip)?;
+    Ok(true)
+}
+
 pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) -> Result<String> {
     ensure!(by == BOSS || app.db().lead(group.id)?.name == by, "only the lead or boss can integrate a card");
     let folder = Path::new(&group.cwd);
@@ -284,13 +354,7 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
     ensure!(folder.join(".git").try_exists()?, "no Git checkout at {}; {manual}", folder.display());
     let repo = primary(folder)?;
     let dir = repo.workdir().context("primary repository has no checkout")?;
-    // One integration per repository, even for groups sharing a checkout or during daemon handover.
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(repo.commondir().join("quattro-merge.lock"))?;
-    lock.lock()?;
+    let _lock = lock(&repo)?;
     let card = app.db().card(group.id, id)?;
     let done = card.status == "done";
     ensure!(card.children.is_empty(), "#card-{id} follows its subtasks; integrate the individual cards");
@@ -328,9 +392,20 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
             .with_context(|| format!("{merged}\nCard: could not close #card-{id}; retry quattro merge {id}"))?;
     }
     let summary = format!("{merged}\nCard: #card-{id} done");
-    let cleaned = cleanup(&repo, dir, &reference, target, tip)
-        .with_context(|| format!("{summary}\nCleanup: incomplete; retry the same command"))?;
-    Ok(format!("{summary}\nCleanup: {cleaned}"))
+    match cleanup(&repo, dir, &reference, target, tip) {
+        Ok(cleaned) => {
+            app.db().forget_merged_folder(id)?;
+            Ok(format!("{summary}\nCleanup: {cleaned}"))
+        }
+        Err(e) if e.is::<InUse>() => {
+            let repo = dir.to_str().context("repository path is not UTF-8")?.to_owned();
+            app.db().keep_merged_folder(&MergedFolder { card: id, repo, branch, tip: tip.to_string() })?;
+            Ok(format!(
+                "{summary}\nCleanup: its folder is still in use; Quattro removes it after a turn, once nobody is in it"
+            ))
+        }
+        Err(e) => Err(e.context(format!("{summary}\nCleanup: incomplete; retry the same command"))),
+    }
 }
 
 #[cfg(test)]
@@ -575,10 +650,70 @@ target/
         let tree = p.tree();
         commit(&tree, "delivered");
         let held = OpenOptions::new().read(true).share_mode(3).open(tree.join("file.txt")).unwrap();
-        assert!(format!("{:#}", p.merge().unwrap_err()).contains("Cleanup: incomplete"));
+        assert!(p.merge().unwrap().contains("still in use"), "said, not an error: it is merged");
         assert!(p.done() && tree.join(".git").is_file());
         drop(held);
         p.merge().unwrap();
         assert!(!tree.exists());
+        assert!(p.app.db().merged_folders().unwrap().is_empty());
+    }
+
+    /// Who merges from inside the step's folder holds it until their shell is gone.
+    #[cfg(windows)]
+    #[test]
+    fn a_merged_folder_somebody_stood_in_goes_after_the_turn() {
+        let p = Project::new("stood-in");
+        p.init();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+        let mut shell = std::process::Command::new("cmd")
+            .args(["/c", "pause"])
+            .current_dir(&tree)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        assert!(p.merge().unwrap().contains("still in use"));
+        tidy(&p.app).unwrap();
+        assert!(p.done() && tree.join("file.txt").is_file(), "still in it");
+        shell.kill().unwrap();
+        shell.wait().unwrap();
+        // files nobody committed keep it
+        std::fs::write(tree.join("late.txt"), "x").unwrap();
+        tidy(&p.app).unwrap();
+        assert!(tree.join("late.txt").is_file());
+        std::fs::remove_file(tree.join("late.txt")).unwrap();
+        tidy(&p.app).unwrap();
+        assert!(!tree.exists());
+        assert!(p.app.db().merged_folders().unwrap().is_empty());
+        assert!(git(p.dir(), &["branch", "--list", "q/*"]).unwrap().is_empty(), "its branch too");
+    }
+
+    #[test]
+    fn a_merged_folder_used_again_is_left_alone() {
+        let p = Project::new("used-again");
+        p.init();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+        let branch = format!("q/{}-task", p.card);
+        let tip = git(&tree, &["rev-parse", "HEAD"]).unwrap().trim().to_owned();
+        git(p.dir(), &["merge", "-q", &branch]).unwrap();
+        let repo = p.dir().to_str().unwrap().to_owned();
+        let kept = MergedFolder { card: p.card, repo, branch, tip };
+        let set = |status: &str| {
+            let patch = CardPatch { status: Some(status.into()), ..Default::default() };
+            p.app.db().update_card(p.group.id, p.card, &patch).unwrap();
+        };
+        // begun again
+        set("doing");
+        p.app.db().keep_merged_folder(&kept).unwrap();
+        tidy(&p.app).unwrap();
+        assert!(tree.exists() && p.app.db().merged_folders().unwrap().is_empty());
+        // a commit since
+        set("done");
+        commit(&tree, "more");
+        p.app.db().keep_merged_folder(&kept).unwrap();
+        tidy(&p.app).unwrap();
+        assert!(tree.exists() && p.app.db().merged_folders().unwrap().is_empty());
     }
 }

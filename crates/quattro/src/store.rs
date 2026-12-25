@@ -21,6 +21,7 @@ mod pause;
 mod ready;
 mod threads;
 mod work;
+pub use work::MergedFolder;
 
 pub use im::{Asked, Said, Who};
 pub use now::AtWork;
@@ -1869,6 +1870,19 @@ impl Store {
             params![member_id, message_id],
         )?;
         Ok(())
+    }
+
+    /// Whom a message wakes: at once, and those it reaches later ([`Store::route_held`]).
+    pub fn wakes_whom(&self, message_id: i64) -> Result<(Vec<String>, Vec<String>)> {
+        let mut st = self.conn.prepare(
+            "SELECT m.name, COALESCE(i.not_before, 0) > ? FROM inbox i JOIN members m ON m.id = i.member_id
+             WHERE i.message_id = ? AND m.removed = 0 ORDER BY m.id",
+        )?;
+        let rows = st.query_map([chrono::Utc::now().timestamp_millis(), message_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let (later, now): (Vec<_>, Vec<_>) =
+            rows.collect::<rusqlite::Result<Vec<(String, bool)>>>()?.into_iter().partition(|(_, held)| *held);
+        let names = |l: Vec<(String, bool)>| l.into_iter().map(|(name, _)| name).collect();
+        Ok((names(now), names(later)))
     }
 
     pub fn wake_with(&self, member: &Member, message_id: i64) -> Result<Option<Member>> {
