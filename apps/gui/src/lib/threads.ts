@@ -36,6 +36,19 @@ export const threadTasks = (groups: Group[], id: number) => {
 export const stateOf = (g: Group): ThreadState =>
   g.closed_at ? "done" : g.waiting ? "asks" : g.work?.state === "asks" ? "idle" : (g.work?.state ?? "idle");
 
+/** How a thread stands in the new look, by one rule for the list and the side panel: it failed when its owner's last
+ *  turn did, and is stopped only when somebody stopped the owner. `quiet`: nobody goes on, so it waits for the boss. */
+export type Standing = ThreadState | "failed" | "quiet";
+export function standingOf(g: Group): Standing {
+  const state = stateOf(g);
+  const owner = g.work?.owner ?? "";
+  if (state === "done" || state === "asks") return state;
+  if (g.failed?.includes(owner)) return "failed";
+  if (state === "working") return state;
+  if (g.stopped?.includes(owner)) return "stopped";
+  return state === "stopped" ? "quiet" : state;
+}
+
 /** Whether the group's project has threads beside main, so that a thread has to be named. */
 export const several = (groups: Group[], id: number) => {
   const g = find(groups, id);
@@ -78,6 +91,8 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
   last_at: null,
   at_work: [],
   waited_for: [],
+  failed: [],
+  stopped: [],
 });
 
 /** Where a thread stands: main; waiting for the boss (or stopped, for the boss to look at); someone at work or waiting for something; at rest; closed. */
@@ -86,11 +101,6 @@ export const PARTS = ["main", "needs", "busy", "still", "done"] as const;
  *  was stopped is apart from the questions, and one that waits or rests from those at work. */
 export const NEW_PARTS = ["main", "needs", "failed", "stopped", "busy", "still", "done"] as const;
 export type Part = (typeof NEW_PARTS)[number];
-/** Why a thread stands still: its owner's turn failed, somebody stopped it, or nobody goes on. */
-export interface Still {
-  why: "failed" | "stopped" | "quiet";
-  error: string;
-}
 export interface Placed {
   id: number;
   part: Part;
@@ -110,21 +120,19 @@ function partOf(g: Group): Part {
   return g.at_work?.length || g.waited_for?.length ? "busy" : "still";
 }
 
-function newPartOf(g: Group, why?: Still["why"]): Part {
-  if (g.work && !g.draft) {
-    const state = stateOf(g);
-    // (where nobody goes on, it waits for a word of the boss)
-    if (state === "stopped") return why === "failed" || why === "stopped" ? why : "needs";
-    if (state === "waits") return "still";
-  }
-  return partOf(g);
+function newPartOf(g: Group): Part {
+  if (!g.work || g.draft) return partOf(g);
+  const standing = standingOf(g);
+  if (standing === "failed" || standing === "stopped") return standing;
+  if (standing === "quiet") return "needs";
+  return standing === "waits" ? "still" : partOf(g);
 }
 
 /** The threads in the list's order: by part, in each the latest message first. One split off another stands
  *  right under it when both are in the same part (main is above them all: those split off it are not set in). */
-export function arrange(threads: Group[], newLook = false, still: Record<number, Still> = {}): Placed[] {
+export function arrange(threads: Group[], newLook = false): Placed[] {
   const parts = newLook ? NEW_PARTS : PARTS;
-  const placeOf = (g: Group) => (newLook ? newPartOf(g, still[g.id]?.why) : partOf(g));
+  const placeOf = newLook ? newPartOf : partOf;
   const at = (g: Group) => Date.parse(g.closed_at ?? g.last_at ?? g.created_at) || 0;
   const out: Placed[] = [];
   for (const part of parts) {

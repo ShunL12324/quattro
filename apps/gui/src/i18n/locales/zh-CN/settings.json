@@ -60,6 +60,8 @@
     "motionHelp": "关闭循环动画和大部分过渡，保留状态和操作结果。",
     "newLook": "新界面",
     "newLookHelp": "试用新的布局，还没做完；关闭后和原来一样。",
+    "tasksOff": "这个项目的事都还在一个聊天里。“thread 就是任务”没开。",
+    "tasksOn": "为这个项目打开",
     "reduceMotion": "减少动效"
   },
   "engines": {

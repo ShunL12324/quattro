@@ -25,28 +25,6 @@ export const SCREENS = [
       await w.click(w.page.locator(".thread-heading button"));
     },
   },
-  { name: "chat menu", go: (w) => w.click(at(w, ".head-more button")) }, // (the new look only)
-  {
-    name: "headquarters menu", // (the new look only)
-    async go(w) {
-      await w.click(at(w, HEADQUARTERS));
-      await w.click(at(w, ".head-more button"));
-    },
-  },
-  {
-    name: "chat search", // (the new look only)
-    async go(w) {
-      await w.click(at(w, ".head-more button"));
-      await w.click(w.page.getByRole("menuitem").first());
-    },
-  },
-  {
-    name: "stopped threads", // (the new look only)
-    async go(w) {
-      await w.page.mouse.move(900, 500); // the list holds its order under the pointer
-      await w.page.evaluate(() => window.look.stop());
-    },
-  },
   { name: "new thread", go: (w) => w.click(at(w, ".thread-pane-head .ib")) },
   {
     name: "log of a failure",
@@ -170,6 +148,94 @@ export const SCREENS = [
       await w.page.mouse.wheel(0, 900);
     },
   },
+];
+
+/** With `--new`: the new look's own screens. */
+export const NEW_SCREENS = [
+  { name: "chat menu", go: (w) => w.click(at(w, ".head-more button")) },
+  {
+    name: "headquarters menu",
+    async go(w) {
+      await w.click(at(w, HEADQUARTERS));
+      await w.click(at(w, ".head-more button"));
+    },
+  },
+  {
+    name: "chat search",
+    async go(w) {
+      await w.click(at(w, ".head-more button"));
+      await w.click(w.page.getByRole("menuitem").first());
+    },
+  },
+  {
+    name: "stopped threads",
+    async go(w) {
+      await w.page.mouse.move(900, 500); // the list holds its order under the pointer
+      await w.page.evaluate(() => window.look.stop());
+    },
+  },
+  {
+    name: "settings new look",
+    async go(w) {
+      await w.page.keyboard.press("Control+,");
+      await w.run(0.5);
+      const look = w.page.locator(".settings-dialog .toggle, .settings-dialog [role=switch]").last();
+      await w.click(look);
+      await w.run(0.3);
+      await w.click(look);
+    },
+  },
+  { name: "thread", go: panel },
+  {
+    name: "thread unfolded",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-goal"));
+      await w.run(0.5);
+      await w.click(at(w, ".rp-foldline", "finished"));
+      await w.run(0.5);
+      await w.click(at(w, ".rp-row.is-done", "Keep what was typed"));
+    },
+  },
+  {
+    name: "thread goal changed",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-goalline .tool"));
+    },
+  },
+  {
+    name: "thread file",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-file", "CheckoutForm.tsx"));
+    },
+  },
+  {
+    name: "thread step",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".rp-row", "Tests for declined"));
+    },
+  },
+  {
+    name: "headquarters",
+    async go(w) {
+      await w.click(at(w, HEADQUARTERS));
+      await panel(w);
+    },
+  },
+  ...[
+    ["thread done", "Larger buttons"],
+    ["thread failed", "What do people search"],
+    ["thread without steps", "Search feels slow"],
+  ].map(([name, title]) => ({
+    name,
+    async go(w) {
+      await w.click(at(w, ".thread-pane .thread-row", title));
+      await panel(w);
+    },
+  })),
 ];
 
 /** Each begins on the main window and has its length, so that two films stay in step. */
