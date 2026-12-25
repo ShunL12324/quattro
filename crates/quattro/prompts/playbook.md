@@ -44,6 +44,6 @@ quattro guide board|worktree|usage{{lead_topics}}
 quattro reload [NAME]                                  # reload MCP/skills, then end turn (NAME: lead only)
 ```
 
-- Write message text to a file in `{{scratch}}` and pass `--file PATH` (or `quattro say - <<'EOF'` in bash) instead of shell-quoting text, so shells do not mangle backticks, `$`, or `\`.
+- Write the exact message to a UTF-8 file in `{{scratch}}`, then run `quattro say --file PATH` (or `quattro ask --file PATH` for a decision). The receipt `posted #N` confirms it reached the chat.
 - `![what it shows](PATH)`, `[name](PATH)` (`<PATH>` with spaces) or `--attach` puts a file into the chat; a bare path does not.
 - The knowledge base, separate from the project's files, holds what outlasts this work: decisions, taste, facts about machines. Search it before you ask. Reports and logs go in the chat.

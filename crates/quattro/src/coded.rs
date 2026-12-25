@@ -141,6 +141,13 @@ impl Notice {
         }
     }
 
+    /// The same, late because the boss had paused.
+    pub fn of_pause(mut self) -> Self {
+        self.params["paused"] = json!(true);
+        self.text = self.text.replace("Quattro was not running", "the boss had paused");
+        self
+    }
+
     /// A member's wake-up whose condition holds now, with the tail of the check's output.
     pub fn wake_condition(member: &str, id: i64, note: &str, at: &str, checks: i64, cmd: &str, out: &str) -> Self {
         let mut text = format!("@{member} wake-up #{id}: {note} (condition met at {at} after {checks} checks: {cmd})");

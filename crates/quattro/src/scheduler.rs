@@ -119,18 +119,29 @@ fn idle_from_start(app: &Arc<App>) {
 /// The idle members whose engine process is put away now: idle for their engine's
 /// [`engine::park_after`] (its conversation is kept; the next message brings it back). A shared
 /// process counts from its most recently idle member, so one member idle for long does not take
-/// it from another that just finished. While memory is `short` they all go sooner.
-fn due_to_park(idle: &HashMap<i64, Idle>, running: impl Fn(i64) -> bool, now: Instant, short: bool) -> Vec<i64> {
+/// it from another that just finished. While memory is `short` they all go sooner,
+/// `paused` members at once (a shared process once nobody else needs it).
+fn due_to_park(
+    idle: &HashMap<i64, Idle>,
+    running: impl Fn(i64) -> bool,
+    paused: impl Fn(i64) -> bool,
+    now: Instant,
+    short: bool,
+) -> Vec<i64> {
     let after = |engine: &str| if short { places::PARK_SHORT } else { engine::park_after(engine) };
     let mut latest: HashMap<&str, Instant> = HashMap::new();
-    for i in idle.values().filter(|i| engine::shared_process(&i.engine)) {
+    for (_, i) in idle.iter().filter(|(id, i)| engine::shared_process(&i.engine) && !paused(**id)) {
         let at = latest.entry(i.engine.as_str()).or_insert(i.since);
         *at = (*at).max(i.since);
     }
     idle.iter()
         .filter(|(id, i)| {
-            let since = latest.get(i.engine.as_str()).copied().unwrap_or(i.since);
-            !running(**id) && now.saturating_duration_since(since) >= after(&i.engine)
+            let shared = latest.get(i.engine.as_str()).copied();
+            if running(**id) || (paused(**id) && shared.is_none()) {
+                return !running(**id);
+            }
+            let since = shared.unwrap_or(i.since);
+            now.saturating_duration_since(since) >= after(&i.engine)
         })
         .map(|(id, _)| *id)
         .collect()
@@ -153,10 +164,11 @@ fn tick(app: &Arc<App>) -> Result<()> {
 
 fn park_idle(app: &Arc<App>) {
     let short = places::short(app);
+    let paused = app.db().paused_members().unwrap_or_default();
     let due: Vec<i64> = {
         let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
         let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
-        let due = due_to_park(&idle, |id| running.contains_key(&id), Instant::now(), short);
+        let due = due_to_park(&idle, |id| running.contains_key(&id), |id| paused.contains(&id), Instant::now(), short);
         for id in &due {
             idle.remove(id);
         }
@@ -205,6 +217,8 @@ pub(crate) struct Turn {
     reload: bool,
     /// Where the engine's handoff reports go (RunHandle::handoff).
     handoff: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
+    /// The boss pauses during the turn (RunHandle::pausing).
+    pausing: Arc<crate::pause::Pausing>,
     /// Set when the member is dismissed during the turn (RunHandle::dismissed).
     dismissed: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -399,6 +413,7 @@ fn begin(
         fork: None,
         reload: false,
         handoff: Arc::default(),
+        pausing: Arc::default(),
         dismissed: Arc::default(),
     };
     let there = app.idle.lock().unwrap_or_else(|e| e.into_inner()).remove(&turn.member.id).is_some_and(|i| i.live);
@@ -414,9 +429,11 @@ fn begin(
             hooks: hooks_tx,
             read_upto: Arc::new(read_upto.into()),
             handoff: turn.handoff.clone(),
+            pausing: turn.pausing.clone(),
             dismissed: turn.dismissed.clone(),
         },
     );
+    crate::pause::ask(app, turn.member.id, turn.group.id);
     app.emit_member(&turn.member);
     app.emit(Event::Run { group_id: turn.group.id, run: turn.run.clone() });
     turn
@@ -448,6 +465,9 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                 return;
             }
             asides.next(&a);
+            if !a.action.is_step() {
+                t.pausing.safe_point(&t.stop);
+            }
             // the store is let go before the event (App::emit_member reads it again)
             let set = app.db().set_activity(member_id, &a.line, Some(&a.action));
             if let Ok(m) = set {
@@ -476,6 +496,8 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         let scratch = app.scratch_dir(member_id);
         let (run_id, group_id) = (t.run.id, t.group.id);
         let step = |files: Vec<String>| {
+            // (the step before is done, this one has hardly begun)
+            t.pausing.safe_point(&t.stop);
             let (steps, files) = {
                 let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
                 s.add(files, &cwd, &scratch);
@@ -532,6 +554,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             hooks: t.hooks.as_mut(),
             activity: &report,
             said: &said,
+            posted: &|| app.db().run_posted(group_id, run_id),
             step: &step,
             usage: &usage,
             quota: &quota,
@@ -564,6 +587,8 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     let dismissed =
         t.dismissed.load(std::sync::atomic::Ordering::SeqCst) || app.db().active_member(t.member.id).is_err();
     app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, Idle::now(&t.member.engine, true));
+    // the boss paused: it goes on later, nothing has failed
+    let paused = t.pausing.cut().filter(|_| !out.ok);
     let settled = (|| -> Result<(Run, Option<Member>)> {
         let db = app.db();
         if out.session.is_some() {
@@ -571,6 +596,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         }
         let (run_status, member_status) = match (out.ok, out.stopped) {
             (true, _) => ("ok", "idle"),
+            _ if paused.is_some() => ("stopped", "idle"),
             (false, true) => ("stopped", "stopped"),
             (false, false) => ("failed", "error"),
         };
@@ -579,14 +605,15 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         } else {
             db.release_run(t.run.id)?;
         }
-        let run = db.finish_run(t.run.id, run_status, out.error.as_deref())?;
+        let error = out.error.as_deref().filter(|_| paused.is_none());
+        let run = db.finish_run(t.run.id, run_status, error)?;
         // dismissed during the turn (and maybe back already): the turn ended because of that, so
         // it leaves the member as it is, says nothing and wakes nobody (GitHub #2)
         if dismissed {
             return Ok((run, None));
         }
-        let activity = if out.ok { String::new() } else { out.error.clone().unwrap_or_default() };
-        let member = db.set_status(t.member.id, member_status, &engine::one_line(&activity, 200))?;
+        let activity = if out.ok { "" } else { error.unwrap_or_default() };
+        let member = db.set_status(t.member.id, member_status, &engine::one_line(activity, 200))?;
         Ok((run, Some(member)))
     })();
     match settled {
@@ -603,7 +630,10 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             if app.db().take_reload_wake(t.member.id).unwrap_or(false) && out.ok {
                 app.notify(t.group.id, crate::coded::Notice::reloaded(&t.member.name), &[&t.member.name]);
             }
-            if !out.ok && !out.stopped {
+            if let Some(since) = &paused {
+                crate::pause::settled(app, &m, since);
+            }
+            if !out.ok && !out.stopped && paused.is_none() {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
                 app.system_message(t.group.id, crate::coded::Notice::turn_failed(&t.member.name, &why));
                 // and its lead hears of it, woken (only it sees this)
@@ -617,7 +647,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         Err(e) => eprintln!("quattro: settling run {}: {e:#}", t.run.id),
     }
     // its builds do not go on without it
-    if out.stopped || dismissed {
+    if (out.stopped && paused.is_none()) || dismissed {
         let (home, group, name) = (app.cfg.home.clone(), t.group.id.to_string(), t.member.name.clone());
         tokio::task::spawn_blocking(move || crate::heavy::end_of(&home, &group, &name));
     }
@@ -715,13 +745,13 @@ mod tests {
             (6, idle_for(now, "other", 10)),
         ]
         .into();
-        assert_eq!(sorted(due_to_park(&idle, |_| false, now, false)), vec![2, 4, 6]);
+        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now, false)), vec![2, 4, 6]);
         // a member working again is not put away
-        assert_eq!(sorted(due_to_park(&idle, |id| id == 4, now, false)), vec![2, 6]);
+        assert_eq!(sorted(due_to_park(&idle, |id| id == 4, |_| false, now, false)), vec![2, 6]);
         // while memory is short they go after seconds, whatever their engine
-        assert_eq!(sorted(due_to_park(&idle, |_| false, now, true)), vec![1, 2, 3, 4, 5, 6]);
+        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now, true)), vec![1, 2, 3, 4, 5, 6]);
         let just = HashMap::from([(1, idle_for(now, "claude", 0))]);
-        assert!(due_to_park(&just, |_| false, now, true).is_empty());
+        assert!(due_to_park(&just, |_| false, |_| false, now, true).is_empty());
     }
 
     #[test]
@@ -730,10 +760,22 @@ mod tests {
         // codex member 1 idle for long, member 2 finished a minute ago: the app-server stays
         let mut idle: HashMap<i64, Idle> =
             [(1, idle_for(now, "codex", 30)), (2, idle_for(now, "codex", 1)), (3, idle_for(now, "claude", 5))].into();
-        assert_eq!(due_to_park(&idle, |_| false, now, false), vec![3]);
+        assert_eq!(due_to_park(&idle, |_| false, |_| false, now, false), vec![3]);
         // all of them idle long enough: put away together
         idle.insert(2, idle_for(now, "codex", 10));
-        assert_eq!(sorted(due_to_park(&idle, |_| false, now, false)), vec![1, 2, 3]);
+        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now, false)), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn paused_members_are_put_away_at_once() {
+        let now = Instant::now();
+        let mut idle: HashMap<i64, Idle> =
+            [(1, idle_for(now, "claude", 0)), (2, idle_for(now, "codex", 0)), (3, idle_for(now, "codex", 0))].into();
+        // codex member 3 of another project has just worked: the process they share stays
+        assert_eq!(due_to_park(&idle, |_| false, |id| id < 3, now, false), vec![1]);
+        idle.remove(&3);
+        assert_eq!(sorted(due_to_park(&idle, |_| false, |id| id < 3, now, false)), vec![1, 2]);
+        assert!(due_to_park(&idle, |_| true, |_| true, now, false).is_empty(), "a turn at work ends first");
     }
 
     #[test]
@@ -811,6 +853,39 @@ mod tests {
         let hint = format!("(10 older unseen; `quattro read --before {}`)", chat[10].id);
         assert!(turn.prompt.contains(&hint), "{}", turn.prompt);
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// The boss pauses during a turn: it ends as stopped, not as failed, whatever its engine said; the
+    /// member is free, its messages and its session are kept, and it goes on with them.
+    #[tokio::test]
+    async fn a_pause_ends_a_turn_without_a_failure() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 4, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            (g.id, db.create_member(g.id, "kai", false, &claude).unwrap())
+        };
+        app.post(g, BOSS, "@kai go", &MessageExtra::default()).unwrap();
+        let turn = prepare(&app, &kai).unwrap().expect("kai's turn starts");
+        crate::pause::pause(&app, Some(g)).unwrap();
+        turn.pausing.safe_point(&turn.stop);
+        let out = Outcome { error: Some("gone".into()), session: Some("s1".into()), ..Default::default() };
+        settle(&app, &turn, out, 0);
+        let m = app.db().member(kai.id).unwrap();
+        assert_eq!((m.status.as_str(), m.activity.as_str(), m.session_id.as_deref()), ("idle", "", Some("s1")));
+        let run = app.db().run(turn.run.id).unwrap();
+        assert_eq!((run.status.as_str(), run.error), ("stopped", None));
+        assert!(app.db().members_to_wake().unwrap().is_empty());
+        crate::pause::go_on(&app, Some(g)).unwrap();
+        let kai = app.db().members_to_wake().unwrap()[0].clone();
+        let again = prepare(&app, &kai).unwrap().expect("it goes on");
+        assert!(again.prompt.contains("@kai go") && again.prompt.contains("pause"), "{}", again.prompt);
+        assert_eq!(again.member.session_id.as_deref(), Some("s1"));
     }
 
     /// GitHub #2: a member dismissed while its turn winds down. The turn ends (here as the engine
