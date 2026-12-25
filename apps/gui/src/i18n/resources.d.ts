@@ -989,6 +989,10 @@ export interface Resources {
     "thread_owner": "{{member}} answers for this thread now (before: {{before}})";
     "thread_goal": "Goal: {{goal}}";
     "thread_ready": "The thread “{{title}}” is done, so this one can go on";
+    "thread_gone": "The thread “{{title}}”, which this one waited on, was deleted before it was done";
+    "thread_still": "Nothing goes on here and there is no result yet: {{owner}} takes a look";
+    "same_files_one": "The thread “{{title}}” changes the same file";
+    "same_files_other": "The thread “{{title}}” changes {{count}} of the same files";
     "message_moved": "#{{id}} went to the thread “{{title}}”";
     "message_moved_back": "You took #{{id}} back here";
     "message_taken_back": "You took #{{id}} back from this thread";
@@ -1049,6 +1053,9 @@ export interface Resources {
       "thread_owner": "New owner";
       "thread_goal": "Goal";
       "thread_ready": "Can go on";
+      "thread_gone": "Deleted";
+      "thread_still": "Stands still";
+      "same_files": "Same files";
       "message_moved": "Moved";
       "message_moved_back": "Moved back";
       "message_taken_back": "Taken back";
