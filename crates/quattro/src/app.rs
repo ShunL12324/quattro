@@ -1588,9 +1588,9 @@ impl App {
         Ok(card)
     }
 
-    /// Changes a card as `by` asks. Only the lead and the boss (or `quattro merge`, as one of them)
-    /// close a card: done is what frees the cards waiting on it, and the lead checks the work
-    /// first. A card given to someone else wakes them, unless it still waits on other cards.
+    /// Changes a card as `by` asks. The lead and the boss (or `quattro merge`, as one of them) close
+    /// any card, its assignee one with nothing to merge. A card given to someone else wakes them,
+    /// and tells them what it still waits on.
     pub fn update_card(&self, group_id: i64, by: &str, id: i64, mut patch: CardPatch) -> Result<Card> {
         if let Some(a) = patch.assignee.as_mut().filter(|a| !a.is_empty()) {
             *a = self.member(group_id, a)?.name;
@@ -1598,26 +1598,35 @@ impl App {
         let lead = self.db().lead(group_id)?.name;
         let before = self.db().card(group_id, id)?;
         if patch.status.as_deref() == Some("done") && before.status != "done" && by != BOSS && by != lead {
-            return Err(coded(
-                "card_done_lead_only",
-                json!({ "card": id, "lead": lead }),
-                format!(
-                    "only the lead closes a card: hand #card-{id} back to @{lead} (what you did, where, how you \
-                     checked it); the lead moves it to done or runs quattro merge {id}"
-                ),
-            ));
+            if before.assignee.as_deref() != Some(by) {
+                return Err(coded(
+                    "card_done_lead_only",
+                    json!({ "card": id, "lead": lead }),
+                    format!("#card-{id} is not yours: its assignee or @{lead} closes it"),
+                ));
+            }
+            let cwd = self.db().group(group_id)?.cwd;
+            if let Some(branch) = crate::facts::unmerged(std::path::Path::new(&cwd), id)? {
+                return Err(coded(
+                    "card_done_unmerged",
+                    json!({ "card": id, "branch": branch, "lead": lead }),
+                    format!(
+                        "#card-{id} has work on {branch} that is not merged, and merging closes it: hand it back to \
+                         @{lead} (what you did, how you checked it), who runs quattro merge {id}"
+                    ),
+                ));
+            }
         }
         let card = self.change_cards(group_id, |db| db.update_card(group_id, id, &patch))?;
-        // given to someone else: they are told, once it can start (a card still waiting on others
-        // tells its assignee when it is free)
+        // given to someone else: they are told, and what it still waits on
         if let Some(to) = card.assignee.as_deref()
             && patch.assignee.is_some()
             && before.assignee.as_deref() != Some(to)
             && to != by
             && card.status != "done"
-            && card.waiting_on.is_empty()
         {
-            let mut notice = crate::coded::Notice::card_assigned(card.id, &card.title, to);
+            let unfinished = crate::prompts::not_finished(&card, &self.db().cards(group_id)?);
+            let mut notice = crate::coded::Notice::card_assigned_early(card.id, &card.title, to, unfinished);
             if !patch.facts.is_empty() {
                 notice.params["facts"] = json!(patch.facts);
             }
@@ -1647,7 +1656,7 @@ impl App {
     /// Changes cards, then tells the app about every card that changed with it (a parent follows
     /// its subtasks; cards waiting on one that is done are free), and wakes whom it concerns:
     /// - a card done that was the last one another waited on: that card's assignee may start (no
-    ///   assignee: the lead is told);
+    ///   assignee: the lead is told). One who has begun is woken only when nothing else goes on;
     /// - a parent done because its last subtask is: the lead checks the result.
     fn change_cards(&self, group_id: i64, change: impl FnOnce(&Store) -> Result<Card>) -> Result<Card> {
         let (before, card, after, lead) = {
@@ -1687,6 +1696,17 @@ impl App {
                     continue;
                 }
                 let who = c.assignee.as_deref();
+                if let Some(who) = who.filter(|_| c.status == "doing") {
+                    // At work, or handed in: news. (A turn that ends with the card still open is
+                    // reminded of it: Store::remind_ready.)
+                    let busy = c.open.is_some()
+                        || self
+                            .member(group_id, who)
+                            .is_ok_and(|m| self.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id));
+                    let notice = crate::coded::Notice::card_free(done.id, c.id, &c.title, who);
+                    self.notify(group_id, notice, if busy { &[] } else { std::slice::from_ref(&who) });
+                    continue;
+                }
                 let notice = crate::coded::Notice::card_ready(done.id, c.id, &c.title, who);
                 self.notify(group_id, notice, &[who.unwrap_or(&lead)]);
             }
@@ -1848,11 +1868,11 @@ mod tests {
                 .count()
         };
 
-        // done: a member is refused, with what to do instead; the lead and the boss may
+        // done: of a card that is not theirs a member is refused; the lead and the boss may
         let a = card("a", &[]);
         app.update_card(g.id, "kai", a.id, status("doing")).unwrap();
         let refused = app.update_card(g.id, "kai", a.id, status("done")).unwrap_err();
-        assert!(format!("{refused:#}").contains("hand #card-"), "{refused:#}");
+        assert!(format!("{refused:#}").contains("is not yours"), "{refused:#}");
         assert_eq!(app.db().card(g.id, a.id).unwrap().status, "doing");
         app.update_card(g.id, "lead", a.id, status("done")).unwrap();
         let b = card("b", &[]);
@@ -1897,11 +1917,14 @@ mod tests {
         // taken by oneself: nobody to wake
         app.update_card(g.id, "mira", c.id, assign("mira")).unwrap();
         assert_eq!(told(&mira), told_mira);
-        // still waiting on another card: told when it is free, not now
+        // still waiting on another card: told at once, with what is not finished, and when it is free
         let first = card("first", &[]);
         let later = card("later", &[first.id]);
         app.update_card(g.id, "lead", later.id, assign("kai")).unwrap();
-        assert_eq!(told(&kai), told_kai);
+        assert_eq!(told(&kai), told_kai + 1);
+        let last = app.db().pending(kai.id).unwrap().pop().unwrap();
+        let read = crate::prompts::format_message(&last, true);
+        assert!(read.contains(&format!("not finished yet: #card-{} [todo] first (unassigned)", first.id)), "{read}");
         app.update_card(g.id, "lead", first.id, status("done")).unwrap();
         let ready = app.db().pending(kai.id).unwrap();
         assert!(ready.iter().any(|x| x.meta.as_ref().is_some_and(|v| v["code"] == "card_ready")), "{ready:?}");
@@ -2095,9 +2118,9 @@ mod tests {
         let mut events = app.subscribe();
 
         set_status(&app, &g, a1.id, "done");
-        assert!(woken_by(&app, &g, "kai").is_empty(), "b still waits on a2");
+        assert_eq!(woken_by(&app, &g, "kai"), ["card_assigned"], "b still waits on a2");
         set_status(&app, &g, a2.id, "done");
-        assert_eq!(woken_by(&app, &g, "kai"), ["card_ready"]);
+        assert_eq!(woken_by(&app, &g, "kai"), ["card_assigned", "card_ready"]);
         // c has no assignee: the lead is told
         assert_eq!(woken_by(&app, &g, "lead"), ["card_ready"]);
         // the waiting cards were sent to the app as they changed
@@ -2113,7 +2136,38 @@ mod tests {
         app.update_card(g.id, BOSS, b.id, CardPatch { title: Some("b2".into()), ..Default::default() }).unwrap();
         set_status(&app, &g, b.id, "doing");
         set_status(&app, &g, b.id, "done");
-        assert_eq!(woken_by(&app, &g, "kai").len(), 1);
+        assert_eq!(woken_by(&app, &g, "kai").len(), 2);
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    /// Who began before the last was done is woken by it only when nothing else would go on.
+    #[test]
+    fn who_has_begun_hears_it_as_news() {
+        let (app, g, home) = team_app("begun");
+        let kai = app.member(g.id, "kai").unwrap();
+        let begun = |title: &str| {
+            let first = app.create_card(g.id, "lead", "first", "", None, None, &[]).unwrap();
+            let next = app.create_card(g.id, "lead", title, "", Some("kai"), None, &[first.id]).unwrap();
+            set_status(&app, &g, next.id, "doing");
+            (first.id, next.id)
+        };
+        let (first, _) = begun("resting");
+        set_status(&app, &g, first, "done");
+        assert_eq!(woken_by(&app, &g, "kai"), ["card_assigned", "card_free"], "nobody else would go on");
+
+        let (first, next) = begun("handed in");
+        let open = crate::model::CardOpen {
+            kind: crate::model::SaidKind::Finished,
+            by: "kai".into(),
+            message: 1,
+            at: crate::model::now(),
+        };
+        app.db().set_card_open(g.id, next, Some(&open)).unwrap();
+        let before = app.db().pending(kai.id).unwrap().len();
+        set_status(&app, &g, first, "done");
+        assert_eq!(app.db().pending(kai.id).unwrap().len(), before);
+        let last = app.db().messages(g.id, 0, None, 1).unwrap().pop().unwrap();
+        assert_eq!(last.meta.unwrap()["code"], "card_free", "said in the chat");
         let _ = std::fs::remove_dir_all(home);
     }
 
@@ -2125,12 +2179,16 @@ mod tests {
         let k2 = app.create_card(g.id, "lead", "k2", "", Some("kai"), Some(p.id), &[k1.id]).unwrap();
         let next = app.create_card(g.id, "lead", "next", "", Some("kai"), None, &[p.id]).unwrap();
         set_status(&app, &g, k1.id, "done");
-        assert_eq!(woken_by(&app, &g, "kai"), ["card_assigned", "card_ready"], "k2 can start");
+        assert_eq!(
+            woken_by(&app, &g, "kai"),
+            ["card_assigned", "card_assigned", "card_assigned", "card_ready"],
+            "k2 can start"
+        );
         assert!(woken_by(&app, &g, "lead").is_empty());
         set_status(&app, &g, k2.id, "done");
         assert_eq!(app.db().card(g.id, p.id).unwrap().status, "done");
         assert_eq!(woken_by(&app, &g, "lead"), ["card_children_done"]);
-        assert_eq!(woken_by(&app, &g, "kai"), ["card_assigned", "card_ready", "card_ready"], "then `next`");
+        assert_eq!(woken_by(&app, &g, "kai")[3..], ["card_ready", "card_ready"], "then `next`");
         assert!(app.db().card(g.id, next.id).unwrap().waiting_on.is_empty());
         let _ = std::fs::remove_dir_all(home);
     }

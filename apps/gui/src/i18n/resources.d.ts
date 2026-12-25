@@ -706,7 +706,6 @@ export interface Resources {
     "daemon_timeout": "The background service did not come up on port {{port}} within {{seconds}} s. See ~/.quattro/daemon.log.";
     "daemon_exited": "The background service stopped while starting ({{status}}). The end of ~/.quattro/daemon.log:\n{{log}}";
     "card_parent_derived": "A parent task moves with its subtasks; it can't be moved manually.";
-    "card_waiting": "#{{id}} can't start yet: it waits on {{waiting_on}}.";
     "remote_offline": "That computer cannot be reached right now (it may be off, or busy). Try again in a moment.";
     "remote_forbidden": "That can only be done on the computer itself.";
     "revoked": "That computer has removed this one.";
@@ -731,7 +730,8 @@ export interface Resources {
     "launch_program_in_shell": "{{program}} is not a file on PATH, but your login shell runs it (an alias or a function)";
     "launch_shell_missing": "{{program}} was not found in {{shell}}";
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
-    "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
+    "card_done_unmerged": "#card-{{card}} has work on {{branch}} that is not merged: @{{lead}} merges it, and that closes it.";
+    "card_done_lead_only": "#card-{{card}} is closed by its assignee or by @{{lead}}.";
     "thread_closed": "This thread is done. Reopen it to go on.";
     "thread_tasks_off": "This action needs task threads. You can open an ordinary thread here, or turn on “A thread is a task” in project settings.";
     "already_moved": "This message was moved already.";
@@ -1039,6 +1039,7 @@ export interface Resources {
     "resume_command": "Last reported command: {{command}}";
     "turn_failed": "{{member}}'s turn failed: {{error}}. Pending messages are kept; send a message or retry on the member page to continue.";
     "card_ready": "#card-{{done}} is done; {{member}} can start #card-{{card}} ({{title}})";
+    "card_free": "#card-{{done}} is done; #card-{{card}} ({{title}}), which {{member}} has begun, waits on nothing now";
     "card_ready_nobody": "#card-{{done}} is done; #card-{{card}} ({{title}}) is ready to assign";
     "card_children_done": "All subtasks of #card-{{card}} ({{title}}) are done; ready for lead review";
     "reloaded": "{{member}} reloaded MCP servers and skills and resumed";
@@ -1103,6 +1104,7 @@ export interface Resources {
       "resume_turn": "Resuming work";
       "turn_failed": "Turn failed";
       "card_ready": "Task ready";
+      "card_free": "Task no longer waits";
       "card_assigned": "Task assigned";
       "card_children_done": "All subtasks done";
       "reloaded": "Reloaded";
