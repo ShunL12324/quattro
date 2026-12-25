@@ -724,8 +724,13 @@ impl App {
             }
             // A decision request waits under 待你决定 until the boss answers; only the lead asks.
             if extra.ask {
-                if !members.iter().any(|m| m.name == sender && m.is_lead) {
-                    bail!("only the lead asks the boss for a decision; members bring it to @lead");
+                let lead = members.iter().find(|m| m.is_lead);
+                if lead.is_none_or(|l| l.name != sender) {
+                    let who = lead.map_or("lead", |l| &l.name);
+                    // (in a thread its owner asks)
+                    let what =
+                        if db.group(group_id)?.project.is_some() { "who answers for this thread" } else { "the lead" };
+                    bail!("only {who}, {what}, asks the boss for a decision; bring it to @{who}");
                 }
                 if !mentions.iter().any(|n| n == BOSS) {
                     mentions.insert(0, BOSS.to_string());
