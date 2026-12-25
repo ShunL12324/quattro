@@ -181,17 +181,6 @@ impl Notice {
         }
     }
 
-    pub fn chain_paused(count: i64) -> Self {
-        Self {
-            code: "chain_paused",
-            params: json!({ "count": count }),
-            text: format!(
-                "Since the boss last spoke, members have woken each other {count} times in a row, so the team has \
-                 paused; it carries on when the boss speaks."
-            ),
-        }
-    }
-
     /// Sent only to the member who owned the interrupted work.
     pub fn resume_turn(member: &str, since: &str, command: Option<&str>, paused: bool) -> Self {
         let seconds = chrono::DateTime::parse_from_rfc3339(since)
@@ -491,7 +480,7 @@ impl Notice {
             code: "desk_notes",
             params: json!({ "owner": owner }),
             text: format!(
-                "@{owner} you are the front desk now, and start with a small memory from your next turn on. Write down \
+                "@{owner} you are Headquarters now, this project's main chat, and start with a small memory from your next turn on. Write down \
                  what is under way and stands nowhere else, in the knowledge base as `{file}` (`quattro lib add {file} \
                  --summary \"…\"`, or `update`; under 6,000 characters): what you promised the boss, what you wait for, \
                  what each of your wake-ups is about, open cards that need a word, and decisions not in the knowledge \
@@ -562,7 +551,6 @@ mod tests {
             }})
         );
         assert!(Notice::member_joined("lead", "noor", "agy", None, "QA", "tests").text.ends_with("(agy): QA. tests"));
-        assert_eq!(Notice::chain_paused(30).meta()["params"]["count"], 30);
     }
 
     #[test]

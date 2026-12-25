@@ -1,5 +1,6 @@
 //! Checks that passed, by the exact content they passed on: `quattro heavy` says so instead of running
-//! the same check on the same files again, whoever asks and in whichever worktree.
+//! the same check on the same files again, whoever asks and in whichever worktree. Failures are kept
+//! beside them, for whoever looks at the work (crate::facts).
 //!
 //! The content is every file git would commit now, changed and new ones included, as one tree. What git
 //! ignores (installed packages, build output) and the tools themselves are not in it: `--again` is for those.
@@ -14,7 +15,8 @@ use sha2::{Digest, Sha256};
 /// A pass is forgotten after so many days.
 const KEPT: u64 = 14 * 24 * 60 * 60;
 
-#[derive(Serialize, Deserialize, Debug)]
+/// A check that ran: it passed, or failed with `code`.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Pass {
     pub member: String,
     /// The command in a few words (crate::leftovers::brief).
@@ -22,11 +24,21 @@ pub struct Pass {
     /// When it ended, and how long it took (seconds).
     pub at: i64,
     pub took: u64,
+    /// Its exit code.
+    #[serde(default)]
+    pub code: i32,
+    /// The content it ran on (empty: the files changed meanwhile), and the branch.
+    #[serde(default)]
+    pub tree: String,
+    #[serde(default)]
+    pub branch: String,
 }
 
 /// A check on the content of a folder now.
 pub struct Check {
     file: PathBuf,
+    tree: String,
+    branch: String,
 }
 
 impl Check {
@@ -48,7 +60,8 @@ impl Check {
             h.update([0]);
         }
         let key: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        Some(Self { file: home.join("heavy").join("passed").join(key) })
+        let branch = git(dir, &[], &["symbolic-ref", "--short", "-q", "HEAD"]).unwrap_or_default();
+        Some(Self { file: runs(home).join(key), tree, branch })
     }
 
     pub fn passed(&self) -> Option<Pass> {
@@ -57,6 +70,17 @@ impl Check {
     }
 
     pub fn remember(&self, pass: &Pass) -> Result<()> {
+        self.keep(&self.file, Pass { tree: self.tree.clone(), branch: self.branch.clone(), ..pass.clone() })
+    }
+
+    /// It failed: a pass on this content before was luck. `known`: the files are still the same.
+    pub fn failed(&self, run: &Pass, known: bool) -> Result<()> {
+        let _ = std::fs::remove_file(&self.file);
+        let tree = if known { self.tree.clone() } else { String::new() };
+        self.keep(&self.file.with_extension("failed"), Pass { tree, branch: self.branch.clone(), ..run.clone() })
+    }
+
+    fn keep(&self, file: &Path, run: Pass) -> Result<()> {
         let dir = self.file.parent().context("no folder")?;
         std::fs::create_dir_all(dir)?;
         for old in std::fs::read_dir(dir)?.flatten() {
@@ -65,18 +89,51 @@ impl Check {
                 let _ = std::fs::remove_file(old.path());
             }
         }
-        Ok(std::fs::write(&self.file, serde_json::to_string(pass)?)?)
-    }
-
-    /// It failed on this content: a pass before was luck.
-    pub fn forget(&self) {
-        let _ = std::fs::remove_file(&self.file);
+        Ok(std::fs::write(file, serde_json::to_string(&run)?)?)
     }
 
     /// The same check on the same content.
     pub fn same(&self, other: &Self) -> bool {
         self.file == other.file
     }
+}
+
+fn runs(home: &Path) -> PathBuf {
+    home.join("heavy").join("passed")
+}
+
+/// Every check still remembered, passed or failed, the newest first.
+pub fn all(home: &Path) -> Vec<Pass> {
+    let since = chrono::Utc::now().timestamp() - KEPT as i64;
+    let files = std::fs::read_dir(runs(home)).into_iter().flatten().flatten();
+    let mut all: Vec<Pass> = files
+        .filter_map(|f| serde_json::from_str(&std::fs::read_to_string(f.path()).ok()?).ok())
+        .filter(|p: &Pass| p.at > since)
+        .collect();
+    all.sort_by_key(|p| std::cmp::Reverse(p.at));
+    all
+}
+
+/// The content of a checkout as checks know it.
+pub fn tree(dir: &Path) -> Option<String> {
+    content(dir).map(|(tree, _)| tree)
+}
+
+/// A command in a few words (crate::leftovers::brief); of checks in a shell, the checks.
+pub fn brief(program: &str, args: &[String]) -> String {
+    let words = |cmd: &[String]| crate::leftovers::brief(&cmd[0], &cmd[1..]);
+    let cmd: Vec<String> = std::iter::once(program.to_string()).chain(args.iter().cloned()).collect();
+    match args.last() {
+        Some(script) if script.contains(' ') && is_check(&cmd) => {
+            chain(script).iter().map(|c| words(c)).collect::<Vec<_>>().join(" && ")
+        }
+        _ => words(&cmd),
+    }
+}
+
+/// The commands of a script like `a && b`.
+fn chain(script: &str) -> Vec<Vec<String>> {
+    script.split("&&").map(|c| c.split_whitespace().map(String::from).collect()).collect()
 }
 
 /// Variables that change what a check does. The rest of the environment differs from member to member.
@@ -133,12 +190,14 @@ fn is_check(cmd: &[String]) -> bool {
         "go" => matches!(word, "test" | "vet"),
         "node" => has("--test"),
         "python" | "python3" | "py" => args.first() == Some(&"-m") && is_check(&rest(1)),
-        // one plain command in a shell
+        // plain commands in a shell, each only when the one before passed
         "bash" | "sh" | "zsh" => match args[..] {
             ["-c" | "-lc", script]
-                if script.chars().all(|c| c.is_alphanumeric() || c == ' ' || "-_./:=@+".contains(c)) =>
+                if script
+                    .split("&&")
+                    .all(|c| c.chars().all(|c| c.is_alphanumeric() || c == ' ' || "-_./:=@+".contains(c))) =>
             {
-                is_check(&script.split_whitespace().map(String::from).collect::<Vec<_>>())
+                chain(script).iter().all(|c| is_check(c))
             }
             _ => false,
         },
@@ -173,7 +232,14 @@ fn stays_inside(args: &[&str]) -> bool {
 }
 
 fn git(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Result<String> {
-    let out = Command::new("git").current_dir(dir).envs(env.iter().copied()).args(args).output()?;
+    let mut cmd = Command::new("git");
+    cmd.current_dir(dir).envs(env.iter().copied()).args(args);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let out = cmd.output()?;
     ensure!(out.status.success(), "git {}: {}", args[0], String::from_utf8_lossy(&out.stderr));
     Ok(String::from_utf8(out.stdout)?.trim_end().to_string())
 }
@@ -260,6 +326,10 @@ mod tests {
         }
         let sh = |script: &str| is_check(&["bash".into(), "-c".into(), script.into()]);
         assert!(sh("pnpm check") && !sh("pnpm check; rm x") && !sh("pnpm check > out.txt"));
+        assert!(sh("cargo fmt --check && cargo test") && !sh("cargo test && rm x") && !sh("cargo test & rm x"));
+        let named = |cmd: &str| brief("bash", &["-c".into(), cmd.into()]);
+        assert_eq!(named("cargo fmt --check && cargo test -p x"), "cargo fmt && cargo test");
+        assert_eq!(named("deploy --token x"), "bash", "nothing of another script is shown");
         let named = ["pnpm layout".to_string()];
         assert!(is_named(&words("pnpm layout --only chat"), &named));
         assert!(!is_named(&words("pnpm layout --out pictures"), &named) && !is_named(&words("pnpm look"), &named));
@@ -309,7 +379,7 @@ mod tests {
     fn a_pass_holds_for_its_content_and_command() {
         let (home, dir) = (tempfile::tempdir().unwrap(), repo());
         let check = |cmd: &str| Check::of(home.path(), dir.path(), &words(cmd)).unwrap();
-        let pass = |at| Pass { member: "kai".into(), what: "cargo test".into(), at, took: 60 };
+        let pass = |at| Pass { member: "kai".into(), what: "cargo test".into(), at, took: 60, ..Pass::default() };
         let now = chrono::Utc::now().timestamp();
         assert!(check("cargo test").passed().is_none());
         check("cargo test").remember(&pass(now)).unwrap();
@@ -320,8 +390,13 @@ mod tests {
         assert!(check("cargo test").passed().is_none());
         std::fs::write(dir.path().join("a.txt"), "one").unwrap();
         assert!(check("cargo test").passed().is_some(), "the old content again");
-        check("cargo test").forget();
+        let failed = Pass { code: 101, ..pass(now + 1) };
+        check("cargo test").failed(&failed, true).unwrap();
         assert!(check("cargo test").passed().is_none());
+        let kept = all(home.path());
+        assert_eq!((kept.len(), kept[0].code), (1, 101), "the failure is kept, the pass is not");
+        assert_eq!(Some(&kept[0].tree), tree(dir.path()).as_ref());
+        assert!(!kept[0].branch.is_empty());
         check("cargo test").remember(&pass(now - KEPT as i64 - 1)).unwrap();
         assert!(check("cargo test").passed().is_none(), "too old");
         // the project's own checks, from one of its worktrees too

@@ -150,9 +150,8 @@ struct Next {
     live: bool,
 }
 
-/// Begins the turns there is a place for (`begin`: false when the member is not to be woken after
-/// all), and keeps who waits for one.
-pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> Result<bool>) -> Result<()> {
+/// Begins the turns there is a place for, and keeps who waits for one.
+pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> Result<()>) -> Result<()> {
     let max = app.cfg.max_running;
     if max == 0 {
         return Ok(());
@@ -162,10 +161,6 @@ pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> R
         let db = app.db();
         let g = db.group(member.group_id)?;
         let (boss, first) = db.wakes(member.id)?;
-        // (nobody but the boss wakes a member of a paused group)
-        if g.paused && !boss {
-            continue;
-        }
         drop(db);
         let live = app.idle.lock().unwrap_or_else(PoisonError::into_inner).get(&member.id).is_some_and(|i| i.live);
         next.push(Next { project: g.project.unwrap_or(g.id), boss, first, live, member });
@@ -181,7 +176,8 @@ pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> R
         if let Some(why) = load.refuses(more, max).filter(|_| !never_waits) {
             let since = before.get(&n.member.id).map_or_else(now, |h| h.since.clone());
             held.insert(n.member.id, Held { group: n.member.group_id, why, since });
-        } else if begin(&n.member)? {
+        } else {
+            begin(&n.member)?;
             load.add(n.member.group_id, n.project, more);
             started.insert(n.member.id);
         }
