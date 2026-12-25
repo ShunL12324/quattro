@@ -24,7 +24,7 @@ const at = (n: number) => Number(n.toFixed(3));
 export const Room = memo(function Room({
   id,
   people,
-  team = 0,
+  team,
   onOpen,
   hint,
 }: {
@@ -46,10 +46,10 @@ export const Room = memo(function Room({
     };
   }, [count]);
   const { box, seats } = layout;
-  const height = useMemo(() => layoutFor(Math.max(team, count), LIVE).box.height, [team, count]);
+  const height = useMemo(() => layoutFor(Math.max(team ?? 0, count), LIVE).box.height, [team, count]);
   const figures = useRef<HTMLDivElement>(null);
-  // (before the members are known the room is no empty one that they come into: they were here)
-  const known = team + count > 0;
+  // (a team of nobody is one not loaded yet, no empty room that they come into: they were here)
+  const known = team !== 0 || count > 0;
   useEffect(() => (known ? painter : stills)(figures.current!, people, layout, id), [known, people, layout, id]);
   return (
     <div
