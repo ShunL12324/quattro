@@ -5,6 +5,7 @@ mod app;
 mod asides;
 mod attachments;
 mod auth;
+mod branch;
 mod changes;
 mod cli;
 mod cli_copy;

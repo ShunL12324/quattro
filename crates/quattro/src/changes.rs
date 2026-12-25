@@ -371,7 +371,7 @@ pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Outp
     cmd.output().context("running git (is it installed?)")
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String> {
     // (reading never takes the index lock, which could fail a member's own git command)
     let out = git_output(dir, &[&["--no-optional-locks"], args].concat())?;
     // `git diff --no-index` exits 1 when the files differ; that is a result, not a failure
