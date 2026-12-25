@@ -7,6 +7,8 @@ use crate::model::{BOSS, Card, Group, Member, Message, Said, SaidKind, ThreadWor
 
 const PLAYBOOK: &str = include_str!("../prompts/playbook.md");
 const LEAD: &str = include_str!("../prompts/lead.md");
+/// How work goes, for everyone: where it is given out as cards, or (`TASKS`) where threads are tasks.
+const CARDS: &str = include_str!("../prompts/cards.md");
 /// Where threads are tasks (crate::work): for everyone; for who answers for a thread; and, instead
 /// of the lead's duties, for the lead in the main chat.
 const TASKS: &str = include_str!("../prompts/tasks.md");
@@ -56,13 +58,11 @@ pub fn worktrees_dir(cwd: &str) -> String {
     parent.join(format!("{name}.worktrees")).to_string_lossy().replace('\\', "/")
 }
 
-/// Standing rules for a member: playbook, lead duties, custom instructions.
+/// Standing rules for a member: playbook, how work goes in this project, lead duties, custom instructions.
 pub fn system(v: &Vars) -> String {
     let mut s = v.render(PLAYBOOK);
     let tasks = v.group.thread_tasks;
-    if tasks {
-        s.push_str(&v.render(TASKS));
-    }
+    s.push_str(&v.render(if tasks { TASKS } else { CARDS }));
     if v.member.is_lead {
         s.push('\n');
         let desk = v.group.project.is_none();
@@ -603,7 +603,7 @@ mod tests {
     }
 
     /// Where threads are tasks: everyone's rules, the front desk's brief in the main chat, the
-    /// owner's in a thread; elsewhere nothing of it.
+    /// owner's in a thread; elsewhere the rules for cards instead, never both.
     #[test]
     fn who_answers_for_a_task_has_a_brief_of_their_own() {
         let of = |lead: bool, project: Option<i64>, thread_tasks: bool| {
@@ -615,11 +615,14 @@ mod tests {
         };
         let about = ["Asking the boss", "Cross-group coordination", "IM channels"];
         let tasks = "Threads are the tasks";
+        let cards = "Cards";
         assert_eq!(headings(&of(false, Some(1), true)), [tasks]);
-        assert_eq!(headings(&of(true, None, true)), [&[tasks, "The front desk"][..], &about].concat());
+        assert_eq!(headings(&of(true, None, true)), [&[tasks, "Headquarters"][..], &about].concat());
         let owner = [&[tasks, "Answering for this thread"][..], &about, &["Board basics"]].concat();
         assert_eq!(headings(&of(true, Some(1), true)), owner);
-        assert_eq!(headings(&of(true, None, false)), [&["Leading the team"][..], &about, &["Board basics"]].concat());
+        assert_eq!(headings(&of(false, Some(1), false)), [cards]);
+        let lead = [&[cards, "Leading the team"][..], &about, &["Board basics"]].concat();
+        assert_eq!(headings(&of(true, None, false)), lead);
         assert_eq!(of(true, None, false), of(true, Some(1), false));
         for s in [of(true, None, true), of(true, Some(1), true)] {
             assert!(!s.contains("{{") && non_english(&s).is_none());
@@ -663,6 +666,27 @@ mod tests {
         let thread = Group { project: Some(1), ..g };
         assert!(of(&thread, false).contains(&format!("## This task\n{line}")));
         assert!(of(&thread, true).contains("You are its owner"));
+    }
+
+    /// What cannot be taken back, whose work it is, secrets and what is visible: told to everyone,
+    /// whichever way the project works, together with who brings a decision to the boss.
+    #[test]
+    fn everyone_is_told_what_stays_fixed() {
+        for (lead, project, thread_tasks) in [
+            (false, None, false),
+            (true, None, false),
+            (false, Some(1), true),
+            (true, Some(1), true),
+            (true, None, true),
+        ] {
+            let m = member(lead);
+            let s = system(&Vars { member: &m, group: &Group { thread_tasks, project, ..group() }, scratch: "/s" });
+            for said in
+                ["Only `quattro say`", "What cannot be undone", "you did not make", "Secrets", "only the boss can"]
+            {
+                assert!(s.contains(said), "{said} (lead: {lead}, thread: {project:?}, tasks: {thread_tasks})");
+            }
+        }
     }
 
     #[test]

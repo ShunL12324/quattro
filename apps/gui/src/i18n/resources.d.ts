@@ -248,7 +248,7 @@ export interface Resources {
         "stopped": "Stopped";
         "done": "Done";
       };
-      "frontDesk": "Front desk";
+      "frontDesk": "Headquarters";
     };
     "office": {
       "title": "Office";

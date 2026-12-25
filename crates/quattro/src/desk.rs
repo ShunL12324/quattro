@@ -35,7 +35,9 @@ const REST: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
 const LATELY: i64 = 25;
 const EACH: usize = 1500;
 /// The document it keeps for itself, and how much of it a new session is shown.
-pub const NOTES: &str = "front-desk.md";
+pub const NOTES: &str = "headquarters-notes.md";
+/// Its name before: read as long as there is no [`NOTES`].
+const OLD_NOTES: &str = "front-desk.md";
 const NOTES_SHOWN: usize = 8000;
 /// So often it is asked for them without writing any: then it stays in the conversation it has.
 const ASKED: i64 = 3;
@@ -112,8 +114,12 @@ pub fn start(db: &Store, home: &Path, g: &Group, m: &Member, pending: &[Message]
 /// Whether [`NOTES`] was written since a message (the same text again counts: `App::library_write`).
 fn wrote(db: &Store, home: &Path, g: &Group, since: i64) -> Result<bool> {
     let asked = chrono::DateTime::parse_from_rfc3339(&db.message(g.id, since)?.created_at)?;
-    let doc = crate::library::read(&crate::library::dir(home, g.id), NOTES);
-    Ok(doc.is_ok_and(|r| r.doc.updated_ms >= asked.timestamp_millis()))
+    let doc = read_notes(&crate::library::dir(home, g.id));
+    Ok(doc.is_some_and(|(_, r)| r.doc.updated_ms >= asked.timestamp_millis()))
+}
+
+fn read_notes(library: &Path) -> Option<(&'static str, crate::library::Read)> {
+    [NOTES, OLD_NOTES].into_iter().find_map(|name| Some((name, crate::library::read(library, name).ok()?)))
 }
 
 /// Whether its latest question to the boss is open, or one answered just now: what it had in mind
@@ -222,8 +228,9 @@ pub fn told(app: &App, g: &Group, m: &Member, start: &Start, shown: &[i64]) -> R
             s.push_str(&format!("- #{} {when}{}\n", w.id, w.note));
         }
     }
-    if let Some(notes) = notes(&app.library_dir(g.id)) {
-        s.push_str(&format!("\n### What you wrote down for yourself ({NOTES})\n{notes}\n"));
+    if let Some((name, notes)) = notes(&app.library_dir(g.id)) {
+        let moved = if name == NOTES { String::new() } else { format!(": from now on `{NOTES}`") };
+        s.push_str(&format!("\n### What you wrote down for yourself ({name}{moved})\n{notes}\n"));
     }
     if !lately.is_empty() {
         s.push_str("\n### Said lately between the boss and you\n");
@@ -240,12 +247,14 @@ pub fn told(app: &App, g: &Group, m: &Member, start: &Start, shown: &[i64]) -> R
     Ok(Some(s))
 }
 
-fn notes(library: &Path) -> Option<String> {
-    let text = crate::library::read(library, NOTES).ok()?.text?;
+fn notes(library: &Path) -> Option<(&'static str, String)> {
+    let (name, read) = read_notes(library)?;
+    let text = read.text?;
     let cut = text.chars().count() > NOTES_SHOWN;
     let shown: String = text.trim().chars().take(NOTES_SHOWN).collect();
-    Some(if cut { format!("{shown}\n[…] (the rest: `quattro lib read {NOTES}`; keep it short)") } else { shown })
-        .filter(|t| !t.is_empty())
+    let shown =
+        if cut { format!("{shown}\n[…] (the rest: `quattro lib read {name}`; keep it short)") } else { shown };
+    (!shown.is_empty()).then_some((name, shown))
 }
 
 impl App {
@@ -583,6 +592,21 @@ mod tests {
                 d.turn(150_000, 60, "");
             }
         }
+    }
+
+    #[test]
+    fn notes_under_the_old_name_are_found_until_there_are_new_ones() {
+        let library = tempfile::tempdir().unwrap();
+        let write = |name: &str, text: &str| {
+            let body = crate::library::test_body(library.path(), text.as_bytes());
+            let add = crate::library::Mode::Add;
+            crate::library::write(library.path(), name, Some(body), Some("s"), "lead", add).unwrap();
+        };
+        assert!(notes(library.path()).is_none());
+        write(OLD_NOTES, "from before");
+        assert_eq!(notes(library.path()), Some((OLD_NOTES, "from before".into())));
+        write(NOTES, "new");
+        assert_eq!(notes(library.path()), Some((NOTES, "new".into())));
     }
 
     #[tokio::test]
