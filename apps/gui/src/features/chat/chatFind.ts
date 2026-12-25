@@ -46,9 +46,14 @@ export function isFindShortcut(
   return primary && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f";
 }
 
+/** Messages by id. */
+export interface Known {
+  get(id: number): Message | undefined;
+}
+
 /** If `m` is a bare option pick that folds into its parent decision row in the chat stream,
  *  returns that decision's id; otherwise null. */
-export function foldedAskId(m: Message, known: ReadonlyMap<number, Message>): number | null {
+export function foldedAskId(m: Message, known: Known): number | null {
   if (!m.answer || m.attachments.length) return null;
   const label = known.get(m.answer.ask)?.ask?.options.find((o) => o.id === m.answer!.choice)?.label;
   return label && m.text === `${m.answer.choice}: ${label}` ? m.answer.ask : null;

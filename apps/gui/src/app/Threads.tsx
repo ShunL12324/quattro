@@ -149,6 +149,7 @@ export function ThreadList({
   const [over, setOver] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [renaming, setRenaming] = useState<number | null>(null);
+  const [focused, setFocused] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number }; row: HTMLElement } | null>(null);
 
   const threads = useMemo(
@@ -195,8 +196,23 @@ export function ThreadList({
         return g && [threadTitle(g), g.result, g.last_line?.text].some((x) => x?.toLowerCase().includes(words));
       })
     : rows;
+  // the list is one Tab stop: the row with the focus, else the open thread, else the first; the
+  // arrows move inside it
+  const stop = [focused, active].find((id) => listed.some((r) => r.id === id)) ?? listed[0]?.id;
   return (
-    <div ref={list} className="thread-list" onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}>
+    <div
+      ref={list}
+      className="thread-list"
+      onPointerEnter={() => setOver(true)}
+      onPointerLeave={() => setOver(false)}
+      onFocus={(e) => {
+        const id = Number((e.target as HTMLElement).closest<HTMLElement>(".thread-row")?.dataset.group);
+        setFocused(Number.isNaN(id) ? null : id);
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(null);
+      }}
+    >
       {PARTS.map((part) => {
         const here = listed.filter((r) => r.part === part);
         if (!here.length) return null;
@@ -237,6 +253,7 @@ export function ThreadList({
                   key={r.id}
                   g={g}
                   here={r.id === active}
+                  tabStop={r.id === stop}
                   menuOpen={menu?.id === r.id}
                   inset={r.inset}
                   forms={forms}
@@ -277,18 +294,20 @@ export function ThreadList({
 /** How many of those at work a row shows. */
 const FACES = 3;
 
-/** Moves the focus to the row above or below in the same list; above the first is the find field (the pane has one). */
-function stepRow(row: HTMLElement, by: 1 | -1) {
+/** Moves the focus to the row above or below in the same list, or to its first or last (±Infinity);
+ *  above the first is the find field (the pane has one). */
+function stepRow(row: HTMLElement, by: number) {
   const pane = row.closest(".thread-pane, .thread-pop");
   const rows = Array.from(pane?.querySelectorAll<HTMLElement>(".thread-row") ?? []);
-  const next = rows[rows.indexOf(row) + by];
+  const next = Number.isFinite(by) ? rows[rows.indexOf(row) + by] : by < 0 ? rows[0] : rows[rows.length - 1];
   if (next) next.focus();
-  else if (by < 0) pane?.querySelector<HTMLElement>(".thread-find input")?.focus();
+  else if (by === -1) pane?.querySelector<HTMLElement>(".thread-find input")?.focus();
 }
 
 function ThreadRow({
   g,
   here,
+  tabStop,
   menuOpen,
   inset,
   forms,
@@ -298,6 +317,8 @@ function ThreadRow({
 }: {
   g: Group;
   here: boolean;
+  /** the list's one Tab stop */
+  tabStop: boolean;
   /** its menu is open: the row shows which one the menu is for */
   menuOpen: boolean;
   inset: boolean;
@@ -324,6 +345,7 @@ function ThreadRow({
     <button
       type="button"
       data-group={g.id}
+      tabIndex={tabStop ? 0 : -1}
       className={`nav-row group-row thread-row${here ? " selected chosen" : ""}${inset ? " inset" : ""}${unread ? " unread" : ""}${menuOpen ? " menu-open" : ""}`}
       aria-current={here ? "page" : undefined}
       {...prepares(() => g.id)}
@@ -336,9 +358,12 @@ function ThreadRow({
         if (e.key === "F2") {
           e.preventDefault();
           onRename();
-        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
           e.preventDefault();
-          stepRow(e.currentTarget, e.key === "ArrowDown" ? 1 : -1);
+          stepRow(
+            e.currentTarget,
+            e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : e.key === "Home" ? -Infinity : Infinity,
+          );
         } else if (isContextMenuKey(e)) {
           e.preventDefault();
           onMenu(anchorFromElement(e.currentTarget), e.currentTarget);
