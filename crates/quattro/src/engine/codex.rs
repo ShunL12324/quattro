@@ -606,6 +606,21 @@ fn ended(turn: &Value, stopping: bool, last_error: Option<String>) -> Outcome {
     out
 }
 
+/// Recognize a failed posting command only when the shell or CLI reports that it failed.
+fn failed_post(item: &Value) -> bool {
+    if str_at(item, "/type") != Some("commandExecution")
+        || !(str_at(item, "/status") == Some("failed") || item["exitCode"].as_i64().is_some_and(|n| n != 0))
+    {
+        return false;
+    }
+    let cmd = str_at(item, "/command").unwrap_or("").to_ascii_lowercase();
+    let output = str_at(item, "/aggregatedOutput").unwrap_or("").to_ascii_lowercase();
+    let cmd = cmd.replace("quattro.exe", "quattro");
+    ["quattro say", "quattro ask"].iter().any(|s| cmd.contains(s))
+        && (output.contains("nothing was posted")
+            || (cmd.contains("<<") && (output.contains("parsererror") || output.contains("redirection operator"))))
+}
+
 /// Follows a turn on the thread to its end: `turn` when it runs already, else one started with
 /// the prompt.
 async fn follow(
@@ -630,6 +645,8 @@ async fn follow(
     // steps started and not completed yet (by item id): a command may run quietly for long
     let mut open_steps: HashSet<String> = HashSet::new();
     let mut stopping = false;
+    let mut posting_failed = false;
+    let mut reminded = false;
     let mut last_error: Option<String> = None;
     // the thread's token total at the last report: what this run used is what it grew by
     let mut thread_total: Option<Usage> = None;
@@ -670,6 +687,9 @@ async fn follow(
                 let p = &v["params"];
                 match method {
                     "item/started" | "item/completed" => {
+                        if method == "item/completed" && failed_post(&p["item"]) {
+                            posting_failed = true;
+                        }
                         if let Some(id) = str_at(&p["item"], "/id") {
                             if method == "item/completed" {
                                 unseen_step = false;
@@ -708,6 +728,16 @@ async fn follow(
                         last_error = str_at(p, "/error/message").map(|m| one_line(m, 300));
                     }
                     "turn/completed" if str_at(p, "/turn/id") == Some(turn.as_str()) => {
+                        if posting_failed && !stopping && last_error.is_none() && str_at(&p["turn"], "/status") == Some("completed") && !(ctx.posted)()? {
+                            if !reminded {
+                                reminded = true;
+                                let note = "Your posting command failed. Quattro received no message from this run. Send just the missing message using the UTF-8 file and --file PATH from your instructions.";
+                                log(ctx.log, note);
+                                turn = start_turn(srv, ctx, thread, note).await?;
+                                continue;
+                            }
+                            last_error = Some("The posting command failed and no message reached the chat.".into());
+                        }
                         // over, unless messages arrived just now: then a turn goes on with them
                         if let Some(rx) = ctx.live.as_mut() {
                             rx.close();
@@ -839,6 +869,15 @@ pub async fn forget(thread: &str) {
 #[cfg(test)]
 mod tests {
 
+    #[test]
+    fn only_a_failed_post_with_a_delivery_error_needs_a_reminder() {
+        let item = |cmd: &str, status: &str, output: &str| json!({"type":"commandExecution", "command":cmd, "status":status, "aggregatedOutput":output});
+        assert!(failed_post(&item("pwsh -c \"quattro say - <<'EOF'\"", "failed", "ParserError")));
+        assert!(failed_post(&item("quattro.exe ask -", "failed", "nothing was posted: no input arrived")));
+        assert!(!failed_post(&item("quattro say -", "completed", "posted #17")));
+        assert!(!failed_post(&item("git diff", "failed", "ParserError")));
+    }
+
     /// A real report (codex app-server 0.x, a run of this team): cached input apart, the last call
     /// as the first count of a run, the growth of the thread total after that.
     /// Notifications as the app-server sent them (the words changed).
@@ -892,6 +931,41 @@ mod tests {
         })
         .await;
         assert_eq!(kept, ["I read the card first.\nThen the parser.", "The last line is dropped."]);
+    }
+
+    #[tokio::test]
+    async fn a_failed_post_gets_one_chance_and_only_without_a_receipt() {
+        for (posted_before, posted_after) in [(true, true), (false, true), (false, false)] {
+            crate::asides::tests::replay("codex", async |ctx| {
+                let (out, mut requests) = mpsc::unbounded_channel::<String>();
+                let srv = Server {
+                    out, pid: 0, home: PathBuf::new(), next: AtomicI64::new(1), answers: Mutex::default(),
+                    threads: Mutex::default(), loaded: Mutex::default(), turns: AtomicUsize::new(1), alive: AtomicBool::new(true),
+                };
+                let posted = AtomicBool::new(posted_before);
+                let mut ctx = TurnCtx { posted: &|| Ok(posted.load(Ordering::SeqCst)), ..ctx };
+                let (tx, mut events) = mpsc::unbounded_channel();
+                let complete = |id: &str| json!({"method":"turn/completed","params":{"turn":{"id":id,"status":"completed"}}});
+                tx.send(json!({"method":"item/completed","params":{"item":{
+                    "type":"commandExecution","command":"quattro say -","status":"failed","aggregatedOutput":"nothing was posted"
+                }}})).unwrap();
+                tx.send(complete("t")).unwrap();
+                let reply = async {
+                    if posted_before { return; }
+                    let r = parse_json(&requests.recv().await.unwrap()).unwrap();
+                    assert_eq!(r["method"], "turn/start");
+                    assert!(r["params"]["input"][0]["text"].as_str().unwrap().contains("no message"));
+                    posted.store(posted_after, Ordering::SeqCst);
+                    srv.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap().send(Ok(json!({"turn":{"id":"retry"}}))).unwrap();
+                    tx.send(complete("retry")).unwrap();
+                };
+                let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+                    tokio::join!(follow(&srv, &mut ctx, "th", &mut events, Some("t".into())), reply)
+                }).await.unwrap();
+                assert_eq!(result.unwrap().ok, posted_after);
+                assert!(requests.try_recv().is_err());
+            }).await;
+        }
     }
 
     /// A new thread is the member's once it has the message, while the turn still runs.
