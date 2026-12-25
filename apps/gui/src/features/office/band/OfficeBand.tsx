@@ -93,7 +93,11 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
       />
     );
   };
-  const ids = [...band.groups.map((g) => String(g.id)), ...(band.free || !flat ? [FREE] : []), ...(lead ? [LEAD] : [])];
+  const ids = [
+    ...band.groups.map((g) => String(g.id)),
+    ...(band.free || (!flat && band.people.some((p) => !p.lead)) ? [FREE] : []),
+    ...(lead ? [LEAD] : []),
+  ];
   return (
     <section ref={box} className={flat ? "band is-flat" : "band"} aria-label={t("office.title")}>
       {flat ? (

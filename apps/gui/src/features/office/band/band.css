@@ -185,6 +185,7 @@
   padding: var(--u4) var(--u8) 0;
   overflow: auto hidden;
   scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, black var(--u8), black calc(100% - var(--u8)), transparent);
 }
 
 .band-group {
