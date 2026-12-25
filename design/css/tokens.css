@@ -531,3 +531,291 @@
   --lift: var(--overlay);
   --lift-dialog: var(--overlay);
 }
+
+/* Roles: what a surface, an edge, a line, a depth and a corner is for. The components draw with these alone
+   (stylelint quattro/surface-roles), so the look is changed here and not in them. An edge and a depth are whole
+   box-shadow values and can stand in one list; a divider is a whole border value, 0 takes the line away.
+   What floats has its own surface, edge and depth by kind. */
+:root,
+[data-theme] {
+  /* Surfaces: the window, its columns and what lies in them */
+  --surface-window: var(--base);
+  --surface-window-lit: radial-gradient(ellipse 42% 105% at 0 0, var(--rim), transparent), var(--base);
+  --surface-window-close: var(--danger-close);
+  --surface-column: var(--paper);
+  --surface-side: var(--well);
+  --surface-empty: radial-gradient(ellipse 510px 340px at 50% 46%, var(--tint), transparent), var(--paper);
+  --surface-card: var(--layer);
+  --surface-inner: var(--paper);
+  --surface-decision: linear-gradient(143deg, var(--rim), transparent 55%), var(--layer);
+  --surface-own: var(--mine);
+  --surface-table-head: var(--layer);
+  --surface-paper-stack: color-mix(in srgb, var(--text-1) 24%, var(--surface-panel));
+  --surface-inset: var(--inset);
+  --surface-avatar: linear-gradient(var(--tray-hi), var(--tray-low));
+
+  /* Surfaces: what floats over others */
+  --surface-menu: var(--float);
+  --surface-menu-chosen: var(--layer);
+  --surface-tip: var(--float);
+  --surface-dialog: var(--float);
+  --surface-over: var(--float);
+  --surface-notice: var(--float);
+  --surface-peek: var(--float);
+  --surface-small: var(--float);
+  --surface-pill: var(--float);
+  --surface-pill-hover: var(--surface-lift);
+  --surface-pill-press: var(--well);
+  --surface-veil: var(--cover);
+  --surface-drop: color-mix(in srgb, var(--paper) 94%, transparent);
+
+  /* Surfaces: controls and their states */
+  --surface-control: var(--surface);
+  --surface-control-hover: color-mix(in srgb, var(--ink) 6%, var(--surface-lift));
+  --surface-control-press: var(--well);
+  --surface-control-busy: var(--layer);
+  --surface-control-off: var(--seam);
+  --surface-control-flat: var(--surface-lift);
+  --surface-key: linear-gradient(var(--key-hi), var(--key-low));
+  --surface-key-hover: var(--key-hi);
+  --surface-key-press: var(--key-low);
+  --surface-key-flat: var(--key);
+  --surface-danger: linear-gradient(var(--danger-hi), var(--danger-low));
+  --surface-danger-hover: var(--danger-bg);
+  --surface-danger-press: var(--danger-down);
+  --surface-danger-soft: var(--danger-soft);
+  --surface-danger-soft-press: color-mix(in srgb, var(--bad) 18%, transparent);
+  --surface-composer: var(--well);
+  --surface-field: var(--well);
+  --surface-chip: var(--well);
+  --surface-track: var(--well);
+  --surface-track-chosen: var(--surface);
+  --surface-track-press: var(--control-edge);
+  --surface-thumb: linear-gradient(var(--thumb-hi), var(--thumb-low));
+  --surface-thumb-on: var(--sheen), var(--on-key);
+  --surface-meter: var(--seam);
+  --surface-meter-strong: var(--edge);
+  --surface-skeleton: var(--seam);
+
+  /* Surfaces: a row's or a control's state (--surface-hover and --surface-press are set with the theme) */
+  --surface-current: var(--current);
+  --surface-selected: var(--selected);
+  --surface-chosen: var(--surface-lift);
+  --surface-tint: var(--tint);
+
+  /* Surfaces: a tone that says something */
+  --surface-signal: var(--signal-soft);
+  --surface-signal-hover: color-mix(in srgb, var(--warn) 18%, transparent);
+  --surface-good: color-mix(in srgb, var(--good) 12%, transparent);
+  --surface-note: color-mix(in srgb, currentColor 8%, transparent);
+  --surface-badge: color-mix(in srgb, currentColor 10%, transparent);
+  --surface-mention: color-mix(in srgb, var(--info) 12%, transparent);
+  --surface-mention-boss: color-mix(in srgb, var(--warn) 12%, transparent);
+  --surface-file-mark: color-mix(in srgb, var(--info) 13%, transparent);
+  --surface-flash: color-mix(in srgb, var(--warn) 17%, transparent);
+  --surface-match: color-mix(in srgb, var(--info) 22%, transparent);
+  --surface-find-row: var(--find-row);
+  --surface-find-match: var(--find-match);
+  --surface-find-active: var(--find-active);
+  --surface-selection: color-mix(in srgb, var(--accent) 28%, var(--paper));
+  --surface-diff-hunk: color-mix(in srgb, var(--info) 8%, transparent);
+  --surface-diff-del: color-mix(in srgb, var(--bad) 9%, transparent);
+  --surface-diff-ins: color-mix(in srgb, var(--good) 9%, transparent);
+  --surface-ref-head: color-mix(in srgb, var(--info) 16%, transparent);
+  --surface-ref-owner: color-mix(in srgb, var(--good) 14%, transparent);
+
+  /* Dots and bars: a small mark filled with a tone */
+  --dot-good: var(--good);
+  --dot-bad: var(--bad);
+  --dot-warn: var(--warn);
+  --dot-info: var(--info);
+  --dot-signal: var(--signal-fill);
+  --dot-stuck: var(--danger-bg);
+  --dot-strong: var(--text-1);
+  --dot-busy: var(--text-2);
+  --dot-past: var(--text-3);
+  --dot-quiet: var(--dim);
+  --dot-idle: var(--idle);
+  --dot-stopped: var(--muted);
+  --dot-off: var(--off);
+  --dot-on-key: var(--on-key);
+
+  /* Lines drawn as a filled box: between menu items, the guides of a tree, the grip between columns */
+  --line-divider: var(--seam);
+  --line-guide: var(--edge);
+  --line-grip: var(--line-heavy);
+  --line-grip-active: var(--halo);
+
+  /* Dividers: a border on one side (or, for the table and the drop target, on all) */
+  --divider-column: var(--stroke) solid var(--seam);
+  --divider-column-strong: var(--stroke) solid var(--edge);
+  --divider-bar: var(--stroke) solid var(--seam);
+  --divider-section: var(--stroke) solid var(--seam);
+  --divider-block: var(--stroke) solid var(--edge);
+  --divider-row: var(--stroke) solid var(--seam);
+  --divider-step: var(--stroke) solid var(--seam);
+  --divider-gutter: var(--stroke) solid var(--seam);
+  --divider-split: var(--stroke) solid var(--edge);
+  --divider-table: var(--stroke) solid var(--seam);
+  --divider-table-edge: var(--stroke) solid var(--edge);
+  --divider-rule: var(--stroke) solid var(--seam);
+  --divider-trace: var(--stroke) solid var(--edge);
+  --divider-quote: 2px solid var(--line-heavy);
+  --divider-blockquote: 3px solid var(--line-heavy);
+  --divider-reply: var(--indicator) solid var(--line-heavy);
+  --divider-reply-ask: var(--indicator) solid var(--warn);
+  --divider-drop: var(--stroke) dashed var(--dim);
+  --divider-target: var(--stroke) dashed var(--line-heavy);
+  --focus-ring-photo: var(--stroke) solid var(--photo-ink);
+
+  /* Edges: the window, its columns and heads */
+  --edge-window: inset 0 1px var(--rim);
+  --edge-head: inset 0 -1px var(--seam);
+  --edge-foot: 0 -1px var(--seam);
+  --edge-pane: inset 0 var(--stroke) var(--edge);
+  --edge-thread-column: inset -1px 0 var(--seam);
+  --edge-side: inset 1px 0 var(--seam), inset 0 1px var(--rim), 1px 0 1px var(--contact);
+  --edge-page: inset 1px 0 var(--seam), inset 0 1px var(--rim);
+
+  /* Edges: cards and what lies in them */
+  --edge-card: inset 0 0 0 var(--stroke) var(--seam);
+  --edge-inner: inset 0 0 0 var(--stroke) var(--seam);
+  --edge-code: inset 0 0 0 var(--stroke) var(--seam);
+  --edge-decision: inset 0 0 0 var(--stroke) var(--edge);
+  --edge-bubble: inset 0 0 0 var(--stroke) var(--rim);
+  --edge-choice: inset 0 0 0 var(--stroke) var(--edge);
+  --edge-choice-hover: inset 0 0 0 var(--stroke) var(--control-edge);
+  --edge-choice-on: inset 0 0 0 var(--stroke) var(--control-edge), inset 0 1px var(--rim);
+  --edge-selected: inset 0 0 0 var(--stroke) var(--edge);
+  --edge-menu-chosen: inset 0 var(--stroke) var(--rim), inset 0 0 0 var(--stroke) var(--edge);
+  --edge-pill: inset 0 0 0 var(--stroke) var(--edge);
+  --edge-chip: inset 0 0 0 var(--stroke) var(--seam);
+  --edge-chip-hover: inset 0 0 0 var(--stroke) var(--edge);
+  --edge-chip-error: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 45%, transparent);
+  --edge-badge: 0 0 0 1px var(--seam);
+  --edge-avatar: inset 0 0 0 var(--stroke) var(--edge);
+  --edge-figure: 0 0 0 var(--hair) var(--edge);
+  --edge-help: inset 0 0 0 var(--stroke) var(--control-edge);
+  --edge-key-cap: inset 0 -1px var(--edge), inset 0 0 0 var(--stroke) var(--seam);
+  --edge-pip: inset 0 0 0 1.25px var(--line-heavy);
+  --edge-pip-lg: inset 0 0 0 1.5px var(--line-heavy);
+  --edge-dot-stopped: inset 0 0 0 1px var(--idle);
+  --edge-sample-hover: 0 0 0 1px var(--control-edge);
+  --edge-sample-on: 0 0 0 1.5px var(--accent);
+
+  /* Edges: a tone that says something */
+  --edge-tint: inset 0 0 0 var(--stroke) var(--tint-edge);
+  --edge-signal: inset 0 0 0 var(--stroke) var(--signal-line);
+  --edge-note: inset 0 0 0 var(--stroke) color-mix(in srgb, currentColor 20%, transparent);
+  --edge-notice-bad: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 24%, transparent);
+  --edge-danger: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 40%, transparent);
+  --edge-control-error: 0 0 0 var(--stroke) var(--bad);
+  --edge-find-row: 0 0 0 var(--u3) var(--find-row);
+  --edge-ref-head: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--info) 38%, transparent);
+  --edge-ref-owner: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--good) 32%, transparent);
+
+  /* Edges: what is written in or switched */
+  --edge-composer: var(--input-shadow);
+  --edge-composer-hover: var(--input-hover);
+  --edge-composer-focus: var(--field-focus);
+  --edge-composer-error: inset 0 0 0 var(--stroke) var(--bad);
+  --edge-composer-off: inset 0 0 0 var(--stroke) var(--seam);
+  --edge-field: var(--input-shadow);
+  --edge-field-hover: var(--input-hover);
+  --edge-field-focus: var(--field-focus);
+  --edge-field-error: inset 0 0 0 var(--stroke) var(--bad);
+  --edge-field-quiet: inset 0 0 0 var(--stroke) var(--seam);
+  --edge-search: inset 0 0 0 var(--stroke) var(--seam), inset 0 -1px var(--rim);
+  --edge-search-focus: inset 0 calc(-1 * var(--stroke)) var(--tint-edge);
+  --edge-switch: inset 0 0 0 var(--stroke) var(--muted), var(--input-shadow);
+  --edge-switch-hover: 0 0 0 3px var(--hover), inset 0 0 0 var(--stroke) var(--line-heavy);
+  --edge-switch-on:
+    inset 0 1px 2px var(--track-shadow), inset 0 0 0 var(--stroke) var(--track-edge), 0 1px var(--rim);
+  --edge-switch-on-hover: 0 0 0 3px var(--hover), var(--edge-switch-on);
+  --edge-tick: inset 0 0 0 var(--stroke) var(--control-edge), var(--sunken);
+  --edge-tick-hover: var(--edge-tick), 0 0 0 3px var(--hover);
+
+  /* Cuts: a ring in the tone of what lies under a mark, which sets it off */
+  --cut-window: 0 0 0 1px var(--base);
+  --cut-column: 0 0 0 1px var(--paper);
+  --cut-column-wide: 0 0 0 2px var(--paper);
+  --cut-card: 0 0 0 1.5px var(--layer);
+  --cut-raised: 0 0 0 1.5px var(--surface-lift);
+  --cut-hover: 0 0 0 1.5px var(--hover);
+
+  /* Depth: what lies in the window */
+  --depth-column: var(--plane);
+  --depth-plate: var(--plane);
+  --depth-raised: var(--raised);
+  --depth-sunken: var(--sunken);
+  --depth-small: var(--float-line), 0 1px 3px light-dark(#0001, #0002);
+  --depth-mark: 0 0 0 var(--stroke) var(--edge), 0 1px 2px var(--shade);
+  --depth-dot: inset 0 1px 1px var(--bright-rim);
+  --depth-meter: inset 0 1px var(--shade);
+
+  /* Depth: controls */
+  --depth-control: var(--control-shadow);
+  --depth-control-press: var(--input-shadow);
+  --depth-control-busy: var(--input-hover);
+  --depth-key: var(--key-shadow);
+  --depth-key-press: var(--sunken);
+  --depth-track: var(--sunken);
+  --depth-track-chosen: var(--control-shadow);
+  --depth-thumb: 0 1px 3px var(--black-shadow), 0 0 0 var(--stroke) var(--dark-rim);
+
+  /* Depth: what floats over others */
+  --depth-menu: var(--overlay);
+  --depth-tip: var(--overlay);
+  --depth-dialog: var(--overlay);
+  --depth-over: var(--overlay);
+  --depth-notice: var(--overlay);
+  --depth-peek: var(--overlay);
+  --depth-pill: var(--overlay);
+  --depth-drag: var(--overlay);
+  --depth-play: var(--overlay);
+  --depth-photo: 0 15px 40px var(--track-shadow);
+  --depth-photo-tool: inset 0 var(--stroke) var(--photo-hover), 0 2px 5px var(--track-shadow);
+  --depth-media-peek: inset 0 0 0 var(--stroke) var(--photo-hover), 0 var(--u1) var(--u2) var(--track-shadow);
+  --depth-media-thumb: 0 var(--stroke) var(--u2) var(--track-shadow);
+  --photo-press: color-mix(in srgb, var(--thumb-hi) 18%, transparent);
+  --media-thumb-face: var(--thumb-hi);
+
+  /* Corners by kind (--r-inline, --r-button, --r-row, --r-card, --r-menu, --r-menu-item, --r-modal and
+     --radius-pill are set with the scale) */
+  --r-column: var(--r4);
+  --r-composer: var(--r4);
+  --r-bubble: var(--r4);
+  --r-bubble-tail: var(--r2);
+  --r-field: var(--r2);
+  --r-search: var(--r3);
+  --r-track: var(--r3);
+  --r-tick: var(--r1);
+  --r-chip: var(--r2);
+  --r-choice: var(--r2);
+  --r-tip: var(--r2);
+  --r-notice: var(--r3);
+  --r-card-inner: calc(var(--r3) - var(--u2));
+  --r-block-small: var(--r2);
+  --r-code: var(--r2);
+  --r-code-block: var(--r3);
+  --r-picture: var(--r1);
+  --r-viewer: var(--r3);
+  --r-bar: var(--r1);
+  --r-avatar: 32%;
+  --r-avatar-compact: var(--r1);
+  --decision-radius: var(--r4);
+  --decision-answered-radius: var(--r3);
+}
+
+/* An opened member lies over a side column that is darker than it, or lighter. */
+:root,
+[data-theme="graphite"],
+[data-theme="dark"] {
+  --surface-member-open: var(--layer);
+  --edge-member-open: inset 0 0 0 var(--stroke) var(--seam);
+}
+[data-theme="paper"],
+[data-theme="light"] {
+  --surface-member-open: var(--paper);
+  --edge-member-open: inset 0 0 0 var(--stroke) var(--edge);
+}

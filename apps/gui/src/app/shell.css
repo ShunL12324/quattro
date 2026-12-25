@@ -43,7 +43,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--dim);
+    background: var(--dot-quiet);
     animation: shell-blink 2.4s var(--ease) infinite;
   }
 
@@ -58,8 +58,8 @@
     height: var(--mark);
     min-width: calc(2ch + var(--u6));
     padding: 0 var(--u4);
-    border-radius: var(--round);
-    background: var(--hover);
+    border-radius: var(--radius-pill);
+    background: var(--surface-hover);
     color: var(--muted);
     font: var(--meta);
     font-weight: var(--weight-medium);
@@ -68,7 +68,7 @@
   }
 
   .rail .pill.need {
-    background: var(--signal-soft);
+    background: var(--surface-signal);
     color: var(--signal);
   }
 
@@ -90,8 +90,8 @@
     min-height: var(--hit-s);
     padding: var(--u2) var(--u4);
     border: 0;
-    border-radius: var(--r2);
-    background: var(--signal-soft);
+    border-radius: var(--r-button);
+    background: var(--surface-signal);
     color: var(--signal);
     font: var(--meta);
     text-align: left;
@@ -100,7 +100,7 @@
   }
 
   .pin:hover {
-    background: color-mix(in srgb, var(--warn) 18%, transparent);
+    background: var(--surface-signal-hover);
     color: var(--signal);
   }
 
@@ -121,9 +121,9 @@
     padding: var(--u2);
     overflow: auto;
     border: 0;
-    border-radius: var(--r3);
-    background: var(--float);
-    box-shadow: var(--overlay);
+    border-radius: var(--r-menu);
+    background: var(--surface-menu);
+    box-shadow: var(--depth-menu);
     color: var(--ink);
   }
 
@@ -144,11 +144,11 @@
   }
 
   .decision-list button:is(:hover, :focus-visible) {
-    background: var(--hover);
+    background: var(--surface-hover);
   }
 
   .decision-list button:active {
-    background: var(--press);
+    background: var(--surface-press);
   }
 
   .decision-list time {
