@@ -23,6 +23,7 @@ use serde_json::json;
 use tokio::sync::Notify;
 
 use crate::app::App;
+use crate::changes::{Changes, MAX_ROOTS, Placed, Root, Shared};
 use crate::coded::{Notice, coded};
 use crate::model::{BOSS, Card, CardOpen, Event, Group, Member, Message, Note, Said, SaidKind, ThreadWork};
 use crate::store::{CardPatch, MessageExtra, Store};
@@ -565,6 +566,7 @@ impl App {
     fn warn_same_files(&self) -> Result<()> {
         let projects: Vec<Group> =
             self.db().groups()?.into_iter().filter(|g| g.project.is_none() && g.thread_tasks).collect();
+        let mut shared = HashMap::new();
         for p in projects {
             // the open threads, each with its cards (their branches: `q/<card>-<slug>`)
             let mut threads = vec![];
@@ -581,22 +583,33 @@ impl App {
                 continue;
             }
             let of = |branch: &str| {
-                let card = branch.strip_prefix("q/")?.split('-').next()?.parse::<i64>().ok()?;
+                let card = crate::changes::branch_card_id(branch)?;
                 threads.iter().position(|(_, _, _, cards)| cards.contains(&card))
             };
             // (no repository: nothing to compare)
             let Ok(branches) = crate::changes::touched(Path::new(&p.cwd), |b| of(b).is_some()) else { continue };
             let mut files = vec![BTreeSet::new(); threads.len()];
-            for (branch, changed) in branches {
-                if let Some(i) = of(&branch) {
-                    files[i].extend(changed);
+            for (branch, changed) in &branches {
+                if let Some(i) = of(branch) {
+                    files[i].extend(changed.iter().cloned());
                 }
+            }
+            let linked = |i: usize, j: usize| {
+                threads[i].2.after.contains(&threads[j].0) || threads[j].2.after.contains(&threads[i].0)
+            };
+            for (branch, changed) in branches {
+                let Some(i) = of(&branch) else { continue };
+                let others = |file: &String| {
+                    let too = (0..threads.len()).filter(|&j| j != i && files[j].contains(file) && !linked(i, j));
+                    too.map(|j| threads[j].0).collect::<Vec<_>>()
+                };
+                let both = changed.into_iter().map(|path| Shared { threads: others(&path), path });
+                shared.insert((p.id, branch), both.filter(|s| !s.threads.is_empty()).collect::<Vec<_>>());
             }
             for (i, j) in (0..threads.len()).flat_map(|j| (0..j).map(move |i| (i, j))) {
                 let (first, second) = (&threads[i], &threads[j]);
                 let same: Vec<&str> = files[i].intersection(&files[j]).map(String::as_str).collect();
-                let linked = first.2.after.contains(&second.0) || second.2.after.contains(&first.0);
-                if same.is_empty() || linked || !self.db().told_same_files(first.0, second.0)? {
+                if same.is_empty() || linked(i, j) || !self.db().told_same_files(first.0, second.0)? {
                     continue;
                 }
                 let later = Notice::same_files(&second.2.owner, true, (first.0, &first.1, &first.2.owner), &same);
@@ -605,7 +618,48 @@ impl App {
                 self.system_message(first.0, earlier);
             }
         }
+        *self.work.shared.lock().unwrap_or_else(|e| e.into_inner()) = shared;
         Ok(())
+    }
+
+    /// Whose work each of the project's repositories is, seen from the chat `from`: those shown, and
+    /// how many are not. An open thread's branches are always among them, and `from`'s own.
+    pub fn placed<'a>(&self, project: i64, from: i64, changes: &'a Changes) -> Result<(Vec<Placed<'a>>, usize)> {
+        let (open, cards) = {
+            let db = self.db();
+            let threads = db.threads(project)?;
+            let open: HashSet<i64> = threads.iter().filter(|t| t.closed_at.is_none()).map(|t| t.id).collect();
+            let chats: HashSet<i64> = threads.iter().map(|t| t.id).chain([project]).collect();
+            let mut cards = HashMap::new();
+            for id in changes.roots.iter().filter_map(Root::card) {
+                if let Some(chat) = db.card_chat(id)?.filter(|chat| chats.contains(chat)) {
+                    cards.insert(id, chat);
+                }
+            }
+            (open, cards)
+        };
+        let shared = self.work.shared.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out = vec![];
+        for (at, root) in changes.roots.iter().enumerate() {
+            let card = root.card().filter(|id| cards.contains_key(id));
+            let thread = card.map(|id| cards[&id]).filter(|chat| *chat != project);
+            if at >= MAX_ROOTS && !thread.is_some_and(|t| t == from || open.contains(&t)) {
+                continue;
+            }
+            // (a thread may have been closed since the files were compared)
+            let mut both = match thread {
+                Some(t) if open.contains(&t) => shared.get(&(project, root.branch.clone())).cloned(),
+                _ => None,
+            }
+            .unwrap_or_default();
+            both.retain_mut(|s| {
+                s.threads.retain(|t| open.contains(t));
+                !s.threads.is_empty()
+            });
+            out.push(Placed { root, card, thread, shared: both });
+        }
+        let hidden = changes.roots_hidden + changes.roots.len() - out.len();
+        Ok((out, hidden))
     }
 
     /// Every open thread of its project may stand differently now.
@@ -628,6 +682,8 @@ impl App {
 pub struct Watch {
     marked: Mutex<HashSet<i64>>,
     told: Mutex<HashMap<i64, ThreadWork>>,
+    /// By project and branch: the files other open threads change too, as last compared.
+    shared: Mutex<HashMap<(i64, String), Vec<Shared>>>,
     changed: Notify,
 }
 
@@ -1083,6 +1139,31 @@ mod tests {
             (&json!(["a.txt"]), &json!(d.thread))
         );
         assert_eq!(last(d.thread)["params"]["thread"], second, "the other is told too");
+
+        // what the app is told: whose branch each is, and the files both change
+        let changes = d.app.changes.get(d.main, repo.clone(), true).await.unwrap().changes;
+        let placed = |from| {
+            let (roots, hidden) = d.app.placed(d.main, from, &changes).unwrap();
+            assert_eq!(hidden, 0);
+            let mut out: Vec<_> = roots.iter().map(|p| (p.thread, p.card.is_some(), p.shared.clone())).collect();
+            out.sort_by_key(|p| p.0);
+            out
+        };
+        let both = |with| vec![Shared { path: "a.txt".into(), threads: vec![with] }];
+        let mut expected =
+            vec![(None, false, vec![]), (Some(d.thread), true, both(second)), (Some(second), true, both(d.thread))];
+        assert_eq!(placed(d.main), expected);
+        d.app.close_thread(second, "mira", "done", true).unwrap();
+        (expected[1].2, expected[2].2) = (vec![], vec![]);
+        assert_eq!(placed(d.main), expected, "a closed thread keeps its branch and is in nobody's way");
+        d.app.reopen_thread(second, BOSS).unwrap();
+        // more than are shown: an open thread's branch is, wherever it stands
+        let (own, folder): (Vec<_>, Vec<_>) = changes.roots.iter().cloned().partition(|r| r.kind == "worktree");
+        let many = vec![folder[0].clone(); MAX_ROOTS + 5].into_iter().chain(own).collect();
+        let many = Changes { roots: many, roots_hidden: 1 };
+        let (roots, hidden) = d.app.placed(d.main, d.main, &many).unwrap();
+        assert_eq!((roots.len(), hidden), (MAX_ROOTS + 2, 6));
+        d.quiet();
         d.app.warn_same_files().unwrap();
         assert_eq!(d.woken(), Vec::<String>::new(), "once");
     }

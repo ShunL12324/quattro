@@ -268,6 +268,7 @@ export interface Resources {
     "readFailed": "Couldn't load changes: {{error}}";
     "allCommitted": "All committed";
     "noChanges": "No changes";
+    "noneInThread": "No changes in this thread yet.";
     "uncommittedSub": "{{repo}} · not committed";
     "aheadTitle": "Changes in {{repo}} not yet merged into {{base}}";
     "commitCount_one": "{{count}} commit";
