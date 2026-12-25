@@ -1,3 +1,5 @@
+import { reduced } from "../../design/motion";
+
 // The beat of all moving pictures: ten times a second, one timer for the whole window. A CSS steps() animation would
 // have the window draw sixty times a second for the same ten pictures, and moving each figure as an element of its
 // own has the browser look at the styles of the page each time; so each room draws its figures on one canvas.
@@ -10,7 +12,6 @@ const seen = new Set<Element>();
 let timer = 0;
 let beat = 0;
 let watch: IntersectionObserver | undefined;
-let still: MediaQueryList | undefined;
 
 function turn() {
   beat = (beat + 1) % FRAMES;
@@ -19,7 +20,7 @@ function turn() {
 
 /** Runs while a room is on the screen, the window is shown and motion is wanted. */
 function check() {
-  const on = seen.size > 0 && !document.hidden && !still!.matches;
+  const on = seen.size > 0 && !document.hidden && !reduced();
   if (on && !timer) timer = window.setInterval(turn, EVERY);
   else if (!on && timer) {
     clearInterval(timer);
@@ -30,8 +31,7 @@ function check() {
 /** Calls `draw` at each beat while `el` is on the screen. Returns what stops it. */
 export function onBeat(el: Element, draw: Draw): () => void {
   if (!watch) {
-    still = matchMedia("(prefers-reduced-motion: reduce)");
-    still.addEventListener("change", check);
+    new MutationObserver(check).observe(document.documentElement, { attributeFilter: ["data-motion"] });
     document.addEventListener("visibilitychange", check);
     watch = new IntersectionObserver((entries) => {
       for (const e of entries) {

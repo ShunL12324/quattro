@@ -569,8 +569,8 @@ export default function App() {
                 data-remote={activeHost ? "" : undefined}
                 data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
               >
-                {threadPane && <ThreadPane key={project} project={project!} />}
-                {office && <OfficePage key={project} project={project!} />}
+                {threadPane && <ThreadPane key={`threads-${project}`} project={project!} />}
+                {office && <OfficePage key={`office-${project}`} project={project!} />}
                 {/* the conversation and its panel wait as they are */}
                 <Activity mode={office ? "hidden" : "visible"}>
                   <GroupHeader />
