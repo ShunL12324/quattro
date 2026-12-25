@@ -51,6 +51,7 @@
   "library_updated_file": "{{by}} 更新了知识库文档 {{name}}",
   "wake_time": "{{member}} 定时唤醒 #{{id}}：{{note}}（{{set}} 设于 {{due}}）",
   "wake_time_late": "{{member}} 定时唤醒 #{{id}}：{{note}}（原定 {{due}}，当时 Quattro 未运行，已于 {{fired}} 补触发）",
+  "wake_time_paused": "{{member}} 定时唤醒 #{{id}}：{{note}}（原定 {{due}}，当时已被你暂停，已于 {{fired}} 补触发）",
   "wake_condition_other": "{{member}} 条件唤醒 #{{id}}：{{note}}（{{at}} 条件达成，共检查 {{count}} 次）",
   "wake_failed": "{{member}} 唤醒任务 #{{id}} 已失效：{{note}}（{{why}}）",
   "wake_back": "{{member}} 已定时唤醒，恢复工作",

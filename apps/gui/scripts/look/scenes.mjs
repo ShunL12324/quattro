@@ -34,6 +34,14 @@ export const SCREENS = [
     },
   },
   {
+    name: "paused project",
+    async go(w) {
+      await w.click(at(w, ".rail-foot .rail-util", "Pause"));
+      await w.run(0.6);
+      await w.click(w.page.getByRole("menuitem").first());
+    },
+  },
+  {
     name: "office",
     async go(w) {
       await w.click(at(w, ".office-row"));

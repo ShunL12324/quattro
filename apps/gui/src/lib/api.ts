@@ -391,6 +391,8 @@ export type DaemonEvent =
   | { kind: "run"; group_id: number; run: Run }
   /** The daemon is handing over to a newer one: running turns finish, nothing new starts. */
   | { kind: "draining" }
+  /** The boss paused a project or everything, went on, or more members wait for it. */
+  | { kind: "pause"; pause: Paused }
   /** An IM channel changed (login, push window, groups on it). */
   | { kind: "im"; channels: ImStatus[] }
   /** A document of a group's library was added, changed, removed or restored. */
@@ -404,6 +406,15 @@ export type DaemonEvent =
   | { kind: "usage_settings"; settings: UsageSettings }
   /** An event of a paired computer, as it sent it (group ids are its own). */
   | { kind: "remote_event"; host: number; event: DaemonEvent };
+
+/** What the boss has paused on this computer (GET /api/pause). */
+export interface Paused {
+  /** Since when everything is. */
+  all: string | null;
+  projects: { project: number; since: string }[];
+  /** The members of paused projects who go on or wake when it ends. */
+  waiting: { project: number; members: number }[];
+}
 
 /** A device that entered this computer's join code and waits to be allowed. */
 export interface RemoteRequest {
@@ -886,6 +897,11 @@ export class Api {
   };
   /** Its version, and whether it is handing over to a newer daemon (after an update). */
   health = () => this.call<{ ok: boolean; version: string; draining?: boolean }>("GET", "/api/health");
+  paused = () => this.call<Paused>("GET", "/api/pause");
+  /** Stops a project (its main group) or everything (null). */
+  pause = (project: number | null) => this.call<Paused>("POST", "/api/pause", { project });
+  goOn = (project: number | null) =>
+    this.call<Paused>("DELETE", `/api/pause${project === null ? "" : `?project=${project}`}`);
   /** Which engines a computer can run (this one, or a paired one for its groups). */
   /** `refresh`: the daemon probes every engine first (a failure is otherwise kept for a while). */
   engines = (host: number | null = null, refresh = false) =>

@@ -15,6 +15,7 @@ import {
   inTauri,
   type Member,
   type Message,
+  type Paused,
   type QuotaSnapshot,
   relabel,
   remoteGroup,
@@ -112,6 +113,8 @@ export interface State {
   liveRuns: Record<string, Run>;
   /** The daemon is handing over to a newer one (after an update). */
   draining: boolean;
+  /** What the boss has paused on this computer. */
+  pause: Paused;
   /** IM channels (WeChat …): login, push window, groups on them. */
   im: ImStatus[];
   /** The engines' allowances, by engine (Codex, Antigravity). */
@@ -227,6 +230,7 @@ let state: State = {
   runSeq: 0,
   liveRuns: {},
   draining: false,
+  pause: { all: null, projects: [], waiting: [] },
   im: [],
   quota: {},
   usageSettings: null,
@@ -512,6 +516,17 @@ function mergeMessages(current: Message[] = [], incoming: Message[]) {
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
+async function pauseWith(call: (api: Api) => Promise<Paused>) {
+  const { api } = state;
+  if (!api) return;
+  try {
+    const pause = await call(api);
+    if (api === state.api) set({ pause });
+  } catch (e) {
+    actions.fail(errorText(e));
+  }
+}
+
 export const actions = {
   /** A running turn read from the daemon (the member list opening before any run event came). */
   liveRun(run: Run) {
@@ -525,6 +540,10 @@ export const actions = {
       // a daemon that started handing over before this connection (the app asked it at launch)
       void api.health().then(
         (h) => api === state.api && set({ draining: !!h.draining }),
+        () => undefined,
+      );
+      void api.paused().then(
+        (pause) => api === state.api && set({ pause }),
         () => undefined,
       );
       // remote control: this computer as host, and the computers it uses
@@ -936,6 +955,9 @@ export const actions = {
     set({ remoteHost });
   },
 
+  /** Stops a project or everything on this computer (null); `goOn` ends that. */
+  pause: (project: number | null) => pauseWith((api) => api.pause(project)),
+  goOn: (project: number | null) => pauseWith((api) => api.goOn(project)),
   fail(error: string | null) {
     set({ error });
   },
@@ -1126,6 +1148,9 @@ function applyEvent(e: DaemonEvent) {
     case "draining":
       set({ draining: true });
       break;
+    case "pause":
+      set({ pause: e.pause });
+      break;
     case "im":
       set({ im: e.channels });
       break;
@@ -1146,9 +1171,14 @@ function applyEvent(e: DaemonEvent) {
       break;
     case "remote_event": {
       const inner = e.event;
-      // a paired computer's own handing over, IM and remote control are none of this app's business
+      // a paired computer's own handing over, pause, IM and remote control are none of this app's business
       if (inner.kind === "group") applyEvent({ kind: "group", group: remoteGroup(inner.group, e.host) });
-      else if (inner.kind !== "draining" && inner.kind !== "im" && !inner.kind.startsWith("remote"))
+      else if (
+        inner.kind !== "draining" &&
+        inner.kind !== "pause" &&
+        inner.kind !== "im" &&
+        !inner.kind.startsWith("remote")
+      )
         applyEvent(relabel(inner, e.host));
       break;
     }

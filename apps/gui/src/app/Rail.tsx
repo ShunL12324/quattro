@@ -21,6 +21,7 @@ import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { tip } from "../ui/tooltip";
 import { Unfold } from "../ui/Unfold";
 import { Palette } from "./Palette";
+import { PauseRow } from "./PauseRow";
 import { isMac } from "./platform";
 
 const MOD = isMac ? "⌘" : "Ctrl";
@@ -449,6 +450,8 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
           <Icon name="remote" size={18} />
           <span className="wide clip fill">{t("rail.pairedComputers")}</span>
         </button>
+
+        <PauseRow />
 
         <div className="user-row">
           <span className="user-id wide">

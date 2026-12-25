@@ -12,6 +12,7 @@ import { askPrompt, fullTime, hhmm, previewText, shownName } from "../../lib/for
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText, noticeTone } from "../../lib/notice";
+import { isPaused } from "../../lib/pause";
 import { actions, useStore } from "../../lib/store";
 import { threadsOn } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -75,10 +76,12 @@ export interface Receipt {
 /** 已读 in the receipt line: read = the member has taken it into a turn. */
 function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, string>; groupId: number }) {
   const { t } = useTranslation(["chat", "common"]);
+  const paused = useStore((s) => isPaused(s.pause, s.groups, groupId));
   const read = r.read ? r.read.split(",") : [];
   const unread = r.unread ? r.unread.split(",") : [];
   if (!read.length && !unread.length) return null;
   const sep = t("common:listSeparator");
+  const waits = paused && t("readMark.waits");
   return (
     <span
       className="read-mark"
@@ -101,7 +104,9 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
       )}
       {read.length > 0 && <span className="seen">{t("readMark.read")}</span>}
       {unread.length > 0 && (
-        <span>{read.length ? t("readMark.unreadCount", { count: unread.length }) : t("readMark.unread")}</span>
+        <span>
+          {waits || (read.length ? t("readMark.unreadCount", { count: unread.length }) : t("readMark.unread"))}
+        </span>
       )}
     </span>
   );

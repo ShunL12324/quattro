@@ -50,7 +50,7 @@ interface NoticeParams {
   library_restored: { by: string; name: string; summary: string };
   leftovers_on_done: { card: number; member: string; items: string[] };
   leftovers_on_dismiss: { member: string; items: string[] };
-  wake_time: { member: string; id: number; note: string; set: string; due: string; late: string | null };
+  wake_time: { member: string; id: number; note: string; set: string; due: string; late: string | null; paused?: true };
   wake_condition: { member: string; id: number; note: string; at: string; checks: number; cmd: string; output: string };
   wake_failed: { member: string; id: number; note: string; why: string };
   wake_check_failing: {
@@ -146,8 +146,14 @@ const NOTICES: {
     icon: "restore",
     text: ({ member, paused, seconds }) => {
       if (!paused) return i18n.t("notices:resume_turn", { member });
-      const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, s = seconds % 60;
-      const duration = h ? i18n.t("chat:run.hm", { h, m }) : m ? i18n.t("chat:run.ms", { m, s: String(s).padStart(2, "0") }) : i18n.t("chat:run.s", { s });
+      const h = Math.floor(seconds / 3600),
+        m = Math.floor(seconds / 60) % 60,
+        s = seconds % 60;
+      const duration = h
+        ? i18n.t("chat:run.hm", { h, m })
+        : m
+          ? i18n.t("chat:run.ms", { m, s: String(s).padStart(2, "0") })
+          : i18n.t("chat:run.s", { s });
       return i18n.t("notices:resume_turn_paused", { member, duration });
     },
     detail: ({ paused, command }) =>
@@ -243,9 +249,9 @@ const NOTICES: {
       const card = cardOf(note);
       return card ? i18n.t("notices:wake_back_card", { member, card }) : i18n.t("notices:wake_back", { member });
     },
-    detail: ({ member, id, note, set, due, late }) =>
+    detail: ({ member, id, note, set, due, late, paused }) =>
       late
-        ? i18n.t("notices:wake_time_late", { member, id, note, due, fired: late })
+        ? i18n.t(paused ? "notices:wake_time_paused" : "notices:wake_time_late", { member, id, note, due, fired: late })
         : i18n.t("notices:wake_time", { member, id, note, set, due }),
   },
   wake_condition: {
