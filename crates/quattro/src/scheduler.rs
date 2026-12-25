@@ -187,12 +187,12 @@ fn still_there(app: &App, m: &Member) {
 }
 
 /// A claimed turn, ready to run.
-struct Turn {
+pub(crate) struct Turn {
     member: Member,
     group: Group,
-    run: Run,
+    pub(crate) run: Run,
     system: String,
-    prompt: String,
+    pub(crate) prompt: String,
     stop: Arc<Notify>,
     /// Messages that arrive while the turn runs, for engines that take them mid-turn.
     live: Option<mpsc::UnboundedReceiver<String>>,
@@ -247,7 +247,7 @@ fn check_budget(db: &crate::store::Store, group: &Group, pending: &[Message]) ->
 
 /// Claims the member's pending messages for a new run and builds its prompt.
 /// Returns `None` when the group's chain budget does not allow the run.
-fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
+pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let db = app.db();
     let group = db.group(m.group_id)?;
     let pending = db.pending(m.id)?;
@@ -262,6 +262,9 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         }
     }
 
+    let had = m;
+    let (now, start) = crate::desk::begin(app, &db, &group, m, &pending);
+    let m = &now;
     let run = db.create_run(m, "")?;
     db.claim(m.id, run.id)?;
     // everything posted so far is now read by this member (the "working" event carries it: 已读)
@@ -293,8 +296,13 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         db.set_run_card(run.id, Some(one.id))?;
     }
     let came = came_from(&db, &group, &member);
+    let shown: Vec<i64> = messages.iter().map(|(x, _)| x.id).collect();
     let work = db.work_told(&group, member.is_lead)?;
     drop(db);
+    if start == crate::desk::Start::Ask {
+        app.ask_desk_notes(&group, had)?;
+    }
+    let memory = crate::desk::told(app, &group, &member, &start, &shown)?;
 
     let scratch_dir = app.scratch_dir(member.id);
     std::fs::create_dir_all(&scratch_dir)?;
@@ -318,6 +326,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         library: app.library_for_wake(&member),
         relay: member.is_lead.then(|| relay_line(app, group.id)).flatten(),
         work,
+        memory,
     };
     wake.origin = came.told.as_deref();
     let prompt = prompts::wake(&wake);

@@ -202,6 +202,9 @@ pub struct To {
     pub cards: Vec<i64>,
 }
 
+/// What a message's `meta` says about its place while it is in no other thread.
+const ABOUT_PLACE: &[&str] = &["moved_back", "where", "stays"];
+
 impl App {
     /// Switches a project to threads that are tasks, or back. Nothing is changed or lost either way.
     pub fn set_thread_tasks(&self, project: i64, on: bool) -> Result<Group> {
@@ -213,6 +216,9 @@ impl App {
         self.emit(Event::Group { group: g.clone() });
         for group in threads {
             self.emit(Event::Group { group });
+        }
+        if on {
+            self.desk_opens(&g)?;
         }
         self.wake.notify_one();
         Ok(g)
@@ -329,6 +335,11 @@ impl App {
         if m.meta.as_ref().is_some_and(|v| v.get("moved_to").is_some()) {
             return Err(coded("already_moved", json!({ "id": id }), format!("#{id} was moved already")));
         }
+        // the new thread the front desk had in mind when it asked (Self::ask_where)
+        let asked = m.meta.as_ref().and_then(|v| v.get("where")).cloned();
+        let meant = asked.as_ref().filter(|_| to.thread.is_none() && to.title.is_empty() && to.goal.is_empty());
+        let meant = meant.map(|w| serde_json::from_value::<To>(w["new"].clone())).transpose()?;
+        let to = meant.as_ref().unwrap_or(to);
         let there = match to.thread {
             Some(t) if t == from => bail!("#{id} is there already"),
             Some(t) => {
@@ -345,7 +356,9 @@ impl App {
         let begun = to.thread.is_none();
         let mut meta = m.meta.clone().unwrap_or_else(|| json!({}));
         if let Some(m) = meta.as_object_mut() {
-            m.remove("moved_back");
+            for gone in ABOUT_PLACE {
+                m.remove(*gone);
+            }
         }
         meta["moved_from"] = json!({ "thread": from, "message": id });
         let extra = MessageExtra { attachments: m.attachments.clone(), meta: Some(meta), ..Default::default() };
@@ -363,19 +376,76 @@ impl App {
         let (left, taken) = {
             let db = self.db();
             db.unroute(id)?;
-            db.set_message_meta(from, id, "moved_back", None)?;
+            for gone in ABOUT_PLACE {
+                db.set_message_meta(from, id, gone, None)?;
+            }
             let to = json!({ "thread": there.id, "message": said.id });
             (db.set_message_meta(from, id, "moved_to", Some(to))?, db.taken_by(id)?)
         };
         self.emit(Event::Message { group_id: from, message: left });
         // whoever is at work on it here leaves it to the thread
-        let taken: Vec<&str> = taken.iter().map(String::as_str).filter(|n| *n != by).collect();
+        // (who asked where it belongs is done with it)
+        let desk = if asked.is_some() { self.db().lead(from)?.name } else { by.to_string() };
+        let taken: Vec<&str> = taken.iter().map(String::as_str).filter(|n| *n != by && *n != desk).collect();
         if !taken.is_empty() {
             let title = there.title.as_deref().unwrap_or("main");
             self.notify(from, Notice::message_moved(&taken, id, title), &taken);
         }
         self.waiting_changed(from);
         Ok((self.db().group(there.id)?, said))
+    }
+
+    /// The front desk cannot tell where a message of the boss's belongs: the app shows the threads it may
+    /// belong to and a new one (`meta.where`), and a click moves it ([`Self::move_message`]).
+    pub fn ask_where(&self, from: i64, id: i64, by: &str, threads: &[i64], new: &To) -> Result<Message> {
+        self.may_steer(from, by)?;
+        let here = self.tasks_on(from)?;
+        let m = self.db().message(from, id)?;
+        if m.sender != BOSS || m.meta.as_ref().is_some_and(|v| v.get("moved_to").is_some()) {
+            bail!("#{id} is not a message of the boss's that is still here");
+        }
+        if threads.is_empty() || threads.len() > 3 {
+            bail!("name one to three threads it may belong to, the likeliest first");
+        }
+        let project = here.project.unwrap_or(here.id);
+        for t in threads {
+            let db = self.db();
+            let g = db.group(*t)?;
+            if g.project != Some(project) || g.id == from {
+                bail!("#{t} is not another thread of this project");
+            }
+            db.check_open(*t)?;
+        }
+        if let Some(o) = &new.owner {
+            self.member(from, o)?;
+        }
+        let title = Some(new.title.trim()).filter(|t| !t.is_empty());
+        let new = json!({ "title": new.title, "goal": new.goal, "owner": new.owner });
+        let place = json!({ "threads": threads, "title": title, "new": new });
+        let m = self.db().set_message_meta(from, id, "where", Some(place))?;
+        self.emit(Event::Message { group_id: from, message: m.clone() });
+        Ok(m)
+    }
+
+    /// The boss: the message is for the front desk itself, which is woken with it again.
+    pub fn stay_here(&self, from: i64, id: i64) -> Result<Message> {
+        let (m, lead, routed) = {
+            let db = self.db();
+            if db.message(from, id)?.meta.is_none_or(|v| v.get("where").is_none()) {
+                bail!("nobody asks where #{id} belongs");
+            }
+            db.set_message_meta(from, id, "where", None)?;
+            let m = db.set_message_meta(from, id, "stays", Some(json!(true)))?;
+            let lead = db.lead(from)?;
+            (m, lead.name, db.route_again(lead.id, id, 0)?)
+        };
+        self.emit(Event::Message { group_id: from, message: m.clone() });
+        if !routed {
+            self.notify(from, Notice::message_stays(&lead, id), &[&lead]);
+        }
+        self.waiting_changed(from);
+        self.wake.notify_one();
+        Ok(m)
     }
 
     /// The new thread, before anything is said in it.
