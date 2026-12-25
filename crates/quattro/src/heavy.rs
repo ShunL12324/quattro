@@ -1,6 +1,7 @@
 //! `quattro heavy -- COMMAND …`: builds, full test runs and browsers take turns on this computer, over
 //! all projects, instead of filling it together. In the order they came, [`PLACES`] at once, one while
-//! memory is short. The command's output and exit code are its own.
+//! memory is short. The command's output and exit code are its own. A check that passed on exactly these
+//! files is not run again (crate::passed).
 //!
 //! No daemon is asked: each run has a ticket, a file in `<home>/heavy/` that names its processes (the
 //! waiting `quattro`, then its command too). A ticket whose processes are gone is nobody's, and whoever
@@ -15,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::memory::{Free, GB};
+use crate::passed::{Check, Pass};
 
 const PLACES: usize = 2;
 /// What one takes, and how long it takes to have it: until then it does not show in what is free.
@@ -113,12 +115,34 @@ pub fn show(home: &Path) -> Result<String> {
     Ok(if lines.is_empty() { "no heavy command is running or waiting".into() } else { lines.join("\n") })
 }
 
+/// Said instead of running a check again.
+fn passed_before(p: &Pass) -> String {
+    let who = if p.member.is_empty() { "someone" } else { &p.member };
+    let at = chrono::DateTime::from_timestamp(p.at, 0).unwrap_or_default().with_timezone(&chrono::Local);
+    format!(
+        "quattro: `{}` has already passed on exactly these files ({who}, {}, {} s), so it was not run again. \
+         To run it anyway: quattro heavy --again -- …",
+        p.what,
+        at.format("%m-%d %H:%M"),
+        p.took
+    )
+}
+
 /// Waits for a place, runs the command with this process's input, output and folder, and returns
-/// its exit code.
-pub fn run(home: &Path, group: &str, member: &str, cmd: &[String]) -> Result<i32> {
+/// its exit code. A check that passed on the same files before only says so, unless `again`.
+pub fn run(home: &Path, group: &str, member: &str, cmd: &[String], again: bool) -> Result<i32> {
+    run_in(&std::env::current_dir()?, home, group, member, cmd, again)
+}
+
+fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], again: bool) -> Result<i32> {
     let (program, args) = cmd.split_first().context("no command")?;
     if std::env::var_os(INSIDE).is_some() {
-        return start(program, args, |_| Ok(()));
+        return start(dir, program, args, |_| Ok(()));
+    }
+    let before = || Check::of(home, dir, cmd).and_then(|c| c.passed()).filter(|_| !again);
+    if let Some(p) = before() {
+        println!("{}", passed_before(&p));
+        return Ok(0);
     }
     let me = alive(&[std::process::id()]);
     let name = Path::new(program).file_stem().unwrap_or_default().to_string_lossy().into_owned();
@@ -159,12 +183,31 @@ pub fn run(home: &Path, group: &str, member: &str, cmd: &[String]) -> Result<i32
         std::thread::sleep(LOOK_EVERY);
     }
     if !told.is_empty() {
+        // (somebody else may have run it meanwhile)
+        if let Some(p) = before() {
+            println!("{}", passed_before(&p));
+            return Ok(0);
+        }
         eprintln!("quattro: it is your turn");
     }
-    start(program, args, |pid| {
+    let check = Check::of(home, dir, cmd);
+    let since = now();
+    let code = start(dir, program, args, |pid| {
         ticket.processes.extend(alive(&[pid]));
         queue(home, |_| save(home, &ticket))
-    })
+    })?;
+    if let Some(check) = check {
+        if code != 0 {
+            check.forget();
+        } else if Check::of(home, dir, cmd).is_some_and(|c| c.same(&check)) {
+            // (files changed while it ran, by it or by anyone: which of them passed is not known)
+            let pass = Pass { member: member.into(), what: ticket.what.clone(), at: now() as i64, took: now() - since };
+            if let Err(e) = check.remember(&pass) {
+                eprintln!("quattro: this pass is not remembered: {e:#}");
+            }
+        }
+    }
+    Ok(code)
 }
 
 struct Leave(PathBuf);
@@ -175,9 +218,10 @@ impl Drop for Leave {
     }
 }
 
-fn start(program: &str, args: &[String], started: impl FnOnce(u32) -> Result<()>) -> Result<i32> {
+fn start(dir: &Path, program: &str, args: &[String], started: impl FnOnce(u32) -> Result<()>) -> Result<i32> {
     let mut child = Command::new(crate::wakeups::program_on_path(program))
         .args(args)
+        .current_dir(dir)
         .env(INSIDE, "1")
         .spawn()
         .with_context(|| program.to_string())?;
@@ -267,10 +311,47 @@ mod tests {
         for n in [4, 5] {
             save(home.path(), &Ticket { processes: vec![(u32::MAX - 3, 1)], ..ticket(n, Some(1)) }).unwrap();
         }
-        assert_eq!(run(home.path(), "1", "kai", &sh("exit 7")).unwrap(), 7);
-        assert_eq!(run(home.path(), "1", "kai", &sh("exit 0")).unwrap(), 0);
-        assert!(run(home.path(), "1", "kai", &["no-such-program-here".into()]).is_err());
+        assert_eq!(run(home.path(), "1", "kai", &sh("exit 7"), false).unwrap(), 7);
+        assert_eq!(run(home.path(), "1", "kai", &sh("exit 0"), false).unwrap(), 0);
+        assert!(run(home.path(), "1", "kai", &["no-such-program-here".into()], false).is_err());
         assert_eq!(show(home.path()).unwrap(), "no heavy command is running or waiting");
+    }
+
+    /// The second time it only says so; `again`, a changed file or a failure runs it.
+    #[test]
+    fn a_check_that_passed_is_not_run_again() {
+        let (home, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let git =
+            |args: &[&str]| assert!(Command::new("git").current_dir(dir.path()).args(args).status().unwrap().success());
+        git(&["init", "-q"]);
+        std::fs::create_dir(dir.path().join(".quattro")).unwrap();
+        // a check of the project's own that counts its runs where git does not look, and fails on "bad"
+        let (file, script) = if cfg!(windows) {
+            ("t.cmd", "@echo x>>runs\r\n@findstr bad a.txt >nul && exit /b 1\r\n@exit /b 0\r\n")
+        } else {
+            ("t.sh", "echo x >> runs\n! grep -q bad a.txt\n")
+        };
+        std::fs::write(dir.path().join(file), script).unwrap();
+        let cmd: Vec<String> = if cfg!(windows) {
+            vec![dir.path().join(file).to_string_lossy().into_owned()]
+        } else {
+            vec!["sh".into(), file.into()]
+        };
+        let settings = serde_json::json!({ "checks": [if cfg!(windows) { "t" } else { "sh t.sh" }] });
+        std::fs::write(dir.path().join(".quattro/settings.json"), settings.to_string()).unwrap();
+        std::fs::write(dir.path().join(".gitignore"), "runs\n").unwrap();
+        let write = |text: &str| std::fs::write(dir.path().join("a.txt"), text).unwrap();
+        let go = |again| {
+            let code = run_in(dir.path(), home.path(), "1", "kai", &cmd, again).unwrap();
+            let runs = std::fs::read_to_string(dir.path().join("runs")).unwrap();
+            (code, runs.lines().count())
+        };
+        write("good");
+        assert_eq!((go(false), go(false), go(true)), ((0, 1), (0, 1), (0, 2)));
+        write("bad");
+        assert_eq!((go(false), go(false)), ((1, 3), (1, 4)), "a failure is never remembered");
+        write("good");
+        assert_eq!(go(false), (0, 4));
     }
 
     /// A stopped member's command ends, another's goes on.
