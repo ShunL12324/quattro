@@ -19,6 +19,7 @@ import { FigureAtDesk } from "../office/FigureAtDesk";
 import { amount, contextShown, currentAction, tokenSum, useLiveRun, useRunSeconds, waitingText } from "../runs/format";
 import { ActionLine, Duration, RunMetrics, Usage } from "../runs/RunParts";
 import { CardLink } from "../tasks/TaskLinks";
+import { usePart } from "../tasks/usePart";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
 import { useModels } from "./models";
 import { RunLog } from "./RunLog";
@@ -439,6 +440,8 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
 
 /** How many finished tasks are listed at first. */
 const TASKS_SHOWN = 5;
+/** How many open ones are listed at a time. */
+const OPEN_SHOWN = 20;
 
 /** What the member has on its desk in this thread, and what it finished (newest first). */
 function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
@@ -451,6 +454,7 @@ function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
     .filter((c) => c.status !== "done")
     .sort((a, b) => Number(b.status === "doing") - Number(a.status === "doing"));
   const done = mine.filter((c) => c.status === "done").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const [openShown, openMore] = usePart(open, OPEN_SHOWN);
   if (!mine.length) return null;
   return (
     <section className="panel-card stack">
@@ -458,10 +462,11 @@ function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
         <>
           <h2>{t("page.tasks")}</h2>
           <div className="task-links">
-            {open.map((c) => (
+            {openShown.map((c) => (
               <CardLink key={c.id} id={c.id} card={c} />
             ))}
           </div>
+          {openMore}
         </>
       )}
       {done.length > 0 && (

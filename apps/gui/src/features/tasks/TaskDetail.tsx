@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, EngineMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
+import { subtasks } from "../../lib/cards";
 import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
 import { fullTime, hhmm, nameAndTitle, shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
@@ -22,6 +23,7 @@ import { relatedText } from "./stage";
 import { CardLinks } from "./TaskLinks";
 import { TaskRing, TreeJoint } from "./TaskRing";
 import { TaskFlags } from "./TaskRow";
+import { usePart } from "./usePart";
 
 const RELATED_SHOWN = 3;
 /** A description taller than this folds, its last lines fading out (unless only a little is hidden). */
@@ -40,6 +42,9 @@ interface Edit {
 }
 const changed = (e: Edit) => e.title !== e.from.title || e.body !== e.from.body;
 
+/** A task lists this many subtasks at a time. */
+const SUBTASKS = 50;
+
 export function TaskDetail({ card }: { card: Card }) {
   const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api)!;
@@ -49,7 +54,8 @@ export function TaskDetail({ card }: { card: Card }) {
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const busy = useMemo(() => new Set(members.filter((m) => m.status === "working").map((m) => m.name)), [members]);
-  const kids = useMemo(() => cards.filter((c) => (card.children ?? []).includes(c.id)), [cards, card.children]);
+  const kids = useMemo(() => subtasks(card, cards), [cards, card]);
+  const [kidsShown, kidsMore] = usePart(kids, SUBTASKS);
   const parentCard = useMemo(
     () => (card.parent ? cards.find((c) => c.id === card.parent) : undefined),
     [cards, card.parent],
@@ -410,7 +416,7 @@ export function TaskDetail({ card }: { card: Card }) {
               <i style={{ transform: `scaleX(${kidsPct / 100})` }} />
             </div>
             <div className="subtask-lines">
-              {kids.map((k) => {
+              {kidsShown.map((k) => {
                 const kDone = k.status === "done";
                 const kRunning = k.status === "doing" && !!k.assignee && busy.has(k.assignee);
                 const kBusy = ticking.has(k.id);
@@ -453,6 +459,7 @@ export function TaskDetail({ card }: { card: Card }) {
                 );
               })}
             </div>
+            {kidsMore}
           </section>
         )}
 

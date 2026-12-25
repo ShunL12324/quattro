@@ -275,8 +275,12 @@ async function quiet() {
     return since && Date.now() - since > 2000;
   });
 }
-const hold = (gate, word) =>
-  `Step 1: run \`node gate.mjs ${gate}\` in ${cwd.replaceAll("\\", "/")} in the foreground and wait until it ends. Step 2: post exactly \`${word}\` once with \`quattro say\`. Then end your turn.`;
+const hold = (gate, word, ...before) =>
+  [
+    ...before,
+    `run \`node gate.mjs ${gate}\` in ${cwd.replaceAll("\\", "/")} in the foreground and wait until it ends.`,
+    `post exactly \`${word}\` once with \`quattro say\`. Then end your turn.`,
+  ].map((step, i) => `Step ${i + 1}: ${step}`).join(" ");
 /** Both at work, each held at its own gate. */
 async function both(n, A, B) {
   await quiet();
@@ -553,7 +557,8 @@ async function forks() {
 
   await part("split off while the first is at work", async () => {
     const before = lastRun();
-    await boss(from, `Go on: write part-2.txt. ${hold("busy", "BUSY-DONE")}`);
+    // a step like the others: a small model does the numbered ones and leaves out what stands before them
+    await boss(from, `Go on with part 2. ${hold("busy", "BUSY-DONE", "write part-2.txt.")}`);
     await waiting("busy");
     const t = await place({ from: { thread: from.g } });
     const x = await tell(t, "MEANWHILE", true);

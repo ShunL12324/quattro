@@ -17,7 +17,7 @@ const msg = (over: Partial<Message> & { at: string }): Message =>
     ...over,
   }) as unknown as Message;
 const event = (at: string, code = "card_moved") =>
-  msg({ at, sender: "system", kind: "system", meta: { notice: { code, params: {} } } } as never);
+  msg({ at, sender: "system", kind: "system", meta: { code, params: {} } } as never);
 
 describe("buildRows", () => {
   it("starts each day with its divider", () => {
@@ -35,6 +35,20 @@ describe("buildRows", () => {
     expect(rows[1].key).toBe(`g${a.id}`);
     expect(rowHas(rows[1], b.id)).toBe(true);
     expect(rows.map((r) => r.kind !== "day" && r.tight)).toEqual([false, false, false, false]);
+  });
+
+  it("never folds away what waits for the boss, or what has an action", () => {
+    for (const code of ["chain_paused", "turn_failed", "thread_closed"]) {
+      const held = event("2026-12-15T10:01:00", code);
+      const rows = buildRows([
+        event("2026-12-15T10:00:00"),
+        held,
+        event("2026-12-15T10:02:00"),
+        event("2026-12-15T10:03:00"),
+      ]);
+      expect(rows.map((r) => r.kind)).toEqual(["day", "message", "message", "events"]);
+      expect(rowHas(rows[2], held.id)).toBe(true);
+    }
   });
 
   it("keeps one line per member for what is said while working, until the next message", () => {

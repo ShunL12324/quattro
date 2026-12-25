@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card, errorText } from "../../lib/api";
+import { subtasks } from "../../lib/cards";
 import { focusComposer } from "../../lib/focus";
 import { shownName } from "../../lib/format";
 import { actions, type Teammate, useStore } from "../../lib/store";
@@ -14,6 +15,10 @@ import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { type RingTone, TaskRing, TreeJoint } from "./TaskRing";
+import { usePart } from "./usePart";
+
+/** A row lists this many open subtasks at a time. */
+const SUBTASKS = 20;
 
 export function TaskRow({
   card,
@@ -47,12 +52,10 @@ export function TaskRow({
   } | null>(null);
 
   const done = card.status === "done";
-  const kids = useMemo(() => {
-    const ids = card.children ?? [];
-    return ids.length ? cards.filter((c) => ids.includes(c.id)) : [];
-  }, [cards, card.children]);
+  const kids = useMemo(() => subtasks(card, cards), [cards, card]);
   const kidsDone = kids.filter((k) => k.status === "done").length;
   const open = kids.filter((k) => k.status !== "done");
+  const [openShown, openMore] = usePart(open, SUBTASKS);
   const owner = card.assignee ?? t("unassigned");
   const waiting = done ? [] : (card.waiting_on ?? []);
   const isSelected = currentId === card.id;
@@ -62,7 +65,12 @@ export function TaskRow({
   // when returning to the tab with the same card already marked (#561)
   const wasMarked = useRef(false);
   useEffect(() => {
-    if (marked && !wasMarked.current) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const row = ref.current;
+    if (marked && !wasMarked.current && row) {
+      // far down a long list it is there at once: a glide would take as long as the mark stays
+      const near = Math.abs(row.getBoundingClientRect().top) < 2 * window.innerHeight;
+      row.scrollIntoView({ block: "nearest", behavior: near ? "smooth" : "auto" });
+    }
     wasMarked.current = marked;
   }, [marked]);
 
@@ -189,13 +197,6 @@ export function TaskRow({
     });
   }
 
-  const ringTone: RingTone = card.flags.includes("blocked")
-    ? "bad"
-    : card.flags.includes("needs")
-      ? "warn"
-      : card.status === "doing"
-        ? "accent"
-        : "muted";
   const ringPercent = kids.length > 0 ? (kidsDone / kids.length) * 100 : card.status === "doing" ? 32 : 0;
 
   return (
@@ -284,7 +285,7 @@ export function TaskRow({
               <TaskRing
                 percent={ringPercent}
                 size={16}
-                tone={ringTone}
+                tone={toneOf(card)}
                 waiting={card.flags.includes("needs")}
                 running={isRunning}
               />
@@ -314,7 +315,7 @@ export function TaskRow({
 
       {open.length > 0 && !done && (
         <div className="task-children" role="group" aria-label={t("subtasksOf", { title: card.title })}>
-          {open.map((k) => {
+          {openShown.map((k) => {
             const kDone = k.status === "done";
             const kRunning = k.status === "doing" && !!k.assignee && busy.has(k.assignee);
             const kOwner = k.assignee ?? t("unassigned");
@@ -338,7 +339,9 @@ export function TaskRow({
                   aria-current={currentId === k.id ? "page" : undefined}
                   aria-label={t("subtaskLabel", {
                     title: k.title,
-                    state: t(`common:stage.${k.status}`),
+                    state: [t(`common:stage.${k.status}`), ...k.flags.map((f) => t(`common:flag.${f}`))].join(
+                      t("common:listSeparator"),
+                    ),
                     owner: kOwner,
                   })}
                   onClick={() => actions.openCard(k.id)}
@@ -355,12 +358,14 @@ export function TaskRow({
                       <TaskRing
                         size={14}
                         percent={k.status === "doing" ? 35 : 0}
-                        tone={k.status === "doing" ? "accent" : "muted"}
+                        tone={toneOf(k)}
+                        waiting={k.flags.includes("needs")}
                         running={kRunning}
                       />
                     )}
                   </span>
                   <span className="clip fill">{k.title}</span>
+                  <TaskFlags card={k} waiting={k.waiting_on ?? []} />
                   {k.assignee && <span className="assignee">{k.assignee}</span>}
                   {k.assignee && (
                     <Avatar
@@ -376,6 +381,7 @@ export function TaskRow({
           })}
         </div>
       )}
+      {!done && openMore}
 
       {menu && menuTarget && (
         <ContextMenu
@@ -392,6 +398,16 @@ export function TaskRow({
     </article>
   );
 }
+
+/** The colour of a task's ring. */
+const toneOf = (card: Card): RingTone =>
+  card.flags.includes("blocked")
+    ? "bad"
+    : card.flags.includes("needs")
+      ? "warn"
+      : card.status === "doing"
+        ? "accent"
+        : "muted";
 
 /** Compact inline flags on a task or subtask row (blocked / needs boss / waiting on cards). */
 export function TaskFlags({ card, waiting }: { card: Card; waiting: number[] }) {

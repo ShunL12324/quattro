@@ -8,11 +8,13 @@ import { Icon } from "../../design";
 import { iconMotion, useForms } from "../../design/helpers";
 import { animate, arrive, delay, ms, reduced, roll } from "../../design/motion";
 import { type Card, type CardStatus } from "../../lib/api";
-import { actions, DONE_PAGE, stageCards, useStore, useTeam } from "../../lib/store";
+import { stageCards } from "../../lib/cards";
+import { actions, STAGE_PAGE, useStore, useTeam } from "../../lib/store";
 import { takesWork } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { NewTaskDialog } from "./NewTaskDialog";
+import { ShowMore } from "./ShowMore";
 import { TaskRow } from "./TaskRow";
 
 /** The stages in the order the board shows them. */
@@ -25,36 +27,36 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
   const members = useTeam(groupId);
   const takes = useStore((s) => takesWork(s.groups, groupId));
   const stagesOpen = useStore((s) => s.stagesOpen);
-  const doneShown = useStore((s) => s.doneShown);
+  const stageShown = useStore((s) => s.stageShown);
   const forms = useForms(members);
   const busy = useMemo(() => new Set(members.filter((m) => m.status === "working").map((m) => m.name)), [members]);
-  const top = useMemo(() => cards.filter((c) => !c.parent || !cards.some((p) => p.id === c.parent)), [cards]);
-  const done = top.filter((c) => c.status === "done").length;
-  const all = top.length > 0 && done === top.length;
+  const stages = useMemo(() => ORDER.map((st) => [st, stageCards(cards, st)] as const), [cards]);
+  const total = stages.reduce((n, [, list]) => n + list.length, 0);
+  const done = stages.find(([st]) => st === "done")![1].length;
+  const all = total > 0 && done === total;
   const board = useRef<HTMLElement>(null);
   const [creating, setCreating] = useState(false);
 
   useLanding(board, cards, stagesOpen.done);
 
-  const doneText = t("boardProgress", { done, total: top.length });
+  const doneText = t("boardProgress", { done, total });
 
   return (
     <section className={`board ${all ? "is-all-done" : ""}`} ref={board}>
       {all && (
         <div className="all-done" role="status">
-          <Dial total={top.length} done={done} />
+          <Dial total={total} done={done} />
           <div className="stack">
             <b>{t("allDone")}</b>
-            <small>{t("allDoneCount", { done, total: top.length })}</small>
+            <small>{t("allDoneCount", { done, total })}</small>
           </div>
         </div>
       )}
-      {ORDER.map((st) => {
-        const list = stageCards(cards, st);
+      {stages.map(([st, list]) => {
         // Keep 待开始 visible so the `+` new task button is always reachable.
         if (!list.length && st !== "todo") return null;
         const open = stagesOpen[st];
-        const shown = st === "done" ? list.slice(0, doneShown) : list;
+        const shown = list.slice(0, stageShown[st]);
         return (
           <section className={`board-stage ${open ? "open" : ""}`} data-stage={st} key={st}>
             <div className="task-heading">
@@ -86,12 +88,11 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
                 {shown.map((c) => (
                   <TaskRow key={c.id} card={c} cards={cards} members={members} forms={forms} busy={busy} />
                 ))}
-                {list.length > shown.length && (
-                  <button type="button" className="btn ghost mini task-more" onClick={() => actions.showMoreDone()}>
-                    <Icon name="chevron-down" size={13} />
-                    {t("more", { count: Math.min(DONE_PAGE, list.length - shown.length) })}
-                  </button>
-                )}
+                <ShowMore
+                  left={list.length - shown.length}
+                  page={STAGE_PAGE[st]}
+                  onMore={() => actions.showMoreCards(st)}
+                />
               </div>
             </Unfold>
           </section>
@@ -161,8 +162,13 @@ function Dial({ total, done }: { total: number; done: number }) {
   );
 }
 
-/** Where a card's row and its stage mark were when last drawn, and a copy of its open subtasks. */
-type Seen = { status: CardStatus; top: number; mark: DOMRect | null; subs: { copy: Node; height: number } | null };
+/** Where a card's row (null: it had none) and its stage mark were when last drawn, and a copy of its open subtasks. */
+type Seen = {
+  status: CardStatus;
+  top: number | null;
+  mark: DOMRect | null;
+  subs: { copy: Node; height: number } | null;
+};
 
 /** How long a done parent's subtasks take to fold away before its check lands. */
 const FOLD = 284;
@@ -193,8 +199,8 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
       const folds = landed.some((r) => before.get(+r.dataset.task!)?.subs);
       const wait = (folds ? FOLD : 0) + ms("shift");
       const moves: [HTMLElement, number][] = rows.flatMap((row) => {
-        const was = before.get(+row.dataset.task!);
-        return was ? [[row, was.top - row.getBoundingClientRect().top] as [HTMLElement, number]] : [];
+        const was = before.get(+row.dataset.task!)?.top ?? null;
+        return was === null ? [] : [[row, was - row.getBoundingClientRect().top] as [HTMLElement, number]];
       });
       for (const row of landed) {
         const was = before.get(+row.dataset.task!)!;
@@ -228,7 +234,7 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
       }),
     );
     for (const c of cards)
-      if (!seen.current.has(c.id)) seen.current.set(c.id, { status: c.status, top: 0, mark: null, subs: null });
+      if (!seen.current.has(c.id)) seen.current.set(c.id, { status: c.status, top: null, mark: null, subs: null });
   }, [board, cards, doneOpen]);
 }
 
