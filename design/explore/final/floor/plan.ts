@@ -126,8 +126,10 @@ const BETWEEN = 26;
 /** Units are never drawn smaller or larger than this (px). */
 const SMALLEST = 46;
 const LARGEST = 84;
-/** When not all fits: large enough to read, small enough to see several groups at once. */
-const READABLE = 60;
+/** Where they do not all fit, so many should be seen at once, if they stay as large as this. */
+const [SEVERAL, CLOSEST] = [4, 44];
+/** … and in a higher box as large as this part of what its height allows: a higher band shows them larger. */
+const GROWS = 0.74;
 
 export interface Pack {
   scale: number;
@@ -166,11 +168,11 @@ export function pack(pods: Pod[], room: Room): Pack {
   let [rows, scale] = [1, 0];
   for (let r = 1; r <= Math.max(1, pods.length); r++) {
     const high = (h / r - TEXT) / tallest;
-    if (high < SMALLEST && r > 1) break;
+    if (high < CLOSEST && r > 1) break;
     let [lo, hi] = [SMALLEST, Math.max(SMALLEST, Math.min(LARGEST, high))];
     if (fill(r, lo).width > w) {
       // it does not all fit: with as many rows as stay readable
-      if (scale <= SMALLEST) [rows, scale] = [r, Math.min(READABLE, high)];
+      if (r === 1 || high >= CLOSEST) [rows, scale] = [r, Math.min(LARGEST, high)];
       continue;
     }
     for (let i = 0; i < 12; i++) {
@@ -180,8 +182,14 @@ export function pack(pods: Pod[], room: Room): Pack {
     }
     if (lo > scale || fill(rows, scale).width > w) [rows, scale] = [r, lo];
   }
+  // a narrow band goes a little smaller, so that a few groups are seen at once
+  if (fill(rows, scale).width > w) {
+    const least = Math.max(CLOSEST, scale * GROWS);
+    const few = (k: number) => all.slice(0, SEVERAL * rows).reduce((n, _, i) => n + wide(i, k), 0) / rows - BETWEEN;
+    while (scale > least && few(scale) > w) scale--;
+  }
   // (a flat strip shows them smaller still)
-  scale = Math.max(26, scale);
+  scale = Math.max(22, scale);
   const { row, long, width } = fill(rows, scale);
   const fits = width <= w;
   const lanes: number[] = [];
