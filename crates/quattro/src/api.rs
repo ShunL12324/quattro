@@ -51,9 +51,9 @@ impl IntoResponse for ApiError {
 }
 
 /// Hands this daemon over to a newer version (the desktop app asks when it finds an older daemon
-/// running after an update): no new turn starts; the running turns are left to the new daemon,
-/// which follows them on (Claude Code and Codex run outside the daemon; an Antigravity turn has to
-/// finish here first), then this daemon exits and the app starts the new one. Sessions are kept by
+/// running after an update): the running turns are left to the new daemon, which follows them on
+/// (Claude Code and Codex run outside the daemon; an Antigravity turn has to end here first:
+/// crate::handover), then this daemon exits and the app starts the new one. Sessions are kept by
 /// id, so conversations carry on there; what arrives meanwhile waits in the database for it.
 async fn handover(State(app): AppState) -> ApiResult {
     let running = app.hand_over();
@@ -77,7 +77,9 @@ async fn claude_hook(State(app): AppState, Query(q): Query<HookQuery>, body: axu
 
 /// The daemon's version, and whether it is handing over to a newer one.
 async fn health(State(app): AppState) -> Json<Value> {
-    Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "draining": app.draining() }))
+    Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "draining": app.draining(),
+        "waits_for": app.handover.waits_for(),
+    }))
 }
 
 fn ok<T: serde::Serialize>(v: T) -> ApiResult {
@@ -115,6 +117,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/health", get(health))
         .route("/api/events", get(events))
         .route("/api/handover", post(handover))
+        .route("/api/handover/now", post(crate::handover::now))
         .route("/api/pause", get(crate::pause::show).post(crate::pause::begin).delete(crate::pause::end))
         .route("/api/hooks/claude", post(claude_hook))
         .route("/api/im", get(im_status))

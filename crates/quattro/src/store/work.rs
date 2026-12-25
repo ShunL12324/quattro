@@ -23,6 +23,13 @@ CREATE TABLE IF NOT EXISTS thread_work (
     state TEXT NOT NULL DEFAULT '',
     since TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS card_nudges (
+    card INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+    owner INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    revision TEXT NOT NULL,
+    notice INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    reported INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS thread_deps (
     thread INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     after_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
@@ -51,6 +58,7 @@ CREATE INDEX IF NOT EXISTS card_facts_card ON card_facts(card);";
 pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("groups", "thread_tasks", "INTEGER NOT NULL DEFAULT 0"),
     ("cards", "open", "TEXT"),
+    ("cards", "since", "TEXT"),
     ("inbox", "not_before", "INTEGER"),
     ("thread_work", "nudged", "INTEGER"),
 ];
@@ -192,7 +200,7 @@ impl Store {
         }
         // (not a program left running: its end wakes nobody)
         let awaited = |m: &crate::model::Member| {
-            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
+            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place" | "update"))
         };
         let owner = members.iter().find(|m| m.is_lead);
         // it has a goal and no result, and its owner went down or was told so already
@@ -256,6 +264,20 @@ impl Store {
             let Some(w) = self.work(&g)? else { continue };
             let since = chrono::DateTime::parse_from_rfc3339(&w.since);
             if w.state == "idle" && since.is_ok_and(|s| s < than) {
+                let owner = self.lead(id)?;
+                if owner.waiting.is_some()
+                    || self
+                        .conn
+                        .prepare_cached(
+                            "SELECT 1 FROM cards c LEFT JOIN card_nudges n ON n.card = c.id AND n.owner = ?3
+                         AND n.revision = c.updated_at WHERE c.group_id = ?1 AND c.assignee = ?2 AND c.status != 'done'
+                         AND (n.notice IS NOT NULL OR c.flags != '' OR json_extract(c.open, '$.kind')
+                             IN ('question', 'problem', 'finished')) LIMIT 1",
+                        )?
+                        .exists(params![id, owner.name, owner.id])?
+                {
+                    continue;
+                }
                 out.push((g, w));
             }
         }
