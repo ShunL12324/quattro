@@ -117,11 +117,16 @@ export function seenFrom({ plan, box }: Layout, view: View): Box {
   const fits = (b: Box) => Math.min(box.width / b.width, box.height / b.height);
   // (a room never grows by being turned: the people keep their size, or give some of it for the corners)
   const k = Math.min(1, fits(now) / fits(home));
-  const middle = (b: Box) => [b.left + b.width / 2, b.top + b.height / 2];
-  const [n, h] = [middle(now), middle(home)];
+  // Its middle stays where it is at home, unless a corner would leave the picture there.
+  const along = (from: number, size: number, n: number, nSize: number, h: number, hSize: number) => {
+    const start = n + nSize / 2 + (from - h - hSize / 2) / k;
+    const first = n - Math.min(0, h - from) / k;
+    const last = n + nSize - (size - Math.min(0, from + size - h - hSize)) / k;
+    return Math.max(last, Math.min(first, start));
+  };
   return {
-    left: n[0] + (box.left - h[0]) / k,
-    top: n[1] + (box.top - h[1]) / k,
+    left: along(box.left, box.width, now.left, now.width, home.left, home.width),
+    top: along(box.top, box.height, now.top, now.height, home.top, home.height),
     width: box.width / k,
     height: box.height / k,
   };
