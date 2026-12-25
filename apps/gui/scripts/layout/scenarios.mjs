@@ -833,7 +833,7 @@ export const SCENARIOS = [
           "edges",
           ".turn-failure",
           "left",
-          [".turn-failure-error", ".turn-failure-where", ".event-actions"],
+          ["box:.turn-failure-error", "box:.turn-failure-where", "box:.event-actions"],
           "failure notice",
         ],
         // the element that paints a row's hover fill has the row's radius (boss #6120, #6179: an
