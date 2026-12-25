@@ -709,7 +709,7 @@ export interface Resources {
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
     "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
     "thread_closed": "This thread is done. Reopen it to go on.";
-    "thread_tasks_off": "In this project threads are only chats. Switch on “threads are tasks” in its settings first.";
+    "thread_tasks_off": "This action needs task threads. You can open an ordinary thread here, or turn on “A thread is a task” in project settings.";
     "already_moved": "This message was moved already.";
     "thread_unfinished": "Something in this thread is not finished yet.";
     "main_stays": "The main thread cannot be marked as done.";
@@ -986,6 +986,7 @@ export interface Resources {
     "member_left": "{{by}} dismissed {{member}}";
     "member_renamed": "{{by}} renamed {{from}} to {{to}}";
     "thread_closed": "{{by}} marked the thread “{{title}}” as done";
+    "thread_started": "{{by}} opened the thread “{{title}}”";
     "thread_closed_result": "{{by}} marked the thread “{{title}}” as done: {{result}}";
     "thread_opened": "{{by}} opened this thread for {{owner}}: {{goal}}";
     "thread_owner": "{{member}} answers for this thread now (before: {{before}})";
@@ -1053,6 +1054,7 @@ export interface Resources {
       "member_left": "Member left";
       "member_renamed": "Member renamed";
       "thread_closed": "Thread done";
+      "thread_started": "Thread opened";
       "thread_opened": "Opened";
       "thread_owner": "New owner";
       "thread_goal": "Goal";

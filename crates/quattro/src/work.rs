@@ -181,7 +181,7 @@ fn tasks_off() -> anyhow::Error {
     coded(
         "thread_tasks_off",
         json!({}),
-        "in this project threads are only chats; the boss can make them tasks in its settings",
+        "this command needs task threads; use `quattro thread open [MESSAGE] \"TITLE\"` for an ordinary chat, or enable \"A thread is a task\" in project settings",
     )
 }
 
@@ -311,7 +311,10 @@ impl App {
     /// The lead begins a thread in its own words: its owner is told the goal and goes on from there.
     pub fn open_thread(&self, from: i64, by: &str, to: &To) -> Result<Group> {
         self.may_steer(from, by)?;
-        let here = self.tasks_on(from)?;
+        let here = self.db().group(from)?;
+        if !here.thread_tasks {
+            return self.open_chat(&here, by, to, None).map(|(group, _)| group);
+        }
         if to.goal.trim().is_empty() || to.title.trim().is_empty() {
             bail!("a thread needs a title, and a goal that says all its owner needs to know");
         }
@@ -322,11 +325,56 @@ impl App {
         Ok(g)
     }
 
+    /// An ordinary fork. The original message stays in place, with the app's link to its fork.
+    fn open_chat(&self, here: &Group, by: &str, to: &To, source: Option<&Message>) -> Result<(Group, Message)> {
+        if to.owner.is_some() || !to.after.is_empty() {
+            bail!("ordinary threads use the project lead; open without --owner and --after, or enable task threads");
+        }
+        let title = to.title.trim();
+        if title.is_empty() {
+            bail!("give the thread a title");
+        }
+        let project = here.project.unwrap_or(here.id);
+        let g = self.begin_from(here.id, project, source.map(|m| m.id), to)?;
+        let first = (|| {
+            let owner = self.db().lead(g.id)?.name;
+            let goal = to.goal.trim();
+            let notice = Notice::thread_opened(by, &owner, if goal.is_empty() { title } else { goal }, false);
+            if let Some(m) = source {
+                // The boss's words and files keep their author. Give the lead's goal separately,
+                // before posting the message that wakes its addressees.
+                if !goal.is_empty() {
+                    self.post_notice(g.id, notice, &[])?;
+                }
+                let extra = MessageExtra { attachments: m.attachments.clone(), ..Default::default() };
+                self.post(g.id, BOSS, &m.text, &extra)
+            } else {
+                self.post_notice(g.id, notice, &[&owner])
+            }
+        })();
+        let first = match first {
+            Ok(first) => first,
+            Err(e) => {
+                self.db().move_cards(g.id, &to.cards, here.id)?;
+                self.delete_group(g.id)?;
+                return Err(e);
+            }
+        };
+        if source.is_none() || here.id != project {
+            self.system_message(project, Notice::thread_started(by, g.id, title));
+        }
+        Ok((g, first))
+    }
+
     /// Moves one of the boss's messages to another thread, or into a new one it begins: said there
     /// again, where the owner is woken; here it stays, with where it went (`meta.moved_to`).
     pub fn move_message(&self, from: i64, id: i64, by: &str, to: &To) -> Result<(Group, Message)> {
         self.may_steer(from, by)?;
-        let here = self.tasks_on(from)?;
+        let here = self.db().group(from)?;
+        let plain_open = !here.thread_tasks && by != BOSS && to.thread.is_none() && !to.title.trim().is_empty();
+        if !here.thread_tasks && !plain_open {
+            return Err(tasks_off());
+        }
         let project = here.project.unwrap_or(here.id);
         let m = self.db().message(from, id)?;
         if m.sender != BOSS {
@@ -334,6 +382,9 @@ impl App {
         }
         if m.meta.as_ref().is_some_and(|v| v.get("moved_to").is_some()) {
             return Err(coded("already_moved", json!({ "id": id }), format!("#{id} was moved already")));
+        }
+        if plain_open {
+            return self.open_chat(&here, by, to, Some(&m));
         }
         // the new thread the front desk had in mind when it asked (Self::ask_where)
         let asked = m.meta.as_ref().and_then(|v| v.get("where")).cloned();
@@ -454,7 +505,7 @@ impl App {
         let owner = to.owner.as_deref().map(|o| self.member(from, o)).transpose()?;
         let (g, _) = self.begin_thread(project, &to.title, Some((from, message)), "", &MessageExtra::default())?;
         let ready = (|| -> Result<()> {
-            {
+            if g.thread_tasks {
                 let db = self.db();
                 db.set_goal(g.id, &to.goal)?;
                 db.set_after(g.id, &to.after)?;
@@ -767,6 +818,42 @@ mod tests {
             let db = self.app.db();
             db.work(&db.group(self.thread).unwrap()).unwrap().unwrap()
         }
+    }
+
+    #[test]
+    fn lead_opens_ordinary_chats_with_or_without_a_boss_message() {
+        let d = demo("ordinary-chat");
+        d.app.set_thread_tasks(d.main, false).unwrap();
+        let to = To { title: "Header".into(), ..To::default() };
+        assert!(d.app.open_thread(d.main, "mira", &to).is_err());
+        let g = d.app.open_thread(d.main, "lead", &to).unwrap();
+        assert_eq!(d.since(), ["lead"]);
+        {
+            let db = d.app.db();
+            assert!(!g.thread_tasks && db.work(&g).unwrap().is_none());
+            assert_eq!(db.members(g.id).unwrap().len(), db.members(d.main).unwrap().len());
+            assert_eq!(db.lead(g.id).unwrap().name, "lead");
+            assert_eq!(db.messages(g.id, 0, None, 10).unwrap()[0].meta.as_ref().unwrap()["params"]["goal"], "Header");
+            let chat = db.messages(d.main, 0, None, 20).unwrap();
+            assert!(chat.iter().any(|m| {
+                m.meta.as_ref().is_some_and(|v| v["code"] == "thread_started" && v["params"]["thread"] == g.id)
+            }));
+        }
+        let m = d.app.post(d.main, BOSS, "Keep this line.", &MessageExtra::default()).unwrap();
+        let c = d.app.create_card(d.main, "lead", "Step", "", None, None, &[]).unwrap();
+        d.quiet();
+        let to = To { goal: "Keep the header.".into(), cards: vec![c.id], ..to };
+        let (fork, copy) = d.app.move_message(d.main, m.id, "lead", &to).unwrap();
+        assert_eq!(d.since(), ["lead"]);
+        let db = d.app.db();
+        assert_eq!(copy.sender, BOSS);
+        assert_eq!(copy.text, m.text);
+        assert_eq!(fork.origin.unwrap().message, Some(m.id));
+        assert_eq!(db.messages(fork.id, 0, None, 10).unwrap()[0].meta.as_ref().unwrap()["params"]["goal"], to.goal);
+        assert!(db.card(fork.id, c.id).is_ok() && db.card(d.main, c.id).is_err());
+        drop(db);
+        let pass = To { thread: Some(fork.id), ..To::default() };
+        assert!(d.app.move_message(d.main, m.id, "lead", &pass).unwrap_err().to_string().contains("thread open"));
     }
 
     #[test]
