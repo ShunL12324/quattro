@@ -200,7 +200,7 @@ impl Store {
         }
         // (not a program left running: its end wakes nobody)
         let awaited = |m: &crate::model::Member| {
-            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place" | "update"))
+            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
         };
         let owner = members.iter().find(|m| m.is_lead);
         // it has a goal and no result, and its owner went down or was told so already

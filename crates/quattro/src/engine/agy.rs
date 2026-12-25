@@ -1,23 +1,25 @@
 //! Antigravity members run on `agy acp` (the Agent Client Protocol, JSON-RPC over stdio), the
 //! official binary's long-lived mode: one process per member (its environment says who the
-//! member is) holding one session while the member's setup is unchanged. A turn is a
+//! member is) holding one session while the member's setup is unchanged. It is held by a small
+//! process of its own (super::holder), so it lives through an update or a crash of the daemon, and
+//! the next daemon follows its turn on. A turn is a
 //! `session/prompt`, answered when the turn ends; a message that arrives meanwhile is another
 //! prompt, which the running turn takes over (observed with agy 1.5.25: the first prompt ends at
 //! once and the new one carries on with both). Quattro never touches agy's credentials.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::process::Stdio;
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 
+use super::holder::{self, Out};
 use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, one_line, parse_json, str_at};
 use crate::model::{ContextUse, Usage};
 
@@ -28,11 +30,15 @@ const TEXT_EVERY: Duration = Duration::from_secs(2);
 
 /// One member's `agy acp` process.
 struct Agent {
-    out: mpsc::UnboundedSender<String>,
+    out: mpsc::UnboundedSender<Out>,
+    /// where its holder is
+    holder: PathBuf,
     next: AtomicI64,
-    answers: Mutex<HashMap<i64, oneshot::Sender<Result<Value, String>>>>,
-    /// session id -> the turn following it
-    sessions: Mutex<HashMap<String, mpsc::UnboundedSender<Value>>>,
+    /// the last of its lines taken in
+    read: AtomicI64,
+    answers: Mutex<HashMap<i64, oneshot::Sender<Answer>>>,
+    /// session id -> the turn following it (each update with its line's number)
+    sessions: Mutex<HashMap<String, mpsc::UnboundedSender<Update>>>,
     /// the session this process has open, and the setup it was opened with
     open: Mutex<Option<(String, String)>>,
     /// what the process was started with (folder, environment): a change needs a new process
@@ -40,6 +46,25 @@ struct Agent {
     /// turns on this process (counted while the process map is held, so parking cannot race one)
     turns: AtomicUsize,
     alive: AtomicBool,
+}
+
+type Answer = Result<Value, String>;
+type Update = (i64, Value);
+
+/// What the next daemon needs to follow a turn on.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Left {
+    holder: PathBuf,
+    started_with: String,
+    session: String,
+    /// The newest prompt: the turn is over when it is answered.
+    prompt: i64,
+    /// What came up to this line is done with: shown, counted and said.
+    after: i64,
+    /// Tool calls that had started and not finished by then.
+    tools: BTreeSet<String>,
+    worked: bool,
 }
 
 fn agents() -> &'static tokio::sync::Mutex<HashMap<i64, Arc<Agent>>> {
@@ -116,66 +141,108 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
         return Ok(a.clone());
     }
     if let Some(old) = all.remove(&ctx.member.id) {
-        old.alive.store(false, Ordering::SeqCst);
-        let _ = old.out.send(String::new()); // its writer ends; the process exits on EOF
+        old.end();
     }
     let mut cmd = launch.command("agy", agent_args(launch.engine_args())).await;
-    cmd.current_dir(ctx.cwd)
-        .envs(env)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let mut child = cmd.spawn().context("starting agy acp (is Antigravity installed and on PATH?)")?;
-    let mut stdin = child.stdin.take().context("no stdin")?;
-    let stdout = child.stdout.take().context("no stdout")?;
-    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
-    let a = Arc::new(Agent {
-        out: tx,
-        next: AtomicI64::new(1),
-        answers: Mutex::new(HashMap::new()),
-        sessions: Mutex::new(HashMap::new()),
-        open: Mutex::new(None),
-        started_with,
-        turns: AtomicUsize::new(0),
-        alive: AtomicBool::new(true),
-    });
-    tokio::spawn(async move {
-        // an empty line asks the writer to end (stdin closes, the process exits)
-        while let Some(line) = rx.recv().await {
-            if line.is_empty()
-                || stdin.write_all(line.as_bytes()).await.is_err()
-                || stdin.write_all(b"\n").await.is_err()
-            {
-                break;
-            }
-        }
-    });
-    let reader = a.clone();
-    tokio::spawn(async move {
-        let mut lines = BufReader::new(stdout).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            if let Some(v) = parse_json(&line) {
-                reader.dispatch(v);
-            }
-        }
-        reader.alive.store(false, Ordering::SeqCst);
-        reader.answers.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        reader.sessions.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        let _ = child.wait().await;
-    });
-    a.call("initialize", json!({ "protocolVersion": 1, "clientCapabilities": {} }), ANSWER)
+    cmd.current_dir(ctx.cwd).envs(env);
+    let file = holder::start(ctx.home, &member_dir(ctx), &cmd)
         .await
-        .context("agy acp did not initialize")?;
+        .context("starting agy acp (is Antigravity installed and on PATH?)")?;
+    let link = holder::connect(&file, 0).await?;
+    let (a, out) = Agent::new(file, started_with, &link);
+    a.follow(link, out);
+    let ready = a.call("initialize", json!({ "protocolVersion": 1, "clientCapabilities": {} }), ANSWER).await;
+    if let Err(e) = ready {
+        a.end();
+        return Err(e.context("agy acp did not initialize"));
+    }
     a.turns.fetch_add(1, Ordering::SeqCst);
     all.insert(ctx.member.id, a.clone());
     Ok(a)
 }
 
+/// The agent whose turn a previous daemon left, with the turn's answer and updates from where that
+/// one had come to.
+async fn rejoin(
+    ctx: &TurnCtx<'_>,
+    left: &Left,
+) -> Result<(Arc<Agent>, oneshot::Receiver<Answer>, mpsc::UnboundedReceiver<Update>)> {
+    let link = holder::connect(&left.holder, left.after).await.context("the turn's engine is gone")?;
+    let (a, out) = Agent::new(left.holder.clone(), left.started_with.clone(), &link);
+    let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t)).unwrap_or_default();
+    let setup = str_at(&saved, "/setup").unwrap_or_default().to_string();
+    *a.open.lock().unwrap_or_else(|e| e.into_inner()) = Some((left.session.clone(), setup));
+    let (answer_tx, answer) = oneshot::channel();
+    a.answers.lock().unwrap_or_else(|e| e.into_inner()).insert(left.prompt, answer_tx);
+    let updates = a.updates(&left.session);
+    a.read.store(left.after, Ordering::SeqCst);
+    a.turns.fetch_add(1, Ordering::SeqCst);
+    // (all is in place for what waits there)
+    a.follow(link, out);
+    Ok((a, answer, updates))
+}
+
+/// Whether the turn a daemon left can be followed on: its agent is there and was given its prompt.
+pub async fn goes_on(left: &Value) -> bool {
+    let Ok(left) = Left::deserialize(left) else { return false };
+    holder::asked(&left.holder).await.is_some_and(|asked| asked >= left.prompt)
+}
+
+/// Ends the agents a previous daemon left with no turn to follow on.
+pub fn end_left(home: &Path, followed: &[(String, Value)]) {
+    let followed: Vec<Left> = followed.iter().filter_map(|(_, state)| Left::deserialize(state).ok()).collect();
+    for file in holder::all(home).into_iter().filter(|f| !followed.iter().any(|l| l.holder == *f)) {
+        tokio::spawn(async move { holder::end(&file).await });
+    }
+}
+
 impl Agent {
-    fn dispatch(&self, v: Value) {
+    fn new(holder: PathBuf, started_with: String, link: &holder::Link) -> (Arc<Self>, mpsc::UnboundedReceiver<Out>) {
+        let (out, rx) = mpsc::unbounded_channel();
+        let a = Arc::new(Self {
+            out,
+            holder,
+            next: AtomicI64::new(link.asked + 1),
+            read: AtomicI64::new(0),
+            answers: Mutex::default(),
+            sessions: Mutex::default(),
+            open: Mutex::default(),
+            started_with,
+            turns: AtomicUsize::new(0),
+            alive: AtomicBool::new(true),
+        });
+        (a, rx)
+    }
+
+    fn follow(self: &Arc<Self>, link: holder::Link, out: mpsc::UnboundedReceiver<Out>) {
+        let a = self.clone();
+        tokio::spawn(async move {
+            link.follow(out, |n, line| {
+                if let Some(v) = parse_json(line) {
+                    a.dispatch(n, v);
+                }
+                a.read.fetch_max(n, Ordering::SeqCst);
+            })
+            .await;
+            a.alive.store(false, Ordering::SeqCst);
+            a.answers.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            a.sessions.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        });
+    }
+
+    fn end(&self) {
+        self.alive.store(false, Ordering::SeqCst);
+        let _ = self.out.send(Out::End);
+    }
+
+    /// What comes about a session from now on.
+    fn updates(&self, session: &str) -> mpsc::UnboundedReceiver<Update> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(session.to_string(), tx);
+        rx
+    }
+
+    fn dispatch(&self, n: i64, v: Value) {
         let id = v.get("id").and_then(Value::as_i64);
         match (id, v.get("method").and_then(Value::as_str)) {
             (Some(id), None) => {
@@ -206,13 +273,13 @@ impl Agent {
                 } else {
                     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("quattro does not answer {method}") } })
                 };
-                let _ = self.out.send(answer.to_string());
+                let _ = self.out.send(Out::Line(answer.to_string()));
             }
             (None, Some(_)) => {
                 if let Some(s) = v.pointer("/params/sessionId").and_then(Value::as_str)
                     && let Some(tx) = self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(s)
                 {
-                    let _ = tx.send(v);
+                    let _ = tx.send((n, v));
                 }
             }
             (None, None) => {}
@@ -220,12 +287,15 @@ impl Agent {
     }
 
     /// Sends a request; the answer arrives on the returned receiver.
-    fn request(&self, method: &str, params: Value) -> Result<oneshot::Receiver<Result<Value, String>>> {
-        let id = self.next.fetch_add(1, Ordering::SeqCst);
+    fn request(&self, method: &str, params: Value) -> Result<oneshot::Receiver<Answer>> {
+        self.request_as(self.next.fetch_add(1, Ordering::SeqCst), method, params)
+    }
+
+    fn request_as(&self, id: i64, method: &str, params: Value) -> Result<oneshot::Receiver<Answer>> {
         let (tx, rx) = oneshot::channel();
         self.answers.lock().unwrap_or_else(|e| e.into_inner()).insert(id, tx);
         self.out
-            .send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string())
+            .send(Out::Line(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string()))
             .map_err(|_| anyhow!("agy acp is not running"))?;
         Ok(rx)
     }
@@ -240,8 +310,9 @@ impl Agent {
         }
     }
 
-    fn notify(&self, method: &str, params: Value) {
-        let _ = self.out.send(json!({ "jsonrpc": "2.0", "method": method, "params": params }).to_string());
+    fn cancel(&self, session: &str) {
+        let cancel = json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": session } });
+        let _ = self.out.send(Out::Line(cancel.to_string()));
     }
 }
 
@@ -257,8 +328,12 @@ fn model_id(model: Option<&str>, effort: Option<&str>, current: Option<&str>) ->
     }
 }
 
+fn member_dir(ctx: &TurnCtx) -> PathBuf {
+    ctx.home.join("members").join(ctx.member.id.to_string())
+}
+
 fn state_file(ctx: &TurnCtx) -> PathBuf {
-    ctx.home.join("members").join(ctx.member.id.to_string()).join("agy.json")
+    member_dir(ctx).join("agy.json")
 }
 
 fn setup_of(ctx: &TurnCtx) -> String {
@@ -340,165 +415,242 @@ async fn choose_model(a: &Agent, ctx: &TurnCtx<'_>, id: &str, opened: &Value) ->
     Ok(())
 }
 
-fn prompt(a: &Agent, session: &str, text: &str) -> Result<oneshot::Receiver<Result<Value, String>>> {
-    a.request("session/prompt", json!({ "sessionId": session, "prompt": [{ "type": "text", "text": text }] }))
-}
-
 /// Runs the member's turn in its session.
 pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
+    if let Some(left) = ctx.adopt {
+        let left = Left::deserialize(left).context("what the previous daemon left of the turn")?;
+        let (a, answer, updates) = rejoin(&ctx, &left).await?;
+        agents().lock().await.insert(ctx.member.id, a.clone());
+        log(ctx.log, "--- agy: followed on by another daemon ---");
+        return finish(&a, &mut ctx, Turn::new(left), answer, updates).await;
+    }
     let a = agent(&ctx).await?;
-    let out = turn(&a, &mut ctx).await;
-    a.turns.fetch_sub(1, Ordering::SeqCst);
-    out
+    let begun = begin(&a, &mut ctx).await;
+    match begun {
+        Ok((turn, answer, updates)) => finish(&a, &mut ctx, turn, answer, updates).await,
+        Err(e) => {
+            a.turns.fetch_sub(1, Ordering::SeqCst);
+            Err(e)
+        }
+    }
 }
 
-async fn turn(a: &Agent, ctx: &mut TurnCtx<'_>) -> Result<Outcome> {
+type Begun = (Turn, oneshot::Receiver<Answer>, mpsc::UnboundedReceiver<Update>);
+
+/// Gives the member's session the turn's message.
+async fn begin(a: &Agent, ctx: &mut TurnCtx<'_>) -> Result<Begun> {
     let session = session(a, ctx).await?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
-    let (tx, mut updates) = mpsc::unbounded_channel();
-    a.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(session.clone(), tx);
-    let out = follow(a, ctx, &session, &mut updates).await;
-    a.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&session);
+    let updates = a.updates(&session);
+    let mut turn = Turn::new(Left {
+        holder: a.holder.clone(),
+        started_with: a.started_with.clone(),
+        session,
+        // (the turn before is settled: nobody asks for it again)
+        after: a.read.load(Ordering::SeqCst),
+        ..Default::default()
+    });
+    let answer = turn.prompt(a, ctx, ctx.prompt)?;
+    (ctx.started)(&turn.left.session);
+    Ok((turn, answer, updates))
+}
+
+async fn finish(
+    a: &Agent,
+    ctx: &mut TurnCtx<'_>,
+    mut turn: Turn,
+    answer: oneshot::Receiver<Answer>,
+    mut updates: mpsc::UnboundedReceiver<Update>,
+) -> Result<Outcome> {
+    let out = turn.follow(a, ctx, answer, &mut updates).await;
+    a.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&turn.left.session);
+    a.turns.fetch_sub(1, Ordering::SeqCst);
     let mut out = out?;
-    out.session = Some(session);
+    out.session = Some(turn.left.session);
     Ok(out)
 }
 
-async fn follow(
-    a: &Agent,
-    ctx: &mut TurnCtx<'_>,
-    session: &str,
-    updates: &mut mpsc::UnboundedReceiver<Value>,
-) -> Result<Outcome> {
-    let mut out = Outcome::default();
-    // the newest prompt: the turn is over when it is answered (an earlier one ends when a newer
-    // one takes over)
-    let mut answer = prompt(a, session, ctx.prompt)?;
-    (ctx.started)(session);
-    let mut stopping = false;
-    // what the agent shows now: the text it is writing (since its last step), or thinking
-    let mut text = String::new();
-    let mut message: Option<String> = None;
-    let mut text_shown: Option<(tokio::time::Instant, String)> = None;
-    // the agent has the prompt: it works on it until its first step shows
-    let mut thinking = true;
-    (ctx.activity)(Activity::thinking());
-    let mut progress = Progress::new();
-    // tool calls started and not finished yet (by id): a command may run quietly for long
-    let mut open_tools: std::collections::HashSet<String> = std::collections::HashSet::new();
-    loop {
-        let incoming = async {
-            match ctx.live.as_mut() {
-                Some(rx) => rx.recv().await,
-                None => std::future::pending().await,
-            }
-        };
-        tokio::select! {
-            _ = ctx.stop.notified(), if !stopping => {
-                stopping = true;
-                a.notify("session/cancel", json!({ "sessionId": session }));
-            }
-            Some(msg) = incoming => {
-                log(ctx.log, &format!("--- live input ---\n{msg}"));
-                progress.saw();
-                answer = prompt(a, session, &msg)?;
-            }
-            Some(v) = updates.recv() => {
-                log(ctx.log, &v.to_string());
-                progress.saw();
-                let u = &v["params"]["update"];
-                if let Some(id) = str_at(u, "/toolCallId") {
-                    match str_at(u, "/status") {
-                        Some("completed" | "failed") => {
-                            open_tools.remove(id);
-                        }
-                        _ if str_at(u, "/sessionUpdate") == Some("tool_call") => {
-                            open_tools.insert(id.to_string());
-                        }
-                        _ => {}
-                    }
+/// A turn as far as it has come, and what the agent shows now: the text it is writing (since its
+/// last step), or thinking.
+struct Turn {
+    left: Left,
+    text: String,
+    /// The line its text began with.
+    began: i64,
+    message: Option<String>,
+    text_shown: Option<(tokio::time::Instant, String)>,
+    thinking: bool,
+}
+
+impl Turn {
+    fn new(left: Left) -> Self {
+        // the agent has the prompt: it works on it until its first step shows
+        Self { left, text: String::new(), began: 0, message: None, text_shown: None, thinking: true }
+    }
+
+    /// Gives the agent a message: the turn is over when the newest one is answered (one before it
+    /// ends when a newer one takes over). Told to the next daemon first, which sees whether it arrived.
+    fn prompt(&mut self, a: &Agent, ctx: &TurnCtx<'_>, text: &str) -> Result<oneshot::Receiver<Answer>> {
+        self.left.prompt = a.next.fetch_add(1, Ordering::SeqCst);
+        self.report(a, ctx);
+        let params = json!({ "sessionId": self.left.session, "prompt": [{ "type": "text", "text": text }] });
+        a.request_as(self.left.prompt, "session/prompt", params)
+    }
+
+    fn report(&self, a: &Agent, ctx: &TurnCtx<'_>) {
+        (ctx.handoff)(serde_json::to_value(&self.left).unwrap_or_default());
+        let _ = a.out.send(Out::Seen(self.left.after));
+    }
+
+    /// Line `n`, an update of the agent.
+    fn update(&mut self, a: &Agent, ctx: &TurnCtx<'_>, n: i64, v: &Value) {
+        log(ctx.log, &v.to_string());
+        let u = &v["params"]["update"];
+        // something was counted or said: another daemon goes on after it
+        let mut done = false;
+        if let Some(id) = str_at(u, "/toolCallId") {
+            match str_at(u, "/status") {
+                Some("completed" | "failed") => done = self.left.tools.remove(id),
+                _ if str_at(u, "/sessionUpdate") == Some("tool_call") => {
+                    self.left.tools.insert(id.to_string());
                 }
-                match str_at(u, "/sessionUpdate") {
-                    Some("tool_call") => {
-                        out.did_work = true;
-                        let name = str_at(u, "/name").or(str_at(u, "/title")).unwrap_or("tool");
-                        let input = u.get("args").or(u.get("rawInput"));
-                        (ctx.said)(&text);
-                        (ctx.step)(edited_files(name, input));
-                        (ctx.activity)(Activity::tool(name, input));
-                        (thinking, text_shown) = (false, None);
-                        text.clear();
-                    }
-                    // how full the context is (agy reports no token counts)
-                    Some("usage_update") => {
-                        if let Some(used) = u["used"].as_i64() {
-                            (ctx.usage)(Usage::default(), Some(ContextUse { used, size: u["size"].as_i64() }));
-                        }
-                    }
-                    Some("agent_thought_chunk") if !thinking => {
-                        thinking = true;
-                        (ctx.activity)(Activity::thinking());
-                    }
-                    Some("agent_message_chunk") => {
-                        let id = str_at(u, "/messageId").map(String::from);
-                        if thinking || id != message {
-                            (thinking, message) = (false, id);
-                            // (what it wrote before is whole)
-                            (ctx.said)(&text);
-                            text.clear();
-                        }
-                        text.push_str(str_at(u, "/content/text").unwrap_or(""));
-                        let line = one_line(&text, 120);
-                        let due = text_shown.as_ref().is_none_or(|(at, shown)| at.elapsed() >= TEXT_EVERY && *shown != line);
-                        if !line.is_empty() && due {
-                            out.did_work = true;
-                            (ctx.activity)(Activity::text(&text));
-                            text_shown = Some((tokio::time::Instant::now(), line));
-                        }
-                    }
-                    _ => {}
+                _ => {}
+            }
+        }
+        match str_at(u, "/sessionUpdate") {
+            Some("tool_call") => {
+                let name = str_at(u, "/name").or(str_at(u, "/title")).unwrap_or("tool");
+                let input = u.get("args").or(u.get("rawInput"));
+                (ctx.said)(&self.text);
+                (ctx.step)(edited_files(name, input));
+                (ctx.activity)(Activity::tool(name, input));
+                (self.thinking, self.text_shown) = (false, None);
+                self.text.clear();
+                (self.left.worked, done) = (true, true);
+            }
+            // how full the context is (agy reports no token counts)
+            Some("usage_update") => {
+                if let Some(used) = u["used"].as_i64() {
+                    (ctx.usage)(Usage::default(), Some(ContextUse { used, size: u["size"].as_i64() }));
                 }
             }
-            r = &mut answer => {
-                // a newer prompt may have arrived just now: it carries the turn on
-                if let Some(rx) = ctx.live.as_mut() {
-                    rx.close();
-                    let queued: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
-                    if !queued.is_empty() && !stopping {
-                        let msg = queued.join("\n\n");
-                        log(ctx.log, &format!("--- live input ---\n{msg}"));
-                        answer = prompt(a, session, &msg)?;
+            Some("agent_thought_chunk") if !self.thinking => {
+                self.thinking = true;
+                (ctx.activity)(Activity::thinking());
+            }
+            Some("agent_message_chunk") => {
+                let id = str_at(u, "/messageId").map(String::from);
+                if self.thinking || id != self.message {
+                    (self.thinking, self.message) = (false, id);
+                    // (what it wrote before is whole)
+                    (ctx.said)(&self.text);
+                    done = !self.text.is_empty();
+                    self.text.clear();
+                }
+                if self.text.is_empty() {
+                    self.began = n;
+                }
+                self.text.push_str(str_at(u, "/content/text").unwrap_or(""));
+                let line = one_line(&self.text, 120);
+                let due =
+                    self.text_shown.as_ref().is_none_or(|(at, shown)| at.elapsed() >= TEXT_EVERY && *shown != line);
+                if !line.is_empty() && due {
+                    self.left.worked = true;
+                    (ctx.activity)(Activity::text(&self.text));
+                    self.text_shown = Some((tokio::time::Instant::now(), line));
+                }
+            }
+            _ => {}
+        }
+        if done {
+            // (text not said yet is read again from its beginning)
+            self.left.after = if self.text.is_empty() { n } else { self.began - 1 };
+            self.report(a, ctx);
+        }
+    }
+
+    async fn follow(
+        &mut self,
+        a: &Agent,
+        ctx: &mut TurnCtx<'_>,
+        mut answer: oneshot::Receiver<Answer>,
+        updates: &mut mpsc::UnboundedReceiver<Update>,
+    ) -> Result<Outcome> {
+        let mut out = Outcome::default();
+        let mut stopping = false;
+        self.report(a, ctx);
+        if self.left.tools.is_empty() {
+            (ctx.activity)(Activity::thinking());
+        }
+        let mut progress = Progress::new();
+        loop {
+            let incoming = async {
+                match ctx.live.as_mut() {
+                    Some(rx) => rx.recv().await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                _ = ctx.stop.notified(), if !stopping => {
+                    stopping = true;
+                    a.cancel(&self.left.session);
+                }
+                Some(msg) = incoming => {
+                    log(ctx.log, &format!("--- live input ---\n{msg}"));
+                    progress.saw();
+                    answer = self.prompt(a, ctx, &msg)?;
+                }
+                Some((n, v)) = updates.recv() => {
+                    progress.saw();
+                    self.update(a, ctx, n, &v);
+                }
+                r = &mut answer => {
+                    // (what came before it, all at once from a holder)
+                    while let Ok((n, v)) = updates.try_recv() {
+                        self.update(a, ctx, n, &v);
+                    }
+                    // a newer prompt may have arrived just now: it carries the turn on
+                    if let Some(rx) = ctx.live.as_mut() {
+                        rx.close();
+                        let queued: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+                        if !queued.is_empty() && !stopping {
+                            let msg = queued.join("\n\n");
+                            log(ctx.log, &format!("--- live input ---\n{msg}"));
+                            answer = self.prompt(a, ctx, &msg)?;
+                            continue;
+                        }
+                    }
+                    if !self.text.trim().is_empty() {
+                        self.left.worked = true;
+                        (ctx.activity)(Activity::text(&self.text));
+                    }
+                    out.did_work = self.left.worked;
+                    if let Ok(Ok(v)) = &r {
+                        log(ctx.log, &format!("--- answer --- {v}"));
+                    }
+                    match r {
+                        Ok(Ok(v)) => match str_at(&v, "/stopReason") {
+                            Some("end_turn") => out.ok = true,
+                            Some("cancelled") => out.stopped = true,
+                            other => out.error = Some(format!("the turn ended: {}", other.unwrap_or("unknown"))),
+                        },
+                        Ok(Err(_)) | Err(_) if stopping || super::stop_asked(ctx.stop) => out.stopped = true,
+                        Ok(Err(e)) => out.error = Some(one_line(&e, 300)),
+                        Err(_) => out.error = Some("agy acp stopped during the turn".into()),
+                    }
+                    return Ok(out);
+                }
+                _ = tokio::time::sleep_until(progress.deadline()) => {
+                    // quiet, but a tool call still runs a command of the member: it goes on
+                    if !self.left.tools.is_empty() && command_running(ctx.member).await {
+                        progress.saw();
                         continue;
                     }
+                    a.cancel(&self.left.session);
+                    out.did_work = self.left.worked;
+                    out.error = Some(Progress::error());
+                    return Ok(out);
                 }
-                if !text.trim().is_empty() {
-                    out.did_work = true;
-                    (ctx.activity)(Activity::text(&text));
-                }
-                if let Ok(Ok(v)) = &r {
-                    log(ctx.log, &format!("--- answer --- {v}"));
-                }
-                match r {
-                    Ok(Ok(v)) => match str_at(&v, "/stopReason") {
-                        Some("end_turn") => out.ok = true,
-                        Some("cancelled") => out.stopped = true,
-                        other => out.error = Some(format!("the turn ended: {}", other.unwrap_or("unknown"))),
-                    },
-                    Ok(Err(_)) | Err(_) if stopping || super::stop_asked(ctx.stop) => out.stopped = true,
-                    Ok(Err(e)) => out.error = Some(one_line(&e, 300)),
-                    Err(_) => out.error = Some("agy acp stopped during the turn".into()),
-                }
-                return Ok(out);
-            }
-            _ = tokio::time::sleep_until(progress.deadline()) => {
-                // quiet, but a tool call still runs a command of the member: it goes on
-                if !open_tools.is_empty() && command_running(ctx.member).await {
-                    progress.saw();
-                    continue;
-                }
-                a.notify("session/cancel", json!({ "sessionId": session }));
-                out.error = Some(Progress::error());
-                return Ok(out);
             }
         }
     }
@@ -510,16 +662,14 @@ pub async fn park(member_id: i64) {
     if all.get(&member_id).is_some_and(|a| a.turns.load(Ordering::SeqCst) == 0)
         && let Some(a) = all.remove(&member_id)
     {
-        a.alive.store(false, Ordering::SeqCst);
-        let _ = a.out.send(String::new());
+        a.end();
     }
 }
 
 /// The member's conversation is over: end its process (a new session starts next time).
 pub async fn forget(member_id: i64) {
     if let Some(a) = agents().lock().await.remove(&member_id) {
-        a.alive.store(false, Ordering::SeqCst);
-        let _ = a.out.send(String::new());
+        a.end();
     }
 }
 
@@ -527,35 +677,48 @@ pub async fn forget(member_id: i64) {
 mod tests {
     use super::*;
 
+    fn by_hand(out: mpsc::UnboundedSender<Out>) -> Agent {
+        Agent {
+            out,
+            holder: PathBuf::new(),
+            next: AtomicI64::new(1),
+            read: AtomicI64::new(0),
+            answers: Mutex::default(),
+            sessions: Mutex::default(),
+            open: Mutex::default(),
+            started_with: String::new(),
+            turns: AtomicUsize::new(1),
+            alive: AtomicBool::new(true),
+        }
+    }
+
+    fn chunk(kind: &str, id: &str, text: &str) -> Value {
+        json!({ "sessionUpdate": kind, "messageId": id, "content": { "type": "text", "text": text } })
+    }
+
+    fn tool(id: &str) -> Value {
+        json!({ "sessionUpdate": "tool_call", "toolCallId": id, "status": "pending", "name": "run_command",
+            "title": "git status", "rawInput": { "CommandLine": "git status" } })
+    }
+
+    fn done(id: &str) -> Value {
+        json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed",
+            "content": [{ "type": "content", "content": { "type": "text", "text": "On branch main" } }] })
+    }
+
+    fn update(u: &Value) -> Value {
+        json!({ "method": "session/update", "params": { "sessionId": "s", "update": u } })
+    }
+
     /// Updates as `agy acp` sent them (the words changed): text comes in pieces, a message of its own
     /// after a thought and for a prompt that took the turn over.
     #[tokio::test]
     async fn what_it_says_between_its_steps_is_kept() {
         let kept = crate::asides::tests::replay("agy", async |mut ctx| {
             let (out, _requests) = mpsc::unbounded_channel();
-            let a = Agent {
-                out,
-                next: AtomicI64::new(1),
-                answers: Mutex::default(),
-                sessions: Mutex::default(),
-                open: Mutex::default(),
-                started_with: String::new(),
-                turns: AtomicUsize::new(1),
-                alive: AtomicBool::new(true),
-            };
-            let chunk = |kind: &str, id: &str, text: &str| {
-                json!({ "sessionUpdate": kind, "messageId": id, "content": { "type": "text", "text": text } })
-            };
-            let tool = |id: &str| {
-                json!({ "sessionUpdate": "tool_call", "toolCallId": id, "status": "pending", "name": "run_command",
-                    "title": "git status", "rawInput": { "CommandLine": "git status" } })
-            };
-            let done = |id: &str| {
-                json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed",
-                    "content": [{ "type": "content", "content": { "type": "text", "text": "On branch main" } }] })
-            };
+            let a = by_hand(out);
             let (tx, mut rx) = mpsc::unbounded_channel();
-            for u in [
+            for (n, u) in (1..).zip([
                 chunk("agent_thought_chunk", "step-1", "Where is the parser?"),
                 chunk("agent_message_chunk", "step-1", "I look at the par"),
                 chunk("agent_message_chunk", "step-1", "ser first.\nThen its tests."),
@@ -573,15 +736,17 @@ mod tests {
                 tool("t3"),
                 done("t3"),
                 chunk("agent_message_chunk", "step-9", "All is well now."),
-            ] {
-                tx.send(json!({ "method": "session/update", "params": { "sessionId": "s", "update": u } })).unwrap();
+            ]) {
+                tx.send((n, update(&u))).unwrap();
             }
             let answer = async {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 let answers: Vec<_> = a.answers.lock().unwrap().drain().collect();
                 answers.into_iter().for_each(|(_, tx)| tx.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap());
             };
-            let (out, ()) = tokio::join!(follow(&a, &mut ctx, "s", &mut rx), answer);
+            let mut turn = Turn::new(Left { session: "s".into(), ..Default::default() });
+            let asked = turn.prompt(&a, &ctx, "go").unwrap();
+            let (out, ()) = tokio::join!(turn.follow(&a, &mut ctx, asked, &mut rx), answer);
             assert!(out.unwrap().ok);
         })
         .await;
@@ -601,17 +766,8 @@ mod tests {
     #[tokio::test]
     async fn a_new_session_is_reported_with_its_first_prompt() {
         crate::asides::tests::replay("agy", async |ctx| {
-            let (out, mut requests) = mpsc::unbounded_channel::<String>();
-            let a = Agent {
-                out,
-                next: AtomicI64::new(1),
-                answers: Mutex::default(),
-                sessions: Mutex::default(),
-                open: Mutex::default(),
-                started_with: String::new(),
-                turns: AtomicUsize::new(1),
-                alive: AtomicBool::new(true),
-            };
+            let (out, mut requests) = mpsc::unbounded_channel();
+            let a = by_hand(out);
             let reported = Mutex::new(vec![]);
             let started = |id: &str| {
                 let state = std::fs::read_to_string(ctx.home.join("members/1/agy.json")).unwrap();
@@ -626,7 +782,11 @@ mod tests {
             let mut turn_ctx = TurnCtx { started: &started, ..ctx };
             let agent = async {
                 let mut next = async || {
-                    let r = parse_json(&requests.recv().await.unwrap()).unwrap();
+                    let r = loop {
+                        if let Out::Line(l) = requests.recv().await.unwrap() {
+                            break parse_json(&l).unwrap();
+                        }
+                    };
                     let tx = a.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap();
                     (str_at(&r, "/method").unwrap().to_string(), tx)
                 };
@@ -639,10 +799,85 @@ mod tests {
                 assert_eq!(*reported.lock().unwrap(), ["s"], "at once, not at the turn's end");
                 tx.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap();
             };
-            let (out, ()) = tokio::join!(turn(&a, &mut turn_ctx), agent);
+            let turn = async {
+                let (turn, answer, updates) = begin(&a, &mut turn_ctx).await.unwrap();
+                finish(&a, &mut turn_ctx, turn, answer, updates).await
+            };
+            let (out, ()) = tokio::join!(turn, agent);
             assert_eq!(out.unwrap().session.as_deref(), Some("s"));
         })
         .await;
+    }
+
+    /// A daemon goes in the middle of a turn, the engine works on, and the next daemon follows it from
+    /// there: every step counted once, every word whole and said once, and what it asked meanwhile
+    /// is answered.
+    #[tokio::test]
+    async fn another_daemon_follows_the_turn_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut engine, file, _holder) = holder::tests::held(dir.path()).await;
+        let (left, steps) = (Mutex::new(Value::Null), AtomicUsize::new(0));
+        let keep = |state: Value| *left.lock().unwrap() = state;
+        let step = |_| {
+            steps.fetch_add(1, Ordering::SeqCst);
+        };
+
+        let said = crate::asides::tests::replay("agy", async |ctx| {
+            let mut ctx = TurnCtx { handoff: &keep, step: &step, ..ctx };
+            let link = holder::connect(&file, 0).await.unwrap();
+            let (a, out) = Agent::new(file.clone(), "as before".into(), &link);
+            a.follow(link, out);
+            let turn = async {
+                let (turn, answer, updates) = begin(&a, &mut ctx).await.unwrap();
+                finish(&a, &mut ctx, turn, answer, updates).await
+            };
+            let works = async {
+                assert_eq!(engine.hears().await["method"], "session/new");
+                engine.say(json!({ "id": 1, "result": { "sessionId": "s" } })).await;
+                assert_eq!(engine.hears().await["method"], "session/prompt");
+                for u in [
+                    chunk("agent_message_chunk", "step-1", "I look."),
+                    tool("t1"),
+                    done("t1"),
+                    chunk("agent_message_chunk", "step-2", "Found "),
+                ] {
+                    engine.say(update(&u)).await;
+                }
+                while a.read.load(Ordering::SeqCst) < 5 {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            };
+            tokio::select! { _ = turn => panic!("it is not over"), () = works => {} }
+        })
+        .await;
+        assert_eq!((said.as_slice(), steps.load(Ordering::SeqCst)), (["I look.".to_string()].as_slice(), 1));
+
+        engine.say(update(&chunk("agent_message_chunk", "step-2", "it."))).await;
+        engine.say(update(&tool("t2"))).await;
+        let options = json!([{ "optionId": "yes", "kind": "allow_once" }]);
+        engine.say(json!({ "id": 0, "method": "session/request_permission", "params": { "options": options } })).await;
+
+        let left = left.lock().unwrap().clone();
+        assert!(goes_on(&left).await);
+        let said = crate::asides::tests::replay("agy", async |ctx| {
+            let mut ctx = TurnCtx { step: &step, adopt: Some(&left), ..ctx };
+            let from = Left::deserialize(&left).unwrap();
+            let (a, answer, updates) = rejoin(&ctx, &from).await.unwrap();
+            let works = async {
+                assert_eq!(engine.hears().await["result"]["outcome"]["optionId"], "yes");
+                engine.say(update(&done("t2"))).await;
+                engine.say(update(&chunk("agent_message_chunk", "step-3", "All is well."))).await;
+                engine.say(json!({ "id": 2, "result": { "stopReason": "end_turn" } })).await;
+            };
+            let (out, ()) = tokio::join!(finish(&a, &mut ctx, Turn::new(from), answer, updates), works);
+            let out = out.unwrap();
+            assert_eq!((out.ok, out.did_work, out.session.as_deref()), (true, true, Some("s")));
+            assert!(a.next.load(Ordering::SeqCst) > 2, "its next request is a new one");
+        })
+        .await;
+        assert_eq!((said.as_slice(), steps.load(Ordering::SeqCst)), (["Found it.".to_string()].as_slice(), 2));
+        assert!(!goes_on(&json!({ "holder": dir.path().join("gone.json"), "prompt": 2 })).await);
     }
 
     #[test]
