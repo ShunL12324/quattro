@@ -329,6 +329,13 @@ fn keep(root: &Path, name: &str, path: &Path, take: bool) -> Result<()> {
     Ok(())
 }
 
+/// Marks a document as written just now, its text as it is.
+pub fn touch(root: &Path, name: &str) -> Result<Doc> {
+    let path = file(root, &normalize(name)?)?;
+    std::fs::File::options().append(true).open(&path)?.set_modified(SystemTime::now())?;
+    doc(root, &path)
+}
+
 /// Writes a document. For Markdown, `body` is the text below the header and the header is
 /// written from `summary` (kept from the current file when `None`) and `by`; `body: None` keeps
 /// the current body (a new summary only). Other files are stored as given.
