@@ -459,6 +459,8 @@ const WAIT_ICON: Record<Waiting["kind"], string> = {
   process: "process",
   review: "stage-review",
   boss: "beacon",
+  memory: "clock",
+  place: "clock",
 };
 
 /** A rough span: 刚刚, N 分钟, N 小时 (no ticking seconds in a list). */
