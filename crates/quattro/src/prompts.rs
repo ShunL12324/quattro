@@ -676,6 +676,7 @@ mod tests {
             since: String::new(),
             note: None,
             steps: crate::model::Steps { done: 1, total: 4 },
+            holders: vec![],
             after: vec![],
             waiting_on: vec![7],
         };
