@@ -49,6 +49,9 @@ export interface Group {
   last_at?: string | null;
   at_work?: string[];
   waited_for?: string[];
+  /** Kept the same way: whose last turn failed, and whom somebody stopped (absent from an older daemon). */
+  failed?: string[];
+  stopped?: string[];
   /** On a project: here a thread is the task, and its cards are steps (`setThreadTasks`). Off, or absent
    *  from an older daemon: threads and cards as they were. */
   thread_tasks?: boolean;

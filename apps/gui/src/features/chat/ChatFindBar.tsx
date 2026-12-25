@@ -5,13 +5,16 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
+import { useNewLook } from "../../lib/prefs";
 import { useTeam } from "../../lib/store";
 import { Select, type SelectItem } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
 import { chatFind, useChatFind } from "./chatFind";
 
 export function ChatFindBar({ groupId }: { groupId: number }) {
-  const { t } = useTranslation(["chat", "common"]);
+  const { t } = useTranslation(["chat", "common", "app"]);
+  // (Headquarters is not a thread to the boss)
+  const label = t(useNewLook() ? "app:header.find" : "chat:find.label");
   const find = useChatFind();
   const members = useTeam(groupId);
   const forms = useForms(members);
@@ -48,7 +51,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
     <div
       className="chat-find"
       role="search"
-      aria-label={t("find.label")}
+      aria-label={label}
       // Keep pointer interaction inside the bar from triggering the header's Tauri drag region.
       onMouseDown={(e) => e.stopPropagation()}
     >
@@ -58,8 +61,8 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
           ref={inputRef}
           type="search"
           value={find.query}
-          placeholder={t("find.placeholder")}
-          aria-label={t("find.label")}
+          placeholder={label}
+          aria-label={label}
           autoComplete="off"
           spellCheck={false}
           onCompositionStart={() => {

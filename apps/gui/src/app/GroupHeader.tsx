@@ -14,13 +14,13 @@ import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
 import { useNewLook } from "../lib/prefs";
 import { actions, EMPTY, getState, useStore } from "../lib/store";
-import { mainOf, threadsOn } from "../lib/threads";
+import { mainOf } from "../lib/threads";
 import { Actions } from "../ui/Actions";
 import { tip } from "../ui/tooltip";
 import { folderActions } from "./folderActions";
 import { isMac } from "./platform";
 import { HostLabel } from "./Rail";
-import { ThreadHeading } from "./Threads";
+import { ChatMenu, ThreadHeading } from "./Threads";
 
 /** Shorten a working directory path to its last two segments for compact display. */
 function shortPath(cwd: string) {
@@ -37,9 +37,8 @@ export function GroupHeader() {
   const order = useStore((s) => s.groups.map((g) => g.id).join());
   const find = useChatFind();
   const newLook = useNewLook();
-  // (the new look's button for a new thread is in Headquarters only)
-  const begins = useStore((s) => newLook && group?.project === undefined && threadsOn(s.groups, s.active ?? 0));
   const id = group?.id;
+  const [renaming, setRenaming] = useState<number | null>(null);
   const inner = useRef<HTMLDivElement>(null);
   const shown = useRef<number | null>(null);
   const folderMenuTrigger = useRef<HTMLButtonElement>(null);
@@ -126,7 +125,11 @@ export function GroupHeader() {
     // the header row is the window's title bar here: it drags the window (its buttons still click)
     <header className="group-head" data-tauri-drag-region="deep">
       <div className={`heading-in${findOpen ? " finding" : ""}`} ref={inner}>
-        <ThreadHeading group={group} />
+        <ThreadHeading
+          group={group}
+          renaming={renaming === group.id}
+          onRenaming={(on) => setRenaming(on ? group.id : null)}
+        />
         {host && (
           <button
             type="button"
@@ -172,12 +175,9 @@ export function GroupHeader() {
         )}
         <span className="fill" />
         <DecisionPin groupId={group.id} />
-        {begins && (
-          <button type="button" className="btn mini hq-new" onClick={() => actions.newThread(group.id)}>
-            {t("threads.begin")}
-          </button>
-        )}
-        {!newLook && (
+        {newLook ? (
+          <ChatMenu key={group.id} group={group} onRename={() => setRenaming(group.id)} />
+        ) : (
           <button
             type="button"
             className="ib find-trigger"

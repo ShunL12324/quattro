@@ -45,6 +45,8 @@ export interface Resources {
       "togglePanel": "Show / hide the side panel ({{keys}})";
       "decisions": "Your call · {{count}} waiting";
       "decisionList": "Questions waiting on you";
+      "find": "Search in this chat";
+      "more": "More";
       "openFolder": "Open working folder";
       "folderActions": "Working folder actions";
       "viewFolderInFiles": "View working folder in Files";
@@ -269,6 +271,7 @@ export interface Resources {
       "frontDesk": "Headquarters";
       "stopped": "Stopped";
       "waits": "Waiting";
+      "failed": "Failed";
       "stoppedLine": "It stands still until you write to it";
       "toOrigin": "Back to where it began";
       "places": "The project's pages";
@@ -576,7 +579,6 @@ export interface Resources {
     };
     "find": {
       "label": "Search this thread";
-      "placeholder": "Search this thread";
       "triggerTitle": "Search this thread ({{keys}})";
       "loading": "Searching…";
       "none": "No matches";
@@ -1314,6 +1316,8 @@ export interface Resources {
       "motionHelp": "Turns off looping animations and most transitions. States and results still show.";
       "newLook": "New look";
       "newLookHelp": "Try the new layout. It is not finished; switched off, the app is as before.";
+      "tasksOff": "This project still has one chat for everything. Threads as tasks are off.";
+      "tasksOn": "Turn on for this project";
       "reduceMotion": "Reduce motion";
     };
     "engines": {
