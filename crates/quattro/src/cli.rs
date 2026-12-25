@@ -1479,7 +1479,8 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             list("waits on", &card.after);
             list("waited on by", &card.unblocks);
             println!("\n{}", card.body);
-            let proofs: Vec<crate::facts::Proof> = c.json("GET", &ctx.path(&format!("/cards/{id}/facts")), None)?;
+            let facts = ctx.path(&format!("/cards/{id}/facts"));
+            let proofs: Vec<crate::facts::Proof> = c.json("GET", &facts, None).unwrap_or_default();
             if let Some(p) = proofs.first() {
                 println!("\n{}", p.in_full());
             }
