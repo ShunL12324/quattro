@@ -144,9 +144,11 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
   const canRetry = useStore(
     (s) => !!failedMember && !!s.members[groupId]?.some((x) => x.name === failedMember && x.status === "error"),
   );
-  // what came of a thread: a way into it, while it is there
-  const closed = notice?.code === "thread_closed" ? sibling(groupId, notice.params.thread) : null;
-  const threadHere = useStore((s) => closed !== null && s.groups.some((g) => g.id === closed));
+  const thread =
+    notice?.code === "thread_closed" || notice?.code === "thread_started"
+      ? sibling(groupId, notice.params.thread)
+      : null;
+  const threadHere = useStore((s) => thread !== null && s.groups.some((g) => g.id === thread));
   const text = noticeText(m);
   const when = hhmm(m.created_at);
   const tone = noticeTone(notice);
@@ -231,7 +233,7 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
       )}
       {threadHere && (
         <div className="event-actions line">
-          <button type="button" className="btn ghost mini" onClick={() => void actions.open(closed!)}>
+          <button type="button" className="btn ghost mini" onClick={() => void actions.open(thread!)}>
             {t("notice.openThread")}
           </button>
         </div>
