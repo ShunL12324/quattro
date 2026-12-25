@@ -9,12 +9,12 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { reduced } from "../design/motion";
-import { layers } from "./dialogLayers";
+import { pushLayer, topDialog } from "./dialogLayers";
 import { useScrollEdges } from "./scrollEdges";
 import { tip } from "./tooltip";
 
 /** For the styles of the page behind (design/css/window.css): whether a dialog is open. */
-const markOpen = () => document.documentElement.toggleAttribute("data-dialog-open", layers.length > 0);
+const markOpen = () => document.documentElement.toggleAttribute("data-dialog-open", !!topDialog());
 
 const FOCUSABLE =
   "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])";
@@ -33,33 +33,12 @@ function wrapTab(e: KeyboardEvent, dialog: HTMLElement) {
   (e.shiftKey ? all[all.length - 1] : all[0]).focus();
 }
 
-/** Esc, after every nearer handler has seen it: a handler that takes it (a menu, a field, the
- *  reader) calls preventDefault; otherwise the top dialog closes. Either way the key ends handled,
- *  because an Esc the page leaves goes back to macOS as cancelOperation:, which leaves the window's
- *  full screen (the image viewer in a full-screen window, #card-623). The native <dialog> cancel is
- *  not used for Esc for the same reason. */
-function lastEscape(e: KeyboardEvent) {
-  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || document.fullscreenElement) return;
-  e.preventDefault();
-  layers[layers.length - 1]?.close();
-}
-if (typeof window !== "undefined") {
+if (typeof document !== "undefined")
   // a focus moved to the page behind (code that focuses a field, the browser's own order) goes back
   document.addEventListener("focusin", (e) => {
-    const top = layers[layers.length - 1]?.el;
+    const top = topDialog()?.el;
     if (top && e.target instanceof Node && !top.contains(e.target)) top.focus({ preventScroll: true });
   });
-  // re-added on each Esc so it runs after the window listeners already there
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key !== "Escape") return;
-      window.removeEventListener("keydown", lastEscape);
-      window.addEventListener("keydown", lastEscape, { once: true });
-    },
-    true,
-  );
-}
 
 /** A closing dialog fades out as a copy of its layer, left over the page for 90 ms (overlays.css
  *  .dialog-layer.leaving): it takes no input, and fields keep what was typed in them. */
@@ -111,8 +90,7 @@ export function DialogLayer({
   });
   useLayoutEffect(() => {
     const dialog = layer.current!;
-    const entry = { el: dialog, close: () => closeRef.current() };
-    layers.push(entry);
+    const drop = pushLayer({ el: dialog, close: () => closeRef.current() });
     markOpen();
     // a modal dialog's close() puts the focus back where it was; this one does it itself
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -129,7 +107,7 @@ export function DialogLayer({
       : null;
     (field ?? dialog).focus({ preventScroll: true });
     return () => {
-      layers.splice(layers.indexOf(entry), 1);
+      drop();
       markOpen();
       leaveLayer(dialog);
       if (dialog.matches(":popover-open")) dialog.hidePopover();

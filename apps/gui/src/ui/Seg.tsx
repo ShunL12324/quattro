@@ -13,6 +13,7 @@ export function Seg<T extends string>({
   options,
   value,
   onChange,
+  onAgain,
   fill = false,
   small = false,
   className = "",
@@ -21,6 +22,8 @@ export function Seg<T extends string>({
   options: SegOption<T>[];
   value: T;
   onChange: (v: T) => void;
+  /** the chosen one is pressed once more */
+  onAgain?: () => void;
   fill?: boolean;
   small?: boolean;
   className?: string;
@@ -29,6 +32,8 @@ export function Seg<T extends string>({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const shown = useRef(value);
+  // (a press chooses at once: its click then lands on the chosen one)
+  const chosen = useRef(value);
 
   useLayoutEffect(() => {
     const seg = root.current;
@@ -102,9 +107,13 @@ export function Seg<T extends string>({
           tabIndex={o.value === value ? 0 : -1}
           aria-selected={o.value === value}
           onPointerDown={(e) => {
+            chosen.current = value;
             if (e.button === 0 && o.value !== value) onChange(o.value);
           }}
-          onClick={() => o.value !== value && onChange(o.value)}
+          onClick={(e) => {
+            if (o.value !== value) onChange(o.value);
+            else if (chosen.current === value || e.detail === 0) onAgain?.();
+          }}
         >
           {o.label}
         </button>

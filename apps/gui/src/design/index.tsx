@@ -3,6 +3,7 @@
 import { Component, type CSSProperties, type RefObject, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { restAway } from "../lib/away";
 import { figureFor, headOf } from "./figures";
 import { avatars, lib, stageName, STAGES } from "./helpers";
 import { reshapeFrom } from "./motion";
@@ -75,6 +76,7 @@ export function Avatar({
   }, [form, seed]);
   return (
     <span
+      ref={working ? restAway : undefined}
       className={`av ${SIZES[size]} ${working ? "is-working" : ""}`}
       // a portrait with a title stands for that member; one beside the name is decoration
       {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}

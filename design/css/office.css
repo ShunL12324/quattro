@@ -156,18 +156,88 @@
 .team-list .member.pointed {
   background: var(--hover);
 }
-.team-more {
+/* the title folds the team away and brings it back */
+.team-fold {
   display: flex;
   align-items: center;
-  gap: var(--u3);
-  width: 100%;
-  height: var(--panel-row);
-  padding: 0 var(--panel-pad);
+  gap: var(--u4);
+  height: var(--hit-s);
+  margin-left: calc(-1 * var(--u3));
+  padding: 0 var(--u3);
+  border-radius: var(--r2);
+}
+.team-fold:hover {
+  background: var(--hover);
+}
+.team-fold:active {
+  background: var(--press);
+}
+.team-fold svg {
+  color: var(--dim);
+  transition: rotate var(--shift) var(--flow);
+}
+.team-fold[aria-expanded="false"] svg {
+  rotate: -90deg;
+}
+/* a line holds the name, the job title, the step and the time: the turning arc at the portrait says already that
+   somebody works, so the line needs no mark for it, nor one for the kind of step beside its word */
+.team-list {
+  --panel-row: max(32px, calc(var(--line-label) + 12px));
+  --member-size: 24px;
+}
+.team-list :is(.member-doing .action, .member-stamp) > :is(svg, .svgbox, [data-state]) {
+  display: none;
+}
+/* who needs the boss */
+.team-list .member[data-need] {
+  background: var(--signal-soft);
+}
+.team-list .member[data-need="stuck"] {
+  background: var(--danger-soft);
+}
+.team-list .member[data-need] + .member[data-need] {
+  margin-top: var(--u1);
+}
+.member-why.ask {
+  color: var(--warn);
+}
+/* the ones at rest, in one line */
+.team-rest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--u1);
+  padding: var(--u2) var(--u2) 0 var(--panel-inset);
   font: var(--meta);
   color: var(--dim);
 }
+.team-rest > small {
+  margin-right: var(--u2);
+  font: inherit;
+}
+.resting,
+.team-more {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  max-width: 100%;
+  height: var(--hit-s);
+  padding: 0 var(--u3) 0 var(--u1);
+  border-radius: var(--r-row);
+  font: inherit;
+  color: var(--muted);
+}
+.team-more {
+  padding-left: var(--u3);
+}
+.resting:is(:hover, [aria-current="true"]),
 .team-more:hover {
+  background: var(--hover);
   color: var(--ink);
+}
+.resting:active,
+.team-more:active {
+  background: var(--press);
 }
 
 /* ------------------------------------------------------------------ the office: a room per thread */

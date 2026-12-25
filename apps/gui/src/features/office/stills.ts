@@ -4,8 +4,8 @@ import { FIGURE, type Layout } from "./floor";
 import { type Seated } from "./Room";
 import { FRAMES, now, onBeat } from "./strips";
 
-/** Draws the people of a room (the project or thread it belongs to) into `host`, which covers the drawing of the floor, until what it returns is called.
- *  A "point" event on the host names the one pointed at (null: nobody). */
+/** Draws the people of a room (the project or thread it belongs to) into `host`, which covers the drawing of the
+ *  floor, until what it returns is called. A "point" event on the host names the one pointed at (null: nobody). */
 export type Painter = (host: HTMLElement, people: Seated[], layout: Layout, room: number) => () => void;
 
 const images = new Map<string, HTMLImageElement>();
@@ -23,7 +23,11 @@ function imageOf(url: string) {
 const FAINT = 0.4;
 
 /** Keeps the figures drawn: at each beat while somebody works, and when a picture, the size or the pointer changes. */
-export const stills: Painter = (host, people, { seats, box: { width } }) => {
+export const stills = (
+  host: HTMLElement,
+  people: Seated[],
+  { seats, box: { width } }: Pick<Layout, "box" | "seats">,
+): (() => void) => {
   const canvas = host.appendChild(document.createElement("canvas"));
   const pen = canvas.getContext("2d")!;
   const over = new AbortController();
