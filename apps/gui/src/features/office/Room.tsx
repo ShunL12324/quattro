@@ -5,6 +5,7 @@ import { type CSSProperties, memo, useEffect, useMemo, useRef } from "react";
 import { Icon } from "../../design";
 import { type Doing } from "../../design/figures";
 import { faces, layoutFor } from "./floor";
+import { live } from "./live/live";
 import { point } from "./point";
 import { stills } from "./stills";
 
@@ -14,30 +15,43 @@ export interface Seated {
   doing: Doing;
 }
 
+/** The live office, unless "off" is set by hand; where it cannot be drawn it is the pictures anyway (live/live.ts). */
+const LIVE = localStorage.getItem("quattro.liveOffice") !== "off";
+const painter = LIVE ? live : stills;
+
 const at = (n: number) => Number(n.toFixed(3));
 
 export const Room = memo(function Room({
+  id,
   people,
   team = 0,
+  known = true,
   onOpen,
   hint,
 }: {
+  /** The project or thread it is the room of. */
+  id: number;
   people: Seated[];
   /** How many could be in it: the room's height is theirs, so people coming and going move nothing below it. */
   team?: number;
+  /** Are its members loaded? Before that it is no empty room that they come into: they were here. */
+  known?: boolean;
   onOpen?: (name: string) => void;
   /** What a figure's hint says, read when it is pointed at. */
   hint?: (name: string) => string;
 }) {
   const count = people.length;
   const { layout, floor } = useMemo(() => {
-    const p = layoutFor(count);
-    return { layout: p, floor: faces(p.plan) };
+    const p = layoutFor(count, LIVE);
+    return {
+      layout: p,
+      floor: faces(p.plan).map((f) => ({ ...f, points: f.corners.map((c) => c.map(at).join()).join(" ") })),
+    };
   }, [count]);
   const { box, seats } = layout;
-  const height = useMemo(() => layoutFor(Math.max(team, count)).box.height, [team, count]);
+  const height = useMemo(() => layoutFor(Math.max(team, count), LIVE).box.height, [team, count]);
   const figures = useRef<HTMLDivElement>(null);
-  useEffect(() => stills(figures.current!, people, layout), [people, layout]);
+  useEffect(() => (known ? painter : stills)(figures.current!, people, layout, id), [known, people, layout, id]);
   return (
     <div
       className={`office-room${count ? "" : " empty"}`}
