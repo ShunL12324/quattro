@@ -3,6 +3,8 @@
 import { type ReactNode } from "react";
 
 import { Icon } from "../../design";
+import { prepares } from "../../lib/prepare";
+import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { type RingTone, TaskRing } from "../tasks/TaskRing";
 import { useFold } from "./folds";
@@ -44,6 +46,8 @@ export function Row({
   end,
   className = "",
   expanded,
+  hint,
+  opens,
   onClick,
 }: {
   mark: ReactNode;
@@ -52,10 +56,20 @@ export function Row({
   end?: ReactNode;
   className?: string;
   expanded?: boolean;
+  hint?: string;
+  /** The thread a click opens: made ready while the pointer rests on the row. */
+  opens?: number;
   onClick: () => void;
 }) {
   return (
-    <button type="button" className={`rp-row ${className}`} aria-expanded={expanded} onClick={onClick}>
+    <button
+      type="button"
+      className={`rp-row ${className}`}
+      aria-expanded={expanded}
+      {...tip(hint)}
+      {...(opens === undefined ? {} : prepares(() => opens))}
+      onClick={onClick}
+    >
       {mark}
       <span className="rp-text">
         <span className="rp-title">{title}</span>

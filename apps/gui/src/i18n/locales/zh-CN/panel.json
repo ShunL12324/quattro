@@ -77,5 +77,11 @@
     "noSteps": "{{name}} 拆分好工作后，这里会列出步骤，下面是改动的文件。",
     "noStepsIdle": "还没人开始。在 thread 里说一句，就会有人接手。",
     "draft": "目标、步骤和改动会显示在这里。"
+  },
+  "team": {
+    "members": "成员",
+    "free": "空闲",
+    "add": "添加成员",
+    "tasks_other": "{{count}} 个未完成任务"
   }
 }

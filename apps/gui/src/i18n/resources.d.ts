@@ -1236,6 +1236,13 @@ export interface Resources {
       "noStepsIdle": "Nobody has begun. Write in the thread and someone takes it.";
       "draft": "Its goal, steps and changes appear here.";
     };
+    "team": {
+      "members": "Members";
+      "free": "Free";
+      "add": "Add a member";
+      "tasks_one": "{{count}} open task";
+      "tasks_other": "{{count}} open tasks";
+    };
   };
   "settings": {
     "title": "Settings";

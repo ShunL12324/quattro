@@ -25,12 +25,11 @@ const TABS: PanelTab[] = ["tasks", "changes", "graph", "files", "library", "sett
 
 export function Panel({ groupId }: { groupId: number }) {
   const newLook = useNewLook();
-  // a thread that is the task, in the new look: its own page
-  const thread = useStore((s) => {
-    const g = newLook && threadTasks(s.groups, groupId) && s.groups.find((x) => x.id === groupId);
-    return g && g.project !== undefined ? g : undefined;
-  });
-  return thread ? <SidePanel group={thread} /> : <TabbedPanel groupId={groupId} />;
+  // where a thread is the task: its own page, and the members in Headquarters
+  const group = useStore((s) =>
+    newLook && threadTasks(s.groups, groupId) ? s.groups.find((x) => x.id === groupId) : undefined,
+  );
+  return group ? <SidePanel group={group} /> : <TabbedPanel groupId={groupId} />;
 }
 
 function TabbedPanel({ groupId }: { groupId: number }) {
