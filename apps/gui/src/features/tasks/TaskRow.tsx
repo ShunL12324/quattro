@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card, errorText } from "../../lib/api";
+import { subtasks } from "../../lib/cards";
 import { focusComposer } from "../../lib/focus";
 import { shownName } from "../../lib/format";
 import { actions, type Teammate, useStore } from "../../lib/store";
@@ -14,6 +15,10 @@ import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { type RingTone, TaskRing, TreeJoint } from "./TaskRing";
+import { usePart } from "./usePart";
+
+/** A row lists this many open subtasks at a time. */
+const SUBTASKS = 20;
 
 export function TaskRow({
   card,
@@ -47,12 +52,10 @@ export function TaskRow({
   } | null>(null);
 
   const done = card.status === "done";
-  const kids = useMemo(() => {
-    const ids = card.children ?? [];
-    return ids.length ? cards.filter((c) => ids.includes(c.id)) : [];
-  }, [cards, card.children]);
+  const kids = useMemo(() => subtasks(card, cards), [cards, card]);
   const kidsDone = kids.filter((k) => k.status === "done").length;
   const open = kids.filter((k) => k.status !== "done");
+  const [openShown, openMore] = usePart(open, SUBTASKS);
   const owner = card.assignee ?? t("unassigned");
   const waiting = done ? [] : (card.waiting_on ?? []);
   const isSelected = currentId === card.id;
@@ -62,7 +65,12 @@ export function TaskRow({
   // when returning to the tab with the same card already marked (#561)
   const wasMarked = useRef(false);
   useEffect(() => {
-    if (marked && !wasMarked.current) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const row = ref.current;
+    if (marked && !wasMarked.current && row) {
+      // far down a long list it is there at once: a glide would take as long as the mark stays
+      const near = Math.abs(row.getBoundingClientRect().top) < 2 * window.innerHeight;
+      row.scrollIntoView({ block: "nearest", behavior: near ? "smooth" : "auto" });
+    }
     wasMarked.current = marked;
   }, [marked]);
 
@@ -314,7 +322,7 @@ export function TaskRow({
 
       {open.length > 0 && !done && (
         <div className="task-children" role="group" aria-label={t("subtasksOf", { title: card.title })}>
-          {open.map((k) => {
+          {openShown.map((k) => {
             const kDone = k.status === "done";
             const kRunning = k.status === "doing" && !!k.assignee && busy.has(k.assignee);
             const kOwner = k.assignee ?? t("unassigned");
@@ -376,6 +384,7 @@ export function TaskRow({
           })}
         </div>
       )}
+      {!done && openMore}
 
       {menu && menuTarget && (
         <ContextMenu

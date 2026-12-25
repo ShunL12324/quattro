@@ -17,6 +17,9 @@ export interface SelectItem {
   disabled?: boolean;
 }
 
+/** Rows drawn as the list opens; more as one comes near their end (a project can have a thousand tasks). */
+const ROWS = 60;
+
 export function Select({
   items,
   value,
@@ -43,6 +46,8 @@ export function Select({
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [drawn, setDrawn] = useState(ROWS);
+  const limit = Math.max(drawn, active + ROWS / 2);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -53,6 +58,7 @@ export function Select({
   const openMenu = () => {
     const chosen = items.findIndex((i) => i.id === value && !i.disabled);
     setActive(chosen >= 0 ? chosen : (enabled[0] ?? -1));
+    setDrawn(ROWS);
     setOpen(true);
   };
   const close = (refocus = true) => {
@@ -188,8 +194,18 @@ export function Select({
       {open && (
         <div ref={popup} popover="manual" className="select-pop">
           <div className="menu select-menu">
-            <div className="menu-list" role="listbox" id={id} aria-label={label} ref={list}>
-              {items.map((it, i) => (
+            <div
+              className="menu-list"
+              role="listbox"
+              id={id}
+              aria-label={label}
+              ref={list}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                if (limit < items.length && el.scrollHeight - el.scrollTop < 3 * el.clientHeight) setDrawn(2 * limit);
+              }}
+            >
+              {items.slice(0, limit).map((it, i) => (
                 <div
                   key={it.id}
                   id={`${id}-${i}`}

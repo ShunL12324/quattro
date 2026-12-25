@@ -25,6 +25,7 @@ import {
 } from "./api";
 import { atWindow, requestAttention, whenBack } from "./attention";
 import { batched } from "./batch";
+import { stageCards } from "./cards";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { renamed } from "./rename";
@@ -65,8 +66,8 @@ export interface State {
   taskDetail: number | null;
   /** Which stages of the 任务 tab are unfolded (persisted). */
   stagesOpen: Record<CardStatus, boolean>;
-  /** How many finished cards the 已完成 stage shows (more on request). */
-  doneShown: number;
+  /** How many cards each stage shows (more on request). */
+  stageShown: Record<CardStatus, number>;
   /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
    *  it is still reading the others (the first time). */
   changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number; partial: boolean }>;
@@ -169,8 +170,8 @@ export type ViewerState =
 
 const SEEN_KEY = "quattro.seen";
 const STAGES_KEY = "quattro.stagesOpen";
-/** 已完成 shows this many finished cards at a time. */
-export const DONE_PAGE = 10;
+/** How many cards a stage of the board shows at a time. */
+export const STAGE_PAGE: Record<CardStatus, number> = { doing: 50, todo: 50, done: 10 };
 const loadStages = (): Record<CardStatus, boolean> => {
   const fallback = { todo: true, doing: true, done: false };
   try {
@@ -180,15 +181,6 @@ const loadStages = (): Record<CardStatus, boolean> => {
   }
 };
 
-/** A stage's cards in the order the 任务 tab shows them: flagged first, then newest; finished ones by when they finished. */
-export function stageCards(cards: Card[], status: CardStatus): Card[] {
-  // subtasks sit inside their parent, not in a stage of their own
-  const ids = new Set(cards.map((c) => c.id));
-  const list = cards.filter((c) => c.status === status && !(c.parent && ids.has(c.parent)));
-  return status === "done"
-    ? list.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
-    : list.sort((a, b) => b.flags.length - a.flags.length || b.id - a.id);
-}
 const loadSeen = (): Record<number, number> => {
   try {
     return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}");
@@ -212,7 +204,7 @@ let state: State = {
   openCard: null,
   taskDetail: null,
   stagesOpen: loadStages(),
-  doneShown: DONE_PAGE,
+  stageShown: STAGE_PAGE,
   changes: {},
   changesSeq: 0,
   openLatestRun: false,
@@ -631,7 +623,7 @@ export const actions = {
       preparedChats: state.preparedChats.filter((prepared) => prepared !== id),
       openCard: null,
       taskDetail: null,
-      doneShown: DONE_PAGE,
+      stageShown: STAGE_PAGE,
       panelWide: false,
     });
     try {
@@ -807,12 +799,11 @@ export const actions = {
     // a subtask is shown inside its parent, in the parent's stage
     const top = cards.find((c) => c.id === card?.parent) ?? card;
     if (top) {
-      const index = stageCards(cards, top.status).findIndex((c) => c.id === top.id);
-      actions.setStageOpen(top.status, true);
-      set((s) => ({
-        doneShown:
-          top.status === "done" ? Math.max(s.doneShown, Math.ceil((index + 1) / DONE_PAGE) * DONE_PAGE) : s.doneShown,
-      }));
+      const { status } = top;
+      const page = STAGE_PAGE[status];
+      const upTo = Math.ceil((stageCards(cards, status).findIndex((c) => c.id === top.id) + 1) / page) * page;
+      actions.setStageOpen(status, true);
+      if (upTo > state.stageShown[status]) set((s) => ({ stageShown: { ...s.stageShown, [status]: upTo } }));
     }
     set({ taskDetail: null, openCard: top?.id ?? null });
     setTimeout(() => {
@@ -838,8 +829,8 @@ export const actions = {
     localStorage.setItem(STAGES_KEY, JSON.stringify(stagesOpen));
     set({ stagesOpen });
   },
-  showMoreDone() {
-    set((s) => ({ doneShown: s.doneShown + DONE_PAGE }));
+  showMoreCards(status: CardStatus) {
+    set((s) => ({ stageShown: { ...s.stageShown, [status]: s.stageShown[status] + STAGE_PAGE[status] } }));
   },
   openSettings() {
     actions.showTab("settings");

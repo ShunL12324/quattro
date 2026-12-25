@@ -4,7 +4,8 @@ import { renderMarkdownReact } from "@tanstack/markdown/react";
 import { Children, isValidElement, type ReactNode, useContext, useMemo } from "react";
 
 import i18n from "../../i18n";
-import { type Card, errorText, inTauri } from "../../lib/api";
+import { errorText, inTauri } from "../../lib/api";
+import { cardIndex } from "../../lib/cards";
 import { shortTitle } from "../../lib/format";
 import { actions, ChatGroup, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
@@ -27,14 +28,6 @@ export function MarkdownBody({ text, names }: { text: string; names: Set<string>
   } else rendered.delete(key);
   rendered.set(key, out);
   return out;
-}
-
-/** Each group's cards by id, built once per board version. */
-const indexes = new WeakMap<Card[], Map<number, Card>>();
-function cardIndex(cards: Card[]) {
-  let index = indexes.get(cards);
-  if (!index) indexes.set(cards, (index = new Map(cards.map((c) => [c.id, c]))));
-  return index;
 }
 
 /** A #N in a message: the card's chip while the group has that card, the text as written otherwise. */
