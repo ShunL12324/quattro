@@ -36,6 +36,13 @@ pub enum Cmd {
         #[arg(long, default_value_t = 64)]
         max_running: usize,
     },
+    /// Hold an engine for the daemon (crate::engine::holder)
+    #[command(hide = true)]
+    Hold {
+        file: PathBuf,
+        #[arg(last = true)]
+        engine: Vec<std::ffi::OsString>,
+    },
     /// Post a message; `@name` wakes that member. The text: `--file PATH` (UTF-8), else the words given,
     /// else (none or `-`) stdin.
     Say {
@@ -1468,7 +1475,7 @@ pub fn run(cli: Cli) -> Result<()> {
                 println!("{who} reloads its MCP servers and skills when its next turn starts (conversation kept)");
             }
         }
-        Cmd::Daemon { .. } | Cmd::Group(_) | Cmd::Heavy { .. } => unreachable!(),
+        Cmd::Daemon { .. } | Cmd::Hold { .. } | Cmd::Group(_) | Cmd::Heavy { .. } => unreachable!(),
     }
     Ok(())
 }
