@@ -13,7 +13,7 @@
   padding: 0 var(--u5);
   text-align: left;
   width: 100%;
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   height: var(--organizer-row);
   gap: var(--row-pad);
 }
@@ -83,7 +83,7 @@
   inset: 0;
   pointer-events: none;
   border-radius: var(--r-row);
-  background: color-mix(in srgb, var(--text-1) 24%, var(--surface-panel));
+  background: var(--surface-paper-stack);
 }
 :where(.organizer) .slot .candidate:focus-visible {
   outline-offset: var(--focus-inside);
@@ -100,7 +100,7 @@
     scale var(--step) var(--ease) 125ms;
 }
 .candidate[aria-checked="true"] {
-  background: var(--inset);
+  background: var(--surface-inset);
   color: var(--text-1);
 }
 :where(.organizer) .slot:has(+ .slot:not(.packed) [aria-checked="true"]) [aria-checked="true"] {
@@ -125,17 +125,17 @@
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: var(--key);
+  background: var(--surface-key-flat);
   color: var(--on-key);
   padding: 0 var(--u4) 0 var(--u5);
-  border-radius: var(--r2);
+  border-radius: var(--r-block-small);
 }
 .batch-undo .btn.ghost {
   color: var(--ink);
-  background: var(--layer);
+  background: var(--surface-control-busy);
 }
 .batch-undo .btn.ghost:hover {
-  background: var(--surface-lift);
+  background: var(--surface-control-flat);
 }
 .paper-flight {
   position: fixed;
@@ -145,9 +145,9 @@
   place-items: center;
   width: var(--organizer-flight-w);
   height: var(--hit);
-  border-radius: var(--r3);
-  background: var(--float);
-  box-shadow: var(--overlay);
+  border-radius: var(--r-card);
+  background: var(--surface-small);
+  box-shadow: var(--depth-drag);
 }
 .organizer .hint {
   padding: var(--xs) 0;

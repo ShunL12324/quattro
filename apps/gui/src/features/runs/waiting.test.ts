@@ -11,10 +11,15 @@ describe("what a member waits for", () => {
 
   it("says so once, also when the note begins with it", () => {
     expect(waitingText(w("Waiting for cargo build"))).toBe("Waiting for cargo build");
-    expect(waitingText(w("cargo build"))).toBe("Waits on cargo build");
-    expect(waitingText(w("waitress tests"))).toBe("Waits on waitress tests");
+    expect(waitingText(w("cargo build"))).toBe("Waits for cargo build");
+    expect(waitingText(w("waitress tests"))).toBe("Waits for waitress tests");
     expect(waitingText(w(""))).toBe("Waits for a wake-up");
     const place = { ...w("a free place: this computer is short of memory"), kind: "memory" } as Waiting;
     expect(waitingText(place)).toBe("Queued: memory is short");
+    expect(waitingText(place, true)).toBe("Queued");
+    expect(waitingText(w("a long note"), true)).toBe("Waits for a check");
+    expect(waitingText({ ...w("cargo build"), kind: "process" }, true)).toBe("Waits for cargo build");
+    expect(waitingText({ ...w("Checkout"), kind: "card", card: 42 }, true)).toBe("Waits for Checkout");
+    expect(waitingText({ ...w("Checkout"), kind: "card", card: 42 })).toBe("Waiting on #42 Checkout");
   });
 });

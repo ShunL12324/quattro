@@ -1,4 +1,4 @@
-// Where a thread is the task: the line over its conversation that says what it is for (goal), who answers
+// Where a thread is the task: the line in the header, under its title, that says what it is for (goal), who answers
 // for it (owner), how it stands (state) and how far it is (its steps, in the side panel).
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

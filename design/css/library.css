@@ -35,7 +35,7 @@
   inset-block: 0 var(--sm);
   left: calc(var(--row-pad) + var(--sm));
   width: var(--stroke);
-  background: var(--line);
+  background: var(--line-guide);
 }
 .library-list .document {
   display: grid;
@@ -51,11 +51,11 @@
   align-content: center;
 }
 .library-list .document:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .library-list .document[aria-current="true"] {
-  background: var(--selected);
+  background: var(--surface-selected);
   color: var(--ink);
 }
 .document > :first-child {
@@ -116,17 +116,17 @@
   min-height: var(--compact);
   margin: 0 var(--row-pad) var(--u2);
   padding-inline: var(--u4);
-  border-radius: var(--r2);
-  background: var(--well);
-  box-shadow: var(--input-shadow);
+  border-radius: var(--r-field);
+  background: var(--surface-field);
+  box-shadow: var(--edge-field);
   color: var(--dim);
   transition: box-shadow var(--short) var(--ease);
 }
 .library-filter:hover {
-  box-shadow: var(--input-hover);
+  box-shadow: var(--edge-field-hover);
 }
 .library-filter:focus-within {
-  box-shadow: var(--field-focus);
+  box-shadow: var(--edge-field-focus);
 }
 .library-filter input {
   min-width: 0;
@@ -141,9 +141,9 @@
   display: flex;
   flex-direction: column;
   padding: var(--u2) var(--u5);
-  border-radius: var(--r3);
-  background: var(--layer);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-card);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
 }
 .doc-version {
   display: flex;
@@ -155,7 +155,7 @@
   color: var(--body-ink);
 }
 .doc-version + .doc-version {
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-row);
 }
 .doc-version small {
   font: var(--meta);
@@ -184,7 +184,7 @@
 }
 .pdetail.doc-reader .pdetail-sub {
   padding-bottom: var(--u5);
-  border-bottom: var(--stroke) solid var(--seam);
+  border-bottom: var(--divider-bar);
 }
 .pdetail.doc-reader .pdetail-sub .doc-byline {
   gap: var(--u3);
@@ -195,7 +195,7 @@
 .doc-source {
   gap: var(--u2);
   padding-bottom: var(--u5);
-  border-bottom: var(--stroke) solid var(--seam);
+  border-bottom: var(--divider-bar);
 }
 .doc-reader .sheet {
   width: 100%;
@@ -217,10 +217,10 @@
   display: block;
   padding: 0;
   border: 0;
-  border-radius: var(--r3);
+  border-radius: var(--r-card);
   overflow: hidden;
-  background: var(--well);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  background: var(--surface-sunken);
+  box-shadow: var(--edge-code);
   cursor: zoom-in;
 }
 .doc-image {
@@ -246,7 +246,7 @@
   gap: var(--u4);
   padding-bottom: var(--u5);
   margin-bottom: var(--u5);
-  border-bottom: var(--stroke) solid var(--seam);
+  border-bottom: var(--divider-bar);
 }
 .doc-move .field {
   flex: 1;

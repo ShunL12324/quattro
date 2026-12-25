@@ -23,7 +23,7 @@
 .row-setting + .row-setting {
   /* Put the divider midway between the two controls. */
   margin-top: calc(-1 * var(--setting-gap));
-  border-top: var(--stroke) solid var(--line-faint);
+  border-top: var(--divider-row);
 }
 .block {
   --setting-gap: var(--sm);
@@ -34,7 +34,7 @@
   font: var(--meta);
 }
 .block + .block {
-  border-top: var(--stroke) solid var(--line);
+  border-top: var(--divider-block);
   padding-top: var(--lg);
 }
 .block .usage {
@@ -74,8 +74,8 @@
   flex-direction: column;
   gap: var(--u2);
   padding: var(--u8) var(--u5);
-  background: var(--well);
-  border-right: var(--stroke) solid var(--seam);
+  background: var(--surface-side);
+  border-right: var(--divider-column);
   overflow-y: auto;
 }
 
@@ -99,7 +99,7 @@
   width: 100%;
   min-height: var(--hit);
   padding: var(--u3) var(--u5);
-  border-radius: var(--r2);
+  border-radius: var(--r-row);
   font: var(--label);
   color: var(--muted);
   text-align: left;
@@ -107,15 +107,15 @@
 }
 
 .settings-nav button:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .settings-nav button[aria-selected="true"] {
   font-weight: var(--strong);
   color: var(--ink);
-  background: var(--surface-lift);
-  box-shadow: var(--raised);
+  background: var(--surface-chosen);
+  box-shadow: var(--depth-raised);
 }
 
 .settings-body {
@@ -165,19 +165,19 @@
   width: var(--settings-control-w);
   max-width: 100%;
   height: var(--hit);
-  border-radius: var(--r2);
-  background: var(--well);
-  box-shadow: var(--input-shadow);
+  border-radius: var(--r-field);
+  background: var(--surface-field);
+  box-shadow: var(--edge-field);
   overflow: hidden;
   transition: box-shadow var(--short) var(--ease);
 }
 
 .px-stepper:hover {
-  box-shadow: var(--input-hover);
+  box-shadow: var(--edge-field-hover);
 }
 
 .px-stepper:has(input:focus-visible) {
-  box-shadow: var(--field-focus);
+  box-shadow: var(--edge-field-focus);
 }
 
 .px-step {
@@ -198,20 +198,20 @@
 }
 
 .px-step:first-child {
-  border-right: var(--stroke) solid var(--seam);
+  border-right: var(--divider-step);
 }
 
 .px-step:last-child {
-  border-left: var(--stroke) solid var(--seam);
+  border-left: var(--divider-step);
 }
 
 .px-step:not(:disabled):hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .px-step:not(:disabled):active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 
 .px-step:disabled {
@@ -276,7 +276,7 @@
 .settings-body .row-setting + .row-setting {
   margin-top: 0;
   padding-top: var(--u5);
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-row);
 }
 
 .settings-section-title {
@@ -306,7 +306,7 @@
   align-items: stretch;
   gap: var(--u4);
   padding: 0;
-  border-radius: var(--r3);
+  border-radius: var(--r-card);
   font: var(--label);
   color: var(--muted);
   background: transparent;
@@ -320,8 +320,7 @@
 
 .appearance button:not(:disabled):hover .theme-sample {
   box-shadow:
-    0 0 0 1px var(--control-edge),
-    var(--plane);
+    var(--edge-sample-hover), var(--depth-plate);
 }
 
 .appearance button[aria-pressed="true"] {
@@ -331,8 +330,7 @@
 
 .appearance button[aria-pressed="true"] .theme-sample {
   box-shadow:
-    0 0 0 1.5px var(--accent),
-    var(--raised);
+    var(--edge-sample-on), var(--depth-raised);
 }
 
 .theme-card-label {
@@ -353,8 +351,8 @@
 .theme-sample {
   position: relative;
   display: grid;
-  border-radius: var(--r3);
-  box-shadow: var(--plane);
+  border-radius: var(--r-card);
+  box-shadow: var(--depth-plate);
   overflow: hidden;
   transition: box-shadow var(--short) var(--ease);
 }
@@ -374,16 +372,16 @@
   width: 100%;
   height: var(--settings-theme-h);
   padding: var(--u6) var(--u3) var(--u3);
-  border-radius: var(--r3);
-  background: var(--base);
-  box-shadow: var(--plane);
+  border-radius: var(--r-card);
+  background: var(--surface-window);
+  box-shadow: var(--depth-plate);
 }
 
 .theme-demo i {
-  background: var(--paper);
-  border-radius: var(--r1);
+  background: var(--surface-column);
+  border-radius: var(--r-inline);
   padding: var(--u2);
-  box-shadow: var(--plane);
+  box-shadow: var(--depth-plate);
 }
 
 .theme-demo i:first-child {
@@ -396,12 +394,14 @@
   content: "";
   display: block;
   height: 7px;
-  border-radius: var(--r1);
-  background: var(--line);
+  border-radius: var(--r-inline);
+  background: var(--line-guide);
+  /* stylelint-disable quattro/surface-roles -- text lines in a drawn window */
   box-shadow:
     0 12px var(--edge),
     0 24px var(--edge),
     0 36px var(--edge);
+  /* stylelint-enable quattro/surface-roles */
 }
 
 .theme-demo i:nth-child(2)::before {
@@ -410,11 +410,13 @@
   height: 7px;
   width: 49%;
   margin: var(--u2) 0 0 auto;
-  border-radius: var(--r1);
-  background: var(--mine);
+  border-radius: var(--r-inline);
+  background: var(--surface-own);
+  /* stylelint-disable quattro/surface-roles -- text lines in a drawn window */
   box-shadow:
     -24px 13px var(--edge),
     -24px 25px var(--edge);
+  /* stylelint-enable quattro/surface-roles */
 }
 
 .theme-demo b {
@@ -423,9 +425,9 @@
   right: 30%;
   height: 11px;
   width: 11px;
-  border-radius: var(--r1);
-  background: var(--key);
-  box-shadow: var(--key-shadow);
+  border-radius: var(--r-inline);
+  background: var(--surface-key-flat);
+  box-shadow: var(--depth-key);
 }
 
 /* ------------------------------------------------------------------ Notification radio list */
@@ -441,19 +443,19 @@
   gap: var(--u5);
   width: 100%;
   padding: var(--u4) var(--u5);
-  border-radius: var(--r2);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  border-radius: var(--r-choice);
+  box-shadow: var(--edge-choice);
   text-align: left;
   color: var(--ink);
 }
 
 .radio-option:not(:disabled):hover {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 
 .radio-option[aria-checked="true"] {
-  background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--tint-edge);
+  background: var(--surface-tint);
+  box-shadow: var(--edge-tint);
 }
 
 .radio-dot {
@@ -463,10 +465,9 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--well);
+  background: var(--surface-track);
   box-shadow:
-    inset 0 0 0 1px var(--control-edge),
-    var(--sunken);
+    var(--edge-tick);
 }
 
 .radio-dot::after {
@@ -474,13 +475,13 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--on-key);
+  background: var(--dot-on-key);
   opacity: 0;
 }
 
 .radio-option[aria-checked="true"] .radio-dot {
-  background: linear-gradient(var(--key-hi), var(--key-low));
-  box-shadow: var(--key-shadow);
+  background: var(--surface-key);
+  box-shadow: var(--depth-key);
 }
 
 .radio-option[aria-checked="true"] .radio-dot::after {
@@ -511,9 +512,9 @@
   align-items: center;
   gap: var(--u5);
   padding: var(--u5) var(--u6);
-  border-radius: var(--r3);
-  background: var(--layer);
-  box-shadow: inset 0 0 0 1px var(--seam);
+  border-radius: var(--r-card);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
 }
 
 .update-note-icon {
@@ -545,9 +546,9 @@
   margin: 0;
   padding: var(--u5);
   overflow: auto;
-  border-radius: var(--r2);
-  background: var(--well);
-  box-shadow: var(--sunken);
+  border-radius: var(--r-code);
+  background: var(--surface-sunken);
+  box-shadow: var(--depth-sunken);
   font: var(--control);
   color: var(--muted);
   white-space: pre-wrap;
@@ -572,9 +573,10 @@
   width: var(--settings-qr);
   height: var(--settings-qr);
   padding: var(--u4);
-  border-radius: var(--r3);
+  border-radius: var(--r-card);
+  /* stylelint-disable-next-line quattro/surface-roles -- a QR code is read on white */
   background: #fff;
-  box-shadow: var(--plane);
+  box-shadow: var(--depth-plate);
 }
 
 .aset-qr svg {
@@ -585,8 +587,8 @@
 }
 
 .aset-qr--wait {
-  background: var(--well);
-  box-shadow: var(--sunken);
+  background: var(--surface-sunken);
+  box-shadow: var(--depth-sunken);
   animation: aset-qr-wait 1.6s var(--ease) infinite;
 }
 
@@ -628,16 +630,16 @@
   gap: var(--u2);
   height: var(--compact);
   padding: 0 var(--u4);
-  border-radius: var(--r2);
-  background: var(--layer);
-  box-shadow: inset 0 0 0 1px var(--seam);
+  border-radius: var(--r-block-small);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
   font: var(--meta);
   color: var(--muted);
 }
 
 .aset-im-group.is-focus {
-  background: var(--signal-soft);
-  box-shadow: inset 0 0 0 1px var(--signal-line);
+  background: var(--surface-signal);
+  box-shadow: var(--edge-signal);
   color: var(--ink);
 }
 
@@ -658,9 +660,9 @@
   justify-items: start;
   gap: var(--u3);
   padding: var(--u5) var(--u6);
-  border-radius: var(--r3);
-  background: var(--well);
-  box-shadow: var(--sunken);
+  border-radius: var(--r-card);
+  background: var(--surface-sunken);
+  box-shadow: var(--depth-sunken);
 }
 
 .remote-code-value {
@@ -688,9 +690,9 @@
   gap: var(--u4);
   min-height: var(--hit-l);
   padding: var(--u3) var(--u5);
-  border-radius: var(--r3);
-  background: var(--layer);
-  box-shadow: inset 0 0 0 1px var(--seam);
+  border-radius: var(--r-card);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
   font: var(--label);
 }
 
@@ -719,11 +721,11 @@
   width: var(--rail-dot);
   height: var(--rail-dot);
   border-radius: 50%;
-  background: var(--off);
+  background: var(--dot-off);
 }
 
 .remote-dot.on {
-  background: var(--good);
+  background: var(--dot-good);
 }
 
 .remote-guest {
@@ -778,8 +780,8 @@
 
 .remote-nearby .chip.on {
   color: var(--ink);
-  background: var(--surface-lift);
-  box-shadow: var(--raised);
+  background: var(--surface-chosen);
+  box-shadow: var(--depth-raised);
 }
 
 .remote-prompt {
@@ -824,9 +826,9 @@
   display: flex;
   flex-direction: column;
   padding: var(--u2) var(--u6);
-  border-radius: var(--r3);
-  background: var(--layer);
-  box-shadow: inset 0 0 0 1px var(--seam);
+  border-radius: var(--r-card);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
 }
 
 .about-value {
@@ -875,7 +877,7 @@
     overflow-x: auto;
     padding: var(--u4) var(--u10) var(--u4) var(--u5);
     border-right: 0;
-    border-bottom: var(--stroke) solid var(--seam);
+    border-bottom: var(--divider-column);
   }
   .settings-nav h1 {
     display: none;
@@ -960,7 +962,7 @@
 
 /* ---- An engine's launch command (#674): the fields, then the command they make */
 .engine-launch-toggle[aria-expanded="true"] {
-  background: var(--current);
+  background: var(--surface-current);
   color: var(--ink);
 }
 .launch {
@@ -969,9 +971,9 @@
   gap: var(--u4);
   margin: 0 0 var(--u5) var(--u9);
   padding: var(--u5);
-  border-radius: var(--r3);
-  background: var(--well);
-  box-shadow: var(--sunken);
+  border-radius: var(--r-card);
+  background: var(--surface-sunken);
+  box-shadow: var(--depth-sunken);
 }
 .launch-field {
   display: grid;
@@ -1009,8 +1011,8 @@
   margin-top: var(--u3);
   padding: var(--u4);
   overflow: auto;
-  border-radius: var(--r2);
-  background: var(--paper);
+  border-radius: var(--r-code);
+  background: var(--surface-inner);
   user-select: text;
 }
 /* the field, then where its arguments go */
@@ -1044,7 +1046,7 @@
   flex-direction: column;
   gap: var(--u3);
   padding-top: var(--u4);
-  border-top: var(--stroke) solid var(--seam);
+  border-top: var(--divider-bar);
 }
 .launch-preview-head {
   display: flex;
@@ -1059,8 +1061,8 @@
   flex-wrap: wrap;
   gap: var(--u1) var(--u3);
   padding: var(--u4);
-  border-radius: var(--r2);
-  background: var(--paper);
+  border-radius: var(--r-code);
+  background: var(--surface-inner);
   font: var(--code);
   overflow-wrap: anywhere;
   user-select: text;
@@ -1114,8 +1116,8 @@
   margin-top: var(--u2);
   padding: var(--u3) var(--u4);
   overflow: auto;
-  border-radius: var(--r2);
-  background: var(--paper);
+  border-radius: var(--r-code);
+  background: var(--surface-inner);
   font: var(--code);
   white-space: pre;
   user-select: text;

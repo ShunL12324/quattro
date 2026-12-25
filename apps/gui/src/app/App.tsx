@@ -29,7 +29,7 @@ import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { followClicks } from "../lib/clicked";
 import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
-import { projectOf, several, threadsOn, threadTasks, threadTitle } from "../lib/threads";
+import { projectOf, several, threadsOn, threadTitle } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
@@ -377,7 +377,6 @@ export default function App() {
   const project = activeGroup && projectOf(activeGroup);
   const noColumn = useMediaQuery(NO_THREAD_COLUMN);
   const threadPane = useStore((s) => !noColumn && active !== null && threadsOn(s.groups, active));
-  const tasks = useStore((s) => active !== null && threadTasks(s.groups, active));
   const tight = useMediaQuery("(max-width: 1180px)") && threaded;
   const foldedPanel = useRef(false);
   const folding = useRef(false);
@@ -579,7 +578,7 @@ export default function App() {
           ) : (
             <>
               <section
-                className={`main-card chat-pane plane${threadPane ? " with-threads" : ""}${tasks ? " thread-tasks" : ""}`}
+                className={`main-card chat-pane plane${threadPane ? " with-threads" : ""}`}
                 data-remote={activeHost ? "" : undefined}
                 data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
               >
