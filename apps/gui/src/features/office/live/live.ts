@@ -1,9 +1,9 @@
 // The live office behind the pictures: they stand until it is ready, and again whenever it cannot be drawn (no graphics
-// card, one taken away, less motion wanted). It is made once, after the chat is on the screen, and kept.
-import { type Layout } from "../floor";
-import { type Seated } from "../Room";
+// card, one taken away, less motion wanted). It is made once, for the first room that is looked at, and kept.
+import { reduced } from "../../../design/motion";
 import { type Painter, stills } from "../stills";
 import { onBeat } from "../strips";
+import { onAct } from "./acts";
 import { Crowd, type Need } from "./crowd";
 import { type Office } from "./scene";
 
@@ -15,12 +15,15 @@ const SMOOTH = 14;
 const TRIES = 3;
 
 const clock = () => performance.now() / 1000;
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 let losses = 0;
 let made: Promise<Office | null> | null = null;
-/** The room the office is drawn into now. */
-let shown: { host: HTMLElement; crowd: Crowd; leave: () => void } | null = null;
+/** The office while it can be drawn, for rooms opened after the first. */
+let ready: Office | null = null;
+/** What the rooms on the page do when the graphics card is taken away. */
+const onLoss = new Set<() => void>();
+/** Rooms on the page, for as long as their element: a change of who is there goes on from what is shown. */
+const rooms = new WeakMap<HTMLElement, { room: number; crowd: Crowd; canvas: HTMLCanvasElement }>();
 
 const idle = () =>
   new Promise<void>((done) => {
@@ -29,17 +32,23 @@ const idle = () =>
     else setTimeout(done, 500);
   });
 
-/** Resolves once there is somebody to see in `host` and it has been on the screen for a moment (never, if `over`). */
+/** Resolves once `host` has been on the screen for a moment (never, if `over`). */
 const inView = (host: HTMLElement, over: AbortSignal) =>
   new Promise<void>((done) => {
     let timer = 0;
     const watch = new IntersectionObserver((entries) => {
       clearTimeout(timer);
-      if (entries[entries.length - 1].isIntersecting)
-        timer = window.setTimeout(() => (watch.disconnect(), done()), 1500);
+      if (!entries[entries.length - 1].isIntersecting) return;
+      timer = window.setTimeout(() => {
+        watch.disconnect();
+        done();
+      }, 1500);
     });
     watch.observe(host);
-    over.addEventListener("abort", () => (clearTimeout(timer), watch.disconnect()));
+    over.addEventListener("abort", () => {
+      clearTimeout(timer);
+      watch.disconnect();
+    });
   });
 
 async function make(): Promise<Office | null> {
@@ -50,124 +59,135 @@ async function make(): Promise<Office | null> {
     await idle();
     const office = new Drawn(kit);
     office.canvas.addEventListener("webglcontextlost", () => {
-      const room = shown;
-      shown = null;
+      ready = null;
       office.close();
       made = ++losses > TRIES ? Promise.resolve(null) : null;
-      room?.leave();
+      for (const lost of [...onLoss]) lost();
     });
     await office.ready();
-    return office;
+    return (ready = office);
   } catch (e) {
     console.warn("The office stays with its pictures:", e);
     return null;
   }
 }
 
-function draw(office: Office, host: HTMLElement, crowd: Crowd, people: Seated[], layout: Layout, stop: AbortSignal) {
-  const { canvas } = office;
-  let pointed: string | null = null;
-  let frame = 0;
-  let last = 0;
-  let need: Need = "smooth";
-  const seen = (name: string) => (pointed !== null && pointed !== name ? FAINT : 1);
-  const paint = () => {
-    const now = clock();
-    need = crowd.step(now);
-    office.draw(crowd, layout, now, seen);
-    last = performance.now();
-    if (need === "smooth" && !frame) frame = requestAnimationFrame(next);
-  };
-  const next = () => {
-    frame = 0;
-    if (performance.now() - last < SMOOTH) frame = requestAnimationFrame(next);
-    else paint();
-  };
-  let size = "";
-  const fit = () => {
-    const w = Math.max(1, Math.round(host.clientWidth * devicePixelRatio));
-    const h = Math.max(1, Math.round(host.clientHeight * devicePixelRatio));
-    if (size === (size = `${w}x${h}`)) return;
-    office.frame(layout.box, w, h);
-    paint();
-  };
-  crowd.seat(people, layout, clock());
-  if (canvas.parentElement !== host) host.append(canvas);
-  fit();
-  host.addEventListener(
-    "point",
-    (e) => {
-      pointed = (e as CustomEvent<string | null>).detail;
-      paint();
-    },
-    { signal: stop },
-  );
-  const watch = new ResizeObserver(fit);
-  watch.observe(host);
-  // (only while the room is on the screen and the window is shown)
-  const rest = onBeat(host, () => {
-    if (need === "beat") paint();
-  });
-  stop.addEventListener("abort", () => {
-    cancelAnimationFrame(frame);
-    watch.disconnect();
-    rest();
-  });
-}
-
 /** Draws a room with the live office as soon as it is there, with the pictures until then. */
-export const live: Painter = (host, people, layout) => {
+export const live: Painter = (host, people, layout, room) => {
   const over = new AbortController();
   let undo: (() => void) | null = null;
   let stop: AbortController | null = null;
+
   const still = () => {
-    undo ??= stills(host, people, layout);
+    stop?.abort();
+    stop = null;
+    rooms.get(host)?.canvas.remove();
+    rooms.delete(host);
+    host.parentElement?.removeAttribute("data-live");
+    undo ??= stills(host, people, layout, room);
   };
-  const raise = async () => {
-    if (calm.matches) return still();
-    // the room that is being shown goes on at once
-    if (shown?.host !== host) still();
-    // (three.js and the people are 2.5 MB: only for a room that is looked at, never while the app starts)
-    if (!made) {
-      if (!people.length) return;
-      await inView(host, over.signal);
-    }
-    const office = await (made ??= make());
-    if (over.signal.aborted) return;
-    if (!office || calm.matches) return still();
-    if (shown?.host !== host) {
-      const before = shown;
-      shown = { host, crowd: new Crowd(), leave: () => {} };
-      before?.leave();
-    }
-    shown.leave = () => {
-      stop?.abort();
-      stop = null;
-      if (over.signal.aborted) return;
-      still();
-      // (the card was taken away: another try, a little later)
-      if (!shown) setTimeout(() => !over.signal.aborted && void raise(), 3000);
-    };
+
+  const show = (office: Office) => {
     stop = new AbortController();
-    draw(office, host, shown.crowd, people, layout, stop.signal);
+    const { signal } = stop;
+    let own = rooms.get(host);
+    if (own?.room !== room) {
+      own?.canvas.remove();
+      own = { room, crowd: new Crowd(), canvas: document.createElement("canvas") };
+      rooms.set(host, own);
+      host.append(own.canvas);
+    }
+    const { crowd, canvas } = own;
+    const pen = canvas.getContext("2d")!;
+    let pointed: string | null = null;
+    let frame = 0;
+    let last = 0;
+    let need: Need = "smooth";
+    const seen = (name: string) => (pointed !== null && pointed !== name ? FAINT : 1);
+    const paint = () => {
+      const { width: w, height: h } = canvas;
+      const now = clock();
+      need = crowd.step(now);
+      office.draw(crowd, layout, w, h, now, seen);
+      pen.clearRect(0, 0, w, h);
+      pen.drawImage(office.canvas, 0, office.canvas.height - h, w, h, 0, 0, w, h);
+      last = performance.now();
+      if (need === "smooth" && !frame) frame = requestAnimationFrame(next);
+    };
+    const next = () => {
+      frame = 0;
+      if (performance.now() - last < SMOOTH) frame = requestAnimationFrame(next);
+      else paint();
+    };
+    const fit = () => {
+      const w = Math.round(canvas.clientWidth * devicePixelRatio);
+      const h = Math.round(canvas.clientHeight * devicePixelRatio);
+      if (!w || !h || (w === canvas.width && h === canvas.height)) return;
+      canvas.width = w;
+      canvas.height = h;
+      paint();
+    };
+    crowd.seat(people, layout, clock());
+    fit();
+    paint();
+    const size = new ResizeObserver(fit);
+    size.observe(canvas);
+    host.addEventListener(
+      "point",
+      (e) => {
+        pointed = (e as CustomEvent<string | null>).detail;
+        paint();
+      },
+      { signal },
+    );
+    // (the beat stands still while the room is not on the screen, the window is hidden or less motion is wanted)
+    const rest = onBeat(canvas, () => {
+      if (!frame && need !== "still") paint();
+    });
+    const deaf = onAct(room, (act) => {
+      crowd.hear(act, clock());
+      need = "beat";
+    });
+    signal.addEventListener("abort", () => {
+      cancelAnimationFrame(frame);
+      size.disconnect();
+      rest();
+      deaf();
+    });
+    host.parentElement?.setAttribute("data-live", "");
     undo?.();
     undo = null;
   };
-  calm.addEventListener(
-    "change",
-    () => {
-      if (calm.matches) {
-        stop?.abort();
-        host.querySelector("canvas")?.remove();
-        shown = null;
-      }
-      void raise();
-    },
-    { signal: over.signal },
-  );
+
+  const raise = async () => {
+    if (reduced()) return still();
+    // a room opened later, or somebody doing something else, is drawn at once
+    if (ready) return show(ready);
+    still();
+    if (!made) {
+      if (!people.length) return;
+      // (three.js and the people are 2.5 MB: only for a room that is looked at, never while the app starts)
+      await inView(host, over.signal);
+    }
+    const office = await (made ??= make());
+    if (!over.signal.aborted && office && !reduced() && !stop) show(office);
+  };
+
+  const lost = () => {
+    still();
+    // another try, a little later
+    setTimeout(() => !over.signal.aborted && void raise(), 3000);
+  };
+  onLoss.add(lost);
+  const motion = new MutationObserver(() => {
+    if (reduced() === !!stop) void raise();
+  });
+  motion.observe(document.documentElement, { attributeFilter: ["data-motion"] });
   void raise();
   return () => {
     over.abort();
+    onLoss.delete(lost);
+    motion.disconnect();
     stop?.abort();
     undo?.();
   };

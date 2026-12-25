@@ -161,7 +161,7 @@ const Tile = memo(function Tile({
           )
         )}
       </span>
-      <Room people={seated} hint={hint} />
+      <Room id={room.id} people={seated} hint={hint} />
     </button>
   );
 });

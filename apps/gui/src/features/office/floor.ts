@@ -25,10 +25,14 @@ const SLAB = 0.14;
 /** Width to height of the place a room is drawn in. */
 const ASPECT = 1.45;
 
+/** The lift people come and go with: a shallow cabin behind the back wall, at its right end. `x`: from the right edge. */
+export const LIFT = { x: 0.65, w: 1.1, d: 0.5, h: 1.95 };
+
 export interface Plan {
   /** The floor's width and depth. */
   w: number;
   d: number;
+  lift?: boolean;
   /** The middle of each desk, the back row first and in it from the left. */
   desks: [number, number][];
 }
@@ -68,7 +72,7 @@ export interface Box {
 }
 
 /** What the room takes of the picture, the heads at the back wall included. */
-export function bounds({ w, d }: Plan): Box {
+export function bounds({ w, d, lift }: Plan): Box {
   const at = (
     [
       [0, 0, -SLAB],
@@ -76,7 +80,14 @@ export function bounds({ w, d }: Plan): Box {
       [w, d, WALL],
       [0, d, HEADS],
       [0, 0, WALL],
-    ] as const
+      ...(lift
+        ? ([
+            [w - LIFT.x - LIFT.w / 2, d + LIFT.d, LIFT.h],
+            [w, d + LIFT.d, LIFT.h],
+            [w, d + LIFT.d, 0],
+          ] as const)
+        : []),
+    ] as Point[]
   ).map(project);
   const xs = at.map((p) => p[0]);
   const ys = at.map((p) => p[1]);
@@ -92,8 +103,8 @@ export interface Layout {
   seats: [number, number][];
 }
 
-export function layoutFor(count: number): Layout {
-  const p = plan(count);
+export function layoutFor(count: number, lift = false): Layout {
+  const p = { ...plan(count), lift };
   const box = bounds(p);
   return {
     plan: p,
@@ -106,7 +117,7 @@ export function layoutFor(count: number): Layout {
 }
 
 /** The faces and lines of an empty room, from back to front, each with its class and its corners in units. */
-export function faces({ w, d }: Plan): { part: string; open?: boolean; points: string }[] {
+export function faces({ w, d, lift }: Plan): { part: string; open?: boolean; points: string }[] {
   const face = (part: string, corners: Point[], open = false) => ({
     part,
     open,
@@ -185,5 +196,29 @@ export function faces({ w, d }: Plan): { part: string; open?: boolean; points: s
       true,
     ),
   );
+  if (lift) {
+    const [l, r, back, h] = [w - LIFT.x - LIFT.w / 2, w - LIFT.x + LIFT.w / 2, d + LIFT.d, LIFT.h];
+    const upright = (part: string, [x0, y0]: Point, [x1, y1]: Point, z0 = 0, z1 = h) =>
+      face(part, [
+        [x0, y0, z0],
+        [x1, y1, z0],
+        [x1, y1, z1],
+        [x0, y0, z1],
+      ]);
+    out.push(
+      face("lift top", [
+        [l - 0.08, d, h],
+        [r + 0.08, d, h],
+        [r + 0.08, back, h],
+        [l - 0.08, back, h],
+      ]),
+      upright("lift side", [r + 0.08, d], [r + 0.08, back]),
+      upright("lift", [l - 0.08, d], [r + 0.08, d]),
+      upright("lift cabin", [l, d], [r, d], 0, h - 0.14),
+      // (the live office draws doors that open)
+      upright("lift door", [l, d], [(l + r) / 2 - 0.01, d], 0, h - 0.14),
+      upright("lift door", [(l + r) / 2 + 0.01, d], [r, d], 0, h - 0.14),
+    );
+  }
   return out;
 }
