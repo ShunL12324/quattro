@@ -58,6 +58,8 @@
     "resetSize": "恢复{{label}}默认（{{px}} px）",
     "pxUnit": "px",
     "motionHelp": "关闭循环动画和大部分过渡，保留状态和操作结果。",
+    "newLook": "新界面",
+    "newLookHelp": "试用新的布局，还没做完；关闭后和原来一样。",
     "reduceMotion": "减少动效"
   },
   "engines": {
