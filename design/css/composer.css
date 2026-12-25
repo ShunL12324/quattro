@@ -38,12 +38,12 @@
   box-shadow: var(--edge-composer-hover);
 }
 
-.composer:has(textarea:focus) {
+:root[data-key-nav] .composer:has(textarea:focus) {
   box-shadow: var(--edge-composer-focus);
 }
 
 .composer[data-compose="error"],
-.composer[data-compose="error"]:has(textarea:focus) {
+:root .composer[data-compose="error"]:has(textarea:focus) {
   box-shadow: var(--edge-composer-error);
 }
 

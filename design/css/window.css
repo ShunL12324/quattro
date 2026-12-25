@@ -16,7 +16,7 @@
   --nav-pad: var(--u5);
   --nav-gap: var(--u4);
   --dock-edge: var(--u6);
-  --frame-inset: var(--u4);
+  --frame-inset: 0px;
   --top-inset: var(--frame-inset);
   --nav-height: var(--panel-row);
   position: relative;
@@ -523,8 +523,8 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--surface-current);
-  box-shadow: var(--edge-selected);
+  background: var(--surface-active-row);
+  box-shadow: var(--depth-active-row);
 }
 
 .group-row.away:not(.selected) {

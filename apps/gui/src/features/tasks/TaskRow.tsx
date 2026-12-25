@@ -309,11 +309,7 @@ export function TaskRow({
             {card.assignee ? (
               <>
                 <small>{shownName(card.assignee)}</small>
-                <Avatar
-                  form={forms[card.assignee]}
-                  seed={`${card.group_id}:${card.assignee}`}
-                  working={!done && busy.has(card.assignee)}
-                />
+                <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} />
               </>
             ) : null}
           </span>

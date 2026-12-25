@@ -157,24 +157,13 @@
 .team-fold[aria-expanded="false"] svg {
   rotate: -90deg;
 }
-/* a line holds the name, the job title, the step and the time: the turning arc at the portrait says already that
-   somebody works, so the line needs no mark for it, nor one for the kind of step beside its word */
+/* One small activity light in the time column. A single word carries the signal. */
 .team-list {
   --panel-row: max(32px, calc(var(--line-label) + 12px));
-  --member-size: 24px;
+  --member-size: 22px;
 }
-.team-list :is(.member-doing .action, .member-stamp) > :is(svg, .svgbox, [data-state]) {
+.team-list .member-doing .action > :is(svg, .svgbox) {
   display: none;
-}
-/* who needs the boss */
-.team-list .member[data-need] {
-  background: var(--surface-signal);
-}
-.team-list .member[data-need="stuck"] {
-  background: var(--surface-danger-soft);
-}
-.team-list .member[data-need] + .member[data-need] {
-  margin-top: var(--u1);
 }
 .member-why.ask {
   color: var(--warn);

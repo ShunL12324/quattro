@@ -274,6 +274,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
     engine,
     since,
     live ? countText(run) : waiting ? waitingText(waiting) : "",
+    waiting?.kind === "boss" ? waiting.what || ask?.text : waiting?.until ? waiting.what : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -367,12 +368,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
         {...(working ? { "aria-describedby": peekId(groupId, m.name) } : tip(hint))}
       >
         <span className="portrait" data-keep="portrait">
-          <Avatar form={form} size="md" working={working} />
-          {m.is_lead && (
-            <span className="crown-mark" {...tip(t("common:role.lead"))} aria-label={t("common:role.lead")}>
-              <Icon name="crown" size={10} />
-            </span>
-          )}
+          <Avatar form={form} size="md" />
         </span>
         <span className="member-copy">
           <span className="member-line">
@@ -395,16 +391,18 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
               </span>
             ) : waiting?.kind === "boss" ? (
               <span className="member-why ask">
-                <span className="clip">{t("row.asks")}</span>
+                <span className="clip">{waiting.what || ask?.text || t("row.asks")}</span>
               </span>
             ) : waiting ? (
               <span className="member-why">
-                <Icon name={WAIT_ICON[waiting.kind] ?? "clock"} size={14} />
-                <span className="clip">{waitingText(waiting)}</span>
+                <span className="clip">
+                  {waiting.until && Date.parse(waiting.until) > now
+                    ? t("time.wakes", { time: rough((Date.parse(waiting.until) - now) / 1000, true) })
+                    : waitingText(waiting, true)}
+                </span>
               </span>
             ) : m.status === "error" || m.status === "stopped" ? (
               <span className={`member-why member-outcome ${m.status === "error" ? "alert" : ""}`}>
-                <Icon name={m.status === "error" ? "warning" : "stop"} size={14} />
                 <span className="clip">{t(m.status === "error" ? "list.error" : "list.stopped")}</span>
               </span>
             ) : null}
@@ -412,11 +410,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
             {working ? (
               <span className="member-stamp">
                 <StatusMark state="working" />
-                {live ? <Elapsed since={run.started_at} /> : <span>{t("chat:run.preparing")}</span>}
-              </span>
-            ) : waiting && waiting.kind !== "boss" ? (
-              <span className="member-stamp">
-                <WaitedTime w={waiting} />
+                {live && <Elapsed since={run.started_at} />}
               </span>
             ) : null}
           </span>
@@ -533,30 +527,11 @@ const verb = (a: RunAction) => i18n.t(`chat:run.action.${a.kind}`);
 /** What a member waits for while idle; null otherwise. */
 const waitingOf = (m: Member) => (m.status === "idle" && m.waiting) || null;
 
-const WAIT_ICON: Record<Waiting["kind"], string> = {
-  wakeup: "wake",
-  card: "clock",
-  process: "process",
-  review: "stage-review",
-  boss: "beacon",
-  memory: "clock",
-  place: "clock",
-};
-
 /** A rough span: 刚刚, N 分钟, N 小时 (no ticking seconds in a list). */
 function rough(seconds: number, ahead = false) {
   const key = seconds < 60 ? "now" : seconds < 3600 ? "minutes" : "hours";
   const count = key === "minutes" ? Math.floor(seconds / 60) : Math.floor(seconds / 3600);
   return i18n.t(`members:time.${ahead ? "in" : "for"}.${key}`, { count });
-}
-
-/** How long a waiting member has waited (a time wake-up: how long until it fires), by the minute. */
-function WaitedTime({ w }: { w: Waiting }) {
-  const now = useNow(true, 60_000);
-  const at = Date.parse(w.until ?? w.since);
-  const seconds = Math.max(0, Math.round(Math.abs(at - now) / 1000));
-  const ahead = !!w.until && at > now;
-  return <time dateTime={w.until ?? w.since}>{rough(seconds, ahead)}</time>;
 }
 
 /** "已工作 8 分钟" (or that it just started), for the row's tip. */
@@ -577,5 +552,6 @@ function waitedText(w: Waiting, now: number) {
 /** How long a working member's turn has run, by the minute. */
 function Elapsed({ since }: { since: string }) {
   const now = useNow(true, 60_000);
-  return <time className="elapsed">{rough(Math.max(0, Math.round((now - Date.parse(since)) / 1000)))}</time>;
+  const seconds = (now - Date.parse(since)) / 1000;
+  return seconds >= 600 ? <time className="elapsed">{rough(seconds)}</time> : null;
 }

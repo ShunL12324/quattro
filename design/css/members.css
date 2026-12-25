@@ -30,7 +30,6 @@
 }
 .member-summary b.clip {
   font: var(--label);
-  font-weight: var(--strong);
   color: var(--body-ink);
   transition: color var(--short);
 }
@@ -664,23 +663,6 @@
 /* A row changing shape (idle ↔ working, #card-874; design/js/flow.js reshape): the old row stays
  * for a moment as a still .outgoing copy over the new one, a .member inside the .member. The rules
  * that differ by state below therefore read the row's own children (>), so the copy keeps its look. */
-/* The working arc on a row's portrait fades in and out with the row: it stays drawn on an idle
- * portrait (identity.css), transparent and paused where it stopped, so it neither pops nor snaps back. */
-.team-list .member .av::after {
-  opacity: 0;
-  transition: opacity var(--fade) var(--ease);
-}
-.team-list .member .av.is-working::after {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .team-list .member .av::after {
-    animation: turn var(--live-turn) var(--live-steps) infinite paused;
-  }
-  .team-list .member .av.is-working:not([data-away])::after {
-    animation-play-state: running;
-  }
-}
 .team-list .member-summary {
   height: auto;
   min-height: var(--panel-row);
@@ -705,7 +687,8 @@
 }
 .team-list .member .member-role {
   display: block;
-  flex: none;
+  flex: 0 3 auto;
+  min-width: min(30%, 5ch);
   max-width: 34%;
   margin-right: var(--u2);
 }

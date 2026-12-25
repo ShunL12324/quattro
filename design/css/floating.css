@@ -1,0 +1,34 @@
+/* The text stays sharp. Only the backdrop of the outermost floating surface is filtered.
+ * Solid is the default, with an independent opt-in for the edge displacement on Chromium. */
+body > svg[aria-hidden][width="0"] {
+  position: absolute;
+  pointer-events: none;
+}
+.chat-pane > .group-head {
+  z-index: var(--z-sticky);
+  background: var(--surface-head);
+  box-shadow: var(--depth-head);
+  -webkit-backdrop-filter: var(--filter-head);
+  backdrop-filter: var(--filter-head);
+}
+.composer {
+  -webkit-backdrop-filter: var(--filter-composer);
+  backdrop-filter: var(--filter-composer);
+}
+:is(.action-pop, .select-pop, .thread-pop, .menu, .picker) {
+  -webkit-backdrop-filter: var(--filter-menu);
+  backdrop-filter: var(--filter-menu);
+}
+.jump-latest {
+  -webkit-backdrop-filter: var(--filter-pill);
+  backdrop-filter: var(--filter-pill);
+}
+:is(.action-pop, .select-pop, .thread-pop, .menu, .picker, .composer, .group-head, .jump-latest) {
+  --ink: var(--floating-ink);
+  --body-ink: var(--floating-ink);
+  --dim: var(--floating-meta);
+  --muted: var(--floating-meta);
+  --text-1: var(--floating-ink);
+  --text-2: var(--floating-meta);
+  --text-3: var(--floating-meta);
+}

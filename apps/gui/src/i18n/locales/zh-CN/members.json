@@ -6,7 +6,7 @@
     "waiting_other": "等待 {{count}}",
     "count_other": "共 {{count}} 人",
     "add": "手动添加成员（通常由负责人按需招募）",
-    "error": "上一轮出错",
+    "error": "失败",
     "stopped": "已停止",
     "resting": "休息中",
     "fold": "收起或展开成员"
@@ -25,10 +25,14 @@
     "total": "累计",
     "recent": "最近几步",
     "openAsk": "打开这个决定",
-    "limited": "受限",
+    "limited": "额度用完",
     "limitedTip": "{{engine}} 额度已用完，暂时不能开始新的一轮",
-    "asks": "有问题问你",
-    "answer": "回答"
+    "asks": "待你决定",
+    "answer": "回答",
+    "queued": "排队中",
+    "check": "等条件达成",
+    "review": "等审核",
+    "card": "等「{{what}}」"
   },
   "live": {
     "profile": "成员详情",
@@ -142,7 +146,7 @@
     "justStarted": "刚开始工作",
     "worked": "已工作 {{time}}",
     "waited": "已等 {{time}}",
-    "wakes": "{{time}}唤醒"
+    "wakes": "{{time}}继续"
   },
   "idle": {
     "since": "已空闲 {{time}}",

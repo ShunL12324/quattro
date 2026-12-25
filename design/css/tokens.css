@@ -10,10 +10,10 @@
   /* surfaces */
   --base: #14161a;
   --working: #91c6fa;
-  --glass-body: rgb(39 42 49 / 80%);
+  --glass-body: rgb(39 42 49 / 78%);
   --glass-top: rgb(33 35 40 / 82%);
   --glass-ink: #eff1f5;
-  --glass-meta: #d1d7e1;
+  --glass-meta: #e0e5ef;
   --glass-rim: #ffffff29;
   --glass-return: #ffffff0a;
   --well: #1b1d22;
@@ -130,10 +130,10 @@
   /* surfaces */
   --base: #edeff3;
   --working: #2e659a;
-  --glass-body: rgb(255 255 255 / 80%);
+  --glass-body: rgb(255 255 255 / 76%);
   --glass-top: rgb(255 255 255 / 82%);
   --glass-ink: #1b2029;
-  --glass-meta: #424b5a;
+  --glass-meta: #37404e;
   --glass-rim: #fffe;
   --glass-return: #ffffff63;
   --well: #f6f7f9;
@@ -568,14 +568,35 @@
 [data-theme] {
   /* Surfaces: the window, its columns and what lies in them */
   --surface-window: var(--base);
-  --surface-window-lit: radial-gradient(ellipse 42% 105% at 0 0, var(--rim), transparent), var(--base);
+  --floating-ink: var(--ink);
+  --floating-meta: var(--muted);
+  --under-head: 40px;
+  --under-dock: 80px;
+  --surface-you: color-mix(in srgb, var(--info) 15%, var(--paper));
+  --surface-tab: var(--surface-lift);
+  --depth-tab: var(--drop-small);
+  --surface-head: var(--paper);
+  --depth-head: none;
+  --surface-answer: var(--surface-lift);
+  --surface-answer-key: var(--hover);
+  --surface-active-row: var(--surface-lift);
+  --depth-active-row: var(--drop-small);
+  --surface-work: var(--working);
+  --depth-composer: var(--drop-writing);
+  --filter-head: none;
+  --filter-composer: none;
+  --filter-menu: none;
+  --filter-pill: none;
+  --filter-tab: none;
+  --filter-tip: none;
+  --surface-window-lit: var(--base);
   --surface-window-close: var(--danger-close);
   --surface-column: var(--paper);
   --surface-side: var(--well);
-  --surface-empty: radial-gradient(ellipse 510px 340px at 50% 46%, var(--tint), transparent), var(--paper);
+  --surface-empty: var(--paper);
   --surface-card: var(--layer);
   --surface-inner: var(--paper);
-  --surface-decision: linear-gradient(143deg, var(--rim), transparent 55%), var(--layer);
+  --surface-decision: var(--well);
   --surface-own: var(--mine);
   --surface-table-head: var(--layer);
   --surface-paper-stack: color-mix(in srgb, var(--text-1) 24%, var(--surface-panel));
@@ -604,23 +625,23 @@
   --surface-control-busy: var(--layer);
   --surface-control-off: var(--seam);
   --surface-control-flat: var(--surface-lift);
-  --surface-key: linear-gradient(var(--key-hi), var(--key-low));
-  --surface-key-hover: var(--key-hi);
-  --surface-key-press: var(--key-low);
+  --surface-key: var(--key);
+  --surface-key-hover: color-mix(in srgb, var(--key), var(--on-key) 9%);
+  --surface-key-press: color-mix(in srgb, var(--key), var(--on-key) 15%);
   --surface-key-flat: var(--key);
-  --surface-danger: linear-gradient(var(--danger-hi), var(--danger-low));
+  --surface-danger: var(--danger-bg);
   --surface-danger-hover: var(--danger-bg);
   --surface-danger-press: var(--danger-down);
   --surface-danger-soft: var(--danger-soft);
   --surface-danger-soft-press: color-mix(in srgb, var(--bad) 18%, transparent);
-  --surface-composer: var(--well);
-  --surface-field: var(--well);
+  --surface-composer: var(--float);
+  --surface-field: var(--hover);
   --surface-chip: var(--well);
-  --surface-track: var(--well);
+  --surface-track: var(--hover);
   --surface-track-chosen: var(--surface);
-  --surface-track-press: var(--control-edge);
-  --surface-thumb: linear-gradient(var(--thumb-hi), var(--thumb-low));
-  --surface-thumb-on: var(--sheen), var(--on-key);
+  --surface-track-press: var(--press);
+  --surface-thumb: var(--thumb-hi);
+  --surface-thumb-on: var(--on-key);
   --surface-meter: var(--seam);
   --surface-meter-strong: var(--edge);
   --surface-skeleton: var(--seam);
@@ -660,7 +681,7 @@
   --dot-signal: var(--signal-fill);
   --dot-stuck: var(--danger-bg);
   --dot-strong: var(--text-1);
-  --dot-busy: var(--text-2);
+  --dot-busy: var(--working);
   --dot-past: var(--text-3);
   --dot-quiet: var(--dim);
   --dot-idle: var(--idle);
@@ -669,24 +690,24 @@
   --dot-on-key: var(--on-key);
 
   /* Lines drawn as a filled box: between menu items, the guides of a tree, the grip between columns */
-  --line-divider: var(--seam);
+  --line-divider: transparent;
   --line-guide: var(--edge);
   --line-grip: var(--line-heavy);
   --line-grip-active: var(--halo);
 
   /* Dividers: a border on one side (or, for the table and the drop target, on all) */
-  --divider-column: var(--stroke) solid var(--seam);
-  --divider-column-strong: var(--stroke) solid var(--edge);
-  --divider-bar: var(--stroke) solid var(--seam);
-  --divider-section: var(--stroke) solid var(--seam);
-  --divider-block: var(--stroke) solid var(--edge);
-  --divider-row: var(--stroke) solid var(--seam);
-  --divider-step: var(--stroke) solid var(--seam);
-  --divider-gutter: var(--stroke) solid var(--seam);
-  --divider-split: var(--stroke) solid var(--edge);
+  --divider-column: 0;
+  --divider-column-strong: 0;
+  --divider-bar: 0;
+  --divider-section: 0;
+  --divider-block: 0;
+  --divider-row: 0;
+  --divider-step: 0;
+  --divider-gutter: 0;
+  --divider-split: 0;
   --divider-table: var(--stroke) solid var(--seam);
   --divider-table-edge: var(--stroke) solid var(--edge);
-  --divider-rule: var(--stroke) solid var(--seam);
+  --divider-rule: 0;
   --divider-trace: var(--stroke) solid var(--edge);
   --divider-quote: 2px solid var(--line-heavy);
   --divider-blockquote: 3px solid var(--line-heavy);
@@ -697,34 +718,34 @@
   --focus-ring-photo: var(--stroke) solid var(--photo-ink);
 
   /* Edges: the window, its columns and heads */
-  --edge-window: inset 0 1px var(--rim);
-  --edge-head: inset 0 -1px var(--seam);
-  --edge-foot: 0 -1px var(--seam);
-  --edge-pane: inset 0 var(--stroke) var(--edge);
-  --edge-thread-column: inset -1px 0 var(--seam);
-  --edge-side: inset 1px 0 var(--seam), inset 0 1px var(--rim), 1px 0 1px var(--contact);
-  --edge-page: inset 1px 0 var(--seam), inset 0 1px var(--rim);
+  --edge-window: none;
+  --edge-head: none;
+  --edge-foot: none;
+  --edge-pane: none;
+  --edge-thread-column: none;
+  --edge-side: none;
+  --edge-page: none;
 
   /* Edges: cards and what lies in them */
-  --edge-card: inset 0 0 0 var(--stroke) var(--seam);
-  --edge-inner: inset 0 0 0 var(--stroke) var(--seam);
-  --edge-code: inset 0 0 0 var(--stroke) var(--seam);
-  --edge-decision: inset 0 0 0 var(--stroke) var(--edge);
-  --edge-bubble: inset 0 0 0 var(--stroke) var(--rim);
-  --edge-choice: inset 0 0 0 var(--stroke) var(--edge);
-  --edge-choice-hover: inset 0 0 0 var(--stroke) var(--control-edge);
-  --edge-choice-on: inset 0 0 0 var(--stroke) var(--control-edge), inset 0 1px var(--rim);
-  --edge-selected: inset 0 0 0 var(--stroke) var(--edge);
-  --edge-menu-chosen: inset 0 var(--stroke) var(--rim), inset 0 0 0 var(--stroke) var(--edge);
-  --edge-pill: inset 0 0 0 var(--stroke) var(--edge);
-  --edge-chip: inset 0 0 0 var(--stroke) var(--seam);
-  --edge-chip-hover: inset 0 0 0 var(--stroke) var(--edge);
+  --edge-card: none;
+  --edge-inner: none;
+  --edge-code: none;
+  --edge-decision: none;
+  --edge-bubble: none;
+  --edge-choice: var(--drop-small);
+  --edge-choice-hover: none;
+  --edge-choice-on: none;
+  --edge-selected: none;
+  --edge-menu-chosen: none;
+  --edge-pill: 0 0 #0000;
+  --edge-chip: none;
+  --edge-chip-hover: none;
   --edge-chip-error: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 45%, transparent);
-  --edge-badge: 0 0 0 1px var(--seam);
-  --edge-avatar: inset 0 0 0 var(--stroke) var(--edge);
+  --edge-badge: none;
+  --edge-avatar: none;
   --edge-figure: 0 0 0 var(--hair) var(--edge);
   --edge-help: inset 0 0 0 var(--stroke) var(--control-edge);
-  --edge-key-cap: inset 0 -1px var(--edge), inset 0 0 0 var(--stroke) var(--seam);
+  --edge-key-cap: none;
   --edge-pip: inset 0 0 0 1.25px var(--line-heavy);
   --edge-pip-lg: inset 0 0 0 1.5px var(--line-heavy);
   --edge-dot-stopped: inset 0 0 0 1px var(--idle);
@@ -732,8 +753,8 @@
   --edge-sample-on: 0 0 0 1.5px var(--accent);
 
   /* Edges: a tone that says something */
-  --edge-tint: inset 0 0 0 var(--stroke) var(--tint-edge);
-  --edge-signal: inset 0 0 0 var(--stroke) var(--signal-line);
+  --edge-tint: 0 0 #0000;
+  --edge-signal: 0 0 #0000;
   --edge-note: inset 0 0 0 var(--stroke) color-mix(in srgb, currentColor 20%, transparent);
   --edge-notice-bad: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 24%, transparent);
   --edge-danger: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 40%, transparent);
@@ -743,24 +764,23 @@
   --edge-ref-owner: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--good) 32%, transparent);
 
   /* Edges: what is written in or switched */
-  --edge-composer: var(--input-shadow);
-  --edge-composer-hover: var(--input-hover);
-  --edge-composer-focus: var(--field-focus);
+  --edge-composer: var(--drop-writing);
+  --edge-composer-hover: var(--drop-float);
+  --edge-composer-focus: var(--field-focus), var(--drop-writing);
   --edge-composer-error: inset 0 0 0 var(--stroke) var(--bad);
   --edge-composer-off: inset 0 0 0 var(--stroke) var(--seam);
   --edge-field: var(--input-shadow);
   --edge-field-hover: var(--input-hover);
   --edge-field-focus: var(--field-focus);
   --edge-field-error: inset 0 0 0 var(--stroke) var(--bad);
-  --edge-field-quiet: inset 0 0 0 var(--stroke) var(--seam);
-  --edge-search: inset 0 0 0 var(--stroke) var(--seam), inset 0 -1px var(--rim);
-  --edge-search-focus: inset 0 calc(-1 * var(--stroke)) var(--tint-edge);
-  --edge-switch: inset 0 0 0 var(--stroke) var(--muted), var(--input-shadow);
+  --edge-field-quiet: none;
+  --edge-search: none;
+  --edge-search-focus: var(--field-focus);
+  --edge-switch: inset 0 0 0 var(--stroke) var(--muted);
   --edge-switch-hover: 0 0 0 3px var(--hover), inset 0 0 0 var(--stroke) var(--line-heavy);
-  --edge-switch-on:
-    inset 0 1px 2px var(--track-shadow), inset 0 0 0 var(--stroke) var(--track-edge), 0 1px var(--rim);
+  --edge-switch-on: var(--drop-small);
   --edge-switch-on-hover: 0 0 0 3px var(--hover), var(--edge-switch-on);
-  --edge-tick: inset 0 0 0 var(--stroke) var(--control-edge), var(--sunken);
+  --edge-tick: inset 0 0 0 var(--stroke) var(--muted);
   --edge-tick-hover: var(--edge-tick), 0 0 0 3px var(--hover);
 
   /* Cuts: a ring in the tone of what lies under a mark, which sets it off */
@@ -776,17 +796,17 @@
   --depth-plate: var(--plane);
   --depth-raised: var(--raised);
   --depth-sunken: var(--sunken);
-  --depth-small: var(--float-line), 0 1px 3px light-dark(#0001, #0002);
-  --depth-mark: 0 0 0 var(--stroke) var(--edge), 0 1px 2px var(--shade);
+  --depth-small: var(--drop-small);
+  --depth-mark: var(--drop-small);
   --depth-dot: inset 0 1px 1px var(--bright-rim);
   --depth-meter: inset 0 1px var(--shade);
 
   /* Depth: controls */
   --depth-control: var(--control-shadow);
-  --depth-control-press: var(--input-shadow);
+  --depth-control-press: var(--drop-small);
   --depth-control-busy: var(--input-hover);
   --depth-key: var(--key-shadow);
-  --depth-key-press: var(--sunken);
+  --depth-key-press: var(--drop-small);
   --depth-track: var(--sunken);
   --depth-track-chosen: var(--control-shadow);
   --depth-thumb: 0 1px 3px var(--black-shadow), 0 0 0 var(--stroke) var(--dark-rim);
@@ -810,8 +830,8 @@
 
   /* Corners by kind (--r-inline, --r-button, --r-row, --r-card, --r-menu, --r-menu-item, --r-modal and
      --radius-pill are set with the scale) */
-  --r-column: var(--r4);
-  --r-composer: var(--r4);
+  --r-column: 0;
+  --r-composer: var(--r5);
   --r-bubble: var(--r4);
   --r-bubble-tail: var(--r2);
   --r-field: var(--r2);
@@ -840,10 +860,58 @@
 [data-theme="graphite"],
 [data-theme="dark"] {
   --surface-member-open: var(--layer);
-  --edge-member-open: inset 0 0 0 var(--stroke) var(--seam);
+  --edge-member-open: none;
 }
 [data-theme="paper"],
 [data-theme="light"] {
   --surface-member-open: var(--paper);
-  --edge-member-open: inset 0 0 0 var(--stroke) var(--edge);
+  --edge-member-open: none;
+}
+
+
+/* A/B preview on the same data. Elevated is the solid default.
+   Only a floating surface directly over content may sample it. */
+:root[data-depth="quiet"] {
+  --drop-small: none;
+  --surface-answer: var(--surface-low);
+  --surface-active-row: var(--current);
+  --depth-active-row: none;
+  --surface-tab: var(--current);
+  --surface-control: var(--current);
+  --edge-choice: none;
+  --depth-control: none;
+  --depth-tab: none;
+  --surface-composer: var(--well);
+  --edge-composer: none;
+  --edge-composer-hover: var(--input-hover);
+  --depth-menu: 0 2px 8px var(--shade);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media (prefers-contrast: no-preference) and (forced-colors: none) and (not (prefers-reduced-transparency: reduce)) {
+    :root[data-depth="glass"][data-rim="on"] {
+      --glass-filter: blur(var(--glass-blur)) saturate(1.18) url("#q-rim");
+    }
+
+    :root[data-depth="glass"] {
+      --floating-ink: var(--glass-ink);
+      --floating-meta: var(--glass-meta);
+      --surface-composer: var(--glass-body);
+      --edge-composer: var(--glass-depth);
+      --edge-composer-hover: var(--glass-depth);
+      --edge-composer-focus: var(--field-focus), var(--glass-depth);
+      --surface-head: var(--glass-top);
+      --surface-menu: var(--glass-body);
+      --depth-menu: var(--glass-depth);
+      --surface-pill: var(--glass-body);
+      --depth-pill: var(--glass-depth);
+      --surface-tab: var(--glass-body);
+      --depth-tab: var(--drop-small);
+      --filter-head: var(--glass-filter);
+      --filter-composer: var(--glass-filter);
+      --filter-menu: var(--glass-filter);
+      --filter-pill: var(--glass-filter);
+      --filter-tab: var(--glass-filter);
+    }
+  }
 }
