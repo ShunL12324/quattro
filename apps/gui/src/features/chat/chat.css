@@ -18,6 +18,21 @@
   container-type: inline-size;
 }
 
+/* a thread that is a task has its line above the stream (ThreadLine.tsx) */
+.conversation:has(> .thread-line) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+/* the line stays under the header: the conversation is as high as the pane, and a short one's messages
+ * lie at its end */
+.columns:not(.single) .thread-tasks > .main-body {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.thread-tasks .stream {
+  justify-content: flex-end;
+}
+
 /* During an Activity switch both views may briefly participate in layout. Give them the
  * same track so saving the outgoing view's reading position uses its normal height. */
 .main-body > .conversation {
@@ -632,6 +647,7 @@ summary.steps-head {
 /* ------------------------------------------------------------------ narrow column */
 
 @container (max-width: 610px) {
+  .thread-line,
   .stream,
   .dock {
     --chat-inset: var(--u6);

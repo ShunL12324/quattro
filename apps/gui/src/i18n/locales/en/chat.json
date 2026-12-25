@@ -213,5 +213,14 @@
     "reopen": "Reopen",
     "stopped_one": "{{names}} is still stopped. Mention it with @ to go on.",
     "stopped_other": "{{names}} are still stopped. Mention them with @ to go on."
+  },
+  "move": {
+    "to": "Move to a thread",
+    "move": "Move",
+    "new": "New thread",
+    "moved": "In {{thread}}",
+    "gone": "In a thread that is gone",
+    "undo": "Undo",
+    "from": "From {{thread}}"
   }
 }

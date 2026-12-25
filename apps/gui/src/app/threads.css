@@ -272,6 +272,121 @@
     margin-bottom: var(--u3);
   }
 
+  /* ---------------------------------------------------------------- a thread that is a task */
+  .thread-count {
+    flex: none;
+  }
+
+  /* a long title in the menu that moves a message */
+  .action-pop .nm {
+    display: block;
+  }
+
+  .thread-last .thread-asks {
+    color: var(--signal);
+  }
+
+  /* what it is for, how far, whose it is, how it stands: one line over the conversation, on its column */
+  .thread-line {
+    display: flex;
+    align-items: center;
+    gap: var(--u2);
+    width: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
+    min-width: 0;
+    margin-inline: auto;
+    padding: var(--u2) 0;
+    color: var(--muted);
+    font: var(--label);
+  }
+
+  .thread-line > svg {
+    flex: none;
+  }
+
+  .thread-line > button {
+    flex: none;
+    max-width: 30%;
+    min-height: var(--hit-s);
+    padding: 0 var(--u3);
+    border-radius: var(--r2);
+  }
+
+  .thread-line > button:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  /* its words start on the column */
+  .thread-line > .thread-goal {
+    flex: 1;
+    max-width: none;
+    margin-left: calc(-1 * var(--u3));
+    color: var(--ink);
+    text-align: left;
+  }
+
+  .thread-line > svg + .thread-goal {
+    margin-left: 0;
+  }
+
+  .thread-goal.unset {
+    color: var(--dim);
+  }
+
+  .thread-goal-field {
+    min-width: 0;
+    height: var(--hit-s);
+    outline: none;
+    background: none;
+    color: var(--ink);
+    font: var(--label);
+  }
+
+  .thread-owner {
+    display: flex;
+    align-items: center;
+    gap: var(--u3);
+    min-width: 0;
+  }
+
+  .thread-owner > .av {
+    --s: 18px;
+  }
+
+  .thread-state {
+    max-width: 30%;
+    color: var(--dim);
+  }
+
+  .thread-state:is([data-state="asks"], [data-state="stopped"]) {
+    color: var(--signal);
+  }
+
+  /* under the boss's message: where it was moved, undo, elsewhere */
+  .moved {
+    display: flex;
+    align-items: center;
+    gap: var(--u5);
+    min-width: 0;
+    pointer-events: auto;
+  }
+
+  .moved > button {
+    flex: none;
+    color: inherit;
+    font: inherit;
+  }
+
+  .moved > .moved-link {
+    flex: 0 1 auto;
+    max-width: 240px;
+    color: var(--accent);
+  }
+
+  .moved > button:hover:not(:disabled) {
+    color: var(--ink);
+  }
+
   /* ---------------------------------------------------------------- the title that opens the list */
   .group-head h2.thread-heading {
     display: flex;

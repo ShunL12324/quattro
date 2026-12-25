@@ -94,8 +94,40 @@ function threadsOf(project) {
   }));
 }
 
+/** The same threads as tasks (`tasks: true`): each with a goal, an owner, a state and steps. */
+const workOf = (g) => ({
+  goal: g.id === THREAD_IDS.still ? "" : "说清楚被挡住的原因，一次点击就能继续",
+  owner: g.at_work[0] ?? "kai",
+  state: g.closed_at
+    ? "done"
+    : g.waiting
+      ? "asks"
+      : g.at_work.length
+        ? "working"
+        : g.waited_for.length
+          ? "waits"
+          : "idle",
+  since: g.last_at,
+  note: g.at_work.length ? { who: g.at_work[0], text: "合并前先看谁改了同一个文件", at: g.last_at } : null,
+  steps: { done: 1, total: 4 },
+  after: [],
+  waiting_on: [],
+});
+const stepsOf = (g, cards) =>
+  cards
+    .filter((c) => !c.children?.length)
+    .slice(0, 4)
+    .map((c, i) => ({
+      ...c,
+      group_id: g.id,
+      parent: null,
+      status: ["done", "doing", "doing", "todo"][i],
+      flags: [],
+      open: i === 2 ? { kind: "finished", by: "kai", message: 1, at: g.last_at } : null,
+    }));
+
 /** Gives the group threads: they are in the list, and each opens on a short conversation of its own. */
-async function installThreads(page, groupId) {
+async function installThreads(page, groupId, tasks) {
   let threads = [];
   await page.route(
     (url) => url.pathname === "/api/groups",
@@ -104,6 +136,10 @@ async function installThreads(page, groupId) {
       const list = await res.json();
       const main = list.find((g) => g.id === groupId);
       threads = threadsOf(main);
+      if (tasks) {
+        main.thread_tasks = true;
+        for (const g of threads) g.work = workOf(g);
+      }
       Object.assign(main, { at_work: [WORKING], waited_for: [], last_at: ago(30) });
       main.last_line = { who: WORKING, text: ASIDES.at(-1)[1] };
       await route.fulfill({ response: res, json: [...list, ...threads] });
@@ -146,7 +182,7 @@ async function installThreads(page, groupId) {
         if (rest[0] === "messages" || rest[0] === "asks") return route.fulfill({ json: [] });
         return route.fulfill({ response: await route.fetch({ url: url.href }) });
       }
-      const { members } = await real("");
+      const { members, cards } = await real("");
       const said = (n, sender, text, over) => ({
         id: 100_000 + group.id * 10 + n,
         group_id: group.id,
@@ -161,6 +197,13 @@ async function installThreads(page, groupId) {
         ...over,
       });
       const messages = [said(0, "boss", `${group.title}？`), said(1, "lead", group.last_line.text)];
+      // where a thread is the task, one of the boss's sentences was moved from here to another
+      if (group.work && group.id === THREAD_IDS.still)
+        messages.push(
+          said(3, "boss", "顺便看看合并时谁在改同一个文件", {
+            meta: { moved_to: { thread: THREAD_IDS.busy, message: 1 } },
+          }),
+        );
       const asks = [];
       if (group.waiting) {
         const options = ["先提交再合", "放到一边，合完放回来"].map((label, i) => ({ id: "AB"[i], label }));
@@ -170,7 +213,7 @@ async function installThreads(page, groupId) {
       await route.fulfill({
         json: {
           group,
-          cards: [],
+          cards: group.work ? stepsOf(group, cards) : [],
           members: members.map((m) => ({
             ...m,
             group_id: group.id,
@@ -187,8 +230,8 @@ async function installThreads(page, groupId) {
 
 const VIDEO_MIME = { webm: "video/webm", mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime" };
 
-export async function install(page, { groupId }, { threads = false } = {}) {
-  if (threads) await installThreads(page, groupId);
+export async function install(page, { groupId }, { threads = false, tasks = false } = {}) {
+  if (threads) await installThreads(page, groupId, tasks);
   // window.__layoutEvent(e): an event as if the daemon had sent it
   await page.addInitScript(() => {
     const Source = window.EventSource;

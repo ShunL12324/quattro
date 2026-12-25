@@ -66,5 +66,11 @@
   "more_other": "再看 {{count}} 条",
   "boardProgress": "总进度 · 已完成 {{done}} / {{total}}",
   "record": "任务记录",
-  "recordUsage": "任务记录与用量"
+  "recordUsage": "任务记录与用量",
+  "open": {
+    "finished": "做完待验收",
+    "question": "有问题要问",
+    "problem": "遇到问题",
+    "sent_back": "退回再改"
+  }
 }

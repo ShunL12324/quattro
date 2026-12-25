@@ -1,6 +1,7 @@
 // A project's threads. A thread is a group of its own (chat, members' sessions, tasks) hanging under the
 // project's first group, which is its `main` thread; only the folder, the library and the settings are shared.
-import { draftKey, type Group } from "./api";
+import i18n from "../i18n";
+import { draftKey, type Group, type ThreadState } from "./api";
 
 /** The project a group belongs to: itself, or for a thread its main group. */
 export const projectOf = (g: Group) => g.project ?? g.id;
@@ -24,6 +25,16 @@ export const threadsOn = (groups: Group[], id: number) => {
 export const threadsOf = (groups: Group[], project: number) =>
   threadsOn(groups, project) ? groups.filter((g) => g.project === project) : [];
 
+/** Whether in the group's project a thread is the task: with a goal, an owner and a state, its cards as steps. */
+export const threadTasks = (groups: Group[], id: number) => {
+  const g = find(groups, id);
+  return !!g && !!find(groups, projectOf(g))?.thread_tasks;
+};
+
+/** How such a thread stands. A question or its end shows at once, before the daemon says so in `work`. */
+export const stateOf = (g: Group): ThreadState =>
+  g.closed_at ? "done" : g.waiting ? "asks" : g.work?.state === "asks" ? "idle" : (g.work?.state ?? "idle");
+
 /** Whether the group's project has threads beside main, so that a thread has to be named. */
 export const several = (groups: Group[], id: number) => {
   const g = find(groups, id);
@@ -36,8 +47,9 @@ export const takesWork = (groups: Group[], id: number) => {
   return !g?.draft && !g?.closed_at;
 };
 
-/** A thread's title; a project's own chat is its thread `main`. */
-export const threadTitle = (g: Group) => (g.project === undefined ? "main" : (g.title ?? g.name));
+/** A thread's title; a project's own chat is its thread `main`, or its front desk where threads are tasks. */
+export const threadTitle = (g: Group) =>
+  g.project !== undefined ? (g.title ?? g.name) : g.thread_tasks ? i18n.t("app:threads.frontDesk") : "main";
 
 /** How a group is called where nothing else says which project it is in: `app`, or `app · its title`. */
 export const chatName = (groups: Group[], g: Group) => {
@@ -64,7 +76,7 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
   waited_for: [],
 });
 
-/** Where a thread stands: main; waiting for the boss; someone at work or waiting for something; at rest; closed. */
+/** Where a thread stands: main; waiting for the boss (or stopped, for the boss to look at); someone at work or waiting for something; at rest; closed. */
 export const PARTS = ["main", "needs", "busy", "still", "done"] as const;
 export type Part = (typeof PARTS)[number];
 export interface Placed {
@@ -79,6 +91,10 @@ function partOf(g: Group): Part {
   if (g.project === undefined || g.draft) return "main";
   if (g.closed_at) return "done";
   if (g.waiting) return "needs";
+  if (g.work) {
+    const state = stateOf(g);
+    return state === "stopped" ? "needs" : state === "working" || state === "waits" ? "busy" : "still";
+  }
   return g.at_work?.length || g.waited_for?.length ? "busy" : "still";
 }
 

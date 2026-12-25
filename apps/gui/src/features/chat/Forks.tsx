@@ -71,11 +71,12 @@ export function OriginLink({ groupId }: { groupId: number }) {
   );
 }
 
-/** The threads split off message `id`, each with how it stands. */
-export function Forks({ id, groupId }: { id: number; groupId: number }) {
+/** The threads split off message `id`, each with how it stands; `except`: the one the message was moved to,
+ *  which stands beside its time. */
+export function Forks({ id, groupId, except }: { id: number; groupId: number; except?: number }) {
   const ids = useStore((s) =>
     s.groups
-      .filter((g) => !g.draft && g.origin?.message === id && g.origin.thread === groupId)
+      .filter((g) => !g.draft && g.origin?.message === id && g.origin.thread === groupId && g.id !== except)
       .map((g) => g.id)
       .join(),
   );
