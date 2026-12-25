@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import i18n from "../i18n";
 import { type Group, groupRef, type ThreadState, type ThreadWork } from "./api";
-import { arrange, draftThread, several, stateOf, takesWork, threadsOn } from "./threads";
+import { setPref } from "./prefs";
+import { arrange, draftThread, several, stateOf, takesWork, threadsOn, threadTitle } from "./threads";
 
 const main = { id: 1, name: "app", created_at: "2026-12-24T08:00:00Z", threads: true } as Group;
 const thread = (id: number, at: string, over: Partial<Group> = {}) =>
@@ -40,6 +42,39 @@ describe("arrange", () => {
     ];
     expect(arrange(list).map((r) => `${r.id}${r.inset ? " in" : ""}`)).toEqual(["1", "6", "5", "3", "2", "4 in"]);
   });
+});
+
+it("in the new look what stopped is apart from the questions, and what waits from those at work", () => {
+  const work = (state: ThreadState) => ({ work: { state, waiting_on: [], after: [] } as unknown as ThreadWork });
+  const at = (n: number) => `2026-12-24T09:0${n}:00Z`;
+  const list = [
+    thread(2, at(2), work("stopped")),
+    thread(3, at(3), work("waits")),
+    thread(4, at(4), work("idle")),
+    thread(5, at(5), work("working")),
+    thread(6, at(6), { ...work("asks"), waiting: 1 }),
+    thread(7, at(7), { draft: true }),
+    thread(8, at(8), { ...work("done"), closed_at: at(9) }),
+  ];
+  expect(arrange(list, true).map((r) => `${r.id} ${r.part}`)).toEqual([
+    "7 main",
+    "6 needs",
+    "2 stopped",
+    "5 busy",
+    "4 still",
+    "3 still",
+    "8 done",
+  ]);
+});
+
+it("a project's own chat is Headquarters in the new look, with its threads as tasks or not", () => {
+  const [tasks, plainChat] = [{ ...main, thread_tasks: true }, main];
+  const titles = () => [threadTitle(tasks), threadTitle(plainChat)];
+  const headquarters = i18n.t("app:threads.frontDesk");
+  expect(titles()).toEqual([headquarters, "main"]);
+  setPref("newLook", true);
+  expect(titles()).toEqual([headquarters, headquarters]);
+  setPref("newLook", false);
 });
 
 it("a project on an older computer, its threads switched off there, shows as one with a single chat", () => {

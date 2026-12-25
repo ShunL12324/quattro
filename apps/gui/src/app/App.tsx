@@ -31,6 +31,7 @@ import { showWaiting } from "../lib/attention";
 import { followClicks } from "../lib/clicked";
 import { initialPrefs, useNewLook } from "../lib/prefs";
 import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
+import { useNewLook } from "../lib/prefs";
 import { projectOf, several, threadsOn, threadTitle } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -381,7 +382,8 @@ export default function App() {
   }
   const project = activeGroup && projectOf(activeGroup);
   const noColumn = useMediaQuery(NO_THREAD_COLUMN);
-  const threadPane = useStore((s) => !noColumn && active !== null && threadsOn(s.groups, active));
+  const newLook = useNewLook();
+  const threadPane = useStore((s) => !noColumn && active !== null && (newLook || threadsOn(s.groups, active)));
   const tight = useMediaQuery("(max-width: 1180px)") && threaded;
   const foldedPanel = useRef(false);
   const folding = useRef(false);
