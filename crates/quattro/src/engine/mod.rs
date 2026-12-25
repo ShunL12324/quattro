@@ -97,6 +97,15 @@ pub fn cuts_sessions(engine: &str) -> bool {
     matches!(engine, "claude" | "codex")
 }
 
+impl TurnCtx<'_> {
+    /// At how many tokens the engine makes a summary of the member's conversation (crate::project);
+    /// `None` leaves it to the engine. It does so between two steps, in a long turn too: none of them
+    /// offers it only between turns.
+    fn memory(&self) -> Option<u64> {
+        crate::project::Project::of(self.cwd).memory()
+    }
+}
+
 /// How a turn ended.
 #[derive(Default, Debug)]
 pub struct Outcome {

@@ -326,6 +326,9 @@ fn thread_params(ctx: &TurnCtx) -> Value {
         "developerInstructions": ctx.system,
         "config": { "shell_environment_policy": { "set": env } },
     });
+    if let Some(tokens) = ctx.memory() {
+        p["config"]["model_auto_compact_token_limit"] = tokens.into();
+    }
     if let Some(m) = &ctx.member.model {
         p["model"] = m.clone().into();
     }
@@ -339,7 +342,9 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
     let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t));
     let mine = ctx.session.filter(|s| saved.as_ref().is_some_and(|v| str_at(v, "/thread") == Some(*s)));
     let changed = mine.is_some() && saved.as_ref().and_then(|v| str_at(v, "/setup")) != Some(&setup);
-    if let Some(id) = mine.filter(|_| changed) {
+    // (a thread the server has loaded keeps its limit too)
+    let memory_changed = saved.as_ref().is_some_and(|v| v["memory"] != json!(ctx.memory()));
+    if let Some(id) = mine.filter(|_| changed || memory_changed) {
         unload(srv, id).await;
     }
     let id = match mine {
@@ -473,7 +478,13 @@ fn state_file(ctx: &TurnCtx) -> PathBuf {
 }
 
 fn state_of(ctx: &TurnCtx, thread: &str) -> Value {
-    json!({ "thread": thread, "setup": setup_of(ctx), "model": ctx.member.model, "effort": ctx.member.effort })
+    json!({
+        "thread": thread,
+        "setup": setup_of(ctx),
+        "model": ctx.member.model,
+        "effort": ctx.member.effort,
+        "memory": ctx.memory(),
+    })
 }
 
 fn save_state(ctx: &TurnCtx, thread: &str) -> Result<()> {
@@ -897,6 +908,19 @@ mod tests {
     }
 
     use super::*;
+
+    /// The summary comes at the project's number of tokens, or when Codex itself makes one.
+    #[tokio::test]
+    async fn a_thread_is_told_when_to_summarise() {
+        crate::asides::tests::replay("codex", async |ctx| {
+            let limit = || thread_params(&ctx)["config"]["model_auto_compact_token_limit"].as_u64();
+            assert_eq!((limit(), state_of(&ctx, "t")["memory"].as_u64()), (Some(150_000), Some(150_000)));
+            std::fs::create_dir(ctx.cwd.join(".quattro")).unwrap();
+            std::fs::write(ctx.cwd.join(".quattro/settings.json"), r#"{ "memory": 0 }"#).unwrap();
+            assert_eq!((limit(), state_of(&ctx, "t")["memory"].as_u64()), (None, None));
+        })
+        .await;
+    }
 
     #[test]
     fn extra_arguments_follow_quattros() {

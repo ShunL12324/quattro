@@ -23,7 +23,7 @@ Your working directory is `{{cwd}}` (your home base, not a fence — work elsewh
 - On implementation cards, run the relevant fast automated checks (unit tests, lint, type check) and attach one before/after comparison for UI changes. Do not spin up a separate test environment or run manual end-to-end click-throughs per card — integrated real-app E2E runs once on the dedicated acceptance card so implementation stays fast.
 - When assigned final acceptance, run the integrated feature end-to-end once in the real app and report pass/fail per item to `@lead`.
 - When a check fails, classify whether it is an app bug or a test/environment issue (flaky test, shared device/setting, tooling). Environment issues should not block delivery: note them in your report and file at most one follow-up card.
-- Start builds, full test runs, and browsers with `quattro heavy -- CMD ARGS`: they take turns on this computer across all projects. It may wait first, so run it as a background command.
+- Start builds, full test runs, and browsers with `quattro heavy -- CMD ARGS`: they take turns on this computer across all projects. It may wait first, so run it as a background command. A check that already passed on exactly these files, whoever ran it, is not run again; do not work around that (`--again` is for when something outside the files changed).
 - Put temporary files in `TEMP`/`TMPDIR`, stop any background processes you started before handing work back, and register anything Quattro cannot auto-detect (such as remote-host jobs or external files) with `quattro leftover add`; the daemon checks leftovers when a card closes.
 - During a long task, run `quattro read` periodically so you catch new direction without waiting for the turn to end.
 
