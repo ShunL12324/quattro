@@ -104,9 +104,7 @@ fn from_boss(member: &Member, k: &Known, now: &str) -> Option<Waiting> {
 
 fn from_review(member: &Member, k: &Known, last_said: Option<&Message>) -> Option<Waiting> {
     let said = last_said.filter(|m| !member.is_lead && m.mentions.iter().any(|n| n == k.lead))?;
-    let card = own_cards(member, k.cards)
-        .into_iter()
-        .find(|c| c.status == "doing" && c.waiting_on.is_empty() && names_card(&said.text, c.id))?;
+    let card = own_cards(member, k.cards).into_iter().find(|c| c.status == "doing" && names_card(&said.text, c.id))?;
     Some(on_card("review", card, &said.created_at))
 }
 
@@ -131,7 +129,10 @@ fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
 
 fn from_cards(member: &Member, cards: &[Card], now: &str) -> Option<Waiting> {
     let mine = own_cards(member, cards);
-    let blocked = |status: &str| mine.iter().find(|c| c.status == status && !c.waiting_on.is_empty()).copied();
+    // (one begun early and handed in waits for whoever looks at it)
+    let handed_in = |c: &Card| c.open.as_ref().is_some_and(|o| o.kind == crate::model::SaidKind::Finished);
+    let blocked =
+        |status: &str| mine.iter().find(|c| c.status == status && !c.waiting_on.is_empty() && !handed_in(c)).copied();
     let free_todo = mine.iter().any(|c| c.status == "todo" && c.waiting_on.is_empty());
     let card = blocked("doing").or_else(|| if free_todo { None } else { blocked("todo") })?;
     let on = card.waiting_on[0];
@@ -217,24 +218,33 @@ pub fn waited_processes(
 }
 
 /// What each of the group's idle members waits on, written and sent when it changed.
-pub fn apply(app: &App, group_id: i64, procs: &HashMap<String, Vec<Found>>) -> Result<()> {
-    let (members, wakeups, cards) = {
-        let db = app.db();
-        (db.members(group_id)?, db.wakeups(group_id)?, db.cards_light(group_id)?)
-    };
-    let asks = app.db().open_asks(group_id)?;
+fn apply(app: &App, group_id: i64, procs: &HashMap<String, Vec<Found>>, ended: Option<(i64, i64)>) -> Result<()> {
+    let db = app.db();
+    let members = db.members(group_id)?;
+    let wakeups = db.wakeups(group_id)?;
+    let cards = db.cards_light(group_id)?;
+    let asks = db.open_asks(group_id)?;
+    let mut changed = vec![];
     let lead = members.iter().find(|m| m.is_lead).map_or("", |m| m.name.as_str());
     let known = Known { wakeups: &wakeups, cards: &cards, asks: &asks, lead };
     let now = crate::model::now();
     for m in members.iter().filter(|m| m.status == "idle") {
-        let last_said = app.db().last_message_from(group_id, &m.name)?;
+        let last_said = db.last_message_from(group_id, &m.name)?;
         let theirs = Theirs { procs: procs.get(&m.name).map_or(&[][..], Vec::as_slice), last_said: last_said.as_ref() };
         let w = (app.places.waited_for(m.id, app.cfg.max_running))
             .or_else(|| compute(m, &known, &theirs, m.waiting.as_ref(), &now));
-        let changed = app.db().set_waiting(m.id, w.as_ref())?;
-        if let Some(m) = changed {
-            app.emit_member(&m);
+        if let Some(updated) = db.set_waiting(m.id, w.as_ref())? {
+            changed.push(updated);
         }
+        if let Some((_, run)) = ended.filter(|(member, _)| *member == m.id && w.is_none())
+            && db.remind_ready(m, run, &cards)?
+        {
+            app.wake.notify_one();
+        }
+    }
+    drop(db);
+    for m in changed {
+        app.emit_member(&m);
     }
     Ok(())
 }
@@ -242,8 +252,13 @@ pub fn apply(app: &App, group_id: i64, procs: &HashMap<String, Vec<Found>>) -> R
 /// Works out again what the group's idle members wait on: in the background, as it scans the
 /// processes. (Tests: at once, with no processes; the machine's own are not theirs.)
 pub fn refresh(app: &Arc<App>, group_id: i64) {
+    after_turn(app, group_id, None);
+}
+
+/// Only a successfully completed turn can trigger a new reminder. Ordinary refreshes only update waits.
+pub fn after_turn(app: &Arc<App>, group_id: i64, ended: Option<(i64, i64)>) {
     #[cfg(test)]
-    if let Err(e) = apply(app, group_id, &HashMap::new()) {
+    if let Err(e) = apply(app, group_id, &HashMap::new(), ended) {
         eprintln!("quattro: what members wait on: {e:#}");
     }
     #[cfg(not(test))]
@@ -251,7 +266,7 @@ pub fn refresh(app: &Arc<App>, group_id: i64) {
         let app = app.clone();
         tokio::task::spawn_blocking(move || {
             let procs = scan(&app, group_id);
-            if let Err(e) = apply(&app, group_id, &procs) {
+            if let Err(e) = apply(&app, group_id, &procs, ended) {
                 eprintln!("quattro: what members wait on: {e:#}");
             }
         });
@@ -276,7 +291,7 @@ pub async fn run(app: Arc<App>) {
     }
     loop {
         tokio::time::sleep(WATCH_EVERY).await;
-        if app.draining() {
+        if app.leaving() {
             continue;
         }
         let watched: Vec<(i64, u32, u64)> = {
@@ -383,6 +398,7 @@ mod tests {
             after: waiting_on.to_vec(),
             waiting_on: waiting_on.to_vec(),
             unblocks: vec![],
+            since: None,
             usage: None,
         }
     }
@@ -574,6 +590,113 @@ mod tests {
         let pids: Vec<u32> = got["kai"].iter().map(|f| f.pid).collect();
         assert_eq!(pids, [32]);
         assert!(waited_processes(&procs, 2, 1000, &[(34, 320), (32, 999)]).is_empty());
+    }
+
+    /// A self-assignment deliberately has no assignment wake. Ending that turn supplies the
+    /// missing one. Ignoring it informs the giver once, even after another turn.
+    #[test]
+    fn only_unattended_ready_work_gets_a_private_reminder() {
+        use crate::app::Config;
+        use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
+        for case in ["ready", "wake", "ask", "review", "paused", "stopped", "blocked", "process", "superseded"] {
+            let db = Store::memory();
+            let g = db.create_group("project", ".").unwrap();
+            let config = MemberConfig { engine: Some("codex".into()), ..Default::default() };
+            let lead = db.create_member(g.id, "lead", true, &config).unwrap();
+            let m = db.create_member(g.id, "omar", false, &config).unwrap();
+            let (card, _) = db.create_card(g.id, "Fix title", "", Some("omar"), "omar", None, &[]).unwrap();
+            let run = db.create_run(&m, "").unwrap();
+            db.finish_run(run.id, "ok", None).unwrap();
+            let mut procs = HashMap::new();
+            match case {
+                "wake" => {
+                    db.add_wakeup(&crate::wakeups::New {
+                        group_id: g.id,
+                        member_id: m.id,
+                        member: m.name.clone(),
+                        note: "wait for CI".into(),
+                        due_at: Some(NOW.into()),
+                        cmd: None,
+                        cwd: None,
+                        every: 60,
+                        card: None,
+                    })
+                    .unwrap();
+                }
+                "ask" => {
+                    db.insert_message(g.id, "omar", "Which title?", &[], "ask", &MessageExtra::default()).unwrap();
+                }
+                "review" => {
+                    db.update_card(g.id, card.id, &CardPatch { status: Some("doing".into()), ..Default::default() })
+                        .unwrap();
+                    db.insert_message(
+                        g.id,
+                        "omar",
+                        &format!("@lead please review #card-{}", card.id),
+                        std::slice::from_ref(&lead.name),
+                        "chat",
+                        &MessageExtra::default(),
+                    )
+                    .unwrap();
+                }
+                "paused" => {
+                    db.pause(g.id).unwrap();
+                }
+                "stopped" => {
+                    db.set_status(m.id, "stopped", "").unwrap();
+                }
+                "blocked" => {
+                    db.update_card(
+                        g.id,
+                        card.id,
+                        &CardPatch { flags: Some(vec!["blocked".into()]), ..Default::default() },
+                    )
+                    .unwrap();
+                }
+                "process" => {
+                    procs.insert(m.name.clone(), vec![found(42, 1234, "cargo build")]);
+                }
+                "superseded" => {
+                    db.create_run(&m, "").unwrap();
+                }
+                _ => {}
+            }
+            let cfg = Config {
+                home: std::env::temp_dir(),
+                port: 0,
+                max_running: 4,
+                bin: Default::default(),
+                token: String::new(),
+            };
+            let app = App::new(cfg, db);
+            let ended = Some((m.id, run.id));
+            apply(&app, g.id, &procs, None).unwrap();
+            assert!(app.db().pending(m.id).unwrap().is_empty(), "ordinary refresh");
+            apply(&app, g.id, &procs, ended).unwrap();
+            let pending = app.db().pending(m.id).unwrap();
+            if case != "ready" {
+                assert!(pending.is_empty(), "{case}");
+                continue;
+            }
+            assert_eq!(pending.len(), 1);
+            assert_eq!(pending[0].kind, "note");
+            assert!(pending[0].text.contains(&format!("#card-{}", card.id)));
+            for _ in 0..2 {
+                let next = {
+                    let db = app.db();
+                    let next = db.create_run(&m, "").unwrap();
+                    db.claim(m.id, next.id).unwrap();
+                    db.ack_run(next.id).unwrap();
+                    db.finish_run(next.id, "ok", None).unwrap()
+                };
+                apply(&app, g.id, &procs, Some((m.id, next.id))).unwrap();
+                assert!(app.db().pending(m.id).unwrap().is_empty());
+                let lead_notes = app.db().pending(lead.id).unwrap();
+                assert_eq!(lead_notes.len(), 1);
+                assert_eq!(lead_notes[0].kind, "note");
+            }
+            assert!(app.db().messages(g.id, 0, None, 100).unwrap().iter().all(|m| m.kind != "note"));
+        }
     }
 
     /// End to end on the daemon's own state: a card wait is written and sent, cleared by a new

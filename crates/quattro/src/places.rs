@@ -1,7 +1,7 @@
 //! Who may begin a turn now. Turns are engine processes, so what counts is the memory this computer
 //! has left, not a number of members:
 //!
-//! - the boss writes to a project's lead in its main chat: it never waits;
+//! - the boss writes to a lead, of a project or of a thread: it never waits;
 //! - up to [`ALWAYS`] turns run whatever else fills the computer;
 //! - beyond that a turn begins while memory for it is free with a reserve left ([`crate::memory`]).
 //!   One begun a moment ago takes its share only bit by bit, so what it will still take is counted;
@@ -10,6 +10,7 @@
 //! Who waits longest is not always next: first those the boss wrote to, then the project, and in
 //! it the thread, with the fewest at work. A member that waits says so ([`Held`], crate::waiting), and
 //! members at rest are put away sooner meanwhile ([`PARK_SHORT`]). A turn that runs is never stopped.
+//! While an update waits (crate::handover), members whose engine cannot be handed over start nothing.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -36,6 +37,7 @@ pub const PARK_SHORT: Duration = Duration::from_secs(20);
 pub enum Why {
     Memory,
     Limit,
+    Update,
 }
 
 /// A member whose turn waits for a place.
@@ -61,19 +63,12 @@ impl Places {
     /// The place a member waits for, as what it waits on.
     pub fn waited_for(&self, member: i64, max: usize) -> Option<Waiting> {
         let h = self.held().get(&member)?.clone();
-        let (kind, why) = match h.why {
-            Why::Memory => ("memory", "this computer is short of memory".to_string()),
-            Why::Limit => ("place", format!("{max} turns run already")),
+        let (kind, what) = match h.why {
+            Why::Memory => ("memory", "a free place: this computer is short of memory".to_string()),
+            Why::Limit => ("place", format!("a free place: {max} turns run already")),
+            Why::Update => ("update", "the update".to_string()),
         };
-        Some(Waiting {
-            kind: kind.into(),
-            what: format!("a free place: {why}"),
-            since: h.since,
-            until: None,
-            wakeup: None,
-            card: None,
-            pid: None,
-        })
+        Some(Waiting { kind: kind.into(), what, since: h.since, until: None, wakeup: None, card: None, pid: None })
     }
 }
 
@@ -150,9 +145,8 @@ struct Next {
     live: bool,
 }
 
-/// Begins the turns there is a place for (`begin`: false when the member is not to be woken after
-/// all), and keeps who waits for one.
-pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> Result<bool>) -> Result<()> {
+/// Begins the turns there is a place for, and keeps who waits for one.
+pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> Result<()>) -> Result<()> {
     let max = app.cfg.max_running;
     if max == 0 {
         return Ok(());
@@ -162,26 +156,30 @@ pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> R
         let db = app.db();
         let g = db.group(member.group_id)?;
         let (boss, first) = db.wakes(member.id)?;
-        // (nobody but the boss wakes a member of a paused group)
-        if g.paused && !boss {
-            continue;
-        }
         drop(db);
         let live = app.idle.lock().unwrap_or_else(PoisonError::into_inner).get(&member.id).is_some_and(|i| i.live);
         next.push(Next { project: g.project.unwrap_or(g.id), boss, first, live, member });
     }
     let mut load = Load::of(app);
+    let updating = app.draining();
     let mut held = HashMap::new();
     let mut started = HashSet::new();
     let before = app.places.held().clone();
     while let Some(i) = first_of(&next, &load) {
         let n = next.swap_remove(i);
         let more = if n.live { 0.0 } else { 1.0 };
-        let never_waits = n.boss && n.member.is_lead && n.member.group_id == n.project;
-        if let Some(why) = load.refuses(more, max).filter(|_| !never_waits) {
+        let never_waits = n.boss && n.member.is_lead;
+        let update = updating && !crate::engine::adoptable(&n.member.engine);
+        if update && never_waits {
+            // the boss is not kept waiting: the switch comes now
+            app.handover.at_once();
+        }
+        let refused = || load.refuses(more, max).filter(|_| !never_waits);
+        if let Some(why) = update.then_some(Why::Update).or_else(refused) {
             let since = before.get(&n.member.id).map_or_else(now, |h| h.since.clone());
             held.insert(n.member.id, Held { group: n.member.group_id, why, since });
-        } else if begin(&n.member)? {
+        } else {
+            begin(&n.member)?;
             load.add(n.member.group_id, n.project, more);
             started.insert(n.member.id);
         }

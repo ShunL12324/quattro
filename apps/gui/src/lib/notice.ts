@@ -10,12 +10,13 @@ import i18n from "../i18n";
 import type { Message } from "./api";
 
 /** The values each notice carries (crate::coded::Notice). */
-interface NoticeParams {
+export interface NoticeParams {
   relay_failed: { group: string; computer: string; reason: string };
   member_joined: { by: string; member: string; engine: string; model?: string | null; role?: string };
   member_renamed: { by: string; from: string; to: string };
   member_left: { by: string; member: string };
   thread_closed: { by: string; thread: number; title: string; result: string | null };
+  thread_started: { by: string; thread: number; title: string };
   thread_opened: { by: string; owner: string; goal: string };
   thread_owner: { by: string; member: string; before: string };
   thread_goal: { owner: string; goal: string };
@@ -31,8 +32,17 @@ interface NoticeParams {
   fork_talk_only: { member: string; why: "long" | "cut" | "failed" };
   member_rejoined: { by: string; member: string; memory: boolean };
   chain_paused: { count: number };
-  turn_failed: { member: string; error: string };
+  resume_turn: { member: string; since: string; seconds: number; paused: boolean; command: string | null };
+  /** (`run`, `seconds` and `card`, the task it was on: not from an older daemon) */
+  turn_failed: {
+    member: string;
+    error: string;
+    run?: number;
+    seconds?: number | null;
+    card?: { id: number; title: string } | null;
+  };
   card_ready: { done: number; card: number; title: string; member: string | null };
+  card_free: { done: number; card: number; title: string; member: string };
   card_assigned: { card: number; title: string; member: string };
   card_children_done: { card: number; title: string };
   reloaded: { member: string };
@@ -49,7 +59,7 @@ interface NoticeParams {
   library_restored: { by: string; name: string; summary: string };
   leftovers_on_done: { card: number; member: string; items: string[] };
   leftovers_on_dismiss: { member: string; items: string[] };
-  wake_time: { member: string; id: number; note: string; set: string; due: string; late: string | null };
+  wake_time: { member: string; id: number; note: string; set: string; due: string; late: string | null; paused?: true };
   wake_condition: { member: string; id: number; note: string; at: string; checks: number; cmd: string; output: string };
   wake_failed: { member: string; id: number; note: string; why: string };
   wake_check_failing: {
@@ -110,6 +120,7 @@ const NOTICES: {
       }),
   },
   thread_opened: { icon: "done", text: (p) => i18n.t("notices:thread_opened", p) },
+  thread_started: { icon: "branch", text: (p) => i18n.t("notices:thread_started", p) },
   thread_owner: { icon: "invite", text: (p) => i18n.t("notices:thread_owner", p) },
   thread_goal: { icon: "done", text: (p) => i18n.t("notices:thread_goal", p) },
   thread_ready: { icon: "done", text: (p) => i18n.t("notices:thread_ready", p) },
@@ -141,6 +152,23 @@ const NOTICES: {
     tone: "warn",
     text: ({ count }) => i18n.t("notices:chain_paused", { count }),
   },
+  resume_turn: {
+    icon: "restore",
+    text: ({ member, paused, seconds }) => {
+      if (!paused) return i18n.t("notices:resume_turn", { member });
+      const h = Math.floor(seconds / 3600),
+        m = Math.floor(seconds / 60) % 60,
+        s = seconds % 60;
+      const duration = h
+        ? i18n.t("chat:run.hm", { h, m })
+        : m
+          ? i18n.t("chat:run.ms", { m, s: String(s).padStart(2, "0") })
+          : i18n.t("chat:run.s", { s });
+      return i18n.t("notices:resume_turn_paused", { member, duration });
+    },
+    detail: ({ paused, command }) =>
+      command ? i18n.t(paused ? "notices:pause_command" : "notices:resume_command", { command }) : "",
+  },
   turn_failed: {
     icon: "error",
     tone: "bad",
@@ -152,6 +180,10 @@ const NOTICES: {
       member
         ? i18n.t("notices:card_ready", { done, card, title, member })
         : i18n.t("notices:card_ready", { done, card, title, context: "nobody" }),
+  },
+  card_free: {
+    icon: "tasks",
+    text: ({ done, card, title, member }) => i18n.t("notices:card_free", { done, card, title, member }),
   },
   card_assigned: {
     icon: "person",
@@ -231,9 +263,9 @@ const NOTICES: {
       const card = cardOf(note);
       return card ? i18n.t("notices:wake_back_card", { member, card }) : i18n.t("notices:wake_back", { member });
     },
-    detail: ({ member, id, note, set, due, late }) =>
+    detail: ({ member, id, note, set, due, late, paused }) =>
       late
-        ? i18n.t("notices:wake_time_late", { member, id, note, due, fired: late })
+        ? i18n.t(paused ? "notices:wake_time_paused" : "notices:wake_time_late", { member, id, note, due, fired: late })
         : i18n.t("notices:wake_time", { member, id, note, set, due }),
   },
   wake_condition: {

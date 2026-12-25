@@ -13,6 +13,7 @@ use crate::model::{BOSS, CardOpen, ContextUse, Group, Message, Note, Steps, Thre
 
 /// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
 /// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
+/// (`card_facts.facts`: a crate::facts::Proof, one for each time a card was handed in, merged or closed)
 /// (`inbox.not_before`: epoch ms until which a message alone does not wake its member)
 pub(super) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_work (
@@ -21,6 +22,13 @@ CREATE TABLE IF NOT EXISTS thread_work (
     note TEXT,
     state TEXT NOT NULL DEFAULT '',
     since TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS card_nudges (
+    card INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+    owner INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    revision TEXT NOT NULL,
+    notice INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    reported INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS thread_deps (
     thread INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
@@ -39,11 +47,18 @@ CREATE TABLE IF NOT EXISTS front_desk (
     since TEXT,
     session TEXT,
     engine TEXT NOT NULL DEFAULT ''
-);";
+);
+CREATE TABLE IF NOT EXISTS card_facts (
+    id INTEGER PRIMARY KEY,
+    card INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    facts TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS card_facts_card ON card_facts(card);";
 
 pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("groups", "thread_tasks", "INTEGER NOT NULL DEFAULT 0"),
     ("cards", "open", "TEXT"),
+    ("cards", "since", "TEXT"),
     ("inbox", "not_before", "INTEGER"),
     ("thread_work", "nudged", "INTEGER"),
 ];
@@ -185,7 +200,7 @@ impl Store {
         }
         // (not a program left running: its end wakes nobody)
         let awaited = |m: &crate::model::Member| {
-            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
+            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place" | "update"))
         };
         let owner = members.iter().find(|m| m.is_lead);
         // it has a goal and no result, and its owner went down or was told so already
@@ -237,10 +252,11 @@ impl Store {
     /// The threads with a goal that have been at rest since before `than` and whose owner was not
     /// told yet.
     pub fn at_rest(&self, than: chrono::DateTime<chrono::Utc>) -> Result<Vec<(Group, ThreadWork)>> {
-        let mut st = self.conn.prepare(
+        let mut st = self.conn.prepare(&format!(
             "SELECT w.thread FROM thread_work w JOIN groups g ON g.id = w.thread
-             WHERE w.state = 'idle' AND w.goal != '' AND g.closed_at IS NULL AND g.paused = 0 ORDER BY w.thread",
-        )?;
+             WHERE w.state = 'idle' AND w.goal != '' AND g.id NOT IN ({}) ORDER BY w.thread",
+            super::threads::ASLEEP
+        ))?;
         let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         let mut out = vec![];
         for id in ids {
@@ -248,6 +264,20 @@ impl Store {
             let Some(w) = self.work(&g)? else { continue };
             let since = chrono::DateTime::parse_from_rfc3339(&w.since);
             if w.state == "idle" && since.is_ok_and(|s| s < than) {
+                let owner = self.lead(id)?;
+                if owner.waiting.is_some()
+                    || self
+                        .conn
+                        .prepare_cached(
+                            "SELECT 1 FROM cards c LEFT JOIN card_nudges n ON n.card = c.id AND n.owner = ?3
+                         AND n.revision = c.updated_at WHERE c.group_id = ?1 AND c.assignee = ?2 AND c.status != 'done'
+                         AND (n.notice IS NOT NULL OR c.flags != '' OR json_extract(c.open, '$.kind')
+                             IN ('question', 'problem', 'finished')) LIMIT 1",
+                        )?
+                        .exists(params![id, owner.name, owner.id])?
+                {
+                    continue;
+                }
                 out.push((g, w));
             }
         }
@@ -435,6 +465,24 @@ impl Store {
             [to, from],
         )?;
         Ok(())
+    }
+
+    pub fn add_proof(&self, p: &crate::facts::Proof) -> Result<()> {
+        let facts = serde_json::to_string(p)?;
+        self.conn.execute("INSERT INTO card_facts (card, facts) VALUES (?, ?)", params![p.card, facts])?;
+        Ok(())
+    }
+
+    /// What was known at each hand-in and end of a card, the newest first; without a card, of every
+    /// card of the chat, each one's newest only.
+    pub fn proofs(&self, group_id: i64, card: Option<i64>) -> Result<Vec<crate::facts::Proof>> {
+        let mut st = self.conn.prepare(
+            "SELECT f.facts FROM card_facts f JOIN cards c ON c.id = f.card
+             WHERE c.group_id = ?1 AND (c.id = ?2 OR (?2 IS NULL AND f.id =
+                (SELECT MAX(id) FROM card_facts WHERE card = c.id))) ORDER BY f.id DESC",
+        )?;
+        let all = st.query_map(params![group_id, card], |r| r.get::<_, String>(0))?;
+        all.map(|f| Ok(serde_json::from_str(&f?)?)).collect()
     }
 
     /// Sets (`Some`) or takes away one value of a message's `meta`.

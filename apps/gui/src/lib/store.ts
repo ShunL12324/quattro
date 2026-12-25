@@ -15,6 +15,7 @@ import {
   inTauri,
   type Member,
   type Message,
+  type Paused,
   type QuotaSnapshot,
   relabel,
   remoteGroup,
@@ -71,11 +72,11 @@ export interface State {
   stageShown: Record<CardStatus, number>;
   /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
    *  it is still reading the others (the first time). */
-  changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number; partial: boolean }>;
+  changes: Record<number, { cwd: string; roots: ChangeRoot[]; placed: boolean; hidden: number; partial: boolean }>;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
   /** Open the newest run's log when the member page loads (from a failure notice). */
-  openLatestRun: boolean;
+  runToOpen: number | "latest" | null;
   panelOpen: boolean;
   /** The new-group dialog is open (one instance for the rail, palette, empty state and ⌘N). */
   creating: boolean;
@@ -112,6 +113,10 @@ export interface State {
   liveRuns: Record<string, Run>;
   /** The daemon is handing over to a newer one (after an update). */
   draining: boolean;
+  /** Members whose turns that waits for (an older daemon does not say). */
+  waitsFor: string[];
+  /** What the boss has paused on this computer. */
+  pause: Paused;
   /** IM channels (WeChat …): login, push window, groups on them. */
   im: ImStatus[];
   /** The engines' allowances, by engine (Codex, Antigravity). */
@@ -208,7 +213,7 @@ let state: State = {
   stageShown: STAGE_PAGE,
   changes: {},
   changesSeq: 0,
-  openLatestRun: false,
+  runToOpen: null,
   panelOpen: true,
   creating: false,
   appSettings: null,
@@ -227,6 +232,8 @@ let state: State = {
   runSeq: 0,
   liveRuns: {},
   draining: false,
+  waitsFor: [],
+  pause: { all: null, projects: [], waiting: [] },
   im: [],
   quota: {},
   usageSettings: null,
@@ -399,8 +406,9 @@ async function refreshChanges(chat: number, fresh = true) {
   changesRequests.set(id, token);
   const current = () =>
     changesRequests.get(id) === token && state.api === api && state.groups.find((g) => g.id === id)?.cwd === cwd;
-  const save = ({ roots, roots_hidden = 0, partial = false }: Awaited<ReturnType<Api["changes"]>>) => {
-    if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, hidden: roots_hidden, partial } } }));
+  const save = ({ roots, placed = false, roots_hidden = 0, partial = false }: Awaited<ReturnType<Api["changes"]>>) => {
+    if (current())
+      set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, placed, hidden: roots_hidden, partial } } }));
   };
   try {
     let result = await api.changes(id, fresh && !!groupChanges(state, id));
@@ -511,6 +519,17 @@ function mergeMessages(current: Message[] = [], incoming: Message[]) {
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
+async function pauseWith(call: (api: Api) => Promise<Paused>) {
+  const { api } = state;
+  if (!api) return;
+  try {
+    const pause = await call(api);
+    if (api === state.api) set({ pause });
+  } catch (e) {
+    actions.fail(errorText(e));
+  }
+}
+
 export const actions = {
   /** A running turn read from the daemon (the member list opening before any run event came). */
   liveRun(run: Run) {
@@ -523,7 +542,11 @@ export const actions = {
       void actions.reload().catch((e) => actions.fail(errorText(e)));
       // a daemon that started handing over before this connection (the app asked it at launch)
       void api.health().then(
-        (h) => api === state.api && set({ draining: !!h.draining }),
+        (h) => api === state.api && set({ draining: !!h.draining, waitsFor: h.waits_for ?? [] }),
+        () => undefined,
+      );
+      void api.paused().then(
+        (pause) => api === state.api && set({ pause }),
         () => undefined,
       );
       // remote control: this computer as host, and the computers it uses
@@ -856,12 +879,12 @@ export const actions = {
     actions.showTab("changes");
     set((s) => ({ changesSeq: s.changesSeq + 1 }));
   },
-  /** A member's page with its newest run's log open (the failure notice's 看日志). */
-  showMemberLog(name: string) {
-    set({ view: "member", focusMember: name, openLatestRun: true });
+  /** A member's page with a run's log open: the one named, or its newest. */
+  showMemberLog(name: string, run: number | "latest" = "latest") {
+    set({ view: "member", focusMember: name, runToOpen: run });
   },
-  latestRunShown() {
-    set({ openLatestRun: false });
+  runShown() {
+    set({ runToOpen: null });
   },
   foldTeam(teamFolded: boolean) {
     set({ teamFolded });
@@ -935,6 +958,10 @@ export const actions = {
     set({ remoteHost });
   },
 
+  switchNow: () => state.api?.switchNow().catch((e) => actions.fail(errorText(e))),
+  /** Stops a project or everything on this computer (null); `goOn` ends that. */
+  pause: (project: number | null) => pauseWith((api) => api.pause(project)),
+  goOn: (project: number | null) => pauseWith((api) => api.goOn(project)),
   fail(error: string | null) {
     set({ error });
   },
@@ -1123,7 +1150,10 @@ function applyEvent(e: DaemonEvent) {
       });
       break;
     case "draining":
-      set({ draining: true });
+      set({ draining: true, waitsFor: e.waits_for ?? [] });
+      break;
+    case "pause":
+      set({ pause: e.pause });
       break;
     case "im":
       set({ im: e.channels });
@@ -1145,9 +1175,14 @@ function applyEvent(e: DaemonEvent) {
       break;
     case "remote_event": {
       const inner = e.event;
-      // a paired computer's own handing over, IM and remote control are none of this app's business
+      // a paired computer's own handing over, pause, IM and remote control are none of this app's business
       if (inner.kind === "group") applyEvent({ kind: "group", group: remoteGroup(inner.group, e.host) });
-      else if (inner.kind !== "draining" && inner.kind !== "im" && !inner.kind.startsWith("remote"))
+      else if (
+        inner.kind !== "draining" &&
+        inner.kind !== "pause" &&
+        inner.kind !== "im" &&
+        !inner.kind.startsWith("remote")
+      )
         applyEvent(relabel(inner, e.host));
       break;
     }

@@ -7,8 +7,11 @@
       "title": "先建一个项目",
       "body": "每个项目有自己的工作目录和团队，负责人会按需要自己招人。"
     },
-    "draining": "正在切换到新版后台服务：成员完成当前一轮后，由新后台服务继续处理。",
+    "draining": "正在切换到新版后台服务：负责人照常可以联系，正在进行的工作由新后台服务接着做。",
     "drainingShort": "正在切换到新版后台服务…",
+    "waitsFor": "正在更新：等 {{names}}",
+    "switchNow": "立即切换",
+    "switchNowTip": "他们会在安全的地方停下，更新后马上接着做",
     "bootHelp": "请退出 Quattro 后重新打开，或直接重试启动后台服务。",
     "bootDetail": "错误详情",
     "copyError": "复制错误信息",
@@ -36,6 +39,19 @@
     "memberIn": "成员详情 · 在「{{thread}}」里",
     "memberProfile": "成员详情",
     "resizePanel": "调整右侧面板宽度"
+  },
+  "pause": {
+    "pause": "暂停",
+    "tip": "成员停下并释放内存，不会丢失任何内容",
+    "project": "暂停 {{name}}",
+    "all": "暂停这台电脑上的所有项目",
+    "paused": "已暂停",
+    "allPaused": "已全部暂停",
+    "somePaused_other": "{{count}} 个项目已暂停",
+    "waiting_other": "{{count}} 人等待",
+    "goOn": "继续",
+    "goOnTip": "成员从停下的地方继续",
+    "goOnProject": "继续 {{name}}"
   },
   "rail": {
     "search": "搜索",
@@ -228,7 +244,7 @@
       "stopped": "停住了",
       "done": "已完成"
     },
-    "frontDesk": "前台"
+    "frontDesk": "总部"
   },
   "office": {
     "title": "办公室",

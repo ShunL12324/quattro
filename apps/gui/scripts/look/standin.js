@@ -26,6 +26,7 @@
     created_at: ago(60 * 24 * 9),
     tokens_total: 1_000_000 + id * 734_000,
   });
+  const on = (kind, target, min) => ({ kind, target, since: ago(min) });
   const wait = (kind, what, card, min) => ({
     kind,
     what,
@@ -37,9 +38,9 @@
   });
 
   const TEAM = [
-    seat(1, "Lin", "claude", "Lead", "working", { kind: "read", target: "docs/checkout-plan.md" }),
-    seat(2, "Mei", "claude", "Frontend", "working", { kind: "edit", target: "src/checkout/CheckoutForm.tsx" }),
-    seat(3, "Jun", "codex", "Testing", "working", { kind: "run", target: "pnpm test checkout" }),
+    seat(1, "Lin", "claude", "Lead", "working", on("read", "docs/checkout-plan.md", 0)),
+    seat(2, "Mei", "claude", "Frontend", "working", on("edit", "src/checkout/CheckoutForm.tsx", 2)),
+    seat(3, "Jun", "codex", "Testing", "working", on("run", "pnpm test checkout", 7)),
     seat(
       4,
       "Yan",
@@ -49,7 +50,7 @@
       null,
       wait("card", "Put address, delivery and payment on one page", 42, 14),
     ),
-    seat(5, "Hao", "claude", "Backend", "working", { kind: "edit", target: "server/search/index.ts" }),
+    seat(5, "Hao", "claude", "Backend", "working", on("run", "node bench/search.mjs", 26)),
     seat(
       6,
       "Xiaoyu",
@@ -59,10 +60,10 @@
       null,
       wait("boss", "Who pays the fee when an order is refunded?", 48, 6),
     ),
-    seat(7, "Rui", "claude", "Design", "working", { kind: "write", target: "src/cart/EmptyCart.tsx" }),
+    seat(7, "Rui", "claude", "Design", "working", on("write", "src/cart/EmptyCart.tsx", 1)),
     seat(8, "Dawei", "agy", "Mail", "error"),
     seat(9, "Fang", "codex", "Interface"),
-    seat(10, "Bo", "claude", "Phones", "working", { kind: "web", target: "localhost:5173/checkout" }),
+    seat(10, "Bo", "claude", "Phones", "working", on("web", "localhost:5173/checkout", 3)),
     seat(11, "Chen", "agy", "Languages"),
     seat(12, "Tao", "agy", "Docs"),
   ];
@@ -103,7 +104,7 @@
     const base = { group_id: OPEN, member_id: m.id, member: m.name, engine: m.engine, log_path: "", files: [] };
     const on = STARTED[m.name];
     const steps = RECENT[m.name] ?? [];
-    const done = [32, 95, 260].map((min, i) => ({
+    const done = [m.name === "Dawei" ? 18 : 32, 95, 260].map((min, i) => ({
       ...base,
       id: run++,
       started_at: ago(min + on * 1.5 + 14 + i * 3 || min + 16),
@@ -336,6 +337,19 @@ index 81c0f4a..5d11e90 100644
       "The three parts are on one page and close as they should. Left:\n\n- the message when a card is declined\n- the way back from payment to address on a phone\n\nMei and Jun are on those two now.",
       20,
     ),
+    say("system", "Dawei's turn failed", 18, {
+      kind: "system",
+      meta: {
+        code: "turn_failed",
+        params: {
+          member: "Dawei",
+          error: "Sign-in for Antigravity has expired",
+          run: runs.find((r) => r.status === "failed").id,
+          seconds: 16 * 60,
+          card: { id: 49, title: "Send order mails again after the mail server was away" },
+        },
+      },
+    }),
     say("Mei", "Reading how the bank's answer reaches the page.", 9, { kind: "aside" }),
     say("Mei", "The message for a declined card goes under the total, where people look at that moment.", 7, {
       kind: "aside",
@@ -394,9 +408,6 @@ index 81c0f4a..5d11e90 100644
     id: gid,
     name: title,
     cwd: "~/shop",
-    chain_budget: 40,
-    chain_used: 0,
-    paused: false,
     created_at: ago(3000 - gid),
     conversation_snapshot: true,
     last_message_id: 0,
@@ -481,7 +492,7 @@ index 81c0f4a..5d11e90 100644
   /** A member of the open thread begins a step, and a turn if it was at rest. */
   function step(name, kind, target) {
     const m = TEAM.find((x) => x.name === name);
-    const action = { kind, target };
+    const action = { kind, target, since: new Date().toISOString() };
     let turn = runs.find((r) => r.member === name && r.status === "running");
     if (!turn) {
       turn = { ...runs.find((r) => r.member === name), id: run++, status: "running", ended_at: null, error: null };
@@ -542,6 +553,16 @@ index 81c0f4a..5d11e90 100644
     const q = url.searchParams;
     if (path === "/groups") return groups;
     if (path === "/health") return { ok: true, version: "0.1.81" };
+    if (path === "/pause") {
+      const project = body?.project ?? null;
+      const on = method === "POST";
+      const since = "2026-01-15T10:00:00Z";
+      return {
+        all: on && project === null ? since : null,
+        projects: on && project !== null ? [{ project, since }] : [],
+        waiting: on ? [{ project: project ?? groups[0].id, members: 3 }] : [],
+      };
+    }
     if (path === "/remote/host")
       return { enabled: false, port: null, addresses: [], name: "", invite: null, requests: [], devices: [] };
     if (/^\/engines\/\w+\/models$/.test(path))
@@ -673,5 +694,5 @@ index 81c0f4a..5d11e90 100644
     close() {}
   };
   localStorage.setItem("quattro.seen", JSON.stringify(Object.fromEntries(groups.map((g) => [g.id, 99_999]))));
-  window.look = { step };
+  window.look = { step, update: (waits_for) => send({ kind: "draining", waits_for }) };
 })();

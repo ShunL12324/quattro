@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Icon, LogoMark, Wordmark } from "../design";
 import { iconMotion } from "../design/helpers";
 import { inTauri } from "../lib/api";
-import { useStore } from "../lib/store";
+import { actions, useStore } from "../lib/store";
 import { tip } from "../ui/tooltip";
 import { isMac, win } from "./platform";
 
@@ -23,8 +23,10 @@ const SWITCH_QUIET_MS = 10_000;
 /** A version switch that takes a while (members finishing their turn): the floating pill below the
  *  header row, the details on hover. */
 function SwitchHint() {
-  const { t } = useTranslation("app");
+  const { t, i18n } = useTranslation("app");
   const draining = useStore((s) => s.draining && s.connected !== false);
+  const names = useStore((s) => s.waitsFor);
+  const [asked, setAsked] = useState(false);
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (!draining) return;
@@ -32,13 +34,31 @@ function SwitchHint() {
     return () => {
       clearTimeout(timer);
       setShown(false);
+      setAsked(false);
     };
   }, [draining]);
   if (!shown) return null;
+  const list = new Intl.ListFormat(i18n.language, { type: "conjunction" });
   return (
     <div className="connection-status switch-status" role="status" {...tip(t("shell.draining"))}>
       <span className="switch-dot" />
-      {t("shell.drainingShort")}
+      <span className="clip">
+        {names.length ? t("shell.waitsFor", { names: list.format(names) }) : t("shell.drainingShort")}
+      </span>
+      {names.length > 0 && (
+        <button
+          type="button"
+          className="btn mini"
+          disabled={asked}
+          {...tip(t("shell.switchNowTip"))}
+          onClick={() => {
+            setAsked(true);
+            void actions.switchNow();
+          }}
+        >
+          {t("shell.switchNow")}
+        </button>
+      )}
     </div>
   );
 }
