@@ -98,6 +98,19 @@ describe("a crowd", () => {
     expect(crowd.lift).toBe(0);
   });
 
+  it("lets one of several who come at once use the lift; the others, and who has a question, are simply here", () => {
+    const crowd = new Crowd();
+    crowd.seat(people("work"), room(1), 0);
+    crowd.step(0);
+    crowd.seat(people("work", "ask", "free", "stuck", "free", "free"), room(6), 0.1);
+    crowd.step(0.2);
+    expect(crowd.away()).toEqual(["p2"]);
+    expect(crowd.people[1].clip).toBe("ask");
+    expect(run(crowd, 0.3, 15).most).toBe(1);
+    expect(crowd.away()).toEqual([]);
+    expect(seatedAt(crowd)).toBe(true);
+  });
+
   it("keeps everybody on the floor and in the aisles", () => {
     for (const n of [2, 5, 9, 12, 20]) {
       const crowd = new Crowd();

@@ -24,7 +24,11 @@ export type Told =
   | { what: "front"; on: boolean };
 /** What it hears: `drawn` once for each canvas; `lost`: the graphics card is gone. */
 export type Heard =
-  { what: "ready" } | { what: "drawn"; id: number } | { what: "lost" } | { what: "failed"; why: string };
+  | { what: "ready" }
+  | { what: "drawn"; id: number }
+  | { what: "away"; id: number; names: string[] }
+  | { what: "lost" }
+  | { what: "failed"; why: string };
 
 /** How visible the others are while one is pointed at (as with the pictures). */
 const FAINT = 0.4;
@@ -40,6 +44,8 @@ interface Place {
   pointed: string | null;
   shown: boolean;
   drawn: boolean;
+  /** Who is not at the desk, as the page knows it. */
+  away: string;
   colours: Record<string, string>;
   /** The empty room, drawn anew only when it is looked at from elsewhere. */
   ground: OffscreenCanvas;
@@ -99,6 +105,8 @@ function draw(id: number, p: Place) {
   p.pen.clearRect(0, 0, w, h);
   p.pen.drawImage(p.ground, 0, 0);
   p.pen.drawImage(office.canvas, 0, office.canvas.height - h, w, h, 0, 0, w, h);
+  const names = p.crowd.away();
+  if (p.away !== (p.away = names.join())) page.postMessage({ what: "away", id, names });
   if (p.drawn) return;
   p.drawn = true;
   page.postMessage({ what: "drawn", id });
@@ -139,7 +147,16 @@ page.onmessage = ({ data: m }) => {
   }
   if (m.what === "open") {
     const pen = m.canvas.getContext("2d")!;
-    const fresh = { layout: null, pointed: null, shown: false, drawn: false, colours: {}, groundOf: null, css: 1 };
+    const fresh = {
+      layout: null,
+      pointed: null,
+      shown: false,
+      drawn: false,
+      away: "",
+      colours: {},
+      groundOf: null,
+      css: 1,
+    };
     places.set(m.id, { canvas: m.canvas, pen, crowd: new Crowd(), ground: new OffscreenCanvas(1, 1), ...fresh });
     return;
   }

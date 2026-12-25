@@ -165,6 +165,18 @@
   top: -7%;
   left: 50%;
 }
+/* (its person is on the way somewhere: no mark over an empty chair) */
+.office-figure[data-away] > i {
+  display: none;
+}
+/* turns the rooms back: only for rooms that can be turned */
+.turn-back {
+  display: none;
+}
+:has(+ .office-room [data-live]) > .turn-back,
+:has(+ .office-page [data-live]) > .turn-back {
+  display: inline-flex;
+}
 .office-figure > i svg {
   width: 70%;
   height: 70%;

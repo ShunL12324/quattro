@@ -73,6 +73,7 @@ function goTo(to: View) {
   });
 }
 export const goHome = () => goTo(HOME);
+export const isHome = () => Math.abs(near(view.turn - HOME.turn)) < 0.01 && Math.abs(view.tilt - HOME.tilt) < 0.01;
 
 let aim: View | null = null;
 function key(e: KeyboardEvent) {
@@ -101,8 +102,11 @@ export function turnable(room: HTMLElement, signal: AbortSignal) {
     "pointerdown",
     (down) => {
       if (down.button !== 0 || !down.isPrimary) return;
+      // (a room that still glides stops under the hand)
+      if (next) play(() => true);
+      // (a drag goes on until it is let go, whatever changes in the room meanwhile)
       const over = new AbortController();
-      const on = { signal: AbortSignal.any([over.signal, signal]) };
+      const on = { signal: over.signal };
       // (half a turn from one edge of the room to the other)
       const per = Math.PI / room.clientWidth;
       let [x, y, dragging] = [down.clientX, down.clientY, false];

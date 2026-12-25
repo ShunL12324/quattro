@@ -19,6 +19,18 @@ function imageOf(url: string) {
   return img;
 }
 
+/** Calls `see` when the window comes to a screen of another scale: a size on the page does not change by that. */
+export function onScale(see: () => void, signal: AbortSignal) {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+    "change",
+    () => {
+      see();
+      onScale(see, signal);
+    },
+    { once: true, signal },
+  );
+}
+
 /** How visible the others are while one is pointed at. */
 const FAINT = 0.4;
 
@@ -57,7 +69,7 @@ export const stills = (
     },
     { signal: over.signal },
   );
-  const size = new ResizeObserver(() => {
+  const fit = () => {
     const w = Math.round(canvas.clientWidth * devicePixelRatio);
     const h = Math.round(canvas.clientHeight * devicePixelRatio);
     if (w === canvas.width && h === canvas.height) return;
@@ -65,8 +77,10 @@ export const stills = (
     canvas.height = h;
     pen.imageSmoothingQuality = "high";
     again();
-  });
+  };
+  const size = new ResizeObserver(fit);
   size.observe(canvas);
+  onScale(fit, over.signal);
   again();
   const stop = people.some((p) => p.doing === "work") ? onBeat(canvas, paint) : undefined;
   return () => {

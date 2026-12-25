@@ -48,7 +48,9 @@ export const Room = memo(function Room({
   const { box, seats } = layout;
   const height = useMemo(() => layoutFor(Math.max(team, count), LIVE).box.height, [team, count]);
   const figures = useRef<HTMLDivElement>(null);
-  useEffect(() => painter(figures.current!, people, layout, id), [people, layout, id]);
+  // (before the members are known the room is no empty one that they come into: they were here)
+  const known = team + count > 0;
+  useEffect(() => (known ? painter : stills)(figures.current!, people, layout, id), [known, people, layout, id]);
   return (
     <div
       className={`office-room${count ? "" : " empty"}`}
