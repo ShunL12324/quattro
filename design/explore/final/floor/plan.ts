@@ -116,6 +116,8 @@ const BETWEEN = 26;
 /** Units are never drawn smaller or larger than this (px). */
 const SMALLEST = 46;
 const LARGEST = 84;
+/** When not all fits: large enough to read, small enough to see several groups at once. */
+const READABLE = 60;
 
 export interface Pack {
   scale: number;
@@ -157,8 +159,8 @@ export function pack(pods: Pod[], room: Room): Pack {
     if (high < SMALLEST && r > 1) break;
     let [lo, hi] = [SMALLEST, Math.max(SMALLEST, Math.min(LARGEST, high))];
     if (fill(r, lo).width > w) {
-      // it does not all fit: as large as the height allows, with as many rows as stay readable
-      if (scale <= SMALLEST) [rows, scale] = [r, Math.min(LARGEST, high)];
+      // it does not all fit: with as many rows as stay readable
+      if (scale <= SMALLEST) [rows, scale] = [r, Math.min(READABLE, high)];
       continue;
     }
     for (let i = 0; i < 12; i++) {

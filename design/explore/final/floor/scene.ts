@@ -3,17 +3,21 @@
 import {
   type BufferGeometry,
   Color,
+  CustomBlending,
   DataTexture,
   DynamicDrawUsage,
   FloatType,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   OrthographicCamera,
   PlaneGeometry,
   RGBAFormat,
   Scene,
   ShaderMaterial,
+  SrcAlphaFactor,
   Vector4,
   WebGLRenderer,
 } from "three";
@@ -164,7 +168,7 @@ const GROUND = {
     precision highp float; uniform vec4 uGround;
     ${COMMON}
     void main() {
-      float a = uGround.a * edge(120.0, 56.0, 72.0);
+      float a = uGround.a * edge(min(260.0, uBox.x / uBox.z * 0.25), 70.0, 96.0);
       // (so soft a fade would show its steps)
       a += (fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
       gl_FragColor = vec4(uGround.rgb, clamp(a, 0.0, 1.0));
@@ -271,7 +275,12 @@ export class Stage {
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(Math.sin(TURN) * Math.cos(TILT), -Math.cos(TURN) * Math.cos(TILT), Math.sin(TILT));
     this.camera.lookAt(0, 0, 0);
-    const flat = { transparent: true, depthWrite: false, depthTest: false, uniforms: this.look };
+    // (three.js draws what it calls transparent last; these lie on the ground, under everything)
+    const flat = {
+      ...{ depthWrite: false, depthTest: false, uniforms: this.look, blending: CustomBlending },
+      ...{ blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor },
+      ...{ blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor },
+    };
     const quad = new PlaneGeometry(1, 1);
     this.add(new Many(quad, new ShaderMaterial({ ...GROUND, ...flat }), { iNone: 1 }, -3)).push(0);
     this.patches = this.add(new Many(quad, new ShaderMaterial({ ...PATCHES, ...flat }), { iAt: 4, iTone: 4 }, -2));
