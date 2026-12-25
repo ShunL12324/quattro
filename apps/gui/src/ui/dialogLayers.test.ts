@@ -1,17 +1,21 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { closeDialogs, layers } from "./dialogLayers";
 
 afterEach(() => {
   layers.length = 0;
-  document.body.innerHTML = "";
 });
 
 test("closes the open dialogs from the top, unless a text is being written in one", () => {
   const closed: string[] = [];
-  layers.push({ close: vi.fn(() => void closed.push("under")) }, { close: vi.fn(() => void closed.push("top")) });
-  document.body.innerHTML = `<dialog class="dialog-layer" open><textarea></textarea></dialog>`;
-  const field = document.querySelector("textarea")!;
+  const open = (name: string) => {
+    const el = document.createElement("div");
+    layers.push({ el, close: () => void closed.push(name) });
+    return el;
+  };
+  const field = document.createElement("textarea");
+  open("under").append(field);
+  open("top");
   field.value = "half a thought";
   expect(closeDialogs()).toBe(false);
   expect(closed).toEqual([]);

@@ -670,19 +670,41 @@ export function Settings() {
         <div className="settings-dialog">
           <aside className="settings-nav" aria-label={t("sections.nav")}>
             <h1>{t("title")}</h1>
-            {SECTIONS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-pressed={section === s.id}
-                onClick={() => actions.appSettings(s.id)}
-              >
-                <Icon name={s.icon} size={17} />
-                <span>{t(`sections.${s.id}`)}</span>
-              </button>
-            ))}
+            {/* one Tab stop: the arrows move between sections, as in a tab list */}
+            <div
+              className="settings-tabs"
+              role="tablist"
+              aria-orientation="vertical"
+              onKeyDown={(e) => {
+                if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+                const from = SECTIONS.findIndex((s) => s.id === section);
+                const i =
+                  e.key === "Home"
+                    ? 0
+                    : e.key === "End"
+                      ? SECTIONS.length - 1
+                      : (from + (e.key === "ArrowDown" ? 1 : -1) + SECTIONS.length) % SECTIONS.length;
+                e.preventDefault();
+                e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[i]?.focus();
+                actions.appSettings(SECTIONS[i].id);
+              }}
+            >
+              {SECTIONS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={section === s.id}
+                  tabIndex={section === s.id ? 0 : -1}
+                  onClick={() => actions.appSettings(s.id)}
+                >
+                  <Icon name={s.icon} size={17} />
+                  <span>{t(`sections.${s.id}`)}</span>
+                </button>
+              ))}
+            </div>
           </aside>
-          <section className="settings-body">
+          <section className="settings-body" role="tabpanel" aria-label={t(`sections.${section}`)}>
             <h2>{t(`sections.${section}`)}</h2>
             {section === "appearance" && (
               <div className="stack">
