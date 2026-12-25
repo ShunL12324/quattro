@@ -47,8 +47,13 @@ export const P = {
   mug: 38,
   sheet: 39,
   tilt: 40,
+  /** 0: the phone lies on the desk, 1: it is in the left hand. */
+  phone: 41,
+  /** How far the left hand is at the ear, wherever that is just now. */
+  ear: 42,
+  headset: 43,
 } as const;
-export const SIZE = 41;
+export const SIZE = 44;
 export type Pose = Float64Array;
 
 /** The seat of a chair, the desk's top, and how far back somebody sits. */
@@ -88,11 +93,17 @@ export function stand(p: Pose, b: Build) {
   p[P.eyes] = 1;
 }
 
+/** Where the phone and the drink stand on the own desk. */
+export const PHONE = [0.46, -0.41, DESK + 0.012] as const;
+export const DRINK = [-0.45, -0.41, DESK] as const;
+
 /** The bones in the order of the figures' file, the things people carry last. */
-export const BONES = [
+export const BAKED = [
   ...["root", "hips", "chest", "armL", "foreL", "handL", "armR", "foreR", "handR", "head", "brows", "eyes", "open"],
   ...["smile", "legL", "shinL", "footL", "legR", "shinR", "footR", "folder", "card", "mug", "sheet"],
 ] as const;
+/** With those of the things made here (things.ts). */
+export const BONES = [...BAKED, "phone", "headset", "drink"] as const;
 /** Numbers a person takes: three rows of four for every bone. */
 export const STRIDE = BONES.length * 12;
 
@@ -174,6 +185,7 @@ function limbTurn(m: M3, dx: number, dy: number, dz: number, nx: number, ny: num
 }
 
 const hand = { L: [0, 0, 0], R: [0, 0, 0] };
+const wanted: Pose = new Float64Array(3);
 
 /** An arm or a leg: from its joint to the place wanted, bent towards the pole. Returns where it ends. */
 function limb(
@@ -182,7 +194,7 @@ function limb(
   ax: number,
   ay: number,
   az: number,
-  p: Pose,
+  p: ArrayLike<number>,
   target: number,
   px: number,
   py: number,
@@ -275,6 +287,12 @@ export function solve(p: Pose, b: Build, out: Float32Array, to: number) {
   const smile = open < 0.3 ? 1 : 0.01;
   face(13, -0.115, 0, smile, smile, smile);
 
+  // a hand at the ear goes where the head goes
+  const ear = (i: number, x: number, y: number, z: number) =>
+    HEAD[i * 3] * x + HEAD[i * 3 + 1] * y + HEAD[i * 3 + 2] * z + (i ? (i > 1 ? nz : ny) : nx);
+  for (let i = 0; i < 3; i++)
+    wanted[i] = p[P.handL + i] + (ear(i, b.head * 1.15 + 0.05, -0.07, mid - 0.09) - p[P.handL + i]) * p[P.ear];
+
   for (const s of [1, -1] as const) {
     const [first, target, pole, end] =
       s > 0 ? ([3, P.handL, P.poleL, hand.L] as const) : ([6, P.handR, P.poleR, hand.R] as const);
@@ -285,8 +303,8 @@ export function solve(p: Pose, b: Build, out: Float32Array, to: number) {
       cx + CHEST[0] * jx + CHEST[2] * jz,
       cy + CHEST[3] * jx + CHEST[5] * jz,
       cz + CHEST[6] * jx + CHEST[8] * jz,
-      p,
-      target,
+      s > 0 ? wanted : p,
+      s > 0 ? 0 : target,
       p[pole],
       p[pole + 1],
       p[pole + 2],
@@ -339,6 +357,42 @@ export function solve(p: Pose, b: Build, out: Float32Array, to: number) {
   const [mx, my, mz] = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2, (l[2] + r[2]) / 2];
   thing(20, p[P.folder], mx, my - 0.035, mz + 0.02, tilt, 0, 0);
   thing(21, p[P.card], l[0], l[1] - 0.02, l[2] + 0.05, 0, tilt, 0.45);
-  thing(22, p[P.mug], r[0] + 0.045, r[1] - 0.055, r[2], tilt, 0, 0);
+  out.fill(0, row(22), row(23));
   thing(23, p[P.sheet], l[0] - 0.05, l[1] - 0.04, l[2] + 0.06, tilt - 0.75, 0, 0.1);
+  // these stay where they are on the desk until a hand takes them
+  const to1 = (v: number) => Math.min(1, Math.max(0, v));
+  const [call, drinks] = [to1(p[P.phone]), to1(p[P.mug])];
+  const between = (a: number, c: number, k: number) => a + (c - a) * k;
+  euler(
+    TURN,
+    between(0, p[P.head] + 0.4, call),
+    between(-Math.PI / 2, p[P.head + 1] - 0.12, call),
+    between(1.35, p[P.head + 2], call),
+  );
+  bone(
+    out,
+    row(24),
+    TURN,
+    between(PHONE[0], l[0] - 0.035, call),
+    between(PHONE[1], l[1] - 0.01, call),
+    between(PHONE[2], l[2] + 0.045, call),
+    0,
+    0,
+    0,
+  );
+  const set = grown(p[P.headset]) * b.head;
+  const [ex, ey, ez] = [HEAD[2] * mid + nx, HEAD[5] * mid + ny, HEAD[8] * mid + nz];
+  bone(out, row(25), HEAD, ex, ey, ez, 0, 0, 0, set, set, set);
+  euler(TURN, tilt * drinks, 0, 0);
+  bone(
+    out,
+    row(26),
+    TURN,
+    between(DRINK[0], r[0] + 0.045, drinks),
+    between(DRINK[1], r[1] - 0.055, drinks),
+    between(DRINK[2], r[2] - 0.05, drinks),
+    0,
+    0,
+    0,
+  );
 }

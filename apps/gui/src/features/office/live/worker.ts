@@ -5,6 +5,7 @@ import { type Act } from "./acts";
 import { Crowd } from "./crowd";
 import { loadKit } from "./figures";
 import { Office } from "./scene";
+import { drawSigns } from "./signs";
 
 /** What the page tells: `id` is one canvas on it. */
 export type Told =
@@ -106,6 +107,9 @@ function draw(id: number, p: Place) {
   p.pen.clearRect(0, 0, w, h);
   p.pen.drawImage(p.ground, 0, 0);
   p.pen.drawImage(office.canvas, 0, office.canvas.height - h, w, h, 0, 0, w, h);
+  drawSigns(p.pen, p.crowd.signs(now), view, box, w / p.css, (name) =>
+    p.pointed !== null && p.pointed !== name ? FAINT : 1,
+  );
   const names = p.crowd.away();
   if (p.away !== (p.away = names.join())) page.postMessage({ what: "away", id, names });
   if (p.drawn) return;

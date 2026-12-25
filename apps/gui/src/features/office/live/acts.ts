@@ -5,8 +5,8 @@ import { type DaemonEvent, type Member } from "../../../lib/api";
 export interface Act {
   what: "discuss" | "hand";
   who: string;
-  /** Whom they go to. */
-  to: string;
+  /** Whom they call, or go to. */
+  to: string[];
 }
 
 /** What an event of the daemon lets somebody do; null for all the others. */
@@ -15,12 +15,12 @@ export function actOf(e: DaemonEvent, members: Record<number, Member[] | undefin
   if (e.kind === "message") {
     const { sender, mentions, kind } = e.message;
     if (kind !== "chat" || !isMember(sender)) return null;
-    const to = mentions.find((name) => name !== sender && isMember(name));
-    return to ? { what: "discuss", who: sender, to } : null;
+    const to = [...new Set(mentions)].filter((name) => name !== sender && isMember(name));
+    return to.length ? { what: "discuss", who: sender, to } : null;
   }
   if (e.kind === "handed_back") {
     const lead = members[e.group_id]?.find((m) => m.is_lead);
-    return lead ? { what: "hand", who: e.member, to: lead.name } : null;
+    return lead ? { what: "hand", who: e.member, to: [lead.name] } : null;
   }
   return null;
 }
