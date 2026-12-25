@@ -638,6 +638,11 @@
   color: var(--muted);
 }
 
+/* under the subtasks it adds to */
+.task-card > .task-more {
+  margin-left: var(--u8);
+}
+
 /* Task rows */
 .task-card {
   display: flex;
