@@ -20,6 +20,8 @@ let made: Promise<Worker | null> | null = null;
 let ready: Worker | null = null;
 /** What the rooms on the page do when the graphics card is taken away. */
 const onLoss = new Set<() => void>();
+/** Empty rooms: nothing is loaded for them, but they join in once it is. */
+const onReady = new Set<() => void>();
 
 interface Place {
   id: number;
@@ -116,8 +118,10 @@ async function make(): Promise<Worker | null> {
     };
     worker.onmessage = ({ data: m }: MessageEvent<Heard>) => {
       if (ended) return;
-      if (m.what === "ready") done((ready = worker));
-      else if (m.what === "away") moved.get(m.id)?.(m.names);
+      if (m.what === "ready") {
+        done((ready = worker));
+        for (const join of [...onReady]) join();
+      } else if (m.what === "away") moved.get(m.id)?.(m.names);
       else if (m.what === "drawn") drawn.get(m.id)?.();
       else if (m.what === "failed") failed(m.why);
       else lost();
@@ -140,6 +144,7 @@ function coloursOf(el: Element) {
     lift: of("pane"),
     "lift side": of("wall"),
     "lift top": of("rim"),
+    "lift door": of("door"),
     "lift cabin": of("cabin"),
   };
 }
@@ -283,7 +288,7 @@ export const live: Painter = (host, people, layout, room) => {
     if (ready) return show(ready);
     still();
     if (!made) {
-      if (!people.length) return;
+      if (!people.length) return void onReady.add(join);
       // (three.js and the people are 2 MB: only for a room that is looked at, never while the app starts)
       await inView(host, over.signal);
     }
@@ -291,6 +296,10 @@ export const live: Painter = (host, people, layout, room) => {
     if (!over.signal.aborted && worker && !reduced() && !stop) show(worker);
   };
 
+  const join = () => {
+    onReady.delete(join);
+    void raise();
+  };
   const lost = () => {
     still();
     // another try, a little later
@@ -305,6 +314,7 @@ export const live: Painter = (host, people, layout, room) => {
   return () => {
     over.abort();
     onLoss.delete(lost);
+    onReady.delete(join);
     motion.disconnect();
     stop?.abort();
     undo?.();

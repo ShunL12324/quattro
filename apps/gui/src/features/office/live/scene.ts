@@ -4,6 +4,7 @@ import {
   BoxGeometry,
   BufferAttribute,
   type BufferGeometry,
+  Color,
   DataTexture,
   DynamicDrawUsage,
   FloatType,
@@ -185,7 +186,7 @@ export class Office {
     this.spots.mesh.renderOrder = -1;
     this.desks = this.add(new Many(kit.furniture.desk, things, { iAt: 4 }));
     const leaf = new BoxGeometry(LIFT.w / 2 - 0.02, 0.03, LIFT.h - 0.14).translate(0, 0, (LIFT.h - 0.14) / 2);
-    const grey = new Float32Array(leaf.attributes.position.count * 3).fill(0.2);
+    const grey = new Float32Array(leaf.attributes.position.count * 3);
     this.doors = this.add(new Many(leaf.setAttribute("color", new BufferAttribute(grey, 3)), things, { iAt: 4 }));
     for (const figure of kit.figures)
       this.bodies.set(figure.who, {
@@ -199,6 +200,18 @@ export class Office {
     this.scene.add(many.mesh);
     return many;
   }
+
+  /** The doors of the lift, in the colour the drawn ones have in the theme. */
+  dress(doors: string) {
+    if (doors === this.dressed) return;
+    this.dressed = doors;
+    // (the light in the scene makes it a little brighter)
+    const { r, g, b } = new Color(doors).multiplyScalar(0.83);
+    const a = this.doors.mesh.geometry.attributes.color as BufferAttribute;
+    for (let i = 0; i < a.count; i++) a.setXYZ(i, r, g, b);
+    a.needsUpdate = true;
+  }
+  private dressed = "";
 
   /** Lets the driver build the shaders beside the page instead of holding it up. */
   async ready() {
