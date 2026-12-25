@@ -5,9 +5,9 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card, type Member, type Proof } from "../../lib/api";
-import { cardIndex, subtasks } from "../../lib/cards";
+import { cardIndex, stepsAtHand, subtasks } from "../../lib/cards";
 import { shownName } from "../../lib/format";
-import { actions, useStore } from "../../lib/store";
+import { actions, EMPTY, useStore } from "../../lib/store";
 import { Since } from "../../ui/Since";
 import { Unfold } from "../../ui/Unfold";
 import { currentAction, useLiveRun } from "../runs/format";
@@ -153,7 +153,11 @@ function StepRow({
   const works =
     !!run && !done && c.status === "doing" && member?.status === "working" && (run.card_id ?? only) === c.id;
   const asks = c.flags.includes("needs") || (c.open?.kind === "question" && member?.waiting?.kind === "boss");
-  const stuck = c.flags.includes("blocked") || c.open?.kind === "problem";
+  // (its member's last turn ended in an error)
+  const failed = useStore(
+    (s) => member?.status === "error" && stepsAtHand(s.cards[groupId] ?? EMPTY, member.name).some((x) => x.id === c.id),
+  );
+  const stuck = failed || c.flags.includes("blocked") || c.open?.kind === "problem";
   const mark: Mark = done
     ? "done"
     : asks
@@ -171,6 +175,8 @@ function StepRow({
     <ActionLine action={currentAction(member)} live />
   ) : waits.length ? (
     t("thread.waitsOn", { what: waits.join(t("common:listSeparator")) })
+  ) : failed ? (
+    t("thread.state.failed")
   ) : stuck ? (
     c.flags.includes("blocked") ? (
       t("common:flag.blocked")
