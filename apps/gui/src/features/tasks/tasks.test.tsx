@@ -242,6 +242,24 @@ describe("Silver D6 tasks", () => {
     expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Renamed parent" });
   });
 
+  it("says on a subtask's row on the board that it is blocked or waits for the boss", () => {
+    const needs = { ...CARDS[1], id: 13, flags: ["needs"], waiting_on: [] } as Card;
+    const parent = { ...CARDS[0], children: [11, 12, 13] };
+    const el = render(
+      <TaskRow
+        card={parent}
+        cards={[parent, CARDS[1], CARDS[2], needs]}
+        members={MEMBERS}
+        forms={{}}
+        busy={new Set()}
+      />,
+    );
+    const flags = (id: number) =>
+      [...el.querySelectorAll(`.child-task-row[data-sub="${id}"] .task-flag`)].map((f) => f.textContent);
+    expect(flags(11)).toEqual(["common:flag.blocked", "waitsOn"]);
+    expect(flags(13)).toEqual(["common:flag.needs"]);
+  });
+
   it("reads the body the list left out, and does not offer to edit before it is there", async () => {
     const editItem = (el: HTMLElement) => {
       const tools = el.querySelector<HTMLElement>(".page-tools")!;
