@@ -239,10 +239,13 @@ export class Stage {
   private readonly all: Many[] = [];
   private readonly shapes = {} as Record<Shape, Many>;
   private readonly bodies = new Map<string, Many>();
+  /** The same, for whoever is half there: the floor shows through them. */
+  private readonly faint = new Map<string, Many>();
   private readonly patches: Many;
   private readonly spots: Many;
   private readonly phones: Many;
   private readonly headsets: Many;
+  private readonly faintHeadsets: Many;
   private readonly drinks: Many[];
   private readonly bones = { value: table(64) };
   private rows = 0;
@@ -294,6 +297,12 @@ export class Stage {
     this.headsets = own(headset());
     this.drinks = drinks().map(own);
     for (const f of kit.figures) this.bodies.set(f.who, own(f.geometry));
+    const through = people.clone();
+    Object.assign(through, { uniforms: people.uniforms, blending: CustomBlending });
+    Object.assign(through, { blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
+    const half = (shape: BufferGeometry) => this.add(new Many(shape, through, { iAt: 4, iRow: 2 }, 1));
+    for (const f of kit.figures) this.faint.set(f.who, half(f.geometry));
+    this.faintHeadsets = half(headset());
   }
   private add(many: Many) {
     this.scene.add(many.mesh);
@@ -325,7 +334,7 @@ export class Stage {
   thing(shape: Shape, x: number, y: number, a: number, seen: number, dim: number, on = 0, page = 0) {
     this.shapes[shape].push(x, y, a, seen, dim, on, page);
   }
-  /** Somebody, in a pose. `desk`: where their own things stand, a drink of this kind among them. */
+  /** Somebody, in a pose. `past`: how much of them is left while a text is before them. `desk`: where their own things stand, a drink of this kind among them. */
   person(
     who: string,
     pose: Pose,
@@ -336,6 +345,7 @@ export class Stage {
     dim: number,
     wears: boolean,
     desk: { x: number; y: number; a: number; drink: number } | null,
+    past = 1,
   ) {
     const row = this.rows++;
     if (row >= this.bones.value.image.height) {
@@ -345,8 +355,9 @@ export class Stage {
       this.bones.value = more;
     }
     solve(pose, this.build(who), this.bones.value.image.data as Float32Array, row * STRIDE);
-    this.bodies.get(this.known(who))!.push(x, y, a, seen, row, dim);
-    if (wears) this.headsets.push(x, y, a, seen, row, dim);
+    const half = past < 1;
+    (half ? this.faint : this.bodies).get(this.known(who))!.push(x, y, a, seen * past, row, dim);
+    if (wears) (half ? this.faintHeadsets : this.headsets).push(x, y, a, seen * past, row, dim);
     if (!desk) return;
     this.phones.push(desk.x, desk.y, desk.a, seen, row, dim);
     this.drinks[desk.drink].push(desk.x, desk.y, desk.a, seen, row, dim);
