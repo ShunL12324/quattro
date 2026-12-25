@@ -1,4 +1,4 @@
-// The 任务 tab: the board. An opened card's detail is a modal over the window (app/App.tsx, #617);
+// The 任务 tab: the board. An opened card's detail is a page over the panel (app/App.tsx);
 // the board keeps its row marked meanwhile.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
