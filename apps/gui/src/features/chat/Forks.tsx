@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { goTo } from "../../lib/focus";
 import { plain } from "../../lib/format";
+import { useNewLook } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
@@ -16,6 +17,14 @@ export function NewThread({ groupId }: { groupId: number }) {
   const origin = useGroup(groupId)?.origin;
   const from = useGroup(origin?.thread);
   const said = useStore((s) => s.messages[origin?.thread ?? 0]?.find((m) => m.id === origin?.message));
+  const newLook = useNewLook();
+  if ((!origin || !from) && newLook)
+    return (
+      <div className="new-thread">
+        <h2>{t("newThread.ask")}</h2>
+        <p>{t("newThread.how")}</p>
+      </div>
+    );
   if (!origin || !from)
     return (
       <div className="new-thread">
@@ -38,7 +47,7 @@ export function NewThread({ groupId }: { groupId: number }) {
       )}
       <p>
         {from.project === undefined
-          ? t("newThread.fromMain")
+          ? t(newLook ? "newThread.fromHeadquarters" : "newThread.fromMain")
           : origin.message === null
             ? t("newThread.whole", { thread })
             : t("newThread.fromThread")}
