@@ -428,9 +428,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
             className="nav-row rail-util update-row"
             disabled={update.kind !== "ready"}
             {...tip(update.kind === "ready" ? t("update.title", { version: update.update.version }) : updateLabel)}
-            onClick={() => {
-              if (update.kind === "ready") void installUpdate(update.update);
-            }}
+            onClick={() => void installUpdate()}
           >
             <Icon name="update" size={18} />
             <span className="wide clip fill">{updateLabel}</span>

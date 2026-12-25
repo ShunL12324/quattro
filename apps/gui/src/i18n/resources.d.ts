@@ -1104,7 +1104,7 @@ export interface Resources {
       "check": "Check for updates";
       "install": "Update and restart";
       "auto": "Check for updates automatically";
-      "autoHelp": "At launch and every 6 hours; the title bar shows when an update is ready";
+      "autoHelp": "At launch and every hour; the sidebar shows when an update is ready";
       "note": "The update downloads first, then the app restarts. Members' running turns are not interrupted: they finish, then the new background service takes over.";
       "status": {
         "checking": "Checking…";
