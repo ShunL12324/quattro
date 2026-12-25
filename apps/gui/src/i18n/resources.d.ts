@@ -284,6 +284,15 @@ export interface Resources {
       "quiet": "Nobody is at work in this project.";
       "turnBack": "Turn the room back";
       "allFree": "Everybody is free";
+      "lead": "Hands out the work";
+      "resting_one": "{{count}} free";
+      "resting_other": "{{count}} free";
+      "asks": "Has a question";
+      "answered": "Answered · {{name}} goes on";
+      "atWork_one": "{{count}} at work";
+      "atWork_other": "{{count}} at work";
+      "more": "More threads";
+      "resize": "Drag to make the office larger or smaller";
     };
   };
   "changes": {

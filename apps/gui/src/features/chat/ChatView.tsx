@@ -4,7 +4,16 @@
 // anchored to its end: it opens at the newest message and follows new ones while the reader is there;
 // older pages arriving above and rows growing out of view keep the reader's rows where they are.
 import { measureElement, useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -18,6 +27,7 @@ import { isPaused } from "../../lib/pause";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { projectOf, threadTitle } from "../../lib/threads";
+import { bandHeight, onBandHeight } from "../office/band/height";
 import { Asides } from "./Asides";
 import {
   applyFindHighlights,
@@ -241,6 +251,8 @@ export function ChatView({ groupId }: { groupId: number }) {
   useLayoutEffect(() => {
     for (const el of drawn.current.splice(0)) measureRow.current?.(el);
   });
+  // (the office band of the new look lies over the upper end of the chat)
+  const head = UNDER_HEAD + useSyncExternalStore(onBandHeight, bandHeight);
   // (the rows are not memoized against the virtualizer's functions: MessageRow is memo'd on its data)
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
@@ -262,8 +274,8 @@ export function ChatView({ groupId }: { groupId: number }) {
       return h;
     },
     overscan: OVERSCAN,
-    paddingStart: UNDER_HEAD,
-    scrollPaddingStart: UNDER_HEAD,
+    paddingStart: head,
+    scrollPaddingStart: head,
     scrollPaddingEnd: UNDER_DOCK,
     paddingEnd: PAD_END,
     anchorTo: "end",
@@ -333,7 +345,8 @@ export function ChatView({ groupId }: { groupId: number }) {
   const recordAnchor = useCallback(() => {
     const offset = virtualizer.scrollOffset ?? 0;
     const list = virtualizer.getVirtualItems();
-    const hit = list.find((it) => it.end - offset > 40) ?? list.find((it) => it.end - offset > 0);
+    const hit =
+      list.find((it) => it.end - offset > UNDER_HEAD + bandHeight()) ?? list.find((it) => it.end - offset > 0);
     if (hit) {
       anchor.current = { key: String(hit.key), top: hit.start - offset };
       scheduleCommit();
@@ -419,7 +432,8 @@ export function ChatView({ groupId }: { groupId: number }) {
         const rowEl = child as HTMLElement;
         if (!rowEl.dataset.key) continue;
         const rect = rowEl.getBoundingClientRect();
-        if (rect.bottom > top + UNDER_HEAD) return { atEnd: false, key: rowEl.dataset.key, top: rect.top - top };
+        if (rect.bottom > top + UNDER_HEAD + bandHeight())
+          return { atEnd: false, key: rowEl.dataset.key, top: rect.top - top };
       }
     }
     if (anchor.current) return { atEnd: false, key: anchor.current.key, top: anchor.current.top };
@@ -619,8 +633,22 @@ export function ChatView({ groupId }: { groupId: number }) {
   const renderedKeys = items.map((it) => it.key).join(",");
   // the rows not drawn, as space before and after the drawn ones (the space under the last row is the
   // stream's own padding, part of the list's total as paddingEnd)
-  const before = Math.max(0, (items[0]?.start ?? 0) - UNDER_HEAD);
+  const before = Math.max(0, (items[0]?.start ?? 0) - head);
   const after = Math.max(0, virtualizer.getTotalSize() - PAD_END - (items[items.length - 1]?.end ?? 0));
+
+  // The band above became higher or lower: the space over the first row changed with it, and the view goes along
+  // by as much, so that no message moves.
+  const prevHead = useRef(head);
+  useLayoutEffect(() => {
+    const by = head - prevHead.current;
+    prevHead.current = head;
+    const el = scroller.current;
+    if (!by || !el || atEnd.current) return;
+    el.style.overflowAnchor = "none";
+    el.scrollTop = (virtualizer.scrollOffset ?? 0) + by;
+    virtualizer.scrollOffset = el.scrollTop;
+    el.style.overflowAnchor = "auto";
+  }, [head, virtualizer]);
 
   // Keep the saved reading row current after settled commits, and re-sync after commits that land
   // while a width change is settling. At the end, the end is kept here: the list itself follows only a
@@ -676,20 +704,20 @@ export function ChatView({ groupId }: { groupId: number }) {
 
   // Activity disconnects layout effects before hiding this group and reconnects them on return: the
   // reading position (or being at the newest message) is kept across the switch.
-  const reading = useRef<{ end: boolean; offset: number } | null>(null);
+  const reading = useRef<{ end: boolean; offset: number; band: number } | null>(null);
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.style.overflowAnchor = atEnd.current ? "none" : "auto";
     const saved = reading.current;
     if (saved) {
       atEnd.current = saved.end;
       if (saved.end) virtualizer.scrollToEnd();
-      else virtualizer.scrollToOffset(saved.offset);
+      else virtualizer.scrollToOffset(saved.offset + bandHeight() - saved.band);
     }
     return () => {
       // from the list's own state: the element may already be hidden (no size, no offset)
       const offset = virtualizer.scrollOffset ?? 0;
       const end = atEnd.current || virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0) <= 2;
-      reading.current = { end, offset };
+      reading.current = { end, offset, band: bandHeight() };
     };
   }, [virtualizer]);
 

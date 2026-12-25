@@ -90,6 +90,8 @@ const [FRONT, BEHIND] = [30, 10];
 const GLIDE = 520;
 /** Until a new pose has come to rest (s). */
 const SETTLES = 1.8;
+/** So far from a side a text goes: clear of the picture's edge, and of the arrow. */
+const [EDGE, ARROW] = [14, 48];
 const ROOM = { top: 8, side: 20, bottom: 2 };
 
 /** Moves softly from one value to the next. */
@@ -295,6 +297,12 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
 
   function tell() {
     const more = { left: 0, right: 0 };
+    // (where there is more to a side, the arrow that goes there stands in the corner)
+    const slides = canSlide();
+    const [from, to] = [
+      slides && slid > 1 ? ARROW : EDGE,
+      width - (slides && slid < layout!.width - width - 1 ? ARROW : EDGE),
+    ];
     const places = order()
       .filter((s) => !isCorner(s.id))
       .map((s): Place => {
@@ -309,10 +317,10 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
           [-hx, -hy],
         ].map(([i, j]) => onScreen(x + i, y + j));
         const [left, right] = [min(label.x, corners[3].x), max(...corners.map((c) => c.x))];
-        const inside = (min(right, width - 14) - max(left, 14)) / max(1, right - left);
+        const inside = (min(right, width - EDGE) - max(left, EDGE)) / max(1, right - left);
         // (a text is never seen cut off: it goes before it reaches a side)
-        const cut = max(14 - label.x, label.x + s.text.width / view.px - (width - 14), 0);
-        const shown = max(0, min(1, (inside - 0.45) / 0.45, 1 - cut / 24)) * s.seen.value;
+        const cut = max(from - label.x, label.x + s.text.width / view.px - to, 0);
+        const shown = max(0, min(1, (inside - 0.45) / 0.45, 1 - cut / 12)) * s.seen.value;
         if ((s.group || s.id === FREE) && shown < 0.4) more[left < width / 2 ? "left" : "right"]++;
         return { id: s.id, corners, label, width: s.text.width / view.px, shown };
       });

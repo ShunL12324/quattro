@@ -20,6 +20,7 @@ import { ms, reduced, token } from "../design/motion";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
+import { OfficeBand } from "../features/office/band/OfficeBand";
 import { OfficePage } from "../features/office/OfficePage";
 import { DetailPage } from "../features/panel/DetailPage";
 import { closePages } from "../features/panel/pages";
@@ -595,6 +596,7 @@ export default function App() {
                   <GroupHeader />
                   <section className="main-body">
                     <GroupViews groupId={active} view={CachedChat} />
+                    {newLook && <OfficeBand key={`band-${project}`} project={project!} active={active} />}
                     {newLook && (
                       <div className="chat-pages" data-place={place ?? undefined}>
                         <GroupViews groupId={project!} view={CachedPlaces} />
