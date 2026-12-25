@@ -54,12 +54,15 @@ export function Actions({
   label,
   items,
   compact = false,
+  bar = false,
   icon = "more",
   triggerRef: externalRef,
 }: {
   label: string;
   items: Action[];
   compact?: boolean;
+  /** The size of a title bar's buttons. */
+  bar?: boolean;
   icon?: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
@@ -92,7 +95,11 @@ export function Actions({
 
   return (
     <>
-      {compact ? (
+      {bar ? (
+        <button className="ib" {...triggerProps}>
+          <Icon name={icon} size={18} />
+        </button>
+      ) : compact ? (
         <button className="tool mini" {...triggerProps}>
           <Icon name={icon} size={15} />
         </button>

@@ -504,6 +504,7 @@ index 81c0f4a..5d11e90 100644
       last_line: { who: "Dawei", text: "Waiting for the parcel service to answer." },
     }),
     group(8, "What do people search for and not find?", {
+      failed: ["Dawei"],
       last_at: ago(210),
       last_line: { who: "Tao", text: "The list is in the knowledge base." },
     }),
@@ -543,6 +544,29 @@ index 81c0f4a..5d11e90 100644
   }
 
   let send = () => {};
+  /** Threads stand still: the owner of one failed, one was stopped, nobody goes on with the third; and in
+   *  Headquarters the lead failed. */
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    runs.find((r) => r.member === "Chen").status = "stopped";
+    groups.find((g) => g.id === 7).failed = ["Dawei"];
+    groups.find((g) => g.id === 4).stopped = ["Chen"];
+    groups.find((g) => g.id === 8).failed = [];
+    for (const [id, name, status] of [
+      [7, "Dawei", "error"],
+      [4, "Chen", "stopped"],
+      [8, "Dawei", "idle"],
+      [MAIN, "Lin", "error"],
+    ])
+      send({ kind: "member", group_id: id, member: { ...teamOf(id).find((m) => m.name === name), status } });
+    for (const id of [7, 4, 8])
+      send({
+        kind: "work",
+        group_id: id,
+        work: { ...groups.find((g) => g.id === id).work, state: "stopped", since: ago(6) },
+      });
+  };
 
   const event = (kind, more) => send({ kind, group_id: OPEN, ...more });
   /** A member of the open thread begins a step, and a turn if it was at rest. */
@@ -645,6 +669,10 @@ index 81c0f4a..5d11e90 100644
     const words = here ? messages : (elsewhere[gid] ?? []);
     if (rest === "/office")
       return [...teamOf(MAIN), ...groups.filter((g) => g.project === gid && !g.closed_at).flatMap((g) => teamOf(g.id))];
+    if (rest === "" && method === "PATCH") {
+      if ("thread_tasks" in body) groups[0].thread_tasks = body.thread_tasks;
+      return groups.find((g) => g.id === gid);
+    }
     if (rest === "" && method === "GET")
       return {
         group: groups.find((g) => g.id === gid),
@@ -693,7 +721,7 @@ index 81c0f4a..5d11e90 100644
       };
     if (rest === "/runs")
       return runs
-        .filter((r) => (here || gid === 8) && (!q.get("member") || r.member === q.get("member")))
+        .filter((r) => (here || stopped || gid === 8) && (!q.get("member") || r.member === q.get("member")))
         .slice(0, Number(q.get("limit") ?? 20));
     if (rest === "/tree")
       return q.get("path")
@@ -753,5 +781,5 @@ index 81c0f4a..5d11e90 100644
     close() {}
   };
   localStorage.setItem("quattro.seen", JSON.stringify(Object.fromEntries(groups.map((g) => [g.id, 99_999]))));
-  window.look = { step, update: (waits_for) => send({ kind: "draining", waits_for }) };
+  window.look = { step, stop, update: (waits_for) => send({ kind: "draining", waits_for }) };
 })();

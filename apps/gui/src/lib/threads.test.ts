@@ -44,11 +44,19 @@ describe("arrange", () => {
   });
 });
 
-it("in the new look what stopped is apart from the questions, and what waits from those at work", () => {
-  const work = (state: ThreadState) => ({ work: { state, waiting_on: [], after: [] } as unknown as ThreadWork });
+it("in the new look what failed or was stopped is apart from the questions, and what waits from those at work", () => {
+  const work = (state: ThreadState) => ({
+    work: { state, owner: "kai", waiting_on: [], after: [] } as unknown as ThreadWork,
+  });
   const at = (n: number) => `2026-12-24T09:0${n}:00Z`;
   const list = [
-    thread(2, at(2), work("stopped")),
+    thread(2, at(2), { ...work("stopped"), failed: ["kai"] }),
+    thread(9, at(2), { ...work("stopped"), stopped: ["kai"] }),
+    thread(10, at(2), work("stopped")),
+    // (its owner failed while it waits, or with no goal; a helper that failed is the owner's matter)
+    thread(11, at(1), { ...work("waits"), failed: ["kai"] }),
+    thread(12, at(0), { ...work("idle"), failed: ["kai"] }),
+    thread(13, at(1), { ...work("idle"), failed: ["mira"] }),
     thread(3, at(3), work("waits")),
     thread(4, at(4), work("idle")),
     thread(5, at(5), work("working")),
@@ -59,10 +67,15 @@ it("in the new look what stopped is apart from the questions, and what waits fro
   expect(arrange(list, true).map((r) => `${r.id} ${r.part}`)).toEqual([
     "7 main",
     "6 needs",
-    "2 stopped",
+    "10 needs",
+    "2 failed",
+    "11 failed",
+    "12 failed",
+    "9 stopped",
     "5 busy",
+    "3 waits",
     "4 still",
-    "3 still",
+    "13 still",
     "8 done",
   ]);
 });
