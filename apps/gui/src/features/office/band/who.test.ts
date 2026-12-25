@@ -37,6 +37,25 @@ describe("the office floor", () => {
     expect([b.groups, b.free]).toEqual([[{ id: 2, standing: "working" }], 1]);
   });
 
+  it("has the Lead once: at a thread's desks, or else at their own", () => {
+    const threads = [main, thread(2), thread(3)];
+    const lead = (inMain: Partial<Member>, in2: Partial<Member>, in3: Partial<Member> = {}) => {
+      const b = band(threads, { 1: [at("lead", inMain)], 2: [at("lead", in2)], 3: [at("lead", in3)] });
+      expect([b.free, b.people.every((p) => p.lead)]).toEqual([0, true]);
+      return b.people.map((p) => p.at);
+    };
+    const [early, late] = ["2026-12-25T11:40:00+08:00", "2026-12-25T11:50:00+08:00"];
+    expect(lead({}, {})).toEqual([null]);
+    expect(lead(busy, {})).toEqual([null]);
+    expect(lead({}, busy)).toEqual(["2"]);
+    expect(lead(busy, busy)).toEqual(["2"]);
+    expect(lead({}, busy, busy)).toEqual(["2", "3"]);
+    // after a turn they stay where it was
+    expect(lead({ last_turn_at: early }, { last_turn_at: late })).toEqual(["2"]);
+    expect(lead({ last_turn_at: late }, { last_turn_at: early })).toEqual([null]);
+    expect(lead(busy, { last_turn_at: late })).toEqual([null]);
+  });
+
   it("seats somebody at work in two threads in both", () => {
     const b = band([main, thread(2), thread(3)], { 1: [at("mira")], 2: [at("mira", busy)], 3: [at("mira", busy)] });
     expect(b.people.map((p) => p.at)).toEqual(["2", "3"]);

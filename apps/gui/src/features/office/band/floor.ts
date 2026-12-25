@@ -32,7 +32,7 @@ export interface Person {
   /** The group they work in; null for whoever is free. */
   at: string | null;
   does: Does;
-  /** Has the desk of their own beside the groups. */
+  /** Has a desk of their own beside the groups, for when they are at none of these. */
   lead?: boolean;
 }
 export interface FloorState {
