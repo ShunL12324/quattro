@@ -432,6 +432,13 @@ export interface Resources {
       "unfold": "Show all";
       "fold": "Show less";
     };
+    "talk": {
+      "people": "{{names}} and {{count}} more";
+      "messages_one": "{{count}} message";
+      "messages_other": "{{count}} messages";
+      "says": "{{name}}: ";
+      "to": "to {{names}}";
+    };
     "composer": {
       "placeholder": "Message";
       "everyone": "Everyone (rarely needed)";
@@ -1220,7 +1227,6 @@ export interface Resources {
       "checkFailed": "{{check}}: failed";
       "changed": "Changed";
       "noFiles": "No files changed";
-      "openStep": "Open the step";
       "owner": "Owner";
       "noOwner": "No owner yet";
       "changeOwner": "Change the owner";
@@ -1234,6 +1240,9 @@ export interface Resources {
       "noSteps": "Steps appear here once {{name}} has cut up the work, with the files they change below them.";
       "noStepsIdle": "Nobody has begun. Write in the thread and someone takes it.";
       "draft": "Its goal, steps and changes appear here.";
+      "said": "Said about it";
+      "noWords": "Nothing yet";
+      "openStep": "Open the step";
     };
     "team": {
       "members": "Members";

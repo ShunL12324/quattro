@@ -68,11 +68,6 @@
 .rp-part {
   margin-top: var(--u6);
 }
-.rp-part[data-part="ask"] {
-  display: grid;
-  gap: var(--u4);
-  margin-top: var(--u5);
-}
 .rp-top + .rp-part {
   margin-top: 0;
 }
@@ -108,10 +103,22 @@
   text-align: left;
   transition: background-color var(--touch);
 }
-:is(.rp-row, .rp-file, .rp-foldline, .rp-rest-one):hover {
+:is(
+  .rp-row:enabled,
+  .rp-file,
+  .rp-foldline,
+  .rp-rest-one,
+  button.rp-between
+):hover {
   background: var(--surface-hover);
 }
-:is(.rp-row, .rp-file, .rp-foldline, .rp-rest-one):active {
+:is(
+  .rp-row:enabled,
+  .rp-file,
+  .rp-foldline,
+  .rp-rest-one,
+  button.rp-between
+):active {
   background: var(--surface-press);
 }
 .rp-ring {
@@ -185,6 +192,9 @@
   margin: 0 1px;
   font-style: normal;
   color: var(--off);
+}
+.rp-foldsub .rp-sep {
+  margin: 0 var(--u2);
 }
 .rp-end {
   flex: none;
@@ -438,12 +448,8 @@
 .rp-talk .rp-chev {
   margin-left: 0;
 }
-.rp-talk .unfold > div {
-  opacity: 0;
-  transition: opacity var(--fade) var(--ease);
-}
-.rp-talk .unfold.is-open > div {
-  opacity: 1;
+.rp-talkbody {
+  animation: rp-in var(--fade) var(--ease);
 }
 .rp-talk section {
   padding: var(--u2) 0 var(--u4);
@@ -490,6 +496,34 @@
   font: var(--label);
   color: var(--muted);
   text-wrap: pretty;
+}
+.rp-between .text {
+  font: var(--label);
+  color: var(--muted);
+}
+.rp-between.find-current {
+  border-radius: var(--r-row);
+  background: var(--surface-find-row);
+  box-shadow: var(--edge-find-row);
+}
+.rp-between.flash {
+  border-radius: var(--r-row);
+  animation: msg-flash var(--flash-duration) var(--ease);
+}
+/* (in the panel: a way to the message, two lines of it) */
+button.rp-between {
+  width: calc(100% + var(--u3));
+  margin-left: calc(-1 * var(--u3));
+  padding: var(--u2) var(--u4) var(--u2) var(--u3);
+  border-radius: var(--r-row);
+  text-align: left;
+  transition: background-color var(--touch);
+}
+button.rp-between p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .rp-brief {

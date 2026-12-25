@@ -59,13 +59,15 @@ export function Row({
   hint?: string;
   /** The thread a click opens: made ready while the pointer rests on the row. */
   opens?: number;
-  onClick: () => void;
+  /** Absent: the row only says something. */
+  onClick?: () => void;
 }) {
   return (
     <button
       type="button"
       className={`rp-row ${className}`}
       aria-expanded={expanded}
+      disabled={!onClick}
       {...tip(hint)}
       {...(opens === undefined ? {} : prepares(() => opens))}
       onClick={onClick}

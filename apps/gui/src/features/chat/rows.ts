@@ -14,7 +14,9 @@ export type Row =
   /** Consecutive ordinary events of one day, 2 or more, folded into one line. */
   | { kind: "events"; key: string; items: Message[]; tight: boolean }
   /** What one member said while working, between two messages. */
-  | { kind: "asides"; key: string; items: Message[]; tight: boolean };
+  | { kind: "asides"; key: string; items: Message[]; tight: boolean }
+  /** What members said to each other between two messages (new look). */
+  | { kind: "talk"; key: string; items: Message[]; tight: boolean };
 
 /** Notices that keep a line of their own: a failure and what came of a thread (they have actions), and the
  *  paused team, which waits for the boss. */
@@ -26,19 +28,26 @@ const ordinary = (m: Message) => m.kind === "system" && !HELD.includes(noticeOf(
 /** What a message's row goes by: the id it was first shown under. */
 export const keyOf = (m: Message) => m.local ?? m.id;
 
-export function buildRows(shown: Message[]): Row[] {
+/** `among`: the members' names where their messages to each other fold (new look). */
+export function buildRows(shown: Message[], among?: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
   let run: Message[] = [];
   // by member, so those at work side by side keep a line each
   const asides = new Map<string, Message[]>();
+  let talk: Message[] = [];
   // events sit closer together than messages (design .event-line + .event-line)
   const isEvent = (r: Row | undefined) =>
-    r?.kind === "events" || r?.kind === "asides" || (r?.kind === "message" && r.m.kind === "system");
+    r?.kind === "events" ||
+    r?.kind === "asides" ||
+    r?.kind === "talk" ||
+    (r?.kind === "message" && r.m.kind === "system");
   const push = (row: Row) => {
     if (row.kind !== "day") row.tight = isEvent(row) && isEvent(rows[rows.length - 1]);
     rows.push(row);
   };
   const flush = () => {
+    if (talk.length) push({ kind: "talk", key: `t${talk[0].id}`, items: talk, tight: false });
+    talk = [];
     if (run.length > 1) push({ kind: "events", key: `g${run[0].id}`, items: run, tight: false });
     else if (run.length) push({ kind: "message", key: `m${run[0].id}`, m: run[0], tight: false });
     run = [];
@@ -63,6 +72,10 @@ export function buildRows(shown: Message[]): Row[] {
       run.push(m);
       continue;
     }
+    if (among && foldsAway(m, among)) {
+      talk.push(m);
+      continue;
+    }
     flush();
     push({ kind: "message", key: `m${keyOf(m)}`, m, tight: false });
   }
@@ -73,13 +86,33 @@ export function buildRows(shown: Message[]): Row[] {
 /** Said between members, not to the boss (quieter, and folded when long). */
 export const betweenMembers = (m: Message, names: ReadonlySet<string>) =>
   m.kind === "chat" && m.sender !== "boss" && !m.mentions.includes("boss") && m.mentions.some((n) => names.has(n));
+/** Of those, what the new look folds: not what came from another project or went to the boss's phone. */
+export const foldsAway = (m: Message, names: ReadonlySet<string>) =>
+  betweenMembers(m, names) && !m.meta?.from && !m.meta?.im;
+/** The members a message is for. */
+export const toMembers = (m: Message, names: ReadonlySet<string>) => m.mentions.filter((n) => names.has(n));
+/** Who talks in a stretch of such messages, in the order they come up. */
+export const talkers = (items: Message[], names: ReadonlySet<string>) => [
+  ...new Set(items.flatMap((m) => [m.sender, toMembers(m, names)[0]])),
+];
+/** Such a stretch by who talks with whom. */
+export function exchanges(items: Message[], names: ReadonlySet<string>): Message[][] {
+  const by = new Map<string, Message[]>();
+  for (const m of items) {
+    const pair = [m.sender, toMembers(m, names)[0]].sort().join();
+    const had = by.get(pair);
+    if (had) had.push(m);
+    else by.set(pair, [m]);
+  }
+  return [...by.values()];
+}
 /** The height such a message is folded to, and how much more it must have to be worth folding (px). */
 export const FOLDED = 132;
 export const FOLD_SPARE = 40;
 
 /** Whether a row shows message `id` (a folded run holds several). */
 export const rowHas = (row: Row, id: number) =>
-  row.kind === "events" || row.kind === "asides"
+  row.kind === "events" || row.kind === "asides" || row.kind === "talk"
     ? row.items.some((m) => m.id === id)
     : row.kind === "message" && row.m.id === id;
 
