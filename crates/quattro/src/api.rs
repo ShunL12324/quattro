@@ -1047,7 +1047,7 @@ async fn attachment(
             let dir = crate::attachments::dir(cwd).canonicalize()?;
             let path = std::path::Path::new(&path).canonicalize().context("no such attachment")?;
             if !path.starts_with(&dir) {
-                return Err(anyhow::anyhow!("not an attachment of this group").into());
+                return Err(anyhow::anyhow!("not an attachment of this project").into());
             }
             path
         }
