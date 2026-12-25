@@ -75,7 +75,17 @@
 .action-pop.leaving {
   z-index: var(--z-menu);
   pointer-events: none;
-  animation: vanish var(--touch) var(--ease) forwards;
+  animation: menu-return var(--touch) var(--exit) forwards;
+}
+
+@keyframes menu-return {
+  from {
+    opacity: var(--leave-opacity, 1);
+  }
+  to {
+    translate: var(--menu-offset);
+    opacity: 0;
+  }
 }
 
 /* Image viewer layer overrides unlayered .dialog-layer alignment and backdrop shroud */

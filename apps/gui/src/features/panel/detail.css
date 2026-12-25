@@ -27,10 +27,9 @@
 
   --behind: var(--surface-side);
 
-  box-shadow:
-    var(--edge-page);
+  box-shadow: var(--edge-page);
   color: var(--ink);
-  animation: page-in var(--step) var(--ease);
+  animation: page-in var(--shift) var(--ease);
 }
 
 .detail-page[hidden] {
@@ -71,7 +70,7 @@
 
 .detail-page.leaving {
   pointer-events: none;
-  animation: page-out var(--short) var(--ease) forwards;
+  animation: page-out var(--fade) var(--exit) forwards;
 }
 
 @keyframes page-in {

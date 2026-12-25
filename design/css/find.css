@@ -159,9 +159,11 @@
   transition:
     background-color var(--short) var(--ease),
     opacity var(--fade) var(--ease),
+    translate var(--fade) var(--ease),
     display var(--fade) allow-discrete;
 }
 .jump-latest[hidden] {
+  translate: 0 var(--u3);
   opacity: 0;
   pointer-events: none;
 }
@@ -170,6 +172,7 @@
 }
 @starting-style {
   .jump-latest:not([hidden]) {
+    translate: 0 var(--u3);
     opacity: 0;
   }
 }
