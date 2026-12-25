@@ -54,6 +54,21 @@ export interface Resources {
       "memberProfile": "Member profile";
       "resizePanel": "Resize side panel";
     };
+    "pause": {
+      "pause": "Pause";
+      "tip": "Members stop and free the memory; nothing is lost";
+      "project": "Pause {{name}}";
+      "all": "Pause everything on this computer";
+      "paused": "Paused";
+      "allPaused": "All paused";
+      "somePaused_one": "{{count}} project paused";
+      "somePaused_other": "{{count}} projects paused";
+      "waiting_one": "{{count}} waiting";
+      "waiting_other": "{{count}} waiting";
+      "goOn": "Go on";
+      "goOnTip": "Members go on where they stopped";
+      "goOnProject": "Go on with {{name}}";
+    };
     "rail": {
       "search": "Search";
       "searchKeys": "Search ({{keys}})";
@@ -378,6 +393,12 @@ export interface Resources {
       "unreadCount_other": "{{count}} unread";
       "readBy": "{{names}} read it";
       "unreadBy": "{{names}} haven't read it";
+      "waits": "Waits until you go on";
+    };
+    "byBoss": {
+      "project": "You paused this project. Messages wait until you go on.";
+      "all": "You paused everything on this computer. Messages wait until you go on.";
+      "goOn": "Go on";
     };
     "notice": {
       "log": "View log";
@@ -1040,6 +1061,7 @@ export interface Resources {
     "library_updated_file": "{{by}} updated {{name}} in the knowledge base";
     "wake_time": "{{member}} timed wake-up #{{id}}: {{note}} (set {{set}} for {{due}})";
     "wake_time_late": "{{member}} timed wake-up #{{id}}: {{note}} (due {{due}}, fired {{fired}}: Quattro was not running)";
+    "wake_time_paused": "{{member}} timed wake-up #{{id}}: {{note}} (due {{due}}, fired {{fired}}: you had paused)";
     "wake_condition_one": "{{member}} condition wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} check)";
     "wake_condition_other": "{{member}} condition wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} checks)";
     "wake_failed": "{{member}} wake-up #{{id}} can no longer run: {{note}} ({{why}})";

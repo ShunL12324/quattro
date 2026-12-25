@@ -5,7 +5,6 @@ mod app;
 mod asides;
 mod attachments;
 mod auth;
-#[allow(dead_code)] // (until the proof at hand-in uses the rest, #card-1186)
 mod branch;
 mod changes;
 mod cli;
@@ -27,6 +26,7 @@ mod model;
 mod models;
 mod names;
 mod passed;
+mod pause;
 mod places;
 mod project;
 mod prompts;
@@ -98,6 +98,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     address::publish(&home, port)?;
     let app = app::App::new(app::Config { home: home.clone(), port, max_running, bin, token }, store);
     eprintln!("quattro daemon on http://127.0.0.1:{port}, data in {}", home.display());
+    pause::changed(&app)?;
     tokio::spawn(scheduler::run(app.clone()));
     tokio::spawn(wakeups::run(app.clone()));
     tokio::spawn(waiting::run(app.clone()));

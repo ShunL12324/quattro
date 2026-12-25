@@ -244,10 +244,11 @@ impl Store {
     /// The threads with a goal that have been at rest since before `than` and whose owner was not
     /// told yet.
     pub fn at_rest(&self, than: chrono::DateTime<chrono::Utc>) -> Result<Vec<(Group, ThreadWork)>> {
-        let mut st = self.conn.prepare(
+        let mut st = self.conn.prepare(&format!(
             "SELECT w.thread FROM thread_work w JOIN groups g ON g.id = w.thread
-             WHERE w.state = 'idle' AND w.goal != '' AND g.closed_at IS NULL ORDER BY w.thread",
-        )?;
+             WHERE w.state = 'idle' AND w.goal != '' AND g.id NOT IN ({}) ORDER BY w.thread",
+            super::threads::ASLEEP
+        ))?;
         let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         let mut out = vec![];
         for id in ids {

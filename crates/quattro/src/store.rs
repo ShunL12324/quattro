@@ -17,6 +17,7 @@ pub mod figures;
 mod im;
 mod names;
 mod now;
+mod pause;
 mod threads;
 mod work;
 
@@ -548,6 +549,7 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     // threads that are tasks (store/work.rs): only added to, so an older version still opens it
     conn.execute_batch(work::SCHEMA)?;
+    conn.execute_batch(pause::SCHEMA)?;
     for (table, column, kind) in work::COLUMNS {
         if !conn.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?.exists([table, column])? {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind};"))?;
@@ -1438,7 +1440,8 @@ impl Store {
                 )?;
                 self.route(member.id, msg.id)?;
             }
-            self.finish_run(run.id, "stopped", Some(crate::model::INTERRUPTED))?;
+            let reason = self.paused_since(run.group_id)?.is_none().then_some(crate::model::INTERRUPTED);
+            self.finish_run(run.id, "stopped", reason)?;
         }
         self.conn.execute(
             "UPDATE inbox SET run_id = NULL WHERE acked = 0 AND run_id IS NOT NULL
@@ -1571,8 +1574,8 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The wake-ups that may fire now: all but those of closed threads, which go on once the
-    /// thread is opened again.
+    /// The wake-ups that may fire now: all but those of closed threads and paused
+    /// projects, which go on once that ends.
     pub fn live_wakeups(&self) -> Result<Vec<crate::wakeups::Wakeup>> {
         let sql = format!("SELECT * FROM wakeups WHERE group_id NOT IN ({}) ORDER BY id", threads::ASLEEP);
         let mut st = self.conn.prepare(&sql)?;
@@ -2000,6 +2003,14 @@ impl Store {
             c.usage = total;
         }
         Ok(cards)
+    }
+
+    /// A message or decision received from this run, including a successful retry.
+    pub fn run_posted(&self, group_id: i64, run_id: i64) -> Result<bool> {
+        Ok(self
+            .conn
+            .prepare("SELECT 1 FROM messages WHERE group_id = ? AND run_id = ? AND kind IN ('chat','ask')")?
+            .exists(params![group_id, run_id])?)
     }
 
     /// Records the card a running turn works on.
