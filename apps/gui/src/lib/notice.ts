@@ -16,6 +16,7 @@ interface NoticeParams {
   member_renamed: { by: string; from: string; to: string };
   member_left: { by: string; member: string };
   thread_closed: { by: string; thread: number; title: string; result: string | null };
+  thread_started: { by: string; thread: number; title: string };
   thread_opened: { by: string; owner: string; goal: string };
   thread_owner: { by: string; member: string; before: string };
   thread_goal: { owner: string; goal: string };
@@ -110,6 +111,7 @@ const NOTICES: {
       }),
   },
   thread_opened: { icon: "done", text: (p) => i18n.t("notices:thread_opened", p) },
+  thread_started: { icon: "branch", text: (p) => i18n.t("notices:thread_started", p) },
   thread_owner: { icon: "invite", text: (p) => i18n.t("notices:thread_owner", p) },
   thread_goal: { icon: "done", text: (p) => i18n.t("notices:thread_goal", p) },
   thread_ready: { icon: "done", text: (p) => i18n.t("notices:thread_ready", p) },

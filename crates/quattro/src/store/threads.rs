@@ -22,6 +22,11 @@ impl Store {
         Ok(st.query_map([project], group_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The chat a card is on the board of.
+    pub fn card_chat(&self, card: i64) -> Result<Option<i64>> {
+        Ok(self.conn.query_row("SELECT group_id FROM cards WHERE id = ?", [card], |r| r.get(0)).optional()?)
+    }
+
     /// Refuses what would go on in a closed thread.
     pub fn check_open(&self, group_id: i64) -> Result<()> {
         if self.group(group_id)?.closed_at.is_some() {
