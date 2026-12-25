@@ -146,9 +146,8 @@ fn tick(app: &Arc<App>) -> Result<()> {
     park_idle(app);
     let candidates = app.db().members_to_wake()?;
     places::give(app, candidates, |m| {
-        let Some(turn) = prepare(app, m)? else { return Ok(false) };
-        tokio::spawn(execute(app.clone(), turn));
-        Ok(true)
+        tokio::spawn(execute(app.clone(), prepare(app, m)?));
+        Ok(())
     })
 }
 
@@ -210,57 +209,23 @@ pub(crate) struct Turn {
     dismissed: Arc<std::sync::atomic::AtomicBool>,
 }
 
-/// Whether agents may start another agent-triggered run in a group.
-enum Budget {
-    Allow,
-    Deny,
-    /// Denied, and this call is the one that paused the group.
-    JustPaused(Box<Group>),
-}
-
-/// Messages from the boss always wake. A member waking another (its own message) spends the
-/// group's chain budget, which resets when the boss posts; what the system wakes a member for (a
-/// card ready, a wake-up it set, a note for the lead, a message from another group) does not, but
-/// waits like the rest while the group is paused.
-fn check_budget(db: &crate::store::Store, group: &Group, pending: &[Message]) -> Result<Budget> {
-    if pending.iter().any(|x| x.sender == BOSS) {
-        return Ok(Budget::Allow);
-    }
-    if group.paused {
-        return Ok(Budget::Deny);
-    }
+/// How many times members have woken each other since the boss last spoke, when one of them wakes
+/// this one now (what the boss or the system wakes for does not count).
+fn woken_by_member(db: &crate::store::Store, group: &Group, pending: &[Message]) -> Result<Option<i64>> {
     // a member's name has no `@`: `lead@<group>` is another group's lead (crate::remote::relay)
     let by_member = |x: &Message| x.sender != SYSTEM && !x.sender.contains('@');
-    if !pending.iter().any(by_member) {
-        return Ok(Budget::Allow);
+    if pending.iter().any(|x| x.sender == BOSS) || !pending.iter().any(by_member) {
+        return Ok(None);
     }
-    if group.chain_used >= group.chain_budget {
-        return Ok(if db.pause_chain(group.id)? {
-            Budget::JustPaused(Box::new(db.group(group.id)?))
-        } else {
-            Budget::Deny
-        });
-    }
-    db.charge_chain(group.id)?;
-    Ok(Budget::Allow)
+    db.charge_chain(group.id).map(Some)
 }
 
 /// Claims the member's pending messages for a new run and builds its prompt.
-/// Returns `None` when the group's chain budget does not allow the run.
-pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
+pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     let db = app.db();
     let group = db.group(m.group_id)?;
     let pending = db.pending(m.id)?;
-    match check_budget(&db, &group, &pending)? {
-        Budget::Allow => {}
-        Budget::Deny => return Ok(None),
-        Budget::JustPaused(g) => {
-            drop(db);
-            app.emit(Event::Group { group: *g.clone() });
-            app.system_message(g.id, crate::coded::Notice::chain_paused(g.chain_budget));
-            return Ok(None);
-        }
-    }
+    let woken = woken_by_member(&db, &group, &pending)?;
 
     let had = m;
     let (now, start) = crate::desk::begin(app, &db, &group, m, &pending);
@@ -298,7 +263,16 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let came = came_from(&db, &group, &member);
     let shown: Vec<i64> = messages.iter().map(|(x, _)| x.id).collect();
     let work = db.work_told(&group, member.is_lead)?;
+    let right_now = member.is_lead.then(|| crate::right_now::text(&db, &group, &member, false)).transpose()?;
+    // (after the claim: this wake-up is one of them)
+    let told = match woken.filter(|n| n % crate::right_now::TELL_EVERY == 0) {
+        Some(n) => Some(crate::right_now::woke_each_other(n, &db.woken_by(group.id)?)),
+        None => None,
+    };
     drop(db);
+    if let Some(text) = told {
+        app.note_to_lead(group.id, &text);
+    }
     if start == crate::desk::Start::Ask {
         app.ask_desk_notes(&group, had)?;
     }
@@ -324,7 +298,7 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         im,
         boss_on: boss_device(app, group.id),
         library: app.library_for_wake(&member),
-        relay: member.is_lead.then(|| relay_line(app, group.id)).flatten(),
+        right_now,
         work,
         memory,
     };
@@ -344,7 +318,7 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     if let Some(why) = came.lost {
         app.fork_lost(group_id, &turn.member, why);
     }
-    Ok(Some(turn))
+    Ok(turn)
 }
 
 /// What a member woken in a thread is told of where that was split off from.
@@ -378,13 +352,6 @@ fn came_from(db: &crate::store::Store, group: &Group, member: &Member) -> Came {
         Memory::Lost(why) => Came { told: talk, lost: Some(why), copy: None },
         Memory::None => Came { told: talk, ..Came::default() },
     }
-}
-
-/// For the lead: how much of the relay budget is spent, once it is 70% or more.
-fn relay_line(app: &App, group_id: i64) -> Option<String> {
-    let g = app.db().group(group_id).ok()?;
-    (g.chain_budget > 0 && g.chain_used * 10 >= g.chain_budget * 7)
-        .then(|| prompts::relay(g.chain_used, g.chain_budget))
 }
 
 /// The paired computer the boss's latest message in the group came from (remote control).
@@ -805,7 +772,7 @@ mod tests {
         let turn = |text: &str| {
             app.post(g.id, BOSS, text, &MessageExtra::default()).unwrap();
             let kai = app.member(g.id, "kai").unwrap();
-            let t = prepare(&app, &kai).unwrap().expect("a turn");
+            let t = prepare(&app, &kai).unwrap();
             app.db().run(t.run.id).unwrap().card_id
         };
         assert_eq!(turn("@kai go"), Some(one));
@@ -836,7 +803,7 @@ mod tests {
             app.post(g.id, "kai", &format!("mine {i}"), &x).unwrap();
         }
         let kai = app.db().member(kai.id).unwrap();
-        let turn = prepare(&app, &kai).unwrap().expect("a turn");
+        let turn = prepare(&app, &kai).unwrap();
         assert!(turn.prompt.contains(&format!("#{} ", routed.id)), "the routed message is shown");
         assert!(
             turn.prompt.contains("note 39") && turn.prompt.contains("note 10") && !turn.prompt.contains("note 9\n")
@@ -862,7 +829,7 @@ mod tests {
             (g, kai)
         };
         app.post(g.id, BOSS, "@kai go", &MessageExtra::default()).unwrap();
-        let turn = prepare(&app, &kai).unwrap().expect("kai's turn starts");
+        let turn = prepare(&app, &kai).unwrap();
         let mut events = app.subscribe();
 
         app.dismiss(g.id, BOSS, "kai").unwrap();
@@ -925,7 +892,7 @@ mod tests {
         let run = |app: &Arc<App>, who: &Member, out: Outcome| {
             app.post(g.id, BOSS, &format!("@{} go", who.name), &MessageExtra::default()).unwrap();
             let member = app.db().member(who.id).unwrap();
-            let turn = prepare(app, &member).unwrap().expect("the turn starts");
+            let turn = prepare(app, &member).unwrap();
             settle(app, &turn, out, 0);
         };
         let failed = |e: &str| Outcome { error: Some(e.into()), ..Default::default() };
@@ -983,9 +950,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// #card-819: only a member waking a member spends the relay budget; the lead sees it from 70%.
+    /// Only a member waking a member counts; at each further 100 the lead is told who woke whom, and
+    /// nothing stops.
     #[tokio::test]
-    async fn the_relay_budget_counts_members_waking_members() {
+    async fn the_lead_is_told_when_members_wake_each_other_often() {
         let home = std::env::temp_dir().join(format!("quattro-relay-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         let cfg = Config { home: home.clone(), port: 0, max_running: 8, bin: PathBuf::new(), token: String::new() };
@@ -993,11 +961,9 @@ mod tests {
         let (g, lead, kai) = {
             let db = app.db();
             let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
-            assert_eq!(g.chain_budget, 100, "the default");
             let agy = MemberConfig { engine: Some("agy".into()), ..Default::default() };
             let lead = db.create_member(g.id, "lead", true, &agy).unwrap();
             let kai = db.create_member(g.id, "kai", false, &agy).unwrap();
-            db.update_group(g.id, None, None, Some(3)).unwrap();
             (g, lead, kai)
         };
         let start = |who: &Member| {
@@ -1008,46 +974,39 @@ mod tests {
 
         // the system waking members: a notice, a note for the lead, another group's lead
         app.notify(g.id, crate::coded::Notice::reloaded("kai"), &["kai"]);
-        assert!(start(&kai).is_some());
+        start(&kai);
         app.note_to_lead(g.id, "kai's turn failed: x");
-        assert!(start(&lead).is_some());
+        start(&lead);
         let from = serde_json::json!({ "group": "other", "lead": "lead", "computer": null });
         app.relay_in(g.id, from, "hello from the other group", vec![], None).unwrap();
-        assert!(start(&lead).is_some());
+        start(&lead);
         assert_eq!(used(), 0, "nothing the system wakes for is counted");
 
-        // members waking members: counted, and the group pauses at the budget
-        for n in 1..=3 {
-            app.post(g.id, "lead", "@kai go on", &MessageExtra::default()).unwrap();
-            assert!(start(&kai).is_some());
-            assert_eq!(used(), n);
-        }
-        app.post(g.id, "lead", "@kai one more", &MessageExtra::default()).unwrap();
-        assert!(start(&kai).is_none(), "over the budget");
-        assert!(app.db().group(g.id).unwrap().paused);
-        // paused: a system wake waits too, until the boss speaks
-        app.notify(g.id, crate::coded::Notice::reloaded("kai"), &["kai"]);
-        assert!(start(&kai).is_none());
+        // members waking members are counted, until the boss speaks
+        let notes = || {
+            let all = app.db().unseen(g.id, 0, "lead", 1000, usize::MAX).unwrap();
+            all.into_iter().filter(|m| m.kind == "note" && m.text.contains("woken each other")).collect::<Vec<_>>()
+        };
+        app.post(g.id, "lead", "@kai go on", &MessageExtra::default()).unwrap();
+        start(&kai);
+        assert_eq!(used(), 1);
         app.post(g.id, BOSS, "carry on", &MessageExtra::default()).unwrap();
         assert_eq!(used(), 0);
-        assert!(!app.db().group(g.id).unwrap().paused);
-        assert!(start(&kai).is_some());
+        start(&lead);
 
-        // the lead's wake text names the budget from 70% (7 of 10), not below, not for others
-        app.db().update_group(g.id, None, None, Some(10)).unwrap();
-        let prompt_at = |n: i64, who: &Member| {
-            app.post(g.id, BOSS, "reset", &MessageExtra::default()).unwrap();
-            for _ in 0..n {
-                app.db().charge_chain(g.id).unwrap();
-            }
-            app.notify(g.id, crate::coded::Notice::reloaded(&who.name), &[&who.name]);
-            start(who).unwrap().prompt
-        };
-        assert!(prompt_at(7, &lead).contains("Relay budget: members have woken each other 7 of 10 times"));
-        assert!(!prompt_at(6, &lead).contains("Relay budget"));
-        assert!(!prompt_at(9, &kai).contains("Relay budget"));
-        app.db().update_group(g.id, None, None, Some(0)).unwrap();
-        assert!(!prompt_at(0, &lead).contains("Relay budget"), "0: members never wake each other; nothing to show");
+        for n in 1..=200 {
+            let (by, to) = if n % 4 == 0 { ("kai", &lead) } else { ("lead", &kai) };
+            app.post(g.id, by, &format!("@{} go on", to.name), &MessageExtra::default()).unwrap();
+            start(to);
+            assert_eq!((used(), notes().len()), (n, n as usize / 100));
+        }
+        let told = notes();
+        assert!(
+            told[0]
+                .text
+                .contains("100 times since the boss last spoke: lead woke kai 75\u{d7}, kai woke lead 25\u{d7}.")
+        );
+        assert!(told[1].text.contains("200 times") && told[1].text.contains("again at 300"), "{}", told[1].text);
         let _ = std::fs::remove_dir_all(&home);
     }
 
@@ -1066,25 +1025,18 @@ mod tests {
             let lead = db.create_member(g.id, "lead", true, &agy).unwrap();
             let role = MemberConfig { role: Some("backend".into()), ..agy };
             let kai = db.create_member(g.id, "kai", false, &role).unwrap();
-            db.update_group(g.id, None, None, Some(10)).unwrap();
             (g, lead, kai)
         };
         let lib = app.library_dir(g.id);
         std::fs::create_dir_all(&lib).unwrap();
         std::fs::write(lib.join("rules.md"), "---\nsummary: how we work\nby: lead\n---\nbody\n").unwrap();
 
-        // members waking members: the lead sees the relay budget (from 7 of 10)
-        for _ in 0..7 {
-            app.post(g.id, "lead", "@kai go on", &MessageExtra::default()).unwrap();
-            let member = app.db().member(kai.id).unwrap();
-            assert!(prepare(&app, &member).unwrap().is_some());
-        }
         // cards: a parent, a dependency, an assignment
         let parent = app.create_card(g.id, "lead", "Search", "the feature", None, None, &[]).unwrap();
         let first =
             app.create_card(g.id, "lead", "Backend filter", "do it", Some("kai"), Some(parent.id), &[]).unwrap();
         app.create_card(g.id, "lead", "App search", "then this", Some("kai"), Some(parent.id), &[first.id]).unwrap();
-        // a decision with a recommended option (no answer: a boss message resets the relay budget)
+        // a decision with a recommended option (no answer)
         let ask = MessageExtra {
             ask: true,
             options: vec!["Ship it".into(), "Wait".into()],
@@ -1111,7 +1063,7 @@ mod tests {
 
         for who in [&lead, &kai] {
             let member = app.db().member(who.id).unwrap();
-            let turn = prepare(&app, &member).unwrap().expect("a turn");
+            let turn = prepare(&app, &member).unwrap();
             for (what, text) in [("system prompt", &turn.system), ("wake-up", &turn.prompt)] {
                 assert!(
                     prompts::non_english(text).is_none(),
@@ -1120,7 +1072,7 @@ mod tests {
                     prompts::non_english(text)
                 );
             }
-            let shows = if who.is_lead { "Relay budget" } else { "- A: Ship it (recommended)" };
+            let shows = if who.is_lead { "Waits for the boss (1)" } else { "- A: Ship it (recommended)" };
             assert!(turn.prompt.contains(shows), "{}", turn.prompt);
         }
         let _ = std::fs::remove_dir_all(&home);
@@ -1189,14 +1141,6 @@ mod tests {
         assert!(begun.0 != begun.1, "{begun:?}");
         assert_eq!(waits(one, "c").as_deref(), Some("memory"));
 
-        // a paused group's members do not wait for a place: nobody but the boss wakes them
-        app.db().pause_chain(one).unwrap();
-        tick(&app).unwrap();
-        assert_eq!(waits(one, "c"), None);
-        let c = member(one, "c").id;
-        assert_eq!(app.db().pending(c).unwrap().len(), 1, "its message stays");
-        app.db().reset_chain(one).unwrap();
-
         // plenty of memory: everyone begins, each once
         memory(gb(30));
         tick(&app).unwrap();
@@ -1259,7 +1203,7 @@ mod tests {
         };
         let none = MessageExtra::default();
         let say = |g: i64, text: &str| app.post(g, BOSS, text, &none).unwrap().id;
-        let turn = |g: i64, name: &str| prepare(&app, &app.member(g, name).unwrap()).unwrap().expect("a turn");
+        let turn = |g: i64, name: &str| prepare(&app, &app.member(g, name).unwrap()).unwrap();
         let work = |g: i64, name: &str, session: &str| {
             let t = turn(g, name);
             settle(&app, &t, Outcome { ok: true, session: Some(session.into()), ..Default::default() }, 0);
@@ -1361,7 +1305,7 @@ mod tests {
         let there = app.create_card(t, BOSS, "Footer", "", Some("opus"), None, &[]).unwrap().id;
         let said = app.post(g, "opus", "hello @kai", &none).unwrap().id;
         let asked = app.post(g, BOSS, "@opus @kai go", &none).unwrap().id;
-        let turn = prepare(&app, &app.member(g, "opus").unwrap()).unwrap().expect("a turn");
+        let turn = prepare(&app, &app.member(g, "opus").unwrap()).unwrap();
         let old = member_env(&app, g, &turn.member).await;
         assert!(old.contains(&("QUATTRO_MEMBER".into(), "opus".into())));
 
@@ -1399,7 +1343,7 @@ mod tests {
         assert_eq!(app.member(g, "noa").unwrap().status, "idle");
 
         // its next turn knows the new name, with the same conversation; a member told of it
-        let next = prepare(&app, &app.member(g, "noa").unwrap()).unwrap().expect("a turn");
+        let next = prepare(&app, &app.member(g, "noa").unwrap()).unwrap();
         assert_eq!(next.member.session_id.as_deref(), Some("session"));
         assert!(next.system.contains("noa") && !next.system.contains("opus"));
         assert!(next.prompt.contains("lead renamed opus to noa"), "{}", next.prompt);
@@ -1431,7 +1375,7 @@ mod tests {
             g
         };
         app.post(g, BOSS, "@lead open a thread", &MessageExtra::default()).unwrap();
-        let first = prepare(&app, &app.member(g, "lead").unwrap()).unwrap().expect("a turn");
+        let first = prepare(&app, &app.member(g, "lead").unwrap()).unwrap();
         assert_eq!(first.member.session_id, None);
         // what the turn stores when its engine reports the session (`TurnCtx::started`)
         app.db().set_session(first.member.id, Some("new")).unwrap();
@@ -1439,7 +1383,7 @@ mod tests {
         app.db().recover_interrupted().unwrap();
         app.db().recover_interrupted().unwrap(); // another restart before dispatch
         let due = app.db().members_to_wake().unwrap();
-        let again = prepare(&app, &due[0]).unwrap().expect("a turn");
+        let again = prepare(&app, &due[0]).unwrap();
         assert_eq!(again.member.session_id.as_deref(), Some("new"));
         assert!(again.fork.is_none() && again.prompt.contains("open a thread"));
         assert_eq!(again.prompt.matches("same job").count(), 1);
@@ -1476,7 +1420,7 @@ mod tests {
             [place(g).id, place(t).id],
             "neither waits for the other"
         );
-        let mut turns: Vec<Turn> = due.iter().map(|m| prepare(&app, m).unwrap().expect("a turn")).collect();
+        let mut turns: Vec<Turn> = due.iter().map(|m| prepare(&app, m).unwrap()).collect();
         let (mut b, mut a) = (turns.pop().unwrap(), turns.pop().unwrap());
         assert_eq!(a.member.session_id.as_deref(), Some("main-session"));
         assert_eq!(b.member.session_id, None, "a conversation of its own, blank");
@@ -1503,7 +1447,7 @@ mod tests {
         // closed: the turn in the thread is stopped, main's is not
         say(t, "@kai again");
         let m = place(t);
-        let b = prepare(&app, &m).unwrap().expect("a turn");
+        let b = prepare(&app, &m).unwrap();
         app.close_thread(t, BOSS, "", true).unwrap();
         let stopped = |t: &Turn| {
             let stop = t.stop.clone();
@@ -1536,7 +1480,7 @@ mod tests {
         let say = |text: &str| app.post(g, BOSS, text, &MessageExtra::default()).unwrap().id;
         let start = |id: i64| {
             let m = app.db().member(id).unwrap();
-            prepare(&app, &m).unwrap().expect("a turn")
+            prepare(&app, &m).unwrap()
         };
         let pending = |id: i64| app.db().pending(id).unwrap().iter().map(|m| m.id).collect::<Vec<_>>();
         let read = |id: i64| app.read_unseen(id, 50).unwrap().0.iter().map(|m| m.id).collect::<Vec<_>>();
