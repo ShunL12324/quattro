@@ -15,8 +15,8 @@ export interface Seated {
   doing: Doing;
 }
 
-/** The live office is not for everybody yet: only where this is set. */
-const LIVE = localStorage.getItem("quattro.liveOffice") === "on";
+/** The live office, unless "off" is set by hand; where it cannot be drawn it is the pictures anyway (live/live.ts). */
+const LIVE = localStorage.getItem("quattro.liveOffice") !== "off";
 const painter = LIVE ? live : stills;
 
 const at = (n: number) => Number(n.toFixed(3));
