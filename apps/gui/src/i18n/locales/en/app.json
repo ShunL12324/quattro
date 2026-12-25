@@ -214,7 +214,24 @@
       "atWork": "At work: {{list}}",
       "then": "Marked as done now, its questions are withdrawn and those at work stop; the tasks stay as they are.",
       "close": "Mark as done anyway"
-    }
+    },
+    "about": "About this thread",
+    "goal": "Goal",
+    "goalUnset": "What should come out of this?",
+    "goalHelp": "The goal of this thread. Click to write it.",
+    "owner": "{{name}} answers for this thread",
+    "changeOwner": "Who answers for it",
+    "steps": "{{done}} of {{total}} steps",
+    "waitsOn": "Waits for “{{threads}}”",
+    "state": {
+      "idle": "At rest",
+      "working": "In progress",
+      "waits": "Waiting",
+      "asks": "Waiting for you",
+      "stopped": "Stopped",
+      "done": "Done"
+    },
+    "frontDesk": "Front desk"
   },
   "office": {
     "title": "Office",

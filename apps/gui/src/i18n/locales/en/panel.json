@@ -6,7 +6,8 @@
     "graph": "Commits",
     "files": "Files",
     "library": "Knowledge",
-    "settings": "Settings"
+    "settings": "Settings",
+    "steps": "Steps"
   },
   "settings": {
     "name": "Project name",
@@ -33,7 +34,9 @@
     "overview": "Overview",
     "recruit": "Add member",
     "dangerZone": "Danger zone",
-    "localHost": "This computer"
+    "localHost": "This computer",
+    "threadTasks": "A thread is a task",
+    "threadTasksHelp": "Each thread has a goal, an owner and a state; its tasks are steps. Nothing is lost when you switch it off."
   },
   "resizeMembers": "Resize the members area"
 }

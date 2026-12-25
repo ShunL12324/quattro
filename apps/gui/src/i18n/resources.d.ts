@@ -232,6 +232,23 @@ export interface Resources {
         "then": "Marked as done now, its questions are withdrawn and those at work stop; the tasks stay as they are.";
         "close": "Mark as done anyway";
       };
+      "about": "About this thread";
+      "goal": "Goal";
+      "goalUnset": "What should come out of this?";
+      "goalHelp": "The goal of this thread. Click to write it.";
+      "owner": "{{name}} answers for this thread";
+      "changeOwner": "Who answers for it";
+      "steps": "{{done}} of {{total}} steps";
+      "waitsOn": "Waits for “{{threads}}”";
+      "state": {
+        "idle": "At rest";
+        "working": "In progress";
+        "waits": "Waiting";
+        "asks": "Waiting for you";
+        "stopped": "Stopped";
+        "done": "Done";
+      };
+      "frontDesk": "Front desk";
     };
     "office": {
       "title": "Office";
@@ -549,6 +566,15 @@ export interface Resources {
       "reopen": "Reopen";
       "stopped_one": "{{names}} is still stopped. Mention it with @ to go on.";
       "stopped_other": "{{names}} are still stopped. Mention them with @ to go on.";
+    };
+    "move": {
+      "to": "Move to a thread";
+      "move": "Move";
+      "new": "New thread";
+      "moved": "In {{thread}}";
+      "gone": "In a thread that is gone";
+      "undo": "Undo";
+      "from": "From {{thread}}";
     };
   };
   "common": {
@@ -1043,6 +1069,7 @@ export interface Resources {
       "files": "Files";
       "library": "Knowledge";
       "settings": "Settings";
+      "steps": "Steps";
     };
     "settings": {
       "name": "Project name";
@@ -1070,6 +1097,8 @@ export interface Resources {
       "recruit": "Add member";
       "dangerZone": "Danger zone";
       "localHost": "This computer";
+      "threadTasks": "A thread is a task";
+      "threadTasksHelp": "Each thread has a goal, an owner and a state; its tasks are steps. Nothing is lost when you switch it off.";
     };
     "resizeMembers": "Resize the members area";
   };
@@ -1401,5 +1430,11 @@ export interface Resources {
     "boardProgress": "Overall · {{done}} of {{total}} done";
     "record": "Task record";
     "recordUsage": "Task record & usage";
+    "open": {
+      "finished": "Finished, not checked";
+      "question": "Question";
+      "problem": "Problem";
+      "sent_back": "Sent back";
+    };
   };
 }

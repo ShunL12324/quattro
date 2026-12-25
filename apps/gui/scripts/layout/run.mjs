@@ -75,8 +75,8 @@ try {
 
   // the scenarios of a project with threads have a page of their own
   const passes = CONFIGS.flatMap((cfg) =>
-    [false, true]
-      .map((threads) => ({ cfg, threads, visits: scenarios.filter((s) => !!s.threads === threads) }))
+    [false, true, "tasks"]
+      .map((threads) => ({ cfg, threads, visits: scenarios.filter((s) => (s.threads ?? false) === threads) }))
       .filter((p) => p.visits.length),
   );
   for (const { cfg, threads, visits } of passes) {
@@ -93,7 +93,7 @@ try {
     page.on("pageerror", (e) =>
       findings.push({ config: tag, scenario: "page", check: "script error", detail: e.message }),
     );
-    const live = await install(page, seeded, { threads });
+    const live = await install(page, seeded, { threads: !!threads, tasks: threads === "tasks" });
     await page.goto(`${base}?daemon=${daemon.port}&token=${encodeURIComponent(daemon.token)}`);
     await page.locator(".rail .group-row").filter({ hasText: seeded.groupName }).first().click();
     await page.locator(".stream:visible > .vrow").first().waitFor();

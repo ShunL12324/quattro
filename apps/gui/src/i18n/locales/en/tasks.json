@@ -69,5 +69,11 @@
   "more_one": "Show {{count}} more",
   "boardProgress": "Overall · {{done}} of {{total}} done",
   "record": "Task record",
-  "recordUsage": "Task record & usage"
+  "recordUsage": "Task record & usage",
+  "open": {
+    "finished": "Finished, not checked",
+    "question": "Question",
+    "problem": "Problem",
+    "sent_back": "Sent back"
+  }
 }

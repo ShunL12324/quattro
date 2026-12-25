@@ -6,7 +6,8 @@
     "graph": "提交",
     "files": "文件",
     "library": "知识",
-    "settings": "设置"
+    "settings": "设置",
+    "steps": "步骤"
   },
   "settings": {
     "name": "项目名",
@@ -31,7 +32,9 @@
     "overview": "项目概览",
     "recruit": "添加成员",
     "dangerZone": "危险操作",
-    "localHost": "本机"
+    "localHost": "本机",
+    "threadTasks": "thread 就是任务",
+    "threadTasksHelp": "每个 thread 有目标、负责人和状态，任务是其中的步骤。随时可以关掉，内容都在。"
   },
   "resizeMembers": "调整成员区的高度"
 }

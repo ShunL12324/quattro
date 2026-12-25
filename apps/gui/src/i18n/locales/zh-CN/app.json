@@ -211,7 +211,24 @@
       "atWork": "正在干活：{{list}}",
       "then": "现在标为已完成，问题会撤回，干活的人会停下，任务卡留着不动。",
       "close": "仍然完成"
-    }
+    },
+    "about": "关于这个 thread",
+    "goal": "目标",
+    "goalUnset": "这件事要做成什么？",
+    "goalHelp": "这个 thread 的目标，点一下就能写。",
+    "owner": "{{name}} 负责这个 thread",
+    "changeOwner": "由谁负责",
+    "steps": "{{done}}/{{total}} 步",
+    "waitsOn": "等「{{threads}}」",
+    "state": {
+      "idle": "停着",
+      "working": "在做",
+      "waits": "在等",
+      "asks": "等你",
+      "stopped": "停住了",
+      "done": "已完成"
+    },
+    "frontDesk": "前台"
   },
   "office": {
     "title": "办公室",
