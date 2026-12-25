@@ -23,6 +23,8 @@ interface NoticeParams {
   thread_gone: { owner: string; title: string };
   thread_still: { owner: string };
   same_files: { thread: number; title: string; files: string[]; more: number };
+  message_stays: { id: number };
+  desk_notes: { owner: string };
   message_moved: { id: number; title: string };
   message_taken_back: { id: number };
   message_moved_back: { id: number };
@@ -119,6 +121,8 @@ const NOTICES: {
     text: ({ title, files, more }) => i18n.t("notices:same_files", { title, count: files.length + more }),
     detail: ({ files, more }) => [...files, ...(more ? [`+${more}`] : [])].join("\n"),
   },
+  message_stays: { icon: "done", text: (p) => i18n.t("notices:message_stays", p) },
+  desk_notes: { icon: "book", text: (p) => i18n.t("notices:desk_notes", p) },
   message_moved: { icon: "done", text: (p) => i18n.t("notices:message_moved", p) },
   message_taken_back: { icon: "done", text: (p) => i18n.t("notices:message_taken_back", p) },
   message_moved_back: { icon: "done", text: (p) => i18n.t("notices:message_moved_back", p) },

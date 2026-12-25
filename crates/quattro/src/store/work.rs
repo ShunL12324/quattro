@@ -8,7 +8,8 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
 use super::{Store, reaches};
-use crate::model::{BOSS, CardOpen, Group, Message, Note, Steps, ThreadWork, now};
+use crate::desk::Kept;
+use crate::model::{BOSS, CardOpen, ContextUse, Group, Message, Note, Steps, ThreadWork, now};
 
 /// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
 /// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
@@ -30,6 +31,13 @@ CREATE TABLE IF NOT EXISTS thread_same_files (
     first INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     second INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     PRIMARY KEY (first, second)
+);
+CREATE TABLE IF NOT EXISTS front_desk (
+    member INTEGER PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
+    asked INTEGER,
+    since TEXT,
+    session TEXT,
+    engine TEXT NOT NULL DEFAULT ''
 );";
 
 pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
@@ -277,6 +285,61 @@ impl Store {
             }
         }
         Ok(out)
+    }
+
+    // ------------------------------------------------------------ the front desk (crate::desk)
+
+    pub fn desk(&self, member: i64) -> Result<Option<Kept>> {
+        Ok(self
+            .conn
+            .query_row("SELECT asked, since, session, engine FROM front_desk WHERE member = ?", [member], |r| {
+                Ok(Kept { asked: r.get(0)?, since: r.get(1)?, session: r.get(2)?, engine: r.get(3)? })
+            })
+            .optional()?)
+    }
+
+    pub fn set_desk(&self, member: i64, kept: Option<&Kept>) -> Result<()> {
+        self.conn.execute("DELETE FROM front_desk WHERE member = ?", [member])?;
+        if let Some(k) = kept {
+            self.conn.execute(
+                "INSERT INTO front_desk (member, asked, since, session, engine) VALUES (?, ?, ?, ?, ?)",
+                params![member, k.asked, k.since, k.session, k.engine],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Whether a turn that ended well took the message.
+    pub fn has_read(&self, member: i64, message: i64) -> Result<bool> {
+        let read = "SELECT 1 FROM inbox WHERE member_id = ? AND message_id = ? AND acked = 1";
+        Ok(self.conn.prepare(read)?.exists([member, message])?)
+    }
+
+    /// How many tokens a member's conversation held at the end of its last turn, and when that was;
+    /// `None` when its engine did not say, or that turn did not end well.
+    pub fn last_context(&self, member: i64) -> Result<Option<(i64, String)>> {
+        let last =
+            "SELECT IIF(status = 'ok', context, NULL), ended_at FROM runs WHERE member_id = ? ORDER BY id DESC LIMIT 1";
+        type Row = (Option<String>, Option<String>);
+        let row: Option<Row> = self.conn.query_row(last, [member], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        let Some((Some(context), Some(ended))) = row else { return Ok(None) };
+        Ok(Some((serde_json::from_str::<ContextUse>(&context)?.used, ended)))
+    }
+
+    /// Whether the last thing a member said in a chat was a question to the boss (`quattro ask`).
+    pub fn asked_last(&self, group: i64, name: &str) -> Result<bool> {
+        let last = "SELECT kind = 'ask' FROM messages WHERE group_id = ? AND sender = ? ORDER BY id DESC LIMIT 1";
+        Ok(self.conn.query_row(last, params![group, name], |r| r.get(0)).optional()?.unwrap_or(false))
+    }
+
+    /// The last messages between the boss and one member in a chat, oldest first.
+    pub fn lately(&self, group: i64, name: &str, limit: i64) -> Result<Vec<Message>> {
+        let mut st = self.conn.prepare(
+            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND sender IN (?, ?) AND kind IN ('chat', 'ask')
+             ORDER BY id DESC LIMIT ?) ORDER BY id",
+        )?;
+        let rows = st.query_map(params![group, BOSS, name, limit], super::message_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     // ------------------------------------------------------------ steps

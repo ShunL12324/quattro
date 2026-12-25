@@ -147,6 +147,12 @@ fn about_work(m: &Message) -> String {
     if meta["moved_back"] == true {
         s.push_str("[the boss took it back from a thread: it is for this chat] ");
     }
+    if meta["where"].is_object() {
+        s.push_str("[asked where it belongs, no answer yet] ");
+    }
+    if meta["stays"] == true {
+        s.push_str("[the boss: it is for this chat, no thread; answer it here] ");
+    }
     if meta["withdrawn"] == true {
         s.push_str("[taken back by the boss] ");
     }
@@ -292,6 +298,8 @@ pub struct Wake<'a> {
     pub relay: Option<String>,
     /// Where threads are tasks: how this one stands; in the main chat, for its lead: every open one.
     pub work: Vec<(i64, String, ThreadWork)>,
+    /// For a front desk that starts afresh: what it needs to know (crate::desk).
+    pub memory: Option<String>,
 }
 
 /// One thread that is a task: its number and title, and how it stands.
@@ -375,6 +383,9 @@ pub fn wake(w: &Wake) -> String {
     }
     if w.group.thread_tasks && (w.for_lead || w.group.project.is_some()) {
         s.push_str(&work(w));
+    }
+    if let Some(m) = &w.memory {
+        s.push_str(m);
     }
     s.push_str(&format!("## Team\n{}\n", format_team(w.team)));
     if let Some(r) = &w.relay {
@@ -568,6 +579,7 @@ mod tests {
                 library: None,
                 relay: None,
                 work: vec![],
+                memory: None,
             })
         };
         let new = Group { project: Some(1), title: Some("Footer".into()), titled: false, ..group() };
@@ -641,6 +653,7 @@ mod tests {
                 library: None,
                 relay: None,
                 work: vec![(5, "Footer".into(), work.clone())],
+                memory: None,
             })
         };
         let line = "#5 Footer · working · owner kai · 1 of 4 steps done · waits on thread #7\n  goal: It is right.";
@@ -730,6 +743,7 @@ mod tests {
                 library: None,
                 relay: None,
                 work: vec![],
+                memory: None,
             })
         };
         let s = woken(Some("PC-1".into()));
