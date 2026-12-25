@@ -36,7 +36,7 @@ const SKIP: &[&str] = &[
 ];
 const SCAN_DEPTH: usize = 4;
 /// Repositories listed at most …
-const MAX_ROOTS: usize = 30;
+pub const MAX_ROOTS: usize = 30;
 /// … chosen among this many, those with changes first.
 const MAX_FOUND: usize = 100;
 /// Repositories read at the same time (so also the git processes).
@@ -156,7 +156,45 @@ pub struct Root {
     pub pushed: bool,
 }
 
-/// A group's repositories with their changes, and how many more were found than are shown.
+impl Root {
+    /// The card a worktree was made for: its branch says so, or its folder while no branch is checked
+    /// out there (a rebase) or one of another name.
+    pub fn card(&self) -> Option<i64> {
+        if self.kind != "worktree" {
+            return None;
+        }
+        branch_card_id(&self.branch).or_else(|| {
+            let path = Path::new(&self.path);
+            let beside = path.parent()?.file_name()?.to_string_lossy().ends_with(".worktrees");
+            beside.then(|| card_id(&path.file_name()?.to_string_lossy())).flatten()
+        })
+    }
+}
+
+/// A file that another open thread's branch changes too.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct Shared {
+    pub path: String,
+    pub threads: Vec<i64>,
+}
+
+/// A repository, and whose work it is.
+#[derive(Serialize)]
+pub struct Placed<'a> {
+    #[serde(flatten)]
+    pub root: &'a Root,
+    /// The project's card it was made for …
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<i64>,
+    /// … and the thread that card is a step of (none: the main chat's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread: Option<i64>,
+    /// As last looked for, every few minutes ([`crate::work`]); committed files too.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared: Vec<Shared>,
+}
+
+/// A group's repositories with their changes ([`MAX_ROOTS`] are shown), and how many more there are.
 #[derive(Serialize, Debug, Default)]
 pub struct Changes {
     pub roots: Vec<Root>,
@@ -305,6 +343,8 @@ pub fn touched(dir: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<(String,
     let list = git(dir, &["worktree", "list", "--porcelain"])?;
     let head = git(dir, &["rev-parse", "HEAD"])?;
     let mut out = vec![];
+    // (-z: names as they are, not quoted)
+    let names = |raw: String| raw.split('\0').filter(|f| !f.is_empty()).map(String::from).collect::<Vec<_>>();
     for tree in list.split("\n\n") {
         let line = |key: &str| tree.lines().find_map(|l| l.strip_prefix(key));
         let (Some(path), Some(branch)) = (line("worktree "), line("branch refs/heads/")) else { continue };
@@ -313,9 +353,9 @@ pub fn touched(dir: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<(String,
             continue;
         }
         let Ok(base) = git(path, &["merge-base", "HEAD", head.trim()]) else { continue };
-        let changed = git(path, &["diff", "--name-only", base.trim()])?;
-        let new = git(path, &["ls-files", "--others", "--exclude-standard"])?;
-        out.push((branch.to_string(), changed.lines().chain(new.lines()).map(String::from).collect()));
+        let changed = git(path, &["diff", "--name-only", "-z", base.trim()])?;
+        let new = git(path, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+        out.push((branch.to_string(), names(changed).into_iter().chain(names(new)).collect()));
     }
     Ok(out)
 }
@@ -1036,14 +1076,12 @@ fn collect_with(dir: &Path, memo: &mut Memo, ready: impl Fn(&[Root])) -> Changes
                 }
             }
             if roots.len() > before {
-                ready(&roots[..roots.len().min(MAX_ROOTS)]);
+                ready(&roots);
             }
         }
     });
     roots.append(&mut quiet);
-    let roots_hidden = more + roots.len().saturating_sub(MAX_ROOTS);
-    roots.truncate(MAX_ROOTS);
-    Changes { roots, roots_hidden }
+    Changes { roots, roots_hidden: more }
 }
 
 #[cfg(test)]
@@ -1111,8 +1149,12 @@ fn null_path() -> &'static str {
 }
 
 /// Extracts a card id from a Quattro branch name like `q/606-git-graph` or `q/606`.
-fn branch_card_id(branch: &str) -> Option<i64> {
-    let rest = branch.strip_prefix("q/")?;
+pub(crate) fn branch_card_id(branch: &str) -> Option<i64> {
+    card_id(branch.strip_prefix("q/")?)
+}
+
+/// The card's id at the start of `606-git-graph` (its branch without `q/`, or its worktree's folder).
+fn card_id(rest: &str) -> Option<i64> {
     let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
     if digits.is_empty() {
         return None;
@@ -1544,6 +1586,24 @@ mod tests {
         assert!(graph(&dir, None, None, None, &HashMap::new(), &HashSet::new()).unwrap().web.is_none());
     }
 
+    #[test]
+    fn a_worktree_says_its_card() {
+        let home = std::env::temp_dir().join(format!("quattro-card-of-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let dir = home.join("app");
+        repo(&dir);
+        run(&dir, &["checkout", "-q", "-b", "q/5-here"]);
+        for (branch, at) in [("q/7-x", "app.worktrees/7-x"), ("other", "app.worktrees/8-y"), ("mine", "9-z")] {
+            run(&dir, &["worktree", "add", "-q", "-b", branch, &home.join(at).to_string_lossy()]);
+        }
+        // (as in a rebase: no branch)
+        run(&home.join("app.worktrees/7-x"), &["checkout", "-q", "--detach"]);
+        let mut cards: Vec<_> = collect(&dir).roots.iter().map(|r| (r.kind, r.card())).collect();
+        cards.sort();
+        assert_eq!(cards, [("repo", None), ("worktree", None), ("worktree", Some(7)), ("worktree", Some(8))]);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     /// Repositories past the limit are counted, not dropped silently; a worktree's unmerged
     /// commits past theirs say there are more.
     #[test]
@@ -1564,7 +1624,7 @@ mod tests {
         let names = |roots: &[Root]| roots.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
         let changes = collect_with(&top, &mut Memo::new(), |ready| grew.borrow_mut().push(names(ready)));
         let listed = names(&changes.roots);
-        assert_eq!((listed.len(), changes.roots_hidden), (MAX_ROOTS, MAX_FOUND + 3 - MAX_ROOTS));
+        assert_eq!((listed.len(), changes.roots_hidden), (MAX_FOUND, 3));
         assert_eq!(listed[1..5], ["r040", "r090", "r000", "r001"]);
         assert!(grew.into_inner().iter().all(|part| listed.starts_with(part)));
         let _ = std::fs::remove_dir_all(&top);
