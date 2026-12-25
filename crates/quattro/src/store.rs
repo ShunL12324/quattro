@@ -1305,11 +1305,17 @@ impl Store {
         Ok(if n > 0 { Some(self.member(id)?) } else { None })
     }
 
-    /// What the member is doing now: its line, and the same as an action.
+    /// What the member is doing now: its line, and the same as an action. A step reported again
+    /// keeps the time it began.
     pub fn set_activity(&self, id: i64, activity: &str, action: Option<&crate::model::Action>) -> Result<Member> {
+        let before = self.member(id)?.action;
+        let action = action.map(|a| {
+            let since = before.filter(|b| b.same(a)).and_then(|b| b.since).unwrap_or_else(now);
+            crate::model::Action { since: Some(since), ..a.clone() }
+        });
         self.conn.execute(
             "UPDATE members SET activity = ?, action = ? WHERE id = ? AND removed = 0",
-            params![activity, action.map(serde_json::to_string).transpose()?, id],
+            params![activity, action.as_ref().map(serde_json::to_string).transpose()?, id],
         )?;
         self.member(id)
     }
@@ -2608,7 +2614,15 @@ mod tests {
         let steps = [crate::model::Action::new("run", "cargo test")];
         assert_eq!(s.set_run_recent(run.id, &steps).unwrap().recent, steps);
         let act = crate::model::Action::new("edit", "src/a.rs");
-        assert_eq!(s.set_activity(kai.id, "Edit: src/a.rs", Some(&act)).unwrap().action, Some(act));
+        let on = s.set_activity(kai.id, "Edit: src/a.rs", Some(&act)).unwrap().action.unwrap();
+        assert!(on.same(&act) && on.since.is_some());
+        // reported again it began when it began; another step begins now
+        s.sql("UPDATE members SET action = json_set(action, '$.since', '2026-01-01T00:00:00Z')");
+        let again = s.set_activity(kai.id, "Edit: src/a.rs", Some(&act)).unwrap().action.unwrap();
+        assert_eq!(again.since.as_deref(), Some("2026-01-01T00:00:00Z"));
+        let next = crate::model::Action::new("run", "cargo test");
+        let next = s.set_activity(kai.id, "Bash: cargo test", Some(&next)).unwrap().action.unwrap();
+        assert_ne!(next.since, again.since);
         assert_eq!(s.set_status(kai.id, "idle", "").unwrap().action, None, "a new status clears it");
     }
 
