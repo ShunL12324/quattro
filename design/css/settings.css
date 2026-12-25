@@ -19,6 +19,9 @@
 .aset-row-help {
   color: var(--muted);
   font: var(--meta);
+  /* a block of its own, so that lines are balanced and a range such as 13–20 px stays whole */
+  display: inline-block;
+  text-wrap: balance;
 }
 .row-setting + .row-setting {
   /* Put the divider midway between the two controls. */
