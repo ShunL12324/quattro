@@ -10,9 +10,10 @@ import { animate } from "../design/motion";
 import { chatFind } from "../features/chat/chatFind";
 import { OriginLink } from "../features/chat/Forks";
 import { OfficeRow } from "../features/office/OfficeRow";
+import { useLastRun } from "../features/runs/format";
 import { ApiError, errorText, type Group, sibling } from "../lib/api";
 import { goTo } from "../lib/focus";
-import { fullTime, plain, shortWhen } from "../lib/format";
+import { fullTime, plain, runError, shortWhen } from "../lib/format";
 import { useNewLook } from "../lib/prefs";
 import { prepares } from "../lib/prepare";
 import { LONG } from "../lib/span";
@@ -22,8 +23,8 @@ import {
   NEW_PARTS,
   PARTS,
   projectOf,
+  standingOf,
   stateOf,
-  type Still,
   threadsOf,
   threadsOn,
   threadTitle,
@@ -37,9 +38,6 @@ import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 import { folderActions } from "./folderActions";
 import { HeadquartersCard, Places } from "./Headquarters";
 import { isMac } from "./platform";
-import { useStandstill } from "./standstill";
-
-const NONE: Group[] = [];
 
 /** Finished threads shown before the rest is asked for. */
 const DONE_SHOWN = 5;
@@ -197,8 +195,7 @@ export function ThreadList({
     [groups, project, newLook],
   );
   // the order holds while the pointer is over the list; a thread that came or went changes it at once
-  const still = useStandstill(newLook ? threads : NONE);
-  const wanted = useMemo(() => arrange(threads, newLook, still), [threads, newLook, still]);
+  const wanted = useMemo(() => arrange(threads, newLook), [threads, newLook]);
   const [held, setHeld] = useState(wanted);
   const sameSet = held.length === wanted.length && wanted.every((r) => held.some((h) => h.id === r.id));
   const hold = over && sameSet;
@@ -297,7 +294,6 @@ export function ThreadList({
                   tabStop={r.id === stop}
                   menuOpen={menu?.id === r.id}
                   inset={r.inset}
-                  still={still[r.id]}
                   forms={forms}
                   lead={lead}
                   onOpen={() => {
@@ -350,7 +346,6 @@ function ThreadRow({
   tabStop,
   menuOpen,
   inset,
-  still,
   forms,
   lead,
   onOpen,
@@ -364,8 +359,6 @@ function ThreadRow({
   /** its menu is open: the row shows which one the menu is for */
   menuOpen: boolean;
   inset: boolean;
-  /** why it stands still, once that is known */
-  still?: Still;
   forms: Record<string, string>;
   lead?: string;
   onOpen: () => void;
@@ -403,7 +396,10 @@ function ThreadRow({
   const work = g.closed_at || g.draft ? undefined : g.work;
   const state = work && stateOf(g);
   const note = count ? undefined : work?.note;
-  const stopped = newLook && state === "stopped" && !draft;
+  const standing = newLook && work ? standingOf(g) : undefined;
+  const down = standing === "failed" || standing === "stopped" ? standing : undefined;
+  const run = useLastRun(g.id, { name: work?.owner ?? "", status: "error" }, standing === "failed");
+  const why = standing === "failed" && run?.error ? runError(run.error).split("\n")[0] : "";
   const waitsOn = useStore((s) =>
     newLook && state === "waits"
       ? names(
@@ -459,9 +455,7 @@ function ThreadRow({
       </span>
       <span
         className="thread-last"
-        data-need={
-          stopped && still?.why !== "quiet" ? still?.why : (count || state === "stopped") && !draft ? "ask" : undefined
-        }
+        data-need={draft ? undefined : (down ?? (count || state === "stopped" ? "ask" : undefined))}
         aria-description={count ? t("rail.waiting", { count }) : undefined}
       >
         <span
@@ -474,8 +468,8 @@ function ThreadRow({
               ? g.result || t("threads.closed")
               : g.draft
                 ? t("threads.notBegun")
-                : state === "stopped"
-                  ? still?.error || t(newLook ? "threads.stoppedLine" : "threads.state.stopped")
+                : down || state === "stopped"
+                  ? why || t(newLook ? "threads.stoppedLine" : "threads.state.stopped")
                   : waitsOn
                     ? t("threads.waitsOn", { threads: waitsOn })
                     : (note && plain(note.text)) || preview || (count ? t("rail.decide") : "")}

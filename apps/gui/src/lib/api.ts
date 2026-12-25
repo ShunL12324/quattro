@@ -49,6 +49,9 @@ export interface Group {
   last_at?: string | null;
   at_work?: string[];
   waited_for?: string[];
+  /** Kept the same way: whose last turn failed, and whom somebody stopped (absent from an older daemon). */
+  failed?: string[];
+  stopped?: string[];
   /** On a project: here a thread is the task, and its cards are steps (`setThreadTasks`). Off, or absent
    *  from an older daemon: threads and cards as they were. */
   thread_tasks?: boolean;
@@ -125,7 +128,7 @@ export interface Member {
  *  Before them all: it has messages, but its turn waits for a place, as memory is short (`memory`) or
  *  as many run as may (`place`). */
 export interface Waiting {
-  kind: "wakeup" | "card" | "process" | "review" | "boss" | "memory" | "place" | "update";
+  kind: "wakeup" | "card" | "process" | "review" | "boss" | "memory" | "place";
   /** wakeup: its note · card, review, boss: the card's title · process: program and subcommand ("cargo build"). */
   what: string;
   /** When the wake-up was set, the process started or the card wait was first seen. */
@@ -713,6 +716,31 @@ export interface ChangeRoot {
   /** The branch's files, committed too, that branches of these other open threads change as well. */
   shared?: { path: string; threads: number[] }[];
 }
+/** A check a member ran: passed with `code` 0. */
+export interface Pass {
+  member: string;
+  /** The command in a few words. */
+  what: string;
+  /** When it ended (unix seconds), and how long it took. */
+  at: number;
+  took: number;
+  code: number;
+}
+/** What the daemon saw for a card when it was handed in, merged or closed. */
+export interface Proof {
+  card: number;
+  moment: "handed_in" | "merged" | "merge_refused" | "closed";
+  by: string;
+  at: string;
+  /** What its branch had beside the branch it left; null: the card had no branch. */
+  since: {
+    base: string;
+    commits: { id: string; subject: string }[];
+    files: { path: string; added: number | null; removed: number | null }[];
+  } | null;
+  /** On exactly these files, the newest first. */
+  checks: Pass[];
+}
 export interface Commit {
   sha: string;
   subject: string;
@@ -947,6 +975,8 @@ export class Api {
   /** Where a file of the group's folder is served as it is (a paired computer's file reaches this
    *  one only through the local daemon; see openDownload). */
   fileUrl = (id: number, path: string) => this.url(this.g(id, `/file?${new URLSearchParams({ path, raw: "1" })}`));
+  /** The latest proof of each card that has one (an older daemon has no such list: it fails). */
+  facts = (id: number) => this.gcall<Proof[]>("GET", id, "/facts");
   tree = (id: number, path = "") => this.gcall<TreeEntry[]>("GET", id, `/tree?${new URLSearchParams({ path })}`);
   file = (id: number, path: string) => this.gcall<FilePreview>("GET", id, `/file?${new URLSearchParams({ path })}`);
   /** The members of main and of every open thread of a project (each with its `group_id`). */

@@ -73,6 +73,7 @@
   }
 
   :root[data-look="new"] .thread-list [data-part="failed"] h3,
+  .hq-text > [data-need="failed"],
   .thread-last[data-need="failed"] {
     color: var(--bad);
   }

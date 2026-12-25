@@ -188,7 +188,7 @@ export const countText = (run: Run) =>
 
 /** A member's latest turn while its card is open and it is not working: the context it left and when
  *  it ended (for "已空闲 18 分钟"). undefined until read; null when it has none. */
-export function useLastRun(groupId: number, m: Member, on: boolean) {
+export function useLastRun(groupId: number, m: Pick<Member, "name" | "status">, on: boolean) {
   const api = useStore((s) => s.api)!;
   const [last, setLast] = useState<{ key: string; run: Run | null } | null>(null);
   const key = `${groupId}:${m.name}:${m.status}`;
@@ -214,7 +214,6 @@ export function waitingText(w: Waiting, short = false) {
     if (w.kind === "review") return i18n.t("members:row.review");
     if (w.kind === "card" && w.what) return i18n.t("members:row.card", { what: w.what });
   }
-  if (w.kind === "update") return i18n.t("members:waiting.update");
   const n = w.card !== null ? ` #${w.card}` : "";
   if (w.kind === "memory" || w.kind === "place") return i18n.t(`members:waiting.${w.kind}`);
   if (w.kind === "review") return i18n.t("members:waiting.review") + n;
