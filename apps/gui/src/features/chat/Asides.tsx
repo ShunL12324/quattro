@@ -1,6 +1,7 @@
 // What members say that is not for the boss: their words while they work (one line
 // per member between two messages) and their messages to each other (quieter, folded when long).
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -26,9 +27,16 @@ export function Asides({
   const { t } = useTranslation("chat");
   const m = items[items.length - 1];
   const live = useStore((s) => last && s.members[groupId]?.find((x) => x.name === m.sender)?.status === "working");
+  // the sentences are built once the line is opened: a day's work can hold hundreds in each closed one
+  const [open, setOpen] = useState(false);
   return (
-    <details className="asides" id={`${chatMessageId(groupId, items[0].id)}-asides`}>
-      <summary>
+    <details
+      className="asides"
+      id={`${chatMessageId(groupId, items[0].id)}-asides`}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      {/* on the click, before the line unfolds to the height of what it holds */}
+      <summary onClick={() => flushSync(() => setOpen(true))}>
         <Avatar form={form} seed={`${groupId}:${m.sender}`} size="sm" working={live} />
         <b>{shownName(m.sender)}</b>
         <span className="clip aside-latest" key={m.id}>
@@ -38,14 +46,16 @@ export function Asides({
         {items.length > 1 && <small>{t("aside.earlier", { count: items.length - 1 })}</small>}
         <Icon name="chevron-right" size={12} />
       </summary>
-      <ol>
-        {items.map((x) => (
-          <li key={x.id}>
-            <time>{hhmm(x.created_at)}</time>
-            <span>{plain(x.text)}</span>
-          </li>
-        ))}
-      </ol>
+      {open && (
+        <ol>
+          {items.map((x) => (
+            <li key={x.id}>
+              <time>{hhmm(x.created_at)}</time>
+              <span>{plain(x.text)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
     </details>
   );
 }
