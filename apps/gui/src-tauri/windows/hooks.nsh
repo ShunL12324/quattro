@@ -64,5 +64,7 @@ SetFont "Microsoft YaHei UI" 9
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro QUATTRO_STOP_FROM_INSTDIR
   !insertmacro QUATTRO_CLEAR_OLD
+  ; what a click on a notification starts (src/notify_windows.rs; the app writes it again at its start)
+  DeleteRegKey HKCU "Software\Classes\CLSID\{3B0C7F52-6D1E-4F0A-9A57-C2E84D91B6A3}"
   nsExec::Exec `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "try { Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:47821/api/handover' -TimeoutSec 2 | Out-Null } catch {}"`
 !macroend
