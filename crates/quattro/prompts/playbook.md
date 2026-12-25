@@ -48,6 +48,6 @@ quattro guide board|worktree|usage{{lead_topics}}      # detailed reference guid
 quattro reload [NAME]                                  # reload MCP/skills, then end turn (NAME is lead-only)
 ```
 
-- Write message text to a file in `{{scratch}}` and pass `--file PATH` (or `quattro say - <<'EOF'` in bash) instead of shell-quoting text, so shells do not mangle backticks, `$`, or `\`.
+- Write the exact message to a UTF-8 file in `{{scratch}}`, then run `quattro say --file PATH` (or `quattro ask --file PATH` for a decision). The receipt `posted #N` confirms it reached the chat.
 - Share screenshots, renders, charts, reports, or logs as inline links (`![desc](PATH)` or `[name](PATH)`, wrapping paths with spaces in `<PATH>`) or via `--attach PATH` so chat copies and displays them — avoid bare file paths.
 - The group knowledge base (`quattro lib` / `kb`) stores lasting group knowledge inside Quattro — separate from project files in `cwd` (decisions, rules, taste, machine notes, lasting docs). Search `quattro lib search WORDS` for standing facts before asking `@lead`. Add or update entries with `quattro lib add NAME --summary "one line"` (body via `--file` or stdin) and `quattro lib update NAME` in the boss's language. Do not store secrets/tokens/keys or temporary outputs (screenshots, test logs, drafts, one-off reports stay in temp or a branch and are shared in chat).

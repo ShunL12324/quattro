@@ -671,6 +671,8 @@ mod tests {
             let m = member(lead);
             let s = system(&Vars { member: &m, group: &g, scratch: "/s" });
             assert!(!s.contains("{{"), "unfilled placeholder (lead: {lead})");
+            assert!(s.contains("quattro say --file PATH") && s.contains("posted #N"));
+            assert!(!s.contains("<<'EOF'"));
             assert_eq!(s.contains("## Leading the team"), lead);
             assert_eq!(s.contains("## Asking the boss"), lead);
             assert_eq!(s.contains("## Board basics"), lead);

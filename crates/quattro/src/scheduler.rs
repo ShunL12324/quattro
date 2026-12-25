@@ -565,6 +565,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             hooks: t.hooks.as_mut(),
             activity: &report,
             said: &said,
+            posted: &|| app.db().run_posted(group_id, run_id),
             step: &step,
             usage: &usage,
             quota: &quota,

@@ -1977,6 +1977,14 @@ impl Store {
         Ok(cards)
     }
 
+    /// A message or decision received from this run, including a successful retry.
+    pub fn run_posted(&self, group_id: i64, run_id: i64) -> Result<bool> {
+        Ok(self
+            .conn
+            .prepare("SELECT 1 FROM messages WHERE group_id = ? AND run_id = ? AND kind IN ('chat','ask')")?
+            .exists(params![group_id, run_id])?)
+    }
+
     /// Records the card a running turn works on.
     pub fn set_run_card(&self, run_id: i64, card_id: Option<i64>) -> Result<()> {
         self.conn.execute("UPDATE runs SET card_id = ? WHERE id = ?", params![card_id, run_id])?;
