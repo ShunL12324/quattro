@@ -338,7 +338,7 @@ export function solve(p: Pose, b: Build, out: Float32Array, to: number) {
   const tilt = p[P.tilt];
   const [mx, my, mz] = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2, (l[2] + r[2]) / 2];
   thing(20, p[P.folder], mx, my - 0.035, mz + 0.02, tilt, 0, 0);
-  thing(21, p[P.card], r[0], r[1] - 0.02, r[2] + 0.05, 0, tilt, 0.45);
+  thing(21, p[P.card], l[0], l[1] - 0.02, l[2] + 0.05, 0, tilt, 0.45);
   thing(22, p[P.mug], r[0] + 0.045, r[1] - 0.055, r[2], tilt, 0, 0);
   thing(23, p[P.sheet], l[0] - 0.05, l[1] - 0.04, l[2] + 0.06, tilt - 0.75, 0, 0.1);
 }

@@ -98,8 +98,18 @@
 .office-stage .lift.door {
   fill: var(--office-door);
 }
-.office-stage[data-live] .lift.door {
-  display: none;
+/* the live office draws its floor itself: it can be turned */
+.office-stage[data-live] {
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.office-stage[data-live] > svg {
+  visibility: hidden;
+}
+.office-stage.turning,
+.office-stage.turning .office-figure {
+  cursor: grabbing;
 }
 .office-figures {
   position: absolute;
@@ -115,9 +125,15 @@
   position: absolute;
   top: calc(var(--y) * var(--unit));
   left: calc(var(--x) * var(--unit));
-  width: calc(var(--unit) * 240 / 126);
+  width: calc(var(--unit) * var(--k, 1) * 240 / 126);
   aspect-ratio: 1;
   clip-path: inset(4% 12%);
+}
+/* the live office: the person alone (BODY in live.ts), from wherever the room is seen */
+.office-stage[data-live] .office-figure {
+  width: calc(var(--unit) * var(--k, 1) * 0.62);
+  aspect-ratio: 62 / 122;
+  clip-path: none;
 }
 /* nobody here: the room is tidied and dark */
 .office-room.empty .office-stage {
@@ -126,7 +142,7 @@
 /* What the pose alone does not say: stuck, or waiting for something. It hangs over the far corner of the desk, the
    one place beside a head where no neighbour's face is, and shrinks with the figures to stay there. */
 .office-figure > i {
-  --badge: clamp(9px, var(--unit) * 0.42, var(--u6));
+  --badge: clamp(9px, var(--unit) * var(--k, 1) * 0.42, var(--u6));
   position: absolute;
   top: 33%;
   left: 29%;
@@ -143,6 +159,10 @@
   line-height: 1;
   font-style: normal;
   font-weight: var(--strong);
+}
+.office-stage[data-live] .office-figure > i {
+  top: 42%;
+  left: -53%;
 }
 .office-figure > i svg {
   width: 70%;
@@ -185,7 +205,9 @@
   --panel-row: max(32px, calc(var(--line-label) + 12px));
   --member-size: 24px;
 }
-.team-list :is(.member-doing .action, .member-stamp) > :is(svg, .svgbox, [data-state]) {
+.team-list
+  :is(.member-doing .action, .member-stamp)
+  > :is(svg, .svgbox, [data-state]) {
   display: none;
 }
 /* who needs the boss */

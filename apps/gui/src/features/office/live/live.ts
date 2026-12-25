@@ -2,8 +2,11 @@
 // card, one taken away, less motion wanted). It is made once, for the first room that is looked at, and kept. The
 // drawing happens in a worker (worker.ts); the page only says who is there and what they do.
 import { reduced } from "../../../design/motion";
+import { type Layout, project, seenFrom, type View } from "../floor";
 import { type Painter, stills } from "../stills";
 import { onAct } from "./acts";
+import { CHAIR } from "./crowd";
+import { onView, turnable, view } from "./view";
 import { type Heard, type Told } from "./worker";
 
 /** How often a graphics card that was taken away is tried again. */
@@ -65,6 +68,9 @@ async function make(): Promise<Worker | null> {
   addEventListener("focus", front, { signal: watch.signal });
   addEventListener("blur", front, { signal: watch.signal });
   front();
+  const look = (v: View) => tell({ what: "view", view: v });
+  watch.signal.addEventListener("abort", onView(look));
+  look(view);
   return new Promise((done) => {
     const over = () => {
       watch.abort();
@@ -90,6 +96,45 @@ async function make(): Promise<Worker | null> {
   });
 }
 
+/** The colours of the drawn floor (design/css/office.css), by the class of a face. */
+function coloursOf(el: Element) {
+  const of = (name: string) => getComputedStyle(el).getPropertyValue(`--office-${name}`).trim();
+  return {
+    ground: of("ground"),
+    joint: of("joint"),
+    rim: of("rim"),
+    pane: of("pane"),
+    slab: of("slab"),
+    "slab side": of("slab-side"),
+    wall: of("wall"),
+    "wall side": of("wall-side"),
+    lift: of("pane"),
+    "lift side": of("wall"),
+    "lift top": of("rim"),
+    "lift cabin": of("cabin"),
+  };
+}
+
+/** The place to click on somebody (design/css/office.css), in units. */
+const BODY = { width: 0.62, height: 1.22 };
+
+/** Puts the marks and the places to click where the people are, seen from there. */
+function place(stage: HTMLElement, layout: Layout, from: View) {
+  const { left, top, width } = seenFrom(layout, from);
+  const k = layout.box.width / width;
+  stage.querySelectorAll<HTMLElement>(".office-figure").forEach((el, i) => {
+    const desk = layout.plan.desks[i];
+    if (!desk) return;
+    // (just the person, not the desk: from the side the desks of a row are in line)
+    const [x, y] = project([desk[0], desk[1] + CHAIR], from);
+    el.style.setProperty("--x", ((x - left - BODY.width / 2) * k).toFixed(3));
+    el.style.setProperty("--y", ((y - top - BODY.height) * k).toFixed(3));
+    el.style.setProperty("--k", k.toFixed(3));
+    // (whoever is nearer is the one clicked)
+    el.style.zIndex = String(Math.round((desk[0] * Math.sin(from.turn) - desk[1] * Math.cos(from.turn)) * 10) + 1000);
+  });
+}
+
 /** Draws a room with the live office as soon as it is there, with the pictures until then. */
 export const live: Painter = (host, people, layout, room) => {
   const over = new AbortController();
@@ -104,7 +149,14 @@ export const live: Painter = (host, people, layout, room) => {
     own.tell({ what: "close", id: own.id });
     own.canvas.remove();
     places.delete(host);
-    host.parentElement?.removeAttribute("data-live");
+    const stage = host.parentElement;
+    stage?.removeAttribute("data-live");
+    // (the pictures have theirs where React put them)
+    stage?.querySelectorAll<HTMLElement>(".office-figure").forEach((el, i) => {
+      el.style.zIndex = "";
+      el.style.setProperty("--x", String(layout.seats[i]?.[0] ?? 0));
+      el.style.setProperty("--y", String(layout.seats[i]?.[1] ?? 0));
+    });
   };
   const still = () => {
     stop?.abort();
@@ -131,34 +183,51 @@ export const live: Painter = (host, people, layout, room) => {
         host.parentElement?.setAttribute("data-live", "");
         undo?.();
         undo = null;
+        place(host.parentElement!, layout, view);
       });
       undo ??= stills(host, people, layout);
     }
     const { id, canvas, tell } = own;
     clearTimeout(own.end);
+    const stage = host.parentElement!;
+    const paint = () => tell({ what: "paint", id, colours: coloursOf(stage) });
+    paint();
     tell({ what: "seat", id, people, layout });
+    if (stage.hasAttribute("data-live")) place(stage, layout, view);
+    const deaf = [
+      onView((v) => stage.hasAttribute("data-live") && place(stage, layout, v)),
+      onAct(room, (act) => tell({ what: "act", id, act })),
+    ];
+    const theme = new MutationObserver(paint);
+    theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+    turnable(stage, signal);
     const size = new ResizeObserver(() => {
       const w = Math.round(canvas.clientWidth * devicePixelRatio);
       const h = Math.round(canvas.clientHeight * devicePixelRatio);
-      if (w && h) tell({ what: "size", id, w, h });
+      if (w && h) tell({ what: "size", id, w, h, css: canvas.clientWidth });
     });
     size.observe(canvas);
     let seen = false;
     const shown = () => tell({ what: "shown", id, on: seen && !document.hidden });
-    const view = new IntersectionObserver((entries) => {
+    const sight = new IntersectionObserver((entries) => {
       seen = entries[entries.length - 1].isIntersecting;
       shown();
     });
-    view.observe(canvas);
+    sight.observe(canvas);
     document.addEventListener("visibilitychange", shown, { signal });
-    host.addEventListener("point", (e) => tell({ what: "point", id, name: (e as CustomEvent<string | null>).detail }), {
-      signal,
-    });
-    const deaf = onAct(room, (act) => tell({ what: "act", id, act }));
+    // (while the room is turned it slides under the pointer: that points at nobody)
+    const point = (name: string | null) => tell({ what: "point", id, name });
+    host.addEventListener(
+      "point",
+      (e) => !stage.classList.contains("turning") && point((e as CustomEvent<string | null>).detail),
+      { signal },
+    );
+    stage.addEventListener("gotpointercapture", () => point(null), { signal });
     signal.addEventListener("abort", () => {
       size.disconnect();
-      view.disconnect();
-      deaf();
+      sight.disconnect();
+      theme.disconnect();
+      for (const off of deaf) off();
     });
   };
 

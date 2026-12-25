@@ -18,7 +18,7 @@ import {
   WebGLRenderer,
 } from "three";
 
-import { type Layout, LIFT } from "../floor";
+import { type Box, type Layout, LIFT, liftSeen, type View } from "../floor";
 import { CHAIR, type Crowd, type Person, SPEED } from "./crowd";
 import { type Figure, type Kit, SPAN } from "./figures";
 import { Life } from "./life";
@@ -172,12 +172,7 @@ export class Office {
     });
     this.gl.setClearAlpha(0);
     this.gl.setScissorTest(true);
-    // the view the floor is drawn from (floor.ts): 34° to the left-front, 30° from above
-    const side = (34 * Math.PI) / 180;
-    const flat = Math.cos(Math.PI / 6);
     this.camera.up.set(0, 0, 1);
-    this.camera.position.set(Math.sin(side) * flat, -Math.cos(side) * flat, 0.5);
-    this.camera.lookAt(0, 0, 0);
     const things = new ShaderMaterial({ vertexShader: THINGS, fragmentShader: FRAGMENT, vertexColors: true });
     const people = new ShaderMaterial({
       vertexShader: PEOPLE,
@@ -212,10 +207,12 @@ export class Office {
     await this.gl.compileAsync(this.scene, this.camera);
   }
 
-  /** Draws a room at so many pixels; the picture is then in the lower left corner of the canvas. */
+  /** Draws a room at so many pixels, `box` being what of the view is in the picture; the picture is then in the lower left corner of the canvas. */
   draw(
     { people, lift }: Crowd,
-    { plan, box }: Layout,
+    { plan }: Layout,
+    view: View,
+    box: Box,
     w: number,
     h: number,
     now: number,
@@ -227,14 +224,18 @@ export class Office {
     this.gl.setViewport(0, 0, w, h);
     this.gl.setScissor(0, 0, w, h);
     const { left, top, width, height } = box;
+    const flat = Math.cos(view.tilt);
+    this.camera.position.set(Math.sin(view.turn) * flat, -Math.cos(view.turn) * flat, Math.sin(view.tilt));
+    this.camera.lookAt(0, 0, 0);
     Object.assign(this.camera, { left, right: left + width, top: -top, bottom: -(top + height) });
     this.camera.updateProjectionMatrix();
     const seated = new Map(people.filter((p) => p.desk).map((p) => [String(p.desk), p]));
     const half = LIFT.w / 2;
     const door = (half * (1 - 0.93 * lift * lift * (3 - 2 * lift))) / half;
+    const wall = liftSeen(view);
     this.doors.fill(
-      plan.lift
-        ? [-1, 1].map((k) => ({ iAt: [plan.w - LIFT.x + k * (half - (half / 2) * door), plan.d + 0.02, 1, door] }))
+      plan.lift && wall > 0.004
+        ? [-1, 1].map((k) => ({ iAt: [plan.w - LIFT.x + k * (half - (half / 2) * door), plan.d + 0.02, wall, door] }))
         : [],
     );
     const at = plan.desks.map((d) => {
