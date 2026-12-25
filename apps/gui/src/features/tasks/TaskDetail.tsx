@@ -5,7 +5,7 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, EngineMark, Icon } from "../../design";
+import { Avatar, EngineMark, Icon, WorkDot } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
 import { subtasks } from "../../lib/cards";
@@ -442,7 +442,7 @@ export function TaskDetail({ card }: { card: Card }) {
                     <TaskFlags card={k} waiting={kDone ? [] : (k.waiting_on ?? [])} />
                     {kRunning && (
                       <span className="step-live">
-                        <Icon name="activity" size={14} />
+                        <WorkDot />
                         {t("running")}
                       </span>
                     )}

@@ -10,6 +10,8 @@ use serde_json::json;
 use super::{Store, reaches};
 use crate::model::{BOSS, CardOpen, Group, Message, Note, Steps, ThreadWork, now};
 
+/// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
+/// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
 /// (`inbox.not_before`: epoch ms until which a message alone does not wake its member)
 pub(super) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_work (
@@ -23,12 +25,18 @@ CREATE TABLE IF NOT EXISTS thread_deps (
     thread INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     after_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     PRIMARY KEY (thread, after_id)
+);
+CREATE TABLE IF NOT EXISTS thread_same_files (
+    first INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    second INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    PRIMARY KEY (first, second)
 );";
 
 pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("groups", "thread_tasks", "INTEGER NOT NULL DEFAULT 0"),
     ("cards", "open", "TEXT"),
     ("inbox", "not_before", "INTEGER"),
+    ("thread_work", "nudged", "INTEGER"),
 ];
 
 impl Store {
@@ -100,10 +108,14 @@ impl Store {
         Ok(st.query_map([thread], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The open threads that waited on this one, now closed, and wait on nothing any more.
-    pub fn freed_by(&self, closed: i64) -> Result<Vec<Group>> {
+    /// The threads that wait on this one, done or not.
+    pub fn waiters(&self, thread: i64) -> Result<Vec<i64>> {
         let mut st = self.conn.prepare("SELECT thread FROM thread_deps WHERE after_id = ? ORDER BY thread")?;
-        let waiting: Vec<i64> = st.query_map([closed], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(st.query_map([thread], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Of threads that waited on one now closed or gone: the open ones that wait on nothing any more.
+    pub fn freed(&self, waiting: Vec<i64>) -> Result<Vec<Group>> {
         let mut free = vec![];
         for id in waiting {
             let g = self.group(id)?;
@@ -138,14 +150,14 @@ impl Store {
         if g.project.is_none() || !g.thread_tasks {
             return Ok(None);
         }
-        type Kept = (String, Option<String>, String, String);
+        type Kept = (String, Option<String>, String, String, Option<i64>);
         let kept: Option<Kept> = self
             .conn
-            .query_row("SELECT goal, note, state, since FROM thread_work WHERE thread = ?", [g.id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            .query_row("SELECT goal, note, state, since, nudged FROM thread_work WHERE thread = ?", [g.id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })
             .optional()?;
-        let (goal, note, old, since) = kept.unwrap_or_default();
+        let (goal, note, old, since, nudged) = kept.unwrap_or_default();
         let members = self.members(g.id)?;
         let after = self.after(g.id)?;
         let waiting_on: Vec<i64> = after.iter().filter(|(_, open)| *open).map(|(id, _)| *id).collect();
@@ -162,14 +174,22 @@ impl Store {
         for m in &members {
             working = working || m.status == "working" || (m.status == "idle" && due(m.id)?);
         }
+        // (not a program left running: its end wakes nobody)
         let awaited = |m: &crate::model::Member| {
-            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "process" | "memory" | "place"))
+            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
+        };
+        let owner = members.iter().find(|m| m.is_lead);
+        // it has a goal and no result, and its owner went down or was told so already
+        let stands = || -> Result<bool> {
+            let down = owner.is_some_and(|m| matches!(m.status.as_str(), "error" | "stopped"));
+            Ok(!goal.is_empty() && (down || nudged.map_or(Ok(false), |n| self.nothing_new(g.id, n))?))
         };
         let state = match () {
             _ if g.closed_at.is_some() => "done",
             _ if self.boss_waiting(g.id)? > 0 => "asks",
             _ if working => "working",
             _ if !waiting_on.is_empty() || members.iter().any(awaited) => "waits",
+            _ if stands()? => "stopped",
             _ => "idle",
         };
         let since = if old == state { since } else { now() };
@@ -186,7 +206,7 @@ impl Store {
         )?;
         Ok(Some(ThreadWork {
             goal,
-            owner: members.iter().find(|m| m.is_lead).map(|m| m.name.clone()).unwrap_or_default(),
+            owner: owner.map(|m| m.name.clone()).unwrap_or_default(),
             state: state.into(),
             since,
             note: note.and_then(|n| serde_json::from_str(&n).ok()),
@@ -194,6 +214,51 @@ impl Store {
             after: after.into_iter().map(|(id, _)| id).collect(),
             waiting_on,
         }))
+    }
+
+    /// Whether nothing happened in a thread after a message that gives its owner a reason to go on:
+    /// no word of the boss's, no change of the work by somebody else.
+    fn nothing_new(&self, thread: i64, after: i64) -> Result<bool> {
+        let new = "SELECT 1 FROM messages WHERE group_id = ?1 AND id > ?2 AND (sender = ?3
+                   OR (json_extract(meta, '$.step.kind') != 'note' AND sender !=
+                       (SELECT name FROM members WHERE group_id = ?1 AND is_lead = 1 AND removed = 0)))";
+        Ok(!self.conn.prepare(new)?.exists(params![thread, after, BOSS])?)
+    }
+
+    /// The threads with a goal that have been at rest since before `than` and whose owner was not
+    /// told yet.
+    pub fn at_rest(&self, than: chrono::DateTime<chrono::Utc>) -> Result<Vec<(Group, ThreadWork)>> {
+        let mut st = self.conn.prepare(
+            "SELECT w.thread FROM thread_work w JOIN groups g ON g.id = w.thread
+             WHERE w.state = 'idle' AND w.goal != '' AND g.closed_at IS NULL AND g.paused = 0 ORDER BY w.thread",
+        )?;
+        let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let mut out = vec![];
+        for id in ids {
+            let g = self.group(id)?;
+            let Some(w) = self.work(&g)? else { continue };
+            let since = chrono::DateTime::parse_from_rfc3339(&w.since);
+            if w.state == "idle" && since.is_ok_and(|s| s < than) {
+                out.push((g, w));
+            }
+        }
+        Ok(out)
+    }
+
+    /// The owner was told that the thread stands still (`true`), or that counts no more.
+    pub fn set_nudged(&self, thread: i64, told: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE thread_work SET nudged = CASE WHEN ?2 THEN (SELECT MAX(id) FROM messages WHERE group_id = ?1) END
+             WHERE thread = ?1",
+            params![thread, told],
+        )?;
+        Ok(())
+    }
+
+    /// Notes that two threads were told that they change the same files; `false`: they were before.
+    pub fn told_same_files(&self, first: i64, second: i64) -> Result<bool> {
+        let add = "INSERT OR IGNORE INTO thread_same_files (first, second) VALUES (?, ?)";
+        Ok(self.conn.execute(add, [first, second])? == 1)
     }
 
     /// What a member is told of the work when woken: the thread's own; in the main chat, its lead:

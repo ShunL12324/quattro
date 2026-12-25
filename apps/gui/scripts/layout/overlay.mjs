@@ -269,6 +269,8 @@ export async function install(page, { groupId }, { threads = false, tasks = fals
     async (route) => {
       const res = await route.fetch();
       const body = await res.json();
+      // (the daemon's own answer says that the switch is off)
+      if (tasks) body.group.thread_tasks = true;
       group = body.group;
       body.members = body.members.map((m) =>
         m.name === WORKING

@@ -414,10 +414,22 @@ impl App {
 
     pub fn delete_group(&self, id: i64) -> Result<()> {
         // a project's threads go with it
-        let threads = self.db().threads(id)?;
+        let (g, threads, waited) = {
+            let db = self.db();
+            (db.group(id)?, db.threads(id)?, db.waiters(id)?)
+        };
         for t in threads {
-            self.delete_group(t.id)?;
+            self.delete_chat(t.id)?;
         }
+        self.delete_chat(id)?;
+        // (those that waited on one that was done were told then)
+        if g.closed_at.is_none() {
+            self.thread_gone(&g, waited);
+        }
+        Ok(())
+    }
+
+    fn delete_chat(&self, id: i64) -> Result<()> {
         let members = self.db().members(id)?;
         for m in &members {
             self.stop(m.id);
@@ -613,7 +625,11 @@ impl App {
         if by != BOSS {
             bail!("only the boss reopens a thread");
         }
-        let g = self.db().reopen_thread(id)?;
+        let g = {
+            let db = self.db();
+            db.set_nudged(id, false)?;
+            db.reopen_thread(id)?
+        };
         self.emit(Event::Group { group: g.clone() });
         self.wake.notify_one();
         Ok(g)

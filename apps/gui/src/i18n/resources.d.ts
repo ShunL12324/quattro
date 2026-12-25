@@ -70,8 +70,8 @@ export interface Resources {
       "unread_one": "{{count}} unread";
       "unread_other": "{{count}} unread";
       "mentioned": "Someone @-mentioned you";
-      "decide": "Decide";
-      "decideCount": "Decide {{count}}";
+      "decide": "Your call";
+      "decideCount": "Your call {{count}}";
       "settings": "Settings";
       "settingsKeys": "Settings ({{keys}})";
       "theme": "Switch theme";
@@ -518,7 +518,7 @@ export interface Resources {
       "waiting": "Your call";
       "options": "Options";
       "recommended": "Recommended";
-      "otherReply": "Or type another reply…";
+      "otherReply": "Or write your own";
       "confirm": "Confirm";
       "sending": "Sending your answer";
       "reply": "Reply";
@@ -605,7 +605,7 @@ export interface Resources {
     };
     "flag": {
       "blocked": "Blocked";
-      "needs": "Needs your decision";
+      "needs": "Your call";
     };
     "effort": {
       "none": "Off";
@@ -821,14 +821,14 @@ export interface Resources {
       "count_one": "{{count}} member";
       "count_other": "{{count}} members";
       "add": "Add a member yourself (the lead usually recruits as needed)";
-      "error": "Last turn failed";
+      "error": "Failed";
       "stopped": "Stopped";
       "resting": "Resting";
       "fold": "Show or hide the team";
     };
     "waiting": {
       "card": "Waiting on #{{card}} {{what}}";
-      "other": "Waits on {{what}}";
+      "other": "Waits for {{what}}";
       "wakeup": "Waits for a wake-up";
       "review": "Waiting for lead review";
       "boss": "Your call";
@@ -840,10 +840,14 @@ export interface Resources {
       "total": "total";
       "recent": "Recent steps";
       "openAsk": "Open this decision";
-      "limited": "limited";
+      "limited": "Out of quota";
       "limitedTip": "{{engine}} has used up its allowance; no new turns for now";
-      "asks": "Has a question for you";
+      "asks": "Your call";
       "answer": "Answer";
+      "queued": "Queued";
+      "check": "Waits for a check";
+      "review": "Waits for review";
+      "card": "Waits for {{what}}";
     };
     "live": {
       "profile": "Member details";
@@ -963,7 +967,7 @@ export interface Resources {
       "justStarted": "Just started";
       "worked": "Working for {{time}}";
       "waited": "Waiting for {{time}}";
-      "wakes": "Wakes {{time}}";
+      "wakes": "Back {{time}}";
     };
     "idle": {
       "since": "Idle for {{time}}";
@@ -985,6 +989,10 @@ export interface Resources {
     "thread_owner": "{{member}} answers for this thread now (before: {{before}})";
     "thread_goal": "Goal: {{goal}}";
     "thread_ready": "The thread “{{title}}” is done, so this one can go on";
+    "thread_gone": "The thread “{{title}}”, which this one waited on, was deleted before it was done";
+    "thread_still": "Nothing goes on here and there is no result yet: {{owner}} takes a look";
+    "same_files_one": "The thread “{{title}}” changes the same file";
+    "same_files_other": "The thread “{{title}}” changes {{count}} of the same files";
     "message_moved": "#{{id}} went to the thread “{{title}}”";
     "message_moved_back": "You took #{{id}} back here";
     "message_taken_back": "You took #{{id}} back from this thread";
@@ -1045,6 +1053,9 @@ export interface Resources {
       "thread_owner": "New owner";
       "thread_goal": "Goal";
       "thread_ready": "Can go on";
+      "thread_gone": "Deleted";
+      "thread_still": "Stands still";
+      "same_files": "Same files";
       "message_moved": "Moved";
       "message_moved_back": "Moved back";
       "message_taken_back": "Taken back";

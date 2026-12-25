@@ -42,11 +42,7 @@
   container-type: size;
 }
 .office-stage {
-  --unit: min(
-    100cqw / var(--room-w),
-    100cqh / var(--room-h),
-    var(--office-unit-max)
-  );
+  --unit: min(100cqw / var(--room-w), 100cqh / var(--room-h), var(--office-unit-max));
   position: relative;
   width: calc(var(--room-w) * var(--unit));
   height: calc(var(--room-h) * var(--unit));
@@ -151,8 +147,8 @@
   width: var(--badge);
   height: var(--badge);
   transform: translate(-50%, -50%);
-  border-radius: var(--r1);
-  background: var(--float);
+  border-radius: var(--r-inline);
+  background: var(--surface-small);
   color: var(--muted);
   font: var(--micro);
   font-size: calc(var(--badge) * 0.7);
@@ -182,12 +178,12 @@
   height: 70%;
 }
 .office-figure.stuck > i {
-  background: var(--danger-bg);
+  background: var(--dot-stuck);
   color: var(--on-danger);
 }
 /* a figure's line in the list, pointed at in the room */
 .team-list .member.pointed {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 /* the title folds the team away and brings it back */
 .team-fold {
@@ -197,13 +193,13 @@
   height: var(--hit-s);
   margin-left: calc(-1 * var(--u3));
   padding: 0 var(--u3);
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
 }
 .team-fold:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .team-fold:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .team-fold svg {
   color: var(--dim);
@@ -212,26 +208,13 @@
 .team-fold[aria-expanded="false"] svg {
   rotate: -90deg;
 }
-/* a line holds the name, the job title, the step and the time: the turning arc at the portrait says already that
-   somebody works, so the line needs no mark for it, nor one for the kind of step beside its word */
+/* One small activity light in the time column. A single word carries the signal. */
 .team-list {
   --panel-row: max(32px, calc(var(--line-label) + 12px));
-  --member-size: 24px;
+  --member-size: 22px;
 }
-.team-list
-  :is(.member-doing .action, .member-stamp)
-  > :is(svg, .svgbox, [data-state]) {
+.team-list .member-doing .action > :is(svg, .svgbox) {
   display: none;
-}
-/* who needs the boss */
-.team-list .member[data-need] {
-  background: var(--signal-soft);
-}
-.team-list .member[data-need="stuck"] {
-  background: var(--danger-soft);
-}
-.team-list .member[data-need] + .member[data-need] {
-  margin-top: var(--u1);
 }
 .member-why.ask {
   color: var(--warn);
@@ -267,12 +250,12 @@
 }
 .resting:is(:hover, [aria-current="true"]),
 .team-more:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 .resting:active,
 .team-more:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 
 /* ------------------------------------------------------------------ the office: a room per thread */
@@ -331,15 +314,15 @@
   min-width: 0;
   max-height: 420px;
   padding: 0 0 var(--u4);
-  border-radius: var(--r3);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-card);
+  box-shadow: var(--edge-card);
   text-align: left;
 }
 :is(.office-tile, .office-free):hover {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .office-tile.asks {
-  box-shadow: inset 0 0 0 var(--stroke) var(--signal-line);
+  box-shadow: var(--edge-signal);
 }
 .office-cap {
   display: flex;
@@ -387,8 +370,8 @@
   gap: var(--u5);
   min-height: 52px;
   padding: var(--u3) var(--u5);
-  border-radius: var(--r3);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  border-radius: var(--r-card);
+  box-shadow: var(--edge-card);
   text-align: left;
 }
 .office-faces {

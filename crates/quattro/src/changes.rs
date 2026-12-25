@@ -299,6 +299,27 @@ impl Cache {
     }
 }
 
+/// The files each branch checked out in a worktree of the repository changes, compared with the main
+/// checkout: committed there or not. Only branches `wanted` says yes to are read.
+pub fn touched(dir: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<(String, std::collections::BTreeSet<String>)>> {
+    let list = git(dir, &["worktree", "list", "--porcelain"])?;
+    let head = git(dir, &["rev-parse", "HEAD"])?;
+    let mut out = vec![];
+    for tree in list.split("\n\n") {
+        let line = |key: &str| tree.lines().find_map(|l| l.strip_prefix(key));
+        let (Some(path), Some(branch)) = (line("worktree "), line("branch refs/heads/")) else { continue };
+        let path = Path::new(path);
+        if !wanted(branch) || !path.is_dir() {
+            continue;
+        }
+        let Ok(base) = git(path, &["merge-base", "HEAD", head.trim()]) else { continue };
+        let changed = git(path, &["diff", "--name-only", base.trim()])?;
+        let new = git(path, &["ls-files", "--others", "--exclude-standard"])?;
+        out.push((branch.to_string(), changed.lines().chain(new.lines()).map(String::from).collect()));
+    }
+    Ok(out)
+}
+
 pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Output> {
     let mut cmd = Command::new("git");
     cmd.arg("-C").arg(dir).args(args);

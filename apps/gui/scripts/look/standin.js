@@ -356,6 +356,9 @@ index 81c0f4a..5d11e90 100644
   // the short conversations of the other open threads
   const elsewhere = {
     [MAIN]: [
+      say("boss", "The search answers too slowly on my phone.", 420, {
+        meta: { moved_to: { thread: 3, message: 1 } },
+      }),
       say("boss", "How are we doing this week?", 330),
       say(
         "Lin",
@@ -444,6 +447,30 @@ index 81c0f4a..5d11e90 100644
       group(60 + i, title, { project: undefined, threads: false, last_at: ago(900 + i * 700) }),
     ),
   ];
+
+  // a thread is a task here: what each is for, whose it is, how it stands
+  groups[0].thread_tasks = true;
+  const goals = {
+    [OPEN]: ["Address, delivery and payment on one page, on every phone", "Lin", 5, 8],
+    3: ["Results in under 100 ms while one is typing", "Hao", 2, 4],
+    4: ["The whole shop in both languages by March", "Chen", 3, 7],
+    6: ["A product page shows its photos within a second", "Bo", 1, 3],
+    7: ["One mail when a parcel is late, not three", "Dawei", 0, 2],
+    8: ["", "Tao", 0, 0],
+  };
+  for (const g of groups.filter((x) => x.project === MAIN)) {
+    const [goal, owner, done, total] = goals[g.id] ?? ["", "Lin", 1, 1];
+    const state = g.closed_at
+      ? "done"
+      : g.waiting
+        ? "asks"
+        : g.at_work.length
+          ? "working"
+          : g.waited_for?.length
+            ? "waits"
+            : "idle";
+    g.work = { goal, owner, state, since: g.last_at, note: null, steps: { done, total }, after: [], waiting_on: [] };
+  }
 
   let send = () => {};
 
