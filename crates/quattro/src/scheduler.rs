@@ -35,6 +35,7 @@ pub async fn run(app: Arc<App>) {
         // handing over to a newer daemon: leave once every running turn can go on there (and
         // pushes to the boss going out now have gone)
         if app.draining() {
+            crate::handover::look(&app);
             crate::im::settle(&app, Duration::from_secs(2)).await;
             match app.leave_for_successor() {
                 Ok(true) => {
@@ -150,16 +151,20 @@ fn due_to_park(
 /// Starts a turn for every member that needs one and has a place (crate::places); puts away the
 /// engine processes of members idle for a while.
 fn tick(app: &Arc<App>) -> Result<()> {
-    // handing over to a newer daemon: start nothing (run() leaves once nothing runs)
-    if app.draining() {
+    tick_with(app, |m| {
+        tokio::spawn(execute(app.clone(), prepare(app, m)?));
+        Ok(())
+    })
+}
+
+pub(crate) fn tick_with(app: &Arc<App>, begin: impl FnMut(&Member) -> Result<()>) -> Result<()> {
+    // this daemon is gone in a moment
+    if app.leaving() {
         return Ok(());
     }
     park_idle(app);
     let candidates = app.db().members_to_wake()?;
-    places::give(app, candidates, |m| {
-        tokio::spawn(execute(app.clone(), prepare(app, m)?));
-        Ok(())
-    })
+    places::give(app, candidates, begin)
 }
 
 fn park_idle(app: &Arc<App>) {
@@ -221,6 +226,17 @@ pub(crate) struct Turn {
     pausing: Arc<crate::pause::Pausing>,
     /// Set when the member is dismissed during the turn (RunHandle::dismissed).
     dismissed: Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[cfg(test)]
+impl Turn {
+    pub(crate) fn safe_point(&self) {
+        self.pausing.safe_point(&self.stop);
+    }
+
+    pub(crate) fn was_cut(&self) -> bool {
+        self.pausing.cut().is_some()
+    }
 }
 
 /// How many times members have woken each other since the boss last spoke, when one of them wakes
@@ -582,13 +598,23 @@ async fn execute(app: Arc<App>, mut t: Turn) {
 }
 
 /// Records the run's end and returns the member to the right state.
-fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
+pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     app.running.lock().unwrap_or_else(|e| e.into_inner()).remove(&t.member.id);
     let dismissed =
         t.dismissed.load(std::sync::atomic::Ordering::SeqCst) || app.db().active_member(t.member.id).is_err();
     app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, Idle::now(&t.member.engine, true));
-    // the boss paused: it goes on later, nothing has failed
+    // the boss paused, or an update came: it goes on later, nothing has failed
     let paused = t.pausing.cut().filter(|_| !out.ok);
+    if let Some((since, crate::pause::Cause::Update)) = &paused
+        && !dismissed
+    {
+        // (before the run ends: this daemon may leave right then)
+        app.notify(
+            t.group.id,
+            crate::coded::Notice::resume_turn(&t.member.name, since, None, false),
+            &[&t.member.name],
+        );
+    }
     let settled = (|| -> Result<(Run, Option<Member>)> {
         let db = app.db();
         if out.session.is_some() {
@@ -630,7 +656,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             if app.db().take_reload_wake(t.member.id).unwrap_or(false) && out.ok {
                 app.notify(t.group.id, crate::coded::Notice::reloaded(&t.member.name), &[&t.member.name]);
             }
-            if let Some(since) = &paused {
+            if let Some((since, crate::pause::Cause::Boss)) = &paused {
                 crate::pause::settled(app, &m, since);
             }
             if !out.ok && !out.stopped && paused.is_none() {

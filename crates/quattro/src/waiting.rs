@@ -276,7 +276,7 @@ pub async fn run(app: Arc<App>) {
     }
     loop {
         tokio::time::sleep(WATCH_EVERY).await;
-        if app.draining() {
+        if app.leaving() {
             continue;
         }
         let watched: Vec<(i64, u32, u64)> = {
