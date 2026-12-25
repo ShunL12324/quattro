@@ -1342,17 +1342,24 @@ pub fn run(cli: Cli) -> Result<()> {
             });
             let path = from.map_or_else(|| ctx.path("/threads"), |m| ctx.path(&format!("/messages/{m}/move")));
             let v: Value = c.json("POST", &path, Some(body))?;
-            println!("opened thread #{} {}", v["group"]["id"], v["group"]["title"].as_str().unwrap_or_default());
+            let title = v["group"]["title"].as_str().unwrap_or_default();
+            println!("opened thread #{} {title}{}", v["group"]["id"], told(&v));
         }
         Cmd::Thread { cmd: Some(ThreadCmd::Pass { message, thread }) } => {
             let body = json!({ "by": ctx.me, "thread": thread });
             let v: Value = c.json("POST", &ctx.path(&format!("/messages/{message}/move")), Some(body))?;
-            println!("#{message} went to thread #{thread} {}", v["group"]["title"].as_str().unwrap_or_default());
+            let title = v["group"]["title"].as_str().unwrap_or_default();
+            println!("#{message} went to thread #{thread} {title}{}", told(&v));
         }
         Cmd::Thread { cmd: Some(ThreadCmd::Which { message, threads, title, goal, owner }) } => {
             let body = json!({ "by": ctx.me, "threads": threads, "title": title, "goal": goal, "owner": owner });
-            c.send("POST", &ctx.path(&format!("/messages/{message}/where")), Some(body))?;
+            let v: Value = c.json("POST", &ctx.path(&format!("/messages/{message}/where")), Some(body))?;
             println!("the boss is asked under #{message}; nothing more to do for it until you are woken");
+            if let Some(via) = v["meta"]["via"].as_str() {
+                println!(
+                    "(they wrote it on {via}, where this question does not show: `quattro ask --im` reaches them there)"
+                );
+            }
         }
         Cmd::Thread { cmd: Some(ThreadCmd::Goal { goal, thread }) } => {
             thread_work(&ctx, thread, json!({ "goal": goal.join(" ") }))?
@@ -1697,6 +1704,11 @@ fn check_text(s: &str) -> Result<()> {
 }
 
 /// What became of an `--im` push, for the agent.
+/// Whether the boss, who wrote the message on an IM channel, is told there where it went.
+fn told(v: &Value) -> &'static str {
+    if v["told"] == true { " (the boss is told so on IM)" } else { "" }
+}
+
 fn pushed_note(v: &Value) -> &'static str {
     if v["im_hint"] == true {
         return "
