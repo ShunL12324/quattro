@@ -46,7 +46,7 @@ pub fn free() -> Free {
 }
 
 /// Not known: nothing waits for it.
-fn unknown() -> Free {
+pub fn unknown() -> Free {
     Free { ram: u64::MAX, promised: u64::MAX, total: 0 }
 }
 

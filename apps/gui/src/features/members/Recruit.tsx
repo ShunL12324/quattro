@@ -8,13 +8,17 @@ import { Avatar, Icon } from "../../design";
 import { figureFor } from "../../design/figures";
 import { useForms } from "../../design/helpers";
 import { errorText, groupRef, type Member } from "../../lib/api";
-import { useStore } from "../../lib/store";
+import { actions, useStore } from "../../lib/store";
 import { mainOf } from "../../lib/threads";
 import { Dialog } from "../../ui/Dialog";
 import { DialogFoot, Field, Help } from "../../ui/Form";
+import { tip } from "../../ui/tooltip";
+import { Unfold } from "../../ui/Unfold";
+import { FigurePicker } from "./FigurePicker";
 import { useDefaultEngine } from "./models";
 import { nameProblem, useNames } from "./names";
 import { type Setup, SetupFields } from "./setup";
+
 const EMPTY: Member[] = [];
 
 export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void }) {
@@ -24,8 +28,8 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
   const [typed, setTyped] = useState<string | null>(null);
   const [jobTitle, setJobTitle] = useState("");
   const [role, setRole] = useState("");
-  // an older daemon sends members without a title, and would drop one given here
   const members = useStore((s) => s.members[groupId] ?? EMPTY);
+  // an older daemon sends members without a title, and would drop one given here
   const titled = members.every((m) => m.title !== undefined);
   const [picked, setSetup] = useState<Setup | null>(null);
   // until the boss picks, the first engine this machine can run
@@ -40,7 +44,9 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
   // the face the daemon will give it: the same choice there (store/figures.rs)
   const project = useStore((s) => mainOf(s.groups, groupId));
   const taken = Object.values(useForms(members));
-  const face = name ? figureFor(`${groupRef(project).id}:${name}`, { taken }) : undefined;
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const face = chosen ?? (name ? figureFor(`${groupRef(project).id}:${name}`, { taken }) : undefined);
   const another = () => {
     setTyped(null);
     setErr("");
@@ -54,13 +60,15 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
     if (!nameOk || busy) return;
     setBusy(true);
     try {
-      await api.recruit(groupId, name, {
+      const made = await api.recruit(groupId, name, {
         engine: setup.engine,
         model: setup.model ?? undefined,
         effort: setup.effort ?? undefined,
         title: jobTitle.trim(),
         role: role.trim(),
+        ...(chosen && { figure: chosen }),
       });
+      if (chosen && made.figure !== chosen) actions.fail(t("figure.old"));
       onClose();
     } catch (e) {
       setErr(errorText(e));
@@ -89,7 +97,21 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
     >
       <div className="recruit-heading">
         <div className="recruit-portrait">
-          <Avatar form={face} size="xl" />
+          {members.every((m) => m.figure !== undefined) ? (
+            <button
+              type="button"
+              className="recruit-figure"
+              aria-expanded={choosing}
+              aria-label={t("figure.choose")}
+              {...tip(t("figure.choose"))}
+              onClick={() => setChoosing(!choosing)}
+            >
+              <Avatar form={face} size="xl" />
+              <Icon name="edit" size={13} />
+            </button>
+          ) : (
+            <Avatar form={face} size="xl" />
+          )}
         </div>
         <div className="recruit-name-field">
           <label className="lbl" htmlFor="recruit-name">
@@ -125,6 +147,11 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
           )}
         </div>
       </div>
+      <Unfold open={choosing}>
+        <Field label={t("figure.label")}>
+          <FigurePicker groupId={groupId} value={face} onChange={setChosen} />
+        </Field>
+      </Unfold>
       {titled && (
         <Field label={t("recruit.jobTitle")} htmlFor="recruit-title" help={t("recruit.jobTitleHelp")}>
           <input

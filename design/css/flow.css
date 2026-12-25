@@ -15,11 +15,11 @@
 }
 /* Only the moving thumb paints the selection, even under a held pointer.
    On departure and arrival, swap the fill in one frame and fade only the label. */
-.seg:has(> .thumb) > button[aria-pressed="true"]:not(:disabled) {
+.seg[data-sliding] > button[aria-pressed="true"]:not(:disabled) {
   background-color: transparent;
   box-shadow: none;
 }
-.seg:has(> .thumb) > button,
+.seg[data-sliding] > button,
 .seg > button[aria-pressed="true"] {
   transition-property: color;
 }

@@ -27,6 +27,7 @@ import { Panel } from "../features/panel/Panel";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
+import { followClicks } from "../lib/clicked";
 import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
 import { projectOf, several, threadsOf, threadTitle } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
@@ -44,6 +45,7 @@ import { RemoteRequests } from "./Remote";
 import { Settings } from "./Settings";
 import { ThreadPane } from "./Threads";
 import { TitleBar } from "./TitleBar";
+import { useTrafficLightInset } from "./trafficLights";
 
 // Preparing another group must not redraw the visible conversation or panel.
 const CachedChat = memo(ChatView);
@@ -501,6 +503,7 @@ export default function App() {
   // what waits for the boss, on the app's icon (Dock badge / taskbar overlay)
   const waiting = useStore((s) => Object.values(s.attention).reduce((a, b) => a + b, 0));
   useEffect(() => void showWaiting(waiting), [waiting]);
+  useEffect(() => (groupsLoaded ? followClicks() : undefined), [groupsLoaded]);
 
   useEffect(() => {
     const blockFileNav = (e: DragEvent) => {
@@ -529,6 +532,7 @@ export default function App() {
     s.taskDetail === null || s.active === null ? undefined : s.cards[s.active]?.find((c) => c.id === s.taskDetail),
   );
   const hasCaption = inTauri && !isMac;
+  const lights = useTrafficLightInset();
   const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
 
   return (
@@ -544,6 +548,7 @@ export default function App() {
         panel && dock.shown && !dock.laid ? "dock-flying" : "",
         hasCaption ? "has-caption" : "",
         inTauri && isMac ? "is-mac" : "",
+        inTauri && isMac && lights === 0 ? "is-fullscreen" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -552,7 +557,7 @@ export default function App() {
       // lies under it: the frame and the gaps between planes (here), and each column's header row
       data-tauri-drag-region
     >
-      <TitleBar railCompact={railCompact} onToggleRail={toggleRail} />
+      <TitleBar railCompact={railCompact} onToggleRail={toggleRail} lights={lights} />
       {panel && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext.Provider value={active === null ? null : groupRef(active).host}>
@@ -577,8 +582,8 @@ export default function App() {
                 data-remote={activeHost ? "" : undefined}
                 data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
               >
-                {threadPane && <ThreadPane key={project} project={project!} />}
-                {office && <OfficePage key={project} project={project!} />}
+                {threadPane && <ThreadPane key={`threads-${project}`} project={project!} />}
+                {office && <OfficePage key={`office-${project}`} project={project!} />}
                 {/* the conversation and its panel wait as they are */}
                 <Activity mode={office ? "hidden" : "visible"}>
                   <GroupHeader />

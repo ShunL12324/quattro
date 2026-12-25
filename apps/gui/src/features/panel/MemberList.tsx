@@ -269,7 +269,8 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
   const since = live ? workedText(run.started_at, now) : waiting ? waitedText(waiting, now) : "";
   const hint = [
     nameAndTitle(m),
-    roleLabel(m),
+    // (not the same word twice: "Nora · Backend · backend")
+    roleLabel(m).toLowerCase() !== m.title?.toLowerCase() && roleLabel(m),
     engine,
     since,
     live ? countText(run) : waiting ? waitingText(waiting) : "",
@@ -538,6 +539,8 @@ const WAIT_ICON: Record<Waiting["kind"], string> = {
   process: "process",
   review: "stage-review",
   boss: "beacon",
+  memory: "clock",
+  place: "clock",
 };
 
 /** A rough span: 刚刚, N 分钟, N 小时 (no ticking seconds in a list). */

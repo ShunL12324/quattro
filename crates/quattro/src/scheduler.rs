@@ -17,6 +17,7 @@ use tokio::sync::{Notify, mpsc};
 use crate::app::{App, RunHandle};
 use crate::engine::{self, Outcome};
 use crate::model::{BOSS, Event, Group, Member, Message, Run, SYSTEM};
+use crate::places;
 use crate::prompts::{self, Vars, Wake};
 
 /// Unrouted chat shown as context in a wake prompt.
@@ -90,11 +91,13 @@ fn adopt(app: &Arc<App>) -> Result<Vec<String>> {
 pub struct Idle {
     pub engine: String,
     pub since: Instant,
+    /// Its engine has just worked, so it surely is in memory (unknown for one of a previous daemon).
+    pub live: bool,
 }
 
 impl Idle {
-    pub fn now(engine: &str) -> Self {
-        Self { engine: engine.to_string(), since: Instant::now() }
+    pub fn now(engine: &str, live: bool) -> Self {
+        Self { engine: engine.to_string(), since: Instant::now(), live }
     }
 }
 
@@ -109,15 +112,16 @@ fn idle_from_start(app: &Arc<App>) {
     let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
     let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
     for m in members.into_iter().filter(|m| !running.contains_key(&m.id)) {
-        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine));
+        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine, false));
     }
 }
 
 /// The idle members whose engine process is put away now: idle for their engine's
 /// [`engine::park_after`] (its conversation is kept; the next message brings it back). A shared
 /// process counts from its most recently idle member, so one member idle for long does not take
-/// it from another that just finished.
-fn due_to_park(idle: &HashMap<i64, Idle>, running: impl Fn(i64) -> bool, now: Instant) -> Vec<i64> {
+/// it from another that just finished. While memory is `short` they all go sooner.
+fn due_to_park(idle: &HashMap<i64, Idle>, running: impl Fn(i64) -> bool, now: Instant, short: bool) -> Vec<i64> {
+    let after = |engine: &str| if short { places::PARK_SHORT } else { engine::park_after(engine) };
     let mut latest: HashMap<&str, Instant> = HashMap::new();
     for i in idle.values().filter(|i| engine::shared_process(&i.engine)) {
         let at = latest.entry(i.engine.as_str()).or_insert(i.since);
@@ -126,14 +130,14 @@ fn due_to_park(idle: &HashMap<i64, Idle>, running: impl Fn(i64) -> bool, now: In
     idle.iter()
         .filter(|(id, i)| {
             let since = latest.get(i.engine.as_str()).copied().unwrap_or(i.since);
-            !running(**id) && now.saturating_duration_since(since) >= engine::park_after(&i.engine)
+            !running(**id) && now.saturating_duration_since(since) >= after(&i.engine)
         })
         .map(|(id, _)| *id)
         .collect()
 }
 
-/// Starts a turn for every member that needs one, within the concurrency cap (leads are exempt);
-/// puts away the engine processes of members idle for a while.
+/// Starts a turn for every member that needs one and has a place (crate::places); puts away the
+/// engine processes of members idle for a while.
 fn tick(app: &Arc<App>) -> Result<()> {
     // handing over to a newer daemon: start nothing (run() leaves once nothing runs)
     if app.draining() {
@@ -141,41 +145,19 @@ fn tick(app: &Arc<App>) -> Result<()> {
     }
     park_idle(app);
     let candidates = app.db().members_to_wake()?;
-    for m in candidates {
-        // (a member over the cap waits; a lead later in the list still starts)
-        if !m.is_lead && member_turns(app) >= app.cfg.max_running {
-            continue;
-        }
-        if m.is_lead && app.project_of(m.group_id).is_some() && thread_leads(app) >= THREAD_LEADS {
-            continue;
-        }
-        if let Some(turn) = prepare(app, &m)? {
-            let app = app.clone();
-            tokio::spawn(async move { execute(app, turn).await });
-        }
-    }
-    Ok(())
-}
-
-/// Running turns that count toward the cap: every turn but a lead's.
-fn member_turns(app: &App) -> usize {
-    app.running.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|h| !h.lead).count()
-}
-
-/// Leads at work at once in threads, over all projects: each is an engine process with a
-/// conversation of its own, and any number of threads can be spoken to in a row. A main chat's lead
-/// never waits.
-const THREAD_LEADS: usize = 6;
-
-fn thread_leads(app: &App) -> usize {
-    app.running.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|h| h.lead && h.thread).count()
+    places::give(app, candidates, |m| {
+        let Some(turn) = prepare(app, m)? else { return Ok(false) };
+        tokio::spawn(execute(app.clone(), turn));
+        Ok(true)
+    })
 }
 
 fn park_idle(app: &Arc<App>) {
+    let short = places::short(app);
     let due: Vec<i64> = {
         let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
         let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
-        let due = due_to_park(&idle, |id| running.contains_key(&id), Instant::now());
+        let due = due_to_park(&idle, |id| running.contains_key(&id), Instant::now(), short);
         for id in &due {
             idle.remove(id);
         }
@@ -184,8 +166,23 @@ fn park_idle(app: &Arc<App>) {
     for id in due {
         // the member may have left meanwhile
         if let Ok(m) = app.db().member(id) {
-            tokio::spawn(async move { engine::park(&m).await });
+            let app = app.clone();
+            tokio::spawn(async move {
+                if !engine::park(&m).await {
+                    still_there(&app, &m);
+                }
+            });
         }
+    }
+}
+
+/// An idle member's engine could not be put away yet: it is looked at again after a while, unless a
+/// turn has begun meanwhile (its end counts then).
+fn still_there(app: &App, m: &Member) {
+    let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+    if !running.contains_key(&m.id) {
+        let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
+        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine, true));
     }
 }
 
@@ -265,7 +262,6 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         }
     }
 
-    app.idle.lock().unwrap_or_else(|e| e.into_inner()).remove(&m.id);
     let run = db.create_run(m, "")?;
     db.claim(m.id, run.id)?;
     // everything posted so far is now read by this member (the "working" event carries it: 已读)
@@ -427,13 +423,15 @@ fn begin(
         handoff: Arc::default(),
         dismissed: Arc::default(),
     };
+    let there = app.idle.lock().unwrap_or_else(|e| e.into_inner()).remove(&turn.member.id).is_some_and(|i| i.live);
     app.running.lock().unwrap_or_else(|e| e.into_inner()).insert(
         turn.member.id,
         RunHandle {
             stop: turn.stop.clone(),
             run_id: turn.run.id,
-            lead: turn.member.is_lead,
-            thread: turn.group.project.is_some(),
+            group: turn.group.id,
+            project: turn.group.project.unwrap_or(turn.group.id),
+            begun: (!there && turn.adopt.is_none()).then(Instant::now),
             input,
             hooks: hooks_tx,
             read_upto: Arc::new(read_upto.into()),
@@ -581,7 +579,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     app.running.lock().unwrap_or_else(|e| e.into_inner()).remove(&t.member.id);
     let dismissed =
         t.dismissed.load(std::sync::atomic::Ordering::SeqCst) || app.db().active_member(t.member.id).is_err();
-    app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, Idle::now(&t.member.engine));
+    app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, Idle::now(&t.member.engine, true));
     let settled = (|| -> Result<(Run, Option<Member>)> {
         let db = app.db();
         if out.session.is_some() {
@@ -713,7 +711,7 @@ mod tests {
     use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
 
     fn idle_for(now: Instant, engine: &str, minutes: u64) -> Idle {
-        Idle { engine: engine.into(), since: now.checked_sub(Duration::from_secs(minutes * 60)).unwrap() }
+        Idle { engine: engine.into(), since: now.checked_sub(Duration::from_secs(minutes * 60)).unwrap(), live: true }
     }
 
     fn sorted(mut ids: Vec<i64>) -> Vec<i64> {
@@ -733,9 +731,13 @@ mod tests {
             (6, idle_for(now, "other", 10)),
         ]
         .into();
-        assert_eq!(sorted(due_to_park(&idle, |_| false, now)), vec![2, 4, 6]);
+        assert_eq!(sorted(due_to_park(&idle, |_| false, now, false)), vec![2, 4, 6]);
         // a member working again is not put away
-        assert_eq!(sorted(due_to_park(&idle, |id| id == 4, now)), vec![2, 6]);
+        assert_eq!(sorted(due_to_park(&idle, |id| id == 4, now, false)), vec![2, 6]);
+        // while memory is short they go after seconds, whatever their engine
+        assert_eq!(sorted(due_to_park(&idle, |_| false, now, true)), vec![1, 2, 3, 4, 5, 6]);
+        let just = HashMap::from([(1, idle_for(now, "claude", 0))]);
+        assert!(due_to_park(&just, |_| false, now, true).is_empty());
     }
 
     #[test]
@@ -744,10 +746,10 @@ mod tests {
         // codex member 1 idle for long, member 2 finished a minute ago: the app-server stays
         let mut idle: HashMap<i64, Idle> =
             [(1, idle_for(now, "codex", 30)), (2, idle_for(now, "codex", 1)), (3, idle_for(now, "claude", 5))].into();
-        assert_eq!(due_to_park(&idle, |_| false, now), vec![3]);
+        assert_eq!(due_to_park(&idle, |_| false, now, false), vec![3]);
         // all of them idle long enough: put away together
         idle.insert(2, idle_for(now, "codex", 10));
-        assert_eq!(sorted(due_to_park(&idle, |_| false, now)), vec![1, 2, 3]);
+        assert_eq!(sorted(due_to_park(&idle, |_| false, now, false)), vec![1, 2, 3]);
     }
 
     #[test]
@@ -1107,53 +1109,119 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// Turns begin by free memory: a few always, the boss's lead in a main chat too; the rest wait
+    /// and say so, the boss's messages and the project with the fewest at work first.
     #[tokio::test]
-    async fn a_lead_starts_while_member_turns_fill_the_cap() {
-        let home = std::env::temp_dir().join(format!("quattro-lead-cap-{}", std::process::id()));
-        std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 32, bin: PathBuf::new(), token: String::new() };
+    async fn turns_wait_for_a_place_and_say_so() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 20, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
-        let (g, kai, lead) = {
+        let gb = |n: u64| n * crate::memory::GB;
+        let memory = |ram: u64| {
+            *app.places.free.lock().unwrap() = Some(crate::memory::Free { ram, promised: gb(99), total: gb(32) });
+        };
+        let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        let project = |name: &str, members: &[&str]| {
             let db = app.db();
-            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
-            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
-            // kai comes first in the wake order: a capped member must not hold the lead back
-            let kai = db.create_member(g.id, "kai", false, &claude).unwrap();
-            let lead = db.create_member(g.id, "lead", true, &claude).unwrap();
-            (g, kai, lead)
+            let g = db.create_group(name, &home.path().to_string_lossy()).unwrap().id;
+            db.create_member(g, "lead", true, &claude).unwrap();
+            members.iter().for_each(|m| drop(db.create_member(g, m, false, &claude).unwrap()));
+            g
         };
-        // 32 member turns running elsewhere
-        let fill = |id: i64, lead: bool| {
-            let h = RunHandle {
-                stop: Arc::default(),
-                run_id: -1,
-                lead,
-                thread: lead,
-                input: None,
-                hooks: None,
-                read_upto: Arc::default(),
-                handoff: Arc::default(),
-                dismissed: Arc::default(),
-            };
-            app.running.lock().unwrap().insert(id, h);
+        let (one, two) = (project("one", &["a", "b", "c", "d", "e", "f"]), project("two", &["a", "b"]));
+        let say = |g: i64, from: &str, text: &str| drop(app.post(g, from, text, &MessageExtra::default()).unwrap());
+        // who is at work; the turns' own tasks have not run yet (nothing is awaited here)
+        let at_work = |g: i64| -> Vec<String> {
+            app.db().members(g).unwrap().into_iter().filter(|m| m.status == "working").map(|m| m.name).collect()
         };
-        (0..app.cfg.max_running as i64).for_each(|n| fill(10_000 + n, false));
-        // and as many leads in threads as may work at once
-        (0..THREAD_LEADS as i64).for_each(|n| fill(20_000 + n, true));
-        let hello = MessageExtra::default();
-        let thread = app.begin_thread(g.id, "", None, "one more matter", &hello).unwrap().0.id;
-        app.post(g.id, BOSS, "@kai @lead both of you", &MessageExtra::default()).unwrap();
+        let member = |g: i64, name: &str| app.db().members(g).unwrap().into_iter().find(|m| m.name == name).unwrap();
+        let waits = |g: i64, name: &str| member(g, name).waiting.map(|w| w.kind);
 
+        // no memory: four begin, two of each project though project one asked first
+        memory(gb(1));
+        say(one, "lead", "@a @b @c @d @e go on");
+        say(two, "lead", "@a @b go on");
         tick(&app).unwrap();
+        assert_eq!((at_work(one), at_work(two)), (vec!["a".into(), "b".into()], vec!["a".into(), "b".into()]));
+        assert_eq!(waits(one, "c").as_deref(), Some("memory"));
+        assert_eq!(waits(one, "f"), None, "nobody wrote to it");
+        assert_eq!(app.db().waited_for(one).unwrap(), ["c", "d", "e"]);
+        let since = member(one, "c").waiting.unwrap().since;
+        let line = crate::waiting::describe(&member(one, "c").waiting.unwrap());
+        assert_eq!(line, "a free place: this computer is short of memory");
 
-        assert_eq!(app.db().member(lead.id).unwrap().status, "working", "the lead starts over the cap");
-        assert!(app.running.lock().unwrap()[&lead.id].lead);
-        assert_eq!(app.db().member(kai.id).unwrap().status, "idle", "a member waits for room");
-        assert_eq!(app.db().pending(kai.id).unwrap().len(), 1);
-        assert_eq!(app.db().lead(thread).unwrap().status, "idle", "a thread's lead waits for room");
-        assert_eq!(app.db().waited_for(thread).unwrap(), ["lead"]);
-        assert_eq!(member_turns(&app), app.cfg.max_running, "the lead's turn does not count");
-        let _ = std::fs::remove_dir_all(&home);
+        // what a member waits on is worked out again (a turn elsewhere ended): still the place
+        app.waiting_changed(one);
+        assert_eq!(waits(one, "c").as_deref(), Some("memory"));
+
+        // the boss's lead in the main chat never waits; one in a thread, or a member, does
+        let hello = MessageExtra::default();
+        let thread = app.begin_thread(one, "", None, "one more matter", &hello).unwrap().0.id;
+        say(one, BOSS, "@lead @f both of you");
+        tick(&app).unwrap();
+        assert_eq!(at_work(one), ["lead", "a", "b"]);
+        assert_eq!(waits(thread, "lead").as_deref(), Some("memory"));
+        assert_eq!(member(one, "c").waiting.unwrap().since, since, "the same wait");
+
+        // room for one more (five just begun still grow): the one the boss wrote to, in the thread or
+        // the main chat, before who waits longer
+        memory(gb(4) + 6 * (150 << 20) + (50 << 20));
+        tick(&app).unwrap();
+        let begun = (at_work(one).contains(&"f".to_string()), at_work(thread) == ["lead"]);
+        assert!(begun.0 != begun.1, "{begun:?}");
+        assert_eq!(waits(one, "c").as_deref(), Some("memory"));
+
+        // a paused group's members do not wait for a place: nobody but the boss wakes them
+        app.db().pause_chain(one).unwrap();
+        tick(&app).unwrap();
+        assert_eq!(waits(one, "c"), None);
+        let c = member(one, "c").id;
+        assert_eq!(app.db().pending(c).unwrap().len(), 1, "its message stays");
+        app.db().reset_chain(one).unwrap();
+
+        // plenty of memory: everyone begins, each once
+        memory(gb(30));
+        tick(&app).unwrap();
+        assert_eq!(at_work(one).len(), 7);
+        assert_eq!(app.running.lock().unwrap().len(), 10);
+        assert!(app.db().waited_for(one).unwrap().is_empty());
+
+        // an engine that could not be put away is looked at again; not one whose member has a turn
+        let (busy, resting) = (member(one, "a"), member(two, "lead"));
+        still_there(&app, &busy);
+        still_there(&app, &resting);
+        assert_eq!(app.idle.lock().unwrap().keys().copied().collect::<Vec<_>>(), [resting.id]);
+    }
+
+    /// `--max-running` holds whatever memory is free, and 0 begins nothing.
+    #[tokio::test]
+    async fn the_limit_holds_whatever_memory_is_free() {
+        for max in [0, 1] {
+            let home = tempfile::tempdir().unwrap();
+            let cfg = Config {
+                home: home.path().into(),
+                port: 0,
+                max_running: max,
+                bin: PathBuf::new(),
+                token: String::new(),
+            };
+            let app = App::new(cfg, Store::memory());
+            let g = app.db().create_group("demo", &home.path().to_string_lossy()).unwrap().id;
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            app.db().create_member(g, "lead", true, &claude).unwrap();
+            let kai = app.db().create_member(g, "kai", false, &claude).unwrap().id;
+            let ada = app.db().create_member(g, "ada", false, &claude).unwrap().id;
+            app.post(g, "lead", "@kai @ada go on", &MessageExtra::default()).unwrap();
+            tick(&app).unwrap();
+            let member = |id: i64| app.db().member(id).unwrap();
+            assert_eq!(member(kai).status, ["idle", "working"][max]);
+            assert_eq!(member(ada).status, "idle");
+            assert_eq!(
+                member(ada).waiting.map(|w| w.what),
+                (max > 0).then(|| "a free place: 1 turns run already".into())
+            );
+        }
     }
 
     /// A thread split off from another begins with a copy of the member's session there, from main or

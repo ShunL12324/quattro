@@ -356,8 +356,9 @@ summary:active {
   font-weight: var(--strong);
   box-shadow: var(--control-shadow);
 }
-/* While the sliding thumb is in flight (ui/Seg.tsx), only the thumb paints the selected plate. */
-.seg:not(.work-list > .seg):has(.thumb) button[aria-pressed="true"]:not(:active) {
+/* While the sliding thumb is in flight (ui/Seg.tsx), only the thumb paints the selected plate.
+   An attribute, not `:has(> .thumb)`: with that, rows coming into the chat restyled every button. */
+.seg[data-sliding]:not(.work-list > .seg) button[aria-pressed="true"]:not(:active) {
   background: transparent;
   box-shadow: none;
 }

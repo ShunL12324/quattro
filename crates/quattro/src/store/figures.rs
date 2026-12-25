@@ -7,6 +7,11 @@ const LEAD: &str = "lin";
 /// The others' figures, in the order the app has them (apps/gui/src/design/figures.ts).
 const MEMBERS: &[&str] = &["bo", "chen", "dawei", "fang", "hao", "jun", "mei", "rui", "tao", "xiaoyu", "yan"];
 
+/// Whether there is a figure of this name. Anyone may have any, also one that somebody else has.
+pub fn known(figure: &str) -> bool {
+    figure == LEAD || MEMBERS.contains(&figure)
+}
+
 /// The figure a new member gets: one that nobody has for as long as there is one, then one that the
 /// fewest have. The same choice as the app's `figureFor`, which drew the faces before they were kept.
 fn figure_for(project: i64, name: &str, taken: &[String]) -> &'static str {

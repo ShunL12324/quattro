@@ -495,7 +495,7 @@
   font-weight: var(--weight-medium);
 }
 /* Swap between a single moving line and the selected label in the same frame. */
-.work-list > .seg:not(:has(> .thumb)) [aria-pressed="true"] .panel-tab-label::after,
+.work-list > .seg:not([data-sliding]) [aria-pressed="true"] .panel-tab-label::after,
 .work-list > .seg > .thumb::after {
   content: "";
   position: absolute;
@@ -782,6 +782,10 @@
   [data-motion="full"] .task-ring.is-running,
   :root:not([data-motion="reduce"]) .task-ring.is-running {
     animation: turn var(--live-turn) var(--live-steps) infinite;
+  }
+  /* out of view (the app marks it, lib/away.ts) */
+  :root .task-ring.is-running[data-away] {
+    animation-play-state: paused;
   }
 }
 
