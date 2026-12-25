@@ -280,10 +280,13 @@ export function ChatView({ groupId }: { groupId: number }) {
   // the end's offset when the list was last there: only a move above it leaves the end. A list that
   // grew before its own scroll landed is still followed.
   const lastEnd = useRef(0);
+  // the lowest end the page has had since the last scroll event: a list that lets go of rows takes the view
+  // down with it, and the offset last heard of is too far until the event tells
+  const lowestEnd = useRef(Infinity);
   const revealing = useRef(0);
   /** Whether the chat is at its end or follows it; one that follows is scrolled there. */
   const keepEnd = useCallback(() => {
-    const offset = virtualizer.scrollOffset ?? 0;
+    const offset = Math.min(virtualizer.scrollOffset ?? 0, lowestEnd.current);
     const end = virtualizer.getTotalSize() - (virtualizer.scrollRect?.height ?? 0);
     if (end - offset <= AT_END_THRESHOLD_PX) {
       lastEnd.current = end;
@@ -528,6 +531,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     // after the list's own scroll handler (added before this one): its offset is current, and reading
     // it lays nothing out (#498)
     const follow = () => {
+      lowestEnd.current = Infinity;
       if (resizing.current?.mode === "end") return;
       const end = keepEnd();
       if (end !== atEnd.current) {
@@ -624,7 +628,8 @@ export function ChatView({ groupId }: { groupId: number }) {
       // A list that got shorter (rows let go of, or drawn smaller than estimated) takes the view down with
       // it. That is not the reader leaving, also when it grows again before the scroll event tells.
       const el = scroller.current;
-      if (el) lastEnd.current = Math.min(lastEnd.current, el.scrollHeight - el.clientHeight);
+      if (el) lowestEnd.current = Math.min(lowestEnd.current, el.scrollHeight - el.clientHeight);
+      lastEnd.current = Math.min(lastEnd.current, lowestEnd.current);
     }
   });
 
