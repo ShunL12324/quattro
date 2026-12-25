@@ -381,7 +381,7 @@ export default function App() {
   }
   const project = activeGroup && projectOf(activeGroup);
   const noColumn = useMediaQuery(NO_THREAD_COLUMN);
-  const threadPane = useStore((s) => !noColumn && active !== null && threadsOn(s.groups, active));
+  const threadPane = useStore((s) => !noColumn && active !== null && (newLook || threadsOn(s.groups, active)));
   const tight = useMediaQuery("(max-width: 1180px)") && threaded;
   const foldedPanel = useRef(false);
   const folding = useRef(false);

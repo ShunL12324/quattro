@@ -1,10 +1,12 @@
 // Pictures and a film of the app as a checkout has it, on made-up data (standin.js), always the same way, so that
 // two looks can be put side by side (compare.mjs). No daemon runs and nothing leaves the page.
 //
-//   pnpm look OUT [--app <apps/gui of another checkout>] [--only pictures|film] [--scene <words>] [--theme paper] [--new]
+//   pnpm look OUT [--app <apps/gui of another checkout>] [--only pictures|film] [--scene <words>] [--theme paper]
+//             [--look new] [--locale zh-CN] [--tasks off]
 //
-// `--scene` takes only the screens and moments with these words in their name; `--theme paper` films in light;
-// `--new` switches the new look on. The film needs ffmpeg.
+// `--look new` switches the new look on, `--tasks off` "A thread is a task" off in the made-up project.
+// `--scene` takes only the screens and moments with these words in their name (several with commas); `--theme paper` films in light.
+// The film needs ffmpeg.
 //
 // The film is made picture by picture: the page's clock and its animations go on by a 60th of a second, then a
 // screenshot is taken. So it shows how a movement is meant, not whether this computer keeps up with it. Not in step
@@ -25,8 +27,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const only = arg("--only");
 const scene = arg("--scene");
+const locale = arg("--locale") ?? "en";
+const newLook = arg("--look") === "new";
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
-  console.error("pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--new]");
+  console.error(
+    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--look new] [--locale zh-CN] [--tasks off]",
+  );
   process.exit(2);
 }
 const out = path.resolve(process.argv[2]);
@@ -37,7 +43,7 @@ const SIZES = [
   [1440, 900],
   [1100, 700],
 ];
-const picked = (list) => list.filter((s) => !scene || s.name.includes(scene));
+const picked = (list) => list.filter((s) => !scene || scene.split(",").some((words) => s.name.includes(words)));
 
 const started = Date.now();
 const log = (text) => console.log(`${((Date.now() - started) / 1000).toFixed(0)}s ${text}`);
@@ -52,8 +58,9 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
     (prefs) => {
       localStorage.setItem("quattro.prefs", JSON.stringify(prefs));
     },
-    { locale: "en", theme, motion: "full", newLook },
+    { locale, theme, motion: "full", ...(newLook && { newLook }) },
   );
+  if (arg("--tasks") === "off") await context.addInitScript(() => (window.lookWithoutTasks = true));
   await context.addInitScript({ path: path.join(here, "standin.js") });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
