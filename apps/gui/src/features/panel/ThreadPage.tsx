@@ -11,7 +11,7 @@ import { goTo } from "../../lib/focus";
 import { runError, shortWhen, shownName } from "../../lib/format";
 import { rough } from "../../lib/span";
 import { actions, EMPTY, groupChanges, useStore, useTeam } from "../../lib/store";
-import { mainOf, stateOf, threadTitle } from "../../lib/threads";
+import { mainOf, type Standing, standingOf, stateOf, threadTitle } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
@@ -30,13 +30,14 @@ import { type Loaded, useLoadedDetail } from "./useLoadedDetail";
 /** Files listed before the rest folds. */
 const FILES = 6;
 
-type State = "asks" | "failed" | "working" | "waits" | "stopped" | "idle" | "rest" | "done";
+type State = Standing | "rest";
 const MARKS: Record<State, Mark> = {
   asks: "asks",
   failed: "failed",
   working: "works",
   waits: "waits",
   stopped: "waits",
+  quiet: "asks",
   idle: "next",
   rest: "next",
   done: "done",
@@ -52,14 +53,13 @@ export function ThreadPage({ group: g }: { group: Group }) {
   const facts = useFacts(groupId, cards);
   const changes = useThreadChanges(groupId);
   const owner = g.work?.owner ?? "";
-  const failed = useStore((s) => s.members[groupId]?.find((m) => m.name === owner)?.status === "error");
 
   const steps = stepsOf(cards);
   const done = steps.filter((c) => c.status === "done").length;
-  const how = stateOf(g);
-  const state: State =
-    how === "asks" || how === "done" ? how : failed ? "failed" : how === "idle" && (done || g.last_at) ? "rest" : how;
-  const word = t(`thread.state.${state}`);
+  const how = standingOf(g);
+  const state: State = how === "idle" && (done || g.last_at) ? "rest" : how;
+  // (where nobody goes on, it waits for a word of the boss, as in the list)
+  const word = t(`thread.state.${state === "quiet" ? "asks" : state}`);
   const proofs = useMemo(() => {
     const own = new Set(cards.map((c) => c.id));
     return (facts ?? []).filter((p) => own.has(p.card));
