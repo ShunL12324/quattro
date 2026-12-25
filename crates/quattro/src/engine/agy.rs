@@ -63,9 +63,14 @@ fn agent_args(extra: &[String]) -> Vec<String> {
     args
 }
 
-/// The member's environment, and Antigravity kept from updating itself under a running member.
-fn quattro_env(env: &[(String, String)]) -> Vec<(String, String)> {
+/// When Antigravity makes a summary of a conversation (tokens). Its ACP mode follows it since 1.5.32.
+const COMPACT: &str = "AGY_CLI_AUTO_COMPACT_OVERRIDE";
+
+/// The member's environment, when its memory becomes a summary, and Antigravity kept from updating
+/// itself under a running member.
+fn quattro_env(env: &[(String, String)], memory: Option<u64>) -> Vec<(String, String)> {
     let mut env = env.to_vec();
+    env.extend(memory.map(|tokens| (COMPACT.into(), tokens.to_string())));
     env.push(("AGY_CLI_DISABLE_AUTO_UPDATE".into(), "true".into()));
     env
 }
@@ -77,7 +82,7 @@ pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> supe
     super::launch::Parts {
         before,
         after: vec![],
-        env: super::launch::preview_env(&quattro_env(env), &[], launch),
+        env: super::launch::preview_env(&quattro_env(env, None), &[], launch),
         notes: vec![
             super::launch::Note::new(
                 "launch_note_agy_model",
@@ -94,7 +99,11 @@ pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> supe
 /// The member's agent process, started on first use (again if it went down or its folder or
 /// environment changed).
 async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
-    let env_key: Vec<String> = ctx.env.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    let launch = super::launch::get("agy");
+    // (the user's own, set for the engine, goes first)
+    let memory = ctx.memory().filter(|_| !launch.env.iter().any(|(k, _)| k == COMPACT));
+    let env = quattro_env(ctx.env, memory);
+    let env_key: Vec<String> = env.iter().map(|(k, v)| format!("{k}={v}")).collect();
     let started_with = hash(&[&ctx.cwd.to_string_lossy(), &env_key.join("\n")]);
     let mut all = agents().lock().await;
     if let Some(a) =
@@ -110,10 +119,9 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
         old.alive.store(false, Ordering::SeqCst);
         let _ = old.out.send(String::new()); // its writer ends; the process exits on EOF
     }
-    let launch = super::launch::get("agy");
     let mut cmd = launch.command("agy", agent_args(launch.engine_args())).await;
     cmd.current_dir(ctx.cwd)
-        .envs(quattro_env(ctx.env))
+        .envs(env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -586,6 +594,12 @@ mod tests {
                 "One more check.",
             ]
         );
+    }
+
+    #[test]
+    fn a_process_is_told_when_to_summarise() {
+        let told = |memory| quattro_env(&[], memory).into_iter().find(|(k, _)| k == COMPACT).map(|(_, v)| v);
+        assert_eq!((told(Some(150_000)).as_deref(), told(None)), (Some("150000"), None));
     }
 
     #[test]
