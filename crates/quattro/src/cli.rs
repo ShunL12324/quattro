@@ -173,6 +173,8 @@ pub enum Cmd {
         #[arg(long)]
         former: bool,
     },
+    /// How the work stands: who is at work on what, who is free, what could start, what waits
+    Now,
     /// Show the group's task board
     Board {
         /// Include done cards
@@ -1179,6 +1181,17 @@ pub fn run(cli: Cli) -> Result<()> {
 `quattro rejoin NAME` brings one back."
                 );
             }
+        }
+        Cmd::Now => {
+            // (outside a member's turn: as the lead sees it)
+            let me = if ctx.me == BOSS {
+                let team: Vec<Member> = c.json("GET", &ctx.path("/members"), None)?;
+                team.into_iter().find(|m| m.is_lead).context("this project has no lead")?.name
+            } else {
+                ctx.me.clone()
+            };
+            let v: Value = c.json("GET", &ctx.path(&format!("/now?member={}", urlencode(&me))), None)?;
+            print!("{}", v["text"].as_str().unwrap_or_default());
         }
         Cmd::Board { all } => {
             let cards: Vec<Card> = c.json("GET", &ctx.path("/cards"), None)?;

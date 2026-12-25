@@ -35,6 +35,7 @@ Your working directory is `{{cwd}}` (your home base, not a fence — work elsewh
 quattro say --file PATH [--attach F]...                # post a message (--attach adds files at the end)
 quattro read [--before ID]                             # unread messages, or older history
 quattro team                                           # members, roles, live activity
+quattro now                                            # who is at work on what, who is free, what could start, what waits
 quattro board                                          # task board (`quattro card …` edits it; see `quattro guide board`)
 quattro worktree CARD [--slug S]                       # create or reuse your card's git branch and worktree
 quattro wake --in 20m | --at 14:30 "note"              # timed wake-up (you see "note" when woken)

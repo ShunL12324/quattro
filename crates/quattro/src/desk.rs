@@ -374,7 +374,7 @@ mod tests {
         /// took. It ends with this much context, so long ago; a new session gets the name `then`.
         fn turn(&self, used: i64, minutes_ago: i64, then: &str) -> (Option<String>, String, Vec<i64>) {
             let took = self.app.db().pending(self.lead).unwrap().iter().map(|m| m.id).collect();
-            let t = prepare(&self.app, &self.lead()).unwrap().expect("a turn");
+            let t = prepare(&self.app, &self.lead()).unwrap();
             let had = self.lead().session_id;
             {
                 let db = self.app.db();
