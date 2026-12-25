@@ -379,6 +379,36 @@ impl Store {
         Ok(out)
     }
 
+    /// The threads opened in the same turn as this one, open or closed, each as a member is told of
+    /// it: they come from one request, and their owners do not see each other. Two that began at
+    /// different messages of the boss's do not belong together.
+    pub fn opened_with(&self, g: &Group) -> Result<Vec<String>> {
+        if !g.thread_tasks || g.project.is_none() {
+            return Ok(vec![]);
+        }
+        let mut st = self.conn.prepare(
+            "SELECT DISTINCT s.id FROM groups t
+             JOIN members l ON l.group_id = json_extract(t.origin, '$.thread') AND l.is_lead = 1
+             JOIN runs r ON r.member_id = l.id
+             JOIN groups s ON s.project = t.project AND s.id != t.id
+                  AND json_extract(s.origin, '$.thread') = l.group_id
+             WHERE t.id = ?
+               AND julianday(t.created_at) BETWEEN julianday(r.started_at) AND julianday(COALESCE(r.ended_at, '9999-01-01'))
+               AND julianday(s.created_at) BETWEEN julianday(r.started_at) AND julianday(COALESCE(r.ended_at, '9999-01-01'))
+               AND COALESCE(json_extract(s.origin, '$.message') = json_extract(t.origin, '$.message'), 1)
+             ORDER BY s.id",
+        )?;
+        let ids: Vec<i64> = st.query_map([g.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let mut told = vec![];
+        for id in ids {
+            let t = self.group(id)?;
+            if let Some(w) = self.work(&t)? {
+                told.push(crate::prompts::format_beside(&t, &w));
+            }
+        }
+        Ok(told)
+    }
+
     // ------------------------------------------------------------ the front desk (crate::desk)
 
     pub fn desk(&self, member: i64) -> Result<Option<Kept>> {
