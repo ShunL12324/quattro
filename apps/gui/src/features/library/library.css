@@ -103,7 +103,7 @@
 
 .collection {
   background: var(--surface-hover);
-  outline: 1px dashed var(--line-strong);
+  outline: var(--divider-target);
   outline-offset: -1px;
   color: var(--text-1);
   transition:
@@ -145,8 +145,8 @@
   gap: var(--hair);
   padding: var(--tight);
   border-radius: var(--r-row);
-  background: var(--surface-float);
-  box-shadow: var(--lift);
+  background: var(--surface-menu);
+  box-shadow: var(--depth-menu);
   animation: arrive var(--step) var(--ease);
 }
 

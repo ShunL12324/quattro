@@ -39,15 +39,17 @@ import { NewThread } from "./Forks";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
 import { messageOf, PART_AHEAD, PART_MAX_ROWS, PART_ROWS, partFrom, stepBack } from "./part";
 import { betweenMembers, buildRows, estimateRow, type Row, rowHas } from "./rows";
-import { ThreadLine } from "./ThreadLine";
 
 /** Rows drawn beyond each edge of the view. */
 const OVERSCAN = 10;
 /** An older page is asked for when the first row drawn is this close to the oldest one loaded. */
 const PAGE_AHEAD = 12;
 const PAGE = 50;
-/** The kit's space under the last message (.stream padding-bottom, --lg). */
-const PAD_END = 16;
+// The scroller extends under the two floating surfaces (--under-head and --under-dock).
+// Reserve the same space in the list so its end and its reading position do not change.
+const UNDER_HEAD = 40;
+const UNDER_DOCK = 80;
+const PAD_END = UNDER_DOCK + 16;
 /** How long after the last scroller resize to keep re-pinning while wrapped rows finish measuring. */
 const RESIZE_SETTLE_MS = 160;
 /** Grace window after user scroll input where resize adjustment holds off so smooth scrolls stay intact (#374). */
@@ -259,6 +261,9 @@ export function ChatView({ groupId }: { groupId: number }) {
       return h;
     },
     overscan: OVERSCAN,
+    paddingStart: UNDER_HEAD,
+    scrollPaddingStart: UNDER_HEAD,
+    scrollPaddingEnd: UNDER_DOCK,
     paddingEnd: PAD_END,
     anchorTo: "end",
     followOnAppend: true,
@@ -413,7 +418,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         const rowEl = child as HTMLElement;
         if (!rowEl.dataset.key) continue;
         const rect = rowEl.getBoundingClientRect();
-        if (rect.bottom > top) return { atEnd: false, key: rowEl.dataset.key, top: rect.top - top };
+        if (rect.bottom > top + UNDER_HEAD) return { atEnd: false, key: rowEl.dataset.key, top: rect.top - top };
       }
     }
     if (anchor.current) return { atEnd: false, key: anchor.current.key, top: anchor.current.top };
@@ -613,7 +618,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const renderedKeys = items.map((it) => it.key).join(",");
   // the rows not drawn, as space before and after the drawn ones (the space under the last row is the
   // stream's own padding, part of the list's total as paddingEnd)
-  const before = items[0]?.start ?? 0;
+  const before = Math.max(0, (items[0]?.start ?? 0) - UNDER_HEAD);
   const after = Math.max(0, virtualizer.getTotalSize() - PAD_END - (items[items.length - 1]?.end ?? 0));
 
   // Keep the saved reading row current after settled commits, and re-sync after commits that land
@@ -849,7 +854,6 @@ export function ChatView({ groupId }: { groupId: number }) {
 
   return (
     <div className="conversation" data-chat-group={groupId}>
-      <ThreadLine groupId={groupId} />
       <div
         className="history"
         ref={scroller}
@@ -868,10 +872,21 @@ export function ChatView({ groupId }: { groupId: number }) {
           {before > 0 && <div className="vspace" style={{ height: before }} />}
           {items.map((item) => {
             const r = rows[item.index];
+            const prev = rows[item.index - 1];
+            // Look across the virtual list boundary, but never group relayed messages.
+            const continued =
+              r.kind === "message" &&
+              prev?.kind === "message" &&
+              r.m.kind !== "system" &&
+              prev.m.kind !== "system" &&
+              r.m.sender === prev.m.sender &&
+              !prev.m.meta?.from &&
+              !r.m.meta?.from;
             return (
               <div
                 key={item.key}
                 className={r.kind !== "day" && r.tight ? "vrow tight" : "vrow"}
+                data-followup={continued || undefined}
                 data-index={item.index}
                 data-key={r.key}
                 ref={rowRef}

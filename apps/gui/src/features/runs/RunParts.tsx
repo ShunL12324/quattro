@@ -109,7 +109,24 @@ export function ActionLine({ action, live = false }: { action: Action | null; li
         {t("run.preparing")}
       </span>
     );
-  const verb = t(`run.action.${action.kind}`);
+  const verb = live ? t(`run.now.${action.kind}`) : t(`run.action.${action.kind}`);
+  if (live) {
+    const text = brief(action);
+    const target =
+      action.kind === "run"
+        ? text.split(" ", 2).join(" ")
+        : action.kind === "write"
+          ? text.split(/[\\/]/).pop()
+          : text.replace(/^https?:\/\/([^/]+).*$/i, "$1");
+    return (
+      <span ref={ref} className="action">
+        <span className="clip">
+          {verb}
+          {target && " " + target}
+        </span>
+      </span>
+    );
+  }
   const words = brief(action).split(" ").filter(Boolean);
   const tail = words.pop();
   const first = words.shift();

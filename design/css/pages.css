@@ -85,7 +85,7 @@
 .shade {
   position: absolute;
   inset: 0;
-  background: var(--cover);
+  background: var(--surface-veil);
   display: grid;
   /* Bound the track to the viewport so long settings scroll inside the dialog. */
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -119,10 +119,10 @@
   width: min(540px, 94%);
   min-height: 0;
   max-height: calc(100% - 2 * var(--u8));
-  border-radius: var(--r4);
+  border-radius: var(--r-modal);
   padding: var(--dialog-pad);
-  box-shadow: var(--overlay);
-  background: var(--float);
+  box-shadow: var(--depth-dialog);
+  background: var(--surface-dialog);
   color: var(--ink);
   animation: lift var(--step) var(--ease);
   min-width: 0;
@@ -142,7 +142,7 @@
 .modal-title .tool,
 .modal-title .ib {
   margin-right: 0;
-  border-radius: var(--r2);
+  border-radius: var(--r-button);
 }
 .sheet-dialog > .spread h2 {
   font: var(--title);
@@ -150,7 +150,7 @@
 }
 .sheet-dialog > .spread .tool:active,
 .sheet-dialog > .spread .ib:active {
-  background: var(--press);
+  background: var(--surface-press);
 }
 .form-foot {
   display: flex;
@@ -266,8 +266,8 @@
   width: 36px;
   height: var(--hit-l);
   color: var(--bad);
-  background: var(--danger-soft);
-  border-radius: var(--r3);
+  background: var(--surface-danger-soft);
+  border-radius: var(--r-card);
 }
 
 .destructive {

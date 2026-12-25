@@ -1,5 +1,5 @@
-/* Design tokens: 「银雕」 palette, type scale, u1–u10 spacing, r1–r5 radii, hit sizes,
-   motion timings and engraved-metal material shadows. Theme values live on the nearest surface
+/* Design tokens: window palette, type scale, u1–u10 spacing, r1–r5 radii, hit sizes,
+   motion timings and soft depth. Theme values live on the nearest surface
    so nested previews read the same custom properties as the desktop window.
    Rule (slice D0+): once D0 is merged, new tokens are append-only — never rename or delete existing tokens. */
 :root,
@@ -7,58 +7,66 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* 「银雕」 surfaces */
-  --base: #101012;
-  --well: #161618;
-  --paper: #1a1a1c;
-  --layer: #202023;
-  --surface-lift: #28282b;
-  /* the lower end of --surface: --surface-lift 58% with --well, as a plain colour (see --surface) */
-  --surface-low: #202023;
-  --float: #242426;
+  /* surfaces */
+  --base: #151515;
+  --working: #91c6fa;
+  --glass-body: rgb(41 41 41 / 78%);
+  --glass-top: rgb(36 36 36 / 82%);
+  --glass-ink: #f1f1f1;
+  --glass-meta: #eeeeee;
+  --glass-warn: #ffe7d4;
+  --glass-bad: #fff0ef;
+  --glass-rim: #ffffff12;
+  --glass-return: #ffffff0a;
+  --well: #1d1d1d;
+  --paper: #242424;
+  --layer: var(--well);
+  --surface-lift: #333333;
+  --surface-low: var(--surface-lift);
+  --float: #333333;
 
-  /* 「银雕」 ink */
-  --ink: #f5f5f6;
-  --body-ink: #dfdfe2;
-  --muted: #b3b3ba;
-  --dim: #94949c;
-  --off: #6e6e75;
+  /* ink */
+  --ink: #f1f1f1;
+  --body-ink: var(--ink);
+  --muted: #bababa;
+  --dim: var(--muted);
+  --off: #adadad;
 
-  /* 「银雕」 seams, edges & bevel lighting */
-  --seam: #ffffff11;
-  --edge: #ffffff1c;
-  --line-heavy: #ffffff38;
-  --control-edge: #84848c;
-  --field-edge: #5b5b62;
-  --rim: #ffffff09;
-  --light: #ffffff1c;
+  /* seams, edges & bevel lighting */
+  --seam: #ffffff12;
+  --edge: #ffffff14;
+  --line-heavy: #ffffff24;
+  --control-edge: transparent;
+  --field-edge: transparent;
+  --rim: #ffffff0b;
+  --light: #ffffff15;
   --shade: #0003;
-  --contact: #0006;
+  --contact: #0002;
 
-  /* 「银雕」 interaction & overlays */
-  --hover: #ffffff0c;
-  --press: #0003;
-  --current: #ffffff12;
-  --cover: #08080ac9;
+  /* interaction & overlays */
+  --hover: #ffffff0d;
+  --press: #ffffff1a;
+  --current: #ffffff16;
+  --cover: #080808c9;
 
-  /* 「银雕」 key, accents & status */
-  --accent: #e1e1e5;
-  --key: #f1f1f2;
-  --key-hi: #ffffff;
-  --key-low: #dfdfe3;
-  --on-key: #17171a;
+  /* key, accents & status */
+  --accent: #e2e2e2;
+  --key: #f1f1f1;
+  --key-hi: var(--key);
+  --key-low: var(--key);
+  --on-key: #171717;
   --good: #8ec7b4;
   --bad: #eda29d;
-  --warn: #dbc29c;
-  --info: #b2c3da;
+  --warn: #ffca7b;
+  --info: #adcfff;
   --find-match: #835509;
   --on-find-match: #fff2a3;
   --find-active: #ffdc36;
   --on-find-active: #1f1904;
   --find-row: color-mix(in srgb, var(--find-active) 7%, transparent);
   --violet: #c4bfda;
-  --halo: #bbcce3;
-  --mine: #2b2b2e;
+  --halo: #99bfff;
+  --mine: #343434;
   --logo-hi: #ffffff;
   --logo-mid: #bdbec2;
   --logo-low: #88898c;
@@ -71,17 +79,17 @@
   --danger-hi: #c94343;
   --danger-low: #aa2529;
   --danger-down: #942024;
-  --idle: #96969c;
+  --idle: var(--dim);
 
-  /* Semantic aliases mapped onto 「银雕」 */
+  /* Semantic aliases mapped onto */
   --surface-base: var(--base);
   --surface-sunken: var(--well);
   --surface-main: var(--paper);
   --surface-panel: var(--layer);
   --surface-raised: var(--surface-lift);
   --surface-float: var(--float);
-  --field-bg: var(--well);
-  --field-active: var(--well);
+  --field-bg: var(--hover);
+  --field-active: var(--hover);
   --button-bg: var(--surface-lift);
   --switch-off: var(--well);
   --switch-thumb: var(--thumb-hi);
@@ -100,7 +108,7 @@
   --focus-glow: color-mix(in srgb, var(--halo) 25%, transparent);
   --selected: var(--current);
   --signal: var(--warn);
-  --signal-fill: #e1a546;
+  --signal-fill: #ffca7b;
   --signal-soft: color-mix(in srgb, var(--warn) 12%, transparent);
   --signal-line: color-mix(in srgb, var(--warn) 34%, transparent);
   --danger: var(--bad);
@@ -121,56 +129,65 @@
 [data-theme="light"] {
   color-scheme: light;
 
-  /* 「银雕」 surfaces */
-  --base: #e6e6e9;
-  --well: #ececef;
-  --paper: #f8f8fa;
-  --layer: #f2f2f5;
-  --surface-lift: #ffffff;
-  --surface-low: #f7f7f8;
-  --float: #fcfcfd;
+  /* surfaces */
+  --base: #e6e6e6;
+  --working: #2e659a;
+  --glass-body: rgb(255 255 255 / 76%);
+  --glass-top: rgb(255 255 255 / 82%);
+  --glass-ink: #1d1d1d;
+  --glass-meta: #393939;
+  --glass-warn: #643200;
+  --glass-bad: #642a2d;
+  --glass-rim: #fffe;
+  --glass-return: #ffffff63;
+  --well: #f1f1f1;
+  --paper: #fff;
+  --layer: var(--well);
+  --surface-lift: #fff;
+  --surface-low: var(--surface-lift);
+  --float: #fff;
 
-  /* 「银雕」 ink */
-  --ink: #151517;
-  --body-ink: #303036;
-  --muted: #4e4f55;
-  --dim: #64646c;
-  --off: #96979f;
+  /* ink */
+  --ink: #1d1d1d;
+  --body-ink: var(--ink);
+  --muted: #575757;
+  --dim: var(--muted);
+  --off: #606060;
 
-  /* 「银雕」 seams, edges & bevel lighting */
-  --seam: #19192018;
-  --edge: #19192026;
-  --line-heavy: #19192055;
-  --control-edge: #7c7c84;
-  --field-edge: #9999a2;
-  --rim: #ffffffdf;
-  --light: #ffffff;
-  --shade: #14141a13;
-  --contact: #14141e26;
+  /* seams, edges & bevel lighting */
+  --seam: #20202010;
+  --edge: #20202014;
+  --line-heavy: #20202024;
+  --control-edge: transparent;
+  --field-edge: transparent;
+  --rim: #ffffffa6;
+  --light: #fff;
+  --shade: #18181812;
+  --contact: #1818180b;
 
-  /* 「银雕」 interaction & overlays */
-  --hover: #1414210a;
-  --press: #14142115;
-  --current: #ffffffeb;
-  --cover: #17171e66;
+  /* interaction & overlays */
+  --hover: #2929290d;
+  --press: #29292919;
+  --current: #29292913;
+  --cover: #17171766;
 
-  /* 「银雕」 key, accents & status */
-  --accent: #34343b;
-  --key: #212125;
-  --key-hi: #37373b;
-  --key-low: #19191c;
+  /* key, accents & status */
+  --accent: #343434;
+  --key: #292929;
+  --key-hi: var(--key);
+  --key-low: var(--key);
   --on-key: #ffffff;
   --good: #276754;
   --bad: #9c383e;
-  --warn: #855921;
-  --info: #41587b;
+  --warn: #874605;
+  --info: #2c5186;
   --find-match: #ffec7c;
   --on-find-match: #352000;
   --find-active: #ff8c22;
   --on-find-active: #221300;
   --violet: #655389;
-  --halo: #43597f;
-  --mine: #eaeaed;
+  --halo: #325d9f;
+  --mine: #efefef;
   --logo-hi: #56575e;
   --logo-mid: #27272c;
   --logo-low: #151519;
@@ -185,17 +202,17 @@
   --danger-hi: #bf3738;
   --danger-low: #a52529;
   --danger-down: #8a1d22;
-  --idle: #686870;
+  --idle: var(--dim);
 
-  /* Semantic aliases mapped onto 「银雕」 */
+  /* Semantic aliases mapped onto */
   --surface-base: var(--base);
   --surface-sunken: var(--well);
   --surface-main: var(--paper);
   --surface-panel: var(--layer);
   --surface-raised: var(--surface-lift);
   --surface-float: var(--float);
-  --field-bg: var(--well);
-  --field-active: var(--well);
+  --field-bg: var(--hover);
+  --field-active: var(--hover);
   --button-bg: var(--surface-lift);
   --switch-off: var(--well);
   --switch-thumb: var(--thumb-hi);
@@ -212,9 +229,9 @@
   --line-strong: var(--line-heavy);
   --focus: var(--halo);
   --focus-glow: color-mix(in srgb, var(--halo) 25%, transparent);
-  --selected: #14142114;
+  --selected: var(--current);
   --signal: var(--warn);
-  --signal-fill: #ebb24f;
+  --signal-fill: #ffd795;
   --signal-soft: color-mix(in srgb, var(--warn) 12%, transparent);
   --signal-line: color-mix(in srgb, var(--warn) 34%, transparent);
   --danger: var(--bad);
@@ -250,32 +267,33 @@
   --sans: var(--font-sans);
   --mono: var(--font-mono);
 
-  /* 「银雕」 base font sizes (user-adjustable by px via Settings → Appearance) */
+  /* base font sizes (user-adjustable by px via Settings → Appearance) */
   --ui-size: 13px;
   --chat-size: 14px;
 
-  /* 「银雕」 weights & type scale (derived from --ui-size, default 13px) */
+  /* weights & type scale (derived from --ui-size, default 13px) */
   --weight-regular: 400;
-  --weight-label: 450;
+  --weight-label: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
-  --strong: var(--weight-semibold);
+  --strong: var(--weight-medium);
 
-  --text-micro: calc(var(--ui-size) - 2px);
-  --text-meta: calc(var(--ui-size) - 1px);
+  --text-min: 12px;
+  --text-micro: max(var(--text-min), calc(var(--ui-size) - 1px));
+  --text-meta: var(--text-micro);
   --text-label: var(--ui-size);
   --text-body: calc(var(--ui-size) + 1px);
   --text-reading: calc(var(--ui-size) + 2px);
-  --text-heading: calc(var(--ui-size) + 3px);
-  --text-title: calc(var(--ui-size) + 5px);
+  --text-heading: var(--text-body);
+  --text-title: calc(var(--ui-size) + 3px);
   --text-display: calc(var(--ui-size) + 8px);
   --text-xs: var(--text-meta);
   --text-sm: var(--text-body);
 
-  --line-micro: calc(var(--text-micro) + 5px);
-  --line-meta: calc(var(--text-meta) + 6px);
+  --line-micro: calc(var(--text-micro) + 4px);
+  --line-meta: var(--line-micro);
   --line-label: calc(var(--text-label) + 7px);
-  --line-body: calc(var(--text-body) + 8px);
+  --line-body: calc(var(--text-body) + 6px);
   --line-reading: calc(var(--text-reading) + 9px);
   --line-title: calc(var(--text-title) + 8px);
   --line-display: calc(var(--text-display) + 8px);
@@ -284,23 +302,23 @@
   /* Chat reading type scale (derived from --chat-size, default 14px) */
   --text-chat: var(--chat-size);
   --line-chat: calc(var(--chat-size) * 1.5 + 1px);
-  --text-chat-code: calc(var(--chat-size) - 2px);
+  --text-chat-code: max(var(--text-min), calc(var(--chat-size) - 2px));
   --line-chat-code: calc(var(--text-chat-code) * 1.5 + 2px);
   --text-chat-heading: calc(var(--chat-size) + 2px);
   --line-chat-heading: calc(var(--text-chat-heading) * 1.5);
   --text-chat-sub: calc(var(--chat-size) - 1px);
   --line-chat-sub: calc(var(--text-chat-sub) * 1.5 + 0.5px);
-  --text-chat-meta: calc(var(--chat-size) - 2px);
-  --line-chat-meta: calc(var(--text-chat-meta) * 1.5);
+  --text-chat-meta: max(var(--text-min), calc(var(--chat-size) - 2px));
+  --line-chat-meta: calc(var(--text-chat-meta) + 4px);
 
   /* Type shorthands */
-  --micro: var(--weight-medium) var(--text-micro) / var(--line-micro) var(--font-sans);
+  --micro: var(--weight-regular) var(--text-micro) / var(--line-micro) var(--font-sans);
   --meta: var(--weight-regular) var(--text-meta) / var(--line-meta) var(--font-sans);
   --label: var(--weight-label) var(--text-label) / var(--line-label) var(--font-sans);
   --body: var(--weight-regular) var(--text-body) / var(--line-body) var(--font-sans);
   --reading: var(--weight-regular) var(--text-reading) / var(--line-reading) var(--font-sans);
-  --heading: var(--strong) var(--text-heading) / var(--line-reading) var(--font-sans);
-  --title: var(--strong) var(--text-title) / var(--line-title) var(--font-sans);
+  --heading: var(--weight-medium) var(--text-heading) / var(--line-body) var(--font-sans);
+  --title: var(--weight-semibold) var(--text-title) / var(--line-title) var(--font-sans);
   --display: var(--strong) var(--text-display) / var(--line-display) var(--font-sans);
   --code: var(--weight-regular) var(--text-meta) / var(--line-label) var(--font-mono);
   --chat: var(--weight-regular) var(--text-chat) / var(--line-chat) var(--font-sans);
@@ -315,7 +333,7 @@
   --panel-label: var(--meta);
   --numbers: tabular-nums lining-nums;
 
-  /* 「银雕」 spacing scale u1–u10 */
+  /* spacing scale u1–u10 */
   --stroke: 1px;
   --bevel: 3px;
   --u1: 2px;
@@ -344,9 +362,9 @@
   --panel-inset: calc(var(--lg) - var(--panel-pad));
   --panel-head: var(--u10);
   --panel-row: max(36px, calc(var(--line-label) + 16px));
-  --member-size: 28px;
+  --member-size: 24px;
   /* portrait sizes (Avatar size=sm, lg, xl, 2xl); the default is --member-size */
-  --avatar-sm: 20px;
+  --avatar-sm: 18px;
   --avatar-lg: 40px;
   --avatar-xl: 56px;
   --avatar-2xl: 88px;
@@ -359,7 +377,7 @@
   --list-gap: var(--u2);
   --task-indent: calc(var(--row-pad) + var(--xl) + var(--sm));
 
-  /* 「银雕」 radii r1–r5 + concentric semantic aliases */
+  /* radii r1–r5 + concentric semantic aliases */
   --r1: 4px;
   --r2: 7px;
   --r3: 10px;
@@ -379,7 +397,7 @@
   --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
   --radius-pill: var(--round);
 
-  /* 「银雕」 hit sizes & structural metrics (grow with UI line height above default) */
+  /* hit sizes & structural metrics (grow with UI line height above default) */
   --mark: 20px;
   --hit-s: max(26px, calc(var(--line-meta) + 8px));
   --hit: max(32px, calc(var(--line-label) + 12px));
@@ -432,10 +450,10 @@
   --media-rail: var(--u2);
   --media-file-height: min(56dvh, max(200px, 88dvh - 240px));
 
-  /* 「银雕」 motion durations & curves (no overshoot anywhere) */
+  /* motion durations & curves (no overshoot anywhere) */
   --snap: 80ms;
-  --short: 130ms;
-  --move: 190ms;
+  --short: 140ms;
+  --move: 200ms;
   --reveal: 240ms;
   --spin: 900ms;
   --orbit: 1150ms;
@@ -449,7 +467,7 @@
   --live-turn: 1.4s;
   /* drawn 60 times a second whatever the screen: at 165 Hz each of its frames redraws the window */
   --live-steps: steps(84);
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease: cubic-bezier(0.2, 0.72, 0.2, 1);
   --cross: cubic-bezier(0.4, 0, 0.2, 1);
   --exit: cubic-bezier(0.4, 0, 1, 1);
   --settle: var(--ease);
@@ -468,6 +486,11 @@
   --find-sender: 8em;
   --find-gutter: var(--u4);
   --latest-gap: var(--u4);
+  --glass-blur: 8px;
+  --glass-filter: blur(var(--glass-blur)) saturate(1.18);
+  --icon-row: 16px;
+  --icon-inline: 14px;
+  --work-pulse: 2.4s;
 }
 
 /* Recompute material surfaces and shadows inside nested theme previews as well as the window. */
@@ -498,24 +521,27 @@
   --media-played: var(--photo-ink);
   --media-scrim: #0d0d0fcb;
 
-  /* 「银雕」 material shadows & engraved-metal surfaces */
+  /* Floating surfaces catch light from above, without a surrounding stroke. */
+  --glass-depth:
+    inset 0 1px var(--glass-rim), inset 0 -1px 1px var(--glass-return), 0 2px 4px var(--shade), 0 6px 18px var(--shade);
+  --drop-small: inset 0 1px var(--rim), 0 1px 2px var(--shade), 0 2px 6px var(--contact);
+  --drop-float: inset 0 1px var(--light), 0 2px 5px var(--shade), 0 8px 24px var(--shade);
+  --drop-writing: inset 0 1px var(--light), 0 1px 4px var(--shade), 0 5px 18px var(--shade);
   --tint: color-mix(in srgb, var(--accent) 7%, transparent);
   --tint-edge: color-mix(in srgb, var(--accent) 24%, transparent);
-  --plane: inset 0 1px var(--rim), 0 0 0 1px var(--contact), 0 2px 5px var(--shade);
-  --raised: inset 0 1px var(--light), inset 0 0 0 1px var(--rim), 0 0 0 1px var(--contact), 0 2px 3px var(--shade);
-  --sunken: inset 0 1px 2px var(--shade), inset 0 0 0 1px var(--seam), 0 1px var(--rim);
-  --overlay: inset 0 1px var(--light), 0 0 0 1px var(--contact), 0 4px 10px var(--shade), 0 16px 48px var(--shade);
-  --key-shadow: inset 0 1px var(--key-glint), inset 0 -1px #0002, 0 0 0 1px var(--contact), 0 1px 3px var(--shade);
-  --sheen: linear-gradient(180deg, var(--face-shine), transparent 85%);
-  --control-shadow: inset 0 0 0 1px var(--control-edge), inset 0 2px var(--light), 0 1px 2px var(--shade);
-  --groove: inset 0 2px 3px var(--shade), inset 0 -1px var(--rim), 0 1px var(--rim);
-  --input-shadow: inset 0 0 0 1px var(--field-edge), var(--groove);
-  --input-hover: inset 0 0 0 1px var(--control-edge), var(--groove);
-  /* plain colours only: a color-mix() stop makes a gradient of another kind, which the GPU builds
-   * afresh (~250 ms) the first time one is drawn (#card-632) */
-  --surface: linear-gradient(180deg, var(--surface-lift), var(--surface-low));
-  --focus-halo: 0 0 0 3px var(--focus-glow);
-  --field-focus: inset 0 0 0 1px var(--halo), var(--focus-halo);
+  --plane: none;
+  --raised: var(--drop-small);
+  --sunken: none;
+  --overlay: var(--drop-float);
+  --key-shadow: var(--drop-small);
+  --sheen: none;
+  --control-shadow: var(--drop-small);
+  --groove: none;
+  --input-shadow: none;
+  --input-hover: inset 0 0 0 1px var(--edge);
+  --surface: var(--surface-lift);
+  --focus-halo: 0 0 0 2px var(--focus-glow);
+  --field-focus: inset 0 0 0 1.5px var(--halo);
 
   /* Backward-compat aliases */
   --float-edge: var(--contact);
@@ -530,4 +556,374 @@
   --lift-tip: var(--overlay);
   --lift: var(--overlay);
   --lift-dialog: var(--overlay);
+}
+
+/* #1121, main window first. Lead the eye from the quiet rail through threads to the chat.
+   Three surfaces (light #e6e6e6 / #f1f1f1 / white, dark #151515 / #1d1d1d / #242424), three inks.
+   12 px metadata, 13 px controls, 14 px reading, 16 px pane titles. Amber asks for a decision.
+   One small work pulse. Light catches the top of a floating control. Motion returns to its source.
+   Compare solid, data-depth="quiet" and data-depth="glass". Windows bends the rim only.
+   First review: the two themes at 1440 × 900 and the seven motions.
+   The other pages wait for approval. Keep keyboard focus and an opaque high-contrast alternative. */
+/* Roles: what a surface, an edge, a line, a depth and a corner is for. The components draw with these alone
+   (stylelint quattro/surface-roles), so the look is changed here and not in them. An edge and a depth are whole
+   box-shadow values and can stand in one list; a divider is a whole border value, 0 takes the line away.
+   What floats has its own surface, edge and depth by kind. */
+:root,
+[data-theme] {
+  /* Surfaces: the window, its columns and what lies in them */
+  --surface-window: var(--base);
+  --floating-ink: var(--ink);
+  --floating-meta: var(--muted);
+  --floating-warn: var(--warn);
+  --floating-bad: var(--bad);
+  --under-head: 40px;
+  --under-dock: 80px;
+  --surface-you: color-mix(in srgb, var(--ink) 9%, var(--paper));
+  --surface-tab: var(--surface-lift);
+  --depth-tab: var(--drop-small);
+  --surface-head: var(--paper);
+  --depth-head: none;
+  --surface-answer: var(--surface-lift);
+  --surface-answer-key: var(--hover);
+  --surface-active-row: var(--surface-lift);
+  --depth-active-row: var(--drop-small);
+  --surface-work: var(--working);
+  --depth-composer: var(--drop-writing);
+  --filter-head: none;
+  --filter-composer: none;
+  --filter-menu: none;
+  --filter-pill: none;
+  --filter-tab: none;
+  --filter-tip: none;
+  --surface-window-lit: var(--base);
+  --surface-window-close: var(--danger-close);
+  --surface-column: var(--paper);
+  --surface-side: var(--well);
+  --surface-empty: var(--paper);
+  --surface-card: var(--layer);
+  --surface-inner: var(--paper);
+  --surface-decision: var(--well);
+  --surface-own: var(--mine);
+  --surface-table-head: var(--layer);
+  --surface-paper-stack: color-mix(in srgb, var(--text-1) 24%, var(--surface-panel));
+  --surface-inset: var(--inset);
+  --surface-avatar: linear-gradient(var(--tray-hi), var(--tray-low));
+
+  /* Surfaces: what floats over others */
+  --surface-menu: var(--float);
+  --surface-menu-chosen: var(--layer);
+  --surface-tip: var(--float);
+  --surface-dialog: var(--float);
+  --surface-over: var(--float);
+  --surface-notice: var(--float);
+  --surface-peek: var(--float);
+  --surface-small: var(--float);
+  --surface-pill: var(--float);
+  --surface-pill-hover: var(--surface-lift);
+  --surface-pill-press: var(--well);
+  --surface-veil: var(--cover);
+  --surface-drop: color-mix(in srgb, var(--paper) 94%, transparent);
+
+  /* Surfaces: controls and their states */
+  --surface-control: var(--surface);
+  --surface-control-hover: color-mix(in srgb, var(--ink) 6%, var(--surface-lift));
+  --surface-control-press: var(--well);
+  --surface-control-busy: var(--layer);
+  --surface-control-off: var(--seam);
+  --surface-control-flat: var(--surface-lift);
+  --surface-key: var(--key);
+  --surface-key-hover: color-mix(in srgb, var(--key), var(--on-key) 9%);
+  --surface-key-press: color-mix(in srgb, var(--key), var(--on-key) 15%);
+  --surface-key-flat: var(--key);
+  --surface-danger: var(--danger-bg);
+  --surface-danger-hover: var(--danger-bg);
+  --surface-danger-press: var(--danger-down);
+  --surface-danger-soft: var(--danger-soft);
+  --surface-danger-soft-press: color-mix(in srgb, var(--bad) 18%, transparent);
+  --surface-composer: var(--float);
+  --surface-field: var(--hover);
+  --surface-chip: var(--well);
+  --surface-track: var(--hover);
+  --surface-track-chosen: var(--surface);
+  --surface-track-press: var(--press);
+  --surface-thumb: var(--thumb-hi);
+  --surface-thumb-on: var(--on-key);
+  --surface-meter: var(--seam);
+  --surface-meter-strong: var(--edge);
+  --surface-skeleton: var(--seam);
+
+  /* Surfaces: a row's or a control's state (--surface-hover and --surface-press are set with the theme) */
+  --surface-current: var(--current);
+  --surface-selected: var(--selected);
+  --surface-chosen: var(--surface-lift);
+  --surface-tint: var(--tint);
+
+  /* Surfaces: a tone that says something */
+  --surface-signal: var(--signal-soft);
+  --surface-signal-hover: color-mix(in srgb, var(--warn) 18%, transparent);
+  --surface-good: color-mix(in srgb, var(--good) 12%, transparent);
+  --surface-note: color-mix(in srgb, currentColor 8%, transparent);
+  --surface-badge: color-mix(in srgb, currentColor 10%, transparent);
+  --surface-mention: color-mix(in srgb, var(--info) 12%, transparent);
+  --surface-mention-boss: color-mix(in srgb, var(--warn) 12%, transparent);
+  --surface-file-mark: color-mix(in srgb, var(--info) 13%, transparent);
+  --surface-flash: color-mix(in srgb, var(--warn) 17%, transparent);
+  --surface-match: color-mix(in srgb, var(--info) 22%, transparent);
+  --surface-find-row: var(--find-row);
+  --surface-find-match: var(--find-match);
+  --surface-find-active: var(--find-active);
+  --surface-selection: color-mix(in srgb, var(--accent) 28%, var(--paper));
+  --surface-diff-hunk: color-mix(in srgb, var(--info) 8%, transparent);
+  --surface-diff-del: color-mix(in srgb, var(--bad) 9%, transparent);
+  --surface-diff-ins: color-mix(in srgb, var(--good) 9%, transparent);
+  --surface-ref-head: color-mix(in srgb, var(--info) 16%, transparent);
+  --surface-ref-owner: color-mix(in srgb, var(--good) 14%, transparent);
+
+  /* Dots and bars: a small mark filled with a tone */
+  --dot-good: var(--good);
+  --dot-bad: var(--bad);
+  --dot-warn: var(--warn);
+  --dot-info: var(--info);
+  --dot-signal: var(--signal-fill);
+  --dot-stuck: var(--danger-bg);
+  --dot-strong: var(--text-1);
+  --dot-busy: var(--working);
+  --dot-past: var(--text-3);
+  --dot-quiet: var(--dim);
+  --dot-idle: var(--idle);
+  --dot-stopped: var(--muted);
+  --dot-off: var(--off);
+  --dot-on-key: var(--on-key);
+
+  /* Lines drawn as a filled box: between menu items, the guides of a tree, the grip between columns */
+  --line-divider: transparent;
+  --line-guide: var(--edge);
+  --line-grip: var(--line-heavy);
+  --line-grip-active: var(--halo);
+
+  /* Dividers: a border on one side (or, for the table and the drop target, on all) */
+  --divider-column: 0;
+  --divider-column-strong: 0;
+  --divider-bar: 0;
+  --divider-section: 0;
+  --divider-block: 0;
+  --divider-row: 0;
+  --divider-step: 0;
+  --divider-gutter: 0;
+  --divider-split: 0;
+  --divider-table: var(--stroke) solid var(--seam);
+  --divider-table-edge: var(--stroke) solid var(--edge);
+  --divider-rule: 0;
+  --divider-trace: var(--stroke) solid var(--edge);
+  --divider-quote: 2px solid var(--line-heavy);
+  --divider-blockquote: 3px solid var(--line-heavy);
+  --divider-reply: var(--indicator) solid var(--line-heavy);
+  --divider-reply-ask: var(--indicator) solid var(--warn);
+  --divider-drop: var(--stroke) dashed var(--dim);
+  --divider-target: var(--stroke) dashed var(--line-heavy);
+  --focus-ring-photo: var(--stroke) solid var(--photo-ink);
+
+  /* Edges: the window, its columns and heads */
+  --edge-window: none;
+  --edge-head: none;
+  --edge-foot: none;
+  --edge-pane: none;
+  --edge-thread-column: none;
+  --edge-side: none;
+  --edge-page: none;
+
+  /* Edges: cards and what lies in them */
+  --edge-card: none;
+  --edge-inner: none;
+  --edge-code: none;
+  --edge-decision: none;
+  --edge-bubble: none;
+  --edge-choice: var(--drop-small);
+  --edge-choice-hover: none;
+  --edge-choice-on: none;
+  --edge-selected: none;
+  --edge-menu-chosen: none;
+  --edge-pill: 0 0 #0000;
+  --edge-chip: none;
+  --edge-chip-hover: none;
+  --edge-chip-error: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 45%, transparent);
+  --edge-badge: none;
+  --edge-avatar: none;
+  --edge-figure: 0 0 0 var(--hair) var(--edge);
+  --edge-help: inset 0 0 0 var(--stroke) var(--control-edge);
+  --edge-key-cap: none;
+  --edge-pip: inset 0 0 0 1.25px var(--line-heavy);
+  --edge-pip-lg: inset 0 0 0 1.5px var(--line-heavy);
+  --edge-dot-stopped: inset 0 0 0 1px var(--idle);
+  --edge-sample-hover: 0 0 0 1px var(--control-edge);
+  --edge-sample-on: 0 0 0 1.5px var(--accent);
+
+  /* Edges: a tone that says something */
+  --edge-tint: 0 0 #0000;
+  --edge-signal: 0 0 #0000;
+  --edge-note: inset 0 0 0 var(--stroke) color-mix(in srgb, currentColor 20%, transparent);
+  --edge-notice-bad: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 24%, transparent);
+  --edge-danger: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 40%, transparent);
+  --edge-control-error: 0 0 0 var(--stroke) var(--bad);
+  --edge-find-row: 0 0 0 var(--u3) var(--find-row);
+  --edge-ref-head: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--info) 38%, transparent);
+  --edge-ref-owner: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--good) 32%, transparent);
+
+  /* Edges: what is written in or switched */
+  --edge-composer: var(--drop-writing);
+  --edge-composer-hover: var(--drop-float);
+  --edge-composer-focus: var(--field-focus), var(--drop-writing);
+  --edge-composer-error: inset 0 0 0 var(--stroke) var(--bad);
+  --edge-composer-off: inset 0 0 0 var(--stroke) var(--seam);
+  --edge-field: var(--input-shadow);
+  --edge-field-hover: var(--input-hover);
+  --edge-field-focus: var(--field-focus);
+  --edge-field-error: inset 0 0 0 var(--stroke) var(--bad);
+  --edge-field-quiet: none;
+  --edge-search: none;
+  --edge-switch: inset 0 0 0 var(--stroke) var(--muted);
+  --edge-switch-hover: 0 0 0 3px var(--hover), inset 0 0 0 var(--stroke) var(--line-heavy);
+  --edge-switch-on: var(--drop-small);
+  --edge-switch-on-hover: 0 0 0 3px var(--hover), var(--edge-switch-on);
+  --edge-tick: inset 0 0 0 var(--stroke) var(--muted);
+  --edge-tick-hover: var(--edge-tick), 0 0 0 3px var(--hover);
+
+  /* Cuts: a ring in the tone of what lies under a mark, which sets it off */
+  --cut-window: 0 0 0 1px var(--base);
+  --cut-column: 0 0 0 1px var(--paper);
+  --cut-column-wide: 0 0 0 2px var(--paper);
+  --cut-card: 0 0 0 1.5px var(--layer);
+  --cut-raised: 0 0 0 1.5px var(--surface-lift);
+  --cut-hover: 0 0 0 1.5px var(--hover);
+
+  /* Depth: what lies in the window */
+  --depth-column: var(--plane);
+  --depth-plate: var(--plane);
+  --depth-raised: var(--raised);
+  --depth-sunken: var(--sunken);
+  --depth-small: var(--drop-small);
+  --depth-mark: var(--drop-small);
+  --depth-dot: inset 0 1px 1px var(--bright-rim);
+  --depth-meter: inset 0 1px var(--shade);
+
+  /* Depth: controls */
+  --depth-control: var(--control-shadow);
+  --depth-control-press: var(--drop-small);
+  --depth-control-busy: var(--input-hover);
+  --depth-key: var(--key-shadow);
+  --depth-key-press: var(--drop-small);
+  --depth-track: var(--sunken);
+  --depth-track-chosen: var(--control-shadow);
+  --depth-thumb: 0 1px 3px var(--black-shadow), 0 0 0 var(--stroke) var(--dark-rim);
+
+  /* Depth: what floats over others */
+  --depth-menu: var(--overlay);
+  --depth-tip: var(--overlay);
+  --depth-dialog: var(--overlay);
+  --depth-over: var(--overlay);
+  --depth-notice: var(--overlay);
+  --depth-peek: var(--overlay);
+  --depth-pill: var(--overlay);
+  --depth-drag: var(--overlay);
+  --depth-play: var(--overlay);
+  --depth-photo: 0 15px 40px var(--track-shadow);
+  --depth-photo-tool: inset 0 var(--stroke) var(--photo-hover), 0 2px 5px var(--track-shadow);
+  --depth-media-peek: inset 0 0 0 var(--stroke) var(--photo-hover), 0 var(--u1) var(--u2) var(--track-shadow);
+  --depth-media-thumb: 0 var(--stroke) var(--u2) var(--track-shadow);
+  --photo-press: color-mix(in srgb, var(--thumb-hi) 18%, transparent);
+  --media-thumb-face: var(--thumb-hi);
+
+  /* Corners by kind (--r-inline, --r-button, --r-row, --r-card, --r-menu, --r-menu-item, --r-modal and
+     --radius-pill are set with the scale) */
+  --r-column: 0;
+  --r-composer: var(--r5);
+  --r-bubble: var(--r4);
+  --r-bubble-tail: var(--r2);
+  --r-field: var(--r2);
+  --r-search: var(--r3);
+  --r-track: var(--r3);
+  --r-tick: var(--r1);
+  --r-chip: var(--r2);
+  --r-choice: var(--r2);
+  --r-tip: var(--r2);
+  --r-notice: var(--r3);
+  --r-card-inner: calc(var(--r3) - var(--u2));
+  --r-block-small: var(--r2);
+  --r-code: var(--r2);
+  --r-code-block: var(--r3);
+  --r-picture: var(--r1);
+  --r-viewer: var(--r3);
+  --r-bar: var(--r1);
+  --r-avatar: 32%;
+  --r-avatar-compact: var(--r1);
+  --decision-radius: var(--r4);
+  --decision-answered-radius: var(--r3);
+}
+
+/* An opened member lies over a side column that is darker than it, or lighter. */
+:root,
+[data-theme="graphite"],
+[data-theme="dark"] {
+  --surface-member-open: var(--layer);
+  --edge-member-open: none;
+}
+[data-theme="paper"],
+[data-theme="light"] {
+  --surface-member-open: var(--paper);
+  --edge-member-open: none;
+}
+
+/* A/B preview on the same data. Elevated is the solid default.
+   Only a floating surface directly over content may sample it. */
+:root[data-depth="quiet"] {
+  --drop-small: none;
+  --surface-answer: var(--surface-low);
+  --surface-active-row: var(--current);
+  --depth-active-row: none;
+  --surface-tab: var(--current);
+  --surface-control: var(--current);
+  --edge-choice: none;
+  --depth-control: none;
+  --depth-tab: none;
+  --surface-composer: var(--well);
+  --edge-composer: none;
+  --edge-composer-hover: var(--input-hover);
+  --depth-menu: 0 2px 8px var(--shade);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media (prefers-contrast: no-preference) and (forced-colors: none) and (not (prefers-reduced-transparency: reduce)) {
+    :root[data-depth="glass"] {
+      --floating-ink: var(--glass-ink);
+      --floating-meta: var(--glass-meta);
+      --floating-warn: var(--glass-warn);
+      --floating-bad: var(--glass-bad);
+      --surface-composer: var(--glass-body);
+      --edge-composer: var(--glass-depth);
+      --edge-composer-hover: var(--glass-depth);
+      --edge-composer-focus: var(--field-focus), var(--glass-depth);
+      --surface-head: var(--glass-top);
+      --surface-menu: var(--glass-body);
+      --depth-menu: var(--glass-depth);
+      --surface-pill: var(--glass-body);
+      --depth-pill: var(--glass-depth);
+      --surface-tab: var(--glass-body);
+      --depth-tab: var(--drop-small);
+      --filter-head: var(--glass-filter);
+      --filter-composer: var(--glass-filter);
+      --filter-menu: var(--glass-filter);
+      --filter-pill: var(--glass-filter);
+      --filter-tab: var(--glass-filter);
+    }
+
+    /* Windows bends the rim too, with a map for each kind of piece (surfaces.ts) */
+    :root[data-depth="glass"][data-rim="on"] {
+      --filter-head: var(--glass-filter) url("#q-rim-head");
+      --filter-composer: var(--glass-filter) url("#q-rim-composer");
+      --filter-menu: var(--glass-filter) url("#q-rim-menu");
+      --filter-pill: var(--glass-filter) url("#q-rim-pill");
+      --filter-tab: var(--glass-filter) url("#q-rim-tab");
+    }
+  }
 }
