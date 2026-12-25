@@ -11,10 +11,21 @@ import { type Office } from "./scene";
 const FAINT = 0.4;
 /** The least time between two pictures while somebody moves. */
 const SMOOTH = 14;
+/** A key pressed this short a time ago may not be on the screen yet: nothing is drawn before it. */
+const KEY = 16;
+/** So long after a key somebody is typing: the room keeps to the pictures' beat then, for a page that draws all the
+ * time puts every key on the screen later. */
+const TYPING = 500;
 /** How often a graphics card that was taken away is tried again. */
 const TRIES = 3;
 
 const clock = () => performance.now() / 1000;
+
+/** When a key was last pressed. */
+let typed = -Infinity;
+addEventListener("keydown", () => (typed = performance.now()), { capture: true, passive: true });
+
+const typing = (within: number) => performance.now() - typed < within;
 
 let losses = 0;
 let made: Promise<Office | null> | null = null;
@@ -112,10 +123,11 @@ export const live: Painter = (host, people, layout, room) => {
       pen.clearRect(0, 0, w, h);
       pen.drawImage(office.canvas, 0, office.canvas.height - h, w, h, 0, 0, w, h);
       last = performance.now();
-      if (need === "smooth" && !frame) frame = requestAnimationFrame(next);
+      if (need === "smooth" && !frame && !typing(TYPING)) frame = requestAnimationFrame(next);
     };
     const next = () => {
       frame = 0;
+      if (typing(TYPING)) return;
       if (performance.now() - last < SMOOTH) frame = requestAnimationFrame(next);
       else paint();
     };
@@ -142,7 +154,7 @@ export const live: Painter = (host, people, layout, room) => {
     );
     // (the beat stands still while the room is not on the screen, the window is hidden or less motion is wanted)
     const rest = onBeat(canvas, () => {
-      if (!frame && need !== "still") paint();
+      if (!frame && need !== "still" && !typing(KEY)) paint();
     });
     const deaf = onAct(room, (act) => {
       crowd.hear(act, clock());
