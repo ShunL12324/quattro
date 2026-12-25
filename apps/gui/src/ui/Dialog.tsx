@@ -16,17 +16,20 @@ import { tip } from "./tooltip";
 const layers: { el: HTMLDialogElement; close: () => void }[] = [];
 
 const FOCUSABLE =
-  "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+  "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])";
 
-/** Tab and Shift+Tab go round the top dialog's controls, as in a modal one. */
+/** Tab and Shift+Tab go round the top dialog's controls, as in a modal one: only past the last
+ *  control or before the first, in tree order from wherever the focus is (a control, the dialog, a
+ *  sheet focused by code); everywhere else the browser moves it. */
 function wrapTab(e: KeyboardEvent, dialog: HTMLElement) {
+  const from = document.activeElement;
+  if (e.defaultPrevented || !from || !dialog.contains(from)) return;
   const all = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((n) => n.getClientRects().length);
   if (!all.length) return;
-  const at = all.indexOf(document.activeElement as HTMLElement);
-  const next = e.shiftKey ? (at <= 0 ? all[all.length - 1] : null) : at === all.length - 1 ? all[0] : null;
-  if (!next) return;
+  const way = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  if (all.some((n) => n !== from && from.compareDocumentPosition(n) & way)) return;
   e.preventDefault();
-  next.focus();
+  (e.shiftKey ? all[all.length - 1] : all[0]).focus();
 }
 
 /** Esc, after every nearer handler has seen it: a handler that takes it (a menu, a field, the
@@ -111,6 +114,9 @@ export function DialogLayer({
     layers.push(entry);
     // a modal dialog's close() puts the focus back where it was; this one does it itself
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // showModal() closed the light-dismiss lists (threads, decisions); a manual popover does not
+    for (const open of document.querySelectorAll<HTMLElement>("[popover]:popover-open"))
+      if (open.popover === "auto") open.hidePopover();
     dialog.show();
     dialog.showPopover();
     // the first place a modal dialog would focus: the first focusable in tree order, tabindex -1
