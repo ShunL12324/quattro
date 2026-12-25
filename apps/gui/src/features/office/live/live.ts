@@ -95,7 +95,7 @@ export const live: Painter = (host, people, layout, room) => {
     rooms.get(host)?.canvas.remove();
     rooms.delete(host);
     host.parentElement?.removeAttribute("data-live");
-    undo ??= stills(host, people, layout, room);
+    undo ??= stills(host, people, layout);
   };
 
   const show = (office: Office) => {

@@ -42,6 +42,10 @@
   .av.is-working::after {
     animation: turn var(--live-turn) var(--live-steps) infinite;
   }
+  /* out of view (the app marks it, lib/away.ts) */
+  .av.is-working[data-away]::after {
+    animation-play-state: paused;
+  }
 }
 /* A member's face: its figure's head (design/people). */
 .av .face {

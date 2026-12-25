@@ -336,7 +336,8 @@
 
 .diff-options .diff-layout-seg {
   flex: none;
-  width: var(--diff-split-w);
+  width: max-content;
+  min-width: var(--diff-split-w);
 }
 
 .commit-log {

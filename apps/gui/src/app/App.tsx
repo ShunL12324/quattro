@@ -1,6 +1,6 @@
 // Desktop application shell (Silver 40926a7, slice D1 #card-567):
 // TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, resizable right Dock). Every
-// detail (task, member, file, diff, document, group overview) opens as a centred modal (#617, #630).
+// detail (task, member, file, diff, document, project overview) opens as a page of the dock (#card-1095).
 import {
   Activity,
   type ComponentType,
@@ -21,7 +21,8 @@ import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
 import { OfficePage } from "../features/office/OfficePage";
-import { DetailDialog } from "../features/panel/DetailDialog";
+import { DetailPage } from "../features/panel/DetailPage";
+import { closePages } from "../features/panel/pages";
 import { Panel } from "../features/panel/Panel";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
@@ -378,13 +379,20 @@ export default function App() {
   const threadPane = useStore((s) => !noColumn && active !== null && several(s.groups, active));
   const tight = useMediaQuery("(max-width: 1180px)") && threaded;
   const foldedPanel = useRef(false);
+  const folding = useRef(false);
   useEffect(() => {
     // it comes back with the room, unless it was closed by hand
     if (tight ? getState().panelOpen : foldedPanel.current && !getState().panelOpen) {
       foldedPanel.current = tight;
+      folding.current = true;
       actions.togglePanel();
     } else if (!tight) foldedPanel.current = false;
   }, [tight]);
+  // the pages go with the panel when it is closed by hand; a window made narrow keeps what is being read
+  useEffect(() => {
+    if (!panelOpen && !folding.current) closePages();
+    folding.current = false;
+  }, [panelOpen]);
   const railAsked = narrow ? !narrowExpanded : manualCompact;
   const rail = useRailMotion(railAsked, () => appRef.current);
   const railCompact = rail.compact;
@@ -517,8 +525,8 @@ export default function App() {
   // the office has no side panel; without threads beside main there is no office
   const office = useStore((s) => s.view === "office" && s.active !== null && several(s.groups, s.active)) && head;
   const panel = head && !office;
-  // every detail is a modal over the window: a member's and a task's here (#617); a file's, a diff's,
-  // a document's and the group overview from their tab (#630)
+  // every detail is a page of the dock: a member's and a task's here; a file's, a diff's, a document's and
+  // the project overview from their tab
   const memberOpen = head && view === "member" && !!focusMember;
   const taskCard = useStore((s) =>
     s.taskDetail === null || s.active === null ? undefined : s.cards[s.active]?.find((c) => c.id === s.taskDetail),
@@ -622,11 +630,13 @@ export default function App() {
         </div>
       )}
       {inboxOpen && <Inbox onClose={() => setInboxOpen(false)} />}
-      {/* one detail modal at a time: a member opened from a task replaces it, with a way back */}
+      {/* the open detail pages, over the dock */}
+      <div className="page-host" />
+      {/* a member opened from a task takes its place; Back returns to the task */}
       {memberOpen ? (
-        <MemberDialog key={`${active}:${focusMember}`} groupId={active} name={focusMember} fromTask={!!taskCard} />
+        <MemberDetail key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
       ) : (
-        head && taskCard && <TaskDetail key={taskCard.id} card={taskCard} />
+        panel && taskCard && <TaskDetail key={taskCard.id} card={taskCard} />
       )}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
       {appSettings && <Settings />}
@@ -663,32 +673,20 @@ function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentT
     ));
 }
 
-/** A member's page as a modal (#617). Opened from a task, its back returns to the task (still open
- *  under it in the store); closing leaves both. */
-function MemberDialog({ groupId, name, fromTask }: { groupId: number; name: string; fromTask: boolean }) {
-  const { t } = useTranslation(["app", "tasks"]);
+/** A member's page. Opened from a task, its Back returns to the task (still open under it in the store). */
+function MemberDetail({ groupId, name }: { groupId: number; name: string }) {
+  const { t } = useTranslation("app");
   // what it did and its session are the open thread's
   const thread = useStore((s) => {
     const g = s.groups.find((x) => x.id === groupId);
     return g && several(s.groups, groupId) ? threadTitle(g) : null;
   });
   return (
-    <DetailDialog
+    <DetailPage
       label={thread === null ? t("header.memberProfile") : t("header.memberIn", { thread })}
-      back={
-        fromTask ? (
-          <button type="button" className="btn ghost mini" onClick={() => actions.setView("chat")}>
-            <Icon name="back" size={14} />
-            {t("tasks:back")}
-          </button>
-        ) : undefined
-      }
-      onClose={() => {
-        actions.setView("chat");
-        if (fromTask) actions.closeTask();
-      }}
+      onClose={() => actions.setView("chat")}
     >
       <MemberPage groupId={groupId} name={name} />
-    </DetailDialog>
+    </DetailPage>
   );
 }

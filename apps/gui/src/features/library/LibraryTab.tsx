@@ -25,7 +25,7 @@ import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
-import { type Step } from "../panel/DetailDialog";
+import { type Step } from "../panel/DetailPage";
 import { Organizer } from "./Organizer";
 
 const isMarkdown = (name: string) => /\.md$/i.test(name);
@@ -419,8 +419,8 @@ function DocView({
   return (
     <Detail
       className="doc-reader"
-      wide={false}
       step={step}
+      shows={name}
       back={t("back")}
       onBack={onBack}
       title={name}
