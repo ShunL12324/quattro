@@ -886,9 +886,14 @@ const SNAPSHOT: &str = "--system-prompt-snapshot";
 /// One whose process died is stopped first: Claude Code is about to bring it back itself, and
 /// resuming it meanwhile starts a second session with the same conversation.
 async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
+    wake_within(ctx, session, text, [Duration::from_secs(20), COME_UP]).await
+}
+
+/// `waits`: how long each attempt has to come up.
+async fn wake_within(ctx: &TurnCtx<'_>, session: &str, text: &str, waits: [Duration; 2]) -> Result<()> {
     let prompt = inline(ctx, text).await?;
     let short = short_id(session);
-    for attempt in 1..=2 {
+    for (attempt, wait) in (1..).zip(waits) {
         if job_state(session).is_some_and(|s| s != "stopped") {
             let pid = live(session).map(|l| l.pid);
             let _ = claude(ctx.cwd, &["stop".into(), short.clone()]).await;
@@ -921,13 +926,12 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
         let job = backgrounded(&out);
         // (a copy of the session never becomes it: not waited for)
         let copy = job.as_ref().is_some_and(|j| *j != short);
-        if !copy {
-            // (new to the member when it was made for this turn: `fork`)
-            (ctx.started)(session);
-        }
-        let deadline = Instant::now() + if attempt == 1 { Duration::from_secs(20) } else { COME_UP };
+        let deadline = Instant::now() + wait;
         while !copy && Instant::now() < deadline {
             if live(session).is_some_and(|l| process_alive(l.pid)) {
+                // (new to the member when it was made for this turn: `fork`. One that never comes up
+                // is not its session: the next turn makes another, told all a new one is)
+                (ctx.started)(session);
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -945,7 +949,7 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
     }
-    bail!("the Claude Code session {} did not come up within {} minutes", short, COME_UP.as_secs() / 60)
+    bail!("the Claude Code session {} did not come up within {} minutes", short, waits[1].as_secs() / 60)
 }
 
 /// Reads the session until its turn ends; messages arriving meanwhile go into its inbox.
@@ -1877,8 +1881,25 @@ mod tests {
             let ctx = TurnCtx { started: &started, ..ctx };
             assert_eq!(launch(&ctx).await.unwrap(), id);
             assert_eq!(*reported.lock().unwrap(), [id]);
-            wake(&ctx, id, "go").await.unwrap();
-            assert_eq!(*reported.lock().unwrap(), [id, id]);
+
+            // a copy is woken, and reported once it is there
+            reported.lock().unwrap().clear();
+            let file = dir.path().join("sessions").join("9.json");
+            std::fs::remove_file(&file).unwrap();
+            let comes_up = async {
+                tokio::time::sleep(Duration::from_millis(700)).await;
+                assert!(reported.lock().unwrap().is_empty(), "it has not come up");
+                std::fs::write(&file, v.to_string()).unwrap();
+            };
+            let (woken, ()) = tokio::join!(wake(&ctx, id, "go"), comes_up);
+            woken.unwrap();
+            assert_eq!(*reported.lock().unwrap(), [id]);
+
+            // one that never comes up is not: the next turn begins anew
+            reported.lock().unwrap().clear();
+            std::fs::remove_file(&file).unwrap();
+            assert!(wake_within(&ctx, id, "go", [Duration::from_millis(100); 2]).await.is_err());
+            assert!(reported.lock().unwrap().is_empty());
         })
         .await;
         PRINTS.set(None);
