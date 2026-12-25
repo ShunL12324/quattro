@@ -1,5 +1,4 @@
-//! Notes to a group's lead about its members' problems: a failed turn, a turn cut short by a
-//! daemon that went down, an engine that keeps retrying, a context nearly full, an engine out of
+//! Notes to a group's lead about its members' problems: a failed turn, an engine that keeps retrying, a context nearly full, an engine out of
 //! its usage allowance. A note is a message of kind `note` from the system, routed to the lead
 //! (it wakes it, or reaches its running turn) and seen by no one else: the app's chat, its unread
 //! counts, search and IM never show it (crate::store filters it out).
@@ -72,7 +71,27 @@ fn tell(app: &App, member: &Member, kind: &str, what: &str, note: String) {
 
 /// A member's turn failed (`log`: the run's log).
 pub fn failed(app: &App, member: &Member, error: &str, log: &str) {
-    tell(app, member, "failed", error, member_failed(&member.name, error, log));
+    let mut note = member_failed(&member.name, error, log);
+    let db = app.db();
+    let interrupted = db.pending(member.id).ok().and_then(|pending| {
+        pending.iter().rev().find_map(|m| {
+            if m.sender != crate::model::SYSTEM {
+                return None;
+            }
+            m.meta.as_ref()?["interrupted_run"].as_i64()
+        })
+    });
+    if let Some(run) = interrupted.and_then(|id| db.run(id).ok()).filter(|r| r.member_id == member.id) {
+        note.push_str(&format!(
+            " Before the interruption Quattro recorded {} tool calls in run #{}.",
+            run.steps, run.id
+        ));
+        if !run.files.is_empty() {
+            note.push_str(&format!(" Files changed there: {}.", run.files.join(", ")));
+        }
+    }
+    drop(db);
+    tell(app, member, "failed", error, note);
 }
 
 /// A member's turn ended well: what was told about its failures and retries is done with.
@@ -182,6 +201,35 @@ mod tests {
 
     fn notes(app: &App, lead: &Member) -> Vec<String> {
         app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == "note").map(|m| m.text).collect()
+    }
+
+    #[test]
+    fn a_restart_wakes_only_the_owner_and_a_failed_resume_reports_prior_progress() {
+        let (app, lead, kai) = setup();
+        let db = app.db();
+        let msg = db.insert_message(kai.group_id, "boss", "finish", &[], "chat", &Default::default()).unwrap();
+        db.route(kai.id, msg.id).unwrap();
+        let run = db.create_run(&kai, "").unwrap();
+        db.claim(kai.id, run.id).unwrap();
+        db.set_status(kai.id, "working", "").unwrap();
+        db.set_activity(
+            kai.id,
+            "running",
+            Some(&crate::model::Action { kind: "run".into(), target: "cargo test".into() }),
+        )
+        .unwrap();
+        db.set_run_stats(run.id, 2, &["receipt.txt".into()]).unwrap();
+        db.recover_interrupted().unwrap();
+        assert!(db.pending(lead.id).unwrap().is_empty());
+        let pending = db.pending(kai.id).unwrap();
+        assert_eq!(pending.len(), 2);
+        assert!(pending[1].text.contains("Last reported command: cargo test"));
+        assert_eq!(pending[1].meta.as_ref().unwrap()["replayed"], serde_json::json!([msg.id]));
+        drop(db);
+        failed(&app, &kai, "resume unavailable", "");
+        let n = notes(&app, &lead);
+        assert_eq!(n.len(), 1);
+        assert!(n[0].contains("resume unavailable") && n[0].contains("2 tool calls") && n[0].contains("receipt.txt"));
     }
 
     #[test]
