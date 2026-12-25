@@ -23,7 +23,7 @@ use crate::prompts::{self, Vars};
 use crate::store::{CardPatch, MemberConfig, MessageExtra};
 
 type AppState = State<Arc<App>>;
-type ApiResult<T = Json<Value>> = Result<T, ApiError>;
+pub(crate) type ApiResult<T = Json<Value>> = Result<T, ApiError>;
 
 pub struct ApiError(anyhow::Error);
 
@@ -51,9 +51,9 @@ impl IntoResponse for ApiError {
 }
 
 /// Hands this daemon over to a newer version (the desktop app asks when it finds an older daemon
-/// running after an update): no new turn starts; the running turns are left to the new daemon,
-/// which follows them on (Claude Code and Codex run outside the daemon; an Antigravity turn has to
-/// finish here first), then this daemon exits and the app starts the new one. Sessions are kept by
+/// running after an update): the running turns are left to the new daemon, which follows them on
+/// (Claude Code and Codex run outside the daemon; an Antigravity turn has to end here first:
+/// crate::handover), then this daemon exits and the app starts the new one. Sessions are kept by
 /// id, so conversations carry on there; what arrives meanwhile waits in the database for it.
 async fn handover(State(app): AppState) -> ApiResult {
     let running = app.hand_over();
@@ -77,7 +77,9 @@ async fn claude_hook(State(app): AppState, Query(q): Query<HookQuery>, body: axu
 
 /// The daemon's version, and whether it is handing over to a newer one.
 async fn health(State(app): AppState) -> Json<Value> {
-    Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "draining": app.draining() }))
+    Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "draining": app.draining(),
+        "waits_for": app.handover.waits_for(),
+    }))
 }
 
 fn ok<T: serde::Serialize>(v: T) -> ApiResult {
@@ -115,6 +117,8 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/health", get(health))
         .route("/api/events", get(events))
         .route("/api/handover", post(handover))
+        .route("/api/handover/now", post(crate::handover::now))
+        .route("/api/pause", get(crate::pause::show).post(crate::pause::begin).delete(crate::pause::end))
         .route("/api/hooks/claude", post(claude_hook))
         .route("/api/im", get(im_status))
         .route("/api/im/{id}", axum::routing::patch(im_patch))
@@ -164,8 +168,12 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/members/{{name}}"), get(show_member).patch(configure).delete(dismiss))
         .route(&format!("{g}/members/{{name}}/{{action}}"), post(member_action))
         .route(&format!("{g}/reload"), post(reload))
+        .route(&format!("{g}/now"), get(right_now))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
+        .route(&format!("{g}/cards/{{id}}/facts"), get(card_facts))
+        .route(&format!("{g}/facts"), get(all_facts))
+        .route(&format!("{g}/left"), get(left))
         .route(&format!("{g}/cards/{{id}}/merge"), post(merge_card))
         .route(&format!("{g}/cards/{{id}}/worktree"), post(card_worktree))
         .route(&format!("{g}/runs"), get(list_runs))
@@ -523,8 +531,11 @@ struct Move {
 /// Moves a message of the boss's to another thread, or into a new one (App::move_message).
 async fn move_message(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<Move>) -> ApiResult {
     let g = group(&app, &key)?;
-    let (group, message) = app.move_message(g.id, id, b.by.as_deref().unwrap_or(BOSS), &b.to)?;
-    ok(json!({ "group": group, "message": message }))
+    let by = b.by.as_deref().unwrap_or(BOSS);
+    let (group, message) = app.move_message(g.id, id, by, &b.to)?;
+    // (it is moved, whatever becomes of the line to the boss)
+    let told = by != BOSS && crate::im::passed_on(&app, &group, &message, b.to.thread.is_none()).await.unwrap_or(false);
+    ok(json!({ "group": group, "message": message, "told": told }))
 }
 
 #[derive(Deserialize)]
@@ -564,8 +575,12 @@ struct Closed {
 /// Closes a thread or opens it again (App::close_thread).
 async fn close_thread(State(app): AppState, Path(key): Path<String>, Json(b): Json<Closed>) -> ApiResult {
     let g = group(&app, &key)?;
-    let by = b.by.as_deref().unwrap_or(BOSS);
-    ok(if b.closed { app.close_thread(g.id, by, &b.result, b.force)? } else { app.reopen_thread(g.id, by)? })
+    let by = b.by.unwrap_or(BOSS.into());
+    if !b.closed {
+        return ok(app.reopen_thread(g.id, &by)?);
+    }
+    let close = move || crate::facts::close_thread(&app, &g, &by, &b.result, b.force);
+    ok(tokio::task::spawn_blocking(close).await??)
 }
 
 async fn delete_group(State(app): AppState, Path(key): Path<String>) -> ApiResult {
@@ -667,9 +682,12 @@ struct ChangesQuery {
 async fn group_changes(State(app): AppState, Path(key): Path<String>, Query(q): Query<ChangesQuery>) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
-    let crate::changes::Snapshot { changes, stale, partial } = app.changes.get(app.main_of(g.id), dir, q.fresh).await?;
+    let main = app.main_of(g.id);
+    let crate::changes::Snapshot { changes, stale, partial } = app.changes.get(main, dir, q.fresh).await?;
+    let (roots, hidden) = app.placed(main, g.id, &changes)?;
+    // (`placed`: the roots say whose they are; an older daemon does not)
     Ok(Json(json!({
-        "roots": changes.roots, "roots_hidden": changes.roots_hidden, "stale": stale, "partial": partial,
+        "roots": roots, "roots_hidden": hidden, "placed": true, "stale": stale, "partial": partial,
     })))
 }
 
@@ -936,6 +954,9 @@ struct NewMessage {
     /// … as a voice message.
     #[serde(default)]
     voice: bool,
+    /// … and what its lead has to know to place it (crate::im::threads::facts).
+    #[serde(default)]
+    about: Option<Value>,
 }
 
 impl NewMessage {
@@ -951,6 +972,9 @@ impl NewMessage {
             if self.voice {
                 meta["voice"] = json!(true);
             }
+            if let Some(about) = self.about.take().filter(Value::is_object) {
+                meta["im_facts"] = about;
+            }
         }
         self.extra.meta = Some(meta);
     }
@@ -964,7 +988,17 @@ async fn post_message(
 ) -> ApiResult {
     let g = group(&app, &key)?;
     b.sent_from(&app, device);
-    let m = app.post(g.id, b.sender.as_deref().unwrap_or(BOSS), &b.text, &b.extra)?;
+    let m = {
+        // (a step handed in: git is asked about it)
+        let (app, g, extra) = (app.clone(), g.clone(), b.extra.clone());
+        let (sender, text) = (b.sender.clone().unwrap_or(BOSS.into()), std::mem::take(&mut b.text));
+        match extra.step {
+            None => app.post(g.id, &sender, &text, &extra)?,
+            Some(_) => {
+                tokio::task::spawn_blocking(move || crate::facts::post(&app, &g, &sender, &text, &extra)).await??
+            }
+        }
+    };
     let mut out = serde_json::to_value(&m)?;
     // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)
     if b.extra.im {
@@ -1323,8 +1357,21 @@ struct MergeCard {
 async fn merge_card(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<MergeCard>) -> ApiResult {
     let g = group(&app, &key)?;
     let report =
-        tokio::task::spawn_blocking(move || crate::merge::run(&app, &g, id, &b.by, b.branch.as_deref())).await??;
+        tokio::task::spawn_blocking(move || crate::facts::merge(&app, &g, id, &b.by, b.branch.as_deref())).await??;
     ok(report)
+}
+
+#[derive(Deserialize)]
+struct NowFor {
+    member: String,
+}
+
+/// How the work stands, for a member (`quattro now`).
+async fn right_now(State(app): AppState, Path(key): Path<String>, Query(q): Query<NowFor>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let me = app.member(g.id, &q.member)?;
+    let text = crate::right_now::text(&app.db(), &g, &me, true)?;
+    ok(json!({ "text": text }))
 }
 
 async fn show_card(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {
@@ -1366,7 +1413,33 @@ async fn update_card(
     Json(b): Json<CardChange>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.update_card(g.id, b.by.as_deref().unwrap_or(BOSS), id, b.patch)?)
+    let by = b.by.unwrap_or(BOSS.into());
+    ok(tokio::task::spawn_blocking(move || crate::facts::change(&app, &g, &by, id, b.patch)).await??)
+}
+
+/// What Quattro knew each time the card was handed in, merged or closed, the newest first
+/// (crate::facts::Proof). It stays as it was: afterwards the branch may be gone.
+async fn card_facts(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {
+    let g = group(&app, &key)?;
+    app.db().card(g.id, id)?;
+    ok(app.db().proofs(g.id, Some(id))?)
+}
+
+/// The newest of these for every card of the chat.
+async fn all_facts(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.db().proofs(g.id, None)?)
+}
+
+#[derive(Deserialize)]
+struct LeftQuery {
+    card: Option<i64>,
+}
+
+/// What of a card (or of all of the chat) is not merged or not committed now, before it is closed.
+async fn left(State(app): AppState, Path(key): Path<String>, Query(q): Query<LeftQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(tokio::task::spawn_blocking(move || crate::facts::left(&app, &g, q.card)).await??)
 }
 
 #[derive(Deserialize)]

@@ -19,9 +19,6 @@ export interface Group {
   host?: number;
   name: string;
   cwd: string;
-  chain_budget: number;
-  chain_used: number;
-  paused: boolean;
   /** The IM channel the group is on ("wechat"); at most one per group. */
   im_channel?: string | null;
   created_at: string;
@@ -128,7 +125,7 @@ export interface Member {
  *  Before them all: it has messages, but its turn waits for a place, as memory is short (`memory`) or
  *  as many run as may (`place`). */
 export interface Waiting {
-  kind: "wakeup" | "card" | "process" | "review" | "boss" | "memory" | "place";
+  kind: "wakeup" | "card" | "process" | "review" | "boss" | "memory" | "place" | "update";
   /** wakeup: its note · card, review, boss: the card's title · process: program and subcommand ("cargo build"). */
   what: string;
   /** When the wake-up was set, the process started or the card wait was first seen. */
@@ -146,6 +143,8 @@ export interface Action {
   kind: "read" | "edit" | "run" | "search" | "web" | "write" | "think" | "tool";
   /** File, command, query or address; for `tool`, the tool's name and main argument. */
   target: string;
+  /** Since when a member is on it (only on `Member.action`; not from an older daemon). */
+  since?: string;
 }
 
 /** A decision's options (`quattro ask --option`): show `prompt` and a button per option. */
@@ -390,7 +389,9 @@ export type DaemonEvent =
   | { kind: "handed_back"; group_id: number; card: number; member: string }
   | { kind: "run"; group_id: number; run: Run }
   /** The daemon is handing over to a newer one: running turns finish, nothing new starts. */
-  | { kind: "draining" }
+  | { kind: "draining"; waits_for?: string[] }
+  /** The boss paused a project or everything, went on, or more members wait for it. */
+  | { kind: "pause"; pause: Paused }
   /** An IM channel changed (login, push window, groups on it). */
   | { kind: "im"; channels: ImStatus[] }
   /** A document of a group's library was added, changed, removed or restored. */
@@ -404,6 +405,15 @@ export type DaemonEvent =
   | { kind: "usage_settings"; settings: UsageSettings }
   /** An event of a paired computer, as it sent it (group ids are its own). */
   | { kind: "remote_event"; host: number; event: DaemonEvent };
+
+/** What the boss has paused on this computer (GET /api/pause). */
+export interface Paused {
+  /** Since when everything is. */
+  all: string | null;
+  projects: { project: number; since: string }[];
+  /** The members of paused projects who go on or wake when it ends. */
+  waiting: { project: number; members: number }[];
+}
 
 /** A device that entered this computer's join code and waits to be allowed. */
 export interface RemoteRequest {
@@ -684,6 +694,9 @@ export interface ChangeRoot {
   /** `added` / `removed`: the file's changed lines (null for binary files or when git can't count them;
    *  older daemons leave them out). */
   files: { path: string; status: string; added?: number | null; removed?: number | null }[];
+  /** Every file the branch changed since it left `base`, committed or not, counted from there to now (its
+   *  diff: `changed`). Only for a worktree; older daemons leave it out. */
+  changed?: ChangeRoot["files"];
   /** The first 30 commits not yet in `base`. */
   ahead: Commit[];
   /** How many there are in all (older daemons leave it out: then 30 may mean more). */
@@ -693,6 +706,12 @@ export interface ChangeRoot {
   web?: RepoWeb;
   /** True when `branch` exists on the linked remote. */
   pushed?: boolean;
+  /** The project's card a worktree was made for, and the thread it is a step of (none: the main chat's), as
+   *  its computer numbers it (`sibling`). */
+  card?: number;
+  thread?: number;
+  /** The branch's files, committed too, that branches of these other open threads change as well. */
+  shared?: { path: string; threads: number[] }[];
 }
 export interface Commit {
   sha: string;
@@ -879,7 +898,15 @@ export class Api {
     return host === null ? list : list.map((g) => remoteGroup(g, host));
   };
   /** Its version, and whether it is handing over to a newer daemon (after an update). */
-  health = () => this.call<{ ok: boolean; version: string; draining?: boolean }>("GET", "/api/health");
+  health = () =>
+    this.call<{ ok: boolean; version: string; draining?: boolean; waits_for?: string[] }>("GET", "/api/health");
+  /** An update that waits for turns at work: they stop at the next safe point and go on after it. */
+  switchNow = () => this.call<{ ok: boolean }>("POST", "/api/handover/now");
+  paused = () => this.call<Paused>("GET", "/api/pause");
+  /** Stops a project (its main group) or everything (null). */
+  pause = (project: number | null) => this.call<Paused>("POST", "/api/pause", { project });
+  goOn = (project: number | null) =>
+    this.call<Paused>("DELETE", `/api/pause${project === null ? "" : `?project=${project}`}`);
   /** Which engines a computer can run (this one, or a paired one for its groups). */
   /** `refresh`: the daemon probes every engine first (a failure is otherwise kept for a while). */
   engines = (host: number | null = null, refresh = false) =>
@@ -895,11 +922,14 @@ export class Api {
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>
-    this.gcall<{ roots: ChangeRoot[]; stale?: boolean; roots_hidden?: number; partial?: boolean }>(
-      "GET",
-      id,
-      `/changes${fresh ? "?fresh=true" : ""}`,
-    );
+    // (`placed`: the roots say whose they are; an older daemon does not)
+    this.gcall<{
+      roots: ChangeRoot[];
+      placed?: boolean;
+      stale?: boolean;
+      roots_hidden?: number;
+      partial?: boolean;
+    }>("GET", id, `/changes${fresh ? "?fresh=true" : ""}`);
   diff = (id: number, root: string, what: string, file?: string) =>
     this.gcall<{ text: string }>("GET", id, `/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`);
   graph = (id: number, opts: { root?: string; limit?: number; before?: string } = {}) => {
@@ -973,7 +1003,7 @@ export class Api {
   undoMove = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/move`);
   /** The message is for the front desk itself (`meta.where`): it is woken with it again. */
   stayHere = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/where`);
-  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "chain_budget" | "im_channel">>) =>
+  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "im_channel">>) =>
     this.gcall<Group>("PATCH", id, "", patch);
 
   /** IM channels: their state, logging in and out, the language they speak in. */

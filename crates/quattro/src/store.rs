@@ -16,10 +16,14 @@ mod asides;
 pub mod figures;
 mod im;
 mod names;
+mod now;
+mod pause;
+mod ready;
 mod threads;
 mod work;
 
 pub use im::{Asked, Said, Who};
+pub use now::AtWork;
 
 pub struct Store {
     conn: Connection,
@@ -43,7 +47,7 @@ CREATE TABLE IF NOT EXISTS groups (
     cwd TEXT NOT NULL,
     chain_budget INTEGER NOT NULL DEFAULT 100,
     chain_used INTEGER NOT NULL DEFAULT 0,
-    paused INTEGER NOT NULL DEFAULT 0,
+    paused INTEGER NOT NULL DEFAULT 0, -- no longer used; an older version still reads it
     im_channel TEXT,
     created_at TEXT NOT NULL
 );
@@ -292,7 +296,6 @@ fn group_row(r: &Row) -> rusqlite::Result<Group> {
         cwd: r.get("cwd")?,
         chain_budget: r.get("chain_budget")?,
         chain_used: r.get("chain_used")?,
-        paused: r.get("paused")?,
         im_channel: r.get("im_channel")?,
         created_at: r.get("created_at")?,
         project: r.get("project")?,
@@ -366,6 +369,7 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         created_at: r.get("created_at")?,
         updated_at: r.get("updated_at")?,
         parent: r.get("parent")?,
+        since: r.get("since")?,
         // the rest is filled from the other cards (Store::cards)
         children: vec![],
         after: vec![],
@@ -547,6 +551,7 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     // threads that are tasks (store/work.rs): only added to, so an older version still opens it
     conn.execute_batch(work::SCHEMA)?;
+    conn.execute_batch(pause::SCHEMA)?;
     for (table, column, kind) in work::COLUMNS {
         if !conn.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?.exists([table, column])? {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind};"))?;
@@ -639,6 +644,9 @@ pub struct RemoteFocus {
     /// It has begun one ([`Group::split`]).
     #[serde(default)]
     pub split: bool,
+    /// A thread is a task there ([`Group::thread_tasks`]): the lead of its main chat passes messages on.
+    #[serde(default)]
+    pub tasks: bool,
 }
 
 /// Optional parts of a message beyond its text.
@@ -678,6 +686,12 @@ pub struct MessageExtra {
     /// What a member says about the work, not only in the chat (crate::work).
     #[serde(default)]
     pub step: Option<crate::model::Said>,
+    /// With a finished step: what was not tried …
+    #[serde(default)]
+    pub not_tried: Option<String>,
+    /// … and what Quattro knows about the work, in a few lines (crate::facts).
+    #[serde(skip)]
+    pub facts: Vec<String>,
     /// Set by the daemon (App::post): the sender's turn, the decision's options, the answer's choice.
     #[serde(skip)]
     pub run_id: Option<i64>,
@@ -718,6 +732,11 @@ pub struct CardPatch {
     pub link: Option<Vec<i64>>,
     /// Cards it no longer waits on.
     pub unlink: Option<Vec<i64>>,
+    /// Handed back to the lead: what was not tried …
+    pub not_tried: Option<String>,
+    /// … and what Quattro knows about the work, in a few lines (crate::facts).
+    #[serde(skip)]
+    pub facts: Vec<String>,
 }
 
 /// A parent's status, from its children's: all done → done; any started (doing or done) → doing;
@@ -874,7 +893,7 @@ impl Store {
             tx.execute("UPDATE groups SET name = ? WHERE id = ?", params![v, id])?;
             self.rename_with_project(id)?;
         }
-        // (its threads work in the same folder, each with the same relay budget)
+        // (its threads work in the same folder, each with the same settings)
         if let Some(v) = cwd {
             tx.execute("UPDATE groups SET cwd = ?1 WHERE id = ?2 OR project = ?2", params![v, id])?;
         }
@@ -1058,20 +1077,16 @@ impl Store {
         Ok(())
     }
 
-    /// The boss spoke: agents may wake each other again.
+    /// The boss spoke: members waking each other are counted anew.
     pub fn reset_chain(&self, group_id: i64) -> Result<()> {
-        self.conn.execute("UPDATE groups SET chain_used = 0, paused = 0 WHERE id = ?", [group_id])?;
+        self.conn.execute("UPDATE groups SET chain_used = 0 WHERE id = ?", [group_id])?;
         Ok(())
     }
 
-    pub fn charge_chain(&self, group_id: i64) -> Result<()> {
-        self.conn.execute("UPDATE groups SET chain_used = chain_used + 1 WHERE id = ?", [group_id])?;
-        Ok(())
-    }
-
-    /// Marks the group paused; returns false if it already was.
-    pub fn pause_chain(&self, group_id: i64) -> Result<bool> {
-        Ok(self.conn.execute("UPDATE groups SET paused = 1 WHERE id = ? AND paused = 0", [group_id])? > 0)
+    /// Counts a member waking another; how many times that is since the boss last spoke.
+    pub fn charge_chain(&self, group_id: i64) -> Result<i64> {
+        let sql = "UPDATE groups SET chain_used = chain_used + 1 WHERE id = ? RETURNING chain_used";
+        Ok(self.conn.query_row(sql, [group_id], |r| r.get(0))?)
     }
 
     // ------------------------------------------------------------ members
@@ -1290,11 +1305,17 @@ impl Store {
         Ok(if n > 0 { Some(self.member(id)?) } else { None })
     }
 
-    /// What the member is doing now: its line, and the same as an action.
+    /// What the member is doing now: its line, and the same as an action. A step reported again
+    /// keeps the time it began.
     pub fn set_activity(&self, id: i64, activity: &str, action: Option<&crate::model::Action>) -> Result<Member> {
+        let before = self.member(id)?.action;
+        let action = action.map(|a| {
+            let since = before.filter(|b| b.same(a)).and_then(|b| b.since).unwrap_or_else(now);
+            crate::model::Action { since: Some(since), ..a.clone() }
+        });
         self.conn.execute(
             "UPDATE members SET activity = ?, action = ? WHERE id = ? AND removed = 0",
-            params![activity, action.map(serde_json::to_string).transpose()?, id],
+            params![activity, action.as_ref().map(serde_json::to_string).transpose()?, id],
         )?;
         self.member(id)
     }
@@ -1396,37 +1417,55 @@ impl Store {
         Ok(())
     }
 
-    /// After a daemon restart nothing is running but the turns a daemon handing over left to this
-    /// one (`handoff`): interrupted members wait for an explicit retry, since their turn may have
-    /// changed files.
-    /// Returns the members whose turn was cut short (now in error).
-    pub fn recover_interrupted(&self) -> Result<Vec<Member>> {
-        use crate::model::INTERRUPTED;
-        const LEFT: &str = "SELECT id FROM runs WHERE status = 'running' AND handoff IS NOT NULL";
-        let cut: Vec<i64> = {
-            let sql = format!(
-                "SELECT id FROM members WHERE status = 'working' AND removed = 0
-                 AND id NOT IN (SELECT member_id FROM runs WHERE id IN ({LEFT}))"
-            );
-            let mut st = self.conn.prepare(&sql)?;
-            st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+    /// Requeue unfinished requests with their original owner. A planned handover keeps its claims.
+    /// Commit the notice, claims and run status together so restarting recovery is safe.
+    pub fn recover_interrupted(&self) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let detected = now();
+        let cut = {
+            let mut st = self.conn.prepare("SELECT * FROM runs WHERE status = 'running' AND handoff IS NULL")?;
+            st.query_map([], run_row)?.collect::<rusqlite::Result<Vec<_>>>()?
         };
+        for run in cut {
+            let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE id = ? AND removed = 0 AND status = 'working'");
+            let owner = self.conn.query_row(&sql, [run.member_id], member_row).optional()?;
+            let pending = {
+                let mut st = self
+                    .conn
+                    .prepare("SELECT message_id FROM inbox WHERE run_id = ? AND acked = 0 ORDER BY message_id")?;
+                st.query_map([run.id], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?
+            };
+            if let Some(member) = owner.filter(|_| !pending.is_empty()) {
+                let command = member.action.as_ref().filter(|a| a.kind == "run").map(|a| a.target.as_str());
+                let notice = crate::coded::Notice::resume_turn(&member.name, &detected, command, false);
+                let mut meta = notice.meta();
+                meta["interrupted_run"] = json!(run.id);
+                meta["replayed"] = json!(pending);
+                let msg = self.insert_message(
+                    run.group_id,
+                    crate::model::SYSTEM,
+                    &notice.text,
+                    std::slice::from_ref(&member.name),
+                    "system",
+                    &MessageExtra { meta: Some(meta), ..Default::default() },
+                )?;
+                self.route(member.id, msg.id)?;
+            }
+            let reason = self.paused_since(run.group_id)?.is_none().then_some(crate::model::INTERRUPTED);
+            self.finish_run(run.id, "stopped", reason)?;
+        }
         self.conn.execute(
-            &format!("UPDATE inbox SET run_id = NULL WHERE acked = 0 AND (run_id IS NULL OR run_id NOT IN ({LEFT}))"),
+            "UPDATE inbox SET run_id = NULL WHERE acked = 0 AND run_id IS NOT NULL
+             AND run_id NOT IN (SELECT id FROM runs WHERE status = 'running')",
             [],
         )?;
         self.conn.execute(
-            "UPDATE runs SET status = 'failed', error = ?, ended_at = started_at WHERE status = 'running' AND handoff IS NULL",
-            [INTERRUPTED],
+            "UPDATE members SET status = 'idle', activity = '', action = NULL, waiting = NULL WHERE status = 'working'
+             AND id NOT IN (SELECT member_id FROM runs WHERE status = 'running')",
+            [],
         )?;
-        self.conn.execute(
-            &format!(
-                "UPDATE members SET status = 'error', activity = ? WHERE status = 'working'
-                 AND id NOT IN (SELECT member_id FROM runs WHERE id IN ({LEFT}))"
-            ),
-            [INTERRUPTED],
-        )?;
-        cut.into_iter().map(|id| self.member(id)).collect()
+        tx.commit()?;
+        Ok(())
     }
 
     /// Runs still running (a daemon handing over leaves only when each can be followed on).
@@ -1546,8 +1585,8 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The wake-ups that may fire now: all but those of closed threads, which go on once the
-    /// thread is opened again.
+    /// The wake-ups that may fire now: all but those of closed threads and paused
+    /// projects, which go on once that ends.
     pub fn live_wakeups(&self) -> Result<Vec<crate::wakeups::Wakeup>> {
         let sql = format!("SELECT * FROM wakeups WHERE group_id NOT IN ({}) ORDER BY id", threads::ASLEEP);
         let mut st = self.conn.prepare(&sql)?;
@@ -1934,7 +1973,7 @@ impl Store {
     fn list_cards(&self, group_id: i64, light: bool) -> Result<Vec<Card>> {
         let mut st = self.conn.prepare(
             "SELECT id, group_id, title, CASE WHEN ?2 AND status = 'done' THEN '' ELSE body END AS body, status, flags, open,
-                    assignee, created_by, created_at, updated_at, parent
+                    assignee, created_by, created_at, updated_at, since, parent
              FROM cards WHERE group_id = ?1 ORDER BY id",
         )?;
         let mut cards: Vec<Card> =
@@ -1977,6 +2016,14 @@ impl Store {
         Ok(cards)
     }
 
+    /// A message or decision received from this run, including a successful retry.
+    pub fn run_posted(&self, group_id: i64, run_id: i64) -> Result<bool> {
+        Ok(self
+            .conn
+            .prepare("SELECT 1 FROM messages WHERE group_id = ? AND run_id = ? AND kind IN ('chat','ask')")?
+            .exists(params![group_id, run_id])?)
+    }
+
     /// Records the card a running turn works on.
     pub fn set_run_card(&self, run_id: i64, card_id: Option<i64>) -> Result<()> {
         self.conn.execute("UPDATE runs SET card_id = ? WHERE id = ?", params![card_id, run_id])?;
@@ -2012,15 +2059,16 @@ impl Store {
         let owner = assignee.map(|name| self.member_by_name(group_id, name)).transpose()?;
         let t = now();
         self.conn.execute(
-            "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            params![group_id, title, body, owner.as_ref().map(|m| &m.name), by, t, t],
+            "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params![group_id, title, body, owner.as_ref().map(|m| &m.name), by, t, t, t],
         )?;
         let id = self.conn.last_insert_rowid();
         let link = Some(after.to_vec()).filter(|a| !a.is_empty());
         self.apply(group_id, id, &CardPatch { parent, link, ..CardPatch::default() })?;
         let card = self.card(group_id, id)?;
-        let handoff = if let Some(owner) = owner.filter(|_| card.waiting_on.is_empty()) {
-            let notice = crate::coded::Notice::card_assigned(card.id, &card.title, &owner.name);
+        let handoff = if let Some(owner) = owner {
+            let unfinished = crate::prompts::not_finished(&card, &self.cards(group_id)?);
+            let notice = crate::coded::Notice::card_assigned_early(card.id, &card.title, &owner.name, unfinished);
             let extra = MessageExtra { meta: Some(notice.meta()), ..Default::default() };
             let message = self.insert_message(
                 group_id,
@@ -2068,14 +2116,6 @@ impl Store {
                 "card_parent_derived",
                 json!({ "id": id, "children": card.children }),
                 format!("#card-{id} has subtasks: it moves by itself as they move (move them instead)"),
-            ));
-        }
-        if p.status.as_deref() == Some("doing") && card.status != "doing" && !card.waiting_on.is_empty() {
-            let list = card.waiting_on.iter().map(|w| format!("#card-{w}")).collect::<Vec<_>>().join(", ");
-            return Err(coded(
-                "card_waiting",
-                json!({ "id": id, "waiting_on": card.waiting_on }),
-                format!("#card-{id} waits on {list}: it can start once that is done"),
             ));
         }
 
@@ -2133,6 +2173,11 @@ impl Store {
                 self.conn.execute(&format!("UPDATE cards SET {col} = ? WHERE id = ?"), params![v, id])?;
             }
         }
+        let moved = p.status.as_ref().is_some_and(|s| *s != card.status)
+            || p.assignee.as_deref().is_some_and(|a| a != card.assignee.as_deref().unwrap_or_default());
+        if moved {
+            self.conn.execute("UPDATE cards SET since = ? WHERE id = ?", params![now(), id])?;
+        }
         if let Some(parent) = p.parent {
             self.conn
                 .execute("UPDATE cards SET parent = ? WHERE id = ?", params![Some(parent).filter(|x| *x != 0), id])?;
@@ -2157,7 +2202,7 @@ impl Store {
                 // a finished parent settles its flags too, as any finished card
                 let flags = if status == "done" { String::new() } else { c.flags.join(",") };
                 self.conn.execute(
-                    "UPDATE cards SET status = ?, flags = ?, updated_at = ? WHERE id = ?",
+                    "UPDATE cards SET status = ?1, flags = ?2, updated_at = ?3, since = ?3 WHERE id = ?4",
                     params![status, flags, now(), c.id],
                 )?;
             }
@@ -2569,7 +2614,15 @@ mod tests {
         let steps = [crate::model::Action::new("run", "cargo test")];
         assert_eq!(s.set_run_recent(run.id, &steps).unwrap().recent, steps);
         let act = crate::model::Action::new("edit", "src/a.rs");
-        assert_eq!(s.set_activity(kai.id, "Edit: src/a.rs", Some(&act)).unwrap().action, Some(act));
+        let on = s.set_activity(kai.id, "Edit: src/a.rs", Some(&act)).unwrap().action.unwrap();
+        assert!(on.same(&act) && on.since.is_some());
+        // reported again it began when it began; another step begins now
+        s.sql("UPDATE members SET action = json_set(action, '$.since', '2026-01-01T00:00:00Z')");
+        let again = s.set_activity(kai.id, "Edit: src/a.rs", Some(&act)).unwrap().action.unwrap();
+        assert_eq!(again.since.as_deref(), Some("2026-01-01T00:00:00Z"));
+        let next = crate::model::Action::new("run", "cargo test");
+        let next = s.set_activity(kai.id, "Bash: cargo test", Some(&next)).unwrap().action.unwrap();
+        assert_ne!(next.since, again.since);
         assert_eq!(s.set_status(kai.id, "idle", "").unwrap().action, None, "a new status clears it");
     }
 
@@ -2742,10 +2795,10 @@ mod tests {
         assert_eq!(s.run(runs[0].id).unwrap().status, "running");
         assert_eq!(s.member(lead.id).unwrap().status, "working");
         assert!(s.pending(lead.id).unwrap().is_empty(), "the lead's message stays with its run: no second wake");
-        assert_eq!(s.run(runs[1].id).unwrap().status, "failed");
-        assert_eq!(s.member(kai.id).unwrap().status, "error");
-        assert_eq!(s.pending(kai.id).unwrap().len(), 1);
-        assert!(s.members_to_wake().unwrap().is_empty());
+        assert_eq!(s.run(runs[1].id).unwrap().status, "stopped");
+        assert_eq!(s.member(kai.id).unwrap().status, "idle");
+        assert_eq!(s.pending(kai.id).unwrap().len(), 2);
+        assert_eq!(s.members_to_wake().unwrap()[0].id, kai.id);
 
         let taken = s.take_handoffs().unwrap();
         assert_eq!(taken.len(), 1);
@@ -2755,8 +2808,8 @@ mod tests {
 
         // a later crash: the run (no longer handed over) is interrupted like any other
         s.recover_interrupted().unwrap();
-        assert_eq!(s.run(runs[0].id).unwrap().status, "failed");
-        assert_eq!(s.pending(lead.id).unwrap().len(), 1);
+        assert_eq!(s.run(runs[0].id).unwrap().status, "stopped");
+        assert_eq!(s.pending(lead.id).unwrap().len(), 2);
     }
 
     #[test]
@@ -2931,16 +2984,23 @@ mod tests {
     }
 
     #[test]
-    fn a_waiting_card_cannot_start() {
+    fn a_waiting_card_can_start_and_says_what_is_not_finished() {
         let (s, g, _) = setup();
         let (a, _) = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
         let (b, _) = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
         assert_eq!(s.card(g.id, b.id).unwrap().waiting_on, [a.id]);
-        let e = mv(&s, &g, b.id, "doing").unwrap_err();
-        assert_eq!(code(e), Some("card_waiting"));
-        mv(&s, &g, a.id, "done").unwrap();
+        let b = mv(&s, &g, b.id, "doing").unwrap();
+        assert_eq!((b.status.as_str(), &b.waiting_on[..]), ("doing", &[a.id][..]));
+        let lines = crate::prompts::not_finished(&b, &s.cards(g.id).unwrap());
+        assert_eq!(lines.len(), 1);
+        let start = format!("not finished yet: #card-{} [todo] a (unassigned) · since ", a.id);
+        assert!(lines[0].starts_with(&start), "{lines:?}");
+        // only a new stage or another assignee counts for `since`
+        s.conn.execute("UPDATE cards SET since = 'then'", []).unwrap();
+        let renamed = CardPatch { title: Some("a2".into()), status: Some("todo".into()), ..Default::default() };
+        assert_eq!(s.update_card(g.id, a.id, &renamed).unwrap().since.as_deref(), Some("then"));
+        assert_ne!(mv(&s, &g, a.id, "done").unwrap().since.as_deref(), Some("then"));
         assert!(s.card(g.id, b.id).unwrap().waiting_on.is_empty());
-        assert_eq!(mv(&s, &g, b.id, "doing").unwrap().status, "doing");
     }
 
     #[test]

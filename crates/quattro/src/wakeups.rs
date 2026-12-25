@@ -10,9 +10,6 @@
 //!   something to say (or exit 126/127: a program not found) is told to its member once, and stays.
 //! - On Windows a check's bare `bash` / `sh` is Git Bash: the one on PATH is often WSL's launcher,
 //!   where the `C:/…` paths a check names do not exist.
-//! - A wake-up is a notice from the system, so the turn it starts counts against the group's chain
-//!   budget like a member waking a member, and waits while the team is paused (a member re-arming
-//!   "in 1 minute" every turn would otherwise run up cost with nobody watching).
 //! - Kept in the database: a restart or a handover goes on with them; a time missed while no
 //!   daemon ran fires at start and says so.
 
@@ -36,7 +33,8 @@ use crate::model::{BOSS, Group};
 /// Checks run at most this often unless asked otherwise.
 pub const EVERY: i64 = 60;
 const SHORT_MINUTES: i64 = 5;
-const STREAK_LIMIT: i64 = 3;
+/// From this short timer in a row on, whoever sets one hears that `--when` costs no turns.
+const STREAK: i64 = 3;
 const STREAK_WINDOW_MINUTES: i64 = 30;
 /// How long one check may run (apart from how often checks run: a build takes minutes).
 const CHECK_FOR: Duration = Duration::from_secs(10 * 60);
@@ -167,8 +165,8 @@ fn hm(t: &str) -> String {
 
 pub async fn run(app: Arc<App>) {
     loop {
-        // handing over: the next daemon goes on with them
-        if !app.draining()
+        // about to leave: the next daemon goes on with them
+        if !app.leaving()
             && let Err(e) = tick(&app)
         {
             eprintln!("quattro: wake-ups: {e:#}");
@@ -184,21 +182,7 @@ fn tick(app: &Arc<App>) -> Result<()> {
     for w in all {
         if let Some(due) = w.due_at.as_deref().and_then(parse) {
             if due <= now {
-                // more than a minute late: no daemon ran when it was due
-                let late = (now - due).num_seconds() > 60;
-                fire(
-                    app,
-                    &w,
-                    Notice::wake_time(
-                        &w.member,
-                        w.id,
-                        &w.note,
-                        &hm(&w.created_at),
-                        &hm(&w.due_at.clone().unwrap_or_default()),
-                        late.then(|| now.format("%H:%M").to_string()),
-                        parse(&w.created_at).is_some_and(|set| short_timer(set, due)),
-                    ),
-                );
+                fire_time(app, &w, due, now, false);
             }
             continue;
         }
@@ -208,6 +192,37 @@ fn tick(app: &Arc<App>) -> Result<()> {
             continue;
         }
         start_check(app, w, cmd, cwd);
+    }
+    Ok(())
+}
+
+/// A wake-up whose time has come; `paused`: that was while the boss had paused.
+fn fire_time(app: &App, w: &Wakeup, due: DateTime<Local>, now: DateTime<Local>, paused: bool) {
+    // more than a minute late: no daemon ran when it was due, or nobody was woken
+    let late = (now - due).num_seconds() > 60;
+    let mut notice = Notice::wake_time(
+        &w.member,
+        w.id,
+        &w.note,
+        &hm(&w.created_at),
+        &hm(&w.due_at.clone().unwrap_or_default()),
+        late.then(|| now.format("%H:%M").to_string()),
+        parse(&w.created_at).is_some_and(|set| short_timer(set, due)),
+    );
+    if paused && late {
+        notice = notice.of_pause();
+    }
+    fire(app, w, notice);
+}
+
+/// The boss goes on in these chats: wake-ups that came due while they were paused fire now.
+pub fn after_pause(app: &App, groups: &[i64]) -> Result<()> {
+    let now = Local::now();
+    let all = app.db().live_wakeups()?;
+    for w in all.iter().filter(|w| groups.contains(&w.group_id)) {
+        if let Some(due) = w.due_at.as_deref().and_then(parse).filter(|due| *due <= now) {
+            fire_time(app, w, due, now, true);
+        }
     }
     Ok(())
 }
@@ -454,20 +469,18 @@ pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
             let Some(at) = parse(due) else { bail!("not a time: {due}") };
             let now = Local::now();
             let db = app.db();
-            if short_timer(now, at) {
-                let since = now - chrono::Duration::minutes(STREAK_WINDOW_MINUTES);
-                if db.recent_short_wakes(&m, &since.to_rfc3339(), STREAK_LIMIT)? == STREAK_LIMIT {
-                    bail!(
-                        "short wake-up refused: {STREAK_LIMIT} consecutive timers of {SHORT_MINUTES} minutes or less \
-                         fired in the past {STREAK_WINDOW_MINUTES} minutes without a post from you or the boss. \
-                         Use quattro wake --when \"note\" -- <command that exits 0 when the job is done>"
-                    );
-                }
-            }
+            let since = (now - chrono::Duration::minutes(STREAK_WINDOW_MINUTES)).to_rfc3339();
+            let hint = (short_timer(now, at) && db.recent_short_wakes(&m, &since, STREAK - 1)? == STREAK - 1)
+                .then(|| {
+                    format!(
+                        "this is at least the {STREAK}rd short timer in a row, and each costs you a turn; \
+                         `quattro wake --when \"note\" -- COMMAND` checks by itself and costs none until COMMAND exits 0"
+                    )
+                });
             let w = db.add_wakeup(&new(Some(at.to_rfc3339()), None, None))?;
             drop(db);
             app.waiting_changed(group.id);
-            Ok(json!({ "wakeup": w }))
+            Ok(json!({ "wakeup": w, "hint": hint }))
         }
         (None, false) => {
             let Some(cwd) = b.cwd.clone() else { bail!("the folder to run the check in is missing") };
@@ -504,7 +517,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn repeated_short_timers_are_refused_until_the_streak_breaks() {
+    async fn the_third_short_timer_in_a_row_is_set_and_says_what_costs_less() {
         use crate::app::Config;
         use crate::store::{MemberConfig, Store};
 
@@ -526,27 +539,29 @@ mod tests {
             card: None,
         };
 
+        let hinted = |set: Value| set["hint"].as_str().is_some_and(|h| h.contains("quattro wake --when"));
         for reset_by in [member.name.as_str(), BOSS] {
-            for _ in 0..STREAK_LIMIT {
-                create(&app, &group, timer("otto", 0)).await.unwrap();
+            for _ in 0..STREAK - 1 {
+                assert!(!hinted(create(&app, &group, timer("otto", 0)).await.unwrap()));
                 tick(&app).unwrap();
             }
             app.post(group.id, "kai", "my build finished", &Default::default()).unwrap();
-            let err = create(&app, &group, timer("otto", SHORT_MINUTES)).await.unwrap_err();
-            assert!(err.to_string().contains("quattro wake --when"), "{err}");
-            assert!(app.db().wakeups(group.id).unwrap().is_empty());
-
-            for req in [timer("kai", 1), timer("otto", SHORT_MINUTES + 1)] {
-                let added = create(&app, &group, req).await.unwrap();
-                cancel(&app, &group, added["wakeup"]["id"].as_i64().unwrap(), BOSS).unwrap();
+            for (req, hint) in [
+                (timer("otto", SHORT_MINUTES), true),
+                (timer("kai", 1), false),
+                (timer("otto", SHORT_MINUTES + 1), false),
+                // Pending or cancelled reminders do not change the streak.
+                (timer("otto", 1), true),
+            ] {
+                let set = create(&app, &group, req).await.unwrap();
+                cancel(&app, &group, set["wakeup"]["id"].as_i64().unwrap(), BOSS).unwrap();
+                assert_eq!(hinted(set), hint);
             }
-            // Pending or cancelled reminders do not change the streak.
-            assert!(create(&app, &group, timer("otto", 1)).await.is_err());
             let later = Local::now() + chrono::Duration::seconds(1);
-            assert_eq!(app.db().recent_short_wakes(&member, &later.to_rfc3339(), STREAK_LIMIT).unwrap(), 0);
+            assert_eq!(app.db().recent_short_wakes(&member, &later.to_rfc3339(), STREAK).unwrap(), 0);
             app.post(group.id, reset_by, "the build status changed", &Default::default()).unwrap();
         }
-        for _ in 0..STREAK_LIMIT {
+        for _ in 0..STREAK - 1 {
             create(&app, &group, timer("otto", 0)).await.unwrap();
             tick(&app).unwrap();
         }
@@ -559,7 +574,39 @@ mod tests {
         let added = create(&app, &group, cond).await.unwrap();
         let w = app.db().wakeup(added["wakeup"]["id"].as_i64().unwrap()).unwrap();
         settle(&app, &w, w.cmd.as_ref().unwrap(), Ok((Some(0), String::new())));
-        create(&app, &group, timer("otto", 1)).await.unwrap();
+        assert!(!hinted(create(&app, &group, timer("otto", 1)).await.unwrap()));
+    }
+
+    /// One that comes due while the boss has paused waits, fires on "Go on", and says why it is late.
+    #[tokio::test]
+    async fn one_due_in_a_pause_fires_after_it() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = app.db().create_group("g", home.path().to_str().unwrap()).unwrap();
+        let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        let otto = app.db().create_member(g.id, "otto", true, &claude).unwrap();
+        crate::pause::pause(&app, None).unwrap();
+        let due = (Local::now() - chrono::Duration::minutes(5)).to_rfc3339();
+        let new = Create {
+            member: "otto".into(),
+            note: "check the CI".into(),
+            due_at: Some(due),
+            cmd: vec![],
+            cwd: None,
+            every: None,
+            card: None,
+        };
+        create(&app, &g, new).await.unwrap();
+        tick(&app).unwrap();
+        assert!(app.db().pending(otto.id).unwrap().is_empty());
+        crate::pause::go_on(&app, None).unwrap();
+        tick(&app).unwrap();
+        let told = app.db().pending(otto.id).unwrap();
+        assert!(told.len() == 1 && told[0].text.contains("the boss had paused"), "{told:?}");
     }
 
     /// A time that has passed fires once, as a notice that wakes only that member; a dismissed

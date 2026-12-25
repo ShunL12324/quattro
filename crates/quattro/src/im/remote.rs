@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 use super::channel::Channel;
 use super::text::Words;
-use super::threads::note;
+use super::threads::{note, went_on};
 use super::{Pushed, Sent, Target, can_push, compose, emit_status, send_with_media};
 use crate::app::App;
 use crate::model::{Member, Message};
@@ -41,9 +41,10 @@ pub fn label(f: &RemoteFocus) -> String {
     format!("#{} {} @ {}", key(f), f.name, f.computer)
 }
 
-/// "project · thread @ computer"; a project's own chat is called main once it has threads.
-pub fn name(f: &RemoteFocus) -> String {
-    format!("{}{} @ {}", f.name, if f.split { " · main" } else { "" }, f.computer)
+/// "project · thread @ computer"; a project's own chat has a name too once it has threads.
+pub fn name(f: &RemoteFocus, w: Words) -> String {
+    let main = if f.split { format!(" · {}", w.main_chat(f.tasks)) } else { String::new() };
+    format!("{}{main} @ {}", f.name, f.computer)
 }
 
 /// A group or a thread there, as that computer's API gives it.
@@ -57,6 +58,7 @@ pub(super) fn focus_of(host: i64, computer: &str, g: &Value) -> Option<RemoteFoc
         threads: g["threads"] == true,
         // (0.1.81 has threads and does not tell: main is called that there whenever they are on)
         split: g["split"].as_bool().unwrap_or(g["threads"] == true),
+        tasks: g["thread_tasks"] == true,
     })
 }
 
@@ -131,8 +133,9 @@ pub async fn find(app: &App, host: i64, group: i64) -> Result<Option<(RemoteFocu
 }
 
 /// The boss's message into the group there: files uploaded first, a letter answering the one
-/// decision waiting there, or the one it replies to (as for groups here). True when that computer is outdated (its lead's
-/// pushes will not come back here).
+/// decision waiting there, or the one it replies to (as for groups here). `about`: see `im::deliver`.
+/// True when that computer is outdated (its lead's pushes will not come back here).
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn deliver(
     api: &HostApi,
     f: &RemoteFocus,
@@ -141,6 +144,7 @@ pub(super) async fn deliver(
     via: &str,
     voice: bool,
     reply: Option<i64>,
+    about: Option<&Value>,
 ) -> Result<(Sent, bool)> {
     let mut paths = vec![];
     for (name, bytes) in files {
@@ -150,8 +154,12 @@ pub(super) async fn deliver(
     if let Some(r) = reply {
         body["reply_to"] = json!(r);
     }
+    if let Some(about) = about {
+        body["about"] = about.clone();
+    }
     let mut choice = None;
-    if super::option_letter(text).is_some()
+    if about.is_none()
+        && super::option_letter(text).is_some()
         && let Some((ask, letter, rest)) = super::picks(&open_asks(api, f.group).await?, reply, text)
     {
         body["reply_to"] = json!(ask);
@@ -240,6 +248,14 @@ fn never(e: &anyhow::Error) -> bool {
 async fn take(app: &Arc<App>, api: &HostApi, item: &Value, receipt: &str) -> Result<()> {
     if app.db().relay_received(receipt)? {
         return Ok(());
+    }
+    // (a computer from before this takes it for a broken push, and drops it)
+    if let (Some(went), Some(via)) = (item.get("went"), item["via"].as_str()) {
+        let detail: Value = api.get(&format!("/groups/{}", went["group"])).await?;
+        if let (Ok(ch), Some(f)) = (app.im.channel(via), focus_of(api.id, &api.name, &detail["group"])) {
+            went_on(app, ch.as_ref(), &Target::There(f), went["new"] == true).await?;
+        }
+        return app.db().mark_relay_received(receipt);
     }
     let (Some(group), Some(message), Some(via)) =
         (item["group"].as_i64(), item["message"].as_i64(), item["via"].as_str())

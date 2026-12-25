@@ -12,14 +12,20 @@ use super::{GROUPS, MEMBER_COLS, Store, group_row, member_row, message_row, run_
 use crate::coded::coded;
 use crate::model::{Group, Member, Message, Origin, Run, now};
 
-/// The threads nobody works in: closed ones.
-pub(super) const ASLEEP: &str = "SELECT id FROM groups WHERE closed_at IS NOT NULL";
+/// The chats nobody works in: closed threads, and what the boss paused (store/pause.rs: PAUSED).
+pub(super) const ASLEEP: &str = "SELECT id FROM groups WHERE closed_at IS NOT NULL
+     UNION SELECT g.id FROM groups g JOIN pauses p ON p.project IN (0, g.id, g.project)";
 
 impl Store {
     /// A project's threads, oldest first (main is the project itself, not among them).
     pub fn threads(&self, project: i64) -> Result<Vec<Group>> {
         let mut st = self.conn.prepare(&format!("{GROUPS} WHERE project = ? ORDER BY id"))?;
         Ok(st.query_map([project], group_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The chat a card is on the board of.
+    pub fn card_chat(&self, card: i64) -> Result<Option<i64>> {
+        Ok(self.conn.query_row("SELECT group_id FROM cards WHERE id = ?", [card], |r| r.get(0)).optional()?)
     }
 
     /// Refuses what would go on in a closed thread.

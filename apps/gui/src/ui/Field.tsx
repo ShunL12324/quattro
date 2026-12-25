@@ -8,7 +8,6 @@ export function Field({
   value,
   onSave,
   mono = false,
-  num = false,
   area = false,
   placeholder,
   validate,
@@ -17,7 +16,6 @@ export function Field({
   value: string;
   onSave: (v: string) => Promise<boolean> | void;
   mono?: boolean;
-  num?: boolean;
   area?: boolean;
   placeholder?: string;
   /** What is wrong with a value (null: nothing); a wrong value is not saved and stays to be fixed. */
@@ -46,18 +44,6 @@ export function Field({
       if (v !== value) setV(value);
       return;
     }
-    if (num) {
-      const n = Number(next);
-      if (!next || !Number.isFinite(n) || n < 0) {
-        setV(value);
-        return;
-      }
-      const normalized = String(Math.round(n));
-      setV(normalized);
-      if (normalized === value) return;
-      if ((await onSave(normalized)) === false) setV(value);
-      return;
-    }
     setV(next);
     if ((await onSave(next)) === false) setV(value);
   };
@@ -72,7 +58,7 @@ export function Field({
     />
   ) : (
     <input
-      className={`input ${mono ? "input--mono" : ""} ${num ? "input--num" : ""}`}
+      className={`input ${mono ? "input--mono" : ""}`}
       data-saves=""
       value={v}
       {...tip(v, { clipped: true })}

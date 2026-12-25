@@ -3,7 +3,6 @@
   "emptyTitle": "Start the conversation",
   "empty": "Say what you need — the lead takes it from there.",
   "startMessage": "Write the first message",
-  "paused": "Members reached their relay limit, so the team paused. Send a message to continue.",
   "dayTime": "{{day}} · {{time}}",
   "message": {
     "actions": "Message actions",
@@ -24,13 +23,25 @@
     "unreadCount_one": "{{count}} unread",
     "unreadCount_other": "{{count}} unread",
     "readBy": "{{names}} read it",
-    "unreadBy": "{{names}} haven't read it"
+    "unreadBy": "{{names}} haven't read it",
+    "waits": "Waits until you go on"
+  },
+  "byBoss": {
+    "project": "You paused this project. Messages wait until you go on.",
+    "all": "You paused everything on this computer. Messages wait until you go on.",
+    "goOn": "Go on"
   },
   "notice": {
     "log": "View log",
+    "openLog": "Open log",
+    "tryAgain": "Try again",
+    "give": "Give to someone else",
+    "giveCard": "Its task goes to the one you choose, who starts on it",
+    "giveThread": "The one you choose answers for this thread from now on",
+    "failedAfter": "{{name}}'s turn failed after {{time}}",
+    "failedNow": "{{name}}'s turn failed",
     "more": "Show the full note",
     "less": "Hide the note",
-    "failed": "turn failed",
     "events_one": "{{count}} event",
     "events_other": "{{count}} events",
     "openThread": "Open"

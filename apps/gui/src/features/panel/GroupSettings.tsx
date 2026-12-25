@@ -62,7 +62,6 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   const members = useTeam(groupId);
   const forms = useForms(members);
   const channels = useStore((s) => s.im);
-  const [budgetError, setBudgetError] = useState<string | null>(null);
   const [overview, setOverview] = useState(false);
   const [recruiting, setRecruiting] = useState(false);
 
@@ -127,16 +126,6 @@ export function GroupSettings({ groupId }: { groupId: number }) {
               }}
             />
           )}
-        </Setting>
-
-        <Setting label={t("settings.chain")} help={t("settings.chainHint")} error={budgetError}>
-          <Field
-            num
-            value={String(group.chain_budget)}
-            validate={(v) => (/^\d+$/.test(v.trim()) ? null : t("settings.chainInvalid"))}
-            onError={setBudgetError}
-            onSave={(v) => save({ chain_budget: Number(v) })}
-          />
         </Setting>
 
         {!remote && (

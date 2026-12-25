@@ -58,6 +58,8 @@
     "resetSize": "Reset {{label}} to default ({{px}} px)",
     "pxUnit": "px",
     "motionHelp": "Turns off looping animations and most transitions. States and results still show.",
+    "newLook": "New look",
+    "newLookHelp": "Try the new layout. It is not finished; switched off, the app is as before.",
     "reduceMotion": "Reduce motion"
   },
   "engines": {
@@ -174,7 +176,7 @@
   },
   "im": {
     "title": "Message channels",
-    "help": "Chat with your projects from your phone: the lead pushes what needs you; what you send goes into the project.",
+    "help": "Chat with your projects from your phone: the lead pushes what needs you; what you write goes to the project's Headquarters.",
     "empty": "No message channels available.",
     "login": "Log in with a QR code",
     "loggedOut": "Not logged in",

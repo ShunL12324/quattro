@@ -23,6 +23,7 @@ use serde_json::json;
 use tokio::sync::Notify;
 
 use crate::app::App;
+use crate::changes::{Changes, MAX_ROOTS, Placed, Root, Shared};
 use crate::coded::{Notice, coded};
 use crate::model::{BOSS, Card, CardOpen, Event, Group, Member, Message, Note, Said, SaidKind, ThreadWork};
 use crate::store::{CardPatch, MessageExtra, Store};
@@ -151,9 +152,8 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
     }
     let Some((id, open)) = plan.card else { return Ok(None) };
     if matches!(open, Some(SaidKind::Finished | SaidKind::SentBack)) {
-        // (one waiting on others cannot be in progress: it stays where it is)
         let c = db.card(message.group_id, id)?;
-        if c.status != "doing" && c.waiting_on.is_empty() && c.children.is_empty() {
+        if c.status != "doing" && c.children.is_empty() {
             let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
             db.update_card(message.group_id, id, &doing)?;
         }
@@ -181,7 +181,7 @@ fn tasks_off() -> anyhow::Error {
     coded(
         "thread_tasks_off",
         json!({}),
-        "in this project threads are only chats; the boss can make them tasks in its settings",
+        "this command needs task threads; use `quattro thread open [MESSAGE] \"TITLE\"` for an ordinary chat, or enable \"A thread is a task\" in project settings",
     )
 }
 
@@ -311,7 +311,10 @@ impl App {
     /// The lead begins a thread in its own words: its owner is told the goal and goes on from there.
     pub fn open_thread(&self, from: i64, by: &str, to: &To) -> Result<Group> {
         self.may_steer(from, by)?;
-        let here = self.tasks_on(from)?;
+        let here = self.db().group(from)?;
+        if !here.thread_tasks {
+            return self.open_chat(&here, by, to, None).map(|(group, _)| group);
+        }
         if to.goal.trim().is_empty() || to.title.trim().is_empty() {
             bail!("a thread needs a title, and a goal that says all its owner needs to know");
         }
@@ -322,11 +325,56 @@ impl App {
         Ok(g)
     }
 
+    /// An ordinary fork. The original message stays in place, with the app's link to its fork.
+    fn open_chat(&self, here: &Group, by: &str, to: &To, source: Option<&Message>) -> Result<(Group, Message)> {
+        if to.owner.is_some() || !to.after.is_empty() {
+            bail!("ordinary threads use the project lead; open without --owner and --after, or enable task threads");
+        }
+        let title = to.title.trim();
+        if title.is_empty() {
+            bail!("give the thread a title");
+        }
+        let project = here.project.unwrap_or(here.id);
+        let g = self.begin_from(here.id, project, source.map(|m| m.id), to)?;
+        let first = (|| {
+            let owner = self.db().lead(g.id)?.name;
+            let goal = to.goal.trim();
+            let notice = Notice::thread_opened(by, &owner, if goal.is_empty() { title } else { goal }, false);
+            if let Some(m) = source {
+                // The boss's words and files keep their author. Give the lead's goal separately,
+                // before posting the message that wakes its addressees.
+                if !goal.is_empty() {
+                    self.post_notice(g.id, notice, &[])?;
+                }
+                let extra = MessageExtra { attachments: m.attachments.clone(), ..Default::default() };
+                self.post(g.id, BOSS, &m.text, &extra)
+            } else {
+                self.post_notice(g.id, notice, &[&owner])
+            }
+        })();
+        let first = match first {
+            Ok(first) => first,
+            Err(e) => {
+                self.db().move_cards(g.id, &to.cards, here.id)?;
+                self.delete_group(g.id)?;
+                return Err(e);
+            }
+        };
+        if source.is_none() || here.id != project {
+            self.system_message(project, Notice::thread_started(by, g.id, title));
+        }
+        Ok((g, first))
+    }
+
     /// Moves one of the boss's messages to another thread, or into a new one it begins: said there
     /// again, where the owner is woken; here it stays, with where it went (`meta.moved_to`).
     pub fn move_message(&self, from: i64, id: i64, by: &str, to: &To) -> Result<(Group, Message)> {
         self.may_steer(from, by)?;
-        let here = self.tasks_on(from)?;
+        let here = self.db().group(from)?;
+        let plain_open = !here.thread_tasks && by != BOSS && to.thread.is_none() && !to.title.trim().is_empty();
+        if !here.thread_tasks && !plain_open {
+            return Err(tasks_off());
+        }
         let project = here.project.unwrap_or(here.id);
         let m = self.db().message(from, id)?;
         if m.sender != BOSS {
@@ -334,6 +382,9 @@ impl App {
         }
         if m.meta.as_ref().is_some_and(|v| v.get("moved_to").is_some()) {
             return Err(coded("already_moved", json!({ "id": id }), format!("#{id} was moved already")));
+        }
+        if plain_open {
+            return self.open_chat(&here, by, to, Some(&m));
         }
         // the new thread the front desk had in mind when it asked (Self::ask_where)
         let asked = m.meta.as_ref().and_then(|v| v.get("where")).cloned();
@@ -454,7 +505,7 @@ impl App {
         let owner = to.owner.as_deref().map(|o| self.member(from, o)).transpose()?;
         let (g, _) = self.begin_thread(project, &to.title, Some((from, message)), "", &MessageExtra::default())?;
         let ready = (|| -> Result<()> {
-            {
+            if g.thread_tasks {
                 let db = self.db();
                 db.set_goal(g.id, &to.goal)?;
                 db.set_after(g.id, &to.after)?;
@@ -565,6 +616,7 @@ impl App {
     fn warn_same_files(&self) -> Result<()> {
         let projects: Vec<Group> =
             self.db().groups()?.into_iter().filter(|g| g.project.is_none() && g.thread_tasks).collect();
+        let mut shared = HashMap::new();
         for p in projects {
             // the open threads, each with its cards (their branches: `q/<card>-<slug>`)
             let mut threads = vec![];
@@ -581,22 +633,33 @@ impl App {
                 continue;
             }
             let of = |branch: &str| {
-                let card = branch.strip_prefix("q/")?.split('-').next()?.parse::<i64>().ok()?;
+                let card = crate::changes::branch_card_id(branch)?;
                 threads.iter().position(|(_, _, _, cards)| cards.contains(&card))
             };
             // (no repository: nothing to compare)
             let Ok(branches) = crate::changes::touched(Path::new(&p.cwd), |b| of(b).is_some()) else { continue };
             let mut files = vec![BTreeSet::new(); threads.len()];
-            for (branch, changed) in branches {
-                if let Some(i) = of(&branch) {
-                    files[i].extend(changed);
+            for (branch, changed) in &branches {
+                if let Some(i) = of(branch) {
+                    files[i].extend(changed.iter().cloned());
                 }
+            }
+            let linked = |i: usize, j: usize| {
+                threads[i].2.after.contains(&threads[j].0) || threads[j].2.after.contains(&threads[i].0)
+            };
+            for (branch, changed) in branches {
+                let Some(i) = of(&branch) else { continue };
+                let others = |file: &String| {
+                    let too = (0..threads.len()).filter(|&j| j != i && files[j].contains(file) && !linked(i, j));
+                    too.map(|j| threads[j].0).collect::<Vec<_>>()
+                };
+                let both = changed.into_iter().map(|path| Shared { threads: others(&path), path });
+                shared.insert((p.id, branch), both.filter(|s| !s.threads.is_empty()).collect::<Vec<_>>());
             }
             for (i, j) in (0..threads.len()).flat_map(|j| (0..j).map(move |i| (i, j))) {
                 let (first, second) = (&threads[i], &threads[j]);
                 let same: Vec<&str> = files[i].intersection(&files[j]).map(String::as_str).collect();
-                let linked = first.2.after.contains(&second.0) || second.2.after.contains(&first.0);
-                if same.is_empty() || linked || !self.db().told_same_files(first.0, second.0)? {
+                if same.is_empty() || linked(i, j) || !self.db().told_same_files(first.0, second.0)? {
                     continue;
                 }
                 let later = Notice::same_files(&second.2.owner, true, (first.0, &first.1, &first.2.owner), &same);
@@ -605,7 +668,48 @@ impl App {
                 self.system_message(first.0, earlier);
             }
         }
+        *self.work.shared.lock().unwrap_or_else(|e| e.into_inner()) = shared;
         Ok(())
+    }
+
+    /// Whose work each of the project's repositories is, seen from the chat `from`: those shown, and
+    /// how many are not. An open thread's branches are always among them, and `from`'s own.
+    pub fn placed<'a>(&self, project: i64, from: i64, changes: &'a Changes) -> Result<(Vec<Placed<'a>>, usize)> {
+        let (open, cards) = {
+            let db = self.db();
+            let threads = db.threads(project)?;
+            let open: HashSet<i64> = threads.iter().filter(|t| t.closed_at.is_none()).map(|t| t.id).collect();
+            let chats: HashSet<i64> = threads.iter().map(|t| t.id).chain([project]).collect();
+            let mut cards = HashMap::new();
+            for id in changes.roots.iter().filter_map(Root::card) {
+                if let Some(chat) = db.card_chat(id)?.filter(|chat| chats.contains(chat)) {
+                    cards.insert(id, chat);
+                }
+            }
+            (open, cards)
+        };
+        let shared = self.work.shared.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out = vec![];
+        for (at, root) in changes.roots.iter().enumerate() {
+            let card = root.card().filter(|id| cards.contains_key(id));
+            let thread = card.map(|id| cards[&id]).filter(|chat| *chat != project);
+            if at >= MAX_ROOTS && !thread.is_some_and(|t| t == from || open.contains(&t)) {
+                continue;
+            }
+            // (a thread may have been closed since the files were compared)
+            let mut both = match thread {
+                Some(t) if open.contains(&t) => shared.get(&(project, root.branch.clone())).cloned(),
+                _ => None,
+            }
+            .unwrap_or_default();
+            both.retain_mut(|s| {
+                s.threads.retain(|t| open.contains(t));
+                !s.threads.is_empty()
+            });
+            out.push(Placed { root, card, thread, shared: both });
+        }
+        let hidden = changes.roots_hidden + changes.roots.len() - out.len();
+        Ok((out, hidden))
     }
 
     /// Every open thread of its project may stand differently now.
@@ -628,6 +732,8 @@ impl App {
 pub struct Watch {
     marked: Mutex<HashSet<i64>>,
     told: Mutex<HashMap<i64, ThreadWork>>,
+    /// By project and branch: the files other open threads change too, as last compared.
+    shared: Mutex<HashMap<(i64, String), Vec<Shared>>>,
     changed: Notify,
 }
 
@@ -645,7 +751,7 @@ pub async fn follow(app: Arc<App>) {
             }
             _ = look.tick() => {
                 looks = looks.wrapping_add(1);
-                if app.draining() {
+                if app.leaving() {
                     continue;
                 }
                 let app = app.clone();
@@ -767,6 +873,42 @@ mod tests {
             let db = self.app.db();
             db.work(&db.group(self.thread).unwrap()).unwrap().unwrap()
         }
+    }
+
+    #[test]
+    fn lead_opens_ordinary_chats_with_or_without_a_boss_message() {
+        let d = demo("ordinary-chat");
+        d.app.set_thread_tasks(d.main, false).unwrap();
+        let to = To { title: "Header".into(), ..To::default() };
+        assert!(d.app.open_thread(d.main, "mira", &to).is_err());
+        let g = d.app.open_thread(d.main, "lead", &to).unwrap();
+        assert_eq!(d.since(), ["lead"]);
+        {
+            let db = d.app.db();
+            assert!(!g.thread_tasks && db.work(&g).unwrap().is_none());
+            assert_eq!(db.members(g.id).unwrap().len(), db.members(d.main).unwrap().len());
+            assert_eq!(db.lead(g.id).unwrap().name, "lead");
+            assert_eq!(db.messages(g.id, 0, None, 10).unwrap()[0].meta.as_ref().unwrap()["params"]["goal"], "Header");
+            let chat = db.messages(d.main, 0, None, 20).unwrap();
+            assert!(chat.iter().any(|m| {
+                m.meta.as_ref().is_some_and(|v| v["code"] == "thread_started" && v["params"]["thread"] == g.id)
+            }));
+        }
+        let m = d.app.post(d.main, BOSS, "Keep this line.", &MessageExtra::default()).unwrap();
+        let c = d.app.create_card(d.main, "lead", "Step", "", None, None, &[]).unwrap();
+        d.quiet();
+        let to = To { goal: "Keep the header.".into(), cards: vec![c.id], ..to };
+        let (fork, copy) = d.app.move_message(d.main, m.id, "lead", &to).unwrap();
+        assert_eq!(d.since(), ["lead"]);
+        let db = d.app.db();
+        assert_eq!(copy.sender, BOSS);
+        assert_eq!(copy.text, m.text);
+        assert_eq!(fork.origin.unwrap().message, Some(m.id));
+        assert_eq!(db.messages(fork.id, 0, None, 10).unwrap()[0].meta.as_ref().unwrap()["params"]["goal"], to.goal);
+        assert!(db.card(fork.id, c.id).is_ok() && db.card(d.main, c.id).is_err());
+        drop(db);
+        let pass = To { thread: Some(fork.id), ..To::default() };
+        assert!(d.app.move_message(d.main, m.id, "lead", &pass).unwrap_err().to_string().contains("thread open"));
     }
 
     #[test]
@@ -972,6 +1114,30 @@ mod tests {
         assert!(has[0].id == unread && has[1].text.contains("you answer for this thread"), "{has:?}");
     }
 
+    #[test]
+    fn an_ignored_thread_reminder_reaches_headquarters_once() {
+        let d = demo("thread-reminder");
+        d.work();
+        d.app.wake_owners(chrono::Utc::now() + chrono::Duration::minutes(1)).unwrap();
+        let (who, run, hq) = {
+            let db = d.app.db();
+            let who = db.lead(d.thread).unwrap();
+            let run = db.create_run(&who, "").unwrap();
+            db.claim(who.id, run.id).unwrap();
+            db.ack_run(run.id).unwrap();
+            db.finish_run(run.id, "ok", None).unwrap();
+            (who, run, db.lead(d.main).unwrap())
+        };
+        for _ in 0..2 {
+            crate::waiting::after_turn(&d.app, d.thread, Some((who.id, run.id)));
+            let db = d.app.db();
+            let hq_notes = db.pending(hq.id).unwrap();
+            assert_eq!(hq_notes.len(), 1);
+            assert_eq!(hq_notes[0].kind, "note");
+            assert!(db.pending(who.id).unwrap().is_empty());
+        }
+    }
+
     #[tokio::test]
     async fn a_thread_that_stands_still_wakes_its_owner_once() {
         let d = demo("still");
@@ -1083,6 +1249,31 @@ mod tests {
             (&json!(["a.txt"]), &json!(d.thread))
         );
         assert_eq!(last(d.thread)["params"]["thread"], second, "the other is told too");
+
+        // what the app is told: whose branch each is, and the files both change
+        let changes = d.app.changes.get(d.main, repo.clone(), true).await.unwrap().changes;
+        let placed = |from| {
+            let (roots, hidden) = d.app.placed(d.main, from, &changes).unwrap();
+            assert_eq!(hidden, 0);
+            let mut out: Vec<_> = roots.iter().map(|p| (p.thread, p.card.is_some(), p.shared.clone())).collect();
+            out.sort_by_key(|p| p.0);
+            out
+        };
+        let both = |with| vec![Shared { path: "a.txt".into(), threads: vec![with] }];
+        let mut expected =
+            vec![(None, false, vec![]), (Some(d.thread), true, both(second)), (Some(second), true, both(d.thread))];
+        assert_eq!(placed(d.main), expected);
+        d.app.close_thread(second, "mira", "done", true).unwrap();
+        (expected[1].2, expected[2].2) = (vec![], vec![]);
+        assert_eq!(placed(d.main), expected, "a closed thread keeps its branch and is in nobody's way");
+        d.app.reopen_thread(second, BOSS).unwrap();
+        // more than are shown: an open thread's branch is, wherever it stands
+        let (own, folder): (Vec<_>, Vec<_>) = changes.roots.iter().cloned().partition(|r| r.kind == "worktree");
+        let many = vec![folder[0].clone(); MAX_ROOTS + 5].into_iter().chain(own).collect();
+        let many = Changes { roots: many, roots_hidden: 1 };
+        let (roots, hidden) = d.app.placed(d.main, d.main, &many).unwrap();
+        assert_eq!((roots.len(), hidden), (MAX_ROOTS + 2, 6));
+        d.quiet();
         d.app.warn_same_files().unwrap();
         assert_eq!(d.woken(), Vec::<String>::new(), "once");
     }

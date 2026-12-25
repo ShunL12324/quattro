@@ -12,6 +12,7 @@ import { askPrompt, fullTime, hhmm, previewText, shownName } from "../../lib/for
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText, noticeTone } from "../../lib/notice";
+import { isPaused } from "../../lib/pause";
 import { actions, useStore } from "../../lib/store";
 import { threadsOn } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -20,6 +21,7 @@ import { tip } from "../../ui/tooltip";
 import { ChatMessage } from "../media/chatMedia";
 import { Quiet } from "./Asides";
 import { Decision } from "./Decision";
+import { Failure } from "./Failure";
 import { Files } from "./Files";
 import { Forks } from "./Forks";
 import { MarkdownBody } from "./Markdown";
@@ -75,10 +77,12 @@ export interface Receipt {
 /** 已读 in the receipt line: read = the member has taken it into a turn. */
 function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, string>; groupId: number }) {
   const { t } = useTranslation(["chat", "common"]);
+  const paused = useStore((s) => isPaused(s.pause, s.groups, groupId));
   const read = r.read ? r.read.split(",") : [];
   const unread = r.unread ? r.unread.split(",") : [];
   if (!read.length && !unread.length) return null;
   const sep = t("common:listSeparator");
+  const waits = paused && t("readMark.waits");
   return (
     <span
       className="read-mark"
@@ -101,7 +105,9 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
       )}
       {read.length > 0 && <span className="seen">{t("readMark.read")}</span>}
       {unread.length > 0 && (
-        <span>{read.length ? t("readMark.unreadCount", { count: unread.length }) : t("readMark.unread")}</span>
+        <span>
+          {waits || (read.length ? t("readMark.unreadCount", { count: unread.length }) : t("readMark.unread"))}
+        </span>
       )}
     </span>
   );
@@ -133,20 +139,25 @@ function RunSummary({ groupId, runId, member }: { groupId: number; runId: number
 type RowEl = HTMLDivElement & HTMLDetailsElement;
 
 /** An event from the app (design .event-line): an icon for its kind and one quiet line; its kind in
- *  words and the whole of it in the tip (also on a click); a failed turn says so in red and keeps 看日志 / 重试 at the line's end. */
+ *  words and the whole of it in the tip (also on a click). A failed turn says more (Failure). */
 function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: RefObject<RowEl | null> }) {
-  const { t } = useTranslation(["chat", "common"]);
-  const api = useStore((s) => s.api);
   const notice = noticeOf(m);
-  const failedMember = notice?.code === "turn_failed" ? notice.params.member : null;
-  const detail = noticeDetail(notice);
-  // retry only while that member is still here and still failed (an old notice keeps just the log)
-  const canRetry = useStore(
-    (s) => !!failedMember && !!s.members[groupId]?.some((x) => x.name === failedMember && x.status === "error"),
+  return notice?.code === "turn_failed" ? (
+    <Failure m={m} groupId={groupId} failed={notice.params} rowRef={rowRef} />
+  ) : (
+    <Event m={m} groupId={groupId} rowRef={rowRef} />
   );
-  // what came of a thread: a way into it, while it is there
-  const closed = notice?.code === "thread_closed" ? sibling(groupId, notice.params.thread) : null;
-  const threadHere = useStore((s) => closed !== null && s.groups.some((g) => g.id === closed));
+}
+
+function Event({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: RefObject<RowEl | null> }) {
+  const { t } = useTranslation("chat");
+  const notice = noticeOf(m);
+  const detail = noticeDetail(notice);
+  const thread =
+    notice?.code === "thread_closed" || notice?.code === "thread_started"
+      ? sibling(groupId, notice.params.thread)
+      : null;
+  const threadHere = useStore((s) => thread !== null && s.groups.some((g) => g.id === thread));
   const text = noticeText(m);
   const when = hhmm(m.created_at);
   const tone = noticeTone(notice);
@@ -154,38 +165,22 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
   const kind = noticeKind(notice);
   const full = detail ? `${kind} · ${when}\n${text} · ${detail}` : `${kind} · ${fullTime(m.created_at)}\n${text}`;
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
-  const menuItems: Action[] = [];
-  if (failedMember) {
-    menuItems.push({
-      id: "log",
-      label: t("notice.log"),
-      icon: "run",
-      onSelect: () => actions.showMemberLog(failedMember),
-    });
-    if (canRetry && api) {
-      menuItems.push({
-        id: "retry",
-        label: t("common:action.retry"),
-        icon: "retry",
-        onSelect: () => void api.memberAction(groupId, failedMember, "retry").catch((e) => actions.fail(errorText(e))),
-      });
-    }
-  }
-  menuItems.push({
-    id: "copy",
-    label: t("message.copy"),
-    icon: "copy",
-    key: "C",
-    separatorBefore: menuItems.length > 0,
-    onSelect: () =>
-      void navigator.clipboard
-        .writeText(detail ? `${text} · ${detail}` : text)
-        .catch((e) => actions.fail(String((e as Error).message || t("message.copyFailed")))),
-  });
+  const menuItems: Action[] = [
+    {
+      id: "copy",
+      label: t("message.copy"),
+      icon: "copy",
+      key: "C",
+      onSelect: () =>
+        void navigator.clipboard
+          .writeText(detail ? `${text} · ${detail}` : text)
+          .catch((e) => actions.fail(String((e as Error).message || t("message.copyFailed")))),
+    },
+  ];
   return (
     <div
       ref={rowRef}
-      className={`event-line${failedMember ? " run-notice" : ""}${tone ? ` tone-${tone}` : ""}`}
+      className={`event-line${tone ? ` tone-${tone}` : ""}`}
       id={chatMessageId(groupId, m.id)}
       tabIndex={-1}
       onContextMenu={(e) => {
@@ -200,38 +195,11 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
     >
       <button type="button" className="event-text" {...tip(full)}>
         <Icon name={noticeIcon(notice)} size={15} />
-        <span className="clip">
-          {failedMember ? (
-            <>
-              {failedMember} {t("notice.failed")}
-            </>
-          ) : (
-            text
-          )}
-        </span>
+        <span className="clip">{text}</span>
       </button>
-      {failedMember && (
-        <div className="event-actions line">
-          <button type="button" className="btn ghost mini" onClick={() => actions.showMemberLog(failedMember)}>
-            {t("notice.log")}
-          </button>
-          {canRetry && api && (
-            <button
-              type="button"
-              className="btn mini"
-              onClick={() =>
-                void api.memberAction(groupId, failedMember, "retry").catch((e) => actions.fail(errorText(e)))
-              }
-            >
-              <Icon name="retry" size={13} />
-              {t("common:action.retry")}
-            </button>
-          )}
-        </div>
-      )}
       {threadHere && (
         <div className="event-actions line">
-          <button type="button" className="btn ghost mini" onClick={() => void actions.open(closed!)}>
+          <button type="button" className="btn ghost mini" onClick={() => void actions.open(thread!)}>
             {t("notice.openThread")}
           </button>
         </div>

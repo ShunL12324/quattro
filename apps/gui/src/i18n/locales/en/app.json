@@ -7,8 +7,11 @@
       "title": "Start with a project",
       "body": "Each project has its own working folder and team. The lead recruits members as the work needs them."
     },
-    "draining": "Switching to the new background service: members finish their current turn, then the new service takes over.",
+    "draining": "Switching to the new background service: the lead stays reachable, and running turns go on in the new service.",
     "drainingShort": "Switching to the new background service…",
+    "waitsFor": "Updating: waits for {{names}}",
+    "switchNow": "Switch now",
+    "switchNowTip": "They stop at a safe point and go on right after the update",
     "bootHelp": "Retry starting the background service, or quit and reopen Quattro.",
     "bootDetail": "Error details",
     "copyError": "Copy error",
@@ -36,6 +39,21 @@
     "memberIn": "Member profile · in “{{thread}}”",
     "memberProfile": "Member profile",
     "resizePanel": "Resize side panel"
+  },
+  "pause": {
+    "pause": "Pause",
+    "tip": "Members stop and free the memory; nothing is lost",
+    "project": "Pause {{name}}",
+    "all": "Pause everything on this computer",
+    "paused": "Paused",
+    "allPaused": "All paused",
+    "somePaused_one": "{{count}} project paused",
+    "somePaused_other": "{{count}} projects paused",
+    "waiting_one": "{{count}} waiting",
+    "waiting_other": "{{count}} waiting",
+    "goOn": "Go on",
+    "goOnTip": "Members go on where they stopped",
+    "goOnProject": "Go on with {{name}}"
   },
   "rail": {
     "search": "Search",
@@ -231,7 +249,7 @@
       "stopped": "Stopped",
       "done": "Done"
     },
-    "frontDesk": "Front desk"
+    "frontDesk": "Headquarters"
   },
   "office": {
     "title": "Office",

@@ -3,7 +3,6 @@
   "emptyTitle": "对话从这里开始",
   "empty": "说一句你要什么，负责人会接手。",
   "startMessage": "写第一条消息",
-  "paused": "成员之间的接力达到上限，团队已暂停。发送消息即可继续。",
   "dayTime": "{{day}} · {{time}}",
   "message": {
     "actions": "消息操作",
@@ -23,13 +22,25 @@
     "unread": "未读",
     "unreadCount_other": "{{count}} 人未读",
     "readBy": "{{names}} 已读",
-    "unreadBy": "{{names}} 未读"
+    "unreadBy": "{{names}} 未读",
+    "waits": "继续后送达"
+  },
+  "byBoss": {
+    "project": "你已暂停此项目。消息会在继续后送达。",
+    "all": "你已暂停这台电脑上的所有项目。消息会在继续后送达。",
+    "goOn": "继续"
   },
   "notice": {
     "log": "查看日志",
+    "openLog": "打开日志",
+    "tryAgain": "再试一次",
+    "give": "交给别人",
+    "giveCard": "任务转给你选的人接着做",
+    "giveThread": "以后由你选的人负责这件事",
+    "failedAfter": "{{name}} 做了 {{time}} 后失败",
+    "failedNow": "{{name}} 本轮失败",
     "more": "显示完整备注",
     "less": "收起备注",
-    "failed": "本轮失败",
     "events_other": "{{count}} 条动态",
     "openThread": "打开"
   },

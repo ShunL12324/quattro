@@ -141,6 +141,13 @@ impl Notice {
         }
     }
 
+    /// The same, late because the boss had paused.
+    pub fn of_pause(mut self) -> Self {
+        self.params["paused"] = json!(true);
+        self.text = self.text.replace("Quattro was not running", "the boss had paused");
+        self
+    }
+
     /// A member's wake-up whose condition holds now, with the tail of the check's output.
     pub fn wake_condition(member: &str, id: i64, note: &str, at: &str, checks: i64, cmd: &str, out: &str) -> Self {
         let mut text = format!("@{member} wake-up #{id}: {note} (condition met at {at} after {checks} checks: {cmd})");
@@ -181,21 +188,45 @@ impl Notice {
         }
     }
 
-    pub fn chain_paused(count: i64) -> Self {
+    /// Sent only to the member who owned the interrupted work.
+    pub fn resume_turn(member: &str, since: &str, command: Option<&str>, paused: bool) -> Self {
+        let seconds = chrono::DateTime::parse_from_rfc3339(since)
+            .map(|t| (chrono::Utc::now() - t.to_utc()).num_seconds().max(0))
+            .unwrap_or_default();
+        let reason = if paused {
+            let hours = seconds / 3600;
+            let minutes = seconds / 60 % 60;
+            let elapsed = if hours > 0 {
+                format!("{hours} h {minutes} min")
+            } else if minutes > 0 {
+                format!("{minutes} min")
+            } else {
+                format!("{seconds} s")
+            };
+            format!("after a pause of {elapsed} (since {since})")
+        } else {
+            format!("after a daemon interruption detected at {since}")
+        };
+        let label = if paused { "Ended by the pause" } else { "Last reported command" };
+        let last = command.map(|c| format!(" {label}: {c}.")).unwrap_or_default();
         Self {
-            code: "chain_paused",
-            params: json!({ "count": count }),
+            code: "resume_turn",
+            params: json!({ "member": member, "since": since, "seconds": seconds, "paused": paused, "command": command }),
             text: format!(
-                "Since the boss last spoke, members have woken each other {count} times in a row, so the team has \
-                 paused; it carries on when the boss speaks."
+                "{member} will continue {reason}. The interrupted request is the same job. Check the session and existing results first, and continue only what remains. No other member needs to take it over.{last}"
             ),
         }
     }
 
-    pub fn turn_failed(member: &str, error: &str) -> Self {
+    /// `run`: the turn that failed, `card` the task it was on (id and title).
+    pub fn turn_failed(member: &str, error: &str, run: &crate::model::Run, card: Option<(i64, &str)>) -> Self {
+        let at = |t: &str| chrono::DateTime::parse_from_rfc3339(t).ok();
+        let seconds = run.ended_at.as_deref().and_then(at).zip(at(&run.started_at));
+        let seconds = seconds.map(|(end, start)| (end - start).num_seconds().max(0));
+        let card = card.map(|(id, title)| json!({ "id": id, "title": title }));
         Self {
             code: "turn_failed",
-            params: json!({ "member": member, "error": error }),
+            params: json!({ "member": member, "error": error, "run": run.id, "seconds": seconds, "card": card }),
             text: format!(
                 "{member}'s turn failed: {error}. The messages sent to it are kept: message it, or retry on its page, \
                  to carry on."
@@ -208,6 +239,30 @@ impl Notice {
             code: "card_assigned",
             params: json!({ "card": card, "title": title, "member": member }),
             text: format!("@{member} #card-{card} {title}"),
+        }
+    }
+
+    /// The same for a card that still waits: on what (`unfinished`: crate::prompts::not_finished).
+    pub fn card_assigned_early(card: i64, title: &str, member: &str, mut unfinished: Vec<String>) -> Self {
+        let mut notice = Self::card_assigned(card, title, member);
+        if !unfinished.is_empty() {
+            unfinished.push(
+                "whether to begin before that is your call; if you have not begun when the last is done, you are woken"
+                    .into(),
+            );
+            notice.params["facts"] = json!(unfinished);
+        }
+        notice
+    }
+
+    /// A card is done, and `card`, begun before that by `member`, waits on nothing any more.
+    pub fn card_free(done: i64, card: i64, title: &str, member: &str) -> Self {
+        Self {
+            code: "card_free",
+            params: json!({ "done": done, "card": card, "title": title, "member": member }),
+            text: format!(
+                "#card-{done} is done: #card-{card} ({title}), which {member} has begun, waits on nothing now."
+            ),
         }
     }
 
@@ -328,6 +383,15 @@ impl Notice {
                 "{member}'s conversation in the thread this one was split off from {reason}: it begins here with what \
                  was said around that point."
             ),
+        }
+    }
+
+    /// An ordinary thread has opened. The main chat links to it.
+    pub fn thread_started(by: &str, thread: i64, title: &str) -> Self {
+        Self {
+            code: "thread_started",
+            params: json!({ "by": by, "thread": thread, "title": title }),
+            text: format!("{by} opened thread #{thread} \"{title}\""),
         }
     }
 
@@ -452,7 +516,7 @@ impl Notice {
             code: "desk_notes",
             params: json!({ "owner": owner }),
             text: format!(
-                "@{owner} you are the front desk now, and start with a small memory from your next turn on. Write down \
+                "@{owner} you are Headquarters now, this project's main chat, and start with a small memory from your next turn on. Write down \
                  what is under way and stands nowhere else, in the knowledge base as `{file}` (`quattro lib add {file} \
                  --summary \"…\"`, or `update`; under 6,000 characters): what you promised the boss, what you wait for, \
                  what each of your wake-ups is about, open cards that need a word, and decisions not in the knowledge \
@@ -523,7 +587,6 @@ mod tests {
             }})
         );
         assert!(Notice::member_joined("lead", "noor", "agy", None, "QA", "tests").text.ends_with("(agy): QA. tests"));
-        assert_eq!(Notice::chain_paused(30).meta()["params"]["count"], 30);
     }
 
     #[test]
