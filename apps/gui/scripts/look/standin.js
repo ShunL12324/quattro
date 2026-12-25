@@ -365,6 +365,9 @@ index 81c0f4a..5d11e90 100644
         "Three things are under way: the checkout on one page, a faster search, and the shop in Dutch and German. The new prices are live since this morning.\n\nThe checkout needs a decision from you on refunds.",
         300,
       ),
+      say("boss", "The photos make the last step slow.", 8, {
+        meta: { where: { threads: [6, 3, 20], title: "Smaller photos in the last step" } },
+      }),
     ],
     3: [
       say("boss", "Search takes too long. Can it answer while I am still typing?", 70),
