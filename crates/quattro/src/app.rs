@@ -73,9 +73,8 @@ pub struct App {
     pub running: Mutex<HashMap<i64, RunHandle>>,
     /// member id -> since when it is idle, while its engine still holds it in memory
     pub idle: Mutex<HashMap<i64, crate::scheduler::Idle>>,
-    /// Handing over to a newer daemon: no new turns; exits once every running turn can be left to
-    /// the next daemon (scheduler, [`App::leave_for_successor`]).
-    draining: std::sync::atomic::AtomicBool,
+    /// Handing over to a newer daemon after an update.
+    pub handover: crate::handover::Handover,
     /// IM channels (WeChat …) the boss chats from.
     pub im: crate::im::Hub,
     /// Remote control on the home network (crate::remote).
@@ -223,7 +222,7 @@ impl App {
             wake: Notify::new(),
             running: Mutex::new(HashMap::new()),
             idle: Mutex::new(HashMap::new()),
-            draining: std::sync::atomic::AtomicBool::new(false),
+            handover: Default::default(),
             im: crate::im::Hub::default(),
             remote,
             quota: Default::default(),
@@ -232,45 +231,6 @@ impl App {
             places: Default::default(),
             work: Default::default(),
         })
-    }
-
-    /// Starts handing over to a newer daemon; returns how many turns are still running.
-    pub fn hand_over(&self) -> usize {
-        if !self.draining.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            eprintln!("quattro: handing over to a newer daemon (running turns go on there, or finish here first)");
-            self.emit(Event::Draining);
-        }
-        self.wake.notify_one();
-        self.running.lock().unwrap_or_else(|e| e.into_inner()).len()
-    }
-
-    pub fn draining(&self) -> bool {
-        self.draining.load(std::sync::atomic::Ordering::SeqCst)
-    }
-
-    /// Leaves the running turns to the next daemon when each can be followed on there (an
-    /// adoptable engine that has reported its handoff); false while some turn has to end here
-    /// first. The runs stay running with their claimed messages, so nobody is woken twice.
-    pub fn leave_for_successor(&self) -> Result<bool> {
-        use std::sync::atomic::Ordering;
-        let db = self.db();
-        let runs = db.running_runs()?;
-        let left = {
-            let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-            let mut left = vec![];
-            for run in &runs {
-                // (a turn without a handle is being set up or settled right now: wait for it)
-                let Some(h) = running.get(&run.member_id).filter(|h| h.run_id == run.id) else { return Ok(false) };
-                let state = h.handoff.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let Some(state) = state.filter(|_| crate::engine::adoptable(&run.engine)) else { return Ok(false) };
-                left.push((run.id, state, h.read_upto.load(Ordering::SeqCst)));
-            }
-            left
-        };
-        for (run_id, state, read_upto) in left {
-            db.set_handoff(run_id, &json!({ "engine": state, "read_upto": read_upto }))?;
-        }
-        Ok(true)
     }
 
     pub fn db(&self) -> MutexGuard<'_, Store> {
@@ -932,9 +892,9 @@ impl App {
     /// rather than next turn: claimed by that run (settled with it) and marked read. A turn that
     /// has just ended refuses them, and they stay pending for the next one.
     pub fn deliver_live(&self, group_id: i64, member_ids: &[i64]) {
-        // handing over: what arrives now waits for the next daemon, which hands it to the turns it
+        // about to leave: what arrives now waits for the next daemon, which hands it to the turns it
         // follows on (a message in flight to a turn left behind would be lost)
-        if self.draining() {
+        if self.leaving() {
             return;
         }
         // paused: it waits like everything else
@@ -953,7 +913,7 @@ impl App {
             let result = (|| -> Result<Option<Member>> {
                 let db = self.db();
                 let messages = db.pending(id)?;
-                if messages.is_empty() {
+                if messages.is_empty() || !self.handover.delivers() {
                     return Ok(None);
                 }
                 let ids: Vec<i64> = messages.iter().map(|m| m.id).collect();

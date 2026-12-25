@@ -389,7 +389,12 @@ fn spawn_poller(app: &Arc<App>, ch: Arc<dyn Channel>) {
             tokio::time::sleep(Duration::from_secs(30)).await;
         };
         let mut failures = 0u32;
-        while !token.is_cancelled() && !app.draining() {
+        while !token.is_cancelled() {
+            // (an update that waits for a turn: the boss is still heard)
+            if app.leaving() {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                continue;
+            }
             let Ok(st) = app.db().channel_state(id) else { break };
             let Some(auth) = auth_of(&st).filter(|_| !st.stale) else { break };
             let polled = tokio::select! {
