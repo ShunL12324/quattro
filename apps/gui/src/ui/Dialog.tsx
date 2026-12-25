@@ -13,6 +13,9 @@ import { layers } from "./dialogLayers";
 import { useScrollEdges } from "./scrollEdges";
 import { tip } from "./tooltip";
 
+/** For the styles of the page behind (design/css/window.css): whether a dialog is open. */
+const markOpen = () => document.documentElement.toggleAttribute("data-dialog-open", layers.length > 0);
+
 const FOCUSABLE =
   "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])";
 
@@ -110,6 +113,7 @@ export function DialogLayer({
     const dialog = layer.current!;
     const entry = { el: dialog, close: () => closeRef.current() };
     layers.push(entry);
+    markOpen();
     // a modal dialog's close() puts the focus back where it was; this one does it itself
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // showModal() closed the light-dismiss lists (threads, decisions); a manual popover does not
@@ -126,6 +130,7 @@ export function DialogLayer({
     (field ?? dialog).focus({ preventScroll: true });
     return () => {
       layers.splice(layers.indexOf(entry), 1);
+      markOpen();
       leaveLayer(dialog);
       if (dialog.matches(":popover-open")) dialog.hidePopover();
       dialog.close();
