@@ -72,6 +72,18 @@
     seat(11, "Chen", "agy", "Languages"),
     seat(12, "Tao", "agy", "Docs"),
   ];
+  // (a small team, or a large one with more threads: `--members 3`, `--members 40`)
+  const size = window.lookMembers ?? TEAM.length;
+  // (these three are part of what is told below)
+  if (size < TEAM.length) TEAM.splice(0, 12, ...TEAM.filter((m) => ["Lin", "Xiaoyu", "Dawei"].includes(m.name)));
+  const MORE = "Ada Ben Cleo Dan Elif Finn Gita Hugo Ines Jonas Kira Leo Mona Nils Olga Pia Quin Ravi Sara Tim Uma Vera"
+    .concat(" Wim Xenia Yusuf Zoe Aron Bea Carl Dina Emil Fay")
+    .split(" ")
+    .slice(0, Math.max(0, size - TEAM.length));
+  for (const [i, name] of MORE.entries()) {
+    const [engine, does] = [["claude", "codex", "agy"][i % 3], on(["edit", "run", "read"][i % 3], "src/shop.ts", i)];
+    TEAM.push(seat(13 + i, name, engine, "Shop", i % 5 < 3 ? "working" : "idle", i % 5 < 3 ? does : null));
+  }
   const STARTED = { Lin: 2, Mei: 23, Jun: 8, Hao: 41, Rui: 12, Bo: 5 };
   const RECENT = {
     Lin: [
@@ -477,7 +489,7 @@ index 81c0f4a..5d11e90 100644
     ...(gid === MAIN ? {} : { project: MAIN }),
     ...more,
   });
-  const busy = TEAM.filter((m) => m.status === "working").map((m) => m.name);
+  const busy = TEAM.filter((m) => !MORE.includes(m.name) && m.status === "working").map((m) => m.name);
   const groups = [
     group(MAIN, "Shop", {
       last_at: ago(300),
@@ -513,6 +525,11 @@ index 81c0f4a..5d11e90 100644
       last_at: ago(210),
       last_line: { who: "Tao", text: "The list is in the knowledge base." },
     }),
+    ...["Gift cards", "Orders by phone", "Stock at the door", "Faster start page", "Returns without paper"]
+      .map((title, i) =>
+        group(9 + i, title, { at_work: MORE.filter((_, n) => n % 5 < 3 && n % 7 === i), last_at: ago(4 + i) }),
+      )
+      .filter((g) => g.at_work.length),
     ...[
       ["Prices with tax", "Both prices show in the cart", 51],
       ["Larger buttons in the cart", "Live since Monday", 190],
@@ -523,6 +540,7 @@ index 81c0f4a..5d11e90 100644
     ),
   ];
 
+  if (size < 12) groups.splice(2, 5);
   // a thread is a task here: what each is for, whose it is, how it stands
   const tasks = !window.lookWithoutTasks;
   groups[0].thread_tasks = tasks;
@@ -642,8 +660,10 @@ index 81c0f4a..5d11e90 100644
     return (gid < 60 ? TEAM : TEAM.slice(0, 1)).map((m) => ({
       ...m,
       group_id: gid,
-      ...(gid === OPEN ? {} : { status: at_work.includes(m.name) ? "working" : "idle", waiting: null }),
-      ...(gid === OPEN || at_work.includes(m.name) ? {} : { action: null }),
+      ...(gid === OPEN && !MORE.includes(m.name)
+        ? {}
+        : { status: at_work.includes(m.name) ? "working" : "idle", waiting: null }),
+      ...((gid === OPEN && !MORE.includes(m.name)) || at_work.includes(m.name) ? {} : { action: null }),
       // (a thread whose owner's turn ended in an error)
       ...(gid === 8 && m.name === "Dawei" ? { status: "error" } : {}),
     }));
@@ -789,8 +809,11 @@ index 81c0f4a..5d11e90 100644
     return rest.startsWith("/members/") ? members.find((x) => x.name === rest.split("/")[2]) : [];
   }
 
+  const load = window.fetch.bind(window);
   window.fetch = async (input, init) => {
-    const url = new URL(typeof input === "string" ? input : (input.url ?? String(input)));
+    const url = new URL(typeof input === "string" ? input : (input.url ?? String(input)), location.href);
+    // (the app's own files)
+    if (url.origin === location.origin) return load(input, init);
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
     return new Response(JSON.stringify(handle(init?.method ?? "GET", url, body) ?? {}), {
       headers: { "content-type": "application/json" },
