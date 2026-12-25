@@ -202,7 +202,6 @@ body { margin: 0; background: var(--surface-window); }
 .rp-back { display: flex; flex: none; align-items: center; gap: var(--u2); padding: 0; font: var(--body); color: var(--dim); }
 .rp-back:empty { display: none; }
 .rp-back:hover { color: var(--ink); }
-.rp-new { flex: none; display: flex; align-items: center; gap: var(--u2); white-space: nowrap; }
 
 /* ---- the office: the floor over the upper end of the chat, no box and no line around it */
 .main-body { position: relative; }
@@ -218,9 +217,8 @@ button.of-title:hover, .is-over button.of-title { text-decoration: underline; te
 [data-tone="bad"] .of-note { color: var(--bad); }
 [data-tone="warn"] .of-note { color: var(--warn); }
 .of-answer:hover { text-decoration: underline; text-underline-offset: 3px; }
-.of-grip { position: absolute; right: 0; bottom: -6px; left: 0; height: 12px; cursor: ns-resize; touch-action: none; }
+.of-grip { position: absolute; right: 0; bottom: -10px; left: 0; height: 14px; cursor: ns-resize; touch-action: none; }
 .of-grip::after { content: ""; position: absolute; top: 4px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--ink); opacity: 0; transition: opacity var(--fade); }
-.of:hover .of-grip::after { opacity: 0.14; }
 .of-grip:is(:hover, :active, :focus-visible)::after { opacity: 0.4; }
 .is-flat .of-grip { display: none; }
 .of-tip { position: absolute; top: 0; left: 0; z-index: 7; max-width: 208px; padding: var(--u3) var(--u4); border-radius: var(--r-button); background: var(--surface-notice); box-shadow: var(--depth-menu); font: var(--meta); color: var(--muted); opacity: 0; pointer-events: none; transition: opacity var(--fade); }
@@ -229,7 +227,7 @@ button.of-title:hover, .is-over button.of-title { text-decoration: underline; te
 .of-card { position: absolute; top: 0; left: 0; z-index: 6; width: min(400px, 100% - 24px); border-radius: var(--r-card); background: var(--surface-notice); box-shadow: var(--depth-menu); animation: rp-in var(--fade) var(--ease); }
 .of-card .decision { margin: 0; }
 /* messages go away beneath the floor */
-.main-body .history { overflow-anchor: none; padding-top: calc(var(--ledge) + var(--floor) + 36px); -webkit-mask-image: linear-gradient(transparent calc(var(--ledge) + var(--floor) + 4px), #000 calc(var(--ledge) + var(--floor) + 36px)); mask-image: linear-gradient(transparent calc(var(--ledge) + var(--floor) + 4px), #000 calc(var(--ledge) + var(--floor) + 36px)); }
+.main-body .history { overflow-anchor: none; padding-top: calc(var(--ledge) + var(--floor) + 36px); -webkit-mask-image: linear-gradient(transparent calc(var(--ledge) + var(--floor) + 10px), #000 calc(var(--ledge) + var(--floor) + 22px)); mask-image: linear-gradient(transparent calc(var(--ledge) + var(--floor) + 10px), #000 calc(var(--ledge) + var(--floor) + 22px)); }
 .flat { display: flex; gap: var(--u6); height: 100%; padding: var(--u4) var(--u8) 0; overflow: auto hidden; scrollbar-width: none; }
 .flat-group { display: flex; flex: none; align-items: center; align-self: flex-start; min-width: 148px; height: 44px; padding: 0; opacity: 1; transition: opacity var(--shift) var(--ease); }
 .flat-group img { width: 32px; height: 32px; border-radius: 50%; }
@@ -256,7 +254,6 @@ button.of-title:hover, .is-over button.of-title { text-decoration: underline; te
 .rp-stack { display: flex; flex: none; }
 .rp-stack .av + .av { margin-left: -6px; }
 .rp-rest-one .av { --s: 20px; }
-[data-at="thread"] .rp-new { display: none; }
 .rp-goalline { display: flex; align-items: flex-start; gap: var(--u2); }
 .rp-goalline[hidden] { display: none; }
 .rp-goalline .tool { flex: none; margin-top: calc(-1 * var(--u1)); opacity: 0; transition: opacity var(--fade); }
@@ -269,3 +266,6 @@ button.of-title:hover, .is-over button.of-title { text-decoration: underline; te
 .of-more[hidden] { display: none; }
 .of-more:hover { color: var(--ink); }
 .of-more.to-left { right: auto; left: var(--u4); rotate: 180deg; }
+[data-tone="good"] .of-note { color: var(--good, var(--muted)); }
+.rp-row:disabled { opacity: 1; cursor: default; background: none; }
+.rp-livestep .rp-between { padding-inline: 0; }
