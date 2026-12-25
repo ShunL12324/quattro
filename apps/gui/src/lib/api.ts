@@ -332,6 +332,8 @@ export type DaemonEvent =
   /** Comes before the member itself under its new name (lib/rename.ts). */
   | { kind: "member_renamed"; group_id: number; from: string; to: string }
   | { kind: "card"; group_id: number; card: Card }
+  /** A card's owner gave it to the lead: its work is handed in. */
+  | { kind: "handed_back"; group_id: number; card: number; member: string }
   | { kind: "run"; group_id: number; run: Run }
   /** The daemon is handing over to a newer one: running turns finish, nothing new starts. */
   | { kind: "draining" }

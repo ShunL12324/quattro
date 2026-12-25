@@ -16,16 +16,20 @@ export interface Seated {
 }
 
 /** The live office is not for everybody yet: only where this is set. */
-const painter = localStorage.getItem("quattro.liveOffice") === "on" ? live : stills;
+const LIVE = localStorage.getItem("quattro.liveOffice") === "on";
+const painter = LIVE ? live : stills;
 
 const at = (n: number) => Number(n.toFixed(3));
 
 export const Room = memo(function Room({
+  id,
   people,
   team = 0,
   onOpen,
   hint,
 }: {
+  /** The project or thread it is the room of. */
+  id: number;
   people: Seated[];
   /** How many could be in it: the room's height is theirs, so people coming and going move nothing below it. */
   team?: number;
@@ -35,13 +39,13 @@ export const Room = memo(function Room({
 }) {
   const count = people.length;
   const { layout, floor } = useMemo(() => {
-    const p = layoutFor(count);
+    const p = layoutFor(count, LIVE);
     return { layout: p, floor: faces(p.plan) };
   }, [count]);
   const { box, seats } = layout;
-  const height = useMemo(() => layoutFor(Math.max(team, count)).box.height, [team, count]);
+  const height = useMemo(() => layoutFor(Math.max(team, count), LIVE).box.height, [team, count]);
   const figures = useRef<HTMLDivElement>(null);
-  useEffect(() => painter(figures.current!, people, layout), [people, layout]);
+  useEffect(() => painter(figures.current!, people, layout, id), [people, layout, id]);
   return (
     <div
       className={`office-room${count ? "" : " empty"}`}

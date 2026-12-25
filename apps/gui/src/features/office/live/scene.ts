@@ -1,6 +1,8 @@
 // Draws a crowd with three.js. Whatever looks alike is one call to the graphics card, which also moves the bones;
 // the light is a formula in the shader and the shadows are soft spots. The floor stays the drawing below the canvas.
 import {
+  BoxGeometry,
+  BufferAttribute,
   type BufferGeometry,
   DynamicDrawUsage,
   InstancedBufferAttribute,
@@ -13,7 +15,7 @@ import {
   WebGLRenderer,
 } from "three";
 
-import { type Box, type Layout } from "../floor";
+import { type Layout, LIFT } from "../floor";
 import { BLEND, CHAIR, type Crowd } from "./crowd";
 import { type Clip, type Figure, type Kit, SPAN } from "./figures";
 
@@ -81,14 +83,14 @@ const PEOPLE = `
 
 const THINGS = `
   precision highp float;
-  attribute vec3 iAt; // where, how visible
+  attribute vec4 iAt; // where, how visible, how wide
   varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen;
   void main() {
     vColor = color;
     vNormal = normal;
     vOpen = mix(0.62, 1.0, smoothstep(0.0, 0.42, position.z));
     vSeen = iAt.z;
-    gl_Position = projectionMatrix * viewMatrix * vec4(position + vec3(iAt.xy, 0.0), 1.0);
+    gl_Position = projectionMatrix * viewMatrix * vec4(position * vec3(iAt.w, 1.0, 1.0) + vec3(iAt.xy, 0.0), 1.0);
   }`;
 
 const SHADOW = {
@@ -154,11 +156,13 @@ function pictureAt(figure: Figure, name: string, since: number, now: number) {
 }
 
 export class Office {
+  /** Every room is drawn here and copied to its own canvas: there is one graphics context, however many rooms. */
   readonly canvas = document.createElement("canvas");
   private readonly gl: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly camera = new OrthographicCamera(-1, 1, 1, -1, -200, 200);
   private readonly desks: Many;
+  private readonly doors: Many;
   private readonly spots: Many;
   private readonly bodies = new Map<string, { figure: Figure; body: Many; own: Many }>();
 
@@ -173,6 +177,7 @@ export class Office {
       failIfMajorPerformanceCaveat: true,
     });
     this.gl.setClearAlpha(0);
+    this.gl.setScissorTest(true);
     // the view the floor is drawn from (floor.ts): 34° to the left-front, 30° from above
     const side = (34 * Math.PI) / 180;
     const flat = Math.cos(Math.PI / 6);
@@ -189,12 +194,15 @@ export class Office {
     const shadow = new ShaderMaterial({ ...SHADOW, transparent: true, depthWrite: false });
     this.spots = this.add(new Many(new PlaneGeometry(1, 1), shadow, { iAt: 4, iDark: 1 }));
     this.spots.mesh.renderOrder = -1;
-    this.desks = this.add(new Many(kit.furniture.desk, things, { iAt: 3 }));
+    this.desks = this.add(new Many(kit.furniture.desk, things, { iAt: 4 }));
+    const leaf = new BoxGeometry(LIFT.w / 2 - 0.02, 0.03, LIFT.h - 0.14).translate(0, 0, (LIFT.h - 0.14) / 2);
+    const grey = new Float32Array(leaf.attributes.position.count * 3).fill(0.2);
+    this.doors = this.add(new Many(leaf.setAttribute("color", new BufferAttribute(grey, 3)), things, { iAt: 4 }));
     for (const figure of kit.figures)
       this.bodies.set(figure.who, {
         figure,
         body: this.add(new Many(figure.geometry, people, { iAt: 4, iClip: 3 })),
-        own: this.add(new Many(kit.furniture[`own-${figure.who}`], things, { iAt: 3 })),
+        own: this.add(new Many(kit.furniture[`own-${figure.who}`], things, { iAt: 4 })),
       });
   }
 
@@ -210,21 +218,44 @@ export class Office {
     await this.gl.compileAsync(this.scene, this.camera);
   }
 
-  /** The canvas shows this part of the room, at so many pixels. */
-  frame({ left, top, width, height }: Box, w: number, h: number) {
+  /** Draws a room at so many pixels; the picture is then in the lower left corner of the canvas. */
+  draw(
+    { people, lift }: Crowd,
+    { plan, box }: Layout,
+    w: number,
+    h: number,
+    now: number,
+    seen: (name: string) => number,
+  ) {
+    // (it only grows: rooms of different sizes take turns)
+    if (w > this.canvas.width || h > this.canvas.height)
+      this.gl.setSize(Math.max(w, this.canvas.width), Math.max(h, this.canvas.height), false);
+    this.gl.setViewport(0, 0, w, h);
+    this.gl.setScissor(0, 0, w, h);
+    const { left, top, width, height } = box;
     Object.assign(this.camera, { left, right: left + width, top: -top, bottom: -(top + height) });
     this.camera.updateProjectionMatrix();
-    this.gl.setSize(w, h, false);
-  }
-
-  draw({ people }: Crowd, { plan }: Layout, now: number, seen: (name: string) => number) {
-    const at = plan.desks.map((d, i) => [d[0], d[1] + CHAIR, people[i] ? seen(people[i].name) : 1]);
+    const seated = new Map(people.filter((p) => p.desk).map((p) => [String(p.desk), p]));
+    const half = LIFT.w / 2;
+    const door = (half * (1 - 0.93 * lift * lift * (3 - 2 * lift))) / half;
+    this.doors.fill(
+      plan.lift
+        ? [-1, 1].map((k) => ({ iAt: [plan.w - LIFT.x + k * (half - (half / 2) * door), plan.d + 0.02, 1, door] }))
+        : [],
+    );
+    const at = plan.desks.map((d) => {
+      const p = seated.get(String(d));
+      return [d[0], d[1] + CHAIR, p ? seen(p.name) : 1, 1];
+    });
     this.desks.fill(at.map((iAt) => ({ iAt })));
     this.spots.fill([
       ...at.flatMap(([x, y, k]) => [
         { iAt: [x, y - 0.6, 1.5, 0.95], iDark: [0.42 * k] },
         { iAt: [x, y + 0.08, 0.75, 0.75], iDark: [0.4 * k] },
       ]),
+      ...people
+        .filter((p) => p.steps.length)
+        .map((p) => ({ iAt: [p.x, p.y, 0.62, 0.55], iDark: [0.5 * seen(p.name)] })),
     ]);
     for (const [who, { figure, body, own }] of this.bodies) {
       const mine = people.filter((p) => p.figure === who);
@@ -241,7 +272,7 @@ export class Office {
           };
         }),
       );
-      own.fill(mine.map((p) => ({ iAt: [p.desk[0], p.desk[1] + CHAIR, seen(p.name)] })));
+      own.fill(mine.flatMap((p) => (p.desk ? [{ iAt: [p.desk[0], p.desk[1] + CHAIR, seen(p.name), 1] }] : [])));
     }
     this.gl.render(this.scene, this.camera);
   }

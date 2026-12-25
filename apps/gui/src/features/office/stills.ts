@@ -4,9 +4,9 @@ import { FIGURE, type Layout } from "./floor";
 import { type Seated } from "./Room";
 import { FRAMES, now, onBeat } from "./strips";
 
-/** Draws a room's people into `host`, which covers the drawing of the floor, until what it returns is called.
+/** Draws the people of a room (the project or thread it belongs to) into `host`, which covers the drawing of the floor, until what it returns is called.
  *  A "point" event on the host names the one pointed at (null: nobody). */
-export type Painter = (host: HTMLElement, people: Seated[], layout: Layout) => () => void;
+export type Painter = (host: HTMLElement, people: Seated[], layout: Layout, room: number) => () => void;
 
 const images = new Map<string, HTMLImageElement>();
 function imageOf(url: string) {

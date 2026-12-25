@@ -11,6 +11,8 @@
   --office-slab: #1f1f22;
   --office-slab-side: #19191b;
   --office-rim: #55555b;
+  --office-cabin: #17171a;
+  --office-door: #85878f;
 }
 [data-theme="paper"],
 [data-theme="light"] {
@@ -22,6 +24,8 @@
   --office-slab: #bfbfc5;
   --office-slab-side: #b3b3ba;
   --office-rim: #ffffff;
+  --office-cabin: #6d6e76;
+  --office-door: #b9bbc3;
 }
 :root {
   /* a lower window keeps six lines of the member list under the room */
@@ -78,6 +82,24 @@
 }
 .office-stage .rim {
   stroke: var(--office-rim);
+}
+.office-stage .lift {
+  fill: var(--office-pane);
+}
+.office-stage .lift.side {
+  fill: var(--office-wall);
+}
+.office-stage .lift.top {
+  fill: var(--office-rim);
+}
+.office-stage .lift.cabin {
+  fill: var(--office-cabin);
+}
+.office-stage .lift.door {
+  fill: var(--office-door);
+}
+.office-stage[data-live] .lift.door {
+  display: none;
 }
 .office-figures {
   position: absolute;
