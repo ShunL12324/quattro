@@ -458,7 +458,11 @@ export const MessageRow = memo(function MessageRow({
                 createdAt={m.created_at}
               />
               <RelayTo m={m} groupId={groupId} />
-              <Forks id={m.id} groupId={groupId} />
+              <Forks
+                id={m.id}
+                groupId={groupId}
+                except={m.meta?.moved_to && sibling(groupId, m.meta.moved_to.thread)}
+              />
             </div>
             <Avatar form="wheel" title={t("common:role.you")} />
           </div>
