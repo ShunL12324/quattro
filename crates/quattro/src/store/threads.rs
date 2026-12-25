@@ -12,8 +12,9 @@ use super::{GROUPS, MEMBER_COLS, Store, group_row, member_row, message_row, run_
 use crate::coded::coded;
 use crate::model::{Group, Member, Message, Origin, Run, now};
 
-/// The threads nobody works in: closed ones.
-pub(super) const ASLEEP: &str = "SELECT id FROM groups WHERE closed_at IS NOT NULL";
+/// The chats nobody works in: closed threads, and what the boss paused (store/pause.rs: PAUSED).
+pub(super) const ASLEEP: &str = "SELECT id FROM groups WHERE closed_at IS NOT NULL
+     UNION SELECT g.id FROM groups g JOIN pauses p ON p.project IN (0, g.id, g.project)";
 
 impl Store {
     /// A project's threads, oldest first (main is the project itself, not among them).

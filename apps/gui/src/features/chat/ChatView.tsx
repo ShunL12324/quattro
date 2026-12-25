@@ -14,9 +14,10 @@ import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
 import { besideName, dayLabel, hhmm } from "../../lib/format";
+import { isPaused } from "../../lib/pause";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
-import { threadTitle } from "../../lib/threads";
+import { projectOf, threadTitle } from "../../lib/threads";
 import { Asides } from "./Asides";
 import {
   applyFindHighlights,
@@ -1026,12 +1027,33 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
   );
 }
 
-/** The composer with what it reads of the group (members, cards, remote offline), so their changes render it alone. */
+/** Above the composer while the boss has paused this project or everything: what is written waits. */
+function PausedNote({ groupId }: { groupId: number }) {
+  const { t } = useTranslation("chat");
+  const all = useStore((s) => !!s.pause.all);
+  const project = useStore((s) => {
+    const g = s.groups.find((x) => x.id === groupId);
+    return g ? projectOf(g) : groupId;
+  });
+  return (
+    <div className="composer-notice">
+      <Icon name="pause" size={14} />
+      <span className="fill">{t(all ? "byBoss.all" : "byBoss.project")}</span>
+      <button type="button" className="btn mini" onClick={() => void actions.goOn(all ? null : project)}>
+        <Icon name="play" size={14} />
+        {t("byBoss.goOn")}
+      </button>
+    </div>
+  );
+}
+
+/** The composer with what it reads of the group (members, cards, paused, remote offline), so their changes render it alone. */
 function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: ReactNode }) {
   const { t } = useTranslation(["chat", "common"]);
   const members = useTeam(groupId);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const forms = useForms(members);
+  const byBoss = useStore((s) => isPaused(s.pause, s.groups, groupId));
   const offlineHost = useStore((s) => {
     const h = s.groups.find((g) => g.id === groupId)?.host;
     if (h === undefined) return undefined;
@@ -1067,7 +1089,13 @@ function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: R
         forms={forms}
         before={jumpLatest}
         remoteHost={offlineHost}
-        notice={still && !working.length && !offlineHost ? <div className="composer-notice">{still}</div> : null}
+        notice={
+          byBoss ? (
+            <PausedNote groupId={groupId} />
+          ) : still && !working.length && !offlineHost ? (
+            <div className="composer-notice">{still}</div>
+          ) : null
+        }
       />
     </div>
   );

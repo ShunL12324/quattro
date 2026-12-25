@@ -499,6 +499,10 @@ pub enum Event {
     },
     /// The daemon is handing over to a newer version: the turns running finish, nothing new starts.
     Draining,
+    /// What the boss paused, or who waits for its end, changed (crate::pause).
+    Pause {
+        pause: crate::pause::Paused,
+    },
     /// The IM channels changed (login, window, pushes, groups on them): crate::im::Status, each.
     Im {
         channels: serde_json::Value,

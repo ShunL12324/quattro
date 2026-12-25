@@ -599,8 +599,9 @@ mod tests {
         for case in ["ready", "wake", "ask", "review", "paused", "stopped", "blocked", "process", "superseded"] {
             let db = Store::memory();
             let g = db.create_group("project", ".").unwrap();
-            let lead = db.create_member(g.id, "lead", true, &MemberConfig::default()).unwrap();
-            let m = db.create_member(g.id, "omar", false, &MemberConfig::default()).unwrap();
+            let config = MemberConfig { engine: Some("codex".into()), ..Default::default() };
+            let lead = db.create_member(g.id, "lead", true, &config).unwrap();
+            let m = db.create_member(g.id, "omar", false, &config).unwrap();
             let (card, _) = db.create_card(g.id, "Fix title", "", Some("omar"), "omar", None, &[]).unwrap();
             let run = db.create_run(&m, "").unwrap();
             db.finish_run(run.id, "ok", None).unwrap();
@@ -637,7 +638,7 @@ mod tests {
                     .unwrap();
                 }
                 "paused" => {
-                    db.pause_chain(g.id).unwrap();
+                    db.pause(g.id).unwrap();
                 }
                 "stopped" => {
                     db.set_status(m.id, "stopped", "").unwrap();
