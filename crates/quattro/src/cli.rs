@@ -43,7 +43,7 @@ pub enum Cmd {
         #[arg(last = true)]
         engine: Vec<std::ffi::OsString>,
     },
-    /// Post a message; `@name` wakes that member. The text: `--file PATH` (UTF-8), else the words given,
+    /// Post a message; `@name` inside the quotes wakes that member. The text: `--file PATH` (UTF-8), else the words given,
     /// else (none or `-`) stdin.
     Say {
         #[arg(long)]
@@ -135,7 +135,7 @@ pub enum Cmd {
         not_tried: Option<String>,
     },
     /// Where threads are tasks: ask what you cannot go on without. Wakes the owner, or whom you
-    /// name with `@name`
+    /// name: `quattro question NAME "TEXT"`
     Question {
         #[command(flatten)]
         said: SaidArgs,
@@ -944,17 +944,77 @@ fn say_left(lines: &[String]) {
 
 /// Says something about the work (crate::work).
 fn say_step(ctx: &Ctx, said: SaidArgs, step: Value) -> Result<()> {
-    say_done(ctx, said, step, None)
+    post_step(ctx, said, step, None, None)
 }
 
-fn say_done(ctx: &Ctx, said: SaidArgs, step: Value, not_tried: Option<String>) -> Result<()> {
+fn post_step(ctx: &Ctx, said: SaidArgs, step: Value, not_tried: Option<String>, to: Option<&str>) -> Result<()> {
+    let note = step["kind"] == "note";
     let (text, attachments) = message_parts(ctx, said.file, said.text, &said.attach)?;
+    let text = to_whom(to, text);
     let body =
         json!({ "sender": ctx.me, "text": text, "attachments": attachments, "step": step, "not_tried": not_tried });
     let v: Value = ctx.client.json("POST", &ctx.path("/messages"), Some(body))?;
     let card = v["meta"]["step"]["card"].as_i64().map(|c| format!(" on #card-{c}")).unwrap_or_default();
-    println!("posted #{}{card}", v["id"]);
+    println!("posted #{}{card}{}", v["id"], if note { String::new() } else { reached(&v) });
+    print!("{}", known(&v));
     Ok(())
+}
+
+/// What Quattro added to a step handed in, as its owner reads it.
+fn known(v: &Value) -> String {
+    let lines: Vec<&str> = v["meta"]["facts"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if lines.is_empty() { String::new() } else { format!("the owner also reads:\n  - {}\n", lines.join("\n  - ")) }
+}
+
+/// Whom a message reaches, in the words of its receipt. A shell can take a name away (PowerShell
+/// reads a bare `@name` as a variable), and only the sender can tell that somebody is missing.
+fn reached(v: &Value) -> String {
+    let names =
+        |key: &str| -> Vec<&str> { v[key].as_array().into_iter().flatten().filter_map(Value::as_str).collect() };
+    let (now, later) = (names("wakes"), names("later"));
+    let mut out = String::new();
+    if !now.is_empty() {
+        out += &format!(", wakes {}", now.join(", "));
+    }
+    if !later.is_empty() {
+        out += &format!(", reaches {} when next woken, in 10 minutes at the latest", later.join(", "));
+    }
+    if out.is_empty() {
+        out += ", wakes nobody";
+        // (one for the boss is read in the app)
+        if !v["mentions"].as_array().is_some_and(|m| m.iter().any(|n| n == BOSS)) {
+            out += " (name somebody with \"@name\" inside the quotes)";
+        }
+    }
+    out
+}
+
+/// `quattro question NAME "TEXT"`: a member's name as an argument of its own, before the text.
+fn named_first(ctx: &Ctx, words: Vec<String>, file: bool) -> (Option<String>, Vec<String>) {
+    if words.len() != if file { 1 } else { 2 } {
+        return (None, words);
+    }
+    let team: Vec<Member> = ctx.client.json("GET", &ctx.path("/members"), None).unwrap_or_default();
+    let names: Vec<&str> = team.iter().map(|m| m.name.as_str()).collect();
+    split_name(&names, words, file)
+}
+
+fn split_name(names: &[&str], mut words: Vec<String>, file: bool) -> (Option<String>, Vec<String>) {
+    let is_name = words.first().is_some_and(|w| names.contains(&w.trim_start_matches('@')));
+    // (two words of a sentence without quotes stay one: "ada agrees")
+    let text = file || words.get(1).is_some_and(|t| t == "-" || t.trim().contains(char::is_whitespace));
+    if !is_name || !text {
+        return (None, words);
+    }
+    let name = words.remove(0);
+    (Some(name.trim_start_matches('@').to_string()), words)
+}
+
+fn to_whom(name: Option<&str>, text: String) -> String {
+    match name {
+        Some(n) if !crate::model::parse_mentions(&text).iter().any(|m| m == n) => format!("@{n} {text}"),
+        _ => text,
+    }
 }
 
 /// Changes what a thread is for, who answers for it or what it waits on.
@@ -1145,13 +1205,15 @@ pub fn run(cli: Cli) -> Result<()> {
             }
         }
         Cmd::Say { file, attach, im, to: _, text } => {
+            let (to_name, text) = named_first(&ctx, text, file.is_some());
             let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
+            let text = to_whom(to_name.as_deref(), text);
             let v: Value = c.json(
                 "POST",
                 &ctx.path("/messages"),
                 Some(json!({ "sender": ctx.me, "text": text, "attachments": attachments, "im": im })),
             )?;
-            println!("posted #{}{}", v["id"], pushed_note(&v));
+            println!("posted #{}{}{}", v["id"], reached(&v), pushed_note(&v));
         }
         Cmd::Ask { file, attach, im, options, recommend, text } => {
             let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
@@ -1166,9 +1228,13 @@ pub fn run(cli: Cli) -> Result<()> {
             println!("posted #{}{}", v["id"], pushed_note(&v));
         }
         Cmd::Done { said, card, not_tried } => {
-            say_done(&ctx, said, json!({ "kind": "finished", "card": card }), not_tried)?
+            post_step(&ctx, said, json!({ "kind": "finished", "card": card }), not_tried, None)?
         }
-        Cmd::Question { said, card } => say_step(&ctx, said, json!({ "kind": "question", "card": card }))?,
+        Cmd::Question { mut said, card } => {
+            let (to, words) = named_first(&ctx, std::mem::take(&mut said.text), said.file.is_some());
+            said.text = words;
+            post_step(&ctx, said, json!({ "kind": "question", "card": card }), None, to.as_deref())?
+        }
         Cmd::Answer { message, said } => say_step(&ctx, said, json!({ "kind": "answer", "answers": message }))?,
         Cmd::Problem { said, card } => say_step(&ctx, said, json!({ "kind": "problem", "card": card }))?,
         Cmd::Back { card, said } => say_step(&ctx, said, json!({ "kind": "sent_back", "card": card }))?,
@@ -1853,7 +1919,42 @@ note: the boss is away on IM and sees only pushes; this was not pushed. if it is
 
 #[cfg(test)]
 mod tests {
-    use super::{BOSS, check_text, duration, given_or_moved, identity, team_usage, wildcard};
+    use super::{
+        BOSS, check_text, duration, given_or_moved, identity, known, reached, split_name, team_usage, to_whom, wildcard,
+    };
+    use serde_json::json;
+
+    #[test]
+    fn a_receipt_says_whom_the_message_reaches() {
+        let said = |v| reached(&v);
+        assert_eq!(said(json!({ "wakes": ["petra", "omar"], "later": [] })), ", wakes petra, omar");
+        assert!(said(json!({ "wakes": [], "later": ["petra"] })).starts_with(", reaches petra when next woken"));
+        let nobody = said(json!({ "wakes": [], "later": [], "mentions": [] }));
+        assert_eq!(nobody, ", wakes nobody (name somebody with \"@name\" inside the quotes)");
+        assert_eq!(said(json!({ "wakes": [], "later": [], "mentions": ["boss"] })), ", wakes nobody");
+    }
+
+    #[test]
+    fn whoever_hands_in_reads_the_facts_too() {
+        let v = json!({ "meta": { "facts": ["branch q/5: 1 commit, not merged into main", "NOT COMMITTED: 1 file"] } });
+        let told = known(&v);
+        assert!(told.contains("\n  - branch q/5") && told.contains("\n  - NOT COMMITTED: 1 file\n"), "{told}");
+        assert_eq!(known(&json!({ "meta": null })), "");
+    }
+
+    #[test]
+    fn a_name_before_the_text_needs_no_at_sign() {
+        let split =
+            |words: &[&str], file| split_name(&["petra", "will"], words.iter().map(|w| w.to_string()).collect(), file);
+        assert_eq!(split(&["petra", "Which colour?"], false), (Some("petra".into()), vec!["Which colour?".into()]));
+        assert_eq!(split(&["@petra", "Which colour?"], false).0.as_deref(), Some("petra"));
+        assert_eq!(split(&["petra"], true), (Some("petra".into()), vec![]));
+        // a sentence is one
+        assert_eq!(split(&["will", "work"], false), (None, vec!["will".into(), "work".into()]));
+        assert_eq!(split(&["Which", "petra or omar?"], false).0, None);
+        assert_eq!(to_whom(Some("petra"), "Which?".into()), "@petra Which?");
+        assert_eq!(to_whom(Some("petra"), "Is it ok, @petra?".into()), "Is it ok, @petra?");
+    }
 
     #[test]
     fn an_agent_session_never_acts_as_the_boss_by_accident() {

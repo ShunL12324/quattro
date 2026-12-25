@@ -30,6 +30,12 @@ CREATE TABLE IF NOT EXISTS card_nudges (
     notice INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     reported INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS merged_folders (
+    card INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+    repo TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    tip TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS thread_deps (
     thread INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     after_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
@@ -62,6 +68,17 @@ pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("inbox", "not_before", "INTEGER"),
     ("thread_work", "nudged", "INTEGER"),
 ];
+
+/// A merged step's checkout, still to be removed.
+#[derive(Debug, Clone)]
+pub struct MergedFolder {
+    pub card: i64,
+    /// The primary checkout.
+    pub repo: String,
+    pub branch: String,
+    /// What was merged. With anything newer on the branch, the folder stays.
+    pub tip: String,
+}
 
 impl Store {
     pub fn set_thread_tasks(&self, project: i64, on: bool) -> Result<Group> {
@@ -270,9 +287,9 @@ impl Store {
                         .conn
                         .prepare_cached(
                             "SELECT 1 FROM cards c LEFT JOIN card_nudges n ON n.card = c.id AND n.owner = ?3
-                         AND n.revision = c.updated_at WHERE c.group_id = ?1 AND c.assignee = ?2 AND c.status != 'done'
-                         AND (n.notice IS NOT NULL OR c.flags != '' OR json_extract(c.open, '$.kind')
-                             IN ('question', 'problem', 'finished')) LIMIT 1",
+                         AND n.revision = c.updated_at WHERE c.group_id = ?1 AND c.status != 'done'
+                         AND (n.notice IS NOT NULL OR (c.assignee = ?2 AND (c.flags != ''
+                             OR json_extract(c.open, '$.kind') IN ('question', 'problem', 'finished')))) LIMIT 1",
                         )?
                         .exists(params![id, owner.name, owner.id])?
                 {
@@ -282,6 +299,33 @@ impl Store {
             }
         }
         Ok(out)
+    }
+
+    /// A merged step whose folder was still in use (crate::merge::tidy).
+    pub fn keep_merged_folder(&self, f: &MergedFolder) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO merged_folders (card, repo, branch, tip) VALUES (?, ?, ?, ?)",
+            params![f.card, f.repo, f.branch, f.tip],
+        )?;
+        Ok(())
+    }
+
+    pub fn merged_folders(&self) -> Result<Vec<MergedFolder>> {
+        let mut st = self.conn.prepare("SELECT card, repo, branch, tip FROM merged_folders ORDER BY card")?;
+        let rows = st.query_map([], |r| {
+            Ok(MergedFolder { card: r.get(0)?, repo: r.get(1)?, branch: r.get(2)?, tip: r.get(3)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn forget_merged_folder(&self, card: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM merged_folders WHERE card = ?", [card])?;
+        Ok(())
+    }
+
+    /// Whether the card stands at done, whatever its chat.
+    pub fn is_done(&self, card: i64) -> Result<bool> {
+        Ok(self.conn.prepare("SELECT 1 FROM cards WHERE id = ? AND status = 'done'")?.exists([card])?)
     }
 
     /// The owner was told that the thread stands still (`true`), or that counts no more.

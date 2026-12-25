@@ -330,11 +330,16 @@ fn in_list(db: &crate::store::Store, g: &Group, unread_limit: i64) -> anyhow::Re
     v["conversation_snapshot"] = json!(true);
     with_work(db, g, &mut v)?;
     v["waiting"] = json!(db.boss_waiting(g.id)?);
-    let at_work: Vec<String> =
-        db.members(g.id)?.into_iter().filter(|m| m.status == "working").map(|m| m.name).collect();
+    let members = db.members(g.id)?;
+    let named = |status: &str| -> Vec<&str> {
+        members.iter().filter(|m| m.status == status).map(|m| m.name.as_str()).collect()
+    };
+    let at_work = named("working");
     v["working"] = json!(at_work.len());
     v["last_mention_id"] = json!(db.last_boss_mention(g.id)?);
     v["at_work"] = json!(at_work);
+    v["failed"] = json!(named("error"));
+    v["stopped"] = json!(named("stopped"));
     v["waited_for"] = json!(db.waited_for(g.id)?);
     let last = db.last_said(g.id)?;
     v["last_at"] = json!(last.as_ref().map_or(&g.created_at, |m| &m.created_at));
@@ -1000,6 +1005,9 @@ async fn post_message(
         }
     };
     let mut out = serde_json::to_value(&m)?;
+    let (now, later) = app.db().wakes_whom(m.id)?;
+    out["wakes"] = json!(now);
+    out["later"] = json!(later);
     // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)
     if b.extra.im {
         out["pushed"] = serde_json::to_value(crate::im::push(&app, g.id, &m).await?)?;
@@ -1819,6 +1827,17 @@ mod thread_tests {
                 let step = serde_json::from_value(json!({ "text": "on it", "step": note })).unwrap();
                 let m = app.post(t, "lead", "on it", &step).unwrap();
                 assert_eq!(m.meta.unwrap()["step"], note);
+
+                // the lists say whose turn failed, and whom somebody stopped
+                for (status, lists) in
+                    [("error", [json!(["lead"]), json!([])]), ("stopped", [json!([]), json!(["lead"])])]
+                {
+                    let lead = app.db().members(t).unwrap()[0].id;
+                    app.db().set_status(lead, status, "").unwrap();
+                    let listed = api.get("/groups/g/threads").await[0].clone();
+                    assert_eq!([&listed["failed"], &listed["stopped"]], [&lists[0], &lists[1]], "{listed}");
+                    app.db().set_status(lead, "idle", "").unwrap();
+                }
                 if root.is_empty() {
                     let own = json!({ "by": "lead", "title": "Header", "goal": "It is there.", "after": [t] });
                     let (status, own) = api.post("/groups/g/threads", own).await;

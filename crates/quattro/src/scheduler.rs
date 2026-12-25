@@ -694,6 +694,15 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         let (home, group, name) = (app.cfg.home.clone(), t.group.id.to_string(), t.member.name.clone());
         tokio::task::spawn_blocking(move || crate::heavy::end_of(&home, &group, &name));
     }
+    // whoever stood in a merged step's folder may be out of it now
+    if !app.db().merged_folders().unwrap_or_default().is_empty() {
+        let app = app.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = crate::merge::tidy(&app) {
+                eprintln!("quattro: folders of merged steps: {e:#}");
+            }
+        });
+    }
     // between turns: what it waits on (a wake-up it set, a build it started …)
     crate::waiting::after_turn(app, t.group.id, (out.ok && !dismissed).then_some((t.member.id, t.run.id)));
     app.wake.notify_one();
