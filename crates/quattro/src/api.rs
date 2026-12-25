@@ -166,6 +166,9 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/reload"), post(reload))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
+        .route(&format!("{g}/cards/{{id}}/facts"), get(card_facts))
+        .route(&format!("{g}/facts"), get(all_facts))
+        .route(&format!("{g}/left"), get(left))
         .route(&format!("{g}/cards/{{id}}/merge"), post(merge_card))
         .route(&format!("{g}/cards/{{id}}/worktree"), post(card_worktree))
         .route(&format!("{g}/runs"), get(list_runs))
@@ -564,8 +567,12 @@ struct Closed {
 /// Closes a thread or opens it again (App::close_thread).
 async fn close_thread(State(app): AppState, Path(key): Path<String>, Json(b): Json<Closed>) -> ApiResult {
     let g = group(&app, &key)?;
-    let by = b.by.as_deref().unwrap_or(BOSS);
-    ok(if b.closed { app.close_thread(g.id, by, &b.result, b.force)? } else { app.reopen_thread(g.id, by)? })
+    let by = b.by.unwrap_or(BOSS.into());
+    if !b.closed {
+        return ok(app.reopen_thread(g.id, &by)?);
+    }
+    let close = move || crate::facts::close_thread(&app, &g, &by, &b.result, b.force);
+    ok(tokio::task::spawn_blocking(close).await??)
 }
 
 async fn delete_group(State(app): AppState, Path(key): Path<String>) -> ApiResult {
@@ -967,7 +974,17 @@ async fn post_message(
 ) -> ApiResult {
     let g = group(&app, &key)?;
     b.sent_from(&app, device);
-    let m = app.post(g.id, b.sender.as_deref().unwrap_or(BOSS), &b.text, &b.extra)?;
+    let m = {
+        // (a step handed in: git is asked about it)
+        let (app, g, extra) = (app.clone(), g.clone(), b.extra.clone());
+        let (sender, text) = (b.sender.clone().unwrap_or(BOSS.into()), std::mem::take(&mut b.text));
+        match extra.step {
+            None => app.post(g.id, &sender, &text, &extra)?,
+            Some(_) => {
+                tokio::task::spawn_blocking(move || crate::facts::post(&app, &g, &sender, &text, &extra)).await??
+            }
+        }
+    };
     let mut out = serde_json::to_value(&m)?;
     // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)
     if b.extra.im {
@@ -1326,7 +1343,7 @@ struct MergeCard {
 async fn merge_card(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<MergeCard>) -> ApiResult {
     let g = group(&app, &key)?;
     let report =
-        tokio::task::spawn_blocking(move || crate::merge::run(&app, &g, id, &b.by, b.branch.as_deref())).await??;
+        tokio::task::spawn_blocking(move || crate::facts::merge(&app, &g, id, &b.by, b.branch.as_deref())).await??;
     ok(report)
 }
 
@@ -1369,7 +1386,33 @@ async fn update_card(
     Json(b): Json<CardChange>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.update_card(g.id, b.by.as_deref().unwrap_or(BOSS), id, b.patch)?)
+    let by = b.by.unwrap_or(BOSS.into());
+    ok(tokio::task::spawn_blocking(move || crate::facts::change(&app, &g, &by, id, b.patch)).await??)
+}
+
+/// What Quattro knew each time the card was handed in, merged or closed, the newest first
+/// (crate::facts::Proof). It stays as it was: afterwards the branch may be gone.
+async fn card_facts(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {
+    let g = group(&app, &key)?;
+    app.db().card(g.id, id)?;
+    ok(app.db().proofs(g.id, Some(id))?)
+}
+
+/// The newest of these for every card of the chat.
+async fn all_facts(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.db().proofs(g.id, None)?)
+}
+
+#[derive(Deserialize)]
+struct LeftQuery {
+    card: Option<i64>,
+}
+
+/// What of a card (or of all of the chat) is not merged or not committed now, before it is closed.
+async fn left(State(app): AppState, Path(key): Path<String>, Query(q): Query<LeftQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(tokio::task::spawn_blocking(move || crate::facts::left(&app, &g, q.card)).await??)
 }
 
 #[derive(Deserialize)]
