@@ -13,7 +13,8 @@
 //! ([`HELD`]): it comes along with the next thing that wakes them, or wakes them itself then. So
 //! nothing said to somebody is lost, whatever it was called.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -28,6 +29,12 @@ use crate::store::{CardPatch, MessageExtra, Store};
 
 /// How long a plain sentence waits for something else to wake its member.
 pub const HELD: Duration = Duration::from_secs(600);
+/// How long a thread with a goal may be at rest before its owner is told, once.
+const STILL: Duration = Duration::from_secs(600);
+/// How often threads at rest are looked for …
+const LOOK_EVERY: Duration = Duration::from_secs(60);
+/// … and, every so many looks, threads that change the same files.
+const FILES_EVERY: u32 = 3;
 /// How soon a message moved back wakes who answers for its chat.
 const BACK: Duration = Duration::from_secs(5);
 /// How much of a progress note is kept as the thread's line.
@@ -448,13 +455,87 @@ impl App {
 
     /// Threads that waited only on this one, now closed, can go on: their owners are woken.
     pub(crate) fn thread_done(&self, closed: &Group) {
-        let free = self.db().freed_by(closed.id).unwrap_or_default();
+        let free = {
+            let db = self.db();
+            db.waiters(closed.id).and_then(|w| db.freed(w)).unwrap_or_default()
+        };
         for g in free {
             let Ok(owner) = self.db().lead(g.id).map(|m| m.name) else { continue };
             let title = closed.title.as_deref().unwrap_or_default();
             self.notify(g.id, Notice::thread_ready(&owner, title, closed.result.as_deref()), &[&owner]);
         }
         self.mark_project(closed);
+    }
+
+    /// Threads that waited on one that was deleted before it was done: the owners of those that wait
+    /// on nothing else decide how to go on.
+    pub(crate) fn thread_gone(&self, gone: &Group, waited: Vec<i64>) {
+        let free = self.db().freed(waited).unwrap_or_default();
+        for g in free {
+            let Ok(owner) = self.db().lead(g.id).map(|m| m.name) else { continue };
+            self.notify(g.id, Notice::thread_gone(&owner, gone.title.as_deref().unwrap_or_default()), &[&owner]);
+        }
+        self.mark_project(gone);
+    }
+
+    /// Tells the owner of each thread that stands still, once: nobody works in it, nothing is
+    /// awaited, and it has no result. Left so, it is shown as stopped (Store::work).
+    fn wake_owners(&self, before: chrono::DateTime<chrono::Utc>) -> Result<()> {
+        let still = self.db().at_rest(before)?;
+        for (g, w) in still {
+            self.notify(g.id, Notice::thread_still(&w.owner, &w.goal), &[&w.owner]);
+            self.db().set_nudged(g.id, true)?;
+            self.mark(g.id);
+        }
+        Ok(())
+    }
+
+    /// Tells two threads whose steps change the same files, once: the owner of the one begun later is
+    /// woken, the other reads it when next at work. Not where one waits on the other.
+    fn warn_same_files(&self) -> Result<()> {
+        let projects: Vec<Group> =
+            self.db().groups()?.into_iter().filter(|g| g.project.is_none() && g.thread_tasks).collect();
+        for p in projects {
+            // the open threads, each with its cards (their branches: `q/<card>-<slug>`)
+            let mut threads = vec![];
+            {
+                let db = self.db();
+                for (id, title, w) in db.work_told(&p, true)? {
+                    let cards: HashSet<i64> = db.cards_light(id)?.iter().map(|c| c.id).collect();
+                    if !cards.is_empty() {
+                        threads.push((id, title, w, cards));
+                    }
+                }
+            }
+            if threads.len() < 2 {
+                continue;
+            }
+            let of = |branch: &str| {
+                let card = branch.strip_prefix("q/")?.split('-').next()?.parse::<i64>().ok()?;
+                threads.iter().position(|(_, _, _, cards)| cards.contains(&card))
+            };
+            // (no repository: nothing to compare)
+            let Ok(branches) = crate::changes::touched(Path::new(&p.cwd), |b| of(b).is_some()) else { continue };
+            let mut files = vec![BTreeSet::new(); threads.len()];
+            for (branch, changed) in branches {
+                if let Some(i) = of(&branch) {
+                    files[i].extend(changed);
+                }
+            }
+            for (i, j) in (0..threads.len()).flat_map(|j| (0..j).map(move |i| (i, j))) {
+                let (first, second) = (&threads[i], &threads[j]);
+                let same: Vec<&str> = files[i].intersection(&files[j]).map(String::as_str).collect();
+                let linked = first.2.after.contains(&second.0) || second.2.after.contains(&first.0);
+                if same.is_empty() || linked || !self.db().told_same_files(first.0, second.0)? {
+                    continue;
+                }
+                let later = Notice::same_files(&second.2.owner, true, (first.0, &first.1, &first.2.owner), &same);
+                self.notify(second.0, later, &[&second.2.owner]);
+                let earlier = Notice::same_files(&first.2.owner, false, (second.0, &second.1, &second.2.owner), &same);
+                self.system_message(first.0, earlier);
+            }
+        }
+        Ok(())
     }
 
     /// Every open thread of its project may stand differently now.
@@ -481,12 +562,34 @@ pub struct Watch {
 }
 
 /// Tells the app how threads stand, whenever that changes. Beside the changes themselves: what comes
-/// in one go is told once, and nothing that holds the store waits for it.
+/// in one go is told once, and nothing that holds the store waits for it. And looks, now and then,
+/// for what nobody says: threads that stand still or get in each other's way.
 pub async fn follow(app: Arc<App>) {
+    let mut look = tokio::time::interval(LOOK_EVERY);
+    let mut looks: u32 = 0;
     loop {
-        app.work.changed.notified().await;
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        tell(&app);
+        tokio::select! {
+            () = app.work.changed.notified() => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                tell(&app);
+            }
+            _ = look.tick() => {
+                looks = looks.wrapping_add(1);
+                if app.draining() {
+                    continue;
+                }
+                let app = app.clone();
+                let files = looks.is_multiple_of(FILES_EVERY);
+                // (git is asked: beside, and one look at a time)
+                let _ = tokio::task::spawn_blocking(move || {
+                    let looked = app.wake_owners(chrono::Utc::now() - STILL);
+                    if let Err(e) = looked.and_then(|()| if files { app.warn_same_files() } else { Ok(()) }) {
+                        eprintln!("quattro: looking after the threads: {e:#}");
+                    }
+                })
+                .await;
+            }
+        }
     }
 }
 
@@ -797,5 +900,120 @@ mod tests {
         assert_eq!(now.name, "lead");
         let has = d.app.db().pending(now.id).unwrap();
         assert!(has[0].id == unread && has[1].text.contains("you answer for this thread"), "{has:?}");
+    }
+
+    #[tokio::test]
+    async fn a_thread_that_stands_still_wakes_its_owner_once() {
+        let d = demo("still");
+        let look = |minutes: i64| {
+            d.work();
+            d.app.wake_owners(chrono::Utc::now() + chrono::Duration::minutes(minutes)).unwrap();
+        };
+        look(-10);
+        assert_eq!(d.woken(), Vec::<String>::new(), "at rest only a moment");
+        look(1);
+        assert_eq!((d.since(), d.work().state.as_str()), (vec!["kai".to_string()], "stopped"));
+        // what the owner says changes nothing, and nobody is woken for it again
+        d.say("kai", "hm");
+        look(1);
+        assert_eq!((d.woken(), d.work().state.as_str()), (vec![], "stopped"));
+        // the boss speaks: a new start
+        d.say(BOSS, "go on");
+        assert_eq!((d.since(), d.work().state.as_str()), (vec!["kai".to_string()], "idle"));
+        look(1);
+        assert_eq!((d.since(), d.work().state.as_str()), (vec!["kai".to_string()], "stopped"));
+        d.step("mira", "done", SaidKind::Finished, None, None).unwrap();
+        d.quiet();
+        assert_eq!(d.work().state, "idle", "a step came back");
+
+        // a program left running is nothing the thread waits for; a wake-up is
+        let wait = |kind: &str| {
+            let w = json!({ "kind": kind, "what": "x", "since": "" });
+            d.app.db().sql(&format!("UPDATE members SET waiting = '{w}' WHERE name = 'kai'"));
+            d.work().state
+        };
+        assert_eq!((wait("process"), wait("wakeup")), ("idle".to_string(), "waits".to_string()));
+        look(1);
+        assert_eq!(d.woken(), Vec::<String>::new());
+        d.app.db().sql("UPDATE members SET waiting = NULL");
+
+        // its owner was stopped by the boss: shown, and left alone
+        d.app.db().sql("UPDATE members SET status = 'stopped' WHERE name = 'kai'");
+        look(1);
+        assert_eq!((d.woken(), d.work().state.as_str()), (vec![], "stopped"));
+        d.app.db().sql("UPDATE members SET status = 'idle'");
+
+        // without a goal (a talk), or done: never
+        d.app.db().set_goal(d.thread, "").unwrap();
+        look(1);
+        d.app.db().set_goal(d.thread, "g").unwrap();
+        d.app.close_thread(d.thread, "kai", "done", true).unwrap();
+        look(1);
+        assert_eq!(d.woken(), Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn a_deleted_thread_frees_those_that_waited_on_it() {
+        let d = demo("gone");
+        let to =
+            |after| To { title: "Next".into(), goal: "g".into(), owner: Some("mira".into()), after, ..To::default() };
+        d.app.open_thread(d.main, "lead", &to(vec![d.thread])).unwrap();
+        let other = d.app.open_thread(d.main, "lead", &to(vec![])).unwrap().id;
+        d.app.open_thread(d.main, "lead", &to(vec![d.thread, other])).unwrap();
+        d.quiet();
+        d.app.delete_group(d.thread).unwrap();
+        assert_eq!(d.since(), ["mira"], "not the one that waits on another too");
+        d.app.close_thread(other, BOSS, "", true).unwrap();
+        d.quiet();
+        // the project itself: nobody is woken on the way
+        d.app.delete_group(d.main).unwrap();
+        assert!(d.woken().is_empty());
+    }
+
+    #[tokio::test]
+    async fn two_threads_that_change_the_same_files_are_told_once() {
+        let d = demo("files");
+        let repo = d.home.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+            let out = crate::changes::git_output(&repo, &[&who, args].concat()).unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        git(&["init", "-q"]);
+        for f in ["a.txt", "b.txt"] {
+            std::fs::write(repo.join(f), "1\n").unwrap();
+        }
+        git(&["add", "."]);
+        git(&["commit", "-qm", "one"]);
+        d.app.db().sql(&format!("UPDATE groups SET cwd = '{}'", repo.to_string_lossy()));
+        let to = To { title: "Header".into(), goal: "g".into(), owner: Some("mira".into()), ..To::default() };
+        let second = d.app.open_thread(d.main, "lead", &to).unwrap().id;
+        let tree = |thread: i64, who: &str| {
+            let card = d.app.create_card(thread, who, "Step", "", Some(who), None, &[]).unwrap().id;
+            let dir = d.home.join(format!("t{card}"));
+            git(&["worktree", "add", "-q", "-b", &format!("q/{card}-step"), &dir.to_string_lossy()]);
+            dir
+        };
+        let (one, two) = (tree(d.thread, "kai"), tree(second, "mira"));
+        d.quiet();
+        std::fs::write(one.join("a.txt"), "2\n").unwrap();
+        std::fs::write(two.join("b.txt"), "2\n").unwrap();
+        d.app.warn_same_files().unwrap();
+        assert_eq!(d.woken(), Vec::<String>::new(), "different files");
+        // one committed, the other not
+        let commit = ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "two"];
+        assert!(crate::changes::git_output(&one, &commit).unwrap().status.success());
+        std::fs::write(two.join("a.txt"), "3\n").unwrap();
+        d.app.warn_same_files().unwrap();
+        assert_eq!(d.since(), ["mira"], "the one begun later makes room");
+        let last = |thread| d.app.db().messages(thread, 0, None, 200).unwrap().pop().unwrap().meta.unwrap();
+        assert_eq!(
+            (&last(second)["params"]["files"], &last(second)["params"]["thread"]),
+            (&json!(["a.txt"]), &json!(d.thread))
+        );
+        assert_eq!(last(d.thread)["params"]["thread"], second, "the other is told too");
+        d.app.warn_same_files().unwrap();
+        assert_eq!(d.woken(), Vec::<String>::new(), "once");
     }
 }
