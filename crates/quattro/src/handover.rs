@@ -1,9 +1,8 @@
-//! Handing over to a newer daemon after an update. Turns of adoptable engines go on there
-//! ([`crate::engine::adoptable`]); one of another engine holds the switch up. While one does, the team
-//! works on: messages reach turns at work, and members whose engine can be handed over start as
-//! always, the others wait ([`crate::places`]). After [`PATIENCE`], or once the boss says so or
-//! writes to a lead that has to wait, the turns that hold it up end at their next safe point; the
-//! next daemon wakes those members, in the same session, with a note to go on.
+//! Handing over to a newer daemon after an update. Running turns go on there, once their engine has
+//! said how to follow them on; one that does not say so holds the switch up. While one does, the team
+//! works on: messages reach turns at work, and members start as always. After [`PATIENCE`], or once
+//! the boss says so, the turns that hold it up end at their next safe point; the next daemon wakes
+//! those members, in the same session, with a note to go on.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -19,7 +18,7 @@ use crate::pause::Cause;
 
 /// How long the switch waits for turns that cannot be handed over.
 const PATIENCE: Duration = Duration::from_secs(3 * 60);
-/// A turn that has not said by then how to follow it on cannot be handed over either.
+/// A turn that has not said by then how to follow it on cannot be handed over.
 const REPORTS: Duration = Duration::from_secs(45);
 /// A message given to a turn at work is on its way to the engine this long.
 const IN_FLIGHT: Duration = Duration::from_secs(3);
@@ -99,15 +98,15 @@ impl App {
             .filter(|run| {
                 running.get(&run.member_id).filter(|h| h.run_id == run.id).is_some_and(|h| {
                     let reported = h.handoff.lock().unwrap_or_else(PoisonError::into_inner).is_some();
-                    !crate::engine::adoptable(&run.engine) || (!reported && silent(&run.started_at))
+                    !reported && silent(&run.started_at)
                 })
             })
             .map(|run| Holds { member: run.member_id, name: run.member })
             .collect()
     }
 
-    /// Leaves the running turns to the next daemon when each can be followed on there (an
-    /// adoptable engine that has reported its handoff); false while some turn has to end here
+    /// Leaves the running turns to the next daemon when each can be followed on there
+    /// (its engine has said how); false while some turn has to end here
     /// first. The runs stay running with their claimed messages, so nobody is woken twice.
     pub fn leave_for_successor(&self) -> anyhow::Result<bool> {
         let db = self.db();
@@ -122,7 +121,7 @@ impl App {
                 // (a turn without a handle is being set up or settled right now: wait for it)
                 let Some(h) = running.get(&run.member_id).filter(|h| h.run_id == run.id) else { return Ok(false) };
                 let state = h.handoff.lock().unwrap_or_else(PoisonError::into_inner).clone();
-                let Some(state) = state.filter(|_| crate::engine::adoptable(&run.engine)) else { return Ok(false) };
+                let Some(state) = state else { return Ok(false) };
                 left.push((run.id, state, h.read_upto.load(Ordering::SeqCst)));
             }
             left
@@ -184,8 +183,8 @@ mod tests {
         _home: tempfile::TempDir,
     }
 
-    /// Mira (Antigravity) is at work when the update comes.
-    fn desk(lead: &str) -> (Desk, Turn) {
+    /// Mira is at work when the update comes, and the engine has not said how to follow it on.
+    fn desk() -> (Desk, Turn) {
         let home = tempfile::tempdir().unwrap();
         let cfg =
             Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
@@ -194,13 +193,14 @@ mod tests {
         let (group, lead, kai, mira) = {
             let db = app.db();
             let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap().id;
-            let lead = db.create_member(g, "lead", true, &of(lead)).unwrap();
+            let lead = db.create_member(g, "lead", true, &of("claude")).unwrap();
             let kai = db.create_member(g, "kai", false, &of("agy")).unwrap();
             (g, lead, kai, db.create_member(g, "mira", false, &of("agy")).unwrap())
         };
         let d = Desk { app, group, lead, kai, mira, _home: home };
         d.say("@mira go");
         let turn = prepare(&d.app, &d.mira).unwrap();
+        d.app.db().sql("UPDATE runs SET started_at = '2026-01-01T10:00:00.000+08:00'");
         d.app.hand_over();
         look(&d.app);
         (d, turn)
@@ -228,10 +228,10 @@ mod tests {
     }
 
     /// The lead starts though the switch waits and the limit is reached, and hears what the boss
-    /// writes to it at work; an engine that cannot be handed over starts nothing and says why.
+    /// writes to it at work; another member waits for a place, as without an update.
     #[tokio::test]
     async fn the_boss_reaches_the_lead_while_an_update_waits() {
-        let (d, mira) = desk("claude");
+        let (d, mira) = desk();
         assert_eq!(d.app.handover.waits_for(), ["mira"]);
         assert!(!d.app.leave_for_successor().unwrap());
         d.say("@kai you too");
@@ -239,7 +239,7 @@ mod tests {
         let turns = d.begin();
         assert_eq!(turns.len(), 1);
         assert_eq!(d.app.db().member(d.lead.id).unwrap().status, "working");
-        assert_eq!(d.waits(&d.kai).as_deref(), Some("update"));
+        assert_eq!(d.waits(&d.kai).as_deref(), Some("place"));
         d.say("and one more thing");
         assert!(d.app.db().pending(d.lead.id).unwrap().is_empty(), "given to the turn at work");
 
@@ -259,7 +259,7 @@ mod tests {
     /// member goes on with the next daemon: same session, same messages, a note.
     #[tokio::test]
     async fn the_switch_waits_only_so_long() {
-        let (d, mira) = desk("claude");
+        let (d, mira) = desk();
         mira.safe_point();
         assert!(!mira.was_cut(), "not yet");
         d.app.handover.inner().since = Instant::now().checked_sub(PATIENCE);
@@ -274,16 +274,5 @@ mod tests {
         assert!(d.app.leave_for_successor().unwrap());
         let told: Vec<String> = d.app.db().pending(m.id).unwrap().into_iter().map(|m| m.text).collect();
         assert!(told.len() == 2 && told[0] == "@mira go" && told[1].contains("mira will continue"), "{told:?}");
-    }
-
-    /// A lead whose own engine cannot be handed over: the boss's message brings the switch at once.
-    #[tokio::test]
-    async fn the_boss_does_not_wait_for_a_lead_that_cannot_be_handed_over() {
-        let (d, mira) = desk("agy");
-        d.say("are you there?");
-        assert!(d.begin().is_empty());
-        look(&d.app);
-        mira.safe_point();
-        assert!(mira.was_cut());
     }
 }

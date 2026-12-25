@@ -69,3 +69,8 @@
 :root[data-look="new"] .desktop[data-page] :is(.dock-toggle, .dock-resize) {
   visibility: visible;
 }
+
+/* the side panel itself (design/css/side.css) */
+.panel.rp {
+  background: var(--surface-side);
+}

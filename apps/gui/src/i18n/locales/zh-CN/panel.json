@@ -36,5 +36,52 @@
     "threadTasks": "thread 就是任务",
     "threadTasksHelp": "每个 thread 有目标、负责人和状态，任务是其中的步骤。随时可以关掉，内容都在。"
   },
-  "resizeMembers": "调整成员区的高度"
+  "resizeMembers": "调整成员区的高度",
+  "thread": {
+    "state": {
+      "asks": "等你处理",
+      "working": "进行中",
+      "waits": "等待中",
+      "idle": "未开始",
+      "rest": "暂停中",
+      "stopped": "已停止",
+      "failed": "失败",
+      "done": "已完成"
+    },
+    "steps": "{{total}} 步完成 {{done}} 步",
+    "took": "用时 {{time}}",
+    "live": "进行中",
+    "next": "待开始",
+    "finished_other": "已完成 {{count}} 步",
+    "changes": "改动",
+    "files_other": "{{count}} 个文件",
+    "moreFiles_other": "还有 {{count}} 个",
+    "also": "“{{threads}}”也改了这个文件",
+    "checks": "检查",
+    "passed_other": "{{count}} 项检查通过",
+    "noChecks": "没有检查记录",
+    "checkFailed": "{{check}}：未通过",
+    "changed": "改动",
+    "noFiles": "没有改动文件",
+    "openStep": "打开这一步",
+    "owner": "负责人",
+    "noOwner": "还没有负责人",
+    "changeOwner": "更换负责人",
+    "goal": "目标",
+    "noGoal": "还没写目标",
+    "editGoal": "修改目标",
+    "words": "你的原话",
+    "showWords": "在聊天里查看",
+    "again": "重试",
+    "waitsOn": "等“{{what}}”",
+    "noSteps": "{{name}} 拆分好工作后，这里会列出步骤，下面是改动的文件。",
+    "noStepsIdle": "还没人开始。在 thread 里说一句，就会有人接手。",
+    "draft": "目标、步骤和改动会显示在这里。"
+  },
+  "team": {
+    "members": "成员",
+    "free": "空闲",
+    "add": "添加成员",
+    "tasks_other": "{{count}} 个未完成任务"
+  }
 }

@@ -15,10 +15,11 @@ export interface Loaded<T, V> {
   error?: unknown;
 }
 
-export function useLoadedDetail<T, V>(load: (item: T) => Promise<V>) {
+/** `kept`: what was open when the list was left, shown again at once. */
+export function useLoadedDetail<T, V>(load: (item: T) => Promise<V>, kept?: Loaded<T, V> | null) {
   // what was clicked (a row marks it at once) and what the dialog shows
-  const [asked, setAsked] = useState<T | null>(null);
-  const [shown, setShown] = useState<Loaded<T, V> | null>(null);
+  const [asked, setAsked] = useState<T | null>(kept?.item ?? null);
+  const [shown, setShown] = useState<Loaded<T, V> | null>(kept ?? null);
   const [tick, setTick] = useState(0);
   const loadRef = useRef(load);
   const showing = useRef(false);
