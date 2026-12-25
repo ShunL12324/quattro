@@ -61,13 +61,15 @@ export function Avatar({
   seed?: string;
   size?: keyof typeof SIZES;
   title?: string;
-  /** the member is working: the kit's turning arc (design/css/identity.css .av.is-working) */
+  /** the member is working: the kit's activity dot (design/css/identity.css .av.is-working) */
   working?: boolean;
 }) {
   const html = useMemo(() => {
     const resolved = form || (seed ? figureFor(seed) : "");
+    if (resolved === "wheel")
+      return '<svg class="self" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="9" r="3.6"/><path d="M5.4 19.1c.3-3.3 2.6-5.2 6.6-5.2s6.3 1.9 6.6 5.2a10 10 0 0 1-13.2 0Z"/></svg>';
     const head = headOf(resolved);
-    // (the silver forms stay for the boss and the launch page)
+    // (the launch page still uses the silver forms)
     return head
       ? `<img class="face" src="${head}" alt="" draggable="false">`
       : resolved

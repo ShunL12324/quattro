@@ -70,8 +70,8 @@ export interface Resources {
       "unread_one": "{{count}} unread";
       "unread_other": "{{count}} unread";
       "mentioned": "Someone @-mentioned you";
-      "decide": "Decide";
-      "decideCount": "Decide {{count}}";
+      "decide": "Your call";
+      "decideCount": "Your call {{count}}";
       "settings": "Settings";
       "settingsKeys": "Settings ({{keys}})";
       "theme": "Switch theme";
@@ -500,7 +500,7 @@ export interface Resources {
       "waiting": "Your call";
       "options": "Options";
       "recommended": "Recommended";
-      "otherReply": "Or type another reply…";
+      "otherReply": "Or write your own";
       "confirm": "Confirm";
       "sending": "Sending your answer";
       "reply": "Reply";
@@ -578,7 +578,7 @@ export interface Resources {
     };
     "flag": {
       "blocked": "Blocked";
-      "needs": "Needs your decision";
+      "needs": "Your call";
     };
     "effort": {
       "none": "Off";
@@ -792,14 +792,14 @@ export interface Resources {
       "count_one": "{{count}} member";
       "count_other": "{{count}} members";
       "add": "Add a member yourself (the lead usually recruits as needed)";
-      "error": "Last turn failed";
+      "error": "Failed";
       "stopped": "Stopped";
       "resting": "Resting";
       "fold": "Show or hide the team";
     };
     "waiting": {
       "card": "Waiting on #{{card}} {{what}}";
-      "other": "Waits on {{what}}";
+      "other": "Waits for {{what}}";
       "wakeup": "Waits for a wake-up";
       "review": "Waiting for lead review";
       "boss": "Your call";
@@ -811,10 +811,14 @@ export interface Resources {
       "total": "total";
       "recent": "Recent steps";
       "openAsk": "Open this decision";
-      "limited": "limited";
+      "limited": "Out of quota";
       "limitedTip": "{{engine}} has used up its allowance; no new turns for now";
-      "asks": "Has a question for you";
+      "asks": "Your call";
       "answer": "Answer";
+      "queued": "Queued";
+      "check": "Waits for a check";
+      "review": "Waits for review";
+      "card": "Waits for {{what}}";
     };
     "live": {
       "profile": "Member details";
@@ -934,7 +938,7 @@ export interface Resources {
       "justStarted": "Just started";
       "worked": "Working for {{time}}";
       "waited": "Waiting for {{time}}";
-      "wakes": "Wakes {{time}}";
+      "wakes": "Back {{time}}";
     };
     "idle": {
       "since": "Idle for {{time}}";

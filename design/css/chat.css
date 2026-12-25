@@ -1,6 +1,6 @@
 /* Chat stream primitives (slice D2) */
 :root {
-  --avatar-chat: 34px;
+  --avatar-chat: 28px;
   --row-gap: var(--u6);
   --flash-duration: 1.4s;
 }
@@ -1007,4 +1007,9 @@
 .steps > .stack .metrics > span:nth-child(2),
 .steps > .stack .metrics time {
   min-width: 0;
+}
+
+/* Retain the speaker's name, link and time, and align the start of each line. */
+.vrow[data-followup] :is(.message > .message-who, .message > .av, .own-row > .av) {
+  visibility: hidden;
 }

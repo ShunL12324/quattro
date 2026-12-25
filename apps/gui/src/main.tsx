@@ -14,6 +14,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import App from "./app/App";
+import { installSurfaces } from "./design/surfaces";
 import { initI18n } from "./i18n";
 import { initialPrefs, startPrefs } from "./lib/prefs";
 import { startUpdater } from "./lib/updater";
@@ -22,6 +23,7 @@ import { installTooltip } from "./ui/tooltip";
 // theme and motion from the app settings (motion plays by default, whatever the OS says),
 // then the update check
 startPrefs();
+installSurfaces();
 startUpdater();
 installTooltip();
 

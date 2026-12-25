@@ -207,7 +207,13 @@ export function useLastRun(groupId: number, m: Member, on: boolean) {
 }
 
 /** "等待：cargo build", "等 #196：<title>", "等负责人审核 #105", "待你决定 #111" (no number without a card). */
-export function waitingText(w: Waiting) {
+export function waitingText(w: Waiting, short = false) {
+  if (short) {
+    if (w.kind === "memory" || w.kind === "place") return i18n.t("members:row.queued");
+    if (w.kind === "wakeup") return i18n.t("members:row.check");
+    if (w.kind === "review") return i18n.t("members:row.review");
+    if (w.kind === "card" && w.what) return i18n.t("members:row.card", { what: w.what });
+  }
   const n = w.card !== null ? ` #${w.card}` : "";
   if (w.kind === "memory" || w.kind === "place") return i18n.t(`members:waiting.${w.kind}`);
   if (w.kind === "review") return i18n.t("members:waiting.review") + n;

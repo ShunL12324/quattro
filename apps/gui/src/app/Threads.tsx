@@ -145,6 +145,7 @@ export function ThreadList({
   const active = useStore((s) => (s.view === "office" ? null : s.active));
   const members = useTeam(useStore((s) => s.active) ?? project);
   const forms = useForms(members);
+  const lead = members.find((m) => m.is_lead)?.name;
   const list = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   const [allDone, setAllDone] = useState(false);
@@ -257,6 +258,7 @@ export function ThreadList({
                   menuOpen={menu?.id === r.id}
                   inset={r.inset}
                   forms={forms}
+                  lead={lead}
                   onOpen={() => {
                     onPick?.();
                     void actions.open(r.id);
@@ -291,9 +293,6 @@ export function ThreadList({
   );
 }
 
-/** How many of those at work a row shows. */
-const FACES = 3;
-
 /** Moves the focus to the row above or below in the same list, or to its first or last (±Infinity);
  *  above the first is the find field (the pane has one). */
 function stepRow(row: HTMLElement, by: number) {
@@ -311,6 +310,7 @@ function ThreadRow({
   menuOpen,
   inset,
   forms,
+  lead,
   onOpen,
   onMenu,
   onRename,
@@ -323,6 +323,7 @@ function ThreadRow({
   menuOpen: boolean;
   inset: boolean;
   forms: Record<string, string>;
+  lead?: string;
   onOpen: () => void;
   onMenu: (pos: { x: number; y: number }, row: HTMLElement) => void;
   onRename: () => void;
@@ -333,6 +334,15 @@ function ThreadRow({
   // split off another thread than main, which is not right above it: a mark says so
   const from = useStore((s) => (inset ? undefined : s.groups.find((x) => x.id === g.origin?.thread)));
   const last = g.last_line;
+  const count = g.closed_at ? 0 : (g.waiting ?? 0);
+  const question = useStore((s) => (count ? s.asks[g.id]?.at(-1)?.text : undefined));
+  const preview =
+    count && question
+      ? plain(question)
+      : last &&
+        (count || last.who === lead
+          ? plain(last.text)
+          : t("threads.line", { who: last.who === "boss" ? t("threads.you") : last.who, text: plain(last.text) }));
   const at = g.closed_at ?? g.last_at;
   const names = (list: string[]) => list.join(t("common:listSeparator"));
   const busy = g.closed_at ? [] : (g.at_work ?? []);
@@ -376,37 +386,31 @@ function ThreadRow({
         </span>
         {at && <time>{shortWhen(at)}</time>}
       </span>
-      <span className="thread-last">
-        <span className="clip fill">
-          {draft ? (
-            <>
-              <em>[{t("threads.draft")}]</em> {draft}
-            </>
-          ) : g.closed_at ? (
-            g.result || t("threads.closed")
-          ) : g.draft ? (
-            t("threads.notBegun")
-          ) : (
-            last &&
-            t("threads.line", { who: last.who === "boss" ? t("threads.you") : last.who, text: plain(last.text) })
-          )}
+      <span
+        className="thread-last"
+        data-need={count && !draft ? "ask" : undefined}
+        aria-description={count ? t("rail.waiting", { count }) : undefined}
+      >
+        <span
+          className="clip fill"
+          {...(from?.project !== undefined ? tip(t("threads.split", { thread: threadTitle(from) })) : {})}
+        >
+          {draft
+            ? t("threads.line", { who: t("threads.draft"), text: draft })
+            : g.closed_at
+              ? g.result || t("threads.closed")
+              : g.draft
+                ? t("threads.notBegun")
+                : preview || (count ? t("rail.decide") : "")}
         </span>
-        {from && from.project !== undefined && (
-          <span className="thread-split" {...tip(t("threads.split", { thread: threadTitle(from) }))}>
-            <Icon name="branch" size={12} />
-          </span>
-        )}
-        {who.length > 0 && (
+        {!count && busy.length > 0 && (
           <span className="thread-faces" {...tip(who.join(" · "))}>
-            {[...busy, ...waiting].slice(0, FACES).map((n) => (
-              <Avatar key={n} form={forms[n]} seed={n} size="sm" working={busy.includes(n)} />
-            ))}
+            <Avatar form={forms[busy[0]]} seed={busy[0]} size="sm" working />
           </span>
         )}
-        {!!g.waiting && !g.closed_at && (
-          <span className="pill need" {...tip(t("rail.waiting", { count: g.waiting }))}>
-            <Icon name="beacon" size={12} />
-            {t("rail.decide")}
+        {(count > 1 || (count > 0 && draft)) && (
+          <span className="thread-call" {...tip(t("rail.waiting", { count }))}>
+            {count > 1 ? count : t("rail.decide")}
           </span>
         )}
         {unread > 0 && (

@@ -68,7 +68,7 @@
 
 .decision:not(.answered) :is(h2, h3) {
   margin: var(--u2) 0 0;
-  font: var(--title);
+  font: var(--heading);
   letter-spacing: -0.02em;
   color: var(--ink);
 }
@@ -116,10 +116,10 @@
   min-height: var(--decision-option-h);
   padding: var(--u3) var(--u5);
   border-radius: var(--r-choice);
-  background: transparent;
+  background: var(--surface-answer);
   box-shadow: var(--edge-choice);
   font: var(--label);
-  color: var(--muted);
+  color: var(--ink);
   text-align: left;
   white-space: normal;
 }
@@ -143,7 +143,7 @@
 
 .choice-letter {
   flex: none;
-  font: var(--code);
+  font: var(--micro);
   color: var(--dim);
 }
 

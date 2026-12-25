@@ -1,5 +1,4 @@
-// The moving selection uses the label bounds for panel underlines and the whole button
-// for segmented plates. The kit hands the paint back to the active item on arrival.
+// The moving selection follows the whole button. The kit hands the paint back to the active item on arrival.
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { animate } from "../design/motion";
@@ -42,7 +41,7 @@ export function Seg<T extends string>({
     if (!seg || before === value) return;
     const pick = (v: string) => {
       const button = seg.querySelector<HTMLElement>(`button[data-v="${CSS.escape(v)}"]`);
-      return button?.querySelector<HTMLElement>(".panel-tab-label") ?? button;
+      return button;
     };
     const target = pick(value);
     // A second press continues from the in-flight indicator.

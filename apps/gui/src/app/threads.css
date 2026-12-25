@@ -148,8 +148,13 @@
     align-items: stretch;
     justify-content: center;
     gap: 0;
-    height: 48px;
-    min-height: 48px;
+    height: 50px;
+    min-height: 50px;
+  }
+
+  .thread-find input::placeholder {
+    color: var(--dim);
+    opacity: 1;
   }
 
   .thread-row.inset {
@@ -190,34 +195,23 @@
     color: var(--muted);
   }
 
-  .thread-last em {
+  .thread-row .thread-last[data-need="ask"],
+  .thread-call {
     color: var(--warn);
-    font-style: normal;
   }
 
-  .thread-split,
+  .thread-call,
   .thread-faces {
-    display: flex;
     flex: none;
   }
 
   .thread-faces {
-    gap: var(--u2);
+    display: flex;
     margin-right: var(--u1);
   }
 
   .thread-faces > .av {
     --s: 16px;
-  }
-
-  .thread-row .pill {
-    flex: none;
-    height: 17px;
-  }
-
-  /* the open one still says that it waits for an answer */
-  .group-row.thread-row.selected .pill {
-    display: inline-flex;
   }
 
   .thread-new {

@@ -465,7 +465,23 @@
 .work-list > .seg:lang(en) button {
   flex: 1 1 auto;
 }
-/* The tab remains a full-height target. Only its label anchors the underline. */
+/* A tab keeps the full target even at the smallest panel width. */
+.work-list > .seg.panel-tabs:lang(en) {
+  gap: 0;
+  margin-inline: var(--u1);
+  width: auto;
+}
+.work-list > .seg.panel-tabs:lang(en) button {
+  font-size: var(--text-meta);
+  padding-inline: 0;
+  letter-spacing: -0.01em;
+}
+@container (max-width: 355px) {
+  .work-list > .seg.panel-tabs:lang(en) {
+    margin-inline: calc(-1 * var(--u2));
+  }
+}
+
 .work-list > .seg button[aria-pressed]:not(:disabled),
 .work-list > .seg .thumb {
   background: none;
@@ -494,16 +510,16 @@
   visibility: hidden;
   font-weight: var(--weight-medium);
 }
-/* Swap between a single moving line and the selected label in the same frame. */
-.work-list > .seg:not([data-sliding]) [aria-pressed="true"] .panel-tab-label::after,
-.work-list > .seg > .thumb::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 var(--hair);
-  height: var(--hair);
-  border-radius: var(--radius-pill);
-  background: var(--dot-strong);
+/* One travelling surface sits underneath a full-size tab while its label stays still. */
+.work-list > .seg:not([data-sliding]) button[aria-pressed="true"]:not(:disabled),
+.work-list > .seg > .thumb {
+  background: var(--surface-tab);
+  box-shadow: var(--depth-tab);
+  border-radius: var(--r-row);
+  -webkit-backdrop-filter: var(--filter-tab);
+  backdrop-filter: var(--filter-tab);
 }
+
 @container (max-width:318px) {
   .metrics {
     gap: var(--sm);
@@ -681,7 +697,7 @@
   font-weight: var(--strong);
 }
 .board-stage[data-stage="doing"] .task-body {
-  font-weight: var(--strong);
+  font-weight: var(--weight-regular);
   color: var(--ink);
 }
 .board-stage[data-stage="todo"] .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
@@ -713,11 +729,11 @@
 }
 .task-flag.bad {
   color: var(--bad);
-  font-weight: var(--strong);
+  font-weight: var(--weight-regular);
 }
 .task-flag.warn {
   color: var(--warn);
-  font-weight: var(--strong);
+  font-weight: var(--weight-regular);
 }
 .task-flag.dim {
   color: var(--dim);

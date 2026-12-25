@@ -24,17 +24,18 @@
   grid-area: 1 / 1;
 }
 
-/* design .history: it fades out under the group header and into the dock. It scrolls from the top;
- * the browser's scroll anchoring holds the rows in view when rows above them change (ChatView.tsx). */
+/* The overlap is padding in the virtual list, never an offset on its measured rows. */
+.chat-pane > .main-body {
+  margin-top: calc(-1 * var(--under-head));
+}
+
 .history {
   display: flex;
   flex-direction: column;
+  margin-bottom: calc(-1 * var(--under-dock));
   overflow: hidden auto;
-}
-
-/* The app wraps .dock inside .compose-area (for OfflineBanner), so mirror find.css's fade rule. */
-.conversation:has(.dock > .jump-latest:not([hidden])) > .history {
-  mask-image: linear-gradient(transparent, #000 var(--row), #000 calc(100% - var(--row-xl)), transparent);
+  scroll-padding-block: var(--under-head) var(--under-dock);
+  mask-image: linear-gradient(transparent, black var(--lg), black calc(100% - var(--lg)), transparent);
 }
 
 /* the group header, the messages and the composer share one centred column */
@@ -51,7 +52,7 @@
   flex: none;
   min-height: 100%;
   gap: 0;
-  padding-top: 0;
+  padding-block: var(--under-head) calc(var(--under-dock) + var(--lg));
 }
 
 /* A row of the list: the kit's space between rows (.stream --row-gap) is its top padding, so it is part of

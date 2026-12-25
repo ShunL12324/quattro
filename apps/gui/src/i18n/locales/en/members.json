@@ -10,14 +10,14 @@
     "count_one": "{{count}} member",
     "count_other": "{{count}} members",
     "add": "Add a member yourself (the lead usually recruits as needed)",
-    "error": "Last turn failed",
+    "error": "Failed",
     "stopped": "Stopped",
     "resting": "Resting",
     "fold": "Show or hide the team"
   },
   "waiting": {
     "card": "Waiting on #{{card}} {{what}}",
-    "other": "Waits on {{what}}",
+    "other": "Waits for {{what}}",
     "wakeup": "Waits for a wake-up",
     "review": "Waiting for lead review",
     "boss": "Your call",
@@ -29,10 +29,14 @@
     "total": "total",
     "recent": "Recent steps",
     "openAsk": "Open this decision",
-    "limited": "limited",
+    "limited": "Out of quota",
     "limitedTip": "{{engine}} has used up its allowance; no new turns for now",
-    "asks": "Has a question for you",
-    "answer": "Answer"
+    "asks": "Your call",
+    "answer": "Answer",
+    "queued": "Queued",
+    "check": "Waits for a check",
+    "review": "Waits for review",
+    "card": "Waits for {{what}}"
   },
   "live": {
     "profile": "Member details",
@@ -152,7 +156,7 @@
     "justStarted": "Just started",
     "worked": "Working for {{time}}",
     "waited": "Waiting for {{time}}",
-    "wakes": "Wakes {{time}}"
+    "wakes": "Back {{time}}"
   },
   "idle": {
     "since": "Idle for {{time}}",
