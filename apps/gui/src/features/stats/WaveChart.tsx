@@ -356,7 +356,7 @@ export function WaveChart({ data }: { data: TokenStats }) {
       if (pw > 0 && pw !== popoverWidth) setPopoverWidth(pw);
     }
     if (stage) {
-      const scrollHost = stage.closest(".settings-body");
+      const scrollHost = stage.closest(".settings-content") ?? stage.closest(".settings-body");
       const needed = (pop?.getBoundingClientRect().height ?? 96) + 12;
       const roomAbove = scrollHost
         ? stage.getBoundingClientRect().top - scrollHost.getBoundingClientRect().top

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon, LogoMark } from "../design";
+import { MarkdownBody } from "../features/chat/Markdown";
 import { LaunchEditor } from "../features/engines/LaunchEditor";
 import { UsageScript } from "../features/engines/UsageScript";
 import { reloadEngines } from "../features/members/models";
@@ -40,6 +41,7 @@ import { actions, type SettingsSection, useStore } from "../lib/store";
 import { checkForUpdate, installUpdate, setAutoUpdate, updatable, useAutoUpdate, useUpdate } from "../lib/updater";
 import { DialogLayer } from "../ui/Dialog";
 import { Help, Toggle } from "../ui/Form";
+import { PaneState } from "../ui/PaneState";
 import { Select } from "../ui/Select";
 import { tip } from "../ui/tooltip";
 import { Unfold } from "../ui/Unfold";
@@ -58,6 +60,7 @@ const SECTIONS: { id: SettingsSection; icon: string }[] = [
 ];
 
 const REPO = "https://github.com/ShunL12324/quattro";
+const EMPTY_NAMES = new Set<string>();
 
 /** Visual theme preview cards using real [data-theme="dark"] / [data-theme="light"] tokens. */
 function ThemeCards({ value, onChange }: { value: ThemePref; onChange: (v: ThemePref) => void }) {
@@ -197,6 +200,7 @@ function PxStepper({
 function NotificationsSection() {
   const { t } = useTranslation("settings");
   const prefs = usePrefs();
+  const muted = prefs.notify === "mute";
   const options: { value: NotifyPref; label: string; help: string }[] = [
     { value: "all", label: t("notifications.all"), help: t("notifications.allHelp") },
     { value: "mentions", label: t("notifications.mentions"), help: t("notifications.mentionsHelp") },
@@ -222,8 +226,13 @@ function NotificationsSection() {
           </button>
         ))}
       </div>
-      <Row title={t("notifications.sound")} help={t("notifications.soundHelp")}>
-        <Toggle on={prefs.notifySound} onChange={(on) => setPref("notifySound", on)} label={t("notifications.sound")} />
+      <Row title={t("notifications.sound")} help={t("notifications.soundHelp")} disabled={muted}>
+        <Toggle
+          on={prefs.notifySound}
+          disabled={muted}
+          onChange={(on) => setPref("notifySound", on)}
+          label={t("notifications.sound")}
+        />
       </Row>
     </div>
   );
@@ -234,7 +243,11 @@ function UpdateSection({ version }: { version: string | null }) {
   const state = useUpdate();
   const auto = useAutoUpdate();
   const busy = state.kind === "checking" || state.kind === "downloading" || state.kind === "restarting";
-  const current = t("update.current", { version: version ?? (inTauri ? "—" : t("about.browser")) });
+  const current = version
+    ? t("update.current", { version })
+    : inTauri
+      ? t("update.current", { version: "—" })
+      : t("update.currentBrowser");
 
   if (!updatable) {
     return (
@@ -249,41 +262,52 @@ function UpdateSection({ version }: { version: string | null }) {
       ? t("update.status.checking")
       : state.kind === "latest"
         ? t("update.status.latest", { time: fullTime(new Date(state.at).toISOString()) })
-        : state.kind === "ready"
-          ? t("update.status.ready", { version: state.update.version })
-          : state.kind === "downloading"
-            ? state.percent === null
-              ? t("update.status.downloading")
-              : t("update.status.downloadingPercent", { percent: state.percent })
-            : state.kind === "restarting"
-              ? t("update.status.restarting")
-              : state.kind === "failed"
-                ? t("update.status.failed", { error: state.error })
-                : t("update.status.never");
+        : state.kind === "downloading"
+          ? state.percent === null
+            ? t("update.status.downloading")
+            : t("update.status.downloadingPercent", { percent: state.percent })
+          : state.kind === "restarting"
+            ? t("update.status.restarting")
+            : state.kind === "ready" || state.kind === "failed"
+              ? undefined
+              : t("update.status.never");
 
   return (
     <div className="stack">
       {state.kind === "ready" && (
         <div className="update-note">
-          <span className="update-note-icon">
-            <Icon name="update" size={20} />
-          </span>
-          <div className="update-note-copy">
-            <b>{t("update.status.ready", { version: state.update.version })}</b>
-            <small>{t("update.note")}</small>
+          <div className="update-note-head">
+            <span className="update-note-icon">
+              <Icon name="update" size={20} />
+            </span>
+            <div className="update-note-copy">
+              <b>{t("update.status.ready", { version: state.update.version })}</b>
+              <small>{t("update.note")}</small>
+            </div>
+            <button type="button" className="btn mini primary" onClick={() => void installUpdate()}>
+              {t("update.install")}
+            </button>
           </div>
-          <button type="button" className="btn mini primary" onClick={() => void installUpdate()}>
-            {t("update.install")}
-          </button>
+          {state.update.body && (
+            <div className="aset-notes">
+              <MarkdownBody text={state.update.body} names={EMPTY_NAMES} />
+            </div>
+          )}
         </div>
       )}
-      {state.kind === "ready" && state.update.body && <p className="aset-notes">{state.update.body}</p>}
+      {state.kind === "failed" && (
+        <PaneState
+          text={
+            state.update
+              ? t("update.status.installFailedTitle", { version: state.update.version })
+              : t("update.status.failedTitle")
+          }
+          error={state.error}
+          onRetry={() => void (state.update ? installUpdate() : checkForUpdate())}
+        />
+      )}
       <Row title={current} help={status}>
-        {state.kind === "ready" ? null : state.kind === "failed" && state.update ? (
-          <button type="button" className="btn mini primary" onClick={() => void installUpdate()}>
-            {t("update.install")}
-          </button>
-        ) : (
+        {state.kind === "ready" || state.kind === "failed" ? null : (
           <button type="button" className="btn mini" disabled={busy} onClick={() => void checkForUpdate()}>
             <Icon name="retry" size={14} />
             {t("update.check")}
@@ -342,7 +366,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
             <div className="aset-qr aset-qr--wait" />
           )}
           <div className="aset-im-steps">
-            <span className="aset-row-title">
+            <span className="aset-im-step-title">
               {step?.state === "scanned"
                 ? t("im.scanned")
                 : step?.state === "need_code"
@@ -383,11 +407,13 @@ function ImChannel({ ch }: { ch: ImStatus }) {
         <Row
           title={name}
           help={
-            ch.login?.error
-              ? t("im.loginFailed", { error: ch.login.error })
-              : ch.stale
-                ? t("im.stale")
-                : t("im.loggedOut")
+            ch.login?.error ? (
+              <span className="aset-im-error">{t("im.loginFailed", { error: ch.login.error })}</span>
+            ) : ch.stale ? (
+              t("im.stale")
+            ) : (
+              t("im.loggedOut")
+            )
           }
         >
           <button
@@ -433,7 +459,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
         {on.length ? (
           on.map((g) => (
             <span key={g.id} className={`aset-im-group ${ch.focus === g.id ? "is-focus" : ""}`}>
-              #{g.id} {g.name}
+              {g.name}
               {ch.focus === g.id && <span className="aset-im-focus">{t("im.focused")}</span>}
             </span>
           ))
@@ -452,9 +478,13 @@ function ChannelsSection() {
     <div className="stack">
       <p className="settings-note">{t("im.help")}</p>
       {channels.length ? (
-        channels.map((c) => <ImChannel key={c.id} ch={c} />)
+        <div className="wx-list">
+          {channels.map((c) => (
+            <ImChannel key={c.id} ch={c} />
+          ))}
+        </div>
       ) : (
-        <p className="settings-note">{t("im.empty")}</p>
+        <PaneState text={t("im.empty")} />
       )}
     </div>
   );
@@ -469,7 +499,8 @@ function AboutSection({
   daemon: string | null;
   base: string | undefined;
 }) {
-  const { t } = useTranslation("settings");
+  const { t } = useTranslation(["settings", "common"]);
+  const [copiedAddr, setCopiedAddr] = useState(false);
   const openRepo = async () => {
     if (inTauri) {
       const { openUrl } = await import("@tauri-apps/plugin-opener");
@@ -478,9 +509,15 @@ function AboutSection({
       window.open(REPO, "_blank", "noopener,noreferrer");
     }
   };
-  const versionLabel = version ?? (inTauri ? "—" : t("about.browser"));
-  const subtitle = [...(version ? [version] : inTauri ? [] : [t("about.browser")]), t("about.desktop")].join(" · ");
+  const subtitle = inTauri ? (version ? `${version} · ${t("about.desktop")}` : t("about.desktop")) : t("about.browser");
   const hostAddr = base?.replace(/^https?:\/\//, "");
+  const copyAddr = () => {
+    if (!hostAddr) return;
+    void navigator.clipboard?.writeText(hostAddr).then(() => {
+      setCopiedAddr(true);
+      window.setTimeout(() => setCopiedAddr(false), 1600);
+    });
+  };
   return (
     <div className="about-panel">
       <div className="about-hero">
@@ -490,14 +527,25 @@ function AboutSection({
         <p>{t("about.tagline")}</p>
       </div>
       <div className="about-rows">
-        <Row title={t("about.app")}>
-          <span className="about-value">{versionLabel}</span>
-        </Row>
         <Row title={t("about.daemon")}>
-          <span className="about-value">
-            {daemon ? (hostAddr ? `${daemon} · ${hostAddr}` : daemon) : t("about.notConnected")}
-          </span>
+          <span className="about-value">{daemon ?? t("about.notConnected")}</span>
         </Row>
+        {hostAddr && (
+          <Row title={t("about.address")}>
+            <div className="about-addr">
+              <button
+                type="button"
+                className="btn ghost icon sm"
+                onClick={copyAddr}
+                aria-label={copiedAddr ? t("about.copied") : t("common:action.copy")}
+                {...tip(copiedAddr ? t("about.copied") : t("common:action.copy"))}
+              >
+                <Icon name={copiedAddr ? "check" : "copy"} size={14} />
+              </button>
+              <span className="about-value">{hostAddr}</span>
+            </div>
+          </Row>
+        )}
         <Row title={t("about.source")}>
           <a
             className="about-link"
@@ -708,80 +756,84 @@ export function Settings() {
             </div>
           </aside>
           <section className="settings-body" role="tabpanel" aria-label={t(`sections.${section}`)}>
-            <h2>{t(`sections.${section}`)}</h2>
-            {section === "appearance" && (
-              <div className="stack">
-                <ThemeCards value={prefs.theme} onChange={(v) => setPref("theme", v)} />
-                <Row title={t("appearance.language")}>
-                  <Select
-                    label={t("appearance.language")}
-                    value={prefs.locale}
-                    onChange={(v) => setPref("locale", v as LocalePref)}
-                    items={[
-                      { id: "system", label: t("appearance.followSystem"), tag: resolved },
-                      // each language by its own name, never translated (a wrong pick can always be undone)
-                      ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
-                    ]}
-                  />
-                </Row>
-                <Row
-                  title={t("appearance.uiSize")}
-                  help={t("appearance.uiSizeHelp", { min: UI_SIZE_MIN, max: UI_SIZE_MAX, def: DEFAULT_UI_SIZE })}
-                >
-                  <PxStepper
-                    label={t("appearance.uiSize")}
-                    value={prefs.uiSize}
-                    min={UI_SIZE_MIN}
-                    max={UI_SIZE_MAX}
-                    defaultValue={DEFAULT_UI_SIZE}
-                    onChange={(v) => setPref("uiSize", v)}
-                  />
-                </Row>
-                <Row
-                  title={t("appearance.chatSize")}
-                  help={t("appearance.chatSizeHelp", {
-                    min: CHAT_SIZE_MIN,
-                    max: CHAT_SIZE_MAX,
-                    def: DEFAULT_CHAT_SIZE,
-                  })}
-                >
-                  <PxStepper
-                    label={t("appearance.chatSize")}
-                    value={prefs.chatSize}
-                    min={CHAT_SIZE_MIN}
-                    max={CHAT_SIZE_MAX}
-                    defaultValue={DEFAULT_CHAT_SIZE}
-                    onChange={(v) => setPref("chatSize", v)}
-                  />
-                </Row>
-                <Row title={t("appearance.reduceMotion")} help={t("appearance.motionHelp")}>
-                  <Toggle
-                    on={prefs.motion === "reduce"}
-                    onChange={(on) => setPref("motion", on ? "reduce" : "full")}
-                    label={t("appearance.reduceMotion")}
-                  />
-                </Row>
-              </div>
-            )}
-            {section === "notifications" && <NotificationsSection />}
-            {section === "channels" && <ChannelsSection />}
-            {section === "remote" && <RemoteView />}
-            {section === "updates" && <UpdateSection version={version} />}
-            {section === "about" && <AboutSection version={version} daemon={daemon} base={api?.base} />}
-            {section === "engines" && (
-              <EnginesSection engines={engines} onRecheck={checkEngines} onChanged={enginesChanged} />
-            )}
-            {section === "statistics" && <StatsSection />}
+            <div className="settings-head">
+              <h2>{t(`sections.${section}`)}</h2>
+              <button
+                type="button"
+                className="ib settings-close"
+                aria-label={t("common:action.close")}
+                {...tip(t("common:action.close"))}
+                onClick={close}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <div className="settings-content">
+              {section === "appearance" && (
+                <div className="stack">
+                  <ThemeCards value={prefs.theme} onChange={(v) => setPref("theme", v)} />
+                  <Row title={t("appearance.language")}>
+                    <Select
+                      label={t("appearance.language")}
+                      value={prefs.locale}
+                      onChange={(v) => setPref("locale", v as LocalePref)}
+                      items={[
+                        { id: "system", label: t("appearance.followSystem"), tag: resolved },
+                        // each language by its own name, never translated (a wrong pick can always be undone)
+                        ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
+                      ]}
+                    />
+                  </Row>
+                  <Row
+                    title={t("appearance.uiSize")}
+                    help={t("appearance.uiSizeHelp", { min: UI_SIZE_MIN, max: UI_SIZE_MAX, def: DEFAULT_UI_SIZE })}
+                  >
+                    <PxStepper
+                      label={t("appearance.uiSize")}
+                      value={prefs.uiSize}
+                      min={UI_SIZE_MIN}
+                      max={UI_SIZE_MAX}
+                      defaultValue={DEFAULT_UI_SIZE}
+                      onChange={(v) => setPref("uiSize", v)}
+                    />
+                  </Row>
+                  <Row
+                    title={t("appearance.chatSize")}
+                    help={t("appearance.chatSizeHelp", {
+                      min: CHAT_SIZE_MIN,
+                      max: CHAT_SIZE_MAX,
+                      def: DEFAULT_CHAT_SIZE,
+                    })}
+                  >
+                    <PxStepper
+                      label={t("appearance.chatSize")}
+                      value={prefs.chatSize}
+                      min={CHAT_SIZE_MIN}
+                      max={CHAT_SIZE_MAX}
+                      defaultValue={DEFAULT_CHAT_SIZE}
+                      onChange={(v) => setPref("chatSize", v)}
+                    />
+                  </Row>
+                  <Row title={t("appearance.reduceMotion")} help={t("appearance.motionHelp")}>
+                    <Toggle
+                      on={prefs.motion === "reduce"}
+                      onChange={(on) => setPref("motion", on ? "reduce" : "full")}
+                      label={t("appearance.reduceMotion")}
+                    />
+                  </Row>
+                </div>
+              )}
+              {section === "notifications" && <NotificationsSection />}
+              {section === "channels" && <ChannelsSection />}
+              {section === "remote" && <RemoteView />}
+              {section === "updates" && <UpdateSection version={version} />}
+              {section === "about" && <AboutSection version={version} daemon={daemon} base={api?.base} />}
+              {section === "engines" && (
+                <EnginesSection engines={engines} onRecheck={checkEngines} onChanged={enginesChanged} />
+              )}
+              {section === "statistics" && <StatsSection />}
+            </div>
           </section>
-          <button
-            type="button"
-            className="ib settings-close"
-            aria-label={t("common:action.close")}
-            {...tip(t("common:action.close"))}
-            onClick={close}
-          >
-            <Icon name="close" size={18} />
-          </button>
         </div>
       </div>
     </DialogLayer>

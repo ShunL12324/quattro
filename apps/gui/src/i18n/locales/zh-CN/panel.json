@@ -14,7 +14,7 @@
     "cwdHint": "成员在此开始工作，也能读写本机其他目录。",
     "deleteTitle": "删除项目 {{name}}？",
     "deleteBody": "项目里的所有 thread、成员、消息和任务会一并删除；工作目录里的文件不受影响。",
-    "deleteBodyThreads_other": "main 和另外 {{count}} 个 thread，以及成员、消息和任务会一并删除；工作目录里的文件不受影响。",
+    "deleteBodyThreads_other": "总部和另外 {{count}} 个 thread，以及成员、消息和任务会一并删除；工作目录里的文件不受影响。",
     "delete": "删除项目",
     "im": "消息通道",
     "imHint": "负责人可推送消息到你的手机。你在手机上发的话会进这个项目的总部。",
@@ -23,7 +23,10 @@
     "cwdRemote": "请在项目所在的电脑上修改。",
     "actions": "项目操作",
     "deleteShort": "删除项目…",
-    "dangerZone": "危险操作"
+    "dangerZone": "危险操作",
+    "dangerHint": "删除这个项目和其中的对话；工作目录里的文件不受影响。",
+    "nameRequired": "项目名不能为空",
+    "cwdRequired": "工作目录不能为空"
   },
   "views": {
     "label": "显示或隐藏",
