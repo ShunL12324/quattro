@@ -44,14 +44,6 @@ export interface Model {
   links: Link[];
 }
 
-/** What newer computers say about a task besides. */
-type Known = Card & {
-  /** Done without having been finished: it was not needed any more. */
-  dropped?: string | null;
-  /** The boss's open question about it. */
-  asks?: number | null;
-  open?: (NonNullable<Card["open"]> & { text?: string }) | null;
-};
 /** The step for a question that belongs to no task: the thread's number, negative. */
 const askOf = (thread: number) => -Math.abs(thread) - 0.5;
 
@@ -74,7 +66,7 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
   const zones: Zone[] = [];
   for (const g of threads) {
     const loose = g.id === project;
-    const cards: Known[] = s.cards[g.id] ?? [];
+    const cards: Card[] = s.cards[g.id] ?? [];
     const open = cards.filter((c) => c.status !== "done").sort((a, b) => a.id - b.id);
     const doing = open.filter((c) => c.status === "doing" && !c.children?.length);
     // (the main chat is no piece of work: only what runs there is seen)
@@ -97,7 +89,7 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
     }
     const does = (c: Card, what: One["does"]) => people.some((p) => p.at === c.id && p.one.does === what);
     const says = g.work?.to_boss?.text ?? "";
-    const stateOf = (c: Known): Job["state"] => {
+    const stateOf = (c: Card): Job["state"] => {
       if (c.status === "done") return "done";
       if (c.asks || c.flags.includes("needs") || does(c, "ask")) return "ask";
       // (somebody at work on it: then it is not stuck, whatever was said before)
@@ -106,7 +98,7 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
       if (c.open?.kind === "finished") return "handed";
       return c.status === "doing" && !c.children?.length ? "run" : "";
     };
-    const jobOf = (c: Known): Job => {
+    const jobOf = (c: Card): Job => {
       const state = stateOf(c);
       const why = state === "ask" || state === "bad" ? (c.open?.text ?? "") : "";
       return {

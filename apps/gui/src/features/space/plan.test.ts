@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { type Job, without } from "./model";
-import { arrange, type Before, GOAL, PAST, type Panel, routeOf } from "./plan";
+import { arrange, type Before, GOAL, type Panel, PAST, routeOf } from "./plan";
 
 const job = (id: number, state: Job["state"], ...after: number[]): Job => ({
   ...{ id, title: `Step ${id}`, who: "", state, says: "", after },
