@@ -27,9 +27,7 @@
 .aset-row-help {
   color: var(--muted);
   font: var(--meta);
-  /* a block of its own, so that lines are balanced and a range such as 13–20 px stays whole */
-  display: inline-block;
-  text-wrap: balance;
+  display: block;
 }
 .row-setting + .row-setting {
   /* Put the divider midway between the two controls. */
@@ -572,32 +570,50 @@
 }
 
 .aset-notes {
-  max-height: 140px;
+  max-height: 160px;
   margin: 0;
-  padding: var(--u4) 0 0;
+  padding: 0;
   overflow: auto;
-  border-top: var(--divider-row);
   font: var(--control);
   color: var(--muted);
-  white-space: pre-wrap;
+}
+
+.aset-notes p {
+  margin: 0;
+}
+
+.aset-notes ul,
+.aset-notes ol {
+  margin: 0;
+  padding-left: 1.25em;
+}
+
+.aset-notes li + li {
+  margin-top: var(--u1);
+}
+
+.aset-notes .md-block + .md-block,
+.aset-notes p + .md-block,
+.aset-notes .md-block + p,
+.aset-notes p + p {
+  margin-top: var(--u3);
+}
+
+.aset-notes code {
+  font: var(--code);
 }
 
 /* ------------------------------------------------------------------ Message channels (WeChat) */
 .wx-list {
   display: flex;
   flex-direction: column;
-  gap: var(--u6);
+  gap: var(--u7);
 }
 
 .wx-panel,
 .aset-im {
   display: grid;
   gap: var(--u4);
-}
-
-.wx-panel + .wx-panel {
-  padding-top: var(--u5);
-  border-top: var(--divider-row);
 }
 
 .wx-panel > .badge {
@@ -745,22 +761,26 @@
 
 .remote-item {
   display: flex;
-  align-items: center;
-  gap: var(--u4);
-  min-height: var(--hit-l);
-  padding: var(--u4) var(--u5);
+  flex-direction: column;
+  gap: var(--u2);
+  padding: var(--u3) var(--u5);
   border-radius: var(--r-card);
   background: var(--surface-card);
   box-shadow: var(--edge-card);
   font: var(--label);
 }
 
-.remote-item-copy {
-  flex: 1;
-  min-width: 0;
+.remote-item-head {
   display: flex;
-  flex-direction: column;
-  gap: var(--u1);
+  align-items: center;
+  gap: var(--u4);
+  min-height: var(--compact);
+  width: 100%;
+}
+
+.remote-item-head > .btn {
+  margin-left: auto;
+  flex: none;
 }
 
 .remote-item-name {
@@ -773,14 +793,21 @@
 }
 
 .remote-item-meta {
+  flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font: var(--meta);
   color: var(--muted);
-  overflow-wrap: anywhere;
 }
 
-.remote-item-meta.is-bad {
+.remote-item-error {
+  margin: 0;
+  padding-left: calc(var(--rail-dot) + var(--u4));
+  font: var(--meta);
   color: var(--bad);
+  overflow-wrap: anywhere;
 }
 
 .remote-dot {
@@ -869,6 +896,12 @@
 
 .remote-prompt {
   margin: 0 0 var(--u3);
+  font: var(--label);
+  color: var(--ink);
+}
+
+.remote-rights {
+  margin: 0;
   font: var(--label);
   color: var(--ink);
 }

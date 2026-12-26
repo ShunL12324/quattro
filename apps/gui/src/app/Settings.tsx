@@ -6,6 +6,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon, LogoMark } from "../design";
+import { MarkdownBody } from "../features/chat/Markdown";
 import { LaunchEditor } from "../features/engines/LaunchEditor";
 import { UsageScript } from "../features/engines/UsageScript";
 import { reloadEngines } from "../features/members/models";
@@ -56,6 +57,7 @@ const SECTIONS: { id: SettingsSection; icon: string }[] = [
 ];
 
 const REPO = "https://github.com/ShunL12324/quattro";
+const EMPTY_NAMES = new Set<string>();
 
 /** Visual theme preview cards using real [data-theme="dark"] / [data-theme="light"] tokens. */
 function ThemeCards({ value, onChange }: { value: ThemePref; onChange: (v: ThemePref) => void }) {
@@ -283,7 +285,11 @@ function UpdateSection({ version }: { version: string | null }) {
               {t("update.install")}
             </button>
           </div>
-          {state.update.body && <p className="aset-notes">{state.update.body}</p>}
+          {state.update.body && (
+            <div className="aset-notes">
+              <MarkdownBody text={state.update.body} names={EMPTY_NAMES} />
+            </div>
+          )}
         </div>
       )}
       {state.kind === "failed" && (
@@ -524,7 +530,6 @@ function AboutSection({
         {hostAddr && (
           <Row title={t("about.address")}>
             <div className="about-addr">
-              <span className="about-value">{hostAddr}</span>
               <button
                 type="button"
                 className="btn ghost icon sm"
@@ -534,6 +539,7 @@ function AboutSection({
               >
                 <Icon name={copiedAddr ? "check" : "copy"} size={14} />
               </button>
+              <span className="about-value">{hostAddr}</span>
             </div>
           </Row>
         )}
