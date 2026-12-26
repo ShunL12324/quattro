@@ -369,6 +369,7 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         open: r.get::<_, Option<String>>("open")?.and_then(|o| serde_json::from_str(&o).ok()),
         // (an earlier version of Quattro takes a card up again without clearing it)
         dropped: r.get::<_, Option<String>>("dropped")?.filter(|_| r.get("status").is_ok_and(|s: String| s == "done")),
+        asks: None,
         assignee: r.get("assignee")?,
         created_by: r.get("created_by")?,
         created_at: r.get("created_at")?,
@@ -685,6 +686,9 @@ pub struct MessageExtra {
     /// A decision request to the boss (`quattro ask`, lead only): kind `ask`.
     #[serde(default)]
     pub ask: bool,
+    /// The card the decision is about (kept as `meta.card`; default: the asker's one card in progress).
+    #[serde(default)]
+    pub card: Option<i64>,
     /// A system notice's code and values (set by the daemon only, never read from a request).
     #[serde(skip)]
     pub meta: Option<serde_json::Value>,
@@ -1769,6 +1773,21 @@ impl Store {
         Ok(rows)
     }
 
+    /// The cards an open question to the boss is about, each with the newest one's message.
+    pub fn asked_cards(&self, group_id: i64) -> Result<HashMap<i64, i64>> {
+        let asks = self.open_asks(group_id)?;
+        Ok(asks.iter().filter_map(|a| Some((a.meta.as_ref()?.get("card")?.as_i64()?, a.id))).collect())
+    }
+
+    /// The cards whose question to the boss is another one, or none, since `before`.
+    pub fn asked_since(&self, group_id: i64, before: &HashMap<i64, i64>) -> Result<Vec<Card>> {
+        let now = self.asked_cards(group_id)?;
+        if now == *before {
+            return Ok(vec![]);
+        }
+        Ok(self.cards(group_id)?.into_iter().filter(|c| now.get(&c.id) != before.get(&c.id)).collect())
+    }
+
     pub fn boss_waiting(&self, group_id: i64) -> Result<i64> {
         Ok(self.open_asks(group_id)?.len() as i64)
     }
@@ -2031,10 +2050,12 @@ impl Store {
         for c in cards.iter_mut().filter(|c| light && c.status == "done") {
             c.body_left_out = true;
         }
+        let asks = self.asked_cards(group_id)?;
         let deps = self.deps(group_id)?;
         let status: HashMap<i64, String> = cards.iter().map(|c| (c.id, c.status.clone())).collect();
         let parents: Vec<(i64, i64)> = cards.iter().filter_map(|c| Some((c.parent?, c.id))).collect();
         for c in &mut cards {
+            c.asks = asks.get(&c.id).copied();
             c.children = parents.iter().filter(|(p, _)| *p == c.id).map(|(_, k)| *k).collect();
             c.after = deps.iter().filter(|(x, _)| *x == c.id).map(|(_, a)| *a).collect();
             c.waiting_on = c.after.iter().copied().filter(|a| status.get(a).is_some_and(|s| s != "done")).collect();

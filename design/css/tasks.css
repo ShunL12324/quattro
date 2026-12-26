@@ -785,6 +785,14 @@
   color: var(--body-ink);
   text-align: left;
 }
+/* a dropped task: the reason under its title */
+.task-body.two {
+  height: var(--row-l);
+}
+.task-body.two small {
+  font: var(--meta);
+  color: var(--dim);
+}
 .task-body:hover,
 .task-body:focus-visible {
   background: var(--surface-hover);
@@ -1185,6 +1193,12 @@
 .task-history {
   display: flex;
   flex-direction: column;
+}
+.task-why {
+  margin: var(--u2) 0 0;
+  font: var(--label);
+  color: var(--body-ink);
+  overflow-wrap: anywhere;
 }
 .task-record {
   display: flex;

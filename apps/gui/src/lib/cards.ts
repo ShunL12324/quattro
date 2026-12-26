@@ -15,12 +15,16 @@ export function subtasks(card: Card, cards: Card[]): Card[] {
   return (card.children ?? []).flatMap((id) => index.get(id) ?? []);
 }
 
-/** A stage's cards in the order the board shows them: flagged first, then newest; finished ones by when they finished. */
-export function stageCards(cards: Card[], status: CardStatus): Card[] {
+/** Where a card stands. One that was dropped is closed like a finished one (`done`), but no finished work. */
+export type Stage = CardStatus | "dropped";
+export const stageOf = (c: Card): Stage => (c.status === "done" && c.dropped != null ? "dropped" : c.status);
+
+/** A stage's cards in the order the board shows them: flagged first, then newest; closed ones by when they were closed. */
+export function stageCards(cards: Card[], stage: Stage): Card[] {
   // subtasks sit inside their parent, not in a stage of their own
   const index = cardIndex(cards);
-  const list = cards.filter((c) => c.status === status && !(c.parent && index.has(c.parent)));
-  return status === "done"
+  const list = cards.filter((c) => stageOf(c) === stage && !(c.parent && index.has(c.parent)));
+  return stage === "done" || stage === "dropped"
     ? list.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
     : list.sort((a, b) => b.flags.length - a.flags.length || b.id - a.id);
 }

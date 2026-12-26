@@ -11,6 +11,7 @@
     "finished": "完成"
   },
   "noBody": "还没有说明",
+  "whyDropped": "放弃的原因",
   "related": "相关消息",
   "relatedRecent": "只看最近的",
   "relatedAll_other": "查看全部 {{count}} 条",

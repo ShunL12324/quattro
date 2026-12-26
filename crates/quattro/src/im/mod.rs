@@ -19,7 +19,7 @@
 
 pub mod channel;
 pub mod remote;
-mod text;
+pub(crate) mod text;
 mod threads;
 pub mod wechat;
 
