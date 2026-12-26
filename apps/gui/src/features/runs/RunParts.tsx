@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { EngineMark, Icon } from "../../design";
 import { arrive, reveal, roll } from "../../design/motion";
 import { type Action, ENGINES, type Member, type Run } from "../../lib/api";
-import { fileName } from "../../lib/format";
+import { fileNames } from "../../lib/format";
 import { tip } from "../../ui/tooltip";
 import { useModels } from "../members/models";
 import {
@@ -181,13 +181,13 @@ export function Usage({ run, recent }: { run: Run; recent: Action[] | null }) {
         <div className="usage-line">
           <span>{t("run.usage.files", { count: run.files.length })}</span>
           <span className="clip usage-fill" {...tip(run.files.join("\n"))}>
-            {run.files.map(fileName).join(" · ")}
+            {fileNames(run.files).join(" · ")}
           </span>
         </div>
       )}
       {recent && recent.length > 0 && (
         <>
-          <b>{t("run.usage.recent")}</b>
+          <b className="usage-steps">{t("run.usage.recent")}</b>
           {recent.map((a, j) => (
             <Step key={first + j} seq={first + j} action={a} />
           ))}
@@ -297,7 +297,7 @@ export function Progress({ run, recent, current }: { run: Run; recent: Action[] 
       {(run.files.length > 0 || prior.length > 0) && (
         <div className="progress stack">
           {run.files.length > 0 && (
-            <span className="changed" tabIndex={0} {...tip(run.files.map(fileName).join("\n"))}>
+            <span className="changed" tabIndex={0} {...tip(fileNames(run.files).join("\n"))}>
               {t("run.usage.changedCount", { count: run.files.length })}
             </span>
           )}

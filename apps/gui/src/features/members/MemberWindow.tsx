@@ -1,37 +1,36 @@
-// A member's page inside the main-area reader (Silver 40926a7 profile()): intro with portrait,
-// status, role & model; two-column grid with settings sheet + current turn / context + recent runs.
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+// A member's details in a window over whatever is shown, the same from everywhere a member is clicked:
+// who it is and its state, what it does now, its tasks, its runs with their logs, and its settings, folded.
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { EngineMark, Icon } from "../../design";
+import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
-import { type Card, ENGINES, errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
-import { dayLabel, hhmm, roleLabel, runError, shownName } from "../../lib/format";
+import { type Card, errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
+import { dayLabel, hhmm, runError, shownName } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
-import { several } from "../../lib/threads";
+import { several, threadTitle } from "../../lib/threads";
 import { confirmAction } from "../../ui/confirmAction";
-import { Field } from "../../ui/Field";
+import { Dialog } from "../../ui/Dialog";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
-import { FigureAtDesk } from "../office/FigureAtDesk";
-import { amount, contextShown, currentAction, tokenSum, useLiveRun, useRunSeconds, waitingText } from "../runs/format";
+import { amount, currentAction, tokenSum, useLiveRun, useRunSeconds, waitingText } from "../runs/format";
 import { ActionLine, Duration, RunMetrics, Usage } from "../runs/RunParts";
 import { CardLink } from "../tasks/TaskLinks";
 import { usePart } from "../tasks/usePart";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
-import { useModels } from "./models";
 import { RunLog } from "./RunLog";
 
 /** Lines of a run's log shown at first, and loaded each time earlier output is asked for. */
 const LOG_LINES = 400;
+const WIDTH = 640;
 
 /** Bytes a text takes as UTF-8 (log offsets are bytes). */
 const utf8Length = (s: string) => new TextEncoder().encode(s).length;
 
-export function MemberPage({ groupId, name }: { groupId: number; name: string }) {
-  const { t } = useTranslation(["members", "common", "chat"]);
+export function MemberWindow({ groupId, name }: { groupId: number; name: string }) {
+  const { t } = useTranslation(["members", "common", "chat", "app"]);
   const api = useStore((s) => s.api)!;
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const runSeq = useStore((s) => s.runSeq);
@@ -39,8 +38,14 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   // the setup is the project's; the session and the runs are this thread's
   const threads = useStore((s) => several(s.groups, groupId));
   const m = members.find((x) => x.name === name);
+  const known = useStore((s) => s.members[groupId] !== undefined);
   const forms = useForms(members);
-  const { models } = useModels(m?.engine ?? "claude");
+  const thread = useStore((s) => {
+    const g = s.groups.find((x) => x.id === groupId);
+    return g && several(s.groups, groupId) ? threadTitle(g) : null;
+  });
+  // (what is shown of it is another thread's than the open one)
+  const elsewhere = useStore((s) => s.active !== groupId);
   const [runs, setRuns] = useState<Run[]>([]);
   // older runs than the ones listed can be asked for
   const [moreRuns, setMoreRuns] = useState(false);
@@ -62,7 +67,6 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const logText = shownLog && (shownEarlier?.text ?? "") + shownLog.text;
   const earliestShown = shownEarlier?.start ?? shownLog?.start ?? null;
   const [busyAct, setBusyAct] = useState<"stop" | "retry" | "reset" | null>(null);
-  const [editingRole, setEditingRole] = useState(false);
   const [setup, setSetup] = useState(false);
   const [resetDone, setResetDone] = useState(false);
   const resetTimer = useRef<number | undefined>(undefined);
@@ -240,17 +244,31 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     </section>
   );
 
+  const label = thread === null ? t("app:header.memberProfile") : t("app:header.memberIn", { thread });
+  const close = () => {
+    // a setting saves as it is left (ui/Field.tsx); a window that goes away would not tell it
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && "saves" in at.dataset) at.blur();
+    actions.closeMember();
+  };
+
   if (!m)
     return (
-      <div className="profile stack">
-        <div className="profile-intro">
+      <Dialog
+        title={label}
+        name="member"
+        width={WIDTH}
+        focusField={false}
+        onClose={close}
+        heading={
           <div className="profile-who">
-            <h1 className="clip">{shownName(name)}</h1>
-            <span className="dim">{t("page.gone")}</span>
+            <h2 className="clip">{shownName(name)}</h2>
+            {known && <span className="profile-state">{t("page.gone")}</span>}
           </div>
-        </div>
-        {runList}
-      </div>
+        }
+      >
+        <div className="profile stack">{runList}</div>
+      </Dialog>
     );
 
   const act = async (a: "stop" | "retry" | "reset") => {
@@ -281,27 +299,11 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       return;
     try {
       await api.dismiss(groupId, m.name);
-      actions.setView("chat");
+      actions.closeMember();
     } catch (e) {
       actions.fail(errorText(e));
     }
   };
-  const saveRole = (role: string) =>
-    api.configure(groupId, m.name, { role }).then(
-      () => {
-        setEditingRole(false);
-        return true;
-      },
-      (e: Error) => {
-        actions.fail(errorText(e));
-        return false;
-      },
-    );
-
-  const role = roleLabel(m);
-  const engineName = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
-  const modelInfo = m.model ? models.find((x) => x.id === m.model) : models.find((x) => x.default);
-  const modelName = modelInfo?.label ?? m.model;
   const waiting = m.status === "idle" ? m.waiting : null;
   const statusTone =
     m.status === "working" ? "doing" : m.status === "error" ? "bad" : waiting?.kind === "boss" ? "warn" : "";
@@ -319,89 +321,56 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     m.status !== "working" && runs[0]?.context && runs[0].engine === m.engine && m.session_id ? runs[0].context : null;
 
   return (
-    <div className="profile stack">
-      <div className="profile-intro">
-        <FigureAtDesk figure={forms[m.name]} m={m} />
-        <div className="profile-who">
-          <div className="profile-name-row">
-            <h1 className="clip">{shownName(m.name)}</h1>
-            {m.title && <span className="profile-title clip">{m.title}</span>}
-            {m.is_lead && (
-              <span className="profile-lead-tag">
-                <Icon name="crown" size={14} />
-                {t("common:role.lead")}
-              </span>
-            )}
-            <span className={`state-word clip ${statusTone}`} {...tip(statusLabel)}>
-              {statusLabel}
-            </span>
-          </div>
-          <div className="profile-meta">
-            {editingRole ? (
-              <span className="profile-role-edit">
-                <Field value={m.role} placeholder={t("recruit.rolePlaceholder")} onSave={saveRole} />
-              </span>
-            ) : (
-              <>
-                <span className="clip" {...tip(role, { clipped: true })}>
-                  {role || t("page.noRole")}
+    <Dialog
+      title={label}
+      name="member"
+      width={WIDTH}
+      focusField={false}
+      onClose={close}
+      heading={
+        <div className="profile-intro">
+          <Avatar form={forms[m.name]} seed={m.name} size="lg" />
+          <div className="profile-who">
+            <div className="profile-name-row">
+              <h2 className="clip">{shownName(m.name)}</h2>
+              {m.title && <span className="profile-title clip">{m.title}</span>}
+              {m.is_lead && (
+                <span className="profile-lead-tag">
+                  <Icon name="crown" size={14} />
+                  {t("common:role.lead")}
                 </span>
-                <button
-                  type="button"
-                  className="tool"
-                  aria-label={t("page.editRole")}
-                  {...tip(t("page.editRole"))}
-                  onClick={() => setEditingRole(true)}
-                >
-                  <Icon name="edit" size={16} />
-                </button>
-              </>
-            )}
-            <span className="profile-meta-engine">
-              <EngineMark id={m.engine} size={14} color />
-              {engineName}
-              {modelName ? ` · ${modelName}` : ""}
+              )}
+            </div>
+            <span className="profile-state clip" {...tip(statusLabel, { clipped: true })}>
+              <span className={`state-word ${statusTone}`}>{statusLabel}</span>
+              {elsewhere && thread !== null && ` · ${thread}`}
             </span>
           </div>
         </div>
-      </div>
-
-      {(m.status === "error" || m.status === "stopped") && (
-        <section className="panel-card profile-banner">
-          <div className="row-setting spread">
-            <span className={`profile-state ${m.status === "error" ? "alert" : "dim"}`}>
-              <Icon name={m.status === "error" ? "warning" : "stop"} size={16} />
-              {m.status === "error" ? t("page.errored") : t("page.stopped")}
-            </span>
-            <button type="button" className="btn mini" disabled={busyAct !== null} onClick={() => void act("retry")}>
-              <Icon name="retry" size={14} />
-              {t("common:action.retry")}
-            </button>
-          </div>
-        </section>
-      )}
-
+      }
+      tools={
+        (m.status === "error" || m.status === "stopped") && (
+          <button type="button" className="btn mini" disabled={busyAct !== null} onClick={() => void act("retry")}>
+            <Icon name="retry" size={14} />
+            {t("common:action.retry")}
+          </button>
+        )
+      }
+    >
       {/* one column, in reading order: what it does now, its context, its tasks, its runs; what is set
           once stays folded at the end (#card-1095) */}
-      <div className="profile-body stack">
+      <div className="profile stack">
         {m.status === "working" && (
           <CurrentRun groupId={groupId} m={m} busy={busyAct !== null} onStop={() => void act("stop")} />
         )}
         {lastContext && (
-          <section className="panel-card context-sheet stack">
-            <div className="spread">
-              <b>{t("chat:run.usage.context")}</b>
-              <span className="meta">
-                {amount(lastContext.used)}
-                {lastContext.size ? ` / ${amount(lastContext.size)}` : ""}
-              </span>
-            </div>
-            {lastContext.size ? (
-              <div className="usage">
-                <span className="context-bar" style={{ "--percent": contextShown(lastContext) } as CSSProperties} />
-              </div>
-            ) : null}
-          </section>
+          <div className="spread profile-context">
+            <span>{t("chat:run.usage.context")}</span>
+            <span>
+              {amount(lastContext.used)}
+              {lastContext.size ? ` / ${amount(lastContext.size)}` : ""}
+            </span>
+          </div>
         )}
         <MemberTasks groupId={groupId} name={m.name} />
         {runList}
@@ -439,7 +408,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           </Unfold>
         </section>
       </div>
-    </div>
+    </Dialog>
   );
 }
 

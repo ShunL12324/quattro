@@ -168,15 +168,6 @@
   }
 }
 
-/* MemberPage inside its page: the page's body is the one scroller */
-.page-body .profile {
-  overflow: visible;
-}
-
-.page-body .profile-in {
-  padding: 0;
-}
-
 /* A section heading inside a tab: the label, then its count or tools at the far end. */
 .section-title {
   display: flex;

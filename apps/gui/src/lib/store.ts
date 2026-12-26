@@ -37,7 +37,6 @@ export const CACHED_VIEWS = 4;
 /** Inline attachments in a retained chat belong to its group even while another is open. */
 export const ChatGroup = createContext<number | null>(null);
 
-export type View = "chat" | "member";
 /** The side panel's tabs: the project's, the same in all its threads. */
 export type PanelTab = "changes" | "graph" | "files" | "library" | "settings";
 
@@ -50,9 +49,8 @@ export interface State {
   groupsLoaded: boolean;
   groups: Group[];
   active: number | null;
-  view: View;
-  /** Member shown on the member page. */
-  focusMember: string | null;
+  /** The member whose window is open, and the thread whose step and runs it shows. */
+  member: { name: string; group: number } | null;
   /** The side panel's open tab. */
   panelTab: PanelTab;
   /** Which views of the side panel are on (persisted): one at least; with none the panel itself is closed. */
@@ -70,7 +68,7 @@ export interface State {
   /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
    *  it is still reading the others (the first time). */
   changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number; partial: boolean }>;
-  /** Open the newest run's log when the member page loads (from a failure notice). */
+  /** The run whose log opens with the member's window (from a failure notice). */
   runToOpen: number | "latest" | null;
   panelOpen: boolean;
   /** The new-group dialog is open (one instance for the rail, palette, empty state and ⌘N). */
@@ -212,8 +210,7 @@ let state: State = {
   groupsLoaded: false,
   groups: [],
   active: null,
-  view: "chat",
-  focusMember: null,
+  member: null,
   panelTab: "changes",
   panelViews: loadViews(),
   openCard: null,
@@ -650,7 +647,7 @@ export const actions = {
     const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
     set({ groups, groupsLoaded: true });
     void countUnread(api, groups);
-    if (active === null) set({ active: null, view: "chat" });
+    if (active === null) set({ active: null, member: null });
     else if (active === current) await loadGroup(active);
     else await actions.select(active);
 
@@ -707,7 +704,7 @@ export const actions = {
     const g = state.groups.find((x) => x.id === id);
     if (g) lastThread.set(projectOf(g), id);
     const left = state.groups.find((x) => x.id === state.active);
-    set({ view: "chat", focusMember: null });
+    set({ member: null });
     const opened = actions.select(id);
     // a new thread left before anything was written in it: nothing stays of it
     if (left?.draft && left.id !== id && !draftOf(left.id).text.trim() && !draftOf(left.id).files.length)
@@ -803,8 +800,15 @@ export const actions = {
     if (here) await actions.open(group.id);
   },
 
-  setView(view: View, focusMember: string | null = null) {
-    set({ view, focusMember });
+  /** Opens a member's window over what is shown; `group`: the thread it is meant in (the open one). */
+  openMember(name: string, group = state.active) {
+    if (group === null) return;
+    set({ member: { name, group }, runToOpen: null });
+    // a thread not opened yet: who is in it is still to be read
+    if (!state.members[group]) loadGroup(group, true).catch((e) => actions.fail(errorText(e)));
+  },
+  closeMember() {
+    set({ member: null, runToOpen: null });
   },
   /** Reads who is where in a project. What changed while that was read is newer and stays. */
   async loadOffice(project: number) {
@@ -879,7 +883,7 @@ export const actions = {
   openCard(id: number) {
     if (!findCard(state, id)) return;
     actions.showView("tasks");
-    set({ view: "chat", focusMember: null, taskDetail: id });
+    set({ member: null, taskDetail: id });
   },
   /** Leaves a card's page; its row on the board comes into view, briefly marked. */
   closeTask() {
@@ -939,9 +943,10 @@ export const actions = {
   newGroup(open: boolean) {
     set({ creating: open });
   },
-  /** A member's page with a run's log open: the one named, or its newest. */
-  showMemberLog(name: string, run: number | "latest" = "latest") {
-    set({ view: "member", focusMember: name, runToOpen: run });
+  /** A member's window with a run's log open: the one named, or its newest. */
+  showMemberLog(name: string, run: number | "latest" = "latest", group = state.active) {
+    actions.openMember(name, group);
+    set({ runToOpen: run });
   },
   runShown() {
     set({ runToOpen: null });
@@ -1118,8 +1123,7 @@ function applyEvent(e: DaemonEvent) {
         return {
           groups: s.groups.filter((g) => g.id !== e.group_id),
           active: next,
-          view: wasActive && (s.view === "member" || next === null) ? "chat" : s.view,
-          focusMember: wasActive ? null : s.focusMember,
+          member: wasActive || s.member?.group === e.group_id ? null : s.member,
           changes,
           messages,
           members,

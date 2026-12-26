@@ -83,6 +83,9 @@ export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member })
           <Field value={m.title} placeholder={t("recruit.jobTitlePlaceholder")} onSave={(v) => save({ title: v })} />
         </SettingRow>
       )}
+      <SettingRow k={t("recruit.role")} stack>
+        <Field value={m.role} placeholder={t("recruit.rolePlaceholder")} onSave={(v) => save({ role: v })} />
+      </SettingRow>
       {m.figure !== undefined && (
         <SettingRow k={t("figure.label")} stack>
           <FigurePicker groupId={groupId} value={m.figure} except={m.name} onChange={(f) => void saveFigure(f)} />

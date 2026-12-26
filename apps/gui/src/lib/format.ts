@@ -101,6 +101,17 @@ export const fileName = (p: string) =>
     .pop()!
     .replace(/^\d{8}-\d{9}-/, "");
 
+/** The files' names, each file once; those of the same name with as much of their folder as tells them apart. */
+export function fileNames(paths: string[]): string[] {
+  const parts = [...new Set(paths.map((p) => p.replace(/\\/g, "/")))].map((p) => p.split("/"));
+  const tail = (p: string[], n: number) => p.slice(-n).join("/");
+  return parts.map((p) => {
+    let n = 1;
+    while (n < p.length && parts.some((q) => q !== p && tail(q, n) === tail(p, n))) n++;
+    return n === 1 ? fileName(p[p.length - 1]) : tail(p, n);
+  });
+}
+
 /** A decision's prompt with its files linked as kept by the group. The message's text is the prompt
  *  and then one `- X: …` line per option; a daemon before 0.1.24 rewrote local file links to
  *  `attachment:` names in that text only, so the prompt is read back from it. */

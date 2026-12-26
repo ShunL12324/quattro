@@ -12,7 +12,7 @@ src/
     chat/             ChatView, MessageRow, Markdown, Files, Typing, Composer
     panel/            side panel: members, decisions waiting on the boss, GroupSettings
     board/            Board, TaskSheet
-    members/          MemberPage, MemberConfig, Recruit, model pickers (setup) + model cache (models)
+    members/          MemberWindow, MemberConfig, Recruit, model pickers (setup) + model cache (models)
   ui/                 primitives: Seg, Select, Dialog, Confirm, Field, Label, Key
   lib/                api client + types, store, text formatting
   design/             React bindings for the drawn assets (icons, avatars, marks), motion primitives (motion.ts)

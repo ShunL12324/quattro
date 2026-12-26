@@ -147,7 +147,7 @@
         status: "running",
         error: null,
         steps: Math.round(on * 1.8 + 3),
-        files: steps.filter((s) => s[0] === "edit" || s[0] === "write").map((s) => s[1]),
+        files: [...new Set(steps.filter((s) => s[0] === "edit" || s[0] === "write").map((s) => s[1]))],
         tokens: {
           input: 12_000 + on * 700,
           cache_read: 240_000 + on * 9000,

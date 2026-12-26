@@ -150,7 +150,6 @@ export function TaskRow({
       const sep = d.text && !/\s$/.test(d.text) ? " " : "";
       return { text: `${d.text}${sep}#card-${target.id} ` };
     });
-    actions.setView("chat");
     requestAnimationFrame(focusComposer);
   };
 
