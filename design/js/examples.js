@@ -219,7 +219,7 @@
     Q.morph(host, () => {
       host.innerHTML = `<div class="device-grid">
       <button class="stack" data-act="pickDevice" data-id="office">${i("link", 20)}办公室 Mac mini<small>暂时离线</small></button>
-      <button class="stack" data-act="pickDevice" data-id="studio">${i("link", 20)}Shun 的 MacBook<small>已连接</small></button>
+      <button class="stack" data-act="pickDevice" data-id="studio">${i("link", 20)}工作室的 MacBook<small>已连接</small></button>
      </div>`;
     });
     Q.cascade(all("button", host));
@@ -232,7 +232,7 @@
         host.innerHTML = devicePicker();
         host.replaceChildren(...host.firstElementChild.childNodes);
       } else
-        host.innerHTML = `<div class="device-main spread">${i("link", 20)}<span class="fill">Shun 的 MacBook<br><small>已连接 · 2 个群</small></span>${btn("查看群", "remoteGroup", "arrow-right", "mini")}</div>`;
+        host.innerHTML = `<div class="device-main spread">${i("link", 20)}<span class="fill">工作室的 MacBook<br><small>已连接 · 2 个项目</small></span>${btn("查看项目", "remoteGroup", "arrow-right", "mini")}</div>`;
     });
     animate(
       $(".device-main", host),

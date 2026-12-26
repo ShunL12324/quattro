@@ -3,7 +3,7 @@
 (() => {
   const { $, i, tip, message } = Q;
   const mediaPages = {
-    videoChat: "群聊 · 视频附件",
+    videoChat: "对话 · 视频附件",
     videoPlaying: "视频 · 播放",
     videoPaused: "视频 · 暂停与悬停时间",
     videoLoading: "视频 · 正在加载",

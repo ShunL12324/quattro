@@ -71,7 +71,7 @@
     chat: "工作中的对话",
     ...Q.findPages,
     ...Q.mediaPages,
-    activity: "任务引用与群动态",
+    activity: "任务引用与项目动态",
     relay: "来自其他项目的消息",
     story: "连续演示",
     expanded: "展开成员",
