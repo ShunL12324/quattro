@@ -317,13 +317,14 @@ export interface Resources {
   "changes": {
     "loading": "Loading changes…";
     "back": "Changes";
-    "readFailed": "Couldn't load changes: {{error}}";
-    "allCommitted": "All committed";
+    "linesLoading": "Reading the changes…";
+    "linesFailed": "These changes couldn't be read.";
+    "allCommitted": "Everything is committed.";
     "waitingToMerge": "Waiting to be merged";
     "noChanges": "No changes";
     "noneInThread": "No changes in this thread yet.";
-    "uncommittedSub": "{{repo}} · not committed";
-    "aheadTitle": "Changes in {{repo}} not yet merged into {{base}}";
+    "notCommitted": "not committed";
+    "commitsInside": "Commits";
     "commitCount_one": "{{count}} commit";
     "commitCount_other": "{{count}} commits";
     "ahead_one": "{{count}} commit not yet merged into {{base}}";
@@ -348,8 +349,6 @@ export interface Resources {
     };
     "mergeStatus": {
       "conflict": "Has conflicts";
-      "uncommitted_one": "{{count}} uncommitted file";
-      "uncommitted_other": "{{count}} uncommitted files";
     };
     "status": {
       "modified": {
@@ -375,8 +374,6 @@ export interface Resources {
     };
     "fileCount_one": "{{count}} file";
     "fileCount_other": "{{count}} files";
-    "lines_one": "{{count}} line";
-    "lines_other": "{{count}} lines";
     "split": "Side by side";
     "join": "Unified";
     "mode": {
@@ -388,16 +385,17 @@ export interface Resources {
       "title": "Commit history";
       "empty": "No commits yet";
       "loading": "Loading commit history…";
+      "failed": "The commits couldn't be read.";
       "loadMore": "Load more commits";
       "loadingMore": "Loading…";
       "refresh": "Refresh commit history";
+      "more": "Branches and refresh";
       "repo": "Repository";
       "copyShort": "Copy short hash";
       "copyFull": "Copy full hash";
       "openWeb": "Open on {{host}}";
       "openDiff": "View diff";
       "actions": "Commit actions";
-      "worktreeTitle": "{{branch}} · {{owner}}";
     };
     "viewDiff": "View diff";
     "copyPath": "Copy path";
