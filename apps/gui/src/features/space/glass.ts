@@ -1,11 +1,25 @@
 // The look of the space: how a thread, a task and a person are drawn. Where they stand and what is true is space.ts's.
-import { ExtrudeGeometry, MeshPhysicalMaterial, PMREMGenerator, Shape, type Texture, type WebGLRenderer } from "three";
+import {
+  Color,
+  ExtrudeGeometry,
+  MeshPhysicalMaterial,
+  PMREMGenerator,
+  Shape,
+  type Texture,
+  type WebGLRenderer,
+} from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 // (these are lights and materials of a picture, not colours of the interface)
+/** Colours read once: reading one from its text for every use in every picture is slow. */
+export const inks = <T extends Record<string, string | number>>(look: T) =>
+  Object.fromEntries(Object.entries(look).map(([k, v]) => [k, typeof v === "string" ? new Color(v) : v])) as {
+    readonly [K in keyof T]: T[K] extends string ? Color : number;
+  };
+
 export const PALETTE = {
   // (`far` and `near` are the panel's own colour, so that the picture has no edge in it)
-  dark: {
+  dark: inks({
     zone0: "#20262d",
     zone1: "#4a93dd",
     stuck: "#4a3638",
@@ -29,8 +43,8 @@ export const PALETTE = {
     env: 0.42,
     sun: 1.9,
     sky: 1.5,
-  },
-  light: {
+  }),
+  light: inks({
     zone0: "#c3cbd2",
     zone1: "#3d96ee",
     stuck: "#f6dfe0",
@@ -54,7 +68,7 @@ export const PALETTE = {
     env: 0.32,
     sun: 1.7,
     sky: 2.1,
-  },
+  }),
 };
 export type Palette = (typeof PALETTE)["dark"];
 
