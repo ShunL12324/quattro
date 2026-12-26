@@ -417,9 +417,11 @@ export class Names {
           ["r1", 190, 1, right],
           ["r2", 120, 2, right],
           ["r3", 90, 3, right],
+          ["r4", 190, 3, right],
           ["l1", 190, 1, (t) => [x0 - 6 - t.w, my - t.h / 2, x0 - 6, my + t.h / 2]],
           ["l2", 110, 2, (t) => [x0 - 6 - t.w, my - t.h / 2, x0 - 6, my + t.h / 2]],
           ["l3", 84, 3, (t) => [x0 - 6 - t.w, my - t.h / 2, x0 - 6, my + t.h / 2]],
+          ["l4", 190, 3, (t) => [x0 - 6 - t.w, my - t.h / 2, x0 - 6, my + t.h / 2]],
         ];
         // (as long as it can it stays where it is)
         const kept = places.find(([key]) => key === l.spot);
@@ -507,17 +509,17 @@ export class Names {
         rowsOf(text, w, (t) => this.width(t, size, weight)).n;
       // (its second line is worth less than what holds the thread up)
       const name = this.fit(h.zone.name, w, lines > (held ? 3 : 2) ? 2 : 1, 13, 600);
-      // (what waits for the boss is read in full where there is any room for it: no other words or map are in its way)
+      // (what holds a thread up is read in full where there is any room for it: no other words or map are in its way)
       const asks = held?.is === "ask";
       const reach = beside ? 1.7 * lines * line : 5 * line + 2;
       const alone = threads.every((o) => {
         const [a0, b0, a1, b1] = boxes.get(o)!;
         if (o === h || Math.abs(a0 + a1 - x0 - x1) > (beside ? 80 : a1 - a0 + w)) return true;
         return beside
-          ? o.zone.held?.is !== "ask" || Math.abs(b0 + b1 - y0 - y1) / 2 > reach
+          ? !o.zone.held || Math.abs(b0 + b1 - y0 - y1) / 2 > reach
           : b0 < y1 || b0 > y1 + reach;
       });
-      let left = lines + (asks && alone ? 1 : 0) - rows(name, 13, 600);
+      let left = lines + (held && alone ? 1 : 0) - rows(name, 13, 600);
       const bits: Bit[] = [["b", name]];
       const who = h.zone.people.map(({ one }) => shownName(one.name)).join(", ");
       const far = route.goal ? say.far(route.done, route.total) : say.state(h.zone.standing);
@@ -563,9 +565,13 @@ export class Names {
     }
     const top = head || 8;
     const placed: Box[] = [];
+    // (on the way back to all of them each comes into sight by itself)
+    const { view, goal, all } = n;
+    const back = !!all && goal.s === all.s && goal.x === all.x && goal.z === all.z;
+    const going = back && (Math.abs(view.s - goal.s) > 0.01 || Math.hypot(view.x - goal.x, view.z - goal.z) > 4);
     let i = 0;
     for (const o of things.steps()) {
-      if (n.focus || o.job.is !== "ask") continue;
+      if (n.focus || going || o.job.is !== "ask") continue;
       const at = [o.h.x + o.h.k * o.x, 14 * o.h.k, o.h.z + o.h.k * o.z] as const;
       const [x, y] = n.eye.at(...at);
       const behind = n.eye.behind(...at);

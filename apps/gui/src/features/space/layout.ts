@@ -112,7 +112,9 @@ function grid(cols: number, rows: number, size: Size, text: number, shapes: Shap
     const put = (s: Shape, i: number, most: number) => {
       const [x, y] = [EDGE + (at[i] % cols) * w, EDGE + Math.floor(at[i] / cols) * h];
       const left = words.beside ? x : x + (w - mw) / 2;
-      const up = words.beside ? y + (h - mh) / 2 : y + GAP / 2;
+      // (in low rows heads reach over the map, and above the first one the panel ends)
+      const head = rows > 1 && h < LEAST && at[i] < cols ? 8 : 0;
+      const up = (words.beside ? y + (h - mh) / 2 : y + GAP / 2) + head;
       return placed(s, [left, up, left + mw, up + mh], Math.min(s.s, most), probe);
     };
     const seen = (p: Place) => probe.at(p.x + p.k, 0, p.z)[0] - probe.at(p.x, 0, p.z)[0];
