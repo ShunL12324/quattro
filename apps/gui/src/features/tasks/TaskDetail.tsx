@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
+import { reduced } from "../../design/motion";
 import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
 import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
@@ -234,7 +235,7 @@ export function TaskDetail({ card }: { card: Card }) {
   const jumpToMessage = (messageId: number) => {
     actions.closeTask();
     const mounted = document.getElementById(chatMessageId(card.group_id, messageId));
-    void focusChatMessage(card.group_id, messageId, mounted ? "smooth" : "instant");
+    void focusChatMessage(card.group_id, messageId, mounted && !reduced() ? "smooth" : "instant");
   };
 
   // Why the task stands still: open boss question, open report (problem / question / sent back / finished),
@@ -686,7 +687,7 @@ function Related({ card, messages, forms }: { card: Card; messages: Message[]; f
             onClick={() => {
               actions.closeTask();
               const mounted = document.getElementById(chatMessageId(card.group_id, m.id));
-              void focusChatMessage(card.group_id, m.id, mounted ? "smooth" : "instant");
+              void focusChatMessage(card.group_id, m.id, mounted && !reduced() ? "smooth" : "instant");
             }}
           >
             {m.kind !== "system" && <Avatar form={forms[m.sender]} seed={`${card.group_id}:${m.sender}`} size="sm" />}
@@ -726,7 +727,7 @@ function Fold({ children }: { children: ReactNode }) {
 
   const tall = full > FOLD_H + FOLD_SLACK;
   const toggle = () => {
-    if (open) box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (open) box.current?.scrollIntoView({ block: "nearest", behavior: reduced() ? "instant" : "smooth" });
     setOpen(!open);
   };
 
