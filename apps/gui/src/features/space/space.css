@@ -1,0 +1,233 @@
+/* The space in the Members view: a picture, and the words over it. */
+.space {
+  /* (names.ts reckons with it) */
+  --space-line: calc(var(--text-meta) * 1.5);
+
+  position: absolute;
+  inset: 0;
+
+  /* (a focused word must not scroll the picture away) */
+  overflow: clip;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.space[data-hot] {
+  cursor: pointer;
+}
+
+.space[data-grabbing] {
+  cursor: grabbing;
+}
+
+:is(.space-picture, .space-lines, .space-names) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+:is(.space-lines, .space-names) {
+  pointer-events: none;
+}
+
+/* (what is far ends softly under the heading) */
+.space[data-head]::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 64px;
+  background: currentcolor;
+  color: var(--space-air);
+  mask-image: linear-gradient(#000 40%, transparent);
+  pointer-events: none;
+  content: "";
+}
+
+.space-names > button {
+  pointer-events: auto;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.space-names > button:not(.space-mark):is(:hover, :active) {
+  background: none;
+}
+
+.space-names :is(b, span, em) {
+  display: block;
+  overflow: hidden;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+/* somebody at a task: who, and what they do */
+.space-tag {
+  font: var(--meta);
+  line-height: var(--space-line);
+  color: var(--muted);
+  text-align: left;
+}
+
+.space-tag b {
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.space-tag span {
+  white-space: normal;
+}
+
+:is(.space-tag, .space-zone) [data-is="ask"] {
+  font-weight: var(--weight-medium);
+  color: var(--warn);
+}
+
+:is(.space-tag, .space-zone) [data-is="bad"] {
+  color: var(--bad);
+}
+
+/* a thread from far: its name, and how many are at work */
+.space-zone {
+  font: var(--meta);
+  line-height: var(--space-line);
+  color: var(--muted);
+  text-align: center;
+}
+
+.space-zone b {
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  line-height: var(--space-line);
+  color: var(--ink);
+  text-wrap: balance;
+  white-space: normal;
+}
+
+.space-zone.is-quiet b {
+  color: var(--muted);
+}
+
+.space-zone.is-tight b {
+  display: inline;
+}
+
+.space-zone i {
+  display: inline-block;
+  margin-left: var(--sm);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.space-zone i::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--tight);
+  border-radius: 50%;
+  background: var(--dot-busy);
+  vertical-align: 1px;
+  content: "";
+}
+
+.space-zone i:is([data-is="ask"], [data-is="bad"])::before {
+  background: currentcolor;
+}
+
+.space-head {
+  position: absolute;
+  z-index: 1;
+  inset: var(--u2) var(--u4) auto var(--u2);
+  display: flex;
+  gap: var(--u3);
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.space-back {
+  display: flex;
+  flex: none;
+  gap: var(--tight);
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--u3) 0 var(--u2);
+  border-radius: var(--r-button);
+  font: var(--label);
+  color: var(--muted);
+  pointer-events: auto;
+}
+
+.space-back[hidden] {
+  display: none;
+}
+
+.space-back:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+:is(.space-back, .space-mark) svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.space-title {
+  min-width: 0;
+  padding: var(--u2) 0 0 var(--u2);
+}
+
+.space-back[hidden] + .space-title {
+  padding-left: var(--row-pad);
+}
+
+.space-title :is(b, span) {
+  display: block;
+  overflow: hidden;
+  font: var(--label);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-title b {
+  font-weight: var(--weight-medium);
+}
+
+.space-title span {
+  font: var(--meta);
+  color: var(--muted);
+}
+
+/* what waits for the boss lies outside the picture, on this side */
+.space-mark {
+  display: flex;
+  gap: var(--tight);
+  align-items: center;
+  height: 26px;
+  padding: 0 var(--u4) 0 var(--u3);
+  border-radius: var(--radius-pill);
+  background: var(--dot-warn);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--space-air);
+  pointer-events: auto;
+}
+
+.space-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  font: var(--label);
+  color: var(--muted);
+  pointer-events: none;
+}
