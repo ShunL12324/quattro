@@ -70,7 +70,22 @@
   }
 
   .thread-list section + :is(section, .quiet-line) {
-    margin-top: var(--u4);
+    margin-top: var(--u5);
+  }
+
+  .thread-list .line-head {
+    margin-bottom: var(--u1);
+  }
+
+  .thread-list [data-part="done"] .quiet-line + .thread-row {
+    margin-top: var(--u2);
+  }
+
+  .thread-done-mark {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    color: var(--dim);
   }
 
   /* only main is there yet: what a thread is for, under it */
@@ -122,6 +137,10 @@
     gap: var(--u3);
     min-width: 0;
     height: 19px;
+  }
+
+  .thread-top {
+    gap: var(--u4);
   }
 
   .thread-row time,
@@ -189,19 +208,50 @@
     content: none;
   }
 
-  /* the name is changed where it is written: the row keeps its place, padding and second line */
+  /* the name is changed where it is written: only the title input gets the field border, keeping the second line calm */
   .thread-list .rename {
     flex-flow: column nowrap;
     align-items: stretch;
     justify-content: center;
+    gap: var(--u1);
     height: var(--row-l);
+    min-height: var(--row-l);
     padding: 0 var(--nav-pad);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .thread-list .rename:is(:hover, :has(input:focus)) {
+    box-shadow: none;
   }
 
   .thread-list .rename input {
     flex: none;
-    height: 19px;
-    min-height: 19px;
+    height: 24px;
+    min-height: 24px;
+    margin-inline: calc(-1 * var(--u3));
+    padding: 0 var(--u3);
+    border-radius: var(--r-field);
+    background: var(--surface-field);
+    box-shadow: var(--edge-field-focus);
+  }
+
+  .group-head .rename.header-rename {
+    flex: 0 1 320px;
+    min-width: 140px;
+    height: var(--hit-s);
+    min-height: var(--hit-s);
+    padding: 0 var(--u3);
+    font: var(--title);
+    letter-spacing: -0.02em;
+  }
+
+  .group-head .rename.header-rename input {
+    height: var(--hit-s);
+    min-height: var(--hit-s);
+    font: inherit;
+    letter-spacing: inherit;
   }
 
   .confirm-line {
@@ -404,6 +454,14 @@
     background: var(--surface-hover);
   }
 
+  .thread-heading > button > .svgbox:last-child > svg {
+    transition: transform var(--step) var(--ease);
+  }
+
+  .thread-heading > button[aria-expanded="true"] > .svgbox:last-child > svg {
+    transform: rotate(180deg);
+  }
+
   .thread-project {
     flex: none;
     color: var(--dim);
@@ -428,6 +486,28 @@
     background: var(--surface-menu);
     box-shadow: var(--depth-menu);
     color: var(--ink);
+  }
+
+  .thread-pop:focus {
+    outline: none;
+  }
+
+  .thread-pop-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--u3);
+    min-height: var(--hit-s);
+    padding: 0 var(--u1) var(--u2) var(--nav-pad);
+    color: var(--dim);
+    font: var(--meta);
+    font-weight: var(--weight-medium);
+  }
+
+  .finished-row.two time {
+    width: auto;
+    min-width: 44px;
+    white-space: nowrap;
   }
 
   @container (max-width: 520px) {
@@ -494,8 +574,13 @@
       position: absolute;
       inset: calc(var(--top-inset) + var(--ledge)) var(--frame-inset) var(--frame-inset) auto;
       width: 340px;
-      border-radius: var(--r-column);
+      border-radius: var(--r-column) 0 var(--r-column) var(--r-column);
       box-shadow: var(--depth-over);
+    }
+
+    .desktop.threaded > .dock-toggle[aria-expanded="true"] {
+      background: var(--surface-hover);
+      color: var(--ink);
     }
 
     .desktop.threaded .dock-resize {

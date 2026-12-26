@@ -28,6 +28,7 @@ import {
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
 import { confirmAction } from "../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
+import { leaveMenu } from "../ui/leaveMenu";
 import { QuietLine } from "../ui/QuietLine";
 import { Since } from "../ui/Since";
 import { tip } from "../ui/tooltip";
@@ -126,7 +127,17 @@ function useThreadActions(g: Group | undefined, rename: () => void): Action[] {
 }
 
 /** `line`: the row's second line, kept under the name while it is changed in the list. */
-function RenameThread({ g, line, onDone }: { g: Group; line?: string; onDone: () => void }) {
+function RenameThread({
+  g,
+  line,
+  className,
+  onDone,
+}: {
+  g: Group;
+  line?: string;
+  className?: string;
+  onDone: () => void;
+}) {
   const { t } = useTranslation("app");
   const [name, setName] = useState(threadTitle(g));
   const left = useRef(false);
@@ -142,7 +153,7 @@ function RenameThread({ g, line, onDone }: { g: Group; line?: string; onDone: ()
   };
   return (
     <form
-      className="rename"
+      className={className ? `rename ${className}` : "rename"}
       onSubmit={(e) => {
         e.preventDefault();
         leave(true);
@@ -282,6 +293,11 @@ export function ThreadList({
                     onDone={() => {
                       setOver(false);
                       setRenaming(null);
+                      requestAnimationFrame(() =>
+                        list.current
+                          ?.querySelector<HTMLElement>(`.thread-row[data-group="${r.id}"]`)
+                          ?.focus({ preventScroll: true }),
+                      );
                     }}
                   />
                 );
@@ -423,6 +439,11 @@ function ThreadRow({
       }}
     >
       <span className="thread-top">
+        {g.closed_at && (
+          <span className="thread-done-mark" aria-hidden="true">
+            <Icon name="check" size={14} />
+          </span>
+        )}
         <span className="clip fill thread-title" {...tip(threadTitle(g), { clipped: true })}>
           {threadTitle(g)}
         </span>
@@ -477,7 +498,7 @@ function ThreadRow({
   );
 }
 
-function NewThreadButton({ project }: { project: number }) {
+function NewThreadButton({ project, onBeforeOpen }: { project: number; onBeforeOpen?: () => void }) {
   const { t } = useTranslation("app");
   return (
     <button
@@ -485,7 +506,10 @@ function NewThreadButton({ project }: { project: number }) {
       className="ib mini"
       aria-label={t("threads.begin")}
       {...tip(t("threads.begin"))}
-      onClick={() => actions.newThread(project)}
+      onClick={() => {
+        onBeforeOpen?.();
+        actions.newThread(project);
+      }}
     >
       <Icon name="plus" size={16} />
     </button>
@@ -565,6 +589,7 @@ export function ThreadHeading({
   const { t } = useTranslation("app");
   const project = projectOf(group);
   const name = useStore((s) => s.groups.find((g) => g.id === project)?.name ?? "");
+  const threaded = useStore((s) => threadsOn(s.groups, project));
   const slim = useMediaQuery(NO_THREAD_COLUMN);
   const [open, setOpen] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -574,13 +599,19 @@ export function ThreadHeading({
   useLayoutEffect(() => {
     const el = pop.current;
     if (!open || !el || !button.current) return;
-    const r = button.current.getBoundingClientRect();
-    el.style.top = `${r.bottom + 6}px`;
-    el.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - el.offsetWidth - 8))}px`;
-    el.style.maxHeight = `${window.innerHeight - r.bottom - 16}px`;
+    const place = () => {
+      if (!button.current) return;
+      const r = button.current.getBoundingClientRect();
+      el.style.top = `${r.bottom + 6}px`;
+      el.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - el.offsetWidth - 8))}px`;
+      el.style.maxHeight = `${Math.max(120, window.innerHeight - r.bottom - 16)}px`;
+    };
+    place();
+    el.focus({ preventScroll: true });
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open]);
   const items = useThreadActions(group, () => onRenaming?.(true));
-  if (renaming) return <RenameThread g={group} onDone={() => onRenaming?.(false)} />;
   const main = group.project === undefined;
   const said = page ?? threadTitle(group);
   const back = !main && !page;
@@ -594,24 +625,34 @@ export function ThreadHeading({
           <Icon name="chevron-right" size={14} />
         </button>
       )}
-      <h2
-        className={slim ? "thread-heading" : "clip"}
-        {...(slim ? {} : tip(said, { clipped: true }))}
-        onContextMenu={(e) => {
-          if (page || !headItems.length) return;
-          e.preventDefault();
-          setHeadMenu({ x: e.clientX, y: e.clientY });
-        }}
-      >
-        {slim ? (
-          <button ref={button} type="button" popoverTarget="thread-pop" aria-label={`${name} · ${said}`}>
-            <span className="clip">{said}</span>
-            <Icon name="chevron-down" size={13} />
-          </button>
-        ) : (
-          said
-        )}
-      </h2>
+      {renaming ? (
+        <RenameThread g={group} className="header-rename" onDone={() => onRenaming?.(false)} />
+      ) : (
+        <h2
+          className={slim ? "thread-heading" : "clip"}
+          {...(slim ? {} : tip(said, { clipped: true }))}
+          onContextMenu={(e) => {
+            if (page || !headItems.length) return;
+            e.preventDefault();
+            setHeadMenu({ x: e.clientX, y: e.clientY });
+          }}
+        >
+          {slim ? (
+            <button
+              ref={button}
+              type="button"
+              popoverTarget="thread-pop"
+              aria-expanded={open}
+              aria-label={`${name} · ${said}`}
+            >
+              <span className="clip">{said}</span>
+              <Icon name="chevron-down" size={13} />
+            </button>
+          ) : (
+            said
+          )}
+        </h2>
+      )}
       {headMenu && (
         <ContextMenu
           label={main ? t("header.folderActions") : t("threads.actions")}
@@ -625,12 +666,38 @@ export function ThreadHeading({
           ref={pop}
           id="thread-pop"
           popover="auto"
+          tabIndex={-1}
           className="thread-pop"
           aria-label={t("threads.list", { project: name })}
+          onBeforeToggle={(e) => {
+            if (e.newState === "closed") leaveMenu(e.currentTarget);
+          }}
           onToggle={(e) => setOpen(e.newState === "open")}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              pick();
+              button.current?.focus({ preventScroll: true });
+              return;
+            }
+            if (
+              e.target === pop.current &&
+              (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End")
+            ) {
+              const rows = Array.from(pop.current?.querySelectorAll<HTMLElement>(".hq-card, .thread-row") ?? []);
+              if (!rows.length) return;
+              e.preventDefault();
+              const target = e.key === "ArrowUp" || e.key === "End" ? rows[rows.length - 1] : rows[0];
+              target?.focus();
+            }
+          }}
         >
           {open && (
             <>
+              <div className="thread-pop-head">
+                <span className="clip fill">{name}</span>
+                {threaded && <NewThreadButton project={project} onBeforeOpen={pick} />}
+              </div>
               <HeadquartersCard project={project} onPick={pick} />
               <ThreadList
                 project={project}
