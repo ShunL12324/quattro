@@ -65,9 +65,12 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  /* (a low view leaves more to the space) */
-  max-height: clamp(76px, 100% - 210px, 55%);
+  max-height: 55%;
   padding-block: var(--u2);
+}
+/* (in a low view it leaves more to the space) */
+:where(.team-body:not(:has(> .band.is-flat))) + .team-list {
+  max-height: clamp(76px, 100% - 210px, 55%);
 }
 /* (opened, it takes more: a line of each has to fit, or it lies over the view below) */
 .team-list:has(> .team-rest) {
