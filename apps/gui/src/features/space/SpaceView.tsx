@@ -1,6 +1,6 @@
 // The Members view: the threads in progress as places in one space, with their tasks and who is at them. What somebody
 // does, what waits for the boss and what has to do with what is seen there; a question is answered over it.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
@@ -20,6 +20,8 @@ import type { Space } from "./space";
 
 /** How long a thread stays as it is after its question was answered here. */
 const ANSWERED = 2000;
+/** A view lower than this has no room for the space over the list. */
+const LOW = 460;
 /** This computer cannot draw the space: found out once. */
 let noSpace = false;
 
@@ -45,6 +47,13 @@ export function SpaceView({ project, active }: { project: number; active: number
   const { t } = useTranslation("app");
   const box = useRef<HTMLElement>(null);
   const [flat, setFlat] = useState(noSpace);
+  const [low, setLow] = useState(false);
+  useLayoutEffect(() => {
+    const view = box.current!.closest(".team-surface")!;
+    const watch = new ResizeObserver(() => view.clientHeight && setLow(view.clientHeight < LOW));
+    watch.observe(view);
+    return () => watch.disconnect();
+  }, []);
   const connected = useStore((s) => s.connected);
   const threads = useStore((s) =>
     floorThreads(s.groups, project, null)
@@ -71,10 +80,11 @@ export function SpaceView({ project, active }: { project: number; active: number
     if (!groups.some((g) => g.id === thread && asks(g, seen))) return void actions.open(thread);
     setAsked((was) => (was?.thread === thread ? null : { thread, at }));
   }, []);
+  const rows = flat || low;
   const shown = { project, here: active === project ? null : active, known, asked: asking, onAsk };
   return (
-    <section ref={box} className={flat ? "band is-flat" : "band"} aria-label={t("space.title")}>
-      {flat ? (
+    <section ref={box} className={rows ? "band is-flat" : "band"} aria-label={t("space.title")}>
+      {rows ? (
         <Flat {...shown} answered={answered} />
       ) : (
         <Drawn

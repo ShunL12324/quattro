@@ -34,5 +34,12 @@ export function short(text: string, width: number, lines: number, measure: (t: s
   const cut = () => `${parts.join("").replace(/[\s:,.;：，。；]+$/, "")}…`;
   while (parts.length > 1 && !fits(cut())) parts.pop();
   while (parts.length > 2 && SMALL.test(parts[parts.length - 1].trim())) parts.pop();
-  return cut();
+  return fits(cut()) && parts.length > 1 ? cut() : inWord(t, fits);
+}
+
+/** Cut inside a word, when whole words leave too little: a file's name, mostly. */
+function inWord(t: string, fits: (x: string) => boolean) {
+  let n = t.length - 1;
+  while (n > 1 && !fits(`${t.slice(0, n).trimEnd()}…`)) n--;
+  return `${t.slice(0, n).trimEnd()}…`;
 }

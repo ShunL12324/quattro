@@ -57,7 +57,8 @@ export class Eye {
   look({ x, z, s }: View) {
     const k = smooth(-1.1, 0.15, s);
     const pitch = mix(0.62, 0.42, k);
-    const yaw = mix(-0.24, -0.16, k);
+    // (turned aside, a deep thread needs more width than a slim panel has)
+    const yaw = mix(-0.24, -0.16, k) * mix(0.35, 1, smooth(420, 620, this.size.w));
     const d = (this.far = this.size.h / 2 / TAN / Math.exp(s));
     const c = this.cam;
     c.near = d / 20;
@@ -92,7 +93,10 @@ export function fit(probe: Eye, zones: Zoned[], size: { w: number; h: number }, 
   const side = all ? Math.min(46, size.w * 0.09) : 10;
   const top = all ? 40 : 92;
   const low = size.h - (all ? 56 : 58);
-  const points = zones.flatMap((h) => rim(h, 20));
+  // (from near also the outer tasks of the front row are to be whole)
+  const corners = ({ x, z, w, d }: Zoned) =>
+    [-1, 1].flatMap((i) => [-1, 1].map((j): [number, number] => [x + (i * w) / 2, z + (j * d) / 2 - 24 * j]));
+  const points = zones.flatMap((h) => (all && zones.length > 1 ? rim(h, 20) : [...rim(h, 20), ...corners(h)]));
   const [x0, z0, x1, z1] = boxOf(points);
   let [near, far] = [max, -4];
   let best: View | undefined;

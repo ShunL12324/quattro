@@ -1,7 +1,7 @@
 /* The space in the Members view: a picture, and the words over it. */
 .space {
   /* (names.ts reckons with it) */
-  --space-line: 18px;
+  --space-line: calc(var(--text-meta) * 1.5);
 
   position: absolute;
   inset: 0;
@@ -44,6 +44,7 @@
 }
 
 .space-names > button {
+  pointer-events: auto;
   position: absolute;
   top: 0;
   left: 0;
@@ -65,7 +66,7 @@
 }
 
 .space-tag b {
-  font-size: 14px;
+  font-size: var(--text-body);
   font-weight: var(--weight-medium);
   color: var(--ink);
 }
@@ -92,7 +93,7 @@
 }
 
 .space-zone b {
-  font-size: 13px;
+  font-size: var(--text-label);
   font-weight: var(--weight-medium);
   line-height: var(--space-line);
   color: var(--ink);
@@ -215,4 +216,8 @@
   font: var(--label);
   color: var(--muted);
   pointer-events: none;
+}
+
+.space-back[hidden] + .space-title {
+  padding-left: var(--row-pad);
 }
