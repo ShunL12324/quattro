@@ -834,10 +834,15 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
                     tokio::time::sleep(Duration::from_millis(300)).await;
                 }
             }
+            let mut prompt = ctx.prompt.to_string();
             if flags_changed {
                 // its job keeps the flags it was started with; without one it gets the new (`wake`)
                 if let Err(e) = drop_job(ctx.cwd, s, &aside(s)).await {
                     log(ctx.log, &format!("--- the new setup comes with the next turn: {e:#} ---"));
+                    prompt = format!(
+                        "[quattro] Your new rules, model or effort could not be set up yet: {e:#}. When a program \
+                         you started holds a file there, end it; the next turn tries again.\n\n{prompt}"
+                    );
                     setup = had;
                 }
             }
@@ -847,7 +852,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
                     before = (l.status != "idle").then(|| json!({ "on_the_way": [ctx.prompt] }));
                 }
                 _ => {
-                    wake(&ctx, s, ctx.prompt).await?;
+                    wake(&ctx, s, &prompt).await?;
                     before = Some(json!({ "starting": true }));
                 }
             }
@@ -945,14 +950,16 @@ fn left_dir(home: &Path, member: i64, session: &str) -> PathBuf {
 
 /// What a member's new session is told of the files its last one left.
 fn left_files(home: &Path, member: i64, session: &str) -> Option<String> {
-    let (tmp, to) = (job_tmp(session), left_dir(home, member, session));
+    let to = left_dir(home, member, session);
     // (the old session may still be at work: its files move when it ends)
-    (has_files(&tmp) || has_files(&to)).then(|| {
-        format!(
-            "[quattro] Your session before this one left temporary files. They are in {}, or still in {}.",
-            to.display(),
-            tmp.display()
-        )
+    let from: Vec<_> = [job_tmp(session), aside(session)].into_iter().filter(|dir| has_files(dir)).collect();
+    (has_files(&to) || !from.is_empty()).then(|| {
+        let mut s =
+            format!("[quattro] Your session before this one left temporary files. They are in {}", to.display());
+        for dir in from {
+            s += &format!(", or still in {}", dir.display());
+        }
+        s + "."
     })
 }
 
@@ -1666,7 +1673,15 @@ async fn stop_and_wait(cwd: &Path, session: &str) {
 pub async fn replace(home: &Path, member: i64, session: &str) {
     let cwd = dirs::home_dir().unwrap_or_default();
     stop_and_wait(&cwd, session).await;
-    if let Err(e) = drop_job(&cwd, session, &left_dir(home, member, session)).await {
+    let to = left_dir(home, member, session);
+    // (a restart that did not come up may have left them aside)
+    let aside = aside(session);
+    let ended = match move_files(&aside, &to) {
+        Ok(()) => drop_job(&cwd, session, &to).await,
+        e => e,
+    };
+    let _ = std::fs::remove_dir(aside);
+    if let Err(e) = ended {
         eprintln!("quattro: ending the session {session}: {e:#}");
     }
 }
@@ -2055,6 +2070,14 @@ mod tests {
         assert!(!job_dir(s).exists() && kept(&left_dir(&home, 1, s)));
         assert!(left_files(&home, 1, s).unwrap().contains(&left_dir(&home, 1, s).display().to_string()));
         assert!(left_files(&home, 2, s).is_none(), "nothing left, nothing said");
+
+        // also when a restart that did not come up left them aside
+        std::fs::remove_file(config_dir().join("quattro-aside")).unwrap();
+        make();
+        drop_job(dir.path(), s, &aside(s)).await.unwrap();
+        assert!(left_files(&home, 2, s).unwrap().contains(&aside(s).display().to_string()));
+        replace(&home, 2, s).await;
+        assert!(!aside(s).exists() && kept(&left_dir(&home, 2, s)));
         PRINTS.set(None);
         MADE_UP.set(None);
     }
