@@ -2,6 +2,7 @@
 import { FILES_MOMENTS, FILES_SCREENS } from "./pages-files.mjs";
 import { MEMBER_MOMENTS, MEMBER_SCREENS } from "./pages-members.mjs";
 import { SETTINGS_MOMENTS, SETTINGS_SCREENS } from "./pages-settings.mjs";
+import { TASK_MOMENTS, TASK_SCREENS } from "./pages-tasks.mjs";
 
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 const tab = (w, name) => w.page.locator(".panel-tabs:visible [role=tab]", { hasText: name });
@@ -278,6 +279,7 @@ export const SCREENS = [
   ...FILES_SCREENS,
   ...MEMBER_SCREENS,
   ...SETTINGS_SCREENS,
+  ...TASK_SCREENS,
 ];
 
 /** Each begins on the main window and has its length, so that two films stay in step. */
@@ -438,4 +440,5 @@ export const MOMENTS = [
   ...FILES_MOMENTS,
   ...MEMBER_MOMENTS,
   ...SETTINGS_MOMENTS,
+  ...TASK_MOMENTS,
 ];
