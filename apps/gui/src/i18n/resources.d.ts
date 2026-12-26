@@ -1557,6 +1557,9 @@ export interface Resources {
       "created": "Created";
       "updated": "Updated";
       "finished": "Finished";
+      "outcome": "Outcome";
+      "checkpoints": "Checkpoints";
+      "result": "Result";
     };
     "noBody": "No description yet";
     "whyDropped": "Why it was dropped";
