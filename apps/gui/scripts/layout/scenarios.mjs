@@ -6,6 +6,7 @@
 // (a scroll anchor, a press) for a regression.
 
 import { THREAD_IDS } from "./overlay.mjs";
+import { atRest, drawing } from "./still.mjs";
 
 // every scenario also sweeps its buttons for ink that touches the button's edge (lib button-padding)
 const all = (root) => [
@@ -289,6 +290,47 @@ export const SCENARIOS = [
           break;
         }
       }
+      return out;
+    },
+  },
+  {
+    // people are at work, but nothing changes: nothing is drawn. With motion reduced a change is there at once
+    name: "members: still at rest",
+    threads: "tasks",
+    run: async ({ page, working }) => {
+      const out = [];
+      const root = ".team-surface";
+      const fail = async (detail) => {
+        const box = await page.locator(`${root}:visible`).first().boundingBox();
+        out.push({ check: "at rest", detail, box });
+      };
+      const motion = (value) => page.evaluate((value) => (document.documentElement.dataset.motion = value), value);
+      // (the check runs with motion reduced: what moves without end moves only without that)
+      await motion("full");
+      await view(page, "members");
+      await page.locator(`${root}:visible canvas`).first().waitFor();
+      for (const line of await atRest(page, root)) await fail(line);
+
+      await motion("reduce");
+      await page.waitForTimeout(1000);
+      const members = await page.evaluate(async () => {
+        const [params, home] = [
+          new URLSearchParams(location.search),
+          document.querySelector(".rail .group-row.selected"),
+        ];
+        const headers = { authorization: `Bearer ${params.get("token")}` };
+        const url = `http://127.0.0.1:${params.get("daemon")}/api/groups/${home.dataset.group}/office`;
+        return (await fetch(url, { headers })).json();
+      });
+      // (`working` is at work in Headquarters too, and would stay there)
+      const one = members.find((m) => m.group_id === THREAD_IDS.busy && m.status === "working" && m.name !== working);
+      const leaves = { kind: "member", group_id: one.group_id, member: { ...one, status: "idle", action: null } };
+      const now = await drawing(page, root, 1500, () => page.evaluate((e) => window.__layoutEvent(e), leaves));
+      if (!now.pictures.length) await fail(`${one.name} stops working and nothing is drawn`);
+      // (a change can come in a few steps: the data, then the words measured for it)
+      for (const p of now.pictures)
+        if (p.n > 4) await fail(`with motion reduced, ${p.what} was drawn ${p.n} times for one change`);
+      for (const a of now.animations) await fail(`with motion reduced, ${a} runs after a change`);
       return out;
     },
   },
