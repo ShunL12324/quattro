@@ -291,7 +291,8 @@ export interface Resources {
     "space": {
       "title": "Members at work";
       "back": "All threads";
-      "goal": "Holds up the goal: {{step}}";
+      "goal": "The goal waits longest for “{{step}}”";
+      "stuck": "“{{step}}” is blocked";
       "holds": "“{{thread}}” waits for this";
       "shares_one": "{{count}} file shared with “{{thread}}”";
       "shares_other": "{{count}} files shared with “{{thread}}”";
@@ -305,6 +306,8 @@ export interface Resources {
       "others_one": "{{count}} other thread waits for you";
       "others_other": "{{count}} other threads wait for you";
       "far": "{{done}} of {{total}}";
+      "steps_one": "{{done}} of {{count}} step";
+      "steps_other": "{{done}} of {{count}} steps";
       "calls": "“{{thread}}” waits for you";
     };
   };
