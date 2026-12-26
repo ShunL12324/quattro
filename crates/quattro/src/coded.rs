@@ -282,6 +282,15 @@ impl Notice {
         }
     }
 
+    /// A card that was closed is open again: its assignee goes on with it.
+    pub fn card_reopened(card: i64, title: &str, member: &str, by: &str) -> Self {
+        Self {
+            code: "card_reopened",
+            params: json!({ "card": card, "title": title, "member": member, "by": by }),
+            text: format!("@{member} {by} reopened #card-{card} ({title}): it is not finished, and it is yours again."),
+        }
+    }
+
     /// A card is done (or dropped), and `card`, begun before that by `member`, waits on nothing any more.
     pub fn card_free(done: &Card, card: i64, title: &str, member: &str) -> Self {
         let (done, dropped) = (done.id, done.dropped.is_some());

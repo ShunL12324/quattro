@@ -1096,6 +1096,7 @@ export interface Resources {
     "card_free_dropped": "#card-{{done}} is dropped; #card-{{card}} ({{title}}), which {{member}} has begun, waits on nothing now";
     "card_ready_nobody_dropped": "#card-{{done}} is dropped; #card-{{card}} ({{title}}) is ready to assign";
     "card_dropped": "{{by}} dropped #card-{{card}} ({{title}}): {{reason}}";
+    "card_reopened": "{{by}} reopened #card-{{card}} ({{title}}); {{member}} is told";
     "card_children_done": "All subtasks of #card-{{card}} ({{title}}) are done; ready for lead review";
     "reloaded": "{{member}} reloaded MCP servers and skills and resumed";
     "library_renamed": "{{by}} renamed “{{from}}” to “{{to}}”";
@@ -1161,6 +1162,7 @@ export interface Resources {
       "card_ready": "Task ready";
       "card_free": "Task no longer waits";
       "card_dropped": "Task dropped";
+      "card_reopened": "Task reopened";
       "card_assigned": "Task assigned";
       "card_children_done": "All subtasks done";
       "reloaded": "Reloaded";
