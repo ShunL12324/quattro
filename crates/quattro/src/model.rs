@@ -453,6 +453,16 @@ pub struct Usage {
     pub output: i64,
 }
 
+/// Absolute counter from an engine. Claude counts per response, Codex per thread.
+/// Only the last call of a Codex thread belongs here on its first report.
+#[derive(Clone, Copy)]
+pub struct TokenReport<'a> {
+    pub counter: &'a str,
+    pub total: Usage,
+    pub first: Usage,
+    pub model: Option<&'a str>,
+}
+
 impl Usage {
     pub fn total(&self) -> i64 {
         self.input + self.cache_read + self.cache_write + self.output
