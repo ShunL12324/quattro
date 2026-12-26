@@ -291,6 +291,7 @@ export interface Resources {
     "space": {
       "title": "Members at work";
       "back": "All threads";
+      "goal": "Holds up the goal: {{step}}";
       "holds": "“{{thread}}” waits for this";
       "shares_one": "{{count}} file shared with “{{thread}}”";
       "shares_other": "{{count}} files shared with “{{thread}}”";

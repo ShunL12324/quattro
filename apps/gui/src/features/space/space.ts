@@ -10,14 +10,12 @@ import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import type { Model } from "./model";
 import { ease, instantly, moving, put, still, tick } from "./motion";
 import { headBox, Names, type Say } from "./names";
-import { arrange as lay, MARGIN, PAST, routeOf } from "./plan";
+import { arrange as lay, LARGEST, MARGIN, PAST, routeOf } from "./plan";
 import { ROUTE } from "./route";
 import { world } from "./shaders";
 import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
 
 const CLOSEST = Math.log(4);
-/** The map of a thread is laid out for this many pixels a unit at most. */
-const LARGEST = 1.25;
 /** Narrower than this, the threads stand in one column. */
 const SLIM = 480;
 
@@ -177,7 +175,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 
   const room = (zone: Model["zones"][number], route: Thread["plot"]["route"]) => {
     const { zones, links } = model!;
-    const because = names.because(zone.id, (id) => zones.find((z) => z.id === id)?.name, links, say);
+    const because = names.why(zone.id, route, (id) => zones.find((z) => z.id === id)?.name, links, say);
     return names.room(zone, route, because, say, size.w, size.h, zones.length > 1);
   };
   /** The views that show each thread, and all of them; then goes on to the one wanted. */

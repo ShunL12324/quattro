@@ -282,7 +282,7 @@ export class Things {
   }
   /** How far apart those on the floor stand. */
   apart(h: Thread) {
-    return Math.min(90, FLOOR / Math.max(1, this.free(h)));
+    return Math.min(150, FLOOR / Math.max(1, this.free(h)));
   }
   /** Where somebody stands: at their step, at the goal, or on the floor; `off`: how many places from the middle. */
   private spot({ h, step }: Person, off: number): { at: Spot; k: number } {
