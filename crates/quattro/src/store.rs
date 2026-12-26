@@ -18,6 +18,7 @@ mod im;
 mod names;
 mod now;
 mod pause;
+mod plan;
 mod ready;
 mod threads;
 mod work;
@@ -25,6 +26,7 @@ pub use work::MergedFolder;
 
 pub use im::{Asked, Said, Who};
 pub use now::AtWork;
+pub use plan::kept_links;
 
 pub struct Store {
     conn: Connection,
@@ -754,6 +756,8 @@ pub struct CardPatch {
     pub link: Option<Vec<i64>>,
     /// Cards it no longer waits on.
     pub unlink: Option<Vec<i64>>,
+    /// Gives the card up, for this reason (store/plan.rs); nothing else of it changes with that.
+    pub dropped: Option<String>,
     /// Handed back to the lead: what was not tried …
     pub not_tried: Option<String>,
     /// … and what Quattro knows about the work, in a few lines (crate::facts).
@@ -2103,12 +2107,7 @@ impl Store {
     ) -> Result<(Card, Option<CardHandoff>)> {
         let tx = self.conn.unchecked_transaction()?;
         let owner = assignee.map(|name| self.member_by_name(group_id, name)).transpose()?;
-        let t = now();
-        self.conn.execute(
-            "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            params![group_id, title, body, owner.as_ref().map(|m| &m.name), by, t, t, t],
-        )?;
-        let id = self.conn.last_insert_rowid();
+        let id = self.insert_card(group_id, title, body, owner.as_ref().map(|m| m.name.as_str()), by)?;
         let link = Some(after.to_vec()).filter(|a| !a.is_empty());
         self.apply(group_id, id, &CardPatch { parent, link, ..CardPatch::default() })?;
         let card = self.card(group_id, id)?;
@@ -2134,6 +2133,15 @@ impl Store {
         Ok((card, handoff))
     }
 
+    fn insert_card(&self, group_id: i64, title: &str, body: &str, assignee: Option<&str>, by: &str) -> Result<i64> {
+        let t = now();
+        self.conn.execute(
+            "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params![group_id, title, body, assignee, by, t, t, t],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
     pub fn update_card(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<Card> {
         let tx = self.conn.unchecked_transaction()?;
         self.apply(group_id, id, p)?;
@@ -2147,6 +2155,10 @@ impl Store {
         let cards = self.cards(group_id)?;
         let card = cards.iter().find(|c| c.id == id).with_context(|| format!("no card #{id}"))?;
         let find = |x: i64| cards.iter().find(|c| c.id == x).with_context(|| format!("no card #{x}"));
+        if let Some(reason) = &p.dropped {
+            self.drop_card(&cards, card, reason)?;
+            return self.derive_parents(group_id);
+        }
         if let Some(s) = &p.status
             && !crate::model::CARD_STATUSES.contains(&s.as_str())
         {
@@ -2244,15 +2256,21 @@ impl Store {
     fn derive_parents(&self, group_id: i64) -> Result<()> {
         let cards = self.cards(group_id)?;
         for c in cards.iter().filter(|c| !c.children.is_empty()) {
-            let children = cards.iter().filter(|k| k.parent == Some(c.id)).map(|k| k.status.as_str());
-            let status = derived_status(children);
-            if status != c.status {
+            let children: Vec<&Card> = cards.iter().filter(|k| k.parent == Some(c.id)).collect();
+            let status = derived_status(children.iter().map(|k| k.status.as_str()));
+            // given up, not finished, when all of them were, or when it was dropped itself
+            let all = children[0].dropped.as_ref().filter(|_| children.iter().all(|k| k.dropped.is_some()));
+            let dropped = all.or(c.dropped.as_ref()).filter(|_| status == "done");
+            if status != c.status || dropped.is_some() != c.dropped.is_some() {
                 // a finished parent settles its flags too, as any finished card
                 let flags = if status == "done" { String::new() } else { c.flags.join(",") };
                 self.conn.execute(
-                    "UPDATE cards SET status = ?1, flags = ?2, updated_at = ?3, since = ?3 WHERE id = ?4",
-                    params![status, flags, now(), c.id],
+                    "UPDATE cards SET status = ?1, flags = ?2, updated_at = ?3, since = ?3, dropped = ?5 WHERE id = ?4",
+                    params![status, flags, now(), c.id, dropped],
                 )?;
+                if dropped.is_some() {
+                    self.hand_on_waits(c.id)?;
+                }
             }
         }
         Ok(())
