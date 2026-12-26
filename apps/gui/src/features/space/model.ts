@@ -43,7 +43,7 @@ export interface Held {
   /** `ask`: waits for the boss. `failed`: a member's turn broke off. `bad`: a task somebody reported. `stopped`:
    *  somebody stopped it. `waits`: for other threads. `handed`: nobody accepted it yet. */
   is: "ask" | "failed" | "bad" | "stopped" | "waits" | "handed";
-  /** In their own words, in one line. */
+  /** In their own words, in one line; of a question nobody wrote down, the task it is about. */
   says: string;
   who: string;
   /** The task it is about, if any. */
@@ -64,6 +64,9 @@ export interface Zone {
   /** Who is there, each at their task, never at a finished one; `at` null: without one. Somebody at work in two
    *  threads is in both. */
   people: { one: One; at: number | null }[];
+  /** Those of them seen while all threads are in view: who works, is stuck or asks the boss; when nobody does, who
+   *  waits; else who rests. */
+  front: Zone["people"];
   /** What is to come out of it; null: loose tasks, which lead nowhere. */
   goal: string | null;
   /** Null when nothing does. */
@@ -102,11 +105,13 @@ const before = (c: Card) => c.after ?? c.waiting_on ?? [];
 const bare = (g: Group): Standing =>
   g.closed_at ? "done" : g.waiting ? "asks" : g.at_work?.length ? "working" : g.waited_for?.length ? "waits" : "idle";
 
+/** Who does something, before who waits, before who rests. */
+const strength = ({ does }: One) => (does === "free" ? 0 : does === "wait" ? 1 : 2);
+
 export function modelOf(s: Read, project: number, forms: Record<string, string>, here: number | null): Model {
   const threads = floorThreads(s.groups, project, here);
   let zones = threads.map((g) => zoneOf(g, s, forms));
   // everybody is where they do something; only who does nothing anywhere rests at their task
-  const strength = ({ does }: One) => (does === "free" ? 0 : does === "wait" ? 1 : 2);
   const most = new Map<string, number>();
   for (const z of zones)
     for (const { one } of z.people) most.set(one.name, Math.max(most.get(one.name) ?? 0, strength(one)));
@@ -125,6 +130,10 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
     const owner = threads.find((g) => g.id === z.id)?.work?.owner;
     if (!owner || !z.goal || zones.some((o) => o.people.some((p) => p.one.name === owner))) continue;
     z.people.push({ one: { name: owner, figure: forms[owner] ?? owner, does: "free", since: "" }, at: null });
+  }
+  for (const z of zones) {
+    const top = Math.max(...z.people.map(({ one }) => strength(one)));
+    z.front = z.people.filter(({ one }) => strength(one) === top);
   }
   const level = ({ held, standing }: Zone) =>
     held?.is === "ask"
@@ -188,7 +197,9 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
       // (`card` is what they wait for: they stand at their own task that waits for it)
       const for_ = m.waiting!.kind === "card" ? m.waiting!.card : null;
       const by = leaves.filter((c) => c.assignee === m.name && c.status !== "done" && c.waiting_on?.includes(for_!));
-      person("wait", (by.find((c) => c.status === "doing") ?? by[0] ?? own[0])?.id, m.waiting!.since);
+      // (a task they are in the middle of comes before one not begun, which may wait for that very task)
+      const begun = by.find((c) => c.status === "doing") ?? own.find((c) => !isHanded(c));
+      person("wait", (begun ?? by[0] ?? own[0])?.id, m.waiting!.since);
     } else if (own.length && !home) {
       const { open } = own[0];
       const waits = isHanded(own[0]) || (open?.kind === "question" && open.by === m.name);
@@ -200,6 +211,12 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
   const asking = (c: Card) => !!c.asks || c.flags.includes("needs") || !!at(c, "ask");
   const problem = (c: Card) =>
     !asking(c) && !at(c, "work") && (c.open?.kind === "problem" || c.flags.includes("blocked"));
+  // (whoever waits or rests at a stuck task is stuck; `broke`: whose turn broke off)
+  const broke = new Set(people.filter(({ one }) => one.does === "stuck").map(({ one }) => one.name));
+  for (const p of people) {
+    const c = strength(p.one) < 2 && leaves.find((c) => c.id === p.at);
+    if (c && problem(c)) p.one = { ...p.one, does: "stuck", since: c.open?.at ?? p.one.since };
+  }
   const error = (name: string) => line(members.find((m) => m.name === name)?.activity ?? "");
   const question = (c: Card) => {
     const who = at(c, "ask")?.name;
@@ -246,7 +263,7 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
         state === "ask"
           ? question(c)
           : state === "bad"
-            ? (failed && error(failed.name)) || line(c.open?.text ?? "")
+            ? (failed && broke.has(failed.name) && error(failed.name)) || line(c.open?.text ?? "")
             : "";
       const part = parts.get(c.parent ?? NaN)?.title;
       return {
@@ -285,9 +302,13 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
       const c = open.find((c) => at(c, "ask")?.name === name);
       return by ? questionOf(by) : c ? question(c) : saidBy(name);
     });
+    const asking_ = [...people_, ...byCard].map((h) => ({
+      ...h,
+      says: h.says || (open.find((c) => c.id === h.at)?.title ?? ""),
+    }));
     const failed = failedOf(g) ?? "";
     return (
-      held("ask", [...people_, ...byCard]) ??
+      held("ask", asking_) ??
       // (the thread says that something waits, and what it is was not read yet)
       (standing === "asks" || standing === "quiet"
         ? held("ask", [
@@ -301,7 +322,9 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
         : null) ??
       held(
         "failed",
-        byPerson("stuck", error).sort((a, b) => Number(b.who === failed) - Number(a.who === failed)),
+        byPerson("stuck", error)
+          .filter(({ who }) => broke.has(who))
+          .sort((a, b) => Number(b.who === failed) - Number(a.who === failed)),
       ) ??
       held(
         "bad",
@@ -335,7 +358,7 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
   }
   const work = steps.filter((x) => x.id > 0);
   return {
-    ...{ id: g.id, name: threadTitle(g), standing, steps, people, held },
+    ...{ id: g.id, name: threadTitle(g), standing, steps, people, front: people, held },
     ...{ done: work.filter((x) => x.state === "done").length, total: work.length },
     goal: home ? null : (g.work?.goal ?? ""),
   };
