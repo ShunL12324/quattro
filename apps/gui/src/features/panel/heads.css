@@ -34,7 +34,7 @@
 }
 
 .view-head {
-  gap: var(--u5);
+  gap: var(--u3);
   height: var(--panel-head);
   padding: 0 var(--head-inset);
 }
@@ -58,10 +58,11 @@
 }
 
 .team-counts {
-  display: flex;
+  display: block;
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--dim);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
@@ -69,7 +70,7 @@
 }
 
 .team-counts > span + span::before {
-  margin: 0 var(--u3);
+  margin: 0 var(--u2);
   color: var(--off);
   content: "·";
 }
@@ -80,4 +81,12 @@
 
 .team-counts > [data-tone="warn"] {
   color: var(--warn);
+}
+
+/* When the panel lies over the conversation under the header, the view switch no longer shares the caption row. */
+@media (max-width: 1180px) {
+  .desktop.threaded .side-dock .view-switch {
+    height: var(--row-l);
+    padding-top: 0;
+  }
 }
