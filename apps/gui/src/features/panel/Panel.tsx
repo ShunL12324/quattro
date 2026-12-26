@@ -18,7 +18,8 @@ import {
 } from "../../lib/store";
 import { Seg } from "../../ui/Seg";
 import { Recruit } from "../members/Recruit";
-import { OfficeBand, OfficeCounts } from "../office/band/OfficeBand";
+import { Counts } from "../space/Counts";
+import { SpaceView } from "../space/SpaceView";
 import { MembersHead, ViewSwitch } from "./heads";
 import { MemberList } from "./MemberList";
 import { PanelSplit } from "./PanelSplit";
@@ -63,14 +64,14 @@ export function Panel({ project, active, tasks }: { project: number; active: num
   );
 }
 
-/** The office, and under it who is at work: in the open thread, or in the whole project from Headquarters. */
+/** The space, and under it who is at work: in the open thread, or in the whole project from Headquarters. */
 function Team({ project, active }: { project: number; active: number }) {
   const [adding, setAdding] = useState(false);
   return (
     <section className="team-surface">
-      <MembersHead counts={<OfficeCounts project={project} active={active} />} onAdd={() => setAdding(true)} />
+      <MembersHead counts={<Counts project={project} active={active} />} onAdd={() => setAdding(true)} />
       <div className="team-body">
-        <OfficeBand project={project} active={active} />
+        <SpaceView project={project} active={active} />
       </div>
       <MemberList project={project} active={active} />
       {adding && <Recruit groupId={active} onClose={() => setAdding(false)} />}
