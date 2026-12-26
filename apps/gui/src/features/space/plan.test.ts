@@ -102,3 +102,18 @@ test("a new step finds a place in a row, and the others stay in their order", ()
   ])
     expect(order(after, row)).toEqual(order(spots(before), row));
 });
+
+test("a panel that shows its map smaller than asked for keeps the places too", () => {
+  const deep = (state: Job["state"]) => [
+    ...[job(1, "done"), job(2, "done", 1), job(3, state, 2), job(4, "run", 2), job(5, "handed", 1)],
+    ...[job(6, "", 3), job(7, "", 3, 4), job(8, "", 3), job(9, "", 6, 7), job(10, "", 9), job(11, "", 10)],
+  ];
+  const small = { ...panel, w: 380, h: 430 };
+  const before = lay(deep("run"), undefined, small);
+  const after = lay(deep("done"), before, small);
+  expect(after.s).toBe(before.s);
+  for (const [id, [x, z]] of spots(before)) {
+    expect(Math.abs(spots(after).get(id)![0] - x)).toBeLessThan(20);
+    expect(Math.abs(spots(after).get(id)![1] - z)).toBeLessThan(20);
+  }
+});
