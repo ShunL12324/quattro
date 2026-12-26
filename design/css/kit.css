@@ -65,4 +65,5 @@
 @import "./flow.css";
 @import "./organize.css";
 @import "./files.css";
+@import "./pane-state.css";
 @import "./floating.css";
