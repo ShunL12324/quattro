@@ -157,7 +157,7 @@
 
 /* the icon box is display: contents; the chevron itself turns */
 .run-stats > .svgbox > svg {
-  transition: rotate var(--step) var(--flow);
+  transition: rotate var(--step) var(--ease);
 }
 
 .run-stats[aria-expanded="true"] > .svgbox > svg {
