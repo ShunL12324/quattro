@@ -24,6 +24,11 @@ export interface Say {
   /** So many of so many steps are finished. */
   count(done: number, total: number): string;
   past(n: number): string;
+  /** What comes next on the way that holds up the goal. */
+  then(step: string): string;
+  more(n: number): string;
+  /** So many other threads wait for the boss. */
+  others(n: number): string;
   /** What holds up the goal. */
   held(step: string, is: Is): string;
   waits(thread: string): string;
@@ -53,6 +58,8 @@ type Size = { w: number; h: number };
 
 export class Names {
   private labels = new Map<string, Label>();
+  /** What other threads ask, while one is looked at. */
+  private others: HTMLButtonElement;
   private marks: HTMLButtonElement[] = [];
   private thingOf = new WeakMap<Element, Thing>();
   private box: HTMLElement;
@@ -66,13 +73,14 @@ export class Names {
   /** The app's text size: 1 is its usual one. */
   k = 1;
 
-  constructor(private host: HTMLElement) {
+  constructor(host: HTMLElement) {
     this.box = make("div", "space-names", host);
     this.hud = new Hud(host, (el, thread, step) => {
       const thing = this.threads?.get(thread)?.plot.steps.get(step);
       if (thing) this.thingOf.set(el, thing);
     });
     this.over = make("div", "space-names space-over", host);
+    this.others = this.mark();
   }
   /** What a word stands for. */
   of(el: Element | null): Thing | null {
@@ -86,8 +94,13 @@ export class Names {
     this.k = (parseFloat(style.fontSize) || 13) / 13;
     this.hud.measure(this.font, this.k);
   }
-  get back() {
-    return this.hud.back;
+  /** The way back to all threads. */
+  home(el: Element) {
+    return this.hud.back.contains(el) || this.others.contains(el);
+  }
+  /** Opens the rest of the list, when that is what was pressed. */
+  more(el: Element) {
+    return this.hud.more(el);
   }
   /** What the words at the edges leave of a panel for the map of a thread. */
   room(...of: Parameters<Hud["room"]>) {
@@ -172,7 +185,6 @@ export class Names {
     }
     for (const o of things.people.values()) if (o.live && o.at && o.h.dim > 0.3) this.person(o, n, say, W);
     this.names(threads, n, things, links, say, { w: W, h: H }, titled, taken);
-    this.hint(n, say, { w: W, h: H });
 
     for (const [key, l] of this.labels) {
       if (this.used.has(key)) continue;
@@ -193,43 +205,27 @@ export class Names {
 
   /** A step: its plate, and in front of it who is there, or its name where all of it has room. They are one button. */
   private step(o: Block, alpha: number, n: Now, say: Say, H: number) {
-    const { h, job: s, n: at } = o;
+    const { h, job: s } = o;
     const to = (x: number, y: number, z: number) => n.eye.at(h.x + h.k * x, h.k * y, h.z + h.k * z);
     const [w, d] = [106 * o.k, 60 * o.k];
-    let [x0, y0] = to(o.x + o.off - w / 2, o.look.top, o.z - d / 2);
-    let [x1, y1] = to(o.x + o.off + w / 2, 0, o.z + d / 2);
+    let [x0, y0] = to(o.x - w / 2, o.look.top, o.z - d / 2);
+    let [x1, y1] = to(o.x + w / 2, 0, o.z + d / 2);
     const l = this.label(`s${s.id}`, o);
     const line = LINE * this.k;
-    const [x, y] = [to(o.x + at.text, 0, o.z + d / 2)[0] + 7, y1 + 3];
-    const now = NOW.includes(s.is);
-    const wide = to(o.x + at.wide, 0, o.z + d / 2)[0] - x;
-    const name = titleOf(s, say);
-    const words = now
-      ? tagOf(s, say)
-      : at.named && s.is !== "done" && this.fit(name, wide, 2, SMALL) === name
-        ? name
-        : "";
-    this.whole.delete(s.id);
+    const [x, y] = [to(o.x, 0, o.z + d / 2)[0] + 7, y1 + 3];
+    const words = NOW.includes(s.is) ? tagOf(s, say) : "";
     if (words) {
-      if (words === name) this.whole.add(s.id);
-      x1 = Math.max(x1, now ? x + this.width(words, SMALL, 600) + 2 : x + wide);
-      y1 = y + this.rows(words, wide) * line;
+      x1 = Math.max(x1, x + this.width(words, SMALL, 600) + 2);
+      y1 = y + line;
     } else {
       // (a small one is hard to hit: its button is larger)
       const [mx, my, r] = [(x0 + x1) / 2, (y0 + y1) / 2, Math.max(12, (x1 - x0) / 2)];
       [x0, y0, x1, y1] = [mx - r, Math.min(y0, my - 12), mx + r, Math.max(y1, my + 12)];
     }
-    this.write(l, `space-step is-${s.is}`, [[now ? "b" : "span", words, s.is]], "", spokenOf(s, say));
+    this.write(l, `space-step is-${s.is}`, [["b", words, s.is]], "", spokenOf(s, say));
     l.el.style.padding = words ? `${Math.max(0, y - y0).toFixed(1)}px 0 0 ${Math.max(0, x - x0).toFixed(1)}px` : "";
     this.put(`s${s.id}`, l, [x0, y0, x1, y1], y1 < 0 || y0 > H ? 0 : alpha);
   }
-  /** The steps whose name is there to be read as it is. */
-  private whole = new Set<number>();
-  private rows(text: string, w: number) {
-    if (!text) return 0;
-    return [1, 2].find((n) => this.fit(text, w, n, SMALL) === text) ?? 3;
-  }
-
   /** Somebody: their figure opens their window. Who is at no step has their name under it. */
   private person(o: Person, n: Now, say: Say, W: number) {
     const near = smooth(0.7, 1, o.h.open) * o.h.dim * (o.trip ? 0 : 1);
@@ -316,40 +312,24 @@ export class Names {
     }
   }
 
-  /** The name of the step pointed at, where the picture does not show it whole. */
-  private hint(n: Now, say: Say, { w: W, h: H }: Size) {
-    const o = n.hovered;
-    if (o?.kind !== "job" || o.h.open < 0.5 || this.whole.has(o.id) || NOW.includes(o.job.is)) return;
-    const { h, job: s } = o;
-    const title = titleOf(s, say);
-    const who = s.who ? shownName(s.who) : "";
-    const head = s.id === PAST ? "" : [who, callOf(s, say)].filter(Boolean).join(" · ");
-    const most = Math.min(230 * this.k, W - 24);
-    const rows = [1, 2, 3, 4].find((n) => this.fit(title, most, n, 12) === title) ?? 4;
-    const w = rows > 1 ? most : Math.max(this.width(title, 12), this.width(head, 12, 600)) + 2;
-    const [x, y] = n.eye.at(h.x + h.k * (o.x + o.off), h.k * o.look.top, h.z + h.k * (o.z - 30 * o.k));
-    const [wide, tall] = [w + 18, (rows + +!!head) * 18 * this.k + 12];
-    const l = this.label("hint");
-    this.write(l, "space-hint", [
-      ["b", head],
-      ["span", title],
-    ]);
-    const top = y - tall - 6 < 4 ? y + 60 * o.k * h.k * Math.exp(n.view.s) + 8 : y - tall - 6;
-    const left = clamp(x - wide / 2, 4, W - wide - 4);
-    this.put("hint", l, [left, top, left + wide, Math.min(H - 2, top + tall)], 1);
-    l.el.style.pointerEvents = "none";
-  }
-
   /** What waits for the boss is never out of sight: when it lies outside, a mark at the edge shows the side. */
   private edges(n: Now, things: Things, say: Say, { w: W, h: H }: Size, head: number, taken: Box[]) {
-    let free = 10;
-    this.host.style.setProperty("--space-mark", "0px");
+    // over the map of a thread one mark is enough: which thread, or how many
+    const far = n.focus ? [...things.steps()].filter((o) => o.job.is === "ask" && o.h !== n.focus) : [];
+    const rooms = [...new Set(far.map((o) => o.h))];
+    this.others.style.visibility = rooms.length ? "" : "hidden";
+    if (rooms.length) {
+      const one = rooms.length === 1;
+      const text = one ? say.held(rooms[0].zone.name, "ask") : say.others(rooms.length);
+      this.others.lastElementChild!.textContent = this.fit(text, W - 90, 1, 12, 600);
+      this.others.style.transform = `translate(10px,${head + 2}px)`;
+    }
     const top = head || 8;
     const placed: Box[] = [];
     let i = 0;
     for (const o of things.steps()) {
-      if (o.job.is !== "ask") continue;
-      const at = [o.h.x + o.h.k * (o.x + o.off), 14 * o.h.k, o.h.z + o.h.k * o.z] as const;
+      if (n.focus || o.job.is !== "ask") continue;
+      const at = [o.h.x + o.h.k * o.x, 14 * o.h.k, o.h.z + o.h.k * o.z] as const;
       const [x, y] = n.eye.at(...at);
       const behind = n.eye.behind(...at);
       if (!behind && x > 8 && x < W - 8 && y > top && y < H - 8) continue;
@@ -365,13 +345,8 @@ export class Names {
         (W / 2 - 10 - w / 2) / Math.abs(dx || 1),
         (H / 2 - (dy < 0 ? top + 17 : 23)) / Math.abs(dy || 1),
       );
-      // (over the map of a thread it would cover names: there it stands under the heading, in a low picture beside it)
-      const low = H < 420;
-      const mx = n.focus ? (low ? W - w - 8 : free) : clamp(W / 2 + dx * f - w / 2, 10, W - w - 10);
-      const my = n.focus ? (low ? 8 : head + 2) : clamp(H / 2 + dy * f - 13, top + 4, H - 36);
-      if (n.focus && (low ? i : mx + w > W - 10)) break;
-      if (n.focus && low) this.host.style.setProperty("--space-mark", `${w + 8}px`);
-      free += w + 6;
+      const mx = clamp(W / 2 + dx * f - w / 2, 10, W - w - 10);
+      const my = clamp(H / 2 + dy * f - 13, top + 4, H - 36);
       const box: Box = [mx, my, mx + w, my + 26];
       // (two on the same side are one way to go)
       if (placed.some((q) => overlap(q, box) > 0)) continue;
@@ -398,8 +373,9 @@ export const NOW: Is[] = ["ask", "bad", "run", "handed"];
 /** The one line by such a step. */
 const tagOf = (s: Step, say: Say) =>
   s.is === "run" || s.is === "handed" ? (s.who ? shownName(s.who) : say.nobody) : callOf(s, say);
-const callOf = (s: Step, say: Say) => ({ ask: say.asks, bad: say.blocked, handed: say.handed })[s.is as "ask"] ?? "";
-const titleOf = (s: Step, say: Say) => (s.id === PAST ? say.past(Number(s.says)) : s.title);
+export const callOf = (s: Step, say: Say) =>
+  ({ ask: say.asks, bad: say.blocked, handed: say.handed })[s.is as "ask"] ?? "";
+export const titleOf = (s: Step, say: Say) => (s.id === PAST ? say.past(Number(s.says)) : s.title);
 const spokenOf = (s: Step, say: Say) =>
   [titleOf(s, say), s.who && shownName(s.who), callOf(s, say), s.id === PAST ? "" : s.says].filter(Boolean).join(", ");
 

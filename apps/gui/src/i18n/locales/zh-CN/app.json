@@ -271,6 +271,9 @@
     "nobody": "还没有人做",
     "count_other": "{{count}} 步中已完成 {{done}} 步",
     "past_other": "{{count}} 个已完成",
+    "then": "接下来：{{step}}",
+    "more_other": "还有 {{count}} 个",
+    "others_other": "另有 {{count}} 个 thread 在等你",
     "held": {
       "ask": "「{{step}}」在等你",
       "bad": "「{{step}}」受阻",
