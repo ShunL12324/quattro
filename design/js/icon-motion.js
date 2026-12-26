@@ -6,7 +6,6 @@
   // A CSS time in ms; a minified build writes 200ms as .2s
   const toMs = (time) => parseFloat(time) * (/\ds\s*$/.test(time) ? 1000 : 1);
   const snappy = token("--ease", "ease-out"), gentle = token("--flow", "ease-in-out");
-  const detent = token("--settle", "ease-out");
   const rest = "none", center = "12px 12px";
   const translate = (x, y) => `translate(${x}px,${y}px)`;
   const rotate = angle => `rotate(${angle}deg)`;
@@ -65,13 +64,13 @@
   }
 
   // Gestures: lengthened to a readable minimum and eased as ONE continuous curve
-  // (out-and-back keyframes share a smooth in-out; single sweeps keep a spring).
+  // (out-and-back keyframes use --flow, single sweeps use --ease).
   const SMOOTH = gentle;
-  const MIN_MS = toMs(token("--step","260ms"));
+  const MIN_MS = toMs(token("--step","200ms"));
   Q.iconTiming = name => {
     const recipe=motions[name]||motions[QIcons.ICONS[name].anim];
     const holds=recipe.some(item=>item.pose&&!item.once&&!item.step);
-    return holds ? "停留 "+MIN_MS+" ms　回位 "+toMs(token("--fade","160ms"))+" ms"
+    return holds ? "停留 "+MIN_MS+" ms　回位 "+toMs(token("--fade","140ms"))+" ms"
       : "单笔最长 "+Math.max(MIN_MS,...recipe.map(item=>item.duration))+" ms";
   };
   const running = new Map();           // svg -> Set<Animation> (gestures in flight)
@@ -86,7 +85,7 @@
     .map(transform => ({ transform, transformOrigin: item.origin, transformBox: item.box }));
 
   // Interrupt from the displayed matrix. Release always restores the authored SVG.
-  const HOLD_IN = MIN_MS, HOLD_OUT = toMs(token("--fade","160ms"));
+  const HOLD_IN = MIN_MS, HOLD_OUT = toMs(token("--fade","140ms"));
   const poseState = new Map();
   function holdTo(node, item, target, duration, delay) {
     const from = getComputedStyle(node).transform;
@@ -94,7 +93,7 @@
     const to = target === REST ? rest : transformOf({ ...REST, ...target });
     const run = node.animate([from, to].map(transform => ({
       transform, transformOrigin: item.origin, transformBox: item.box,
-    })), { duration, delay, easing: target === REST ? snappy : detent, fill: "both" });
+    })), { duration, delay, easing: snappy, fill: "both" });
     poseState.set(node, run);
     if (target === REST) run.onfinish = () => {
       run.cancel();
