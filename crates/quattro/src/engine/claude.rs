@@ -433,6 +433,11 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
 async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
     #[cfg(test)]
     if let Some(printed) = PRINTS.with_borrow(Clone::clone) {
+        if let [rm, job] = args
+            && rm == "rm"
+        {
+            let _ = std::fs::remove_dir_all(config_dir().join("jobs").join(job));
+        }
         return Ok(printed);
     }
     let mut cmd = super::launch::get("claude").command("claude", args.iter().cloned()).await;
@@ -586,10 +591,10 @@ pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> supe
     }
 }
 
-async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
+async fn launch(ctx: &TurnCtx<'_>, prompt: &str) -> Result<String> {
     let mut args: Vec<String> = vec!["--bg".into()];
     args.extend(session_flags(ctx)?);
-    args.extend(["--".into(), inline(ctx, ctx.prompt).await?]);
+    args.extend(["--".into(), inline(ctx, prompt).await?]);
     log(ctx.log, "--- claude --bg (a new session) ---");
     let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
     let Some(short) = backgrounded(&out) else {
@@ -785,7 +790,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     let session = ctx.session.filter(|s| saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s)));
     if let (Some(old), None) = (ctx.session, session) {
         log(ctx.log, "--- the member's session was not started here: a new session ---");
-        forget(old).await;
+        replace(ctx.home, ctx.member.id, old).await;
     }
     let had = saved.as_ref().and_then(|v| str_at(v, "/setup")).unwrap_or("").to_string();
     let mut setup = setup;
@@ -831,9 +836,8 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
             }
             if flags_changed {
                 // its job keeps the flags it was started with; without one it gets the new (`wake`)
-                let _ = claude(ctx.cwd, &["rm".into(), short_id(s)]).await;
-                if job_state(s).is_some() {
-                    log(ctx.log, "--- its job is still there: the new setup comes with the next turn ---");
+                if let Err(e) = drop_job(ctx.cwd, s, &aside(s)).await {
+                    log(ctx.log, &format!("--- the new setup comes with the next turn: {e:#} ---"));
                     setup = had;
                 }
             }
@@ -847,11 +851,19 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
                     before = Some(json!({ "starting": true }));
                 }
             }
+            // (once it runs: what Claude Code does to the folder of a job it makes is its own. Also
+            // what a daemon that ended in between left aside)
+            if let Err(e) = give_back(s) {
+                log(ctx.log, &format!("--- its temporary files are still in {}: {e:#} ---", aside(s).display()));
+            }
             (s.to_string(), offset)
         }
         None => {
             before = Some(json!({ "starting": true }));
-            (launch(&ctx).await?, 0)
+            let old = ctx.session.or(saved.as_ref().and_then(|v| str_at(v, "/session")));
+            let left = old.and_then(|old| left_files(ctx.home, ctx.member.id, old));
+            let prompt = left.map_or(ctx.prompt.to_string(), |left| format!("{left}\n\n{}", ctx.prompt));
+            (launch(&ctx, &prompt).await?, 0)
         }
     };
     save_state(&ctx, &session, &setup)?;
@@ -862,11 +874,93 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     Ok(out)
 }
 
+fn job_dir(session: &str) -> PathBuf {
+    config_dir().join("jobs").join(short_id(session))
+}
+
+/// Where a session finds room for temporary files (`$CLAUDE_JOB_DIR/tmp`). `claude rm` deletes it
+/// with the job, so what a member keeps there is moved away first ([`drop_job`]).
+fn job_tmp(session: &str) -> PathBuf {
+    job_dir(session).join("tmp")
+}
+
+/// Where these files are while the session's job is made anew: next to the jobs, so on the same disk.
+fn aside(session: &str) -> PathBuf {
+    config_dir().join("quattro-aside").join(short_id(session))
+}
+
+fn has_files(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some())
+}
+
+/// Moves what is in a folder into another. A name taken there gets a number.
+fn move_files(from: &Path, to: &Path) -> Result<()> {
+    if !has_files(from) {
+        return Ok(());
+    }
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let mut target = to.join(&name);
+        for n in 2.. {
+            if target.symlink_metadata().is_err() {
+                break;
+            }
+            target = to.join(format!("{n}-{}", name.to_string_lossy()));
+        }
+        std::fs::rename(entry.path(), &target).with_context(|| format!("moving {}", entry.path().display()))?;
+    }
+    Ok(())
+}
+
+/// Removes the session's job (its conversation stays), its temporary files moved to `to` first. When
+/// they cannot be moved the job stays, with all of them.
+async fn drop_job(cwd: &Path, session: &str, to: &Path) -> Result<()> {
+    let tmp = job_tmp(session);
+    if let Err(e) = move_files(&tmp, to) {
+        let _ = move_files(to, &tmp);
+        return Err(e.context(format!("its temporary files stay in {}", tmp.display())));
+    }
+    let _ = claude(cwd, &["rm".into(), short_id(session)]).await;
+    if job_state(session).is_some() {
+        let _ = move_files(to, &tmp);
+        bail!("its job is still there");
+    }
+    Ok(())
+}
+
+/// The session's temporary files, moved aside by [`drop_job`], are where it knows them again.
+fn give_back(session: &str) -> Result<()> {
+    let aside = aside(session);
+    move_files(&aside, &job_tmp(session))?;
+    let _ = std::fs::remove_dir(aside);
+    Ok(())
+}
+
+/// Where the temporary files of a session go that the member does not go on with.
+fn left_dir(home: &Path, member: i64, session: &str) -> PathBuf {
+    crate::leftovers::temp_dir(home, member).join(format!("session-{}", short_id(session)))
+}
+
+/// What a member's new session is told of the files its last one left.
+fn left_files(home: &Path, member: i64, session: &str) -> Option<String> {
+    let (tmp, to) = (job_tmp(session), left_dir(home, member, session));
+    // (the old session may still be at work: its files move when it ends)
+    (has_files(&tmp) || has_files(&to)).then(|| {
+        format!(
+            "[quattro] Your session before this one left temporary files. They are in {}, or still in {}.",
+            to.display(),
+            tmp.display()
+        )
+    })
+}
+
 /// The state of the session's background job (`<config>/jobs/<short id>/`: working, done, stopped
 /// ...); `None` when Claude Code keeps none. A stopped one (a parked member) restarts with the flags
 /// it was started with.
 fn job_state(session: &str) -> Option<String> {
-    let file = config_dir().join("jobs").join(short_id(session)).join("state.json");
+    let file = job_dir(session).join("state.json");
     let job = std::fs::read_to_string(file).ok().and_then(|t| parse_json(&t))?;
     (str_at(&job, "/sessionId") == Some(session)).then(|| str_at(&job, "/state").unwrap_or("").to_string())
 }
@@ -895,12 +989,7 @@ async fn wake_within(ctx: &TurnCtx<'_>, session: &str, text: &str, waits: [Durat
     let short = short_id(session);
     for (attempt, wait) in (1..).zip(waits) {
         if job_state(session).is_some_and(|s| s != "stopped") {
-            let pid = live(session).map(|l| l.pid);
-            let _ = claude(ctx.cwd, &["stop".into(), short.clone()]).await;
-            let deadline = Instant::now() + Duration::from_secs(15);
-            while pid.is_some_and(process_alive) && Instant::now() < deadline {
-                tokio::time::sleep(Duration::from_millis(300)).await;
-            }
+            stop_and_wait(ctx.cwd, session).await;
         }
         // asked each time: a first attempt that did not come up may have made the job
         let mut args: Vec<String> = vec!["--bg".into(), "--resume".into(), session.to_string()];
@@ -1563,6 +1652,25 @@ pub async fn park(session: &str) -> bool {
     true
 }
 
+/// Stops a session and gives its process a while to be gone.
+async fn stop_and_wait(cwd: &Path, session: &str) {
+    let pid = live(session).map(|l| l.pid);
+    let _ = claude(cwd, &["stop".into(), short_id(session)]).await;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while pid.is_some_and(process_alive) && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+}
+
+/// Ends a session whose member goes on with a new one: its temporary files go to the member's own.
+pub async fn replace(home: &Path, member: i64, session: &str) {
+    let cwd = dirs::home_dir().unwrap_or_default();
+    stop_and_wait(&cwd, session).await;
+    if let Err(e) = drop_job(&cwd, session, &left_dir(home, member, session)).await {
+        eprintln!("quattro: ending the session {session}: {e:#}");
+    }
+}
+
 /// Ends a member's session for good (its conversation is dropped from Claude Code's list).
 pub async fn forget(session: &str) {
     let home = dirs::home_dir().unwrap_or_default();
@@ -1879,7 +1987,7 @@ mod tests {
             };
             assert_eq!(ctx.member.id, 1);
             let ctx = TurnCtx { started: &started, ..ctx };
-            assert_eq!(launch(&ctx).await.unwrap(), id);
+            assert_eq!(launch(&ctx, "go").await.unwrap(), id);
             assert_eq!(*reported.lock().unwrap(), [id]);
 
             // a copy is woken, and reported once it is there
@@ -1902,6 +2010,51 @@ mod tests {
             assert!(reported.lock().unwrap().is_empty());
         })
         .await;
+        PRINTS.set(None);
+        MADE_UP.set(None);
+    }
+
+    /// `claude rm` deletes a session's temporary files: a member that goes on keeps them.
+    #[tokio::test]
+    async fn a_member_keeps_its_temporary_files_when_the_job_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        MADE_UP.set(Some(dir.path().join("config")));
+        PRINTS.set(Some(String::new()));
+        let s = "2a5a5728-0000-4000-8000-000000000000";
+        let tmp = job_tmp(s);
+        let make = || {
+            std::fs::create_dir_all(tmp.join("cmp")).unwrap();
+            std::fs::write(tmp.join("cmp").join("score.sh"), "mine").unwrap();
+            std::fs::write(job_dir(s).join("state.json"), json!({"sessionId": s, "state": "stopped"}).to_string())
+                .unwrap();
+        };
+        let kept = |dir: &Path| std::fs::read_to_string(dir.join("cmp").join("score.sh")).is_ok_and(|t| t == "mine");
+
+        // a restart with a new setup: back where they were, next to what the session made meanwhile
+        make();
+        drop_job(dir.path(), s, &aside(s)).await.unwrap();
+        assert!(!job_dir(s).exists() && kept(&aside(s)));
+        std::fs::create_dir_all(tmp.join("cmp")).unwrap();
+        give_back(s).unwrap();
+        assert_eq!(std::fs::read_to_string(tmp.join("2-cmp").join("score.sh")).unwrap(), "mine");
+        assert!(!aside(s).exists());
+        std::fs::remove_dir_all(&tmp).unwrap();
+
+        // they cannot be moved: the job stays, and its files
+        make();
+        std::fs::remove_dir(config_dir().join("quattro-aside")).unwrap();
+        std::fs::write(config_dir().join("quattro-aside"), "in the way").unwrap();
+        let e = drop_job(dir.path(), s, &aside(s)).await.unwrap_err();
+        assert!(format!("{e:#}").contains(&tmp.display().to_string()));
+        assert!(kept(&tmp) && job_state(s).is_some());
+
+        // another session: they are the member's, and it is told where
+        let home = dir.path().join("home");
+        assert!(left_files(&home, 1, s).is_some());
+        replace(&home, 1, s).await;
+        assert!(!job_dir(s).exists() && kept(&left_dir(&home, 1, s)));
+        assert!(left_files(&home, 1, s).unwrap().contains(&left_dir(&home, 1, s).display().to_string()));
+        assert!(left_files(&home, 2, s).is_none(), "nothing left, nothing said");
         PRINTS.set(None);
         MADE_UP.set(None);
     }
