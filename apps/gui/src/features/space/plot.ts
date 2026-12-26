@@ -47,8 +47,6 @@ export interface Block {
   x: number;
   z: number;
   k: number;
-  /** How far its plate stands right of its path. */
-  off: number;
   core?: number;
   gold?: number;
   hot?: number;
@@ -104,7 +102,6 @@ export class Plot {
             x,
             z,
             k: n.k,
-            off: n.big ? 34 * n.k : 0,
             is: {},
           },
           look: new Stone(this.env),
@@ -117,7 +114,7 @@ export class Plot {
     const past = plan.nodes.get(PAST);
     for (const [id, o] of this.steps)
       if (!route.steps.has(id)) {
-        if (past && route.old.has(id)) o.n = { ...past, named: false, big: false };
+        if (past && route.old.has(id)) o.n = { ...past, big: false };
         o.out = true;
       }
     const { x, z } = plan.nodes.get(GOAL) ?? { x: 0, z: 0 };
@@ -174,14 +171,13 @@ export class Plot {
         continue;
       }
       for (const k of ["x", "z", "k"] as const) ease(o, k, n[k], 0.24);
-      ease(o, "off", n.big ? 34 * n.k : 0, 0.24);
       const { is } = o.job;
       for (const [k, name] of Object.entries(LOOKS)) ease(o.is, name, is === k ? 1 : 0, 0.2);
       const core = ease(o, "core", is === "run" || is === "ask" ? 1 : 0, 0.2);
       const gold = ease(o, "gold", is === "ask" ? 1 : 0, 0.2);
       const hot = ease(o, "hot", hovered === o ? 1 : 0, 0.1);
-      o.look.draw({ x: o.x + o.off, z: o.z, size: o.k, is: o.is, a: o.a, dim, hot, px }, P, R, fog);
-      if (core > 0.02) lamps.push({ x: o.x + o.off, z: o.z, on: 0.8 * core * dim, gold });
+      o.look.draw({ x: o.x, z: o.z, size: o.k, is: o.is, a: o.a, dim, hot, px }, P, R, fog);
+      if (core > 0.02) lamps.push({ x: o.x, z: o.z, on: 0.8 * core * dim, gold });
     }
     const { end, route } = this;
     const n = this.plan.nodes.get(GOAL);

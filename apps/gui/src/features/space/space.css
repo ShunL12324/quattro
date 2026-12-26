@@ -128,7 +128,7 @@
   text-align: start;
 }
 
-.space-step :is(b, span) {
+.space-step b {
   display: block;
   overflow: visible;
   font: inherit;
@@ -144,30 +144,6 @@
 
 :is(.space-step.is-wait, .space-step.is-free, .space-step.is-done) span {
   color: var(--muted);
-}
-
-.space-hint {
-  z-index: 2;
-  box-sizing: border-box;
-  padding: 6px 9px;
-  border-radius: var(--r-button);
-  background: var(--glass-body);
-  box-shadow: var(--glass-depth);
-  backdrop-filter: var(--glass-filter);
-  font: var(--meta);
-  line-height: var(--space-line);
-}
-
-.space-hint :is(b, span) {
-  white-space: normal;
-}
-
-.space-hint b:empty {
-  display: none;
-}
-
-.space-hint b {
-  font-weight: var(--weight-medium);
 }
 
 /* fixed over the picture: the goal and how far it is (hud.ts reckons with the measures) */
@@ -213,32 +189,32 @@
   stroke-width: 1.6;
 }
 
-.space-title {
+.space-goal {
   display: flex;
-  gap: var(--u3);
-  align-items: center;
-  height: 28px;
-  margin-inline-end: var(--space-mark, 0);
+  gap: 14px;
+  align-items: baseline;
+  margin: 4px 6px 0;
 }
 
-.space-title b {
+.space-goal b {
+  flex: 1;
   overflow: hidden;
-  min-width: 0;
-  font: var(--label);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-height: calc(var(--text-label) * 40 / 13);
+  font-size: calc(var(--text-label) * 14 / 13);
+  font-weight: var(--weight-medium);
+  line-height: calc(var(--text-label) * 20 / 13);
+  color: var(--ink);
 }
 
-.space-title span {
+.space-goal span {
   flex: none;
-  margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
 }
 
 .space-ticks {
   display: flex;
   gap: 3px;
-  margin: 2px 6px 4px;
+  margin: 5px 6px 4px;
 }
 
 .space-ticks[hidden] {
@@ -256,23 +232,9 @@
   background: color-mix(in srgb, var(--ink) 62%, transparent);
 }
 
-.space-goal,
 .space-why {
+  overflow: hidden;
   margin: 0 6px;
-}
-
-.space-goal {
-  overflow: hidden;
-  max-height: calc(var(--text-label) * 40 / 13);
-  font-size: calc(var(--text-label) * 14 / 13);
-  font-weight: var(--weight-medium);
-  line-height: calc(var(--text-label) * 20 / 13);
-  color: var(--ink);
-  text-wrap: balance;
-}
-
-.space-why {
-  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -285,17 +247,13 @@
   color: var(--bad);
 }
 
-/* what runs, is stuck or waits for the boss, each with its whole name */
+/* what waits for the boss, is stuck, runs or was handed in: each with its whole name */
 .space-now {
   position: absolute;
   z-index: 1;
   inset: auto 8px 8px;
-  display: grid;
   box-sizing: border-box;
   overflow-y: auto;
-  width: fit-content;
-  max-width: calc(100% - 16px);
-  margin-inline: auto;
   padding: 6px;
   border-radius: 14px;
   background: var(--glass-body);
@@ -303,28 +261,31 @@
   backdrop-filter: var(--glass-filter);
   font: var(--meta);
   line-height: calc(var(--text-meta) * 17 / 12);
+  color: var(--muted);
   cursor: default;
 }
 
-.space-now[hidden] {
+:is(.space-now, .space-now > *)[hidden] {
   display: none;
 }
 
 .space-now button {
   position: relative;
   display: block;
-  overflow: hidden;
-  padding: 6px 8px 4px 22px;
-  border-radius: 9px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 8px 4px calc(20px + var(--space-who));
+  border-radius: 8px;
   font: inherit;
   line-height: inherit;
+  color: inherit;
   text-align: start;
 }
 
-.space-now button::before {
+.space-now [data-is]::before {
   position: absolute;
-  top: 11px;
-  left: 9px;
+  top: calc(3px + var(--text-meta) * 8.5 / 12 - 3.5px);
+  left: 6px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -348,28 +309,36 @@
   background: var(--surface-hover);
 }
 
-.space-now :is(i, b, span) {
-  display: block;
+.space-now i {
+  position: absolute;
+  left: 20px;
   font-style: normal;
-  color: var(--muted);
 }
 
 .space-now b {
-  font-size: calc(var(--text-meta) * 12.5 / 12);
+  margin-inline-end: 8px;
   font-weight: var(--weight-medium);
   color: var(--ink);
 }
 
-.space-now [data-is="ask"] i {
+.space-now [data-is="ask"] span {
   color: var(--warn);
 }
 
-.space-now [data-is="bad"] i {
+.space-now [data-is="bad"] span {
   color: var(--bad);
 }
 
-.space-now [data-is="run"] span {
+.space-now .space-rest {
+  float: left;
+  width: auto;
+  padding-inline: 20px 12px;
+}
+
+.space-then {
   overflow: hidden;
+  margin: 0;
+  padding: 3px 8px 4px 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
