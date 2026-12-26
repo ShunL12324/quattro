@@ -67,17 +67,28 @@
 .organizer {
   display: flex;
   flex-direction: column;
-  padding: 0 0 var(--md);
+  height: 100%;
+}
+
+/* in the lowest panel one document still shows */
+.organizer > .panel-tab {
+  min-height: var(--panel-row);
 }
 
 .organizer-bar {
   display: flex;
   align-items: center;
-  min-height: var(--panel-head);
+  gap: var(--sm);
+}
+
+.organizer-back {
+  flex: none;
 }
 
 .collection-wrap {
   position: relative;
+  flex: 1;
+  min-width: 0;
 }
 
 .collection,
@@ -192,7 +203,7 @@
 .batch-head {
   display: grid;
   align-items: center;
-  min-height: var(--panel-head);
+  min-height: var(--hit-l);
 }
 
 .batch-head > * {

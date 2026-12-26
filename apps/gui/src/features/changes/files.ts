@@ -5,6 +5,8 @@ import { type ChangeRoot, type Commit } from "../../lib/api";
 /** An open diff target. Heading getters run on render so they follow a language switch. */
 export interface OpenDiff {
   key: string;
+  /** One file whose name is the title: the lines need not say it again. */
+  oneFile?: boolean;
   title: () => string;
   /** What the title does not say: the folder, the branch, who and when. */
   sub: () => string;
