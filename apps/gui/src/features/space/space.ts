@@ -435,6 +435,8 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const [w, h] = [host.clientWidth, host.clientHeight];
     if (!w || !h) return;
     const turn = aspect ? w / h / aspect : 1;
+    // (the list below gets a line more or less just when something moves here: that goes on)
+    const same = !!size.w && w === size.w;
     const other = !size.w || size.w < SLIM !== w < SLIM || turn > 1.6 || turn < 1 / 1.6;
     if (other) aspect = w / h;
     Object.assign(size, { w, h });
@@ -453,7 +455,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       maps = new Map();
     }
     shape = "";
-    put3d(true);
+    put3d(other || !same);
     // (a canvas that changes its size is empty: it is filled before anybody sees it)
     draw(0);
   }

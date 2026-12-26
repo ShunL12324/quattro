@@ -603,7 +603,10 @@ export interface Before {
  * is there still fits the way it was laid out `before`, it stays that way. `need`: pixels for the words by the
  * steps that have some.
  */
-export function arrange(map: Route, need: Map<number, number>, size: Panel, before?: Before): Before {
+export function arrange(map: Route, need: Map<number, number>, size: Panel, last?: Before): Before {
+  // (steps that are gone, not just finished, leave a hole: what is left is laid out as if it were new)
+  const here = (id: number) => id === GOAL || id === PAST || map.steps.has(id) || map.old.has(id);
+  const before = last && [...last.plan.nodes.keys()].every(here) ? last : undefined;
   const [w, h] = [size.w - 2 * MARGIN, size.h - size.top - size.low];
   const low = size.h < 420;
   const long = (at: Plan) => (low ? at.front + at.d / 2 : at.d);
