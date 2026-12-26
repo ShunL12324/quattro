@@ -2,7 +2,7 @@
 // put where there is room for them at every picture; what finds none stays away.
 import { shownName } from "../../lib/format";
 import type { Standing } from "../../lib/threads";
-import { type Box, boxOf, clamp, LOW, overlap, rim, smooth } from "./camera";
+import { type Box, boxOf, clamp, LOW, mix, overlap, rim, smooth } from "./camera";
 import { BLOCK, COL, ROW } from "./layout";
 import type { Link } from "./model";
 import { ease } from "./motion";
@@ -57,6 +57,8 @@ export class Names {
   private font = "";
   /** Where the words of the last picture stand. */
   words: Box[] = [];
+  /** And the heads of the people one sees from near. */
+  heads: Box[] = [];
   /** The app's text size: 1 is its usual one. */
   private k = 1;
 
@@ -159,24 +161,15 @@ export class Names {
 
     const used = new Set<string>();
     this.words = [];
-    const put = (
-      key: string,
-      l: Label,
-      x: number,
-      y: number,
-      w: number,
-      h: number,
-      alpha: number,
-      edge = 0,
-      ink = w,
-    ) => {
+    this.heads = [];
+    const free = (b: Box) => b[0] >= 0 && b[2] <= W && b[1] >= 0 && b[3] < H && !taken.some((q) => overlap(q, b) > 30);
+    const put = (key: string, l: Label, x: number, y: number, w: number, h: number, alpha: number, edge = 0) => {
       used.add(key);
       const box: Box = [x + edge, y, x + w - edge, y + h];
-      const ok =
-        alpha > 0.03 && !taken.some((q) => overlap(q, box) > 30) && box[0] >= 0 && box[2] <= W && y >= 0 && y + h < H;
+      const ok = alpha > 0.03 && free(box);
       if (ok) {
         taken.push(box);
-        this.words.push(edge ? box : [x, y, x + Math.min(w, ink), y + h]);
+        this.words.push(box);
         l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
         l.el.style.width = `${w.toFixed(1)}px`;
       }
@@ -190,11 +183,16 @@ export class Names {
     const solid: { o: Thing; box: Box }[] = [];
     for (const { o, person } of slots) {
       if (o.kind === "job") solid.push({ o, box: blockBox(o, n) });
-      if (person?.at && !person.trip) solid.push({ o, box: headBox(person, n) });
+      if (person?.at && !person.trip) {
+        const box = headBox(person, n);
+        solid.push({ o, box });
+        if (person.h.open > 0.6) this.heads.push(box);
+      }
     }
     const leads = [...things.people.values()].filter((p) => p.live && p.at && p.place.startsWith("lead"));
     for (const o of leads) if (!o.trip) solid.push({ o, box: headBox(o, n) });
 
+    const heads = leads.filter((o) => !o.trip).map((o) => headBox(o, n));
     const [slim, low] = [W < 480, H < LOW];
     const threads = [...things.threads.values()].filter((h) => h.live);
     const tight = threads.length > 5 || slim || low;
@@ -275,16 +273,24 @@ export class Names {
       const edge = ask ? 0 : Math.max(0, (w - Math.min(w, (own + beside) / rows + 14)) / 2);
       const under = (x: number, y: number): Box => [x + edge, y, x + w - edge, y + tall];
       const over = (list: Box[], x: number, y: number) => list.reduce((n, q) => n + overlap(q, under(x, y)), 0);
-      const free = [0, -10, 10, -20, 20, -30, 30, -40, 40]
-        .map((d) => clamp(x + d, 4, W - w - 4))
-        .flatMap((x) => (busy ? [y, box[1] - tall - 2, y + line * 0.8] : [y]).map((y) => ({ x, y })))
-        .filter(({ x, y }) => y > 0 && y + tall < H && !taken.some((q) => overlap(q, under(x, y)) > 30))
-        .map(({ x, y: at }) => ({ x, y: at, cost: over(zoned, x, at) + (at === y ? 0 : 200) }))
+      const spots = [0, -10, 10, -20, 20, -30, 30, -40, 40].flatMap((d) =>
+        (busy ? [y, box[1] - tall - 2, y + line * 0.8] : [y]).map((y) => ({ x: clamp(x + d, 4, W - w - 4), y })),
+      );
+      // (one with people at work shows its name, if need be beside it)
+      if (busy)
+        for (const at of [0.5, 0.2, 0.8]) {
+          const y = mix(box[1], box[3], at) - tall / 2;
+          for (const x of [box[2] + 4 - edge, box[0] - w - 4 + edge])
+            if (x + edge >= 0 && x + w - edge <= W) spots.push({ x, y });
+        }
+      const best = spots
+        .filter(({ x, y }) => free(under(x, y)))
+        .map(({ x, y: at }) => ({ x, y: at, cost: over(zoned, x, at) + 3 * over(heads, x, at) + (at === y ? 0 : 200) }))
         .reduce<{ x: number; y: number; cost: number } | null>((a, b) => (a && a.cost <= b.cost + 20 ? a : b), null);
       // (a low picture has no room for the name of a quiet thread over another one)
-      const covers = low && !ask && !busy && !!free && free.cost > 60;
+      const covers = low && !ask && !busy && !!best && best.cost > 60;
       const away = covers || h === titled || lost || (lens && overlap(lens, [x, y, x + w, y + 50]) > 0);
-      put(key, l, free?.x ?? x, free?.y ?? y, w, tall, away ? 0 : h.a * (h.dim < 0.5 ? 0.75 : 1), edge);
+      put(key, l, best?.x ?? x, best?.y ?? y, w, tall, away ? 0 : h.a * (h.dim < 0.5 ? 0.75 : 1), edge);
     }
 
     // people at their tasks, and tasks nobody is at
@@ -320,24 +326,28 @@ export class Names {
           w -= q[2] + 4 - b[0] - shift;
           shift = q[2] + 4 - b[0];
         }
+      // (people close beside each other all have a name, and what they do only where it does not take one away)
+      const next = Math.min(
+        ...slots
+          .filter((s) => s.o !== o && s.o.live && s.o.z === o.z && s.o.x > o.x)
+          .map((s) => at(s.o.x - BLOCK.w / 2, 0, s.o.z)[0]),
+      );
+      const close = !!person && !asking(o) && next - b[0] < 66;
+      if (close) w = next - b[0] - shift - 4;
       let room = 74;
       for (const q of others)
         if (!(shift > 2 && q[2] <= b[0] + shift) && q[0] < b[0] + w && q[2] > b[0] && q[3] > top + 12)
           room = Math.min(room, q[1] - top - 2);
-      const bits = this.tag(person, job, say, w, room, n.hovered === o || (!!person && n.hovered === person), things);
+      const hot = n.hovered === o || (!!person && n.hovered === person);
+      const left = b[0] + shift;
+      let bits = this.tag(person, job, say, w, room, hot, things);
+      // (cut to a few letters it says nothing)
+      const cut = close && !hot && bits.some(([tag, t, is]) => tag === "span" && !is && t.endsWith("…"));
+      if (person && (cut || !free(this.area(bits, left, top, w, line))))
+        bits = this.tag(person, job, say, w, 20, hot, things);
       this.write(l, "space-tag", bits, job && job.job.id > 0 ? job.job.title : "");
       const dim = Math.max(0.4, o.dim);
-      put(
-        key,
-        l,
-        b[0] + shift,
-        top,
-        w,
-        this.rows(bits, w) * line,
-        alpha * dim * (person?.trip ? 0 : 1),
-        0,
-        this.ink(bits),
-      );
+      put(key, l, left, top, this.ink(bits, w), this.rows(bits, w) * line, alpha * dim * (person?.trip ? 0 : 1));
     }
     for (const p of leads) {
       const key = `p${p.name}`;
@@ -346,11 +356,12 @@ export class Names {
       const left = Math.min(x - 24, W - 100);
       const under = solid.filter(({ o, box: q }) => o !== p && q[0] < left + 96 && q[2] > left && q[3] > y + 20);
       const room = Math.min(74, ...under.map(({ box: q }) => q[1] - y - 3));
-      const bits = this.tag(p, null, say, 96, room, false, things);
+      let bits = this.tag(p, null, say, 96, room, false, things);
+      if (!free(this.area(bits, left, y + 3, 96, line))) bits = this.tag(p, null, say, 96, 20, false, things);
       this.write(l, "space-tag", bits, "");
       // (at the far edge of the thread: the words stand to the left of it when the picture ends)
       const alpha = p.a * smooth(0.7, 1, p.h.open) * (p.trip ? 0 : 1);
-      put(key, l, left, y + 3, 96, this.rows(bits, 96) * line, alpha, 0, this.ink(bits));
+      put(key, l, left, y + 3, this.ink(bits, 96), this.rows(bits, 96) * line, alpha);
     }
     // what lies along the far edge
     for (const h of threads) {
@@ -383,8 +394,20 @@ export class Names {
     }
   }
 
-  private ink(bits: Bit[]) {
-    return Math.max(...bits.map(([tag, t]) => (tag === "b" ? this.width(t, 14, 600) : this.width(t, 12, 500))));
+  /** How wide the words really are in a place of this width. */
+  private ink(bits: Bit[], w: number) {
+    return Math.min(
+      w,
+      3 +
+        Math.max(
+          ...bits.map(([tag, t, is]) =>
+            tag === "b" ? this.width(t, 14, 600) : this.width(t, 12, is === "ask" ? 500 : 400),
+          ),
+        ),
+    );
+  }
+  private area(bits: Bit[], x: number, y: number, w: number, line: number): Box {
+    return [x, y, x + this.ink(bits, w), y + this.rows(bits, w) * line];
   }
   private rows(bits: Bit[], w: number) {
     return bits.reduce((n, [tag, text]) => n + (tag === "span" && this.fit(text, w, 1, 12) !== text ? 2 : 1), 0);

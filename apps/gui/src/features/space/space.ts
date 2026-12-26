@@ -3,7 +3,7 @@
 import { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } from "three";
 
 import type { Act } from "../office/live/acts";
-import { drawArrows } from "./arrows";
+import { drawArrows, type Ways } from "./arrows";
 import { clamp, Eye, fit, LOW, type View } from "./camera";
 import { PALETTE, reflections } from "./glass";
 import { type Air, arrange, type Memory, type Place } from "./layout";
@@ -72,6 +72,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   let places = new Map<number, Place>();
   let kept: Memory = { at: new Map() };
   let shape = "";
+  const ways: Ways = new Map();
   /** How wide for its height the panel was when the threads got their places. */
   let aspect = 0;
   let all: View | undefined;
@@ -117,9 +118,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const titled =
       n.focus ?? (zones.length === 1 ? zones[0] : mode === "free" && middle().open > 0.6 ? middle() : null);
     names.draw(n, things, model.links, say, size, titled, zones.length > 1 && (mode === "free" || !!n.focus));
-    drawArrows(pen, n, things, model.links, apart.whole, apart.alone);
-    // (a line passes behind the words)
-    for (const [x0, y0, x1, y1] of names.words) pen.clearRect(x0 - 3, y0, x1 - x0 + 6, y1 - y0);
+    drawArrows(pen, n, things, model.links, [...names.words, ...names.heads], ways, apart.whole, apart.alone);
     if ((moving() || dirty) && !asked) asked = requestAnimationFrame(frame);
   }
   const off = (h: Thread) => Math.hypot(h.x - view.x, h.z - view.z);
