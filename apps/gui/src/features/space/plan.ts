@@ -675,6 +675,8 @@ export interface Before {
   plate: number;
   /** The words of its steps are under their plates. */
   below: boolean;
+  /** They have no room of their own: a very low panel has figures side by side instead. */
+  bare: boolean;
   /** Pixels for one unit of the floor. */
   s: number;
   spare: number;
@@ -695,10 +697,17 @@ export function arrange(map: Route, need: Need, size: Panel, last?: Before): Bef
   const long = (at: Plan) => (low ? at.front + at.d / 2 : at.d);
   // (the near end is seen larger than the middle)
   const scale = (at: Plan) => Math.min(w / (at.w * 1.04), h / (long(at) * SEEN * 1.08), LARGEST);
-  const lay = (plate: number, below: boolean, s: number, spare = 0, was?: Kept, rank?: Map<number, number>) =>
+  const none: Need = () => undefined;
+  const lay = (
+    [plate, below, bare]: readonly [number, boolean, boolean],
+    s: number,
+    spare = 0,
+    was?: Kept,
+    rank?: Map<number, number>,
+  ) =>
     place(
       map,
-      need,
+      bare ? none : need,
       size.text ?? 1,
       plate,
       w / s,
@@ -715,36 +724,46 @@ export function arrange(map: Route, need: Need, size: Panel, last?: Before): Bef
     return spare > 10 && map.goal ? spare : 0;
   };
   if (before) {
-    const { plate, below, s, plan } = before;
+    const { plate, below, bare, s, plan } = before;
+    const way = [plate, below, bare] as const;
     const got = Math.min(s, scale(plan));
     let { spare } = before;
-    let at = lay(plate, below, s, spare, plan.kept);
+    let at = lay(way, s, spare, plan.kept);
     if (scale(at) < got * 0.98 && spare) {
-      spare = more(lay(plate, below, s, 0, plan.kept), s);
-      at = lay(plate, below, s, spare, plan.kept);
+      spare = more(lay(way, s, 0, plan.kept), s);
+      at = lay(way, s, spare, plan.kept);
     }
     // (much more room than it takes, or less, is a new layout; what is where in its rows stays known)
     if (at.split <= plan.split && scale(at) > got * 0.93 && (scale(at) < s * 1.5 || at.air * s > 0.8 * ENOUGH))
-      return { plan: at, plate, below, s, spare };
+      return { plan: at, plate, below, bare, s, spare };
   }
   const was = before?.plan.kept;
   const search = (rank?: Map<number, number>) => {
-    let best: { at: Plan; s: number; got: number; plate: number; below: boolean; cost: number } | undefined;
-    for (const [plate, below] of SIZES.flatMap((k) => [[k, false] as const, [k, true] as const]))
+    let best: { at: Plan; s: number; got: number; way: readonly [number, boolean, boolean]; cost: number } | undefined;
+    for (const way of SIZES.flatMap((k) => [
+      [k, false, false] as const,
+      [k, true, false] as const,
+      ...(h < 200 ? [[k, false, true] as const] : []),
+    ]))
       for (let s = 1.1; s > 0.3; s *= 0.86) {
-        const at = lay(plate, below, s, 0, undefined, rank);
+        const at = lay(way, s, 0, undefined, rank);
         const got = scale(at);
         // (what does not fit at this scale is seen smaller than it was meant to be)
         const seen = at.air * Math.min(s, got);
-        const cost = 6 * Math.abs(ENOUGH - seen) + 2 * at.split + 30 * Math.max(0, 0.97 - got / s) + (below ? 0.2 : 0);
-        if (!best || cost < best.cost - 0.01) best = { at, s, got, plate, below, cost };
+        const cost =
+          6 * Math.abs(ENOUGH - seen) +
+          2 * at.split +
+          30 * Math.max(0, 0.97 - got / s) +
+          (way[1] ? 0.2 : 0) +
+          (way[2] ? 0.8 : 0);
+        if (!best || cost < best.cost - 0.01) best = { at, s, got, way, cost };
       }
     return best!;
   };
   // (the rows it had stay, unless other ones are much better)
   const fresh = search();
   const same = was && search(was.rank);
-  const { plate, below, s, got, at } = same && same.cost < fresh.cost + 2 ? same : fresh;
+  const { way, s, got, at } = same && same.cost < fresh.cost + 2 ? same : fresh;
   // the same order and as near as can be to where it was, at the new scale
   const k = before ? before.s / s : 1;
   const kept = was && {
@@ -754,6 +773,7 @@ export function arrange(map: Route, need: Need, size: Panel, last?: Before): Bef
     box: at.kept.box,
   };
   const spare = more(at, Math.min(s, got));
-  const plan = kept || spare ? lay(plate, below, s, spare, kept) : at;
-  return { plan, plate, below, s, spare };
+  const plan = kept || spare ? lay(way, s, spare, kept) : at;
+  const [plate, below, bare] = way;
+  return { plan, plate, below, bare, s, spare };
 }
