@@ -176,6 +176,9 @@
 
 /* the branches that stand at this commit, in words */
 .graph-refs {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
   min-width: 0;
   margin-left: var(--u3);
   font: var(--micro);
@@ -187,7 +190,6 @@
 }
 
 .graph-refs > .svgbox {
-  margin-right: var(--u2);
   color: var(--dim);
 }
 

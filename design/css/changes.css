@@ -210,6 +210,18 @@
   padding-block: 0;
 }
 
+/* Both sides always stand in the page: a long line breaks instead of pushing the other side out. */
+.diff-lines.split {
+  min-width: 0;
+}
+
+.diff-lines.split .diff-line > pre {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .diff-lines.split > .diff-split-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

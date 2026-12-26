@@ -67,17 +67,13 @@
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: var(--surface-key-flat);
-  color: var(--on-key);
+  background: var(--surface-control-flat);
+  color: var(--ink);
   padding: 0 var(--u4) 0 var(--u5);
   border-radius: var(--r-block-small);
 }
 .batch-undo .btn.ghost {
   color: var(--ink);
-  background: var(--surface-control-busy);
-}
-.batch-undo .btn.ghost:hover {
-  background: var(--surface-control-flat);
 }
 .paper-flight {
   position: fixed;
