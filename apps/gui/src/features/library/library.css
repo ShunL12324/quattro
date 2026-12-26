@@ -254,15 +254,7 @@
   align-items: center;
   gap: var(--sm);
   font: var(--control);
-  animation: undo-in var(--step) var(--ease) 65ms backwards;
-}
-
-@keyframes undo-in {
-  from {
-    opacity: 0;
-    scale: 0.94;
-    translate: 0 6px;
-  }
+  animation: arrive var(--fade) var(--ease) backwards;
 }
 
 .paper-flight {

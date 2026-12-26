@@ -41,7 +41,7 @@ if (typeof document !== "undefined")
     if (top && e.target instanceof Node && !top.contains(e.target)) top.focus({ preventScroll: true });
   });
 
-/** A closing dialog fades out as a copy of its layer, left over the page for 90 ms (overlays.css
+/** A closing dialog fades out as a copy of its layer, left over the page for 80 ms (overlays.css
  *  .dialog-layer.leaving): it takes no input, and fields keep what was typed in them. */
 function leaveLayer(dialog: HTMLDialogElement) {
   if (reduced() || !dialog.isConnected) return;

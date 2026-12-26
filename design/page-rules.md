@@ -49,16 +49,19 @@ Default type is `--meta` (12 px), `--label` (13), `--body` (14), `--title` (16).
 4. Keep the glass steady during fast scrolling. Use solid surfaces for unsupported blur, reduced transparency, higher contrast and forced colours.
 5. Keep messages, large panes, cards and lists over dialogs solid. Avoid stacked glass and animated blur. Check text at **4.5:1** over both black and white.
 
-## Seven movements
+## Movements
 
 Return to the source. Allow interruption. Press changes tone without shrinking. Reduced motion shows the end state immediately.
 
 | Moment | Motion                                                              | Timing                                                            |
 | ------ | ------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Tab    | Slide and resize the selection under stationary labels              | `--step` (200 ms) · `--ease`                                      |
-| Menu   | Travel `--u2` from the trigger and back                             | In `--fade` (140 ms) · `--ease`, out `--touch` (80 ms) · `--exit` |
+| Menu   | Every list: `--u2` from the trigger and back                      | In `--fade` (140 ms) · `--ease`, out `--touch` (80 ms) · `--exit` |
 | Task   | Slide `--u5` from the right, reverse on Back                        | In `--shift` (240 ms) · `--ease`, out `--fade` · `--exit`         |
 | Chat   | Lift sent text `--u5`, new replies `--u2`. Keep earlier text still  | `--step` · `--ease`                                               |
 | Work   | Reveal only the action. Pulse one dot beside the reserved time slot | `--step` · `--ease`, then a 2.4 s ease-in-out pulse               |
 | Thread | Move selection `--u2` from the left. Keep the header still          | `--fade` · `--ease`                                               |
 | Jump   | Raise the button `--u3` above the composer, lower it at the end     | `--fade` · `--ease`                                               |
+| Dialog | Page darkens, plate at once, its content rises `--u2`               | In `--fade` · `--ease`, out `--touch` · `--exit`                  |
+| Fold   | Open to full height and back, from wherever it is; arrow turns      | `--shift` · `--flow`, arrow `--step` · `--ease`                   |
+| Tip    | Fade in its place                                                   | In `--fade` · `--ease`, out `--touch` · `--exit`                  |
