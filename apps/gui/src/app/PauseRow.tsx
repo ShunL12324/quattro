@@ -29,6 +29,7 @@ export function PauseRow() {
       ? t("pause.paused")
       : t("pause.somePaused", { count: pause.projects.length });
   const label = waiting ? `${state} · ${t("pause.waiting", { count: waiting })}` : state;
+  const shortLabel = waiting ? `${state} · ${waiting}` : state;
 
   if (!pause.all && !pause.projects.length) return null;
   const only = pause.projects.length === 1 ? pause.projects[0]!.project : undefined;
@@ -46,11 +47,16 @@ export function PauseRow() {
       <button
         ref={row}
         type="button"
-        className="nav-row rail-util"
+        className="nav-row rail-util pause-row"
         aria-haspopup={direct ? undefined : "menu"}
         aria-expanded={direct ? undefined : !!menu}
+        aria-label={label}
         {...tip(
-          pause.all ? t("pause.goOnTip") : only !== undefined ? t("pause.goOnProject", { name: nameOf(only) }) : label,
+          pause.all
+            ? `${label} · ${t("pause.goOnTip")}`
+            : only !== undefined
+              ? `${label} · ${t("pause.goOnProject", { name: nameOf(only) })}`
+              : label,
         )}
         onClick={(e) => {
           if (direct) return void actions.goOn(pause.all ? null : only!);
@@ -59,8 +65,8 @@ export function PauseRow() {
         }}
       >
         <Icon name={direct ? "play" : "pause"} size={18} />
-        <span className="wide clip fill">{label}</span>
-        {direct && <span className="wide">{t("pause.goOn")}</span>}
+        <span className="wide clip fill">{shortLabel}</span>
+        {direct && <span className="wide pause-go">{t("pause.goOn")}</span>}
       </button>
       {menu && (
         <ContextMenu

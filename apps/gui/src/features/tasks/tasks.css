@@ -3,3 +3,32 @@
   grid-template-columns: minmax(0, 1fr);
   padding-top: 0;
 }
+
+/* Cap the task detail page to the chat column's measure and edges so nothing shifts sideways
+   between chat and task. Kept here (unlayered, after pages.css) so DetailPage stays full-width
+   for diffs and files. */
+.chat-pages > .detail-page:has(.task-reader-detail) {
+  container-type: inline-size;
+}
+
+.chat-pages > .detail-page:has(.task-reader-detail) > .page-head {
+  width: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
+  margin-inline: auto;
+  padding-inline: 0;
+}
+
+.chat-pages > .detail-page:has(.task-reader-detail) > .page-body {
+  padding-inline: 0;
+}
+
+.chat-pages > .detail-page .task-reader-detail {
+  width: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
+  margin-inline: auto;
+}
+
+@container (max-width: 610px) {
+  .chat-pages > .detail-page:has(.task-reader-detail) > .page-head,
+  .chat-pages > .detail-page .task-reader-detail {
+    --chat-inset: var(--u6);
+  }
+}
