@@ -999,8 +999,12 @@ export interface Resources {
     };
     "runLog": {
       "empty": "No log yet";
+      "loading": "Loading log…";
+      "failed": "The log couldn't be read.";
       "steps_one": "{{count}} step";
       "steps_other": "{{count}} steps";
+      "lastSteps_one": "Last {{count}} step";
+      "lastSteps_other": "Last {{count}} steps";
       "showSteps": "Steps";
       "showRaw": "Raw log";
       "output": "Output";
@@ -1515,6 +1519,12 @@ export interface Resources {
     "waitsOn": "waits on {{ids}}";
     "waitsOnDetail": "Waiting on #{{id}}";
     "waitsOnTitle": "Blocked until {{ids}} finished";
+    "waitsFor": "Waits for";
+    "answer": "Answer";
+    "openInChat": "View in chat";
+    "openLog": "Open log";
+    "bodyLoading": "Loading description…";
+    "bodyFailed": "The description couldn't be read.";
     "progress": "{{done}} of {{total}} subtasks done";
     "parentHint": "The parent is done when all its subtasks are.";
     "subtasksOf": "Subtasks of {{title}}";

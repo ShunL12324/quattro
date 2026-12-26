@@ -1,5 +1,5 @@
-// How a card hangs together with others, in its detail: its parent, the cards it waits on,
-// the cards waiting on it; deleted cards show dimmed.
+// How a card hangs together with others, in its detail: the cards it waits on (already finished or
+// not shown above) and the cards waiting on it; deleted cards show dimmed.
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -11,11 +11,24 @@ import { TaskRing } from "./TaskRing";
 import { TaskFlags } from "./TaskRow";
 import { toneOf } from "./tone";
 
-export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
+export function CardLinks({
+  card,
+  cards,
+  omitWaiting = [],
+  busy,
+}: {
+  card: Card;
+  cards: Card[];
+  /** Prerequisite IDs already shown at the top of the page. */
+  omitWaiting?: number[];
+  /** Members working now (`<group>:<name>`). */
+  busy?: Set<string>;
+}) {
   const { t } = useTranslation(["tasks", "common"]);
+  const omitted = new Set(omitWaiting);
+  const after = (card.after ?? []).filter((id) => !omitted.has(id));
   const groups = [
-    ["parent", card.parent ? [card.parent] : []],
-    ["after", card.after ?? []],
+    ["after", after],
     ["unblocks", card.unblocks ?? []],
   ] as const;
   if (groups.every(([, list]) => !list.length)) return null;
@@ -25,7 +38,14 @@ export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
       <div className="task-links">
         {groups.flatMap(([kind, list]) =>
           list.map((id) => (
-            <CardLink key={`${kind}:${id}`} id={id} kind={t(`links.${kind}`)} card={cards.find((c) => c.id === id)} />
+            <CardLink
+              key={`${kind}:${id}`}
+              id={id}
+              kind={t(`links.${kind}`)}
+              card={cards.find((c) => c.id === id)}
+              cards={cards}
+              busy={busy}
+            />
           )),
         )}
       </div>
@@ -34,9 +54,23 @@ export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
 }
 
 /** One card as a line that opens it; `kind`: how it hangs together with the one it is shown at. */
-export function CardLink({ id, kind, card }: { id: number; kind?: string; card?: Card }) {
+export function CardLink({
+  id,
+  kind,
+  card,
+  cards,
+  busy,
+}: {
+  id: number;
+  kind?: string;
+  card?: Card;
+  cards?: Card[];
+  busy?: Set<string>;
+}) {
   const { t } = useTranslation(["tasks", "common"]);
   const done = card?.status === "done";
+  const running =
+    card?.status === "doing" && !!card.assignee && (busy ? busy.has(`${card.group_id}:${card.assignee}`) : false);
   return (
     <button
       type="button"
@@ -55,12 +89,12 @@ export function CardLink({ id, kind, card }: { id: number; kind?: string; card?:
             percent={card.status === "doing" ? 50 : 0}
             tone={toneOf(card)}
             waiting={card.flags.includes("needs")}
-            running={card.status === "doing"}
+            running={running}
           />
         ))}
       <span className="clip fill">{card?.title ?? `#${id} · ${t("links.gone")}`}</span>
       {card && stageOf(card) === "dropped" && <small className="task-flag dim">{t("common:stage.dropped")}</small>}
-      {card && !kind && <TaskFlags card={card} waiting={card.waiting_on ?? []} />}
+      {card && !kind && <TaskFlags card={card} waiting={card.waiting_on ?? []} cards={cards} />}
       {card && kind && <span className="task-id">#{id}</span>}
     </button>
   );

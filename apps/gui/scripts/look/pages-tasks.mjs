@@ -81,7 +81,7 @@ const LOG =
     .join("\n") + "\n";
 const log = (body, then) => async (w) => {
   await answer(w, "/runs/\\d+/log", body);
-  await w.click(at(w, ".turn-failure button", "Open log"));
+  await w.click(w.page.locator(".turn-failure .event-actions button:visible").last());
   await w.run(1);
   await then?.(w);
 };
@@ -121,10 +121,10 @@ export const TASK_SCREENS = [
     },
   },
   {
-    name: "tasks board subtasks",
+    name: "tasks board stage folded",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".task-card .task-progress, .task-card [aria-expanded]"));
+      await w.click(at(w, ".board-stage-title"));
     },
   },
   {
@@ -162,8 +162,12 @@ export const TASK_SCREENS = [
     name: "tasks page unfolded",
     go: open("Checkout on one page", async (w) => {
       await w.click(at(w, ".fold-toggle"));
-      await w.run(0.6);
-      for (const line of await w.page.locator(".detail-page .quiet-line:visible").all()) await w.click(line);
+      await w.run(0.5);
+      const count = await w.page.locator(".detail-page .quiet-line:visible").count();
+      for (let i = 0; i < count; i++) {
+        await w.click(w.page.locator(".detail-page .quiet-line:visible").nth(i));
+        await w.run(0.4);
+      }
     }),
   },
   {
@@ -225,9 +229,60 @@ export const TASK_SCREENS = [
   {
     name: "tasks page body waits",
     async go(w) {
-      await answer(w, "/cards/46", "wait");
-      await change(w, 46, { body: "" });
+      await w.page.evaluate(() => {
+        const load = window.fetch;
+        window.fetch = async (input, init) => {
+          const url = String(input.url ?? input);
+          if (/\/cards\/46$/.test(url)) return new Promise(() => {});
+          const res = await load(input, init);
+          if (/\/groups\/2\/(state|cards)(\?|$)/.test(url)) {
+            const data = await res.clone().json();
+            const list = Array.isArray(data) ? data : data.cards;
+            const c = list?.find?.((x) => x.id === 46);
+            if (c) Object.assign(c, { body: "", body_left_out: true });
+            return new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
+          }
+          return res;
+        };
+      });
+      await w.click(at(w, ".hq-card"));
+      await w.run(0.4);
+      await w.click(at(w, ".threads button", "Checkout on one page"));
+      await w.run(0.5);
       await open("Search answers before")(w);
+      await w.run(0.5);
+    },
+  },
+  {
+    name: "tasks page body failed",
+    async go(w) {
+      await w.page.evaluate(() => {
+        const load = window.fetch;
+        window.fetch = async (input, init) => {
+          const url = String(input.url ?? input);
+          if (/\/cards\/46$/.test(url)) {
+            return new Response(JSON.stringify({ error: "connection lost" }), {
+              status: 500,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          const res = await load(input, init);
+          if (/\/groups\/2\/(state|cards)(\?|$)/.test(url)) {
+            const data = await res.clone().json();
+            const list = Array.isArray(data) ? data : data.cards;
+            const c = list?.find?.((x) => x.id === 46);
+            if (c) Object.assign(c, { body: "", body_left_out: true });
+            return new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
+          }
+          return res;
+        };
+      });
+      await w.click(at(w, ".hq-card"));
+      await w.run(0.4);
+      await w.click(at(w, ".threads button", "Checkout on one page"));
+      await w.run(0.5);
+      await open("Search answers before")(w);
+      await w.run(0.4);
     },
   },
   {
@@ -287,7 +342,7 @@ export const TASK_SCREENS = [
   {
     name: "tasks log output",
     go: log({ text: LOG, before: 90_000, end: 90_000 + LOG.length }, async (w) => {
-      for (const s of await w.page.locator(".runlog-body summary:visible").all()) await s.click();
+      await w.page.locator(".runlog-body details:not([open]) > summary").first().click();
       await w.run(0.4);
       await w.page.locator(".runlog-step.is-failed").first().scrollIntoViewIfNeeded();
     }),
