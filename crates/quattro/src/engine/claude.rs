@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
 use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, parse_json, str_at};
-use crate::model::{ContextUse, Usage};
+use crate::model::{ContextUse, TokenReport, Usage};
 
 /// How often the session's status and transcript are read while a turn runs.
 const POLL: Duration = Duration::from_millis(600);
@@ -1339,9 +1339,6 @@ struct Seen {
     on_the_way: Vec<String>,
     /// The last API error the transcript showed.
     error: Option<String>,
-    /// Tokens counted so far per model response (the transcript writes one response as several
-    /// entries, each with its usage).
-    usage: std::collections::HashMap<String, Usage>,
     /// Tool calls started and not answered yet (by id).
     open_tools: std::collections::HashSet<String>,
 }
@@ -1461,8 +1458,8 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
                 seen.working = true;
                 (ctx.activity)(Activity::thinking());
             }
-            if let Some((more, context)) = count_usage(&mut seen.usage, &v) {
-                (ctx.usage)(more, Some(context));
+            if let Some((report, context)) = usage_of(&v) {
+                (ctx.usage)(Some(report), Some(context));
             }
             if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
                 seen.error = text_of(&v).map(|t| t.trim().to_string());
@@ -1560,7 +1557,7 @@ fn said(v: &Value) -> impl Iterator<Item = &str> {
 
 /// The tokens an assistant transcript entry reports: its model response's id, the response's
 /// usage, and how full the context was for it (everything the model read).
-fn usage_of(v: &Value) -> Option<(String, Usage, ContextUse)> {
+pub(super) fn usage_of(v: &Value) -> Option<(TokenReport<'_>, ContextUse)> {
     if str_at(v, "/type") != Some("assistant") {
         return None;
     }
@@ -1574,17 +1571,8 @@ fn usage_of(v: &Value) -> Option<(String, Usage, ContextUse)> {
         output: n("output_tokens"),
     };
     let context = ContextUse { used: used.input + used.cache_read + used.cache_write, size: None };
-    Some((id.to_string(), used, context))
-}
-
-/// The tokens an entry adds to what its model response was counted with so far (an entry
-/// written again with grown usage adds only the growth).
-fn count_usage(counted: &mut std::collections::HashMap<String, Usage>, v: &Value) -> Option<(Usage, ContextUse)> {
-    let (id, used, context) = usage_of(v)?;
-    let so_far = counted.entry(id).or_default();
-    let more = used.since(so_far);
-    so_far.add(&more);
-    Some((more, context))
+    let model = str_at(v, "/message/model").filter(|m| *m != "<synthetic>");
+    Some((TokenReport { counter: id, total: used, first: used, model }, context))
 }
 
 /// The tool calls in an assistant transcript entry: name and input.
@@ -2258,21 +2246,15 @@ mod tests {
     }
 
     #[test]
-    fn tokens_are_counted_once_per_model_response() {
-        let entry = |id: &str, out: i64| {
-            json!({"type":"assistant","message":{"id":id,"content":[],"usage":{
-                "input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":out}}})
-        };
-        let mut counted = std::collections::HashMap::new();
-        let (a, ctx) = count_usage(&mut counted, &entry("m1", 10)).unwrap();
-        assert_eq!(a, Usage { input: 2, cache_read: 1000, cache_write: 100, output: 10 });
+    fn tokens_are_reported_per_model_response() {
+        let entry = json!({"type":"assistant","message":{"id":"m1","model":"example","usage":{
+            "input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":10}}});
+        let (report, ctx) = usage_of(&entry).unwrap();
+        assert_eq!((report.counter, report.model), ("m1", Some("example")));
+        assert_eq!(report.total, Usage { input: 2, cache_read: 1000, cache_write: 100, output: 10 });
+        assert_eq!(report.first, report.total);
         assert_eq!(ctx, ContextUse { used: 1102, size: None });
-        // the same response again (its next block), its output grown: only the growth
-        let (b, _) = count_usage(&mut counted, &entry("m1", 50)).unwrap();
-        assert_eq!(b, Usage { output: 40, ..Usage::default() });
-        assert!(count_usage(&mut counted, &entry("m1", 50)).unwrap().0.is_zero());
-        assert_eq!(count_usage(&mut counted, &entry("m2", 5)).unwrap().0.total(), 1107);
-        assert!(count_usage(&mut counted, &json!({"type":"user","message":{"content":"hi"}})).is_none());
+        assert!(usage_of(&json!({"type":"user","message":{"content":"hi"}})).is_none());
     }
 
     #[test]
