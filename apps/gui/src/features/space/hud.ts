@@ -1,34 +1,32 @@
-// What must always be readable, fixed over the picture: at the top the goal and how far it is, at the bottom what runs,
-// is stuck or waits for the boss, each with its whole name. The picture is drawn in the room between the two.
+// What must always be readable, fixed over the picture: at the top the goal and how far it is, at the bottom what waits for
+// the boss, is stuck, runs or was handed in, each with its whole name. A map is drawn in the room between the two.
 import { shownName } from "../../lib/format";
 import type { Zone } from "./model";
-import { make, NOW, type Say } from "./names";
+import { callOf, make, NOW, type Say, titleOf } from "./names";
 import type { Route, Step } from "./plan";
 import { short, widthOf } from "./text";
-import type { Thing } from "./things";
+import type { Thing, Thread } from "./things";
 
 const BACK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>';
 /** (space.css has the same measures) */
-const [EDGE, PAD, GAP, LINE] = [8, 10, 6, 17];
-const [NARROW, WIDE] = [158, 290];
+const [SIDE, EDGE, LINE, ROW] = [16, 8, 17, 7];
 
 interface Item {
   s: Step;
   who: string;
   name: string;
+  /** What it needs, and why. */
   why: string;
-}
-interface Dock {
-  items: Item[];
-  columns: number;
-  rows: number[];
-  width: number;
   height: number;
 }
-export interface Titled {
-  id: number;
-  zone: Zone;
-  plot: { route: Route };
+interface List {
+  items: Item[];
+  /** How many are not shown. */
+  rest: number;
+  then: string;
+  /** How wide the names of the members are. */
+  who: number;
+  height: number;
 }
 
 export class Hud {
@@ -37,99 +35,115 @@ export class Hud {
   readonly title: HTMLElement;
   private count: HTMLElement;
   private ticks: HTMLElement;
-  private goal: HTMLElement;
   private why: HTMLElement;
-  private dock: HTMLElement;
+  private list: HTMLElement;
+  private rows = new Map<number, HTMLButtonElement>();
+  private rest: HTMLButtonElement;
+  private then: HTMLElement;
   private said = "";
   private font = "";
   private k = 1;
+  /** The thread whose whole list is open. */
+  private open = 0;
+  private shown = 0;
   /** How much of the picture's top it covers now. */
   top = 0;
 
-  /** `means`: what a click on a word is for. */
+  /** `means`: what a click on a line is for. */
   constructor(
     private host: HTMLElement,
     private means: (el: Element, thread: number, step: number) => void,
   ) {
     this.head = make("div", "space-head", host);
-    const row = make("div", "space-title", this.head);
-    this.back = make("button", "space-back", row);
-    this.title = make("b", "", row);
-    this.count = make("span", "", row);
+    this.back = make("button", "space-back", this.head);
+    const goal = make("div", "space-goal", this.head);
+    this.title = make("b", "", goal);
+    this.count = make("span", "", goal);
     this.ticks = make("div", "space-ticks", this.head);
-    this.goal = make("p", "space-goal", this.head);
     this.why = make("p", "space-why", this.head);
-    this.dock = make("div", "space-now", host);
+    this.list = make("div", "space-now", host);
+    this.rest = make("button", "space-rest", this.list);
+    this.then = make("p", "space-then", this.list);
   }
   measure(font: string, k: number) {
     [this.font, this.k, this.said] = [font, k, ""];
   }
-  private lines(text: string, wide: number, most: number, size: number, weight = 400) {
-    const fit = (n: number) =>
-      short(text, wide, n, (t) => widthOf(t, `${weight} ${size * this.k}px ${this.font}`)) === text;
-    let n = 1;
-    while (n < most && !fit(n)) n++;
-    return text ? n : 0;
+  more(el: Element) {
+    if (!this.rest.contains(el)) return false;
+    this.open = this.shown;
+    this.said = "";
+    return true;
   }
-  private heading({ goal }: Zone, route: Route, W: number, H: number) {
-    const text = route.total ? (goal ?? "") : "";
-    const rows = this.lines(text, W - 2 * PAD - 12, H < 420 ? 1 : 2, 14, 600);
-    const height = 38 + (route.total ? 10 : 0) + (rows * 20 + (route.holds.length ? 18 : 0)) * this.k + 6;
-    return { text, rows, height };
-  }
-  private docked(route: Route, say: Say, W: number): Dock {
-    const items = [...route.steps.values()]
-      .filter((s) => NOW.includes(s.is))
-      .sort((a, b) => NOW.indexOf(a.is) - NOW.indexOf(b.is) || a.id - b.id)
-      .map((s): Item => {
-        const who = s.who ? shownName(s.who) : "";
-        const call = { ask: say.asks, bad: say.blocked, handed: say.handed }[s.is as "ask"];
-        const [head, does] = call ? [call, who] : [who || say.nobody, say.steps[s.who] ?? ""];
-        return { s, who: head, name: s.title, why: s.is === "run" ? does : s.says };
-      });
-    const room = W - 2 * EDGE - 2 * GAP;
-    const columns = Math.max(1, Math.min(items.length, Math.floor(room / (NARROW * this.k))));
-    const width = Math.min(room / columns, WIDE * this.k);
-    const rows: number[] = [];
-    items.forEach(({ s, name, why }, i) => {
-      const wide = width - 2 * PAD - 16;
-      const lines = 1 + this.lines(name, wide, 2, 12.5, 600) + (s.is === "run" ? +!!why : this.lines(why, wide, 2, 12));
-      const r = Math.floor(i / columns);
-      rows[r] = Math.max(rows[r] ?? 0, lines * LINE * this.k + 2 * PAD - 6);
-    });
-    const height = rows.reduce((a, b) => a + b, 0) + (items.length ? 2 * GAP : 0);
-    return { items, columns, rows, width, height };
-  }
-  /** What it leaves of a panel for the map of a thread. */
-  room(zone: Zone, route: Route, say: Say, W: number, H: number) {
-    const { height } = this.docked(route, say, W);
-    return { top: this.heading(zone, route, W, H).height, low: height ? this.most(height, H) + EDGE : 0 };
-  }
-  private most = (height: number, H: number) => Math.min(height, H * (H < 420 ? 0.36 : 0.42));
 
-  draw(h: Titled | null, back: boolean, because: string, say: Say, W: number, H: number, at: Thing | null) {
-    for (const el of this.dock.children)
-      (el as HTMLElement).toggleAttribute(
-        "data-at",
-        at?.kind === "job" && el.getAttribute("data-step") === String(at.id),
-      );
+  private width(text: string, size = 12, weight = 400) {
+    return widthOf(text, `${weight} ${size * this.k}px ${this.font}`);
+  }
+  private lines(text: string, wide: number, most: number, size: number) {
+    let n = 1;
+    while (n < most && short(text, wide, n, (t) => this.width(t, size, 600)) !== text) n++;
+    return n;
+  }
+  private heading({ goal, name }: Zone, route: Route, say: Say, W: number, H: number, back: boolean) {
+    const text = (route.total && goal) || name;
+    const count = route.total ? say.count(route.done, route.total) : "";
+    const rows = this.lines(text, W - 2 * SIDE - this.width(count) - 14, H < 420 ? 1 : 2, 14);
+    return {
+      ...{ text, count, rows },
+      height: (back ? 32 : 10) + (rows * 20 + LINE) * this.k + (route.total ? 12 : 0) + 4,
+    };
+  }
+  private listed(thread: number, route: Route, say: Say, W: number, H: number): List {
+    const now = [...route.steps.values()]
+      .filter((s) => NOW.includes(s.is))
+      .sort((a, b) => NOW.indexOf(a.is) - NOW.indexOf(b.is) || a.id - b.id);
+    // (what needs the boss is never among the rest)
+    const must = now.filter((s) => s.is === "ask" || s.is === "bad").length;
+    const most = this.open === thread ? now.length : Math.max(must, H < 420 ? 2 : 4);
+    const seen = now.length === most + 1 ? now : now.slice(0, most);
+    const names = seen.map((s) => (s.who ? shownName(s.who) : s.is === "run" ? say.nobody : ""));
+    const who = Math.max(0, ...names.map((n) => this.width(n))) + 1;
+    const wide = W - 2 * EDGE - 40 - (who > 1 ? who + 10 : 0);
+    const items = seen.map((s, i): Item => {
+      const why = s.is === "run" ? "" : [callOf(s, say), s.is === "handed" ? "" : s.says].filter(Boolean).join(": ");
+      const lines = this.lines(why ? `${s.title}  ${why}` : s.title, wide, 4, 12);
+      return { s, who: names[i], name: s.title, why, height: lines * LINE * this.k + ROW };
+    });
+    const next = route.holds.map((id) => route.steps.get(id)!).find((s) => !NOW.includes(s.is));
+    const rest = now.length - seen.length;
+    const then = next && H >= 420 ? say.then(next.title) : "";
+    const extra = (rest || then ? 1 : 0) * (LINE * this.k + ROW);
+    const height = items.reduce((a, b) => a + b.height, extra) + (items.length || extra ? 12 : 0);
+    return { items, rest, then, who, height: Math.min(height, H * (this.open === thread ? 0.6 : 0.4)) };
+  }
+  /** What it takes from a panel above and below the map of a thread. */
+  room(zone: Zone, route: Route, say: Say, W: number, H: number, back: boolean) {
+    const { height } = this.listed(-1, route, say, W, H);
+    return { top: this.heading(zone, route, say, W, H, back).height + 6, low: height ? height + EDGE + 8 : EDGE };
+  }
+
+  draw(h: Thread | null, back: boolean, because: string, say: Say, W: number, H: number, at: Thing | null) {
     this.host.toggleAttribute("data-head", back || !!h);
-    this.back.hidden = !back;
+    this.shown = h?.id ?? 0;
+    if (this.open !== this.shown) this.open = 0;
     const route = h?.plot.route;
     const held = route?.holds.length ? route.steps.get(route.holds[0]) : undefined;
-    const dock = h && route ? this.docked(route, say, W) : undefined;
-    const head = h && route ? this.heading(h.zone, route, W, H) : undefined;
-    this.top = head?.height ?? (back ? 44 : 0);
+    const list = h && route ? this.listed(h.id, route, say, W, H) : undefined;
+    const head = h && route ? this.heading(h.zone, route, say, W, H, back) : undefined;
+    this.top = head?.height ?? (back ? 36 : 0);
+    // the step pointed at, where the list does not have it
+    const on = at?.kind === "job" && at.h === h ? at.job : undefined;
+    const then = on && !list?.items.some(({ s }) => s.id === on.id) ? titleOf(on, say) : (list?.then ?? "");
+    for (const [id, el] of this.rows) el.toggleAttribute("data-at", on?.id === id);
     const says = JSON.stringify([
-      ...[say.back, h?.id, h?.zone.name, route?.done, route?.total, head, held?.title, held?.is, because],
-      ...[dock?.items.map(({ s, who, name, why }) => [s.id, s.is, who, name, why]), dock?.columns, W, H],
+      ...[say.back, back, h?.id, route?.done, route?.total, head, held?.title, held?.is, because, then, list, W, H],
     ]);
     if (says === this.said) return;
     this.said = says;
+    this.back.hidden = !back;
     this.back.innerHTML = BACK;
     this.back.append(say.back);
-    this.title.textContent = h?.zone.name ?? "";
-    this.count.textContent = route?.total ? say.count(route.done, route.total) : "";
+    this.title.textContent = head?.text ?? "";
+    this.count.textContent = head?.count ?? "";
     this.ticks.hidden = !route?.total;
     this.ticks.replaceChildren(
       ...Array.from({ length: route?.total ?? 0 }, (_, i) => {
@@ -138,41 +152,35 @@ export class Hud {
         return tick;
       }),
     );
-    this.goal.textContent = head?.text ?? "";
-    this.why.textContent = held ? say.held(held.title, held.is) : because;
+    this.why.textContent = held ? say.held(titleOf(held, say), held.is) : because;
     this.why.dataset.is = held?.is ?? "";
-    this.fill(h?.id ?? 0, dock, H);
+    this.fill(this.shown, list, then, say);
   }
-  private fill(thread: number, dock: Dock | undefined, H: number) {
-    const el = this.dock;
-    el.hidden = !dock?.items.length;
-    if (!dock?.items.length) return void el.replaceChildren();
-    el.style.height = `${this.most(dock.height, H)}px`;
-    el.style.gridTemplateColumns = `repeat(${dock.columns}, ${dock.width}px)`;
-    el.style.gridTemplateRows = dock.rows.map((r) => `${r}px`).join(" ");
-    // (a button stays the same one while its step is there: it may have the focus)
-    const old = new Map([...el.children].map((c) => [(c as HTMLElement).dataset.step, c as HTMLButtonElement]));
-    el.replaceChildren(
-      ...dock.items.map(({ s, who, name, why }) => {
-        const b = old.get(String(s.id)) ?? document.createElement("button");
-        b.type = "button";
-        b.dataset.step = String(s.id);
-        b.dataset.is = s.is;
-        b.replaceChildren(
-          ...[
-            ["i", who],
-            ["b", name],
-            ["span", why],
-          ].flatMap(([tag, text]) => {
-            if (!text) return [];
-            const line = document.createElement(tag);
-            line.textContent = text;
-            return [line];
-          }),
-        );
-        this.means(b, thread, s.id);
-        return b;
-      }),
-    );
+  private fill(thread: number, list: List | undefined, then: string, say: Say) {
+    const { items = [], rest = 0, who = 0 } = list ?? {};
+    this.list.hidden = !items.length && !then;
+    this.list.style.maxHeight = `${list?.height ?? 0}px`;
+    this.list.style.setProperty("--space-who", `${who > 1 ? who + 10 : 0}px`);
+    const old = this.rows;
+    // (a line stays the same button while its step is there: it may have the focus)
+    this.rows = new Map(items.map(({ s }) => [s.id, old.get(s.id) ?? make("button", "", this.list)]));
+    for (const [id, el] of old) if (!this.rows.has(id)) el.remove();
+    items.forEach(({ s, who, name, why }, i) => {
+      const el = this.rows.get(s.id)!;
+      el.dataset.is = s.is;
+      el.replaceChildren(
+        ...[
+          ["i", who],
+          ["b", name],
+          ["span", why],
+        ].map(([tag, text]) => Object.assign(document.createElement(tag), { textContent: text })),
+      );
+      this.means(el, thread, s.id);
+      if (this.list.children[i] !== el) this.list.insertBefore(el, this.list.children[i]);
+    });
+    this.rest.hidden = !rest;
+    this.rest.textContent = rest ? say.more(rest) : "";
+    this.then.hidden = !then;
+    this.then.textContent = then;
   }
 }
