@@ -149,36 +149,37 @@ export function routeOf(jobs: Job[], goal: boolean, open = false): Route {
   return { steps, ways, holds, done, total, old: new Set(old.length > 1 ? old : []), open, goal: ends };
 }
 
-/** What a panel leaves for the map, in pixels: beside it, and above and below it (the head is above). */
-export const room = ({ h, text = 1 }: Panel) => ({ side: 12, top: (h < 420 ? 66 : 96) * text, low: h < 420 ? 8 : 16 });
 export interface Panel {
   w: number;
   h: number;
   /** The app's text size: 1 is its usual one. */
   text?: number;
+  /** What the words at its edges take above and below the map. */
+  top: number;
+  low: number;
 }
+/** Free beside the map, in pixels. */
+export const MARGIN = 14;
 /** How much of a length into the depth is seen. */
 const SEEN = Math.sin(PITCH);
 
 const FRONT = new Set<Is | undefined>(["run", "bad", "ask", "handed", "free"]);
 const [LANE, SIDE, TRACK] = [16, 8, 18];
-// What gives way, the further the less room there is: names of finished steps, the size of the plates, and only then the
-// names of waiting steps, those furthest from the front first.
+// What gives way, the further the less room there is: the names of waiting steps, those furthest from the front first, and
+// then the size of the plates.
 interface Level {
-  done: boolean;
   /** Waiting steps are named up to this far from the front. */
   waits: number;
   size: number;
   few?: boolean;
 }
 const LEVELS: Level[] = [
-  { done: true, waits: 99, size: 1 },
-  { done: false, waits: 99, size: 1 },
-  { done: false, waits: 99, size: 0.8 },
-  { done: false, waits: 2, size: 0.8 },
-  { done: false, waits: 1, size: 0.8 },
-  { done: false, waits: 0, size: 0.8 },
-  { done: false, waits: 0, size: 0.8, few: true },
+  { waits: 99, size: 1 },
+  { waits: 2, size: 1 },
+  { waits: 1, size: 1 },
+  { waits: 0, size: 1 },
+  { waits: 0, size: 0.8 },
+  { waits: 0, size: 0.8, few: true },
 ];
 
 /** A step, the goal, or a lane: the place of a long path in a row it passes. */
@@ -297,13 +298,13 @@ function place(
     }
     const s = steps.get(id)!;
     const [front, done] = [FRONT.has(s.is), s.is === "done"];
-    const named = id === PAST || (done ? L.done : off(s) + (s.is === "free" ? 1 : 0) <= L.waits);
+    const named = id === PAST || (!done && off(s) + (s.is === "free" ? 1 : 0) <= L.waits);
     const k = done
-      ? (id === PAST ? 0.55 : named ? 0.46 : 0.34) * Math.sqrt(big)
+      ? (id === PAST ? 0.55 : 0.4) * Math.sqrt(big)
       : named
         ? L.size * big * (front ? 1 : 0.8)
         : 0.34 * Math.sqrt(big);
-    const lines = !named || done ? 0 : need.has(id) ? (L.few && s.is === "run" ? 3 : 4) : 2;
+    const lines = !named || done ? 0 : need.has(id) ? 1 : 2;
     return {
       ...blank(id, String(id)),
       k,
@@ -311,20 +312,19 @@ function place(
       d: 60 * k,
       named,
       big: named && !done,
-      // (the words of a finished one stand beside it)
-      words: lines ? lines * line + 20 * u : named ? Math.max(0, 1.1 * line - 60 * k) : 0,
+      words: lines ? lines * line + 10 * u : 0,
     };
   };
   const nodes = new Map<number, Node>();
   for (const id of steps.keys()) nodes.set(id, make(id));
   const least = (n: Node) => {
     if (n.id === PAST) return n.w + 76 * u;
-    if (!n.big) return n.named ? 112 : n.w + 2;
+    if (!n.big) return n.w + 2;
     const s = steps.get(n.id)!;
     // (the words stand right of where the paths come in)
     const beside = Math.min(8.5 * (s.waits.length - 1), 22 * n.k);
     const words = need.get(n.id);
-    return Math.min(W, Math.max(n.w, 19 * n.k + (words ? words + 16 : 86) * u * n.far + Math.max(0, beside)));
+    return Math.min(W, Math.max(n.w, 19 * n.k + (words ? words + 10 : 86) * u * n.far + Math.max(0, beside)));
   };
 
   // a row for each length of the waits before a step; one whose steps are all in the stone is none
@@ -658,8 +658,7 @@ export interface Before {
  * whole, in two lines.
  */
 export function arrange(map: Route, need: Map<number, number>, size: Panel, before?: Before): Before {
-  const R = room(size);
-  const [w, h] = [size.w - 2 * R.side, size.h - R.top - R.low];
+  const [w, h] = [size.w - 2 * MARGIN, size.h - size.top - size.low];
   const low = size.h < 420;
   const long = (at: Plan) => (low ? at.front + at.d / 2 : at.d);
   // (the near end is seen larger than the middle)
@@ -686,8 +685,6 @@ export function arrange(map: Route, need: Map<number, number>, size: Panel, befo
   const search = (rank?: Map<number, number>) => {
     let best: { at: Plan; s: number; got: number; L: Level; cost: number } | undefined;
     LEVELS.forEach((L, i) => {
-      // (names of finished steps are for short maps)
-      if (L.done && map.steps.size > 12) return;
       for (let s = 1.1; s > 0.2; s *= 0.9) {
         if (best && i + 2 * (1 - s) >= best.cost) break;
         const at = lay(L, s, 0, undefined, rank);
