@@ -207,7 +207,7 @@ const params = noticeTs.match(/interface NoticeParams \{([\s\S]*?)\n\}/)?.[1] ??
 const known = new Set([...params.matchAll(/^\s+(\w+): \{/gm)].map((m) => m[1]));
 for (const code of noticeCodes) if (!known.has(code)) errors.push(`lib/notice.ts does not know the notice "${code}"`);
 // no longer written, but chats from before have them
-const former = new Set(["chain_paused"]);
+const former = new Set(["chain_paused", "thread_started"]);
 for (const code of known)
   if (!noticeCodes.has(code) && !former.has(code))
     errors.push(`lib/notice.ts knows "${code}", which the daemon never writes (coded.rs)`);
