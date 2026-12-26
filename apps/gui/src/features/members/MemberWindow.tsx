@@ -123,7 +123,7 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
       setLoadingRuns(false);
     }
   };
-  const openRunStatus = runs.find((run) => run.id === openRun)?.status;
+  const openRunStatus = liveRun?.id === openRun ? liveRun.status : runs.find((run) => run.id === openRun)?.status;
   useEffect(() => {
     if (openRun === null) return;
     let active = true;
@@ -165,7 +165,9 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
           }
         },
         (e) => {
-          if (active) setLogError({ run: openRun, err: e });
+          if (!active) return;
+          setLogError({ run: openRun, err: e });
+          if (openRunStatus === "running") timer = setTimeout(refresh, 5000);
         },
       );
     void refresh();
