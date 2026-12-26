@@ -305,6 +305,10 @@
   color: var(--bad);
 }
 
+.space-card [data-is="task"] {
+  color: var(--ink);
+}
+
 /* (the whole of it is on the page of the task) */
 .space-card [data-is="outcome"] {
   display: -webkit-box;
@@ -313,11 +317,15 @@
   -webkit-line-clamp: 2;
 }
 
-/* a point of a task: its dot is lit once it is done */
+/* a point of a task: a ring, which is filled once it is done */
 .space-card [data-is^="point"] {
   display: flex;
   gap: var(--md);
   align-items: baseline;
+}
+
+.space-card :not([data-is^="point"]) + [data-is^="point"] {
+  margin-block-start: var(--sm);
 }
 
 .space-card [data-is^="point"]::before {
@@ -326,10 +334,11 @@
   width: 7px;
   height: 7px;
   border-radius: var(--radius-pill);
-  background: var(--dot-quiet);
+  box-shadow: inset 0 0 0 1.5px var(--dot-quiet);
 }
 
 .space-card [data-is="point done"]::before {
+  box-shadow: none;
   background: var(--dot-good);
 }
 

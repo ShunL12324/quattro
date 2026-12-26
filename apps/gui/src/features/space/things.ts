@@ -5,7 +5,7 @@ import { Color, type Scene, type Texture } from "three";
 import { type Eye, mix, smooth, type View } from "./camera";
 import { type Act, CHEER, People, type Someone } from "./figures";
 import { air, type Palette } from "./glass";
-import type { Place } from "./layout";
+import { type Place, seenOf } from "./layout";
 import { type Model, type Now as Doing, type One, personKey, type Zone } from "./model";
 import { before, ease, live, put, still, stir, time } from "./motion";
 import { type Before, FLOOR, GOAL, PAST, type Route } from "./plan";
@@ -112,8 +112,6 @@ const tint = new Color();
 const HIGH = 108;
 export const LEAST = 30;
 const BESIDE = 62;
-/** Who is seen where not all have room: who waits for the boss, who is stuck, who works. */
-const FIRST: One["does"][] = ["ask", "stuck", "work", "wait", "free"];
 
 /** What somebody is seen doing. */
 function actOf({ one, h, step }: Person, kind: Doing["kind"] | undefined): Act {
@@ -244,11 +242,16 @@ export class Things {
     for (const h of this.threads.values()) {
       if (!h.to.row) continue;
       const all = [...this.people.values()].filter((o) => o.live && o.h === h);
-      const first = [...all].sort((a, b) => FIRST.indexOf(a.one.does) - FIRST.indexOf(b.one.does));
-      const some = first.slice(0, h.to.row.n);
+      const some = seenOf(
+        all.map(({ one, step }) => ({
+          does: one.does,
+          is: step === null ? undefined : h.plot.steps.get(step)?.job.is,
+        })),
+        h.to.row.n,
+      );
       rows.set(
         h,
-        all.filter((o) => some.includes(o)),
+        some.map((i) => all[i]),
       );
     }
     const seen: Someone[] = [];

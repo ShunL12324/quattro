@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 
 import { Eye } from "./camera";
-import { arrange, type Memory, type Shape } from "./layout";
+import { arrange, type Memory, seenOf, type Shape } from "./layout";
+import { modelOf, type One } from "./model";
+import { many } from "./scenes";
 
 const thread = (id: number, w = 300, d = 240): Shape => ({ id, w, d, s: 1 });
 const slim = { w: 388, h: 636 };
@@ -107,6 +109,27 @@ test("in the side panel no figure lies over another one or over words, however m
             expect(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], `${what}: ${a} / ${b}`).toBe(true);
         });
       }
+});
+
+test("where only one person of a thread has room, it is who waits for the boss, then who is stuck", () => {
+  const threads = Array.from({ length: 10 }, (_, i) => thread(i + 1));
+  const { places } = lay(threads, [], none(), { w: 480, h: 172 });
+  const room = places.get(4)!.row!.n;
+  expect(room).toBe(1);
+  const { zones } = modelOf(many.read, many.project, many.forms, null);
+  const seen = (id: number, does: Partial<Record<string, One["does"]>> = {}) => {
+    const z = zones.find((z) => z.id === id)!;
+    const all = z.people.map(({ one, at }) => ({
+      does: does[one.name] ?? one.does,
+      is: z.steps.find((s) => s.id === at)?.state || undefined,
+    }));
+    return seenOf(all, room).map((i) => z.people[i].one.name);
+  };
+  expect(seen(3)).toEqual(["omar"]);
+  expect(seen(8)).toEqual(["tomas"]);
+  // (Ravi waits at the blocked task, Clara works)
+  expect(seen(4)).toEqual(["ravi"]);
+  expect(seen(4, { clara: "ask" })).toEqual(["clara"]);
 });
 
 test("in a low panel the words of a thread are not over the next one", () => {

@@ -2,7 +2,8 @@
 // words beside its map or under it. So every one has its name and how far it is, and no two are in each other's way.
 // What is in a zone is its map (plan.ts).
 import { type Box, boxOf, clamp, type Eye, type View } from "./camera";
-import type { Link } from "./model";
+import type { Link, One } from "./model";
+import type { Is } from "./plan";
 
 /** Where the map of a thread lies, and how large. */
 export interface Place {
@@ -165,6 +166,20 @@ function grid(cols: number, rows: number, size: Size, text: number, shapes: Shap
   return beside.good > under.good ? beside : under;
 }
 
+const FIRST: One["does"][] = ["ask", "stuck", "work", "wait", "free"];
+/** Who is seen where not all have room: who waits for the boss, who is stuck, who works. Whoever stands at a task that
+ *  asks or is blocked counts like the task, whatever they do. Their order stays as it is. */
+export function seenOf(people: { does: One["does"]; is?: Is }[], room: number) {
+  const rank = ({ does, is }: (typeof people)[number]) =>
+    is === "ask" ? 0 : Math.min(is === "bad" ? 1 : FIRST.length, FIRST.indexOf(does));
+  return people
+    .map((p, i) => ({ i, rank: rank(p) }))
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, room)
+    .map(({ i }) => i)
+    .sort((a, b) => a - b);
+}
+
 /** The same cells without maps: people side by side, and the words right of them. */
 function rows(cols: number, rows: number, size: Size, text: number, shapes: Shape[], at: number[], probe: Eye): Grid {
   const [w, h] = [(size.w - 2 * EDGE) / cols, (size.h - 2 * EDGE) / rows];
@@ -175,7 +190,7 @@ function rows(cols: number, rows: number, size: Size, text: number, shapes: Shap
   const n = [MANY, 2].find((n) => fits(n) >= Math.min(SMALL, high)) ?? 1;
   const tall = Math.max(12, fits(n));
   const strip = (n * APART + SIGN + HOLDS) * tall;
-  const side = Math.min(BROAD * text, w - strip - GAP);
+  const side = w - strip - GAP;
   const words: Words = { beside: true, w: side, lines: Math.max(1, Math.floor(h / (LINE * text))), row: true };
   const places = shapes.map((s, i): Place => {
     const [x, y] = [EDGE + (at[i] % cols) * w, EDGE + Math.floor(at[i] / cols) * h];
@@ -197,7 +212,7 @@ function rows(cols: number, rows: number, size: Size, text: number, shapes: Shap
   const good =
     20 * n +
     2 * tall +
-    0.3 * side -
+    0.3 * Math.min(BROAD * text, side) -
     8 * Math.max(0, 3 - words.lines) -
     60 * Math.max(0, 2 - words.lines) -
     3 * Math.max(0, least - side);

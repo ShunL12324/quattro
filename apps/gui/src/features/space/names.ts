@@ -324,7 +324,7 @@ export class Names {
       const more = job ? toldOf(job) : [];
       const cut = job ? this.cut.has(job.id) : this.untold.has(o.key);
       if (!o.at || (!cut && !more.length)) return;
-      const lines: Card["lines"] = [[job?.title ?? ""], [cut ? (does ?? "") : ""], ...more];
+      const lines: Card["lines"] = [[job?.title ?? "", "task"], [cut ? (does ?? "") : ""], ...more];
       return { title: shownName(o.name), lines, y: eye.at(...o.at)[1] };
     }
     const { zone, plot } = o;
