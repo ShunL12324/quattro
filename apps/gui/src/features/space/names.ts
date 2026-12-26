@@ -86,6 +86,8 @@ export class Names {
   private labels = new Map<string, Label>();
   /** What other threads ask, while one is looked at. */
   private others: HTMLButtonElement;
+  /** The thread that mark names; null when it speaks of several. */
+  private calling: Thread | null = null;
   private marks: HTMLButtonElement[] = [];
   private thingOf = new WeakMap<Element, Thing>();
   private box: HTMLElement;
@@ -134,7 +136,11 @@ export class Names {
   }
   /** The way back to all threads. */
   home(el: Element) {
-    return this.hud.back.contains(el) || this.others.contains(el);
+    return this.hud.back.contains(el) || (!this.calling && this.others.contains(el));
+  }
+  /** The thread the mark leads to, when it names one. */
+  leads(el: Element): Thread | null {
+    return this.others.contains(el) ? this.calling : null;
   }
   /** What the words at the edges leave of a panel for the map of a thread. */
   room(...of: Parameters<Hud["room"]>) {
@@ -568,7 +574,10 @@ export class Names {
       const key = `h${h.id}`;
       const l = this.label(key, h);
       this.write(l, `space-zone${beside ? " is-beside" : ""}${end ? " is-line" : ""}`, bits);
-      const alpha = h === titled || n.focus || y < top - 4 ? 0 : h.dim;
+      // (come closer, a name goes out of the picture with its map: held back at the edge it would lie on somebody)
+      const close = !!n.all && n.view.s > n.all.s + 0.05;
+      const out = close && (down > y + 4 || across > x + (beside ? 4 : w / 2) || x1 < 0 || x0 > W);
+      const alpha = h === titled || n.focus || y < top - 4 || out ? 0 : h.dim;
       const box: Box = [x, y, x + w, y + tall];
       if (alpha > 0.03) this.words.push(box);
       if (row && alpha > 0.03) for (const { o, box } of heads) if (o.h === h) this.words.push(box);
@@ -583,8 +592,10 @@ export class Names {
     const rooms = [...new Set(far.map((o) => o.h))];
     this.others.style.visibility = rooms.length ? "" : "hidden";
     if (rooms.length) {
-      const one = rooms.length === 1;
-      const text = one ? say.calls(rooms[0].zone.name) : say.others(rooms.length);
+      const one = rooms.length === 1 ? rooms[0] : null;
+      const text = one ? say.calls(one.zone.name) : say.others(rooms.length);
+      // (it leads to the thread it names; of several, to where all of them are seen)
+      this.calling = one;
       const w = this.widthAs(this.others, this.fit(text, W - 170 * this.k, 1, 12, 600));
       this.others.style.transform = `translate(${(W - w - 10).toFixed(1)}px,${H < TINY ? H - 32 * this.k : 6}px)`;
     }
