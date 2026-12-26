@@ -257,6 +257,12 @@ export interface Card {
   } | null;
   /** The message of the boss's open question that belongs to this step; null when none is open. */
   asks?: number | null;
+  /** What is there when it is finished, in one line. This and the next two: absent or empty on older tasks. */
+  outcome?: string | null;
+  /** The points on the way there, ticked while somebody works on it. */
+  checkpoints?: { text: string; done: boolean; at: string | null }[];
+  /** What came out of it, in one line. */
+  result?: { text: string; message: number | null; by: string; at: string } | null;
   /** Why it was dropped. Its status is `done`, but it is not finished work; null for any other card. */
   dropped?: string | null;
   /** The card this one is a subtask of (one level only). A parent's status is derived from its subtasks. */

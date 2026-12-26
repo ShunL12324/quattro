@@ -86,6 +86,16 @@ test("a question that belongs to no task has a place of its own, and counts as n
   expect(zone(modelOf({ ...read, groups }, project, forms, null), 3).held).toMatchObject({ is: "ask", says: "" });
 });
 
+test("a task says its outcome, its points and its result, and an older one none of them", () => {
+  const steps = zone(model(many), 2).steps;
+  const of = (id: number) => steps.find((x) => x.id === id)!;
+  expect(of(22)).toMatchObject({ state: "done", result: "It works, and is twice as fast as before" });
+  expect(of(24).outcome).toMatch(/^Ready to use/);
+  expect(of(24).checkpoints!.map((p) => p.done)).toEqual([true, true, true, false, false, false]);
+  expect(of(24)).not.toHaveProperty("result");
+  for (const key of ["outcome", "checkpoints", "result"]) expect(of(25)).not.toHaveProperty(key);
+});
+
 test("in Headquarters who only waits, without a task, is not seen", () => {
   const { read, project, forms } = many;
   const wait = { kind: "wakeup", what: "", since: "2026-01-01T00:00:00Z" } as const;
