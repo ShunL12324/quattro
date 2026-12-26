@@ -1,13 +1,5 @@
 // The look of the space: how a thread, a task and a person are drawn. Where they stand and what is true is space.ts's.
-import {
-  Color,
-  ExtrudeGeometry,
-  MeshPhysicalMaterial,
-  PMREMGenerator,
-  Shape,
-  type Texture,
-  type WebGLRenderer,
-} from "three";
+import { ExtrudeGeometry, MeshPhysicalMaterial, PMREMGenerator, Shape, type Texture, type WebGLRenderer } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 // (these are lights and materials of a picture, not colours of the interface)
