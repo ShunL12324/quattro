@@ -12,6 +12,7 @@ import { actions, useStore } from "../lib/store";
 import { confirmAction } from "../ui/confirmAction";
 import { Dialog } from "../ui/Dialog";
 import { Help } from "../ui/Form";
+import { PaneState } from "../ui/PaneState";
 import { Row, Switch } from "./SettingsRow";
 
 /** Runs an action of the section; its error shows as the app's toast. */
@@ -43,7 +44,8 @@ function HostPart() {
     const timer = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, [host?.invite]);
-  if (!api || !host) return null;
+  if (!api) return null;
+  if (!host) return <PaneState loading text={t("remote.host.loading")} />;
   const invite = host.invite && new Date(host.invite.expires_at).getTime() > now ? host.invite : null;
   return (
     <>
@@ -119,14 +121,16 @@ function HostPart() {
           {host.devices.map((d) => (
             <div key={d.id} className="remote-item">
               <span className={`remote-dot ${d.online ? "on" : ""}`} />
-              <span className="remote-item-name">{d.name}</span>
-              <span className="remote-item-meta">
-                {d.online
-                  ? t("remote.host.online")
-                  : d.last_seen
-                    ? t("remote.host.lastSeen", { when: timeAgo(d.last_seen) ?? "" })
-                    : osName(d.os)}
-              </span>
+              <div className="remote-item-copy">
+                <span className="remote-item-name">{d.name}</span>
+                <span className="remote-item-meta">
+                  {d.online
+                    ? t("remote.host.online")
+                    : d.last_seen
+                      ? t("remote.host.lastSeen", { when: timeAgo(d.last_seen) ?? "" })
+                      : osName(d.os)}
+                </span>
+              </div>
               <button
                 type="button"
                 className="btn mini ghost"
@@ -197,8 +201,10 @@ function GuestPart() {
           {hosts.map((h) => (
             <div key={h.id} className="remote-item">
               <span className={`remote-dot ${h.state === "online" ? "on" : ""}`} />
-              <span className="remote-item-name">{h.name || h.address || t("remote.guest.pairing")}</span>
-              <span className={`remote-item-meta ${h.state === "failed" ? "is-bad" : ""}`}>{hostStatus(t, h)}</span>
+              <div className="remote-item-copy">
+                <span className="remote-item-name">{h.name || h.address || t("remote.guest.pairing")}</span>
+                <span className={`remote-item-meta ${h.state === "failed" ? "is-bad" : ""}`}>{hostStatus(t, h)}</span>
+              </div>
               <button
                 type="button"
                 className="btn mini ghost"
@@ -241,24 +247,28 @@ function GuestPart() {
           </div>
         )}
         <div className="remote-join-fields">
-          <input
-            className="input input--mono"
-            value={code}
-            placeholder={t("remote.guest.codeHint")}
-            aria-label={t("remote.guest.code")}
-            spellCheck={false}
-            autoCapitalize="characters"
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-          />
-          <div className="remote-join-address">
+          <label className="remote-join-field remote-join-code">
+            <span className="remote-join-label">{t("remote.guest.code")}</span>
             <input
               className="input input--mono"
-              value={address}
-              placeholder={t("remote.guest.addressHint")}
-              aria-label={t("remote.guest.address")}
+              value={code}
+              placeholder={t("remote.guest.codeHint")}
               spellCheck={false}
-              onChange={(e) => setAddress(e.target.value)}
+              autoCapitalize="characters"
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
             />
+          </label>
+          <div className="remote-join-address">
+            <label className="remote-join-field">
+              <span className="remote-join-label">{t("remote.guest.address")}</span>
+              <input
+                className="input input--mono"
+                value={address}
+                placeholder={t("remote.guest.addressHint")}
+                spellCheck={false}
+                onChange={(e) => setAddress(e.target.value)}
+              />
+            </label>
             <button type="submit" className="btn primary" disabled={busy || !codeOk}>
               {t("remote.guest.join")}
             </button>
@@ -316,6 +326,7 @@ export function RemoteRequests() {
       key={request.id}
       title={t("remote.prompt.title", { name: request.name })}
       width={420}
+      focusField={false}
       onClose={() => void decide(false)}
       foot={
         <>
@@ -329,7 +340,7 @@ export function RemoteRequests() {
       }
     >
       <p className="remote-prompt">{t("remote.prompt.body", { os: osName(request.os), address: request.address })}</p>
-      <p className="aset-note">{t("remote.prompt.rights")}</p>
+      <p className="settings-note">{t("remote.prompt.rights")}</p>
     </Dialog>
   );
 }

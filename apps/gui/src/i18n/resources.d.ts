@@ -1202,8 +1202,8 @@ export interface Resources {
       "cwdHint": "Members start here and can also read and write other folders on this computer.";
       "deleteTitle": "Delete the project {{name}}?";
       "deleteBody": "All its threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
-      "deleteBodyThreads_one": "Its main thread, {{count}} other thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
-      "deleteBodyThreads_other": "Its main thread, {{count}} other threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "deleteBodyThreads_one": "Headquarters, {{count}} other thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "deleteBodyThreads_other": "Headquarters, {{count}} other threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
       "delete": "Delete this project";
       "im": "Message channel";
       "imHint": "The lead can push messages to your phone. What you write there goes to its Headquarters.";
@@ -1213,6 +1213,9 @@ export interface Resources {
       "actions": "Project actions";
       "deleteShort": "Delete project…";
       "dangerZone": "Danger zone";
+      "dangerHint": "Deletes the project and its conversations; files in its working folder stay untouched.";
+      "nameRequired": "Project name cannot be empty";
+      "cwdRequired": "Working folder cannot be empty";
     };
     "views": {
       "label": "Show or hide";
@@ -1250,6 +1253,7 @@ export interface Resources {
       "title": "Updates";
       "devBuild": "Development builds don't check for updates. In an installed release, you can check for and install new versions here.";
       "current": "Current version {{version}}";
+      "currentBrowser": "Running in browser";
       "check": "Check for updates";
       "install": "Update and restart";
       "auto": "Check for updates automatically";
@@ -1263,6 +1267,8 @@ export interface Resources {
         "downloadingPercent": "Downloading {{percent}}%";
         "restarting": "Installing and restarting…";
         "failed": "Update failed: {{error}}";
+        "failedTitle": "Could not check for updates";
+        "installFailedTitle": "Could not install update {{version}}";
         "never": "Not checked yet";
       };
     };
@@ -1274,7 +1280,7 @@ export interface Resources {
       "dark": "Dark";
       "light": "Light";
       "uiSize": "UI font size";
-      "uiSizeHelp": "Scale rail, panels and controls ({{min}}–{{max}} px, default {{def}} px)";
+      "uiSizeHelp": "Scale sidebar, panels and controls ({{min}}–{{max}} px, default {{def}} px)";
       "chatSize": "Chat message font size";
       "chatSizeHelp": "Scale message bodies, markdown and code in chat ({{min}}–{{max}} px, default {{def}} px)";
       "decreaseSize": "Decrease {{label}}";
@@ -1393,7 +1399,7 @@ export interface Resources {
       "tagline": "Work with AI agents together on your projects.";
       "desktop": "Desktop";
       "app": "App version";
-      "browser": "(browser)";
+      "browser": "Browser";
       "daemon": "Background service";
       "notConnected": "Not connected";
       "source": "Repository";
@@ -1442,14 +1448,15 @@ export interface Resources {
         "lastSeen": "Last seen {{when}}";
         "revoke": "Remove";
         "revokeTitle": "Remove {{name}}?";
-        "revokeBody": "It is disconnected now and can no longer use this computer's projects. To connect again it needs a new code.";
+        "revokeBody": "It will be disconnected right away and can no longer use this computer's projects. To connect again it needs a new code.";
+        "loading": "Checking remote control…";
         "title": "This computer";
       };
       "guest": {
         "connectHelp": "On the other computer, turn on remote control and make a join code. Pick it below (or type its address) and enter the code.";
         "code": "Join code";
         "address": "Address";
-        "addressHint": "Address (if it is not listed)";
+        "addressHint": "If not listed";
         "join": "Connect";
         "noneNearby": "No computer with remote control on was found on this Wi-Fi. Type its address instead (shown next to its code).";
         "pairing": "Connecting…";

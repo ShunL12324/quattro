@@ -26,6 +26,7 @@
     "title": "更新",
     "devBuild": "开发版不检查更新；安装正式版后，这里可以检查和安装新版本。",
     "current": "当前版本 {{version}}",
+    "currentBrowser": "浏览器模式",
     "check": "检查更新",
     "install": "更新并重启",
     "auto": "自动检查更新",
@@ -39,6 +40,8 @@
       "downloadingPercent": "下载中 {{percent}}%",
       "restarting": "正在安装并重启…",
       "failed": "更新失败：{{error}}",
+      "failedTitle": "无法检查更新",
+      "installFailedTitle": "无法安装更新 {{version}}",
       "never": "还没检查过"
     }
   },
@@ -168,7 +171,7 @@
     "tagline": "在项目里与智能体一起工作。",
     "desktop": "桌面版",
     "app": "应用版本",
-    "browser": "（浏览器）",
+    "browser": "浏览器",
     "daemon": "后台服务版本",
     "notConnected": "没有连上",
     "source": "项目仓库"
@@ -217,13 +220,14 @@
       "revoke": "移除",
       "revokeTitle": "移除 {{name}}？",
       "revokeBody": "它会马上断开，不能再使用这台电脑上的项目。要再连接需要新的加入码。",
+      "loading": "正在读取远程控制状态…",
       "title": "这台电脑"
     },
     "guest": {
       "connectHelp": "在另一台电脑上打开远程控制并生成加入码，然后在下面选中它（或输入它的地址），再输入加入码。",
       "code": "加入码",
       "address": "地址",
-      "addressHint": "地址（列表里没有时填写）",
+      "addressHint": "列表里没有时填写",
       "join": "连接",
       "noneNearby": "这个 Wi-Fi 下没找到打开了远程控制的电脑。可以直接输入它的地址（显示在加入码旁边）。",
       "pairing": "正在连接…",

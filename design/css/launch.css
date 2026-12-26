@@ -163,7 +163,7 @@
 
 .empty-art--error > svg {
   color: var(--bad);
-  opacity: 0.52;
+  opacity: 0.85;
 }
 
 .empty-art .av {
@@ -216,6 +216,11 @@
 }
 
 /* ------------------------------------------------------------------ loading skeletons */
+
+.blank--loading {
+  /* shown only when the wait is long enough to notice; a quick boot never flashes it */
+  animation: appear var(--fade) var(--ease) 300ms backwards;
+}
 
 .blank-status {
   display: inline-flex;

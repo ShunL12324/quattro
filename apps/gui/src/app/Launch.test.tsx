@@ -63,6 +63,8 @@ describe("Launch states (D12)", () => {
     const el = render(<BootFailure error="CONFIG_READ_FAILED" onRetry={onRetry} />);
 
     expect(el.querySelector(".boot-reason pre")?.textContent).toBe("CONFIG_READ_FAILED");
+    expect(el.querySelector(".empty-art--error svg")).not.toBeNull();
+    expect(el.querySelector(".empty-art--error .av")).toBeNull();
     const buttons = el.querySelectorAll<HTMLButtonElement>(".launch-actions button");
     expect(buttons).toHaveLength(2);
 
@@ -75,6 +77,11 @@ describe("Launch states (D12)", () => {
       buttons[1].click();
     });
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("BootFailure strips redundant leading Error: prefix", () => {
+    const el = render(<BootFailure error="Error: Failed to fetch" onRetry={vi.fn()} />);
+    expect(el.querySelector(".boot-reason pre")?.textContent).toBe("Failed to fetch");
   });
 
   it("LoadingGroups renders skeleton rows and status label", () => {
