@@ -1,16 +1,7 @@
-// The office across the top of the middle column (the new look): the floor with everybody at their desks, the words
-// under each group, a question answered where it is asked, and the band's height. The chat goes on beneath it.
-import {
-  type CSSProperties,
-  memo,
-  type PointerEvent,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+// The office across the top of the middle column: one floor with everybody at their desks, over each head who it is and
+// what they do, at each thread's desks its name, and in the corner the whole in one line; a question answered where it
+// is asked, and the band's height. The chat goes on beneath it.
+import { memo, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../../design";
@@ -25,13 +16,14 @@ import { pushLayer } from "../../../ui/dialogLayers";
 import { tip } from "../../../ui/tooltip";
 import { Decision } from "../../chat/Decision";
 import { useNow } from "../../chat/runs";
-import { brief, currentAction, waitingText } from "../../runs/format";
-import type { Floor, Place } from "./floor";
+import { currentAction, subject, waitingText } from "../../runs/format";
+import type { Floor, GroupPlace, PersonPlace, View } from "./floor";
 import { chooseHeight, heightIn, setBandHeight } from "./height";
-import { type Band, bandReader, type DeskGroup, FLOOR_STATE, floorThreads, type Held, hold, nameOf } from "./who";
+import { onAct } from "../live/acts";
+import { type Band, bandReader, type DeskGroup, FLOOR_STATE, floorThreads, type Held, hold, sumOf } from "./who";
+import { putWords, type Size, TITLE } from "./words";
 
-const LEAD = "lead";
-const FREE = "free";
+const REST = "rest";
 /** How long a group stays as it is after its question was answered here. */
 const ANSWERED = 2000;
 /** Below the band the messages come out of nothing over so many pixels (band.css). */
@@ -73,30 +65,15 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
   const [asked, setAsking] = useState<number | null>(null);
   const asking = band.groups.some((g) => g.id === asked && g.standing === "asks") ? asked : null;
   const near = band.groups.some((g) => g.id === here) ? here : null;
-  const lead = band.people.find((p) => p.lead && p.at === null);
 
   const words = (id: string): ReactNode => {
-    if (id === LEAD)
-      return (
-        <div className="band-label">
-          <span className="band-title">{lead && shownName(lead.name)}</span>
-          <span className="band-note">{t("office.lead")}</span>
-        </div>
-      );
-    if (id === FREE)
-      return (
-        <div className="band-label">
-          <span className="band-title">{t("office.resting", { count: band.free })}</span>
-        </div>
-      );
-    const g = band.groups.find((x) => String(x.id) === id)!;
-    const busy = band.people.filter((p) => p.at === id && ["type", "read", "watch"].includes(p.does)).length;
+    const g = band.groups.find((x) => String(x.id) === id);
+    if (!g) return null;
     return (
       <Words
         group={g}
         project={project}
         now={now}
-        busy={busy}
         here={g.id === near}
         answered={held?.id === g.id ? held.name : undefined}
         asking={asking === g.id}
@@ -104,23 +81,13 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
       />
     );
   };
-  const groups = band.groups.map((g) => String(g.id));
-  const ids = known
-    ? [
-        ...groups.slice(0, band.ahead),
-        ...(lead ? [LEAD] : []),
-        ...groups.slice(band.ahead),
-        ...(band.free ? [FREE] : []),
-      ]
-    : [];
   return (
     <section ref={box} className={flat ? "band is-flat" : "band"} aria-label={t("office.title")}>
       {flat ? (
-        <Row ids={ids} band={band} near={near} words={words} project={project} />
+        <Row band={band} near={near} words={words} project={project} />
       ) : (
         <Drawn
           known={known}
-          ids={ids}
           band={band}
           near={near}
           words={words}
@@ -158,7 +125,7 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
           band={box}
           onClose={() => setAsking(null)}
           onAnswered={(name) => {
-            setHeld({ id: asking, name, order: band.groups.map((g) => g.id), ahead: band.ahead });
+            setHeld({ id: asking, name, order: band.groups.map((g) => g.id) });
             setAsking(null);
           }}
         />
@@ -214,12 +181,11 @@ function useBandHeight(box: React.RefObject<HTMLElement | null>, flat: boolean) 
 
 const TONES: Partial<Record<Standing, string>> = { asks: "warn", quiet: "warn", failed: "bad" };
 
-/** Under a group of desks: its thread, and why it looks as it does. */
+/** At the desks of a thread: its name, and how it stands. */
 const Words = memo(function Words({
   group: { id, standing },
   project,
   now,
-  busy,
   here,
   answered,
   asking,
@@ -228,7 +194,6 @@ const Words = memo(function Words({
   group: DeskGroup;
   project: number;
   now: number;
-  busy: number;
   here: boolean;
   /** Who asked, right after the answer. */
   answered?: string;
@@ -252,7 +217,7 @@ const Words = memo(function Words({
       : standing === "failed" || standing === "stopped"
         ? t(`threads.${standing}`)
         : standing === "working"
-          ? [t("office.atWork", { count: busy || (g.at_work?.length ?? 0) }), lasts(g, now)].filter(Boolean).join(" · ")
+          ? lasts(g, now)
           : standing === "waits" && after
             ? t("threads.waitsOn", { threads: after })
             : t(`threads.state.${standing === "quiet" ? "asks" : standing}`);
@@ -278,7 +243,7 @@ const Words = memo(function Words({
           {note}
         </button>
       ) : (
-        <span className="band-note">{note}</span>
+        note && <span className="band-note">{note}</span>
       )}
     </div>
   );
@@ -293,7 +258,6 @@ function lasts(g: Group, now: number) {
 // ------------------------------------------------------------------------------------------------------------- 3D
 
 interface Shown {
-  ids: string[];
   band: Band;
   near: number | null;
   words: (id: string) => ReactNode;
@@ -301,40 +265,84 @@ interface Shown {
 }
 
 const dark = () => document.documentElement.dataset.theme !== "paper";
-const person = (name: string) => actions.setView("member", nameOf(name));
-const team = () => actions.showTab("tasks");
+const person = (name: string) => actions.setView("member", name);
+const URGENT = ["ask", "stuck"];
 
-function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { known: boolean; onFail: () => void }) {
+function Drawn({ known, band, near, words, project, onFail }: Shown & { known: boolean; onFail: () => void }) {
   const { t } = useTranslation("app");
   const host = useRef<HTMLDivElement>(null);
   const written = useRef<HTMLDivElement>(null);
-  const labels = useRef(new Map<string, HTMLElement>());
+  const titles = useRef(new Map<string, HTMLElement>());
+  const tags = useRef(new Map<string, HTMLElement>());
+  const sizes = useRef(new Map<string, Size>());
   const [floor, setFloor] = useState<Floor | null>(null);
-  const [more, setMore] = useState({ left: 0, right: 0 });
+  const [more, setMore] = useState({ left: false, right: false });
   const [over, setOver] = useState<{ id: string | null; name: string | null }>({ id: null, name: null });
   const hint = useRef<HTMLDivElement>(null);
-  const places = useRef<Place[]>([]);
+  const places = useRef<{ groups: GroupPlace[]; people: PersonPlace[]; scale: number }>({
+    groups: [],
+    people: [],
+    scale: 60,
+  });
   const failed = useRef(onFail);
-  const nearest = useRef(near);
+  const now = useRef({ near, band });
   useEffect(() => {
     failed.current = onFail;
-    nearest.current = near;
+    now.current = { near, band };
   });
 
   // (straight to the elements: while the view moves this happens at every picture)
   const [put] = useState(() => () => {
-    for (const p of places.current) {
-      const el = labels.current.get(p.id);
-      if (!el) continue;
-      const here = p.id === String(nearest.current);
-      const x = here ? (p.corners[0].x + p.corners[2].x) / 2 : p.label.x;
-      el.style.transform = `translate(${Math.round(x)}px, ${Math.round(p.label.y)}px)${here ? " translateX(-50%)" : ""}`;
-      el.style.maxWidth = `${Math.round(p.width)}px`;
-      el.style.opacity = String(p.shown);
-      el.inert = p.shown < 0.4;
-    }
+    const box = written.current;
+    if (!box) return;
+    const { band, near } = now.current;
+    const at = new Map(places.current.people.map((p) => [p.name, p]));
+    const done = putWords(
+      { width: box.clientWidth, height: box.clientHeight },
+      [],
+      band.people.flatMap((p) => {
+        const place = at.get(p.name);
+        const size = places.current.scale * 0.5;
+        return place && !place.walks
+          ? [{ name: p.name, x: place.x, y: place.y + size / 2, size, worth: p.does === "free" ? 0.35 : 1 }]
+          : [];
+      }),
+      band.people
+        .flatMap((p) => {
+          const [place, size] = [at.get(p.name), sizes.current.get(p.name)];
+          // (in a thread the names of the others step back)
+          if (!place || !size || (near !== null && p.at !== String(near))) return [];
+          return [{ ...place, size, urgent: URGENT.includes(p.does) }];
+        })
+        .sort((a, b) => Number(a.walks) - Number(b.walks)),
+      places.current.groups.flatMap((g) => {
+        const el = titles.current.get(g.id);
+        return el && near === null
+          ? [{ ...g, width: el.offsetWidth, people: band.people.filter((p) => p.at === g.id).length }]
+          : [];
+      }),
+    );
+    for (const [all, by] of [
+      [titles.current, done.groups],
+      [tags.current, done.people],
+    ] as const)
+      for (const [id, el] of all) {
+        const p = by.get(id);
+        const shown = !!p && p.is !== "none";
+        if (shown) el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+        el.style.opacity = shown ? "1" : "0";
+        el.inert = !shown;
+        el.toggleAttribute("data-short", p?.is === "short");
+      }
   });
   useLayoutEffect(put);
+  const measured = useMemo(
+    () => (name: string, size: Size) => {
+      sizes.current.set(name, size);
+      put();
+    },
+    [put],
+  );
 
   useEffect(() => {
     let made: Floor | null = null;
@@ -345,15 +353,13 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
         made = mountFloor(host.current!, {
           theme: dark() ? "dark" : "light",
           words: written.current,
-          onGroup: (id) => void actions.open(Number(id) === nearest.current ? project : Number(id)),
+          onGroup: (id) => void actions.open(Number(id) === now.current.near ? project : Number(id)),
           onPerson: person,
-          onFree: team,
           onHover: (id, name) => setOver({ id, name }),
           onFail: () => live && failed.current(),
-          onPlace(all, view) {
-            places.current = all;
+          onPlace(groups, people, { scale, left, right }: View) {
+            places.current = { groups, people, scale };
             put();
-            const { left, right } = view.more;
             setMore((was) => (was.left === left && was.right === right ? was : { left, right }));
           },
         });
@@ -371,12 +377,19 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
     };
   }, [project, put]);
 
+  // what really happens in the project and its threads
+  const rooms = [project, ...band.groups.map((g) => g.id)].join();
+  useEffect(() => {
+    if (!floor) return;
+    const off = [...new Set(rooms.split(",").map(Number))].map((room) => onAct(room, floor.act));
+    return () => off.forEach((stop) => stop());
+  }, [floor, rooms]);
+
   const looked = useRef<Floor | null>(null);
   useEffect(() => {
     if (known)
       floor?.set({
         groups: band.groups.map((g) => ({ id: String(g.id), state: FLOOR_STATE[g.standing] })),
-        ahead: band.ahead,
         people: band.people,
       });
   }, [floor, band, known]);
@@ -385,13 +398,15 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
     looked.current = floor;
   }, [floor, near]);
 
+  const ref = (all: React.RefObject<Map<string, HTMLElement>>, id: string) => (el: HTMLElement | null) => {
+    if (el) all.current.set(id, el);
+    return () => void all.current.delete(id);
+  };
   return (
     <>
       <div
         ref={host}
         className="band-floor"
-        data-cut={(near === null && more.left + more.right > 0) || undefined}
-        style={{ "--out-left": `${more.left}px`, "--out-right": `${more.right}px` } as CSSProperties}
         onPointerMove={(e) => {
           const at = hint.current;
           if (!at) return;
@@ -404,25 +419,32 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
         }}
       />
       <div ref={written} className="band-words">
-        {ids.map((id) => (
-          <div
-            key={id}
-            ref={(el) => {
-              if (el) labels.current.set(id, el);
-              return () => void labels.current.delete(id);
-            }}
-            className="band-place"
-            data-group={id}
-            data-over={over.id === id ? "" : undefined}
-          >
-            {words(id)}
-          </div>
-        ))}
+        {known &&
+          band.people
+            .filter((p) => p.does !== "free")
+            .map((p) => (
+              <div key={p.name} ref={ref(tags, p.name)} className="band-tag" data-does={p.does}>
+                <Tag project={project} name={p.name} at={p.at} onSize={measured} />
+              </div>
+            ))}
+        {known &&
+          band.groups.map((g) => (
+            <div
+              key={g.id}
+              ref={ref(titles, String(g.id))}
+              className="band-place"
+              style={{ height: TITLE }}
+              data-group={g.id}
+              data-over={over.id === String(g.id) ? "" : undefined}
+            >
+              {words(String(g.id))}
+            </div>
+          ))}
       </div>
       {(["left", "right"] as const).map(
         (side) =>
           near === null &&
-          more[side] > 0 && (
+          more[side] && (
             <button
               key={side}
               type="button"
@@ -442,24 +464,70 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
   );
 }
 
+/** How the whole project stands, or the open thread: who works, who is stuck, what waits for the boss. */
+export function OfficeCounts({ project, active }: { project: number; active: number }) {
+  const { t } = useTranslation("app");
+  const now = useNow(true, 60_000);
+  const forms = useForms(useTeam(project));
+  const here = active === project ? null : active;
+  const reader = useMemo(() => bandReader(project, forms, here, now), [project, forms, here, now]);
+  const key = useStore(reader);
+  const { working, stuck, asks } = useMemo(() => sumOf(JSON.parse(key) as Band, here), [key, here]);
+  return (
+    <>
+      <span data-tone={working ? "on" : undefined}>{t("office.nowWorking", { count: working })}</span>
+      {stuck > 0 && <span data-tone="bad">{t("office.stuck", { count: stuck })}</span>}
+      {asks > 0 && <span data-tone="warn">{t("office.waitsForYou", { count: asks })}</span>}
+    </>
+  );
+}
+
+/** What somebody does now, in a few words. */
+function useStep(project: number, name: string, at: string | null) {
+  const { t } = useTranslation("app");
+  const { t: tr } = useTranslation("chat");
+  const m = useStore((s) => s.members[at ? Number(at) : project]?.find((x) => x.name === name));
+  if (m?.status === "error") return t("office.failed");
+  if (m?.waiting) return m.waiting.kind === "boss" ? t("office.asks") : waitingText(m.waiting);
+  const step = m?.status === "working" ? currentAction(m) : null;
+  return step ? `${tr(`run.now.${step.kind}`)} ${subject(step, true)}`.trim() : "";
+}
+
+/** Over a head: who it is, and what they do. */
+const Tag = memo(function Tag({
+  project,
+  name,
+  at,
+  onSize,
+}: {
+  project: number;
+  name: string;
+  at: string | null;
+  onSize: (name: string, size: Size) => void;
+}) {
+  const [who, does] = [useRef<HTMLElement>(null), useRef<HTMLSpanElement>(null)];
+  const step = useStep(project, name, at);
+  useLayoutEffect(() => {
+    const short = who.current!.offsetWidth + 14;
+    onSize(name, { short, full: step ? short + does.current!.offsetWidth + 6 : short });
+  }, [name, step, onSize]);
+  return (
+    <>
+      <b ref={who}>{shownName(name)}</b>
+      <span ref={does}>{step}</span>
+    </>
+  );
+});
+
 /** Who somebody is, and what they do now. */
 function Hint({ project, band, name }: { project: number; band: Band; name: string }) {
   const { t } = useTranslation("app");
-  const { t: tr } = useTranslation("chat");
   const p = band.people.find((x) => x.name === name);
-  const m = useStore((s) => s.members[p?.at ? Number(p.at) : project]?.find((x) => x.name === nameOf(name)));
-  const step = m?.status === "working" ? currentAction(m) : null;
-  const does = step
-    ? `${tr(`run.action.${step.kind}`)} ${brief(step)}`
-    : m?.waiting
-      ? waitingText(m.waiting)
-      : p?.lead && p.at === null
-        ? t("office.lead")
-        : "";
+  const step = useStep(project, name, p?.at ?? null);
   return (
     <>
-      <b>{shownName(nameOf(name))}</b>
-      {does}
+      <b>{shownName(name)}</b>
+      {step || t("office.isFree")}
     </>
   );
 }
@@ -467,16 +535,17 @@ function Hint({ project, band, name }: { project: number; band: Band; name: stri
 // ------------------------------------------------------------------------------------------------------ without 3D
 
 const HEADS = 6;
-/** One row of the same groups, with the heads of their people. */
-function Row({ ids, band, near, words, project }: Shown) {
+/** One row of the threads, with the heads of their people, and all the others. */
+function Row({ band, near, words, project }: Shown) {
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = near === null ? null : row.current!.querySelector(`[data-group="${near}"]`);
     if (el) el.scrollIntoView({ block: "nearest", inline: "center" });
     else row.current!.scrollTo({ left: 0 });
   }, [near]);
-  const at = (id: string) =>
-    band.people.filter((p) => (id === LEAD || id === FREE ? p.at === null && !p.lead === (id === FREE) : p.at === id));
+  const { t } = useTranslation("app");
+  const ids = [...band.groups.map((g) => String(g.id)), REST];
+  const at = (id: string) => band.people.filter((p) => (id === REST ? p.at === null : p.at === id));
   return (
     <div ref={row} className="band-row">
       {ids.map((id) => {
@@ -493,20 +562,24 @@ function Row({ ids, band, near, words, project }: Shown) {
                 <button
                   key={p.name}
                   type="button"
-                  aria-label={shownName(nameOf(p.name))}
-                  {...tip(shownName(nameOf(p.name)))}
+                  aria-label={shownName(p.name)}
+                  {...tip(shownName(p.name))}
                   onClick={() => person(p.name)}
                 >
                   <Avatar form={p.figure} size="md" />
                 </button>
               ))}
               {people.length > HEADS && (
-                <button type="button" onClick={() => (id === FREE ? team() : void actions.open(Number(id) || project))}>
+                <button type="button" onClick={() => void actions.open(Number(id) || project)}>
                   +{people.length - HEADS}
                 </button>
               )}
             </div>
-            {words(id)}
+            {id === REST ? (
+              <span className="band-note">{t("office.resting", { count: sumOf(band).free })}</span>
+            ) : (
+              words(id)
+            )}
           </div>
         );
       })}
