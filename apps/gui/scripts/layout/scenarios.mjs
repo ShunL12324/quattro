@@ -62,13 +62,27 @@ async function confirmPadding(page, found) {
   return out;
 }
 
-const tab = async (page, label) => {
+/** A view of the side panel (members, tasks, project): on. */
+const view = async (page, name) => {
   // (in a small window the panel may be folded away)
   const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
   if (await folded.count()) {
     await folded.click();
     await page.waitForTimeout(400);
   }
+  const button = page.locator(
+    `.view-switch:visible button:nth-of-type(${["members", "tasks", "project"].indexOf(name) + 1})`,
+  );
+  if ((await button.getAttribute("aria-pressed")) !== "true") {
+    await button.click();
+    await page.waitForTimeout(350);
+  }
+};
+
+/** The tasks, or a tab of the project, in the side panel. */
+const tab = async (page, label) => {
+  if (label === "任务") return view(page, "tasks");
+  await view(page, "project");
   await page.locator(".panel-tabs:visible [role=tab]").filter({ hasText: label }).first().click();
   await page.waitForTimeout(350);
 };
@@ -99,7 +113,7 @@ async function narrowHeader({ page, snap }) {
           );
       const parts = [
         ...document.querySelectorAll(
-          ".windows .ib, .dock-toggle, .chat-pane > .group-head :is(h2, button), .team-surface > .section-title .tool",
+          ".windows .ib, .dock-toggle, .chat-pane > .group-head :is(h2, button), .view-switch .tool, .team-surface > .view-head .tool",
         ),
       ].filter(L.visible);
       const out = [];
@@ -130,6 +144,29 @@ async function narrowHeader({ page, snap }) {
 }
 
 const threadRow = (page, title) => page.locator(".thread-pane .thread-row").filter({ hasText: title }).first();
+
+/** The threads at rest, folded into one line, come out. */
+const showResting = async (page) => {
+  const line = page.locator('[data-part="still"]:visible .quiet-line[aria-expanded="false"]').first();
+  if (await line.count()) await line.click();
+  await page.waitForTimeout(200);
+};
+
+/** What members said to each other is folded into one line: looks up the conversation for `wanted`, and opens them. */
+const openTalk = async (page, wanted) => {
+  const history = page.locator(".history:visible").first();
+  await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  for (let step = 0; step < 20; step++) {
+    await page.waitForTimeout(150);
+    const closed = page.locator('.rp-talk:visible .rp-foldline[aria-expanded="false"]');
+    while (await closed.count()) {
+      await closed.last().evaluate((line) => line.click());
+      await page.waitForTimeout(100);
+    }
+    if (await wanted.count()) return;
+    await history.evaluate((el) => (el.scrollTop -= el.clientHeight * 0.7));
+  }
+};
 
 export const SCENARIOS = [
   {
@@ -191,65 +228,64 @@ export const SCENARIOS = [
   {
     // a room for each thread somebody is at; a click on one is back in the conversation
     name: "threads: the office",
-    threads: true,
+    threads: "tasks",
     run: async ({ page, snap }) => {
       const out = [];
       const fail = (detail) => out.push({ check: "office", detail });
-      await page.locator(".thread-pane .office-row").click();
+      await view(page, "members");
+      const band = page.locator(".band:visible");
+      const places = band.locator(".band-place, .band-group");
+      await places.first().waitFor();
       await page.waitForTimeout(600);
-      out.push(...(await snap(await checks(page, [...all(".office-head"), ...all(".office-page")]))));
-      const tiles = page.locator(".office-tile");
-      if (!(await tiles.count())) fail("no room");
-      if (await page.locator(".side-dock:visible, .composer:visible").count()) fail("the conversation still shows");
-      // every drawing is in its tile
-      const wide = await page.evaluate(
-        () =>
-          [...document.querySelectorAll(".office-tile")].filter((tile) => {
-            const [t, r] = [tile, tile.querySelector(".office-stage")].map((e) => e.getBoundingClientRect());
-            return r.left < t.left || r.right > t.right || r.bottom > t.bottom || r.width < 40;
-          }).length,
-      );
-      if (wide) fail(`${wide} rooms reach out of their tile, or are not drawn`);
+      out.push(...(await snap(await checks(page, all(".team-surface")))));
+      // every word on the floor is in it
+      const wide = await band.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        return [...el.querySelectorAll(".band-tag, .band-place")].filter((tag) => {
+          const t = tag.getBoundingClientRect();
+          return (
+            t.width && (t.left < b.left - 1 || t.right > b.right + 1 || t.top < b.top - 1 || t.bottom > b.bottom + 1)
+          );
+        }).length;
+      });
+      if (wide) fail(`${wide} names reach out of the floor`);
       // the app's own motion setting stops the figures, and lets them go on
       const drawn = (motion) =>
         page.evaluate(async (value) => {
           const root = document.documentElement;
-          const [was, proto] = [root.dataset.motion, CanvasRenderingContext2D.prototype];
-          const { clearRect } = proto;
+          const [was, proto] = [root.dataset.motion, WebGL2RenderingContext.prototype];
+          const { clear } = proto;
           let count = 0;
           root.dataset.motion = value;
           await new Promise((done) => setTimeout(done, 200));
-          proto.clearRect = function (...args) {
+          proto.clear = function (...args) {
             count++;
-            return clearRect.apply(this, args);
+            return clear.apply(this, args);
           };
           await new Promise((done) => setTimeout(done, 600));
-          proto.clearRect = clearRect;
+          proto.clear = clear;
           root.dataset.motion = was;
           return count;
         }, motion);
       if (!(await drawn("full"))) fail("nobody at work moves");
       if (await drawn("reduce")) fail("the figures move although motion is reduced");
-      if (await tiles.count()) {
-        const title = await tiles.first().locator("b").innerText();
-        await tiles.first().click();
-        await page.waitForTimeout(500);
-        const head = await page.locator(".group-head:visible h2").innerText();
-        if (!head.includes(title)) fail(`the room of "${title}" opens "${head}"`);
-      }
-      // from the office to another project and back, twice: no thread column stays behind
+      const place = places.first();
+      const title = await place.locator(".band-title").textContent();
+      // (on a small floor a title without room is hidden)
+      await place.locator(".band-title").evaluate((button) => button.click());
+      await page.waitForTimeout(500);
+      const head = await page.locator(".group-head:visible h2").innerText();
+      if (!head.includes(title)) fail(`the desks of "${title}" open "${head}"`);
+      // to another project and back, twice: no thread column stays behind
       const here = await page.locator(".rail .group-row.selected").getAttribute("data-group");
       for (let round = 0; round < 2; round++) {
-        await page.locator(".thread-pane .office-row").first().click();
-        await page.waitForTimeout(300);
         await page.locator(`.rail .group-row:not([data-group="${here}"])`).first().click();
         await page.waitForTimeout(300);
-        if (await page.locator(".office-page").count()) fail("the office stays when another project opens");
         await page.locator(`.rail .group-row[data-group="${here}"]`).click();
         await page.waitForTimeout(300);
         const columns = await page.locator(".thread-pane").count();
         if (columns !== 1) {
-          fail(`${columns} thread columns after leaving the office for another project`);
+          fail(`${columns} thread columns after another project`);
           break;
         }
       }
@@ -266,18 +302,17 @@ export const SCENARIOS = [
       // a narrow window has the list under the title
       const go = async (id) => {
         if (!(await page.locator(".thread-pane").count())) await page.locator(".thread-heading > button").click();
+        await showResting(page);
         await page.locator(`:is(.thread-pane, .thread-pop) .thread-row[data-group="${id}"]`).click();
         await page.waitForTimeout(500);
       };
       await go(THREAD_IDS.needs);
-      if (!(await page.locator(".thread-line:visible .thread-owner").count()))
-        fail("the thread does not say whose it is");
-      out.push(...(await snap(await checks(page, [...all(".thread-line"), ...all(".thread-pane")]))));
+      out.push(...(await snap(await checks(page, [...all(".chat-pane > .group-head"), ...all(".thread-pane")]))));
       await go(THREAD_IDS.still);
       if (!(await page.locator(".moved-link:visible").count())) fail("the moved sentence does not say where it is");
       await page.locator(".moved:visible button").last().click();
       await page.waitForTimeout(300);
-      out.push(...(await snap(await checks(page, [...all(".thread-line"), ...all(".action-pop")]))));
+      out.push(...(await snap(await checks(page, all(".action-pop")))));
       await page.keyboard.press("Escape");
       return out;
     },
@@ -312,6 +347,7 @@ export const SCENARIOS = [
       await page.waitForTimeout(300);
 
       // split off a sentence; and where one was split off before
+      await showResting(page);
       await threadRow(page, "升级到一半断网").click();
       await page.waitForTimeout(500);
       if (!(await page.locator(".fork-link:visible").count())) fail("the thread split off a message is not under it");
@@ -323,15 +359,24 @@ export const SCENARIOS = [
       out.push(...(await snap(await checks(page, all(".new-thread")))));
       await threadRow(page, "升级包的签名").click();
       await page.waitForTimeout(500);
-      if (!(await page.locator(".origin-link:visible").count())) fail("no way back to where it was split off");
       out.push(...(await snap(await checks(page, all(".chat-pane > .group-head")))));
+      await threadRow(page, "升级包的签名").click({ button: "right" });
+      await page.waitForTimeout(300);
+      if (!(await page.locator('.action-pop:popover-open [data-action-id="origin"]').count()))
+        fail("no way back to where it was split off");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
 
-      await threadRow(page, "每件事用自己的分支").click();
+      await page.locator('[data-part="done"]:visible .quiet-line').click();
+      await page.waitForTimeout(400);
+      out.push(...(await snap(await checks(page, all("dialog[open]")))));
+      await page.locator("dialog[open] .finished-row").filter({ hasText: "每件事用自己的分支" }).click();
       await page.waitForTimeout(500);
       out.push(...(await snap(await checks(page, all(".closed-thread")))));
       await page.locator(".closed-thread .btn:visible").first().click();
       await page.waitForTimeout(400);
-      if (!(await rows.first().getAttribute("aria-current"))) fail("the closed thread does not lead back to main");
+      if (!(await page.locator(".hq-card").getAttribute("aria-current")))
+        fail("the closed thread does not lead back to Headquarters");
       return out;
     },
   },
@@ -342,29 +387,24 @@ export const SCENARIOS = [
       const out = [];
       const fail = (detail) => out.push({ check: "only main", detail });
       const rows = page.locator(".thread-pane .thread-row");
-      if ((await rows.count()) !== 1 || (await rows.first().getAttribute("aria-current")) !== "page")
-        fail(`${await rows.count()} rows, not main alone and chosen`);
-      if (!(await page.locator(".group-head:visible h2").innerText()).startsWith("main"))
-        fail("the header is not main's");
+      const hq = page.locator(".thread-pane .hq-card");
+      if ((await rows.count()) || (await hq.getAttribute("aria-current")) !== "page")
+        fail(`Headquarters is not alone and chosen: ${await rows.count()} threads`);
+      if (!(await page.locator(".group-head:visible h2").innerText()).startsWith("总部"))
+        fail("the header is not that of Headquarters");
       out.push(...(await snap(await checks(page, [...all(".thread-pane"), ...all(".chat-pane > .group-head")]))));
 
       // the first thread takes the hint's place; left blank, it brings it back
       await page.locator(".thread-first .btn").click();
       await page.waitForTimeout(400);
-      if ((await rows.count()) !== 2 || (await page.locator(".thread-first").count()))
+      if ((await rows.count()) !== 1 || (await page.locator(".thread-first").count()))
         fail("the hint stays beside a thread");
-      await rows.first().click();
+      await hq.click();
       await page.waitForTimeout(400);
       if (!(await page.locator(".thread-first").count())) fail("a thread left blank takes the hint away");
 
-      await page.locator(".thread-pane .office-row").click();
-      await page.waitForTimeout(500);
-      if (!(await page.locator(".office-page:visible").count())) fail("the office does not open");
-      out.push(...(await snap(await checks(page, [...all(".office-head"), ...all(".office-page")]))));
-      await rows.first().click();
-      await page.waitForTimeout(400);
-
-      // loaded again: nothing moves once the projects are there; and a project that cannot have threads has no column
+      // loaded again: nothing moves once the projects are there, with or without threads allowed: the column is
+      // there in every project
       for (const threads of [true, false]) {
         const other = await page.context().newPage();
         if (!threads)
@@ -393,7 +433,7 @@ export const SCENARIOS = [
         await other.waitForTimeout(600);
         const frames = await other.evaluate(() => window.__frames);
         if (frames.length !== 1) fail(`the frame moves while the app opens: ${frames.join(" → ")}`);
-        if (!frames.at(-1)?.startsWith(String(threads))) fail(`threads ${threads}: ${frames.at(-1)}`);
+        if (!frames.at(-1)?.startsWith("true")) fail(`threads ${threads}: ${frames.at(-1)}`);
         await other.close();
       }
       return out;
@@ -445,6 +485,7 @@ export const SCENARIOS = [
     threads: true,
     run: async (at) => {
       const { page } = at;
+      await showResting(page);
       await threadRow(page, "升级包的签名").click();
       await page.waitForTimeout(400);
       const out = await narrowHeader(at);
@@ -455,8 +496,8 @@ export const SCENARIOS = [
       const group = await back.getAttribute("data-group");
       await other.click();
       await page.waitForTimeout(600);
-      if ((await page.locator(".thread-pane:visible .thread-row").count()) !== 1)
-        out.push({ check: "header", detail: "the other project does not show its one thread" });
+      if (!(await page.locator(".thread-pane:visible .hq-card.selected").count()))
+        out.push({ check: "header", detail: "the other project does not show its Headquarters" });
       out.push(...(await narrowHeader(at)));
       await page.locator(`.rail .group-row[data-group="${group}"]`).click();
       await page.waitForTimeout(400);
@@ -472,10 +513,7 @@ export const SCENARIOS = [
     // moves nothing in it
     name: "members, a working row's peek",
     run: async ({ page, working }) => {
-      // (a tab picked before has the panel's height: the team comes back)
-      const folded = page.locator('.team-fold[aria-expanded="false"]:visible');
-      if (await folded.count()) await folded.click();
-      await page.waitForTimeout(350);
+      await view(page, "members");
       const tops = () =>
         page.evaluate(() =>
           [...document.querySelectorAll(".team-list .member")]
@@ -520,7 +558,7 @@ export const SCENARIOS = [
   {
     // Every tab's content starts at the same x: the text and icons of its first column (rows
     // draw their hover fill from the tab strip's edge, so their ink sits one row inset in).
-    name: "right panel, five tabs share a left edge",
+    name: "right panel, tasks and tabs share a left edge",
     run: async ({ page, snap }) => {
       const out = [];
       const starts = [];
@@ -529,7 +567,8 @@ export const SCENARIOS = [
         starts.push(
           await page.evaluate((label) => {
             const L = window.__layout;
-            const strip = [...document.querySelectorAll(".panel-tabs")].find(L.visible);
+            const heads = label === "任务" ? ".tasks-view > .view-head" : ".panel-tabs";
+            const strip = [...document.querySelectorAll(heads)].find(L.visible);
             const body = strip.parentElement;
             const s = strip.getBoundingClientRect();
             let min = Infinity;
@@ -571,7 +610,8 @@ export const SCENARIOS = [
       for (const s of starts) counts.set(Math.round(s.x * 2) / 2, (counts.get(Math.round(s.x * 2) / 2) ?? 0) + 1);
       const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
       for (const s of starts)
-        if (Math.abs(s.x - common) > 0.5)
+        // (a chevron is narrow in its box: its box is on the edge)
+        if (Math.abs(s.x - common) > (s.who.includes("ic-chevron") ? 2 : 0.5))
           out.push({
             check: "left edge",
             detail: `${s.label}: content starts at ${s.x.toFixed(1)}, the other tabs at ${common} (${s.who})`,
@@ -675,9 +715,7 @@ export const SCENARIOS = [
       await esc();
 
       // a member who is not the lead can be dismissed
-      const folded = page.locator('.team-fold[aria-expanded="false"]:visible');
-      if (await folded.count()) await folded.click();
-      await wait();
+      await view(page, "members");
       await page.locator(".team-list:visible .member:not([data-who='lead']) .member-summary").first().click();
       await wait();
       await open.locator(".profile-setup-head").click();
@@ -853,6 +891,7 @@ export const SCENARIOS = [
       out.push(...(await snap(await checks(page, list))));
       await lines.first().locator("summary").click();
       const long = page.locator(".text.quiet.folded:visible");
+      await openTalk(page, long);
       const folded = await long.count();
       if (!folded) out.push({ check: "said while working", detail: "a long message is not folded" });
       else {
@@ -1100,11 +1139,12 @@ export const SCENARIOS = [
 
       out.push(...(await snap(await checks(page, all(".chat-pane > .group-head")))));
 
-      // folder disclosure menu beside the path link
-      const folderBtn = page.locator(".folder-actions > .tool:visible").first();
-      await folderBtn.click();
+      // the header's one menu (the folder is in it in the app only)
+      await page.locator(".head-more button:visible").first().click();
       await page.locator(".action-pop:popover-open").waitFor();
       await page.waitForTimeout(200);
+      if (!(await page.locator('.action-pop:popover-open [data-action-id="find"]').count()))
+        out.push({ check: "header menu", detail: "the search is not in it" });
       out.push(...(await snap(await checks(page, all(".action-pop:popover-open")))));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(200);
@@ -1155,9 +1195,9 @@ export const SCENARIOS = [
       if (!(await latest.isHidden()))
         out.push({ check: "jump to latest", detail: ".jump-latest should be hidden at the newest end" });
 
-      await history.evaluate((el) => {
-        el.scrollTop = Math.max(0, el.scrollTop - 500);
-      });
+      // (by the wheel, as a reader does: a list moved by a script may still go back to its end)
+      await history.hover();
+      await page.mouse.wheel(0, -500);
       await page.waitForTimeout(300);
       if (await latest.isHidden())
         out.push({ check: "jump to latest", detail: ".jump-latest did not appear after scrolling up" });
@@ -1657,6 +1697,7 @@ export const SCENARIOS = [
       const out = [];
       const history = page.locator(".history:visible").first();
       const complex = page.locator(".md-table").filter({ hasText: "Chat Markdown" }).first();
+      await openTalk(page, complex);
       await complex.scrollIntoViewIfNeeded();
       await page.waitForTimeout(250);
       out.push(...(await snap(await checks(page, [...all(".conversation"), ["tables", ".conversation"]]))));
@@ -1673,6 +1714,8 @@ export const SCENARIOS = [
 
       // boss own message bubble containing a multi-column table must stay inside .stream
       const bossTable = page.locator(".message.own .md-table").first();
+      await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.waitForTimeout(250);
       await bossTable.scrollIntoViewIfNeeded();
       await page.waitForTimeout(200);
       out.push(...(await snap(await checks(page, [...all(".conversation"), ["tables", ".conversation"]]))));
