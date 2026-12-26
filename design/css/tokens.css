@@ -450,7 +450,14 @@
   --media-rail: var(--u2);
   --media-file-height: min(56dvh, max(200px, 88dvh - 240px));
 
-  /* motion durations & curves (no overshoot anywhere) */
+  /* motion durations & curves (no overshoot anywhere). The names to use:
+   *   --touch  80 ms  an answer to the pointer; whatever floats goes away
+   *   --fade  140 ms  colours and opacity; whatever floats comes in
+   *   --step  200 ms  a thing moves or turns in its place (tab, switch, arrow, new row)
+   *   --shift 240 ms  a part folds, a page changes
+   *   --spin  900 ms  one turn of a waiting mark
+   *   --ease comes to rest · --flow goes from one place to another · --exit leaves
+   * (--snap, --short, --move, --reveal, --settle, --cross are older names of the same values) */
   --snap: 80ms;
   --short: 140ms;
   --move: 200ms;

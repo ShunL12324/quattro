@@ -9,7 +9,7 @@ import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useS
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { reduced } from "../design/motion";
+import { leaveMenu } from "./leaveMenu";
 
 export interface Action {
   id: string;
@@ -32,24 +32,6 @@ export interface Action {
   disabled?: boolean;
 }
 
-/** A closing menu fades out as a copy left where it was (overlays.css .action-pop.leaving), while the
- *  menu itself goes at once; inside a modal the copy stays in that modal's layer. */
-function leaveMenu(pop: HTMLElement) {
-  if (reduced() || !pop.isConnected) return;
-  const box = pop.getBoundingClientRect();
-  const copy = pop.cloneNode(true) as HTMLElement;
-  for (const attr of ["popover", "id", "role", "aria-label"]) copy.removeAttribute(attr);
-  for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
-  copy.setAttribute("aria-hidden", "true");
-  copy.classList.add("leaving");
-  copy.style.setProperty("--leave-opacity", getComputedStyle(pop).opacity);
-  copy.style.left = `${box.left}px`;
-  copy.style.top = `${box.top}px`;
-  (pop.closest("dialog[open]") ?? document.body).append(copy);
-  const done = () => copy.remove();
-  copy.addEventListener("animationend", done, { once: true });
-  setTimeout(done, 1000);
-}
 export function Actions({
   label,
   items,
@@ -182,6 +164,13 @@ function ActionMenuPop({
   const subFocusFirst = useRef(false);
   const menu = useRef<HTMLDivElement>(null);
   const subMenu = useRef<HTMLDivElement>(null);
+  const [subRef] = useState(() => (el: HTMLDivElement | null) => {
+    subMenu.current = el;
+    return () => {
+      if (el) leaveMenu(el);
+      subMenu.current = null;
+    };
+  });
   const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const onCloseRef = useRef(onClose);
   useLayoutEffect(() => {
@@ -385,7 +374,8 @@ function ActionMenuPop({
       </div>
       {subOpen && activeParent?.children?.length && (
         <div
-          ref={subMenu}
+          key={subId}
+          ref={subRef}
           className="menu action-pop is-submenu"
           popover="manual"
           role="menu"
