@@ -1,0 +1,40 @@
+/* A list, a tab or a page with nothing to show (apps/gui/src/ui/PaneState.tsx): being read, empty, or failed. */
+.pane-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--u2);
+  min-width: 0;
+  padding: var(--u4) var(--row-pad);
+  color: var(--dim);
+}
+
+.pane-state > p {
+  margin: 0;
+  font: var(--label);
+  font-weight: var(--weight-regular);
+}
+
+.pane-state > small {
+  font: var(--meta);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.pane-state > .btn {
+  margin-top: var(--u4);
+}
+
+.pane-state[data-state="failed"] > p {
+  color: var(--ink);
+}
+
+/* what is read at once says nothing */
+.pane-state[data-state="loading"] {
+  animation: appear var(--fade) var(--ease) 300ms backwards;
+}
+
+/* on a page it stands on the title's edge */
+.pdetail .pane-state {
+  padding-inline: 0;
+}
