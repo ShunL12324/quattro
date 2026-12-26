@@ -42,7 +42,11 @@
   container-type: size;
 }
 .office-stage {
-  --unit: min(100cqw / var(--room-w), 100cqh / var(--room-h), var(--office-unit-max));
+  --unit: min(
+    100cqw / var(--room-w),
+    100cqh / var(--room-h),
+    var(--office-unit-max)
+  );
   position: relative;
   width: calc(var(--room-w) * var(--unit));
   height: calc(var(--room-h) * var(--unit));
@@ -185,29 +189,6 @@
 .team-list .member.pointed {
   background: var(--surface-hover);
 }
-/* the title folds the team away and brings it back */
-.team-fold {
-  display: flex;
-  align-items: center;
-  gap: var(--u4);
-  height: var(--hit-s);
-  margin-left: calc(-1 * var(--u3));
-  padding: 0 var(--u3);
-  border-radius: var(--r-button);
-}
-.team-fold:hover {
-  background: var(--surface-hover);
-}
-.team-fold:active {
-  background: var(--surface-press);
-}
-.team-fold svg {
-  color: var(--dim);
-  transition: rotate var(--shift) var(--flow);
-}
-.team-fold[aria-expanded="false"] svg {
-  rotate: -90deg;
-}
 /* One small activity light in the time column. A single word carries the signal. */
 .team-list {
   --panel-row: max(32px, calc(var(--line-label) + 12px));
@@ -219,23 +200,17 @@
 .member-why.ask {
   color: var(--warn);
 }
-/* the ones at rest, in one line */
+/* the ones at rest, by name */
 .team-rest {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--u1);
-  padding: 0 var(--u2) 0 var(--panel-inset);
+  padding: 0 var(--u2);
   font: var(--meta);
   color: var(--dim);
 }
-.team-rest > small {
-  margin-right: var(--u2);
-  font: inherit;
-  line-height: var(--panel-row);
-}
-.resting,
-.team-more {
+.resting {
   display: flex;
   align-items: center;
   gap: var(--u2);
@@ -246,16 +221,11 @@
   font: inherit;
   color: var(--muted);
 }
-.team-more {
-  padding-left: var(--u3);
-}
-.resting:is(:hover, [aria-current="true"]),
-.team-more:hover {
+.resting:is(:hover, [aria-current="true"]) {
   background: var(--surface-hover);
   color: var(--ink);
 }
-.resting:active,
-.team-more:active {
+.resting:active {
   background: var(--surface-press);
 }
 

@@ -1,63 +1,71 @@
-// The members as a list, in the place of the office: a line for each who does something, who asks the boss and who
-// is stuck first, then who works, then who waits. Those at rest share one line at the end.
+// The members under the office: a line for each who does something, in whichever thread of the project: who asks the
+// boss and who is stuck first, then who works, then who waits. Those at rest are behind one line at the end.
 // - working: the current command and how long;
 // - waiting: what for and how long (only waiting on the boss stands out, and 待你决定 opens it);
 // - idle: name and role; error: the result and 重试 (only then); stopped: the result.
 // Hovering or focusing a working row shows its whole command, the steps before it and the tokens; a click or
 // Enter opens the member's page (over the panel); right-click or Shift+F10: mention, page, run log, stop.
 import { type TFunction } from "i18next";
-import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon, Reshape } from "../../design";
-import { avatars } from "../../design/helpers";
+import { avatars, useForms } from "../../design/helpers";
 import i18n from "../../i18n";
 import { type Action as RunAction, ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
-import { focusComposer, jumpToMessage } from "../../lib/focus";
+import { focusComposer, goTo } from "../../lib/focus";
 import { besideName, nameAndTitle, roleLabel, shownName } from "../../lib/format";
 import { LONG, rough } from "../../lib/span";
-import { actions, useStore } from "../../lib/store";
+import { actions, getState, useStore, useTeam } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { Since } from "../../ui/Since";
 import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
+import { floorThreads } from "../office/band/who";
 import { useEngineLimited } from "../quota/limits";
 import { amount, countText, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 
-export function MemberList({
-  groupId,
-  members,
-  forms,
-}: {
-  groupId: number;
-  members: Member[];
-  forms: Record<string, string>;
-}) {
-  const { t } = useTranslation(["members", "common"]);
-  const busy = members.filter((m) => rank(m) < REST).sort((a, b) => rank(a) - rank(b));
-  const rest = members.filter((m) => rank(m) === REST);
-  // a team larger than the line at the end is listed there on demand
-  const [all, setAll] = useState(false);
+export function MemberList({ project }: { project: number }) {
+  const { t } = useTranslation("members");
+  const team = useTeam(project);
+  const forms = useForms(team);
+  const groups = useStore((s) => s.groups);
+  const members = useStore((s) => s.members);
+  // each at the seat, in Headquarters or a thread, where something happens
+  const { busy, rest } = useMemo(() => {
+    const seats = floorThreads(groups, project, null).flatMap((g) => members[g.id] ?? []);
+    const all = (members[project] ?? []).map((m) =>
+      seats.reduce((best, s) => (s.name === m.name && rank(s) < rank(best) ? s : best), m),
+    );
+    return {
+      busy: all.filter((m) => rank(m) < REST).sort((a, b) => rank(a) - rank(b)),
+      rest: all.filter((m) => rank(m) === REST),
+    };
+  }, [groups, members, project]);
+  const [open, setOpen] = useState(false);
   return (
     <section className="team-list" aria-label={t("list.title")}>
-      {(all ? [...busy, ...rest] : busy).map((m) => (
-        <MemberRow key={m.id} groupId={groupId} m={m} form={forms[m.name]} />
-      ))}
+      {busy.length > 0 && (
+        <div className="team-busy">
+          {busy.map((m) => (
+            <MemberRow key={m.name} groupId={m.group_id} m={m} form={forms[m.name]} />
+          ))}
+        </div>
+      )}
       {rest.length > 0 && (
+        <button type="button" className="quiet-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {t("list.restingCount", { count: rest.length })}
+          <Icon name="chevron-right" size={13} />
+        </button>
+      )}
+      {open && rest.length > 0 && (
         <div className="team-rest">
-          <small>{t("list.resting")}</small>
-          {!all &&
-            rest
-              .slice(0, REST_SHOWN)
-              .map((m) => <RestingMember key={m.id} groupId={groupId} m={m} form={forms[m.name]} />)}
-          {rest.length > REST_SHOWN && (
-            <button type="button" className="team-more" aria-expanded={all} onClick={() => setAll(!all)}>
-              {all ? t("common:action.collapse") : t("list.away", { count: rest.length - REST_SHOWN })}
-            </button>
-          )}
+          {rest.map((m) => (
+            <RestingMember key={m.name} m={m} form={forms[m.name]} />
+          ))}
         </div>
       )}
     </section>
@@ -74,11 +82,10 @@ function rank(m: Member) {
   return REST;
 }
 
-/** How many resting members the line at the end shows by name. */
-const REST_SHOWN = 8;
-
-/** Puts @name at the end of the draft and goes there. */
-function mention(groupId: number, name: string) {
+/** Puts @name at the end of the open chat's draft and goes there. */
+function mention(name: string) {
+  const groupId = getState().active;
+  if (groupId === null) return;
   actions.draft(groupId, (d) => {
     const sep = d.text && !/\s$/.test(d.text) ? " " : "";
     return { text: `${d.text}${sep}@${name} ` };
@@ -88,14 +95,14 @@ function mention(groupId: number, name: string) {
 }
 
 /** What a right-click on a member offers. */
-const menuOf = (t: TFunction<["members", "common", "chat"]>, groupId: number, name: string): Action[] => [
-  { id: "mention", label: t("live.mention", { name }), icon: "at", onSelect: () => mention(groupId, name) },
+const menuOf = (t: TFunction<["members", "common", "chat"]>, name: string): Action[] => [
+  { id: "mention", label: t("live.mention", { name }), icon: "at", onSelect: () => mention(name) },
   { id: "profile", label: t("live.profile"), icon: "person", onSelect: () => actions.setView("member", name) },
   { id: "log", label: t("live.log"), icon: "run", onSelect: () => actions.showMemberLog(name) },
 ];
 
 /** Somebody at rest: the portrait and the name, in the line at the end. */
-const RestingMember = memo(function RestingMember({ groupId, m, form }: { groupId: number; m: Member; form?: string }) {
+const RestingMember = memo(function RestingMember({ m, form }: { m: Member; form?: string }) {
   const { t } = useTranslation(["members", "common", "chat"]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -127,7 +134,7 @@ const RestingMember = memo(function RestingMember({ groupId, m, form }: { groupI
       {menu && (
         <ContextMenu
           label={t("live.actions")}
-          items={menuOf(t, groupId, m.name)}
+          items={menuOf(t, m.name)}
           pos={menu}
           onClose={(refocus) => {
             setMenu(null);
@@ -178,10 +185,11 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
   // 待你决定: the card it waits on, or the question it asked
   const decide = () => {
     if (waiting?.card != null) actions.openCard(waiting.card);
-    else if (ask) void jumpToMessage(groupId, ask.id);
+    else if (ask) void goTo(groupId, ask.id);
+    else if (getState().active !== groupId) void actions.open(groupId);
     else open();
   };
-  const contextItems = menuOf(t, groupId, m.name);
+  const contextItems = menuOf(t, m.name);
   if (working)
     contextItems.push({
       id: "stop",

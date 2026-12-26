@@ -25,7 +25,7 @@
 .desktop:has(.shade) :is(.group-head h2, .profile-in h1) {
   font-weight: 400;
 }
-.desktop.has-caption .team-surface > .section-title {
+.desktop.has-caption .team-surface > .view-head {
   margin-top: 0;
   padding-right: var(--caption-reserve);
   min-height: var(--ledge);
@@ -71,7 +71,6 @@
 }
 .desktop .stage .board-head {
   margin-left: auto;
-  --task-dial: var(--mark);
 }
 [data-forgotten] .rail .host-label,
 [data-forgotten] .rail .host-label ~ .group-row {

@@ -29,7 +29,7 @@
    - .desktop > .columns holds .rail, .main-card and .side-dock. .main-card holds .group-head + .main-body.
      The body hosts .conversation or .profile. Use .main-card.blank-card without a header for .blank.
    - .panel contains .team-surface and .work-list. Keep the title outside the scrolling list:
-     .team-surface > .section-title + .team-list.
+     .team-surface > .view-head + .team-body + .team-list.
      .team-list takes --team-count (all members, including idle rows). Its direct children
      are .member > .member-summary + .unfold. Mount the full body before opening the fold.
      Every .member-summary toggles its own .unfold. A .member-body stacks a live
