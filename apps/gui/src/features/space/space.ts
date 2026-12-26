@@ -72,6 +72,8 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   let places = new Map<number, Place>();
   let kept: Memory = { at: new Map() };
   let shape = "";
+  /** How wide for its height the panel was when the threads got their places. */
+  let aspect = 0;
   let all: View | undefined;
   /** The thread the app looks at. */
   let want: number | null = null;
@@ -110,12 +112,14 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const n = place();
     renderer.render(scene, eye.cam);
     pen.clearRect(0, 0, size.w, size.h);
-    drawArrows(pen, n, things, model.links, apart.whole, apart.alone);
     const zones = live();
     const middle = () => zones.reduce((a, b) => (off(b) < off(a) ? b : a));
     const titled =
       n.focus ?? (zones.length === 1 ? zones[0] : mode === "free" && middle().open > 0.6 ? middle() : null);
     names.draw(n, things, model.links, say, size, titled, zones.length > 1 && (mode === "free" || !!n.focus));
+    drawArrows(pen, n, things, model.links, apart.whole, apart.alone);
+    // (a line passes behind the words)
+    for (const [x0, y0, x1, y1] of names.words) pen.clearRect(x0 - 3, y0, x1 - x0 + 6, y1 - y0);
     if ((moving() || dirty) && !asked) asked = requestAnimationFrame(frame);
   }
   const off = (h: Thread) => Math.hypot(h.x - view.x, h.z - view.z);
@@ -370,7 +374,9 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   function resize() {
     const [w, h] = [host.clientWidth, host.clientHeight];
     if (!w || !h) return;
-    const other = !size.w || size.w < SLIM !== w < SLIM;
+    const turn = aspect ? w / h / aspect : 1;
+    const other = !size.w || size.w < SLIM !== w < SLIM || turn > 1.6 || turn < 1 / 1.6;
+    if (other) aspect = w / h;
     Object.assign(size, { w, h });
     const ratio = Math.min(2, devicePixelRatio);
     renderer.setPixelRatio(ratio);

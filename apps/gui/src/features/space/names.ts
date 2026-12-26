@@ -19,6 +19,7 @@ export interface Say {
   asking(n: number): string;
   failed(n: number): string;
   state(standing: Standing): string;
+  done(n: number): string;
   after(name: string): string;
   waits(thread: string): string;
   holds(thread: string): string;
@@ -54,6 +55,8 @@ export class Names {
   private title: HTMLElement;
   private why: HTMLElement;
   private font = "";
+  /** Where the words of the last picture stand. */
+  words: Box[] = [];
   /** The app's text size: 1 is its usual one. */
   private k = 1;
 
@@ -155,12 +158,24 @@ export class Names {
     if (back || titled) taken.push([0, 0, W, HEAD]);
 
     const used = new Set<string>();
-    const put = (key: string, l: Label, x: number, y: number, w: number, h: number, alpha: number, edge = 0) => {
+    this.words = [];
+    const put = (
+      key: string,
+      l: Label,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      alpha: number,
+      edge = 0,
+      ink = w,
+    ) => {
       used.add(key);
       const box: Box = [x + edge, y, x + w - edge, y + h];
       const ok = alpha > 0.03 && !taken.some((q) => overlap(q, box) > 30) && box[0] >= 0 && box[2] <= W && y + h < H;
       if (ok) {
         taken.push(box);
+        this.words.push(edge ? box : [x, y, x + Math.min(w, ink), y + h]);
         l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
         l.el.style.width = `${w.toFixed(1)}px`;
       }
@@ -195,14 +210,18 @@ export class Names {
       const box = boxOf(rim(h, 16).map(([x, z]) => at(x, 0, z)));
       const ask = n.hovered === h;
       const wide = box[2] - box[0];
-      const w = ask
-        ? Math.min(230, W - 16)
-        : slim
-          ? clamp(wide + 12, 84, 130)
-          : clamp(wide + 10, asks ? 146 : 118, 176);
       const [working, failed] = [count(h, "work"), count(h, "stuck")];
       const counts = [working, failed, asks].filter(Boolean).length;
       const beside = tight ? counts * 24 : 0;
+      const [fx, fy] = at(h.x, 0, h.z + h.d / 2);
+      // (in an open thread the words of its front row come first)
+      const y = fy + 6 + 26 * smooth(0.6, 1, h.open);
+      let w = ask ? Math.min(230, W - 16) : slim ? clamp(wide + 12, 84, 130) : clamp(wide + 10, asks ? 146 : 118, 176);
+      // the whole name where there is room for it
+      const full = Math.min(250, this.width(h.zone.name, 13, 600) + beside + 12);
+      const left = clamp(fx - full / 2, 4, W - full - 4);
+      const whole: Box = [left, y, left + full, y + 2 * line];
+      if (!slim && full > w && !taken.some((q) => overlap(q, whole) > 30)) w = full;
       const lines = tight && !slim ? 1 : 2;
       const t = this.fit(h.zone.name, w - (lines === 1 ? beside : 8), lines, 13, 600);
       const why = ask ? this.fit(this.because(h, things, links, say), w, 1, 12) : "";
@@ -224,7 +243,12 @@ export class Names {
       const spoken = tight
         ? [working && say.working(working), failed && say.failed(failed), asks && say.asking(asks)]
         : [];
-      this.write(l, tight ? "space-zone is-tight" : "space-zone", bits, t === h.zone.name ? "" : h.zone.name);
+      this.write(
+        l,
+        `space-zone${tight ? " is-tight" : ""}${counts ? "" : " is-quiet"}`,
+        bits,
+        t === h.zone.name ? "" : h.zone.name,
+      );
       l.el.setAttribute(
         "aria-label",
         [
@@ -236,10 +260,7 @@ export class Names {
             .map((b) => b[1]),
         ].join(", "),
       );
-      const [fx, fy] = at(h.x, 0, h.z + h.d / 2);
       const x = clamp(fx - w / 2, 4, W - w - 4);
-      // (in an open thread the words of its front row come first)
-      const y = fy + 6 + 26 * smooth(0.6, 1, h.open);
       const tall = line * (rows + (tight ? 0 : counts > 1 ? 2 : 1) + (why ? 1 : 0));
       const lost = !ask && Math.abs(x - fx + w / 2) > 40;
       // it may slide a little along that edge to make room for the next name; only the words count, not the box
@@ -291,7 +312,17 @@ export class Names {
       const bits = this.tag(person, job, say, w, room, n.hovered === o || (!!person && n.hovered === person), things);
       this.write(l, "space-tag", bits, job && job.job.id > 0 ? job.job.title : "");
       const dim = Math.max(0.4, o.dim);
-      put(key, l, b[0] + shift, top, w, this.rows(bits, w) * line, alpha * dim * (person?.trip ? 0 : 1));
+      put(
+        key,
+        l,
+        b[0] + shift,
+        top,
+        w,
+        this.rows(bits, w) * line,
+        alpha * dim * (person?.trip ? 0 : 1),
+        0,
+        this.ink(bits),
+      );
     }
     for (const p of leads) {
       const key = `p${p.name}`;
@@ -304,7 +335,19 @@ export class Names {
       this.write(l, "space-tag", bits, "");
       // (at the far edge of the thread: the words stand to the left of it when the picture ends)
       const alpha = p.a * smooth(0.7, 1, p.h.open) * (p.trip ? 0 : 1);
-      put(key, l, left, y + 3, 96, this.rows(bits, 96) * line, alpha);
+      put(key, l, left, y + 3, 96, this.rows(bits, 96) * line, alpha, 0, this.ink(bits));
+    }
+    // what lies along the far edge
+    for (const h of threads) {
+      const first = h.zone.done.length && [...things.jobs.values()].find((o) => o.live && o.old && o.h === h);
+      const alpha = 0.8 * h.a * smooth(0.7, 1, h.open);
+      if (!first || alpha < 0.03) continue;
+      const l = this.label(`d${h.id}`, h);
+      const text = say.done(h.zone.done.length);
+      const w = this.width(text, 12) + 4;
+      const [x, y] = at(h.to.x - h.to.w / 2 + 34, 0, h.to.z - h.to.d / 2 + 24);
+      this.write(l, "space-tag", [["span", text]], "");
+      put(`d${h.id}`, l, Math.max(4, x), y, w, line, alpha);
     }
     // a finished task says its name when it is pointed at
     if (n.hovered?.kind === "job" && n.hovered.old && n.hovered.live) {
@@ -325,6 +368,9 @@ export class Names {
     }
   }
 
+  private ink(bits: Bit[]) {
+    return Math.max(...bits.map(([tag, t]) => (tag === "b" ? this.width(t, 14, 600) : this.width(t, 12, 500))));
+  }
   private rows(bits: Bit[], w: number) {
     return bits.reduce((n, [tag, text]) => n + (tag === "span" && this.fit(text, w, 1, 12) !== text ? 2 : 1), 0);
   }
