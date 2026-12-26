@@ -67,8 +67,8 @@ export interface State {
   /** The card whose page is open. */
   taskDetail: number | null;
   /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
-   *  it is still reading the others (the first time). */
-  changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number; partial: boolean }>;
+   *  it is still reading the others (the first time). `error`: why the last read failed; what was there stays. */
+  changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number; partial: boolean; error?: unknown }>;
   /** The run whose log opens with the member's window (from a failure notice). */
   runToOpen: number | "latest" | null;
   panelOpen: boolean;
@@ -470,7 +470,12 @@ async function refreshChanges(chat: number, fresh = true) {
       save(result);
     }
   } catch (e) {
-    if (current() && inProject(id)) actions.fail(errorText(e));
+    if (!current()) return;
+    // with nothing whole to show, the list itself says it and offers to read again
+    const before = groupChanges(state, id);
+    if (before && !before.partial && inProject(id)) actions.fail(errorText(e));
+    const kept = before ?? { cwd, roots: [], hidden: 0, partial: true };
+    set((s) => ({ changes: { ...s.changes, [id]: { ...kept, error: e } } }));
   } finally {
     if (changesRequests.get(id) === token) changesRequests.delete(id);
   }
@@ -865,6 +870,8 @@ export const actions = {
     actions.showView("project");
     set({ panelOpen: true, panelTab });
   },
+  /** Reads a project's changes again, after that failed. */
+  readChanges: (project: number) => refreshChanges(project),
   /** The changes, from their list. */
   showChanges() {
     actions.showTab("changes");

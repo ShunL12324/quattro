@@ -1,7 +1,4 @@
 /* Organizing the documents: where to, what is picked, the documents to pick (apps/gui Organizer.tsx). */
-.organizer.dragging .collection {
-  background: var(--surface-press);
-}
 :where(.organizer) .slot {
   position: relative;
   height: var(--panel-row);

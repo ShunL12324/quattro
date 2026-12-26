@@ -316,6 +316,7 @@ export interface Resources {
   };
   "changes": {
     "loading": "Loading changes…";
+    "listFailed": "The changes couldn't be read.";
     "back": "Changes";
     "linesLoading": "Reading the changes…";
     "linesFailed": "These changes couldn't be read.";
