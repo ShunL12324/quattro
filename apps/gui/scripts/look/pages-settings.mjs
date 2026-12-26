@@ -220,7 +220,7 @@ export const SETTINGS_SCREENS = [
     name: "st-remote-failed",
     async go(w) {
       await reloadWith(w, patchFetch, {
-        "/api/remote/host": "__FAIL__",
+        "/api/remote/host": { __status: 500, body: { error: "Could not read remote settings" } },
         "/api/remote/hosts": [],
         "/api/remote/nearby": [],
       });
@@ -343,7 +343,12 @@ export const SETTINGS_SCREENS = [
     async go(w) {
       await openPanel(w);
       await w.click(w.page.locator(".panel-tabs:visible [role=tab]").last());
-      await w.run(0.4);
+      await w.run(0.3);
+      await w.page
+        .locator(".panel-tabs:visible")
+        .first()
+        .evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await w.run(0.3);
     },
   },
   {
@@ -579,7 +584,7 @@ export const SETTINGS_SCREENS = [
 export const SETTINGS_MOMENTS = [
   {
     name: "st-motion-settings",
-    seconds: 7.5,
+    seconds: 8.5,
     async go(w) {
       await w.page.keyboard.press("Control+,");
       await w.run(0.45);
@@ -597,10 +602,10 @@ export const SETTINGS_MOMENTS = [
       await w.run(0.35);
       await w.click(w.page.locator(".settings-nav button").nth(0));
       await w.run(0.35);
-      // theme card interrupted halfway + language menu open & close
+      // theme card switch + language menu open & close
       await w.click(w.page.locator(".appearance button").nth(1));
-      await w.run(0.06);
-      await w.page.locator(".appearance button").nth(0).click();
+      await w.run(0.35);
+      await w.click(w.page.locator(".appearance button").nth(0));
       await w.run(0.35);
       await w.click(w.page.locator(".settings-content .select-trigger").first());
       await w.run(0.4);
