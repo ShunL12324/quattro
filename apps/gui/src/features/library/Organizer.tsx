@@ -14,6 +14,7 @@ import { actions, useStore } from "../../lib/store";
 import { KindIcon } from "../../ui/KindIcon";
 import { leavesAsCopy } from "../../ui/leaveMenu";
 import { tip } from "../../ui/tooltip";
+import { Pane } from "../panel/TabPane";
 
 const folderOf = (name: string) => (name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "");
 const into = (folder: string, name: string) => (folder ? `${folder}/${fileName(name)}` : fileName(name));
@@ -136,86 +137,85 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           <Icon name="back" size={14} />
           {t("back")}
         </button>
-      </div>
-
-      <div
-        className="collection-wrap"
-        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && closeMenu()}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape" || !menu) return;
-          e.preventDefault();
-          e.stopPropagation();
-          closeMenu();
-          trigger.current?.focus();
-        }}
-      >
-        <button
-          ref={trigger}
-          type="button"
-          className="collection"
-          aria-haspopup="menu"
-          aria-expanded={menu}
-          onClick={() => setMenu((m) => !m)}
-          onDragOver={(e) => {
-            if (!dragging || !toMove.length) return;
+        <div
+          className="collection-wrap"
+          onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && closeMenu()}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !menu) return;
             e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            pickedByDrag.current = null;
-            void pack(true);
+            e.stopPropagation();
+            closeMenu();
+            trigger.current?.focus();
           }}
         >
-          <span className="collection-word">{t("moveTo")}</span>
-          <span className="collection-name">{label(target)}</span>
-          <span className="folder-count" ref={folderCount} />
-          <Icon name="chevron-down" size={14} />
-        </button>
-        {menu && (
-          <div ref={leavesAsCopy} className="collection-menu" role="menu" tabIndex={-1}>
-            {["", ...folders].map((f) => (
-              <button
-                key={f || "/"}
-                type="button"
-                role="menuitemradio"
-                aria-checked={f === target}
-                className="collection-item"
-                onClick={() => choose(f)}
-              >
-                <Icon name={f === target ? "check" : "folder"} size={15} />
-                <span className="file-name">{label(f)}</span>
-              </button>
-            ))}
-            {naming === null ? (
-              <button type="button" role="menuitem" className="collection-item" onClick={() => setNaming("")}>
-                <Icon name="plus" size={15} />
-                {t("newFolder")}
-              </button>
-            ) : (
-              <input
-                className="input collection-input"
-                autoFocus
-                value={naming}
-                placeholder={t("newFolderHint")}
-                aria-label={t("newFolder")}
-                onChange={(e) => setNaming(e.target.value)}
-                onKeyDown={(e) => {
-                  const name = naming.trim().replace(/^\/+|\/+$/g, "");
-                  if (e.key === "Enter" && name) {
-                    setMade((m) => (m.includes(name) ? m : [...m, name]));
-                    choose(name);
-                  }
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setNaming(null);
-                  }
-                }}
-              />
-            )}
-          </div>
-        )}
+          <button
+            ref={trigger}
+            type="button"
+            className="collection"
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            onClick={() => setMenu((m) => !m)}
+            onDragOver={(e) => {
+              if (!dragging || !toMove.length) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              pickedByDrag.current = null;
+              void pack(true);
+            }}
+          >
+            <span className="collection-word">{t("moveTo")}</span>
+            <span className="collection-name">{label(target)}</span>
+            <span className="folder-count" ref={folderCount} />
+            <Icon name="chevron-down" size={14} />
+          </button>
+          {menu && (
+            <div ref={leavesAsCopy} className="collection-menu" role="menu" tabIndex={-1}>
+              {["", ...folders].map((f) => (
+                <button
+                  key={f || "/"}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={f === target}
+                  className="collection-item"
+                  onClick={() => choose(f)}
+                >
+                  <Icon name={f === target ? "check" : "folder"} size={15} />
+                  <span className="file-name">{label(f)}</span>
+                </button>
+              ))}
+              {naming === null ? (
+                <button type="button" role="menuitem" className="collection-item" onClick={() => setNaming("")}>
+                  <Icon name="plus" size={15} />
+                  {t("newFolder")}
+                </button>
+              ) : (
+                <input
+                  className="input collection-input"
+                  autoFocus
+                  value={naming}
+                  placeholder={t("newFolderHint")}
+                  aria-label={t("newFolder")}
+                  onChange={(e) => setNaming(e.target.value)}
+                  onKeyDown={(e) => {
+                    const name = naming.trim().replace(/^\/+|\/+$/g, "");
+                    if (e.key === "Enter" && name) {
+                      setMade((m) => (m.includes(name) ? m : [...m, name]));
+                      choose(name);
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setNaming(null);
+                    }
+                  }}
+                />
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* what to do here, until something is picked; then what can be done with it, in the same place */}
@@ -244,61 +244,64 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
         </div>
       </div>
 
-      <div className="batch-list">
-        {entries.map((d) => {
-          const batch = batches.find((b) => b.names.includes(d.name));
-          const on = picked.has(d.name) && !batch;
-          return (
-            <div key={d.name} data-doc={d.name} className={`slot ${batch ? "packed" : ""}`}>
-              <button
-                type="button"
-                draggable={!batch}
-                inert={!!batch}
-                className="candidate"
-                role="checkbox"
-                aria-checked={on}
-                {...tip(d.name)}
-                onClick={() => pick(d.name)}
-                onDragStart={(e) => {
-                  pickedByDrag.current = on ? null : d.name;
-                  if (!on) pick(d.name, true);
-                  setDragging(true);
-                  e.dataTransfer.setData("text/plain", d.name);
-                  e.dataTransfer.effectAllowed = "move";
-                }}
-                onDragEnd={() => {
-                  setDragging(false);
-                  if (pickedByDrag.current) pick(pickedByDrag.current, false);
-                  pickedByDrag.current = null;
-                }}
-              >
-                <span className="tick">
-                  <Icon name="check" size={14} />
-                </span>
-                <KindIcon name={d.name} />
-                <span className="file-name">
-                  {fileName(d.name)}
-                  {folderOf(d.name) && <small className="candidate-dir">{folderOf(d.name)}</small>}
-                </span>
-                <small>{fileSize(d.size)}</small>
-              </button>
-              {batch?.names[0] === d.name && (
-                <div className="batch-undo" role="status">
-                  <Icon name={batch.moved ? "folder" : "trash"} />
-                  <span className="fill">
-                    {batch.moved
-                      ? t("movedN", { count: batch.names.length })
-                      : t("removedN", { count: batch.names.length })}
+      {/* only the documents scroll: the way back, where to and what is picked stay */}
+      <Pane label={t("listLabel", { count: entries.length })}>
+        <div className="batch-list">
+          {entries.map((d) => {
+            const batch = batches.find((b) => b.names.includes(d.name));
+            const on = picked.has(d.name) && !batch;
+            return (
+              <div key={d.name} data-doc={d.name} className={`slot ${batch ? "packed" : ""}`}>
+                <button
+                  type="button"
+                  draggable={!batch}
+                  inert={!!batch}
+                  className="candidate"
+                  role="checkbox"
+                  aria-checked={on}
+                  {...tip(d.name)}
+                  onClick={() => pick(d.name)}
+                  onDragStart={(e) => {
+                    pickedByDrag.current = on ? null : d.name;
+                    if (!on) pick(d.name, true);
+                    setDragging(true);
+                    e.dataTransfer.setData("text/plain", d.name);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragEnd={() => {
+                    setDragging(false);
+                    if (pickedByDrag.current) pick(pickedByDrag.current, false);
+                    pickedByDrag.current = null;
+                  }}
+                >
+                  <span className="tick">
+                    <Icon name="check" size={14} />
                   </span>
-                  <button type="button" className="btn mini ghost" autoFocus onClick={() => void unpack(batch)}>
-                    {t("undo")}
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+                  <KindIcon name={d.name} />
+                  <span className="file-name">
+                    {fileName(d.name)}
+                    {folderOf(d.name) && <small className="candidate-dir">{folderOf(d.name)}</small>}
+                  </span>
+                  <small>{fileSize(d.size)}</small>
+                </button>
+                {batch?.names[0] === d.name && (
+                  <div className="batch-undo" role="status">
+                    <Icon name={batch.moved ? "folder" : "trash"} />
+                    <span className="fill">
+                      {batch.moved
+                        ? t("movedN", { count: batch.names.length })
+                        : t("removedN", { count: batch.names.length })}
+                    </span>
+                    <button type="button" className="btn mini ghost" autoFocus onClick={() => void unpack(batch)}>
+                      {t("undo")}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Pane>
     </div>
   );
 }
