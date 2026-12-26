@@ -205,7 +205,8 @@ export const SCREENS = [
     async go(w) {
       await panel(w);
       await w.click(tab(w, "Knowledge"));
-      await w.click(at(w, "button.ghost", "Organize"));
+      await w.click(w.page.locator(".library-actions:visible button").last());
+      await w.click(at(w, ".menu-item", "Organize"));
       await w.click(at(w, ".collection"));
     },
   },
@@ -224,7 +225,7 @@ export const SCREENS = [
       await w.click(tab(w, "Files"));
       await w.click(at(w, ".tree-row", "src"));
       await w.click(at(w, ".tree-row", "parts"));
-      await w.click(at(w, ".ancestors summary"));
+      await w.click(at(w, ".folder-head button"));
     },
   },
   { name: "chat menu", go: (w) => w.click(at(w, ".head-more button")) },

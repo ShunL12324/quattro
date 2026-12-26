@@ -51,13 +51,14 @@
     }
   },
   "fileCount_other": "{{count}} 个文件",
-  "split": "并排",
-  "join": "统一",
-  "mode": {
-    "compare": "差异",
-    "before": "修改前",
-    "after": "修改后"
+  "view": {
+    "join": "合在一栏",
+    "split": "左右并排",
+    "before": "只看改前",
+    "after": "只看改后"
   },
+  "copyDiff": "复制改动",
+  "diffMore": "显示方式和更多",
   "graph": {
     "title": "提交历史",
     "empty": "还没有提交记录",

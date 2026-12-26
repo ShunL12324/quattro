@@ -5,18 +5,26 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
+const TABS = ["Changes", "Commits", "Files", "Knowledge", "Settings"];
+/** One entry of the menu behind the last button that `button` finds. */
+async function choose(w, button, nth) {
+  await w.click(button);
+  await w.run(0.3);
+  await w.click(w.page.locator(".menu:visible .menu-item").nth(nth));
+}
 async function open(w, name) {
   const toggle = at(w, ".dock-toggle");
   if ((await toggle.getAttribute("aria-expanded")) !== "true") {
     await w.click(toggle);
     await w.run(0.6);
   }
-  await w.click(w.page.locator(".panel-tabs:visible [role=tab]", { hasText: name }));
+  // by place, not by word: the scenes run in Chinese too
+  await w.click(w.page.locator(".panel-tabs:visible [role=tab]").nth(TABS.indexOf(name)));
   await w.run(0.6);
 }
 
 /** In the page: answers of the stand-in are replaced. `state` maps a path's end to "wait", "fail" or an answer. */
-function answers({ state, images }) {
+function answers({ state }) {
   const before = window.fetch;
   const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
   const CODE = `import { useMemo } from "react";
@@ -79,22 +87,66 @@ const fee = provider.part * total + provider.fixed;
     ["tone-of-voice.md", "How the shop talks to customers", "Fang", 2000, 1800],
     ["rules/refunds.md", "When money goes back, and who decides", "Mei", 4100, 3100],
     ["rules/names-in-code.md", "", "Hao", 9000, 900],
-    ["rules/what-we-never-change-without-asking-the-shop-first.md", "The five places where a change needs a yes from the shop, and why", "Fang", 12000, 5200],
+    [
+      "rules/what-we-never-change-without-asking-the-shop-first.md",
+      "The five places where a change needs a yes from the shop, and why",
+      "Fang",
+      12000,
+      5200,
+    ],
     ["research/checkout-interviews.md", "Nine customers, what stopped them", "Bo", 14000, 18400],
     ["research/competitors.pdf", "Checkout of six other shops", "Bo", 15000, 2_400_000],
     ["pictures/checkout-first-idea.svg", "The first drawing of the page", "Dawei", 16000, 48_000],
   ].map(([name, summary, by, min, size]) => ({ name, summary, by, updated_at: ago(min), size }));
   const file = (p, status, added, removed) => ({ path: p, status, added, removed });
-  const commit = (sha, subject, author, min) => ({ sha, short: sha.slice(0, 7), subject, author, committed_at: ago(min), at: ago(min) });
-  const root = (more) => ({ path: "C:/work/shop", name: "shop", kind: "repo", branch: "main", base: null, files: [], ahead: [], ahead_total: 0, recent: [], ...more });
+  const commit = (sha, subject, author, min) => ({
+    sha,
+    short: sha.slice(0, 7),
+    subject,
+    author,
+    committed_at: ago(min),
+    at: ago(min),
+  });
+  const root = (more) => ({
+    path: "C:/work/shop",
+    name: "shop",
+    kind: "repo",
+    branch: "main",
+    base: null,
+    files: [],
+    ahead: [],
+    ahead_total: 0,
+    recent: [],
+    ...more,
+  });
   const many = Array.from({ length: 240 }, (_, i) =>
-    file(`src/${["checkout", "search", "account", "stock", "mail"][i % 5]}/parts/${["Row", "List", "Total", "Head", "Field", "Note"][i % 6]}${i}.tsx`, "MADMMRMM"[i % 8], (i * 7) % 90, (i * 5) % 40),
+    file(
+      `src/${["checkout", "search", "account", "stock", "mail"][i % 5]}/parts/${["Row", "List", "Total", "Head", "Field", "Note"][i % 6]}${i}.tsx`,
+      "MADMMRMM"[i % 8],
+      (i * 7) % 90,
+      (i * 5) % 40,
+    ),
   );
   const graph = () => {
     const rows = [
-      ["Merge branch 'checkout-one-page'", "Mei", 12, [1, 2], [["head", "main", true], ["remote", "origin/main"]]],
+      [
+        "Merge branch 'checkout-one-page'",
+        "Mei",
+        12,
+        [1, 2],
+        [
+          ["head", "main", true],
+          ["remote", "origin/main"],
+        ],
+      ],
       ["Search keeps what was typed when you go back", "Hao", 31, [4]],
-      ["Address and payment on one page, with the total beside them", "Fang", 44, [3], [["branch", "q/42-checkout-one-page", false, "Fang"]]],
+      [
+        "Address and payment on one page, with the total beside them",
+        "Fang",
+        44,
+        [3],
+        [["branch", "q/42-checkout-one-page", false, "Fang"]],
+      ],
       ["The total counts the delivery once", "Fang", 95, [5]],
       ["Prices in the list line up", "Xiaoyu", 130, [6]],
       ["Take the two old address forms out", "Fang", 190, [6]],
@@ -104,9 +156,16 @@ const fee = provider.part * total + provider.fixed;
       ["Stock is read once a minute, not on every page", "Hao", 800, [10]],
     ];
     const names = ["Mei", "Fang", "Hao", "Xiaoyu", "Bo", "Dawei"];
-    const words = ["Mail after an order names the parcel", "Slow pictures come after the text", "Account page in one column", "The basket keeps for thirty days", "Words of the empty basket"];
-    for (let i = rows.length; i < 60; i++) rows.push([words[i % 5], names[i % 6], 800 + i * 160, i < 59 ? [i + 1] : []]);
-    const sha = (i) => ((i + 11) * 0x9e3779b1 >>> 0).toString(16).padStart(8, "0").repeat(5);
+    const words = [
+      "Mail after an order names the parcel",
+      "Slow pictures come after the text",
+      "Account page in one column",
+      "The basket keeps for thirty days",
+      "Words of the empty basket",
+    ];
+    for (let i = rows.length; i < 60; i++)
+      rows.push([words[i % 5], names[i % 6], 800 + i * 160, i < 59 ? [i + 1] : []]);
+    const sha = (i) => (((i + 11) * 0x9e3779b1) >>> 0).toString(16).padStart(8, "0").repeat(5);
     return {
       root: "C:/work/shop",
       root_name: "shop",
@@ -117,7 +176,12 @@ const fee = provider.part * total + provider.fixed;
         ["q/39-refunds", "Dawei", 8],
         ["q/46-search", "Hao", 1],
         ["q/44-names-in-the-basket", "Xiaoyu", 4],
-      ].map(([branch, owner, i]) => ({ path: `C:/work/shop.worktrees/${branch.slice(2)}`, branch, owner, head: sha(i) })),
+      ].map(([branch, owner, i]) => ({
+        path: `C:/work/shop.worktrees/${branch.slice(2)}`,
+        branch,
+        owner,
+        head: sha(i),
+      })),
       commits: rows.map(([subject, author, min, parents, refs = []], i) => ({
         sha: sha(i),
         short: sha(i).slice(0, 7),
@@ -136,7 +200,9 @@ const fee = provider.part * total + provider.fixed;
   const TREES = {
     "": [
       ...["docs", "server", "src", "tests"].map((n) => entry(n, true)),
-      ...["checkout.svg", "opening.mp4", "package.json", "price-list.pdf", "README.md"].map((n) => entry(n, false, 41_200)),
+      ...["checkout.svg", "opening.mp4", "package.json", "price-list.pdf", "README.md"].map((n) =>
+        entry(n, false, 41_200),
+      ),
     ],
     src: [entry("src/checkout", true), entry("src/lib", true), entry("src/main.tsx", false, 900)],
     "src/checkout": [
@@ -150,7 +216,18 @@ const fee = provider.part * total + provider.fixed;
   const KINDS = {
     "/changes": {
       many: { roots: [root({ files: many })], roots_hidden: 0, placed: true },
-      clean: { roots: [root({ recent: [commit("4c1be2207a", "Search keeps what was typed when you go back", "Hao", 31), commit("9d02c1ab31", "Prices in the list line up", "Xiaoyu", 130)] })], roots_hidden: 0, placed: true },
+      clean: {
+        roots: [
+          root({
+            recent: [
+              commit("4c1be2207a", "Search keeps what was typed when you go back", "Hao", 31),
+              commit("9d02c1ab31", "Prices in the list line up", "Xiaoyu", 130),
+            ],
+          }),
+        ],
+        roots_hidden: 0,
+        placed: true,
+      },
       none: { roots: [], roots_hidden: 0, placed: true },
     },
     "/graph": { much: graph(), empty: { ...graph(), head: null, commits: [], worktrees: [] } },
@@ -168,11 +245,13 @@ const fee = provider.part * total + provider.fixed;
         return { ...d, path: `C:/work/${d.name}`, text: d.name.endsWith(".md") ? DOC : null };
       },
     },
-    "/library/versions": { much: [180, 1500, 9000].map((min, i) => ({ id: `v${i}`, saved_at: ago(min), size: 2400 - i * 300 })), empty: [] },
+    "/library/versions": {
+      much: [180, 1500, 9000].map((min, i) => ({ id: `v${i}`, saved_at: ago(min), size: 2400 - i * 300 })),
+      empty: [],
+    },
     "/library/batch": { much: { undo: { ops: [] } } },
   };
   window.lookFiles = { ...window.lookFiles, ...state };
-  if (images) window.lookImages = images;
   if (window.lookFilesOn) return;
   window.lookFilesOn = true;
   window.fetch = async (input, init) => {
@@ -182,7 +261,10 @@ const fee = provider.part * total + provider.fixed;
     if (!asked || url.origin === location.origin) return before(input, init);
     if (asked === "wait") return new Promise(() => {});
     if (asked === "fail")
-      return new Response(JSON.stringify({ error: "Access is denied. (os error 5)" }), { status: 500, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ error: "Access is denied. (os error 5)" }), {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      });
     const made = KINDS[end][asked];
     return new Response(JSON.stringify(typeof made === "function" ? made(url.searchParams) : made), {
       headers: { "content-type": "application/json" },
@@ -190,7 +272,15 @@ const fee = provider.part * total + provider.fixed;
   };
 }
 
-const MUCH = { "/graph": "much", "/tree": "much", "/file": "much", "/library": "much", "/library/doc": "much", "/library/versions": "much", "/library/batch": "much" };
+const MUCH = {
+  "/graph": "much",
+  "/tree": "much",
+  "/file": "much",
+  "/library": "much",
+  "/library/doc": "much",
+  "/library/versions": "much",
+  "/library/batch": "much",
+};
 /** The answers for one screen; pictures of files are the stand-in's drawing. */
 async function given(w, state = {}) {
   await w.page.route(/(\.svg|%2Fcheckout\.svg)/, (route) =>
@@ -208,6 +298,11 @@ const screen = (name, state, go) => ({
     await w.run(0.8);
   },
 });
+/** Another project, whose changes have not been read yet. */
+async function elsewhere(w) {
+  await w.click(at(w, ".rail button", "Garden planner"));
+  await w.run(0.6);
+}
 const row = (w, text) => at(w, ".tree-row", text);
 const file = (name, state, text) =>
   screen(name, state, async (w) => {
@@ -222,8 +317,14 @@ export const FILES_SCREENS = [
     await open(w, "Changes");
     if (!(await w.page.locator(".change-row:visible").count())) await w.click(at(w, ".change-head"));
   }),
-  screen("changes all committed", { "/changes": "clean" }, (w) => open(w, "Changes")),
-  screen("changes no git", { "/changes": "none" }, (w) => open(w, "Files")),
+  screen("changes all committed", { "/changes": "clean" }, async (w) => {
+    await elsewhere(w);
+    await open(w, "Changes");
+  }),
+  screen("changes no git", { "/changes": "none" }, async (w) => {
+    await elsewhere(w);
+    await open(w, "Changes");
+  }),
   screen("changes one file", {}, async (w) => {
     await open(w, "Changes");
     await w.click(at(w, ".change-head"));
@@ -236,7 +337,7 @@ export const FILES_SCREENS = [
     await w.run(0.6);
     await w.click(at(w, ".change-row"));
     await w.run(0.6);
-    await w.click(at(w, ".diff-layout-seg [role=tab], .diff-layout-seg button", "Side"));
+    await choose(w, pages(w).locator(".page-tools button").last(), 1);
   }),
   screen("changes of a branch", {}, async (w) => {
     await open(w, "Changes");
@@ -320,13 +421,13 @@ export const FILES_SCREENS = [
     await open(w, "Knowledge");
     await w.click(doc(w, "payment-providers"));
     await w.run(0.6);
-    await w.click(pages(w).locator(".page-tools button", { hasText: "Versions" }));
+    await choose(w, pages(w).locator(".page-tools button").last(), 0);
   }),
   screen("knowledge edit", {}, async (w) => {
     await open(w, "Knowledge");
     await w.click(doc(w, "payment-providers"));
     await w.run(0.6);
-    await w.click(pages(w).locator(".page-tools button", { hasText: "Edit" }));
+    await w.click(pages(w).locator(".page-tools .btn").first());
   }),
   screen("knowledge document menu", {}, async (w) => {
     await open(w, "Knowledge");
@@ -336,7 +437,7 @@ export const FILES_SCREENS = [
   }),
   screen("knowledge new", {}, async (w) => {
     await open(w, "Knowledge");
-    await w.click(at(w, ".library-actions button", "New"));
+    await w.click(at(w, ".library-actions .btn"));
   }),
   screen("knowledge pdf", {}, async (w) => {
     await open(w, "Knowledge");
@@ -348,40 +449,34 @@ export const FILES_SCREENS = [
   }),
   screen("knowledge organize", {}, async (w) => {
     await open(w, "Knowledge");
-    await w.click(at(w, ".library-actions button", "Organize"));
+    await choose(w, w.page.locator(".library-actions:visible button").last(), 0);
     await w.run(0.6);
     await w.click(w.page.locator(".candidate:visible").nth(0));
     await w.click(w.page.locator(".candidate:visible").nth(1));
   }),
   screen("knowledge moved", {}, async (w) => {
     await open(w, "Knowledge");
-    await w.click(at(w, ".library-actions button", "Organize"));
+    await choose(w, w.page.locator(".library-actions:visible button").last(), 0);
     await w.run(0.6);
     await w.click(at(w, ".collection"));
     await w.run(0.3);
     await w.click(at(w, ".collection-item", "rules"));
     await w.run(0.3);
     await w.click(w.page.locator(".candidate:visible").nth(0));
-    await w.click(at(w, ".batch-head button", "Move"));
+    await w.click(w.page.locator(".batch-head:visible button").last());
     await w.run(1);
   }),
   screen("viewer over the chat", {}, async (w) => {
-    await w.click(at(w, ".hq-card"));
-    await w.run(0.5);
-    await w.click(at(w, ".message img:not(.av img)"));
+    await w.click(at(w, ".sheet.att-img"));
   }),
   screen("viewer zoomed", {}, async (w) => {
-    await w.click(at(w, ".hq-card"));
-    await w.run(0.5);
-    await w.click(at(w, ".message img:not(.av img)"));
+    await w.click(at(w, ".sheet.att-img"));
     await w.run(0.6);
     for (let i = 0; i < 3; i++) await w.page.keyboard.press("+");
   }),
   screen("viewer of a missing picture", {}, async (w) => {
-    await w.click(at(w, ".hq-card"));
-    await w.run(0.5);
     await w.page.route(/checkout\.svg/, (route) => route.abort());
-    await w.click(at(w, ".message img:not(.av img)"));
+    await w.click(at(w, ".sheet.att-img"));
   }),
 ];
 

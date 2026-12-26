@@ -11,10 +11,10 @@ import { animate, reduced, roll } from "../../design/motion";
 import { errorText, type LibraryDoc, type LibraryOp, type LibraryUndo } from "../../lib/api";
 import { fileName, fileSize } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
+import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
 
 const folderOf = (name: string) => (name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "");
-const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
 const into = (folder: string, name: string) => (folder ? `${folder}/${fileName(name)}` : fileName(name));
 
 /** The folder last moved into, per group (it stays the target next time). */
@@ -189,11 +189,9 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
     <div className={`organizer ${dragging ? "dragging" : ""}`} ref={host}>
       <div className="organizer-bar">
         <button type="button" className="btn mini ghost organizer-back" onClick={onBack}>
-          <Icon name="reply" size={14} />
+          <Icon name="back" size={14} />
           {t("back")}
         </button>
-        <span className="fill" />
-        <small>{t("organize")}</small>
       </div>
 
       <div className="collection-wrap">
@@ -202,7 +200,6 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           className="collection"
           aria-haspopup="menu"
           aria-expanded={menu}
-          {...tip(t("targetHint"))}
           onClick={() => setMenu((m) => !m)}
           onDragOver={(e) => dragging && toMove.length && e.preventDefault()}
           onDrop={(e) => {
@@ -210,10 +207,10 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
             void pack(true);
           }}
         >
-          <Icon name="folder" size={21} />
+          <span className="collection-word">{t("moveTo")}</span>
           <span className="collection-name">{label(target)}</span>
           <span className="folder-count" ref={folderCount} />
-          <Icon name="chevron-right" size={14} />
+          <Icon name="chevron-down" size={14} />
         </button>
         {menu && (
           <div className="collection-menu" role="menu">
@@ -261,26 +258,30 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
         )}
       </div>
 
-      <div className={`batch-head ${chosen.length ? "active" : ""}`}>
-        <span className="batch-count">
-          <b ref={selCount} />
-          {t("selected", { count: chosen.length })}
-        </span>
-        <span className="fill" />
-        <button
-          type="button"
-          className="btn mini"
-          disabled={!toMove.length || busy}
-          {...tip(chosen.length && !toMove.length ? t("allThere") : undefined)}
-          onClick={() => void pack(true)}
-        >
-          <Icon name="folder" size={14} />
-          {t("moveIn")}
-        </button>
-        <button type="button" className="btn mini" disabled={!chosen.length || busy} onClick={() => void pack(false)}>
-          <Icon name="trash" size={14} />
-          {t("discard")}
-        </button>
+      {/* what to do here, until something is picked; then what can be done with it, in the same place */}
+      <div className="batch-head" data-picked={chosen.length > 0 || undefined}>
+        <small className="organizer-hint" aria-hidden={chosen.length > 0}>
+          {t("dragHint")}
+        </small>
+        <div className="batch-picked" inert={!chosen.length}>
+          <span className="batch-count">
+            <b ref={selCount} />
+            {t("selected", { count: chosen.length })}
+          </span>
+          <span className="fill" />
+          <button type="button" className="btn mini ghost" disabled={busy} onClick={() => void pack(false)}>
+            {t("discard")}
+          </button>
+          <button
+            type="button"
+            className="btn mini"
+            disabled={!toMove.length || busy}
+            {...tip(chosen.length && !toMove.length ? t("allThere") : undefined)}
+            onClick={() => void pack(true)}
+          >
+            {t("moveIn")}
+          </button>
+        </div>
       </div>
 
       <div className="batch-list">
@@ -294,7 +295,8 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
                 draggable={!batch}
                 inert={!!batch}
                 className="candidate"
-                aria-pressed={on}
+                role="checkbox"
+                aria-checked={on}
                 {...tip(d.name)}
                 onClick={() => pick(d.name)}
                 onDragStart={(e) => {
@@ -308,8 +310,11 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
                 <span className="tick">
                   <Icon name="check" size={14} />
                 </span>
-                <Icon name={isImage(d.name) ? "image" : "file"} size={18} />
-                <span className="file-name">{d.name}</span>
+                <KindIcon name={d.name} />
+                <span className="file-name">
+                  {fileName(d.name)}
+                  {folderOf(d.name) && <small className="candidate-dir">{folderOf(d.name)}</small>}
+                </span>
                 <small>{fileSize(d.size)}</small>
               </button>
               {batch?.names[0] === d.name && (
@@ -321,7 +326,6 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
                       : t("removedN", { count: batch.names.length })}
                   </span>
                   <button type="button" className="btn mini ghost" autoFocus onClick={() => void unpack(batch)}>
-                    <Icon name="retry" size={14} />
                     {t("undo")}
                   </button>
                 </div>
@@ -330,7 +334,6 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           );
         })}
       </div>
-      <small className="organizer-hint">{t("dragHint")}</small>
     </div>
   );
 }

@@ -3,8 +3,6 @@
   --diff-status-w: 16px;
   --diff-gutter-w: 40px;
   --diff-sign-w: 24px;
-  --diff-mode-w: 208px;
-  --diff-split-w: 122px;
 }
 
 .changes-list {
@@ -134,24 +132,6 @@
 .pdetail-title > .change-counts {
   gap: var(--u4);
   margin-left: var(--u2);
-}
-
-.diff-options {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--u4);
-}
-
-.diff-options .seg:first-child {
-  width: min(100%, var(--diff-mode-w));
-}
-
-.diff-options .diff-layout-seg {
-  flex: none;
-  width: max-content;
-  min-width: var(--diff-split-w);
 }
 
 .commit-log {

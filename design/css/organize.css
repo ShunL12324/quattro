@@ -1,77 +1,14 @@
-/* Library organizer kit primitives (「银雕」). Owned by slice D8 (#card-558). */
+/* Organizing the documents: where to, what is picked, the documents to pick (apps/gui Organizer.tsx). */
 :root {
-  --organizer-row: 46px;
   --organizer-flight-w: 30px;
 }
 
-.organizer {
-  gap: var(--u5);
-  padding: var(--u4) var(--row-pad);
-}
-.organizer .collection,
-.candidate {
-  padding: 0 var(--u5);
-  text-align: left;
-  width: 100%;
-  border-radius: var(--r-row);
-  height: var(--organizer-row);
-  gap: var(--row-pad);
-}
-.organizer .collection {
-  height: var(--regular);
-  padding: 0;
-  position: relative;
-}
-.collection .select-trigger {
-  gap: var(--section);
-}
-.collection > .folder-count {
-  position: absolute;
-  right: var(--panel-head);
-  color: var(--text-3);
-  font: var(--meta);
-  pointer-events: none;
-}
-.organizer.dragging .select {
-  pointer-events: none;
-}
-.new-folder {
-  height: var(--organizer-row);
-}
-.doc-move {
-  align-items: flex-end;
-}
-.doc-move input {
-  font: var(--code);
-  min-width: 0;
-}
 .organizer.dragging .collection {
-  outline-style: solid;
-  outline-color: var(--text-2);
-  background: var(--surface-press);
-}
-.batch-head {
-  padding-inline: 0;
-  position: relative;
-  isolation: isolate;
-  font: var(--meta);
-  color: var(--text-3);
-}
-.batch-head.active {
-  color: var(--text-1);
-}
-.batch-head .line {
-  gap: var(--tight);
-}
-.batch-head .btn {
-  transition: opacity var(--step), background-color var(--step);
-}
-.batch-head .btn:not(:disabled) {
   background: var(--surface-press);
 }
 :where(.organizer) .slot {
   position: relative;
-  height: var(--organizer-row);
+  height: var(--panel-row);
   transition: height 430ms var(--flow);
 }
 :where(.organizer) .slot:has(.paper-layer) {
@@ -103,11 +40,16 @@
   background: var(--surface-inset);
   color: var(--text-1);
 }
-:where(.organizer) .slot:has(+ .slot:not(.packed) [aria-checked="true"]) [aria-checked="true"] {
+:where(.organizer)
+  .slot:has(+ .slot:not(.packed) [aria-checked="true"])
+  [aria-checked="true"] {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
-:where(.organizer) .slot:not(.packed):has([aria-checked="true"]) + .slot [aria-checked="true"] {
+:where(.organizer)
+  .slot:not(.packed):has([aria-checked="true"])
+  + .slot
+  [aria-checked="true"] {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
@@ -148,7 +90,4 @@
   border-radius: var(--r-card);
   background: var(--surface-small);
   box-shadow: var(--depth-drag);
-}
-.organizer .hint {
-  padding: var(--xs) 0;
 }

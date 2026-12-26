@@ -1,19 +1,14 @@
-// Read-only unified / side-by-side diff viewer (「银雕」 design-next/work.js diffView + diffTable):
-// 差异 shows removed and added lines with line numbers, 修改前 and 修改后 show one side with hunk
-// separators, and 统一 / 并排 switches between inline and side-by-side layout. Large diffs render
+// Read-only diff viewer: removed and added lines in one column or side by side, or the file as it was before or
+// after with hunk separators; which of these is chosen in the page's menu (DiffReader.tsx). Large diffs render
 // capped at MAX_INITIAL_ROWS with an on-demand "Show all" expansion (lib:frontend-pitfalls §7).
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { PaneState } from "../../ui/PaneState";
-import { Seg } from "../../ui/Seg";
-import { buildSplit, type DiffLine, filterSide, type ParsedDiff, parseDiff } from "./parse";
+import { buildSplit, type DiffLine, filterSide, type ParsedDiff, type View } from "./parse";
 
 /** What the lines after a gap belong to, as git names it (`@@ -1,2 +3,4 @@ name`): the numbers stand beside them. */
 const place = (header: string) => header.replace(/^@@[^@]*@@ ?/, "");
-
-type Mode = "compare" | "before" | "after";
-type Layout = "unified" | "split";
 
 const MAX_INITIAL_ROWS = 400;
 
@@ -39,20 +34,9 @@ function renderLine(line: DiffLine | null, side: "unified" | "left" | "right", k
   );
 }
 
-export function Diff({
-  text,
-  parsed: preParsed,
-  defaultSplit = false,
-}: {
-  text?: string;
-  parsed?: ParsedDiff;
-  defaultSplit?: boolean;
-}) {
+export function Diff({ parsed, view }: { parsed: ParsedDiff; view: View }) {
   const { t } = useTranslation("changes");
-  const fallbackParsed = useMemo(() => (preParsed ? null : parseDiff(text ?? "")), [preParsed, text]);
-  const parsed = preParsed ?? fallbackParsed!;
-  const [mode, setMode] = useState<Mode>("compare");
-  const [layout, setLayout] = useState<Layout>(defaultSplit ? "split" : "unified");
+  const side = view === "before" || view === "after" ? view : null;
   const [expandedFor, setExpandedFor] = useState<ParsedDiff | null>(null);
   const showAll = expandedFor === parsed;
 
@@ -60,63 +44,32 @@ export function Diff({
   const showFileHeads = parsed.files > 1;
 
   const singleLines = useMemo(() => {
-    if (mode === "compare") return [];
-    return filterSide(parsed.items, mode, showFileHeads);
-  }, [parsed.items, mode, showFileHeads]);
+    if (!side) return [];
+    return filterSide(parsed.items, side, showFileHeads);
+  }, [parsed.items, side, showFileHeads]);
 
   const splitItems = useMemo(() => {
-    if (mode !== "compare" || layout !== "split") return [];
+    if (view !== "split") return [];
     return buildSplit(parsed.items);
-  }, [parsed.items, mode, layout]);
+  }, [parsed.items, view]);
 
-  const oneSided =
-    (parsed.added === 0 || parsed.removed === 0) &&
-    parsed.items.every((it) => it.type !== "line" || it.line.kind !== "ctx");
   const hasLines = parsed.items.some((it) => it.type === "line");
 
   if (!hasLines) {
     return <PaneState text={t("noDiff")} />;
   }
 
-  const sideBySide = mode === "compare" && layout === "split" && hasChanges;
+  const sideBySide = view === "split" && hasChanges;
   const hasSingleContent = singleLines.some((it) => it.type === "line");
 
-  const activeRows = mode !== "compare" ? singleLines : sideBySide ? splitItems : parsed.items;
+  const activeRows = side ? singleLines : sideBySide ? splitItems : parsed.items;
   const capped = !showAll && activeRows.length > MAX_INITIAL_ROWS;
   const visibleRows = capped ? activeRows.slice(0, MAX_INITIAL_ROWS) : activeRows;
 
   return (
     <div className="diff-view">
-      {/* a new or a deleted file has one side only: there is nothing to switch */}
-      {!oneSided && (
-        <div className="diff-options">
-          <Seg<Mode>
-            small
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: "compare", label: t("mode.compare") },
-              { value: "before", label: t("mode.before") },
-              { value: "after", label: t("mode.after") },
-            ]}
-          />
-          {mode === "compare" && hasChanges && (
-            <Seg<Layout>
-              small
-              className="diff-layout-seg"
-              value={layout}
-              onChange={setLayout}
-              options={[
-                { value: "unified", label: t("join") },
-                { value: "split", label: t("split") },
-              ]}
-            />
-          )}
-        </div>
-      )}
-
       <div className="diff-scroll">
-        {mode !== "compare" ? (
+        {side ? (
           hasSingleContent ? (
             <div className="diff-lines">
               {(visibleRows as typeof singleLines).map((it, idx) =>
@@ -130,7 +83,7 @@ export function Diff({
                   </div>
                 ) : (
                   <div key={idx} className="diff-line">
-                    <span>{mode === "before" ? (it.line.oldNum ?? "") : (it.line.newNum ?? "")}</span>
+                    <span>{side === "before" ? (it.line.oldNum ?? "") : (it.line.newNum ?? "")}</span>
                     <i />
                     <pre>{it.line.text || " "}</pre>
                   </div>
