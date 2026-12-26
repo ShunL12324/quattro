@@ -17,10 +17,14 @@ import { actions, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "./Markdown";
 
-/** Supplementary text that can fold behind 查看说明: plain prose only. Anything with pictures, links,
- *  lists or tables may carry the consequences or the evidence, so it stays in view (design: fold only a
- *  clearly separate note, keep the whole text otherwise). */
-const foldable = (context: string) => !/!\[|\]\(|^\s*([-*+]|\d+[.)]|\|)\s/m.test(context);
+/** Visual length of a note: CJK characters count double so English and Chinese wrap at the same threshold. */
+const proseLength = (text: string) => [...text].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? 2 : 1), 0);
+
+/** Supplementary text that can fold behind 查看说明: plain prose only, and only when it is long enough
+ *  to warrant hiding (a short one-line note stays directly under the question). Anything with pictures,
+ *  links, lists or tables may carry the consequences or the evidence, so it stays in view. */
+const foldable = (context: string) =>
+  !/!\[|\]\(|^\s*([-*+]|\d+[.)]|\|)\s/m.test(context) && (context.includes("\n") || proseLength(context) >= 100);
 
 /** The question (its first line, or first question in it) and the context after it. */
 function split(prompt: string): [string, string] {
@@ -100,14 +104,26 @@ export function Decision({
   if (answered) {
     const answer = ask?.options.find((o) => o.id === choice)?.label ?? reply?.trim();
     const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
+    const summaryQuestion = ask ? plain(question, true) : plain(m.text).split("\n")[0]?.trim();
+    const answerText = answer ? plain(answer) : "";
     const line = (
       <span className="decision-done">
         <span className="decision-done-icon">
           <Icon name="done" size={16} />
         </span>
-        <span className="clip">
-          {answer ? t("decision.answeredWith", { choice: plain(answer) }) : t("decision.answered")}
-        </span>
+        {summaryQuestion && answerText ? (
+          <span className="decision-done-copy">
+            <span className="decision-done-q clip">{summaryQuestion}</span>
+            <span className="decision-done-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="decision-done-a clip">{answerText}</span>
+          </span>
+        ) : (
+          <span className="clip">
+            {answerText ? t("decision.answeredWith", { choice: answerText }) : t("decision.answered")}
+          </span>
+        )}
       </span>
     );
     // the question, its options and the whole answer stay one click away

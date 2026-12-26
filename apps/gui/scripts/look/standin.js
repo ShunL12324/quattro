@@ -133,6 +133,18 @@
       status: m.name === "Dawei" && i === 0 ? "failed" : "ok",
       error: m.name === "Dawei" && i === 0 ? "Sign-in for Antigravity has expired" : null,
       steps: 18 + i * 11 + m.id,
+      files:
+        i === 0
+          ? [
+              ...new Set(
+                steps
+                  .filter((s) => s[0] === "edit" || s[0] === "write")
+                  .map((s) => s[1])
+                  .concat(m.name === "Lin" ? ["docs/checkout-plan.md", "src/checkout/CheckoutForm.tsx"] : []),
+              ),
+            ]
+          : [],
+      recent: i === 0 && steps.length ? steps.map(([kind, target]) => ({ kind, target })) : undefined,
       tokens: { input: 21_000, cache_read: 310_000 + i * 90_000, cache_write: 14_000, output: 9_400 },
       context: { used: 84_000 + m.id * 3000, size: 200_000 },
       card_id: null,
@@ -457,6 +469,7 @@ index 81c0f4a..5d11e90 100644
       "Lin",
       "The three parts are on one page and close as they should. Left:\n\n- the message when a card is declined\n- the way back from payment to address on a phone\n\nMei and Jun are on those two now.",
       20,
+      { run_id: runs.find((r) => r.member === "Lin" && r.status === "ok").id },
     ),
     say("system", "Dawei's turn failed", 18, {
       kind: "system",
@@ -705,8 +718,8 @@ index 81c0f4a..5d11e90 100644
       2300,
     );
   }
-  let answered = false;
-  const asks = () => (answered ? [] : messages.filter((m) => m.kind === "ask"));
+  const answered = new Set();
+  const asks = () => messages.filter((m) => m.kind === "ask" && !answered.has(m.id));
 
   const COMMITS = [
     ["Prices show with and without tax", "Hao", 52],
@@ -780,8 +793,10 @@ index 81c0f4a..5d11e90 100644
         asks: here ? asks() : [],
       };
     if (rest === "/messages" && method === "POST") {
-      const picked = body.choice === "B" ? "B: Take it off the refund" : "A: The shop pays it";
-      if (body.choice) answered = true;
+      const asked = messages.find((x) => x.id === body.reply_to && x.kind === "ask");
+      const label = asked?.ask.options.find((o) => o.id === body.choice)?.label;
+      const picked = `${body.choice}: ${label}`;
+      if (asked) answered.add(asked.id);
       else if (here) answer();
       const sent = tell("boss", String(body.text || picked), {
         group_id: gid,
@@ -905,6 +920,7 @@ index 81c0f4a..5d11e90 100644
   };
   window.look = {
     step,
+    tell,
     stop,
     helperFailed,
     toBoss,
