@@ -23,6 +23,10 @@
   animation: arrive var(--move) var(--ease);
 }
 
+.composer-place {
+  position: relative;
+}
+
 .composer {
   position: relative;
   padding: var(--u4) var(--u5);

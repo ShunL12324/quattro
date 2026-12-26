@@ -366,268 +366,276 @@ export function Composer({
     <div className="dock">
       {before}
       {notice}
-      <div
-        className={`composer ${drop ? "drop" : ""}`}
-        data-compose={state}
-        onDragOver={(e) => {
-          if (offline || !e.dataTransfer.types.includes("Files")) return;
-          e.preventDefault();
-          setDrop(true);
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(false);
-        }}
-        onDrop={(e) => {
-          if (offline || !e.dataTransfer.types.includes("Files")) return;
-          e.preventDefault();
-          setDrop(false);
-          addFiles(e.dataTransfer.files);
-        }}
-      >
-        {replyMsg && (
-          <div className="reply-ctx-wrap" ref={replyBar}>
-            <div className={`reply-ctx ${replyAsk ? "reply-ctx--ask" : ""}`}>
-              <Icon name="reply" size={14} />
-              <span className="clip">
-                {t("composer.replyingTo")} <b>{replyMsg.sender}</b>
-                <span className="q">{previewText(replyMsg).slice(0, 60)}</span>
-              </span>
-              <button
-                type="button"
-                className="tool mini"
-                aria-label={t("composer.cancelReply")}
-                {...tip(t("composer.cancelReply"))}
-                onClick={() => actions.reply(groupId, null)}
-              >
-                <Icon name="close" size={14} />
-              </button>
-            </div>
-          </div>
-        )}
-        {files.length > 0 && (
-          <div className="staged">
-            {files.map((f) => (
-              <span
-                className={`file-chip ${f.error ? "error" : f.path ? "" : "uploading"}`}
-                key={f.id}
-                {...tip(f.error || f.path)}
-                style={{ "--progress": `${f.progress ?? 0}%` } as CSSProperties}
-              >
-                {f.preview ? (
-                  <button
-                    type="button"
-                    className="chip-thumb"
-                    aria-label={t("composer.viewImage", { name: f.name })}
-                    onClick={() => actions.viewImages([{ src: f.preview!, name: f.name }])}
-                  >
-                    <img src={f.preview} alt="" />
-                  </button>
-                ) : (
-                  <span className="chip-icon">
-                    <KindIcon name={f.name} size={18} />
-                  </span>
-                )}
-                <span className="file-chip-meta">
-                  <span className="file-chip-name clip">{f.name}</span>
-                  {f.error ? (
-                    <small className="clip">{t("composer.uploadFailed", { error: f.error })}</small>
-                  ) : f.path ? (
-                    <small className="clip">{fileSize(f.size)}</small>
-                  ) : (
-                    <span
-                      className="chip-progress"
-                      role="progressbar"
-                      aria-valuenow={f.progress ?? 0}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-label={t("composer.uploading", { percent: f.progress ?? 0 })}
-                    >
-                      <span className="chip-progress-fill" />
-                    </span>
-                  )}
+      {/* (the list is beside the field, not in it: glass in glass has nothing to blur, the chat would show through) */}
+      <div className="composer-place">
+        <div
+          className={`composer ${drop ? "drop" : ""}`}
+          data-compose={state}
+          onDragOver={(e) => {
+            if (offline || !e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            setDrop(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(false);
+          }}
+          onDrop={(e) => {
+            if (offline || !e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            setDrop(false);
+            addFiles(e.dataTransfer.files);
+          }}
+        >
+          {replyMsg && (
+            <div className="reply-ctx-wrap" ref={replyBar}>
+              <div className={`reply-ctx ${replyAsk ? "reply-ctx--ask" : ""}`}>
+                <Icon name="reply" size={14} />
+                <span className="clip">
+                  {t("composer.replyingTo")} <b>{replyMsg.sender}</b>
+                  <span className="q">{previewText(replyMsg).slice(0, 60)}</span>
                 </span>
                 <button
                   type="button"
                   className="tool mini"
-                  {...tip(t("composer.remove"))}
-                  aria-label={t("composer.remove")}
-                  onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}
+                  aria-label={t("composer.cancelReply")}
+                  {...tip(t("composer.cancelReply"))}
+                  onClick={() => actions.reply(groupId, null)}
                 >
                   <Icon name="close" size={14} />
                 </button>
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="composer-edit">
-          <div ref={mirrorLayer} className="composer-mirror" aria-hidden dangerouslySetInnerHTML={{ __html: mirror }} />
-          <textarea
-            ref={input}
-            className="composer-textarea"
-            rows={1}
-            value={text}
-            disabled={remoteOffline}
-            aria-label={t("composer.label")}
-            placeholder={
-              remoteOffline
-                ? t("composer.remoteOffline", { host: remoteHost.name })
-                : localOffline
-                  ? t("composer.offline")
-                  : begins
-                    ? t("composer.about")
-                    : t(headquarters ? "composer.toLead" : "composer.toThread")
-            }
-            onChange={(e) => {
-              if (remoteOffline) return;
-              setText(e.target.value);
-              setFailed("");
-              requestAnimationFrame(refreshMenu);
-            }}
-            onSelect={refreshMenu}
-            onScroll={(e) => {
-              if (mirrorLayer.current) mirrorLayer.current.scrollTop = e.currentTarget.scrollTop;
-            }}
-            onClick={refreshMenu}
-            onBlur={() => setMenu(null)}
-            onPaste={(e) => {
-              if (remoteOffline) return;
-              const pasted = Array.from(e.clipboardData.files);
-              // files (or folders, which bring no File) copied in Explorer / Finder: their paths, not
-              // copies; an image with no file behind it (a screenshot) is uploaded as before
-              if (inTauri && local && (pasted.length || !e.clipboardData.types.includes("text/plain"))) {
-                e.preventDefault();
-                const el = e.currentTarget,
-                  start = el.selectionStart,
-                  end = el.selectionEnd;
-                void clipboardFiles().then(
-                  (paths) => {
-                    if (!paths.length) return pasted.length && addFiles(pasted);
-                    const r = insertPiece(el.value, start, end, pathsText(paths));
-                    setText(r.text);
-                    requestAnimationFrame(() => {
-                      el.setSelectionRange(r.caret, r.caret);
-                      el.focus();
-                    });
-                  },
-                  () => pasted.length && addFiles(pasted),
-                );
-              } else if (pasted.length) {
-                e.preventDefault();
-                addFiles(pasted);
+              </div>
+            </div>
+          )}
+          {files.length > 0 && (
+            <div className="staged">
+              {files.map((f) => (
+                <span
+                  className={`file-chip ${f.error ? "error" : f.path ? "" : "uploading"}`}
+                  key={f.id}
+                  {...tip(f.error || f.path)}
+                  style={{ "--progress": `${f.progress ?? 0}%` } as CSSProperties}
+                >
+                  {f.preview ? (
+                    <button
+                      type="button"
+                      className="chip-thumb"
+                      aria-label={t("composer.viewImage", { name: f.name })}
+                      onClick={() => actions.viewImages([{ src: f.preview!, name: f.name }])}
+                    >
+                      <img src={f.preview} alt="" />
+                    </button>
+                  ) : (
+                    <span className="chip-icon">
+                      <KindIcon name={f.name} size={18} />
+                    </span>
+                  )}
+                  <span className="file-chip-meta">
+                    <span className="file-chip-name clip">{f.name}</span>
+                    {f.error ? (
+                      <small className="clip">{t("composer.uploadFailed", { error: f.error })}</small>
+                    ) : f.path ? (
+                      <small className="clip">{fileSize(f.size)}</small>
+                    ) : (
+                      <span
+                        className="chip-progress"
+                        role="progressbar"
+                        aria-valuenow={f.progress ?? 0}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={t("composer.uploading", { percent: f.progress ?? 0 })}
+                      >
+                        <span className="chip-progress-fill" />
+                      </span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className="tool mini"
+                    {...tip(t("composer.remove"))}
+                    aria-label={t("composer.remove")}
+                    onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="composer-edit">
+            <div
+              ref={mirrorLayer}
+              className="composer-mirror"
+              aria-hidden
+              dangerouslySetInnerHTML={{ __html: mirror }}
+            />
+            <textarea
+              ref={input}
+              className="composer-textarea"
+              rows={1}
+              value={text}
+              disabled={remoteOffline}
+              aria-label={t("composer.label")}
+              placeholder={
+                remoteOffline
+                  ? t("composer.remoteOffline", { host: remoteHost.name })
+                  : localOffline
+                    ? t("composer.offline")
+                    : begins
+                      ? t("composer.about")
+                      : t(headquarters ? "composer.toLead" : "composer.toThread")
               }
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-              if (menu && items.length) {
-                const cur = Math.min(menu.sel, items.length - 1);
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              onChange={(e) => {
+                if (remoteOffline) return;
+                setText(e.target.value);
+                setFailed("");
+                requestAnimationFrame(refreshMenu);
+              }}
+              onSelect={refreshMenu}
+              onScroll={(e) => {
+                if (mirrorLayer.current) mirrorLayer.current.scrollTop = e.currentTarget.scrollTop;
+              }}
+              onClick={refreshMenu}
+              onBlur={() => setMenu(null)}
+              onPaste={(e) => {
+                if (remoteOffline) return;
+                const pasted = Array.from(e.clipboardData.files);
+                // files (or folders, which bring no File) copied in Explorer / Finder: their paths, not
+                // copies; an image with no file behind it (a screenshot) is uploaded as before
+                if (inTauri && local && (pasted.length || !e.clipboardData.types.includes("text/plain"))) {
                   e.preventDefault();
-                  setMenu({ ...menu, sel: (cur + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length });
-                  return;
-                }
-                if (e.key === "Enter" || e.key === "Tab") {
+                  const el = e.currentTarget,
+                    start = el.selectionStart,
+                    end = el.selectionEnd;
+                  void clipboardFiles().then(
+                    (paths) => {
+                      if (!paths.length) return pasted.length && addFiles(pasted);
+                      const r = insertPiece(el.value, start, end, pathsText(paths));
+                      setText(r.text);
+                      requestAnimationFrame(() => {
+                        el.setSelectionRange(r.caret, r.caret);
+                        el.focus();
+                      });
+                    },
+                    () => pasted.length && addFiles(pasted),
+                  );
+                } else if (pasted.length) {
                   e.preventDefault();
-                  pick(cur);
-                  return;
+                  addFiles(pasted);
                 }
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  setMenu(null);
-                  return;
-                }
-              }
-              // an inserted @name deletes as a unit
-              if (e.key === "Backspace") {
-                const el = e.currentTarget;
-                if (el.selectionStart === el.selectionEnd) {
-                  const before = el.value.slice(0, el.selectionStart),
-                    m = /(^|[^\w/])@([a-z][\w-]*) ?$/.exec(before);
-                  if (m && (names.has(m[2]) || m[2] === "all")) {
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                if (menu && items.length) {
+                  const cur = Math.min(menu.sel, items.length - 1);
+                  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                     e.preventDefault();
-                    const cut = before.length - m[0].length + m[1].length;
-                    setText(el.value.slice(0, cut) + el.value.slice(el.selectionStart));
-                    requestAnimationFrame(() => el.setSelectionRange(cut, cut));
+                    setMenu({ ...menu, sel: (cur + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length });
+                    return;
+                  }
+                  if (e.key === "Enter" || e.key === "Tab") {
+                    e.preventDefault();
+                    pick(cur);
+                    return;
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setMenu(null);
                     return;
                   }
                 }
-              }
-              if (e.key === "Escape" && replyId) {
-                e.preventDefault();
-                actions.reply(groupId, null);
-                return;
-              }
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-          />
-        </div>
-        <div className="composer-tools">
-          <button
-            type="button"
-            className="tool"
-            disabled={offline}
-            {...tip(t("composer.attach"))}
-            aria-label={t("composer.attach")}
-            onClick={() => fileInput.current?.click()}
-          >
+                // an inserted @name deletes as a unit
+                if (e.key === "Backspace") {
+                  const el = e.currentTarget;
+                  if (el.selectionStart === el.selectionEnd) {
+                    const before = el.value.slice(0, el.selectionStart),
+                      m = /(^|[^\w/])@([a-z][\w-]*) ?$/.exec(before);
+                    if (m && (names.has(m[2]) || m[2] === "all")) {
+                      e.preventDefault();
+                      const cut = before.length - m[0].length + m[1].length;
+                      setText(el.value.slice(0, cut) + el.value.slice(el.selectionStart));
+                      requestAnimationFrame(() => el.setSelectionRange(cut, cut));
+                      return;
+                    }
+                  }
+                }
+                if (e.key === "Escape" && replyId) {
+                  e.preventDefault();
+                  actions.reply(groupId, null);
+                  return;
+                }
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+            />
+          </div>
+          <div className="composer-tools">
+            <button
+              type="button"
+              className="tool"
+              disabled={offline}
+              {...tip(t("composer.attach"))}
+              aria-label={t("composer.attach")}
+              onClick={() => fileInput.current?.click()}
+            >
+              <Icon name="attach" size={18} />
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={offline}
+              {...tip(t("composer.mention"))}
+              aria-label={t("composer.mention")}
+              onClick={() => {
+                const el = input.current!;
+                el.focus();
+                const head = el.value.slice(0, el.selectionStart);
+                if (!/(^|[^\w/])@$/.test(head)) {
+                  el.setRangeText(
+                    (head && !/\s$/.test(head) ? " " : "") + "@",
+                    el.selectionStart,
+                    el.selectionEnd,
+                    "end",
+                  );
+                  setText(el.value);
+                }
+                requestAnimationFrame(refreshMenu);
+              }}
+            >
+              <Icon name="at" size={18} />
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                if (e.target.files) addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <span className="composer-gap" />
+            <span className="composer-target clip" role={failed ? "alert" : undefined} {...tip(failed)}>
+              {target}
+            </span>
+            <button
+              type="button"
+              disabled={!ready || offline}
+              aria-busy={sending}
+              ref={sendBtn}
+              className={`tool send ${ready && !offline ? "primary" : ""}`}
+              {...tip(failed ? t("common:action.retry") : t("composer.send"))}
+              aria-label={failed ? t("common:action.retry") : t("composer.send")}
+              onClick={send}
+            >
+              <Icon name={failed ? "retry" : "send"} size={18} />
+            </button>
+          </div>
+          <div className="drop-hint">
             <Icon name="attach" size={18} />
-          </button>
-          <button
-            type="button"
-            className="tool"
-            disabled={offline}
-            {...tip(t("composer.mention"))}
-            aria-label={t("composer.mention")}
-            onClick={() => {
-              const el = input.current!;
-              el.focus();
-              const head = el.value.slice(0, el.selectionStart);
-              if (!/(^|[^\w/])@$/.test(head)) {
-                el.setRangeText(
-                  (head && !/\s$/.test(head) ? " " : "") + "@",
-                  el.selectionStart,
-                  el.selectionEnd,
-                  "end",
-                );
-                setText(el.value);
-              }
-              requestAnimationFrame(refreshMenu);
-            }}
-          >
-            <Icon name="at" size={18} />
-          </button>
-          <input
-            ref={fileInput}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              if (e.target.files) addFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <span className="composer-gap" />
-          <span className="composer-target clip" role={failed ? "alert" : undefined} {...tip(failed)}>
-            {target}
-          </span>
-          <button
-            type="button"
-            disabled={!ready || offline}
-            aria-busy={sending}
-            ref={sendBtn}
-            className={`tool send ${ready && !offline ? "primary" : ""}`}
-            {...tip(failed ? t("common:action.retry") : t("composer.send"))}
-            aria-label={failed ? t("common:action.retry") : t("composer.send")}
-            onClick={send}
-          >
-            <Icon name={failed ? "retry" : "send"} size={18} />
-          </button>
-        </div>
-        <div className="drop-hint">
-          <Icon name="attach" size={18} />
-          {t("composer.dropHint")}
+            {t("composer.dropHint")}
+          </div>
         </div>
         {menu && items.length > 0 && (
           <div className="picker">

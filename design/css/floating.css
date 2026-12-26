@@ -15,12 +15,30 @@ body > #quattro-filters {
   -webkit-backdrop-filter: var(--filter-composer);
   backdrop-filter: var(--filter-composer);
 }
-:is(.action-pop, .select-pop, .thread-pop, .menu, .picker) {
+/* (whatever has `--surface-menu` is here too: without the blur its glass is only thin) */
+:is(
+  .action-pop,
+  .select-pop,
+  .thread-pop,
+  .decision-list,
+  .collection-menu,
+  .ancestors-menu,
+  .menu,
+  .picker
+) {
   -webkit-backdrop-filter: var(--filter-menu);
   backdrop-filter: var(--filter-menu);
 }
 /* a list over a dialog is solid: what blurs under it is the dialog's own buttons */
-dialog :is(.action-pop, .select-pop, .menu, .picker) {
+dialog
+  :is(
+    .action-pop,
+    .select-pop,
+    .collection-menu,
+    .ancestors-menu,
+    .menu,
+    .picker
+  ) {
   /* so its quiet words need not stand out as over glass */
   --dim: var(--text-4);
   background: var(--surface-over);
@@ -31,7 +49,19 @@ dialog :is(.action-pop, .select-pop, .menu, .picker) {
   -webkit-backdrop-filter: var(--filter-pill);
   backdrop-filter: var(--filter-pill);
 }
-:is(.action-pop, .select-pop, .thread-pop, .menu, .picker, .composer, .group-head, .jump-latest) {
+:is(
+  .action-pop,
+  .select-pop,
+  .thread-pop,
+  .decision-list,
+  .collection-menu,
+  .ancestors-menu,
+  .menu,
+  .picker,
+  .composer,
+  .group-head,
+  .jump-latest
+) {
   --ink: var(--floating-ink);
   --body-ink: var(--floating-ink);
   --dim: var(--floating-meta);
