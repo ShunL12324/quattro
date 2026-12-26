@@ -33,9 +33,9 @@ export type Joint = (typeof JOINTS)[number];
 
 /** Where the joints are when somebody just stands. */
 export const HIP = 0.12;
-export const NECK = 0.33;
-export const SHOULDER = [0.12, 0.29] as const;
-export const ARM = 0.15;
+export const NECK = 0.42;
+export const SHOULDER = [0.125, 0.37] as const;
+export const ARM = 0.17;
 /** The middle of the head above the neck. */
 export const FACE = 0.27;
 
@@ -147,22 +147,22 @@ function slab(w: number, h: number, d: number, r: number) {
 // ---- the body
 
 const girth = (y: number) =>
-  y < 0.17 ? 0.17 * Math.sqrt(Math.max(0, 1 - ((0.17 - y) / 0.125) ** 2)) : 0.17 - 0.06 * smooth(0.17, 0.38, y);
+  y < 0.18 ? 0.185 * Math.sqrt(Math.max(0, 1 - ((0.18 - y) / 0.135) ** 2)) : 0.185 - 0.07 * smooth(0.18, 0.47, y);
 
 function body(m: Made, l: Look) {
   const wide = l.wide ?? 1;
   const points = Array.from({ length: 22 }, (_, i) => {
-    const y = 0.046 + (0.334 * i) / 21;
+    const y = 0.046 + (0.424 * i) / 21;
     return new Vector2(Math.max(0.001, girth(y)), y - HIP);
   });
   const bean = new LatheGeometry(points, 28).scale(wide, 1, wide * 0.92);
-  m.add("body", l.color, bean, "matt", (y) => 0.34 * smooth(0.13, 0.22, y));
+  m.add("body", l.color, bean, "matt", (y) => 0.34 * smooth(0.22, 0.31, y));
   for (const [arm, hand, leg] of [
     ["armA", "handA", "legA"],
     ["armB", "handB", "legB"],
   ] as const) {
-    m.add(arm, l.color, new CapsuleGeometry(0.052, ARM - 0.02, 5, 12).translate(0, 0.01 - ARM / 2, 0));
-    m.add(hand, l.light, ball([0.06, 0.06, 0.06], [0, 0, 0], 18));
+    m.add(arm, l.color, new CapsuleGeometry(0.06, ARM - 0.02, 5, 12).translate(0, 0.01 - ARM / 2, 0));
+    m.add(hand, l.light, ball([0.066, 0.066, 0.066], [0, 0, 0], 18));
     m.add(leg, l.color, new CapsuleGeometry(0.06, 0.03, 4, 12).translate(0, -0.03, 0));
     m.add(leg, l.light, ball([0.07, 0.046, 0.095], [0, -HIP + 0.046, 0.026], 14));
   }
@@ -176,7 +176,7 @@ const glass = (x: number, y: number) => {
   return MASK.z + rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - ((y - MASK.y) / ry) ** 2));
 };
 /** Where an eye is, from the middle of the head. */
-export const EYE = [0.105, -0.045] as const;
+export const EYE = [0.094, -0.02] as const;
 const bow = (s: number, up: number): Spot[] =>
   [-1, -0.6, 0, 0.6, 1].map((t) => {
     const [x, y] = [s * EYE[0] + t * 0.054, EYE[1] + up * (0.5 - t * t)];
@@ -238,7 +238,7 @@ function head(m: Made, figure: string, l: Look) {
     m.add("shut", LIT, cord(bow(s, -0.042), 0.0175), "lit");
     // (high towards the middle: worried)
     const brow = [0, 1].map((t): Spot => {
-      const [bx, by] = [s * (0.06 + t * 0.085), 0.076 - t * 0.045];
+      const [bx, by] = [s * (0.05 + t * 0.085), 0.098 - t * 0.045];
       return [bx, by, glass(bx, by) + 0.003];
     });
     m.add("brows", LIT, cord(brow, 0.0135), "lit");
@@ -260,7 +260,7 @@ function things(m: Made) {
       .rotateX(-Math.PI / 2)
       .translate(0, 0, -0.11),
   );
-  m.add("laptop", "#e8edf4", slab(0.36, 0.23, 0.022, 0.025).rotateX(0.25).translate(0, 0.115, 0.03));
+  m.add("laptop", "#dde6f1", slab(0.36, 0.23, 0.022, 0.025).rotateX(0.25).translate(0, 0.115, 0.03), "lit");
   m.add("laptop", BLUE, ball([0.03, 0.03, 0.006], [0, 0.115, 0.044], 14).rotateX(0));
   // a book, open towards the person; the eye above them sees its pages, too
   for (const s of [-1, 1]) {
@@ -404,4 +404,4 @@ export function shapeOf(figure: string): BufferGeometry {
   }
   return g;
 }
-export const sizeOf = (figure: string) => LOOKS[figure].tall ?? 1;
+export const sizeOf = (figure: string) => 0.94 * (LOOKS[figure].tall ?? 1);
