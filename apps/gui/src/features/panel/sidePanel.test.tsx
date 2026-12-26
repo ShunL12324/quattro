@@ -133,15 +133,19 @@ it("calls a card a step on its page in a thread, and a task elsewhere", async ()
   expect(await page(9)).toContain("Task record");
 });
 
-it("a thread whose word to the boss has no answer waits for them, one click from that message", async () => {
+it("a thread waits for the boss with a word to them until they read it, one click from that message", async () => {
   const jump = vi.spyOn(focus, "goTo").mockResolvedValue();
   const to_boss = { message: 40, who: "bo", text: "Blue or green" };
   const at3 = group(3, { project: 1, work: { ...work, state: "idle", steps: { done: 0, total: 0 }, to_boss } });
-  Object.assign(getState(), { groups: [...groups.slice(0, 2), at3] });
+  Object.assign(getState(), { groups: [...groups.slice(0, 2), at3], seen: { 3: 39 } });
   await show(3);
   expect(host.querySelector(".rp-top")!.textContent).toContain("Waiting for you");
   await click(".rp-state-ask");
   expect(jump).toHaveBeenCalledWith(3, 40);
+  Object.assign(getState(), { seen: { 3: 40 } });
+  await show(2);
+  await show(3);
+  expect(host.querySelector(".rp-top")!.textContent).not.toContain("Waiting for you");
   jump.mockRestore();
 });
 

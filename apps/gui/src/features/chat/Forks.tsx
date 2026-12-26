@@ -6,7 +6,7 @@ import { goTo } from "../../lib/focus";
 import { plain } from "../../lib/format";
 import { useNewLook } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
-import { threadTitle, waitingIn } from "../../lib/threads";
+import { threadTitle, toBossOf } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
 
 const useGroup = (id: number | undefined) => useStore((s) => s.groups.find((g) => g.id === id));
@@ -103,8 +103,9 @@ function Fork({ id }: { id: number }) {
   const { t } = useTranslation(["app", "common"]);
   const g = useGroup(id);
   const newLook = useNewLook();
+  const seen = useStore((s) => s.seen);
   if (!g) return null;
-  const needs = !g.closed_at && waitingIn(g, newLook) > 0;
+  const needs = !g.closed_at && (!!g.waiting || (newLook && !!toBossOf(g, seen)));
   const state = g.closed_at
     ? t("threads.closed")
     : needs

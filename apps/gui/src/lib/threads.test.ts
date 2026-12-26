@@ -6,13 +6,14 @@ import { setPref } from "./prefs";
 import {
   arrange,
   draftThread,
+  type Seen,
   several,
   standingOf,
   stateOf,
   takesWork,
   threadsOn,
   threadTitle,
-  waitingIn,
+  toBossOf,
 } from "./threads";
 
 const main = { id: 1, name: "app", created_at: "2026-12-24T08:00:00Z", threads: true } as Group;
@@ -99,31 +100,38 @@ it("in the new look what failed or was stopped is apart from the questions, and 
   ]);
 });
 
-it("a message to the boss without an answer makes a thread at rest wait for them, in the new look only", () => {
-  const to_boss = { message: 40, who: "mira", text: "Blue or green" };
-  const asks = (state: ThreadState, more: Partial<Group> = {}) =>
+it("a message to the boss makes a thread at rest wait for them until they have read it, in the new look only", () => {
+  const to = (message: number) => ({ message, who: "mira", text: "Blue or green" });
+  const says = (state: ThreadState, more: Partial<Group> = {}, to_boss: ReturnType<typeof to> | null = to(40)) =>
     thread(2, "2026-12-24T09:00:00Z", {
       work: { state, owner: "kai", holders: [], waiting_on: [], after: [], to_boss } as unknown as ThreadWork,
       ...more,
     });
-  const part = (g: Group) => arrange([g], true)[0].part;
-  const list: [Group, string, string, number][] = [
-    [asks("idle"), "quiet", "needs", 1],
-    [asks("stopped"), "quiet", "needs", 1],
-    [asks("stopped", { failed: ["kai"] }), "failed", "failed", 0],
-    [asks("stopped", { stopped: ["kai"] }), "stopped", "stopped", 0],
-    [asks("asks", { waiting: 2 }), "asks", "needs", 2],
-    [asks("idle", { closed_at: "2026-12-24T10:00:00Z" }), "done", "done", 0],
+  const how = (g: Group, seen: Seen) => [
+    standingOf(g, seen),
+    arrange([g], true, seen)[0].part,
+    toBossOf(g, seen)?.message,
   ];
-  for (const [g, standing, where, count] of list)
-    expect([standingOf(g), part(g), waitingIn(g, true)]).toEqual([standing, where, count]);
-
-  // the boss answered, or an older daemon
-  const answered = asks("idle");
-  delete answered.work!.to_boss;
-  expect([standingOf(answered), waitingIn(answered, true)]).toEqual(["idle", 0]);
+  const unread = ["quiet", "needs", 40];
+  const rest = ["idle", "still", undefined];
+  // never opened, read up to the one before, read in another thread only
+  for (const seen of [{}, { 2: 39 }, { 3: 99 }] as Seen[]) expect(how(says("idle"), seen)).toEqual(unread);
+  // read, or more after it was
+  for (const seen of [{ 2: 40 }, { 2: 41 }]) expect(how(says("idle"), seen)).toEqual(rest);
+  // read, then a newer one
+  expect(how(says("idle", {}, to(52)), { 2: 40 })).toEqual(["quiet", "needs", 52]);
+  // answered, or an older daemon
+  expect(how(says("idle", {}, null), {})).toEqual(rest);
+  // a decision beside it waits, read or not
+  for (const seen of [{}, { 2: 99 }] as Seen[])
+    expect(how(says("asks", { waiting: 2 }), seen)).toEqual(["asks", "needs", undefined]);
+  // one whose owner stopped without a result waits as before
+  expect(how(says("stopped"), { 2: 99 }).slice(0, 2)).toEqual(["quiet", "needs"]);
+  expect(how(says("stopped", { failed: ["kai"] }), {})).toEqual(["failed", "failed", undefined]);
+  expect(how(says("stopped", { stopped: ["kai"] }), {})).toEqual(["stopped", "stopped", undefined]);
+  expect(how(says("idle", { closed_at: "2026-12-24T10:00:00Z" }), {})).toEqual(["done", "done", undefined]);
   // without the switch nothing changes
-  expect([arrange([asks("idle")])[0].part, waitingIn(asks("idle"), false)]).toEqual(["still", 0]);
+  expect(arrange([says("idle")])[0].part).toBe("still");
 });
 
 it("a project's own chat is Headquarters in the new look, with its threads as tasks or not", () => {
