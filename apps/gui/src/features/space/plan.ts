@@ -286,7 +286,7 @@ function place(
   });
   const make = (id: number): Node => {
     if (id === GOAL) {
-      const k = 1.25 * plate * big;
+      const k = 0.95 * plate * big;
       return { ...blank(id, "goal"), k, w: 104 * k, d: 104 * k };
     }
     const s = steps.get(id)!;
@@ -541,7 +541,7 @@ function place(
         Math.min(70 * air, far * 0.3) +
         Math.min(90 * u, (spare * share[i - 1]) / parts);
       // (the words at a step reach over its plate, up to where its paths turn to the side)
-      const over = words[i - 1] && words[i - 1] + 26 * air;
+      const over = words[i - 1] && words[i - 1] + 36 * air;
       const free = Math.max(usual, over);
       const solid = deep[i - 1] / 2 + deep[i] / 2;
       // (rows that were neighbours stay as far apart as they were, as long as there is any room between them)
@@ -566,7 +566,10 @@ function place(
       const { x } = b;
       const [x0] = p[p.length - 1];
       // between two rows it swings over; beside plates and words it is straight
-      const z0 = grid[row - 1][0].z - deep[row - 1] / 2 - words[row - 1];
+      // (only where there are words on its way over: without them it takes all the room for a soft bend)
+      const [low, high] = [Math.min(x0, x) - LANE, Math.max(x0, x) + LANE];
+      const said = grid[row - 1].filter((n) => n.words && n.x + n.r > low && n.x + n.w / 2 < high);
+      const z0 = grid[row - 1][0].z - deep[row - 1] / 2 - Math.max(0, ...said.map((n) => n.words));
       const z1 = grid[row][0].z + deep[row] / 2;
       if (Math.abs(x - x0) > 1)
         for (let j = 0; j <= 14; j++) {
