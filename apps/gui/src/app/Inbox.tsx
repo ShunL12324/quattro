@@ -7,11 +7,12 @@ import { useTranslation } from "react-i18next";
 import { GroupMark, Icon } from "../design";
 import { Decision } from "../features/chat/Decision";
 import { type Group, groupRef, type Message } from "../lib/api";
-import { focusChatMessage } from "../lib/focus";
+import { goTo } from "../lib/focus";
 import { fullTime, hhmm, shownName } from "../lib/format";
 import { actions, ChatGroup, useStore } from "../lib/store";
 import { projectOf, several, threadTitle } from "../lib/threads";
 import { Dialog } from "../ui/Dialog";
+import { PaneState } from "../ui/PaneState";
 import { tip } from "../ui/tooltip";
 
 interface AnsweredRecord {
@@ -101,14 +102,15 @@ export function Inbox({ onClose }: { onClose: () => void }) {
   const loading = !!api && missing.length > 0;
   const jumpTo = (groupId: number, messageId: number) => {
     onClose();
-    void actions.open(groupId).then(() => focusChatMessage(groupId, messageId, "smooth"));
+    actions.closeMember();
+    void goTo(groupId, messageId);
   };
 
   return (
-    <Dialog name="inbox" title={t("rail.inbox")} onClose={onClose}>
+    <Dialog name="inbox" title={t("rail.inbox")} focusField={false} onClose={onClose}>
       <div className="inbox-dialog">
         {loading && items.length === 0 ? (
-          <div className="inbox-loading">{t("inbox.loading")}</div>
+          <PaneState text={t("inbox.loading")} loading />
         ) : items.length === 0 ? (
           <div className="inbox-empty">
             <span className="inbox-done-mark" aria-hidden="true">

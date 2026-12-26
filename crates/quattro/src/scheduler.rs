@@ -289,8 +289,9 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     let my_cards: Vec<_> =
         cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done").cloned().collect();
     // the turn works on the card it was woken for, else on the member's one card in progress, if it
-    // has exactly one (not a parent). Known from the start: a turn can fail before it begins the card
-    let doing: Vec<_> = my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty()).collect();
+    // has exactly one (not a parent, not handed in). Known from the start: a turn can fail before it begins the card
+    let doing: Vec<_> =
+        my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty() && !c.handed_in()).collect();
     let only = if let [one] = doing[..] { Some(one.id) } else { None };
     if let Some(card) = woken_for(&pending, &my_cards).or(only) {
         db.set_run_card(run.id, Some(card))?;
@@ -526,14 +527,19 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             }
         };
         // the turn's steps and changed files, on the run (a turn followed on goes on from its counts)
-        let stats = std::sync::Mutex::new(Stats {
-            steps: t.run.steps,
-            files: t.run.files.clone(),
-            tokens: t.run.tokens,
-            context: t.run.context,
-        });
+        let stats = std::sync::Mutex::new(Stats { steps: t.run.steps, files: t.run.files.clone() });
         let scratch = app.scratch_dir(member_id);
         let (run_id, group_id) = (t.run.id, t.group.id);
+        let upgrade = t.adopt.is_some() && t.run.tokens.is_some() && app.db().needs_counters(run_id).unwrap_or(false);
+        if let Some(tokens) = t.run.tokens.filter(|_| upgrade) {
+            let (path, engine) = (log_path.clone(), t.run.engine.clone());
+            let old = tokio::task::spawn_blocking(move || engine::old_counters(&path, &engine, tokens)).await;
+            if let Ok(Some(counters)) = old
+                && let Err(e) = app.db().restore_counters(run_id, counters)
+            {
+                eprintln!("quattro: restoring token counters for run {run_id}: {e:#}");
+            }
+        }
         let step = |files: Vec<String>| {
             // (the step before is done, this one has hardly begun)
             t.pausing.safe_point(&t.stop);
@@ -546,22 +552,16 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                 app.emit(Event::Run { group_id, run });
             }
         };
-        let usage = |used: crate::model::Usage, context: Option<crate::model::ContextUse>| {
-            let (tokens, context) = {
-                let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
-                if !used.is_zero() {
-                    s.tokens.get_or_insert_default().add(&used);
-                }
-                if let Some(c) = context {
-                    s.context = Some(c);
-                    if let Some(size) = c.size {
-                        crate::alerts::context(&app, &t.member, c.used, size);
-                    }
-                }
-                (s.tokens, s.context)
-            };
-            if let Ok(run) = app.db().set_run_usage(run_id, tokens.as_ref(), context.as_ref()) {
-                app.emit(Event::Run { group_id, run });
+        let usage = |report: Option<crate::model::TokenReport<'_>>, context: Option<crate::model::ContextUse>| {
+            if let Some(c) = context
+                && let Some(size) = c.size
+            {
+                crate::alerts::context(&app, &t.member, c.used, size);
+            }
+            let saved = app.db().record_usage(run_id, report, context);
+            match saved {
+                Ok(run) => app.emit(Event::Run { group_id, run }),
+                Err(e) => eprintln!("quattro: recording usage for run {run_id}: {e:#}"),
             }
         };
         let quota = |q: crate::quota::Quota| app.quota.report(&app, q, true);
@@ -731,8 +731,6 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
 struct Stats {
     steps: i64,
     files: Vec<String>,
-    tokens: Option<crate::model::Usage>,
-    context: Option<crate::model::ContextUse>,
 }
 
 impl Stats {
@@ -792,6 +790,7 @@ fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
 mod tests {
     use super::*;
     use crate::app::Config;
+    use crate::model::{Said, SaidKind};
     use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
 
     fn idle_for(now: Instant, engine: &str, minutes: u64) -> Idle {
@@ -851,7 +850,7 @@ mod tests {
     #[test]
     fn steps_and_the_files_they_change() {
         let (cwd, scratch) = (Path::new("/work/app"), Path::new("/home/q/members/3/scratch"));
-        let mut s = Stats { steps: 2, files: vec!["/work/app/a.rs".into()], ..Default::default() };
+        let mut s = Stats { steps: 2, files: vec!["/work/app/a.rs".into()] };
         s.add(vec![], cwd, scratch);
         s.add(vec!["src/b.rs".into(), "/work/app/a.rs".into()], cwd, scratch);
         s.add(vec!["/home/q/members/3/scratch/note.md".into()], cwd, scratch);
@@ -882,16 +881,28 @@ mod tests {
             c.id
         };
         let one = doing("one");
+        let points = CardPatch { body: Some("- [x] a\n- [ ] b".into()), ..Default::default() };
+        app.update_card(g.id, BOSS, one, points).unwrap();
+        let told = std::cell::RefCell::new(String::new());
         let turn = |text: &str| {
             app.post(g.id, BOSS, text, &MessageExtra::default()).unwrap();
             let kai = app.member(g.id, "kai").unwrap();
             let t = prepare(&app, &kai).unwrap();
+            told.replace(t.prompt);
             app.db().run(t.run.id).unwrap().card_id
         };
         assert_eq!(turn("@kai go"), Some(one));
+        assert!(
+            told.borrow().contains("] one (kai)\n  1. [x] a\n  2. [ ] b\n  (`quattro tick N`"),
+            "{}",
+            told.borrow()
+        );
         let two = doing("two");
         assert_eq!(turn("@kai and now"), Some(two), "just given");
         assert_eq!(turn("@kai and now"), None);
+        let step = Some(Said { kind: SaidKind::Finished, card: Some(two), answers: None });
+        app.post(g.id, "kai", "It works.", &MessageExtra { step, ..Default::default() }).unwrap();
+        assert_eq!(turn("@kai and now"), Some(one), "the other one is handed in");
         let _ = std::fs::remove_dir_all(&home);
     }
 

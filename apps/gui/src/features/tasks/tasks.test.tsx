@@ -3,11 +3,13 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type Card, type Member } from "../../lib/api";
+import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
+import { stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskDetail } from "./TaskDetail";
 import { TaskRow } from "./TaskRow";
+import { toneOf } from "./tone";
 
 const createCardSpy = vi.fn();
 const updateCardSpy = vi.fn();
@@ -16,9 +18,11 @@ const openCardSpy = vi.fn();
 const closeTaskSpy = vi.fn();
 const loadCardBodySpy = vi.fn();
 const setStageOpenSpy = vi.fn();
+const openMemberSpy = vi.fn();
+const showMemberLogSpy = vi.fn();
 
 // the fixtures are hoisted with the vi.mock factories that read them
-const { MEMBERS, CARDS } = vi.hoisted(() => {
+const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
   const MEMBERS: Member[] = [
     { name: "lead", role: "Lead", engine: "claude", status: "idle", is_lead: true } as Member,
     { name: "iris", role: "Design", engine: "codex", status: "working", is_lead: false } as Member,
@@ -80,8 +84,27 @@ const { MEMBERS, CARDS } = vi.hoisted(() => {
       created_at: "2026-12-15T10:01:00Z",
       updated_at: "2026-12-15T10:02:00Z",
     },
+    {
+      id: 9,
+      group_id: 1,
+      title: "Earlier prerequisite",
+      body: "",
+      status: "doing",
+      flags: [],
+      assignee: "mira",
+      parent: null,
+      children: [],
+      after: [],
+      waiting_on: [],
+      unblocks: [11],
+      usage: null,
+      created_by: "lead",
+      created_at: "2026-12-15T09:50:00Z",
+      updated_at: "2026-12-15T09:55:00Z",
+    },
   ];
-  return { MEMBERS, CARDS };
+  const STORE_STATE: { messages: Message[]; asks: Message[] } = { messages: [], asks: [] };
+  return { MEMBERS, CARDS, STORE_STATE };
 });
 
 vi.mock("react-i18next", () => ({
@@ -113,7 +136,12 @@ vi.mock("../../lib/store", () => {
     groups: [],
     cards: { 1: CARDS },
     members: { 1: MEMBERS },
-    messages: { 1: [] },
+    get messages() {
+      return { 1: STORE_STATE.messages };
+    },
+    get asks() {
+      return { 1: STORE_STATE.asks };
+    },
     openCard: null,
     taskDetail: 10,
   };
@@ -127,6 +155,8 @@ vi.mock("../../lib/store", () => {
       closeTask: (...args: unknown[]) => closeTaskSpy(...args),
       loadCardBody: (...args: unknown[]) => loadCardBodySpy(...args),
       setStageOpen: (...args: unknown[]) => setStageOpenSpy(...args),
+      openMember: (...args: unknown[]) => openMemberSpy(...args),
+      showMemberLog: (...args: unknown[]) => showMemberLogSpy(...args),
       fail: vi.fn(),
       draft: vi.fn(),
     },
@@ -145,6 +175,10 @@ beforeEach(() => {
   closeTaskSpy.mockReset();
   loadCardBodySpy.mockReset().mockResolvedValue(undefined);
   setStageOpenSpy.mockReset();
+  openMemberSpy.mockReset();
+  showMemberLogSpy.mockReset();
+  STORE_STATE.messages = [];
+  STORE_STATE.asks = [];
 
   const proto = HTMLElement.prototype as HTMLElement & {
     showPopover: () => void;
@@ -450,5 +484,239 @@ describe("Silver D6 tasks", () => {
     const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
     expect(page.querySelector(".state-word")?.textContent).toBe("common:stage.dropped");
     expect(page.querySelector(".task-why")?.textContent).toBe("Nobody needs it");
+  });
+
+  it("explains why a task stands still (boss ask, open problem, failed turn, named prerequisites) and orders description before subtasks", async () => {
+    const askMsg = {
+      id: 501,
+      group_id: 1,
+      sender: "iris",
+      text: "Should checkout accept gift cards?",
+      kind: "ask",
+      created_at: "2026-12-15T10:10:00Z",
+      meta: { options: ["Yes", "No"] },
+    } as unknown as Message;
+    STORE_STATE.asks = [askMsg];
+
+    const needsCard: Card = {
+      ...CARDS[0],
+      flags: ["needs"],
+      asks: 501,
+      open: { kind: "problem", by: "iris", at: "2026-12-15T10:12:00Z", message: 502, text: "Gateway timed out" },
+    };
+    render(<TaskDetail card={needsCard} />);
+    let page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.needs");
+    const holds = [...page.querySelectorAll(".task-hold")];
+    expect(holds).toHaveLength(2);
+    expect(holds[0]?.textContent).toContain("Should checkout accept gift cards?");
+    expect(holds[1]?.textContent).toContain("Gateway timed out");
+    // Description precedes subtasks in DOM order
+    const summary = page.querySelector(".task-summary")!;
+    const subtasksSec = page.querySelector(".subtask-sec")!;
+    expect(summary.compareDocumentPosition(subtasksSec) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Clicking Answer closes the task page to jump to chat
+    act(() => holds[0]!.querySelector<HTMLButtonElement>("button")!.click());
+    expect(closeTaskSpy).toHaveBeenCalled();
+
+    // Clicking the owner opens the member window
+    act(() => page.querySelector<HTMLButtonElement>(".task-owner-line")!.click());
+    expect(openMemberSpy).toHaveBeenCalledWith("iris", 1);
+
+    // Failed turn on a blocked task shows error + Open log, and names unmet prerequisites once (not duplicated in CardLinks)
+    STORE_STATE.asks = [];
+    STORE_STATE.messages = [
+      {
+        id: 601,
+        group_id: 1,
+        sender: "system",
+        text: "",
+        kind: "system",
+        created_at: "2026-12-15T10:20:00Z",
+        meta: {
+          code: "turn_failed",
+          params: { member: "mira", error: "429 quota exceeded", run: 77, card: { id: 11 } },
+        },
+      } as unknown as Message,
+    ];
+    if (root) act(() => root!.unmount());
+    render(<TaskDetail card={CARDS[1]} />);
+    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.blocked");
+    const failedHold = page.querySelector<HTMLElement>(".task-hold.bad")!;
+    expect(failedHold.textContent).toContain("429 quota exceeded");
+    expect(page.querySelector(".waiting-chip")?.textContent).toContain("Earlier prerequisite");
+    // Parent and unmet waiting_on are not repeated in CardLinks
+    expect(page.querySelector(".card-links")).toBeNull();
+    // Clicking Open log calls showMemberLog with (member, run, group_id)
+    act(() => failedHold.querySelector<HTMLButtonElement>("button")!.click());
+    expect(showMemberLogSpy).toHaveBeenCalledWith("mira", 77, 1);
+
+    // toneOf agrees with TaskDetail for open problems and questions
+    expect(toneOf({ ...CARDS[0], open: { kind: "problem", by: "iris", at: "", message: 1, text: "x" } })).toBe("bad");
+    expect(toneOf({ ...CARDS[0], open: { kind: "question", by: "iris", at: "", message: 2, text: "x" } })).toBe("warn");
+  });
+
+  it("shows a retryable PaneState when a left-out body fails to load, and submits NewTaskDialog on Enter", async () => {
+    loadCardBodySpy.mockRejectedValueOnce(new Error("network down")).mockResolvedValueOnce(undefined);
+    const card = { ...CARDS[2], body_left_out: true };
+    render(<TaskDetail card={card} />);
+    await act(async () => {});
+    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    const retryBtn = page.querySelector<HTMLButtonElement>('[data-state="failed"] button')!;
+    expect(retryBtn).toBeTruthy();
+    await act(async () => retryBtn.click());
+    expect(loadCardBodySpy).toHaveBeenCalledTimes(2);
+
+    if (root) act(() => root!.unmount());
+    const onClose = vi.fn();
+    const el = render(<NewTaskDialog groupId={1} onClose={onClose} />);
+    const titleInput = el.querySelector<HTMLInputElement>("input.input")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setValue.call(titleInput, "Enter submits");
+      titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      titleInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(createCardSpy).toHaveBeenCalledWith(1, expect.objectContaining({ title: "Enter submits" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("keeps the page scroll position when resizing a long description, and marks named waits for truncation", () => {
+    const longCard: Card = {
+      ...CARDS[0],
+      body: Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of a long description`).join("\n"),
+    };
+    render(<TaskDetail card={longCard} />);
+    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+
+    // Named wait flag on subtask rows gets .task-wait.clip so the subtask title keeps room first
+    const waitFlag = page.querySelector<HTMLElement>(".subtask-sec .task-flag.task-wait.clip");
+    expect(waitFlag).toBeTruthy();
+
+    // Open in-place editor
+    const toolsHost = page.querySelector<HTMLElement>(".page-tools")!;
+    act(() => toolsHost.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!.click());
+    act(() => toolsHost.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
+
+    const scroller = page.querySelector<HTMLElement>(".page-body")!;
+    const textarea = page.querySelector<HTMLTextAreaElement>("textarea.task-edit-body")!;
+    scroller.scrollTop = 640;
+
+    // Simulate browser clamping scroller.scrollTop whenever textarea height briefly resets to "auto"
+    Object.defineProperty(textarea, "scrollHeight", {
+      configurable: true,
+      get() {
+        if (textarea.style.height === "auto") scroller.scrollTop = 120;
+        return 1200;
+      },
+    });
+
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    act(() => {
+      setValue.call(textarea, `${longCard.body}\nLine 61`);
+      textarea.setSelectionRange(20, 20);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(scroller.scrollTop).toBe(640);
+    // Cancel so the kept draft for card #1 does not leak into later tests
+    act(() => page.querySelector<HTMLButtonElement>(".task-editor-foot button.ghost")!.click());
+  });
+
+  it("shows outcome, checkpoints, and result in the right order, deduplicates matching body lines, and keeps full text in the editor", async () => {
+    // Old cards without facts render no task-facts container
+    render(<TaskDetail card={CARDS[0]} />);
+    let page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".task-facts")).toBeNull();
+
+    // stripShownFacts edge cases: **Outcome:**, case-insensitive, second Outcome: kept, fenced code kept, mismatched kept
+    const rawBody = [
+      "**Outcome:** Fast search",
+      "Outcome: Second line stays",
+      "- [x] Done step",
+      "* [X] Uppercase X step",
+      "+ [ ] Open step",
+      "- [ ] Different wording stays",
+      "```md",
+      "Outcome: Fast search",
+      "- [x] Done step",
+      "```",
+      "Extra context",
+    ].join("\n");
+    const stripped = stripShownFacts(rawBody, {
+      outcome: "Fast search",
+      checkpoints: [
+        { text: "Done step", done: true, at: "2026-12-15T10:15:00Z" },
+        { text: "Uppercase X step", done: true, at: null },
+        { text: "Open step", done: false, at: null },
+      ],
+    });
+    expect(stripped).toContain("Outcome: Second line stays");
+    expect(stripped).toContain("- [ ] Different wording stays");
+    expect(stripped).toContain("```md\nOutcome: Fast search\n- [x] Done step\n```");
+    expect(stripped).toContain("Extra context");
+    expect(stripped).not.toContain("**Outcome:** Fast search");
+    expect(stripped).not.toContain("* [X] Uppercase X step");
+    expect(stripped).not.toContain("+ [ ] Open step");
+
+    // Running card with 0/3 checkpoints and a ~333-char outcome: full outcome shown, neutral 0/3 count (no %, no warning)
+    const longOutcome =
+      "Customers on mobile and desktop get ranked search results in under 80 ms across 50,000 catalog items while typing, older in-flight queries cancel cleanly so results never jump backwards, keyboard arrow selection stays intact after every keystroke, and the empty-query state returns to recent items with no extra round trip to the server.";
+    const runningWithFacts: Card = {
+      ...CARDS[0],
+      body: `Outcome: ${longOutcome}\n- [ ] Step one\n- [ ] Step two\n- [ ] Step three`,
+      outcome: longOutcome,
+      checkpoints: [
+        { text: "Step one", done: false, at: null },
+        { text: "Step two", done: false, at: null },
+        { text: "Step three", done: false, at: null },
+      ],
+    };
+    if (root) act(() => root!.unmount());
+    render(<TaskDetail card={runningWithFacts} />);
+    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".task-outcome-text")?.textContent).toBe(longOutcome);
+    const factsEl = page.querySelector<HTMLElement>(".task-facts")!;
+    expect(factsEl.querySelector(".board-count")?.textContent).toBe("0/3");
+    expect(factsEl.textContent).not.toContain("%");
+    expect(factsEl.querySelector(".warn, .bad")).toBeNull();
+
+    // Finished card: Result comes before Outcome and Checkpoints; empty-after-strip hides noBody; editor keeps raw body
+    const fullCardBody = "Outcome: Fast search\n- [x] Done step\n- [x] Null time step";
+    const doneWithFacts: Card = {
+      ...CARDS[2],
+      body: fullCardBody,
+      outcome: "Fast search",
+      checkpoints: [
+        { text: "Done step", done: true, at: "2026-12-15T10:15:00Z" },
+        { text: "Null time step", done: true, at: null },
+      ],
+      result: { text: "Merged and verified at 34 ms.", message: 901, by: "iris", at: "2026-12-15T10:30:00Z" },
+    };
+    if (root) act(() => root!.unmount());
+    render(<TaskDetail card={doneWithFacts} />);
+    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+
+    const resultEl = page.querySelector<HTMLElement>(".task-fact-result")!;
+    const blocks = [...page.querySelectorAll<HTMLElement>(".task-fact-block")];
+    expect(resultEl).toBeTruthy();
+    expect(blocks).toHaveLength(2);
+    expect(resultEl.compareDocumentPosition(blocks[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page.querySelectorAll(".task-checkpoint")).toHaveLength(2);
+    expect(page.querySelectorAll(".task-check-at")).toHaveLength(1);
+    expect(page.querySelector(".task-summary")).toBeNull();
+
+    // Clicking View in chat closes task page to jump to result.message
+    act(() => resultEl.querySelector<HTMLButtonElement>("button")!.click());
+    expect(closeTaskSpy).toHaveBeenCalled();
+
+    // Opening editor still shows the complete raw body
+    const moreBtn = page.querySelector<HTMLButtonElement>(".page-tools button[aria-haspopup=menu]")!;
+    act(() => moreBtn.click());
+    act(() => page.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
+    expect(page.querySelector<HTMLTextAreaElement>(".task-editor textarea")!.value).toBe(fullCardBody);
   });
 });

@@ -25,7 +25,10 @@ use tokio::sync::Notify;
 use crate::app::App;
 use crate::changes::{Changes, MAX_ROOTS, Placed, Root, Shared};
 use crate::coded::{Notice, coded};
-use crate::model::{BOSS, Card, CardOpen, Event, Group, Member, Message, Note, Said, SaidKind, Shares, ThreadWork};
+use crate::model::{
+    BOSS, Card, CardOpen, CardResult, Event, Group, Member, Message, Note, Said, SaidKind, Shares, ThreadWork,
+};
+use crate::outcome::Tick;
 use crate::store::{CardPatch, MessageExtra, Store};
 
 /// How long a plain sentence waits for something else to wake its member.
@@ -42,6 +45,8 @@ const BACK: Duration = Duration::from_secs(5);
 const LINE: usize = 200;
 /// How much of a message's beginning is kept with what is open on a card.
 const OPENING: usize = 160;
+/// How much of the line that hands a task in is kept as its result: a long sentence, not a paragraph.
+const RESULT: usize = 300;
 
 /// What a member's words about the work do.
 pub struct Plan {
@@ -82,10 +87,18 @@ pub fn plan(
                 );
             }
             if said.card.is_none() {
-                // their one task in progress, else the one not begun, when that is clear
+                // the task at hand, else the one handed in (this says more of it), else the one not begun,
+                // when that is clear
                 let cards = db.cards_light(group.id)?;
-                let one = |status| only_one(&cards, sender, status);
-                said.card = one("doing").or_else(|| one("todo")).filter(|(_, only)| *only).map(|(id, _)| id);
+                said.card = match at_hand(db, group.id, &cards, sender)? {
+                    AtHand::One(id) => Some(id),
+                    AtHand::Several => None,
+                    AtHand::Nothing => {
+                        let handed_in = only_one(&cards, sender, |c| c.status == "doing");
+                        let first = handed_in.or_else(|| only_one(&cards, sender, |c| c.status == "todo"));
+                        first.filter(|(_, only)| *only).map(|(id, _)| id)
+                    }
+                };
             }
             if let Some(id) = said.card {
                 let c = card(id)?;
@@ -139,31 +152,74 @@ pub fn plan(
     Ok(Plan { to, card, line, said })
 }
 
-/// The first of their cards in this stage, and whether it is the only one.
-fn only_one(cards: &[Card], who: &str, status: &str) -> Option<(i64, bool)> {
-    let mut mine =
-        cards.iter().filter(|c| c.assignee.as_deref() == Some(who) && c.status == status && c.children.is_empty());
+/// The first of their cards like this, and whether it is the only one.
+fn only_one(cards: &[Card], who: &str, like: impl Fn(&Card) -> bool) -> Option<(i64, bool)> {
+    let mut mine = cards.iter().filter(|c| c.assignee.as_deref() == Some(who) && c.children.is_empty() && like(c));
     mine.next().map(|c| (c.id, mine.next().is_none()))
 }
 
-/// The card a question to the boss is about: the one named, else the asker's one card in progress.
+/// What a member means who names no task.
+enum AtHand {
+    One(i64),
+    Several,
+    Nothing,
+}
+
+/// Of their cards in progress and not handed in: the only one, or the one their turn works on.
+fn at_hand(db: &Store, group: i64, cards: &[Card], who: &str) -> Result<AtHand> {
+    let open = |c: &Card| c.status == "doing" && !c.handed_in();
+    Ok(match only_one(cards, who, open) {
+        None => AtHand::Nothing,
+        Some((id, true)) => AtHand::One(id),
+        Some(_) => {
+            let turn = db.turn_of(group, who)?.and_then(|(_, card)| card);
+            only_one(cards, who, |c| open(c) && Some(c.id) == turn).map_or(AtHand::Several, |(id, _)| AtHand::One(id))
+        }
+    })
+}
+
+/// The card a question to the boss is about: the one named, else the one the asker has at hand.
 pub fn asked_on(db: &Store, group: i64, asker: &str, card: Option<i64>) -> Result<Option<i64>> {
     let cards = db.cards_light(group)?;
     match card {
         Some(id) if !cards.iter().any(|c| c.id == id) => bail!("#card-{id} is not a task of this chat"),
         Some(id) => Ok(Some(id)),
-        None => Ok(only_one(&cards, asker, "doing").filter(|(_, only)| *only).map(|(id, _)| id)),
+        None => Ok(match at_hand(db, group, &cards, asker)? {
+            AtHand::One(id) => Some(id),
+            _ => None,
+        }),
     }
 }
 
+/// `quattro tick`: the card named, else the one `by` has at hand. A turn works on what it ticks, and
+/// a card of their own with something true in it has begun.
+pub fn tick(db: &Store, group: i64, by: &str, card: Option<i64>, tick: &Tick) -> Result<Card> {
+    let id = match card {
+        Some(id) => id,
+        None => match at_hand(db, group, &db.cards_light(group)?, by)? {
+            AtHand::One(id) => id,
+            AtHand::Several => bail!("you have several tasks in progress: say which with --card N"),
+            AtHand::Nothing => bail!("you have no task in progress: say which one with --card N"),
+        },
+    };
+    let mut card = db.tick(group, id, tick)?;
+    let begun = !tick.off && !tick.points.is_empty() && card.assignee.as_deref() == Some(by);
+    if begun && card.status == "todo" && card.children.is_empty() {
+        let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+        card = db.update_card(group, id, &doing)?;
+    }
+    db.turn_does(group, by, &card, true)?;
+    Ok(card)
+}
+
 /// How a message begins: its first line with words, as plain text, without whom it is for.
-fn opening(text: &str) -> String {
+fn opening(text: &str, most: usize) -> String {
     let text = crate::im::text::plain(text, crate::im::text::Words::new("en"));
     // (what stands for a heading, a list, a quote or code)
     let mark = |c: char| c.is_whitespace() || "▍│•-*+>".contains(c);
     let mut lines = text.lines().map(|l| crate::app::title_line(l.trim_start_matches(mark)));
     let line = lines.find(|l| !l.is_empty()).unwrap_or_default();
-    match line.char_indices().nth(OPENING) {
+    match line.char_indices().nth(most) {
         Some((cut, _)) => format!("{}…", line[..cut].trim_end()),
         None => line,
     }
@@ -183,12 +239,20 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
             let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
             db.update_card(message.group_id, id, &doing)?;
         }
+        let result = (open == Some(SaidKind::Finished)).then(|| CardResult {
+            text: opening(&message.text, RESULT),
+            message: message.id,
+            by: message.sender.clone(),
+            at: message.created_at.clone(),
+        });
+        // (a message without words says nothing)
+        db.set_card_result(id, result.as_ref().filter(|r| !r.text.is_empty()))?;
     }
     let open = open.map(|kind| CardOpen {
         kind,
         by: message.sender.clone(),
         message: message.id,
-        text: opening(&message.text),
+        text: opening(&message.text, OPENING),
         at: message.created_at.clone(),
     });
     db.set_card_open(message.group_id, id, open.as_ref())?;
@@ -934,6 +998,123 @@ mod tests {
         d.app.close_thread(line.id, "mira", "It is in.", true).unwrap();
         assert_eq!(of(code.id), [format!("- #{} Line · done · owner mira\n  result: It is in.", line.id)]);
         assert!(of(d.main).is_empty() && of(d.thread).is_empty());
+    }
+
+    #[test]
+    fn a_task_carries_its_result() {
+        let d = demo("result");
+        let id = d.app.create_card(d.thread, "kai", "Links", "", Some("mira"), None, &[]).unwrap().id;
+        let result = || d.app.db().card(d.thread, id).unwrap().result;
+        let moved = |status: &str| {
+            let to = CardPatch { status: Some(status.into()), ..Default::default() };
+            d.app.update_card(d.thread, "kai", id, to).unwrap();
+        };
+        let line = format!("The links work{}.", ", also the long ones".repeat(9));
+        assert!(line.len() > OPENING);
+        let done = d.step("mira", &format!("**@kai {line}**\n\nmore"), SaidKind::Finished, None, None).unwrap();
+        let is = CardResult { text: line, message: done.id, by: "mira".into(), at: done.created_at.clone() };
+        assert_eq!(result(), Some(is.clone()));
+        moved("done");
+        assert_eq!(result(), Some(is), "closing it takes nothing away");
+        moved("doing");
+        assert_eq!(result(), None);
+
+        d.step("mira", "Now they do.", SaidKind::Finished, None, None).unwrap();
+        d.step("mira", "Now they all do.", SaidKind::Finished, None, None).unwrap();
+        assert_eq!(result().unwrap().text, "Now they all do.", "said again");
+        d.step("kai", "One does not.", SaidKind::SentBack, Some(id), None).unwrap();
+        assert_eq!(result(), None);
+        d.step("mira", "All of them.", SaidKind::Finished, None, None).unwrap();
+        let drop = CardPatch { dropped: Some("not wanted".into()), ..Default::default() };
+        d.app.update_card(d.thread, "kai", id, drop).unwrap();
+        assert_eq!(result(), None);
+    }
+
+    #[test]
+    fn a_member_ticks_what_is_true() {
+        let d = demo("tick");
+        let add = |title: &str, body: &str| {
+            let id = d.app.create_card(d.thread, "kai", title, body, Some("mira"), None, &[]).unwrap().id;
+            let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+            d.app.update_card(d.thread, "kai", id, doing).unwrap();
+            id
+        };
+        let body = "Outcome: Links work.\n- [ ] a\n- [ ] b\nMore";
+        let one = add("Links", body);
+        d.quiet();
+        let tick = |card: Option<i64>, points: &[usize], off: bool, add: Option<&str>| {
+            let t = Tick { points: points.to_vec(), off, add: add.map(Into::into) };
+            d.app.tick(d.thread, "mira", card, &t)
+        };
+        let card = tick(None, &[2], false, None).unwrap();
+        assert_eq!(card.body, "Outcome: Links work.\n- [ ] a\n- [x] b\nMore");
+        assert_eq!(card.outcome.as_deref(), Some("Links work."));
+        let at = card.checkpoints[1].at.clone().unwrap();
+        assert!(d.since().is_empty(), "wakes nobody");
+
+        // who sends the text again loses no tick
+        let again = CardPatch { body: Some(format!("{body}\n- [ ] c")), ..Default::default() };
+        let card = d.app.update_card(d.thread, "kai", one, again).unwrap();
+        let points: Vec<_> = card.checkpoints.iter().map(|p| (p.text.as_str(), p.done)).collect();
+        assert_eq!(points, [("a", false), ("b", true), ("c", false)]);
+        assert_eq!(card.checkpoints[1].at.as_ref(), Some(&at));
+
+        let card = tick(None, &[2], true, Some("d")).unwrap();
+        assert!(card.body.ends_with("- [ ] b\nMore\n- [ ] c\n- [ ] d") && card.checkpoints[1].at.is_none());
+        let e = tick(None, &[5], false, None).unwrap_err().to_string();
+        assert!(e.contains("4. [ ] d"), "{e}");
+
+        // two at once: both are kept
+        std::thread::scope(|s| {
+            for n in 1..=4 {
+                let tick = &tick;
+                s.spawn(move || tick(None, &[n], false, None).unwrap());
+            }
+        });
+        assert!(d.app.db().card(d.thread, one).unwrap().checkpoints.iter().all(|p| p.done));
+
+        // with two in progress it is the one the turn works on; a tick moves the turn
+        let two = add("Lines", "- [ ] x");
+        assert!(tick(None, &[1], false, None).is_err(), "no guessing");
+        let run = {
+            let db = d.app.db();
+            db.create_run(&db.member_by_name(d.thread, "mira").unwrap(), "").unwrap().id
+        };
+        let on = || d.app.db().run(run).unwrap().card_id;
+        d.step("mira", "Which?", SaidKind::Question, Some(two), None).unwrap();
+        assert_eq!(on(), Some(two), "a turn without a task takes the one asked about");
+        d.step("mira", "How?", SaidKind::Question, Some(one), None).unwrap();
+        assert_eq!(on(), Some(two));
+        tick(Some(one), &[1], true, None).unwrap();
+        assert_eq!(on(), Some(one));
+        assert!(!tick(None, &[2], true, None).unwrap().checkpoints[1].done);
+        // one handed in is not at hand any more
+        let done = d.step("mira", "Links work.", SaidKind::Finished, None, None).unwrap();
+        assert_eq!(done.meta.unwrap()["step"]["card"], one);
+        assert_eq!(tick(None, &[1], false, None).unwrap().id, two);
+    }
+
+    /// #card-1321: the first tick of its own member begins a card.
+    #[test]
+    fn a_tick_begins_a_card() {
+        let d = demo("begin");
+        let id = d.app.create_card(d.thread, "kai", "Links", "- [ ] a\n- [ ] b", Some("mira"), None, &[]).unwrap().id;
+        d.quiet();
+        let tick = |by: &str, card: Option<i64>, points: &[usize], off: bool, add: Option<&str>| {
+            let t = Tick { points: points.to_vec(), off, add: add.map(Into::into) };
+            d.app.tick(d.thread, by, card, &t).map(|c| c.status)
+        };
+        assert!(tick("mira", None, &[1], false, None).is_err(), "not begun: which one is not guessed");
+        assert_eq!(tick("kai", Some(id), &[1], false, None).unwrap(), "todo", "somebody else");
+        assert_eq!(tick("mira", Some(id), &[1], true, None).unwrap(), "todo");
+        assert_eq!(tick("mira", Some(id), &[], false, Some("c")).unwrap(), "todo");
+        assert_eq!(tick("mira", Some(id), &[1], false, None).unwrap(), "doing");
+        assert!(d.since().is_empty(), "wakes nobody");
+        assert_eq!(tick("mira", None, &[2], false, None).unwrap(), "doing");
+        // one that is done stays done
+        let done = CardPatch { status: Some("done".into()), ..Default::default() };
+        d.app.update_card(d.thread, "kai", id, done).unwrap();
+        assert_eq!(tick("mira", Some(id), &[3], false, None).unwrap(), "done");
     }
 
     #[test]

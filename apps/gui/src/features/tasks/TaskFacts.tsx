@@ -1,0 +1,95 @@
+// Task facts from the daemon (outcome, checkpoints, result): three independent components so each can be
+// shown or omitted on its own.
+import { useTranslation } from "react-i18next";
+
+import { Icon } from "../../design";
+import { fullTime, shortWhen, shownName } from "../../lib/format";
+import { tip } from "../../ui/tooltip";
+import { MarkdownBody } from "../chat/Markdown";
+import { SHOW_TASK_FACTS, type TaskCheckpoint, type TaskResultFact } from "./facts";
+import { TaskRing } from "./TaskRing";
+
+export function TaskResult({
+  result,
+  onOpenMessage,
+}: {
+  result: TaskResultFact | null | undefined;
+  onOpenMessage: (messageId: number) => void;
+}) {
+  const { t } = useTranslation("tasks");
+  const text = result?.text?.trim();
+  if (!SHOW_TASK_FACTS.result || !result || !text) return null;
+
+  return (
+    <section className="task-fact-result" aria-label={t("facts.result")}>
+      <div className="task-fact-head">
+        <Icon name="check" size={14} />
+        <span className="task-fact-label">{t("facts.result")}</span>
+        <span className="task-fact-meta">
+          {shownName(result.by)}
+          {" · "}
+          <time dateTime={result.at} {...tip(fullTime(result.at))}>
+            {shortWhen(result.at)}
+          </time>
+        </span>
+        <button type="button" className="btn mini ghost" onClick={() => onOpenMessage(result.message)}>
+          {t("openInChat")}
+        </button>
+      </div>
+      <p className="task-fact-text">{text}</p>
+    </section>
+  );
+}
+
+export function TaskOutcome({ outcome }: { outcome: string | null | undefined }) {
+  const { t } = useTranslation("tasks");
+  const text = outcome?.trim();
+  if (!SHOW_TASK_FACTS.outcome || !text) return null;
+
+  return (
+    <section className="task-fact-block" aria-label={t("facts.outcome")}>
+      <h4>{t("facts.outcome")}</h4>
+      <p className="task-outcome-text">{text}</p>
+    </section>
+  );
+}
+
+export function TaskCheckpoints({
+  checkpoints,
+  names,
+}: {
+  checkpoints: readonly TaskCheckpoint[] | undefined;
+  names: Set<string>;
+}) {
+  const { t } = useTranslation("tasks");
+  if (!SHOW_TASK_FACTS.checkpoints || !checkpoints || checkpoints.length === 0) return null;
+  const doneCount = checkpoints.filter((c) => c.done).length;
+
+  return (
+    <section className="task-fact-block" aria-label={t("facts.checkpoints")}>
+      <h4 className="task-fact-title">
+        {t("facts.checkpoints")}
+        <span className="board-count">
+          {doneCount}/{checkpoints.length}
+        </span>
+      </h4>
+      <ul className="task-checkpoints">
+        {checkpoints.map((cp, i) => (
+          <li key={`${i}:${cp.text}`} className={`task-checkpoint ${cp.done ? "is-done" : ""}`}>
+            <span className="task-check-mark" aria-hidden="true">
+              {cp.done ? <Icon name="done" size={14} /> : <TaskRing percent={0} size={14} tone="muted" />}
+            </span>
+            <div className="task-check-text md">
+              <MarkdownBody text={cp.text} names={names} />
+            </div>
+            {cp.at && (
+              <time className="task-check-at" dateTime={cp.at} {...tip(fullTime(cp.at))}>
+                {shortWhen(cp.at)}
+              </time>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

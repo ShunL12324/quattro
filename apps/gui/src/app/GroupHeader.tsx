@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { animate, arrive } from "../design/motion";
+import { arrive } from "../design/motion";
 import { chatFind, getChatFind, isFindShortcut, useChatFind } from "../features/chat/chatFind";
 import { ChatFindBar } from "../features/chat/ChatFindBar";
 import type { Message } from "../lib/api";
@@ -20,7 +20,6 @@ import { ChatMenu, ThreadHeading } from "./Threads";
 export function GroupHeader() {
   const group = useStore((s) => s.groups.find((g) => g.id === s.active));
   const host = useStore((s) => (group?.host === undefined ? undefined : s.hosts.find((h) => h.id === group.host)));
-  const order = useStore((s) => s.groups.map((g) => g.id).join());
   const find = useChatFind();
   const id = group?.id;
   const [renaming, setRenaming] = useState<number | null>(null);
@@ -61,29 +60,27 @@ export function GroupHeader() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // A group switch: the heading arrives from the side of the rail the selection came from. Between
-  // threads of one project the tools stay: only the title is new.
+  // A project switch: the heading arrives from the side of the rail the selection came from.
+  // Between threads of one project, keep the header still (design/page-rules.md).
   useLayoutEffect(() => {
     const before = shown.current;
     shown.current = id ?? null;
     if (before === null || id === undefined || before === id) return;
-    const groups = getState().groups;
-    const sameProject = mainOf(groups, before) === mainOf(groups, id);
-    if (sameProject) {
-      const title = inner.current?.querySelector("h2");
-      animate(
-        title,
-        [
-          { opacity: 0, translate: "0 3px" },
-          { opacity: 1, translate: "none" },
-        ],
-        "fade",
-      );
-      return;
-    }
-    const ids = order.split(",").map(Number);
-    arrive(inner.current, 0, ids.indexOf(id) < ids.indexOf(before) ? -10 : 10);
-  }, [id, order]);
+    const { groups, hosts } = getState();
+    const prevProject = mainOf(groups, before);
+    const nextProject = mainOf(groups, id);
+    if (prevProject === nextProject) return;
+    const railOrder = [
+      ...groups.filter((g) => g.host === undefined && g.project === undefined).map((g) => g.id),
+      ...hosts
+        .filter((h) => h.name)
+        .flatMap((h) => groups.filter((g) => g.host === h.id && g.project === undefined).map((g) => g.id)),
+    ];
+    const fromIdx = railOrder.indexOf(prevProject);
+    const toIdx = railOrder.indexOf(nextProject);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+    arrive(inner.current, 0, toIdx < fromIdx ? -10 : 10);
+  }, [id]);
 
   if (!group) return null;
 
@@ -191,7 +188,6 @@ function DecisionPin({ groupId }: { groupId: number }) {
       el.style.maxHeight = `${Math.max(70, window.innerHeight - r.bottom - 20)}px`;
     };
     place();
-    arrive(el, 0, -6);
     el.querySelector("button")?.focus({ preventScroll: true });
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
@@ -241,6 +237,27 @@ function DecisionPin({ groupId }: { groupId: number }) {
         role="group"
         aria-label={t("header.decisionList")}
         onToggle={(e) => setListOpen(e.newState === "open")}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            list.current?.hidePopover();
+            pin.current?.focus({ preventScroll: true });
+            return;
+          }
+          if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+            const buttons = Array.from(list.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+            if (!buttons.length) return;
+            e.preventDefault();
+            const cur = buttons.indexOf(document.activeElement as HTMLButtonElement);
+            const next =
+              e.key === "Home"
+                ? 0
+                : e.key === "End"
+                  ? buttons.length - 1
+                  : (cur + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+            buttons[next]?.focus();
+          }
+        }}
       >
         {waiting.map((m) => (
           <button

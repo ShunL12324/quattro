@@ -126,7 +126,7 @@ export interface Resources {
       };
       "kind": {
         "group": "Project";
-        "thread": "thread";
+        "thread": "Thread";
         "member": "Member";
         "task": "Task";
         "library": "Knowledge";
@@ -313,14 +313,16 @@ export interface Resources {
   };
   "changes": {
     "loading": "Loading changes…";
+    "listFailed": "The changes couldn't be read.";
     "back": "Changes";
-    "readFailed": "Couldn't load changes: {{error}}";
-    "allCommitted": "All committed";
+    "linesLoading": "Reading the changes…";
+    "linesFailed": "These changes couldn't be read.";
+    "allCommitted": "Everything is committed.";
     "waitingToMerge": "Waiting to be merged";
     "noChanges": "No changes";
     "noneInThread": "No changes in this thread yet.";
-    "uncommittedSub": "{{repo}} · not committed";
-    "aheadTitle": "Changes in {{repo}} not yet merged into {{base}}";
+    "notCommitted": "not committed";
+    "commitsInside": "Commits";
     "commitCount_one": "{{count}} commit";
     "commitCount_other": "{{count}} commits";
     "ahead_one": "{{count}} commit not yet merged into {{base}}";
@@ -345,8 +347,6 @@ export interface Resources {
     };
     "mergeStatus": {
       "conflict": "Has conflicts";
-      "uncommitted_one": "{{count}} uncommitted file";
-      "uncommitted_other": "{{count}} uncommitted files";
     };
     "status": {
       "modified": {
@@ -372,29 +372,29 @@ export interface Resources {
     };
     "fileCount_one": "{{count}} file";
     "fileCount_other": "{{count}} files";
-    "lines_one": "{{count}} line";
-    "lines_other": "{{count}} lines";
-    "split": "Side by side";
-    "join": "Unified";
-    "mode": {
-      "compare": "Diff";
-      "before": "Before";
-      "after": "After";
+    "view": {
+      "join": "One column";
+      "split": "Side by side";
+      "before": "Only before";
+      "after": "Only after";
     };
+    "copyDiff": "Copy the change";
+    "diffMore": "View and more";
     "graph": {
       "title": "Commit history";
       "empty": "No commits yet";
       "loading": "Loading commit history…";
+      "failed": "The commits couldn't be read.";
       "loadMore": "Load more commits";
       "loadingMore": "Loading…";
       "refresh": "Refresh commit history";
+      "more": "Branches and refresh";
       "repo": "Repository";
       "copyShort": "Copy short hash";
       "copyFull": "Copy full hash";
       "openWeb": "Open on {{host}}";
       "openDiff": "View diff";
       "actions": "Commit actions";
-      "worktreeTitle": "{{branch}} · {{owner}}";
     };
     "viewDiff": "View diff";
     "copyPath": "Copy path";
@@ -636,6 +636,7 @@ export interface Resources {
     };
     "closedThread": {
       "text": "This thread is done. Reopen it to go on.";
+      "empty": "Nothing was said in this thread.";
       "back": "Back to “{{thread}}”";
       "reopen": "Reopen";
       "stopped_one": "{{names}} is still stopped. Mention it with @ to go on.";
@@ -815,10 +816,10 @@ export interface Resources {
     "pathLabel": "Current folder";
     "ancestors": "Parent folders";
     "copyPath": "Copy path";
-    "copied": "Copied";
     "readOnly": "Read-only";
-    "openPreview": "Open preview";
     "fileActions": "File actions";
+    "openPreview": "Open preview";
+    "fileFailed": "Couldn't open this file";
   };
   "library": {
     "overtaken": "Somebody changed this document while you were writing. Saving puts your text in place of theirs.";
@@ -833,15 +834,14 @@ export interface Resources {
     "changedBy": "{{by}} · {{when}}";
     "edit": "Edit";
     "open": "Open";
-    "versions": "Versions";
     "noVersions": "No earlier versions.";
     "restore": "Restore";
     "restoreTitle": "Restore an earlier {{name}}?";
     "restoreBody": "The version from {{time}} becomes the current one. The current text is kept among the versions.";
     "removeTitle": "Remove {{name}}?";
     "removeBody": "It leaves the knowledge base. Its versions are kept, so it can be restored.";
-    "noPreview": "This file is not text, so it isn't shown here. Open it to see it.";
-    "tooLarge": "This file is too large to show here. Open it to see it.";
+    "noPreview": "This file isn't text, so it isn't shown here.";
+    "tooLarge": "This file is too large to show here.";
     "newTitle": "New document";
     "save": "Save";
     "name": "Name";
@@ -853,11 +853,8 @@ export interface Resources {
     "more": "More actions";
     "moreTitle": "Document actions";
     "remove": "Delete document";
-    "versionsTitle": "Versions";
-    "editTitle": "Edit document";
     "organize": "Organize";
     "topLevel": "Knowledge (top level)";
-    "targetHint": "Choose where to move to";
     "newFolder": "New folder";
     "newFolderHint": "Folder name, then Enter";
     "selected_one": " selected";
@@ -870,20 +867,22 @@ export interface Resources {
     "removedN_one": "Removed {{count}} item";
     "removedN_other": "Removed {{count}} items";
     "undo": "Undo";
-    "dragHint": "Pick documents, then drag them onto the folder above.";
+    "dragHint": "Pick documents to move them, or drag them onto the folder.";
     "moveOrRename": "Move or rename";
     "newShort": "New";
-    "newTitleCount_other": "New document · {{count}} in all";
-    "newTitleCount_one": "New document · {{count}} in all";
     "listActions": "Knowledge actions";
     "docActions": "Document actions";
-    "versionsLong": "Versions";
     "moveOrDelete": "Rename, move or delete";
     "filter": "Filter documents";
     "noMatch": "No matching documents";
-    "current": "Current";
     "copyLink": "Copy document link";
     "openExternal": "Open with default app";
+    "earlierVersions": "Earlier versions";
+    "hideVersions": "Hide earlier versions";
+    "moveTo": "Move to";
+    "readFailed": "Couldn't read the documents";
+    "docFailed": "Couldn't open this document";
+    "versionsFailed": "Couldn't read the earlier versions";
   };
   "members": {
     "list": {
@@ -936,6 +935,10 @@ export interface Resources {
       "gone": "This member has left the project; its runs are below.";
       "recentRuns": "Recent runs";
       "noRuns": "No runs yet";
+      "runsLoading": "Loading runs…";
+      "runsFailed": "Couldn't load the runs.";
+      "logLoading": "Loading run log…";
+      "logFailed": "Couldn't load the run log.";
       "session": "Session";
       "sessionHelp": "A new session clears the context";
       "sessionHelpThread": "Clears the context in this thread only";
@@ -983,6 +986,7 @@ export interface Resources {
       "name": "Name";
       "namePlaceholder": "kai";
       "nameReserved": "This name is reserved";
+      "nameTaken": "Already used by another member";
       "nameRule": "Start with a lowercase letter; use only lowercase letters, digits, - and _";
       "nameHelp": "A short person's name. The team wakes this member with @name";
       "nameAlike": "Easily taken for {{name}}";
@@ -996,8 +1000,12 @@ export interface Resources {
     };
     "runLog": {
       "empty": "No log yet";
+      "loading": "Loading log…";
+      "failed": "The log couldn't be read.";
       "steps_one": "{{count}} step";
       "steps_other": "{{count}} steps";
+      "lastSteps_one": "Last {{count}} step";
+      "lastSteps_other": "Last {{count}} steps";
       "showSteps": "Steps";
       "showRaw": "Raw log";
       "output": "Output";
@@ -1199,8 +1207,8 @@ export interface Resources {
       "cwdHint": "Members start here and can also read and write other folders on this computer.";
       "deleteTitle": "Delete the project {{name}}?";
       "deleteBody": "All its threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
-      "deleteBodyThreads_one": "Its main thread, {{count}} other thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
-      "deleteBodyThreads_other": "Its main thread, {{count}} other threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "deleteBodyThreads_one": "Headquarters, {{count}} other thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "deleteBodyThreads_other": "Headquarters, {{count}} other threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
       "delete": "Delete this project";
       "im": "Message channel";
       "imHint": "The lead can push messages to your phone. What you write there goes to its Headquarters.";
@@ -1210,6 +1218,9 @@ export interface Resources {
       "actions": "Project actions";
       "deleteShort": "Delete project…";
       "dangerZone": "Danger zone";
+      "dangerHint": "Deletes the project and its conversations; files in its working folder stay untouched.";
+      "nameRequired": "Project name cannot be empty";
+      "cwdRequired": "Working folder cannot be empty";
     };
     "views": {
       "label": "Show or hide";
@@ -1230,6 +1241,7 @@ export interface Resources {
       "updates": "Updates";
       "about": "About";
       "engines": "Engines";
+      "statistics": "Statistics";
     };
     "notifications": {
       "title": "Notifications";
@@ -1247,6 +1259,7 @@ export interface Resources {
       "title": "Updates";
       "devBuild": "Development builds don't check for updates. In an installed release, you can check for and install new versions here.";
       "current": "Current version {{version}}";
+      "currentBrowser": "Running in browser";
       "check": "Check for updates";
       "install": "Update and restart";
       "auto": "Check for updates automatically";
@@ -1259,7 +1272,8 @@ export interface Resources {
         "downloading": "Downloading";
         "downloadingPercent": "Downloading {{percent}}%";
         "restarting": "Installing and restarting…";
-        "failed": "Update failed: {{error}}";
+        "failedTitle": "Could not check for updates";
+        "installFailedTitle": "Could not install update {{version}}";
         "never": "Not checked yet";
       };
     };
@@ -1271,7 +1285,7 @@ export interface Resources {
       "dark": "Dark";
       "light": "Light";
       "uiSize": "UI font size";
-      "uiSizeHelp": "Scale rail, panels and controls ({{min}}–{{max}} px, default {{def}} px)";
+      "uiSizeHelp": "Scale sidebar, panels and controls ({{min}}–{{max}} px, default {{def}} px)";
       "chatSize": "Chat message font size";
       "chatSizeHelp": "Scale message bodies, markdown and code in chat ({{min}}–{{max}} px, default {{def}} px)";
       "decreaseSize": "Decrease {{label}}";
@@ -1389,9 +1403,10 @@ export interface Resources {
       "title": "About";
       "tagline": "Work with AI agents together on your projects.";
       "desktop": "Desktop";
-      "app": "App version";
-      "browser": "(browser)";
+      "browser": "Browser";
       "daemon": "Background service";
+      "address": "Service address";
+      "copied": "Copied";
       "notConnected": "Not connected";
       "source": "Repository";
     };
@@ -1421,12 +1436,12 @@ export interface Resources {
     };
     "remote": {
       "title": "Remote control";
-      "help": "Use one computer's projects from another on the same Wi-Fi. Members keep running where their project was created.";
+      "help": "Use one computer's projects from another on the same Wi‑Fi. Members keep running where their project was created.";
       "allow": "Allow";
       "deny": "Deny";
       "host": {
         "allow": "Let other computers use this one's projects";
-        "allowHelp": "Only computers on the same Wi-Fi, and only after you allow each. Off: nothing is open to the network. The first time, your system may ask whether to allow incoming connections: allow it.";
+        "allowHelp": "Only computers on the same Wi‑Fi, and only after you allow each. Off: nothing is open to the network. The first time, your system may ask whether to allow incoming connections: allow it.";
         "code": "Join code";
         "codeHelp": "Make a code, then enter it on the other computer. It works once, for 10 minutes.";
         "codeUntil": "Valid once, until {{time}}";
@@ -1439,16 +1454,18 @@ export interface Resources {
         "lastSeen": "Last seen {{when}}";
         "revoke": "Remove";
         "revokeTitle": "Remove {{name}}?";
-        "revokeBody": "It is disconnected now and can no longer use this computer's projects. To connect again it needs a new code.";
+        "revokeBody": "It will be disconnected right away and can no longer use this computer's projects. To connect again it needs a new code.";
+        "loading": "Checking remote control…";
+        "loadFailed": "Could not read remote control status";
         "title": "This computer";
       };
       "guest": {
         "connectHelp": "On the other computer, turn on remote control and make a join code. Pick it below (or type its address) and enter the code.";
         "code": "Join code";
         "address": "Address";
-        "addressHint": "Address (if it is not listed)";
+        "addressHint": "If not listed";
         "join": "Connect";
-        "noneNearby": "No computer with remote control on was found on this Wi-Fi. Type its address instead (shown next to its code).";
+        "noneNearby": "No computer with remote control on was found on this Wi‑Fi. Type its address instead (shown next to its code).";
         "pairing": "Connecting…";
         "forget": "Remove";
         "state": {
@@ -1464,17 +1481,66 @@ export interface Resources {
           "code_expired": "The code expired, or nobody allowed it in time";
           "denied": "Connection request was denied";
           "revoked": "That computer removed this one";
-          "unreachable": "Cannot reach that computer. Check that it is awake, on the same Wi-Fi, and has remote control on.";
-          "other_network": "That computer is probably on another network. Connect both computers to the same Wi-Fi.";
+          "unreachable": "Cannot reach that computer. Check that it is awake, on the same Wi‑Fi, and has remote control on.";
+          "other_network": "That computer is probably on another network. Connect both computers to the same Wi‑Fi.";
         };
         "codeHint": "XXXX-XXXX-XXXX";
         "title": "Other computers";
       };
       "prompt": {
         "title": "{{name}} wants to connect";
-        "body": "{{os}} · {{address}}, on your Wi-Fi.";
+        "body": "{{os}} · {{address}}, on your Wi‑Fi.";
         "rights": "If you allow it, it can see and use this computer's projects as you: read, write, answer decisions and update tasks. It cannot delete projects, use message channels or change remote control.";
       };
+    };
+    "stats": {
+      "rangeLabel": "Time range";
+      "range": {
+        "today": "Today";
+        "7d": "7 days";
+        "30d": "30 days";
+        "all": "All";
+      };
+      "newTokens": "New tokens";
+      "cacheRead": "Read from cache";
+      "tipNew": "New tokens: {{amount}}";
+      "tipBreakdown": "Input {{input}} · Cache write {{write}} · Output {{output}}";
+      "tipCache": "Read from cache: {{amount}}";
+      "allUnreported_one": "No token counts reported in this range ({{count}} turn).";
+      "allUnreported_other": "No token counts reported in this range ({{count}} turns).";
+      "someUnreported": "{{unreported}} of {{turns}} turns did not report token usage.";
+      "waveAria": "Token usage wave over time. Use left and right arrow keys to inspect each time bucket.";
+      "waveNone": "No reported token usage in this range";
+      "perHour": "hr";
+      "perDay": "day";
+      "perWeek": "wk";
+      "peakLabel": "Peak {{amount}} / {{unit}}";
+      "weekOf": "Week of {{date}}";
+      "cacheShort": "{{amount}} cached";
+      "bucketEmpty": "No reported usage";
+      "enginesHeading": "Engines";
+      "modelsHeading": "Models";
+      "threadsHeading": "Threads";
+      "notReported": "Not reported";
+      "notReportedTurns_one": "Not reported · {{count}} turn";
+      "notReportedTurns_other": "Not reported · {{count}} turns";
+      "notReportedTip_one": "This engine did not report token usage ({{count}} turn).";
+      "notReportedTip_other": "This engine did not report token usage ({{count}} turns).";
+      "turnsTip_one": "{{count}} turn";
+      "turnsTip_other": "{{count}} turns";
+      "turnsPartialTip": "{{turns}} turns ({{unreported}} not reported)";
+      "modelNotKept": "Model not kept";
+      "modelsSince": "Models are counted since {{date}}.";
+      "claudeSubagents": "Claude's subagents are not counted.";
+      "headquarters": "Headquarters";
+      "emptyNeverTitle": "No usage recorded yet";
+      "emptyNeverCopy": "Token counts will appear here after your agents finish their first turns.";
+      "emptyRangeTitle": "No usage in this range";
+      "emptyRangeCopy": "Try a wider time range to see earlier activity.";
+      "loading": "Loading token statistics…";
+      "errorTitle": "Could not load statistics";
+      "unsupportedTitle": "This version of Quattro cannot count yet";
+      "unsupportedCopy": "Update the background service to see token usage statistics.";
     };
   };
   "tasks": {
@@ -1488,6 +1554,9 @@ export interface Resources {
       "created": "Created";
       "updated": "Updated";
       "finished": "Finished";
+      "outcome": "Outcome";
+      "checkpoints": "Checkpoints";
+      "result": "Result";
     };
     "noBody": "No description yet";
     "whyDropped": "Why it was dropped";
@@ -1512,6 +1581,12 @@ export interface Resources {
     "waitsOn": "waits on {{ids}}";
     "waitsOnDetail": "Waiting on #{{id}}";
     "waitsOnTitle": "Blocked until {{ids}} finished";
+    "waitsFor": "Waits for";
+    "answer": "Answer";
+    "openInChat": "View in chat";
+    "openLog": "Open log";
+    "bodyLoading": "Loading description…";
+    "bodyFailed": "The description couldn't be read.";
     "progress": "{{done}} of {{total}} subtasks done";
     "parentHint": "The parent is done when all its subtasks are.";
     "subtasksOf": "Subtasks of {{title}}";

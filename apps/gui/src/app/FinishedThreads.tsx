@@ -40,6 +40,21 @@ export function FinishedThreads({ project, onClose }: { project: number; onClose
             onClose();
             void actions.open(g.id);
           }}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
+            const list = e.currentTarget.closest(".finished-list");
+            const rows = Array.from(list?.querySelectorAll<HTMLButtonElement>(".finished-row") ?? []);
+            if (!rows.length) return;
+            e.preventDefault();
+            const cur = rows.indexOf(e.currentTarget);
+            const next =
+              e.key === "Home"
+                ? 0
+                : e.key === "End"
+                  ? rows.length - 1
+                  : Math.max(0, Math.min(rows.length - 1, cur + (e.key === "ArrowDown" ? 1 : -1)));
+            rows[next]?.focus();
+          }}
         >
           <Icon name="check" size={16} />
           <span className="finished-copy">

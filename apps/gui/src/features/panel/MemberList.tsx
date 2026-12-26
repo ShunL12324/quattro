@@ -28,7 +28,7 @@ import { useNow } from "../chat/runs";
 import { useAsked } from "../members/asked";
 import { floorThreads } from "../office/band/who";
 import { useEngineLimited } from "../quota/limits";
-import { amount, countText, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
+import { amount, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 import { projectRows, threadRows } from "./rows";
 
@@ -183,17 +183,23 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
     });
 
   const role = besideName(m);
-  const engine = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
   const now = useNow(live || !!waiting, 60_000);
   const since = live ? workedText(run.started_at, now) : waiting ? waitedText(waiting, now) : "";
   const hint = [
     nameAndTitle(m),
-    // (not the same word twice: "Nora · Backend · backend")
-    roleLabel(m).toLowerCase() !== m.title?.toLowerCase() && roleLabel(m),
-    engine,
+    !m.title && roleLabel(m),
     since,
-    live ? countText(run) : waiting ? waitingText(waiting) : "",
-    asked ? asked.text : waiting?.until ? waiting.what : "",
+    asked
+      ? asked.text
+      : waiting
+        ? waiting.until
+          ? waiting.what
+          : waitingText(waiting)
+        : m.status === "error"
+          ? t("list.error")
+          : m.status === "stopped"
+            ? t("list.stopped")
+            : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -416,9 +422,9 @@ function MemberPeek({
     // left of the panel (over the chat), its middle on the row's
     const r = row.getBoundingClientRect();
     const edge = row.closest(".side-dock")?.getBoundingClientRect().left ?? r.left;
-    el.style.left = `${Math.max(8, edge - el.offsetWidth - 8)}px`;
+    el.style.left = `${Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, edge - el.offsetWidth - 8))}px`;
     el.style.top = `${Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, r.top + r.height / 2 - el.offsetHeight / 2))}px`;
-  });
+  }, [open, anchor, current, recent, counts]);
   // the steps before the current one, newest first
   const earlier = (recent ?? []).slice(0, -1).slice(-3).reverse();
   return (

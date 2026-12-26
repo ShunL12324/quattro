@@ -521,6 +521,13 @@ pub fn wake(w: &Wake) -> String {
         s.push_str("\n## Your open cards\n");
         for c in w.my_cards {
             s.push_str(&format!("- {}\n", format_card(c, w.cards)));
+            // (as `quattro tick` counts them, on what can be worked on now)
+            if c.waiting_on.is_empty() && !c.handed_in() {
+                crate::outcome::numbered(&c.checkpoints).iter().for_each(|p| s.push_str(&format!("  {p}\n")));
+                if c.checkpoints.iter().any(|p| !p.done) {
+                    s.push_str("  (`quattro tick N` as soon as one is true, before you begin the next)\n");
+                }
+            }
         }
     }
     s.push_str("\nDecide what to do now. Only `quattro say` is visible to others; your final answer is not.\n");
@@ -727,6 +734,7 @@ mod tests {
         // the wake-up: the lead sees every open thread, a member in a thread its own
         let work = ThreadWork {
             goal: "It is right.".into(),
+            outcome: Some("It is right.".into()),
             owner: "kai".into(),
             state: "working".into(),
             since: String::new(),

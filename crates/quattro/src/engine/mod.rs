@@ -20,7 +20,7 @@ use anyhow::Result;
 use serde_json::Value;
 use tokio::sync::{Notify, mpsc};
 
-use crate::model::Member;
+use crate::model::{Member, Usage};
 
 pub mod agy;
 pub mod claude;
@@ -66,9 +66,9 @@ pub struct TurnCtx<'a> {
     /// Reports a step the agent took (a tool call) with the files it changes (an edit; paths as
     /// the agent gives them, none for other tools).
     pub step: &'a (dyn Fn(Vec<String>) + Send + Sync),
-    /// Reports tokens the model used since the last report (added to the run), and how full its
+    /// Reports the model’s token counter, if available, and how full its
     /// context is now when the engine says. Only what the engine itself reports: no estimates.
-    pub usage: &'a (dyn Fn(crate::model::Usage, Option<crate::model::ContextUse>) + Send + Sync),
+    pub usage: &'a (dyn Fn(Option<crate::model::TokenReport<'_>>, Option<crate::model::ContextUse>) + Send + Sync),
     /// Reports the engine account's usage allowance as the engine pushed it during the turn: only
     /// the limits it names (crate::quota).
     pub quota: &'a (dyn Fn(crate::quota::Quota) + Send + Sync),
@@ -458,6 +458,37 @@ pub(crate) async fn command_running(member: &Member) -> bool {
     })
     .await
     .unwrap_or(false)
+}
+
+/// Only for turns already running at the first upgrade. Recover the old
+/// daemon's last counters from this run's log. Never infer a model or
+/// change the recorded total. Ignore incomplete or inconsistent logs.
+pub fn old_counters(path: &Path, engine: &str, expected: Usage) -> Option<std::collections::HashMap<String, Usage>> {
+    use std::io::{BufRead, BufReader};
+    let mut counters = std::collections::HashMap::<String, Usage>::new();
+    let mut sum = Usage::default();
+    for line in BufReader::new(std::fs::File::open(path).ok()?).lines() {
+        let line = line.ok()?;
+        if !line.contains("usage") && !line.contains("thread/tokenUsage/updated") {
+            continue;
+        }
+        let Some(v) = parse_json(&line) else { continue };
+        let (id, total, first) = match engine {
+            "claude" => {
+                let Some((r, _)) = claude::usage_of(&v) else { continue };
+                (r.counter, r.total, r.first)
+            }
+            "codex" if str_at(&v, "/method") == Some("thread/tokenUsage/updated") => {
+                let (total, last, _) = codex::token_usage(&v["params"]["tokenUsage"])?;
+                (str_at(&v, "/params/threadId")?, total, last)
+            }
+            _ => continue,
+        };
+        let delta = counters.get(id).map_or(first, |before| total.since(before));
+        sum.add(&delta);
+        counters.insert(id.to_string(), total);
+    }
+    (sum == expected).then_some(counters)
 }
 
 /// Appends a line to a run's log.
