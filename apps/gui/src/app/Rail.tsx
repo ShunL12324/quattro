@@ -12,7 +12,7 @@ import { focusComposer } from "../lib/focus";
 import { prepares } from "../lib/prepare";
 import { reveal } from "../lib/reveal";
 import { actions, getState, threadToOpen, useStore } from "../lib/store";
-import { projectOf, threadsOf, threadsOn } from "../lib/threads";
+import { mainOf, projectOf, threadsOf, threadsOn } from "../lib/threads";
 import { installUpdate, useUpdate } from "../lib/updater";
 import { type Action, ContextMenu } from "../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
@@ -81,18 +81,20 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  // Switching groups: the selection's surface slides from the old row to the new one.
+  // Switching projects: the selection's surface slides from the old row to the new one.
+  // Track the project's root id (not the open thread id) so the rail glides even when a thread is open.
+  const activeProject = active === null ? null : mainOf(groups, active);
   useLayoutEffect(() => {
     const before = shown.current;
-    shown.current = active;
-    if (before === null || active === null || before === active || !list.current) return;
+    shown.current = activeProject;
+    if (before === null || activeProject === null || before === activeProject || !list.current) return;
     const from = list.current.querySelector<HTMLElement>(`[data-group="${before}"]`);
-    const to = list.current.querySelector<HTMLElement>(`[data-group="${active}"]`);
+    const to = list.current.querySelector<HTMLElement>(`[data-group="${activeProject}"]`);
     if (!from || !to) return;
     const above = from.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_FOLLOWING;
     const run = animate(to, [{ translate: above ? "0 -100%" : "0 100%" }, { translate: "none" }], "fade", "ease");
     if (run) (run.effect as KeyframeEffect).pseudoElement = "::before";
-  }, [active]);
+  }, [activeProject]);
 
   const toggleMachine = (key: string) =>
     setCollapsedMachines((prev) => {
@@ -221,45 +223,48 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
           data-state={renameErr ? "error" : "idle"}
           onSubmit={(e) => void commitGroupRename(g, e)}
         >
-          <input
-            aria-label={t("newGroup.name.label")}
-            autoFocus
-            maxLength={80}
-            value={renameDraft}
-            disabled={renamingBusy}
-            aria-invalid={renameErr ? "true" : undefined}
-            onChange={(e) => {
-              setRenameDraft(e.target.value);
-              if (renameErr) setRenameErr(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                cancelGroupRename(g.id);
-              }
-            }}
-          />
-          <button
-            type="submit"
-            className="tool mini"
-            disabled={renamingBusy}
-            aria-label={t("common:action.save")}
-            {...tip(t("common:action.save"))}
-          >
-            <Icon name="check" size={15} />
-          </button>
-          <button
-            type="button"
-            className="tool mini"
-            disabled={renamingBusy}
-            aria-label={t("common:action.cancel")}
-            {...tip(t("common:action.cancel"))}
-            onClick={() => cancelGroupRename(g.id)}
-          >
-            <Icon name="close" size={14} />
-          </button>
+          <div className="rename-field">
+            <input
+              aria-label={t("newGroup.name.label")}
+              autoFocus
+              maxLength={80}
+              value={renameDraft}
+              disabled={renamingBusy}
+              aria-invalid={renameErr ? "true" : undefined}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                setRenameDraft(e.target.value);
+                if (renameErr) setRenameErr(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  cancelGroupRename(g.id);
+                }
+              }}
+            />
+            <button
+              type="submit"
+              className="tool mini"
+              disabled={renamingBusy}
+              aria-label={t("common:action.save")}
+              {...tip(t("common:action.save"))}
+            >
+              <Icon name="check" size={15} />
+            </button>
+            <button
+              type="button"
+              className="tool mini"
+              disabled={renamingBusy}
+              aria-label={t("common:action.cancel")}
+              {...tip(t("common:action.cancel"))}
+              onClick={() => cancelGroupRename(g.id)}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
           {renameErr && (
             <small className="name-error" role="alert">
               {renameErr}
@@ -549,6 +554,17 @@ function MachineSection({
       <Unfold open={!collapsed} id={regionId}>
         <div className="machine-groups">
           {children.length ? children : emptyText ? <small className="machine-empty wide">{emptyText}</small> : null}
+          {onAdd && addLabel && (
+            <button
+              type="button"
+              className="nav-row compact-only machine-add-compact"
+              aria-label={addLabel}
+              {...tip(addLabel)}
+              onClick={onAdd}
+            >
+              <Icon name="plus" size={16} />
+            </button>
+          )}
         </div>
       </Unfold>
     </section>
