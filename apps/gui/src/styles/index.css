@@ -16,6 +16,7 @@
 @import "../features/chat/chat.css";
 @import "../features/chat/composer.css";
 @import "../features/panel/panel.css";
+@import "../features/panel/heads.css";
 @import "../features/panel/detail.css";
 @import "../features/panel/newlook.css";
 @import "../features/office/band/band.css";
