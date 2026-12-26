@@ -122,11 +122,12 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
       list.current?.querySelector<HTMLButtonElement>(`[data-group="${id}"]`)?.focus({ preventScroll: true }),
     );
 
-  const commitGroupRename = async (g: Group, e?: React.FormEvent) => {
+  const commitGroupRename = async (g: Group, e?: React.FormEvent<HTMLFormElement>) => {
     e?.preventDefault();
     const name = renameDraft.trim();
     if (!name) {
       setRenameErr(t("rail.groupNameRequired"));
+      e?.currentTarget.querySelector<HTMLInputElement>("input")?.focus();
       return;
     }
     if (name === g.name) {
@@ -222,6 +223,14 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
           className="rename"
           data-state={renameErr ? "error" : "idle"}
           onSubmit={(e) => void commitGroupRename(g, e)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              cancelGroupRename(g.id);
+            }
+          }}
         >
           <div className="rename-field">
             <input
@@ -235,14 +244,6 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
               onChange={(e) => {
                 setRenameDraft(e.target.value);
                 if (renameErr) setRenameErr(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  cancelGroupRename(g.id);
-                }
               }}
             />
             <button
