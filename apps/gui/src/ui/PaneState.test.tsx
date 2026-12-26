@@ -26,7 +26,8 @@ it("says why reading failed and reads it again", () => {
 });
 
 it("offers its action only where there is nothing", () => {
-  const add = <button type="button">Add</button>;
+  const word = "Add";
+  const add = <button type="button">{word}</button>;
   expect(show(<PaneState text="No files yet.">{add}</PaneState>).querySelector("button")).not.toBeNull();
   // reading again after a failure: the failure is gone while it lasts
   const again = show(
