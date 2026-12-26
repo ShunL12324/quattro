@@ -4,7 +4,7 @@ import { putWords, TAG } from "./words";
 
 const box = { width: 480, height: 320 };
 const at = (name: string, x: number, y: number, urgent = false) => ({
-  ...{ name, x, y, shown: 1, walks: false, urgent, under: null },
+  ...{ name, x, y, shown: 1, walks: false, k: 60, urgent, under: null },
   size: { full: 140, short: 40 },
 });
 const head = (name: string, x: number, y: number) => ({ name, x, y: y + 15, size: 30, worth: 1 });

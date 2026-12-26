@@ -1,50 +1,90 @@
-// Draws the floor with three.js: whatever looks alike is one call to the graphics card. The light is a formula and the
-// shadows are soft spots (as in the app's office); the ground has no edge, it runs out into the page.
+// Draws the floor with three.js: whatever looks alike is one call to the graphics card. The sun throws shadows (a picture
+// of the floor from where it stands), the sky fills them, and each desk has its own lamp and screen. The ground has no
+// edge, it runs out into the page.
 import {
   type BufferGeometry,
   Color,
   CustomBlending,
   DataTexture,
+  DepthTexture,
   DynamicDrawUsage,
   FloatType,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
+  LessEqualCompare,
+  LinearFilter,
   Matrix4,
   Mesh,
   OneFactor,
   OneMinusSrcAlphaFactor,
   OrthographicCamera,
+  PerspectiveCamera,
   PlaneGeometry,
   RGBAFormat,
   Scene,
   ShaderMaterial,
   SrcAlphaFactor,
+  UnsignedIntType,
   Vector4,
   WebGLRenderer,
+  WebGLRenderTarget,
+  ZeroFactor,
 } from "three";
 
 import { type Kit, SPAN } from "../live/figures";
 import { type Pose, solve, STRIDE } from "../live/poses";
 import { drinks, headset, phone } from "../live/things";
-import { SLANT, TILT } from "./plan";
+import { type Eye, LENS } from "./plan";
+import { type Light } from "./sun";
 import { type Shape, SHAPES } from "./things";
 
 export type Rgb = readonly [number, number, number];
+/** The desk somebody or something is at: where, turned by, and how much its lamp and screen are on. */
+export type At = readonly [x: number, y: number, a: number, lit: number];
+const NOWHERE: At = [0, 0, 0, 0];
+
+/** So many dots the picture of the shadows has, each way. */
+const SHADOWS = 2048;
 
 const COMMON = `
   uniform vec4 uBox;  // the picture in its own dots, and one px of the page
-  uniform vec3 uDim;  // what faint things sink into
-  vec3 lit(vec3 c, vec3 n, float open) {
-    float key = max(0.0, dot(n, normalize(vec3(-2.6, -2.4, 3.4))) * 0.8 + 0.2);
-    float fill = max(0.0, dot(n, normalize(vec3(3.2, -1.0, 1.6))) * 0.7 + 0.3);
-    float back = max(0.0, dot(n, normalize(vec3(0.5, 3.0, 2.2))));
-    float sky = 0.5 + 0.5 * n.z;
-    vec3 l = vec3(0.50, 0.505, 0.52) * (0.35 + 0.65 * sky) * open * 1.16
-      + vec3(0.47) * key * mix(0.45, 1.0, open)
-      + vec3(0.185, 0.19, 0.2) * fill * open + vec3(0.16) * back * open;
-    return c * l * 1.16;
+  uniform vec3 uTo; uniform vec3 uSun; uniform vec3 uSky; uniform vec3 uBounce;
+  uniform vec3 uLamp; uniform vec3 uGlow;
+  uniform vec3 uFloor; // the colour of the floor; faint things sink into it
+  uniform mat4 uShade; uniform float uSoft; uniform highp sampler2DShadow uMap;
+  // how much of the sun gets there
+  float sunny(vec3 p, vec3 n) {
+    vec3 q = (uShade * vec4(p + n * 0.025, 1.0)).xyz;
+    if (min(q.x, q.y) < 0.0 || max(q.x, q.y) > 1.0) return 1.0;
+    float sum = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float r = sqrt((float(i) + 0.5) / 16.0) * uSoft, a = float(i) * 2.39996;
+      sum += textureLod(uMap, vec3(q.xy + r * vec2(cos(a), sin(a)), q.z - 0.0012), 0.0);
+    }
+    return sum / 16.0;
+  }
+  // the lamp and the screen of the desk it is at
+  vec3 near(vec3 p, vec3 n, vec4 desk) {
+    if (desk.w < 0.01) return vec3(0.0);
+    float c = cos(desk.z), s = sin(desk.z);
+    mat2 back = mat2(c, -s, s, c);
+    p = vec3(back * (p.xy - desk.xy), p.z); n = vec3(back * n.xy, n.z);
+    vec3 v = vec3(-0.47, -0.53, 0.86) - p;
+    float d = length(v), under = smoothstep(-0.1, 0.12, v.z);
+    vec3 l = uLamp * under * max(0.0, dot(n, v) / d * 0.8 + 0.2) / (0.35 + 5.0 * d * d);
+    v = vec3(0.0, -0.62, 0.8) - p; d = length(v);
+    l += uGlow * smoothstep(-0.05, 0.5, -v.y / d) * max(0.0, dot(n, v) / d * 0.8 + 0.2) / (0.5 + 3.0 * d * d);
+    return l * desk.w;
+  }
+  vec3 light(vec3 p, vec3 n, float open, vec4 desk) {
+    vec3 l = mix(uBounce, uSky, 0.5 + 0.5 * n.z) * open;
+    float facing = dot(n, uTo);
+    if (facing > 0.0) l += uSun * facing * sunny(p, n);
+    return l + near(p, n, desk);
   }
   vec3 srgb(vec3 c) {
+    // (what is very bright keeps its colour)
+    c = mix(c, 1.0 - exp(-c * 1.25), smoothstep(0.55, 1.4, max(c.r, max(c.g, c.b))));
     return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   }
   // how much is left of something so many px from the sides, the top and the bottom
@@ -59,8 +99,10 @@ const PEOPLE = {
     attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec4 paint;
     attribute vec4 iAt;   // where, turned by, how visible
     attribute vec2 iRow;  // whose bones, in the table; how faint
+    attribute vec4 iDesk;
     uniform highp sampler2D bones;
     varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen; varying float vDim;
+    varying vec3 vAt; varying vec4 vDesk;
     vec3 turn(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c * p.x - s * p.y, s * p.x + c * p.y, p.z); }
     mat4 bone(float b) {
       int x = int(b) * 3, y = int(iRow.x);
@@ -77,17 +119,19 @@ const PEOPLE = {
       vec3 p = (m * vec4(position * SPAN, 1.0)).xyz;
       vNormal = turn(mat3(m) * normal, iAt.z);
       vColor = pow(paint.rgb, vec3(2.2));
-      vOpen = paint.a; vSeen = iAt.w; vDim = iRow.y;
-      gl_Position = projectionMatrix * viewMatrix * vec4(turn(p, iAt.z) + vec3(iAt.xy, 0.0), 1.0);
+      vOpen = paint.a; vSeen = iAt.w; vDim = iRow.y; vDesk = iDesk;
+      vAt = turn(p, iAt.z) + vec3(iAt.xy, 0.0);
+      gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
     }`,
   fragmentShader: `
     precision highp float;
     varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen; varying float vDim;
+    varying vec3 vAt; varying vec4 vDesk;
     ${COMMON}
     void main() {
-      vec3 c = mix(srgb(lit(vColor, normalize(vNormal), vOpen)), uDim, vDim);
+      vec3 c = srgb(mix(vColor, uFloor, vDim) * light(vAt, normalize(vNormal), mix(0.55, 1.0, vOpen), vDesk));
       // (what comes or goes lets the page through, not what stands behind it)
-      float a = edge(26.0, 1.0, 6.0) * vSeen;
+      float a = edge(20.0, 1.0, 6.0) * vSeen;
       gl_FragColor = vec4(c * a, a);
     }`,
 };
@@ -97,36 +141,44 @@ const THINGS = {
     attribute vec3 lit;
     attribute vec4 iAt;   // where, turned by, how visible
     attribute vec3 iMore; // how faint, whether somebody is at it, how far its page has gone
+    attribute vec4 iDesk;
     varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen; varying vec3 vMore; varying vec3 vLit;
+    varying vec3 vAt; varying vec4 vDesk;
     void main() {
       float c = cos(iAt.z), s = sin(iAt.z);
       mat3 m = mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0);
-      vColor = color; vNormal = m * normal; vSeen = iAt.w; vMore = iMore; vLit = lit;
+      vColor = color; vNormal = m * normal; vSeen = iAt.w; vMore = iMore; vLit = lit; vDesk = iDesk;
       vOpen = mix(0.62, 1.0, smoothstep(0.0, 0.42, position.z));
-      gl_Position = projectionMatrix * viewMatrix * vec4(m * position + vec3(iAt.xy, 0.0), 1.0);
+      vAt = m * position + vec3(iAt.xy, 0.0);
+      gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
     }`,
   fragmentShader: `
     precision highp float;
     varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen; varying vec3 vMore; varying vec3 vLit;
+    varying vec3 vAt; varying vec4 vDesk;
     uniform vec3 uScreen;
     ${COMMON}
     float chance(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
-      vec3 c = srgb(lit(vColor, normalize(vNormal), vOpen));
+      vec3 c = srgb(mix(vColor, uFloor, vMore.x) * light(vAt, normalize(vNormal), vOpen, vDesk));
       if (vLit.z > 1.5) {
         // lines of a page, as long as chance has it
         float y = vLit.y * 8.0 - vMore.z, row = floor(y);
         float line = step(0.3, fract(y)) * step(fract(y), 0.7) * step(0.08, vLit.x)
           * step(vLit.x, 0.2 + 0.65 * chance(vec2(row, 3.0))) * step(0.2, chance(vec2(row, 7.0)));
         c = mix(c, mix(uScreen, uScreen * 0.55, line * 0.7), vMore.y);
-      } else if (vLit.z > 0.5) c = mix(c, vec3(1.0, 0.98, 0.93), vMore.y);
-      c = mix(c, uDim, vMore.x);
+      } else if (vLit.z > 0.5) c = mix(c, vec3(1.0, 0.93, 0.74), vMore.y);
       // (what comes or goes lets the page through, not what stands behind it)
-      float a = edge(26.0, 1.0, 6.0) * vSeen;
+      float a = edge(20.0, 1.0, 6.0) * vSeen;
       gl_FragColor = vec4(c * a, a);
     }`,
 };
+/** Only how far away from the sun it is. */
+const CAST = `
+  precision highp float; varying float vSeen;
+  void main() { if (vSeen < 0.5) discard; gl_FragColor = vec4(1.0); }`;
 
+/** Where the feet stand and under the desks no light of the sky comes; `iDark` below 0 is light instead. */
 const SPOTS = {
   vertexShader: `
     attribute vec4 iAt; attribute float iDark; varying vec2 vPoint; varying float vDark;
@@ -135,53 +187,83 @@ const SPOTS = {
       gl_Position = projectionMatrix * viewMatrix * vec4(position.xy * iAt.zw * 1.2 + iAt.xy, 0.0, 1.0);
     }`,
   fragmentShader: `
-    precision highp float; varying vec2 vPoint; varying float vDark; uniform float uDark;
+    precision highp float; varying vec2 vPoint; varying float vDark;
     ${COMMON}
     void main() {
-      gl_FragColor = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(0.15, 1.0, length(vPoint))) * vDark * uDark * edge(40.0, 1.0, 20.0));
+      gl_FragColor = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(0.1, 1.0, length(vPoint))) * vDark * edge(40.0, 1.0, 20.0));
+    }`,
+};
+/** What the lamps throw on the floor around a desk. */
+const POOLS = {
+  vertexShader: SPOTS.vertexShader,
+  fragmentShader: `
+    precision highp float; varying vec2 vPoint; varying float vDark;
+    ${COMMON}
+    void main() {
+      float k = 1.0 - smoothstep(0.0, 1.0, length(vPoint));
+      gl_FragColor = vec4((uLamp * 0.8 + uGlow * 0.35) * uFloor * k * k * vDark * mix(1.0, 0.35, uFloor.g) * edge(40.0, 30.0, 20.0), 0.0);
     }`,
 };
 
 const PATCHES = {
   vertexShader: `
-    attribute vec4 iAt; attribute vec4 iTone; varying vec2 vPoint; varying vec2 vHalf; varying vec4 vTone;
+    attribute vec4 iAt; attribute vec4 iTone; varying vec2 vPoint; varying vec2 vHalf; varying vec4 vTone; varying vec3 vAt;
     void main() {
-      vHalf = iAt.zw; vPoint = position.xy * 2.0 * (iAt.zw + 0.1); vTone = iTone;
-      gl_Position = projectionMatrix * viewMatrix * vec4(vPoint + iAt.xy, 0.0, 1.0);
+      vHalf = iAt.zw; vPoint = position.xy * 2.0 * (iAt.zw + 0.1); vTone = iTone; vAt = vec3(vPoint + iAt.xy, 0.0);
+      gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
     }`,
   fragmentShader: `
-    precision highp float; varying vec2 vPoint; varying vec2 vHalf; varying vec4 vTone;
+    precision highp float; varying vec2 vPoint; varying vec2 vHalf; varying vec4 vTone; varying vec3 vAt;
     ${COMMON}
     void main() {
       vec2 d = abs(vPoint) - vHalf + 0.28;
       float o = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.28, w = fwidth(o);
-      gl_FragColor = vec4(vTone.rgb, (1.0 - smoothstep(-w, w, o)) * vTone.a * edge(40.0, 1.0, 20.0));
+      vec3 c = srgb(vTone.rgb * light(vAt, vec3(0.0, 0.0, 1.0), 1.0, vec4(0.0)));
+      gl_FragColor = vec4(c, (1.0 - smoothstep(-w, w, o)) * vTone.a * edge(40.0, 1.0, 20.0));
     }`,
 };
 
 const GROUND = {
-  vertexShader: `void main() { gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }`,
+  vertexShader: `
+    uniform vec2 uWide; varying vec3 vAt;
+    void main() {
+      vAt = vec3(position.xy * 2.0 * (uWide + 9.0), 0.0);
+      gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
+    }`,
   fragmentShader: `
-    precision highp float; uniform vec4 uGround;
+    precision highp float; uniform vec2 uWide; varying vec3 vAt;
     ${COMMON}
     void main() {
-      float a = uGround.a * edge(min(300.0, uBox.x / uBox.z * 0.3), uBox.y / uBox.z * 0.42, uBox.y / uBox.z * 0.5);
+      vec3 c = srgb(uFloor * light(vAt, vec3(0.0, 0.0, 1.0), 1.0, vec4(0.0)));
+      float out_ = length(max(abs(vAt.xy) - uWide, 0.0));
+      float a = (1.0 - smoothstep(0.0, 5.5, out_));
+      // (round, so that no side of the picture is seen)
+      vec2 p = abs(gl_FragCoord.xy / uBox.xy * 2.0 - 1.0);
+      a *= a * (1.0 - smoothstep(0.62, 1.0, pow(p.x * p.x * p.x + p.y * p.y * p.y, 0.3333)));
       // (so soft a fade would show its steps)
-      a += (fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
-      gl_FragColor = vec4(uGround.rgb, clamp(a, 0.0, 1.0));
+      a += (fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0 * step(0.002, a);
+      gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
     }`,
 };
 
 /** One shape at many places; the numbers of each are pushed one after the other in every picture. */
 class Many {
   readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  /** The same, as the sun sees it. */
+  readonly shade: Mesh<InstancedBufferGeometry, ShaderMaterial> | null;
   private readonly parts: { name: string; size: number }[];
   private readonly size: number;
   private data = new Float32Array(0);
   private n = 0;
   private room = 0;
 
-  constructor(shape: BufferGeometry, material: ShaderMaterial, sizes: Record<string, number>, order = 0) {
+  constructor(
+    shape: BufferGeometry,
+    material: ShaderMaterial,
+    sizes: Record<string, number>,
+    order = 0,
+    cast?: ShaderMaterial,
+  ) {
     const g = new InstancedBufferGeometry();
     g.index = shape.index;
     for (const [name, a] of Object.entries(shape.attributes)) g.setAttribute(name, a);
@@ -190,6 +272,8 @@ class Many {
     this.mesh = new Mesh(g, material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = order;
+    this.shade = cast ? new Mesh(g, cast) : null;
+    if (this.shade) this.shade.frustumCulled = false;
   }
   push(...numbers: number[]) {
     const at = this.n++ * this.size;
@@ -206,6 +290,7 @@ class Many {
     const n = this.n;
     this.n = 0;
     this.mesh.visible = n > 0;
+    if (this.shade) this.shade.visible = n > 0;
     if (n > this.room || !this.room) {
       g.dispose();
       this.room = Math.max(1, this.data.length / this.size);
@@ -236,12 +321,17 @@ const table = (people: number) =>
 export class Stage {
   private readonly gl: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new OrthographicCamera(-1, 1, 1, -1, -400, 400);
+  private readonly camera = new PerspectiveCamera(30, 1, 1, 400);
+  /** From where the sun stands. */
+  private readonly sun = new OrthographicCamera(-1, 1, 1, -1, -1, 1);
+  private readonly shades = new Scene();
+  private readonly map = new WebGLRenderTarget(SHADOWS, SHADOWS);
   private readonly all: Many[] = [];
   private readonly shapes = {} as Record<Shape, Many>;
   private readonly bodies = new Map<string, Many>();
   private readonly patches: Many;
   private readonly spots: Many;
+  private readonly pools: Many;
   private readonly phones: Many;
   private readonly headsets: Many;
   private readonly drinks: Many[];
@@ -249,9 +339,17 @@ export class Stage {
   private rows = 0;
   private readonly look = {
     uBox: { value: new Vector4(1, 1, 1, 0) },
-    uDim: { value: [0, 0, 0] as Rgb },
-    uGround: { value: new Vector4() },
-    uDark: { value: 1 },
+    uTo: { value: [0, 0, 1] as Rgb },
+    uSun: { value: [1, 1, 1] as Rgb },
+    uSky: { value: [1, 1, 1] as Rgb },
+    uBounce: { value: [1, 1, 1] as Rgb },
+    uLamp: { value: [0, 0, 0] as Rgb },
+    uGlow: { value: [0, 0, 0] as Rgb },
+    uFloor: { value: [1, 1, 1] as Rgb },
+    uShade: { value: new Matrix4() },
+    uSoft: { value: 0.002 },
+    uMap: { value: null as DepthTexture | null },
+    uWide: { value: [1, 1] },
     uScreen: { value: [1, 1, 1] as Rgb },
   };
 
@@ -269,9 +367,13 @@ export class Stage {
       failIfMajorPerformanceCaveat: true,
     });
     this.gl.setClearAlpha(0);
+    this.gl.debug.checkShaderErrors = import.meta.env.DEV;
     this.camera.up.set(0, 0, 1);
-    this.camera.position.set(0, -Math.cos(TILT), Math.sin(TILT));
-    this.camera.lookAt(0, 0, 0);
+    this.sun.up.set(0, 0, 1);
+    const depth = new DepthTexture(SHADOWS, SHADOWS, UnsignedIntType);
+    depth.compareFunction = LessEqualCompare;
+    depth.minFilter = depth.magFilter = LinearFilter;
+    this.map.depthTexture = this.look.uMap.value = depth;
     // (three.js draws what it calls transparent last; these lie on the ground, under everything)
     const flat = {
       ...{ depthWrite: false, depthTest: false, uniforms: this.look, blending: CustomBlending },
@@ -279,18 +381,32 @@ export class Stage {
       ...{ blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor },
     };
     const quad = new PlaneGeometry(1, 1);
-    this.add(new Many(quad, new ShaderMaterial({ ...GROUND, ...flat }), { iNone: 1 }, -3)).push(0);
-    this.patches = this.add(new Many(quad, new ShaderMaterial({ ...PATCHES, ...flat }), { iAt: 4, iTone: 4 }, -2));
-    this.spots = this.add(new Many(quad, new ShaderMaterial({ ...SPOTS, ...flat }), { iAt: 4, iDark: 1 }, -1));
+    this.add(new Many(quad, new ShaderMaterial({ ...GROUND, ...flat }), { iNone: 1 }, -4)).push(0);
+    this.patches = this.add(new Many(quad, new ShaderMaterial({ ...PATCHES, ...flat }), { iAt: 4, iTone: 4 }, -3));
+    this.spots = this.add(new Many(quad, new ShaderMaterial({ ...SPOTS, ...flat }), { iAt: 4, iDark: 1 }, -2));
+    const more = {
+      ...flat,
+      blendSrc: OneFactor,
+      blendDst: OneFactor,
+      blendSrcAlpha: ZeroFactor,
+      blendDstAlpha: OneFactor,
+    };
+    this.pools = this.add(new Many(quad, new ShaderMaterial({ ...POOLS, ...more }), { iAt: 4, iDark: 1 }, -1));
     const things = new ShaderMaterial({ ...THINGS, vertexColors: true, uniforms: this.look });
+    const cast = new ShaderMaterial({ ...THINGS, fragmentShader: CAST, vertexColors: true, uniforms: this.look });
     for (const [name, shape] of Object.entries(SHAPES))
-      this.shapes[name as Shape] = this.add(new Many(shape(), things, { iAt: 4, iMore: 3 }));
+      this.shapes[name as Shape] = this.add(new Many(shape(), things, { iAt: 4, iMore: 3, iDesk: 4 }, 0, cast));
     const people = new ShaderMaterial({
       ...PEOPLE,
       defines: { SPAN: SPAN.toFixed(1) },
       uniforms: { ...this.look, bones: this.bones },
     });
-    const own = (shape: BufferGeometry) => this.add(new Many(shape, people, { iAt: 4, iRow: 2 }));
+    const theirs = new ShaderMaterial({
+      ...{ ...PEOPLE, fragmentShader: CAST },
+      defines: { SPAN: SPAN.toFixed(1) },
+      uniforms: { ...this.look, bones: this.bones },
+    });
+    const own = (shape: BufferGeometry) => this.add(new Many(shape, people, { iAt: 4, iRow: 2, iDesk: 4 }, 0, theirs));
     this.phones = own(phone());
     this.headsets = own(headset());
     this.drinks = drinks().map(own);
@@ -298,17 +414,31 @@ export class Stage {
   }
   private add(many: Many) {
     this.scene.add(many.mesh);
+    if (many.shade) this.shades.add(many.shade);
     this.all.push(many);
     return many;
   }
 
-  /** The colours of the page. */
-  dress(ground: readonly [...Rgb, number], dim: Rgb, dark: number, screen: string) {
-    this.look.uGround.value.set(...ground);
-    this.look.uDim.value = dim;
-    this.look.uDark.value = dark;
+  /** The colour of the floor (linear) and of the screens. */
+  dress(floor: Rgb, screen: string) {
+    this.look.uFloor.value = floor;
     const { r, g, b } = new Color(screen).convertLinearToSRGB();
     this.look.uScreen.value = [r, g, b];
+  }
+  /** The light of this time of the day. */
+  light({ to, sun, sky, bounce, lamps }: Light) {
+    const { look } = this;
+    [look.uTo.value, look.uSun.value, look.uSky.value, look.uBounce.value] = [to, sun, sky, bounce];
+    look.uLamp.value = [1.5 * lamps, 0.92 * lamps, 0.42 * lamps];
+    look.uGlow.value = [0.34 * lamps, 0.5 * lamps, 0.78 * lamps];
+    this.stale = true;
+  }
+  /** So far there are desks and other things, from the middle. */
+  wide(x: number, y: number) {
+    const was = this.look.uWide.value;
+    if (was[0] === x && was[1] === y) return;
+    this.look.uWide.value = [x, y];
+    this.stale = true;
   }
   /** So large in px of the page, `dots` to each. */
   size(w: number, h: number, dots: number) {
@@ -323,8 +453,12 @@ export class Stage {
   spot(x: number, y: number, w: number, d: number, dark: number) {
     this.spots.push(x, y, w, d, dark);
   }
-  thing(shape: Shape, x: number, y: number, a: number, seen: number, dim: number, on = 0, page = 0) {
-    this.shapes[shape].push(x, y, a, seen, dim, on, page);
+  /** Light on the floor around a lamp. */
+  pool(x: number, y: number, w: number, d: number, on: number) {
+    this.pools.push(x, y, w, d, on);
+  }
+  thing(shape: Shape, x: number, y: number, a: number, seen: number, dim: number, on = 0, page = 0, at = NOWHERE) {
+    this.shapes[shape].push(x, y, a, seen, dim, on, page, ...at);
   }
   /** Somebody, in a pose. `desk`: where their own things stand, a drink of this kind among them. */
   person(
@@ -336,7 +470,7 @@ export class Stage {
     seen: number,
     dim: number,
     wears: boolean,
-    desk: { x: number; y: number; a: number; drink: number } | null,
+    desk: { x: number; y: number; a: number; drink: number; lit: number } | null,
   ) {
     const row = this.rows++;
     if (row >= this.bones.value.image.height) {
@@ -346,38 +480,62 @@ export class Stage {
       this.bones.value = more;
     }
     solve(pose, this.build(who), this.bones.value.image.data as Float32Array, row * STRIDE);
-    this.bodies.get(this.known(who))!.push(x, y, a, seen, row, dim);
-    if (wears) this.headsets.push(x, y, a, seen, row, dim);
+    const at = desk ? ([desk.x, desk.y, desk.a, desk.lit] as const) : NOWHERE;
+    this.bodies.get(this.known(who))!.push(x, y, a, seen, row, dim, ...at);
+    if (wears) this.headsets.push(x, y, a, seen, row, dim, ...at);
     if (!desk) return;
-    this.phones.push(desk.x, desk.y, desk.a, seen, row, dim);
-    this.drinks[desk.drink].push(desk.x, desk.y, desk.a, seen, row, dim);
+    this.phones.push(desk.x, desk.y, desk.a, seen, row, dim, ...at);
+    this.drinks[desk.drink].push(desk.x, desk.y, desk.a, seen, row, dim, ...at);
   }
   private known = (who: string) => (this.bodies.has(who) ? who : this.kit.figures[0].who);
   build = (who: string) => this.kit.figures.find((f) => f.who === this.known(who))!.build;
 
-  /** Shows what was put on the floor since the last picture; `u`, `v` is the middle, `k` px a unit. */
-  draw(u: number, v: number, k: number, w: number, h: number) {
-    Object.assign(this.camera, {
-      left: u - w / 2 / k,
-      right: u + w / 2 / k,
-      top: v + h / 2 / k,
-      bottom: v - h / 2 / k,
-    });
-    this.camera.updateProjectionMatrix();
-    this.camera.projectionMatrix.multiply(this.slant);
+  private stale = true;
+  /** Shows what was put on the floor since the last picture, seen from there. `moved`: the shadows are others now. */
+  draw(eye: Eye, w: number, h: number, moved: boolean) {
     for (const many of this.all) if (many !== this.all[0]) many.flush();
     if (!this.grounded) this.all[0].flush();
     this.grounded = true;
     this.bones.value.needsUpdate = this.rows > 0;
     this.rows = 0;
-    this.gl.render(this.scene, this.camera);
+    if (moved || this.stale) this.shadows();
+
+    const { camera } = this;
+    const [c, s, low, high] = [Math.cos(eye.turn), Math.sin(eye.turn), Math.sin(eye.tilt), Math.cos(eye.tilt)];
+    camera.position.set(eye.x - s * high * eye.far, eye.y - c * high * eye.far, low * eye.far);
+    camera.lookAt(eye.x, eye.y, 0);
+    camera.fov = (2 * Math.atan(0.5 / LENS) * 180) / Math.PI;
+    camera.aspect = w / h;
+    camera.near = Math.max(0.3, eye.far * 0.1);
+    camera.far = eye.far * 4;
+    camera.setViewOffset(w, h, -eye.cx, -eye.cy, w, h);
+    this.gl.render(this.scene, camera);
+  }
+  private shadows() {
+    const { sun, look, map } = this;
+    const [x, y, z] = look.uTo.value;
+    const [hx, hy] = look.uWide.value;
+    const reach = Math.hypot(hx, hy) + 0.8;
+    sun.position.set(x, y, z);
+    sun.lookAt(0, 0, 0);
+    Object.assign(sun, { left: -reach, right: reach, top: reach, bottom: -reach, near: -reach - 2, far: reach + 2 });
+    sun.updateProjectionMatrix();
+    sun.updateMatrixWorld();
+    look.uShade.value
+      .set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+      .multiply(sun.projectionMatrix)
+      .multiply(sun.matrixWorldInverse);
+    look.uSoft.value = 0.07 / (2 * reach);
+    // (nothing may read the picture while it is made)
+    look.uMap.value = null;
+    this.gl.setRenderTarget(map);
+    this.gl.clear();
+    this.gl.render(this.shades, sun);
+    this.gl.setRenderTarget(null);
+    look.uMap.value = map.depthTexture;
+    this.stale = false;
   }
   private grounded = false;
-  /** What lies farther back is more to the right, as `seen` has it (from the camera, which is 1 away). */
-  private readonly slant = new Matrix4().set(
-    ...[1, SLANT * Math.sin(TILT), -SLANT * Math.cos(TILT), -SLANT * Math.cos(TILT)],
-    ...([0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as const),
-  );
 
   /** Lets the driver build the shaders beside the page instead of holding it up. */
   async ready() {
@@ -386,6 +544,7 @@ export class Stage {
   }
   close() {
     for (const o of this.scene.children) (o as Mesh).geometry.dispose();
+    this.map.dispose();
     this.gl.dispose();
     this.gl.forceContextLoss();
   }

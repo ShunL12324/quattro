@@ -709,16 +709,7 @@ index 81c0f4a..5d11e90 100644
     const q = url.searchParams;
     if (path === "/groups") return groups;
     if (path === "/health") return { ok: true, version: "0.1.81" };
-    if (path === "/pause") {
-      const project = body?.project ?? null;
-      const on = method === "POST";
-      const since = "2026-01-15T10:00:00Z";
-      return {
-        all: on && project === null ? since : null,
-        projects: on && project !== null ? [{ project, since }] : [],
-        waiting: on ? [{ project: project ?? groups[0].id, members: 3 }] : [],
-      };
-    }
+    if (path === "/pause") return { all: null, projects: [], waiting: [] };
     if (path === "/remote/host")
       return { enabled: false, port: null, addresses: [], name: "", invite: null, requests: [], devices: [] };
     if (/^\/engines\/\w+\/models$/.test(path))
@@ -871,5 +862,21 @@ index 81c0f4a..5d11e90 100644
     close() {}
   };
   localStorage.setItem("quattro.seen", JSON.stringify(Object.fromEntries(groups.map((g) => [g.id, 99_999]))));
-  window.look = { step, stop, helperFailed, toBoss, update: (waits_for) => send({ kind: "draining", waits_for }) };
+  const pauseProject = () => {
+    const project = groups[0].id;
+    const pause = {
+      all: null,
+      projects: [{ project, since: "2026-01-15T10:00:00Z" }],
+      waiting: [{ project, members: 3 }],
+    };
+    send({ kind: "pause", pause });
+  };
+  window.look = {
+    step,
+    stop,
+    helperFailed,
+    toBoss,
+    pauseProject,
+    update: (waits_for) => send({ kind: "draining", waits_for }),
+  };
 })();

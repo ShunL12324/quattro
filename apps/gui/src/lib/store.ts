@@ -577,17 +577,6 @@ function mergeMessages(current: Message[] = [], incoming: Message[]) {
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
-async function pauseWith(call: (api: Api) => Promise<Paused>) {
-  const { api } = state;
-  if (!api) return;
-  try {
-    const pause = await call(api);
-    if (api === state.api) set({ pause });
-  } catch (e) {
-    actions.fail(errorText(e));
-  }
-}
-
 export const actions = {
   /** A running turn read from the daemon (the member list opening before any run event came). */
   liveRun(run: Run) {
@@ -1028,9 +1017,17 @@ export const actions = {
   },
 
   switchNow: () => state.api?.switchNow().catch((e) => actions.fail(errorText(e))),
-  /** Stops a project or everything on this computer (null); `goOn` ends that. */
-  pause: (project: number | null) => pauseWith((api) => api.pause(project)),
-  goOn: (project: number | null) => pauseWith((api) => api.goOn(project)),
+  /** Ends the pause of a project or of everything on this computer (null). */
+  async goOn(project: number | null) {
+    const { api } = state;
+    if (!api) return;
+    try {
+      const pause = await api.goOn(project);
+      if (api === state.api) set({ pause });
+    } catch (e) {
+      actions.fail(errorText(e));
+    }
+  },
   fail(error: string | null) {
     set({ error });
   },
