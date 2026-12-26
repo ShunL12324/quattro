@@ -301,17 +301,10 @@ export interface Resources {
       "count_other": "{{done}} of {{count}} steps finished";
       "past_one": "{{count}} finished";
       "past_other": "{{count}} finished";
-      "then": "Then: {{step}}";
-      "more_one": "{{count}} more";
-      "more_other": "{{count}} more";
       "others_one": "{{count}} other thread waits for you";
       "others_other": "{{count}} other threads wait for you";
-      "held": {
-        "ask": "“{{step}}” waits for you";
-        "bad": "“{{step}}” is blocked";
-        "handed": "“{{step}}” is handed in and not accepted yet";
-        "long": "Holds up the goal: {{step}}";
-      };
+      "far": "{{done}} of {{total}}";
+      "calls": "“{{thread}}” waits for you";
     };
   };
   "changes": {
