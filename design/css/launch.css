@@ -232,7 +232,7 @@
 
 .blank--loading .ic-loading,
 .launch-actions .ic-loading {
-  animation: q-spin 1s linear infinite;
+  animation: q-spin var(--spin) linear infinite;
 }
 
 .launch-skeleton {

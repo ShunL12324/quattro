@@ -27,8 +27,8 @@
 }
 
 /* Opening never shows the page through the sheet: the scrim fades in (140 ms), the sheet's plate is
- * opaque from the first frame and only its content fades in, rising 4 px (90 ms). Closing fades the
- * whole layer out (90 ms) from a copy left in place (ui/Dialog.tsx). */
+ * opaque from the first frame and only its content fades in with it, rising 4 px. Closing fades the
+ * whole layer out (80 ms) from a copy left in place (ui/Dialog.tsx). */
 .dialog-layer::before {
   content: "";
   position: fixed;
@@ -43,11 +43,11 @@
 }
 
 .dialog-layer .sheet-dialog > * {
-  animation: sheet-content var(--touch) var(--ease) both;
+  animation: sheet-content var(--fade) var(--ease) both;
 }
 
 .dialog-layer.leaving {
-  animation: vanish var(--touch) var(--ease) forwards;
+  animation: vanish var(--touch) var(--exit) forwards;
 }
 
 .dialog-layer.leaving::before {
@@ -71,8 +71,11 @@
   height: var(--mark);
 }
 
-/* a menu that closed fades out as a copy left in its place (ui/Actions.tsx) */
-.action-pop.leaving {
+/* a list that closed goes back to its trigger as a copy left in its place (ui/leaveMenu.ts) */
+:is(.action-pop, .select-pop, .thread-pop, .picker).leaving {
+  position: fixed;
+  right: auto;
+  bottom: auto;
   z-index: var(--z-menu);
   pointer-events: none;
   animation: menu-return var(--touch) var(--exit) forwards;
@@ -109,7 +112,7 @@
 @keyframes sheet-content {
   from {
     opacity: 0;
-    translate: 0 4px;
+    translate: 0 var(--u2);
   }
 }
 
@@ -143,25 +146,4 @@
 .failure .tool,
 .failure .ib {
   margin: calc(-1 * var(--u2));
-}
-
-/* the design's entrances (design/css/base.css): a veil fades in, a dialog lifts into place */
-@keyframes appear {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes lift {
-  from {
-    transform: translateY(10px) scale(0.985);
-    opacity: 0;
-  }
-}
-
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
 }

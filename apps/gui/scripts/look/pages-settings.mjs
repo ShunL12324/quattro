@@ -240,6 +240,21 @@ export const SETTINGS_SCREENS = [
     },
   },
   {
+    name: "st-remote-scrolled",
+    async go(w) {
+      await reloadWith(w, patchFetch, {
+        "/api/remote/host": { ...REMOTE_HOST_ACTIVE, requests: [] },
+        "/api/remote/hosts": REMOTE_HOSTS_LIST,
+        "/api/remote/nearby": REMOTE_NEARBY,
+      });
+      await openSettings(w, 3);
+      await w.page.locator(".settings-content").evaluate((el) => {
+        el.scrollTop = 260;
+      });
+      await w.run(0.3);
+    },
+  },
+  {
     name: "st-remote-revoke",
     async go(w) {
       await reloadWith(w, patchFetch, {
@@ -293,7 +308,6 @@ export const SETTINGS_SCREENS = [
         };
       });
       await openSettings(w, 5);
-      await w.click(at(w, ".settings-body .row-setting .btn.mini"));
       await w.run(0.6);
     },
   },
@@ -558,6 +572,58 @@ export const SETTINGS_SCREENS = [
         }
       });
       await w.run(0.5);
+    },
+  },
+];
+
+export const SETTINGS_MOMENTS = [
+  {
+    name: "st-motion-settings",
+    seconds: 6.5,
+    async go(w) {
+      await w.page.keyboard.press("Control+,");
+      await w.run(0.5);
+      // rapid section switches including halfway interruption
+      await w.click(w.page.locator(".settings-nav button").nth(3));
+      await w.run(0.06);
+      await w.click(w.page.locator(".settings-nav button").nth(1));
+      await w.run(0.45);
+      // radio option + halfway switch back + toggle
+      await w.click(w.page.locator(".settings-content .radio-option").nth(1));
+      await w.run(0.06);
+      await w.click(w.page.locator(".settings-content .radio-option").nth(0));
+      await w.run(0.35);
+      await w.click(w.page.locator(".settings-content [role=switch]").first());
+      await w.run(0.35);
+      await w.click(w.page.locator(".settings-nav button").nth(6));
+      await w.run(0.35);
+      await w.click(w.page.locator(".settings-nav button").nth(0));
+      await w.run(0.35);
+      // theme card + halfway back + language menu
+      await w.click(w.page.locator(".appearance button").nth(1));
+      await w.run(0.06);
+      await w.click(w.page.locator(".appearance button").nth(0));
+      await w.run(0.35);
+      await w.click(w.page.locator(".settings-content .select-trigger").first());
+      await w.run(0.4);
+      await w.page.keyboard.press("Escape");
+      await w.run(0.3);
+      await w.page.keyboard.press("Escape");
+      await w.run(0.4);
+    },
+  },
+  {
+    name: "st-motion-new-project",
+    seconds: 3.5,
+    async go(w) {
+      await w.page.keyboard.press("Control+n");
+      await w.run(0.5);
+      await w.page.keyboard.press("Escape");
+      await w.run(0.05);
+      await w.page.keyboard.press("Control+n");
+      await w.run(0.5);
+      await w.page.keyboard.press("Escape");
+      await w.run(0.4);
     },
   },
 ];
