@@ -324,7 +324,7 @@
       <span class="waiting-title clip fill">${taskById(before, finished)[1]}</span><span class="task-id">#${before}</span>
     </button>`).join("");
     return `<div class="detail stack task-detail">
-      <div class="spread">${btn(i("arrow-right", 14) + "任务", "back", "", "ghost mini back")}<small>#${num}</small></div>
+      <div class="spread">${btn(i("back", 14) + "任务", "back", "", "ghost mini back")}<small>#${num}</small></div>
       <h2>${title}</h2>
       <div class="task-meta-line">
         <span class="state-word ${done ? "good" : stage === 1 ? "doing" : ""}">${stages[stage][1]}</span>

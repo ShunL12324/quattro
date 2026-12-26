@@ -39,6 +39,11 @@
 .desktop .shade > .sheet-dialog > * {
   animation: arrive var(--fade) var(--ease);
 }
+/* In the top layer, the menu can lose the message row's hover and inherit pointer-events: none. */
+.actions:has(.action-pop:popover-open) {
+  opacity: 1;
+  pointer-events: auto;
+}
 /* The previews keep these native popovers mounted. Reverse in place if interrupted. */
 :is(.action-pop, .select-pop)[popover] {
   opacity: 0;

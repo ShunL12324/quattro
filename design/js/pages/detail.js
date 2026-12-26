@@ -4,7 +4,7 @@
     `<div class="row-setting spread"><div class="fill">${title}${help ? `<br><small>${help}</small>` : ""}</div>${value}</div>`;
   const file = (name, icon = "file", action = "preview", meta = "", hint = "") =>
     `<button class="line file" data-id="${name}" data-act="${action}" ${hint ? Q.tip(hint) : ""}>${i(icon)}<span class="clip fill">${name}</span>${meta ? `<small>${meta}</small>` : ""}</button>`;
-  const back = (title) => btn(title, "back", "reply", "mini ghost back");
+  const back = (title) => btn(title, "back", "back", "mini ghost back");
   // who changed a document and when (and its size in the reader), with the member's portrait
   const byline = ({ by, time }, extra = "") =>
     `<span class="doc-byline line">${by && team[by] ? av(by, 16) : ""}<span class="clip">${Q.esc([by, time, extra].filter(Boolean).join(" · "))}</span></span>`;
