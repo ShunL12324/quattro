@@ -1611,7 +1611,7 @@ impl App {
 
     /// Changes a card as `by` asks. The lead and the boss (or `quattro merge`, as one of them) close
     /// any card, its assignee one with nothing to merge. A card given to someone else wakes them,
-    /// and tells them what it still waits on.
+    /// and tells them what it still waits on; a closed card opened again wakes its assignee.
     pub fn update_card(&self, group_id: i64, by: &str, id: i64, mut patch: CardPatch) -> Result<Card> {
         if let Some(a) = patch.assignee.as_mut().filter(|a| !a.is_empty()) {
             *a = self.member(group_id, a)?.name;
@@ -1655,6 +1655,12 @@ impl App {
                 notice.params["facts"] = json!(patch.facts);
             }
             self.notify(group_id, notice, &[to]);
+        } else if let Some(to) = card.assignee.as_deref()
+            && before.status == "done"
+            && card.status != "done"
+            && to != by
+        {
+            self.notify(group_id, crate::coded::Notice::card_reopened(card.id, &card.title, to, by), &[to]);
         }
         if by != lead
             && before.assignee.as_deref() == Some(by)
@@ -1964,6 +1970,51 @@ mod tests {
         app.update_card(g.id, "lead", first.id, status("done")).unwrap();
         let ready = app.db().pending(kai.id).unwrap();
         assert!(ready.iter().any(|x| x.meta.as_ref().is_some_and(|v| v["code"] == "card_ready")), "{ready:?}");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_reopened_card_wakes_its_assignee() {
+        let home = std::env::temp_dir().join(format!("quattro-card-reopen-{}", std::process::id()));
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, kai, mira) = {
+            let db = app.db();
+            let g = db.create_group("demo", ".").unwrap();
+            let agy = MemberConfig { engine: Some("agy".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &agy).unwrap();
+            let kai = db.create_member(g.id, "kai", false, &agy).unwrap();
+            let mira = db.create_member(g.id, "mira", false, &agy).unwrap();
+            (g, kai, mira)
+        };
+        let c = app.create_card(g.id, "lead", "links", "", Some("kai"), None, &[]).unwrap();
+        let change = |by: &str, status: &str, to: Option<&str>| {
+            let patch = CardPatch { status: Some(status.into()), assignee: to.map(Into::into), ..Default::default() };
+            app.update_card(g.id, by, c.id, patch).unwrap();
+        };
+        let told = |m: &Member, code: &str| {
+            let pending = app.db().pending(m.id).unwrap();
+            pending.into_iter().filter(|x| x.meta.as_ref().is_some_and(|v| v["code"] == code)).collect::<Vec<_>>()
+        };
+
+        change("lead", "doing", None);
+        change("lead", "done", None);
+        assert!(told(&kai, "card_reopened").is_empty(), "begun and closed: not reopened");
+        change(BOSS, "doing", None);
+        let woken = told(&kai, "card_reopened");
+        assert_eq!(woken.len(), 1);
+        assert!(woken[0].text.contains(&format!("boss reopened #card-{} (links)", c.id)), "{}", woken[0].text);
+        change("lead", "todo", None);
+        assert_eq!(told(&kai, "card_reopened").len(), 1, "it was open already");
+        // by its assignee: they know
+        change("lead", "done", None);
+        change("kai", "doing", None);
+        assert_eq!(told(&kai, "card_reopened").len(), 1);
+        // reopened for someone else: that one is given it, once
+        change("lead", "done", None);
+        change("lead", "todo", Some("mira"));
+        assert_eq!((told(&mira, "card_assigned").len(), told(&mira, "card_reopened").len()), (1, 0));
+        assert_eq!(told(&kai, "card_reopened").len(), 1);
         let _ = std::fs::remove_dir_all(&home);
     }
 
