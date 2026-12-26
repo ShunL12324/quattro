@@ -111,15 +111,19 @@ export function fit(probe: Eye, zones: Zoned[], size: { w: number; h: number }, 
     const s = i ? (near + far) / 2 : max;
     const view = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, s };
     let box: Box = [0, 0, 0, 0];
+    let behind = false;
     for (let j = 0; j < 5; j++) {
       probe.look(view);
+      // (what lies behind the eye has no place on the screen: too near)
+      behind = points.some(([x, z]) => probe.behind(x, 0, z));
+      if (behind) break;
       box = boxOf(points.flatMap(([x, z]) => [probe.at(x, 0, z), probe.at(x, 50, z)]));
       const p = probe.floor((box[0] + box[2]) / 2, (box[1] + box[3]) / 2 + size.h / 2 - (top + low) / 2);
       if (!p) break;
       view.x += (p.x - view.x) * 0.9;
       view.z += (p.z - view.z) * 0.9;
     }
-    const fits = box[2] - box[0] <= size.w - 2 * side && box[3] - box[1] <= low - top;
+    const fits = !behind && box[2] - box[0] <= size.w - 2 * side && box[3] - box[1] <= low - top;
     if (fits || !best) best = { ...view, fill: (box[3] - box[1]) / (low - top) };
     if (fits && !i) break;
     if (fits) far = s;

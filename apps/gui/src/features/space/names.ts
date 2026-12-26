@@ -172,7 +172,8 @@ export class Names {
     ) => {
       used.add(key);
       const box: Box = [x + edge, y, x + w - edge, y + h];
-      const ok = alpha > 0.03 && !taken.some((q) => overlap(q, box) > 30) && box[0] >= 0 && box[2] <= W && y + h < H;
+      const ok =
+        alpha > 0.03 && !taken.some((q) => overlap(q, box) > 30) && box[0] >= 0 && box[2] <= W && y >= 0 && y + h < H;
       if (ok) {
         taken.push(box);
         this.words.push(edge ? box : [x, y, x + Math.min(w, ink), y + h]);
