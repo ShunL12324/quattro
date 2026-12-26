@@ -52,6 +52,29 @@ const says = (kind: NonNullable<Card["open"]>["kind"], by: string, minutes: numb
   open: { kind, by, message: 1, at: ago(minutes), text },
 });
 
+const POINTS = [
+  "The old way is measured",
+  "It works on made-up data",
+  "It works on real data",
+  "The tests pass",
+  "Tried on three phones",
+  "The words are checked by somebody else",
+];
+/** What a task says of its end and the way there. Every second one says nothing, as older tasks do. */
+const told = ({ id, status, title }: Step): Partial<Card> => {
+  if (id % 2) return {};
+  const points = POINTS.slice(0, 2 + (id % 5));
+  const ticked = status === "done" ? points.length : status === "doing" ? Math.ceil(points.length / 2) : 0;
+  return {
+    outcome: `Ready to use, and tried on a phone: ${title}`,
+    checkpoints: points.map((text, i) => ({ text, done: i < ticked, at: i < ticked ? ago(90 - i) : null })),
+    result:
+      status === "done"
+        ? { text: "It works, and is twice as fast as before", message: 1, by: "ada", at: ago(80) }
+        : null,
+  };
+};
+
 function scene(team: Record<string, string>, threads: Thread[]): Scene {
   const names = Object.keys(team);
   const read: Read = { groups: [], members: {}, cards: {}, liveRuns: {}, asks: {}, seen: {} };
@@ -66,7 +89,7 @@ function scene(team: Record<string, string>, threads: Thread[]): Scene {
       return {
         ...{ group_id: t.id, body: "", status: "todo", flags: [], assignee: null, created_by: owner },
         ...{ created_at: ago(600), updated_at: ago(600 - (c.id % 100)) },
-        ...{ after: [], ...c, waiting_on },
+        ...{ after: [], ...told(c), ...c, waiting_on },
         children: steps.filter((x) => x.parent === c.id).map((x) => x.id),
         asks: t.ask && t.ask.card === c.id ? t.ask.id : null,
       };
