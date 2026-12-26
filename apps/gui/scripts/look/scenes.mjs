@@ -71,6 +71,23 @@ export const SCREENS = [
     },
   },
   {
+    name: "dropped tasks",
+    async go(w) {
+      await panel(w);
+      await w.click(w.page.locator(".tasks-view .quiet-line").last());
+      await w.page.locator(".tasks-view .task-card").last().scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "dropped subtask",
+    async go(w) {
+      await panel(w);
+      await w.click(task(w, "Checkout on one page"));
+      await w.click(w.page.locator(".subtask-sec .quiet-line").last());
+      await w.click(at(w, ".subtask-sec .task-body", "Let the customer pay in three parts"));
+    },
+  },
+  {
     name: "tasks and project",
     async go(w) {
       await panel(w);
