@@ -1,28 +1,17 @@
-// The figures of design/people: a person's face everywhere, and the person at a desk in a room.
+// The figures of design/people: a person's face everywhere.
 // (the pattern names the team, so that only its pictures are in the app; the folder holds more people)
 const files = import.meta.glob<string>(
-  [
-    "../../../../design/people/{lin,dawei,xiaoyu,hao,chen,yan,mei,jun,tao,rui,bo,fang}-{head,working,waiting,idle,error}.webp",
-    "../../../../design/people/desk-empty.webp",
-  ],
+  "../../../../design/people/{lin,dawei,xiaoyu,hao,chen,yan,mei,jun,tao,rui,bo,fang}-head.webp",
   { eager: true, query: "?url&no-inline", import: "default" },
 );
-const pictures = Object.fromEntries(
-  Object.entries(files).map(([file, url]) => [file.replace(/^.*\/|\.webp$/g, ""), url]),
+const heads = Object.fromEntries(
+  Object.entries(files).map(([file, url]) => [file.replace(/^.*\/|-head\.webp$/g, ""), url]),
 );
 
-/** What a figure does. `free`: nothing to do right now. */
-export type Doing = "work" | "ask" | "stuck" | "wait" | "free";
-const CLIP: Record<Doing, string> = { work: "working", ask: "waiting", stuck: "error", wait: "idle", free: "idle" };
-
-export const pictureOf = (figure: string, doing: Doing) => pictures[`${figure}-${CLIP[doing]}`];
-export const headOf = (figure: string) => pictures[`${figure}-head`];
-export const EMPTY_DESK = pictures["desk-empty"];
+export const headOf = (figure: string) => heads[figure];
 
 const LEAD = "lin";
-const MEMBERS = Object.keys(pictures)
-  .filter((p) => p.endsWith("-head"))
-  .map((p) => p.slice(0, -"-head".length))
+const MEMBERS = Object.keys(heads)
   .filter((f) => f !== LEAD)
   .sort();
 

@@ -251,7 +251,6 @@
     }
   },
   "office": {
-    "title": "办公室",
     "working_other": "{{count}} 人在工作",
     "stuck_other": "{{count}} 人失败",
     "allFree": "大家都空闲",
@@ -260,7 +259,6 @@
     "answered": "已回答 · {{name}} 继续",
     "nowWorking_other": "{{count}} 人在工作",
     "waitsForYou_other": "{{count}} 人等你",
-    "failed": "失败",
-    "isFree": "空闲"
+    "failed": "失败"
   }
 }

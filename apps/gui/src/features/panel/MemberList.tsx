@@ -1,4 +1,4 @@
-// The members under the office: a line for each who does something: who asks the boss and who is stuck first, then who
+// The members under the space: a line for each who does something: who asks the boss and who is stuck first, then who
 // works, then who waits. In Headquarters that is the whole project, and those at rest are behind one line at the end. In a
 // thread it is what they do there, then who has worked in it; everybody else is behind that line.
 // - working: the current command and how long;
