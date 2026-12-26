@@ -212,7 +212,7 @@
     if (forgotten) app.setAttribute("data-forgotten", "");
     if (error) app.append(error);
     if (key === "finish") app.finishedTasks = Q.lastSet();
-    if (key === "operationError") Q.failure(app, "资料库文件上限为 64 MiB。请缩小文件后再试。");
+    if (key === "operationError") Q.failure(app, "知识库文件上限为 64 MiB。请缩小文件后再试。");
     if (key === "reconnecting") Q.iconMotion($(".connection-status svg", app), true);
     if (history) {
       if (group && container.drafts?.has(group)) {

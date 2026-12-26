@@ -203,7 +203,7 @@
         `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("移出项目", "confirm", "", "destructive")}</div>`,
     ],
     docMenu: (app) => ["资料操作", Q.docMenu(app)],
-    deleteDoc: () => ["删除这份资料？", "删除后，项目内成员将无法再从资料库打开它。",
+    deleteDoc: () => ["删除这份资料？", "删除后，项目内成员将无法再从知识库打开它。",
       `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("删除", "confirm", "", "destructive")}</div>`],
     editDoc: (app) => [
       "编辑资料",

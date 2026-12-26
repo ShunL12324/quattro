@@ -11,7 +11,7 @@
   const rotate = angle => `rotate(${angle}deg)`;
 
   // Two kinds of motion:
-  //  pose    — the glyph moves to a pose and HOLDS it while hovered, then springs home on
+  //  pose    — the glyph moves to a pose and HOLDS it while hovered, then returns on
   //            leave (interruptible from the current transform).
   //  gesture — a one-off performance (draw, sweep, hop), played to the end, never cut.
   // Poses that are staggered across several parts, or flagged `once`, play as gestures.
@@ -138,7 +138,7 @@
     }
     if (group.size) running.set(svg, group);
   }
-  // Leaving: held poses spring home; gestures keep playing to their natural end.
+  // Leaving: held poses return to rest. Gestures play to the end.
   function release(svg) {
     const recipe = recipeOf(svg);
     if (!recipe) return;
@@ -167,7 +167,7 @@
       if (!node) continue;
       const previous = getComputedStyle(node)[property];
       node.style[property] = value;
-      if (!reduceMotion(svg)) group.add(node.animate([{ [property]: previous }, { [property]: value }], { duration: 240, easing: snappy }));
+      if (!reduceMotion(svg)) group.add(node.animate([{ [property]: previous }, { [property]: value }], { duration: toMs(token("--shift","240ms")), easing: snappy }));
     }
     if (group.size) {
       running.set(svg, group);
