@@ -66,6 +66,8 @@ export interface Person {
     hops: number;
     hop: number;
     path?: (t: number) => Point;
+    /** From a task to the goal. */
+    home: boolean;
   };
   /** How high they are. */
   size: number;
@@ -152,7 +154,7 @@ export class Things {
         this.people.set(key, Object.assign(was, { key }));
       }
     for (const zone of model.zones) {
-      this.finished(zone);
+      for (const o of this.glad(zone)) o.glad = time() + CHEER;
       const h = this.thread(zone, places.get(zone.id)!);
       const { route, at } = maps.get(zone.id)!;
       h.s = at.s;
@@ -164,15 +166,19 @@ export class Things {
     }
   }
 
-  /** Whoever finished a task since the last time is glad about it. */
-  private finished({ id, steps }: Zone) {
+  /** Whoever finished a task since the last time. */
+  glad({ id, steps }: Zone): Person[] {
+    if (still()) return [];
     const was = new Map(this.threads.get(id)?.zone.steps.map((s) => [s.id, s.state]));
-    if (still()) return;
-    for (const s of steps) {
+    return steps.flatMap((s) => {
       const before = was.get(s.id);
       const o = this.people.get(personKey(id, s.who));
-      if (o && s.state === "done" && before !== undefined && before !== "done") o.glad = time() + CHEER;
-    }
+      return o && s.state === "done" && before !== undefined && before !== "done" ? [o] : [];
+    });
+  }
+  /** Somebody in this thread is glad, or on the way: its map stays as it is until then. */
+  busy(id: number) {
+    return [...this.people.values()].some((o) => o.h.id === id && (before(o.glad) || (o.trip && !still())));
   }
 
   private thread(zone: Zone, to: Place): Thread {
@@ -195,7 +201,7 @@ export class Things {
     if (!o) {
       o = {
         ...{ kind: "person", key, name: one.name, one, h, live: true, step },
-        ...{ born: time() + 0.3, a: 0, size: 0, turn: 0, glad: 0 },
+        ...{ born: time() + 0.45, a: 0, size: 0, turn: 0, glad: 0 },
       };
       this.people.set(key, o);
     }
@@ -311,7 +317,7 @@ export class Things {
     const { h } = o;
     const glad = before(o.glad);
     if (glad) stir();
-    ease(o, "a", (o.live && !before(o.born)) || glad ? 1 : 0, 0.13, o.born);
+    ease(o, "a", (o.live && !before(o.born)) || glad ? 1 : 0, 0.18, o.born);
     if (!o.live && o.a < 0.02) {
       o.tail?.material.dispose();
       o.tail?.removeFromParent();
@@ -346,6 +352,7 @@ export class Things {
           way,
           e: 0,
           path,
+          home: a !== null && a !== GOAL && b === GOAL,
         };
         o.born = 0;
       }
@@ -353,8 +360,15 @@ export class Things {
     const t = o.trip;
     if (t) {
       const u = (time() - t.since) / t.lasts;
-      if (u >= 1 || still()) o.trip = undefined;
-      else {
+      if (u >= 1 || still()) {
+        o.trip = undefined;
+        // (the last task is done and its work is here: everybody at the goal is glad)
+        const { done, total } = h.plot.route;
+        if (t.home && done === total && !still())
+          for (const p of this.people.values())
+            if (p.live && p.h === h && p.step === GOAL && !p.trip) p.glad = time() + CHEER;
+        stir();
+      } else {
         stir();
         // (they push off, fly and land: hardly any way is made while the feet are down)
         const hop = (t.hop = Math.max(0, mix(u, smooth(0, 1, u), 0.4)) * t.hops);
@@ -391,10 +405,13 @@ export class Things {
     const [x, y, z] = o.at;
     const goes = !!o.trip && time() >= o.trip.since;
     const now = n.doing[o.key];
+    // (they come and go with a small hop)
+    const hop = 0.4 * size * Math.sin(Math.PI * o.a);
+    const here = o.live && !o.trip && o.a > 0.9;
     return {
-      ...{ id: o.key, figure: o.one.figure, x, y, z, h: size * o.a, dim, beat: now?.words },
+      ...{ id: o.key, figure: o.one.figure, x, y: y + hop, z, h: size * o.a, dim, beat: now?.words },
       // (nobody takes out the next thing before they are there)
-      act: glad ? "cheer" : goes ? "walk" : o.trip ? "stand" : actOf(o, now?.kind),
+      act: glad ? "cheer" : goes ? "walk" : here ? actOf(o, now?.kind) : "stand",
       ...(goes && { turn: o.turn || 0.01, hops: o.trip!.hop }),
     };
   }

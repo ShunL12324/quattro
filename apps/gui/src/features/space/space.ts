@@ -10,7 +10,7 @@ import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import type { Model } from "./model";
 import { ease, instantly, moving, put, still, tick } from "./motion";
 import { headBox, Names, type Say } from "./names";
-import { arrange as lay, LARGEST, MARGIN, PAST, routeOf } from "./plan";
+import { arrange as lay, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
 import { ROUTE } from "./route";
 import { world } from "./shaders";
 import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
@@ -75,6 +75,8 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   let edges = new Map<number, { top: number; low: number }>();
   /** The threads whose finished stretch was opened. */
   const unfolded = new Set<number>();
+  /** The threads where somebody is glad about a finished task, or on the way from it, as they were before. */
+  const held = new Map<number, Route>();
   const fresh = (): Memory => ({ at: new Map(), cols: 0, rows: 0 });
   let kept = fresh();
   let lot: Lot | undefined;
@@ -116,6 +118,9 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     if (!model || !size.w) return;
     dirty = false;
     frames++;
+    const done = [...held.keys()].filter((id) => !things.busy(id));
+    for (const id of done) held.delete(id);
+    if (done.length) put3d(false);
     tick(seconds);
     const n = place();
     renderer.render(scene, eye.cam);
@@ -390,7 +395,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     return new Map(
       zones.map((zone) => {
         const { id, steps, goal, people } = zone;
-        const route = routeOf(steps, goal !== null, unfolded.has(id));
+        const route = routeOf(steps, goal !== null, unfolded.has(id), held.get(id));
         route.met = route.goal && people.some(({ at }) => at === null || !route.steps.has(at));
         const edge = room(zone, route);
         edges.set(id, edge);
@@ -440,6 +445,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       edges = new Map();
       kept = fresh();
       maps = new Map();
+      held.clear();
     }
     shape = "";
     put3d(other || !same);
@@ -465,6 +471,10 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     set(next) {
       const first = !model?.zones.length;
       model = next;
+      for (const zone of next.zones) {
+        const map = maps.get(zone.id);
+        if (map && things.glad(zone).length) held.set(zone.id, map.route);
+      }
       put3d(first);
     },
     say(next) {

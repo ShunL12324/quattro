@@ -52,6 +52,15 @@ test("finished steps that nothing waits for any more are one stone, and still co
   expect([route.done, route.total]).toEqual([3, 4]);
 });
 
+test("what was drawn when the last step was finished still stands, with its path to the goal", () => {
+  const jobs = (last: Job["state"]) => [job(1, "done"), job(2, "done", 1), job(3, "done", 2), job(4, last, 3)];
+  const as = routeOf(jobs("run"), true);
+  const route = routeOf(jobs("done"), true, false, as);
+  expect([...route.steps.keys()].sort()).toEqual([...as.steps.keys()].sort());
+  expect(route.ways.map((w) => w.key).sort()).toEqual(as.ways.map((w) => w.key).sort());
+  expect([route.done, route.total]).toEqual([4, 4]);
+});
+
 test("each row is nearer to the goal than what it waits for, and no two steps of a row lie over each other", () => {
   const { nodes } = lay(plan()).plan;
   const z = (id: number) => nodes.get(id)!.z;
