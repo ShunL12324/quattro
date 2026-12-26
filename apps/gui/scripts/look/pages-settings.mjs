@@ -217,6 +217,18 @@ export const SETTINGS_SCREENS = [
     },
   },
   {
+    name: "st-remote-failed",
+    async go(w) {
+      await reloadWith(w, patchFetch, {
+        "/api/remote/host": "__FAIL__",
+        "/api/remote/hosts": [],
+        "/api/remote/nearby": [],
+      });
+      await openSettings(w, 3);
+      await w.run(0.6);
+    },
+  },
+  {
     name: "st-remote-active",
     async go(w) {
       await reloadWith(w, patchFetch, {
@@ -281,6 +293,7 @@ export const SETTINGS_SCREENS = [
         };
       });
       await openSettings(w, 5);
+      await w.click(at(w, ".settings-body .row-setting .btn.mini"));
       await w.run(0.6);
     },
   },
@@ -301,6 +314,7 @@ export const SETTINGS_SCREENS = [
         };
       });
       await openSettings(w, 5);
+      await w.click(at(w, ".settings-body .row-setting .btn.mini"));
       await w.run(0.6);
     },
   },

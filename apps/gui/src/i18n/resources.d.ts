@@ -1266,7 +1266,6 @@ export interface Resources {
         "downloading": "Downloading";
         "downloadingPercent": "Downloading {{percent}}%";
         "restarting": "Installing and restarting…";
-        "failed": "Update failed: {{error}}";
         "failedTitle": "Could not check for updates";
         "installFailedTitle": "Could not install update {{version}}";
         "never": "Not checked yet";
@@ -1398,7 +1397,6 @@ export interface Resources {
       "title": "About";
       "tagline": "Work with AI agents together on your projects.";
       "desktop": "Desktop";
-      "app": "App version";
       "browser": "Browser";
       "daemon": "Background service";
       "address": "Service address";
@@ -1432,12 +1430,12 @@ export interface Resources {
     };
     "remote": {
       "title": "Remote control";
-      "help": "Use one computer's projects from another on the same Wi-Fi. Members keep running where their project was created.";
+      "help": "Use one computer's projects from another on the same Wi‑Fi. Members keep running where their project was created.";
       "allow": "Allow";
       "deny": "Deny";
       "host": {
         "allow": "Let other computers use this one's projects";
-        "allowHelp": "Only computers on the same Wi-Fi, and only after you allow each. Off: nothing is open to the network. The first time, your system may ask whether to allow incoming connections: allow it.";
+        "allowHelp": "Only computers on the same Wi‑Fi, and only after you allow each. Off: nothing is open to the network. The first time, your system may ask whether to allow incoming connections: allow it.";
         "code": "Join code";
         "codeHelp": "Make a code, then enter it on the other computer. It works once, for 10 minutes.";
         "codeUntil": "Valid once, until {{time}}";
@@ -1452,6 +1450,7 @@ export interface Resources {
         "revokeTitle": "Remove {{name}}?";
         "revokeBody": "It will be disconnected right away and can no longer use this computer's projects. To connect again it needs a new code.";
         "loading": "Checking remote control…";
+        "loadFailed": "Could not read remote control status";
         "title": "This computer";
       };
       "guest": {
@@ -1460,7 +1459,7 @@ export interface Resources {
         "address": "Address";
         "addressHint": "If not listed";
         "join": "Connect";
-        "noneNearby": "No computer with remote control on was found on this Wi-Fi. Type its address instead (shown next to its code).";
+        "noneNearby": "No computer with remote control on was found on this Wi‑Fi. Type its address instead (shown next to its code).";
         "pairing": "Connecting…";
         "forget": "Remove";
         "state": {
@@ -1476,15 +1475,15 @@ export interface Resources {
           "code_expired": "The code expired, or nobody allowed it in time";
           "denied": "Connection request was denied";
           "revoked": "That computer removed this one";
-          "unreachable": "Cannot reach that computer. Check that it is awake, on the same Wi-Fi, and has remote control on.";
-          "other_network": "That computer is probably on another network. Connect both computers to the same Wi-Fi.";
+          "unreachable": "Cannot reach that computer. Check that it is awake, on the same Wi‑Fi, and has remote control on.";
+          "other_network": "That computer is probably on another network. Connect both computers to the same Wi‑Fi.";
         };
         "codeHint": "XXXX-XXXX-XXXX";
         "title": "Other computers";
       };
       "prompt": {
         "title": "{{name}} wants to connect";
-        "body": "{{os}} · {{address}}, on your Wi-Fi.";
+        "body": "{{os}} · {{address}}, on your Wi‑Fi.";
         "rights": "If you allow it, it can see and use this computer's projects as you: read, write, answer decisions and update tasks. It cannot delete projects, use message channels or change remote control.";
       };
     };

@@ -18,16 +18,36 @@ function Setting({
   help,
   note,
   error,
+  onEscape,
   children,
 }: {
   label: string;
   help?: string;
   note?: string;
   error?: string | null;
+  onEscape?: () => void;
   children: ReactNode;
 }) {
   return (
-    <div className="form-row">
+    <div
+      className="form-row"
+      onKeyDownCapture={
+        onEscape
+          ? (e) => {
+              if (
+                e.key !== "Escape" ||
+                !(e.target instanceof HTMLInputElement) ||
+                e.nativeEvent.isComposing ||
+                e.nativeEvent.keyCode === 229
+              )
+                return;
+              e.preventDefault();
+              e.stopPropagation();
+              onEscape();
+            }
+          : undefined
+      }
+    >
       <span className="lbl">
         {label}
         {help && <Help label={label} text={help} />}
@@ -54,6 +74,8 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   const channels = useStore((s) => s.im);
   const [nameErr, setNameErr] = useState<{ id: number; msg: string } | null>(null);
   const [cwdErr, setCwdErr] = useState<{ id: number; msg: string } | null>(null);
+  const [nameReset, setNameReset] = useState(0);
+  const [cwdReset, setCwdReset] = useState(0);
 
   if (!group) return null;
   const setErr = (setter: typeof setNameErr) => (msg: string | null) => setter(msg ? { id: group.id, msg } : null);
@@ -99,8 +121,16 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   return (
     <>
       <div className="group-settings">
-        <Setting label={t("settings.name")} error={nameError}>
+        <Setting
+          label={t("settings.name")}
+          error={nameError}
+          onEscape={() => {
+            setNameErr(null);
+            setNameReset((n) => n + 1);
+          }}
+        >
           <Field
+            key={`${group.id}-name-${nameReset}`}
             value={group.name}
             validate={(v) => (v.trim() ? null : t("settings.nameRequired"))}
             onError={setErr(setNameErr)}
@@ -112,11 +142,20 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           label={t("settings.cwd")}
           help={remote ? t("settings.cwdRemote") : t("settings.cwdHint")}
           error={remote ? null : cwdError}
+          onEscape={
+            remote
+              ? undefined
+              : () => {
+                  setCwdErr(null);
+                  setCwdReset((n) => n + 1);
+                }
+          }
         >
           {remote ? (
             <div className="pset-static mono">{group.cwd}</div>
           ) : (
             <Field
+              key={`${group.id}-cwd-${cwdReset}`}
               mono
               value={group.cwd}
               validate={(v) => (v.trim() ? null : t("settings.cwdRequired"))}
