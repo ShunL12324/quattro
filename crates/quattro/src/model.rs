@@ -160,6 +160,9 @@ pub struct CardOpen {
     pub kind: SaidKind,
     pub by: String,
     pub message: i64,
+    /// How the message begins: its first line as plain text, cut short (empty: from before this was kept).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
     pub at: String,
 }
 
@@ -359,6 +362,9 @@ pub struct Card {
     /// What is open on it (handed in, a question, a problem, sent back); `None`: nothing.
     #[serde(default)]
     pub open: Option<CardOpen>,
+    /// The open question to the boss that is about it (`quattro ask --card`): its message.
+    #[serde(default)]
+    pub asks: Option<i64>,
     pub assignee: Option<String>,
     pub created_by: String,
     pub created_at: String,
