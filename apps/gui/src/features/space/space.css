@@ -112,6 +112,12 @@
   text-align: start;
 }
 
+/* (its name and how far it is, on one line) */
+.space-zone.is-line {
+  display: flex;
+  gap: var(--sm);
+}
+
 .space-zone b {
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
