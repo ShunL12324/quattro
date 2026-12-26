@@ -487,6 +487,8 @@ export const FILES_SCREENS = [
     await w.run(0.6);
     await w.click(w.page.locator(".candidate:visible").nth(0));
     await w.click(w.page.locator(".candidate:visible").nth(1));
+    // down the documents: what can be done with the two stays
+    await w.page.mouse.wheel(0, 2000);
   }),
   screen("knowledge moved", {}, async (w) => {
     await open(w, "Knowledge");

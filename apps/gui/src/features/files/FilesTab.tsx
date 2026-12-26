@@ -552,15 +552,18 @@ function Preview({
   );
 }
 
-/** A file's text with its line numbers in a column that stays put while the text scrolls sideways. */
+/** A file's text; a long line wraps, and its number (drawn by the style sheet, so never copied) stays at its start. */
 function Source({ text }: { text: string }) {
   const lines = text.replace(/\n$/, "").split("\n");
   return (
     <div className="file-source">
-      <pre className="file-lines" aria-hidden>
-        {lines.map((_, i) => i + 1).join("\n")}
+      <pre className="file-text" style={{ "--digits": String(lines.length).length } as CSSProperties}>
+        {lines.map((line, i) => (
+          <span key={i} className="file-line">
+            {`${line}\n`}
+          </span>
+        ))}
       </pre>
-      <pre className="file-text">{lines.join("\n")}</pre>
     </div>
   );
 }
