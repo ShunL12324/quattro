@@ -164,23 +164,9 @@ export const MARGIN = 14;
 const SEEN = Math.sin(PITCH);
 
 const FRONT = new Set<Is | undefined>(["run", "bad", "ask", "handed", "free"]);
-const [LANE, SIDE, TRACK] = [16, 8, 18];
-// What gives way, the further the less room there is: the names of waiting steps, those furthest from the front first, and
-// then the size of the plates.
-interface Level {
-  /** Waiting steps are named up to this far from the front. */
-  waits: number;
-  size: number;
-  few?: boolean;
-}
-const LEVELS: Level[] = [
-  { waits: 99, size: 1 },
-  { waits: 2, size: 1 },
-  { waits: 1, size: 1 },
-  { waits: 0, size: 1 },
-  { waits: 0, size: 0.8 },
-  { waits: 0, size: 0.8, few: true },
-];
+const [LANE, SIDE] = [16, 18];
+/** How large the plates are, the largest first that there is room for. */
+const SIZES = [1.5, 1.25, 1.05, 0.9, 0.75, 0.6];
 
 /** A step, the goal, or a lane: the place of a long path in a row it passes. */
 export interface Node {
@@ -191,7 +177,7 @@ export interface Node {
   k: number;
   w: number;
   d: number;
-  named: boolean;
+  /** It has a word in front of it: who is there. */
   big: boolean;
   lane: boolean;
   /** How deep its words are, and how much larger they look there. */
@@ -206,16 +192,11 @@ export interface Node {
   down: Node[];
   i: number;
   want: number;
-  /** How far its words may go on. */
-  wide: number;
   port: Map<Node, number>;
-  text: number;
-  turn?: number;
 }
 export interface Plan {
   nodes: Map<number, Node>;
   ways: Map<string, Point[]>;
-  few: boolean;
   w: number;
   d: number;
   /** The near end of what there is to do now: a low panel shows from there to the goal. */
@@ -230,8 +211,8 @@ interface Kept {
   x: Map<string, number>;
   /** The row of each step. */
   rank: Map<number, number>;
-  /** By row: how deep it was with its words, and how many turns lay before it. */
-  rows: Map<string, { deep: number; words: number; small: boolean; most: number }>;
+  /** By row: how deep it was with its words. */
+  rows: Map<string, { deep: number; words: number; small: boolean }>;
   box: [number, number];
 }
 
@@ -258,7 +239,7 @@ function ranked({ steps }: Route, was?: Map<number, number>) {
 function place(
   map: Route,
   need: Map<number, number>,
-  L: Level,
+  plate: number,
   W: number,
   u: number,
   spare: number,
@@ -267,8 +248,6 @@ function place(
   rowsBefore = was?.rank,
 ): Plan {
   const { steps, ways: edges } = map;
-  // how far a waiting step is from the front
-  const off = (s: Step): number => (s.is === "wait" ? 1 + Math.max(0, ...s.waits.map((id) => off(steps.get(id)!))) : 0);
   const line = (15 * u) / SEEN;
   // plates are measured in pixels: a map seen from further off does not make them smaller
   const big = Math.min(2.4, Math.max(1, u * 0.95));
@@ -279,7 +258,6 @@ function place(
       k: 1,
       w: LANE,
       d: 0,
-      named: false,
       big: false,
       lane: false,
       words: 0,
@@ -289,43 +267,29 @@ function place(
       l: 0,
       r: 0,
     },
-    ...{ up: [], down: [], i: 0, want: 0, wide: 0, port: new Map<Node, number>(), text: 0 },
+    ...{ up: [], down: [], i: 0, want: 0, port: new Map<Node, number>() },
   });
   const make = (id: number): Node => {
     if (id === GOAL) {
-      const k = (L.few ? 0.6 : 0.8) * big;
-      return { ...blank(id, "goal"), k, w: 104 * k, d: 104 * k, named: true };
+      const k = 0.9 * plate * big;
+      return { ...blank(id, "goal"), k, w: 104 * k, d: 104 * k };
     }
     const s = steps.get(id)!;
     const [front, done] = [FRONT.has(s.is), s.is === "done"];
-    const named = id === PAST || (!done && off(s) + (s.is === "free" ? 1 : 0) <= L.waits);
-    const k = done
-      ? (id === PAST ? 0.55 : 0.4) * Math.sqrt(big)
-      : named
-        ? L.size * big * (front ? 1 : 0.8)
-        : 0.34 * Math.sqrt(big);
-    const lines = !named || done ? 0 : need.has(id) ? 1 : 2;
+    const k = plate * big * (front ? 1 : done ? (id === PAST ? 0.46 : 0.34) : 0.66);
     return {
       ...blank(id, String(id)),
       k,
       w: 106 * k,
       d: 60 * k,
-      named,
-      big: named && !done,
-      words: lines ? lines * line + 10 * u : 0,
+      big: front,
+      words: need.has(id) ? line + 8 * u : 0,
     };
   };
   const nodes = new Map<number, Node>();
   for (const id of steps.keys()) nodes.set(id, make(id));
-  const least = (n: Node) => {
-    if (n.id === PAST) return n.w + 76 * u;
-    if (!n.big) return n.w + 2;
-    const s = steps.get(n.id)!;
-    // (the words stand right of where the paths come in)
-    const beside = Math.min(8.5 * (s.waits.length - 1), 22 * n.k);
-    const words = need.get(n.id);
-    return Math.min(W, Math.max(n.w, 19 * n.k + (words ? words + 10 : 86) * u * n.far + Math.max(0, beside)));
-  };
+  // (the word stands right of where the path goes on)
+  const least = (n: Node) => (n.lane ? LANE : Math.max(n.w, n.w / 2 + ((need.get(n.id) ?? 0) + 9) * u * n.far));
 
   // a row for each length of the waits before a step; one whose steps are all in the stone is none
   const rank = ranked(map, rowsBefore);
@@ -381,8 +345,8 @@ function place(
     for (let r = start + 1; r <= end; r++) {
       let n = r === end ? nodes.get(e.b) : undefined;
       if (!n) {
-        // (to the goal those of one row go together)
-        const key = `${e.b === GOAL ? `goal ${names[start]}` : e.a}@${names[r]}`;
+        // (all that go to the goal go together)
+        const key = `${e.b === GOAL ? "goal" : e.a}@${names[r]}`;
         n = lanes.get(key);
         if (!n) {
           n = { ...blank(NaN, key), lane: true };
@@ -398,21 +362,11 @@ function place(
       from = n;
     }
   }
-  // what a row has to spare goes to its words
-  for (const r of grid) {
-    const named = r.filter((n) => n.named && n.id !== GOAL);
-    const used = r.reduce((a, n) => a + (n.lane ? LANE : least(n)) + SIDE, -SIDE);
-    const more = named.length ? Math.max(0, Math.min(map.goal ? 60 : 0, (W - used) / named.length)) : 0;
+  for (const r of grid)
     for (const n of r) {
-      n.l = n.big ? n.w / 2 - 34 * n.k : n.w / 2;
-      n.r =
-        n.id === PAST
-          ? least(n) - n.l
-          : n.named && n.id !== GOAL
-            ? Math.max(n.big ? n.w / 2 + 34 * n.k : 0, least(n) + more - n.l)
-            : n.w / 2;
+      n.l = n.w / 2;
+      n.r = least(n) - n.l;
     }
-  }
   const mean = (list: Node[], k: "x" | "i") => list.reduce((a, n) => a + n[k], 0) / list.length;
   // what had a place keeps it; what is new stands near what it is joined to
   if (was)
@@ -503,94 +457,44 @@ function place(
       const to = [...n.up, ...n.down].map((o) => o.x).filter((x) => Math.abs(x - n.x) < 26 && fits(x));
       if (to.length) n.x = to.sort((p, q) => Math.abs(p - n.x) - Math.abs(q - n.x))[0];
     });
-  // words go on to whatever is next in their row
-  for (const r of grid)
-    r.forEach((n, i) => {
-      const next = r[i + 1];
-      n.wide = (next ? next.x - next.l - 6 : Math.max(W / 2, n.x + n.r)) - n.x;
-    });
   // where the paths come in, side by side; one that comes straight stays straight
   for (const r of grid)
     for (const n of r) {
       const from = [...n.down].sort((a, b) => a.x - b.x);
-      const wide = n.id === GOAL ? 56 * n.k : n.big ? 44 * n.k : n.w * 0.7;
-      const step = from.length > 1 ? Math.min(17, wide / (from.length - 1)) : 0;
+      const wide = n.id === GOAL ? 0 : n.w * 0.4;
+      const step = from.length > 1 ? Math.min(11, wide / (from.length - 1)) : 0;
       const same = from.findIndex((o) => Math.abs(o.x - n.x) < 4);
-      const mid = same < 0 || n.id === GOAL || !n.big ? (from.length - 1) / 2 : same;
+      const mid = same < 0 || n.id === GOAL ? (from.length - 1) / 2 : same;
       n.port = new Map(from.map((o, i): [Node, number] => [o, n.lane ? n.x : n.x + (i - mid) * step]));
-      n.text = Math.max(0, ...from.map((_, i) => (i - mid) * step));
     }
-  // the turns of each gap: every one that lies beside or over another gets a height of its own
-  const turns = grid.slice(0, -1).map((r) => {
-    // (those that go on in the same lane turn together)
-    const groups = new Map<Node, { ns: Node[]; f: number[]; t: number[] }>();
-    for (const n of r) {
-      const t = n.up.map((o) => o.port.get(n)!);
-      if (!t.some((x) => Math.abs(x - n.x) > 1)) continue;
-      const key = n.up.length === 1 && n.up[0].lane ? n.up[0] : n;
-      const g = groups.get(key) ?? { ns: [], f: [], t };
-      groups.set(key, g);
-      g.ns.push(n);
-      g.f.push(n.x);
-    }
-    const all = [...groups.values()].map((g) => ({
-      ...g,
-      h: 0,
-      a: Math.min(...g.f, ...g.t),
-      b: Math.max(...g.f, ...g.t),
-    }));
-    type Turn = (typeof all)[number];
-    const inside = (x: number, o: Turn) => x > o.a + 2 && x < o.b - 2;
-    // what it costs when `p` turns before `q`
-    const cost = (p: Turn, q: Turn) =>
-      q.f.filter((x) => inside(x, p)).length +
-      p.t.filter((x) => inside(x, q)).length +
-      (p.t.some((x) => q.f.some((f) => Math.abs(x - f) < 12)) ? 20 : 0);
-    let turned = true;
-    all.sort((p, q) => cost(p, q) - cost(q, p));
-    for (let i = 0; turned && i < 20; i++) {
-      turned = false;
-      for (let j = 1; j < all.length; j++)
-        if (cost(all[j - 1], all[j]) > cost(all[j], all[j - 1])) {
-          [all[j - 1], all[j]] = [all[j], all[j - 1]];
-          turned = true;
-        }
-    }
-    let most = 0;
-    all.forEach((q, i) => {
-      q.h = 1 + Math.max(0, ...all.slice(0, i).map((p) => (p.a < q.b + 14 && q.a < p.b + 14 ? p.h : 0)));
-      most = Math.max(most, q.h);
-    });
-    return { all, most };
-  });
   // the rows, from the viewer to the goal
   // (a row stays as deep as it was: what finishes in it moves nothing)
   const kept: Kept = { x: new Map(), rank, rows: new Map(), box: [0, 0] };
   const deep = grid.map((r) => Math.max(0, ...r.map((n) => n.d)));
   const words = grid.map((r) => Math.max(0, ...r.map((n) => n.words)));
-  const small = grid.map((r) => r.every((n) => n.lane || !n.named));
+  const small = grid.map((r) => r.every((n) => n.lane || (!n.big && n.id !== GOAL)));
   grid.forEach((r, i) => {
     const old = was?.rows.get(names[i]);
     if (old) {
       deep[i] = Math.max(deep[i], old.deep);
       words[i] = Math.max(words[i], old.words);
       small[i] &&= old.small;
-      if (i) turns[i - 1].most = Math.max(turns[i - 1].most, old.most);
     }
-    kept.rows.set(names[i], { deep: deep[i], words: words[i], small: small[i], most: i ? turns[i - 1].most : 0 });
+    kept.rows.set(names[i], { deep: deep[i], words: words[i], small: small[i] });
     for (const n of r) kept.x.set(n.key, n.x);
   });
-  const share = turns.map((_, i) => (small[i] && small[i + 1] ? 0.25 : 1));
+  const share = grid.slice(1).map((_, i) => (small[i] && small[i + 1] ? 0.25 : 1));
   const parts = share.reduce((a, b) => a + b, 0);
   let z = 0;
   grid.forEach((r, i) => {
     if (i) {
-      const { most, all } = turns[i - 1];
-      const free = (small[i] && small[i - 1] ? 8 : 16) + Math.min(70 * u, (spare * share[i - 1]) / parts);
-      const back = z - deep[i - 1] / 2;
-      z = back - most * TRACK - free - words[i] - deep[i] / 2;
-      // (the turns are in the middle of what is free of words)
-      for (const q of all) for (const n of q.ns) n.turn = back - free / 2 - (q.h - 0.5) * TRACK;
+      // (a path that goes far to the side needs some way for it)
+      const far = Math.max(0, ...grid[i - 1].flatMap((n) => n.up.map((o) => Math.abs(o.x - n.x))));
+      const free =
+        (small[i] && small[i - 1] ? 22 : 40) +
+        Math.min(70, far * 0.22) +
+        Math.min(90 * u, (spare * share[i - 1]) / parts);
+      z -= deep[i - 1] / 2 + free + words[i] + deep[i] / 2;
     }
     for (const n of r) n.z = z;
   });
@@ -603,20 +507,24 @@ function place(
     if (e.b === GOAL) for (const n of line) if (n.lane) taken.add(n);
     const p: Point[] = [[line[0].x, line[0].z - line[0].d / 2 - 2]];
     for (let i = 1; i < line.length; i++) {
-      const [a, b] = [line[i - 1], line[i]];
-      const x = b.port.get(a)!;
-      const at = b.lane ? b.x : x;
-      if (Math.abs(at - p[p.length - 1][0]) > 1) p.push([p[p.length - 1][0], a.turn!], [at, a.turn!]);
-      if (i === joins) {
-        p.push([at, (a.turn ?? b.z + 24) - 24]);
-        break;
-      }
-      if (i === line.length - 1) p.push([at, b.z + b.d / 2 + (b.id === GOAL ? 8 : 4)]);
+      const b = line[i];
+      const row = rowOf.get(e.a)! + i;
+      const x = b.lane ? b.x : b.port.get(line[i - 1])!;
+      const [x0] = p[p.length - 1];
+      // between two rows it swings over; beside plates and words it is straight
+      const [z0, z1] = [grid[row - 1][0].z - deep[row - 1] / 2, grid[row][0].z + deep[row] / 2 + words[row]];
+      if (Math.abs(x - x0) > 1)
+        for (let j = 0; j <= 14; j++) {
+          const t = j / 14;
+          p.push([x0 + (x - x0) * t * t * (3 - 2 * t), z0 + (z1 - z0) * t]);
+        }
+      if (i === joins) break;
+      if (i === line.length - 1) p.push([x, b.z + b.d / 2 + (b.id === GOAL ? 8 : 4)]);
     }
     ways.set(e.key, p);
   }
   const every = grid.flat();
-  if (!every.length) return { nodes, ways, few: false, w: 160, d: 80, front: 40, split: 0, low, kept };
+  if (!every.length) return { nodes, ways, w: 160, d: 80, front: 40, split: 0, low, kept };
   const x0 = Math.min(...every.map((n) => n.x - n.l), was?.box[0] ?? Infinity);
   const x1 = Math.max(...every.map((n) => n.x + n.r), was?.box[1] ?? -Infinity);
   kept.box = [x0, x1];
@@ -625,16 +533,17 @@ function place(
   const first = grid.findIndex((r) => r.some((n) => FRONT.has(steps.get(n.id)?.is) && n.id !== GOAL));
   const front = first > 0 ? grid[first][0].z + deep[first] / 2 + words[first] + 18 : z1;
   const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  // (width to spare goes between the plates)
+  const wider = Math.max(1, Math.min(1.45, W / (x1 - x0)));
   for (const n of nodes.values()) {
-    n.x -= cx;
+    n.x = (n.x - cx) * wider;
     n.z -= cz;
   }
-  for (const p of ways.values()) for (const c of p) [c[0], c[1]] = [c[0] - cx, c[1] - cz];
+  for (const p of ways.values()) for (const c of p) [c[0], c[1]] = [(c[0] - cx) * wider, c[1] - cz];
   return {
     nodes,
     ways,
-    few: !!L.few,
-    w: x1 - x0,
+    w: (x1 - x0) * wider,
     d: z1 - z0,
     split: split.length - rows.length - (map.goal ? 1 : 0),
     low,
@@ -646,16 +555,16 @@ function place(
 /** How a thread's map was laid out: the next one starts from it. */
 export interface Before {
   plan: Plan;
-  L: Level;
+  plate: number;
   /** Pixels for one unit of the floor. */
   s: number;
   spare: number;
 }
 
 /**
- * Of all levels and scales that fit the panel the one that keeps most: names, rows in one piece, size. As long as what
- * is there still fits the way it was laid out `before`, it stays that way. `need`: pixels for the names that are to be
- * whole, in two lines.
+ * Of all sizes and scales that fit the panel the one with the largest plates and with rows in one piece. As long as what
+ * is there still fits the way it was laid out `before`, it stays that way. `need`: pixels for the words by the
+ * steps that have some.
  */
 export function arrange(map: Route, need: Map<number, number>, size: Panel, before?: Before): Before {
   const [w, h] = [size.w - 2 * MARGIN, size.h - size.top - size.low];
@@ -663,35 +572,35 @@ export function arrange(map: Route, need: Map<number, number>, size: Panel, befo
   const long = (at: Plan) => (low ? at.front + at.d / 2 : at.d);
   // (the near end is seen larger than the middle)
   const scale = (at: Plan) => Math.min(w / (at.w * 1.04), h / (long(at) * SEEN * 1.08), 1.25);
-  const lay = (L: Level, s: number, spare = 0, was?: Kept, rank?: Map<number, number>) =>
-    place(map, need, L, w / s, (1.06 * (size.text ?? 1)) / s, spare, low, was, rank ?? was?.rank);
+  const lay = (plate: number, s: number, spare = 0, was?: Kept, rank?: Map<number, number>) =>
+    place(map, need, plate, w / s, (1.06 * (size.text ?? 1)) / s, spare, low, was, rank ?? was?.rank);
   // (a panel with height to spare gives it to the paths)
   const more = (at: Plan, s: number) => {
     const spare = h / (s * SEEN * 1.08) - long(at);
     return spare > 10 && map.goal ? spare : 0;
   };
   if (before) {
-    const { L, s, plan } = before;
+    const { plate, s, plan } = before;
     let { spare } = before;
-    let at = lay(L, s, spare, plan.kept);
+    let at = lay(plate, s, spare, plan.kept);
     if (scale(at) < Math.min(s, scale(plan)) * 0.98 && spare) {
-      spare = more(lay(L, s, 0, plan.kept), s);
-      at = lay(L, s, spare, plan.kept);
+      spare = more(lay(plate, s, 0, plan.kept), s);
+      at = lay(plate, s, spare, plan.kept);
     }
     // (much more room than it takes, or less, is a new layout; what is where in its rows stays known)
-    if (at.split <= plan.split && scale(at) > s * 0.93 && scale(at) < s * 1.5) return { plan: at, L, s, spare };
+    if (at.split <= plan.split && scale(at) > s * 0.93 && scale(at) < s * 1.5) return { plan: at, plate, s, spare };
   }
   const was = before?.plan.kept;
   const search = (rank?: Map<number, number>) => {
-    let best: { at: Plan; s: number; got: number; L: Level; cost: number } | undefined;
-    LEVELS.forEach((L, i) => {
+    let best: { at: Plan; s: number; got: number; plate: number; cost: number } | undefined;
+    SIZES.forEach((plate, i) => {
       for (let s = 1.1; s > 0.2; s *= 0.9) {
         if (best && i + 2 * (1 - s) >= best.cost) break;
-        const at = lay(L, s, 0, undefined, rank);
+        const at = lay(plate, s, 0, undefined, rank);
         const got = scale(at);
         // (what does not fit at this scale is seen smaller than it was meant to be)
         const cost = i + 2 * at.split + 2 * (1 - s) + 30 * Math.max(0, 0.97 - got / s);
-        if (!best || cost < best.cost) best = { at, s, got, L, cost };
+        if (!best || cost < best.cost) best = { at, s, got, plate, cost };
       }
     });
     return best!;
@@ -699,7 +608,7 @@ export function arrange(map: Route, need: Map<number, number>, size: Panel, befo
   // (the rows it had stay, unless other ones are much better)
   const fresh = search();
   const same = was && search(was.rank);
-  const { L, s, got, at } = same && same.cost < fresh.cost + 2 ? same : fresh;
+  const { plate, s, got, at } = same && same.cost < fresh.cost + 2 ? same : fresh;
   // the same order and as near as can be to where it was, at the new scale
   const k = before ? before.s / s : 1;
   const kept = was && {
@@ -709,6 +618,6 @@ export function arrange(map: Route, need: Map<number, number>, size: Panel, befo
     box: at.kept.box,
   };
   const spare = more(at, Math.min(s, got));
-  const plan = kept || spare ? lay(L, s, spare, kept) : at;
-  return { plan, L, s, spare };
+  const plan = kept || spare ? lay(plate, s, spare, kept) : at;
+  return { plan, plate, s, spare };
 }

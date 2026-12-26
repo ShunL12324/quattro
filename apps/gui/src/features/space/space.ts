@@ -237,7 +237,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       if (o.h.open < 0.5) return false;
       const { h } = o;
       const to = (i: number, y: number) =>
-        eye.at(h.x + h.k * (o.x + o.off + i * 53 * o.k), h.k * y, h.z + h.k * (o.z + i * 30 * o.k));
+        eye.at(h.x + h.k * (o.x + i * 53 * o.k), h.k * y, h.z + h.k * (o.z + i * 30 * o.k));
       return inside([...to(-1, o.look.top), ...to(1, 0)]);
     });
     if (over.length) return front(over)!;
@@ -348,12 +348,13 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
         return;
       }
       const target = e.target as Element;
-      if (names.back.contains(target)) {
+      if (names.home(target)) {
         mode = "out";
         want = null;
         aim();
         return calls.onThread(null);
       }
+      if (names.more(target)) return wake();
       const word = names.of(target);
       const x = word ?? under(...spot(e));
       if (x) choose(x, e, !!word);
@@ -403,7 +404,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
         const { id, steps, goal } = zone;
         const route = routeOf(steps, goal !== null, unfolded.has(id));
         // (one line less below is no reason to move everything)
-        const [edge, was] = [names.room(zone, route, say, size.w, size.h), edges.get(id)];
+        const [edge, was] = [names.room(zone, route, say, size.w, size.h, zones.length > 1), edges.get(id)];
         if (was && was.low > edge.low && was.low - edge.low < size.h / 5) edge.low = was.low;
         edges.set(id, edge);
         const at = lay(route, names.needs(route, say), { ...size, ...edge, text: names.k }, maps.get(id)?.at);
