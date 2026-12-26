@@ -15,13 +15,14 @@ import { openExternalUrl, reveal } from "../../lib/reveal";
 import { actions, EMPTY, groupChanges, useStore, useTeam } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
+import { PaneState } from "../../ui/PaneState";
 import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { type Step } from "../panel/DetailPage";
 import { useLoadedDetail } from "../panel/useLoadedDetail";
 import { DiffReader, FileCounts } from "./DiffReader";
-import { aheadCount, joinPath, type OpenDiff, statusLetter, statusOf } from "./files";
+import { aheadCount, joinPath, type OpenDiff, splitPath, statusLetter, statusOf } from "./files";
 
 /** When a commit was made, in the app's language (git's English when the daemon predates committed_at). */
 const ago = (c: Commit) => (c.committed_at && timeAgo(c.committed_at)) || c.when;
@@ -67,7 +68,6 @@ export function ChangesList({ groupId }: { groupId: number }) {
 
   const show = detail.show;
 
-  const toggleRoot = (path: string) => setOpened((prev) => ({ ...prev, [path]: !prev[path] }));
   // every diff the list offers, in its order (filled while the list draws), for ← → in the open one
   const openers: OpenDiff[] = [];
   const stepOf = (o: OpenDiff): Step | undefined => {
@@ -81,12 +81,11 @@ export function ChangesList({ groupId }: { groupId: number }) {
     };
   };
 
-  const activeRoot = open ? roots.find((r) => open.key.startsWith(`${r.path}:`)) : undefined;
-
   const working = roots.filter((r) => r.files.length > 0);
   const waiting = roots.filter((r) => !r.files.length && r.ahead.length > 0);
   const section = (r: ChangeRoot) => {
-    const isExpanded = !!opened[r.path];
+    // the only place there is starts open: its files are what one came for
+    const isExpanded = opened[r.path] ?? (r === working[0] && working.length === 1);
     const branchUrl = branchWebUrl(r.web, r.branch, r.pushed);
     const headMenu: Action[] =
       branchUrl && r.web
@@ -109,7 +108,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
           className="task-body change-head"
           aria-expanded={isExpanded}
           {...tip(r.branch || r.name)}
-          onClick={() => toggleRoot(r.path)}
+          onClick={() => setOpened((prev) => ({ ...prev, [r.path]: !isExpanded }))}
           onContextMenu={(e) => {
             e.preventDefault();
             if (headMenu.length)
@@ -143,13 +142,15 @@ export function ChangesList({ groupId }: { groupId: number }) {
               const letter = statusLetter(f.status);
               const statusKey = statusOf(f.status);
               const itemKey = `${r.path}:file:${f.status}:${f.path}`;
+              const { name, dir } = splitPath(f.path);
               const fileDiff: OpenDiff = {
                 key: itemKey,
-                title: () => f.path,
-                sub: () => i18n.t("changes:uncommittedSub", { repo: r.name }),
-                branch: r.branch || r.name,
-                base: r.base,
-                filePath: f.path,
+                title: () => name,
+                sub: () =>
+                  [dir, r.branch || r.name, statusLetter(f.status) === "U" && i18n.t("changes:mergeStatus.conflict")]
+                    .concat(i18n.t("changes:notCommitted"))
+                    .filter(Boolean)
+                    .join(" · "),
                 load: async () => (await api.diff(groupId, r.path, "working", f.path)).text,
                 reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
               };
@@ -208,7 +209,8 @@ export function ChangesList({ groupId }: { groupId: number }) {
                   >
                     {letter}
                   </span>
-                  <span className="file-name">{f.path}</span>
+                  <span className="file-name">{name}</span>
+                  <span className="change-dir clip">{dir}</span>
                   <FileCounts status={f.status} added={f.added} removed={f.removed} />
                 </button>
               );
@@ -218,12 +220,9 @@ export function ChangesList({ groupId }: { groupId: number }) {
               (() => {
                 const aheadDiff: OpenDiff = {
                   key: `${r.path}:ahead`,
-                  title: () => i18n.t("changes:aheadTitle", { repo: r.name, base: r.base ?? "" }),
-                  sub: () => aheadCount(r, "commitCount"),
-                  branch: r.branch || r.name,
-                  base: r.base,
+                  title: () => aheadCount(r, "ahead"),
+                  sub: () => r.branch || r.name,
                   commits: r.ahead,
-                  aheadLabel: () => aheadCount(r, "ahead"),
                   load: async () => (await api.diff(groupId, r.path, "ahead")).text,
                 };
                 openers.push(aheadDiff);
@@ -269,9 +268,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
                   const commitDiff: OpenDiff = {
                     key: itemKey,
                     title: () => c.subject,
-                    sub: () => `${r.name} · ${c.sha} · ${ago(c)}`,
-                    branch: r.branch || r.name,
-                    base: r.base,
+                    sub: () => `${r.branch || r.name} · ${ago(c)} · ${c.sha}`,
                     load: async () => (await api.diff(groupId, r.path, c.sha)).text,
                   };
                   openers.push(commitDiff);
@@ -301,7 +298,6 @@ export function ChangesList({ groupId }: { groupId: number }) {
                       type="button"
                       className="file change-row"
                       aria-current={current?.key === itemKey ? "page" : undefined}
-                      {...tip(`${c.sha} · ${ago(c)}`)}
                       onClick={openCommitDiff}
                       onContextMenu={(e) => {
                         e.preventDefault();
@@ -321,7 +317,8 @@ export function ChangesList({ groupId }: { groupId: number }) {
                         });
                       }}
                     >
-                      <span className="file-name">{c.subject}</span>
+                      <span className="file-name fill">{c.subject}</span>
+                      <span className="change-when">{ago(c)}</span>
                     </button>
                   );
                 })}
@@ -345,7 +342,13 @@ export function ChangesList({ groupId }: { groupId: number }) {
             <Unfold open={waitingOpen}>{waiting.map(section)}</Unfold>
           </section>
         )}
-        {changes?.partial && <small className="changes-note">{t("loading")}</small>}
+        {!changes || (changes.partial && !working.length && !waiting.length) ? (
+          <PaneState loading text={t("loading")} />
+        ) : changes.partial ? (
+          <small className="changes-note">{t("loading")}</small>
+        ) : (
+          !working.length && !waiting.length && <PaneState text={t("allCommitted")} />
+        )}
       </div>
 
       {rowMenu && (
@@ -361,15 +364,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
         />
       )}
 
-      {open && (
-        <DiffReader
-          groupId={groupId}
-          back={t("back")}
-          detail={detail}
-          step={stepOf(detail.asked ?? open)}
-          root={activeRoot}
-        />
-      )}
+      {open && <DiffReader groupId={groupId} back={t("back")} detail={detail} step={stepOf(detail.asked ?? open)} />}
     </>
   );
 }

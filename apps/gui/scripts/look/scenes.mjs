@@ -1,5 +1,9 @@
 // What shoot.mjs takes: the screens as pictures, and the moments of the film. `w` is its window (page, point, click, run).
 
+import { FILES_MOMENTS, FILES_SCREENS } from "./pages-files.mjs";
+import { MEMBER_MOMENTS, MEMBER_SCREENS } from "./pages-members.mjs";
+import { TASK_MOMENTS, TASK_SCREENS } from "./pages-tasks.mjs";
+
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 const tab = (w, name) => w.page.locator(".panel-tabs:visible [role=tab]", { hasText: name });
 const task = (w, title) => at(w, ".task-card .task-body", title);
@@ -255,7 +259,8 @@ export const SCREENS = [
     async go(w) {
       await panel(w);
       await w.click(tab(w, "Knowledge"));
-      await w.click(at(w, "button.ghost", "Organize"));
+      await w.click(w.page.locator(".library-actions:visible button").last());
+      await w.click(at(w, ".menu-item", "Organize"));
       await w.click(at(w, ".collection"));
     },
   },
@@ -274,7 +279,7 @@ export const SCREENS = [
       await w.click(tab(w, "Files"));
       await w.click(at(w, ".tree-row", "src"));
       await w.click(at(w, ".tree-row", "parts"));
-      await w.click(at(w, ".ancestors summary"));
+      await w.click(at(w, ".folder-head button"));
     },
   },
   {
@@ -491,6 +496,9 @@ export const SCREENS = [
       await w.page.keyboard.type("zzz");
     },
   },
+  ...FILES_SCREENS,
+  ...MEMBER_SCREENS,
+  ...TASK_SCREENS,
 ];
 
 /** Each begins on the main window and has its length, so that two films stay in step. */
@@ -715,4 +723,7 @@ export const MOMENTS = [
       await w.point(at(w, ".history"));
     },
   },
+  ...FILES_MOMENTS,
+  ...MEMBER_MOMENTS,
+  ...TASK_MOMENTS,
 ];

@@ -20,22 +20,32 @@ export interface Setup {
 export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e: Engine) => void }) {
   const { t } = useTranslation("members");
   const status = useEngineStatus();
+  const stateOf = (id: Engine) => status.find((x) => x.id === id);
   const off = (id: Engine) => {
-    const s = status.find((x) => x.id === id);
-    return s && !s.available && s.error ? (s.missing ? t("setup.notInstalled") : t("setup.unavailable")) : null;
+    const s = stateOf(id);
+    return s && !s.available && (s.missing || s.error)
+      ? s.missing
+        ? t("setup.notInstalled")
+        : t("setup.unavailable")
+      : null;
   };
   return (
     <Select
       label={t("config.engine")}
       value={value}
       onChange={(id) => onChange(id as Engine)}
-      items={ENGINES.map(([id, n]) => ({
-        id,
-        label: n,
-        icon: <EngineMark id={id} size={16} />,
-        disabled: off(id) !== null && id !== value,
-        tag: off(id) ?? undefined,
-      }))}
+      items={ENGINES.map(([id, n]) => {
+        const s = stateOf(id);
+        const tag = off(id);
+        return {
+          id,
+          label: n,
+          icon: <EngineMark id={id} size={16} />,
+          disabled: tag !== null && id !== value,
+          tag: tag ?? undefined,
+          desc: s && !s.available && !s.missing && s.error ? s.error : undefined,
+        };
+      })}
     />
   );
 }
@@ -60,6 +70,7 @@ export function ModelPicker({
   const { models, loading, error, refresh } = useModels(engine);
   const def = models.find((m) => m.default);
   const name = ENGINES.find((e) => e[0] === engine)?.[1];
+  const emptyFailed = !loading && !models.length && !!error;
   return (
     <Select
       label={t("config.model")}
@@ -77,33 +88,43 @@ export function ModelPicker({
             <Icon name="stage-active" size={14} />
             {t("setup.modelsLoading")}
           </div>
+        ) : emptyFailed ? (
+          <div className="model-fail" role="alert">
+            <p>{t("setup.modelsFailed")}</p>
+            <small>{error}</small>
+            <button type="button" className="btn mini" onMouseDown={(e) => e.preventDefault()} onClick={refresh}>
+              {t("common:action.retry")}
+            </button>
+          </div>
         ) : (
-          <div className="panel-quiet">{error ? t("setup.modelsFailed") : t("setup.noModels")}</div>
+          <div className="panel-quiet">{t("setup.noModels")}</div>
         )
       }
       foot={
-        <>
-          <span className="model-src" role="status">
-            {error ? (
-              <span className="t-danger" {...tip(error)}>
-                {t("setup.modelsFailed")}
-              </span>
-            ) : (
-              t("setup.modelsFrom", { engine: name ?? engine })
-            )}
-          </span>
-          <span className="fill" />
-          <button
-            type="button"
-            className="tool mini"
-            {...tip(t("setup.reload"))}
-            aria-label={t("setup.reload")}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={refresh}
-          >
-            <Icon name="retry" size={14} />
-          </button>
-        </>
+        emptyFailed ? undefined : (
+          <>
+            <span className="model-src" role="status">
+              {error ? (
+                <span className="t-danger" {...tip(error, { clipped: true })}>
+                  {error}
+                </span>
+              ) : (
+                t("setup.modelsFrom", { engine: name ?? engine })
+              )}
+            </span>
+            <span className="fill" />
+            <button
+              type="button"
+              className="tool mini"
+              {...tip(t("setup.reload"))}
+              aria-label={t("setup.reload")}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={refresh}
+            >
+              <Icon name="retry" size={14} />
+            </button>
+          </>
+        )
       }
     />
   );

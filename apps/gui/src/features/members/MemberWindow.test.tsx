@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { initI18n } from "../../i18n";
 import { MemberWindow } from "./MemberWindow";
+import { nameProblem } from "./names";
 
 const { api, actions, state } = vi.hoisted(() => {
   const run = (id: number, status: string) => ({
@@ -110,4 +111,38 @@ it("shows the runs of someone who has left", async () => {
   expect(document.querySelector("dialog h2")!.textContent).toBe("Rex");
   expect(document.querySelectorAll(".run-row")).toHaveLength(2);
   expect(document.querySelector(".profile-setup")).toBeNull();
+});
+
+it("shows a retryable failure state when runs cannot be loaded", async () => {
+  api.runs.mockRejectedValueOnce(new Error("disk I/O error"));
+  await show();
+  expect(document.querySelector(".pane-state")?.textContent).toContain("Couldn't load the runs.");
+  expect(document.querySelector(".pane-state")?.textContent).toContain("disk I/O error");
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>(".pane-state button")!.click();
+  });
+  expect(api.runs).toHaveBeenCalledTimes(2);
+  expect(document.querySelectorAll(".run-row")).toHaveLength(2);
+});
+
+it("opens a clicked run immediately and retries if loading its log fails", async () => {
+  api.runLogTail.mockRejectedValueOnce(new Error("log file missing"));
+  await show();
+  await act(async () => {
+    document.getElementById("run-72")!.click();
+  });
+  expect(document.getElementById("run-72")!.getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelector(".runlog .pane-state")?.textContent).toContain("log file missing");
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>(".runlog .pane-state button")!.click();
+  });
+  expect(api.runLogTail).toHaveBeenCalledTimes(2);
+  expect(document.querySelector(".runlog")?.textContent).toContain("the log");
+});
+
+it("rejects names already taken by another member", () => {
+  const taken = new Set(["Mei", "dawei"]);
+  expect(nameProblem("mei", taken)).toBe("Already used by another member");
+  expect(nameProblem("dawei", taken)).toBe("Already used by another member");
+  expect(nameProblem("fang", taken)).toBeNull();
 });
