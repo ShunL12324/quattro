@@ -1401,6 +1401,8 @@ export interface Resources {
       "app": "App version";
       "browser": "Browser";
       "daemon": "Background service";
+      "address": "Service address";
+      "copied": "Copied";
       "notConnected": "Not connected";
       "source": "Repository";
     };

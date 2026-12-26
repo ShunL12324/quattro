@@ -490,7 +490,8 @@ function AboutSection({
   daemon: string | null;
   base: string | undefined;
 }) {
-  const { t } = useTranslation("settings");
+  const { t } = useTranslation(["settings", "common"]);
+  const [copiedAddr, setCopiedAddr] = useState(false);
   const openRepo = async () => {
     if (inTauri) {
       const { openUrl } = await import("@tauri-apps/plugin-opener");
@@ -501,6 +502,13 @@ function AboutSection({
   };
   const subtitle = inTauri ? (version ? `${version} · ${t("about.desktop")}` : t("about.desktop")) : t("about.browser");
   const hostAddr = base?.replace(/^https?:\/\//, "");
+  const copyAddr = () => {
+    if (!hostAddr) return;
+    void navigator.clipboard?.writeText(hostAddr).then(() => {
+      setCopiedAddr(true);
+      window.setTimeout(() => setCopiedAddr(false), 1600);
+    });
+  };
   return (
     <div className="about-panel">
       <div className="about-hero">
@@ -511,10 +519,24 @@ function AboutSection({
       </div>
       <div className="about-rows">
         <Row title={t("about.daemon")}>
-          <span className="about-value" {...(hostAddr ? tip(hostAddr) : {})}>
-            {daemon ?? t("about.notConnected")}
-          </span>
+          <span className="about-value">{daemon ?? t("about.notConnected")}</span>
         </Row>
+        {hostAddr && (
+          <Row title={t("about.address")}>
+            <div className="about-addr">
+              <span className="about-value">{hostAddr}</span>
+              <button
+                type="button"
+                className="btn ghost icon sm"
+                onClick={copyAddr}
+                aria-label={copiedAddr ? t("about.copied") : t("common:action.copy")}
+                {...tip(copiedAddr ? t("about.copied") : t("common:action.copy"))}
+              >
+                <Icon name={copiedAddr ? "check" : "copy"} size={14} />
+              </button>
+            </div>
+          </Row>
+        )}
         <Row title={t("about.source")}>
           <a
             className="about-link"
