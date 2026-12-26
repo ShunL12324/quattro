@@ -52,6 +52,29 @@ SetFont "Microsoft YaHei UI" 9
   Delete "$INSTDIR\*.old"
 !macroend
 
+; Started by hand over an older Quattro, the setup updates it without questions: it gives itself the
+; switches the update button starts it with (/P /R /UPDATE), before the first page. Nothing installed,
+; the same version or a newer one: the pages stay.
+; The function is put in by the hook in front of the finish page, because the template declares its
+; variables after it includes this file.
+!define MUI_CUSTOMFUNCTION_GUIINIT QuattroUpdateWithoutQuestions
+!macro NSIS_HOOK_PREFINISHPAGE
+  Function QuattroUpdateWithoutQuestions
+    ReadRegStr $ExistingVersion SHCTX "${UNINSTKEY}" "DisplayVersion"
+    ${If} $PassiveMode <> 1
+    ${AndIf} $ExistingVersion != ""
+    ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+      nsis_tauri_utils::SemverCompare "${VERSION}" $ExistingVersion
+      Pop $VersionCompareResult
+      ${If} $VersionCompareResult = 1
+        StrCpy $PassiveMode 1
+        StrCpy $UpdateMode 1
+        StrCpy $CMDLINE "$CMDLINE /R" ; the template looks for this one when it is done
+      ${EndIf}
+    ${EndIf}
+  FunctionEnd
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro QUATTRO_STOP_FROM_INSTDIR
   !insertmacro QUATTRO_CLEAR_OLD
