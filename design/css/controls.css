@@ -776,6 +776,7 @@ summary .ic-chevron-right {
   color: var(--dim);
 }
 .action-pop .menu-check {
+  flex: none;
   color: var(--ink);
 }
 .action-pop .menu-item .menu-meta {
@@ -784,6 +785,20 @@ summary .ic-chevron-right {
   gap: var(--u2);
   font: var(--meta);
   color: var(--dim);
+}
+/* The name comes first: a long note beside it is the one that is cut. */
+.action-pop .menu-item:has(.menu-note) {
+  grid-template-columns: auto auto minmax(30%, 1fr);
+}
+.action-pop .menu-item:has(.menu-note) .menu-meta {
+  justify-content: flex-end;
+  min-width: 0;
+}
+.action-pop .menu-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .action-pop .kbd {
   color: var(--dim);

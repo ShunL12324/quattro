@@ -129,7 +129,7 @@ function renderTrailing(a: Action) {
   if (a.selected) {
     return (
       <span className="menu-meta">
-        {a.meta && <span>{a.meta}</span>}
+        {a.meta && <span className="menu-note">{a.meta}</span>}
         <span className="menu-check" aria-hidden="true">
           <Icon name="check" size={15} />
         </span>
@@ -143,7 +143,12 @@ function renderTrailing(a: Action) {
       </kbd>
     );
   }
-  if (a.meta) return <span className="menu-meta">{a.meta}</span>;
+  if (a.meta)
+    return (
+      <span className="menu-meta">
+        <span className="menu-note">{a.meta}</span>
+      </span>
+    );
   return <span aria-hidden="true" />;
 }
 
