@@ -1,5 +1,5 @@
 // A message of the boss's that was moved to another thread: beside its time, where it went, with undo and
-// another place for it; and there, where it came from. And one the front desk cannot place: where it belongs.
+// another place for it; and there, where it came from. And one the lead cannot place: where it belongs.
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 

@@ -302,7 +302,11 @@ export function TaskRow({
             </small>
           )}
           <span className="task-owner">
-            {(thread || card.assignee) && <small className="clip">{thread ?? shownName(card.assignee!)}</small>}
+            {thread ? (
+              <small className="task-thread clip">{thread}</small>
+            ) : (
+              card.assignee && <small>{shownName(card.assignee)}</small>
+            )}
             {card.assignee && <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} />}
           </span>
         </button>

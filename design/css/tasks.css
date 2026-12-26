@@ -759,9 +759,17 @@
   font: var(--micro);
   color: var(--dim);
 }
+.task-owner .task-thread {
+  display: block;
+  max-width: 92px;
+}
 @container (min-width: 410px) {
   .task-owner small {
     display: inline;
+  }
+  .task-owner .task-thread {
+    display: block;
+    max-width: 150px;
   }
 }
 
