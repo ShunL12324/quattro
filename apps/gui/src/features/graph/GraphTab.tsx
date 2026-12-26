@@ -15,10 +15,10 @@ import { openExternalUrl } from "../../lib/reveal";
 import { EMPTY, groupChanges, teamOf, useStore } from "../../lib/store";
 import { type Action, Actions, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
+import { PaneState } from "../../ui/PaneState";
 import { Select } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
 import { DiffPage } from "../changes/DiffReader";
-import { PageState } from "../files/PageState";
 import { type Step } from "../panel/DetailPage";
 import { useLoadedDetail } from "../panel/useLoadedDetail";
 import { LANE_COLORS, layoutGraph, type RowLayout } from "./layout";
@@ -352,11 +352,11 @@ export function GraphTab({ groupId }: { groupId: number }) {
         </div>
 
         {err ? (
-          <PageState text={t("graph.failed")} error={err} onRetry={refresh} />
+          <PaneState text={t("graph.failed")} error={err} onRetry={refresh} />
         ) : loading && commits.length === 0 ? (
-          <PageState loading text={t("graph.loading")} />
+          <PaneState loading text={t("graph.loading")} />
         ) : commits.length === 0 ? (
-          <PageState text={t("graph.empty")} />
+          <PaneState text={t("graph.empty")} />
         ) : (
           <div ref={listRef} className="graph-list" style={{ height: `${virtualizer.getTotalSize()}px` }}>
             {virtualItems.map((vi) => {
