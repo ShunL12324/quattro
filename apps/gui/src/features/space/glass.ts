@@ -73,7 +73,7 @@ export const PALETTE = {
     rest: "#7e8892",
     eye: "#23282e",
     trail: "#2e7cc4",
-    line: "#1d1d1d",
+    line: "#6d747c",
     shade: 0.3,
     env: 0.32,
     sun: 1.7,

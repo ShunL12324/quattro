@@ -308,6 +308,11 @@ export const SCENARIOS = [
       // (the check runs with motion reduced: what moves without end moves only without that)
       await motion("full");
       await view(page, "members");
+      // (beside Tasks and Files it is too low for the space)
+      for (const i of [2, 3]) {
+        const other = page.locator(`.view-switch:visible button:nth-of-type(${i})`);
+        if ((await other.getAttribute("aria-pressed")) === "true") await other.click();
+      }
       await page.locator(`${root}:visible canvas`).first().waitFor();
       for (const line of await atRest(page, root)) await fail(line);
 
