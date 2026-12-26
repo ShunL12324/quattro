@@ -149,6 +149,12 @@
   color: var(--ink);
 }
 
+.space-step i {
+  font-style: normal;
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+}
+
 .space-step:is(.is-done, .is-wait, .is-free) b {
   font-weight: inherit;
   color: var(--muted);
@@ -263,6 +269,26 @@
 
 .space-card [data-is="bad"] {
   color: var(--bad);
+}
+
+/* a point of a task: its dot is lit once it is done */
+.space-card [data-is^="point"] {
+  display: flex;
+  gap: var(--md);
+  align-items: baseline;
+}
+
+.space-card [data-is^="point"]::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--dot-quiet);
+}
+
+.space-card [data-is="point done"]::before {
+  background: var(--dot-good);
 }
 
 /* what waits for the boss lies outside the picture, on this side */
