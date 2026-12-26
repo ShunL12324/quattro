@@ -515,9 +515,11 @@ async function folders(w) {
   await w.click(row(w, "src"));
   await w.run(0.5);
   for (let i = 0; i < 3; i++) {
-    await w.click(row(w, "src"));
-    await w.run(0.08);
+    // by key: the pointer takes longer than the fold
+    await w.page.keyboard.press("Enter");
+    await w.run(0.1);
   }
+  await w.run(0.5);
 }
 /** Two steps in, the second while the first is on its way, a click back to the whole picture. */
 async function steps(w) {
