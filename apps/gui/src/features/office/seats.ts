@@ -1,8 +1,10 @@
 // What a member does in a thread, and whether they are at it.
-import { type Doing } from "../../design/figures";
 import { type Member } from "../../lib/api";
 
-/** How long somebody stays in a thread's room of the Office page after a turn there. */
+/** What somebody does. `free`: nothing to do right now. */
+type Doing = "work" | "ask" | "stuck" | "wait" | "free";
+
+/** How long somebody stays with a thread after a turn there. */
 export const LINGER = 30 * 60_000;
 
 /** What a member does in this thread; `free` when there is nothing to do here. */
@@ -13,7 +15,7 @@ export function doing(m: Member): Doing {
   return "free";
 }
 
-/** Is a member at this thread? On the Office page nobody sits in the rooms of all the others too. */
+/** Is a member at this thread? Nobody is at all the others too. */
 export function atThread(m: Member, now: number) {
   // (a daemon that does not say when: everybody is shown, nobody is wrongly away)
   if (doing(m) !== "free" || m.last_turn_at === undefined) return true;

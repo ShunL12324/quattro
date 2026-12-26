@@ -256,7 +256,6 @@
     }
   },
   "office": {
-    "title": "Office",
     "working_one": "{{count}} at work",
     "working_other": "{{count}} at work",
     "stuck_one": "{{count}} failed",
@@ -270,8 +269,7 @@
     "nowWorking_other": "{{count}} working",
     "waitsForYou_one": "{{count}} waiting for you",
     "waitsForYou_other": "{{count}} waiting for you",
-    "failed": "Failed",
-    "isFree": "Free"
+    "failed": "Failed"
   },
   "space": {
     "title": "Members at work",
