@@ -337,7 +337,7 @@
   }
   document.addEventListener("change", (e) => {
     if (e.target.matches("[data-engine], [data-model]")) {
-      Q.modelChanged(e.target.closest(".profile-in, .sheet-dialog"), e.target.hasAttribute("data-engine"));
+      Q.modelChanged(e.target.closest(".sheet-dialog"), e.target.hasAttribute("data-engine"));
     }
     if (!e.target.matches("[data-locale]")) return;
     Q.prefs.locale = e.target.value;
@@ -393,7 +393,6 @@
       const picker = $(".picker:not([inert])", e.target.closest(".composer") || document);
       if (app && $(".shade", app)) dismiss(app);
       else if (picker) closePicker(picker);
-      else if (app && Q.closeProfile(app)) return;
       else if (app && (app.classList.contains("wide") || $(".task-detail", app))) show(app, $(".work-list > .seg [aria-pressed=true]", app).dataset.key);
       else if (app) $(".member.open .member-summary", app)?.click();
     }
@@ -533,10 +532,17 @@
           });
         }
         break;
-      case "profile":
-        if (app && $(".conversation", app)) return Q.openProfile(app, member?.dataset.name, menu?.previousElementSibling || (b.closest(".shade") && app.launcher) || b);
-        go("member", app?.groupKey, member?.dataset.name);
+      case "profile": {
+        const name = member?.dataset.name || "mira";
+        if (!app) return go("member");
+        const row = Q.roster(app.dataset.page).find(([id]) => id === name);
+        const source = b.closest(".member");
+        const status = source?.dataset.status || row?.[1];
+        const run = source?.liveRun || row?.[2]?.run;
+        Q.modal(app, "member", { name, status, run });
+        if (menu) app.launcher = menu.previousElementSibling;
         break;
+      }
       case "findMessage": {
         const row = all(".stream .message", app)[Number(b.dataset.index)];
         dismiss(app);
@@ -549,11 +555,10 @@
         break;
       }
       case "chat":
-        if (app && Q.closeProfile(app)) return;
         go("chat", app?.groupKey);
         break;
       case "group":
-        if (b.classList.contains("selected") && $(".conversation", app)) return Q.closeProfile(app);
+        if (b.classList.contains("selected") && $(".conversation", app)) return;
         go("chat", b.dataset.group);
         break;
       case "remoteGroup":

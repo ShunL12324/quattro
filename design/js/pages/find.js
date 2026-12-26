@@ -243,7 +243,7 @@
     trigger.onclick = open;
     app.clearFind = clear;
     app.findKey = (e) => {
-      if (e.isComposing || e.keyCode === 229 || $(".shade, .inspecting, :popover-open", app)) return false;
+      if (e.isComposing || e.keyCode === 229 || $(".shade, :popover-open", app)) return false;
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") open();
       else if (!bar) return false;
       else if (e.key === "Escape" && !$(".picker", app)) close(true);

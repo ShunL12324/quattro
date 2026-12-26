@@ -232,8 +232,14 @@
       steps: 18, tokens: [5812, 42860, 0, 2350], files: ["library.css"],
       recent: [["edit", "编辑", "library.css"], ["terminal", "运行", "pnpm lint"]],
     };
-    return `<div class="profile"><div class="profile-in stack" data-name="${n}">
-      <div class="line">${tool("reply", "返回对话", "chat")}${av(n, 56)}<div class="fill"><h1>${n}</h1><span class="dim" data-role>${team[n][1]}</span></div>${btn("编辑职责", "editRole", "edit", "mini ghost")}</div>
+    const name = Q.shownName(n);
+    const intro = `<div class="spread modal-title" data-name="${n}">
+      <div class="profile-intro">${av(n, 56)}
+        <div class="profile-name-row"><h2>${name}</h2><span class="profile-title" data-role>${team[n][1]}</span></div>
+      </div>
+      <span class="fill"></span>${btn("编辑职责", "editRole", "edit", "mini ghost")}${tool("close", "关闭", "dismiss")}
+    </div>`;
+    const body = `<div class="profile stack" data-name="${n}">
       ${failed || stopped ? `<div class="spread block run-notice">
         <span class="line ${failed ? "alert" : "dim"}" role="status">${i(failed ? "warning" : "stop")}${failed ? "上一轮出错" : "已停止"}</span>
         ${btn("重试", "retryRun", "retry", "mini retry-run")}</div>` : ""}
@@ -247,7 +253,8 @@
         ${runLog("今天 13:42　6 分 12 秒 · 18 步", previous)}
       </div>
       ${Q.memberSettings(n)}
-    </div></div>`;
+    </div>`;
+    return [name, body, "", intro];
   }
   function empty(page) {
     if (page === "loading")
