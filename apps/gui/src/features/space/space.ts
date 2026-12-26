@@ -356,7 +356,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 
   function put3d(first: boolean) {
     if (!model || !size.w) return;
-    places = arrange(model.zones, model.links, kept, size.w);
+    places = arrange(model.zones, model.links, kept, size);
     things.set(model, places);
     if (hovered && !hovered.live) hovered = null;
     const is = JSON.stringify([...places].map(([id, { x, z, w, d }]) => [id, x, z, w, d]));
