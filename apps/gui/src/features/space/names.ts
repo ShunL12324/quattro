@@ -6,16 +6,16 @@ import type { Standing } from "../../lib/threads";
 import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
 import { type Card, Hud } from "./hud";
 import { LINE as ROW, type Words as Lot } from "./layout";
-import type { Held, Link } from "./model";
+import { type Held, type Link, type Now as Doing, personKey } from "./model";
 import { ease } from "./motion";
 import { BESIDE, type Is, type Need, PAST, pointsOf, type Route, type Step } from "./plan";
 import { rowsOf, short, widthOf } from "./text";
-import type { Block, Now, Person, Thing, Things, Thread } from "./things";
+import { type Block, LEAST, type Now, type Person, type Thing, type Things, type Thread } from "./things";
 
 /** What the words say, in the boss's language. */
 export interface Say {
-  /** What somebody does now, by name. */
-  steps: Record<string, string>;
+  /** What everybody does now, by `personKey`. */
+  doing: Record<string, Doing>;
   back: string;
   asks: string;
   blocked: string;
@@ -135,11 +135,11 @@ export class Names {
     return this.hud.room(...of);
   }
   /** The room for the words by a step: its name, who is at it and what they do, or what it needs. */
-  needs({ steps }: Route, say: Say): Need {
+  needs(thread: number, { steps }: Route, say: Say): Need {
     return (id, wide) => {
       const s = steps.get(id);
       if (!s || !NOW.includes(s.is)) return;
-      const { w, h } = this.wordsOf(s, say, wide);
+      const { w, h } = this.wordsOf(s, thread, say, wide);
       // (the piece that has come off a broken one lies beside it)
       if (s.is !== "run") return { w: w + (s.is === "bad" ? 14 : 0), h };
       const name = this.lay([nameOf(s, say)], wide, NAME);
@@ -147,8 +147,8 @@ export class Names {
     };
   }
   /** What stands by a step where there is all the room for it. */
-  private wordsOf(s: Step, say: Say, wide: number) {
-    return this.lay([nameOf(s, say), ...saidOf(s, say)], wide, NAME, s.is === "run" ? DOES.n : SAID);
+  private wordsOf(s: Step, thread: number, say: Say, wide: number) {
+    return this.lay([nameOf(s, say), ...saidOf(s, thread, say)], wide, NAME, s.is === "run" ? DOES.n : SAID);
   }
   /** Bits under one another, each in a few lines at most. */
   private lay(bits: Bit[], wide: number, name: number, said = SAID): Words {
@@ -299,14 +299,14 @@ export class Names {
     if (!o || (o.kind !== "person" && !this.missing && !told.length)) return;
     if (o.kind === "job") {
       const [, y] = eye.at(o.h.x + o.h.k * o.x, 0, o.h.z + o.h.k * o.z);
-      const said = this.missing ? saidOf(o.job, say).map(([, text, is]): Card["lines"][number] => [text, is]) : [];
+      const said = this.missing ? saidOf(o.job, o.h.id, say).map(([, t, is]): Card["lines"][number] => [t, is]) : [];
       return { title: titleOf(o.job, say), lines: [...said, ...told], y };
     }
     if (o.kind === "person") {
       // (at a step in progress it is read there)
       const job = o.step === null ? undefined : o.h.plot.steps.get(o.step)?.job;
-      const does = say.steps[o.name];
-      if (!o.at || (job ? !this.cut.has(job.id) : !this.untold.has(o.name))) return;
+      const does = say.doing[o.key]?.words;
+      if (!o.at || (job ? !this.cut.has(job.id) : !this.untold.has(o.key))) return;
       return { title: shownName(o.name), lines: [[job?.title ?? ""], [does ?? ""]], y: eye.at(...o.at)[1] };
     }
     const { zone, plot } = o;
@@ -374,9 +374,9 @@ export class Names {
       };
       if (now) {
         const wide = o.n.wide || DOES.w * this.k;
-        const all: Bit[] = [nameOf(s, say), ...saidOf(s, say)];
+        const all: Bit[] = [nameOf(s, say), ...saidOf(s, h.id, say)];
         const ways = [
-          () => this.wordsOf(s, say, wide),
+          () => this.wordsOf(s, h.id, say, wide),
           () => this.lay(all, wide, 2, 1),
           () => this.lay(all, wide, 1, 1),
           () => this.lay(s.is === "run" ? all.slice(0, 1) : all.slice(1), wide, 1, 1),
@@ -410,7 +410,7 @@ export class Names {
         }
       }
       if (words) taken.push([at[0] - 2, at[1], at[2] + 2, at[3]]);
-      if (words?.whole && words.bits.length > (now ? saidOf(s, say).length : 0)) this.cut.delete(s.id);
+      if (words?.whole && words.bits.length > (now ? saidOf(s, h.id, say).length : 0)) this.cut.delete(s.id);
       else this.cut.add(s.id);
       if (n.hovered === o || (n.hovered?.kind === "person" && n.hovered.step === s.id && n.hovered.h === h))
         this.missing = this.cut.has(s.id);
@@ -435,8 +435,8 @@ export class Names {
     const near = smooth(0.7, 1, o.h.open) * o.h.dim * (o.trip ? 0 : 1);
     const box = headBox(o, n);
     const name = shownName(o.name);
-    const does = say.steps[o.name] ?? "";
-    const key = `p${o.name}`;
+    const does = say.doing[o.key]?.words ?? "";
+    const key = `p${o.key}`;
     const face = this.label(key, o);
     this.write(face, "space-face", [], does ? `${name}: ${does}` : name);
     this.put(key, face, box, near);
@@ -447,8 +447,8 @@ export class Names {
     const w = Math.min(120 * this.k, b - a - 10);
     const x = clamp((box[0] + box[2]) / 2 - w / 2, 4, W - w - 4);
     const [called, doing] = [this.fit(name, w, 1, 13, 600), this.fit(does, w, 2, 12)];
-    if (called === name && doing === does) this.untold.delete(o.name);
-    else this.untold.add(o.name);
+    if (called === name && doing === does) this.untold.delete(o.key);
+    else this.untold.add(o.key);
     // (one or two letters of a name say nothing: it is in the card then)
     if (called !== name && [...called.replace("…", "")].length < 3) return;
     this.write(l, "space-tag", [
@@ -553,11 +553,11 @@ export class Names {
 /** What the boss has to know of now: it is in words at the edge of the picture. */
 export const NOW: Is[] = ["ask", "bad", "run", "handed"];
 /** What is said of a step under its name: who does what there, or what it needs. */
-function saidOf(s: Step, say: Say): Bit[] {
+function saidOf(s: Step, thread: number, say: Say): Bit[] {
   if (!NOW.includes(s.is)) return s.who && s.id !== PAST ? [["span", shownName(s.who)]] : [];
   const who = s.who ? shownName(s.who) : "";
   if (s.is === "run") {
-    const does = say.steps[s.who];
+    const does = say.doing[personKey(thread, s.who)]?.words;
     return [["span", who ? (does ? `${who}: ${does}` : who) : say.nobody]];
   }
   const call = callOf(s, say);
@@ -614,6 +614,6 @@ function stoneBox({ h, job, look, k, x, z }: Block, n: Now): Box {
 /** The screen's box around somebody. */
 export function headBox({ at, size }: Person, n: Now): Box {
   const [x, y] = n.eye.at(...at!);
-  const u = Math.max(size * Math.exp(n.view.s), 15);
-  return [x - 0.33 * u, y - 1.2 * u, x + 0.33 * u, y];
+  const u = Math.max(size * Math.exp(n.view.s), LEAST);
+  return [x - 0.4 * u, y - u, x + 0.4 * u, y];
 }

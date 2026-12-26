@@ -42,6 +42,8 @@ export interface Route {
   old: Set<number>;
   open: boolean;
   goal: boolean;
+  /** Somebody stands at the goal, and has to be seen whole. */
+  met?: boolean;
 }
 
 /**
@@ -172,6 +174,9 @@ export const BESIDE = 8;
 export const MARGIN = 14;
 /** How much of a length into the depth is seen. */
 export const SEEN = Math.sin(PITCH);
+
+/** How far up the floor somebody at a place of full size reaches, as the eye sees it. */
+const TALL = 136 / Math.tan(PITCH);
 
 const FRONT = new Set<Is | undefined>(["run", "bad", "ask", "handed", "free"]);
 const [LANE, SIDE] = [16, 18];
@@ -598,8 +603,9 @@ function place(
   const x0 = Math.min(...every.map((n) => n.x - n.l), was?.box[0] ?? Infinity);
   const x1 = Math.max(...every.map((n) => n.x + n.r), was?.box[1] ?? -Infinity);
   kept.box = [x0, x1];
-  // (at the goal somebody stands: they are taller than it is deep)
-  const over = map.goal ? 45 * plate * big : Math.max(words[words.length - 1], 60 * air);
+  // (whoever stands at the goal is taller than it is deep)
+  const top = map.met ? TALL * nodes.get(GOAL)!.k ** 0.8 - deep[deep.length - 1] / 2 : 0;
+  const over = map.goal ? Math.max(45 * air, top) : Math.max(words[words.length - 1], 60 * air);
   const [z0, z1] = [z - deep[deep.length - 1] / 2 - over, deep[0] / 2];
   // where the work is: a low panel shows from there to the goal
   const first = grid.findIndex((r) => r.some((n) => FRONT.has(steps.get(n.id)?.is) && n.id !== GOAL));
