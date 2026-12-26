@@ -100,9 +100,11 @@
   /* rail project inline rename: error sits outside the field border, row stays compact */
   .rail .rename {
     display: flex;
-    flex-direction: column;
+    flex-flow: column nowrap;
     align-items: stretch;
     gap: var(--u1);
+    width: 100%;
+    min-width: 0;
     min-height: 0;
     padding: 0;
     border-radius: 0;
@@ -118,6 +120,8 @@
     display: flex;
     align-items: center;
     gap: 0;
+    width: 100%;
+    min-width: 0;
     min-height: var(--hit);
     padding: 0 var(--u1) 0 var(--u3);
     border-radius: var(--r-field);
@@ -140,6 +144,7 @@
 
   .rail .rename-field input {
     flex: 1;
+    width: 0;
     min-width: 0;
     min-height: var(--hit);
   }
