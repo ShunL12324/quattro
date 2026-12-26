@@ -48,6 +48,28 @@ export const rim = (h: Zoned, n: number): [number, number][] =>
     return [h.x + ((c / q) * h.w) / 2, h.z + ((s / q) * h.d) / 2];
   });
 
+/** How much of a thread, or of a picture smaller than it, stays in sight: when let go, and on the way while it is held. */
+export const [RESTING, PASSING] = [0.6, 0.2];
+/** How far the floor goes on under the middle of the picture, for its height at scale 0: near the eye it is short. */
+const NEAR = (Math.cos(PITCH) - Math.sin(PITCH) / Math.tan(PITCH + Math.atan(TAN))) / 2 / TAN;
+/** The nearest place to look at from where so much of one of the zones is in the picture. */
+export function within({ x, z, s }: View, zones: Zoned[], size: { w: number; h: number }, seen: number) {
+  // (what is near is also larger: less of it goes in beside one another)
+  const [w, d] = [(0.75 * size.w) / Math.exp(s), (2 * NEAR * size.h) / Math.exp(s)];
+  const to = (at: number, middle: number, long: number, sight: number) => {
+    const reach = (long + sight) / 2 - seen * Math.min(long, sight);
+    return clamp(at, middle - reach, middle + reach);
+  };
+  const spots = zones.map((h) => ({ x: to(x, h.x, h.w, w), z: to(z, h.z, h.d, d) }));
+  const off = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z);
+  return spots.reduce((a, b) => (off(b) < off(a) ? b : a), spots[0] ?? { x, z });
+}
+/** Drawn past its end it follows less and less, and never further than `most`. */
+export function give(x: number, z: number, most: number): [number, number] {
+  const k = most / (most + Math.hypot(x, z));
+  return [x * k, z * k];
+}
+
 export class Eye {
   readonly cam = new PerspectiveCamera(FOV, 1, 10, 9000);
   /** How far it is from the point it looks at. */

@@ -220,9 +220,9 @@ export class Things {
   hand(who: string, to: string) {
     const all = [...this.people.values()].filter((o) => o.live);
     const [from, near] = [all.filter((o) => o.name === who), all.filter((o) => o.name === to)];
-    // (the two in the same thread, when they are)
-    const a = from.find((o) => near.some((p) => p.h === o.h)) ?? from[0];
-    const b = near.find((o) => o.h === a?.h) ?? near[0];
+    // (only within a thread: from one to another it would cross those between them, as if it were theirs)
+    const a = from.find((o) => near.some((p) => p.h === o.h));
+    const b = near.find((o) => o.h === a?.h);
     if (!a?.at || !b?.at || still()) return;
     this.sparks.push({ from: a, to: b, since: time(), tail: this.tail(true) });
   }
