@@ -654,6 +654,14 @@
   margin-left: var(--u8);
 }
 
+/* In Headquarters: the thread the rows under it belong to */
+.task-thread {
+  margin: var(--u3) 0 0;
+  padding: 0 var(--row-pad);
+  font: var(--micro);
+  color: var(--muted);
+}
+
 /* Task rows */
 .task-card {
   display: flex;
@@ -759,17 +767,9 @@
   font: var(--micro);
   color: var(--dim);
 }
-.task-owner .task-thread {
-  display: block;
-  max-width: 92px;
-}
 @container (min-width: 410px) {
   .task-owner small {
     display: inline;
-  }
-  .task-owner .task-thread {
-    display: block;
-    max-width: 150px;
   }
 }
 
