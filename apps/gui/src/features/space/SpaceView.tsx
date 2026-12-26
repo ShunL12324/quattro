@@ -81,6 +81,12 @@ export function SpaceView({ project, active }: { project: number; active: number
   }, [open, connected]);
 
   const [asked, setAsked] = useState<Asked | null>(null);
+  // (a question is closed by going to another thread, whichever way)
+  const [was, setWas] = useState(active);
+  if (was !== active) {
+    setWas(active);
+    setAsked(null);
+  }
   const [answered, setAnswered] = useState<{ id: number; name: string } | null>(null);
   const waiting = useStore((s) => s.groups.some((g) => g.id === asked?.thread && asks(g, s.seen)));
   const asking = waiting ? asked : null;

@@ -4,7 +4,7 @@ import { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } from "
 
 import type { Act } from "../office/live/acts";
 import { drawArrows, type Ways } from "./arrows";
-import { clamp, Eye, fit, type View } from "./camera";
+import { clamp, Eye, fit, give, PASSING, RESTING, type View, within } from "./camera";
 import { PALETTE, reflections } from "./glass";
 import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import type { Model } from "./model";
@@ -18,6 +18,8 @@ import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
 const CLOSEST = Math.log(4);
 /** Narrower than this, the threads stand in one column. */
 const SLIM = 480;
+/** How far the map gives, in pixels, where it cannot be moved any further. */
+const GIVE = 40;
 
 export interface Calls {
   dark: boolean;
@@ -220,13 +222,14 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     mode = "out";
     aim();
   }
-  function keep() {
-    const zones = live().map((h) => h.to);
-    const edge = (k: "x" | "z", r: "w" | "d", side: number) =>
-      (side > 0 ? Math.max : Math.min)(...zones.map((p) => p[k] + (side * p[r]) / 2));
-    goal.x = clamp(goal.x, edge("x", "w", -1), edge("x", "w", 1));
-    goal.z = clamp(goal.z, edge("z", "d", -1), edge("z", "d", 1));
-  }
+  /** The nearest place the view may stay at: where everything is in sight, there is no other. */
+  const near = (v: View, seen: number) => (whole() ? all! : within(v, spots(), size, seen));
+  const whole = () => mode !== "free" && (!focused() || live().length === 1);
+  const spots = () => live().map((h) => h.to);
+  const keep = (seen: number) => {
+    const { x, z } = near(goal, seen);
+    Object.assign(goal, { x, z });
+  };
   function zoom(by: number, x: number, y: number) {
     if (!all) return;
     const s = clamp(goal.s + by, all.s - 0.12, CLOSEST);
@@ -243,7 +246,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     }
     goal.s = s;
     mode = "free";
-    keep();
+    keep(PASSING);
     wake();
   }
 
@@ -341,24 +344,38 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     if (!grab?.p) return;
     if (!moved) {
       if (Math.hypot(x - grab.x, y - grab.y) < 5) return;
+      if (!all) return;
       take(e.pointerId);
-      goal.s = view.s;
+      if (!whole()) {
+        mode = "free";
+        goal.s = view.s;
+      }
     }
     probe.look(view);
     const p = probe.floor(x, y);
     if (!p) return;
-    goal.x = view.x + grab.p.x - p.x;
-    goal.z = view.z + grab.p.z - p.z;
-    mode = "free";
-    keep();
-    put(view, "x", goal.x);
-    put(view, "z", goal.z);
+    const [x1, z1] = [view.x + grab.p.x - p.x, view.z + grab.p.z - p.z];
+    const end = near({ x: x1, z: z1, s: view.s }, PASSING);
+    const scale = Math.exp(view.s);
+    const [dx, dz] = give(x1 - end.x, z1 - end.z, GIVE / scale);
+    Object.assign(goal, { x: end.x + dx, z: end.z + dz });
+    // (the hand holds it; what is further than the hand went, over a wide gap to the next thread, it glides)
+    const step = Math.hypot(x - before[0][0], y - before[0][1]);
+    if (Math.hypot(goal.x - view.x, goal.z - view.z) * scale < 2 * step + 12) {
+      put(view, "x", goal.x);
+      put(view, "z", goal.z);
+    }
     wake();
   });
   const drop = (e: PointerEvent) => {
     fingers.delete(e.pointerId);
     grab = null;
-    if (!fingers.size) delete host.dataset.grabbing;
+    if (fingers.size) return;
+    delete host.dataset.grabbing;
+    if (!moved || !all) return;
+    // (let go, it glides back to where it may stay)
+    keep(RESTING);
+    wake();
   };
   on("pointerup", drop);
   on("pointercancel", drop);
@@ -378,7 +395,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
         aim();
         return calls.onThread(null);
       }
-      const word = names.of(target);
+      const word = names.leads(target) ?? names.of(target);
       const x = word ?? under(...spot(e));
       if (x) choose(x, e, !!word);
     },
