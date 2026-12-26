@@ -59,7 +59,9 @@ impl Store {
             let mut p = CardPatch { link: Some(link).filter(|l| !l.is_empty()), ..CardPatch::default() };
             if let Some(c) = old {
                 p.title = Some(step.title.clone()).filter(|t| *t != c.title);
-                p.body = Some(step.body.clone()).filter(|b| !b.is_empty() && *b != c.body);
+                // (what was ticked meanwhile is no change of the text)
+                p.body =
+                    Some(crate::outcome::keep(&c.checkpoints, &step.body)).filter(|b| !b.is_empty() && *b != c.body);
                 p.assignee = Some(who.clone().unwrap_or_default()).filter(|_| *who != c.assignee);
             }
             let changes = p.link.is_some() || p.title.is_some() || p.body.is_some() || p.assignee.is_some();
@@ -213,7 +215,8 @@ impl Store {
         for c in cards.iter().filter(|c| c.status != "done") {
             if c.id == id || c.parent == Some(id) {
                 self.conn.execute(
-                    "UPDATE cards SET status = 'done', dropped = ?1, flags = '', open = NULL, updated_at = ?2, since = ?2
+                    "UPDATE cards SET status = 'done', dropped = ?1, flags = '', open = NULL, result = NULL, updated_at = ?2,
+                            since = ?2
                      WHERE id = ?3",
                     params![reason, now(), c.id],
                 )?;

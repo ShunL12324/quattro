@@ -9,11 +9,12 @@ use serde_json::json;
 
 use super::{Store, reaches};
 use crate::desk::{Kept, Taken};
-use crate::model::{BOSS, CardOpen, ContextUse, Group, Message, Note, Steps, ThreadWork, ToBoss, now};
+use crate::model::{BOSS, CardOpen, CardResult, ContextUse, Group, Message, Note, Steps, ThreadWork, ToBoss, now};
 
 /// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
 /// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
 /// (`card_facts.facts`: a crate::facts::Proof, one for each time a card was handed in, merged or closed)
+/// (`cards.ticks`: when each checkpoint was met, a crate::outcome::Ticks; `cards.result`: a CardResult)
 /// (`inbox.not_before`: epoch ms until which a message alone does not wake its member)
 pub(super) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_work (
@@ -66,6 +67,8 @@ pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("cards", "open", "TEXT"),
     ("cards", "since", "TEXT"),
     ("cards", "dropped", "TEXT"),
+    ("cards", "ticks", "TEXT"),
+    ("cards", "result", "TEXT"),
     ("inbox", "not_before", "INTEGER"),
     ("thread_work", "nudged", "INTEGER"),
 ];
@@ -242,6 +245,7 @@ impl Store {
         )?;
         let holders = held.query_map([g.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(Some(ThreadWork {
+            outcome: crate::outcome::of_goal(&goal),
             goal,
             owner: owner.map(|m| m.name.clone()).unwrap_or_default(),
             state: state.into(),
@@ -483,6 +487,13 @@ impl Store {
             "UPDATE cards SET open = ?, updated_at = ? WHERE id = ? AND group_id = ?",
             params![open, now(), card, group_id],
         )?;
+        Ok(())
+    }
+
+    /// What came of a card; `None`: nothing (any more).
+    pub fn set_card_result(&self, card: i64, result: Option<&CardResult>) -> Result<()> {
+        let result = result.map(serde_json::to_string).transpose()?;
+        self.conn.execute("UPDATE cards SET result = ? WHERE id = ?", params![result, card])?;
         Ok(())
     }
 

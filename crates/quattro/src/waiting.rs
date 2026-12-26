@@ -126,9 +126,8 @@ fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
 fn from_cards(member: &Member, cards: &[Card], now: &str) -> Option<Waiting> {
     let mine = own_cards(member, cards);
     // (one begun early and handed in waits for whoever looks at it)
-    let handed_in = |c: &Card| c.open.as_ref().is_some_and(|o| o.kind == crate::model::SaidKind::Finished);
     let blocked =
-        |status: &str| mine.iter().find(|c| c.status == status && !c.waiting_on.is_empty() && !handed_in(c)).copied();
+        |status: &str| mine.iter().find(|c| c.status == status && !c.waiting_on.is_empty() && !c.handed_in()).copied();
     let free_todo = mine.iter().any(|c| c.status == "todo" && c.waiting_on.is_empty());
     let card = blocked("doing").or_else(|| if free_todo { None } else { blocked("todo") })?;
     let on = card.waiting_on[0];
@@ -385,6 +384,9 @@ mod tests {
             title: title.into(),
             body: String::new(),
             body_left_out: false,
+            outcome: None,
+            checkpoints: vec![],
+            result: None,
             status: status.into(),
             flags: vec![],
             assignee: Some(assignee.into()),

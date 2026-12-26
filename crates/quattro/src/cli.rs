@@ -140,6 +140,21 @@ pub enum Cmd {
         #[arg(long)]
         not_tried: Option<String>,
     },
+    /// Tick checkpoints of your task (its `- [ ]` lines) once they are true, so that people see how far
+    /// it is. Wakes nobody
+    Tick {
+        /// Which, counted from 1; `quattro card show N` numbers them
+        points: Vec<usize>,
+        /// They are not true after all
+        #[arg(long, requires = "points")]
+        off: bool,
+        /// One more checkpoint
+        #[arg(long)]
+        add: Option<String>,
+        /// The task (default: your one card in progress)
+        #[arg(long, value_parser = card_id)]
+        card: Option<i64>,
+    },
     /// Ask what you cannot go on without. Wakes the owner, or whom you
     /// name: `quattro question NAME "TEXT"`
     Question {
@@ -976,7 +991,7 @@ fn post_step(ctx: &Ctx, said: SaidArgs, step: Value, not_tried: Option<String>, 
     let v: Value = ctx.client.json("POST", &ctx.path("/messages"), Some(body))?;
     let card = v["meta"]["step"]["card"].as_i64().map(|c| format!(" on #card-{c}")).unwrap_or_default();
     println!("posted #{}{card}{}", v["id"], if note { String::new() } else { reached(&v) });
-    print!("{}{}", could_ask(&v), known(&v));
+    print!("{}{}{}", could_ask(&v), known(&v), not_ticked(&v));
     Ok(())
 }
 
@@ -984,6 +999,16 @@ fn post_step(ctx: &Ctx, said: SaidArgs, step: Value, not_tried: Option<String>, 
 fn known(v: &Value) -> String {
     let lines: Vec<&str> = v["meta"]["facts"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     if lines.is_empty() { String::new() } else { format!("the owner also reads:\n  - {}\n", lines.join("\n  - ")) }
+}
+
+/// The checkpoints not ticked of a task handed in: said, not refused.
+fn not_ticked(v: &Value) -> String {
+    let lines: Vec<&str> = v["not_ticked"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if lines.is_empty() {
+        return String::new();
+    }
+    let tick = format!("quattro tick N --card {}", v["meta"]["step"]["card"]);
+    format!("not ticked (`{tick}` for what is true):\n  {}\n", lines.join("\n  "))
 }
 
 /// Whom a message reaches, in the words of its receipt. A shell can take a name away (PowerShell
@@ -1259,6 +1284,16 @@ pub fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Done { said, card, not_tried } => {
             post_step(&ctx, said, json!({ "kind": "finished", "card": card }), not_tried, None)?
+        }
+        Cmd::Tick { points, off, add, card } => {
+            let tick = crate::outcome::Tick { points, off, add };
+            if tick.is_empty() {
+                bail!("which checkpoint is true now? `quattro tick 2`, or `--add \"…\"` for one more");
+            }
+            let body = json!({ "by": ctx.me, "card": card, "points": tick.points, "off": off, "add": tick.add });
+            let card: Card = c.json("POST", &ctx.path("/tick"), Some(body))?;
+            println!("#card-{} {}", card.id, card.title);
+            crate::outcome::numbered(&card.checkpoints).iter().for_each(|l| println!("  {l}"));
         }
         Cmd::Question { mut said, card } => {
             let (to, words) = named_first(&ctx, std::mem::take(&mut said.text), said.file.is_some());
@@ -1629,6 +1664,12 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             list("waits on", &card.after);
             not_finished(card, &cards).iter().for_each(|l| println!("{l}"));
             list("waited on by", &card.unblocks);
+            if !card.checkpoints.is_empty() {
+                println!("checkpoints:\n  {}", crate::outcome::numbered(&card.checkpoints).join("\n  "));
+            }
+            if let Some(r) = &card.result {
+                println!("result (#{} from {}): {}", r.message, r.by, r.text);
+            }
             println!("\n{}", card.body);
             let facts = ctx.path(&format!("/cards/{id}/facts"));
             let proofs: Vec<crate::facts::Proof> = c.json("GET", &facts, None).unwrap_or_default();
