@@ -409,6 +409,16 @@ export class Names {
       // (never over somebody, and rather not on a map: before that it goes with fewer words)
       const over = ({ box: b }: Spot) =>
         [...maps.values()].reduce((a, q) => a + overlap(q, b), 0) + 12 * heads.reduce((a, q) => a + overlap(q, b), 0);
+      // (whether its lines touch somebody: a short one leaves the corners of the box empty)
+      const touches = ({ box: b }: Spot, list: Bit[]) => {
+        let y = b[1];
+        return list.some((bit) => {
+          const half = Math.min(b[2] - b[0], this.width(bit[1], bit[0] === "b" ? 13 : 12, 600)) / 2;
+          const x = (b[0] + b[2]) / 2;
+          const row: Box = [x - half, y, x + half, (y += rowsOf([bit]) * line)];
+          return heads.some((q) => overlap(q, row) > 0);
+        });
+      };
       // (what waits for the boss is said, also where it takes some of a map)
       const clear = (s: Spot, part = 0.3) => free(s) && over(s) < 128 * line * part;
       const least = bits.filter(([, , is]) => is !== "run");
@@ -422,6 +432,11 @@ export class Names {
         best =
           spots.find((s) => s.key === l.spot && clear(s, asks.length && list !== bits ? 0.7 : 0.3)) ??
           spots.find((s) => !s.key.startsWith("in") && clear(s, asks.length && list !== bits ? 0.7 : 0.3));
+        // (that it waits for the boss is the last to go: before that it lies on the floor of another thread)
+        if (!best && asks.length && list === urgent) {
+          const bare = spots.filter((s) => free(s) && !touches(s, list));
+          best = bare.find((s) => s.key === l.spot) ?? bare.sort((a, b) => over(a) - over(b))[0];
+        }
         if (best) {
           bits = list;
           break;
