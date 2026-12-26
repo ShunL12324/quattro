@@ -51,7 +51,7 @@ export function drawArrows(
 ) {
   pen.lineCap = pen.lineJoin = "round";
   pen.lineWidth = 1.5;
-  pen.strokeStyle = n.P.line;
+  pen.strokeStyle = n.P.line.getStyle();
   const draw = (points: Point[], alpha: number) => {
     const [from, end, before] = [points[0], points[points.length - 1], points[points.length - 2]];
     if (alpha < 0.03 || Math.hypot(end[0] - from[0], end[1] - from[1]) < 9) return;
