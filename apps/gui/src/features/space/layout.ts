@@ -3,6 +3,7 @@
 // What is in a zone is its map (plan.ts).
 import { clamp, type Eye, type View } from "./camera";
 import type { Link } from "./model";
+import { SEEN } from "./plan";
 
 /** Where the map of a thread lies, and how large. */
 export interface Place {
@@ -58,18 +59,27 @@ interface Grid {
   cell: [number, number];
   map: [number, number];
   words: Words;
+  /** The most pixels a unit of any map has, so that a short one is not a giant beside the others. */
+  most: number;
   good: number;
 }
 
 /** The cells of so many columns and rows, with the words where they leave the map more room. */
-function grid(cols: number, rows: number, size: Size, text: number): Grid {
+function grid(cols: number, rows: number, size: Size, text: number, shapes: Shape[]): Grid {
   const cell: [number, number] = [(size.w - 2 * EDGE) / cols, (size.h - 2 * EDGE) / rows];
   const [w, h] = cell;
   const line = LINE * text;
-  const make = (words: Words, map: [number, number]): Grid => {
+  const make = (words: Words, [mw, mh]: [number, number]): Grid => {
+    const sizes = shapes.map(({ w, d, s }) => Math.min(mw / (w + 30), mh / ((d + 50) * SEEN), s));
+    const most = 1.5 * [...sizes].sort((a, b) => a - b)[sizes.length >> 1];
+    const seen = sizes.map((k) => Math.min(k, most));
+    // (words under a map are right under it, also where the cell is deeper)
+    const deep = Math.max(...shapes.map(({ d }, i) => (d + 50) * SEEN * seen[i]));
+    const map: [number, number] = [mw, words.beside ? mh : Math.min(mh, deep)];
     // (a name of two lines, how far, and what holds it up)
     const missing = Math.max(0, 4 - words.lines) * 14 + Math.max(0, READ * text - words.w);
-    return { cols, rows, cell, map, words, good: Math.min(map[0] * 1.1, map[1]) - missing };
+    const good = (300 * seen.reduce((a, b) => a + b, 0)) / seen.length - missing;
+    return { cols, rows, cell, map, words, most, good };
   };
   const side = clamp(w * 0.54, NARROW * text, BROAD * text);
   const beside = make({ beside: true, w: side, lines: Math.floor((h - 4) / line) }, [w - side - GAP, h - GAP]);
@@ -95,12 +105,14 @@ function ordered(shapes: Shape[], links: Link[]) {
 
 export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size, text: number, probe: Eye): Lot {
   const n = shapes.length;
-  const tries = Array.from({ length: Math.min(n, 8) }, (_, i) => grid(i + 1, Math.ceil(n / (i + 1)), size, text));
+  const tries = Array.from({ length: Math.min(n, 8) }, (_, i) =>
+    grid(i + 1, Math.ceil(n / (i + 1)), size, text, shapes),
+  );
   let best = tries.reduce((a, b) => (b.good > a.good ? b : a));
   const here = new Set(shapes.map((s) => s.id));
   const old = [...kept.at].filter(([id]) => here.has(id)).sort((a, b) => a[1] - b[1]);
   // (another grid only where it is much better: whoever looks for a thread finds it where it was)
-  const same = kept.cols && kept.cols * kept.rows >= n ? grid(kept.cols, kept.rows, size, text) : undefined;
+  const same = kept.cols && kept.cols * kept.rows >= n ? grid(kept.cols, kept.rows, size, text, shapes) : undefined;
   if (same && same.good > best.good * 0.8) best = same;
   const cells = new Map<number, number>(best === same ? old : old.map(([id], i) => [id, i]));
   const taken = new Set(cells.values());
@@ -119,15 +131,16 @@ export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size
     const at = cells.get(id)!;
     const [cw, ch] = best.cell;
     const [mw, mh] = best.map;
+    const under = best.words.lines * LINE * text;
     const x = EDGE + (at % best.cols) * cw + (best.words.beside ? mw / 2 : cw / 2);
-    const y = EDGE + Math.floor(at / best.cols) * ch + (best.words.beside ? ch / 2 : GAP / 2 + mh / 2);
+    const y = EDGE + Math.floor(at / best.cols) * ch + (best.words.beside ? ch / 2 : (ch - under) / 2);
     const [back, front, middle] = [y - mh / 2, y + mh / 2, y].map((y) => probe.floor(x, y)!);
     // (the same size on the screen, whether it is near or far)
     const px = probe.at(middle.x + 1, 0, middle.z)[0] - x;
     // (what is near is larger: also its near corners stay in the cell)
     const [left, right] = [x - mw / 2, x + mw / 2].map((x) => probe.floor(x, y + mh / 2)!.x);
     const [wide, deep] = [2 * Math.min(middle.x - left, right - middle.x), front.z - back.z];
-    const k = Math.min(wide / (w + 30), deep / (d + 50), s / px);
+    const k = Math.min(wide / (w + 30), deep / (d + 50), Math.min(s, best.most) / px);
     places.set(id, { x: middle.x, z: (front.z + back.z) / 2, w: wide, d: deep, k });
   }
   return { places, view: VIEW, words: best.words };
