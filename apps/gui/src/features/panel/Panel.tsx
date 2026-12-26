@@ -91,8 +91,8 @@ const WorkList = memo(function WorkList({ project }: { project: number }) {
     <ChatGroup value={project}>
       <section className="work-list">
         <Seg
-          fill
-          className="panel-tabs"
+          fill={shown.length > 3}
+          className={shown.length > 3 ? "panel-tabs" : "panel-tabs panel-tabs--few"}
           label={t("tabs.label")}
           value={tab}
           onChange={actions.showTab}

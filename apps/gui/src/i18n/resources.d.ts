@@ -126,7 +126,7 @@ export interface Resources {
       };
       "kind": {
         "group": "Project";
-        "thread": "thread";
+        "thread": "Thread";
         "member": "Member";
         "task": "Task";
         "library": "Knowledge";
