@@ -235,6 +235,26 @@
   color: var(--bad);
 }
 
+/* (a very low panel: one line, and the rest is the map's) */
+.space[data-tiny] .space-head {
+  display: flex;
+  align-items: center;
+  inset-block-start: 2px;
+}
+
+.space[data-tiny] .space-back {
+  padding: 0 var(--u2);
+}
+
+.space[data-tiny] .space-goal {
+  flex: 1;
+  margin-block: 0;
+}
+
+.space[data-tiny] .space-why {
+  display: none;
+}
+
 /* all there is to read of what the pointer is on */
 .space-card {
   position: absolute;
