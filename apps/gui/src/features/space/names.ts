@@ -5,9 +5,10 @@ import { shownName } from "../../lib/format";
 import type { Standing } from "../../lib/threads";
 import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
 import { type Card, Hud } from "./hud";
+import { LINE as ROW, type Words as Lot } from "./layout";
 import type { Held, Link } from "./model";
 import { ease } from "./motion";
-import { BESIDE, GOAL, type Is, type Need, PAST, type Route, type Step } from "./plan";
+import { BESIDE, type Is, type Need, PAST, type Route, type Step } from "./plan";
 import { rowsOf, short, widthOf } from "./text";
 import type { Block, Now, Person, Thing, Things, Thread } from "./things";
 
@@ -56,7 +57,7 @@ interface Words {
 /** Words of a step: their size, and how deep a line of them is (space.css has the same). */
 const [SMALL, LINE] = [12, 16];
 /** Lines of a step at most: for its name, and for what is said of it. */
-const [NAME, SAID] = [3, 3];
+const [NAME, SAID] = [3, 4];
 /** What somebody does changes all the time: it has always the same room, so that nothing moves for it. */
 const DOES = { w: 132, n: 2 };
 const MOST = 4000;
@@ -136,7 +137,8 @@ export class Names {
       const s = steps.get(id);
       if (!s || !NOW.includes(s.is)) return;
       const { w, h } = this.wordsOf(s, say, wide);
-      if (s.is !== "run") return { w, h };
+      // (the piece that has come off a broken one lies beside it)
+      if (s.is !== "run") return { w: w + (s.is === "bad" ? 14 : 0), h };
       const name = this.lay([["b", s.title]], wide, NAME);
       return { w: Math.max(name.w, Math.min(wide, DOES.w * this.k)), h: name.h + DOES.n * LINE * this.k };
     };
@@ -222,17 +224,30 @@ export class Names {
     return most ? say.shares(most.files, most.name) : "";
   }
 
-  draw(n: Now, things: Things, links: Link[], say: Say, { w: W, h: H }: Size, titled: Thread | null, back: boolean) {
-    const taken: Box[] = [[0, H - 4, W, H]];
+  /** `lot`: where the words of the threads go while all of them are in view. */
+  draw(
+    n: Now,
+    things: Things,
+    links: Link[],
+    say: Say,
+    { w: W, h: H }: Size,
+    titled: Thread | null,
+    back: boolean,
+    lot: Lot,
+  ) {
     const why = (h: Thread) =>
-      this.because(h.id, (id) => (things.threads.get(id)?.live ? things.threads.get(id)!.zone.name : undefined), links, say);
+      this.because(
+        h.id,
+        (id) => (things.threads.get(id)?.live ? things.threads.get(id)!.zone.name : undefined),
+        links,
+        say,
+      );
     this.hud.draw(titled, back, titled ? why(titled) : "", say, W, H);
     const top = this.hud.top;
-    if (top) taken.push([0, 0, W, top]);
     this.used = new Set();
     this.words = [];
     this.missing = false;
-    this.edges(n, things, say, { w: W, h: H }, top, taken);
+    this.edges(n, things, say, { w: W, h: H }, top);
 
     const threads = [...things.threads.values()].filter((h) => h.live);
     const rank = (o: Block) => (NOW.indexOf(o.job.is) + 9) % 9;
@@ -245,17 +260,19 @@ export class Names {
     const people = [...things.people.values()].filter((o) => o.live && o.at && !o.trip && o.h.dim > 0.3);
     const heads = people.map((o) => ({ o, box: headBox(o, n) }));
     const words: Box[] = [[0, 0, W, top]];
+    // (no word lies on a stone, also not on one that gets its own words later)
+    const stones = steps.filter(({ alpha }) => alpha > 0.03).map(({ o }) => ({ o, box: stoneBox(o, n) }));
     const paths = new Map(
       [...new Set(steps.map(({ o }) => o.h))].map((h) => [
         h,
         h.plot.strong().map(([x, z]) => n.eye.at(h.x + h.k * x, 0, h.z + h.k * z)),
       ]),
     );
-    for (const { o, alpha } of steps) this.step(o, alpha, n, say, { w: W, h: H }, words, heads, paths.get(o.h)!);
+    for (const { o, alpha } of steps)
+      this.step(o, alpha, n, say, { w: W, h: H }, words, stones, heads, paths.get(o.h)!);
     for (const o of things.people.values())
       if (o.live && o.at && o.h.dim > 0.3) this.person(o, n, say, W, things.apart(o.h));
-    const seen = heads.map((x) => x.box).concat(threads.flatMap((h) => goalBox(h, n)));
-    this.names(threads, n, say, { w: W, h: H }, titled, taken, seen);
+    this.names(threads, n, say, titled, top, lot);
 
     this.hud.point(this.card(n, why, say), W, H);
 
@@ -278,7 +295,7 @@ export class Names {
       // (at a step in progress it is read there)
       const job = o.step === null ? undefined : o.h.plot.steps.get(o.step)?.job;
       const does = say.steps[o.name];
-      if (!o.at || (job && !this.cut.has(job.id)) || (!job && o.step === null)) return;
+      if (!o.at || (job ? !this.cut.has(job.id) : !this.untold.has(o.name))) return;
       return { title: shownName(o.name), lines: [[job?.title ?? ""], [does ?? ""]], y: eye.at(...o.at)[1] };
     }
     const { zone, plot } = o;
@@ -299,6 +316,8 @@ export class Names {
   private missing = false;
   /** The steps whose words are not all there. */
   private cut = new Set<number>();
+  /** Who is at no step and whose words are not all there. */
+  private untold = new Set<string>();
   private used = new Set<string>();
   private put(key: string, l: Label, [x0, y0, x1, y1]: Box, alpha: number) {
     this.used.add(key);
@@ -319,14 +338,12 @@ export class Names {
     say: Say,
     { w: W, h: H }: Size,
     taken: Box[],
+    stones: { o: Block; box: Box }[],
     heads: { o: Person; box: Box }[],
     paths: number[][],
   ) {
     const { h, job: s } = o;
-    const to = (x: number, y: number, z: number) => n.eye.at(h.x + h.k * x, h.k * y, h.z + h.k * z);
-    const [w, d] = [106 * o.k, 60 * o.k];
-    let [x0, y0] = to(o.x - w / 2, o.look.top, o.z - d / 2);
-    let [x1, y1] = to(o.x + w / 2, 0, o.z + d / 2);
+    let [x0, y0, x1, y1] = stoneBox(o, n);
     const l = this.label(`s${s.id}`, o);
     const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
     const now = NOW.includes(s.is);
@@ -335,6 +352,7 @@ export class Names {
       const others = heads.filter((p) => p.o.h !== h || p.o.step !== s.id);
       const free = (b: Box) =>
         !taken.some((q) => overlap(q, b) > 0) &&
+        !stones.some((q) => q.o !== o && overlap(q.box, b) > 0) &&
         !others.some((p) => overlap(p.box, b) > 16) &&
         !paths.some(([px, py]) => px > b[0] - 2 && px < b[2] + 2 && py > b[1] && py < b[3]);
       const right = ({ w, h }: Words): Box => {
@@ -381,7 +399,6 @@ export class Names {
         }
       }
       if (words) taken.push([at[0] - 2, at[1], at[2] + 2, at[3]]);
-      taken.push([x0, y0, x1, y1]);
       if (words?.whole && words.bits.length > (now ? saidOf(s, say).length : 0)) this.cut.delete(s.id);
       else this.cut.add(s.id);
       if (n.hovered === o || (n.hovered?.kind === "person" && n.hovered.step === s.id && n.hovered.h === h))
@@ -417,136 +434,61 @@ export class Names {
     const [a, b] = [0, apart * o.h.k].map((d) => n.eye.at(o.h.x + d, 0, o.h.z)[0]);
     const w = Math.min(120 * this.k, b - a - 10);
     const x = clamp((box[0] + box[2]) / 2 - w / 2, 4, W - w - 4);
+    const [called, doing] = [this.fit(name, w, 1, 13, 600), this.fit(does, w, 2, 12)];
+    if (called === name && doing === does) this.untold.delete(o.name);
+    else this.untold.add(o.name);
+    // (one or two letters of a name say nothing: it is in the card then)
+    if (called !== name && [...called.replace("…", "")].length < 3) return;
     this.write(l, "space-tag", [
-      ["b", this.fit(name, w, 1, 13, 600)],
-      ["span", this.fit(does, w, 2, 12), o.one.does === "stuck" ? "bad" : undefined],
+      ["b", called],
+      ["span", doing, o.one.does === "stuck" ? "bad" : undefined],
     ]);
     this.put(`${key}+`, l, [x, box[3] + 2, x + w, box[3] + 2 + (does ? 54 : 18) * this.k], near);
   }
 
-  /** From above: the name of each thread, how far it is, and what is stuck, asks or runs. */
+  /** From above: the name of each thread, how far it is and who is there, and what holds it up. */
   private names(
     threads: Thread[],
     n: Now,
     say: Say,
-    { w: W, h: H }: Size,
     titled: Thread | null,
-    taken: Box[],
-    heads: Box[],
+    top: number,
+    { beside, w: wide, lines }: Lot,
   ) {
-    const line = 18 * this.k;
-    const tight = H < 420 || threads.length > 6;
-    const order = threads
-      .map((h) => {
-        const steps = [...h.plot.route.steps.values()];
-        const held = h.zone.held && heldOf(h.zone.held, say);
-        const rank = held?.is === "ask" ? 0 : held?.is === "bad" ? 1 : steps.some((s) => s.is === "run") ? 2 : 3;
-        return { h, held, rank };
-      })
-      .sort((a, b) => +(b.h === n.hovered) - +(a.h === n.hovered) || a.rank - b.rank);
-    const maps = new Map(threads.map((h) => [h, boxOf(rim(h, 16).map(([x, z]) => n.eye.at(x, 0, z)))]));
-    for (const { h, held } of order) {
+    const line = ROW * this.k;
+    for (const h of threads) {
+      const { route } = h.plot;
+      const held = h.zone.held && heldOf(h.zone.held, say);
+      const w = wide - 6;
+      const rows = (text: string, size: number, weight: number) =>
+        rowsOf(text, w, (t) => this.width(t, size, weight)).n;
+      const name = this.fit(h.zone.name, w, lines > 2 ? 2 : 1, 13, 600);
+      let left = lines - rows(name, 13, 600);
+      const bits: Bit[] = [["b", name]];
+      const who = h.zone.people.map(({ one }) => shownName(one.name)).join(", ");
+      const far = route.goal ? say.far(route.done, route.total) : say.state(h.zone.standing);
+      // (what waits for the boss comes before how far it is)
+      if (left > (held?.is === "ask" ? 1 : 0)) {
+        bits.push(["span", this.fit(who ? `${far} · ${who}` : far, w, 1, 12)]);
+        left--;
+      }
+      if (held && left > 0) bits.push(["span", this.fit(held.text, w, Math.min(3, left), 12, 600), held.is]);
+      if (n.hovered === h) this.missing = true;
+      const tall = bits.reduce((a, [tag, t]) => a + (tag === "b" ? rows(t, 13, 600) : rows(t, 12, 600)), 0) * line;
+      const [x0, y0, x1, y1] = boxOf(rim(h, 16).map(([x, z]) => n.eye.at(x, 0, z)));
+      const [x, y] = beside ? [x1 + 4, (y0 + y1 - tall) / 2] : [(x0 + x1 - w) / 2, y1 + 2];
       const key = `h${h.id}`;
       const l = this.label(key, h);
-      const { route } = h.plot;
-      const box = boxOf(rim(h, 16).map(([x, z]) => n.eye.at(x, 0, z)));
-      const hot = n.hovered === h;
-      const asks = held?.is === "ask";
-      const w = clamp(
-        Math.max(box[2] - box[0] + 8, this.width(held?.text ?? "", 12, 600) + 4),
-        136 * this.k,
-        Math.min(230 * this.k, W - 16),
-      );
-      const name = this.fit(h.zone.name, w, 2, 13, 600);
-      let bits: Bit[] = [["b", name]];
-      bits.push(["span", route.goal ? say.far(route.done, route.total) : say.state(h.zone.standing)]);
-      const base = bits;
-      if (held) bits = [...base, ["span", this.fit(held.text, w, 2, 12, 600), held.is]];
-      const short: Bit[] = held ? [...base, ["span", held.word, held.is]] : base;
-      const who = h.zone.people.map(({ one }) => shownName(one.name)).join(", ");
-      const full: Bit[] = who && !tight ? [...bits, ["em", this.fit(who, w, 1, 12)]] : bits;
-      if (hot) this.missing = true;
-      const deep = (list: Bit[]) =>
-        list.reduce(
-          (a, [tag, t]) => a + (this.fit(t, w, 1, tag === "b" ? 13 : 12, tag === "b" ? 600 : 400) === t ? 1 : 2),
-          0,
-        );
-      const [fx, fy] = n.eye.at(h.x, 0, h.z + h.d / 2);
-      const [mx, my] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-      const spotsFor = (list: Bit[]) => {
-        const tall = deep(list) * line;
-        const own = Math.max(...list.map(([tag, t]) => this.width(t, tag === "b" ? 13 : 12, 600))) + 6;
-        const wide = Math.min(w, own);
-        const spot = (key: string, at: number, y: number) => {
-          const x = clamp(at - wide / 2, 4, W - wide - 4);
-          return { key, box: [x, y, x + wide, y + tall] as Box };
-        };
-        const shifts = [0, -14, 14, -28, 28, -42, 42, -60, 60];
-        return [
-          // (higher above only where that takes no room from the names behind)
-          ...[fy + 2, box[1] - tall - 2, ...(H < 250 * this.k ? [] : [box[1] - tall - 14])].flatMap((y, i) =>
-            shifts.map((d) => spot(`${i}${d}`, fx + d, y)),
-          ),
-          ...[box[2] + wide / 2 + 4, box[0] - wide / 2 - 4].map((x, i) => spot(`side${i}`, x, my - tall / 2)),
-          ...shifts.map((d) => spot(`in${d}`, mx + d, fy - tall)),
-        ];
-      };
-      type Spot = ReturnType<typeof spotsFor>[number];
-      const free = ({ box: b }: Spot) => b[1] >= 0 && b[3] < H + 2 && !taken.some((q) => overlap(q, b) > 30);
-      // (never over somebody, and rather not on a map: before that it goes with fewer words)
-      const over = ({ box: b }: Spot) =>
-        [...maps.values()].reduce((a, q) => a + overlap(q, b), 0) + 12 * heads.reduce((a, q) => a + overlap(q, b), 0);
-      // (whether its lines touch somebody: a short one leaves the corners of the box empty)
-      const touches = ({ box: b }: Spot, list: Bit[]) => {
-        let y = b[1];
-        return list.some((bit) => {
-          const half = Math.min(b[2] - b[0], this.width(bit[1], bit[0] === "b" ? 13 : 12, 600)) / 2;
-          const x = (b[0] + b[2]) / 2;
-          const row: Box = [x - half, y, x + half, (y += deep([bit]) * line)];
-          return heads.some((q) => overlap(q, row) > 0);
-        });
-      };
-      // (what waits for the boss is said, also where it takes some of a map)
-      const clear = (s: Spot, part = 0.3) => free(s) && over(s) < 128 * line * part;
-      const urgent: Bit[] = held ? [base[0], ["span", held.word, held.is]] : base.slice(0, 1);
-      const ways = [full, bits, short, urgent, base.slice(0, 1)];
-      let best: Spot | undefined;
-      let rest: { spot: Spot; bits: Bit[]; cost: number } | undefined;
-      for (const list of ways) {
-        const spots = spotsFor(list);
-        // (while it moves it stays on its side as long as it can)
-        best =
-          spots.find((s) => s.key === l.spot && clear(s, asks && list !== full ? 0.7 : 0.3)) ??
-          spots.find((s) => !s.key.startsWith("in") && clear(s, asks && list !== full ? 0.7 : 0.3));
-        // (that it waits for the boss is the last to go: before that it lies on the floor of another thread)
-        if (!best && asks && list === urgent) {
-          const bare = spots.filter((s) => free(s) && !touches(s, list));
-          best = bare.find((s) => s.key === l.spot) ?? bare.sort((a, b) => over(a) - over(b))[0];
-        }
-        if (best) {
-          bits = list;
-          break;
-        }
-        for (const spot of spots.filter(free)) {
-          const cost = over(spot);
-          if (!rest || cost < rest.cost * 0.7) rest = { spot, bits: list, cost };
-        }
-      }
-      if (!best && rest) [best, bits] = [rest.spot, rest.bits];
-      l.spot = best?.key;
-      this.write(l, "space-zone", bits);
-      const lost = !hot && Math.abs(clamp(fx, 4, W - 4) - fx) > w / 2;
-      const alpha = h === titled || lost || !best ? 0 : h.dim * (n.focus ? 0 : 1);
-      if (alpha > 0.03) {
-        taken.push(best!.box);
-        this.words.push(best!.box);
-      }
-      this.put(key, l, best?.box ?? [fx, fy, fx + w, fy + line], alpha);
+      this.write(l, `space-zone${beside ? " is-beside" : ""}`, bits);
+      const alpha = h === titled || n.focus || y < top - 4 ? 0 : h.dim;
+      const box: Box = [x, y, x + w, y + tall];
+      if (alpha > 0.03) this.words.push(box);
+      this.put(key, l, box, alpha);
     }
   }
 
   /** What waits for the boss is never out of sight: when it lies outside, a mark at the edge shows the side. */
-  private edges(n: Now, things: Things, say: Say, { w: W, h: H }: Size, head: number, taken: Box[]) {
+  private edges(n: Now, things: Things, say: Say, { w: W, h: H }: Size, head: number) {
     // over the map of a thread one mark is enough: which thread, or how many
     const far = n.focus ? [...things.steps()].filter((o) => o.job.is === "ask" && o.h !== n.focus) : [];
     const rooms = [...new Set(far.map((o) => o.h))];
@@ -580,7 +522,6 @@ export class Names {
       // (two on the same side are one way to go)
       if (placed.some((q) => overlap(q, box) > 0)) continue;
       placed.push(box);
-      taken.push(box);
       this.thingOf.set(m, o);
       (m.firstElementChild as SVGElement).style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
       m.style.transform = `translate(${mx.toFixed(1)}px,${my.toFixed(1)}px)`;
@@ -608,8 +549,8 @@ function saidOf(s: Step, say: Say): Bit[] {
     return [["span", who ? (does ? `${who}: ${does}` : who) : say.nobody]];
   }
   const call = callOf(s, say);
-  const why = s.says && s.says !== s.title ? `${call}: ${s.says}` : call;
-  return [["span", who ? `${who} · ${why}` : why, s.is]];
+  const why: Bit[] = s.says && s.says !== s.title ? [["span", s.says]] : [];
+  return [["span", who ? `${who} · ${call}` : call, s.is], ...why];
 }
 /** What holds a thread up: in a word, and with its reason. */
 function heldOf({ is, says }: Held, say: Say) {
@@ -620,8 +561,7 @@ function heldOf({ is, says }: Held, say: Say) {
     is: is === "ask" ? "ask" : is === "waits" || is === "handed" ? "" : "bad",
   };
 }
-const callOf = (s: Step, say: Say) =>
-  ({ ask: say.asks, bad: say.blocked, handed: say.handed })[s.is as "ask"] ?? "";
+const callOf = (s: Step, say: Say) => ({ ask: say.asks, bad: say.blocked, handed: say.handed })[s.is as "ask"] ?? "";
 const titleOf = (s: Step, say: Say) => (s.id === PAST ? say.past(Number(s.says)) : s.title);
 const spokenOf = (s: Step, say: Say) =>
   [titleOf(s, say), s.who && shownName(s.who), callOf(s, say), s.id === PAST ? "" : s.says].filter(Boolean).join(", ");
@@ -633,19 +573,16 @@ function show(l: Label, alpha: number) {
   l.el.style.pointerEvents = alpha > 0.3 ? "" : "none";
 }
 
+/** The screen's box around the stone of a step, with the piece that has come off a broken one. */
+function stoneBox({ h, job, look, k, x, z }: Block, n: Now): Box {
+  const to = (x: number, y: number, z: number) => n.eye.at(h.x + h.k * x, h.k * y, h.z + h.k * z);
+  const [w, d] = [53 * k, 30 * k];
+  return [...to(x - w, look.top, z - d), ...to(x + w + (job.is === "bad" ? 16 * k : 0), 0, z + d)];
+}
+
 /** The screen's box around somebody. */
 export function headBox({ at, size }: Person, n: Now): Box {
   const [x, y] = n.eye.at(...at!);
   const u = Math.max(size * Math.exp(n.view.s), 15);
   return [x - 0.33 * u, y - 1.2 * u, x + 0.33 * u, y];
-}
-
-/** The screen's box around the goal of a thread, or nothing. */
-function goalBox(h: Thread, n: Now): Box[] {
-  const { end, plan } = h.plot;
-  const k = (plan.nodes.get(GOAL)?.k ?? 0) * h.k;
-  if (!end || !k) return [];
-  const [x, y] = n.eye.at(h.x + h.k * end.x, 0, h.z + h.k * end.z);
-  const u = k * Math.exp(n.view.s);
-  return [[x - 45 * u, y - 24 * u, x + 45 * u, y + 28 * u]];
 }
