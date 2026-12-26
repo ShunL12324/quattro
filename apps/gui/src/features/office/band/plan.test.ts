@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { planOf, seat, seen } from "./plan";
+import { fit, Lens, planOf, seat, TILT } from "./plan";
 
 const SIZES = [
   [384, 300],
@@ -9,20 +9,28 @@ const SIZES = [
 ] as const;
 
 describe("the office floor", () => {
-  it("has a desk for everybody in view, and none left over", () => {
+  it("has everybody in view from every side", () => {
     for (const [width, height] of SIZES)
-      for (const people of [1, 3, 12, 17, 40]) {
+      for (const people of [1, 3, 12, 17, 40, 120]) {
         const plan = planOf(people, width, height);
-        expect(plan.far).toBe(0);
         expect(plan.seats.length).toBe(people);
-        for (const { x, y } of plan.seats) expect(Math.abs(seen(x, y)[0]) * plan.scale).toBeLessThan(width / 2);
+        for (let turn = 0; turn < 6.3; turn += 0.4) {
+          const lens = new Lens(fit(plan, turn, TILT, width, height), width, height);
+          for (const { x, y } of plan.seats)
+            for (const p of [lens.at(x, y), lens.at(x, y, 1.4)]) {
+              expect(Math.abs(p.x - width / 2)).toBeLessThan(width / 2);
+              expect(Math.abs(p.y - height / 2)).toBeLessThan(height / 2);
+            }
+        }
       }
   });
 
-  it("goes on to both sides where a crowd does not fit", () => {
-    const plan = planOf(120, 384, 250);
-    expect(plan.far).toBeGreaterThan(0);
-    expect(plan.seats.length).toBe(120);
+  it("finds the place on the floor again that is seen somewhere", () => {
+    const lens = new Lens({ turn: 2.1, tilt: 0.6, x: 1, y: -2, far: 14, cx: 5, cy: -8 }, 480, 320);
+    const p = lens.at(2.5, 1.5, 0.5);
+    const [x, y] = lens.floor(p.x, p.y, 0.5);
+    expect(x).toBeCloseTo(2.5);
+    expect(y).toBeCloseTo(1.5);
   });
 
   it("stands the coffee where nobody has a desk", () => {

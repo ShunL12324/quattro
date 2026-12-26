@@ -287,7 +287,6 @@ export interface Resources {
       "resting_other": "{{count}} free";
       "asks": "Has a question";
       "answered": "Answered · {{name}} goes on";
-      "more": "More threads";
       "nowWorking_one": "{{count}} working";
       "nowWorking_other": "{{count}} working";
       "waitsForYou_one": "{{count}} waits for you";
