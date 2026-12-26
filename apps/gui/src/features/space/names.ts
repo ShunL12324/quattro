@@ -4,7 +4,7 @@
 import { shownName } from "../../lib/format";
 import type { Standing } from "../../lib/threads";
 import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
-import { type Card, Hud } from "./hud";
+import { type Card, Hud, TINY } from "./hud";
 import { LINE as ROW, type Words as Lot } from "./layout";
 import { type Held, type Link, type Now as Doing, personKey } from "./model";
 import { ease } from "./motion";
@@ -558,7 +558,7 @@ export class Names {
       const one = rooms.length === 1;
       const text = one ? say.calls(rooms[0].zone.name) : say.others(rooms.length);
       const w = this.widthAs(this.others, this.fit(text, W - 170 * this.k, 1, 12, 600));
-      this.others.style.transform = `translate(${(W - w - 10).toFixed(1)}px,6px)`;
+      this.others.style.transform = `translate(${(W - w - 10).toFixed(1)}px,${H < TINY ? H - 32 * this.k : 6}px)`;
     }
     const top = head || 8;
     const placed: Box[] = [];

@@ -4,12 +4,13 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 
 // (these are lights and materials of a picture, not colours of the interface)
 export const PALETTE = {
+  // (`far` and `near` are the panel's own colour, so that the picture has no edge in it)
   dark: {
     zone0: "#20262d",
     zone1: "#4a93dd",
     stuck: "#4a3638",
     lens: "#515a63",
-    far: "#2a2c2f",
+    far: "#1d1d1d",
     near: "#1d1d1d",
     island: "#32363c",
     glow: "#46525f",
@@ -34,8 +35,8 @@ export const PALETTE = {
     zone1: "#3d96ee",
     stuck: "#f6dfe0",
     lens: "#8fa5bb",
-    far: "#f8f9fa",
-    near: "#eef0f2",
+    far: "#f1f1f1",
+    near: "#f1f1f1",
     island: "#ffffff",
     glow: "#dbe3ea",
     body: "#9fb9d6",

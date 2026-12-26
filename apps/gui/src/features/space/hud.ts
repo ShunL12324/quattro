@@ -17,6 +17,9 @@ export interface Card {
   y: number;
 }
 
+/** In a panel lower than this the way back, the goal and how far it is are one line. */
+export const TINY = 260;
+
 export class Hud {
   private head: HTMLElement;
   readonly back: HTMLButtonElement;
@@ -49,13 +52,14 @@ export class Hud {
   }
   private heading({ goal, name }: Zone, route: Route, because: string, say: Say, W: number, H: number, back: boolean) {
     const text = (route.total && goal) || name;
-    const count = route.total && goal !== null ? say.count(route.done, route.total) : "";
+    const tiny = H < TINY;
+    const count = route.total && goal !== null ? (tiny ? say.steps : say.count)(route.done, route.total) : "";
     const wide = W - 2 * SIDE - this.width(count) - 12;
     const whole = short(text, wide, 1, (t) => this.width(t, 14, 600)) === text;
     const rows = whole || H < 420 ? 1 : 2;
     return {
-      ...{ text, count, rows },
-      height: (back ? 32 : 10) + (rows * 20 + (because ? LINE : 0)) * this.k + 4,
+      ...{ text, count, rows, tiny },
+      height: tiny ? 32 * this.k : (back ? 32 : 10) + (rows * 20 + (because ? LINE : 0)) * this.k + 4,
     };
   }
   /** What it takes from a panel above and below the map of a thread. */
@@ -68,17 +72,23 @@ export class Hud {
     const head = h ? this.heading(h.zone, h.plot.route, because, say, W, H, back) : undefined;
     this.top = head?.height ?? (back ? 36 : 0);
     const says = JSON.stringify([say.back, back, head, because, W, H]);
+    const tiny = H < TINY;
     if (says === this.said) return;
     this.said = says;
     this.host.toggleAttribute("data-head", back || !!h);
+    this.host.toggleAttribute("data-tiny", tiny && !!h);
     this.host.style.setProperty("--space-head", `${this.top + 10}px`);
     this.back.hidden = !back;
     this.back.innerHTML = BACK;
-    this.back.append(say.back);
+    if (tiny && h) this.back.setAttribute("aria-label", say.back);
+    else {
+      this.back.removeAttribute("aria-label");
+      this.back.append(say.back);
+    }
     this.title.textContent = head?.text ?? "";
     this.title.style.setProperty("--space-rows", String(head?.rows ?? 1));
     this.count.textContent = head?.count ?? "";
-    this.why.textContent = because;
+    this.why.textContent = tiny ? "" : because;
   }
   /** Whether what it says of the goal is that something is blocked. */
   stuck(is: boolean) {
