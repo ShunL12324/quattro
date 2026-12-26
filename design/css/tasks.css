@@ -65,7 +65,8 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  max-height: 55%;
+  /* (a low view leaves more to the space) */
+  max-height: clamp(76px, 100% - 210px, 55%);
   padding-block: var(--u2);
 }
 /* (opened, it takes more: a line of each has to fit, or it lies over the view below) */

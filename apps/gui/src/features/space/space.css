@@ -50,6 +50,10 @@
   left: 0;
 }
 
+.space-names > button:not(.space-mark):is(:hover, :active) {
+  background: none;
+}
+
 .space-names :is(b, span, em) {
   display: block;
   overflow: hidden;

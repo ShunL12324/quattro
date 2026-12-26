@@ -4,9 +4,9 @@ import { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } from "
 
 import type { Act } from "../office/live/acts";
 import { drawArrows } from "./arrows";
-import { clamp, Eye, fit, type View } from "./camera";
+import { clamp, Eye, fit, LOW, type View } from "./camera";
 import { PALETTE, reflections } from "./glass";
-import { arrange, type Memory, type Place } from "./layout";
+import { type Air, arrange, type Memory, type Place } from "./layout";
 import type { Model } from "./model";
 import { ease, instantly, moving, put, still, tick } from "./motion";
 import { blockBox, headBox, Names, type Say } from "./names";
@@ -139,7 +139,21 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const u = ground.material.uniforms;
     u.e.value.copy(eye.cam.position);
     u.r.value = eye.far;
-    const n: Now = { eye, view, goal, all, focus, alone: !!focus, hovered, lit: litBy(hovered), P, fog: far, dark };
+    const closed = size.h < LOW && mode !== "free" && !focus && live().length > 1;
+    const n: Now = {
+      closed,
+      eye,
+      view,
+      goal,
+      all,
+      focus,
+      alone: !!focus,
+      hovered,
+      lit: litBy(hovered),
+      P,
+      fog: far,
+      dark,
+    };
     things.step(n);
     return n;
   }
@@ -358,8 +372,32 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 
   // ------------------------------------------------------------------------------------------------ size and light
 
+  /** Places for all of them: as large as they get in this panel with room for their names. */
+  function settleDown(zones: Model["zones"], links: Model["links"]) {
+    const [tall, wide] = size.h < LOW ? [24, 116] : [48, size.w < SLIM ? 96 : 130];
+    let air: Air = { gap: 330, name: 300, deep: 2.5 };
+    let best = -1;
+    for (let i = 0; i < 7; i++) {
+      const memory: Memory = { at: new Map(), air };
+      const at = arrange(zones, links, memory, size);
+      const { s, fill } = fit(probe, [...at.values()], size, CLOSE, true);
+      const px = Math.exp(s);
+      const [gap, name] = [tall / (px * 0.5), wide / (px * 0.9)];
+      const good = px * Math.min(1, air.gap / gap) * Math.min(1, air.name / name);
+      if (good > best) {
+        best = good;
+        kept = memory;
+      }
+      air = {
+        gap: clamp((air.gap + gap) / 2, 160, 1100),
+        name: clamp((air.name + name) / 2, 240, 900),
+        deep: clamp(air.deep * (fill < 0.8 ? 1.3 : 0.9), 0.8, 9),
+      };
+    }
+  }
   function put3d(first: boolean) {
     if (!model || !size.w) return;
+    if (!kept.at.size && model.zones.length > 1) settleDown(model.zones, model.links);
     places = arrange(model.zones, model.links, kept, size);
     things.set(model, places);
     if (hovered && !hovered.live) hovered = null;
@@ -377,6 +415,8 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const turn = aspect ? w / h / aspect : 1;
     const other = !size.w || size.w < SLIM !== w < SLIM || turn > 1.6 || turn < 1 / 1.6;
     if (other) aspect = w / h;
+    if ((size.h || LOW) >= LOW && h < LOW && mode === "follow") mode = "out";
+    else if (size.h && size.h < LOW && h >= LOW && mode === "out") mode = "follow";
     Object.assign(size, { w, h });
     const ratio = Math.min(2, devicePixelRatio);
     renderer.setPixelRatio(ratio);
@@ -427,6 +467,11 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       if (id === null && want === calls.home && mode === "follow") return;
       if (id === want && mode === "follow") return;
       go(id);
+      // (a low picture stays with all of them until one is chosen in it)
+      if (size.h && size.h < LOW) {
+        mode = "out";
+        aim();
+      }
     },
     act(act) {
       for (const to of act.to) things.hand(act.who, to);
