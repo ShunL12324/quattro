@@ -4,8 +4,13 @@
 // icon centring and corners (checks.js). Every finding gets a cropped screenshot in the report
 // folder (layout-report/, report.md lists them). Exit code 1 when anything is found.
 //
-//   pnpm layout [--only <scenario words>] [--no-build] [--out <dir>] [--headed]
+// Several pages work side by side, as many as the computer has room for; each takes the next scenario
+// that nobody has visited. A change to one part needs only its scenarios: `--only rail,settings` visits
+// those with one of these words in their name, `--in "dark 1440"` only those windows, `--list` names them all.
+//
+//   pnpm layout [--only <words,words>] [--in <window>] [--list] [--pages <n>] [--no-build] [--out <dir>] [--headed]
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,16 +39,28 @@ const arg = (name) => {
 };
 const flag = (name) => process.argv.includes(name);
 const out = path.resolve(arg("--out") ?? path.join(app, "layout-report"));
-const only = arg("--only");
+const only = arg("--only")
+  ?.split(",")
+  .map((w) => w.trim())
+  .filter(Boolean);
+const scenarios = SCENARIOS.filter((s) => !only || only.some((w) => s.name.includes(w)));
+if (flag("--list") || !scenarios.length) {
+  console.log(SCENARIOS.map((s) => s.name).join("\n"));
+  process.exit(flag("--list") ? 0 : 2);
+}
+const tagOf = (cfg) => `${cfg.theme === "paper" ? "light" : "dark"} ${cfg.w}×${cfg.h}`;
 const CONFIGS = [
   { theme: "dark", w: 1440, h: 900 },
   { theme: "paper", w: 1440, h: 900 },
   { theme: "dark", w: 960, h: 600 },
   { theme: "paper", w: 960, h: 600 },
-];
+].filter((cfg) => tagOf(cfg).includes(arg("--in") ?? ""));
+
+/** How many pages this computer has room for now: each takes about two threads and 700 MB. */
+const room = () => Math.max(1, Math.min(8, Math.floor(os.cpus().length / 2), Math.floor(os.freemem() / 700e6)));
 
 const started = Date.now();
-const secs = () => ((Date.now() - started) / 1000).toFixed(1) + "s";
+const secs = (since = started) => ((Date.now() - since) / 1000).toFixed(1) + "s";
 
 if (!flag("--no-build")) {
   await build({ root: app, logLevel: "warn" });
@@ -56,6 +73,40 @@ const daemon = await startDaemon(picked.bin);
 let server;
 let browser;
 const findings = [];
+const took = [];
+let shots = 0;
+let visits = 0;
+/** Writes report.md and findings.json of what has been visited so far. */
+function report() {
+  // in the order of the scenarios, whichever page was first
+  const place = (f) => [
+    SCENARIOS.findIndex((s) => s.name === f.scenario),
+    CONFIGS.findIndex((c) => tagOf(c) === f.config),
+  ];
+  findings.sort((a, b) => place(a)[0] - place(b)[0] || place(a)[1] - place(b)[1]);
+
+  // one entry per distinct problem, with the configs it shows up in
+  const key = (f) => `${f.scenario}\n${f.check}\n${f.detail.replace(/-?\d+(\.\d+)?/g, "#")}`;
+  const groups = new Map();
+  for (const f of findings) {
+    const g = groups.get(key(f)) ?? { ...f, configs: [] };
+    g.configs.push(f.config);
+    groups.set(key(f), g);
+  }
+  const lines = [
+    `# Layout check: ${groups.size} problem(s), ${findings.length} finding(s) in ${took.length} of ${visits} visits (${secs()})`,
+    "",
+  ];
+  for (const g of groups.values()) {
+    lines.push(`- **${g.scenario} · ${g.check}**: ${g.detail}`, `  in ${g.configs.join(", ")}`);
+    if (g.shot) lines.push(`  ![${g.check}](${g.shot})`);
+  }
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, "report.md"), lines.join("\n") + "\n");
+  fs.writeFileSync(path.join(out, "findings.json"), JSON.stringify(findings, null, 2));
+  return { groups, lines };
+}
+
 try {
   const seeded = seed(daemon);
   console.log(`daemon on :${daemon.port}, seeded (${secs()})`);
@@ -71,16 +122,15 @@ try {
   );
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
-  const scenarios = SCENARIOS.filter((s) => !only || s.name.includes(only));
-
   // the scenarios of a project with threads have a page of their own
   const passes = CONFIGS.flatMap((cfg) =>
     [false, true, "tasks"]
-      .map((threads) => ({ cfg, threads, visits: scenarios.filter((s) => (s.threads ?? false) === threads) }))
-      .filter((p) => p.visits.length),
+      .map((threads) => ({ cfg, threads, left: scenarios.filter((s) => (s.threads ?? false) === threads) }))
+      .filter((p) => p.left.length),
   );
-  for (const { cfg, threads, visits } of passes) {
-    const tag = `${cfg.theme === "paper" ? "light" : "dark"} ${cfg.w}×${cfg.h}`;
+  /** Opens a page for one pass and visits its scenarios until none is left; others may take from it too. */
+  const work = async ({ cfg, threads, left }) => {
+    const tag = tagOf(cfg);
     const ctx = await browser.newContext({
       viewport: { width: cfg.w, height: cfg.h },
       deviceScaleFactor: 1,
@@ -90,15 +140,20 @@ try {
       localStorage.setItem("quattro.prefs", JSON.stringify({ locale: "system", theme, motion: "reduce" }));
     }, cfg.theme);
     const page = await ctx.newPage();
+    // (what is not there by then will not come: a fault costs a few seconds, not thirty)
+    page.setDefaultTimeout(8000);
     page.on("pageerror", (e) =>
       findings.push({ config: tag, scenario: "page", check: "script error", detail: e.message }),
     );
     const live = await install(page, seeded, { threads: !!threads, tasks: threads === "tasks" });
-    await page.goto(`${base}?daemon=${daemon.port}&token=${encodeURIComponent(daemon.token)}`);
-    await page.locator(".rail .group-row").filter({ hasText: seeded.groupName }).first().click();
-    await page.locator(".stream:visible > .vrow").first().waitFor();
-    await page.waitForTimeout(800);
-    await page.addScriptTag({ path: path.join(here, "checks.js") });
+    const enter = async () => {
+      await page.setViewportSize({ width: cfg.w, height: cfg.h });
+      await page.goto(`${base}?daemon=${daemon.port}&token=${encodeURIComponent(daemon.token)}`, { timeout: 30000 });
+      await page.locator(".rail .group-row").filter({ hasText: seeded.groupName }).first().click({ timeout: 30000 });
+      await page.locator(".stream:visible > .vrow").first().waitFor({ timeout: 30000 });
+      await page.waitForTimeout(800);
+      await page.addScriptTag({ path: path.join(here, "checks.js") });
+    };
     const clipOf = (box) => {
       const x = Math.max(0, Math.floor(box.x));
       const y = Math.max(0, Math.floor(box.y));
@@ -115,28 +170,36 @@ try {
         if (f.box && !f.png) f.png = await page.screenshot({ clip: clipOf(f.box) }).catch(() => null);
       return list;
     };
-    // in a small window the side panel lies over the conversation: open for its own scenarios, away for the chat's
+    // in a small window the side panel lies over the conversation: open for its own scenarios, away for the chat's and the threads'
     const panelFor = async (name) => {
-      if (cfg.w > 1180 || name.startsWith("threads:")) return;
+      if (cfg.w > 1180) return;
       const toggle = page.locator(".dock-toggle:visible");
-      if ((await toggle.getAttribute("aria-expanded")) !== String(!name.startsWith("chat:"))) {
+      if ((await toggle.getAttribute("aria-expanded")) !== String(!/^(chat|threads):/.test(name))) {
         await toggle.click();
         await page.waitForTimeout(400);
       }
     };
-    for (const s of visits) {
+    for (let s = left.shift(); s; s = left.shift()) {
       let found;
+      const from = Date.now();
       try {
+        // each begins on a fresh page: what it finds does not depend on what was visited before it
+        await enter();
         await panelFor(s.name);
         found = await s.run({ page, snap, ...live });
       } catch (e) {
-        found = [{ check: "scenario failed", detail: String(e.message).split("\n")[0] }];
+        const [what, ...log] = String(e.message).split("\n");
+        const waited = log.find((l) => l.includes("waiting for"))?.trim() ?? "";
+        const box = { x: 0, y: 0, width: cfg.w, height: cfg.h };
+        found = [{ check: "scenario failed", detail: `${what} ${waited}`.trim(), box }];
       }
+      took.push([Date.now() - from, `${s.name} (${tag})`]);
+      const lines = found.map((f) => `\n    ${f.check}: ${f.detail}`);
+      console.log(`${found.length ? "FAIL" : "ok  "} ${tag} · ${s.name} (${secs(from)})${lines.join("")}`);
       for (const f of found) {
-        const n = findings.length + 1;
         let shot = null;
         if (f.box) {
-          shot = `${String(n).padStart(3, "0")}.png`;
+          shot = `${String(++shots).padStart(3, "0")}.png`;
           const png = f.png ?? (await page.screenshot({ clip: clipOf(f.box) }).catch(() => null));
           if (png) fs.writeFileSync(path.join(out, shot), png);
           else shot = null;
@@ -144,31 +207,37 @@ try {
         delete f.png;
         findings.push({ config: tag, scenario: s.name, ...f, shot });
       }
+      // (written again after each: a run that is stopped has not run for nothing)
+      report();
     }
     await ctx.close();
-  }
+  };
+  visits = passes.reduce((n, p) => n + p.left.length, 0);
+  const pages = Math.min(visits, Number(arg("--pages")) || room());
+  console.log(`${visits} visits on ${pages} page(s) side by side`);
+  await Promise.all(
+    Array.from({ length: pages }, async () => {
+      for (;;) {
+        const pass = passes.reduce((a, b) => (b.left.length > a.left.length ? b : a));
+        if (!pass.left.length) return;
+        await work(pass);
+      }
+    }),
+  );
 } finally {
   await browser?.close();
   await server?.close();
   daemon.stop();
 }
 
-// one entry per distinct problem, with the configs it shows up in
-const key = (f) => `${f.scenario}\n${f.check}\n${f.detail.replace(/-?\d+(\.\d+)?/g, "#")}`;
-const groups = new Map();
-for (const f of findings) {
-  const g = groups.get(key(f)) ?? { ...f, configs: [] };
-  g.configs.push(f.config);
-  groups.set(key(f), g);
-}
-const lines = [`# Layout check: ${groups.size} problem(s), ${findings.length} finding(s) (${secs()})`, ""];
-for (const g of groups.values()) {
-  lines.push(`- **${g.scenario} · ${g.check}**: ${g.detail}`, `  in ${g.configs.join(", ")}`);
-  if (g.shot) lines.push(`  ![${g.check}](${g.shot})`);
-}
-fs.mkdirSync(out, { recursive: true });
-fs.writeFileSync(path.join(out, "report.md"), lines.join("\n") + "\n");
-fs.writeFileSync(path.join(out, "findings.json"), JSON.stringify(findings, null, 2));
+const { groups, lines } = report();
 console.log(lines.join("\n").replace(/\n {2}!\[.*\]\(.*\)/g, ""));
-console.log(`\nreport: ${path.join(out, "report.md")}`);
+took.sort((a, b) => b[0] - a[0]);
+console.log(
+  `\nlongest: ${took
+    .slice(0, 5)
+    .map(([ms, what]) => `${what} ${(ms / 1000).toFixed(1)}s`)
+    .join(", ")}`,
+);
+console.log(`report: ${path.join(out, "report.md")}`);
 process.exit(groups.size ? 1 : 0);
