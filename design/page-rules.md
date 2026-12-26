@@ -31,7 +31,7 @@
 | Part                       | Use in either theme                                                                                                                         |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Layout                     | `--surface-window` for projects, `--surface-side` for threads and team, `--surface-column` for chat                                         |
-| Detail in chat             | `--surface-column` with the chat’s `--measure` for the heading and body. Files, diffs and wide document readers can use the full width                          |
+| Detail in chat             | `--surface-column` with the chat’s `--measure` for the heading and body. Files, diffs and wide documents can use the full width                  |
 | Member, settings or dialog | Headings and gaps between sections. One `--surface-dialog` with `--depth-dialog` around a dialog                                            |
 | Card or decision           | `--surface-card` with `--r-card`, or `--surface-decision` with `--decision-radius` and `--surface-answer` choices                           |
 | Navigation                 | `--surface-hover` and `--surface-press` for feedback, `--surface-active-row` with `--depth-active-row` for selection                        |

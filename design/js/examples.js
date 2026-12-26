@@ -275,8 +275,8 @@
         break;
       case "copy": {
         const text = $(".text", b.closest(".message"));
-        copyValue(b.closest(".action-pop")?.previousElementSibling || b, text.innerText, text);
-        break;
+        // Let the menu handler close the list and return focus to its trigger.
+        return copyValue(b.closest(".action-pop")?.previousElementSibling || b, text.innerText, text);
       }
       case "copySample": {
         const text = $("pre", b.closest(".snippet"));

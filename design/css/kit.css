@@ -22,8 +22,10 @@
      height when filtering. Use .finished-none for an empty search result.
    - .decision.open shows the question and short notes. A .decision.answered is a
      details element with the question and answer in .decision-done-copy.
-   - .sheet-dialog[data-dialog="palette"] contains .palette-search, .palette-results.stack
-     and .palette-keys. Apply .more / .scrolled only to the dialog's scrolling .stack.
+   - .sheet-dialog[data-dialog="palette"] contains .palette-search, .palette-categories,
+     .palette-results.stack and .palette-keys. Apply .more / .scrolled to the scrolling list.
+     A .palette-entry shows .palette-mark, .palette-label, optional .result-detail and
+     a .badge only where the stage, destination or lead would be unclear without it.
    - .task-ref keeps the number outside the truncated label. .event-line contains an
      .event-text and optional .event-actions. Only fold plain events in .event-group.
    - .status-summary holds one count or a fraction separated with .status-slash.

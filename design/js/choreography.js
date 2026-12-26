@@ -74,19 +74,19 @@
     if (!sheet || sheet.dataset.saving) return;
     sheet.dataset.saving = "true";
     Q.show(app, "library");
-    await delay(225);
+    await delay(Q.ms("fade"));
     delete sheet.dataset.saving;
     if (!sheet.isConnected) return;
-    const target = $(".doc-preview", app);
-    if (!target) return;
-    const row = target.closest(".document");
-    const label = $(".meta", row);
-    const original = label.innerHTML;
+    const label = $(".library-list .document:has(.doc-preview) .doc-byline", app);
+    if (!label) return;
+    const original = [...label.childNodes];
     label.setAttribute("role", "status");
     label.innerHTML = i("check", 16) + "已存入";
     Q.iconMotion($("svg", label), true);
-    await delay(1500);
-    label.innerHTML = original;
+    // Leave time to read the confirmation even with motion turned off.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    label.replaceChildren(...original);
+    label.removeAttribute("role");
   }
 
   const latest = {
