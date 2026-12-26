@@ -13,12 +13,12 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { glass, type Palette, plate } from "./glass";
+import { glass, inks, type Palette, plate } from "./glass";
 import { clearing, core, type Edge, type Flat, lay, soft } from "./shaders";
 
 /** What the route map adds to the app's palette. */
 export const ROUTE = {
-  dark: {
+  dark: inks({
     done: "#5fd0b0",
     open: "#868b92",
     holds: "#e8edf5",
@@ -30,8 +30,8 @@ export const ROUTE = {
     halo: "#8fc0f5",
     stage: "#8fc0f5",
     glow: 0.24,
-  },
-  light: {
+  }),
+  light: inks({
     done: "#43c49f",
     open: "#98a1ae",
     holds: "#5a6473",
@@ -43,7 +43,7 @@ export const ROUTE = {
     halo: "#ffffff",
     stage: "#8fb8e8",
     glow: 0.75,
-  },
+  }),
 };
 export type RoutePalette = (typeof ROUTE)["dark"];
 
