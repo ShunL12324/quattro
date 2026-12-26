@@ -1576,7 +1576,7 @@ impl App {
         }
         let assignee = assignee.filter(|a| !a.is_empty());
         let mut handoff = None;
-        let card = self.change_cards(group_id, |db| {
+        let card = self.change_cards(group_id, by, |db| {
             let (card, message) = db.create_card(group_id, title.trim(), body, assignee, by, parent, after)?;
             handoff = message;
             Ok(card)
@@ -1602,6 +1602,9 @@ impl App {
             *a = self.member(group_id, a)?.name;
         }
         let lead = self.db().lead(group_id)?.name;
+        if patch.dropped.is_some() {
+            self.require_planner(group_id, by)?;
+        }
         let before = self.db().card(group_id, id)?;
         if patch.status.as_deref() == Some("done") && before.status != "done" && by != BOSS && by != lead {
             if before.assignee.as_deref() != Some(by) {
@@ -1623,7 +1626,7 @@ impl App {
                 ));
             }
         }
-        let card = self.change_cards(group_id, |db| db.update_card(group_id, id, &patch))?;
+        let card = self.change_cards(group_id, by, |db| db.update_card(group_id, id, &patch))?;
         // given to someone else: they are told, and what it still waits on
         if let Some(to) = card.assignee.as_deref()
             && patch.assignee.is_some()
@@ -1663,13 +1666,19 @@ impl App {
     /// its subtasks; cards waiting on one that is done are free), and wakes whom it concerns:
     /// - a card done that was the last one another waited on: that card's assignee may start (no
     ///   assignee: the lead is told). One who has begun is woken only when nothing else goes on;
-    /// - a parent done because its last subtask is: the lead checks the result.
-    fn change_cards(&self, group_id: i64, change: impl FnOnce(&Store) -> Result<Card>) -> Result<Card> {
-        let (before, card, after, lead) = {
+    /// - a parent done because its last subtask is: the lead checks the result;
+    /// - a card dropped that its assignee had begun: they stop.
+    pub(crate) fn change_cards<T>(
+        &self,
+        group_id: i64,
+        by: &str,
+        change: impl FnOnce(&Store) -> Result<T>,
+    ) -> Result<T> {
+        let (before, changed, after, lead) = {
             let db = self.db();
             let before = db.cards(group_id)?;
-            let card = change(&db)?;
-            (before, card, db.cards(group_id)?, db.lead(group_id)?.name)
+            let changed = change(&db)?;
+            (before, changed, db.cards(group_id)?, db.lead(group_id)?.name)
         };
         let old = |id: i64| before.iter().find(|c| c.id == id);
         for c in &after {
@@ -1689,7 +1698,13 @@ impl App {
             }
         }
         for done in &finished {
-            if !done.children.is_empty() {
+            let begun = old(done.id).is_some_and(|o| o.status == "doing");
+            if let Some(reason) = &done.dropped {
+                if let Some(who) = done.assignee.as_deref().filter(|w| begun && done.children.is_empty() && *w != by) {
+                    let notice = crate::coded::Notice::card_dropped(done.id, &done.title, who, by, reason);
+                    self.notify(group_id, notice, &[who]);
+                }
+            } else if !done.children.is_empty() {
                 self.notify(group_id, crate::coded::Notice::card_children_done(done.id, &done.title, &lead), &[&lead]);
             }
         }
@@ -1709,16 +1724,16 @@ impl App {
                         || self
                             .member(group_id, who)
                             .is_ok_and(|m| self.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id));
-                    let notice = crate::coded::Notice::card_free(done.id, c.id, &c.title, who);
+                    let notice = crate::coded::Notice::card_free(done, c.id, &c.title, who);
                     self.notify(group_id, notice, if busy { &[] } else { std::slice::from_ref(&who) });
                     continue;
                 }
-                let notice = crate::coded::Notice::card_ready(done.id, c.id, &c.title, who);
+                let notice = crate::coded::Notice::card_ready(done, c.id, &c.title, who);
                 self.notify(group_id, notice, &[who.unwrap_or(&lead)]);
             }
         }
         self.waiting_changed(group_id);
-        Ok(card)
+        Ok(changed)
     }
 }
 

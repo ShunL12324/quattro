@@ -230,31 +230,49 @@ pub fn short_count(n: i64) -> String {
 pub fn format_card(c: &Card, all: &[Card]) -> String {
     let mut s = card_head(c);
     if !c.children.is_empty() {
-        let done = all.iter().filter(|k| c.children.contains(&k.id) && k.status == "done").count();
-        s.push_str(&format!(" · subtasks {done}/{} done", c.children.len()));
+        let (done, of) = subtasks(c, all);
+        s.push_str(&format!(" · subtasks {done}/{of} done"));
     }
     if let Some(p) = c.parent {
         s.push_str(&format!(" · subtask of #card-{p}"));
     }
     s.push_str(&waits(c));
+    if let Some(reason) = &c.dropped {
+        s.push_str(&format!(" · {reason}"));
+    }
     if let Some(o) = &c.open {
-        let what = match o.kind {
-            SaidKind::Finished => "finished, not looked at yet",
-            SaidKind::Question => "open question",
-            SaidKind::Problem => "problem",
-            SaidKind::SentBack => "sent back",
-            SaidKind::Answer | SaidKind::Note => "",
-        };
-        s.push_str(&format!(" · {what} (#{} from {})", o.message, o.by));
+        s.push_str(&format!(" · {} (#{} from {})", open_as(o.kind), o.message, o.by));
     }
     s
+}
+
+/// What is open on a card, in words.
+pub fn open_as(kind: SaidKind) -> &'static str {
+    match kind {
+        SaidKind::Finished => "finished, not looked at yet",
+        SaidKind::Question => "open question",
+        SaidKind::Problem => "problem",
+        SaidKind::SentBack => "sent back",
+        SaidKind::Answer | SaidKind::Note => "",
+    }
+}
+
+/// How many of a card's subtasks are finished, and of how many (those dropped are in neither).
+pub fn subtasks(c: &Card, all: &[Card]) -> (usize, usize) {
+    let of: Vec<&Card> = all.iter().filter(|k| c.children.contains(&k.id) && k.dropped.is_none()).collect();
+    (of.iter().filter(|k| k.status == "done").count(), of.len())
+}
+
+/// The stage a card is in, as it is shown: one given up is not done.
+pub fn stage(c: &Card) -> &str {
+    if c.dropped.is_some() { "dropped" } else { &c.status }
 }
 
 /// `#card-N [status +flags] title (assignee)`.
 pub fn card_head(c: &Card) -> String {
     let who = c.assignee.as_deref().unwrap_or("unassigned");
     let flags: String = c.flags.iter().map(|f| format!(" +{f}")).collect();
-    format!("#card-{} [{}{flags}] {} ({who})", c.id, c.status, c.title)
+    format!("#card-{} [{}{flags}] {} ({who})", c.id, stage(c), c.title)
 }
 
 /// ` · waits on #card-A, #card-B` while the card waits on unfinished cards.
