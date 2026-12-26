@@ -58,6 +58,9 @@ export interface Group {
   /** On a thread of such a project: what it is for and how it stands. In the lists, with the thread
    *  itself, and by the event `work`; a `group` event comes without it: keep the last one. */
   work?: ThreadWork;
+  /** On a project: which of its open chats change the same files. Comes the same ways as `work` (event `shares`);
+   *  absent from an older daemon. */
+  shares?: Shares[];
   /** Only in the app: a new thread the boss has not said the first words of (lib/threads.ts, draftThread). */
   draft?: boolean;
 }
@@ -71,6 +74,13 @@ export interface Group {
  *  - `stopped`: it stands still although its owner was reminded once (not sent yet: the next version)
  *  - `idle`: none of these, a talk that rests. */
 export type ThreadState = "idle" | "working" | "waits" | "asks" | "stopped" | "done";
+
+/** Two open chats of a project whose tasks change the same files, on the tasks' own branches: the ids (the
+ *  project's own for Headquarters), and how many files. Also where one waits on the other. */
+export interface Shares {
+  threads: [number, number];
+  files: number;
+}
 
 export interface ThreadWork {
   /** What is to come out of it; "" until the owner or the boss says so. */
@@ -386,6 +396,8 @@ export type DaemonEvent =
   | { kind: "group_removed"; group_id: number }
   /** A thread's goal, owner, state or steps changed (whole; projects with `thread_tasks`). */
   | { kind: "work"; group_id: number; work: ThreadWork }
+  /** Which chats of a project change the same files (whole; `group_id`: the project). */
+  | { kind: "shares"; group_id: number; shares: Shares[] }
   | { kind: "message"; group_id: number; message: Message }
   /** Words a member said while working (kind `aside`). */
   | { kind: "aside"; group_id: number; message: Message }
@@ -493,12 +505,15 @@ export function relabel<T>(value: T, host: number): T {
   };
   return walk(value) as T;
 }
+export const remoteShares = (shares: Shares[], host: number): Shares[] =>
+  shares.map((s) => ({ ...s, threads: [remoteKey(host, s.threads[0]), remoteKey(host, s.threads[1])] }));
 /** A paired computer's group as the app keys it. */
 export const remoteGroup = (g: Group, host: number): Group => ({
   ...g,
   id: remoteKey(host, g.id),
   host,
   ...(g.project !== undefined && { project: remoteKey(host, g.project) }),
+  ...(g.shares && { shares: remoteShares(g.shares, host) }),
   ...(g.origin && { origin: { ...g.origin, thread: remoteKey(host, g.origin.thread) } }),
 });
 
