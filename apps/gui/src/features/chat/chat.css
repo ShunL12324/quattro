@@ -147,6 +147,43 @@
   margin: var(--u2) calc(var(--avatar-chat) + var(--u5)) 0 0;
 }
 
+.receipt[data-moved="ask"] {
+  row-gap: var(--u2);
+}
+
+.moved.where {
+  flex-wrap: wrap;
+  gap: var(--u2);
+}
+
+.moved.where > button {
+  min-height: var(--hit-s);
+  padding: var(--u1) var(--u3);
+  border-radius: var(--r-button);
+  background: var(--surface-tint);
+  color: var(--muted);
+  transition:
+    background-color var(--touch) var(--ease),
+    color var(--touch) var(--ease);
+}
+
+.moved.where > .moved-link {
+  color: var(--info);
+}
+
+.moved.where > button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.moved.where > .moved-link:hover:not(:disabled) {
+  color: var(--info);
+}
+
+.moved.where > button:active:not(:disabled) {
+  background: var(--surface-press);
+}
+
 .vrow > .own.earlier .read-mark {
   display: none;
 }
@@ -235,6 +272,7 @@
 
 .asides > summary > .svgbox {
   flex: none;
+  margin-left: auto;
   color: var(--off);
 }
 
@@ -244,8 +282,29 @@
   }
 }
 
+.aside-latest,
+.aside-count {
+  flex: 1;
+  min-width: 0;
+}
+
 .aside-latest {
   animation: arrive var(--step) var(--ease);
+}
+
+.conversation .rp-talkbody {
+  margin: var(--u2) 0 var(--u3);
+  padding: var(--u3) var(--u5);
+  border-radius: var(--r-card);
+  background: var(--surface-sunken);
+}
+
+.conversation .rp-talk section {
+  padding: var(--u2) 0;
+}
+
+.conversation .rp-talk section + section {
+  margin-top: var(--u3);
 }
 
 .asides[open] :is(.aside-latest, small),
@@ -412,6 +471,10 @@
   font: var(--label);
 }
 
+.stream > .pane-state {
+  padding-inline: 0;
+}
+
 /* ------------------------------------------------------------------ folds (steps, wake-ups, answers) */
 
 .conversation details > summary {
@@ -523,6 +586,32 @@ summary.steps-head {
   justify-content: flex-end;
 }
 
+.msg-media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u4);
+  max-width: 100%;
+}
+
+.own .msg-media {
+  justify-content: flex-end;
+}
+
+.msg-media--grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+}
+
+.msg-media--grid .attachment {
+  width: auto;
+  min-width: 0;
+}
+
+.msg-media--grid .sheet-preview {
+  grid-template-rows: 176px;
+}
+
 /* the row already keeps the kit's distance from the text; its sheets add none of their own */
 .msg-files .sheet {
   margin-top: 0;
@@ -569,11 +658,6 @@ summary.steps-head {
   margin: 0;
   border-radius: var(--r-picture);
   object-fit: contain;
-  transition: transform var(--shift) var(--settle);
-}
-
-.sheet:hover .sheet-preview img {
-  transform: scale(1.02);
 }
 
 .sheet-meta {

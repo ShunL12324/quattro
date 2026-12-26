@@ -362,20 +362,22 @@ export const SCREENS = [
   {
     name: "chat draft",
     async go(w) {
-      await w.page.locator(".composer input[type=file]").setInputFiles([
-        {
-          name: "customer.svg",
-          mimeType: "image/svg+xml",
-          buffer: Buffer.from(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#58a"/></svg>',
-          ),
-        },
-        {
-          name: "orders of the week, with everything that was sent back.csv",
-          mimeType: "text/csv",
-          buffer: Buffer.from("a,b"),
-        },
-      ]);
+      await at(w, ".composer")
+        .locator("input[type=file]")
+        .setInputFiles([
+          {
+            name: "customer.svg",
+            mimeType: "image/svg+xml",
+            buffer: Buffer.from(
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#58a"/></svg>',
+            ),
+          },
+          {
+            name: "orders of the week, with everything that was sent back.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from("a,b"),
+          },
+        ]);
       const said = w.page.locator(".message:visible", { hasText: "The three parts are on one page" });
       await w.point(said);
       await w.click(said.locator(".actions button").first());

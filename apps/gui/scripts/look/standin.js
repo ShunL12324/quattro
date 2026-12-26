@@ -133,6 +133,18 @@
       status: m.name === "Dawei" && i === 0 ? "failed" : "ok",
       error: m.name === "Dawei" && i === 0 ? "Sign-in for Antigravity has expired" : null,
       steps: 18 + i * 11 + m.id,
+      files:
+        i === 0
+          ? [
+              ...new Set(
+                steps
+                  .filter((s) => s[0] === "edit" || s[0] === "write")
+                  .map((s) => s[1])
+                  .concat(m.name === "Lin" ? ["docs/checkout-plan.md", "src/checkout/CheckoutForm.tsx"] : []),
+              ),
+            ]
+          : [],
+      recent: i === 0 && steps.length ? steps.map(([kind, target]) => ({ kind, target })) : undefined,
       tokens: { input: 21_000, cache_read: 310_000 + i * 90_000, cache_write: 14_000, output: 9_400 },
       context: { used: 84_000 + m.id * 3000, size: 200_000 },
       card_id: null,
@@ -457,6 +469,7 @@ index 81c0f4a..5d11e90 100644
       "Lin",
       "The three parts are on one page and close as they should. Left:\n\n- the message when a card is declined\n- the way back from payment to address on a phone\n\nMei and Jun are on those two now.",
       20,
+      { run_id: runs.find((r) => r.member === "Lin" && r.status === "ok").id },
     ),
     say("system", "Dawei's turn failed", 18, {
       kind: "system",

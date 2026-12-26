@@ -157,7 +157,7 @@
   font-variant-numeric: var(--numbers);
   white-space: nowrap;
   transition:
-    background-color var(--short) var(--ease),
+    background-color var(--fade) var(--ease),
     opacity var(--fade) var(--ease),
     translate var(--fade) var(--ease),
     display var(--fade) allow-discrete;
