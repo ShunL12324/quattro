@@ -44,7 +44,7 @@ export function drawArrows(
       if (!b?.live || b.old || b.h !== o.h) continue;
       const alpha = 0.75 * o.show * Math.min(o.dim, b.dim) * smooth(0.8, 1, o.h.open);
       if (alpha < 0.03) continue;
-      const line = [n.eye.at(o.x + 50, 0, o.z + o.d / 2 + 4), n.eye.at(b.x + 50, b.top, b.z - b.d / 2 - 4)];
+      const line = [n.eye.at(o.x + 66, 0, o.z), n.eye.at(b.x + 50, b.top, b.z - b.d / 2 - 4)];
       draw(line, alpha);
     }
   }

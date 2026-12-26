@@ -2,8 +2,8 @@
 // put where there is room for them at every picture; what finds none stays away.
 import { shownName } from "../../lib/format";
 import type { Standing } from "../../lib/threads";
-import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
-import { BLOCK, COL } from "./layout";
+import { type Box, boxOf, clamp, LOW, overlap, rim, smooth } from "./camera";
+import { BLOCK, COL, ROW } from "./layout";
 import type { Link } from "./model";
 import { ease } from "./motion";
 import { short, widthOf } from "./text";
@@ -194,17 +194,21 @@ export class Names {
     const leads = [...things.people.values()].filter((p) => p.live && p.at && p.place.startsWith("lead"));
     for (const o of leads) if (!o.trip) solid.push({ o, box: headBox(o, n) });
 
-    const slim = W < 480;
+    const [slim, low] = [W < 480, H < LOW];
     const threads = [...things.threads.values()].filter((h) => h.live);
-    const tight = threads.length > 5 || slim;
+    const tight = threads.length > 5 || slim || low;
     const count = (h: Thread, does: string) =>
       [...h.zone.slots.map((s) => s.one), h.zone.lead].filter((p) => p?.does === does).length;
     const asksIn = (h: Thread) => h.zone.slots.filter((s) => s.job?.asks || s.one?.does === "ask").length;
     const order = threads
-      .map((h) => ({ h, asks: asksIn(h) }))
-      .sort((a, b) => +(b.h === n.hovered) - +(a.h === n.hovered) || b.asks - a.asks || b.h.z - a.h.z);
+      .map((h) => ({ h, asks: asksIn(h), busy: count(h, "work") + count(h, "stuck") > 0 }))
+      .sort(
+        (a, b) => +(b.h === n.hovered) - +(a.h === n.hovered) || b.asks - a.asks || +b.busy - +a.busy || b.h.z - a.h.z,
+      );
+    const whole = !n.focus;
     const lens = n.focus && boxOf(rim(n.focus, 16).map(([x, z]) => at(x, 0, z)));
-    for (const { h, asks } of order) {
+    const zoned = whole ? threads.map((h) => boxOf(rim(h, 16).map(([x, z]) => at(x, 0, z)))) : [];
+    for (const { h, asks, busy } of order) {
       const key = `h${h.id}`;
       const l = this.label(key, h);
       const box = boxOf(rim(h, 16).map(([x, z]) => at(x, 0, z)));
@@ -216,13 +220,16 @@ export class Names {
       const [fx, fy] = at(h.x, 0, h.z + h.d / 2);
       // (in an open thread the words of its front row come first)
       const y = fy + 6 + 26 * smooth(0.6, 1, h.open);
-      let w = ask ? Math.min(230, W - 16) : slim ? clamp(wide + 12, 84, 130) : clamp(wide + 10, asks ? 146 : 118, 176);
-      // the whole name where there is room for it
-      const full = Math.min(250, this.width(h.zone.name, 13, 600) + beside + 12);
-      const left = clamp(fx - full / 2, 4, W - full - 4);
-      const whole: Box = [left, y, left + full, y + 2 * line];
-      if (!slim && full > w && !taken.some((q) => overlap(q, whole) > 30)) w = full;
-      const lines = tight && !slim ? 1 : 2;
+      const long = this.width(h.zone.name, 13, 600) + beside + 10;
+      const w =
+        low && !ask
+          ? Math.min(busy ? 216 : 120, long)
+          : ask
+            ? Math.min(230, W - 16)
+            : slim
+              ? clamp(wide + 12, 84, 130)
+              : clamp(wide + 10, asks ? 146 : 118, 176);
+      const lines = low ? 1 : 2;
       const t = this.fit(h.zone.name, w - (lines === 1 ? beside : 8), lines, 13, 600);
       const why = ask ? this.fit(this.because(h, things, links, say), w, 1, 12) : "";
       const bits: Bit[] = [["b", t]];
@@ -265,11 +272,18 @@ export class Names {
       const lost = !ask && Math.abs(x - fx + w / 2) > 40;
       // it may slide a little along that edge to make room for the next name; only the words count, not the box
       const edge = ask ? 0 : Math.max(0, (w - Math.min(w, (own + beside) / rows + 14)) / 2);
+      const under = (x: number, y: number): Box => [x + edge, y, x + w - edge, y + tall];
+      const over = (list: Box[], x: number, y: number) => list.reduce((n, q) => n + overlap(q, under(x, y)), 0);
       const free = [0, -10, 10, -20, 20, -30, 30, -40, 40]
         .map((d) => clamp(x + d, 4, W - w - 4))
-        .find((x) => !taken.some((q) => overlap(q, [x + edge, y, x + w - edge, y + tall]) > 30));
-      const away = h === titled || lost || (lens && overlap(lens, [x, y, x + w, y + 50]) > 0);
-      put(key, l, free ?? x, y, w, tall, away ? 0 : h.a * (h.dim < 0.5 ? 0.75 : 1), edge);
+        .flatMap((x) => (busy ? [y, box[1] - tall - 2, y + line * 0.8] : [y]).map((y) => ({ x, y })))
+        .filter(({ x, y }) => y > 0 && y + tall < H && !taken.some((q) => overlap(q, under(x, y)) > 30))
+        .map(({ x, y: at }) => ({ x, y: at, cost: over(zoned, x, at) + (at === y ? 0 : 200) }))
+        .reduce<{ x: number; y: number; cost: number } | null>((a, b) => (a && a.cost <= b.cost + 20 ? a : b), null);
+      // (a low picture has no room for the name of a quiet thread over another one)
+      const covers = low && !ask && !busy && !!free && free.cost > 60;
+      const away = covers || h === titled || lost || (lens && overlap(lens, [x, y, x + w, y + 50]) > 0);
+      put(key, l, free?.x ?? x, free?.y ?? y, w, tall, away ? 0 : h.a * (h.dim < 0.5 ? 0.75 : 1), edge);
     }
 
     // people at their tasks, and tasks nobody is at
@@ -289,7 +303,7 @@ export class Names {
       const others = solid.filter((r) => r.o !== o).map((r) => r.box);
       for (const q of others)
         if (q[0] > b[0] + 60 && q[1] < top + 40 && q[3] > top) w = Math.min(w, Math.max(74, q[0] - b[0] - 10));
-      if (job?.job.after.length) w = Math.min(w, Math.max(74, at(o.x + 46, 0, o.z + BLOCK.d / 2)[0] - b[0] - 8));
+      if (job?.job.after.length) w = Math.min(w, Math.max(74, at(o.x + 62, 0, o.z + ROW / 2)[0] - b[0] - 8));
       let shift = 2;
       for (const q of others)
         if (q[2] - q[0] < 60 * scale && q[0] < b[0] + 40 && q[2] > b[0] && q[1] < top + 34 && q[3] > top + 12)
@@ -379,7 +393,9 @@ export class Names {
     const who = p?.name ?? (asks ? o?.job.who : "");
     const title = o && o.job.id > 0 ? o.job.title : "";
     const bits: Bit[] = [];
-    if (who) bits.push(["b", this.fit(shownName(who), w, 1, 14, 600)]);
+    // (over the heads of the row in front only the one that matters)
+    const only = asks && room < 34;
+    if (who && !only) bits.push(["b", this.fit(shownName(who), w, 1, 14, 600)]);
     else if (title && !asks) bits.push(["span", this.fit(title, w, room > 36 ? 2 : 1, 12)]);
     if (asks) bits.push(["span", this.fit(say.asks, w, 1, 12, 500), "ask"]);
     else if (p) {
