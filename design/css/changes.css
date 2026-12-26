@@ -3,54 +3,12 @@
   --diff-status-w: 16px;
   --diff-gutter-w: 40px;
   --diff-sign-w: 24px;
-  --diff-mode-w: 208px;
-  --diff-split-w: 122px;
 }
 
 .changes-list {
   display: flex;
   flex-direction: column;
   padding: 0 0 var(--u4);
-}
-
-/* Repository / worktree caption row above the branch disclosure. */
-
-.branch-path {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u2);
-  min-width: 0;
-  font: var(--meta);
-  color: var(--dim);
-}
-
-.branch-path > .svgbox {
-  flex: none;
-  color: var(--dim);
-}
-
-/* Collapsible branch summary row (branch name, +/- totals, read-only merge/status line). */
-
-.branch-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u2);
-  min-width: 0;
-  font: var(--meta);
-  color: var(--dim);
-}
-
-.branch-status > .svgbox {
-  flex: none;
-  color: inherit;
-}
-
-.branch-status[data-merge="conflict"] {
-  color: var(--warn);
-}
-
-.branch-status[data-merge="clean"] {
-  color: var(--good);
 }
 
 /* Line delta counts (+N -M) shared by branch captions, file rows and diff headers. */
@@ -140,6 +98,27 @@
   overflow-wrap: anywhere;
 }
 
+/* what stands behind a file's name (its folder) or a commit's (when) */
+.changes-list .change-row > .file-name {
+  flex: 0 1 auto;
+}
+
+.changes-list .change-row > .file-name.fill,
+.changes-list .change-row > .change-dir {
+  flex: 1 1 0;
+}
+
+.change-dir,
+.change-when {
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.change-when {
+  flex: none;
+  font-variant-numeric: var(--numbers);
+}
+
 /* ------------------------------------------------------------------ diff view */
 
 .diff-view {
@@ -149,75 +128,10 @@
   min-width: 0;
 }
 
-.branch-info {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+/* how much changed, behind the name */
+.pdetail-title > .change-counts {
   gap: var(--u4);
-  min-width: 0;
-}
-
-.diff-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--u4);
-  min-width: 0;
-}
-
-.diff-title > b,
-.diff-heading {
-  margin: 0;
-  font: var(--title);
-  color: var(--ink);
-}
-
-.diff-heading.mono {
-  font-family: var(--mono);
-}
-
-.diff-sub {
-  margin-top: calc(-1 * var(--u3));
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--dim);
-  overflow-wrap: anywhere;
-}
-
-.diff-preamble {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u1);
-  padding: var(--u3) var(--u4);
-  border-radius: var(--r-code);
-  background: var(--surface-sunken);
-  box-shadow: var(--edge-code);
-  font: var(--meta);
-  color: var(--dim);
-}
-
-.diff-preamble-lead {
-  font: var(--code);
-  color: var(--body-ink);
-}
-
-.diff-options {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--u4);
-}
-
-.diff-options .seg:first-child {
-  width: min(100%, var(--diff-mode-w));
-}
-
-.diff-options .diff-layout-seg {
-  flex: none;
-  width: max-content;
-  min-width: var(--diff-split-w);
+  margin-left: var(--u2);
 }
 
 .commit-log {
@@ -243,11 +157,6 @@
   color: var(--body-ink);
 }
 
-.commit-log .commit-row > .svgbox {
-  flex: none;
-  color: var(--dim);
-}
-
 .commit-log .commit-sha {
   flex: none;
   font: var(--code);
@@ -255,6 +164,7 @@
 }
 
 .commit-log .commit-subject {
+  flex: 1;
   min-width: 0;
 }
 
@@ -288,8 +198,28 @@
 .diff-hunk {
   padding: var(--u2) var(--u5);
   font: var(--code);
-  color: var(--info);
-  background: var(--surface-diff-hunk);
+  color: var(--dim);
+}
+
+/* a gap in the file: what the next lines belong to, or only space */
+.diff-hunk:not(:first-child) {
+  margin-top: var(--u4);
+}
+
+.diff-hunk:empty {
+  padding-block: 0;
+}
+
+/* Both sides always stand in the page: a long line breaks instead of pushing the other side out. */
+.diff-lines.split {
+  min-width: 0;
+}
+
+.diff-lines.split .diff-line > pre {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .diff-lines.split > .diff-split-row {
@@ -343,10 +273,6 @@
   white-space: pre;
 }
 
-.diff-reader .pdetail-title:empty {
-  display: none;
-}
-
 .diff-more {
   display: flex;
   justify-content: center;
@@ -372,28 +298,6 @@
   color: var(--off);
 }
 
-.diff-placeholder {
-  display: flex;
-  align-items: center;
-  gap: var(--u4);
-  padding: var(--u6) var(--u4);
-  font: var(--body);
-  color: var(--muted);
-}
-
-.diff-placeholder > .svgbox {
-  flex: none;
-  color: var(--dim);
-}
-
-.diff-placeholder[data-state="error"] > .svgbox {
-  color: var(--bad);
-}
-
-.diff-placeholder[data-state="clean"] > .svgbox {
-  color: var(--good);
-}
-
 .diff-placeholder-empty {
   padding: var(--u5);
   font: var(--meta);
@@ -410,8 +314,8 @@
   color: var(--dim);
   translate: calc(-1 * var(--inset-arrow)) 0;
   transition:
-    rotate var(--move) var(--ease),
-    translate var(--move) var(--ease);
+    rotate var(--step) var(--ease),
+    translate var(--step) var(--ease);
 }
 
 .change-head[aria-expanded="true"] > .svgbox:first-child > svg {

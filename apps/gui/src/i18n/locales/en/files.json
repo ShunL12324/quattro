@@ -13,8 +13,8 @@
   "pathLabel": "Current folder",
   "ancestors": "Parent folders",
   "copyPath": "Copy path",
-  "copied": "Copied",
   "readOnly": "Read-only",
+  "fileActions": "File actions",
   "openPreview": "Open preview",
-  "fileActions": "File actions"
+  "fileFailed": "Couldn't open this file"
 }

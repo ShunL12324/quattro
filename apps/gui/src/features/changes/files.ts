@@ -6,12 +6,9 @@ import { type ChangeRoot, type Commit } from "../../lib/api";
 export interface OpenDiff {
   key: string;
   title: () => string;
+  /** What the title does not say: the folder, the branch, who and when. */
   sub: () => string;
-  branch?: string;
-  base?: string | null;
-  filePath?: string;
   commits?: Commit[];
-  aheadLabel?: () => string;
   load: () => Promise<string>;
   reveal?: string;
 }
@@ -20,6 +17,12 @@ export interface OpenDiff {
 const STATUS = { M: "modified", A: "added", "?": "added", D: "deleted", R: "moved", U: "conflict" } as const;
 export const statusOf = (s: string) => STATUS[s as keyof typeof STATUS];
 export const statusLetter = (s: string) => (s === "?" ? "A" : s);
+
+/** A path as its name and the folder it is in ("" at the top). */
+export function splitPath(path: string) {
+  const cut = path.replace(/[\\/]+$/, "").lastIndexOf("/") + 1;
+  return { name: path.slice(cut), dir: path.slice(0, Math.max(0, cut - 1)) };
+}
 
 export function joinPath(dir: string, rel: string) {
   return `${dir.replace(/[\\/]+$/, "")}/${rel}`;
