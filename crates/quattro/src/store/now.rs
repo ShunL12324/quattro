@@ -50,7 +50,7 @@ impl Store {
         let mut st = self.conn.prepare_cached(
             "SELECT c.id, c.status = 'done',
                     CAST(ROUND(SUM(julianday(COALESCE(r.ended_at, ?3)) - julianday(r.started_at)) * 1440) AS INTEGER)
-             FROM (SELECT * FROM (SELECT id, status FROM cards WHERE group_id = ?1 AND status = 'done'
+             FROM (SELECT * FROM (SELECT id, status FROM cards WHERE group_id = ?1 AND status = 'done' AND dropped IS NULL
                                   ORDER BY updated_at DESC LIMIT ?2)
                    UNION ALL SELECT id, status FROM cards WHERE group_id = ?1 AND status = 'doing') c
              JOIN runs r ON r.group_id = ?1 AND r.card_id = c.id GROUP BY c.id",

@@ -365,6 +365,8 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         status: r.get("status")?,
         flags: r.get::<_, String>("flags")?.split(',').filter(|f| !f.is_empty()).map(String::from).collect(),
         open: r.get::<_, Option<String>>("open")?.and_then(|o| serde_json::from_str(&o).ok()),
+        // (an earlier version of Quattro takes a card up again without clearing it)
+        dropped: r.get::<_, Option<String>>("dropped")?.filter(|_| r.get("status").is_ok_and(|s: String| s == "done")),
         assignee: r.get("assignee")?,
         created_by: r.get("created_by")?,
         created_at: r.get("created_at")?,
@@ -2016,7 +2018,7 @@ impl Store {
 
     fn list_cards(&self, group_id: i64, light: bool) -> Result<Vec<Card>> {
         let mut st = self.conn.prepare(
-            "SELECT id, group_id, title, CASE WHEN ?2 AND status = 'done' THEN '' ELSE body END AS body, status, flags, open,
+            "SELECT id, group_id, title, CASE WHEN ?2 AND status = 'done' THEN '' ELSE body END AS body, status, flags, open, dropped,
                     assignee, created_by, created_at, updated_at, since, parent
              FROM cards WHERE group_id = ?1 ORDER BY id",
         )?;
@@ -2205,6 +2207,8 @@ impl Store {
         }
         if p.status.as_deref() == Some("done") {
             self.conn.execute("UPDATE cards SET open = NULL WHERE id = ?", [id])?;
+        } else if p.status.is_some() {
+            self.conn.execute("UPDATE cards SET dropped = NULL WHERE id = ?", [id])?;
         }
         let fields: [(&str, Option<Option<&str>>); 4] = [
             ("title", p.title.as_deref().map(Some)),

@@ -359,6 +359,10 @@ pub struct Card {
     /// What is open on it (handed in, a question, a problem, sent back); `None`: nothing.
     #[serde(default)]
     pub open: Option<CardOpen>,
+    /// Why it was given up. Such a card stands at done, but is not finished work: it is left out of a
+    /// thread's count, and what waited on it waits on what it waited on.
+    #[serde(default)]
+    pub dropped: Option<String>,
     pub assignee: Option<String>,
     pub created_by: String,
     pub created_at: String,
