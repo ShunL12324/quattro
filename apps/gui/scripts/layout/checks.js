@@ -127,7 +127,7 @@
       // an icon's own shapes overlap by design
       if (parent instanceof SVGElement) continue;
       // the faces of a few people lie on each other by design
-      if (parent.matches(".rp-stack, .faces")) continue;
+      if (parent.matches(".rp-stack, .faces, .band-heads")) continue;
       const kids = [...parent.children].filter((k) => {
         // the message box floats over the conversation by design
         if (!visible(k) || k.matches(".compose-area")) return false;
