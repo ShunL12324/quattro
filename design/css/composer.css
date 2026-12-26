@@ -348,7 +348,6 @@
   background: var(--surface-menu);
   box-shadow: var(--depth-menu);
   z-index: var(--z-menu);
-  animation: appear var(--fade) var(--ease);
 }
 
 .picker-head {

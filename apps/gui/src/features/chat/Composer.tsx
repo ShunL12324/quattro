@@ -14,6 +14,7 @@ import { focusComposer } from "../../lib/focus";
 import { besideName, fileSize, previewText, shownName, titleMatches } from "../../lib/format";
 import { actions, type Draft, type Teammate, type Upload, useStore } from "../../lib/store";
 import { KindIcon } from "../../ui/KindIcon";
+import { leavesAsCopy } from "../../ui/leaveMenu";
 import { tip } from "../../ui/tooltip";
 type MenuItem = { key: string; word: string; node: ReactNode };
 
@@ -314,7 +315,7 @@ export function Composer({
         { translate: "0 -12px", opacity: 0 },
       ],
       "fade",
-      "ease",
+      "exit",
     )?.finished.then(() =>
       animate(
         arrow,
@@ -323,7 +324,7 @@ export function Composer({
           { translate: "0 0", opacity: 1 },
         ],
         "step",
-        "settle",
+        "ease",
       ),
     );
     const body = text.trim();
@@ -651,7 +652,7 @@ export function Composer({
           </div>
         </div>
         {menu && items.length > 0 && (
-          <div className="picker">
+          <div className="picker" ref={leavesAsCopy}>
             <div className="picker-head" aria-hidden>
               {menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
             </div>
