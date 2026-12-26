@@ -18,8 +18,30 @@ import { clearing, core, type Edge, type Flat, lay, soft } from "./shaders";
 
 /** What the route map adds to the app's palette. */
 export const ROUTE = {
-  dark: { done: "#9db3c8", open: "#6b7a89", holds: "#f4f8fc", full: "#e4ecf4", ring: "#f1f6fb", rest: "#a3b6c9", wait: "#6d8197", shade: 0.5, halo: "#86b8e8", glow: 0.24 },
-  light: { done: "#6f8aa5", open: "#93a4b4", holds: "#1f2a35", full: "#ffffff", ring: "#4b6a88", rest: "#a9b9c8", wait: "#d3dee9", shade: 0.2, halo: "#ffffff", glow: 0.75 },
+  dark: {
+    done: "#9db3c8",
+    open: "#6b7a89",
+    holds: "#f4f8fc",
+    full: "#e4ecf4",
+    ring: "#f1f6fb",
+    rest: "#a3b6c9",
+    wait: "#6d8197",
+    shade: 0.5,
+    halo: "#86b8e8",
+    glow: 0.24,
+  },
+  light: {
+    done: "#6f8aa5",
+    open: "#93a4b4",
+    holds: "#1f2a35",
+    full: "#ffffff",
+    ring: "#4b6a88",
+    rest: "#a9b9c8",
+    wait: "#d3dee9",
+    shade: 0.2,
+    halo: "#ffffff",
+    glow: 0.75,
+  },
 };
 export type RoutePalette = (typeof ROUTE)["dark"];
 
@@ -277,8 +299,8 @@ export class Step {
     const out = (1 - s.dim) * 0.85;
     const solid = is("done");
     const lit = Math.min(1, is("works") + is("handed") + is("blocked") + is("asks"));
-    // (what is still to come has a little of the light of the sky in it, and gives none)
-    const inside = Math.max(lit, is("waits"));
+    // (what nobody works on has a little of the light of the sky in it, and gives none)
+    const inside = Math.max(lit, is("waits"), solid, 0.7 * is("ready"));
 
     const m = this.body.material;
     m.color.set(P.body);
@@ -293,7 +315,7 @@ export class Step {
     to(e, "#ffdf9f", is("asks"));
     to(e, P.bad, is("blocked") * 0.6);
     e.lerp(fog, out);
-    this.edge.uClear.value = 0.34 - 0.24 * lit + 0.62 * solid - 0.1 * is("waits");
+    this.edge.uClear.value = 0.34 - 0.24 * lit + 0.16 * solid - 0.1 * is("waits");
     this.edge.uRim.value = 0.6 - 0.2 * solid - 0.15 * lit;
     m.opacity = s.dim * (1 - 0.25 * is("waits")) * Math.min(1, s.a * 2);
     m.envMapIntensity = P.env * (1 - 0.4 * solid);
@@ -306,23 +328,36 @@ export class Step {
       const { c, a } = this.inner.material.uniforms;
       const light = (into: Color) => {
         into.set(P.fresh);
-        to(into, R.wait, is("waits"));
+        to(into, R.wait, is("waits") + is("ready"));
+        to(into, R.done, solid);
         to(into, R.full, is("handed"));
         to(into, P.bad, is("blocked"));
         return to(into, P.gold, is("asks"));
       };
       light(c.value as Color)
-        .multiplyScalar(1 + 0.3 * is("asks"))
+        .multiplyScalar(1 + 0.3 * is("asks") + 0.12 * solid)
         .lerp(fog, out);
       a.value = Math.min(1, s.a * 2);
       this.inner.position.y = 1;
       this.inner.scale.y = inside;
       light(this.spill.material.uniforms.c.value as Color);
-      lay(this.spill, this.w + 10, this.d + 14, 34, (0.26 + 0.16 * is("asks") - 0.16 * is("handed")) * lit * s.dim * s.a);
+      lay(
+        this.spill,
+        this.w + 10,
+        this.d + 14,
+        34,
+        (0.26 + 0.16 * is("asks") - 0.16 * is("handed")) * lit * s.dim * s.a,
+      );
     }
     // (the light comes from the left and the front: the higher it stands, the further its shadow falls)
     this.shade.position.set(2 + high * 0.34, 0.3, 2 - high * 0.12);
-    lay(this.shade, this.w - 40 * solid, this.d - 2 * solid, 5 + high * 0.4 + 26 * solid, P.shade * s.dim * s.a * (1 - 0.3 * is("waits")));
+    lay(
+      this.shade,
+      this.w - 40 * solid,
+      this.d - 2 * solid,
+      5 + high * 0.4 + 26 * solid,
+      P.shade * s.dim * s.a * (1 - 0.3 * is("waits")),
+    );
   }
   dispose() {
     for (const m of [this.inner, this.body]) m.geometry.dispose();
@@ -391,7 +426,11 @@ export class Goal {
       this.edges[i].uRim.value = 0.7;
     }
     const { c, a } = this.lamp.material.uniforms;
-    (c.value as Color).set(R.halo).lerp(k2.set(R.full), 0.6 + 0.4 * s.fill).multiplyScalar(0.98 + 0.12 * s.fill).lerp(fog, out);
+    (c.value as Color)
+      .set(R.halo)
+      .lerp(k2.set(R.full), 0.6 + 0.4 * s.fill)
+      .multiplyScalar(0.98 + 0.12 * s.fill)
+      .lerp(fog, out);
     a.value = s.a * dim;
     (this.light.material.uniforms.c.value as Color).set(R.halo);
     lay(this.light, this.r * 2.2, this.r * 2, this.r * 1.5, R.glow * (2.5 + 0.9 * s.fill) * dim * s.a);
