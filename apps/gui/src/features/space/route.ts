@@ -19,26 +19,26 @@ import { clearing, core, type Edge, type Flat, lay, soft } from "./shaders";
 /** What the route map adds to the app's palette. */
 export const ROUTE = {
   dark: {
-    done: "#9db3c8",
-    open: "#6b7a89",
-    holds: "#f4f8fc",
-    full: "#e4ecf4",
-    ring: "#f1f6fb",
-    rest: "#a3b6c9",
-    wait: "#6d8197",
-    shade: 0.5,
-    halo: "#86b8e8",
+    done: "#5fd0b0",
+    open: "#7f92bd",
+    holds: "#dfe8ff",
+    full: "#b9f3df",
+    ring: "#6fe0be",
+    rest: "#7f97c4",
+    wait: "#8fa0cb",
+    shade: 0.3,
+    halo: "#8fc0f5",
     glow: 0.24,
   },
   light: {
-    done: "#6f8aa5",
-    open: "#93a4b4",
-    holds: "#1f2a35",
+    done: "#43c49f",
+    open: "#9db3d6",
+    holds: "#5b78ab",
     full: "#ffffff",
-    ring: "#4b6a88",
-    rest: "#a9b9c8",
-    wait: "#d3dee9",
-    shade: 0.2,
+    ring: "#35c79d",
+    rest: "#b5c8e4",
+    wait: "#dfe9fa",
+    shade: 0.14,
     halo: "#ffffff",
     glow: 0.75,
   },
@@ -288,7 +288,7 @@ export class Step {
     this.form = form;
     const { w, d } = this;
     const make = (by: number, h: number, r: number, b: number) => {
-      if (form === "round") return plate(80 - by, 80 - by, h, 40, b);
+      if (form === "round") return plate(84 - by, 84 - by, h, 42, b);
       if (form === "whole") return plate(w - by, d - by, h, r, b);
       const [l, k] = [w * 0.74, w * 0.2];
       return mergeGeometries([
@@ -302,8 +302,8 @@ export class Step {
     };
     this.inner.geometry.dispose();
     this.body.geometry.dispose();
-    this.inner.geometry = make(4, HIGH - 3, 20, 5);
-    this.body.geometry = make(0, HIGH, 22, 7);
+    this.inner.geometry = make(4, HIGH - 3, 30, 8);
+    this.body.geometry = make(0, HIGH, 32, 10);
   }
   draw(s: StepLook, P: Palette, R: RoutePalette, fog: Color) {
     const { g } = this;

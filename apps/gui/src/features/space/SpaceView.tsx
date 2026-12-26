@@ -207,17 +207,23 @@ function useSay(model: Model): Say {
       blocked: t("space.blocked"),
       handed: t("space.handed"),
       nobody: t("space.nobody"),
-      working: (count) => t("office.working", { count }),
       state: (standing: Standing) =>
         standing === "failed" || standing === "stopped"
           ? t(`threads.${standing}`)
           : t(`threads.state.${standing === "quiet" ? "asks" : standing}`),
       count: (done, count) => t("space.count", { done, count }),
+      far: (done, total) => t("space.far", { done, total }),
       past: (count) => t("space.past", { count }),
-      then: (step) => t("space.then", { step }),
-      more: (count) => t("space.more", { count }),
       others: (count) => t("space.others", { count }),
-      held: (step, is) => t(`space.held.${is === "ask" || is === "bad" || is === "handed" ? is : "long"}`, { step }),
+      calls: (thread) => t("space.calls", { thread }),
+      held: (is) =>
+        is === "ask"
+          ? t("office.asks")
+          : is === "failed" || is === "stopped"
+            ? t(`threads.${is}`)
+            : is === "waits"
+              ? t("threads.state.waits")
+              : t(is === "bad" ? "space.blocked" : "space.handed"),
       waits: (threads) => t("threads.waitsOn", { threads }),
       holds: (thread) => t("space.holds", { thread }),
       shares: (count, thread) => t("space.shares", { count, thread }),

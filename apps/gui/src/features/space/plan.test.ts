@@ -7,7 +7,7 @@ const job = (id: number, state: Job["state"], ...after: number[]): Job => ({
   ...{ id, title: `Step ${id}`, who: "", state, says: "", after },
 });
 const panel: Panel = { w: 600, h: 490, top: 80, low: 120 };
-const words = new Map<number, number>();
+const words = () => undefined;
 const lay = (jobs: Job[], before?: Before, size = panel) => arrange(routeOf(jobs, true), words, size, before);
 /** Two chains of work, and one step that both lead to. */
 const plan = () => [
