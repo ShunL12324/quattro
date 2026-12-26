@@ -282,21 +282,18 @@ export interface Resources {
       "working_other": "{{count}} at work";
       "stuck_one": "{{count}} stuck";
       "stuck_other": "{{count}} stuck";
-      "free_one": "{{count}} member is free";
-      "free_other": "{{count}} members are free";
-      "quiet": "Nobody is at work in this project.";
-      "turnBack": "Turn the room back";
       "allFree": "Everybody is free";
-      "lead": "Hands out the work";
       "resting_one": "{{count}} free";
       "resting_other": "{{count}} free";
       "asks": "Has a question";
       "answered": "Answered · {{name}} goes on";
-      "atWork_one": "{{count}} at work";
-      "atWork_other": "{{count}} at work";
       "more": "More threads";
-      "resize": "Drag to make the office larger or smaller";
-      "noneFree": "Nobody is free";
+      "nowWorking_one": "{{count}} working";
+      "nowWorking_other": "{{count}} working";
+      "waitsForYou_one": "{{count}} waits for you";
+      "waitsForYou_other": "{{count}} wait for you";
+      "failed": "Stopped by an error";
+      "isFree": "Free";
     };
   };
   "changes": {

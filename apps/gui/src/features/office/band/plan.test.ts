@@ -1,36 +1,55 @@
 import { describe, expect, it } from "vitest";
 
-import { desks, lounge, pack } from "./plan";
+import { planOf, seat, seen } from "./plan";
 
-const room = { width: 560, height: 235, top: 8, side: 20, bottom: 2, arrow: 48, edge: 16 };
-const groups = (...sizes: number[]) => sizes.map((n) => desks(n));
+const SIZES = [
+  [384, 300],
+  [480, 320],
+  [600, 400],
+] as const;
 
-describe("the groups on the floor", () => {
-  const few = pack([...groups(2, 3, 3, 3), desks(1, true), lounge(3)], room);
-  const many = pack([...groups(3, 2, 3, 4, 3, 2, 3, 3, 5, 2, 3), desks(1, true), lounge(6)], room);
-
-  it("stand in two rows for a small team, all in view", () => {
-    expect([few.lanes.length, few.width, few.stops]).toEqual([2, room.width, [0]]);
+describe("the office floor", () => {
+  it("has a desk for everybody in view, and none left over", () => {
+    for (const [width, height] of SIZES)
+      for (const people of [1, 3, 12, 17, 40]) {
+        const plan = planOf(people, width, height);
+        expect(plan.far).toBe(0);
+        expect(plan.seats.length).toBe(people);
+        for (const { x, y } of plan.seats) expect(Math.abs(seen(x, y)[0]) * plan.scale).toBeLessThan(width / 2);
+      }
   });
 
-  it("keep about that size for a large one, six places in view", () => {
-    expect(many.lanes.length).toBe(2);
-    expect(many.scale).toBeGreaterThan(few.scale * 0.85);
-    const end = many.stops[many.stops.length - 1];
-    for (const stop of many.stops) {
-      const whole = many.at.filter(
-        (p) => p.left - stop >= (stop ? 47 : 16) && p.left + p.width - stop <= room.width - (stop < end ? 47 : 16),
-      );
-      // (the last one alone in its column)
-      expect(whole.length).toBeGreaterThanOrEqual(stop === end ? 5 : 6);
-    }
-    expect(many.at.slice(0, 6).every((p) => p.left + p.width <= room.width - 47)).toBe(true);
+  it("goes on to both sides where a crowd does not fit", () => {
+    const plan = planOf(120, 384, 250);
+    expect(plan.far).toBeGreaterThan(0);
+    expect(plan.seats.length).toBe(120);
   });
 
-  it("leave air between the text of one row and the next", () => {
-    for (const p of [few, many]) {
-      const text = Math.max(...p.at.filter((x) => x.row === 0).map((x) => x.text)) + 38;
-      expect(p.lanes[1] - text).toBeGreaterThan(50);
+  it("stands the coffee where nobody has a desk", () => {
+    const { seats, corners } = planOf(3, 600, 400);
+    const bar = corners.find((c) => c.is === "coffee")!;
+    for (const s of seats) expect(Math.hypot(s.x - bar.x, s.y - bar.y)).toBeGreaterThan(1.5);
+  });
+});
+
+describe("who sits where", () => {
+  const { seats } = planOf(12, 480, 320);
+  const team = ["a", "b", "c"];
+  const others = ["d", "e", "f", "g"];
+  const first = seat(seats, [team], others, new Map());
+  const before = new Map([...first].map(([name, s]) => [name, s.key]));
+
+  it("everybody has a desk of their own, those of a thread next to each other", () => {
+    expect(new Set([...first.values()].map((s) => s.key)).size).toBe(7);
+    for (const name of team) {
+      const s = first.get(name)!;
+      const next = team.some((o) => o !== name && Math.hypot(first.get(o)!.x - s.x, first.get(o)!.y - s.y) < 2.2);
+      expect(next).toBe(true);
     }
+  });
+
+  it("nobody moves while nothing changes, nor when somebody else goes", () => {
+    const again = seat(seats, [team], ["d", "f", "g"], before);
+    for (const [name, s] of again) expect(s.key).toBe(before.get(name));
   });
 });

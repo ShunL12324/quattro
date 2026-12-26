@@ -127,16 +127,13 @@ const plant = () =>
     ].map(([x, y, z, r], i): Part => [ball(r, x, y, z, 1.15), C.leaf[i % 3]]),
   ]).scale(0.62, 0.62, 0.62);
 
-function sofa(seats: number) {
-  const w = seats * 0.62 + 0.3;
+function armchair() {
+  const w = 0.92;
   return made([
     [soft(w, 0.72, 0.2, 0.08).translate(0, 0.02, 0.18), C.sofa],
     [soft(w, 0.2, 0.46, 0.09).translate(0, 0.31, 0.43), C.sofa],
     ...[-1, 1].map((k): Part => [soft(0.16, 0.72, 0.34, 0.07).translate(k * (w / 2 - 0.08), 0.02, 0.34), C.sofa]),
-    ...Array.from({ length: seats }, (_, i): Part => [
-      soft(0.6, 0.6, 0.075, 0.12).translate((i - (seats - 1) / 2) * 0.62, -0.02, 0.3175),
-      C.cushion,
-    ]),
+    [soft(0.6, 0.6, 0.075, 0.12).translate(0, -0.02, 0.3175), C.cushion],
     ...[-1, 1].flatMap((k) =>
       [-1, 1].map((j): Part => [box(0.04, 0.04, 0.08, k * (w / 2 - 0.1), 0.02 + j * 0.28, 0), C.frame]),
     ),
@@ -161,8 +158,64 @@ const table = () =>
     [disc(0.2, 0.02, 0, 0, 0), C.frame],
   ]);
 
-/** The low screen between two rows, for one desk of its length. */
-const felt = () => made([[box(1.2, 0.025, 0.3, 0, 0, 0.505), C.felt]]);
+/** A longer table to talk at, with a laptop left on it. */
+const meeting = () =>
+  made([
+    [soft(1.9, 0.86, 0.035, 0.2).translate(0, 0, 0.49), C.oak],
+    ...[-1, 1].flatMap((k): Part[] => [
+      [box(0.05, 0.5, 0.47, k * 0.62, 0, 0), C.frame],
+      [box(0.09, 0.62, 0.02, k * 0.62, 0, 0), C.frame],
+    ]),
+    [box(0.32, 0.22, 0.014, -0.45, -0.12, 0.508), C.chrome],
+    [box(0.32, 0.012, 0.2, -0.45, 0, 0.515), C.bezel],
+    [box(0.2, 0.28, 0.008, 0.3, 0.05, 0.508), C.white],
+    [disc(0.04, 0.09, 0.62, -0.1, 0.508), "#a8b8c8"],
+  ]);
 
-export const SHAPES = { desk, chair, plant, sofa: () => sofa(3), armchair: () => sofa(1), coffee, table, felt };
+/** A white board on feet, with notes on it. */
+const board = () =>
+  made([
+    [box(1.6, 0.03, 0.86, 0, 0, 0.5), C.white],
+    [box(1.66, 0.02, 0.92, 0, 0.012, 0.47), C.chrome],
+    ...[-1, 1].flatMap((k): Part[] => [
+      [box(0.03, 0.03, 0.5, k * 0.72, 0, 0), C.frame],
+      [box(0.04, 0.44, 0.025, k * 0.72, 0, 0), C.frame],
+    ]),
+    ...(
+      [
+        [-0.56, 1.08, "#f0cf6b"],
+        [-0.38, 1.08, "#8fc1a9"],
+        [-0.56, 0.9, "#8fb4dc"],
+        [0.02, 1.02, "#e79a8d"],
+        [0.2, 1.02, "#f0cf6b"],
+        [0.02, 0.84, "#8fc1a9"],
+        [0.52, 0.94, "#8fb4dc"],
+      ] as const
+    ).map(([x, z, c]): Part => [box(0.13, 0.006, 0.13, x, -0.02, z), c]),
+    [box(0.36, 0.006, 0.014, -0.44, -0.018, 0.76), C.frame],
+    [box(0.28, 0.006, 0.014, -0.48, -0.018, 0.7), C.frame],
+  ]);
+
+/** A low shelf with files, and something green on it. */
+const shelf = () =>
+  made([
+    [box(1.4, 0.38, 0.04, 0, 0, 0.02), C.oak],
+    [box(1.4, 0.38, 0.03, 0, 0, 0.4), C.oak],
+    [box(1.44, 0.4, 0.035, 0, 0, 0.8), C.oak],
+    [box(1.4, 0.02, 0.8, 0, 0.18, 0.02), C.band],
+    ...[-0.69, 0, 0.69].map((x): Part => [box(0.03, 0.38, 0.8, x, 0, 0.02), C.oak]),
+    ...Array.from({ length: 20 }, (_, i): Part => {
+      const [low, x] = [i % 2 === 0, -0.6 + (i >> 1) * 0.125 + (i >> 1 > 4 ? 0.08 : 0)];
+      const colours = ["#7f97b2", "#c98f7c", "#8aa892", "#d9c08a", "#8d86a8"];
+      return [box(0.09, 0.24, 0.24 + ((i * 7) % 4) * 0.025, x, -0.03, low ? 0.06 : 0.43), colours[(i * 3) % 5]];
+    }),
+    [new CylinderGeometry(0.08, 0.06, 0.14, 16).rotateX(Math.PI / 2).translate(0.4, 0, 0.9), C.pot],
+    [ball(0.13, 0.4, 0, 1.06, 1.1), C.leaf[0]],
+    [ball(0.09, 0.46, -0.05, 1.16), C.leaf[2]],
+  ]);
+
+/** The low screen between two rows, for one desk of its length. */
+const felt = () => made([[box(1.36, 0.025, 0.3, 0, 0, 0.505), C.felt]]);
+
+export const SHAPES = { desk, chair, plant, armchair, coffee, table, felt, meeting, board, shelf };
 export type Shape = keyof typeof SHAPES;
