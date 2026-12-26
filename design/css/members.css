@@ -272,6 +272,12 @@
 /* the word ends on the column's edge, its plate reaches past it */
 .profile .row-word {
   margin-right: calc(-1 * var(--panel-inset));
+  /* its height leaves the heading where the other sections have theirs */
+  margin-block: calc((1lh - var(--hit)) / 2);
+}
+/* one turn's figures, not a column of them: evenly spaced */
+.profile .metrics > :is(span:nth-child(2), time) {
+  min-width: 0;
 }
 .profile .parts {
   grid-auto-columns: auto;
@@ -281,6 +287,9 @@
 .profile .parts b {
   font: var(--emphasis);
   color: var(--ink);
+}
+.profile .parts > span:last-child:not(:first-child) {
+  text-align: right;
 }
 .profile-context {
   font: var(--label);
@@ -364,6 +373,7 @@
 .profile .run-row small.run-error {
   flex: 0 1 auto;
   max-width: 38%;
+  margin-right: var(--u3);
   font: var(--meta);
   color: var(--bad);
 }
