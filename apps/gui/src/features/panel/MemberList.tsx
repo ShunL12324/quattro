@@ -14,7 +14,7 @@ import { Avatar, Reshape } from "../../design";
 import { avatars, useForms } from "../../design/helpers";
 import i18n from "../../i18n";
 import { type Action as RunAction, ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
-import { focusComposer, goTo } from "../../lib/focus";
+import { focusComposer } from "../../lib/focus";
 import { besideName, nameAndTitle, roleLabel, shownName } from "../../lib/format";
 import { LONG, rough } from "../../lib/span";
 import { actions, getState, useStore, useTeam } from "../../lib/store";
@@ -25,6 +25,7 @@ import { Since } from "../../ui/Since";
 import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
+import { useAsked } from "../members/asked";
 import { floorThreads } from "../office/band/who";
 import { useEngineLimited } from "../quota/limits";
 import { amount, countText, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
@@ -156,12 +157,6 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
   // its window is open: the row stays marked meanwhile
   const profiled = useStore((s) => s.member?.name === m.name);
-  // a decision without a card: the question it asked
-  const ask = useStore((s) =>
-    waiting?.kind === "boss" && waiting.card === null
-      ? (s.asks[groupId] ?? []).filter((a) => a.sender === m.name).pop()
-      : undefined,
-  );
   const act = async (a: "stop" | "retry") => {
     setBusy(true);
     try {
@@ -174,12 +169,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
   };
   const open = () => actions.openMember(m.name, groupId);
   // 待你决定: the card it waits on, or the question it asked
-  const decide = () => {
-    if (waiting?.card != null) actions.openCard(waiting.card);
-    else if (ask) void goTo(groupId, ask.id);
-    else if (getState().active !== groupId) void actions.open(groupId);
-    else open();
-  };
+  const asked = useAsked(groupId, m, open);
   const contextItems = menuOf(t, m.name, groupId);
   if (working)
     contextItems.push({
@@ -203,7 +193,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
     engine,
     since,
     live ? countText(run) : waiting ? waitingText(waiting) : "",
-    waiting?.kind === "boss" ? waiting.what || ask?.text : waiting?.until ? waiting.what : "",
+    asked ? asked.text : waiting?.until ? waiting.what : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -315,9 +305,9 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
               <span className="member-doing">
                 <ActionLine action={currentAction(m)} live />
               </span>
-            ) : waiting?.kind === "boss" ? (
+            ) : asked ? (
               <span className="member-why ask">
-                <span className="clip">{waiting.what || ask?.text || t("row.asks")}</span>
+                <span className="clip">{asked.text || t("row.asks")}</span>
               </span>
             ) : waiting ? (
               <span className="member-why">
@@ -352,12 +342,12 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
           </span>
         </span>
       </button>
-      {waiting?.kind === "boss" && (
+      {asked && (
         <button
           type="button"
           className="member-retry"
-          {...tip(waiting.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk"))}
-          onClick={decide}
+          {...tip(waiting?.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk"))}
+          onClick={asked.answer}
         >
           {t("row.answer")}
         </button>

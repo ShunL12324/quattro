@@ -5,7 +5,9 @@
 
   position: absolute;
   inset: 0;
-  overflow: hidden;
+
+  /* (a focused word must not scroll the picture away) */
+  overflow: clip;
   cursor: grab;
   user-select: none;
   touch-action: none;
