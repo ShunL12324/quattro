@@ -328,28 +328,30 @@ export function GraphTab({ groupId }: { groupId: number }) {
   return (
     <>
       <div className="graph-tab">
-        <div className="graph-head">
-          <div className="graph-head-row">
-            {graph && graph.roots.length > 1 ? (
-              <div className="graph-repo-select">
-                <Select
-                  label={t("graph.repo")}
-                  value={graph.root}
-                  onChange={(path) => {
-                    setOpen(null);
-                    setSelectedRoot(path);
-                  }}
-                  items={graph.roots.map((r) => ({ id: r.path, label: r.name }))}
-                />
-              </div>
-            ) : (
-              <span className="graph-repo-label clip fill">
-                {[graph?.root_name, graph?.head].filter(Boolean).join(" · ")}
-              </span>
-            )}
-            <Actions compact label={t("graph.more")} items={headItems} />
+        {graph && (
+          <div className="graph-head">
+            <div className="graph-head-row">
+              {graph.roots.length > 1 ? (
+                <div className="graph-repo-select">
+                  <Select
+                    label={t("graph.repo")}
+                    value={graph.root}
+                    onChange={(path) => {
+                      setOpen(null);
+                      setSelectedRoot(path);
+                    }}
+                    items={graph.roots.map((r) => ({ id: r.path, label: r.name }))}
+                  />
+                </div>
+              ) : (
+                <span className="graph-repo-label clip fill">
+                  {[graph.root_name, graph.head].filter(Boolean).join(" · ")}
+                </span>
+              )}
+              <Actions compact label={t("graph.more")} items={headItems} />
+            </div>
           </div>
-        </div>
+        )}
 
         {err ? (
           <PaneState text={t("graph.failed")} error={err} onRetry={refresh} />
@@ -402,12 +404,12 @@ export function GraphTab({ groupId }: { groupId: number }) {
                       <span className="graph-author">{c.author}</span>
                       {names.length > 0 && (
                         <span
-                          className="graph-refs clip"
+                          className="graph-refs"
                           data-head={c.is_head ? "true" : undefined}
                           {...tip(names.map((r) => r.name).join("\n"), { clipped: true })}
                         >
                           <Icon name="branch" size={12} />
-                          {names.map((r) => r.name).join(", ")}
+                          <span className="clip">{names.map((r) => r.name).join(", ")}</span>
                         </span>
                       )}
                     </span>

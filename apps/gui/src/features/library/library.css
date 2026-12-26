@@ -278,3 +278,13 @@
   font: var(--meta);
   color: var(--dim);
 }
+
+/* A document's own headings: a step below the page's title, and above its text. */
+.page-body .doc-text h1 {
+  font: var(--title);
+}
+
+.page-body .doc-text h2 {
+  font: var(--reading);
+  font-weight: var(--strong);
+}

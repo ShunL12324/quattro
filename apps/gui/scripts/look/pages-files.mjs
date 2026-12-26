@@ -12,6 +12,17 @@ async function choose(w, button, nth) {
   await w.run(0.3);
   await w.click(w.page.locator(".menu:visible .menu-item").nth(nth));
 }
+/** Up the chat, to the message with the picture. */
+async function picture(w) {
+  await w.point(at(w, ".history"));
+  const it = w.page.locator(".sheet.att-img");
+  for (let n = 0; n < 40 && !(await it.count()); n++) {
+    await w.page.mouse.wheel(0, -200);
+    await w.run(0.1);
+  }
+  await w.run(0.4);
+  await w.click(it.first());
+}
 async function open(w, name) {
   const toggle = at(w, ".dock-toggle");
   if ((await toggle.getAttribute("aria-expanded")) !== "true") {
@@ -467,16 +478,16 @@ export const FILES_SCREENS = [
     await w.run(1);
   }),
   screen("viewer over the chat", {}, async (w) => {
-    await w.click(at(w, ".sheet.att-img"));
+    await picture(w);
   }),
   screen("viewer zoomed", {}, async (w) => {
-    await w.click(at(w, ".sheet.att-img"));
+    await picture(w);
     await w.run(0.6);
     for (let i = 0; i < 3; i++) await w.page.keyboard.press("+");
   }),
   screen("viewer of a missing picture", {}, async (w) => {
     await w.page.route(/checkout\.svg/, (route) => route.abort());
-    await w.click(at(w, ".sheet.att-img"));
+    await picture(w);
   }),
 ];
 
