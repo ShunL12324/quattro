@@ -178,12 +178,12 @@ fn state(home: &Path, m: &Member, aside: &str) -> PathBuf {
 
 /// The process of the session a turn did not go on with (`m`: with that session) goes. `keep`: its
 /// conversation is taken up again some day.
-pub fn leave(m: &Member, keep: bool) {
+pub fn leave(home: &Path, m: &Member, keep: bool) {
     // (Codex and Antigravity: one process for more than this session, which goes on)
     if m.engine != "claude" || m.session_id.is_none() || tokio::runtime::Handle::try_current().is_err() {
         return;
     }
-    let m = m.clone();
+    let (home, m) = (home.to_path_buf(), m.clone());
     tokio::spawn(async move {
         // (one still at work on something in the background gets its time: an hour)
         for _ in 0..60 {
@@ -193,7 +193,7 @@ pub fn leave(m: &Member, keep: bool) {
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
         if !keep {
-            crate::engine::forget(&m).await;
+            crate::engine::replace(&home, &m).await;
         }
     });
 }
@@ -299,7 +299,7 @@ pub fn begin(app: &Arc<App>, db: &Store, g: &Group, m: &Member, pending: &[Messa
         Ok((now, start)) => {
             if matches!(start, Start::Fresh | Start::Back) {
                 let kept = db.desk(m.id).ok().flatten().is_some_and(|k| k.session == m.session_id);
-                leave(m, kept);
+                leave(&app.cfg.home, m, kept);
             }
             (now, start)
         }
