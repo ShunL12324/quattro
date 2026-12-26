@@ -107,7 +107,7 @@ cargo test --workspace
 Before a release, also run the layout check (about a minute):
 
 ```sh
-(cd apps/gui && pnpm layout)
+(cd apps/gui && pnpm layout)   # one part: --only "threads,settings" --in "dark 1440"; names: --list
 ```
 
 It builds the app, starts a throwaway daemon with sample data (its own folder and port; no engine

@@ -1195,9 +1195,9 @@ export const SCENARIOS = [
       if (!(await latest.isHidden()))
         out.push({ check: "jump to latest", detail: ".jump-latest should be hidden at the newest end" });
 
-      await history.evaluate((el) => {
-        el.scrollTop = Math.max(0, el.scrollTop - 500);
-      });
+      // (by the wheel, as a reader does: a list moved by a script may still go back to its end)
+      await history.hover();
+      await page.mouse.wheel(0, -500);
       await page.waitForTimeout(300);
       if (await latest.isHidden())
         out.push({ check: "jump to latest", detail: ".jump-latest did not appear after scrolling up" });

@@ -171,11 +171,11 @@ try {
         if (f.box && !f.png) f.png = await page.screenshot({ clip: clipOf(f.box) }).catch(() => null);
       return list;
     };
-    // in a small window the side panel lies over the conversation: open for its own scenarios, away for the chat's
+    // in a small window the side panel lies over the conversation: open for its own scenarios, away for the chat's and the threads'
     const panelFor = async (name) => {
-      if (cfg.w > 1180 || name.startsWith("threads:")) return;
+      if (cfg.w > 1180) return;
       const toggle = page.locator(".dock-toggle:visible");
-      if ((await toggle.getAttribute("aria-expanded")) !== String(!name.startsWith("chat:"))) {
+      if ((await toggle.getAttribute("aria-expanded")) !== String(!/^(chat|threads):/.test(name))) {
         await toggle.click();
         await page.waitForTimeout(400);
       }
