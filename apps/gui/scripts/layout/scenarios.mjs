@@ -206,7 +206,7 @@ const spaceNames = async ({ page, snap }) => {
   // every word that shows is inside the picture
   const wide = await space.evaluate((el) => {
     const b = el.getBoundingClientRect();
-    return [...el.querySelectorAll(".space-zone, .space-tag")].filter((word) => {
+    return [...el.querySelectorAll(".space-zone, .space-tag, .space-step, .space-head, .space-now")].filter((word) => {
       const t = word.getBoundingClientRect();
       return (
         getComputedStyle(word).visibility !== "hidden" &&
