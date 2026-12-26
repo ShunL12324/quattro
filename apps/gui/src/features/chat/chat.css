@@ -472,7 +472,10 @@
 }
 
 .stream > .pane-state {
+  align-items: center;
+  margin: auto;
   padding-inline: 0;
+  text-align: center;
 }
 
 /* ------------------------------------------------------------------ folds (steps, wake-ups, answers) */
