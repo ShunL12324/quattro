@@ -15,6 +15,18 @@
   margin-inline: calc(-1 * var(--u2));
 }
 
+/* With 3 tabs (no git changes), keep them grouped left at natural width instead of stretching across the panel. */
+.work-list > .seg.panel-tabs--few {
+  width: fit-content;
+  gap: var(--u1);
+  margin-inline: calc(var(--panel-inset) - var(--u4));
+}
+
+.work-list > .seg.panel-tabs--few button {
+  flex: 0 0 auto;
+  padding-inline: var(--u4);
+}
+
 .work-list {
   min-height: 0;
   padding: var(--panel-pad);
@@ -58,7 +70,7 @@
   overscroll-behavior: contain;
   scrollbar-width: none;
   mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
-  animation: appear var(--short) var(--ease);
+  animation: appear var(--fade) var(--ease);
 }
 
 .panel-tab.scrolled {
