@@ -1,64 +1,48 @@
-// The divider between the tasks and the project's tabs below them: dragged, or moved with ↑/↓ when focused, it sets
-// how tall the tabs are; Home or a double-click goes back to the default (half each). The height is kept for the
-// window (like the dock's width) and applies to every project's panel. While dragging only a CSS variable changes:
-// nothing renders again.
-import { useLayoutEffect } from "react";
+// The divider between two views of the side panel: dragged, or moved with ↑/↓ when focused, it gives height from
+// one to the other; Home or a double-click goes back to the default. Each view has a share of the height, kept for
+// the window (like the dock's width): with a view off, the others divide its height in the same proportion. While
+// dragging only CSS variables change: nothing renders again.
 import { useTranslation } from "react-i18next";
 
-const KEY = "quattro.tabsHeight";
+import { type PanelView } from "../../lib/store";
+import { apply, DEFAULT, keep, saved, type Shares } from "./shares";
+
 /** px per ↑/↓ */
 const STEP = 16;
-/** The least height of the tabs, and of the tasks. */
-const LEAST = 140;
+/** The least height of a view. */
+const LEAST = 120;
 
-function saved(): number | null {
-  const v = Number(localStorage.getItem(KEY));
-  return Number.isFinite(v) && v > 0 ? v : null;
-}
-
-/** Sets the tabs' height for every panel (null: the default). */
-function apply(px: number | null) {
-  const root = document.documentElement;
-  if (px === null) root.style.removeProperty("--tabs-size");
-  else root.style.setProperty("--tabs-size", `${Math.round(px)}px`);
-}
-
-function keep(px: number | null) {
-  apply(px);
-  if (px === null) localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, String(Math.round(px)));
-}
-
-/** How tall the tabs are, and how tall they may be: the tasks keep their least. */
-function bounds(split: HTMLElement) {
-  const tabs = split.nextElementSibling as HTMLElement;
-  const tasks = split.parentElement!.querySelector<HTMLElement>(":scope > .tasks-view")!;
-  const now = tabs.offsetHeight;
-  return { now, max: Math.max(LEAST, now + tasks.offsetHeight - LEAST) };
-}
-
-export function PanelSplit() {
+export function PanelSplit({ above, below }: { above: PanelView; below: PanelView }) {
   const { t } = useTranslation("panel");
-  // the kept height, once the window opens
-  useLayoutEffect(() => apply(saved()), []);
+
+  /** The shares once the divider is `dy` px further down. */
+  const mover = (split: HTMLElement) => {
+    const height = (v: PanelView) =>
+      split.parentElement!.querySelector<HTMLElement>(`:scope > [data-view="${v}"]`)!.offsetHeight;
+    const [top, both] = [height(above), height(above) + height(below)];
+    const shares = saved();
+    const sum = shares[above] + shares[below];
+    return (dy: number): Shares => {
+      const next = Math.max(LEAST, Math.min(both - LEAST, top + dy));
+      const share = (sum * next) / Math.max(1, both);
+      return { ...shares, [above]: share, [below]: sum - share };
+    };
+  };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    const { now, max } = bounds(e.currentTarget);
     e.preventDefault();
     const el = e.currentTarget;
+    const moved = mover(el);
     el.setPointerCapture(e.pointerId);
     const startY = e.clientY;
-    let current = now;
-    const onMove = (ev: PointerEvent) => {
-      current = Math.max(LEAST, Math.min(max, now - ev.clientY + startY));
-      apply(current);
-    };
+    let current: Shares | null = null;
+    const onMove = (ev: PointerEvent) => apply((current = moved(ev.clientY - startY)));
     const onUp = () => {
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onUp);
-      if (current !== now) keep(current);
+      if (current) keep(current);
     };
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
@@ -66,16 +50,10 @@ export function PanelSplit() {
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Home") {
-      e.preventDefault();
-      keep(null);
-      return;
-    }
     const dir = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
-    if (!dir) return;
+    if (!dir && e.key !== "Home") return;
     e.preventDefault();
-    const { now, max } = bounds(e.currentTarget);
-    keep(Math.max(LEAST, Math.min(max, now - dir * STEP)));
+    keep(dir ? mover(e.currentTarget)(dir * STEP) : DEFAULT);
   };
 
   return (
@@ -83,11 +61,11 @@ export function PanelSplit() {
       className="panel-split"
       role="separator"
       aria-orientation="horizontal"
-      aria-label={t("resizeTabs")}
+      aria-label={t("resizeViews", { above: t(`views.${above}`), below: t(`views.${below}`) })}
       tabIndex={0}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
-      onDoubleClick={() => keep(null)}
+      onDoubleClick={() => keep(DEFAULT)}
     />
   );
 }

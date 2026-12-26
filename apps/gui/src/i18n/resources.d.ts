@@ -878,8 +878,8 @@ export interface Resources {
       "add": "Add a member yourself (the lead usually recruits as needed)";
       "error": "Failed";
       "stopped": "Stopped";
-      "resting": "Resting";
-      "fold": "Show or hide the team";
+      "restingCount_one": "{{count}} resting";
+      "restingCount_other": "{{count}} resting";
     };
     "waiting": {
       "card": "Waiting on #{{card}} {{what}}";
@@ -1194,12 +1194,13 @@ export interface Resources {
       "dangerZone": "Danger zone";
       "localHost": "This computer";
     };
-    "resizeTabs": "Resize the tasks and tabs";
-    "team": {
-      "office": "Office";
-      "list": "Members";
-      "view": "Office or list";
+    "views": {
+      "label": "Show or hide";
+      "members": "Members";
+      "tasks": "Tasks";
+      "project": "Project";
     };
+    "resizeViews": "Resize {{above}} and {{below}}";
   };
   "settings": {
     "title": "Settings";
@@ -1463,7 +1464,6 @@ export interface Resources {
     "overtaken": "Somebody changed this task while you were writing. Saving puts your text in place of theirs.";
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
     "allDone": "All done";
-    "allDoneCount": "{{done}} / {{total}} tasks";
     "back": "Tasks";
     "unassigned": "Unassigned";
     "leftTitle": "{{name}} has left the project";
@@ -1536,6 +1536,13 @@ export interface Resources {
       "question": "Question";
       "problem": "Problem";
       "sent_back": "Sent back";
+    };
+    "finished": {
+      "title": "Finished tasks";
+      "count_one": "Finished {{count}}";
+      "count_other": "Finished {{count}}";
+      "find": "Find a finished task";
+      "none": "No finished task matches.";
     };
   };
 }

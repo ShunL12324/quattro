@@ -4,7 +4,7 @@
 //   pnpm look OUT [--app <apps/gui of another checkout>] [--only pictures|film] [--scene <words>] [--theme paper]
 //             [--locale zh-CN] [--members 40] [--size 2560x1440]
 //
-// `--members 3` or `--members 40` gives it a smaller or larger team.
+// `--members 3` or `--members 40` gives it a smaller or larger team, `--quiet` one mostly at rest with much finished work.
 // `--scene` takes only the screens and moments with these words in their name (several with commas); `--theme paper` films in light.
 // The film needs ffmpeg.
 //
@@ -30,7 +30,7 @@ const scene = arg("--scene");
 const locale = arg("--locale") ?? "en";
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
   console.error(
-    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--size 2560x1440]",
+    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--quiet] [--size 2560x1440]",
   );
   process.exit(2);
 }
@@ -62,6 +62,7 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
   );
   const members = Number(arg("--members"));
   if (members) await context.addInitScript((n) => (window.lookMembers = n), members);
+  if (process.argv.includes("--quiet")) await context.addInitScript(() => (window.lookQuiet = true));
   await context.addInitScript({ path: path.join(here, "standin.js") });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);

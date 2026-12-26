@@ -9,15 +9,6 @@
 }
 
 /* ---- Member list (right dock top surface) */
-.team-surface > .section-title h3 {
-  font: var(--heading);
-  color: var(--ink);
-}
-.team-surface > .section-title .team-count {
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--dim);
-}
 /* the member whose page is open (a modal over the window, #617) */
 .member[aria-current="true"]:not(.open) {
   background: var(--surface-current);
@@ -61,8 +52,7 @@
   border-radius: var(--radius-pill);
   color: var(--body-ink);
   background: var(--surface-small);
-  box-shadow:
-    var(--depth-mark);
+  box-shadow: var(--depth-mark);
   pointer-events: auto;
 }
 .member-state [data-state="working"] {

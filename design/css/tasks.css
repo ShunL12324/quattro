@@ -32,38 +32,66 @@
 }
 .team-surface {
   display: flex;
-  flex: none;
+  flex: 1 1 0;
   flex-direction: column;
+  min-height: 0;
 }
-/* The office, or the members in its place: the same height, so nothing below moves. */
+/* A view of the panel: its share of the height (PanelSplit.tsx), all of it when it is alone. */
+.panel-view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.panel-view[data-view="members"] {
+  flex: var(--share-members, 1) 1 0;
+}
+.panel-view[data-view="tasks"] {
+  flex: var(--share-tasks, 1) 1 0;
+}
+.panel-view[data-view="project"] {
+  flex: var(--share-project, 1) 1 0;
+}
+/* The office has what the lines under it leave. */
 .team-body {
-  height: clamp(220px, 32vh, 300px);
+  flex: 1 1 0;
+  min-height: 0;
 }
 .team-body:has(> .band.is-flat) {
-  height: auto;
+  flex: none;
 }
 .team-list {
   position: relative;
-  height: 100%;
-  padding-block: 0;
-  padding-inline-end: var(--u1);
-  overflow: auto;
-  overflow-anchor: none;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 55%;
+  padding-block: var(--u2);
 }
-/* Tasks and tabs share what the office leaves, half each until the divider says otherwise. */
+/* five lines, then they scroll */
+.team-busy,
+.team-rest {
+  flex: 0 1 auto;
+  min-height: var(--panel-row);
+  overflow: hidden auto;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+}
+.team-busy {
+  max-height: calc(5 * var(--panel-row));
+}
 .tasks-view {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-top: var(--divider-column);
 }
 .tasks-view > .panel-tab {
   padding-inline: var(--panel-pad);
   container-type: inline-size;
 }
-/* The divider between the tasks and the tabs: a line that takes a drag (10 px tall), shown on
+/* The divider between two views: a line that takes a drag (10 px tall), shown on
    hover and while moved or focused. */
 .panel-split {
   position: relative;
@@ -82,10 +110,10 @@
 .panel-split::after {
   content: "";
   position: absolute;
-  inset: -1px 0 auto;
-  height: 2px;
+  inset: 0 calc(var(--panel-pad) + var(--panel-inset)) auto;
+  height: 1px;
   pointer-events: none;
-  background: transparent;
+  background: var(--line-guide);
   transition: background-color var(--short) var(--ease);
 }
 .panel-split:hover::after {
@@ -102,12 +130,6 @@
   flex-direction: column;
   flex: 1 1 0;
   gap: var(--xs);
-}
-:root[style*="--tabs-size"] .work-list {
-  flex: 0 1 var(--tabs-size);
-}
-.panel[data-folded] .work-list {
-  flex: none;
 }
 .work-list > .seg,
 .panel-content,
@@ -529,7 +551,6 @@
 :root {
   --task-ring: 16px;
   --task-sub-ring: 14px;
-  --task-dial: 42px;
   --task-tree-w: 14px;
   --task-elbow-h: 8px;
   --task-fold-fade: 72px;
@@ -540,50 +561,6 @@
   flex-direction: column;
   min-width: 0;
 }
-.all-done {
-  display: flex;
-  align-items: center;
-  gap: var(--u5);
-  padding: var(--u5) var(--row-pad);
-  min-width: 0;
-}
-.all-done .stack {
-  flex: 1;
-  min-width: 0;
-  gap: var(--u1);
-}
-.all-done b {
-  font: var(--heading);
-  color: var(--ink);
-}
-.all-done small {
-  font: var(--meta);
-  color: var(--dim);
-  font-variant-numeric: var(--numbers);
-}
-.dial {
-  width: var(--task-dial);
-  height: var(--task-dial);
-  flex: none;
-  color: var(--line);
-  overflow: visible;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-.dial .earned {
-  color: var(--good);
-}
-.dial .ok {
-  color: var(--good);
-  stroke-width: 2.6;
-  stroke-dasharray: 1;
-}
-.dial[data-done="0"] .arc {
-  visibility: hidden;
-}
-
 .board-stage {
   min-width: 0;
 }
@@ -654,6 +631,113 @@
   margin-left: var(--u8);
 }
 
+/* What is out of the way, behind one line: who is at rest, the finished tasks */
+.quiet-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--u2);
+  width: 100%;
+  min-height: var(--regular);
+  padding: 0 var(--panel-inset);
+  border-radius: var(--r-row);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+  text-align: left;
+}
+.quiet-line:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.quiet-line:active {
+  background: var(--surface-press);
+}
+.quiet-line svg {
+  transition: rotate var(--move) var(--ease);
+}
+.quiet-line[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.board + .quiet-line {
+  margin-top: var(--u3);
+}
+
+/* The window of the finished tasks (Finished.tsx) */
+.finished-find {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--u4);
+  height: var(--hit);
+  padding: 0 var(--u5);
+  border-radius: var(--r-field);
+  background: var(--surface-hover);
+  box-shadow: var(--edge-field-quiet);
+  color: var(--dim);
+}
+.finished-find:focus-within {
+  box-shadow: var(--edge-field-focus);
+}
+.finished-find input {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font: var(--label);
+}
+.finished-find small,
+.finished-row :is(small, time) {
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+/* the same height while a search leaves fewer */
+.finished-list {
+  height: min(56vh, 560px);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.finished-row {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--u5);
+  border-radius: var(--r-row);
+  font: var(--label);
+  color: var(--body-ink);
+  text-align: left;
+}
+.finished-row:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.finished-row:active {
+  background: var(--surface-press);
+}
+.finished-row > :is(svg, .svgbox) {
+  flex: none;
+  color: var(--good);
+}
+.finished-thread {
+  flex: 0 1 auto;
+  max-width: 34%;
+}
+.finished-who {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+}
+.finished-row time {
+  flex: none;
+  width: 44px;
+  text-align: right;
+}
+
 /* In Headquarters: the thread the rows under it belong to */
 .task-thread {
   margin: var(--u3) 0 0;
@@ -706,10 +790,6 @@
 .board-stage[data-stage="todo"]
   .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
   color: var(--muted);
-}
-.board-stage[data-stage="done"]
-  .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
-  color: var(--dim);
 }
 .board-stage:not([data-stage="doing"])
   .task-body:not(:hover, :focus-visible, [aria-current="page"])
@@ -806,10 +886,6 @@
   flex-direction: column;
   min-width: 0;
   margin-left: var(--u8);
-}
-.task-children.folding {
-  overflow: hidden;
-  pointer-events: none;
 }
 .child-task-row,
 .subtask-line {
@@ -1299,11 +1375,6 @@
   rotate: 180deg;
 }
 
-@media (max-height: 740px) {
-  .team-surface > .section-title {
-    min-height: var(--hit);
-  }
-}
 .panel-content {
   --fade-top: 0px;
   --fade-bottom: 0px;
