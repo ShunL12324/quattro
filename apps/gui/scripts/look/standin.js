@@ -551,7 +551,7 @@ index 81c0f4a..5d11e90 100644
     7: ["One mail when a parcel is late, not three", "Dawei", 0, 2],
     8: ["", "Dawei", 0, 0],
   };
-  for (const g of groups.filter((x) => tasks && x.project === MAIN)) {
+  for (const g of groups.filter((x) => x.project === MAIN)) {
     const [goal, owner, done, total] = goals[g.id] ?? ["", "Lin", 1, 1];
     const state = g.closed_at
       ? "done"
@@ -824,6 +824,7 @@ index 81c0f4a..5d11e90 100644
         path: "",
         text: "Made-up document.",
       };
+    if (/^\/cards(\?|$)/.test(rest)) return gid === OPEN ? cards : gid === 4 ? steps : [];
     const cid = rest.match(/^\/cards\/(\d+)$/);
     if (cid) return cards.find((c) => c.id === Number(cid[1]));
     return rest.startsWith("/members/") ? members.find((x) => x.name === rest.split("/")[2]) : [];
