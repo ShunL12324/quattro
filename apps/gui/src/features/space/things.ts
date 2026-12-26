@@ -58,6 +58,7 @@ export interface Block {
   dim: number;
   core?: number;
   gold?: number;
+  bad?: number;
   past?: number;
   hot?: number;
   look: Task;
@@ -82,8 +83,6 @@ export interface Person {
   at?: [number, number, number];
   trip?: { from: [number, number, number]; since: number; lasts: number; way: number; e: number };
   awake?: number;
-  gold?: number;
-  bad?: number;
   figure: Figure;
   tail?: Flat;
 }
@@ -279,10 +278,13 @@ export class Things {
     }
     if (o.live) for (const k of ["x", "z", "w", "d"] as const) ease(o, k, o.to[k], 0.22);
     ease(o, "dim", n.lit && !n.lit.has(o) && !job.asks ? 0.4 : 1);
-    const works = this.slots.some((s) => s.o === o && s.person?.one.does === "work");
+    // (colour is the work's: the people stay as they are)
+    const at = (does: One["does"]) => this.slots.some((s) => s.o === o && s.person?.one.does === does);
+    const works = at("work");
+    const bad = ease(o, "bad", at("stuck") && !job.asks ? 1 : 0);
     const full = old ? 2 + heightOf(job.lines) * 2.5 : 9 + heightOf(job.lines) * 46;
     ease(o, "high", full);
-    const core = ease(o, "core", job.asks ? 0.9 : works ? 0.55 : 0);
+    const core = ease(o, "core", job.asks ? 0.9 : bad || works ? 0.55 : 0);
     const gold = ease(o, "gold", job.asks ? 1 : 0);
     const past = ease(o, "past", old ? 1 : 0);
     const hot = ease(o, "hot", n.hovered === o || (n.hovered?.kind === "person" && n.hovered.host === o) ? 1 : 0);
@@ -294,7 +296,7 @@ export class Things {
     o.look.draw(
       {
         ...{ x: o.x, y: o.y, z: o.z, w: o.to.w, d: o.to.d, full, old, high: o.high },
-        ...{ sx: o.w / o.to.w, sz: o.d / o.to.d, a: o.show, hot, i: o.i, core, gold, past },
+        ...{ sx: o.w / o.to.w, sz: o.d / o.to.d, a: o.show, hot, i: o.i, core, gold, bad, past },
         dim: o.dim * (job.asks ? 1 : haze(o.x, o.z)),
       },
       n.P,
@@ -353,9 +355,7 @@ export class Things {
     o.figure.draw(
       {
         ...{ x: o.at[0], y: o.at[1], z: o.at[2], size: Math.max(0.01, s), on: s > size * 0.3 },
-        awake: ease(o, "awake", does === "work" ? 1 : 0),
-        gold: ease(o, "gold", does === "ask" ? 1 : 0),
-        bad: ease(o, "bad", does === "stuck" ? 1 : 0),
+        awake: ease(o, "awake", does === "wait" || does === "free" ? 0 : 1),
         dim: o.dim * (does === "ask" || o.trip ? 1 : haze(o.at[0], o.at[2])),
       },
       n.P,

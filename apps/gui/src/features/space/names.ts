@@ -53,7 +53,9 @@ export class Names {
   readonly back: HTMLButtonElement;
   private title: HTMLElement;
   private why: HTMLElement;
-  private font: string;
+  private font = "";
+  /** The app's text size: 1 is its usual one. */
+  private k = 1;
 
   constructor(private host: HTMLElement) {
     this.box = make("div", "space-names", host);
@@ -62,7 +64,6 @@ export class Names {
     const words = make("div", "space-title", this.head);
     this.title = make("b", "", words);
     this.why = make("span", "", words);
-    this.font = getComputedStyle(host).fontFamily || "sans-serif";
   }
   /** What a word stands for. */
   of(el: Element | null): Thing | null {
@@ -73,7 +74,7 @@ export class Names {
     return !!el?.closest(".space-mark");
   }
   private width(text: string, size: number, weight = 400) {
-    return widthOf(text, `${weight} ${size}px ${this.font}`);
+    return widthOf(text, `${weight} ${size * this.k}px ${this.font}`);
   }
   private fit(text: string, width: number, lines: number, size: number, weight = 400) {
     return short(text, width, lines, (t) => this.width(t, size, weight));
@@ -133,6 +134,10 @@ export class Names {
     const { w: W, h: H } = size;
     const at = (x: number, y: number, z: number) => n.eye.at(x, y, z);
     const scale = Math.exp(n.view.s);
+    const style = getComputedStyle(this.title);
+    this.font = style.fontFamily || "sans-serif";
+    this.k = (parseFloat(style.fontSize) || 13) / 13;
+    const line = 18 * this.k;
     const taken: Box[] = [[0, H - 4, W, H]];
 
     // the heading: the thread looked at, and the way back to all of them
@@ -153,7 +158,7 @@ export class Names {
     const put = (key: string, l: Label, x: number, y: number, w: number, h: number, alpha: number, edge = 0) => {
       used.add(key);
       const box: Box = [x + edge, y, x + w - edge, y + h];
-      const ok = alpha > 0.03 && !taken.some((q) => overlap(q, box) > 30) && box[0] > -8 && box[2] < W + 8 && y + h < H;
+      const ok = alpha > 0.03 && !taken.some((q) => overlap(q, box) > 30) && box[0] >= 0 && box[2] <= W && y + h < H;
       if (ok) {
         taken.push(box);
         l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
@@ -161,6 +166,8 @@ export class Names {
       }
       show(l, ok ? alpha : 0);
     };
+
+    this.edges(n, things, say, size, back || !!titled, taken);
 
     // where people and blocks are drawn: no word lies over another one's
     const { slots } = things;
@@ -233,7 +240,7 @@ export class Names {
       const x = clamp(fx - w / 2, 4, W - w - 4);
       // (in an open thread the words of its front row come first)
       const y = fy + 6 + 26 * smooth(0.6, 1, h.open);
-      const tall = 18 * rows + (tight ? 0 : 17 * Math.max(1, counts > 1 ? 2 : 1)) + (why ? 17 : 0);
+      const tall = line * (rows + (tight ? 0 : counts > 1 ? 2 : 1) + (why ? 1 : 0));
       const lost = !ask && Math.abs(x - fx + w / 2) > 40;
       // it may slide a little along that edge to make room for the next name; only the words count, not the box
       const edge = ask ? 0 : Math.max(0, (w - Math.min(w, (own + beside) / rows + 14)) / 2);
@@ -266,7 +273,17 @@ export class Names {
       for (const q of others)
         if (q[2] - q[0] < 60 * scale && q[0] < b[0] + 40 && q[2] > b[0] && q[1] < top + 34 && q[3] > top + 12)
           shift = Math.max(shift, q[2] - b[0] + 4);
-      w -= shift - 2;
+      // (a word without room beside a head begins under it)
+      if (w - shift < 64) shift = 2;
+      w = Math.max(64, w - shift + 2);
+      if (asking(o)) w = Math.max(w, this.width(say.asks, 12, 500) + 2);
+      w = Math.min(w, W - 2 - b[0] - shift);
+      // (beside a longer word of the one before it begins a little further on)
+      for (const q of taken)
+        if (q[0] < b[0] && q[2] > b[0] + shift && q[2] < b[0] + 24 && q[1] < top + 2 * line && q[3] > top) {
+          w -= q[2] + 4 - b[0] - shift;
+          shift = q[2] + 4 - b[0];
+        }
       let room = 74;
       for (const q of others)
         if (!(shift > 2 && q[2] <= b[0] + shift) && q[0] < b[0] + w && q[2] > b[0] && q[3] > top + 12)
@@ -274,17 +291,20 @@ export class Names {
       const bits = this.tag(person, job, say, w, room, n.hovered === o || (!!person && n.hovered === person), things);
       this.write(l, "space-tag", bits, job && job.job.id > 0 ? job.job.title : "");
       const dim = Math.max(0.4, o.dim);
-      put(key, l, b[0] + shift, top, w, clamp(bits.length * 18 + 2, 20, 60), alpha * dim * (person?.trip ? 0 : 1));
+      put(key, l, b[0] + shift, top, w, this.rows(bits, w) * line, alpha * dim * (person?.trip ? 0 : 1));
     }
     for (const p of leads) {
       const key = `p${p.name}`;
       const l = this.label(key, p);
       const [x, y] = at(...p.at!);
-      const bits = this.tag(p, null, say, 96, 74, false, things);
+      const left = Math.min(x - 24, W - 100);
+      const under = solid.filter(({ o, box: q }) => o !== p && q[0] < left + 96 && q[2] > left && q[3] > y + 20);
+      const room = Math.min(74, ...under.map(({ box: q }) => q[1] - y - 3));
+      const bits = this.tag(p, null, say, 96, room, false, things);
       this.write(l, "space-tag", bits, "");
       // (at the far edge of the thread: the words stand to the left of it when the picture ends)
       const alpha = p.a * smooth(0.7, 1, p.h.open) * (p.trip ? 0 : 1);
-      put(key, l, Math.min(x - 24, W - 100), y + 3, 96, bits.length * 18 + 2, alpha);
+      put(key, l, left, y + 3, 96, this.rows(bits, 96) * line, alpha);
     }
     // a finished task says its name when it is pointed at
     if (n.hovered?.kind === "job" && n.hovered.old && n.hovered.live) {
@@ -294,7 +314,7 @@ export class Names {
       const w = this.width(t, 12) + 6;
       const [x, y] = at(o.x, 0, o.z);
       this.write(l, "space-tag", [["span", t]], "");
-      put(`t${o.id}`, l, clamp(x - w / 2, 4, W - w - 4), y - 32, w, 18, 1);
+      put(`t${o.id}`, l, clamp(x - w / 2, 4, W - w - 4), y - 14 - line, w, line, 1);
     }
     for (const [key, l] of this.labels) {
       if (used.has(key)) continue;
@@ -303,9 +323,11 @@ export class Names {
       l.el.remove();
       this.labels.delete(key);
     }
-    this.edges(n, things, say, size, back || !!titled);
   }
 
+  private rows(bits: Bit[], w: number) {
+    return bits.reduce((n, [tag, text]) => n + (tag === "span" && this.fit(text, w, 1, 12) !== text ? 2 : 1), 0);
+  }
   private tag(p: Person | undefined, o: Block | null, say: Say, w: number, room: number, hot: boolean, things: Things) {
     const asks = o?.job.asks || p?.one.does === "ask";
     const who = p?.name ?? (asks ? o?.job.who : "");
@@ -313,20 +335,28 @@ export class Names {
     const bits: Bit[] = [];
     if (who) bits.push(["b", this.fit(shownName(who), w, 1, 14, 600)]);
     else if (title && !asks) bits.push(["span", this.fit(title, w, room > 36 ? 2 : 1, 12)]);
-    if (asks) bits.push(["span", this.fit(say.asks, w, 1, 12), "ask"]);
+    if (asks) bits.push(["span", this.fit(say.asks, w, 1, 12, 500), "ask"]);
     else if (p) {
       // (what it waits for says more than that it waits)
       const first =
         p.one.does === "work" ? undefined : o?.job.after.map((id) => things.jobs.get(id)?.job.who).find(Boolean);
       const step = first ? say.after(shownName(first)) : (say.steps[p.name] ?? "");
-      if (step && room > 34) bits.push(["span", this.fit(step, w, 1, 12), p.one.does === "stuck" ? "bad" : undefined]);
+      if (step && room > 34)
+        bits.push(["span", this.fit(step, w, room > 1.9 * 34 ? 2 : 1, 12), p.one.does === "stuck" ? "bad" : undefined]);
     }
     if (hot && who && title && room > 54) bits.push(["em", this.fit(title, w, 1, 12)]);
     return bits;
   }
 
   /** What waits for the boss is never out of sight: when it lies outside, a mark at the edge shows the side. */
-  private edges(n: Now, things: Things, say: Say, { w: W, h: H }: { w: number; h: number }, head: boolean) {
+  private edges(
+    n: Now,
+    things: Things,
+    say: Say,
+    { w: W, h: H }: { w: number; h: number },
+    head: boolean,
+    taken: Box[],
+  ) {
     const top = head ? HEAD : 8;
     const placed: Box[] = [];
     let i = 0;
@@ -353,6 +383,7 @@ export class Names {
       // (two on the same side are one way to go)
       if (placed.some((q) => overlap(q, box) > 0)) continue;
       placed.push(box);
+      taken.push(box);
       this.thingOf.set(m, o);
       (m.firstElementChild as SVGElement).style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
       m.style.transform = `translate(${mx.toFixed(1)}px,${my.toFixed(1)}px)`;
