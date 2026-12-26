@@ -110,7 +110,10 @@
   },
   "runLog": {
     "empty": "暂无日志",
+    "loading": "正在读取日志…",
+    "failed": "未能读取日志。",
     "steps_other": "{{count}} 步",
+    "lastSteps_other": "最近 {{count}} 步",
     "showSteps": "步骤",
     "showRaw": "原始日志",
     "output": "输出",

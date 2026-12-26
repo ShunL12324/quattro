@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card } from "../../lib/api";
-import { shortWhen, shownName } from "../../lib/format";
+import { fullTime, shortWhen, shownName } from "../../lib/format";
 import { actions, useStore, useTeam } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
 import { FinishedWindow } from "../../ui/Finished";
@@ -50,9 +50,11 @@ export function Finished({ groupId, cards, onClose }: { groupId: number; cards: 
             {c.title}
           </span>
           {threads.has(c.group_id) && <small className="finished-thread clip">{threads.get(c.group_id)}</small>}
-          <time dateTime={c.updated_at}>{shortWhen(c.updated_at)}</time>
+          <time dateTime={c.updated_at} {...tip(fullTime(c.updated_at))}>
+            {shortWhen(c.updated_at)}
+          </time>
           <span className="finished-who" {...(c.assignee ? tip(shownName(c.assignee)) : {})}>
-            {c.assignee && <Avatar form={forms[c.assignee]} />}
+            {c.assignee && <Avatar form={forms[c.assignee]} seed={`${c.group_id}:${c.assignee}`} />}
           </span>
         </button>
       )}
