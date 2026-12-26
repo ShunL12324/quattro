@@ -1,7 +1,8 @@
 // A card's detail as a page of the side panel (<DetailPage>):
-// its state, #id, optional parent, assignee, title; the open subtasks (the finished ones behind a line), the
-// markdown body (inline editable), what it waits for, linked cards, related messages, and its record behind a line.
-import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+// its state, #id, optional parent, clickable assignee, title (inline editable in place); why it stands still
+// (open boss question, problem/question/sent back, failed turn, unmet prerequisites by name); the markdown body;
+// subtasks (finished/dropped behind unfolding lines); linked cards; related messages; and its record.
+import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -9,13 +10,14 @@ import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
 import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
-import { fullTime, hhmm, nameAndTitle, shownName } from "../../lib/format";
+import { askPrompt, fullTime, nameAndTitle, plain, runError, shortWhen, shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
-import { Field } from "../../ui/Form";
 import { useKept } from "../../ui/kept";
+import { PaneState } from "../../ui/PaneState";
 import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
+import { Unfold } from "../../ui/Unfold";
 import { MarkdownBody } from "../chat/Markdown";
 import { DetailPage } from "../panel/DetailPage";
 import { NewTaskDialog } from "./NewTaskDialog";
@@ -44,12 +46,38 @@ const changed = (e: Edit) => e.title !== e.from.title || e.body !== e.from.body;
 /** A task lists this many subtasks at a time. */
 const SUBTASKS = 50;
 
+const OPEN_ICON = {
+  finished: "check",
+  question: "chat",
+  problem: "warning",
+  sent_back: "retry",
+} as const;
+
+function findFailedTurn(card: Card, messages: Message[]) {
+  if (card.status === "done" || !card.flags.includes("blocked") || card.open) return undefined;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.kind !== "system" || m.meta?.code !== "turn_failed") continue;
+    const params = m.meta.params as
+      { member?: string; error?: string; run?: number; card?: { id?: number } | null } | undefined;
+    if (params?.card?.id !== card.id) continue;
+    return {
+      member: params.member || card.assignee || "",
+      error: typeof params.error === "string" ? runError(params.error) : "",
+      run: typeof params.run === "number" ? params.run : undefined,
+      at: m.created_at,
+    };
+  }
+  return undefined;
+}
+
 export function TaskDetail({ card }: { card: Card }) {
   const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api)!;
   const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY) as Card[];
   const members = useTeam(card.group_id);
   const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY) as Message[];
+  const asks = useStore((s) => s.asks[card.group_id] ?? EMPTY) as Message[];
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const busy = useMemo(
@@ -70,13 +98,19 @@ export function TaskDetail({ card }: { card: Card }) {
   const owner = members.find((m) => m.name === card.assignee);
   const done = card.status === "done";
   const dropped = stageOf(card) === "dropped";
-  const waiting = done ? [] : (card.waiting_on ?? []);
+  const waiting = useMemo(() => (done ? [] : (card.waiting_on ?? [])), [done, card.waiting_on]);
 
   const [moving, setMoving] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [droppedOpen, setDroppedOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const [addingSub, setAddingSub] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  useEffect(() => {
+    if (!copiedId) return;
+    const id = window.setTimeout(() => setCopiedId(false), 1500);
+    return () => clearTimeout(id);
+  }, [copiedId]);
 
   // Inline edit state for title + body (PATCH /cards/{id})
   const [edit, setEdit] = useKept<Edit | null>(`card:${card.group_id}:${card.id}`, null);
@@ -89,12 +123,40 @@ export function TaskDetail({ card }: { card: Card }) {
   const [saving, setSaving] = useState(false);
   const titleInputId = useId();
   const bodyInputId = useId();
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const isEditing = !!edit;
+
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(el.scrollHeight, 88)}px`;
+  }, [edit?.body, isEditing]);
 
   // a done card's body comes when the card is opened
   const bodyMissing = !!card.body_left_out;
+  const bodyKey = `${card.group_id}:${card.id}`;
+  const [bodyErrState, setBodyErrState] = useState<{ key: string; error: unknown } | null>(null);
+  const bodyErr = bodyMissing && bodyErrState?.key === bodyKey ? bodyErrState.error : null;
+  const retryBody = useCallback(() => {
+    setBodyErrState(null);
+    void actions.loadCardBody(card.group_id, card.id).catch((e) => setBodyErrState({ key: bodyKey, error: e }));
+  }, [card.group_id, card.id, bodyKey]);
   useEffect(() => {
-    if (bodyMissing) actions.loadCardBody(card.group_id, card.id).catch((e) => actions.fail(errorText(e)));
-  }, [bodyMissing, card.group_id, card.id]);
+    if (!bodyMissing) return;
+    let cancelled = false;
+    void actions.loadCardBody(card.group_id, card.id).then(
+      () => {
+        if (!cancelled) setBodyErrState(null);
+      },
+      (e) => {
+        if (!cancelled) setBodyErrState({ key: bodyKey, error: e });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [bodyMissing, card.group_id, card.id, bodyKey]);
 
   // somebody else changed what is being written over
   const overtaken =
@@ -164,13 +226,48 @@ export function TaskDetail({ card }: { card: Card }) {
     requestAnimationFrame(focusComposer);
   };
 
-  const copyId = () => void navigator.clipboard?.writeText(`#card-${card.id}`);
+  const copyId = () => {
+    void navigator.clipboard?.writeText(`#card-${card.id}`);
+    setCopiedId(true);
+  };
+
+  const jumpToMessage = (messageId: number) => {
+    actions.closeTask();
+    const mounted = document.getElementById(chatMessageId(card.group_id, messageId));
+    void focusChatMessage(card.group_id, messageId, mounted ? "smooth" : "instant");
+  };
+
+  // Why the task stands still: open boss question, open report (problem / question / sent back / finished),
+  // or a failed turn that left it blocked.
+  const askHold = useMemo(() => {
+    if (done) return undefined;
+    if (card.asks != null) {
+      return asks.find((m) => m.id === card.asks) ?? messages.find((m) => m.id === card.asks);
+    }
+    if (card.flags.includes("needs")) {
+      return asks.find((m) => m.sender === card.assignee) ?? (asks.length === 1 ? asks[0] : undefined);
+    }
+    return undefined;
+  }, [done, card, asks, messages]);
+
+  const openHold = useMemo(() => {
+    if (done || !card.open) return undefined;
+    if (askHold && card.open.message === askHold.id) return undefined;
+    const msg = messages.find((m) => m.id === card.open!.message);
+    const text = card.open.text || (msg ? relatedText(msg) : "");
+    return { ...card.open, text };
+  }, [done, card, askHold, messages]);
+
+  const failedTurn = findFailedTurn(card, messages);
+
+  const hasHolds = !!(askHold || openHold || failedTurn || waiting.length > 0);
+  const hasOtherContent = hasHolds || kids.length > 0 || !!(card.dropped && dropped) || done;
 
   const handOverChildren: Action[] = members.map((m) => ({
     id: `assign-${m.name}`,
     label: shownName(m.name),
     leading: <Avatar form={forms[m.name]} seed={`${card.group_id}:${m.name}`} size="sm" />,
-    meta: m.title || m.role || undefined,
+    meta: m.title || undefined,
     selected: card.assignee === m.name,
     onSelect: () => void handOver(m.name),
   }));
@@ -185,7 +282,7 @@ export function TaskDetail({ card }: { card: Card }) {
   }
   const menuItems: Action[] = [
     { id: "cite", label: t("cite"), icon: "quote", onSelect: cite },
-    { id: "copy", label: t("copyId"), icon: "copy", onSelect: copyId },
+    { id: "copy", label: copiedId ? t("copiedId") : t("copyId"), icon: copiedId ? "check" : "copy", onSelect: copyId },
     { id: "edit", label: t("editTask"), icon: "edit", disabled: bodyMissing, onSelect: startEdit },
     {
       id: "handover",
@@ -214,7 +311,7 @@ export function TaskDetail({ card }: { card: Card }) {
     });
   }
 
-  // one word for how it stands
+  // one word for how it stands, matching the board row
   const flag = done
     ? undefined
     : card.flags.includes("blocked")
@@ -222,10 +319,21 @@ export function TaskDetail({ card }: { card: Card }) {
       : card.flags.includes("needs")
         ? "needs"
         : undefined;
-  const state = flag ? t(`common:flag.${flag}`) : t(`common:stage.${stageOf(card)}`);
+  const openKind = !done && !flag ? card.open?.kind : undefined;
+  const state = flag ? t(`common:flag.${flag}`) : openKind ? t(`open.${openKind}`) : t(`common:stage.${stageOf(card)}`);
   const tone =
-    flag === "blocked" ? "bad" : flag ? "warn" : done && !dropped ? "good" : card.status === "doing" ? "doing" : "";
-  const kidRow = (k: Card) => <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} />;
+    flag === "blocked" || openKind === "problem"
+      ? "bad"
+      : flag === "needs" || openKind === "question"
+        ? "warn"
+        : done && !dropped
+          ? "good"
+          : !openKind && card.status === "doing"
+            ? "doing"
+            : "";
+  const kidRow = (k: Card) => (
+    <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} showWaitNames />
+  );
 
   const totalTokens = card.usage
     ? card.usage.input + card.usage.cache_read + card.usage.cache_write + card.usage.output
@@ -256,24 +364,206 @@ export function TaskDetail({ card }: { card: Card }) {
               </button>
             </>
           )}
-          <span className="task-owner-line">
-            {card.assignee ? (
-              <>
-                <span className="clip">{owner ? nameAndTitle(owner) : shownName(card.assignee)}</span>
-                <Avatar
-                  form={forms[card.assignee]}
-                  seed={`${card.group_id}:${card.assignee}`}
-                  working={!done && busy.has(`${card.group_id}:${card.assignee}`)}
-                />
-              </>
-            ) : (
+          {card.assignee ? (
+            <button
+              type="button"
+              className="task-owner-line"
+              onClick={() => actions.openMember(card.assignee!, card.group_id)}
+            >
+              <span className="clip">{owner ? nameAndTitle(owner) : shownName(card.assignee)}</span>
+              <Avatar
+                form={forms[card.assignee]}
+                seed={`${card.group_id}:${card.assignee}`}
+                working={!done && busy.has(`${card.group_id}:${card.assignee}`)}
+              />
+            </button>
+          ) : (
+            <span className="task-owner-line">
               <span className="none">{t("unassigned")}</span>
-            )}
-          </span>
+            </span>
+          )}
         </div>
       }
     >
       <div className="task-view" data-task={card.id}>
+        {edit && (
+          <form
+            className="task-editor"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveEdit();
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                void saveEdit();
+              } else if (e.key === "Escape" && !changed(edit)) {
+                e.preventDefault();
+                e.stopPropagation();
+                stopEdit();
+              }
+            }}
+          >
+            <div className="task-edit-head">
+              <input
+                id={titleInputId}
+                aria-label={t("titleLabel")}
+                autoFocus
+                className="input task-edit-title"
+                maxLength={120}
+                value={edit.title}
+                disabled={saving}
+                aria-invalid={titleErr ? "true" : undefined}
+                placeholder={t("titlePlaceholder")}
+                onChange={(e) => {
+                  write({ title: e.target.value });
+                  if (titleErr) setTitleErr(null);
+                }}
+              />
+              {titleErr && (
+                <small className="alert" role="alert">
+                  {titleErr}
+                </small>
+              )}
+            </div>
+            <textarea
+              ref={bodyRef}
+              id={bodyInputId}
+              aria-label={t("bodyLabel")}
+              className="input task-edit-body"
+              rows={3}
+              value={edit.body}
+              disabled={saving}
+              placeholder={t("bodyPlaceholder")}
+              onChange={(e) => write({ body: e.target.value })}
+            />
+            {overtaken && <p className="edit-overtaken">{t("overtaken")}</p>}
+            <div className="task-editor-foot">
+              <button type="button" className="btn ghost mini" disabled={saving} onClick={stopEdit}>
+                {t("common:action.cancel")}
+              </button>
+              <button type="submit" className="btn primary mini" disabled={saving}>
+                {t("common:action.save")}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {hasHolds && (
+          <div className="task-holds">
+            {askHold && (
+              <div className="task-hold warn">
+                <div className="task-hold-head">
+                  <Icon name="chat" size={14} />
+                  <span className="task-hold-label">{t("common:flag.needs")}</span>
+                  <span className="task-hold-meta">
+                    {shownName(askHold.sender)}
+                    {" · "}
+                    <time dateTime={askHold.created_at} {...tip(fullTime(askHold.created_at))}>
+                      {shortWhen(askHold.created_at)}
+                    </time>
+                  </span>
+                  <button type="button" className="btn mini" onClick={() => jumpToMessage(askHold.id)}>
+                    {t("answer")}
+                  </button>
+                </div>
+                <p className="task-hold-text">{plain(askPrompt(askHold), true)}</p>
+              </div>
+            )}
+
+            {openHold && (
+              <div
+                className={`task-hold ${openHold.kind === "problem" ? "bad" : openHold.kind === "question" ? "warn" : ""}`}
+              >
+                <div className="task-hold-head">
+                  <Icon name={OPEN_ICON[openHold.kind]} size={14} />
+                  <span className="task-hold-label">{t(`open.${openHold.kind}`)}</span>
+                  <span className="task-hold-meta">
+                    {shownName(openHold.by)}
+                    {" · "}
+                    <time dateTime={openHold.at} {...tip(fullTime(openHold.at))}>
+                      {shortWhen(openHold.at)}
+                    </time>
+                  </span>
+                  <button type="button" className="btn mini ghost" onClick={() => jumpToMessage(openHold.message)}>
+                    {t("openInChat")}
+                  </button>
+                </div>
+                {openHold.text && <p className="task-hold-text">{openHold.text}</p>}
+              </div>
+            )}
+
+            {failedTurn && (
+              <div className="task-hold bad">
+                <div className="task-hold-head">
+                  <Icon name="warning" size={14} />
+                  <span className="task-hold-label">{t("common:flag.blocked")}</span>
+                  <span className="task-hold-meta">
+                    {failedTurn.member ? `${shownName(failedTurn.member)} · ` : ""}
+                    <time dateTime={failedTurn.at} {...tip(fullTime(failedTurn.at))}>
+                      {shortWhen(failedTurn.at)}
+                    </time>
+                  </span>
+                  {failedTurn.member && failedTurn.run !== undefined && (
+                    <button
+                      type="button"
+                      className="btn mini ghost"
+                      onClick={() => actions.showMemberLog(failedTurn.member, failedTurn.run, card.group_id)}
+                    >
+                      {t("openLog")}
+                    </button>
+                  )}
+                </div>
+                {failedTurn.error && <p className="task-hold-text">{failedTurn.error}</p>}
+              </div>
+            )}
+
+            {waiting.length > 0 && (
+              <div className="task-waits">
+                {waiting.map((wid) => {
+                  const target = cards.find((c) => c.id === wid);
+                  return (
+                    <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid)}>
+                      <Icon name="clock" size={14} />
+                      <span className="waiting-label">{t("waitsFor")}</span>
+                      <span className="waiting-title clip fill">{target ? target.title : `#${wid}`}</span>
+                      {target && <span className="task-id">#{wid}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {card.dropped && dropped && (
+          <section className="task-history">
+            <h4>{t("whyDropped")}</h4>
+            <p className="task-why">{card.dropped}</p>
+          </section>
+        )}
+
+        {!edit && (card.body.trim() || bodyMissing || !hasOtherContent) && (
+          <div className="task-summary">
+            {card.body.trim() ? (
+              <Fold>
+                <div className="md">
+                  <MarkdownBody text={card.body} names={names} />
+                </div>
+              </Fold>
+            ) : bodyMissing ? (
+              bodyErr ? (
+                <PaneState text={t("bodyFailed")} error={bodyErr} onRetry={retryBody} />
+              ) : (
+                <PaneState loading text={t("bodyLoading")} />
+              )
+            ) : (
+              <p className="quiet">{t("noBody")}</p>
+            )}
+          </div>
+        )}
+
         {kids.length > 0 && (
           <section className="subtask-sec">
             <h4 className="line-head">
@@ -287,124 +577,39 @@ export function TaskDetail({ card }: { card: Card }) {
             {openShown.map(kidRow)}
             {openMore}
             {kidsDone.length > 0 && (
-              <QuietLine open={doneOpen} count={kidsDone.length} onClick={() => setDoneOpen(!doneOpen)}>
-                {t("common:stage.done")}
-              </QuietLine>
-            )}
-            {doneOpen && (
               <>
-                {doneShown.map(kidRow)}
-                {doneMore}
+                <QuietLine open={doneOpen} count={kidsDone.length} onClick={() => setDoneOpen(!doneOpen)}>
+                  {t("common:stage.done")}
+                </QuietLine>
+                <Unfold open={doneOpen}>
+                  {doneShown.map(kidRow)}
+                  {doneMore}
+                </Unfold>
               </>
             )}
             {kidsDropped.length > 0 && (
-              <QuietLine open={droppedOpen} count={kidsDropped.length} onClick={() => setDroppedOpen(!droppedOpen)}>
-                {t("common:stage.dropped")}
-              </QuietLine>
-            )}
-            {droppedOpen && (
               <>
-                {droppedShown.map(kidRow)}
-                {droppedMore}
+                <QuietLine open={droppedOpen} count={kidsDropped.length} onClick={() => setDroppedOpen(!droppedOpen)}>
+                  {t("common:stage.dropped")}
+                </QuietLine>
+                <Unfold open={droppedOpen}>
+                  {droppedShown.map(kidRow)}
+                  {droppedMore}
+                </Unfold>
               </>
             )}
           </section>
         )}
 
-        {card.dropped && dropped && (
-          <section className="task-history">
-            <h4>{t("whyDropped")}</h4>
-            <p className="task-why">{card.dropped}</p>
-          </section>
-        )}
-
-        <div className="task-summary">
-          {edit ? (
-            <form
-              className="task-editor"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void saveEdit();
-              }}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                  e.preventDefault();
-                  void saveEdit();
-                } else if (e.key === "Escape" && !changed(edit)) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  stopEdit();
-                }
-              }}
-            >
-              <Field label={t("titleLabel")} htmlFor={titleInputId} error={titleErr}>
-                <input
-                  id={titleInputId}
-                  autoFocus
-                  className="input"
-                  maxLength={120}
-                  value={edit.title}
-                  disabled={saving}
-                  aria-invalid={titleErr ? "true" : undefined}
-                  onChange={(e) => {
-                    write({ title: e.target.value });
-                    if (titleErr) setTitleErr(null);
-                  }}
-                />
-              </Field>
-              <Field label={t("bodyLabel")} htmlFor={bodyInputId}>
-                <textarea
-                  id={bodyInputId}
-                  className="input"
-                  rows={5}
-                  value={edit.body}
-                  disabled={saving}
-                  placeholder={t("bodyPlaceholder")}
-                  onChange={(e) => write({ body: e.target.value })}
-                />
-              </Field>
-              {overtaken && <p className="edit-overtaken">{t("overtaken")}</p>}
-              <div className="task-editor-foot">
-                <button type="button" className="btn ghost mini" disabled={saving} onClick={stopEdit}>
-                  {t("common:action.cancel")}
-                </button>
-                <button type="submit" className="btn primary mini" disabled={saving}>
-                  {t("common:action.save")}
-                </button>
-              </div>
-            </form>
-          ) : card.body.trim() ? (
-            <Fold>
-              <div className="md">
-                <MarkdownBody text={card.body} names={names} />
-              </div>
-            </Fold>
-          ) : bodyMissing ? null : (
-            <p className="quiet">{t("noBody")}</p>
-          )}
-
-          {waiting.length > 0 && (
-            <div className="task-flags-row">
-              {waiting.map((wid) => (
-                <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid)}>
-                  <Icon name="clock" size={16} />
-                  <span>{t("waitsOnDetail", { id: wid })}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <CardLinks card={card} cards={cards} />
+        <CardLinks card={card} cards={cards} omitWaiting={waiting} busy={busy} />
 
         <Related card={card} messages={messages} forms={forms} />
 
         <section className="task-history">
           <QuietLine open={recordOpen} onClick={() => setRecordOpen(!recordOpen)}>
-            {t("record")}
+            {t(card.usage ? "recordUsage" : "record")}
           </QuietLine>
-          {recordOpen && (
+          <Unfold open={recordOpen}>
             <div className="task-record">
               {card.usage && (
                 <div className="task-usage" {...tip(t("usage.hint"))}>
@@ -422,15 +627,15 @@ export function TaskDetail({ card }: { card: Card }) {
               )}
               <small className="task-facts-line">
                 <span {...tip(fullTime(card.created_at))}>
-                  {t("facts.created")} {card.created_by} {hhmm(card.created_at)}
+                  {t("facts.created")} {shownName(card.created_by)} {shortWhen(card.created_at)}
                 </span>
                 {" · "}
                 <span {...tip(fullTime(card.updated_at))}>
-                  {done && !dropped ? t("facts.finished") : t("facts.updated")} {hhmm(card.updated_at)}
+                  {done && !dropped ? t("facts.finished") : t("facts.updated")} {shortWhen(card.updated_at)}
                 </span>
               </small>
             </div>
-          )}
+          </Unfold>
         </section>
       </div>
 
@@ -487,7 +692,9 @@ function Related({ card, messages, forms }: { card: Card; messages: Message[]; f
             {m.kind !== "system" && <Avatar form={forms[m.sender]} seed={`${card.group_id}:${m.sender}`} size="sm" />}
             {m.kind !== "system" && <span className="task-msg-sender">{shownName(m.sender)}</span>}
             <span className="task-msg-text clip">{relatedText(m).slice(0, 160)}</span>
-            <time>{hhmm(m.created_at)}</time>
+            <time dateTime={m.created_at} {...tip(fullTime(m.created_at))}>
+              {shortWhen(m.created_at)}
+            </time>
           </button>
         ))}
         {related.length > RELATED_SHOWN && (
