@@ -4,8 +4,8 @@ import type { Action, Card, Group, Member, Message, Run } from "../../lib/api";
 import { liveKey } from "../../lib/store";
 import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../../lib/threads";
 import { floorThreads } from "../office/band/who";
-import { currentAction, subject, waitingText } from "../runs/format";
 import { doing } from "../office/seats";
+import { currentAction, subject, waitingText } from "../runs/format";
 
 /** `run`: somebody is at work on it now. `begun`: in progress, but nobody is at it. `next`: it can start. `later`: it
  *  waits for other tasks. */
