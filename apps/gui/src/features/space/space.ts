@@ -384,7 +384,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       const memory: Memory = { at: new Map(), air };
       const { s, fill } = whole([...arrange(shapes, links, memory, size).values()]);
       const px = Math.exp(s);
-      const [gap, name] = [tall / (px * 0.7), wide / (px * 0.9)];
+      const [gap, name] = [tall / (px * 0.5), wide / (px * 0.9)];
       const good = px * Math.min(1, air.gap / gap) * Math.min(1, air.name / name);
       if (good > best) {
         best = good;

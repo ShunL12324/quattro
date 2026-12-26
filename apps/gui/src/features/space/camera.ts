@@ -2,11 +2,9 @@
 // logarithm of the pixels for one unit at that point).
 import { PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
 
-/** A picture lower than this shows the whole project until a thread is chosen in it. */
-export const LOW = 300;
 const FOV = 28;
 /** How steeply it looks down: a map is read like a plan. */
-export const PITCH = 0.82;
+export const PITCH = 0.62;
 const TAN = Math.tan((FOV * Math.PI) / 360);
 
 export const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(high, x));

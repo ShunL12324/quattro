@@ -37,10 +37,10 @@
   position: absolute;
   z-index: 1;
   inset: 0 0 auto;
-  height: 110px;
+  height: 96px;
   background: currentcolor;
   color: var(--space-air);
-  mask-image: linear-gradient(#000 40%, transparent);
+  mask-image: linear-gradient(#000 60%, transparent);
   pointer-events: none;
   content: "";
 }
@@ -123,8 +123,6 @@
   box-sizing: border-box;
   overflow: visible;
   font: var(--meta);
-  font-size: calc(var(--text-meta) * 11.5 / 12);
-  line-height: calc(var(--text-meta) * 1.25);
   text-align: start;
 }
 
@@ -133,17 +131,8 @@
   overflow: visible;
   font: inherit;
   line-height: inherit;
-  color: var(--ink);
-  white-space: normal;
-}
-
-.space-step b {
   font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-
-:is(.space-step.is-wait, .space-step.is-free, .space-step.is-done) span {
-  color: var(--muted);
+  color: var(--ink);
 }
 
 /* fixed over the picture: the goal and how far it is (hud.ts reckons with the measures) */
@@ -152,7 +141,6 @@
   z-index: 1;
   inset: 6px 10px auto;
   font: var(--meta);
-  line-height: calc(var(--text-meta) * 1.5);
   color: var(--muted);
   pointer-events: none;
 }
@@ -191,18 +179,16 @@
 
 .space-goal {
   display: flex;
-  gap: 14px;
+  gap: var(--md);
   align-items: baseline;
-  margin: 4px 6px 0;
+  margin: var(--xs) var(--tight) 0;
 }
 
 .space-goal b {
   flex: 1;
   overflow: hidden;
-  max-height: calc(var(--text-label) * 40 / 13);
-  font-size: calc(var(--text-label) * 14 / 13);
-  font-weight: var(--weight-medium);
-  line-height: calc(var(--text-label) * 20 / 13);
+  max-height: calc(var(--line-item) * 2);
+  font: var(--emphasis);
   color: var(--ink);
 }
 
@@ -213,8 +199,8 @@
 
 .space-ticks {
   display: flex;
-  gap: 3px;
-  margin: 5px 6px 4px;
+  gap: var(--hair);
+  margin: var(--xs) var(--tight);
 }
 
 .space-ticks[hidden] {
@@ -224,17 +210,17 @@
 .space-ticks i {
   flex: 1;
   height: 3px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--surface-meter-strong);
 }
 
 .space-ticks i[data-full] {
-  background: color-mix(in srgb, var(--ink) 62%, transparent);
+  background: var(--dot-stopped);
 }
 
 .space-why {
   overflow: hidden;
-  margin: 0 6px;
+  margin: 0 var(--tight);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -254,13 +240,11 @@
   inset: auto 8px 8px;
   box-sizing: border-box;
   overflow-y: auto;
-  padding: 6px;
-  border-radius: 14px;
-  background: var(--glass-body);
-  box-shadow: var(--glass-depth);
-  backdrop-filter: var(--glass-filter);
+  padding: var(--tight);
+  border-radius: var(--r-card);
+  background: var(--surface-over);
+  box-shadow: var(--depth-over);
   font: var(--meta);
-  line-height: calc(var(--text-meta) * 17 / 12);
   color: var(--muted);
   cursor: default;
 }
@@ -274,8 +258,8 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
-  padding: 3px 8px 4px calc(20px + var(--space-who));
-  border-radius: 8px;
+  padding: var(--xs) var(--sm) var(--xs) calc(var(--xl) + var(--space-who));
+  border-radius: var(--r-row);
   font: inherit;
   line-height: inherit;
   color: inherit;
@@ -284,7 +268,7 @@
 
 .space-now [data-is]::before {
   position: absolute;
-  top: calc(3px + var(--text-meta) * 8.5 / 12 - 3.5px);
+  top: calc(var(--xs) + var(--line-meta) / 2 - 3.5px);
   left: 6px;
   width: 7px;
   height: 7px;
@@ -316,7 +300,7 @@
 }
 
 .space-now b {
-  margin-inline-end: 8px;
+  margin-inline-end: var(--sm);
   font-weight: var(--weight-medium);
   color: var(--ink);
 }
@@ -332,13 +316,13 @@
 .space-now .space-rest {
   float: left;
   width: auto;
-  padding-inline: 20px 12px;
+  padding-inline: var(--xl) var(--md);
 }
 
 .space-then {
   overflow: hidden;
   margin: 0;
-  padding: 3px 8px 4px 20px;
+  padding: var(--xs) var(--sm) var(--xs) var(--xl);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

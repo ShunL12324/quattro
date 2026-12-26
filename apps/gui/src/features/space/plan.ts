@@ -165,6 +165,8 @@ const SEEN = Math.sin(PITCH);
 
 const FRONT = new Set<Is | undefined>(["run", "bad", "ask", "handed", "free"]);
 const [LANE, SIDE] = [16, 18];
+/** How far a path goes on straight ahead before it swings over, of its way to the next row. */
+const SWING = 0.8;
 /** How large the plates are, the largest first that there is room for. */
 const SIZES = [1.5, 1.25, 1.05, 0.9, 0.75, 0.6];
 
@@ -192,7 +194,6 @@ export interface Node {
   down: Node[];
   i: number;
   want: number;
-  port: Map<Node, number>;
 }
 export interface Plan {
   nodes: Map<number, Node>;
@@ -248,7 +249,7 @@ function place(
   rowsBefore = was?.rank,
 ): Plan {
   const { steps, ways: edges } = map;
-  const line = (15 * u) / SEEN;
+  const line = (16 * u) / SEEN;
   // plates are measured in pixels: a map seen from further off does not make them smaller
   const big = Math.min(2.4, Math.max(1, u * 0.95));
   const blank = (id: number, key: string): Node => ({
@@ -267,16 +268,16 @@ function place(
       l: 0,
       r: 0,
     },
-    ...{ up: [], down: [], i: 0, want: 0, port: new Map<Node, number>() },
+    ...{ up: [], down: [], i: 0, want: 0 },
   });
   const make = (id: number): Node => {
     if (id === GOAL) {
-      const k = 0.9 * plate * big;
+      const k = 1.25 * plate * big;
       return { ...blank(id, "goal"), k, w: 104 * k, d: 104 * k };
     }
     const s = steps.get(id)!;
     const [front, done] = [FRONT.has(s.is), s.is === "done"];
-    const k = plate * big * (front ? 1 : done ? (id === PAST ? 0.46 : 0.34) : 0.66);
+    const k = plate * big * (front ? 1 : done ? (id === PAST ? 0.42 : 0.3) : 0.7);
     return {
       ...blank(id, String(id)),
       k,
@@ -380,6 +381,7 @@ function place(
     }
   // order in the rows: near what they are joined to
   grid.forEach((r) => r.forEach((n, i) => (n.i = i - (r.length - 1) / 2)));
+  const hot = edges.filter((e) => e.hot).map((e) => lines.get(e)!);
   const crossings = () => {
     let c = 0;
     for (const r of grid) {
@@ -387,6 +389,8 @@ function place(
       for (let i = 0; i < lines.length; i++)
         for (let j = 0; j < i; j++) if ((lines[i][0] - lines[j][0]) * (lines[i][1] - lines[j][1]) < 0) c++;
     }
+    // (the way that holds up the goal goes as straight as the others let it)
+    for (const l of hot) for (let i = 1; i < l.length; i++) c += Math.abs(l[i].i - l[i - 1].i) * 0.4;
     return c;
   };
   let best = Infinity;
@@ -405,6 +409,21 @@ function place(
     if (c < best) [best, found] = [c, grid.map((r) => [...r])];
   }
   found.forEach((r, i) => (grid[i] = r));
+  // (and that way takes the lanes that suit it best)
+  const number = (r: Node[]) => r.forEach((n, i) => (n.i = i - (r.length - 1) / 2));
+  grid.forEach(number);
+  if (!was)
+    for (const n of hot.flat().filter((n) => n.lane)) {
+      const at = grid.findIndex((r) => r.includes(n));
+      const others = grid[at].filter((o) => o !== n);
+      const costs = grid[at].map((_, i) => {
+        grid[at] = others.toSpliced(i, 0, n);
+        number(grid[at]);
+        return crossings();
+      });
+      grid[at] = others.toSpliced(costs.indexOf(Math.min(...costs)), 0, n);
+      number(grid[at]);
+    }
   const spread = (r: Node[]) => {
     // two passes, from the left and from the right, and the middle of both
     const gap = (a: Node, b: Node) => a.r + b.l + SIDE;
@@ -457,16 +476,6 @@ function place(
       const to = [...n.up, ...n.down].map((o) => o.x).filter((x) => Math.abs(x - n.x) < 26 && fits(x));
       if (to.length) n.x = to.sort((p, q) => Math.abs(p - n.x) - Math.abs(q - n.x))[0];
     });
-  // where the paths come in, side by side; one that comes straight stays straight
-  for (const r of grid)
-    for (const n of r) {
-      const from = [...n.down].sort((a, b) => a.x - b.x);
-      const wide = n.id === GOAL ? 0 : n.w * 0.4;
-      const step = from.length > 1 ? Math.min(11, wide / (from.length - 1)) : 0;
-      const same = from.findIndex((o) => Math.abs(o.x - n.x) < 4);
-      const mid = same < 0 || n.id === GOAL ? (from.length - 1) / 2 : same;
-      n.port = new Map(from.map((o, i): [Node, number] => [o, n.lane ? n.x : n.x + (i - mid) * step]));
-    }
   // the rows, from the viewer to the goal
   // (a row stays as deep as it was: what finishes in it moves nothing)
   const kept: Kept = { x: new Map(), rank, rows: new Map(), box: [0, 0] };
@@ -483,6 +492,8 @@ function place(
     kept.rows.set(names[i], { deep: deep[i], words: words[i], small: small[i] });
     for (const n of r) kept.x.set(n.key, n.x);
   });
+  // (who stands at a step is not to hide where its path goes on)
+  const stood = grid.map((r) => r.some((n) => n.big));
   const share = grid.slice(1).map((_, i) => (small[i] && small[i + 1] ? 0.25 : 1));
   const parts = share.reduce((a, b) => a + b, 0);
   let z = 0;
@@ -491,8 +502,8 @@ function place(
       // (a path that goes far to the side needs some way for it)
       const far = Math.max(0, ...grid[i - 1].flatMap((n) => n.up.map((o) => Math.abs(o.x - n.x))));
       const free =
-        (small[i] && small[i - 1] ? 22 : 40) +
-        Math.min(70, far * 0.22) +
+        (small[i] && small[i - 1] ? 44 : stood[i - 1] ? 130 : 64) +
+        Math.min(110, far * 0.35) +
         Math.min(90 * u, (spare * share[i - 1]) / parts);
       z -= deep[i - 1] / 2 + free + words[i] + deep[i] / 2;
     }
@@ -509,14 +520,15 @@ function place(
     for (let i = 1; i < line.length; i++) {
       const b = line[i];
       const row = rowOf.get(e.a)! + i;
-      const x = b.lane ? b.x : b.port.get(line[i - 1])!;
+      const { x } = b;
       const [x0] = p[p.length - 1];
       // between two rows it swings over; beside plates and words it is straight
       const [z0, z1] = [grid[row - 1][0].z - deep[row - 1] / 2, grid[row][0].z + deep[row] / 2 + words[row]];
       if (Math.abs(x - x0) > 1)
         for (let j = 0; j <= 14; j++) {
           const t = j / 14;
-          p.push([x0 + (x - x0) * t * t * (3 - 2 * t), z0 + (z1 - z0) * t]);
+          const away = 3 * t * (1 - t) * ((1 - t) * SWING + t * (1 - SWING)) + t ** 3;
+          p.push([x0 + (x - x0) * t * t * (3 - 2 * t), z0 + (z1 - z0) * away]);
         }
       if (i === joins) break;
       if (i === line.length - 1) p.push([x, b.z + b.d / 2 + (b.id === GOAL ? 8 : 4)]);
@@ -528,7 +540,8 @@ function place(
   const x0 = Math.min(...every.map((n) => n.x - n.l), was?.box[0] ?? Infinity);
   const x1 = Math.max(...every.map((n) => n.x + n.r), was?.box[1] ?? -Infinity);
   kept.box = [x0, x1];
-  const [z0, z1] = [z - deep[deep.length - 1] / 2, deep[0] / 2 + words[0]];
+  // (at the goal somebody stands: they are taller than it is deep)
+  const [z0, z1] = [z - deep[deep.length - 1] / 2 - (map.goal ? 45 * plate * big : 0), deep[0] / 2 + words[0]];
   // where the work is: a low panel shows from there to the goal
   const first = grid.findIndex((r) => r.some((n) => FRONT.has(steps.get(n.id)?.is) && n.id !== GOAL));
   const front = first > 0 ? grid[first][0].z + deep[first] / 2 + words[first] + 18 : z1;
@@ -543,8 +556,9 @@ function place(
   return {
     nodes,
     ways,
-    w: (x1 - x0) * wider,
-    d: z1 - z0,
+    // (a few loose tasks do not fill the panel)
+    w: Math.max((x1 - x0) * wider, map.goal ? 0 : 420 * big),
+    d: Math.max(z1 - z0, map.goal ? 0 : 300 * big),
     split: split.length - rows.length - (map.goal ? 1 : 0),
     low,
     kept,
@@ -571,7 +585,7 @@ export function arrange(map: Route, need: Map<number, number>, size: Panel, befo
   const low = size.h < 420;
   const long = (at: Plan) => (low ? at.front + at.d / 2 : at.d);
   // (the near end is seen larger than the middle)
-  const scale = (at: Plan) => Math.min(w / (at.w * 1.04), h / (long(at) * SEEN * 1.08), 1.25);
+  const scale = (at: Plan) => Math.min(w / (at.w * 1.04), h / (long(at) * SEEN * 1.08), map.goal ? 1.25 : 0.8);
   const lay = (plate: number, s: number, spare = 0, was?: Kept, rank?: Map<number, number>) =>
     place(map, need, plate, w / s, (1.06 * (size.text ?? 1)) / s, spare, low, was, rank ?? was?.rank);
   // (a panel with height to spare gives it to the paths)
