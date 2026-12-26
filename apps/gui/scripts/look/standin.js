@@ -84,6 +84,10 @@
     const [engine, does] = [["claude", "codex", "agy"][i % 3], on(["edit", "run", "read"][i % 3], "src/shop.ts", i)];
     TEAM.push(seat(13 + i, name, engine, "Shop", i % 5 < 3 ? "working" : "idle", i % 5 < 3 ? does : null));
   }
+  // (a calm hour: one at work, one asks the boss, the others rest: `--quiet`)
+  if (window.lookQuiet)
+    for (const m of TEAM)
+      if (!["Mei", "Xiaoyu"].includes(m.name)) Object.assign(m, { status: "idle", action: null, waiting: null });
   const STARTED = { Lin: 2, Mei: 23, Jun: 8, Hao: 41, Rui: 12, Bo: 5 };
   const RECENT = {
     Lin: [
@@ -214,6 +218,24 @@ The account pages, the mails, and how prices are worked out.`;
     card(38, "Help page: change or cancel an order", "done", "Tao", 118),
     card(37, "Buttons in the cart are large enough for a thumb", "done", "Fang", 190),
   ];
+  // (and what a project has finished after some weeks)
+  if (window.lookQuiet) {
+    const DONE = [
+      "Delivery days on the product page",
+      "The menu closes with Escape",
+      "Order numbers in every mail",
+      "A clear message when a card is declined",
+      "Search finds names with accents",
+      "Invoices as PDF",
+      "Pictures of products load at the right size",
+      "One address book for all orders",
+      "The cart keeps its content for 30 days",
+      "Opening hours on the contact page",
+    ];
+    const who = ["Mei", "Jun", "Hao", "Rui", "Bo", "Fang", "Yan"];
+    for (let i = 0; i < 118; i++)
+      cards.push(card(400 - i, DONE[(i * 7) % 10], "done", who[(i * 3) % 7], 300 + i * i * 6));
+  }
 
   const DIFF = `diff --git a/src/checkout/CheckoutForm.tsx b/src/checkout/CheckoutForm.tsx
 index 81c0f4a..5d11e90 100644
@@ -488,6 +510,7 @@ index 81c0f4a..5d11e90 100644
     threads: true,
     ...(gid === MAIN ? {} : { project: MAIN }),
     ...more,
+    ...(window.lookQuiet && more.at_work ? { at_work: more.at_work.filter((n) => n === "Mei") } : {}),
   });
   const busy = TEAM.filter((m) => !MORE.includes(m.name) && m.status === "working").map((m) => m.name);
   const groups = [

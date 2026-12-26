@@ -14,7 +14,6 @@
 .work-list {
   min-height: 0;
   padding: var(--panel-pad);
-  border-top: var(--divider-column);
   container-type: inline-size;
 }
 
