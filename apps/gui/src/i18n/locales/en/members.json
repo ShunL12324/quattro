@@ -12,8 +12,8 @@
     "add": "Add a member yourself (the lead usually recruits as needed)",
     "error": "Failed",
     "stopped": "Stopped",
-    "resting": "Resting",
-    "fold": "Show or hide the team"
+    "restingCount_one": "{{count}} resting",
+    "restingCount_other": "{{count}} resting"
   },
   "waiting": {
     "card": "Waiting on #{{card}} {{what}}",

@@ -4,8 +4,24 @@ import { type Act } from "../live/acts";
 import { loadKit } from "../live/figures";
 import { callClip, Life, PICK, PUT } from "../live/life";
 import { P } from "../live/poses";
-import { type Corner, DEEP, ground, PITCH, type Plan, planOf, ROW, type Seat, seat, seen, type Spot } from "./plan";
+import {
+  type Corner,
+  DEEP,
+  type Eye,
+  fit,
+  Lens,
+  PITCH,
+  type Plan,
+  planOf,
+  ROW,
+  type Seat,
+  seat,
+  type Spot,
+  TILT,
+  TILTS,
+} from "./plan";
 import { type Rgb, Stage } from "./scene";
+import { hourOf, lightAt } from "./sun";
 import { type Shape } from "./things";
 import { type Block as Solid, round, smooth } from "./way";
 
@@ -43,30 +59,30 @@ export interface PersonPlace {
   name: string;
   x: number;
   y: number;
+  /** So many px a unit has there. */
+  k: number;
   shown: number;
   walks: boolean;
   /** Where the floor is free under somebody whose back is seen; their word is there, not over who sits opposite. */
   under: number | null;
 }
-export interface View {
-  scale: number;
-  /** Whether the floor goes on beyond a side. */
-  left: boolean;
-  right: boolean;
-}
 export interface Calls {
+  /** What it is an office of: it is seen from the same side again. */
+  place: string;
   theme: "dark" | "light";
   /** Where the file of the figures is, if not beside the app. */
   people?: string;
-  /** Where the page writes, over the host: the wheel turns the floor there too. */
+  /** Where the page writes, over the host: the mouse turns the floor there too. */
   words?: HTMLElement | null;
   onGroup(id: string): void;
   onPerson(name: string): void;
+  /** On the bare floor. */
+  onBare(): void;
   onHover(id: string | null, name: string | null): void;
   /** There is no graphics card to speak of: nothing will be seen here, the places are still told. */
   onFail?(): void;
   /** Whenever something is somewhere else. */
-  onPlace(groups: GroupPlace[], people: PersonPlace[], view: View): void;
+  onPlace(groups: GroupPlace[], people: PersonPlace[]): void;
 }
 export interface Floor {
   set(state: FloorState): void;
@@ -74,8 +90,6 @@ export interface Floor {
   look(id: string | null, how?: { from?: DOMRect; ms?: number }): void;
   /** Something that has just happened: a call between people, or work taken to somebody. */
   act(act: Act): void;
-  /** On to what is beyond a side. */
-  side(to: -1 | 1): void;
   theme(to: "dark" | "light"): void;
   stop(): void;
 }
@@ -93,6 +107,21 @@ const SETTLES = 1.8;
 const [CALL, CALLERS] = [7, 4];
 /** Whoever is free goes for a coffee: one of them every so often (ms), and stays so long (s). */
 const [THIRST, DRINKS] = [24_000, 7];
+
+/** How it is turned: `turn` and `tilt` as in `Eye`, so many times closer than everybody in view, to this place. */
+interface Hold {
+  turn: number;
+  tilt: number;
+  zoom: number;
+  x: number;
+  y: number;
+}
+const FRONT_VIEW: Hold = { turn: 0, tilt: TILT, zoom: 1, x: 0, y: 0 };
+const CLOSEST = 2.6;
+/** How soon a turn runs out, and how soon the view is where the wheel or a double click sends it. */
+const [RUNS_OUT, FOLLOWS] = [3.4, 9];
+/** How each office was left. */
+const kept = new Map<string, Hold>();
 
 /** Moves softly from one value to the next. */
 class Soft {
@@ -160,6 +189,7 @@ const local = (s: { x: number; y: number; a: number }, x: number, y: number): Sp
   s.x + x * Math.cos(s.a) - y * Math.sin(s.a),
   s.y + x * Math.sin(s.a) + y * Math.cos(s.a),
 ];
+const linear = (c: Rgb) => c.map((x) => x ** 2.2) as unknown as Rgb;
 const mix = (a: Rgb, b: Rgb, k: number): Rgb => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k) as unknown as Rgb;
 
 /** What stands in place of a block of desks, around its middle; the last two of `spots` are how long and deep. */
@@ -231,14 +261,20 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   let state: FloorState | null = null;
   let near: string | null = null;
   let pointed: { id: string | null; name: string | null } = { id: null, name: null };
-  /** How far the view is moved to the side, in units. */
-  let slid = 0;
-  let drag: { x: number; from: number; on: boolean } | null = null;
+  /** How it is turned now, and how it will be; what is left of a push (radians a second). */
+  let hold: Hold = kept.get(calls.place) ?? FRONT_VIEW;
+  let want: Hold = hold;
+  let spin = 0;
+  let drag: { id: number; x: number; y: number; at: number; on: boolean } | null = null;
   const desks = new Map<string, Desk>();
   const bodies = new Map<string, Body>();
   const states = new Map<string, State>();
-  /** What is seen: the middle and the length of a px. */
-  let view = { u: 0, v: 0, px: 1 / 60 };
+  let view: Eye = { ...FRONT_VIEW, far: 20, cx: 0, cy: 0 };
+  let lens = new Lens(view, 1, 1);
+  const see = (eye: Eye) => {
+    view = eye;
+    lens = new Lens(eye, width, height);
+  };
   let trip: { from: typeof view; since: number; ms: number } | null = null;
   let paint = { floor: [0, 0, 0] as Rgb, work: [0, 0, 0] as Rgb, ask: [0, 0, 0] as Rgb, failed: [0, 0, 0] as Rgb };
 
@@ -262,20 +298,28 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     pen.fillRect(0, 0, 1, 1);
     probe.remove();
     const [r, g, b] = pen.getImageData(0, 0, 1, 1).data;
-    const page: Rgb = [r / 255, g / 255, b / 255];
     const dark = theme === "dark";
-    const ink: Rgb = dark ? [1, 1, 1] : [0.09, 0.1, 0.2];
-    // (the floor is the page itself; only what stands on it shows. Colour is for what needs somebody)
-    const patch = page;
+    // (lighter than the page, so that shadows are seen on it)
+    const page = linear([r / 255, g / 255, b / 255]);
+    const floor = dark ? mix(page, [0.2, 0.185, 0.17], 0.8) : mix(page, [0.74, 0.7, 0.65], 0.75);
     paint = {
-      floor: patch,
-      work: mix(patch, ink, 0.05),
-      ask: mix(patch, dark ? [0.86, 0.6, 0.2] : [0.96, 0.7, 0.24], dark ? 0.24 : 0.3),
-      failed: mix(patch, dark ? [0.86, 0.3, 0.27] : [0.93, 0.36, 0.32], dark ? 0.26 : 0.26),
+      floor,
+      work: mix(floor, dark ? [0.4, 0.42, 0.47] : [0.5, 0.56, 0.66], 0.35),
+      ask: mix(floor, [0.88, 0.5, 0.08], 0.55),
+      failed: mix(floor, [0.8, 0.12, 0.09], 0.5),
     };
-    stage?.dress([...ink, 0], patch, dark ? 1.5 : 1, dark ? "#a9c6ea" : "#cfe0f3");
+    stage?.dress(floor, dark ? "#a9c6ea" : "#cfe0f3");
+    daylight();
     for (const d of desks.values()) tint(d);
   }
+  function daylight() {
+    stage?.light(lightAt(hourOf(new Date()), theme === "dark" ? 0.25 : 1));
+  }
+  /** The sun goes on, a little every few minutes. */
+  const sundial = setInterval(() => {
+    daylight();
+    if (awake()) paintNow();
+  }, 120_000);
   function tint(d: Desk) {
     const group = sitsAt.get(d.key)?.who.at ?? null;
     const is = group === null ? undefined : states.get(group);
@@ -294,7 +338,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   function arrange(softly: boolean) {
     if (!width || !height || !state) return;
     plan = planOf(state.people.length, width, height);
-    slid = max(-plan.far, min(plan.far, slid));
+    const [xs, ys] = [0, 1].map((i) => [...plan!.seats, ...plan!.corners].map((p) => abs([p.x, p.y][i])));
+    stage?.wide(max(...xs) + 1.1, max(...ys) + 1.1);
     const wanted = new Set(plan.seats.map((s) => s.key));
     for (const key of desks.keys()) if (!wanted.has(key)) desks.delete(key);
     for (const s of plan.seats) {
@@ -339,32 +384,36 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     }
     for (const d of desks.values()) tint(d);
   }
-  /** What is to be seen: all of it, or as much as fits around the desks of the open thread. */
-  function goal(): typeof view {
-    const [k, far] = [plan?.scale ?? 60, plan?.far ?? 0];
-    const mine = near === null || !far ? [] : [...sitsAt.values()].filter((b) => b.who.at === near).map((b) => b.at!.x);
-    const u = mine.length ? (max(...mine) + min(...mine)) / 2 : slid;
-    return { u: max(-far, min(far, u)), v: plan?.v ?? 0, px: 1 / k };
+  /** What is to be seen: everybody from this side, or closer to a place. */
+  function goal(): Eye {
+    if (!plan) return view;
+    const { turn, tilt, zoom } = hold;
+    const { full: _, ...all } = fit(plan, turn, tilt, width, height);
+    return { ...all, ...within(hold), far: all.far / zoom };
   }
-  const screen = (u: number, v: number) => ({
-    x: width / 2 + (u - view.u) / view.px,
-    y: height / 2 - (v - view.v) / view.px,
-  });
-  const onScreen = (x: number, y: number, z = 0) => screen(...seen(x, y, z));
+  /** The place it is close to, no farther out than there is something. */
+  function within({ x, y, zoom }: Hold) {
+    const far = plan ? max(...plan.seats.map((s) => hypot(s.x, s.y))) + 0.8 : 0;
+    const k = min(1, (far * (1 - 1 / zoom)) / (hypot(x, y) || 1));
+    return { x: x * k, y: y * k };
+  }
+  const onScreen = (x: number, y: number, z = 0) => lens.at(x, y, z);
 
   function tell() {
-    const k = 1 / view.px;
     const inside = (x: number) => max(0, min(1, (min(x, width - x) - 14) / 30));
     const people: PersonPlace[] = [];
     const groups = new Map<string, GroupPlace>();
     for (const b of bodies.values()) {
       if (!b.seen.to) continue;
       const p = onScreen(b.x, b.y, upright(b) ? 1.5 : 1.22);
-      const under = b.at?.side === 1 && !b.steps.length ? onScreen(b.x, b.y).y + 0.34 * k : null;
+      const { k } = p;
+      const back = b.at && !b.steps.length && Math.cos(b.at.a + view.turn) < -0.5;
+      const under = back ? onScreen(b.x, b.y).y + 0.34 * k : null;
       people.push({
         name: b.who.name,
         x: p.x,
         y: p.y,
+        k,
         shown: inside(p.x) * b.seen.value,
         walks: b.steps.length > 0,
         under,
@@ -391,8 +440,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         });
     }
     for (const g of groups.values()) g.shown = inside(max(g.left + 40, min(g.right - 40, width / 2)));
-    const far = near === null ? (plan?.far ?? 0) : 0;
-    calls.onPlace([...groups.values()], people, { scale: k, left: slid > -far + 0.05, right: slid < far - 0.05 });
+    calls.onPlace([...groups.values()], people);
   }
 
   // -------------------------------------------------------------------------------------------------------- people
@@ -508,7 +556,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     run();
   }
   /** Whoever has a question turns to the one who looks at the picture. */
-  const faces = (b: Body, at: Desk) => (b.who.does === "ask" ? 0 : at.a);
+  const faces = (b: Body, at: Desk) => (b.who.does === "ask" ? -view.turn : at.a);
   function settle(b: Body) {
     b.coffee = null;
     b.until = clock + SETTLES;
@@ -559,7 +607,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     if (ms && !calm()) trip = { from: { ...view }, since: now, ms };
     else {
       trip = null;
-      view = goal();
+      see(goal());
     }
     run();
   }
@@ -574,18 +622,39 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   const awake = () => visible && !document.hidden && width > 0;
   const away = (b: Body | undefined) => near !== null && b?.who.at !== near;
 
+  /** A push runs out, and the view goes where it was sent. Returns whether it moved. */
+  function turning(dt: number) {
+    if (spin && !drag) {
+      if (calm() || abs(spin) < 0.03) spin = 0;
+      const by = (spin * (1 - Math.exp(-RUNS_OUT * dt))) / RUNS_OUT;
+      spin *= Math.exp(-RUNS_OUT * dt);
+      [hold, want] = [
+        { ...hold, turn: hold.turn + by },
+        { ...want, turn: want.turn + by },
+      ];
+      kept.set(calls.place, want);
+      if (hold.turn === want.turn && hold.zoom === want.zoom) return true;
+    }
+    if (hold === want) return false;
+    const k = 1 - Math.exp(-FOLLOWS * dt);
+    const keys = ["turn", "tilt", "zoom", "x", "y"] as const;
+    const next = { ...hold };
+    for (const key of keys) next[key] += (want[key] - hold[key]) * k;
+    hold = keys.every((key) => abs(want[key] - next[key]) < 0.002) ? want : next;
+    return true;
+  }
+
   /** One moment further. Returns whether something is on its way. */
   function step(now: number, dt: number): boolean {
-    let busy = false;
+    let busy = turning(dt);
     if (trip) {
       const t = min(1, (now - trip.since) / trip.ms);
-      const to = goal();
-      const k = ease(max(0, t));
-      const { from } = trip;
-      view = { u: from.u + (to.u - from.u) * k, v: from.v + (to.v - from.v) * k, px: from.px + (to.px - from.px) * k };
+      const [to, k, { from }] = [goal(), ease(max(0, t)), trip];
+      const at = (key: "x" | "y" | "far" | "cx" | "cy") => from[key] + (to[key] - from[key]) * k;
+      see({ ...to, x: at("x"), y: at("y"), far: at("far"), cx: at("cx"), cy: at("cy") });
       if (t >= 1) trip = null;
       busy = true;
-    }
+    } else if (busy) see(goal());
     for (const [name, b] of bodies) {
       if (b.call && clock >= b.call.to) [b.call, b.until] = [null, clock + SETTLES];
       busy = b.seen.step(dt, 8) || busy;
@@ -595,7 +664,9 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       }
       const s = b.steps[0];
       if (!s) {
+        const was = b.a;
         if (b.at) b.a = turned(b.a, faces(b, b.at), dt);
+        busy = b.a !== was || busy;
         continue;
       }
       busy = true;
@@ -652,13 +723,15 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   /** Whether something so wide around a place is in the picture. */
   const inside = (x: number, y: number, r: number) => {
     const p = onScreen(x, y);
-    const far = r / view.px;
-    return p.x > -far && p.x < width + far && p.y > -far && p.y < height + 2 * far;
+    const far = r * p.k;
+    return p.k < 2000 && p.x > -far && p.x < width + far && p.y > -far && p.y < height + 2 * far;
   };
   /** Somebody in the picture who moves. */
   let alive = false;
 
-  function draw() {
+  /** When the shadows were made. */
+  let shaded = 0;
+  function draw(moved = true) {
     alive = false;
     if (!stage) return;
     const pale = near === null ? 0.3 : 0.5;
@@ -668,7 +741,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       for (const [shape, x, y, a] of CORNERS[b.is].things) {
         stage.thing(shape, b.x + x, b.y + y, a, 1, pale);
         const shade = SHADE[shape];
-        if (shade) stage.spot(b.x + x, b.y + y, ...shade);
+        if (shade) stage.spot(b.x + x, b.y + y, shade[0], shade[1], shade[2] * 1.4);
       }
     for (const d of desks.values()) {
       if (!inside(d.x, d.y, 1.6)) continue;
@@ -684,12 +757,14 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
         );
         stage.patch(d.x, d.y - back * 0.16, PITCH / 2, 0.72, tone, d.mark.value);
       }
-      stage.thing("desk", d.x, d.y, d.a, 1, dim, d.lit.value, Math.floor(d.page) % 512);
+      const at = [d.x, d.y, d.a, d.lit.value] as const;
+      stage.thing("desk", d.x, d.y, d.a, 1, dim, d.lit.value, Math.floor(d.page) % 512, at);
       const chair = local(d, 0, 0.46 * d.out.value);
-      stage.thing("chair", chair[0], chair[1], d.a, 1, dim);
+      stage.thing("chair", chair[0], chair[1], d.a, 1, dim, 0, 0, at);
+      if (d.lit.value) stage.pool(d.x, d.y, 2.7, 2.7, d.lit.value);
       const under = local(d, 0, -0.5);
-      stage.spot(under[0], under[1], 1.6, 0.95, 0.24 * dark);
-      stage.spot(chair[0], chair[1], 0.95, 0.9, 0.24 * dark);
+      stage.spot(under[0], under[1], 1.6, 0.95, 0.4 * dark);
+      stage.spot(chair[0], chair[1], 0.95, 0.9, 0.36 * dark);
     }
     let big = 0;
     for (const b of bodies.values()) if (b.life?.big) big++;
@@ -715,11 +790,21 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       // (somebody on their way is nobody's)
       const dim = b.steps.length ? 0 : max(b.who.does === "free" && !b.call ? 0.28 : 0, away(b) ? 0.42 : 0);
       b.dim += (dim - b.dim) * 0.2;
-      const desk = b.at && { x: b.at.x, y: b.at.y, a: b.at.a, drink: b.seed % 4 };
+      const desk = b.at && {
+        x: b.at.x,
+        y: b.at.y,
+        a: b.at.a,
+        drink: b.seed % 4,
+        lit: desks.get(b.at.key)?.lit.value ?? 0,
+      };
       stage.person(figure, pose, b.x, b.y, b.a, b.seen.value, b.dim, pose[P.headset] > 0.3, desk);
       if (b.steps.length) stage.spot(b.x, b.y, 0.66, 0.6, 0.42 * b.seen.value);
     }
-    stage.draw(view.u, view.v, 1 / view.px, width, height);
+    // (whoever only types throws the same shadow for a while)
+    const now = performance.now();
+    const fresh = moved || now - shaded > 400;
+    if (fresh) shaded = now;
+    stage.draw(view, width, height, fresh);
   }
 
   const gaps: number[] = [];
@@ -751,10 +836,10 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     drawn = at;
     beat = calm() ? 0 : dt;
     clock += beat;
-    const was = `${view.u} ${view.v} ${view.px}`;
+    const was = view;
     settled = !step(at, dt);
-    draw();
-    if (was !== `${view.u} ${view.v} ${view.px}` || !settled) tell();
+    draw([...bodies.values()].some((b) => b.steps.length > 0));
+    if (was !== view || !settled) tell();
     if (!settled || (alive && beat)) run();
   }
   /** Draws now, between two pictures: after a new size the canvas would be empty until the next. */
@@ -774,14 +859,13 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     let front = -Infinity;
     for (const b of bodies.values()) {
       const p = onScreen(b.x, b.y);
-      const high = (upright(b) ? 1.42 : 1.16) * 0.86;
-      if (abs(x - p.x) > 0.25 / view.px || y > p.y + 0.12 / view.px || y < p.y - high / view.px) continue;
+      const high = (upright(b) ? 1.42 : 1.16) * lens.high + 0.1;
+      if (abs(x - p.x) > 0.25 * p.k || y > p.y + 0.12 * p.k || y < p.y - high * p.k) continue;
       if (p.y > front) [best, front] = [b, p.y];
     }
     if (best) return { id: best.who.at, name: best.who.name };
-    const [u, v] = [view.u + (x - width / 2) * view.px, view.v - (y - height / 2) * view.px];
     for (const z of [0, 0.5]) {
-      const [gx, gy] = ground(u, v - z * 0.857);
+      const [gx, gy] = lens.floor(x, y, z);
       for (const b of sitsAt.values()) {
         const { x: dx, y: dy, side } = b.at!;
         if (b.who.at !== null && abs(gx - dx) < PITCH / 2 && abs(gy - dy - (side ? 0.16 : -0.16)) < 0.72)
@@ -797,50 +881,67 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
   function point(to: typeof pointed) {
     if (to.id === pointed.id && to.name === pointed.name) return;
     pointed = to;
-    host.style.cursor = to.id !== null || to.name !== null ? "pointer" : "";
+    host.style.cursor = to.id !== null || to.name !== null ? "pointer" : "grab";
     calls.onHover(to.id, to.name);
-  }
-  const canSlide = () => near === null && !!plan?.far;
-  function slide(to: number) {
-    const next = max(-plan!.far, min(plan!.far, to));
-    if (next === slid) return false;
-    slid = next;
-    return true;
   }
   let dragged = false;
   const on = { signal: over.signal };
-  host.addEventListener(
-    "pointerdown",
-    (e) => {
-      dragged = false;
-      if (e.button === 0 && canSlide()) drag = { x: e.clientX, from: slid, on: false };
-    },
-    on,
-  );
-  host.addEventListener(
+  /** Straight to there: the hand is on it. */
+  function held(to: Hold) {
+    hold = want = to;
+    kept.set(calls.place, to);
+    if (trip) trip = null;
+    see(goal());
+    moved();
+  }
+  for (const el of [host, calls.words]) {
+    if (!el) continue;
+    el.addEventListener(
+      "pointerdown",
+      (e) => {
+        dragged = false;
+        spin = 0;
+        if (e.button === 0) drag = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, on: false };
+      },
+      on,
+    );
+  }
+  addEventListener(
     "pointermove",
     (e) => {
-      if (drag) {
-        if (!drag.on && abs(e.clientX - drag.x) > 5) {
-          drag.on = dragged = true;
-          host.setPointerCapture(e.pointerId);
-          point({ id: null, name: null });
-        }
-        if (drag.on && slide(drag.from + (drag.x - e.clientX) * view.px)) move(0);
-        if (drag.on) return void moved();
+      if (!drag || e.pointerId !== drag.id) return;
+      const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
+      if (!drag.on) {
+        if (hypot(dx, dy) < 5) return;
+        drag.on = dragged = true;
+        host.setPointerCapture(e.pointerId);
+        point({ id: null, name: null });
+        host.style.cursor = "grabbing";
       }
-      point(hit(...place(e)));
+      // (what is in front goes along with the hand)
+      const by = dx / (width * 0.3);
+      const past = max(1, e.timeStamp - drag.at);
+      spin += ((by / past) * 1000 - spin) * min(1, past / 50);
+      spin = max(-9, min(9, spin));
+      Object.assign(drag, { x: e.clientX, y: e.clientY, at: e.timeStamp });
+      held({ ...hold, turn: hold.turn + by, tilt: max(TILTS[0], min(TILTS[1], hold.tilt + dy * 0.004)) });
     },
     on,
   );
   for (const end of ["pointerup", "pointercancel"] as const)
-    host.addEventListener(
+    addEventListener(
       end,
-      () => {
+      (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        // (held still before it was let go: it stays)
+        if (!drag.on || e.timeStamp - drag.at > 80) spin = 0;
+        if (drag.on) host.style.cursor = "grab";
         drag = null;
+        run();
       },
       on,
     );
+  host.addEventListener("pointermove", (e) => void (drag?.on || point(hit(...place(e)))), on);
   host.addEventListener("pointerleave", () => point({ id: null, name: null }), on);
   host.addEventListener(
     "click",
@@ -850,18 +951,46 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       const at = hit(...place(e));
       if (at.name !== null) calls.onPerson(at.name);
       else if (at.id !== null) calls.onGroup(at.id);
-      if (at.name !== null || at.id !== null) e.preventDefault();
+      if (at.name !== null || at.id !== null) return;
+      // (it may be the first of two, where there is a view to go back from)
+      clearTimeout(bare);
+      if (e.detail > 1) return;
+      const home = hold.zoom === 1 && hold.tilt === TILT && Math.cos(hold.turn) === 1;
+      bare = window.setTimeout(calls.onBare, home ? 0 : 280);
+    },
+    on,
+  );
+  let bare = 0;
+  host.addEventListener(
+    "dblclick",
+    (e) => {
+      const at = hit(...place(e));
+      if (dragged || at.name !== null || at.id !== null) return;
+      // back to the front, the short way round
+      want = { ...FRONT_VIEW, turn: Math.round(hold.turn / (2 * Math.PI)) * 2 * Math.PI };
+      kept.delete(calls.place);
+      run();
     },
     on,
   );
   const wheel = (e: WheelEvent) => {
-    if (!canSlide() || e.ctrlKey) return;
-    const by = abs(e.deltaX) > abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (!slide(slid + by * (e.deltaMode ? 24 : 1) * view.px)) return;
+    if (e.ctrlKey || !plan || abs(e.deltaX) > abs(e.deltaY)) return;
+    const by = e.deltaY * (e.deltaMode ? 24 : 1);
+    const zoom = max(1, min(CLOSEST, want.zoom * Math.exp(-by * 0.0016)));
+    // (at the end of it the page scrolls)
+    if (zoom === want.zoom) return;
     e.preventDefault();
-    trip = null;
-    view = goal();
-    moved();
+    // what is under the mouse stays there
+    const [x, y] = place(e);
+    const eyes = [want.zoom, zoom].map((z) => {
+      const all = fit(plan!, want.turn, want.tilt, width, height);
+      return new Lens({ ...all, ...within(want), far: all.far / z }, width, height).floor(x, y);
+    });
+    const at = within(want);
+    want = { ...want, zoom, x: at.x + eyes[0][0] - eyes[1][0], y: at.y + eyes[0][1] - eyes[1][1] };
+    want = { ...want, ...within(want) };
+    kept.set(calls.place, want);
+    run();
   };
   for (const el of [host, calls.words]) el?.addEventListener("wheel", wheel, { ...on, passive: false });
   /** The view was moved by hand: the words go along with the next picture. */
@@ -886,7 +1015,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     stage?.size(w, h, min(2, devicePixelRatio));
     arrange(false);
     // (on its way to a group: goes on, from the same place on the screen)
-    if (!trip) view = goal();
+    if (!trip) see(goal());
     paintNow();
   });
   sized.observe(host);
@@ -908,6 +1037,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       if (over.signal.aborted) return;
       stage = new Stage(canvas, all);
       colours();
+      if (state) arrange(false);
       if (width) stage.size(width, height, min(2, devicePixelRatio));
       await stage.ready();
       if (over.signal.aborted) return;
@@ -926,8 +1056,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       if (from) {
         // the same picture, seen from the box as it is now
         const to = host.getBoundingClientRect();
-        view.u += (to.left + to.width / 2 - from.left - from.width / 2) * view.px;
-        view.v -= (to.top + to.height / 2 - from.top - from.height / 2) * view.px;
+        const cx = view.cx - (to.left + to.width / 2 - from.left - from.width / 2);
+        see({ ...view, cx, cy: view.cy - (to.top + to.height / 2 - from.top - from.height / 2) });
         if (to.width !== width || to.height !== height) {
           [width, height] = [host.clientWidth, host.clientHeight];
           stage?.size(width, height, min(2, devicePixelRatio));
@@ -939,9 +1069,6 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       paintNow();
     },
     act,
-    side(to) {
-      if (canSlide() && slide(slid + to * width * view.px * 0.7)) move(360);
-    },
     theme(to) {
       theme = to;
       colours();
@@ -951,6 +1078,8 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     stop() {
       over.abort();
       clearInterval(thirst);
+      clearInterval(sundial);
+      clearTimeout(bare);
       cancelAnimationFrame(frame);
       sized.disconnect();
       watched.disconnect();

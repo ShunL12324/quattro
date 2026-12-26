@@ -120,36 +120,6 @@
   color: var(--warn);
 }
 
-.band-more {
-  position: absolute;
-  bottom: var(--u3);
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--surface-notice);
-  box-shadow: var(--depth-menu);
-  color: var(--muted);
-}
-
-.band-more:hover {
-  color: var(--ink);
-}
-
-.band-more.to-right {
-  right: var(--u4);
-}
-
-.band-more.to-left {
-  left: var(--u4);
-}
-
-.band-more.to-left svg {
-  transform: rotate(180deg);
-}
-
 .band-tip {
   position: absolute;
   z-index: var(--z-menu);

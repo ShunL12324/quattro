@@ -2,7 +2,6 @@
   "overtaken": "你编辑期间，这个任务被别人改过。保存会用你写的内容覆盖对方的修改。",
   "note": "较大的工作负责人会建成任务卡，小事直接在对话里完成。",
   "allDone": "全部完成",
-  "allDoneCount": "{{done}} / {{total}} 项任务",
   "back": "任务",
   "unassigned": "未分派",
   "leftTitle": "{{name}} 已离开项目",
@@ -72,5 +71,11 @@
     "question": "有问题要问",
     "problem": "遇到问题",
     "sent_back": "退回再改"
+  },
+  "finished": {
+    "title": "已完成的任务",
+    "count_other": "已完成 {{count}}",
+    "find": "查找已完成的任务",
+    "none": "没有找到匹配的任务。"
   }
 }

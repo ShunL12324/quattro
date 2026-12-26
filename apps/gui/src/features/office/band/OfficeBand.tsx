@@ -3,7 +3,7 @@
 import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon } from "../../../design";
+import { Avatar } from "../../../design";
 import { useForms } from "../../../design/helpers";
 import { type Group, type Message, sibling } from "../../../lib/api";
 import { shownName } from "../../../lib/format";
@@ -17,7 +17,7 @@ import { Decision } from "../../chat/Decision";
 import { useNow } from "../../chat/runs";
 import { currentAction, subject, waitingText } from "../../runs/format";
 import { onAct } from "../live/acts";
-import type { Floor, GroupPlace, PersonPlace, View } from "./floor";
+import type { Floor, GroupPlace, PersonPlace } from "./floor";
 import { type Band, bandReader, type DeskGroup, FLOOR_STATE, floorThreads, type Held, hold, sumOf } from "./who";
 import { putWords, type Size, TITLE } from "./words";
 
@@ -201,21 +201,17 @@ const person = (name: string) => actions.setView("member", name);
 const URGENT = ["ask", "stuck"];
 
 function Drawn({ known, band, near, words, project, onFail }: Shown & { known: boolean; onFail: () => void }) {
-  const { t } = useTranslation("app");
   const host = useRef<HTMLDivElement>(null);
   const written = useRef<HTMLDivElement>(null);
   const titles = useRef(new Map<string, HTMLElement>());
   const tags = useRef(new Map<string, HTMLElement>());
   const sizes = useRef(new Map<string, Size>());
   const [floor, setFloor] = useState<Floor | null>(null);
-  const [more, setMore] = useState({ left: false, right: false });
   const [over, setOver] = useState<{ id: string | null; name: string | null }>({ id: null, name: null });
   const hint = useRef<HTMLDivElement>(null);
-  const places = useRef<{ groups: GroupPlace[]; people: PersonPlace[]; scale: number }>({
-    groups: [],
-    people: [],
-    scale: 60,
-  });
+  // (what is not in a thread needs no title)
+  const titled = band.groups.filter((g) => g.id !== project);
+  const places = useRef<{ groups: GroupPlace[]; people: PersonPlace[] }>({ groups: [], people: [] });
   const failed = useRef(onFail);
   const now = useRef({ near, band });
   useEffect(() => {
@@ -234,7 +230,7 @@ function Drawn({ known, band, near, words, project, onFail }: Shown & { known: b
       [],
       band.people.flatMap((p) => {
         const place = at.get(p.name);
-        const size = places.current.scale * 0.5;
+        const size = (place?.k ?? 0) * 0.5;
         return place && !place.walks
           ? [{ name: p.name, x: place.x, y: place.y + size / 2, size, worth: p.does === "free" ? 0.35 : 1 }]
           : [];
@@ -283,16 +279,17 @@ function Drawn({ known, band, near, words, project, onFail }: Shown & { known: b
       ({ mountFloor }) => {
         if (!live) return;
         made = mountFloor(host.current!, {
+          place: String(project),
           theme: dark() ? "dark" : "light",
           words: written.current,
           onGroup: (id) => void actions.open(Number(id) === now.current.near ? project : Number(id)),
           onPerson: person,
+          onBare: () => void (now.current.near !== null && actions.open(project)),
           onHover: (id, name) => setOver({ id, name }),
           onFail: () => live && failed.current(),
-          onPlace(groups, people, { scale, left, right }: View) {
-            places.current = { groups, people, scale };
+          onPlace(groups, people) {
+            places.current = { groups, people };
             put();
-            setMore((was) => (was.left === left && was.right === right ? was : { left, right }));
           },
         });
         setFloor(made);
@@ -341,10 +338,6 @@ function Drawn({ known, band, near, words, project, onFail }: Shown & { known: b
           const r = e.currentTarget.getBoundingClientRect();
           at.style.translate = `${Math.min(e.clientX - r.left + 14, r.width - 220)}px ${e.clientY - r.top + 16}px`;
         }}
-        onClick={(e) => {
-          // the bare floor leads back
-          if (near !== null && !e.defaultPrevented) void actions.open(project);
-        }}
       />
       <div ref={written} className="band-words">
         {known &&
@@ -365,7 +358,7 @@ function Drawn({ known, band, near, words, project, onFail }: Shown & { known: b
               </div>
             ))}
         {known &&
-          band.groups.map((g) => (
+          titled.map((g) => (
             <div
               key={g.id}
               ref={(el) => {
@@ -382,22 +375,6 @@ function Drawn({ known, band, near, words, project, onFail }: Shown & { known: b
             </div>
           ))}
       </div>
-      {(["left", "right"] as const).map(
-        (side) =>
-          near === null &&
-          more[side] && (
-            <button
-              key={side}
-              type="button"
-              className={`band-more to-${side}`}
-              aria-label={t("office.more")}
-              {...tip(t("office.more"))}
-              onClick={() => floor?.side(side === "left" ? -1 : 1)}
-            >
-              <Icon name="chevron-right" size={16} />
-            </button>
-          ),
-      )}
       <div ref={hint} className="band-tip" data-on={over.name !== null ? "" : undefined}>
         {over.name !== null && <Hint project={project} band={band} name={over.name} />}
       </div>

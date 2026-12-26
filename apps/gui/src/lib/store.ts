@@ -56,14 +56,14 @@ export interface State {
   focusMember: string | null;
   /** The side panel's open tab. */
   panelTab: PanelTab;
-  /** The tabs are folded to their row: the tasks above have the height. */
-  tabsFolded: boolean;
+  /** Which views of the side panel are on (persisted): one at least; with none the panel itself is closed. */
+  panelViews: Record<PanelView, boolean>;
   /** The card whose page was just left: scrolled to and briefly marked on the board. */
   openCard: number | null;
   /** Which stages of the board are unfolded (persisted). */
-  stagesOpen: Record<CardStatus, boolean>;
+  stagesOpen: Record<OpenStage, boolean>;
   /** How many cards each stage shows (more on request). */
-  stageShown: Record<CardStatus, number>;
+  stageShown: Record<OpenStage, number>;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
   /** The card whose page is open. */
@@ -171,19 +171,32 @@ export type ViewerState =
   | { mode: "chat"; groupId: number; initialKey: string; fallback: ViewerImage; seq: number };
 
 const SEEN_KEY = "quattro.seen";
+/** The stages the board shows; the finished tasks have a window of their own. */
+export type OpenStage = Exclude<CardStatus, "done">;
 const STAGES_KEY = "quattro.stagesOpen";
 /** How many cards a stage of the board shows at a time. */
-export const STAGE_PAGE: Record<CardStatus, number> = { doing: 50, todo: 50, done: 10 };
-const loadStages = (): Record<CardStatus, boolean> => {
-  const fallback = { todo: true, doing: true, done: false };
+export const STAGE_PAGE: Record<OpenStage, number> = { doing: 50, todo: 50 };
+const loadStages = (): Record<OpenStage, boolean> => {
+  const fallback = { todo: true, doing: true };
   try {
     return { ...fallback, ...JSON.parse(localStorage.getItem(STAGES_KEY) ?? "{}") };
   } catch {
     return fallback;
   }
 };
-/** A window this low has no room for the tasks and an open tab. */
-const LOW = 900;
+/** The views of the side panel, from the top down. */
+export const PANEL_VIEWS = ["members", "tasks", "project"] as const;
+export type PanelView = (typeof PANEL_VIEWS)[number];
+const VIEWS_KEY = "quattro.panelViews";
+const loadViews = (): Record<PanelView, boolean> => {
+  const all = { members: true, tasks: true, project: true };
+  try {
+    const kept = { ...all, ...JSON.parse(localStorage.getItem(VIEWS_KEY) ?? "{}") };
+    return PANEL_VIEWS.some((v) => kept[v]) ? kept : all;
+  } catch {
+    return all;
+  }
+};
 
 const loadSeen = (): Record<number, number> => {
   try {
@@ -203,7 +216,7 @@ let state: State = {
   view: "chat",
   focusMember: null,
   panelTab: "changes",
-  tabsFolded: window.innerHeight <= LOW,
+  panelViews: loadViews(),
   openCard: null,
   taskDetail: null,
   stagesOpen: loadStages(),
@@ -395,6 +408,13 @@ export const projectCards = (s: Pick<State, "groups" | "cards">, id: number): Ca
     .filter((g) => g.id === id || (g.project === id && !g.closed_at && !g.draft))
     .flatMap((g) => s.cards[g.id] ?? []);
 
+/** The finished tasks of a chat, the newest first; in Headquarters those of all the project's threads, closed ones too. */
+export const finishedCards = (s: Pick<State, "groups" | "cards">, id: number): Card[] =>
+  stageCards(
+    s.groups.filter((g) => g.id === id || (g.project === id && !g.draft)).flatMap((g) => s.cards[g.id] ?? []),
+    "done",
+  );
+
 /** A card by its number, in whichever thread of the open project it is. */
 export function findCard(s: State, id: number | null): Card | undefined {
   if (id === null || s.active === null) return undefined;
@@ -405,6 +425,25 @@ export function findCard(s: State, id: number | null): Card | undefined {
     if (card) return card;
   }
   return undefined;
+}
+
+async function loadCards(ids: number[]) {
+  const { api, cards: before } = state;
+  if (!api || !ids.length) return;
+  try {
+    const read = await Promise.all(ids.map(api.cards));
+    if (state.api !== api) return;
+    set((s) => ({
+      cards: {
+        ...s.cards,
+        ...Object.fromEntries(
+          ids.map((id, i) => [id, s.cards[id] === before[id] ? keepBodies(s.cards[id], read[i]) : s.cards[id]]),
+        ),
+      },
+    }));
+  } catch (e) {
+    actions.fail(errorText(e));
+  }
 }
 
 /** Whether the open chat is of this project. */
@@ -536,17 +575,6 @@ function mergeMessages(current: Message[] = [], incoming: Message[]) {
   const byId = new Map(current.map((m) => [m.id, m]));
   for (const m of incoming) byId.set(m.id, m);
   return [...byId.values()].sort((a, b) => a.id - b.id);
-}
-
-async function pauseWith(call: (api: Api) => Promise<Paused>) {
-  const { api } = state;
-  if (!api) return;
-  try {
-    const pause = await call(api);
-    if (api === state.api) set({ pause });
-  } catch (e) {
-    actions.fail(errorText(e));
-  }
 }
 
 export const actions = {
@@ -815,42 +843,44 @@ export const actions = {
   },
   /** Reads the tasks of a project and of all its open threads. What changed while that was read is newer and stays. */
   async loadProjectCards(project: number) {
-    const { api, cards: before } = state;
-    if (!api) return;
-    const ids = state.groups
-      .filter((g) => g.id === project || (g.project === project && !g.closed_at && !g.draft))
-      .map((g) => g.id);
-    try {
-      const read = await Promise.all(ids.map(api.cards));
-      if (state.api !== api) return;
-      set((s) => ({
-        cards: {
-          ...s.cards,
-          ...Object.fromEntries(
-            ids.map((id, i) => [id, s.cards[id] === before[id] ? keepBodies(s.cards[id], read[i]) : s.cards[id]]),
-          ),
-        },
-      }));
-    } catch (e) {
-      actions.fail(errorText(e));
-    }
+    await loadCards(
+      state.groups
+        .filter((g) => g.id === project || (g.project === project && !g.closed_at && !g.draft))
+        .map((g) => g.id),
+    );
+  },
+  /** The tasks of the project's closed threads, once: nothing changes there. */
+  async loadClosedCards(project: number) {
+    await loadCards(
+      state.groups.filter((g) => g.project === project && g.closed_at && !state.cards[g.id]).map((g) => g.id),
+    );
   },
   /** A tab of the side panel, shown. */
   showTab(panelTab: PanelTab) {
     if ((panelTab === "changes" || panelTab === "graph") && state.active !== null) void refreshChanges(state.active);
-    set({ panelOpen: true, panelTab, tabsFolded: false });
+    actions.showView("project");
+    set({ panelOpen: true, panelTab });
   },
   /** The changes, from their list. */
   showChanges() {
     actions.showTab("changes");
     set((s) => ({ changesSeq: s.changesSeq + 1 }));
   },
-  foldTabs(tabsFolded: boolean) {
-    set({ tabsFolded });
+  /** Turns a view of the side panel on or off. The last one goes with the panel, and is back when that opens. */
+  toggleView(view: PanelView) {
+    const panelViews = { ...state.panelViews, [view]: !state.panelViews[view] };
+    if (!PANEL_VIEWS.some((v) => panelViews[v])) return set({ panelOpen: false });
+    localStorage.setItem(VIEWS_KEY, JSON.stringify(panelViews));
+    set({ panelViews });
+  },
+  showView(view: PanelView) {
+    if (!state.panelViews[view]) actions.toggleView(view);
   },
   /** Shows a card's page (from a chat chip, the palette, a link, the board): of any thread of the open project. */
   openCard(id: number) {
-    if (findCard(state, id)) set({ view: "chat", focusMember: null, taskDetail: id });
+    if (!findCard(state, id)) return;
+    actions.showView("tasks");
+    set({ view: "chat", focusMember: null, taskDetail: id });
   },
   /** Leaves a card's page; its row on the board comes into view, briefly marked. */
   closeTask() {
@@ -859,6 +889,8 @@ export const actions = {
     // a subtask is shown inside its parent, in the parent's stage
     const top = findCard(state, card.parent ?? null) ?? card;
     const { status } = top;
+    // (the finished ones have a window of their own)
+    if (status === "done") return set({ taskDetail: null });
     const page = STAGE_PAGE[status];
     const cards = projectCards(state, state.active!);
     const upTo = Math.ceil((stageCards(cards, status).findIndex((c) => c.id === top.id) + 1) / page) * page;
@@ -872,13 +904,13 @@ export const actions = {
       if (state.openCard === top.id) set({ openCard: null });
     }, 1800);
   },
-  setStageOpen(status: CardStatus, open: boolean) {
+  setStageOpen(status: OpenStage, open: boolean) {
     if (state.stagesOpen[status] === open) return;
     const stagesOpen = { ...state.stagesOpen, [status]: open };
     localStorage.setItem(STAGES_KEY, JSON.stringify(stagesOpen));
     set({ stagesOpen });
   },
-  showMoreCards(status: CardStatus) {
+  showMoreCards(status: OpenStage) {
     set((s) => ({ stageShown: { ...s.stageShown, [status]: s.stageShown[status] + STAGE_PAGE[status] } }));
   },
   /** Reads the body the group's list left out of a done card. */
@@ -985,9 +1017,17 @@ export const actions = {
   },
 
   switchNow: () => state.api?.switchNow().catch((e) => actions.fail(errorText(e))),
-  /** Stops a project or everything on this computer (null); `goOn` ends that. */
-  pause: (project: number | null) => pauseWith((api) => api.pause(project)),
-  goOn: (project: number | null) => pauseWith((api) => api.goOn(project)),
+  /** Ends the pause of a project or of everything on this computer (null). */
+  async goOn(project: number | null) {
+    const { api } = state;
+    if (!api) return;
+    try {
+      const pause = await api.goOn(project);
+      if (api === state.api) set({ pause });
+    } catch (e) {
+      actions.fail(errorText(e));
+    }
+  },
   fail(error: string | null) {
     set({ error });
   },
