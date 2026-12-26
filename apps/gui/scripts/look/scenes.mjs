@@ -368,6 +368,24 @@ export const MOMENTS = [
     },
   },
   {
+    name: "A menu's second list",
+    seconds: 3.5,
+    async before(w) {
+      await panel(w);
+      await w.click(task(w, "Checkout on one page"));
+      await w.run(0.6);
+    },
+    async go(w) {
+      await w.click(at(w, ".page-tools button"));
+      await w.run(0.4);
+      await w.point(w.page.locator("[role=menu]:popover-open [aria-haspopup=menu]").first(), 0.3);
+      await w.run(0.5);
+      await w.point(w.page.locator("[role=menu]:popover-open [data-action-id=add-sub]"), 0.3);
+      await w.run(0.4);
+      await w.page.keyboard.press("Escape");
+    },
+  },
+  {
     name: "A part folds out and in, then turns halfway",
     seconds: 4.5,
     async before(w) {
@@ -391,11 +409,11 @@ export const MOMENTS = [
       await panel(w);
     },
     async go(w) {
-      for (const name of ["Settings", "Tasks", "Files"]) await tab(w, name).click();
+      for (const name of ["Settings", "Commits", "Files"]) await tab(w, name).click();
       await w.run(0.05);
       await tab(w, "Changes").click();
       await w.run(0.05);
-      await tab(w, "Tasks").click();
+      await tab(w, "Knowledge").click();
       await w.run(0.6);
       await w.point(at(w, ".head-more button"));
       await w.run(0.8);
