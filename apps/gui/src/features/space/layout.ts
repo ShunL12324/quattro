@@ -72,7 +72,9 @@ function placed({ w, d }: Shape, [x0, y0, x1, y1]: Box, most: number, probe: Eye
   const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
   const at = probe.floor(cx, cy)!;
   const unit = probe.at(at.x + 1, 0, at.z)[0] - cx;
-  const place = { x: at.x, z: at.z, w: 0, d: 0, k: most / unit };
+  // (begun no larger than the box: the corners of a much too large one are behind the eye, where nothing is seen)
+  const begin = Math.min(most, (x1 - x0) / (w + 30), (y1 - y0) / (d + 50));
+  const place = { x: at.x, z: at.z, w: 0, d: 0, k: begin / unit };
   for (let i = 0; i < 6; i++) {
     Object.assign(place, { w: (w + 30) * place.k, d: (d + 50) * place.k });
     const box = () =>
@@ -82,7 +84,11 @@ function placed({ w, d }: Shape, [x0, y0, x1, y1]: Box, most: number, probe: Eye
         ),
       );
     const [a, b, c, e] = box();
-    const p = probe.floor((a + c) / 2, (b + e) / 2)!;
+    const p = probe.floor((a + c) / 2, (b + e) / 2);
+    if (!p) {
+      place.k /= 2;
+      continue;
+    }
     place.x += at.x - p.x;
     place.z += at.z - p.z;
     const [l, t, r, u] = box();
