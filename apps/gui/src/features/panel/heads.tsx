@@ -9,7 +9,7 @@ import { tip } from "../../ui/tooltip";
 
 export type TeamView = "office" | "list";
 const VIEWS = [
-  ["office", "grid"],
+  ["office", "desk"],
   ["list", "list"],
 ] as const;
 
@@ -49,6 +49,9 @@ export function TeamHead({
             <Icon name="chevron-down" size={14} />
           </button>
         </div>
+      </div>
+      <div className="team-line">
+        <div className="team-counts">{counts}</div>
         {view === "list" && (
           <button
             type="button"
@@ -60,9 +63,6 @@ export function TeamHead({
             <Icon name="invite" size={16} />
           </button>
         )}
-      </div>
-      <div className="team-line">
-        <div className="team-counts">{counts}</div>
         {!folded && (
           <Seg
             small
