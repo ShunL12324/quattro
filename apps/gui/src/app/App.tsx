@@ -20,15 +20,14 @@ import { ms, reduced, token } from "../design/motion";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
-import { OfficeBand } from "../features/office/band/OfficeBand";
 import { DetailPage } from "../features/panel/DetailPage";
 import { Panel } from "../features/panel/Panel";
-import { ProjectPlaces } from "../features/panel/ProjectPlaces";
 import { TaskDetail } from "../features/tasks/TaskDetail";
+import { Tasks } from "../features/tasks/Tasks";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { followClicks } from "../lib/clicked";
-import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
+import { actions, CACHED_VIEWS, ChatGroup, findCard, getState, useStore } from "../lib/store";
 import { projectOf, several, threadTitle } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -49,13 +48,12 @@ import { useTrafficLightInset } from "./trafficLights";
 
 // Preparing another group must not redraw the visible conversation or panel.
 const CachedChat = memo(ChatView);
-const CachedPanel = memo(Panel);
-const CachedPlaces = memo(ProjectPlaces);
+const CachedTasks = memo(Tasks);
 
 const DOCK_KEY = "quattro.dockWidth";
 const RAIL_KEY = "quattro.railCompact";
 const DOCK_MIN = 252;
-const DOCK_MAX = 560;
+const DOCK_MAX = 600;
 
 function loadDockWidth(): number | null {
   const raw = Number(localStorage.getItem(DOCK_KEY));
@@ -351,7 +349,6 @@ export default function App() {
   const activeHost = useStore((s) =>
     activeGroup?.host === undefined ? undefined : s.hosts.find((h) => h.id === activeGroup.host),
   );
-  const place = useStore((s) => s.place);
   const view = useStore((s) => s.view);
   const focusMember = useStore((s) => s.focusMember);
   const panelOpen = useStore((s) => s.panelOpen);
@@ -520,9 +517,7 @@ export default function App() {
   // every detail is a page: a member's and a task's here; a file's, a diff's, a document's and
   // the project overview from their tab
   const memberOpen = head && view === "member" && !!focusMember;
-  const taskCard = useStore((s) =>
-    s.taskDetail === null || s.active === null ? undefined : s.cards[s.active]?.find((c) => c.id === s.taskDetail),
-  );
+  const taskCard = useStore((s) => findCard(s, s.taskDetail));
   const hasCaption = inTauri && !isMac;
   const lights = useTrafficLightInset();
   const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
@@ -578,10 +573,8 @@ export default function App() {
                 <GroupHeader />
                 <section className="main-body">
                   <GroupViews groupId={active} view={CachedChat} />
-                  <OfficeBand key={`band-${project}`} project={project!} active={active} />
-                  <div className="chat-pages" data-place={place ?? undefined}>
-                    <GroupViews groupId={project!} view={CachedPlaces} />
-                  </div>
+                  {/* (the detail pages: features/panel/DetailPage.tsx) */}
+                  <div className="chat-pages" />
                 </section>
               </section>
             </>
@@ -589,7 +582,12 @@ export default function App() {
           {head && (
             <>
               <div className="panel-col side-dock" inert={!panelOpen} data-tauri-drag-region>
-                <GroupViews groupId={active} view={CachedPanel} />
+                <Panel
+                  key={project}
+                  project={project!}
+                  active={active}
+                  tasks={<GroupViews groupId={active} view={CachedTasks} />}
+                />
               </div>
               {panelOpen && (
                 <div

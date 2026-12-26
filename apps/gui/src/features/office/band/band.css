@@ -1,12 +1,7 @@
-/* The office across the top of the middle column (the new look, #card-1202). `--floor` is its height, set on the
-   column by OfficeBand.tsx; the chat keeps that much space over its first message. */
+/* The office at the top of the side panel. */
 .band {
-  position: absolute;
-  z-index: var(--z-sticky);
-  top: var(--under-head);
-  right: 0;
-  left: 0;
-  height: var(--floor);
+  position: relative;
+  height: 100%;
 }
 
 .band-floor,
@@ -102,35 +97,6 @@
 
 .band-label[data-tone="warn"] .band-note {
   color: var(--warn);
-}
-
-.band-grip {
-  position: absolute;
-  right: 0;
-  bottom: -8px;
-  left: 0;
-  height: 12px;
-  outline: none;
-  cursor: ns-resize;
-  touch-action: none;
-}
-
-.band-grip::after {
-  content: "";
-  position: absolute;
-  top: 5px;
-  left: 50%;
-  width: 36px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--line-grip);
-  translate: -50%;
-  opacity: 0;
-  transition: opacity var(--fade);
-}
-
-.band-grip:is(:hover, :active, :focus-visible)::after {
-  opacity: 0.4;
 }
 
 .band-more {
@@ -248,34 +214,4 @@
 
 .band-heads button:last-child:not(:has(.av)) {
   margin-left: var(--u3);
-}
-
-/* ---- the chat goes on beneath the office: messages are gone before they reach its words, over two lines, so that no
-   half of one is read */
-:root[data-look="new"] .main-body .history {
-  --top: calc(var(--under-head) + var(--floor, 0px));
-  --fade-out: 40px;
-
-  scroll-padding-top: calc(var(--top) + var(--fade-out));
-  mask-image: linear-gradient(
-    transparent calc(var(--top) + 12px),
-    rgb(0 0 0 / 0.2) calc(var(--top) + 24px),
-    black calc(var(--top) + var(--fade-out)),
-    black calc(100% - var(--lg)),
-    transparent
-  );
-}
-
-:root[data-look="new"] .main-body .conversation:has(> .dock > .jump-latest:not([hidden])) > .history {
-  mask-image: linear-gradient(
-    transparent calc(var(--top) + 12px),
-    rgb(0 0 0 / 0.2) calc(var(--top) + 24px),
-    black calc(var(--top) + var(--fade-out)),
-    black calc(100% - var(--row-xl)),
-    transparent
-  );
-}
-
-:root[data-look="new"] .main-body .stream {
-  padding-top: calc(var(--under-head) + var(--floor, 0px) + var(--fade-out));
 }

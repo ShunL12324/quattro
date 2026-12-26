@@ -171,8 +171,8 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
       label: t("header.groupSettings"),
       icon: "dial",
       onSelect: () => {
-        if (!inside) void actions.open(threadToOpen(menuGroup.id)).then(() => actions.openPlace("settings"));
-        else actions.openPlace("settings");
+        if (!inside) void actions.open(threadToOpen(menuGroup.id)).then(() => actions.showTab("settings"));
+        else actions.showTab("settings");
       },
     });
     if (!groupMenu.away && menuGroup.threads)

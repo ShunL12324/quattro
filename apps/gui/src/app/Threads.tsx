@@ -33,7 +33,7 @@ import { Since } from "../ui/Since";
 import { tip } from "../ui/tooltip";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 import { folderActions } from "./folderActions";
-import { HeadquartersCard, Places } from "./Headquarters";
+import { HeadquartersCard } from "./Headquarters";
 import { isMac } from "./platform";
 
 /** Finished threads shown before the rest is asked for. */
@@ -552,7 +552,6 @@ export function ThreadPane({ project }: { project: number }) {
           </div>
         )}
       </div>
-      <Places />
     </aside>
   );
 }
@@ -663,7 +662,6 @@ export function ThreadHeading({
             <>
               <HeadquartersCard project={project} onPick={pick} />
               <ThreadList project={project} onPick={pick} />
-              <Places onPick={pick} />
             </>
           )}
         </div>
