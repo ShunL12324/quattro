@@ -32,7 +32,6 @@ test("threads never lie over each other, and stand in the shape of the panel", (
   });
   const span = (k: "x" | "z", s: "w" | "d") =>
     Math.max(...all.map((p) => p[k] + p[s] / 2)) - Math.min(...all.map((p) => p[k] - p[s] / 2));
-  console.log(
     span("x", "w"),
     span("z", "d"),
     all.map((p) => [p.x, p.z, p.w, p.d]),
