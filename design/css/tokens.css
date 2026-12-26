@@ -490,7 +490,7 @@
   /* Shared avatar size (append-only, #7466) */
   --avatar-md: 24px;
   /* In-conversation find and return to latest */
-  --find-sender: 8em;
+  --find-sender: 10em;
   --find-gutter: var(--u4);
   --latest-gap: var(--u4);
   --glass-blur: 8px;
@@ -692,6 +692,8 @@
   --dot-warn: var(--warn);
   --dot-info: var(--info);
   --dot-signal: var(--signal-fill);
+  /* What is written on that fill: the same dark ink in both themes */
+  --on-signal: #191919;
   --dot-stuck: var(--danger-bg);
   --dot-strong: var(--text-1);
   --dot-busy: var(--working);

@@ -302,7 +302,7 @@ summary:active {
 /* Only a pending decision count can use the solid signal. Unread counts are neutral. */
 .pin .pill.count {
   background: var(--dot-signal);
-  color: #191919;
+  color: var(--on-signal);
   padding-inline: var(--u3);
 }
 .tag.bad {
