@@ -38,6 +38,10 @@ export interface Someone {
   h: number;
   /** Where they look, in radians to the right of the viewer; 0 or nothing: as the pose has it. */
   turn?: number;
+  /** How much of them is seen through the air: 1 all, 0 nothing. */
+  dim?: number;
+  /** What they are at, in any words: with every new step of theirs their hands move for a while. */
+  beat?: string;
 }
 
 // ---- a pose is a row of numbers, so one goes over into another by mixing them
@@ -49,7 +53,7 @@ const PARTS = [
 ] as const;
 type Part = (typeof PARTS)[number];
 type Pose = Record<Part, number>;
-const THINGS = ["laptop", "book", "gear", "sign", "mark", "folder", "glass", "zed"] as const;
+type Held = "laptop" | "book" | "gear" | "sign" | "mark" | "folder" | "glass" | "zed";
 
 const REST: Pose = {
   ...{ up: 0, lean: 0, side: 0, turn: 0.25, nod: 0, look: 0, tilt: 0 },
@@ -61,7 +65,9 @@ const SIT = { up: -0.075, legA: -1.45, legB: -1.45 };
 const LARGER: Partial<Record<Joint, number>> = { sign: 1.18, mark: 1.3, glass: 1.75, book: 1.2, zed: 1.35, zed2: 1.35 };
 /** Somebody waves this long, then only holds the sign. */
 const WAVE = 2.4;
-const CHEER = 1.9;
+export const CHEER = 1.9;
+/** So long the hands go on after a new step; then nothing moves, and nothing is drawn, until the next one. */
+const BEAT = 5;
 
 type Face = "eyes" | "glad" | "shut" | "worried";
 interface Doing {
@@ -237,16 +243,21 @@ class Figure {
   private from: Pose = { ...REST };
   private act?: Act;
   private since = 0;
+  /** When they began to go over into this pose, and when their last step came. */
+  private turned = 0;
+  private beat?: string;
+  private stepped = 0;
   private born = true;
   private size: number;
   /** Not everybody blinks at the same moment. */
   private odd = Math.random() * 4;
+  private air = { value: 0 };
   who!: Someone;
 
-  constructor(figure: string, material: MeshStandardMaterial) {
+  constructor(figure: string, fog: { value: Color }) {
     this.of = figure;
     this.size = sizeOf(figure);
-    this.mesh = new SkinnedMesh(shapeOf(figure), material);
+    this.mesh = new SkinnedMesh(shapeOf(figure), cloth(this.air, fog));
     const j = this.joints;
     this.mesh.add(j.body, j.legA, j.legB);
     j.body.add(j.head, j.armA, j.armB, j.handA, j.handB);
@@ -268,37 +279,61 @@ class Figure {
 
   /** One step; true while they move. */
   draw(now: number, still: boolean): boolean {
-    const { act } = this.who;
+    const { act, beat, dim = 1 } = this.who;
+    this.air.value = (1 - dim) * 0.85;
     if (act !== this.act) {
       Object.assign(this.from, this.now);
       this.act = act;
-      this.since = now;
+      this.since = this.stepped = now;
+      this.turned = still || this.born ? -TURN : now;
     }
+    if (beat !== this.beat) {
+      this.beat = beat;
+      this.stepped = now;
+    }
+    this.born = false;
     const doing = DOING[act];
     const t = now - this.since;
-    const over = doing.lasts !== undefined && t >= doing.lasts;
+    const works = act === "write" || act === "read" || act === "run";
+    const over = works ? now - this.stepped >= BEAT : doing.lasts !== undefined && t >= doing.lasts;
     const p: Pose = { ...REST, ...(act === "cheer" && (over || still) ? {} : doing.pose) };
     if (this.who.turn) p.turn = this.who.turn;
-    if (doing.move && !still && !over) doing.move(p, t);
+    if (doing.move && !still) {
+      if (works) {
+        // (the hands come to rest softly, and begin so)
+        const rest = { ...p };
+        const s = now - this.stepped;
+        const k = over ? 0 : soft(Math.min(1, s * 3, (BEAT - s) * 2));
+        doing.move(p, t);
+        for (const i of PARTS) p[i] = rest[i] + (p[i] - rest[i]) * k;
+      } else if (!over) doing.move(p, t);
+    }
     // (the end of cheering goes softly back to standing)
     if (act === "cheer" && !still && !over) {
       const back = soft(Math.min(1, Math.max(0, (t - CHEER + 0.4) / 0.4)));
       for (const k of PARTS) p[k] += (REST[k] - p[k]) * back;
     }
-    const k = still || this.born ? 1 : soft(Math.min(1, t / TURN));
-    this.born = false;
+    const k = still ? 1 : soft(Math.min(1, (now - this.turned) / TURN));
     if (k < 1) for (const i of PARTS) p[i] = this.from[i] + (p[i] - this.from[i]) * k;
     this.now = p;
-    this.put(p, act === "cheer" && !still && !over ? t : -1, act === "run" && !still ? t : 0);
+    this.put(p, act === "cheer" && !still && !over ? t : -1, works ? this.wheel(act, now, still || over) : 0);
     const cheered = act === "cheer" && (over || still);
     this.face(k < 0.5 ? undefined : cheered ? "eyes" : doing.face);
     // a blink now and then, and only at work: whoever is still stays still
-    const working = !still && (act === "write" || act === "read" || act === "run");
-    const lid = working && (t + this.odd) % 4.3 < 0.14 ? 0.12 : 1;
+    const lid = works && !still && !over && (t + this.odd) % 4.3 < 0.14 ? 0.12 : 1;
     const { eyes } = this.joints;
     if (eyes.scale.x === 1) eyes.scale.y = lid;
     eyes.position.set(p.ex, FACE + p.ey + EYE[1] * (1 - lid), 0);
     return !still && (k < 1 || (!!doing.move && !over));
+  }
+
+  /** How far the wheel has turned: it stops where it is. */
+  private turns = 0;
+  private last = 0;
+  private wheel(act: Act, now: number, rests: boolean) {
+    if (act === "run" && !rests) this.turns += Math.min(0.1, now - this.last);
+    this.last = now;
+    return this.turns;
   }
 
   private face(f: Face | undefined) {
@@ -332,7 +367,7 @@ class Figure {
       leg.position.set(s * 0.068, HIP + p.up, 0);
       leg.rotation.set(turn, s * 0.22 * Math.min(1, Math.abs(turn)), 0);
     }
-    const at = (k: (typeof THINGS)[number] | "zed2", ...[tx, ty, tz]: [number, number, number]) => {
+    const at = (k: Held | "zed2", ...[tx, ty, tz]: [number, number, number]) => {
       j[k].position.set(tx, ty, tz);
       j[k].scale.setScalar(Math.max(0.0001, p[k === "zed2" ? "zed" : k] * (LARGER[k] ?? 1)));
     };
@@ -353,7 +388,7 @@ class Figure {
       const bit = j[`bit${i}` as Joint];
       const t = party - 0.12;
       const on = party >= 0 && t > 0 && t < 1.5;
-      bit.scale.setScalar(on ? Math.min(1, t * 8, (1.5 - t) * 3) : 0.0001);
+      bit.scale.setScalar(on ? 1.7 * Math.min(1, t * 8, (1.5 - t) * 3) : 0.0001);
       if (!on) continue;
       const a = ((i + 0.5) / 8) * Math.PI;
       const side = Math.cos(a) * (0.45 + 0.1 * (i % 3));
@@ -367,20 +402,22 @@ class Figure {
   }
 
   dispose() {
+    (this.mesh.material as MeshStandardMaterial).dispose();
     this.mesh.skeleton.dispose();
     this.mesh.removeFromParent();
   }
 }
 
 /** What they are made of: soft matt cloth, dark glass for the face, and eyes with a light of their own. */
-function cloth() {
+function cloth(air: { value: number }, fog: { value: Color }) {
   const m = new MeshStandardMaterial({ roughness: 0.68, metalness: 0 });
   m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uAir: air, uFog: fog });
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 look;\nvarying vec4 vLook;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvLook = vec4(look.rgb * look.rgb, look.a);");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec4 vLook;")
+      .replace("#include <common>", "#include <common>\nvarying vec4 vLook;\nuniform float uAir;\nuniform vec3 uFog;")
       .replace("#include <color_fragment>", "diffuseColor.rgb *= vLook.rgb;")
       .replace(
         "#include <roughnessmap_fragment>",
@@ -392,6 +429,7 @@ function cloth() {
         `float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
         outgoingLight += diffuseColor.rgb * (0.04 + 0.32 * edge * edge * edge);
         if (vLook.a > 0.75) outgoingLight = vLook.rgb;
+        outgoingLight = mix(outgoingLight, uFog, uAir);
         #include <opaque_fragment>`,
       );
   };
@@ -415,7 +453,8 @@ export class People {
   /** All of them, for the scene. It needs a light. */
   readonly group = new Group();
   private all = new Map<string, Figure>();
-  private material = cloth();
+  /** What the air far away looks like. */
+  readonly fog = { value: new Color() };
   private shade = new InstancedMesh(
     new PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ map: spot(), transparent: true, depthWrite: false }),
@@ -437,7 +476,7 @@ export class People {
       let f = this.all.get(who.id);
       if (f?.of !== figure) {
         f?.dispose();
-        this.all.set(who.id, (f = new Figure(figure, this.material)));
+        this.all.set(who.id, (f = new Figure(figure, this.fog)));
         this.group.add(f.mesh);
       }
       f.who = who;
@@ -455,8 +494,11 @@ export class People {
     for (const f of this.all.values()) {
       if (f.draw(now, still)) moves = true;
       if (n < MOST) {
-        const { x, y, z, h } = f.who;
-        this.shade.setMatrixAt(n++, place.makeScale(h * 0.62, 1, h * 0.46).setPosition(x, y + h * 0.006, z + h * 0.02));
+        const { x, y, z, h, dim = 1 } = f.who;
+        this.shade.setMatrixAt(
+          n++,
+          place.makeScale(h * 0.62 * dim, 1, h * 0.46 * dim).setPosition(x, y + h * 0.006, z + h * 0.02),
+        );
       }
     }
     this.shade.count = n;
@@ -474,7 +516,6 @@ export class People {
   dispose() {
     for (const f of this.all.values()) f.dispose();
     this.all.clear();
-    this.material.dispose();
     const m = this.shade.material as MeshBasicMaterial;
     m.map!.dispose();
     m.dispose();

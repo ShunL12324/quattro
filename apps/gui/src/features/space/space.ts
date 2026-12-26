@@ -146,7 +146,19 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const u = ground.material.uniforms;
     u.e.value.copy(eye.cam.position);
     u.r.value = eye.far;
-    const n: Now = { eye, view, goal, all, focus, hovered, P, R: ROUTE[dark ? "dark" : "light"], fog: far, dark };
+    const n: Now = {
+      eye,
+      view,
+      goal,
+      all,
+      focus,
+      hovered,
+      P,
+      R: ROUTE[dark ? "dark" : "light"],
+      fog: far,
+      dark,
+      doing: say.doing,
+    };
     things.step(n);
     return n;
   }

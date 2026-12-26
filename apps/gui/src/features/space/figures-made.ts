@@ -105,6 +105,10 @@ class Made {
     if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
     this.parts.push(g);
   }
+  /** What was made before, as it is. */
+  put(g: BufferGeometry) {
+    this.parts.push(g);
+  }
   done() {
     const g = mergeGeometries(this.parts);
     for (const p of this.parts) p.dispose();
@@ -378,15 +382,22 @@ function things(m: Made) {
 }
 
 const made = new Map<string, BufferGeometry>();
+/** The same things for everybody, made once. */
+let held: BufferGeometry | undefined;
 /** The shape of a figure, made when it is first asked for. */
 export function shapeOf(figure: string): BufferGeometry {
   let g = made.get(figure);
   if (!g) {
+    if (!held) {
+      const all = new Made();
+      things(all);
+      held = all.done();
+    }
     const m = new Made();
     const l = LOOKS[figure];
     body(m, l);
     head(m, figure, l);
-    things(m);
+    m.put(held);
     made.set(figure, (g = m.done()));
   }
   return g;
