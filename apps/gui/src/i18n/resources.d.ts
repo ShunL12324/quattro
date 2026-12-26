@@ -296,7 +296,12 @@ export interface Resources {
       "atWork_other": "{{count}} at work";
       "more": "More threads";
       "resize": "Drag to make the office larger or smaller";
-      "noneFree": "Nobody is free";
+      "nowWorking_one": "{{count}} working";
+      "nowWorking_other": "{{count}} working";
+      "waitsForYou_one": "{{count}} waits for you";
+      "waitsForYou_other": "{{count}} wait for you";
+      "failed": "Stopped by an error";
+      "isFree": "Free";
     };
   };
   "changes": {

@@ -1,272 +1,206 @@
-// Where everything stands. Groups are laid out as they are seen: in rows across the picture, their texts on one line
-// below them, as large as the box allows. No drawing here.
+// Where everything stands: desks in full rows straight across the picture, only as many as there are people. How large
+// they are follows from the picture and from how many have to be in it. No drawing here.
 const RAD = Math.PI / 180;
-export const TURN = 32 * RAD;
-export const TILT = 31 * RAD;
-const [C, S] = [Math.cos(TURN), Math.sin(TURN)];
+export const TILT = 36 * RAD;
+/** Seen from the front, but each row farther back lies so much to the right: the rows stay straight across the picture,
+ *  and whoever sits opposite is seen between two of those in front. */
+export const SLANT = 0.32;
 const [LOW, HIGH] = [Math.sin(TILT), Math.cos(TILT)];
 
 /** A place on the floor. */
 export type Spot = readonly [x: number, y: number];
 /** Where a point is in the picture: to the right and up, in the units of the floor. */
-export const seen = (x: number, y: number, z = 0): Spot => [x * C + y * S, (y * C - x * S) * LOW + z * HIGH];
+export const seen = (x: number, y: number, z = 0): Spot => [x + y * SLANT, y * LOW + z * HIGH];
 /** The place on the floor that is seen there. */
-export const ground = (u: number, v: number): Spot => [u * C - (v / LOW) * S, u * S + (v / LOW) * C];
+export const ground = (u: number, v: number): Spot => [u - (v / LOW) * SLANT, v / LOW];
+
+/** From desk to desk, and from the middle of a block of desks to its two rows. */
+export const PITCH = 1.36;
+export const ROW = 0.82;
+/** Between two blocks: from row to row at least and at most (a word has its place there), and beside each other. */
+const [AISLE, WIDEST, GAP] = [2.35, 3.1, 0.78];
+/** From the middle of a block to behind its chairs. */
+export const DEEP = 1.22;
 
 export interface Seat {
+  /** Which desk it is: its row, counted from the front, and its place in it. */
+  key: string;
   x: number;
   y: number;
   /** Turned by this; 0 looks to -y. */
   a: number;
-  on: "desk" | "sofa" | "feet";
+  row: number;
+  along: number;
+  /** 0 looks out of the picture, 1 into it. */
+  side: 0 | 1;
 }
-export interface Thing {
-  shape: "plant" | "sofa" | "armchair" | "coffee" | "table" | "felt";
+export type Corner = "coffee" | "talk" | "green";
+/** Desks side by side, in two rows that face each other or in one that looks out of the picture (`rows`). */
+export interface Block {
   x: number;
   y: number;
-  a: number;
+  long: number;
+  rows: 1 | 2;
 }
-/** A group of desks, or the sofas: around its own middle. */
-export interface Pod {
-  /** Half as wide and deep as its patch. */
-  hx: number;
-  hy: number;
-  seats: Seat[];
-  things: Thing[];
-  /** Soft shadows: place, size, how dark. */
-  spots: (readonly [number, number, number, number, number])[];
-}
-
-const PITCH = 1.2;
-
-/** So many desks: two side by side, more in two rows that face each other across a low screen. Who comes first sits
- *  at the back, where they are seen from the front. */
-export function desks(n: number, plant = false): Pod {
-  const pod: Pod = { hx: 0, hy: 0, seats: [], things: [], spots: [] };
-  const two = n > 2;
-  const long = two ? Math.ceil(n / 2) : n;
-  const left = plant ? 0.22 : 0;
-  pod.hx = (long * PITCH) / 2 + 0.16 + left;
-  pod.hy = two ? 1.36 : 0.8;
-  for (let i = 0; i < n; i++) {
-    const front = two && i % 2 === 1;
-    const x = ((two ? i >> 1 : i) - (long - 1) / 2) * PITCH - left;
-    const back = two ? 0.82 : 0.16;
-    pod.seats.push({ x, y: front ? -back : back, a: front ? Math.PI : 0, on: "desk" });
-    if (two && !front) pod.things.push({ shape: "felt", x, y: 0, a: 0 });
-  }
-  const green = (x: number, y: number) => {
-    pod.things.push({ shape: "plant", x, y, a: 0 });
-    pod.spots.push([x, y, 0.55, 0.5, 0.3]);
-  };
-  if (two && n % 2) green(((long - 1) / 2) * PITCH + 0.12, -1.02);
-  if (plant) green(pod.hx - 0.3, 0.3);
-  return pod;
-}
-
-/** So many find a place in one corner of sofas. */
-export const CORNER = 6;
-
-/** Where the free ones are: a sofa, with the coffee beside it for more than three; `next`: one more corner, of two
- *  sofas round a table. */
-export function lounge(n: number, next = false): Pod {
-  const pod: Pod = { hx: 1.5, hy: 1.15, seats: [], things: [], spots: [] };
-  const { seats, things, spots } = pod;
-  const sofa = (x: number, y: number, a: number) => {
-    things.push({ shape: "sofa", x, y, a });
-    spots.push(a ? [x, y, 1.2, 2.7, 0.26] : [x, y, 2.7, 1.2, 0.26]);
-    return [-0.62, 0.62, 0].map((k): Seat => ({ x: a ? x - 0.02 : x + k, y: a ? y + k : y - 0.02, a, on: "sofa" }));
-  };
-  const table = (x: number, y: number) => {
-    things.push({ shape: "table", x, y, a: 0 });
-    spots.push([x, y, 1.05, 1.05, 0.2]);
-  };
-  const plant = (x: number, y: number) => {
-    things.push({ shape: "plant", x, y, a: 0 });
-    spots.push([x, y, 0.55, 0.5, 0.3]);
-  };
-  if (next) {
-    Object.assign(pod, { hx: 1.85, hy: 1.6 });
-    const [back, side] = [sofa(0.55, 1.08, 0), sofa(-1.32, -0.35, Math.PI / 2)];
-    seats.push(...back.flatMap((s, i) => [s, side[i]]));
-    table(0.35, -0.2);
-    plant(-1.35, 1.15);
-  } else if (n <= 3) {
-    seats.push(...sofa(-0.25, 0.62, 0));
-    table(-0.25, -0.38);
-    plant(1.15, 0.62);
-  } else {
-    pod.hx = 2.45;
-    seats.push(...sofa(-1.2, 0.62, 0));
-    table(-1.2, -0.38);
-    things.push({ shape: "coffee", x: 1.2, y: 0.66, a: 0 });
-    spots.push([1.2, 0.66, 2.2, 1, 0.26]);
-    seats.push(
-      { x: 1.95, y: -0.2, a: -Math.PI * 0.3, on: "feet" },
-      { x: 0.95, y: -0.3, a: Math.PI * 0.3, on: "feet" },
-      { x: 1.75, y: -0.98, a: Math.PI * 1.1, on: "feet" },
-    );
-  }
-  // (whoever finds no seat stands with the others)
-  for (let i = seats.length; i < n; i++)
-    seats.push({
-      x: ((i * 0.9) % (2 * pod.hx - 1)) - pod.hx + 0.6,
-      y: 0.3 - pod.hy,
-      a: i % 2 ? 1.2 : -1.2,
-      on: "feet",
-    });
-  return pod;
-}
-
-/** Where the head of somebody on a sofa ends, and of somebody who stands (or gets up from a desk) … */
-const [HIGH_SITS, HIGH_STANDS] = [1.2, 1.42];
-/** … and the air above that, below the edge of the picture. */
-export const HAIR = 0.12;
-
-/** How far a pod reaches from its middle, in the picture. */
-export function reach({ hx, hy, seats }: Pod) {
-  const back = Math.max(0, ...seats.map((s) => seen(s.x, s.y, s.on === "sofa" ? HIGH_SITS : HIGH_STANDS)[1]));
-  return { side: hx * C + hy * S, up: Math.max((hx * S + hy * C) * LOW, back), down: (hx * S + hy * C) * LOW };
-}
-
-/** Kept free below each group for its text, and how wide that is at least (px). */
-export const TEXT = 40;
-const TEXT_WIDE = 124;
-const BETWEEN = 10;
-/** … and between the text of one row and the heads of the next. */
-const AIR = 8;
-/** Units are never drawn larger than this (px): a small team is not much larger than a big one in the same band. */
-const largestIn = (height: number) => Math.min(84, Math.max(38, height / 6));
-/** What fits in one row stands in one, if it is at least so large there. */
-const ALONE = 28;
-/** Where one row does not hold them all there are more: this small, if need be, and not larger than this until all fit. */
-const [SMALL, USUAL] = [17, 38];
-/** … and where there is no room for a second row, no larger than this. */
-const CLOSEST = 40;
-
-export interface Pack {
+export interface Plan {
   scale: number;
-  /** Per group: the middle of its patch and where its text begins, in px of the whole layout. */
-  at: { row: number; x: number; y: number; left: number; width: number; text: number }[];
-  /** Below each row, where people walk (px from the top). */
-  lanes: number[];
-  /** How far it is moved to the side for each column to be the first in view; just 0 when all fits. */
-  stops: number[];
-  /** The whole of it; wider than the box when not all fits. */
-  width: number;
-}
-export interface Room {
-  width: number;
-  height: number;
-  top: number;
-  side: number;
-  bottom: number;
-  /** Kept free at a side for the arrow that goes there, and where there is none, when not all fits. */
-  arrow: number;
-  edge: number;
+  /** The middle of the picture, in its height. */
+  v: number;
+  /** One for everybody, those in front first. */
+  seats: Seat[];
+  blocks: Block[];
+  /** What stands beside them where there is room. */
+  corners: { is: Corner; x: number; y: number }[];
+  /** How far the view can go to each side, in units; 0 when all of them are in it. */
+  far: number;
 }
 
-/** Puts the groups into rows, each into the row that is shortest so far: the first ones stand at the left. Where not
- *  all of them fit they stand in columns, as many whole ones in view as have room for their texts. */
-export function pack(pods: Pod[], room: Room): Pack {
-  const all = pods.map(reach);
-  const [w, h] = [Math.max(80, room.width - 2 * room.side), Math.max(60, room.height - room.top - room.bottom)];
-  const wide = (i: number, k: number) => Math.max(TEXT_WIDE, all[i].side * 2 * k) + BETWEEN;
-  const fill = (rows: number, k: number, columns: boolean) => {
-    const long = Array<number>(rows).fill(0);
-    const row = pods.map((_, i) => {
-      const r = columns ? i % rows : long.indexOf(Math.min(...long));
-      long[r] += wide(i, k);
-      return r;
+/** Above the feet of the last row, and below those of the first (units). */
+const [HEAD, FOOT] = [1.36 * HIGH, 0.5 * LOW + 0.08];
+/** Kept free around them: for the words above the last row, below the first, at the sides (px). */
+const [ABOVE, BELOW, SIDE] = [24, 30, 24];
+/** So large is a unit at least; more people than that go on to both sides. */
+const LEAST = 26;
+/** So much room something beside the desks needs (units). */
+const BESIDE = 3.3;
+
+/** The far row of a block is so much to the right of the near one. */
+const ASIDE = 2 * ROW * SLANT;
+
+/** Desks in a row stand in blocks of no more than five. */
+const parts = (cols: number) => {
+  const n = Math.ceil(cols / 5);
+  return Array.from({ length: n }, (_, i) => Math.floor(cols / n) + (i < cols % n ? 1 : 0));
+};
+const wideOf = (cols: number) => cols * PITCH + (parts(cols).length - 1) * GAP;
+const deepOf = (rows: number, aisle: number) => Math.floor(rows / 2) * 2 * ROW + (Math.ceil(rows / 2) - 1) * aisle;
+
+/** The floor for so many people in a box of this size: full rows straight across it, everybody in view. */
+export function planOf(people: number, width: number, height: number): Plan {
+  // (a handful is a little closer)
+  const top = Math.max(LEAST, Math.min(84, height * (people < 8 ? 0.2 : 0.165)));
+  const [wide, high] = [width - 2 * SIDE, height - ABOVE - BELOW];
+  let best = { cols: 1, rows: 1, k: 0, worth: -1 };
+  for (let rows = 1; rows <= Math.max(1, people); rows++) {
+    const cols = Math.ceil(people / rows) || 1;
+    const [w, h] = [wideOf(cols) + ASIDE, deepOf(rows, AISLE) * LOW + HEAD + FOOT];
+    if (rows > 1 && high / h < LEAST) break;
+    const k = Math.max(LEAST, Math.min(top, wide / w, high / h));
+    const spare = (rows * cols - people) / Math.max(1, people);
+    const uneven = Number(new Set(parts(cols)).size > 1) * 0.12 + Number(people > 2 && (rows === 1 || cols < 2)) * 0.2;
+    const full = Math.min(1, (w * k) / wide) * Math.min(1, (h * k) / high);
+    const worth = (k / top) * (1 - 0.3 * spare - uneven) + 0.1 * full - Math.max(0, (w * k) / wide - 1);
+    if (worth > best.worth) best = { cols, rows, k, worth };
+  }
+  const { cols, rows, k } = best;
+
+  // the room that is left goes between the rows
+  const aisles = Math.ceil(rows / 2) - 1;
+  const left = high / k - HEAD - FOOT - deepOf(rows, AISLE) * LOW;
+  const aisle = aisles ? Math.min(WIDEST, AISLE + Math.max(0, left) / LOW / aisles) : AISLE;
+  const deep = deepOf(rows, aisle);
+  const room = wide / k - wideOf(cols) - ASIDE;
+  const [right, other] = [room > BESIDE, room > 2 * BESIDE];
+  const start = -wideOf(cols) / 2 - (right && !other ? BESIDE / 2 : 0);
+
+  const rest = Math.max(1, people) - (rows - 1) * cols;
+  const before = Math.floor((cols - rest) / 2);
+  const seats: Seat[] = [];
+  const blocks: Block[] = [];
+  for (let row = 0; row < rows; row++) {
+    const alone = row === rows - 1 && rows % 2 === 1;
+    const side = alone || row % 2 ? 0 : 1;
+    const y = Math.floor(row / 2) * (2 * ROW + aisle) + (row % 2) * 2 * ROW - deep / 2;
+    // (block over block, whatever the slant)
+    const middle = alone ? y - ROW : y + (side ? ROW : -ROW);
+    let [x, along] = [start - middle * SLANT, 0];
+    for (const long of parts(cols)) {
+      if (alone || side) blocks.push({ x: x + (long * PITCH) / 2, y: middle, long, rows: alone ? 1 : 2 });
+      // (no desk is nobody's: the last row has the rest, in its middle)
+      for (let n = 0; n < long; n++, along++)
+        if (row < rows - 1 || (along >= before && along < before + rest))
+          seats.push({ key: `${row} ${along}`, x: x + (n + 0.5) * PITCH, y, a: side ? Math.PI : 0, row, along, side });
+      x += long * PITCH + GAP;
+    }
+  }
+  const corners: Plan["corners"] = [];
+  if (right) corners.push({ is: "coffee", x: start + wideOf(cols) + BESIDE / 2 + 0.2, y: 0 });
+  if (other) corners.push({ is: "green", x: start - BESIDE / 2 - 0.2, y: 0 });
+  return {
+    ...{ scale: k, seats, blocks, corners },
+    v: (HEAD - FOOT) / 2 + (ABOVE - BELOW) / 2 / k,
+    // (a row that fits exactly does not move)
+    far: room > -0.01 ? 0 : -room / 2,
+  };
+}
+
+/** Desks next to each other, in the same row or across it. */
+const near = (a: Seat, b: Seat) => Math.hypot(a.x - b.x, (a.y - b.y) * 1.1);
+
+/** Who sits where. `groups`: who belongs together, the most urgent first; `alone`: everybody else. Whoever has a desk
+ *  keeps it, unless the others of their group sit elsewhere or a group needs it. */
+export function seat(
+  seats: Seat[],
+  groups: string[][],
+  alone: string[],
+  before: Map<string, string>,
+): Map<string, Seat> {
+  const known = new Map(seats.map((s) => [s.key, s]));
+  const at = new Map<string, Seat>();
+  const free = new Set(seats);
+  const take = (name: string, s: Seat) => {
+    at.set(name, s);
+    free.delete(s);
+  };
+  const was = (name: string) => known.get(before.get(name) ?? "");
+  const waiting: string[][] = [];
+  // those who sit together already stay
+  for (const names of groups) {
+    const old = names.map(was);
+    const together = old.every((s, i) => s && free.has(s) && (!i || old.slice(0, i).some((o) => near(o!, s) < 2.1)));
+    if (together) names.forEach((name, i) => take(name, old[i]!));
+    else waiting.push(names);
+  }
+  for (const names of waiting) {
+    const others = [...at.values()];
+    const mine = names.map(was);
+    let best: Seat[] = [];
+    let least = Infinity;
+    for (const first of free) {
+      const set = [...free]
+        .map((s) => ({ s, d: near(s, first) + (s.row === first.row ? 0 : 1.5) }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, names.length);
+      const close = set.reduce((n, x) => n + x.d, 0);
+      const middle = Math.abs(set.reduce((n, x) => n + seen(x.s.x, x.s.y)[0], 0) / set.length);
+      // (a desk between two groups, and few people who have to move)
+      const touch = set.filter((x) => others.some((o) => near(o, x.s) < 1.9)).length;
+      const move = set.filter((x) => !mine.includes(x.s)).length;
+      const cost = close + middle * 0.35 + touch * 1.6 + move * 0.3;
+      if (cost < least) [least, best] = [cost, set.map((x) => x.s)];
+    }
+    const left = names.filter((name) => {
+      const s = was(name);
+      if (!s || !best.includes(s) || !free.has(s)) return true;
+      take(name, s);
+      return false;
     });
-    const most = (of: "up" | "down", r: number) => Math.max(0, ...all.map((a, i) => (row[i] === r ? a[of] : 0)));
-    const ups = long.map((_, r) => most("up", r));
-    const downs = long.map((_, r) => most("down", r));
-    const high = [...ups, ...downs].reduce((n, x) => n + x, HAIR) * k + rows * TEXT + (rows - 1) * AIR;
-    return { row, long, ups, downs, width: Math.max(...long) - BETWEEN, high };
-  };
-  /** The largest they can be in so many rows; `all`: with every one of them in the box. */
-  const largest = (rows: number, from: number, to: number, every: boolean) => {
-    const ok = (k: number) => {
-      const f = fill(rows, k, !every);
-      return f.high <= h && (!every || f.width <= w);
-    };
-    if (!ok(from)) return 0;
-    let [lo, hi] = [from, to];
-    for (let i = 0; i < 12; i++) {
-      const mid = (lo + hi) / 2;
-      if (ok(mid)) lo = mid;
-      else hi = mid;
-    }
-    return lo;
-  };
-  const top = largestIn(room.height);
-  let rows = 1;
-  let scale = largest(1, ALONE, top, true);
-  for (let r = 2; r <= pods.length; r++) {
-    const k = largest(r, SMALL, top, true);
-    // (one more row only to be clearly larger)
-    if (k > scale * 1.25) [rows, scale] = [r, k];
-  }
-  // not all of them fit: as many rows as there is room for, and no larger for it
-  for (let r = pods.length; r > 1 && !scale; r--) {
-    const k = largest(r, SMALL, USUAL, false);
-    if (k) [rows, scale] = [r, k];
-  }
-  // a low band has a single row, a flat strip a smaller one still
-  scale ||= largest(1, 22, CLOSEST, false) || 22;
-  let f = fill(rows, scale, false);
-  const fits = f.high <= h + 1 && f.width <= w;
-  if (!fits) f = fill(rows, scale, true);
-  const { row, long, ups, downs, high } = f;
-  const lanes: number[] = [];
-  const feet: number[] = [];
-  const air = Math.max(0, h - high) / (rows + 1);
-  let y = room.top + HAIR * scale + air;
-  for (let r = 0; r < rows; r++) {
-    feet[r] = y + (ups[r] + downs[r]) * scale;
-    lanes[r] = feet[r] + 14;
-    y = feet[r] + TEXT + AIR + air;
-  }
-  const at: Pack["at"] = [];
-  const put = (i: number, left: number, width: number) => {
-    const foot = feet[row[i]];
-    at[i] = {
-      row: row[i],
-      left,
-      width,
-      x: left + all[i].side * scale,
-      y: foot - all[i].down * scale,
-      text: foot + 2,
-    };
-  };
-  if (!fits) {
-    const free = Math.max(80, room.width - 2 * room.arrow) + BETWEEN;
-    const cell = free / Math.max(1, Math.floor(free / (TEXT_WIDE + BETWEEN))) - BETWEEN;
-    const stops: number[] = [];
-    let x = room.edge;
-    for (let first = 0; first < pods.length; first += rows) {
-      const mine = pods.flatMap((_, i) => (i >= first && i < first + rows ? [i] : []));
-      const wide = Math.max(cell, ...mine.map((i) => all[i].side * 2 * scale));
-      for (const i of mine) put(i, x, wide);
-      stops.push(first ? x - room.arrow : 0);
-      x += wide + BETWEEN;
-    }
-    const width = Math.max(room.width, x - BETWEEN + room.edge);
-    const last = width - room.width;
-    return { scale, at, lanes, stops: [...stops.filter((s) => s < last - 1), last], width };
-  }
-  for (let r = 0; r < rows; r++) {
-    const mine = row.flatMap((x, i) => (x === r ? [i] : []));
-    // what is left over goes between them, up to a point, and then to both sides
-    const over = w - (long[r] - BETWEEN);
-    const more = Math.min(over / Math.max(1, mine.length + 1), 46);
-    let x = room.side + (over - more * (mine.length - 1)) / 2;
-    for (const i of mine) {
-      const cell = wide(i, scale) - BETWEEN;
-      put(i, x, cell);
-      x += cell + BETWEEN + more;
+    for (const name of left) {
+      const s = best.find((x) => free.has(x)) ?? [...free][0];
+      if (s) take(name, s);
     }
   }
-  return { scale, at, lanes, stops: [0], width: room.width };
+  const homeless = alone.filter((name) => {
+    const s = was(name);
+    if (!s || !free.has(s)) return true;
+    take(name, s);
+    return false;
+  });
+  for (const name of homeless) {
+    // (nearest to where they were, so that whoever makes room for a group goes one desk on)
+    const old = was(name);
+    const [s] = old ? [...free].sort((a, b) => near(a, old) - near(b, old)) : free;
+    if (s) take(name, s);
+  }
+  return at;
 }

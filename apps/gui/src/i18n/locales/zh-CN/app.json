@@ -269,6 +269,9 @@
     "atWork_other": "{{count}} 人在工作",
     "more": "更多 thread",
     "resize": "拖动调整办公室高度",
-    "noneFree": "没有人空闲"
+    "nowWorking_other": "{{count}} 人在工作",
+    "waitsForYou_other": "{{count}} 个在等你",
+    "failed": "出错停下了",
+    "isFree": "空闲"
   }
 }

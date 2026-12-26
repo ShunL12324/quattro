@@ -16,55 +16,80 @@
   overflow: hidden;
 }
 
-/* (where it goes on beyond a side, whatever is not whole there goes out of sight) */
-@property --out-left {
-  inherits: false;
-  initial-value: 0;
-  syntax: "<length>";
-}
-
-@property --out-right {
-  inherits: false;
-  initial-value: 0;
-  syntax: "<length>";
-}
-
-.band-floor[data-cut] {
-  mask-image: linear-gradient(
-    90deg,
-    transparent,
-    rgb(0 0 0 / 0.35) calc(var(--out-left) * 0.6),
-    black var(--out-left),
-    black calc(100% - var(--out-right)),
-    rgb(0 0 0 / 0.35) calc(100% - var(--out-right) * 0.6),
-    transparent
-  );
-  transition:
-    --out-left var(--shift),
-    --out-right var(--shift);
-}
-
 .band-words {
   pointer-events: none;
 }
 
-.band-words .band-place {
+.band-words :is(.band-place, .band-tag) {
   position: absolute;
   top: 0;
   left: 0;
   opacity: 0;
+  transition: opacity var(--fade);
 }
 
+/* over a head: who it is, and what they do */
+.band-tag {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-notice) 86%, transparent);
+  font: var(--meta);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.band-tag b {
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.band-tag span {
+  max-width: 128px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.band-tag[data-short] span {
+  position: absolute;
+  visibility: hidden;
+}
+
+.band-tag[data-does="ask"] span {
+  color: var(--warn);
+}
+
+.band-tag[data-does="stuck"] span {
+  color: var(--bad);
+}
+
+/* (without room for the words) */
+.band-tag[data-short][data-does="ask"] b {
+  color: var(--warn);
+}
+
+.band-tag[data-short][data-does="stuck"] b {
+  color: var(--bad);
+}
+
+/* at the desks of a thread: its name, and since when */
 .band-label {
-  display: grid;
-  justify-items: start;
+  display: flex;
+  gap: var(--u3);
+  align-items: center;
   min-width: 0;
+  max-width: 240px;
+  height: 100%;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-notice) 86%, transparent);
   font: var(--label);
 }
 
 .band-label > * {
-  max-width: 100%;
-
   /* (a last letter is a little wider than its box) */
   padding: 0 var(--hair) 0 0;
   overflow: hidden;
@@ -72,11 +97,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: auto;
-}
-
-/* (one group in view: its name stands under the middle of it) */
-.band-words .band-label[data-here] {
-  justify-items: center;
 }
 
 .band-title {
@@ -92,6 +112,7 @@
 }
 
 .band-note {
+  flex: none;
   font: var(--meta);
   color: var(--dim);
 }

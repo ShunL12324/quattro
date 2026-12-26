@@ -9,6 +9,7 @@ import {
   FloatType,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
+  Matrix4,
   Mesh,
   OneFactor,
   OneMinusSrcAlphaFactor,
@@ -25,7 +26,7 @@ import {
 import { type Kit, SPAN } from "../live/figures";
 import { type Pose, solve, STRIDE } from "../live/poses";
 import { drinks, headset, phone } from "../live/things";
-import { TILT, TURN } from "./plan";
+import { SLANT, TILT } from "./plan";
 import { type Shape, SHAPES } from "./things";
 
 export type Rgb = readonly [number, number, number];
@@ -239,13 +240,10 @@ export class Stage {
   private readonly all: Many[] = [];
   private readonly shapes = {} as Record<Shape, Many>;
   private readonly bodies = new Map<string, Many>();
-  /** The same, for whoever is half there: the floor shows through them. */
-  private readonly faint = new Map<string, Many>();
   private readonly patches: Many;
   private readonly spots: Many;
   private readonly phones: Many;
   private readonly headsets: Many;
-  private readonly faintHeadsets: Many;
   private readonly drinks: Many[];
   private readonly bones = { value: table(64) };
   private rows = 0;
@@ -272,7 +270,7 @@ export class Stage {
     });
     this.gl.setClearAlpha(0);
     this.camera.up.set(0, 0, 1);
-    this.camera.position.set(Math.sin(TURN) * Math.cos(TILT), -Math.cos(TURN) * Math.cos(TILT), Math.sin(TILT));
+    this.camera.position.set(0, -Math.cos(TILT), Math.sin(TILT));
     this.camera.lookAt(0, 0, 0);
     // (three.js draws what it calls transparent last; these lie on the ground, under everything)
     const flat = {
@@ -297,12 +295,6 @@ export class Stage {
     this.headsets = own(headset());
     this.drinks = drinks().map(own);
     for (const f of kit.figures) this.bodies.set(f.who, own(f.geometry));
-    const through = people.clone();
-    Object.assign(through, { uniforms: people.uniforms, blending: CustomBlending });
-    Object.assign(through, { blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
-    const half = (shape: BufferGeometry) => this.add(new Many(shape, through, { iAt: 4, iRow: 2 }, 1));
-    for (const f of kit.figures) this.faint.set(f.who, half(f.geometry));
-    this.faintHeadsets = half(headset());
   }
   private add(many: Many) {
     this.scene.add(many.mesh);
@@ -334,7 +326,7 @@ export class Stage {
   thing(shape: Shape, x: number, y: number, a: number, seen: number, dim: number, on = 0, page = 0) {
     this.shapes[shape].push(x, y, a, seen, dim, on, page);
   }
-  /** Somebody, in a pose. `past`: how much of them is left while a text is before them. `desk`: where their own things stand, a drink of this kind among them. */
+  /** Somebody, in a pose. `desk`: where their own things stand, a drink of this kind among them. */
   person(
     who: string,
     pose: Pose,
@@ -345,7 +337,6 @@ export class Stage {
     dim: number,
     wears: boolean,
     desk: { x: number; y: number; a: number; drink: number } | null,
-    past = 1,
   ) {
     const row = this.rows++;
     if (row >= this.bones.value.image.height) {
@@ -355,9 +346,8 @@ export class Stage {
       this.bones.value = more;
     }
     solve(pose, this.build(who), this.bones.value.image.data as Float32Array, row * STRIDE);
-    const half = past < 1;
-    (half ? this.faint : this.bodies).get(this.known(who))!.push(x, y, a, seen * past, row, dim);
-    if (wears) (half ? this.faintHeadsets : this.headsets).push(x, y, a, seen * past, row, dim);
+    this.bodies.get(this.known(who))!.push(x, y, a, seen, row, dim);
+    if (wears) this.headsets.push(x, y, a, seen, row, dim);
     if (!desk) return;
     this.phones.push(desk.x, desk.y, desk.a, seen, row, dim);
     this.drinks[desk.drink].push(desk.x, desk.y, desk.a, seen, row, dim);
@@ -374,6 +364,7 @@ export class Stage {
       bottom: v - h / 2 / k,
     });
     this.camera.updateProjectionMatrix();
+    this.camera.projectionMatrix.multiply(this.slant);
     for (const many of this.all) if (many !== this.all[0]) many.flush();
     if (!this.grounded) this.all[0].flush();
     this.grounded = true;
@@ -382,6 +373,11 @@ export class Stage {
     this.gl.render(this.scene, this.camera);
   }
   private grounded = false;
+  /** What lies farther back is more to the right, as `seen` has it (from the camera, which is 1 away). */
+  private readonly slant = new Matrix4().set(
+    ...[1, SLANT * Math.sin(TILT), -SLANT * Math.cos(TILT), -SLANT * Math.cos(TILT)],
+    ...([0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as const),
+  );
 
   /** Lets the driver build the shaders beside the page instead of holding it up. */
   async ready() {
