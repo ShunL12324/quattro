@@ -81,32 +81,46 @@
     ], Q.prefs.locale, "data-locale");
   }
   function palette(app) {
-    const section = (label, rows) => rows.length ? `<div class="palette-group" role="group" aria-label="${label}">
-      <h3 aria-hidden="true">${label}</h3>${rows.join("")}</div>` : "";
-    const option = (icon, text, kind, act, attrs = "") =>
-      `<button class="line palette-entry" role="option" tabindex="-1" data-act="${act}" ${attrs}>
-        ${icon}<span class="clip fill">${Q.esc(text)}</span><small class="result-kind">${Q.esc(kind)}</small></button>`;
+    const categories = { all: "全部", groups: "项目", members: "成员", tasks: "任务", messages: "消息", library: "知识" };
+    const section = (key, rows) => {
+      const label = key === "groups" ? "前往" : categories[key];
+      return rows.length ? `<div class="palette-group" data-category="${key}" role="group" aria-label="${label}">
+        <h3 aria-hidden="true">${label}</h3>${rows.join("")}</div>` : "";
+    };
+    const option = (icon, text, kind, act, attrs = "", detail = "", badge = true) =>
+      `<button class="line palette-entry" role="option" tabindex="-1" data-kind="${Q.esc(kind)}" data-act="${act}" ${attrs}
+        aria-label="${Q.esc([text, detail, kind].filter(Boolean).join(" · "))}">
+        <span class="palette-mark">${icon}</span><span class="palette-label clip fill">${Q.esc(text)}</span>
+        ${detail ? `<small class="result-detail">${Q.esc(detail)}</small>` : ""}
+        ${badge ? `<span class="badge">${Q.esc(kind)}</span>` : ""}</button>`;
     const messages = Q.all(".stream .message", app);
     const groups = Q.all(".rail .group-row", app);
+    const docs = (app.library || Q.library()).docs.filter((d) => d.path);
     const body = [
-      section("前往", [
-        ...groups.map((row) => option(Q.groupIcon(row.dataset.group), $(".clip", row).textContent,
-          row.matches(".selected") ? "当前项目" : "项目", "group", `data-group="${Q.esc(row.dataset.group)}"`)),
+      section("groups", [
+        ...groups.map((row) => option(Q.groupIcon(row.dataset.group), $(".clip", row).textContent, "项目", "group",
+          `data-group="${Q.esc(row.dataset.group)}"`, row.matches(".selected") ? "当前项目" : "")),
         option(i("library"), "知识", "侧栏", "tab", 'data-key="library"'),
         option(i("dial"), "远程控制", "设置", "remote"),
       ]),
-      section("成员", Q.roster(app.dataset.page).map(([name]) => option(
-        av(name, 20), Q.shownName(name) + " · " + Q.team[name][1], "", "profile", `data-name="${name}"`))),
-      section("任务", Q.cards.map(([id, title, owner, stage]) => option(
-        i("tasks"), `#${id} ${title} · ${owner}`, Q.stages[stage][1], "task", `data-id="${id}"`))),
-      section("消息", messages.map((el, index) => option(
-        i("chat"), $(".text", el).textContent.trim().replace(/\s+/g, " "), Q.shownName(el.dataset.name), "findMessage", `data-index="${index}"`))),
+      section("members", Q.roster(app.dataset.page).map(([name]) => option(
+        av(name, 20), Q.shownName(name), name === "lead" ? "负责人" : "成员", "profile", `data-name="${name}"`,
+        name === "lead" ? "" : Q.team[name][1], name === "lead"))),
+      section("tasks", Q.cards.map(([id, title, owner, stage]) => option(
+        i("tasks"), `#${id} ${title}`, Q.stages[stage][1], "task", `data-id="${id}"`, Q.shownName(owner)))),
+      section("messages", messages.map((el, index) => option(
+        i("chat"), $(".text", el).textContent.trim().replace(/\s+/g, " "), "消息", "findMessage", `data-index="${index}"`,
+        Q.shownName(el.dataset.name), false))),
+      section("library", docs.map((doc) => option(i("book"), Q.basename(doc.path), "知识", "libraryDoc",
+        `data-id="${Q.esc(doc.id)}"`, doc.info, false))),
     ];
     const input = `<div class="palette-search line">${i("search", 18)}
-      <input placeholder="搜索项目、成员、任务和消息" aria-label="搜索" role="combobox" aria-autocomplete="list" aria-expanded="true" data-filter></div>`;
+      <input placeholder="搜索项目、成员、任务、消息和知识" aria-label="搜索" role="combobox" aria-autocomplete="list" aria-expanded="true" data-filter></div>
+      <div class="palette-categories" role="group" aria-label="搜索范围">${Object.entries(categories).map(([key, label]) =>
+        `<button type="button" data-category="${key}" aria-pressed="${key === "all"}">${label}</button>`).join("")}</div>`;
     const hints = `<div class="palette-keys line">${Q.keycap("↑")}${Q.keycap("↓")}选择 ${Q.keycap("↵")}打开 <span class="fill"></span>${Q.keycap("Esc")}关闭</div>`;
     return ["搜索", `<div class="palette-results stack" role="listbox" aria-label="搜索结果">${body.join("")}
-      <small class="center" role="status" hidden>没有匹配的结果</small></div>`, hints, input];
+      ${Q.paneState("没有匹配的结果")}</div>`, hints, input];
   }
   const dialogs = {
     finished: Q.finishedWindow,
@@ -280,13 +294,12 @@
     }
     rows.forEach((row, i) => {
       row.id = list.id + "-" + i;
-      row.setAttribute("aria-label", [$(".clip", row).textContent, $(".result-kind", row).textContent].filter(Boolean).join(" · "));
       row.addEventListener("pointermove", () => {
         if (row.getAttribute("aria-selected") !== "true") pick(row);
       });
     });
     // Keep a copy of the original labels. Query strings never become regexes or HTML.
-    const entries = rows.map((row) => [$(".clip", row), $(".result-kind", row)].map((node) => ({
+    const entries = rows.map((row) => Q.all(".palette-label, .result-detail", row).map((node) => ({
       node, text: node.textContent, lower: node.textContent.toLowerCase(),
     })));
     function highlight({ node, text, lower }, query) {
@@ -302,10 +315,13 @@
       }
       node.append(text.slice(start));
     }
-    field.addEventListener("input", () => {
+    const buttons = Q.all(".palette-categories button", dialog);
+    function filter() {
+      const category = $(".palette-categories [aria-pressed=true]", dialog).dataset.category;
       const query = field.value.trim().toLowerCase();
       rows.forEach((row, i) => {
-        row.hidden = !entries[i].some(({ lower }) => lower.includes(query));
+        const inCategory = category === "all" || row.parentElement.dataset.category === category;
+        row.hidden = !inCategory || !(row.dataset.kind.includes(query) || entries[i].some(({ lower }) => lower.includes(query)));
         if (!row.hidden) for (const part of entries[i]) highlight(part, query);
       });
       for (const group of Q.all(".palette-group", list)) group.hidden = !$(".palette-entry:not([hidden])", group);
@@ -327,7 +343,16 @@
       list.lastElementChild.hidden = !!first;
       list.scrollTop = 0;
       pick(first);
-    });
+    }
+    field.addEventListener("input", filter);
+    for (const button of buttons) {
+      button.addEventListener("mousedown", (e) => e.preventDefault());
+      button.addEventListener("click", () => {
+        for (const tab of buttons) tab.setAttribute("aria-pressed", String(tab === button));
+        filter();
+        field.focus();
+      });
+    }
     field.addEventListener("keydown", (e) => {
       if (e.isComposing || !["ArrowUp", "ArrowDown", "Enter"].includes(e.key)) return;
       const visible = rows.filter((row) => !row.hidden);
@@ -337,7 +362,7 @@
       if (e.key === "Enter") visible[index].click();
       else pick(visible[index + (e.key === "ArrowDown" ? 1 : -1)] || visible[index]);
     });
-    pick(rows[0]);
+    filter();
   }
   let paletteId = 0;
   function modal(app, key, context) {
