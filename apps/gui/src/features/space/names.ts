@@ -183,7 +183,8 @@ export class Names {
       if (near < 0.03) continue;
       for (const o of h.plot.steps.values()) this.step(o, near * o.a, n, say, H);
     }
-    for (const o of things.people.values()) if (o.live && o.at && o.h.dim > 0.3) this.person(o, n, say, W);
+    for (const o of things.people.values())
+      if (o.live && o.at && o.h.dim > 0.3) this.person(o, n, say, W, things.apart(o.h));
     this.names(threads, n, things, links, say, { w: W, h: H }, titled, taken);
 
     for (const [key, l] of this.labels) {
@@ -230,7 +231,7 @@ export class Names {
     this.put(`s${s.id}`, l, [x0, y0, x1, y1], y1 < 0 || y0 > H ? 0 : alpha);
   }
   /** Somebody: their figure opens their window. Who is at no step has their name under it. */
-  private person(o: Person, n: Now, say: Say, W: number) {
+  private person(o: Person, n: Now, say: Say, W: number, apart: number) {
     const near = smooth(0.7, 1, o.h.open) * o.h.dim * (o.trip ? 0 : 1);
     const box = headBox(o, n);
     const name = shownName(o.name);
@@ -241,7 +242,9 @@ export class Names {
     this.put(key, face, box, near);
     if (o.step !== null) return;
     const l = this.label(`${key}+`, o);
-    const w = 92 * this.k;
+    // (no wider than the way to the one beside them)
+    const [a, b] = [0, apart * o.h.k].map((d) => n.eye.at(o.h.x + d, 0, o.h.z)[0]);
+    const w = Math.min(120 * this.k, b - a - 10);
     const x = clamp((box[0] + box[2]) / 2 - w / 2, 4, W - w - 4);
     this.write(l, "space-tag", [
       ["b", this.fit(name, w, 1, 13, 600)],

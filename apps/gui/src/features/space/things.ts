@@ -7,7 +7,7 @@ import { air, Figure, type Palette } from "./glass";
 import type { Place } from "./layout";
 import type { Model, One, Zone } from "./model";
 import { before, ease, put, still, stir, time } from "./motion";
-import { type Before, GOAL, PAST, type Route } from "./plan";
+import { type Before, FLOOR, GOAL, PAST, type Route } from "./plan";
 import { type Block, Plot } from "./plot";
 import type { Point, RoutePalette } from "./route";
 import { type Flat, lay, pool, shine, soft } from "./shaders";
@@ -208,6 +208,13 @@ export class Things {
     );
   }
 
+  private free(h: Thread) {
+    return [...this.people.values()].filter((p) => p.live && p.h === h && p.step === null).length;
+  }
+  /** How far apart those on the floor stand. */
+  apart(h: Thread) {
+    return Math.min(90, FLOOR / Math.max(1, this.free(h)));
+  }
   /** Where somebody stands: at their step, at the goal, or beside the others on the floor. */
   private spot({ h, step }: Person, nth: number): { at: Spot; k: number } {
     const world = (x: number, y: number, z: number): Spot => [h.x + h.k * x, h.k * y, h.z + h.k * z];
@@ -216,8 +223,8 @@ export class Things {
     const { end, plan } = h.plot;
     const goal = plan.nodes.get(GOAL);
     if (step === GOAL && end && goal) return { at: world(end.x + nth * 30, end.look.top, end.z + 4), k: goal.k };
-    const free = [...this.people.values()].filter((p) => p.live && p.h === h && p.step === null).length;
-    return { at: world((nth - (free - 1) / 2) * 60, 0, 8), k: 1 };
+    const free = this.free(h);
+    return { at: world((nth - (free - 1) / 2) * this.apart(h), 0, 8), k: 1 };
   }
 
   private walk(o: Person, n: Now, nth: number) {

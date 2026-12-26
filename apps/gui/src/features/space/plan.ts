@@ -167,6 +167,8 @@ const FRONT = new Set<Is | undefined>(["run", "bad", "ask", "handed", "free"]);
 const [LANE, SIDE] = [16, 18];
 /** How far a path goes on straight ahead before it swings over, of its way to the next row. */
 const SWING = 0.8;
+/** How wide the floor is where people stand without a map. */
+export const FLOOR = 420;
 /** How large the plates are, the largest first that there is room for. */
 const SIZES = [1.5, 1.25, 1.05, 0.9, 0.75, 0.6];
 
@@ -556,7 +558,7 @@ function place(
     ways.set(e.key, p);
   }
   const every = grid.flat();
-  if (!every.length) return { nodes, ways, w: 160, d: 80, front: 40, split: 0, low, kept, air };
+  if (!every.length) return { nodes, ways, w: FLOOR, d: 160, front: 80, split: 0, low, kept, air };
   const x0 = Math.min(...every.map((n) => n.x - n.l), was?.box[0] ?? Infinity);
   const x1 = Math.max(...every.map((n) => n.x + n.r), was?.box[1] ?? -Infinity);
   kept.box = [x0, x1];

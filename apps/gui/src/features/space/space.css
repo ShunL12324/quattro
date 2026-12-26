@@ -73,12 +73,12 @@
   white-space: nowrap;
 }
 
-/* somebody at a task: who, and what they do */
+/* somebody at no task: who, and what they do */
 .space-tag {
   font: var(--meta);
   line-height: var(--space-line);
   color: var(--muted);
-  text-align: left;
+  text-align: center;
 }
 
 .space-tag b {
