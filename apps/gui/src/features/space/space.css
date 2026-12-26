@@ -101,6 +101,10 @@
   white-space: normal;
 }
 
+.space-zone.is-quiet b {
+  color: var(--muted);
+}
+
 .space-zone.is-tight b {
   display: inline;
 }
@@ -174,6 +178,10 @@
   padding: var(--u2) 0 0 var(--u2);
 }
 
+.space-back[hidden] + .space-title {
+  padding-left: var(--row-pad);
+}
+
 .space-title :is(b, span) {
   display: block;
   overflow: hidden;
@@ -216,8 +224,4 @@
   font: var(--label);
   color: var(--muted);
   pointer-events: none;
-}
-
-.space-back[hidden] + .space-title {
-  padding-left: var(--row-pad);
 }

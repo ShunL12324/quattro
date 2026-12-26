@@ -231,6 +231,7 @@ function useSay({ zones }: Model): Say {
         standing === "failed" || standing === "stopped"
           ? t(`threads.${standing}`)
           : t(`threads.state.${standing === "quiet" ? "asks" : standing}`),
+      done: (count) => t("space.done", { count }),
       after: (name) => t("space.after", { name: shownName(name) }),
       waits: (threads) => t("threads.waitsOn", { threads }),
       holds: (thread) => t("space.holds", { thread }),
