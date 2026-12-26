@@ -6,15 +6,7 @@
 // Hovering or focusing a working row shows its whole command, the steps before it and the tokens; a click or
 // Enter opens the member's page (over the panel); right-click or Shift+F10: mention, page, run log, stop.
 import { type TFunction } from "i18next";
-import {
-  memo,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon, Reshape } from "../../design";

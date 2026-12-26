@@ -13,10 +13,10 @@ import { actions, ChatGroup, EMPTY, groupChanges, type PanelTab, useStore } from
 import { Seg } from "../../ui/Seg";
 import { Recruit } from "../members/Recruit";
 import { OfficeBand } from "../office/band/OfficeBand";
+import { TeamHead, type TeamView } from "./heads";
 import { MemberList } from "./MemberList";
 import { PanelSplit } from "./PanelSplit";
 import { TabPane } from "./TabPane";
-import { TeamHead, type TeamView } from "./TeamHead";
 
 /** The tabs, by their words alone (`panel:tabs.<value>`); the open one is underlined. */
 const TABS: PanelTab[] = ["changes", "graph", "files", "library", "settings"];
@@ -50,27 +50,42 @@ export function Panel({ project, active, tasks }: { project: number; active: num
 }
 
 const VIEW = "quattro.teamView";
+const FOLDED = "quattro.teamFolded";
 
 /** The office, or the same people as a list. */
 function Team({ project, active }: { project: number; active: number }) {
   const members = useStore((s) => s.members[active] ?? EMPTY) as Member[];
   const forms = useForms(members);
   const [view, setView] = useState<TeamView>(() => (localStorage.getItem(VIEW) === "list" ? "list" : "office"));
+  const [folded, setFolded] = useState(() => localStorage.getItem(FOLDED) === "1");
   const [adding, setAdding] = useState(false);
   const show = (next: TeamView) => {
     localStorage.setItem(VIEW, next);
     setView(next);
   };
+  const fold = () => {
+    localStorage.setItem(FOLDED, folded ? "0" : "1");
+    setFolded(!folded);
+  };
   return (
     <section className="team-surface">
-      <TeamHead view={view} onView={show} onAdd={() => setAdding(true)} people={members} />
-      <div className="team-view">
-        {view === "office" ? (
-          <OfficeBand project={project} active={active} onTeam={() => show("list")} />
-        ) : (
-          <MemberList key={active} groupId={active} members={members} forms={forms} />
-        )}
-      </div>
+      <TeamHead
+        view={view}
+        onView={show}
+        folded={folded}
+        onFold={fold}
+        onAdd={() => setAdding(true)}
+        people={members}
+      />
+      {!folded && (
+        <div className="team-body">
+          {view === "office" ? (
+            <OfficeBand project={project} active={active} onTeam={() => show("list")} />
+          ) : (
+            <MemberList key={active} groupId={active} members={members} forms={forms} />
+          )}
+        </div>
+      )}
       {adding && <Recruit groupId={active} onClose={() => setAdding(false)} />}
     </section>
   );

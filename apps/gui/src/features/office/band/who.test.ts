@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { type Group, type Member } from "../../../lib/api";
-import { teamOf } from "../../panel/team";
 import { bandOf, bandReader, floorThreads, hold } from "./who";
 
 const now = Date.parse("2026-12-25T12:00:00+08:00");
@@ -63,9 +62,9 @@ describe("the office floor", () => {
     const team = { 1: [at("lead"), at("nina")], 2: [at("lead"), at("nina", { last_turn_at: late })] };
     const over = band([main, thread(2, { work: work("idle") })], team);
     expect([over.people.map((p) => p.at), over.free]).toEqual([[null, "2"], 2]);
-    expect(over.free).toBe(teamOf([1, 2], team).free.length);
+    expect(over.free).toBe(2);
     const one = { ...team, 2: [at("lead"), at("nina", busy)] };
-    expect(band([main, thread(2)], one).free).toBe(teamOf([1, 2], one).free.length);
+    expect(band([main, thread(2)], one).free).toBe(1);
   });
 
   it("has the desks of a closed thread while it is open in the chat, and nobody at them", () => {

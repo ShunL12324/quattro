@@ -6,11 +6,7 @@
     "graph": "提交",
     "files": "文件",
     "library": "知识",
-    "settings": "设置",
-    "steps": "步骤"
-  },
-  "places": {
-    "settings": "项目设置"
+    "settings": "设置"
   },
   "settings": {
     "name": "项目名",
@@ -32,61 +28,12 @@
     "overview": "项目概览",
     "recruit": "添加成员",
     "dangerZone": "危险操作",
-    "localHost": "本机",
-    "threadTasks": "thread 就是任务",
-    "threadTasksHelp": "每个 thread 有目标、负责人和状态，任务是其中的步骤。随时可以关掉，内容都在。"
+    "localHost": "本机"
   },
-  "resizeMembers": "调整成员区的高度",
-  "thread": {
-    "state": {
-      "asks": "等你",
-      "working": "在做",
-      "waits": "等待中",
-      "idle": "未开始",
-      "rest": "停着",
-      "stopped": "已停止",
-      "failed": "失败",
-      "done": "已完成"
-    },
-    "steps": "{{total}} 步完成 {{done}} 步",
-    "took": "用时 {{time}}",
-    "live": "进行中",
-    "next": "待开始",
-    "finished_other": "已完成 {{count}} 步",
-    "changes": "改动",
-    "files_other": "{{count}} 个文件",
-    "moreFiles_other": "还有 {{count}} 个",
-    "also": "“{{threads}}”也改了这个文件",
-    "checks": "检查",
-    "passed_other": "{{count}} 项检查通过",
-    "checkFailed": "{{check}}：未通过",
-    "changed": "改动",
-    "noFiles": "没有改动文件",
-    "owner": "负责人",
-    "noOwner": "还没有负责人",
-    "changeOwner": "更换负责人",
-    "goal": "目标",
-    "noGoal": "还没写目标",
-    "editGoal": "修改目标",
-    "words": "你的原话",
-    "showWords": "在聊天里查看",
-    "again": "重试",
-    "waitsOn": "等“{{what}}”",
-    "noSteps": "{{name}} 拆分好工作后，这里会列出步骤，下面是改动的文件。",
-    "noStepsIdle": "还没人开始。在 thread 里说一句，就会有人接手。",
-    "draft": "目标、步骤和改动会显示在这里。",
-    "said": "相关消息",
-    "noWords": "还没有",
-    "openStep": "打开这一步"
-  },
+  "resizeTabs": "调整任务和标签页的高度",
   "team": {
     "office": "办公室",
     "list": "成员",
-    "view": "办公室或列表",
-    "members": "成员",
-    "free": "空闲",
-    "add": "添加成员",
-    "more_other": "还有 {{count}} 个线程",
-    "tasks_other": "{{count}} 个未完成任务"
+    "view": "办公室或列表"
   }
 }

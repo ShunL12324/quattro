@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import { actions, projectCards, useStore } from "../../lib/store";
 import { takesWork } from "../../lib/threads";
+import { TasksHead } from "../panel/heads";
 import { Pane } from "../panel/TabPane";
-import { TasksHead } from "../panel/TeamHead";
 import { Board } from "./Board";
 import { NewTaskDialog } from "./NewTaskDialog";
 
@@ -29,7 +29,7 @@ export function Tasks({ groupId }: { groupId: number }) {
   return (
     <section className="tasks-view">
       <TasksHead onNew={open ? () => setCreating(true) : undefined} />
-      <Pane label={t("panel:tasks")}>
+      <Pane label={t("panel:tabs.tasks")}>
         <div className="ptab-body task-tab">
           {cards.length ? <Board groupId={groupId} cards={cards} /> : <p className="panel-note">{t("note")}</p>}
         </div>

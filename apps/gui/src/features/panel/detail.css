@@ -3,9 +3,8 @@
   display: contents;
 }
 
-/* what lies under a page: the panel, or an older page. It is out of sight and takes no focus; it goes once the
+/* what lies under a page: an older page. It is out of sight and takes no focus; it goes once the
    page has come in, and is back at once when the page leaves */
-.desktop[data-page] .side-dock > .panel > *,
 .detail-page[data-under] {
   visibility: hidden;
   transition: visibility 0s var(--step);
@@ -47,17 +46,6 @@
   width: min(760px, calc(100% - var(--rail-compact) - var(--row-xl)));
   border-radius: var(--r-column);
   box-shadow: var(--depth-over);
-}
-
-/* the panel's button and edge lie under a wide page, and under one that takes the folded panel's place */
-.desktop[data-page="wide"] :is(.dock-toggle, .dock-resize) {
-  visibility: hidden;
-}
-
-@media (min-width: 1181px) {
-  .desktop.no-panel[data-page] > .dock-toggle {
-    visibility: hidden;
-  }
 }
 
 .detail-page.leaving {

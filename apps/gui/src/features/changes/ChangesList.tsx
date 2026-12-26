@@ -362,9 +362,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
           );
         })}
         {changes?.partial && <small className="changes-note">{t("loading")}</small>}
-        {!!changes?.hidden && (
-          <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>
-        )}
+        {!!changes?.hidden && <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>}
       </div>
 
       {rowMenu && (
