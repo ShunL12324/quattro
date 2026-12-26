@@ -1,6 +1,5 @@
 /* Files tree & reader preview kit primitives (「银雕」). Owned by slice D8 (#card-558). */
 :root {
-  --files-ancestors-min-w: 120px;
   --files-lines-min-w: 40px;
 }
 
@@ -32,33 +31,6 @@
 }
 .path-line .btn:last-child {
   color: var(--text-2);
-}
-.ancestors {
-  position: relative;
-}
-.ancestors summary {
-  width: var(--hit-s);
-  height: var(--u8);
-}
-.ancestors > .stack,
-.ancestors-menu {
-  position: absolute;
-  top: calc(100% + var(--menu-pad));
-  left: calc(-1 * var(--section));
-  display: flex;
-  flex-direction: column;
-  padding: var(--menu-pad);
-  min-width: var(--files-ancestors-min-w);
-  box-shadow: var(--depth-menu);
-  /* solid: the panel fades by a mask, and no blur works in one */
-  background: var(--surface-over);
-  border-radius: var(--r-menu);
-  gap: var(--u1);
-  animation: appear var(--short) var(--ease);
-}
-.ancestors .btn {
-  justify-content: start;
-  border-radius: var(--r-menu-item);
 }
 .file-items {
   padding-top: var(--xs);
@@ -239,7 +211,7 @@
 .file-source {
   display: grid;
   grid-template-columns: auto minmax(max-content, 1fr);
-  max-height: 60vh;
+  align-content: start;
   overflow: auto;
   border-radius: var(--r-code);
   background: var(--surface-sunken);
@@ -283,15 +255,18 @@
   margin-inline: auto;
   object-fit: contain;
 }
-.file-meta-bar {
+
+/* code and changes: the name stays, and the text takes the rest of the page, so that both its bars are in reach */
+.page-body:has(.file-source, .diff-scroll) {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--u4);
+  flex-direction: column;
+  padding-bottom: var(--u6);
+  overflow: hidden;
 }
-.file-kind {
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--dim);
+.page-body:has(.file-source, .diff-scroll)
+  :is(.pdetail, .pdetail-body, .diff-view) {
+  min-height: 0;
+}
+.page-body :is(.file-source, .diff-scroll) {
+  min-height: 0;
 }

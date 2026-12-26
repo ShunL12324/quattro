@@ -58,13 +58,14 @@
   },
   "fileCount_one": "{{count}} file",
   "fileCount_other": "{{count}} files",
-  "split": "Side by side",
-  "join": "Unified",
-  "mode": {
-    "compare": "Diff",
-    "before": "Before",
-    "after": "After"
+  "view": {
+    "join": "One column",
+    "split": "Side by side",
+    "before": "Only before",
+    "after": "Only after"
   },
+  "copyDiff": "Copy the change",
+  "diffMore": "View and more",
   "graph": {
     "title": "Commit history",
     "empty": "No commits yet",

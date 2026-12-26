@@ -374,13 +374,14 @@ export interface Resources {
     };
     "fileCount_one": "{{count}} file";
     "fileCount_other": "{{count}} files";
-    "split": "Side by side";
-    "join": "Unified";
-    "mode": {
-      "compare": "Diff";
-      "before": "Before";
-      "after": "After";
+    "view": {
+      "join": "One column";
+      "split": "Side by side";
+      "before": "Only before";
+      "after": "Only after";
     };
+    "copyDiff": "Copy the change";
+    "diffMore": "View and more";
     "graph": {
       "title": "Commit history";
       "empty": "No commits yet";
@@ -816,10 +817,10 @@ export interface Resources {
     "pathLabel": "Current folder";
     "ancestors": "Parent folders";
     "copyPath": "Copy path";
-    "copied": "Copied";
     "readOnly": "Read-only";
-    "openPreview": "Open preview";
     "fileActions": "File actions";
+    "openPreview": "Open preview";
+    "fileFailed": "Couldn't open this file";
   };
   "library": {
     "overtaken": "Somebody changed this document while you were writing. Saving puts your text in place of theirs.";
@@ -834,15 +835,14 @@ export interface Resources {
     "changedBy": "{{by}} · {{when}}";
     "edit": "Edit";
     "open": "Open";
-    "versions": "Versions";
     "noVersions": "No earlier versions.";
     "restore": "Restore";
     "restoreTitle": "Restore an earlier {{name}}?";
     "restoreBody": "The version from {{time}} becomes the current one. The current text is kept among the versions.";
     "removeTitle": "Remove {{name}}?";
     "removeBody": "It leaves the knowledge base. Its versions are kept, so it can be restored.";
-    "noPreview": "This file is not text, so it isn't shown here. Open it to see it.";
-    "tooLarge": "This file is too large to show here. Open it to see it.";
+    "noPreview": "This file isn't text, so it isn't shown here.";
+    "tooLarge": "This file is too large to show here.";
     "newTitle": "New document";
     "save": "Save";
     "name": "Name";
@@ -854,11 +854,8 @@ export interface Resources {
     "more": "More actions";
     "moreTitle": "Document actions";
     "remove": "Delete document";
-    "versionsTitle": "Versions";
-    "editTitle": "Edit document";
     "organize": "Organize";
     "topLevel": "Knowledge (top level)";
-    "targetHint": "Choose where to move to";
     "newFolder": "New folder";
     "newFolderHint": "Folder name, then Enter";
     "selected_one": " selected";
@@ -871,20 +868,22 @@ export interface Resources {
     "removedN_one": "Removed {{count}} item";
     "removedN_other": "Removed {{count}} items";
     "undo": "Undo";
-    "dragHint": "Pick documents, then drag them onto the folder above.";
+    "dragHint": "Pick documents to move them, or drag them onto the folder.";
     "moveOrRename": "Move or rename";
     "newShort": "New";
-    "newTitleCount_other": "New document · {{count}} in all";
-    "newTitleCount_one": "New document · {{count}} in all";
     "listActions": "Knowledge actions";
     "docActions": "Document actions";
-    "versionsLong": "Versions";
     "moveOrDelete": "Rename, move or delete";
     "filter": "Filter documents";
     "noMatch": "No matching documents";
-    "current": "Current";
     "copyLink": "Copy document link";
     "openExternal": "Open with default app";
+    "earlierVersions": "Earlier versions";
+    "hideVersions": "Hide earlier versions";
+    "moveTo": "Move to";
+    "readFailed": "Couldn't read the documents";
+    "docFailed": "Couldn't open this document";
+    "versionsFailed": "Couldn't read the earlier versions";
   };
   "members": {
     "list": {
