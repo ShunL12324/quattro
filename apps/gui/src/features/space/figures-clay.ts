@@ -133,7 +133,7 @@ export function surface(f: Clay): BufferGeometry {
 }
 
 /** The opening for the face, and the dark glass in it. */
-export const MASK = { y: -0.045, r: [0.25, 0.172, 0.12], z: 0.2 } as const;
+export const MASK = { y: -0.02, r: [0.25, 0.172, 0.12], z: 0.2 } as const;
 const opening = egg([0, MASK.y, 0.32], [0.252, 0.174, 0.2]);
 const hood = (more: Clay | null, k = 0.05): Clay => {
   // (a little wider below, like cheeks)

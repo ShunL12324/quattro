@@ -62,7 +62,15 @@ const REST: Pose = {
 };
 const SIT = { up: -0.075, legA: -1.45, legB: -1.45 };
 /** What tells the most is a little larger than life: it has to be read from far. */
-const LARGER: Partial<Record<Joint, number>> = { sign: 1.18, mark: 1.3, glass: 1.35, book: 1.2, zed: 1.35, zed2: 1.35 };
+const LARGER: Partial<Record<Joint, number>> = {
+  laptop: 1.12,
+  sign: 1.18,
+  mark: 1.3,
+  glass: 1.35,
+  book: 1.2,
+  zed: 1.35,
+  zed2: 1.35,
+};
 /** Somebody waves this long, then only holds the sign. */
 const WAVE = 2.4;
 export const CHEER = 1.9;
@@ -83,7 +91,8 @@ const DOING: Record<Act, Doing> = {
   write: {
     pose: {
       ...SIT,
-      turn: 0.42,
+      turn: 0.4,
+      look: -0.12,
       nod: 0.06,
       lean: 0.03,
       ax: 0.09,
@@ -104,12 +113,12 @@ const DOING: Record<Act, Doing> = {
     },
   },
   read: {
-    pose: { turn: 0.3, nod: 0.12, ax: 0.22, ay: 0.1, az: 0.22, bx: -0.22, by: 0.1, bz: 0.22, ey: -0.02, book: 1 },
+    pose: { turn: 0.24, nod: 0.12, ax: 0.22, ay: 0.1, az: 0.22, bx: -0.22, by: 0.1, bz: 0.22, ey: -0.02, book: 1 },
     face: "eyes",
     move(p, t) {
       // the eyes go along the lines, and jump back
       const line = (t * 0.55) % 1;
-      p.ex += 0.05 * (line < 0.85 ? line / 0.85 - 0.5 : 0.5 - (line - 0.85) / 0.15);
+      p.ex += 0.026 * (line < 0.85 ? line / 0.85 - 0.5 : 0.5 - (line - 0.85) / 0.15);
     },
   },
   run: {
@@ -165,8 +174,8 @@ const DOING: Record<Act, Doing> = {
     // (the hourglass stands beside them, and they look at it)
     pose: {
       turn: 0.05,
-      look: 0.42,
-      nod: 0.12,
+      look: 0.3,
+      nod: 0.1,
       tilt: -0.1,
       ax: 0.07,
       ay: 0.06,
@@ -229,6 +238,10 @@ const DOING: Record<Act, Doing> = {
 };
 /** The eye looks down on them: they lean back a little, or a hat would hide all they do. */
 const BACK = 0.36;
+/** And their faces are turned up to it. */
+const UP = 0.15;
+/** How high the hands are, above the hips, when a pose says 0. */
+const LAP = HIP + 0.05;
 /** From one pose to the next. */
 const TURN = 0.36;
 const soft = (k: number) => k * k * (3 - 2 * k);
@@ -356,12 +369,12 @@ class Figure {
     this.mesh.rotation.set(-BACK, p.turn, 0);
     j.body.position.y = HIP + p.up;
     j.body.rotation.set(p.lean, 0, p.side);
-    j.head.rotation.set(p.nod, p.look, p.tilt);
+    j.head.rotation.set(p.nod - UP, p.look, p.tilt);
     for (const [arm, hand, leg, s, hx, hy, hz, turn] of [
       [j.armA, j.handA, j.legA, 1, p.ax, p.ay, p.az, p.legA],
       [j.armB, j.handB, j.legB, -1, p.bx, p.by, p.bz, p.legB],
     ] as const) {
-      hand.position.set(hx, hy, hz);
+      hand.position.set(hx, hy + LAP - HIP, hz);
       reach.copy(hand.position).sub(arm.position);
       const far = reach.length();
       arm.quaternion.setFromUnitVectors(DOWN, reach.divideScalar(far || 1));
@@ -373,18 +386,18 @@ class Figure {
       j[k].position.set(tx, ty, tz);
       j[k].scale.setScalar(Math.max(0.0001, p[k === "zed2" ? "zed" : k] * (LARGER[k] ?? 1)));
     };
-    at("laptop", 0, 0.085, 0.4);
-    at("book", 0, HIP + 0.1 + p.up, 0.32);
-    j.book.rotation.x = 1.15;
-    at("gear", 0.085, 0.235 + p.up, 0.225);
+    at("laptop", 0, 0.12, 0.4);
+    at("book", 0, LAP + 0.09 + p.up, 0.33);
+    j.book.rotation.x = 1.95;
+    at("gear", 0.085, LAP + 0.115 + p.up, 0.225);
     j.gear.rotation.z = -wheel * 1.6;
-    at("sign", p.bx, HIP + p.by + p.up, p.bz + 0.02);
+    at("sign", p.bx, LAP + p.by + p.up, p.bz + 0.02);
     j.sign.rotation.z = 0.34;
-    at("mark", 0.45, 0.96, 0.1);
-    at("folder", 0, HIP + 0.13 + p.up, 0.3);
+    at("mark", 0.45, 1.04, 0.1);
+    at("folder", 0, LAP + 0.13 + p.up, 0.3);
     at("glass", 0.43, 0.22, 0.2);
-    at("zed", -0.46, 0.86, 0.1);
-    at("zed2", -0.64, 1.1, 0.1);
+    at("zed", -0.46, 0.94, 0.1);
+    at("zed2", -0.64, 1.18, 0.1);
     j.zed.rotation.z = j.zed2.rotation.z = 0.15;
     for (let i = 0; i < 8; i++) {
       const bit = j[`bit${i}` as Joint];
