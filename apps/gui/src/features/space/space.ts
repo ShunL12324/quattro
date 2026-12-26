@@ -7,9 +7,10 @@ import { drawArrows, type Ways } from "./arrows";
 import { clamp, Eye, fit, give, PASSING, RESTING, type View, within } from "./camera";
 import { PALETTE, reflections } from "./glass";
 import { arrange, type Lot, type Memory, type Shape } from "./layout";
+import { Loop } from "./loop";
 import type { Model } from "./model";
-import { calm, ease, instantly, moving, put, still, tick } from "./motion";
-import { headBox, Names, named, type Say } from "./names";
+import { ease, instantly, moving, put, still, tick } from "./motion";
+import { headBox, named, Names, type Say } from "./names";
 import { arrange as lay, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
 import { ROUTE } from "./route";
 import { world } from "./shaders";
@@ -102,27 +103,15 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 
   // ------------------------------------------------------------------------------------------------- the picture
 
-  let asked = 0;
   let dirty = false;
-  let last = 0;
+  const loop = new Loop((seconds) => draw(seconds));
   function wake() {
     dirty = true;
-    if (!asked && size.w) asked = requestAnimationFrame(frame);
+    loop.ask();
   }
-  function frame(now: number) {
-    // (every second or third picture of a fast screen, evenly: 72 of 144)
-    if (calm() && !dirty && now - last < 13) {
-      asked = requestAnimationFrame(frame);
-      return;
-    }
-    asked = 0;
-    // (after a rest the first step is as long as any other)
-    const step = now - last > 100 ? 1000 / 60 : Math.min(50, now - last);
-    last = now;
-    draw(step / 1000);
-  }
-  function draw(seconds: number) {
-    if (!model || !size.w) return;
+  /** `whole`: the words are there at once too. */
+  function draw(seconds: number, whole = false) {
+    if (!model || !loop.shown) return;
     dirty = false;
     frames++;
     const done = [...held.keys()].filter((id) => !things.busy(id));
@@ -138,9 +127,14 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       n.focus ??
       (zones.length === 1 ? zones[0] : mode === "free" && zones.length && middle().open > 0.6 ? middle() : null);
     const back = zones.length > 1 && (mode === "free" || !!n.focus);
-    names.draw(n, things, model.links, say, size, titled, back, lot!.words);
-    drawArrows(pen, n, things, model.links, names.words, ways, apart.whole, apart.alone);
-    if ((moving() || dirty) && !asked) asked = requestAnimationFrame(frame);
+    const { links } = model;
+    const words = () => {
+      names.draw(n, things, links, say, size, titled, back, lot!.words);
+      drawArrows(pen, n, things, links, names.words, ways, apart.whole, apart.alone);
+    };
+    if (whole) instantly(words);
+    else words();
+    if (moving() || dirty) loop.ask();
   }
   const off = (h: Thread) => Math.hypot(h.x - view.x, h.z - view.z);
 
@@ -430,7 +424,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     );
   }
   function put3d(first: boolean) {
-    if (!model || !size.w) return;
+    if (!model || !loop.shown) return;
     maps = mapped(model);
     const shapes = model.zones.map((zone): Shape => {
       const { route, at } = maps.get(zone.id)!;
@@ -451,7 +445,14 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   }
   function resize() {
     const [w, h] = [host.clientWidth, host.clientHeight];
-    if (!w || !h) return;
+    if (!w || !h) {
+      // (`size` stays: a panel that comes back as it was keeps its arrangement)
+      loop.hide();
+      hovered = null;
+      return;
+    }
+    const back = !loop.shown;
+    loop.show();
     const turn = aspect ? w / h / aspect : 1;
     // (the list below gets a line more or less just when something moves here: that goes on)
     const same = !!size.w && w === size.w;
@@ -474,9 +475,13 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       held.clear();
     }
     shape = "";
-    put3d(other || !same);
+    // (what happened while nobody saw it is not played now: everything is where it belongs)
+    if (back) {
+      held.clear();
+      instantly(() => put3d(true));
+    } else put3d(other || !same);
     // (a canvas that changes its size is empty: it is filled before anybody sees it)
-    draw(0);
+    draw(0, back);
   }
   function light() {
     const P = PALETTE[dark ? "dark" : "light"];
@@ -485,7 +490,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     ground.material.uniforms.n.value.set(P.near);
     sun.intensity = P.sun;
     sky.intensity = P.sky;
-    host.style.setProperty("--space-air", P.far);
+    host.style.setProperty("--space-air", P.far.getStyle());
     wake();
   }
   light();
@@ -497,6 +502,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     set(next) {
       const first = !model?.zones.length;
       model = next;
+      if (!loop.shown) return;
       for (const zone of next.zones) {
         const map = maps.get(zone.id);
         if (map && things.glad(zone).length) held.set(zone.id, map.route);
@@ -514,6 +520,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       go(id);
     },
     act(act) {
+      if (!loop.shown) return;
       for (const to of act.to) things.hand(act.who, to);
       wake();
     },
@@ -525,7 +532,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     stop() {
       over.abort();
       watch.disconnect();
-      cancelAnimationFrame(asked);
+      loop.hide();
       things.dispose();
       ground.material.dispose();
       env.dispose();

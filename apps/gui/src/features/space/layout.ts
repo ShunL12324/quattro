@@ -84,6 +84,8 @@ const [CLOSE, WIDE, LONE] = [44, 58, 84];
 const BARE = 56;
 /** Between that and a map of this height it still shows its branches, beside people whose words have this much room. */
 const [TINY, TOLD] = [48, 186];
+/** So far to the side for each pixel of its height a map may lean there. */
+const LEANS = 0.7;
 /** Seen nearly as large as when it is alone, a map has room for its people and their names. */
 const WHOLE = 0.86;
 /** How large the floor is seen there. */
@@ -259,7 +261,11 @@ export function seenOf(people: { does: One["does"]; is?: Is }[], room: number) {
 function rows(cols: number, rows: number, size: Size, text: number, shapes: Shape[], at: number[], probe: Eye): Grid {
   const [w, h] = [(size.w - 2 * EDGE) / cols, (size.h - 2 * EDGE) / rows];
   // (a small map is left of them where the words keep their room)
-  const mw = h - 6 >= TINY && w - h - GAP - 2.6 * SMALL >= TOLD * text ? Math.min(h - 6, 90) : 0;
+  // (not at the side of a wide and low panel: it is seen there from its side, lies flat and reaches under the people)
+  const edge = probe.floor(EDGE + h / 2, size.h / 2)!;
+  const [[ax, ay], [bx, by]] = [-50, 50].map((z) => probe.at(edge.x, 0, edge.z + z));
+  const upright = Math.abs(ax - bx) < LEANS * Math.abs(ay - by);
+  const mw = upright && h - 6 >= TINY && w - h - GAP - 2.6 * SMALL >= TOLD * text ? Math.min(h - 6, 90) : 0;
   const least = (mw ? TOLD : SHORT) * text;
   const high = Math.min(TALL, h * 0.72);
   // (as many as there is room for beside the words, smaller ones before fewer)
@@ -291,7 +297,7 @@ function rows(cols: number, rows: number, size: Size, text: number, shapes: Shap
     return { ...place, w: wide, row };
   });
   // (a short way is not drawn larger than the others: its goal would lie on the next one)
-  const usual = 1.1 * places.map(({ k }) => k).sort((a, b) => a - b)[places.length >> 2];
+  const usual = 0.95 * places.map(({ k }) => k).sort((a, b) => a - b)[places.length >> 2];
   if (mw)
     for (const p of places)
       if (p.k > usual) Object.assign(p, { w: (p.w * usual) / p.k, d: (p.d * usual) / p.k, k: usual });
