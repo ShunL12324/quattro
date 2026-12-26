@@ -51,3 +51,29 @@ test("threads with the same files stand next to each other", () => {
   );
   expect(kept.at.get(4)).toBe(kept.at.get(1)! + 1);
 });
+
+test("a panel of any size has a place in it for every thread", () => {
+  for (const w of [120, 200, 260, 320, 480, 600, 900, 1100, 1440, 2560])
+    for (const h of [90, 120, 180, 240, 320, 550, 800, 1440])
+      for (const n of [1, 2, 3, 5, 8, 16])
+        for (const [wide, deep, s] of [
+          [300, 240, 1],
+          [120, 90, 3],
+          [2400, 300, 1.5],
+          [200, 2400, 1.5],
+        ]) {
+          const threads = Array.from({ length: n }, (_, i) => ({ ...thread(i + 1, i % 3 ? 300 : wide, deep), s }));
+          const { places, probe } = lay(threads, [], none(), { w, h });
+          for (const a of places.values()) {
+            const what = `${w}x${h}, ${n} threads of ${wide}x${deep}`;
+            expect(a.k > 0 && Object.values(a).every(Number.isFinite), what).toBe(true);
+            // (a map is never less than 20 pixels: where so many have no room, it is enough that they are there)
+            if (h / n < 40) continue;
+            const [x, y] = probe.at(a.x, 0, a.z);
+            expect(x > 0 && x < w && y > 0 && y < h, what).toBe(true);
+            const half = ((deep + 50) * a.k) / 2;
+            const [top, low] = [probe.at(a.x, 0, a.z - half)[1], probe.at(a.x, 0, a.z + half)[1]];
+            expect(top > -1 && low < h + 1 && top < low, what).toBe(true);
+          }
+        }
+});
