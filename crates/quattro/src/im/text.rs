@@ -76,7 +76,7 @@ impl Words {
         }
     }
 
-    /// What a project's own chat is called beside its threads.
+    /// What a project's own chat is called beside its threads (`main` on an older paired computer).
     pub fn main_chat(&self, headquarters: bool) -> String {
         if headquarters { self.pick("总部", "Headquarters") } else { "main".into() }
     }

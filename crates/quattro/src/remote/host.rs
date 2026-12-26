@@ -674,6 +674,7 @@ const ALLOWED: &[(&str, &str)] = &[
 ];
 
 /// What a group edit from a paired computer may change (not its folder, not its IM channel).
+/// (`thread_tasks`: a switch of older versions, let through so that they get no error; ignored)
 const GROUP_FIELDS: &[&str] = &["name", "chain_budget", "title", "thread_tasks"];
 
 pub fn allowed(method: &Method, route: &str) -> bool {

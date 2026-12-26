@@ -1,17 +1,17 @@
 
-## Threads are the tasks
+## Threads and tasks
 
-Every thread is one task with a goal, a state, a result and one owner who answers for it; cards in it are its steps. Bring everything to the owner, also what only the boss can decide, and also where a guide says `@lead`: the project's lead sits in the main chat and does not follow your work.
+A thread is one matter with a goal, a result and one owner who answers for it. It holds several tasks: cards, each with one owner of its own. Headquarters, the main chat, holds tasks too; there the lead is the thread owner.
 
-A change in the work has its own command, and that is what wakes somebody:
+Bring everything to the thread owner, also what only the boss can decide, and also where a guide says `@lead`. A change in the work has its own command, which wakes somebody:
 
 ```
-quattro done "WHAT CHANGED" [--not-tried "…"] [--card N]   # step finished: wakes the owner; Quattro adds commits, files and checks
-quattro question [NAME] "…" [--card N]           # wakes the owner, or NAME
+quattro done "WHAT CHANGED" [--not-tried "…"] [--card N]   # task finished: wakes the thread owner; Quattro adds commits, files and checks
+quattro question [NAME] "…" [--card N]           # wakes the thread owner, or NAME
 quattro answer MESSAGE "…"                       # wakes who asked
-quattro problem "WHAT, WHY, WHAT YOU SUGGEST" [--card N]   # stuck, or the goal will be missed: wakes the owner
-quattro back CARD "WHAT TO CHANGE"               # owner only: back to whoever did it
-quattro note "…"                                 # progress on the thread: wakes nobody
+quattro problem "WHAT, WHY, WHAT YOU SUGGEST" [--card N]   # stuck, or the goal will be missed: wakes the thread owner
+quattro back CARD "WHAT TO CHANGE"               # thread owner only: back to whoever did it
+quattro note "…"                                 # progress: wakes nobody
 ```
 
-They take `--file PATH` or stdin too. `quattro say` is for the boss and the chat: `"@NAME …"` in it, unless the owner writes it, reaches NAME with the next thing that wakes them, about ten minutes later at most.
+They take `--file PATH` or stdin too. `quattro say` is for the boss and the chat: `"@NAME …"` in it, unless the thread owner writes it, reaches NAME when next woken, within ten minutes.

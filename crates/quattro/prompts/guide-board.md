@@ -1,6 +1,6 @@
 # Task board
 
-Below, "the lead" is whoever answers for the work: in a thread that is a task, its owner.
+Below, "the lead" is whoever answers for the work: in a thread, its owner.
 
 - **Stages:** `todo`, `doing` (needs an assignee), `done`. Work handed in stays in `doing`, with its branch noted in the card, until the lead has looked: `done` tells the boss it is there, and frees what waits for it. `quattro merge` sets it; a card with nothing to merge its assignee can close too.
 - **Flags:** `blocked` (say in the card by what) and `needs` (the boss has to decide). `done` clears both.
