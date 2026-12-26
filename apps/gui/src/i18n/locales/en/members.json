@@ -12,15 +12,14 @@
     "add": "Add a member yourself (the lead usually recruits as needed)",
     "error": "Failed",
     "stopped": "Stopped",
-    "restingCount_one": "Resting {{count}}",
-    "restingCount_other": "Resting {{count}}"
+    "resting": "Resting"
   },
   "waiting": {
     "card": "Waiting on #{{card}} {{what}}",
     "other": "Waits for {{what}}",
     "wakeup": "Waits for a wake-up",
     "review": "Waiting for lead review",
-    "boss": "Your call",
+    "boss": "Waiting for you",
     "memory": "Queued: memory is short",
     "place": "Queued: too many at work"
   },
@@ -31,7 +30,7 @@
     "openAsk": "Open this decision",
     "limited": "Out of quota",
     "limitedTip": "{{engine}} has used up its allowance; no new turns for now",
-    "asks": "Your call",
+    "asks": "Waiting for you",
     "answer": "Answer",
     "queued": "Queued",
     "check": "Waits for a condition",
@@ -62,7 +61,6 @@
     "dismissBody": "Its running turn stops; assigned tasks keep their assignee until the lead reassigns them; chat history stays.",
     "olderRuns": "Older runs",
     "current": "Current turn",
-    "runLog": "Run log",
     "settings": "Member settings",
     "tasks": "Tasks",
     "finished": "Finished",

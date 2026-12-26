@@ -149,25 +149,6 @@
 }
 
 /* at the panel's width a subtask's title may take two lines, and the moving mark alone says that it runs */
-@container (max-width: 480px) {
-  .page-body .subtask-line {
-    min-height: var(--row);
-  }
-
-  .page-body .subtask-open {
-    overflow: visible;
-    font-weight: var(--weight-regular);
-    white-space: normal;
-  }
-
-  .page-body .subtask-line > .meta {
-    display: none;
-  }
-
-  .page-body .subtask-line .step-live {
-    font-size: 0;
-  }
-}
 
 /* no room for the panel: it lies over the conversation (app/threads.css), and a page lies on it in the same
    place; a wide one takes the window's height */

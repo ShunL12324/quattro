@@ -28,14 +28,17 @@ import {
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
 import { confirmAction } from "../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
+import { QuietLine } from "../ui/QuietLine";
 import { Since } from "../ui/Since";
 import { tip } from "../ui/tooltip";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
+import { FinishedThreads } from "./FinishedThreads";
 import { folderActions } from "./folderActions";
 import { HeadquartersCard } from "./Headquarters";
 import { isMac } from "./platform";
 
-/** What the list is divided into: what needs the boss, what goes on, and what rests or is over (closed at first). */
+/** What the list is divided into: what needs the boss, and what goes on. What rests is behind a line that unfolds,
+ *  what is over behind one that opens its window. */
 const GROUPS = [
   ["new", ["new"]],
   ["needs", ["needs", "failed", "stopped"]],
@@ -167,13 +170,13 @@ function RenameThread({ g, line, onDone }: { g: Group; line?: string; onDone: ()
 
 export function ThreadList({
   project,
-  find = "",
   onPick,
+  onFinished,
 }: {
   project: number;
-  /** Only the threads whose title, result or last line has this. */
-  find?: string;
   onPick?: () => void;
+  /** Opens the window of the finished ones. */
+  onFinished: () => void;
 }) {
   const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
@@ -182,7 +185,7 @@ export function ThreadList({
   const lead = useTeam(useStore((s) => s.active) ?? project).find((m) => m.is_lead)?.name;
   const list = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
-  const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
+  const [restOpen, setRestOpen] = useState(false);
   const [renaming, setRenaming] = useState<number | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number }; row: HTMLElement } | null>(null);
@@ -200,9 +203,9 @@ export function ThreadList({
   const places = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     const next = new Map<string, number>();
-    for (const row of list.current?.querySelectorAll<HTMLElement>(".thread-row, section > h3, .thread-more") ?? []) {
+    for (const row of list.current?.querySelectorAll<HTMLElement>(".thread-row, .line-head, .quiet-line") ?? []) {
       const part = row.closest<HTMLElement>("section")?.dataset.part;
-      const key = row.dataset.group ?? `${row.tagName}:${part}`;
+      const key = row.dataset.group ?? `head:${part}`;
       const top = row.offsetTop;
       const was = places.current.get(key);
       next.set(key, top);
@@ -210,7 +213,7 @@ export function ThreadList({
         animate(row, [{ translate: `0 ${was - top}px` }, { translate: "0" }], "shift", "flow");
     }
     places.current = next;
-  }, [rows, unfolded, find]);
+  }, [rows, restOpen]);
 
   const byId = new Map(threads.map((g) => [g.id, g]));
   // what the boss does to a thread here shows at once: it lets go of the held order
@@ -221,16 +224,9 @@ export function ThreadList({
       a.onSelect?.();
     },
   }));
-  const words = find.trim().toLowerCase();
-  const listed = words
-    ? rows.filter((r) => {
-        const g = byId.get(r.id);
-        return g && [threadTitle(g), g.result, g.last_line?.text].some((x) => x?.toLowerCase().includes(words));
-      })
-    : rows;
   // the list is one Tab stop: the row with the focus, else the open thread, else the first; the
   // arrows move inside it
-  const stop = [focused, active].find((id) => listed.some((r) => r.id === id)) ?? listed[0]?.id;
+  const stop = [focused, active].find((id) => rows.some((r) => r.id === id)) ?? rows[0]?.id;
   return (
     <div
       ref={list}
@@ -246,27 +242,27 @@ export function ThreadList({
       }}
     >
       {GROUPS.map(([part, parts]) => {
-        const here = parts.flatMap((p) => listed.filter((r) => r.part === p));
+        const here = parts.flatMap((p) => rows.filter((r) => r.part === p));
         if (!here.length) return null;
-        const quiet = part === "still" || part === "done";
-        const opened = !quiet || !!words || !!unfolded[part];
-        const cut = opened ? here.length : 0;
-        // the open one is never among those left out
-        const shown = here.filter((r, i) => i < cut || r.id === active);
+        const folded = part === "done" || (part === "still" && !restOpen);
+        // the open one always shows
+        const shown = folded ? here.filter((r) => r.id === active) : here;
         return (
           <section key={part} data-part={part}>
-            {part !== "new" && (
-              <button
-                type="button"
-                className={`thread-part ${opened ? "open" : ""}`}
-                tabIndex={quiet ? undefined : -1}
-                data-fixed={quiet ? undefined : ""}
-                aria-expanded={quiet ? opened : undefined}
-                onClick={() => quiet && setUnfolded((u) => ({ ...u, [part]: !u[part] }))}
-              >
-                {t(`threads.${part}`)} <span>{here.length}</span>
-                {quiet && <Icon name="chevron-right" size={14} />}
-              </button>
+            {part === "done" ? (
+              <QuietLine count={here.length} onClick={onFinished}>
+                {t("threads.done")}
+              </QuietLine>
+            ) : part === "still" ? (
+              <QuietLine open={restOpen} count={here.length} onClick={() => setRestOpen(!restOpen)}>
+                {t("threads.still")}
+              </QuietLine>
+            ) : (
+              part !== "new" && (
+                <h3 className="line-head">
+                  {t(`threads.${part}`)} <span className="board-count">{here.length}</span>
+                </h3>
+              )
             )}
             {shown.map((r) => {
               const g = byId.get(r.id)!;
@@ -310,7 +306,6 @@ export function ThreadList({
           </section>
         );
       })}
-      {words && !listed.length && <p className="thread-none">{t("threads.none", { words: find.trim() })}</p>}
       {menu && menuItems.length > 0 && (
         <ContextMenu
           label={t("threads.actions")}
@@ -327,14 +322,12 @@ export function ThreadList({
   );
 }
 
-/** Moves the focus to the row above or below in the same list, or to its first or last (±Infinity);
- *  above the first is the find field (the pane has one). */
+/** Moves the focus to the row above or below in the same list, or to its first or last (±Infinity). */
 function stepRow(row: HTMLElement, by: number) {
   const pane = row.closest(".thread-pane, .thread-pop");
   const rows = Array.from(pane?.querySelectorAll<HTMLElement>(".thread-row") ?? []);
   const next = Number.isFinite(by) ? rows[rows.indexOf(row) + by] : by < 0 ? rows[0] : rows[rows.length - 1];
-  if (next) next.focus();
-  else if (by === -1) pane?.querySelector<HTMLElement>(".thread-find input")?.focus();
+  next?.focus();
 }
 
 function ThreadRow({
@@ -506,8 +499,7 @@ export function ThreadPane({ project }: { project: number }) {
   // (the column is there too where a project cannot have threads: with its Headquarters and pages)
   const threaded = useStore((s) => threadsOn(s.groups, project));
   const alone = useStore((s) => threadsOn(s.groups, project) && !threadsOf(s.groups, project).length);
-  const [find, setFind] = useState("");
-  const list = useRef<HTMLDivElement>(null);
+  const [looking, setLooking] = useState(false);
   return (
     <aside className="thread-pane" aria-label={t("threads.list", { project: name })}>
       <div className="thread-pane-head" data-tauri-drag-region="deep">
@@ -517,42 +509,9 @@ export function ThreadPane({ project }: { project: number }) {
         {threaded && <NewThreadButton project={project} />}
       </div>
       <HeadquartersCard project={project} />
-      <label className="thread-find" hidden={!threaded}>
-        <Icon name="search" size={16} />
-        <input
-          type="text"
-          value={find}
-          placeholder={t("threads.find")}
-          aria-label={t("threads.find")}
-          onChange={(e) => setFind(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === "Escape" && find) {
-              e.preventDefault();
-              setFind("");
-            }
-            if (e.key === "Enter" && find.trim()) list.current?.querySelector<HTMLElement>(".thread-row")?.click();
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              list.current?.querySelector<HTMLElement>(".thread-row")?.focus();
-            }
-          }}
-        />
-        {find && (
-          <button
-            type="button"
-            className="tool mini"
-            aria-label={t("threads.clear")}
-            {...tip(t("threads.clear"))}
-            onClick={() => setFind("")}
-          >
-            <Icon name="close" size={13} />
-          </button>
-        )}
-      </label>
-      <div className="thread-scroll" ref={list}>
-        <ThreadList project={project} find={find} />
-        {alone && !find.trim() && (
+      <div className="thread-scroll">
+        <ThreadList project={project} onFinished={() => setLooking(true)} />
+        {alone && (
           <div className="thread-first">
             <p>{t("threads.first")}</p>
             <button type="button" className="btn" onClick={() => actions.newThread(project)}>
@@ -562,6 +521,7 @@ export function ThreadPane({ project }: { project: number }) {
           </div>
         )}
       </div>
+      {looking && <FinishedThreads project={project} onClose={() => setLooking(false)} />}
     </aside>
   );
 }
@@ -607,6 +567,7 @@ export function ThreadHeading({
   const name = useStore((s) => s.groups.find((g) => g.id === project)?.name ?? "");
   const slim = useMediaQuery(NO_THREAD_COLUMN);
   const [open, setOpen] = useState(false);
+  const [looking, setLooking] = useState(false);
   const [headMenu, setHeadMenu] = useState<{ x: number; y: number } | null>(null);
   const pop = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -671,11 +632,20 @@ export function ThreadHeading({
           {open && (
             <>
               <HeadquartersCard project={project} onPick={pick} />
-              <ThreadList project={project} onPick={pick} />
+              <ThreadList
+                project={project}
+                onPick={pick}
+                onFinished={() => {
+                  // (a window closes the list it was opened from)
+                  pick();
+                  setLooking(true);
+                }}
+              />
             </>
           )}
         </div>
       )}
+      {looking && <FinishedThreads project={project} onClose={() => setLooking(false)} />}
     </>
   );
 }

@@ -82,7 +82,7 @@ export function Failure({
   const retry = () => orFail(getState().api?.memberAction(groupId, member, "retry"));
   const log = () => actions.showMemberLog(member, run);
   const items: Action[] = [{ id: "log", label: t("notice.log"), icon: "run", onSelect: log }];
-  if (retries) items.unshift({ id: "retry", label: t("notice.tryAgain"), icon: "retry", onSelect: retry });
+  if (retries) items.unshift({ id: "retry", label: t("common:action.retry"), icon: "retry", onSelect: retry });
   items.push({
     id: "copy",
     label: t("message.copy"),
@@ -137,7 +137,7 @@ export function Failure({
           {retries && (
             <button type="button" className="btn mini" onClick={retry}>
               <Icon name="retry" size={13} />
-              {t("notice.tryAgain")}
+              {t("common:action.retry")}
             </button>
           )}
           {gives && others.length > 0 && (

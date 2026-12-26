@@ -82,7 +82,7 @@ it("opens the log of the turn that failed", async () => {
 
 it("tries again, or gives the task to another member", async () => {
   show(failed);
-  await click("Try again");
+  await click("Retry");
   expect(api.memberAction).toHaveBeenCalledWith(2, "rex", "retry");
   await click("Give to someone else");
   await choose("Mira");

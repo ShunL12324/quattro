@@ -183,33 +183,6 @@
   font: var(--meta);
   color: var(--muted);
 }
-.profile-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u2);
-  max-width: 100%;
-  padding: var(--u1) var(--u3);
-  border-radius: var(--radius-pill);
-  background: var(--surface-hover);
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.profile-status--working {
-  color: var(--working);
-  background: var(--surface-note);
-}
-.profile-status--waiting {
-  color: var(--warn);
-  background: var(--surface-signal);
-}
-.profile-status--error {
-  color: var(--bad);
-  background: var(--surface-danger-soft);
-}
 .profile-title {
   font: var(--body);
   color: var(--dim);
@@ -252,8 +225,7 @@
   min-width: 0;
 }
 /* its sections lie flat on the page, on the edge of the name above them: only what a turn used has a surface */
-.profile-body > .panel-card,
-.group-overview > .panel-card {
+.profile-body > .panel-card {
   padding: 0;
   background: none;
 }
@@ -341,12 +313,12 @@
 
 /* Current turn & context summary cards */
 .profile .panel-card .usage {
-  padding: var(--u5);
-  border-radius: var(--r-code);
-  background: var(--surface-inner);
-  box-shadow: var(--edge-inner);
   font: var(--meta);
   gap: var(--u3);
+}
+/* the word ends on the column's edge, its plate reaches past it */
+.profile .row-word {
+  margin-right: calc(-1 * var(--panel-inset));
 }
 .profile .parts {
   grid-auto-columns: auto;
@@ -373,20 +345,16 @@
 
 /* Recent runs list & expandable run log */
 .profile .turn-list {
-  gap: var(--u1);
+  gap: 0;
   margin-inline: calc(-1 * var(--u3));
-}
-.profile .turn + .turn {
-  border-top: var(--divider-row);
-  padding-top: var(--u1);
 }
 .profile .run-row {
   display: flex;
   align-items: center;
   gap: var(--u3);
   width: 100%;
-  min-height: var(--hit-l);
-  padding: var(--u2) var(--u3);
+  min-height: var(--hit);
+  padding: 0 var(--u3);
   border: 0;
   border-radius: var(--r-row);
   background: transparent;
@@ -549,9 +517,9 @@
 /* ---- Recruit dialog portrait header */
 .recruit-heading {
   display: grid;
-  grid-template-columns: var(--field-label, 124px) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--u2) var(--md);
+  gap: var(--u6);
 }
 .recruit-portrait {
   display: flex;
@@ -659,7 +627,6 @@
   position: relative;
   flex-wrap: nowrap;
   gap: var(--u2);
-  padding-right: var(--u2);
 }
 /* A row changing shape (idle ↔ working, #card-874; design/js/flow.js reshape): the old row stays
  * for a moment as a still .outgoing copy over the new one, a .member inside the .member. The rules
@@ -763,22 +730,26 @@
 .member-counts em {
   font-style: normal;
 }
+.row-word,
 .member-retry {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--u2);
-  height: var(--hit-s);
-  padding: 0 var(--u3);
-  border-radius: var(--r-button);
+  height: var(--hit);
+  padding: 0 var(--panel-inset);
+  border-radius: var(--r-row);
   font: var(--meta);
   font-weight: var(--weight-medium);
+  color: var(--ink);
   white-space: nowrap;
 }
-.member-retry {
-  color: var(--ink);
-  background: var(--surface-control-flat);
-  box-shadow: var(--depth-control);
+.row-word:hover:not(:disabled),
+.member-retry:hover {
+  background: var(--surface-hover);
+}
+/* the row's action stands where the time would */
+.member:has(> .member-retry) > .member-summary {
+  padding-right: 0;
 }
 /* a working row's peek: beside the row, over the chat */
 .member-peek {

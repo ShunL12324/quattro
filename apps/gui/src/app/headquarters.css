@@ -9,10 +9,10 @@
   .hq-card {
     display: flex;
     align-items: center;
-    gap: var(--u5);
+    gap: var(--u4);
     width: 100%;
-    min-height: 52px;
-    padding: var(--u4) var(--u5);
+    height: var(--row-l);
+    padding: 0 var(--nav-pad);
     border-radius: var(--r-card);
     background: var(--surface-card);
     color: var(--ink);
@@ -32,6 +32,7 @@
 
   .hq-card > svg {
     flex: none;
+    margin-inline: calc(-1 * var(--stroke)) var(--stroke);
   }
 
   .hq-text {
@@ -44,7 +45,7 @@
   }
 
   .hq-text > b {
-    font: var(--body);
+    font: var(--label);
     font-weight: var(--strong);
   }
 
@@ -59,19 +60,7 @@
   }
 
   /* ---------------------------------------------------------------- the threads under it */
-  .thread-find[hidden] {
-    display: none;
-  }
 
-  .thread-find {
-    margin-top: var(--u2);
-  }
-
-  .thread-list [data-part="needs"] h3 {
-    color: var(--warn);
-  }
-
-  .thread-list [data-part="failed"] h3,
   .hq-text > [data-need="failed"],
   .thread-last[data-need="failed"] {
     color: var(--bad);
@@ -79,8 +68,6 @@
 
   /* only a new thread not begun is there: it goes with the others */
   .thread-scroll [data-part="main"] {
-    position: static;
-    background: none;
     padding-top: var(--u2);
   }
 

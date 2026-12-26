@@ -35,7 +35,6 @@
   "notice": {
     "log": "View log",
     "openLog": "Open log",
-    "tryAgain": "Try again",
     "give": "Give to someone else",
     "giveCard": "Its task goes to the one you choose, who starts on it",
     "giveThread": "The one you choose answers for this thread from now on",
@@ -184,7 +183,7 @@
   },
   "decision": {
     "label": "A decision waiting on you",
-    "waiting": "Your call",
+    "waiting": "Waiting for you",
     "options": "Options",
     "recommended": "Recommended",
     "otherReply": "Or write your own",

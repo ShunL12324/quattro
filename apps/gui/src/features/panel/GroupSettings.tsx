@@ -1,23 +1,16 @@
-// Group settings, the side panel's 群设置 tab (「银雕」 design-next/work.js groupPanel +
-// pages.js groupOverview): stacked form rows sharing the panel's left edge, auto-saved on change,
-// a members summary opening the Group Overview in the main-area reader, and a danger zone for delete.
+// A project's settings, a page in the place of the chat: form rows on one left edge, saved as you change them, and
+// deleting it at the end.
 import type { ReactNode } from "react";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, GroupMark, Icon } from "../../design";
-import { useForms } from "../../design/helpers";
 import { errorText, isRemote } from "../../lib/api";
 import { channelName } from "../../lib/im";
-import { actions, useStore, useTeam } from "../../lib/store";
+import { actions, useStore } from "../../lib/store";
 import { mainOf } from "../../lib/threads";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
 import { Help } from "../../ui/Form";
 import { Select } from "../../ui/Select";
-import { Recruit } from "../members/Recruit";
-import { Detail } from "./Detail";
-import { GroupOverview } from "./GroupOverview";
 
 /** A stacked setting row: label (+ "?"), control below, then inline error or quiet note. */
 function Setting({
@@ -58,12 +51,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   // (in a thread: its project's settings, which hold in all of them)
   const group = useStore((s) => s.groups.find((g) => g.id === mainOf(s.groups, groupId)));
   const threads = useStore((s) => s.groups.filter((g) => g.project === group?.id && !g.draft).length);
-  const host = useStore((s) => (group?.host === undefined ? undefined : s.hosts.find((h) => h.id === group.host)));
-  const members = useTeam(groupId);
-  const forms = useForms(members);
   const channels = useStore((s) => s.im);
-  const [overview, setOverview] = useState(false);
-  const [recruiting, setRecruiting] = useState(false);
 
   if (!group) return null;
   const deleted = threads ? t("settings.deleteBodyThreads", { count: threads }) : t("settings.deleteBody");
@@ -146,27 +134,6 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           </Setting>
         )}
 
-        <div className="setting-row">
-          <div className="stack">
-            <b>{t("settings.members")}</b>
-            <small>{t("settings.memberCount", { count: members.length })}</small>
-          </div>
-          <button type="button" className="btn mini" onClick={() => setOverview(true)}>
-            {t("settings.overview")}
-          </button>
-        </div>
-
-        {members.length > 0 && (
-          <button type="button" className="group-members-btn" onClick={() => setOverview(true)}>
-            <span className="group-members-faces">
-              {members.slice(0, 6).map((m) => (
-                <Avatar key={m.name} form={forms[m.name]} seed={m.name} size="sm" />
-              ))}
-            </span>
-            <Icon name="chevron-right" size={14} />
-          </button>
-        )}
-
         {!remote && (
           <div className="danger-zone">
             <b>{t("settings.dangerZone")}</b>
@@ -177,32 +144,6 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           </div>
         )}
       </div>
-
-      {overview && (
-        <Detail
-          back={t("tabs.settings")}
-          onBack={() => setOverview(false)}
-          wide={false}
-          className="group-reader"
-          title={
-            <span className="group-overview-head">
-              <span className="group-emblem">
-                <GroupMark id={group.id} />
-              </span>
-              <span className="stack">
-                <span className="group-overview-name">{group.name}</span>
-                <small className="group-overview-path">
-                  {host ? `${host.name} · ${group.cwd}` : `${t("settings.localHost")} · ${group.cwd}`}
-                </small>
-              </span>
-            </span>
-          }
-        >
-          <GroupOverview groupId={groupId} remote={remote} onRecruit={() => setRecruiting(true)} />
-        </Detail>
-      )}
-
-      {recruiting && <Recruit groupId={groupId} onClose={() => setRecruiting(false)} />}
     </>
   );
 }

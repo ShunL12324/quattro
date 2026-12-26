@@ -1,7 +1,6 @@
 // Left rail (Silver 40926a7 hosts.js/workspace.js): search, 待我决定 entry with real waiting count,
 // collapsible machine-sectioned group list (this computer first with +, paired computers below
-// without +), update row only when an update exists, paired computers link, and user row with
-// theme switch and settings. Manual collapse and <=965px auto-collapse share one `.compact` mode.
+// without +), update row only when an update exists, and user row with settings. Manual collapse and <=965px auto-collapse share one `.compact` mode.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -10,7 +9,6 @@ import { animate } from "../design/motion";
 import { QuotaChip } from "../features/quota/Quota";
 import { errorText, type Group, inTauri, type RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
-import { setPref } from "../lib/prefs";
 import { prepares } from "../lib/prepare";
 import { reveal } from "../lib/reveal";
 import { actions, getState, threadToOpen, useStore } from "../lib/store";
@@ -441,16 +439,6 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
           </button>
         )}
 
-        <button
-          type="button"
-          className="nav-row rail-util"
-          {...tip(t("rail.pairedComputers"))}
-          onClick={() => actions.appSettings("remote")}
-        >
-          <Icon name="remote" size={18} />
-          <span className="wide clip fill">{t("rail.pairedComputers")}</span>
-        </button>
-
         <PauseRow />
 
         <div className="user-row">
@@ -458,7 +446,6 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
             <Avatar form="you" size="sm" />
             <span className="clip fill">{t("common:role.you")}</span>
           </span>
-          <ThemeSwitch />
           <button
             type="button"
             className="ib mini rail-settings-btn"
@@ -564,22 +551,6 @@ function MachineSection({
         </div>
       </Unfold>
     </section>
-  );
-}
-
-/** Flips between the dark and the paper theme, from whichever is on screen (also when following the system). */
-function ThemeSwitch() {
-  const { t } = useTranslation("app");
-  return (
-    <button
-      type="button"
-      className="ib mini"
-      {...tip(t("rail.theme"))}
-      aria-label={t("rail.theme")}
-      onClick={() => setPref("theme", document.documentElement.dataset.theme === "paper" ? "dark" : "paper")}
-    >
-      <Icon name="theme" size={18} />
-    </button>
   );
 }
 

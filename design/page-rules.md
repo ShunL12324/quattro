@@ -2,16 +2,40 @@
 
 **Two levels at most.** Start with a flat pane. Add one surface for a decision, form or detail. Inside it, separate rows with space and hover tone. Keep keyboard focus visible with `--focus-ring`.
 
+## Eight rules
+
+1. **Three layers in a view.** What waits for the boss or runs now, then what the view is about, then the rest, dim or behind one line.
+2. **A fact once.** A number, a name or a state stands in one place of a view.
+3. **Resting and finished are one line** at the end of their list (`.quiet-line`). A few open in place. Finished tasks and threads open in a window with a search.
+4. **The same thing looks the same everywhere:** one row for a task, a member, a thread, a change.
+5. **A click on a row opens its page** in place of the chat, and Back returns. A dialog is only for filling in, for confirming and for the finished window.
+6. **One visible button per place.** The rest is in "…", and a right click shows the same menu.
+7. **One word and one colour for a state:** Waiting for you (amber), Failed (red), running (blue). A task somebody reported stuck is Blocked (red).
+8. **A control stays only if the boss asked for it** or work stops without it.
+
+### Measures
+
+| What                | Measure                                                                        |
+| ------------------- | ------------------------------------------------------------------------------ |
+| Row                 | One line `--panel-row` (32 px), two lines `--row-l` (48)                       |
+| Left edge           | One for each column. Words after an icon stand on one second line              |
+| Right edge          | Faces, times, arrows and actions end on it: the drawing, not its box           |
+| Action of a row     | A word at the right edge (`.row-word`), its plate only under the pointer       |
+| Button with a plate | Forms, dialogs, decision and failure cards                                     |
+| Text                | One size for list titles, one for remarks beside them. Icons `--icon-row` (16) |
+| Form                | One edge: the label over its field                                             |
+| Between views       | Space. The line shows only while it is dragged or under the pointer            |
+
 ## Choose a [role](css/tokens.css)
 
-| Part | Use in either theme |
-| --- | --- |
-| Layout | `--surface-window` for projects, `--surface-side` for threads and team, `--surface-column` for chat |
-| Task or member | `--surface-side`, with `--depth-over` where it lies over chat. Sections lie flat on the page's one edge; a row's hover tone reaches past it |
-| Settings or dialog | Headings and gaps between sections. One `--surface-dialog` with `--depth-dialog` around a dialog |
-| Card or decision | `--surface-card` with `--r-card`, or `--surface-decision` with `--decision-radius` and `--surface-answer` choices |
-| Navigation | `--surface-hover` and `--surface-press` for feedback, `--surface-active-row` with `--depth-active-row` for selection |
-| Controls | `--surface-field` for input, `--surface-control` for buttons, `--surface-key` for the primary action |
+| Part               | Use in either theme                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Layout             | `--surface-window` for projects, `--surface-side` for threads and team, `--surface-column` for chat                                         |
+| Task or member     | `--surface-side`, with `--depth-over` where it lies over chat. Sections lie flat on the page's one edge; a row's hover tone reaches past it |
+| Settings or dialog | Headings and gaps between sections. One `--surface-dialog` with `--depth-dialog` around a dialog                                            |
+| Card or decision   | `--surface-card` with `--r-card`, or `--surface-decision` with `--decision-radius` and `--surface-answer` choices                           |
+| Navigation         | `--surface-hover` and `--surface-press` for feedback, `--surface-active-row` with `--depth-active-row` for selection                        |
+| Controls           | `--surface-field` for input, `--surface-control` for buttons, `--surface-key` for the primary action                                        |
 
 Align headings and fields. Space related items by `--u2` (4 px), neighbours by `--u4` (8), groups by `--u6` (16). Icons use `--icon-row` (16) or `--icon-inline` (14).
 
@@ -29,12 +53,12 @@ Default type is `--meta` (12 px), `--label` (13), `--body` (14), `--title` (16).
 
 Return to the source. Allow interruption. Press changes tone without shrinking. Reduced motion shows the end state immediately.
 
-| Moment | Motion | Timing |
-| --- | --- | --- |
-| Tab | Slide and resize the selection under stationary labels | `--step` (200 ms) · `--ease` |
-| Menu | Travel `--u2` from the trigger and back | In `--fade` (140 ms) · `--ease`, out `--touch` (80 ms) · `--exit` |
-| Task | Slide `--u5` from the right, reverse on Back | In `--shift` (240 ms) · `--ease`, out `--fade` · `--exit` |
-| Chat | Lift sent text `--u5`, new replies `--u2`. Keep earlier text still | `--step` · `--ease` |
-| Work | Reveal only the action. Pulse one dot beside the reserved time slot | `--step` · `--ease`, then a 2.4 s ease-in-out pulse |
-| Thread | Move selection `--u2` from the left. Keep the header still | `--fade` · `--ease` |
-| Jump | Raise the button `--u3` above the composer, lower it at the end | `--fade` · `--ease` |
+| Moment | Motion                                                              | Timing                                                            |
+| ------ | ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Tab    | Slide and resize the selection under stationary labels              | `--step` (200 ms) · `--ease`                                      |
+| Menu   | Travel `--u2` from the trigger and back                             | In `--fade` (140 ms) · `--ease`, out `--touch` (80 ms) · `--exit` |
+| Task   | Slide `--u5` from the right, reverse on Back                        | In `--shift` (240 ms) · `--ease`, out `--fade` · `--exit`         |
+| Chat   | Lift sent text `--u5`, new replies `--u2`. Keep earlier text still  | `--step` · `--ease`                                               |
+| Work   | Reveal only the action. Pulse one dot beside the reserved time slot | `--step` · `--ease`, then a 2.4 s ease-in-out pulse               |
+| Thread | Move selection `--u2` from the left. Keep the header still          | `--fade` · `--ease`                                               |
+| Jump   | Raise the button `--u3` above the composer, lower it at the end     | `--fade` · `--ease`                                               |

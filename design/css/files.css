@@ -109,7 +109,7 @@
   padding: var(--tight) var(--row-pad);
   border: 0;
   border-radius: var(--r-row);
-  font: var(--item);
+  font: var(--label);
   text-align: start;
   color: var(--text-2);
   background: transparent;
