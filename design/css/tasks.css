@@ -52,7 +52,7 @@
 .panel-view[data-view="project"] {
   flex: var(--share-project, 1) 1 0;
 }
-/* The office has what the lines under it leave. */
+/* The top of the Members view has what the lines under it leave. */
 .team-body {
   flex: 1 1 0;
   min-height: 0;

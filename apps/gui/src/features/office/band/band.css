@@ -1,76 +1,10 @@
-/* The office at the top of the side panel. */
+/* The top of the Members view: a question's card, and the threads in one row where 3D cannot start. */
 .band {
   position: relative;
   height: 100%;
 }
 
-.band-floor,
-.band-words {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-
-.band-words {
-  pointer-events: none;
-}
-
-.band-words :is(.band-place, .band-tag) {
-  position: absolute;
-  top: 0;
-  left: 0;
-  opacity: 0;
-  transition: opacity var(--fade);
-}
-
-/* over a head: who it is, and what they do */
-.band-tag {
-  display: flex;
-  gap: var(--tight);
-  align-items: center;
-  height: 20px;
-  padding: 0 var(--sm);
-  border-radius: var(--radius-pill);
-  background: var(--surface-notice);
-  font: var(--meta);
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.band-tag b {
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-}
-
-.band-tag span {
-  max-width: 128px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.band-tag[data-short] span {
-  position: absolute;
-  visibility: hidden;
-}
-
-.band-tag[data-does="ask"] span {
-  color: var(--warn);
-}
-
-.band-tag[data-does="stuck"] span {
-  color: var(--bad);
-}
-
-/* (without room for the words) */
-.band-tag[data-short][data-does="ask"] b {
-  color: var(--warn);
-}
-
-.band-tag[data-short][data-does="stuck"] b {
-  color: var(--bad);
-}
-
-/* at the desks of a thread: its name, and since when */
+/* under the heads of a thread: its name, and since when */
 .band-label {
   display: flex;
   gap: var(--u3);
@@ -91,7 +25,6 @@
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-  pointer-events: auto;
 }
 
 .band-title {
@@ -100,8 +33,7 @@
   color: var(--ink);
 }
 
-:is(button.band-title, .band-asks):hover,
-.band-place[data-over] button.band-title {
+:is(.band-title, .band-asks):hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -120,33 +52,6 @@
   color: var(--warn);
 }
 
-.band-tip {
-  position: absolute;
-  z-index: var(--z-menu);
-  top: 0;
-  left: 0;
-  max-width: 208px;
-  padding: var(--u3) var(--u4);
-  border-radius: var(--r-button);
-  background: var(--surface-notice);
-  box-shadow: var(--depth-menu);
-  font: var(--meta);
-  color: var(--muted);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--fade);
-}
-
-.band-tip[data-on] {
-  opacity: 1;
-}
-
-.band-tip b {
-  display: block;
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-}
-
 .band-card {
   position: absolute;
   z-index: var(--z-menu);
@@ -162,7 +67,7 @@
   margin: 0;
 }
 
-/* ---- without 3D */
+/* ---- the row */
 .band-row {
   display: flex;
   gap: var(--u6);

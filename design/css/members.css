@@ -754,3 +754,42 @@
   color: var(--bad);
   background: var(--surface-danger-soft);
 }
+
+/* One small activity light in the time column. A single word carries the signal. */
+.team-list {
+  --member-size: 22px;
+}
+.team-list .member-doing .action > :is(svg, .svgbox) {
+  display: none;
+}
+.member-why.ask {
+  color: var(--warn);
+}
+/* the ones at rest, by name */
+.team-rest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--u1);
+  padding: 0 var(--u2);
+  font: var(--meta);
+  color: var(--dim);
+}
+.resting {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  max-width: 100%;
+  height: var(--panel-row);
+  padding: 0 var(--u3) 0 var(--u1);
+  border-radius: var(--r-row);
+  font: inherit;
+  color: var(--muted);
+}
+.resting:is(:hover, [aria-current="true"]) {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.resting:active {
+  background: var(--surface-press);
+}
