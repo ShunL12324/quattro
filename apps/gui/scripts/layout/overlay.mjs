@@ -170,19 +170,6 @@ async function installThreads(page, groupId, tasks) {
       const group = threads.find((g) => g.id === Number(id));
       const real = async (path) => (await route.fetch({ url: `${url.origin}/api/groups/${groupId}${path}` })).json();
       if (!group) return route.fallback();
-      if (rest[0] === "closed") {
-        const params = { asks: [{ id: 1, text: group.last_line.text }], cards: [{ id: 912, title: group.title }] };
-        return route.fulfill({
-          status: 409,
-          json: { error: "not finished", code: "thread_unfinished", params: { ...params, at_work: ["iris", "mira"] } },
-        });
-      }
-      if (rest.length) {
-        url.pathname = ["/api/groups", groupId, ...rest].join("/");
-        if (rest[0] === "messages" || rest[0] === "asks") return route.fulfill({ json: [] });
-        return route.fulfill({ response: await route.fetch({ url: url.href }) });
-      }
-      const { members, cards } = await real("");
       const said = (n, sender, text, over) => ({
         id: 100_000 + group.id * 10 + n,
         group_id: group.id,
@@ -196,6 +183,26 @@ async function installThreads(page, groupId, tasks) {
         created_at: group.last_at,
         ...over,
       });
+      const asks = [];
+      if (group.waiting) {
+        const options = ["先提交再合", "放到一边，合完放回来"].map((label, i) => ({ id: "AB"[i], label }));
+        const ask = { prompt: group.last_line.text, options, recommended: "A" };
+        asks.push(said(2, "lead", group.last_line.text, { kind: "ask", mentions: ["boss"], ask }));
+      }
+      if (rest[0] === "closed") {
+        const params = { asks: [{ id: 1, text: group.last_line.text }], cards: [{ id: 912, title: group.title }] };
+        return route.fulfill({
+          status: 409,
+          json: { error: "not finished", code: "thread_unfinished", params: { ...params, at_work: ["iris", "mira"] } },
+        });
+      }
+      if (rest.length) {
+        url.pathname = ["/api/groups", groupId, ...rest].join("/");
+        if (rest[0] === "asks") return route.fulfill({ json: asks });
+        if (rest[0] === "messages") return route.fulfill({ json: [] });
+        return route.fulfill({ response: await route.fetch({ url: url.href }) });
+      }
+      const { members, cards } = await real("");
       const messages = [said(0, "boss", `${group.title}？`), said(1, "lead", group.last_line.text)];
       // where a thread is the task, one of the boss's sentences was moved from here to another
       if (group.work && group.id === THREAD_IDS.still)
@@ -204,12 +211,6 @@ async function installThreads(page, groupId, tasks) {
             meta: { moved_to: { thread: THREAD_IDS.busy, message: 1 } },
           }),
         );
-      const asks = [];
-      if (group.waiting) {
-        const options = ["先提交再合", "放到一边，合完放回来"].map((label, i) => ({ id: "AB"[i], label }));
-        const ask = { prompt: group.last_line.text, options, recommended: "A" };
-        asks.push(said(2, "lead", group.last_line.text, { kind: "ask", mentions: ["boss"], ask }));
-      }
       await route.fulfill({
         json: {
           group,
