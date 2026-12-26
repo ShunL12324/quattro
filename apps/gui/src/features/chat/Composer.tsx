@@ -77,8 +77,13 @@ export function Composer({
   const sendBtn = useRef<HTMLButtonElement>(null);
   const replyBar = useRef<HTMLDivElement>(null);
 
-  const names = new Set(members.map((m) => m.name));
+  const namesByLower = new Map(members.map((m) => [m.name.toLowerCase(), m.name]));
+  const canonicalName = (raw: string) => {
+    const low = raw.toLowerCase();
+    return low === "all" ? "all" : namesByLower.get(low);
+  };
   const ids = new Set(cards.map((c) => c.id));
+  const [pickerMoreBelow, setPickerMoreBelow] = useState(false);
   // entering a group puts the caret here (a dialog that is still open keeps it)
   useEffect(() => {
     const frame = requestAnimationFrame(focusComposer);
@@ -153,7 +158,7 @@ export function Composer({
       .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
       .map((part, i) => {
         if (i % 2) return esc(part);
-        const tokenRe = /(^|[^\w/])@([a-z][\w-]*)|(^|[^\w&/#])#(?:card-)?(\d+)\b/g;
+        const tokenRe = /(^|[^\w/])@([a-zA-Z][\w-]*)|(^|[^\w&/#])#(?:card-)?(\d+)\b/g;
         let out = "",
           last = 0,
           m: RegExpExecArray | null;
@@ -162,9 +167,7 @@ export function Composer({
           if (m[2] !== undefined) {
             const pre = m[1],
               name = m[2];
-            out +=
-              esc(pre) +
-              (names.has(name) || name === "all" ? `<span class="tok-at">@${esc(name)}</span>` : `@${esc(name)}`);
+            out += esc(pre) + (canonicalName(name) ? `<span class="tok-at">@${esc(name)}</span>` : `@${esc(name)}`);
           } else {
             const pre = m[3],
               id = m[4],
@@ -193,8 +196,10 @@ export function Composer({
     : menu.kind === "@"
       ? [...members, { name: "all", role: t("composer.everyone"), id: -1 } as unknown as Teammate]
           // (a title finds everyone who has it; what goes into the text is the member's own name)
-          .filter((m) => m.name.includes(menu.q) || titleMatches(m, menu.q))
-          .sort((a, b) => Number(b.name.startsWith(menu.q)) - Number(a.name.startsWith(menu.q)))
+          .filter((m) => m.name.toLowerCase().includes(menu.q) || titleMatches(m, menu.q))
+          .sort(
+            (a, b) => Number(b.name.toLowerCase().startsWith(menu.q)) - Number(a.name.toLowerCase().startsWith(menu.q)),
+          )
           .map((m) => ({
             key: m.name,
             word: m.name,
@@ -241,11 +246,17 @@ export function Composer({
   // the selected row stays in view while the arrows move through a long list; a menu that just
   // opened shows its first row already, and scrolling it into view then forced a layout (#card-498)
   const shownSel = useRef(-1);
+  const syncPickerFade = () => {
+    const el = list.current;
+    const more = !!el && el.scrollHeight - el.clientHeight - el.scrollTop > 2;
+    setPickerMoreBelow((prev) => (prev === more ? prev : more));
+  };
   useLayoutEffect(() => {
     const opened = shownSel.current < 0;
     shownSel.current = menuSel;
     if (!opened) list.current?.children[menuSel]?.scrollIntoView({ block: "nearest" });
-  }, [menuSel]);
+    syncPickerFade();
+  }, [menuSel, items.length]);
   const pick = (i: number) => {
     const it = items[Math.min(i, items.length - 1)];
     if (!it || !menu) return;
@@ -340,15 +351,16 @@ export function Composer({
   // who it wakes, as the daemon routes it: the @ in the text and the member replied to, else the lead
   const draft = text.trim().length > 0 || files.length > 0;
   const mentioned = new Set(
-    [...text.replace(/```[\s\S]*?```|`[^`\n]*`/g, " ").matchAll(/(^|[^\w/])@([a-z][\w-]*)/g)]
-      .map((x) => x[2])
-      .filter((n) => names.has(n) || n === "all"),
+    [...text.replace(/```[\s\S]*?```|`[^`\n]*`/g, " ").matchAll(/(^|[^\w/])@([a-zA-Z][\w-]*)/g)]
+      .map((x) => canonicalName(x[2]))
+      .filter((n): n is string => n !== undefined),
   );
-  if (replyMsg && names.has(replyMsg.sender)) mentioned.add(replyMsg.sender);
+  const replyCanonical = replyMsg ? namesByLower.get(replyMsg.sender.toLowerCase()) : undefined;
+  if (replyCanonical) mentioned.add(replyCanonical);
   const lead = members.find((m) => m.is_lead)?.name;
   const to = mentioned.has("all")
     ? t("composer.everyoneShort")
-    : [...mentioned].join(t("common:listSeparator")) || lead;
+    : [...mentioned].map(shownName).join(t("common:listSeparator")) || (lead ? shownName(lead) : undefined);
   const state = sending ? "sending" : failed ? "error" : offline ? "disabled" : "";
   const target = sending
     ? t("composer.sending")
@@ -391,7 +403,8 @@ export function Composer({
               <div className={`reply-ctx ${replyAsk ? "reply-ctx--ask" : ""}`}>
                 <Icon name="reply" size={14} />
                 <span className="clip">
-                  {t("composer.replyingTo")} <b>{replyMsg.sender}</b>
+                  {t("composer.replyingTo")}{" "}
+                  <b>{replyMsg.sender === "boss" ? t("common:role.you") : shownName(replyMsg.sender)}</b>
                   <span className="q">{previewText(replyMsg).slice(0, 60)}</span>
                 </span>
                 <button
@@ -548,8 +561,8 @@ export function Composer({
                   const el = e.currentTarget;
                   if (el.selectionStart === el.selectionEnd) {
                     const before = el.value.slice(0, el.selectionStart),
-                      m = /(^|[^\w/])@([a-z][\w-]*) ?$/.exec(before);
-                    if (m && (names.has(m[2]) || m[2] === "all")) {
+                      m = /(^|[^\w/])@([a-zA-Z][\w-]*) ?$/.exec(before);
+                    if (m && canonicalName(m[2])) {
                       e.preventDefault();
                       const cut = before.length - m[0].length + m[1].length;
                       setText(el.value.slice(0, cut) + el.value.slice(el.selectionStart));
@@ -646,6 +659,8 @@ export function Composer({
               className="picker-list"
               role="listbox"
               aria-label={menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
+              data-more-below={pickerMoreBelow || undefined}
+              onScroll={syncPickerFade}
               ref={list}
             >
               {items.map((it, i) => (

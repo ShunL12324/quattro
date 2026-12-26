@@ -123,13 +123,14 @@ export function Failure({
             {line}
           </p>
         )}
-        {(thread || card) && (
+        {(card || thread) && (
           <div className="turn-failure-where">
-            {thread && <span className="clip">{thread}</span>}
-            {card && (
+            {card ? (
               <button type="button" className="clip" onClick={() => actions.openCard(card.id)}>
                 #{card.id} {card.title}
               </button>
+            ) : (
+              <span className="clip">{thread}</span>
             )}
           </div>
         )}

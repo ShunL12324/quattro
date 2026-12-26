@@ -116,12 +116,14 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
 
 /** The quoted message a reply answers: a line that jumps to it. */
 function Quote({ quoted, groupId }: { quoted: Message; groupId: number }) {
+  const { t } = useTranslation("common");
   const text = previewText(quoted).slice(0, 80);
+  const who = quoted.sender === "boss" ? t("role.you") : shownName(quoted.sender);
   return (
     <button type="button" className="quote" onClick={() => void focusChatMessage(groupId, quoted.id, "smooth")}>
       <Icon name="reply" size={14} />
       <span className="clip">
-        {quoted.sender}
+        {who}
         {text ? ` · ${text}` : ""}
       </span>
     </button>

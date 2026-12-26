@@ -59,3 +59,20 @@ describe("card references", () => {
     expect(tok("[PR #12](https://x/pull/12)")).toBe("[PR #12](https://x/pull/12)");
   });
 });
+
+describe("mentions", () => {
+  it("matches member names case-insensitively and normalizes mention URLs", () => {
+    const names = new Set(["mei", "Hao"]);
+    expect(tokenize("@Mei and @hao and @Boss", names)).toBe(
+      "[@Mei](mention:mei) and [@hao](mention:hao) and [@Boss](mention:boss)",
+    );
+  });
+
+  it("renders capitalized @mentions as mention chips", () => {
+    const out = renderToStaticMarkup(
+      createElement(MarkdownBody, { text: "@Mei check with @Boss", names: new Set(["mei"]) }),
+    );
+    expect(out).toContain('class="mention "');
+    expect(out).toContain('class="mention mention--boss"');
+  });
+});
