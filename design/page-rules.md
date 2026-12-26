@@ -46,6 +46,8 @@ Default type is `--meta` (12 px), `--label` (13), `--body` (14), `--title` (16).
 - Align [loading, empty and failed states](../apps/gui/src/ui/PaneState.tsx) with the first row. Delay the loading text by 300 ms. Keep an error selectable and put retry below it when available.
 - Size the [finished list](../apps/gui/src/ui/Finished.tsx) to its contents, up to `min(56vh, 560px)`. Hold that height while filtering and centre the no-match message in the list.
 - Keep project creation in reach when the rail folds. When the thread column folds into a menu, keep the project name and thread creation there too.
+- Leave `--u5` between thread sections and `--u1` from a heading to its rows. Mark an open finished thread with a check. When renaming, keep the preview and any error outside the field.
+- Focus the thread menu itself on opening, the first item in a decision list, and the search field in Finished. Up, Down, Home and End navigate thread and decision rows. Escape returns focus to the menu trigger.
 - Put short context under a decision question. Only longer or multiline prose can fold. Keep pictures, links, lists and tables visible. On answer, keep the question beside the answer and let each truncate separately. Expand to read both in full.
 - In a decision reply, Enter starts a line. The confirmation button or Ctrl/⌘ + Enter submits it. In the Inbox, let the reader choose before focusing a reply field.
 
@@ -75,5 +77,5 @@ Keep one entrance per menu. A list that stays mounted can leave by CSS. When a l
 | Thread | Move selection `--u2` from the left. Keep the header still          | `--fade` · `--ease`                                               |
 | Jump   | Raise the button `--u3` above the composer, lower it at the end     | `--fade` · `--ease`                                               |
 | Dialog | Page darkens, plate at once, its content rises `--u2`               | In `--fade` · `--ease`, out `--touch` · `--exit`                  |
-| Fold   | Open to full height and back, from wherever it is; arrow turns      | `--shift` · `--flow`, arrow `--step` · `--ease`                   |
+| Fold   | Reverse from the current height on interruption. Turn the arrow      | `--shift` · `--flow`, arrow `--step` · `--ease`                   |
 | Tip    | Fade in its place                                                   | In `--fade` · `--ease`, out `--touch` · `--exit`                  |
