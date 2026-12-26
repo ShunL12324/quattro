@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { askPrompt, dayKey, shortTitle } from "./format";
+import { askPrompt, dayKey, fileNames, shortTitle } from "./format";
 
 describe("dayKey", () => {
   it("works out each timestamp once, however many a chat holds", () => {
@@ -13,6 +13,17 @@ describe("dayKey", () => {
     worked.mockRestore();
     expect(calls).toBe(0);
     expect(again).toEqual(first);
+  });
+});
+
+describe("fileNames", () => {
+  it("tells files of the same name apart by their folder, and names each file once", () => {
+    expect(fileNames(["src/a/index.ts", "src/b/index.ts", "src/rank.ts", "src/rank.ts"])).toEqual([
+      "a/index.ts",
+      "b/index.ts",
+      "rank.ts",
+    ]);
+    expect(fileNames(["C:\\x\\ui\\a.ts", "C:\\y\\ui\\a.ts", "a.ts"])).toEqual(["x/ui/a.ts", "y/ui/a.ts", "a.ts"]);
   });
 });
 

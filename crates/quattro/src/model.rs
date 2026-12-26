@@ -100,6 +100,15 @@ pub struct ThreadWork {
     pub to_boss: Option<ToBoss>,
 }
 
+/// Two open chats of a project (Headquarters is one too) whose tasks change the same files.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Shares {
+    /// The smaller id first; Headquarters has the project's.
+    pub threads: [i64; 2],
+    /// How many files both change.
+    pub files: usize,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ToBoss {
     pub message: i64,
@@ -483,6 +492,11 @@ pub enum Event {
         group_id: i64,
         work: ThreadWork,
     },
+    /// Which chats of a project change the same files, whole (App::shares).
+    Shares {
+        group_id: i64,
+        shares: Vec<Shares>,
+    },
     Message {
         group_id: i64,
         message: Message,
@@ -576,6 +590,7 @@ impl Event {
             Event::Group { group } => Some(group.id),
             Event::GroupRemoved { group_id }
             | Event::Work { group_id, .. }
+            | Event::Shares { group_id, .. }
             | Event::Message { group_id, .. }
             | Event::Aside { group_id, .. }
             | Event::Member { group_id, .. }
