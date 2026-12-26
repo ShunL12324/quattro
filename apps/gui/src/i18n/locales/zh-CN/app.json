@@ -260,5 +260,12 @@
     "nowWorking_other": "{{count}} 人在工作",
     "waitsForYou_other": "{{count}} 人等你",
     "failed": "失败"
+  },
+  "space": {
+    "title": "工作中的成员",
+    "back": "全部 thread",
+    "after": "在 {{name}} 之后",
+    "holds": "「{{thread}}」在等它",
+    "shares_other": "和「{{thread}}」共用 {{count}} 个文件"
   }
 }
