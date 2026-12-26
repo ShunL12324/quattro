@@ -238,14 +238,14 @@ export class Names {
       whole = name === title;
       const rows = this.rows(name, wide);
       const says = s.is !== "run" ? s.says : few ? "" : (say.steps[s.who] ?? "");
-      const more = must && says && rows < 3 ? this.fit(says, wide, 1, SMALL) : "";
+      const more = must && says && rows < 3 ? this.fit(says, wide, 3 - rows, SMALL) : "";
       bits = [
         ["b", head, s.is],
         ["span", name],
         ["em", more],
       ];
       x1 = Math.max(x1, x + wide, head ? x + this.width(head, SMALL, 600) + 2 : 0);
-      y1 = done ? Math.max(y1, y + line) : y + (+!!head + rows + +!!more) * line;
+      y1 = done ? Math.max(y1, y + line) : y + (+!!head + rows + this.rows(more, wide)) * line;
     } else {
       // (a small one is hard to hit: its button is larger)
       const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
@@ -290,8 +290,9 @@ export class Names {
       ],
       name === words ? "" : words,
     );
-    const half = 34 * this.k;
-    this.put(`g${h.id}`, l, [r > 0 ? x : x - wide, y - half, r > 0 ? x + wide : x, y + half], near);
+    // (it ends above where the paths come in)
+    const [top, low] = [y - 60 * this.k, y + 8 * this.k];
+    this.put(`g${h.id}`, l, [r > 0 ? x : x - wide, top, r > 0 ? x + wide : x, low], near);
   }
 
   /** Somebody: their figure opens their window. Who is at no step has their name under it. */
