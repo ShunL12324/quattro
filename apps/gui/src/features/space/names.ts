@@ -43,7 +43,7 @@ interface Label {
 type Bit = [tag: string, text: string, kind?: string];
 
 /** Words of a step: their size, and how deep a line of them is (plan.ts reckons with it). */
-const [SMALL, LINE] = [11.5, 15];
+const [SMALL, LINE] = [12, 16];
 const ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l5 5-5 5"/></svg>';
 
 export const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, parent: HTMLElement) => {
@@ -212,9 +212,12 @@ export class Names {
     let [x1, y1] = to(o.x + w / 2, 0, o.z + d / 2);
     const l = this.label(`s${s.id}`, o);
     const line = LINE * this.k;
-    const [x, y] = [to(o.x, 0, o.z + d / 2)[0] + 7, y1 + 3];
     const words = NOW.includes(s.is) ? tagOf(s, say) : "";
+    // (beside the path that comes to it from the front; in the middle where there is none)
+    const aside = o.n.down.length ? 7 : -this.width(words, SMALL, 600) / 2;
+    const [x, y] = [to(o.x, 0, o.z + d / 2)[0] + aside, y1 + 3];
     if (words) {
+      x0 = Math.min(x0, x);
       x1 = Math.max(x1, x + this.width(words, SMALL, 600) + 2);
       y1 = y + line;
     } else {
@@ -267,6 +270,7 @@ export class Names {
         return { h, first, rank: first.findIndex((l) => l.length) };
       })
       .sort((a, b) => +(b.h === n.hovered) - +(a.h === n.hovered) || ((a.rank + 9) % 9) - ((b.rank + 9) % 9));
+    const maps = new Map(threads.map((h) => [h, boxOf(rim(h, 16).map(([x, z]) => n.eye.at(x, 0, z)))]));
     for (const { h, first } of order) {
       const key = `h${h.id}`;
       const l = this.label(key, h);
@@ -301,7 +305,9 @@ export class Names {
           return [x, y, x + w, y + tall];
         }),
       );
-      const best = spots.find(free);
+      // (rather not on the map of another one)
+      const clear = (b: Box) => [...maps].every(([o, q]) => o === h || !overlap(q, b));
+      const best = spots.find((b) => free(b) && clear(b)) ?? spots.find(free);
       const lost = !hot && Math.abs(clamp(fx, 4, W - 4) - fx) > w / 2;
       const alpha = h === titled || lost || !best ? 0 : h.dim * (n.focus ? 0 : 1);
       if (alpha > 0.03) {
@@ -321,8 +327,8 @@ export class Names {
     if (rooms.length) {
       const one = rooms.length === 1;
       const text = one ? say.held(rooms[0].zone.name, "ask") : say.others(rooms.length);
-      this.others.lastElementChild!.textContent = this.fit(text, W - 90, 1, 12, 600);
-      this.others.style.transform = `translate(10px,${head + 2}px)`;
+      this.others.lastElementChild!.textContent = this.fit(text, W - 170 * this.k, 1, 12, 600);
+      this.others.style.transform = `translate(${(W - this.others.offsetWidth - 10).toFixed(1)}px,6px)`;
     }
     const top = head || 8;
     const placed: Box[] = [];

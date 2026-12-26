@@ -9,7 +9,7 @@ import type { Thing, Thread } from "./things";
 
 const BACK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>';
 /** (space.css has the same measures) */
-const [SIDE, EDGE, LINE, ROW] = [16, 8, 17, 7];
+const [SIDE, EDGE, LINE, ROW] = [16, 8, 16, 8];
 
 interface Item {
   s: Step;
@@ -85,11 +85,11 @@ export class Hud {
   }
   private heading({ goal, name }: Zone, route: Route, say: Say, W: number, H: number, back: boolean) {
     const text = (route.total && goal) || name;
-    const count = route.total ? say.count(route.done, route.total) : "";
-    const rows = this.lines(text, W - 2 * SIDE - this.width(count) - 14, H < 420 ? 1 : 2, 14);
+    const count = route.total && goal !== null ? say.count(route.done, route.total) : "";
+    const rows = this.lines(text, W - 2 * SIDE - this.width(count) - 12, H < 420 ? 1 : 2, 14);
     return {
       ...{ text, count, rows },
-      height: (back ? 32 : 10) + (rows * 20 + LINE) * this.k + (route.total ? 12 : 0) + 4,
+      height: (back ? 32 : 10) + (rows * 20 + LINE) * this.k + (count ? 11 : 0) + 4,
     };
   }
   private listed(thread: number, route: Route, say: Say, W: number, H: number): List {
@@ -144,7 +144,7 @@ export class Hud {
     this.back.append(say.back);
     this.title.textContent = head?.text ?? "";
     this.count.textContent = head?.count ?? "";
-    this.ticks.hidden = !route?.total;
+    this.ticks.hidden = !head?.count;
     this.ticks.replaceChildren(
       ...Array.from({ length: route?.total ?? 0 }, (_, i) => {
         const tick = document.createElement("i");
