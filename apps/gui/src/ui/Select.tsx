@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } f
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
+import { leavesAsCopy } from "./leaveMenu";
 import { tip } from "./tooltip";
 
 export interface SelectItem {
@@ -51,7 +52,6 @@ export function Select({
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const popup = useRef<HTMLDivElement>(null);
   const current = items.find((i) => i.id === value);
   const enabled = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0);
 
@@ -89,11 +89,13 @@ export function Select({
 
   // place the list under the trigger, or above it when there is more room there
   useLayoutEffect(() => {
-    const pop = popup.current;
+    const rows = list.current;
+    const pop = rows?.closest<HTMLElement>("[popover]");
     const box = trigger.current;
-    if (!open || !pop || !box) return;
+    if (!open || !rows || !pop || !box) return;
     pop.showPopover();
     const place = () => {
+      const at = rows.scrollTop;
       const rect = box.getBoundingClientRect();
       const below = window.innerHeight - rect.bottom - 12;
       const above = rect.top - 12;
@@ -104,19 +106,24 @@ export function Select({
       const up = below < pop.offsetHeight && above > below;
       pop.style.setProperty("--menu-room", Math.min(320, up ? above : below) + "px");
       pop.style.top = (up ? rect.top - 4 - pop.offsetHeight : rect.bottom + 4) + "px";
+      pop.toggleAttribute("data-above", up);
+      rows.scrollTop = at;
     };
     place();
     const resize = new ResizeObserver(place);
     resize.observe(box);
+    resize.observe(pop); // rows that come or go while it is open
+    // (its own rows scroll without moving it)
+    const scrolled = (e: Event) => !pop.contains(e.target as Node) && place();
     window.addEventListener("resize", place);
-    document.addEventListener("scroll", place, true);
+    document.addEventListener("scroll", scrolled, true);
     return () => {
       resize.disconnect();
       window.removeEventListener("resize", place);
-      document.removeEventListener("scroll", place, true);
+      document.removeEventListener("scroll", scrolled, true);
       if (pop.matches(":popover-open")) pop.hidePopover();
     };
-  }, [open, items.length]);
+  }, [open]);
 
   // keep the highlighted row in view
   useLayoutEffect(() => {
@@ -192,7 +199,7 @@ export function Select({
         </span>
       </button>
       {open && (
-        <div ref={popup} popover="manual" className="select-pop">
+        <div ref={leavesAsCopy} popover="manual" className="select-pop">
           <div className="menu select-menu">
             <div
               className="menu-list"
