@@ -87,7 +87,17 @@ export function Pane({
   useEffect(() => {
     const el = body.current;
     if (!el) return;
-    const watch = new ResizeObserver(edges);
+    // the folded panel is not laid out either, and loses its scroll the same way
+    let away = false;
+    const watch = new ResizeObserver(() => {
+      const gone = !el.clientHeight && !el.clientWidth;
+      if (away && !gone) {
+        el.scrollTop = scroll.current.top;
+        el.scrollLeft = scroll.current.left;
+      }
+      away = gone;
+      edges();
+    });
     const parts = () => {
       for (const part of el.children) watch.observe(part);
     };
