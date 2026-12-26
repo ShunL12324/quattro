@@ -822,7 +822,12 @@ index 81c0f4a..5d11e90 100644
         .slice(0, Number(q.get("limit") ?? 20));
     if (rest === "/tree")
       return q.get("path")
-        ? ["index.ts", "README.md"].map((n) => ({ name: n, path: `${q.get("path")}/${n}`, dir: false, size: 900 }))
+        ? ["parts", "index.ts", "README.md"].map((n) => ({
+            name: n,
+            path: `${q.get("path")}/${n}`,
+            dir: !n.includes("."),
+            size: 900,
+          }))
         : ["docs", "server", "src", "tests", "package.json", "README.md"].map((n) => ({
             name: n,
             path: n,

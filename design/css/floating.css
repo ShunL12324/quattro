@@ -15,14 +15,14 @@ body > #quattro-filters {
   -webkit-backdrop-filter: var(--filter-composer);
   backdrop-filter: var(--filter-composer);
 }
-/* (whatever has `--surface-menu` is here too: without the blur its glass is only thin) */
+/* (whatever has `--surface-menu` is here too: without the blur its glass is only thin. The blur works only outside
+ * glass and masks: in them it
+ * finds nothing, so a menu that must stay there takes the solid `--surface-over`) */
 :is(
   .action-pop,
   .select-pop,
   .thread-pop,
   .decision-list,
-  .collection-menu,
-  .ancestors-menu,
   .menu,
   .picker
 ) {
@@ -34,8 +34,6 @@ dialog
   :is(
     .action-pop,
     .select-pop,
-    .collection-menu,
-    .ancestors-menu,
     .menu,
     .picker
   ) {
@@ -54,8 +52,6 @@ dialog
   .select-pop,
   .thread-pop,
   .decision-list,
-  .collection-menu,
-  .ancestors-menu,
   .menu,
   .picker,
   .composer,
