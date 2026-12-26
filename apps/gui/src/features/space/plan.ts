@@ -616,14 +616,15 @@ export function arrange(map: Route, need: Map<number, number>, size: Panel, befo
   };
   if (before) {
     const { plate, s, plan } = before;
+    const got = Math.min(s, scale(plan));
     let { spare } = before;
     let at = lay(plate, s, spare, plan.kept);
-    if (scale(at) < Math.min(s, scale(plan)) * 0.98 && spare) {
+    if (scale(at) < got * 0.98 && spare) {
       spare = more(lay(plate, s, 0, plan.kept), s);
       at = lay(plate, s, spare, plan.kept);
     }
     // (much more room than it takes, or less, is a new layout; what is where in its rows stays known)
-    if (at.split <= plan.split && scale(at) > s * 0.93 && scale(at) < s * 1.5) return { plan: at, plate, s, spare };
+    if (at.split <= plan.split && scale(at) > got * 0.93 && scale(at) < s * 1.5) return { plan: at, plate, s, spare };
   }
   const was = before?.plan.kept;
   const search = (rank?: Map<number, number>) => {
