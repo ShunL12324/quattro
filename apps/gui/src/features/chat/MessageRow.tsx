@@ -381,7 +381,7 @@ export const MessageRow = memo(function MessageRow({
     });
   }
   // the sender's portrait and name open its details (a member still in the group)
-  const openMember = m.sender !== "boss" && !from && forms[m.sender] ? () => actions.setView("member", m.sender) : null;
+  const openMember = m.sender !== "boss" && !from && forms[m.sender] ? () => actions.openMember(m.sender) : null;
 
   const contextMenu = menuPos && (
     <ContextMenu

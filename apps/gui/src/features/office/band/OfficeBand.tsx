@@ -197,7 +197,7 @@ interface Shown {
 }
 
 const dark = () => document.documentElement.dataset.theme !== "paper";
-const person = (name: string) => actions.setView("member", name);
+const person = (name: string) => actions.openMember(name);
 const URGENT = ["ask", "stuck"];
 
 function Drawn({ known, band, near, words, project, onFail }: Shown & { known: boolean; onFail: () => void }) {

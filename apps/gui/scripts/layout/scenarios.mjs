@@ -718,16 +718,18 @@ export const SCENARIOS = [
       await view(page, "members");
       await page.locator(".team-list:visible .member:not([data-who='lead']) .member-summary").first().click();
       await wait();
-      await open.locator(".profile-setup-head").click();
+      const who = page.locator('dialog[open] [data-dialog="member"]');
+      await seen('dialog[open] [data-dialog="member"]', "a member's window");
+      await who.locator(".profile-setup-head").click();
       await wait(500);
-      await open.locator(".profile-setup .select-trigger").first().click();
-      await seen(".select-pop:popover-open", "a list on a member's page");
+      await who.locator(".profile-setup .select-trigger").first().click();
+      await seen(".select-pop:popover-open", "a list in a member's window");
       await esc();
-      await open.locator(".profile-dismiss").click();
+      await who.locator(".profile-dismiss").click();
       await seen(DIALOG, "the question before a member is dismissed");
       await esc();
       await esc();
-      if (await open.count()) out.push({ check: "over a page", detail: "Esc did not leave the member's page" });
+      if (await who.count()) out.push({ check: "over a page", detail: "Esc did not close the member's window" });
       return out;
     },
   },

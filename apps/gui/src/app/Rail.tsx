@@ -30,7 +30,6 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const groups = useStore((s) => s.groups);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const active = useStore((s) => s.active);
-  const view = useStore((s) => s.view);
   const seen = useStore((s) => s.seen);
   const unreadCounts = useStore((s) => s.unread);
   const hosts = useStore((s) => s.hosts);
@@ -61,7 +60,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
       // "/" from anywhere but a text field jumps to the composer
       const target = e.target as HTMLElement | null;
       const editing = target?.closest?.("input, textarea, select, [contenteditable='true']");
-      if (e.key === "/" && !mod && !editing && getState().view === "chat") {
+      if (e.key === "/" && !mod && !editing) {
         e.preventDefault();
         focusComposer();
       }
@@ -274,7 +273,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
     const all = [g, ...threads];
     const here = all.some((x) => x.id === active);
     const unread = here ? 0 : all.reduce((sum, x) => sum + (unreadCounts[x.id] ?? 0), 0);
-    const waiting = here && (view === "chat" || g.threads) ? 0 : all.reduce((sum, x) => sum + (x.waiting ?? 0), 0);
+    const waiting = here ? 0 : all.reduce((sum, x) => sum + (x.waiting ?? 0), 0);
     const mentioned = !here && all.some((x) => (x.last_mention_id ?? 0) > (seen[x.id] ?? 0));
     const why = [
       unread > 0 && t("rail.unread", { count: unread }),

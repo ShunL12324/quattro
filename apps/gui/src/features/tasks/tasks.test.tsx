@@ -128,7 +128,6 @@ vi.mock("../../lib/store", () => {
       setStageOpen: (...args: unknown[]) => setStageOpenSpy(...args),
       fail: vi.fn(),
       draft: vi.fn(),
-      setView: vi.fn(),
     },
   };
 });

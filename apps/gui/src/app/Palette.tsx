@@ -162,7 +162,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               icon: icon("chat"),
               label: t("palette.chat"),
               badge: kind.command,
-              run: () => actions.setView("chat"),
+              run: () => actions.closeMember(),
             },
             ...(hasChanges
               ? [
@@ -224,7 +224,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       label: shownName(m.name),
       detail: m.title || (m.is_lead ? undefined : m.role),
       badge: m.is_lead ? t("common:role.lead") : kind.member,
-      run: () => actions.setView("member", m.name),
+      run: () => actions.openMember(m.name),
     }));
     const tasks: Item[] = cards.map((c) => ({
       key: `c${c.id}`,
@@ -295,7 +295,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
             .join(" · "),
           badge: t("palette.section.messages"),
           run: () => {
-            actions.setView("chat");
+            actions.closeMember();
             void goTo(chat, m.id);
           },
         });

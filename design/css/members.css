@@ -1,7 +1,6 @@
 /* Member list, expanded card, profile reader, run log and recruit dialog kit styles.
    Owned by slice D5 (#card-558). Overrides earlier member rules in tasks.css (loaded prior in kit.css). */
 :root {
-  --profile-figure: 132px;
   --avatar-recruit: 56px;
   /* the lead's crown, a disc on its portrait's top-right corner */
   --crown-badge: 14px;
@@ -9,7 +8,7 @@
 }
 
 /* ---- Member list (right dock top surface) */
-/* the member whose page is open (a modal over the window, #617) */
+/* the member whose window is open */
 .member[aria-current="true"]:not(.open) {
   background: var(--surface-current);
   border-radius: var(--r-row);
@@ -114,7 +113,7 @@
   color: var(--ink);
 }
 
-/* Shared card surface for reader pages (MemberPage, GroupOverview). Never reuse chat's .sheet. */
+/* Shared card surface for reader pages (MemberWindow, GroupOverview). Never reuse chat's .sheet. */
 .panel-card {
   display: flex;
   flex-direction: column;
@@ -133,35 +132,27 @@
   color: var(--ink);
 }
 
-/* ---- Member profile (.profile inside its modal, #617) */
+/* ---- Member window: who it is in the title row, its .profile under it. One height, so that it stays in
+   place while runs load, a log unfolds or the settings open. */
+.sheet-dialog[data-dialog="member"] {
+  height: min(720px, 100%);
+}
 .profile {
   container-type: inline-size;
-  gap: var(--u6);
+  gap: var(--u8);
   min-width: 0;
 }
 .profile-intro {
   display: flex;
   align-items: center;
-  gap: var(--u6);
-  padding-block: var(--u2) var(--u4);
+  gap: var(--u5);
   min-width: 0;
-}
-.profile-figure {
-  flex: none;
-  width: var(--profile-figure);
-  height: var(--profile-figure);
-  margin-block: calc(-1 * var(--u4));
-}
-.profile-figure > canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 .profile-who {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--u2);
+  gap: var(--u1);
   min-width: 0;
 }
 .profile-name-row {
@@ -170,11 +161,6 @@
   gap: var(--u3);
   min-width: 0;
   flex-wrap: wrap;
-}
-.profile-intro h1 {
-  margin: 0;
-  font: var(--display);
-  color: var(--ink);
 }
 .profile-lead-tag {
   display: inline-flex;
@@ -187,29 +173,9 @@
   font: var(--body);
   color: var(--dim);
 }
-.profile-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--u2) var(--u3);
+.profile-state {
   font: var(--meta);
   color: var(--dim);
-  min-width: 0;
-}
-/* its words start on the edge of the role above when it wraps */
-.profile-meta > .btn {
-  margin-left: calc(-1 * var(--u4));
-}
-.profile-meta-engine {
-  display: flex;
-  flex-basis: 100%;
-  align-items: center;
-  gap: var(--u2);
-  color: var(--muted);
-}
-.profile-role-edit {
-  flex: 1;
-  min-width: 180px;
 }
 .profile-dismiss {
   flex: none;
@@ -219,13 +185,8 @@
   color: var(--bad);
 }
 
-/* the member's page: one column in reading order (#628) */
-.profile-body {
-  gap: var(--u8);
-  min-width: 0;
-}
-/* its sections lie flat on the page, on the edge of the name above them: only what a turn used has a surface */
-.profile-body > .panel-card {
+/* its sections lie flat on the window, on one edge: only what a turn used has a surface */
+.profile > .panel-card {
   padding: 0;
   background: none;
 }
@@ -295,22 +256,6 @@
 .profile .session-reset {
   min-width: calc(6em + var(--xl) + 2 * var(--sm));
 }
-.profile .profile-banner {
-  padding: var(--u4) var(--u5);
-}
-.profile .profile-state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u3);
-  font: var(--label);
-}
-.profile .profile-state.alert {
-  color: var(--bad);
-}
-.profile .profile-state.dim {
-  color: var(--dim);
-}
-
 /* Current turn & context summary cards */
 .profile .panel-card .usage {
   font: var(--meta);
@@ -329,18 +274,13 @@
   font: var(--emphasis);
   color: var(--ink);
 }
-.profile .context-sheet {
-  gap: var(--u3);
-}
-.profile .context-sheet b {
+.profile-context {
   font: var(--label);
-  font-weight: var(--strong);
-  color: var(--ink);
+  color: var(--muted);
 }
-.profile .context-sheet .meta {
-  font: var(--meta);
+.profile-context > :last-child {
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--body-ink);
 }
 
 /* Recent runs list & expandable run log */

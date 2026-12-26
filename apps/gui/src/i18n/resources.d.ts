@@ -915,8 +915,6 @@ export interface Resources {
       "gone": "This member has left the project; its runs are below.";
       "recentRuns": "Recent runs";
       "noRuns": "No runs yet";
-      "errored": "The last turn failed; you can retry it";
-      "stopped": "Stopped";
       "session": "Session";
       "sessionHelp": "A new session clears the context";
       "sessionHelpThread": "Clears the context in this thread only";
@@ -931,8 +929,6 @@ export interface Resources {
       "settings": "Member settings";
       "tasks": "Tasks";
       "finished": "Finished";
-      "noRole": "Not set";
-      "editRole": "Edit role";
     };
     "run": {
       "status": {
