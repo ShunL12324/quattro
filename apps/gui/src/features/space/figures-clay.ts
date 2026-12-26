@@ -47,9 +47,9 @@ export const both =
   (x, y, z) =>
     f(Math.abs(x), y, z);
 
-const CELL = 0.02;
+const CELL = 0.027;
 const LOW = [-0.62, -0.5, -0.5] as const;
-const N = [62, 60, 50] as const;
+const N = [46, 45, 38] as const;
 const BLOCK = 5;
 
 /** The surface of a shape. */

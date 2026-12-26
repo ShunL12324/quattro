@@ -201,9 +201,7 @@ function useSay(model: Model): Say {
   );
   return useMemo(
     () => ({
-      steps: Object.fromEntries(
-        Object.entries(now).map(([key, { words }]) => [key.slice(key.indexOf(":") + 1), words]),
-      ),
+      doing: now,
       back: t("space.back"),
       asks: t("office.asks"),
       blocked: t("space.blocked"),

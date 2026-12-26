@@ -4,16 +4,16 @@ import { shownName } from "../../lib/format";
 import type { Standing } from "../../lib/threads";
 import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
 import { Hud } from "./hud";
-import type { Link } from "./model";
+import type { Link, Now as Doing } from "./model";
 import { ease, put } from "./motion";
 import { GOAL, type Is, PAST, type Route, type Step } from "./plan";
 import { short, widthOf } from "./text";
-import type { Block, Now, Person, Thing, Things, Thread } from "./things";
+import { type Block, LEAST, type Now, type Person, type Thing, type Things, type Thread } from "./things";
 
 /** What the words say, in the boss's language. */
 export interface Say {
-  /** What somebody does now, by name. */
-  steps: Record<string, string>;
+  /** What everybody does now, by `personKey`. */
+  doing: Record<string, Doing>;
   back: string;
   asks: string;
   blocked: string;
@@ -312,8 +312,8 @@ export class Names {
     const near = smooth(0.7, 1, o.h.open) * o.h.dim * (o.trip ? 0 : 1);
     const box = headBox(o, n);
     const name = shownName(o.name);
-    const does = say.steps[o.name] ?? "";
-    const key = `p${o.name}`;
+    const does = say.doing[o.key]?.words ?? "";
+    const key = `p${o.key}`;
     const face = this.label(key, o);
     this.write(face, "space-face", [], does ? `${name}: ${does}` : name, name);
     this.put(key, face, box, near);
@@ -532,8 +532,8 @@ function show(l: Label, alpha: number) {
 /** The screen's box around somebody. */
 export function headBox({ at, size }: Person, n: Now): Box {
   const [x, y] = n.eye.at(...at!);
-  const u = Math.max(size * Math.exp(n.view.s), 15);
-  return [x - 0.33 * u, y - 1.2 * u, x + 0.33 * u, y];
+  const u = Math.max(size * Math.exp(n.view.s), LEAST);
+  return [x - 0.4 * u, y - u, x + 0.4 * u, y];
 }
 
 /** The screen's box around the goal of a thread, or nothing. */
