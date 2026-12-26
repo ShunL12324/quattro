@@ -60,10 +60,6 @@ export interface Resources {
       "resizePanel": "Resize side panel";
     };
     "pause": {
-      "pause": "Pause";
-      "tip": "Members stop and free the memory; nothing is lost";
-      "project": "Pause {{name}}";
-      "all": "Pause everything on this computer";
       "paused": "Paused";
       "allPaused": "All paused";
       "somePaused_one": "{{count}} project paused";
@@ -287,7 +283,6 @@ export interface Resources {
       "resting_other": "{{count}} free";
       "asks": "Has a question";
       "answered": "Answered · {{name}} goes on";
-      "more": "More threads";
       "nowWorking_one": "{{count}} working";
       "nowWorking_other": "{{count}} working";
       "waitsForYou_one": "{{count}} waits for you";

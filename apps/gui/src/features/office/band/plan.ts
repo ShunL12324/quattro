@@ -1,26 +1,74 @@
-// Where everything stands: desks in full rows straight across the picture, only as many as there are people. How large
-// they are follows from the picture and from how many have to be in it. No drawing here.
+// Where everything stands: desks in full rows, only as many as there are people. And how it is looked at: from which side
+// and how far away, so that everybody is in the picture. No drawing here.
 const RAD = Math.PI / 180;
-export const TILT = 36 * RAD;
-/** Seen from the front, but each row farther back lies so much to the right: the rows stay straight across the picture,
- *  and whoever sits opposite is seen between two of those in front. */
-export const SLANT = 0.32;
-const [LOW, HIGH] = [Math.sin(TILT), Math.cos(TILT)];
+/** How far the view looks down: at first, and at least and at most. */
+export const TILT = 37 * RAD;
+export const TILTS = [16 * RAD, 72 * RAD] as const;
+/** The picture is so many times its height away from the eye: how strong the perspective is. */
+export const LENS = 1.75;
 
 /** A place on the floor. */
 export type Spot = readonly [x: number, y: number];
-/** Where a point is in the picture: to the right and up, in the units of the floor. */
-export const seen = (x: number, y: number, z = 0): Spot => [x + y * SLANT, y * LOW + z * HIGH];
-/** The place on the floor that is seen there. */
-export const ground = (u: number, v: number): Spot => [u - (v / LOW) * SLANT, v / LOW];
+
+/** How the floor is looked at. */
+export interface Eye {
+  /** The floor is turned by this, and seen from so high. */
+  turn: number;
+  tilt: number;
+  /** The place looked at, and how far away it is. */
+  x: number;
+  y: number;
+  far: number;
+  /** Where that place is in the picture, from its middle (px). */
+  cx: number;
+  cy: number;
+}
+/** From the floor to the picture and back. */
+export class Lens {
+  private readonly c: number;
+  private readonly s: number;
+  readonly low: number;
+  readonly high: number;
+  readonly f: number;
+  constructor(
+    readonly eye: Eye,
+    readonly width: number,
+    readonly height: number,
+  ) {
+    [this.c, this.s] = [Math.cos(eye.turn), Math.sin(eye.turn)];
+    [this.low, this.high] = [Math.sin(eye.tilt), Math.cos(eye.tilt)];
+    this.f = height * LENS;
+  }
+  /** Where a point is in the picture, and how many px a unit has there. */
+  at(x: number, y: number, z = 0): { x: number; y: number; k: number } {
+    const { eye, c, s, low, high } = this;
+    const [dx, dy] = [x - eye.x, y - eye.y];
+    const back = s * dx + c * dy;
+    const k = this.f / Math.max(0.05, eye.far + back * high - z * low);
+    return {
+      x: this.width / 2 + eye.cx + (c * dx - s * dy) * k,
+      y: this.height / 2 + eye.cy - (back * low + z * high) * k,
+      k,
+    };
+  }
+  /** What is seen there, at this height over the floor. */
+  floor(px: number, py: number, z = 0): Spot {
+    const { eye, c, s, low, high, f } = this;
+    const [a, b] = [(px - this.width / 2 - eye.cx) / f, (this.height / 2 + eye.cy - py) / f];
+    // (over the horizon there is no floor)
+    const back = (b * (eye.far - z * low) - z * high) / Math.max(0.02, low - b * high);
+    const side = a * (eye.far + back * high - z * low);
+    return [eye.x + c * side + s * back, eye.y - s * side + c * back];
+  }
+}
 
 /** From desk to desk, and from the middle of a block of desks to its two rows. */
-export const PITCH = 1.36;
-export const ROW = 0.82;
-/** Between two blocks: from row to row at least and at most (a word has its place there), and beside each other. */
-const [AISLE, WIDEST, GAP] = [2.35, 3.1, 0.78];
+export const PITCH = 1.4;
+export const ROW = 0.84;
+/** Between two blocks: from row to row at least and at most, and beside each other. */
+const [AISLE, WIDEST, GAP] = [2.7, 3.7, 0.85];
 /** From the middle of a block to behind its chairs. */
-export const DEEP = 1.22;
+export const DEEP = 1.24;
 
 export interface Seat {
   /** Which desk it is: its row, counted from the front, and its place in it. */
@@ -43,29 +91,17 @@ export interface Block {
   rows: 1 | 2;
 }
 export interface Plan {
-  scale: number;
-  /** The middle of the picture, in its height. */
-  v: number;
   /** One for everybody, those in front first. */
   seats: Seat[];
   blocks: Block[];
   /** What stands beside them where there is room. */
   corners: { is: Corner; x: number; y: number }[];
-  /** How far the view can go to each side, in units; 0 when all of them are in it. */
-  far: number;
 }
 
-/** Above the feet of the last row, and below those of the first (units). */
-const [HEAD, FOOT] = [1.36 * HIGH, 0.5 * LOW + 0.08];
 /** Kept free around them: for the words above the last row, below the first, at the sides (px). */
-const [ABOVE, BELOW, SIDE] = [24, 30, 24];
-/** So large is a unit at least; more people than that go on to both sides. */
-const LEAST = 26;
+const [ABOVE, BELOW, SIDE] = [24, 26, 20];
 /** So much room something beside the desks needs (units). */
 const BESIDE = 3.3;
-
-/** The far row of a block is so much to the right of the near one. */
-const ASIDE = 2 * ROW * SLANT;
 
 /** Desks in a row stand in blocks of no more than five. */
 const parts = (cols: number) => {
@@ -73,36 +109,10 @@ const parts = (cols: number) => {
   return Array.from({ length: n }, (_, i) => Math.floor(cols / n) + (i < cols % n ? 1 : 0));
 };
 const wideOf = (cols: number) => cols * PITCH + (parts(cols).length - 1) * GAP;
-const deepOf = (rows: number, aisle: number) => Math.floor(rows / 2) * 2 * ROW + (Math.ceil(rows / 2) - 1) * aisle;
 
-/** The floor for so many people in a box of this size: full rows straight across it, everybody in view. */
-export function planOf(people: number, width: number, height: number): Plan {
-  // (a handful is a little closer)
-  const top = Math.max(LEAST, Math.min(84, height * (people < 8 ? 0.2 : 0.165)));
-  const [wide, high] = [width - 2 * SIDE, height - ABOVE - BELOW];
-  let best = { cols: 1, rows: 1, k: 0, worth: -1 };
-  for (let rows = 1; rows <= Math.max(1, people); rows++) {
-    const cols = Math.ceil(people / rows) || 1;
-    const [w, h] = [wideOf(cols) + ASIDE, deepOf(rows, AISLE) * LOW + HEAD + FOOT];
-    if (rows > 1 && high / h < LEAST) break;
-    const k = Math.max(LEAST, Math.min(top, wide / w, high / h));
-    const spare = (rows * cols - people) / Math.max(1, people);
-    const uneven = Number(new Set(parts(cols)).size > 1) * 0.12 + Number(people > 2 && (rows === 1 || cols < 2)) * 0.2;
-    const full = Math.min(1, (w * k) / wide) * Math.min(1, (h * k) / high);
-    const worth = (k / top) * (1 - 0.3 * spare - uneven) + 0.1 * full - Math.max(0, (w * k) / wide - 1);
-    if (worth > best.worth) best = { cols, rows, k, worth };
-  }
-  const { cols, rows, k } = best;
-
-  // the room that is left goes between the rows
-  const aisles = Math.ceil(rows / 2) - 1;
-  const left = high / k - HEAD - FOOT - deepOf(rows, AISLE) * LOW;
-  const aisle = aisles ? Math.min(WIDEST, AISLE + Math.max(0, left) / LOW / aisles) : AISLE;
-  const deep = deepOf(rows, aisle);
-  const room = wide / k - wideOf(cols) - ASIDE;
-  const [right, other] = [room > BESIDE, room > 2 * BESIDE];
-  const start = -wideOf(cols) / 2 - (right && !other ? BESIDE / 2 : 0);
-
+function layout(people: number, rows: number, cols: number, aisle: number, beside: 0 | 1 | 2): Plan {
+  const deep = Math.floor(rows / 2) * 2 * ROW + (Math.ceil(rows / 2) - 1) * aisle;
+  const start = -wideOf(cols) / 2 - (beside === 1 ? BESIDE / 2 : 0);
   const rest = Math.max(1, people) - (rows - 1) * cols;
   const before = Math.floor((cols - rest) / 2);
   const seats: Seat[] = [];
@@ -111,11 +121,10 @@ export function planOf(people: number, width: number, height: number): Plan {
     const alone = row === rows - 1 && rows % 2 === 1;
     const side = alone || row % 2 ? 0 : 1;
     const y = Math.floor(row / 2) * (2 * ROW + aisle) + (row % 2) * 2 * ROW - deep / 2;
-    // (block over block, whatever the slant)
-    const middle = alone ? y - ROW : y + (side ? ROW : -ROW);
-    let [x, along] = [start - middle * SLANT, 0];
+    let [x, along] = [start, 0];
     for (const long of parts(cols)) {
-      if (alone || side) blocks.push({ x: x + (long * PITCH) / 2, y: middle, long, rows: alone ? 1 : 2 });
+      if (alone || side)
+        blocks.push({ x: x + (long * PITCH) / 2, y: alone ? y - ROW : y + ROW, long, rows: alone ? 1 : 2 });
       // (no desk is nobody's: the last row has the rest, in its middle)
       for (let n = 0; n < long; n++, along++)
         if (row < rows - 1 || (along >= before && along < before + rest))
@@ -124,14 +133,79 @@ export function planOf(people: number, width: number, height: number): Plan {
     }
   }
   const corners: Plan["corners"] = [];
-  if (right) corners.push({ is: "coffee", x: start + wideOf(cols) + BESIDE / 2 + 0.2, y: 0 });
-  if (other) corners.push({ is: "green", x: start - BESIDE / 2 - 0.2, y: 0 });
-  return {
-    ...{ scale: k, seats, blocks, corners },
-    v: (HEAD - FOOT) / 2 + (ABOVE - BELOW) / 2 / k,
-    // (a row that fits exactly does not move)
-    far: room > -0.01 ? 0 : -room / 2,
+  if (beside) corners.push({ is: "coffee", x: start + wideOf(cols) + BESIDE / 2 + 0.2, y: 0 });
+  if (beside === 2) corners.push({ is: "green", x: start - BESIDE / 2 - 0.2, y: 0 });
+  return { seats, blocks, corners };
+}
+
+/** So large is a unit at most (px): a handful is a little closer. */
+const largest = (people: number, height: number) => Math.min(100, height * (people < 8 ? 0.21 : 0.18));
+
+/** From where all of them are seen, whatever side it is turned to. `full`: how much of the picture they take. */
+export function fit(plan: Plan, turn: number, tilt: number, width: number, height: number): Eye & { full: number } {
+  const [wide, high] = [Math.max(40, width - 2 * SIDE), Math.max(40, height - ABOVE - BELOW)];
+  const eye: Eye = { turn, tilt, x: 0, y: 0, far: 0, cx: 0, cy: 0 };
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const all = [...plan.seats.map((p) => ({ ...p, r: PITCH / 2 })), ...plan.corners.map((p) => ({ ...p, r: 1.45 }))];
+  const box = (far: number) => {
+    const lens = new Lens({ ...eye, far }, 0, height);
+    let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const { x, y, r } of all) {
+      const [a, b] = [lens.at(x - c * r, y + s * r, 0.5), lens.at(x + c * r, y - s * r, 0.5)];
+      left = Math.min(left, a.x);
+      right = Math.max(right, b.x);
+      top = Math.min(top, lens.at(x, y, 1.4).y);
+      bottom = Math.max(bottom, lens.at(x - s * 0.6, y - c * 0.6).y);
+    }
+    return { left, right, top: top - height / 2, bottom: bottom - height / 2 };
   };
+  const reach = Math.max(...all.map((p) => Math.hypot(p.x, p.y))) + 2;
+  let near = Math.max((height * LENS) / largest(plan.seats.length, height), reach);
+  let far = 40 * reach;
+  const fits = (at: number) => {
+    const b = box(at);
+    return b.right - b.left <= wide && b.bottom - b.top <= high;
+  };
+  if (fits(near)) far = near;
+  for (let i = 0; i < 22 && far - near > 1e-4; i++) {
+    const middle = (near + far) / 2;
+    if (fits(middle)) far = middle;
+    else near = middle;
+  }
+  const b = box(far);
+  return {
+    ...{ ...eye, far, cx: -(b.left + b.right) / 2, cy: -(b.top + b.bottom) / 2 + (ABOVE - BELOW) / 2 },
+    full: ((b.right - b.left) / wide) * ((b.bottom - b.top) / high),
+  };
+}
+
+/** The floor for so many people in a box of this size: full rows, as large as they can be with everybody in view. */
+export function planOf(people: number, width: number, height: number): Plan {
+  const seen = (plan: Plan) => fit(plan, 0, TILT, width, height);
+  let best = { cols: 1, rows: 1, far: 1, worth: -Infinity };
+  for (let rows = 1; rows <= Math.max(1, Math.min(people, 24)); rows++) {
+    const cols = Math.ceil(people / rows) || 1;
+    // (more rows than people fill)
+    if ((rows - 1) * cols >= Math.max(1, people)) continue;
+    const { far, full } = seen(layout(people, rows, cols, AISLE, 0));
+    const spare = (rows * cols - people) / Math.max(1, people);
+    const uneven = Number(new Set(parts(cols)).size > 1) * 0.12 + Number(people > 2 && (rows === 1 || cols < 2)) * 0.2;
+    const size = (height * LENS) / far / largest(people, height);
+    const worth = size * (1 - 0.3 * spare - uneven) + 0.1 * full;
+    if (worth > best.worth) best = { cols, rows, far, worth };
+  }
+  // the room that is left goes between the rows, and to what stands beside them
+  const { cols, rows, far } = best;
+  let [plan, aisle] = [layout(people, rows, cols, AISLE, 0), AISLE];
+  for (let wider = AISLE; rows > 2 && wider <= WIDEST; wider += 0.1) {
+    const next = layout(people, rows, cols, wider, 0);
+    if (seen(next).far <= far * 1.03) [plan, aisle] = [next, wider];
+  }
+  for (const beside of [1, 2] as const) {
+    const next = layout(people, rows, cols, aisle, beside);
+    if (seen(next).far <= far * 1.06) plan = next;
+  }
+  return plan;
 }
 
 /** Desks next to each other, in the same row or across it. */
@@ -172,7 +246,7 @@ export function seat(
         .sort((a, b) => a.d - b.d)
         .slice(0, names.length);
       const close = set.reduce((n, x) => n + x.d, 0);
-      const middle = Math.abs(set.reduce((n, x) => n + seen(x.s.x, x.s.y)[0], 0) / set.length);
+      const middle = Math.abs(set.reduce((n, x) => n + x.s.x, 0) / set.length);
       // (a desk between two groups, and few people who have to move)
       const touch = set.filter((x) => others.some((o) => near(o, x.s) < 1.9)).length;
       const move = set.filter((x) => !mine.includes(x.s)).length;
