@@ -4,10 +4,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
-use anyhow::Result;
-use git2::{BranchType, Repository};
+use anyhow::{Result, bail};
+use git2::{BranchType, ErrorClass, ErrorCode, Repository};
 use serde::{Deserialize, Serialize};
 
 use crate::app::App;
@@ -21,8 +22,8 @@ use crate::store::{CardPatch, MessageExtra};
 const LISTED: usize = 200;
 /// Names in a line.
 const NAMED: usize = 4;
-/// Handing in never waits longer for the facts.
-const WAIT: Duration = Duration::from_secs(15);
+/// Handing in never waits longer for the facts. (A test's result does not depend on how busy the computer is.)
+const WAIT: Duration = Duration::from_secs(if cfg!(test) { 300 } else { 15 });
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Facts {
@@ -288,20 +289,41 @@ fn uncommitted(dir: &Path) -> Result<Vec<String>> {
     Ok(out)
 }
 
-/// The facts of a card now; `None` outside a git repository, or when git takes too long.
+/// The facts of a card now; `None` outside a git repository, or when they cannot be read (the log says why).
 fn now_of(app: &App, group: &Group, card: i64) -> Option<Facts> {
+    match read_within(app, group, card, WAIT) {
+        Ok(facts) => Some(facts),
+        Err(e) => {
+            if !no_repository(&e) {
+                eprintln!("quattro: the facts of #card-{card} are not known: {e:#}");
+            }
+            None
+        }
+    }
+}
+
+fn no_repository(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<git2::Error>()
+        .is_some_and(|e| e.class() == ErrorClass::Repository && e.code() == ErrorCode::NotFound)
+}
+
+fn read_within(app: &App, group: &Group, card: i64, limit: Duration) -> Result<Facts> {
     let (send, wait) = std::sync::mpsc::channel();
     let (home, cwd) = (app.cfg.home.clone(), PathBuf::from(&group.cwd));
     std::thread::spawn(move || {
         // nobody listens any more once the wait is over
-        let _ = send.send(Facts::read(&home, &cwd, card).ok());
+        let _ = send.send(Facts::read(&home, &cwd, card));
     });
-    let mut facts = wait.recv_timeout(WAIT).ok().flatten()?;
-    let last = app.db().proofs(group.id, Some(card)).ok()?.into_iter().next();
+    let mut facts = match wait.recv_timeout(limit) {
+        Ok(read) => read?,
+        Err(RecvTimeoutError::Timeout) => bail!("git took longer than {limit:?}"),
+        Err(RecvTimeoutError::Disconnected) => bail!("reading them broke off"),
+    };
+    let last = app.db().proofs(group.id, Some(card))?.into_iter().next();
     if facts.unfinished() {
         facts.refused = last.filter(|p| p.moment != Moment::Merged).and_then(|p| p.facts.refused);
     }
-    Some(facts)
+    Ok(facts)
 }
 
 fn keep(app: &App, card: i64, moment: Moment, by: &str, facts: Facts) {
@@ -511,7 +533,7 @@ mod tests {
 
     impl Work {
         fn now(&self) -> Facts {
-            now_of(&self.app, &self.thread, self.card).unwrap()
+            read_within(&self.app, &self.thread, self.card, WAIT).unwrap()
         }
 
         /// A check of the member's ended with `code`, on the files as they are.
@@ -534,6 +556,18 @@ mod tests {
 
     fn has(lines: &[String], text: &str) -> bool {
         lines.iter().any(|l| l.contains(text))
+    }
+
+    #[test]
+    fn facts_that_cannot_be_read_say_why() {
+        let w = work();
+        let slow = read_within(&w.app, &w.thread, w.card, Duration::ZERO).unwrap_err();
+        assert!(slow.to_string().contains("took longer"), "{slow:#}");
+        assert!(!no_repository(&slow));
+
+        let elsewhere = tempfile::tempdir().unwrap();
+        let group = Group { cwd: elsewhere.path().to_string_lossy().into(), ..w.thread.clone() };
+        assert!(no_repository(&read_within(&w.app, &group, w.card, WAIT).unwrap_err()));
     }
 
     #[test]
