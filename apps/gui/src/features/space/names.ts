@@ -68,6 +68,7 @@ export class Names {
   private over: HTMLElement;
   private threads: Things["threads"] | null = null;
   private font = "";
+  private wide = new WeakMap<HTMLElement, { text: string; w: number }>();
   /** Where the words of the last picture stand. */
   words: Box[] = [];
   /** The app's text size: 1 is its usual one. */
@@ -93,6 +94,16 @@ export class Names {
     this.font = style.fontFamily || "sans-serif";
     this.k = (parseFloat(style.fontSize) || 13) / 13;
     this.hud.measure(this.font, this.k);
+    this.wide = new WeakMap();
+  }
+  /** How wide a mark is with this text. Read once: a look at the page in every picture lays all of it out again. */
+  private widthAs(m: HTMLElement, text: string) {
+    const was = this.wide.get(m);
+    if (was?.text === text && was.w) return was.w;
+    m.lastElementChild!.textContent = text;
+    const w = m.offsetWidth;
+    this.wide.set(m, { text, w });
+    return w;
   }
   /** The way back to all threads. */
   home(el: Element) {
@@ -347,8 +358,8 @@ export class Names {
     if (rooms.length) {
       const one = rooms.length === 1;
       const text = one ? say.held(rooms[0].zone.name, "ask") : say.others(rooms.length);
-      this.others.lastElementChild!.textContent = this.fit(text, W - 170 * this.k, 1, 12, 600);
-      this.others.style.transform = `translate(${(W - this.others.offsetWidth - 10).toFixed(1)}px,6px)`;
+      const w = this.widthAs(this.others, this.fit(text, W - 170 * this.k, 1, 12, 600));
+      this.others.style.transform = `translate(${(W - w - 10).toFixed(1)}px,6px)`;
     }
     const top = head || 8;
     const placed: Box[] = [];
@@ -361,11 +372,7 @@ export class Names {
       if (!behind && x > 8 && x < W - 8 && y > top && y < H - 8) continue;
       const m = (this.marks[i] ??= this.mark());
       const [dx, dy] = behind ? [W / 2 - x, Math.abs(y - H / 2) + H] : [x - W / 2, y - H / 2];
-      if (m.dataset.says !== say.asks) {
-        m.lastElementChild!.textContent = say.asks;
-        m.dataset.says = say.asks;
-      }
-      const w = m.offsetWidth;
+      const w = this.widthAs(m, say.asks);
       const f = Math.min(
         1,
         (W / 2 - 10 - w / 2) / Math.abs(dx || 1),
