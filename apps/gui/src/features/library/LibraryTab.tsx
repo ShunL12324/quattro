@@ -588,6 +588,7 @@ function Versions({ groupId, doc, onRestored }: { groupId: number; doc: LibraryR
   const api = useStore((s) => s.api)!;
   const name = doc.name;
   const [versions, setVersions] = useState<LibraryVersion[] | { error: unknown } | null>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
     api.libraryVersions(groupId, name).then(
@@ -597,7 +598,7 @@ function Versions({ groupId, doc, onRestored }: { groupId: number; doc: LibraryR
     return () => {
       live = false;
     };
-  }, [api, groupId, name]);
+  }, [api, groupId, name, tries]);
   const restore = async (v: LibraryVersion) => {
     if (
       !(await confirmAction({
@@ -620,7 +621,14 @@ function Versions({ groupId, doc, onRestored }: { groupId: number; doc: LibraryR
       {versions === null ? (
         <PaneState loading text={t("loading")} />
       ) : "error" in versions ? (
-        <PaneState text={t("versionsFailed")} error={versions.error} />
+        <PaneState
+          text={t("versionsFailed")}
+          error={versions.error}
+          onRetry={() => {
+            setVersions(null);
+            setTries((n) => n + 1);
+          }}
+        />
       ) : !versions.length ? (
         <PaneState text={t("noVersions")} />
       ) : (
