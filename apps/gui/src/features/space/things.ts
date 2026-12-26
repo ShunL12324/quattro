@@ -7,7 +7,7 @@ import { type Act, CHEER, People, type Someone } from "./figures";
 import { air, type Palette } from "./glass";
 import type { Place } from "./layout";
 import { type Model, type Now as Doing, type One, personKey, type Zone } from "./model";
-import { before, ease, put, still, stir, time } from "./motion";
+import { before, ease, live, put, still, stir, time } from "./motion";
 import { type Before, FLOOR, GOAL, PAST, type Route } from "./plan";
 import { type Block, Plot } from "./plot";
 import type { Point, RoutePalette } from "./route";
@@ -241,7 +241,7 @@ export class Things {
     this.folk.fog.value.copy(n.fog);
     this.folk.shadeOf(n.dark ? "#05080d" : "#4b6385", n.P.shade);
     this.folk.set(seen);
-    if (this.folk.draw(time(), still())) stir();
+    if (this.folk.draw(time(), still())) live();
     this.sparks = this.sparks.filter((s) => this.spark(s, n));
   }
 

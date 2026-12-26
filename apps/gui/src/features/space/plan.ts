@@ -17,11 +17,14 @@ export interface Step extends Job {
   /** Its row by the links of all steps, also of those in the stone. */
   rank: number;
 }
-/** How many of the points of a task are done, while somebody is at it. */
-export const pointsOf = ({ is, checkpoints }: Step) =>
-  checkpoints?.length && (is === "run" || is === "bad" || is === "ask")
-    ? { done: checkpoints.filter((p) => p.done).length, total: checkpoints.length }
-    : undefined;
+/**
+ * How many of the points of a task are done, while somebody is at it. Nothing as long as it is none: many mark all of them
+ * at the very end, and "0 of 5" would say that nothing happens.
+ */
+export const pointsOf = ({ is, checkpoints = [] }: Step) => {
+  const done = checkpoints.filter((p) => p.done).length;
+  return done && (is === "run" || is === "bad" || is === "ask") ? { done, total: checkpoints.length } : undefined;
+};
 export interface Way {
   key: string;
   a: number;

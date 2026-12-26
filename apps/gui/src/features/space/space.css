@@ -299,6 +299,14 @@
   color: var(--bad);
 }
 
+/* (the whole of it is on the page of the task) */
+.space-card [data-is="outcome"] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 /* a point of a task: its dot is lit once it is done */
 .space-card [data-is^="point"] {
   display: flex;

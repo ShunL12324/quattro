@@ -8,7 +8,7 @@ import { clamp, Eye, fit, type View } from "./camera";
 import { PALETTE, reflections } from "./glass";
 import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import type { Model } from "./model";
-import { ease, instantly, moving, put, still, tick } from "./motion";
+import { calm, ease, instantly, moving, put, still, tick } from "./motion";
 import { headBox, Names, type Say } from "./names";
 import { arrange as lay, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
 import { ROUTE } from "./route";
@@ -108,6 +108,11 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     if (!asked && size.w) asked = requestAnimationFrame(frame);
   }
   function frame(now: number) {
+    // (every second or third picture of a fast screen, evenly: 72 of 144)
+    if (calm() && !dirty && now - last < 13) {
+      asked = requestAnimationFrame(frame);
+      return;
+    }
     asked = 0;
     // (after a rest the first step is as long as any other)
     const step = now - last > 100 ? 1000 / 60 : Math.min(50, now - last);
