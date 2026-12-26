@@ -1,6 +1,6 @@
 // What the space shows, read from the store: the threads in progress, the tasks and the people in them, and which
 // threads have to do with each other. Where it all stands is layout.ts, how it looks space.ts.
-import { type Card, type ChangeRoot, type Group, groupRef, type Member, type Run, sibling } from "../../lib/api";
+import { type Card, type ChangeRoot, type Group, type Member, type Run } from "../../lib/api";
 import { type Seen, type Standing, threadTitle } from "../../lib/threads";
 import { bandOf, floorThreads } from "../office/band/who";
 
@@ -56,7 +56,6 @@ const DONE = 14;
 /** The block for a question that belongs to no task: the thread's number, negative. */
 const askOf = (thread: number) => -Math.abs(thread) - 0.5;
 
-type Shares = { threads: [number, number]; files: number }[];
 export interface Read {
   groups: Group[];
   members: Record<number, Member[]>;
@@ -147,11 +146,11 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
       .map(jobOf);
     zones.push({ id: g.id, name: threadTitle(g), standing: state, slots, done, ...(lead && { lead }) });
   }
-  return { zones, links: linksOf(threads, zones, main, roots) } satisfies Model;
+  return { zones, links: linksOf(threads, zones, main) } satisfies Model;
 }
 
 /** Which of the threads shown change the same files, or wait for one another. */
-function linksOf(threads: Group[], zones: Zone[], main: Group | undefined, roots: ChangeRoot[]): Link[] {
+function linksOf(threads: Group[], zones: Zone[], main: Group | undefined): Link[] {
   if (!main) return [];
   const shown = new Set(zones.map((z) => z.id));
   const links = new Map<string, Link>();
@@ -162,30 +161,16 @@ function linksOf(threads: Group[], zones: Zone[], main: Group | undefined, roots
     links.set(`${a},${b}`, known);
     return known;
   };
-  const shares = (main as Group & { shares?: Shares }).shares;
-  for (const { threads: pair, files } of shares ?? sharedBy(roots, main.id)) {
+  for (const { threads: pair, files } of main.shares ?? []) {
     const l = files > 0 && link(...pair);
     if (l) l.files = files;
   }
   for (const g of threads)
     for (const id of g.work?.waiting_on ?? []) {
-      const l = link(g.id, sibling(g.id, id));
+      const l = link(g.id, id);
       if (l) l.waits = g.id;
     }
   return [...links.values()];
-}
-
-/** The same from the project's changes, for a service that does not send it. */
-function sharedBy(roots: ChangeRoot[], project: number): Shares {
-  const files = new Map<string, Set<string>>();
-  for (const r of roots)
-    for (const { path, threads } of r.shared ?? [])
-      for (const t of threads) {
-        const pair = [r.thread ?? groupRef(project).id, t].map((id) => sibling(project, id));
-        const key = pair.sort((a, b) => a - b).join();
-        files.set(key, (files.get(key) ?? new Set()).add(path));
-      }
-  return [...files].map(([key, all]) => ({ threads: key.split(",").map(Number) as [number, number], files: all.size }));
 }
 
 /** Reads the space from the store, as text: the same one while nothing in it changes. */
