@@ -8,7 +8,7 @@ import { Icon } from "../design";
 import { animate } from "../design/motion";
 import { chatFind } from "../features/chat/chatFind";
 import { useLastRun } from "../features/runs/format";
-import { ApiError, errorText, type Group, sibling } from "../lib/api";
+import { ApiError, errorText, type Group } from "../lib/api";
 import { goTo } from "../lib/focus";
 import { fullTime, plain, runError, shortWhen, shownName } from "../lib/format";
 import { prepares } from "../lib/prepare";
@@ -388,7 +388,7 @@ function ThreadRow({
   const waitsOn = useStore((s) =>
     state === "waits"
       ? work!.waiting_on
-          .flatMap((id) => s.groups.find((x) => x.id === sibling(g.id, id)) ?? [])
+          .flatMap((id) => s.groups.find((x) => x.id === id) ?? [])
           .map((x) => threadTitle(x))
           .join(t("common:listSeparator"))
       : "",

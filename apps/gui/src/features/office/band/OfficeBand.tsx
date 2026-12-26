@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../../design";
 import { useForms } from "../../../design/helpers";
-import { type Group, type Message, sibling } from "../../../lib/api";
+import { type Group, type Message } from "../../../lib/api";
 import { shownName } from "../../../lib/format";
 import { prepares } from "../../../lib/prepare";
 import { rough } from "../../../lib/span";
@@ -136,7 +136,7 @@ const Words = memo(function Words({
   const g = useStore((s) => s.groups.find((x) => x.id === id));
   const after = useStore((s) => {
     const names = g?.work?.waiting_on?.flatMap((w) => {
-      const other = s.groups.find((x) => x.project === project && x.id === sibling(id, w));
+      const other = s.groups.find((x) => x.project === project && x.id === w);
       return other ? [threadTitle(other)] : [];
     });
     return names?.join(", ") ?? "";
