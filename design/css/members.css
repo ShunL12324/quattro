@@ -213,7 +213,7 @@
 }
 .profile-setup-head svg {
   color: var(--dim);
-  transition: rotate var(--shift) var(--ease);
+  transition: rotate var(--step) var(--ease);
 }
 .profile-setup-head[aria-expanded="true"] > .fill ~ .svgbox svg {
   rotate: 180deg;
@@ -309,7 +309,7 @@
 }
 .profile-figure-toggle > .svgbox svg {
   color: var(--dim);
-  transition: rotate var(--shift) var(--ease);
+  transition: rotate var(--step) var(--ease);
 }
 .profile-figure-toggle[aria-expanded="true"] > .svgbox svg {
   rotate: 180deg;
@@ -408,7 +408,7 @@
   color: var(--body-ink);
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--snap);
+  transition: background-color var(--touch) var(--ease);
 }
 .profile .run-row-main {
   display: flex;
@@ -428,7 +428,7 @@
 .profile .run-row .run-chevron {
   flex: none;
   color: var(--dim);
-  transition: rotate var(--short) var(--ease);
+  transition: rotate var(--step) var(--ease);
 }
 .profile .run-row[aria-expanded="true"] .run-chevron {
   rotate: 90deg;

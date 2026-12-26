@@ -485,3 +485,84 @@ export const MEMBER_SCREENS = [
     },
   },
 ];
+
+export const MEMBER_MOMENTS = [
+  {
+    name: "Member folds: run log, settings and figure picker (halfway turn)",
+    seconds: 6,
+    async before(w) {
+      await give(w, {
+        "/groups/2/runs": RUN_LOG_HISTORY,
+        "/runs/900/log": { text: SAMPLE_LOG, before: 0, end: SAMPLE_LOG.length },
+      });
+      await member(w, "Mei");
+    },
+    async go(w) {
+      const run = w.page.locator("dialog[open] .run-row").first();
+      await w.click(run);
+      await w.run(0.6);
+      await w.click(run);
+      await w.run(0.08);
+      await w.click(run);
+      await w.run(0.6);
+      await w.click(run);
+      await w.run(0.5);
+      const settingsHead = at(w, "dialog[open] .profile-setup-head");
+      await w.click(settingsHead);
+      await w.run(0.6);
+      const figureToggle = at(w, "dialog[open] .profile-figure-toggle");
+      await figureToggle.scrollIntoViewIfNeeded();
+      await w.click(figureToggle);
+      await w.run(0.5);
+      await w.click(figureToggle);
+      await w.run(0.08);
+      await w.click(figureToggle);
+      await w.run(0.5);
+      await w.click(figureToggle);
+      await w.run(0.4);
+    },
+  },
+  {
+    name: "Engines folds: launch command and usage script (halfway turn)",
+    seconds: 5,
+    async before(w) {
+      await engines(w, { quotas: QUOTAS });
+    },
+    async go(w) {
+      const launchBtn = at(w, ".engine-launch-toggle:has(.ic-terminal)");
+      const usageBtn = at(w, ".engine-launch-toggle:has(.ic-activity)");
+      await w.click(launchBtn);
+      await w.run(0.7);
+      await w.click(launchBtn);
+      await w.run(0.08);
+      await w.click(launchBtn);
+      await w.run(0.6);
+      await w.click(usageBtn);
+      await w.run(0.7);
+      await w.click(usageBtn);
+      await w.run(0.5);
+    },
+  },
+  {
+    name: "Recruit dialog: figure picker and engine menu",
+    seconds: 4.5,
+    async before(w) {
+      await openPanel(w);
+    },
+    async go(w) {
+      await w.click(at(w, ".team-surface .view-head .tool"));
+      await w.run(0.5);
+      const fig = at(w, "dialog[open] .recruit-figure");
+      await w.click(fig);
+      await w.run(0.6);
+      await w.click(fig);
+      await w.run(0.4);
+      await w.click(w.page.locator("dialog[open] .select-trigger").first());
+      await w.run(0.5);
+      await w.page.keyboard.press("Escape");
+      await w.run(0.4);
+      await w.page.keyboard.press("Escape");
+      await w.run(0.4);
+    },
+  },
+];

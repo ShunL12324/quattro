@@ -161,7 +161,7 @@ svg {
 @keyframes arrive {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--u2));
   }
 }
 @keyframes appear {
@@ -177,7 +177,7 @@ svg {
 }
 @keyframes lift {
   from {
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(var(--u2));
     opacity: 0;
   }
 }
