@@ -587,10 +587,6 @@
   justify-content: center;
   gap: var(--u3);
 }
-.event-line.run-notice {
-  justify-content: flex-start;
-  padding-left: calc(var(--avatar-chat) + var(--u5));
-}
 .event-text {
   display: inline-flex;
   align-items: center;
@@ -1011,9 +1007,6 @@
   }
   .message {
     gap: var(--u4);
-  }
-  .event-line.run-notice {
-    padding-left: calc(var(--avatar-chat) + var(--u4));
   }
   .steps summary {
     gap: var(--u1) var(--u2);
