@@ -1,11 +1,11 @@
-// The words in the space: from far the threads, closer by the people and tasks. They are buttons over the picture,
-// put where there is room for them at every picture; what finds none stays away.
+// The words in the space: from far the threads, closer by the steps, the goal and the people. They are buttons over the
+// picture. A map leaves room for the words of its steps (plan.ts); the name of a thread goes where it finds some.
 import { shownName } from "../../lib/format";
 import type { Standing } from "../../lib/threads";
-import { type Box, boxOf, clamp, LOW, mix, overlap, rim, smooth } from "./camera";
-import { BLOCK, COL, ROW } from "./layout";
+import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
 import type { Link } from "./model";
 import { ease } from "./motion";
+import { type Is, PAST, type Route, type Step } from "./plan";
 import { short, widthOf } from "./text";
 import type { Block, Now, Person, Thing, Things, Thread } from "./things";
 
@@ -15,25 +15,30 @@ export interface Say {
   steps: Record<string, string>;
   back: string;
   asks: string;
+  blocked: string;
+  handed: string;
+  nobody: string;
   working(n: number): string;
-  asking(n: number): string;
-  failed(n: number): string;
   state(standing: Standing): string;
-  done(n: number): string;
-  after(name: string): string;
+  /** So many of so many steps are finished. */
+  count(done: number, total: number): string;
+  past(n: number): string;
+  /** What holds up the goal. */
+  held(step: string, is: Is): string;
   waits(thread: string): string;
   holds(thread: string): string;
   shares(files: number, thread: string): string;
 }
 interface Label {
-  el: HTMLButtonElement;
+  el: HTMLElement;
   alpha: number;
   says: string;
-  thing: Thing;
 }
 type Bit = [tag: string, text: string, kind?: string];
 
 const HEAD = 48;
+/** Words of a step: their size, and how deep a line of them is (plan.ts reckons with it). */
+const [SMALL, LINE] = [11.5, 15];
 const ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l5 5-5 5"/></svg>';
 const BACK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>';
 
@@ -45,22 +50,24 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, paren
   return el;
 };
 
+type Size = { w: number; h: number };
+
 export class Names {
   private labels = new Map<string, Label>();
   private marks: HTMLButtonElement[] = [];
   private thingOf = new WeakMap<Element, Thing>();
   private box: HTMLElement;
   private head: HTMLElement;
+  /** What lies above the heading and its soft edge: the ways to other threads. */
+  private over: HTMLElement;
   readonly back: HTMLButtonElement;
   private title: HTMLElement;
   private why: HTMLElement;
   private font = "";
   /** Where the words of the last picture stand. */
   words: Box[] = [];
-  /** And the heads of the people one sees from near. */
-  heads: Box[] = [];
   /** The app's text size: 1 is its usual one. */
-  private k = 1;
+  k = 1;
 
   constructor(private host: HTMLElement) {
     this.box = make("div", "space-names", host);
@@ -69,14 +76,29 @@ export class Names {
     const words = make("div", "space-title", this.head);
     this.title = make("b", "", words);
     this.why = make("span", "", words);
+    this.over = make("div", "space-names space-over", host);
   }
   /** What a word stands for. */
   of(el: Element | null): Thing | null {
     const button = el?.closest("button");
     return (button && this.thingOf.get(button)) ?? null;
   }
-  isMark(el: Element | null) {
-    return !!el?.closest(".space-mark");
+  /** The app's letters, as they are now. */
+  measure() {
+    const style = getComputedStyle(this.title);
+    this.font = style.fontFamily || "sans-serif";
+    this.k = (parseFloat(style.fontSize) || 13) / 13;
+  }
+  /** How wide the words of a step must be, in pixels, for its whole name in two lines: what runs, is stuck or asks. */
+  needs({ steps }: Route): Map<number, number> {
+    const out = new Map<number, number>();
+    for (const s of steps.values()) {
+      if (!["run", "bad", "ask", "handed"].includes(s.is)) continue;
+      let w = 84;
+      while (w < 340 && this.fit(s.title, w * this.k, 2, SMALL) !== s.title) w += 6;
+      out.set(s.id, w);
+    }
+    return out;
   }
   private width(text: string, size: number, weight = 400) {
     return widthOf(text, `${weight} ${size * this.k}px ${this.font}`);
@@ -84,35 +106,41 @@ export class Names {
   private fit(text: string, width: number, lines: number, size: number, weight = 400) {
     return short(text, width, lines, (t) => this.width(t, size, weight));
   }
-  private label(key: string, thing: Thing): Label {
+  /** `thing`: what a click on it means; without one it is only read. */
+  private label(key: string, thing?: Thing): Label {
     let l = this.labels.get(key);
     if (!l) {
-      l = { el: make("button", "", this.box), alpha: 0, says: "", thing };
+      l = { el: make(thing ? "button" : "div", "", this.box), alpha: 0, says: "" };
       l.el.style.visibility = "hidden";
       this.labels.set(key, l);
     }
-    l.thing = thing;
-    this.thingOf.set(l.el, thing);
+    if (thing) this.thingOf.set(l.el, thing);
     return l;
   }
-  private write(l: Label, name: string, bits: Bit[], tip: string) {
-    const says = JSON.stringify([name, bits, tip]);
+  /** `spoken`: what a screen reader says instead of the bits. */
+  private write(l: Label, name: string, bits: Bit[], tip = "", spoken = "") {
+    const says = JSON.stringify([name, bits, tip, spoken]);
     if (l.says === says) return;
     l.says = says;
     l.el.className = name;
     l.el.replaceChildren(
-      ...bits.map(([tag, text, kind]) => {
-        const el = document.createElement(tag);
-        el.textContent = text;
-        if (kind) el.dataset.is = kind;
-        return el;
-      }),
+      ...bits
+        .filter(([, text]) => text)
+        .map(([tag, text, kind]) => {
+          const el = document.createElement(tag);
+          el.textContent = text;
+          if (kind) el.dataset.is = kind;
+          return el;
+        }),
     );
     l.el.toggleAttribute("data-tip", !!tip);
-    if (tip) l.el.setAttribute("aria-description", tip);
-    else l.el.removeAttribute("aria-description");
+    for (const [k, v] of [
+      ["aria-description", tip],
+      ["aria-label", spoken],
+    ])
+      if (v) l.el.setAttribute(k, v);
+      else l.el.removeAttribute(k);
   }
-
   /** Why a thread stands where it does: its strongest tie. */
   private because(h: Thread, things: Things, links: Link[], say: Say) {
     const mine = links.flatMap((l) => {
@@ -127,333 +155,267 @@ export class Names {
     return most ? say.shares(most.files, most.name) : "";
   }
 
-  draw(
-    n: Now,
-    things: Things,
-    links: Link[],
-    say: Say,
-    size: { w: number; h: number },
-    titled: Thread | null,
-    back: boolean,
-  ) {
-    const { w: W, h: H } = size;
-    const at = (x: number, y: number, z: number) => n.eye.at(x, y, z);
-    const scale = Math.exp(n.view.s);
-    const style = getComputedStyle(this.title);
-    this.font = style.fontFamily || "sans-serif";
-    this.k = (parseFloat(style.fontSize) || 13) / 13;
-    const line = 18 * this.k;
+  draw(n: Now, things: Things, links: Link[], say: Say, { w: W, h: H }: Size, titled: Thread | null, back: boolean) {
     const taken: Box[] = [[0, H - 4, W, H]];
-
-    // the heading: the thread looked at, and the way back to all of them
-    const reason = titled ? this.because(titled, things, links, say) : "";
-    this.host.toggleAttribute("data-head", back || !!titled);
-    this.back.hidden = !back;
-    if (this.back.dataset.says !== say.back) {
-      this.back.innerHTML = BACK;
-      this.back.append(say.back);
-      this.back.dataset.says = say.back;
-    }
-    const name = titled?.zone.name ?? "";
-    if (this.title.textContent !== name) this.title.textContent = name;
-    if (this.why.textContent !== reason) this.why.textContent = reason;
+    this.heading(titled, back, things, links, say);
     if (back || titled) taken.push([0, 0, W, HEAD]);
-
-    const used = new Set<string>();
+    this.used = new Set();
     this.words = [];
-    this.heads = [];
-    const free = (b: Box) => b[0] >= 0 && b[2] <= W && b[1] >= 0 && b[3] < H && !taken.some((q) => overlap(q, b) > 30);
-    const put = (key: string, l: Label, x: number, y: number, w: number, h: number, alpha: number, edge = 0) => {
-      used.add(key);
-      const box: Box = [x + edge, y, x + w - edge, y + h];
-      const ok = alpha > 0.03 && free(box);
-      if (ok) {
-        taken.push(box);
-        this.words.push(box);
-        l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
-        l.el.style.width = `${w.toFixed(1)}px`;
-      }
-      show(l, ok ? alpha : 0);
-    };
+    this.edges(n, things, say, { w: W, h: H }, back || !!titled, taken);
 
-    this.edges(n, things, say, size, back || !!titled, taken);
-
-    // where people and blocks are drawn: no word lies over another one's
-    const { slots } = things;
-    const solid: { o: Thing; box: Box }[] = [];
-    for (const { o, person } of slots) {
-      if (o.kind === "job") solid.push({ o, box: blockBox(o, n) });
-      if (person?.at && !person.trip) {
-        const box = headBox(person, n);
-        solid.push({ o, box });
-        if (person.h.open > 0.6) this.heads.push(box);
-      }
-    }
-    const leads = [...things.people.values()].filter((p) => p.live && p.at && p.place.startsWith("lead"));
-    for (const o of leads) if (!o.trip) solid.push({ o, box: headBox(o, n) });
-
-    const heads = leads.filter((o) => !o.trip).map((o) => headBox(o, n));
-    const [slim, low] = [W < 480, H < LOW];
     const threads = [...things.threads.values()].filter((h) => h.live);
-    const tight = threads.length > 5 || slim || low;
-    const count = (h: Thread, does: string) =>
-      [...h.zone.slots.map((s) => s.one), h.zone.lead].filter((p) => p?.does === does).length;
-    const asksIn = (h: Thread) => h.zone.slots.filter((s) => s.job?.asks || s.one?.does === "ask").length;
-    const order = threads
-      .map((h) => ({ h, asks: asksIn(h), busy: count(h, "work") + count(h, "stuck") > 0 }))
-      .sort(
-        (a, b) => +(b.h === n.hovered) - +(a.h === n.hovered) || b.asks - a.asks || +b.busy - +a.busy || b.h.z - a.h.z,
-      );
-    const whole = !n.focus;
-    const lens = n.focus && boxOf(rim(n.focus, 16).map(([x, z]) => at(x, 0, z)));
-    const zoned = whole ? threads.map((h) => boxOf(rim(h, 16).map(([x, z]) => at(x, 0, z)))) : [];
-    for (const { h, asks, busy } of order) {
-      const key = `h${h.id}`;
-      const l = this.label(key, h);
-      const box = boxOf(rim(h, 16).map(([x, z]) => at(x, 0, z)));
-      const ask = n.hovered === h;
-      const wide = box[2] - box[0];
-      const [working, failed] = [count(h, "work"), count(h, "stuck")];
-      const counts = [working, failed, asks].filter(Boolean).length;
-      const beside = tight ? counts * 24 : 0;
-      const [fx, fy] = at(h.x, 0, h.z + h.d / 2);
-      // (in an open thread the words of its front row come first)
-      const y = fy + 6 + 26 * smooth(0.6, 1, h.open);
-      const long = this.width(h.zone.name, 13, 600) + beside + 10;
-      const w =
-        low && !ask
-          ? Math.min(busy ? 216 : 120, long)
-          : ask
-            ? Math.min(230, W - 16)
-            : slim
-              ? clamp(wide + 12, 84, 130)
-              : clamp(wide + 10, asks ? 146 : 118, 176);
-      const lines = low ? 1 : 2;
-      const t = this.fit(h.zone.name, w - (lines === 1 ? beside : 8), lines, 13, 600);
-      const why = ask ? this.fit(this.because(h, things, links, say), w, 1, 12) : "";
-      const bits: Bit[] = [["b", t]];
-      if (tight) {
-        if (working) bits.push(["i", String(working), "work"]);
-        if (failed) bits.push(["i", String(failed), "bad"]);
-        if (asks) bits.push(["i", String(asks), "ask"]);
-      } else {
-        const words: Bit[] = [];
-        if (working) words.push(["span", say.working(working), "work"]);
-        if (failed) words.push(["span", say.failed(failed), "bad"]);
-        if (asks) words.push(["span", say.asking(asks), "ask"]);
-        bits.push(...(words.length ? words : [["span", say.state(h.zone.standing)] as Bit]));
-      }
-      if (why) bits.push(["em", why]);
-      const own = this.width(t, 13, 600);
-      const rows = own + beside > w ? 2 : 1;
-      const spoken = tight
-        ? [working && say.working(working), failed && say.failed(failed), asks && say.asking(asks)]
-        : [];
-      this.write(
-        l,
-        `space-zone${tight ? " is-tight" : ""}${counts ? "" : " is-quiet"}`,
-        bits,
-        t === h.zone.name ? "" : h.zone.name,
-      );
-      l.el.setAttribute(
-        "aria-label",
-        [
-          h.zone.name,
-          ...spoken.filter(Boolean),
-          ...bits
-            .slice(1)
-            .filter(() => !tight)
-            .map((b) => b[1]),
-        ].join(", "),
-      );
-      const x = clamp(fx - w / 2, 4, W - w - 4);
-      const tall = line * (rows + (tight ? 0 : counts > 1 ? 2 : 1) + (why ? 1 : 0));
-      const lost = !ask && Math.abs(x - fx + w / 2) > 40;
-      // it may slide a little along that edge to make room for the next name; only the words count, not the box
-      const edge = ask ? 0 : Math.max(0, (w - Math.min(w, (own + beside) / rows + 14)) / 2);
-      const under = (x: number, y: number): Box => [x + edge, y, x + w - edge, y + tall];
-      const over = (list: Box[], x: number, y: number) => list.reduce((n, q) => n + overlap(q, under(x, y)), 0);
-      const spots = [0, -10, 10, -20, 20, -30, 30, -40, 40].flatMap((d) =>
-        (busy ? [y, box[1] - tall - 2, y + line * 0.8] : [y]).map((y) => ({ x: clamp(x + d, 4, W - w - 4), y })),
-      );
-      // (one with people at work shows its name, if need be beside it)
-      if (busy)
-        for (const at of [0.5, 0.2, 0.8]) {
-          const y = mix(box[1], box[3], at) - tall / 2;
-          for (const x of [box[2] + 4 - edge, box[0] - w - 4 + edge])
-            if (x + edge >= 0 && x + w - edge <= W) spots.push({ x, y });
-        }
-      const best = spots
-        .filter(({ x, y }) => free(under(x, y)))
-        .map(({ x, y: at }) => ({ x, y: at, cost: over(zoned, x, at) + 3 * over(heads, x, at) + (at === y ? 0 : 200) }))
-        .reduce<{ x: number; y: number; cost: number } | null>((a, b) => (a && a.cost <= b.cost + 20 ? a : b), null);
-      // (a low picture has no room for the name of a quiet thread over another one)
-      const covers = low && !ask && !busy && !!best && best.cost > 60;
-      const away = covers || h === titled || lost || (lens && overlap(lens, [x, y, x + w, y + 50]) > 0);
-      put(key, l, best?.x ?? x, best?.y ?? y, w, tall, away ? 0 : h.a * (h.dim < 0.5 ? 0.75 : 1), edge);
-    }
-
-    // people at their tasks, and tasks nobody is at
-    const front = slots
-      .filter((s) => s.o.live)
-      .sort((a, b) => +asking(b.o) - +asking(a.o) || +(b.o === n.hovered) - +(a.o === n.hovered) || b.o.z - a.o.z);
-    for (const { o, person, h } of front) {
-      const job = o.kind === "job" ? o : null;
-      const key = person ? `p${person.name}` : `t${job!.id}`;
-      const alpha = (job ? job.show : o.a) * smooth(0.6, 1, h.open);
-      if (alpha < 0.03) continue;
-      const l = this.label(key, person ?? o);
-      const b = job ? blockBox(job, n) : blockBox({ x: o.x, y: 0, z: o.z, w: BLOCK.w, d: BLOCK.d, top: 0 }, n);
-      const top = b[3] + 1;
-      const pitch = Math.abs(at(o.x + COL, 0, o.z)[0] - at(o.x, 0, o.z)[0]);
-      let w = Math.max(pitch - 8, 58);
-      const others = solid.filter((r) => r.o !== o).map((r) => r.box);
-      for (const q of others)
-        if (q[0] > b[0] + 60 && q[1] < top + 40 && q[3] > top) w = Math.min(w, Math.max(74, q[0] - b[0] - 10));
-      if (job?.job.after.length) w = Math.min(w, Math.max(74, at(o.x + 62, 0, o.z + ROW / 2)[0] - b[0] - 8));
-      let shift = 2;
-      for (const q of others)
-        if (q[2] - q[0] < 60 * scale && q[0] < b[0] + 40 && q[2] > b[0] && q[1] < top + 34 && q[3] > top + 12)
-          shift = Math.max(shift, q[2] - b[0] + 4);
-      // (a word without room beside a head begins under it)
-      if (w - shift < 64) shift = 2;
-      w = Math.max(64, w - shift + 2);
-      if (asking(o)) w = Math.max(w, this.width(say.asks, 12, 500) + 2);
-      w = Math.min(w, W - 2 - b[0] - shift);
-      // (beside a longer word of the one before it begins a little further on)
-      for (const q of taken)
-        if (q[0] < b[0] && q[2] > b[0] + shift && q[2] < b[0] + 24 && q[1] < top + 2 * line && q[3] > top) {
-          w -= q[2] + 4 - b[0] - shift;
-          shift = q[2] + 4 - b[0];
-        }
-      // (people close beside each other all have a name, and what they do only where it does not take one away)
-      const next = Math.min(
-        ...slots
-          .filter((s) => s.o !== o && s.o.live && s.o.z === o.z && s.o.x > o.x)
-          .map((s) => at(s.o.x - BLOCK.w / 2, 0, s.o.z)[0]),
-      );
-      const close = !!person && !asking(o) && next - b[0] < 66;
-      if (close) {
-        if (next - b[0] - shift < 48) shift = 2;
-        // (narrower than this a name says nothing: then the one in front has it)
-        w = Math.max(44, next - b[0] - shift - 4);
-      }
-      let room = 74;
-      for (const q of others)
-        if (!(shift > 2 && q[2] <= b[0] + shift) && q[0] < b[0] + w && q[2] > b[0] && q[3] > top + 12)
-          room = Math.min(room, q[1] - top - 2);
-      const hot = n.hovered === o || (!!person && n.hovered === person);
-      const left = b[0] + shift;
-      let bits = this.tag(person, job, say, w, room, hot, things);
-      // (cut to a few letters it says nothing)
-      const cut = close && !hot && bits.some(([tag, t, is]) => tag === "span" && !is && t.endsWith("…"));
-      if (person && (cut || !free(this.area(bits, left, top, w, line))))
-        bits = this.tag(person, job, say, w, 20, hot, things);
-      this.write(l, "space-tag", bits, job && job.job.id > 0 ? job.job.title : "");
-      const dim = Math.max(0.4, o.dim);
-      put(key, l, left, top, this.ink(bits, w), this.rows(bits, w) * line, alpha * dim * (person?.trip ? 0 : 1));
-    }
-    for (const p of leads) {
-      const key = `p${p.name}`;
-      const l = this.label(key, p);
-      const [x, y] = at(...p.at!);
-      const left = Math.min(x - 24, W - 100);
-      const under = solid.filter(({ o, box: q }) => o !== p && q[0] < left + 96 && q[2] > left && q[3] > y + 20);
-      const room = Math.min(74, ...under.map(({ box: q }) => q[1] - y - 3));
-      let bits = this.tag(p, null, say, 96, room, false, things);
-      if (!free(this.area(bits, left, y + 3, 96, line))) bits = this.tag(p, null, say, 96, 20, false, things);
-      this.write(l, "space-tag", bits, "");
-      // (at the far edge of the thread: the words stand to the left of it when the picture ends)
-      const alpha = p.a * smooth(0.7, 1, p.h.open) * (p.trip ? 0 : 1);
-      put(key, l, left, y + 3, this.ink(bits, 96), this.rows(bits, 96) * line, alpha);
-    }
-    // what lies along the far edge
     for (const h of threads) {
-      const first = h.zone.done.length && [...things.jobs.values()].find((o) => o.live && o.old && o.h === h);
-      const alpha = 0.8 * h.a * smooth(0.7, 1, h.open);
-      if (!first || alpha < 0.03) continue;
-      const l = this.label(`d${h.id}`, h);
-      const text = say.done(h.zone.done.length);
-      const w = this.width(text, 12) + 4;
-      const [x, y] = at(h.to.x - h.to.w / 2 + 34, 0, h.to.z - h.to.d / 2 + 24);
-      this.write(l, "space-tag", [["span", text]], "");
-      put(`d${h.id}`, l, Math.max(4, x), y, w, line, alpha);
+      const near = smooth(0.7, 1, h.open) * h.dim;
+      if (near < 0.03) continue;
+      for (const o of h.plot.steps.values()) this.step(o, near * o.a, n, say, H);
+      this.goal(h, near, n, say, W);
     }
-    // a finished task says its name when it is pointed at
-    if (n.hovered?.kind === "job" && n.hovered.old && n.hovered.live) {
-      const o = n.hovered;
-      const l = this.label(`t${o.id}`, o);
-      const t = this.fit(o.job.title, 180, 1, 12);
-      const w = this.width(t, 12) + 6;
-      const [x, y] = at(o.x, 0, o.z);
-      this.write(l, "space-tag", [["span", t]], "");
-      put(`t${o.id}`, l, clamp(x - w / 2, 4, W - w - 4), y - 14 - line, w, line, 1);
-    }
+    for (const o of things.people.values()) if (o.live && o.at && o.h.dim > 0.3) this.person(o, n, say, W);
+    this.names(threads, n, things, links, say, { w: W, h: H }, titled, taken);
+    this.hint(n, say, { w: W, h: H });
+
     for (const [key, l] of this.labels) {
-      if (used.has(key)) continue;
+      if (this.used.has(key)) continue;
       show(l, 0);
       if (l.alpha > 0.01) continue;
       l.el.remove();
       this.labels.delete(key);
     }
   }
+  private used = new Set<string>();
+  private put(key: string, l: Label, [x0, y0, x1, y1]: Box, alpha: number) {
+    this.used.add(key);
+    l.el.style.transform = `translate(${x0.toFixed(1)}px,${y0.toFixed(1)}px)`;
+    l.el.style.width = `${(x1 - x0).toFixed(1)}px`;
+    l.el.style.height = `${(y1 - y0).toFixed(1)}px`;
+    show(l, alpha);
+  }
 
-  /** How wide the words really are in a place of this width. */
-  private ink(bits: Bit[], w: number) {
-    return Math.min(
-      w,
-      3 +
-        Math.max(
-          ...bits.map(([tag, t, is]) =>
-            tag === "b" ? this.width(t, 14, 600) : this.width(t, 12, is === "ask" ? 500 : 400),
-          ),
-        ),
-    );
-  }
-  private area(bits: Bit[], x: number, y: number, w: number, line: number): Box {
-    return [x, y, x + this.ink(bits, w), y + this.rows(bits, w) * line];
-  }
-  private rows(bits: Bit[], w: number) {
-    return bits.reduce((n, [tag, text]) => n + (tag === "span" && this.fit(text, w, 1, 12) !== text ? 2 : 1), 0);
-  }
-  private tag(p: Person | undefined, o: Block | null, say: Say, w: number, room: number, hot: boolean, things: Things) {
-    const asks = o?.job.asks || p?.one.does === "ask";
-    const who = p?.name ?? (asks ? o?.job.who : "");
-    const title = o && o.job.id > 0 ? o.job.title : "";
-    const bits: Bit[] = [];
-    // (over the heads of the row in front only the one that matters)
-    const only = asks && room < 34;
-    if (who && !only) bits.push(["b", this.fit(shownName(who), w, 1, 14, 600)]);
-    else if (title && !asks) bits.push(["span", this.fit(title, w, room > 36 ? 2 : 1, 12)]);
-    if (asks) bits.push(["span", this.fit(say.asks, w, 1, 12, 500), "ask"]);
-    else if (p) {
-      // (what it waits for says more than that it waits)
-      const first =
-        p.one.does === "work" ? undefined : o?.job.after.map((id) => things.jobs.get(id)?.job.who).find(Boolean);
-      const step = first ? say.after(shownName(first)) : (say.steps[p.name] ?? "");
-      if (step && room > 34)
-        bits.push(["span", this.fit(step, w, room > 1.9 * 34 ? 2 : 1, 12), p.one.does === "stuck" ? "bad" : undefined]);
+  /** The thread looked at, what holds up its goal, and the way back to all of them. */
+  private heading(h: Thread | null, back: boolean, things: Things, links: Link[], say: Say) {
+    this.host.toggleAttribute("data-head", back || !!h);
+    this.back.hidden = !back;
+    if (this.back.dataset.says !== say.back) {
+      this.back.innerHTML = BACK;
+      this.back.append(say.back);
+      this.back.dataset.says = say.back;
     }
-    if (hot && who && title && room > 54) bits.push(["em", this.fit(title, w, 1, 12)]);
-    return bits;
+    const { steps, holds } = h?.plot.route ?? {};
+    const it = holds?.length ? steps!.get(holds[0]) : undefined;
+    const name = h?.zone.name ?? "";
+    const why = it ? say.held(titleOf(it, say), it.is) : h ? this.because(h, things, links, say) : "";
+    if (this.title.textContent !== name) this.title.textContent = name;
+    if (this.why.textContent !== why) this.why.textContent = why;
+    this.why.dataset.is = it?.is ?? "";
+  }
+
+  /** The words of a step, and its plate with them: one button. */
+  private step(o: Block, alpha: number, n: Now, say: Say, H: number) {
+    const { h, job: s, n: at } = o;
+    const to = (x: number, y: number, z: number) => n.eye.at(h.x + h.k * x, h.k * y, h.z + h.k * z);
+    const [w, d] = [106 * o.k, 60 * o.k];
+    const [x0, y0] = to(o.x + o.off - w / 2, o.look.top, o.z - d / 2);
+    let [x1, y1] = to(o.x + o.off + w / 2, 0, o.z + d / 2);
+    const key = `s${s.id}`;
+    const l = this.label(key, o);
+    const line = LINE * this.k;
+    const call = callOf(s, say);
+    const who = s.who ? shownName(s.who) : "";
+    let bits: Bit[] = [];
+    let [x, y] = [x1, y1];
+    let whole = false;
+    if (at.named) {
+      // right of the path and in front of the step; those of a finished one beside it
+      const done = !at.big;
+      const front = [0, at.words].map((by) => to(o.x + at.text, 0, o.z + d / 2 + by)[0]);
+      [x, y] = done ? [x1 + 5, (y0 + y1) / 2 - line / 2] : [Math.max(...front) + 8, y1 + 3];
+      const wide = to(o.x + at.wide, 0, o.z + d / 2)[0] - x;
+      const title = titleOf(s, say);
+      const head = s.is === "run" ? who || say.nobody : done ? "" : call;
+      const [few, must] = [h.plot.plan.few, s.is !== "wait" && s.is !== "free" && !done];
+      const lines = done ? 1 : must && this.fit(title, wide, 2, SMALL) !== title ? 3 : 2;
+      const name = done && wide < 84 * this.k && s.id !== PAST ? "" : this.fit(title, wide, lines, SMALL);
+      whole = name === title;
+      const rows = this.rows(name, wide);
+      const says = s.is !== "run" ? s.says : few ? "" : (say.steps[s.who] ?? "");
+      const more = must && says && rows < 3 ? this.fit(says, wide, 1, SMALL) : "";
+      bits = [
+        ["b", head, s.is],
+        ["span", name],
+        ["em", more],
+      ];
+      x1 = Math.max(x1, x + wide, head ? x + this.width(head, SMALL, 600) + 2 : 0);
+      y1 = done ? Math.max(y1, y + line) : y + (+!!head + rows + +!!more) * line;
+    } else {
+      // (a small one is hard to hit: its button is larger)
+      const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+      const r = Math.max(12, (x1 - x0) / 2);
+      this.write(l, "space-step", [], "", spokenOf(s, say));
+      this.put(key, l, [mx - r, my - 12, mx + r, my + 12], y1 < 0 || y0 > H ? 0 : alpha);
+      this.whole.delete(s.id);
+      return;
+    }
+    if (whole) this.whole.add(s.id);
+    else this.whole.delete(s.id);
+    this.write(l, `space-step is-${s.is}`, bits, "", spokenOf(s, say));
+    l.el.style.padding = `${Math.max(0, y - y0).toFixed(1)}px 0 0 ${Math.max(0, x - x0).toFixed(1)}px`;
+    this.put(key, l, [x0, y0, x1, y1], y1 < 0 || y0 > H ? 0 : alpha);
+  }
+  /** The steps whose name is there to be read as it is. */
+  private whole = new Set<number>();
+  private rows(text: string, w: number) {
+    if (!text) return 0;
+    return [1, 2].find((n) => this.fit(text, w, n, SMALL) === text) ?? 3;
+  }
+
+  /** The goal in words and how far the work is, on the side with more room. */
+  private goal(h: Thread, near: number, n: Now, say: Say, W: number) {
+    const { end, route, plan } = h.plot;
+    const at = plan.nodes.get(0);
+    if (!end || !at) return;
+    const to = (x: number) => n.eye.at(h.x + h.k * x, 0, h.z + h.k * end.z);
+    const [cx, y] = to(end.x);
+    const r = cx > W / 2 + 20 ? -1 : 1;
+    const x = to(end.x + r * (at.w / 2 + 14))[0];
+    const wide = Math.min(210 * this.k, r > 0 ? W - x - 10 : x - 10);
+    const words = h.zone.goal ?? "";
+    const name = this.fit(words, wide - 2, 3, 12, 600);
+    const l = this.label(`g${h.id}`);
+    this.write(
+      l,
+      `space-goal${r < 0 ? " is-left" : ""}`,
+      [
+        ["b", name],
+        ["span", say.count(route.done, route.total)],
+      ],
+      name === words ? "" : words,
+    );
+    const half = 34 * this.k;
+    this.put(`g${h.id}`, l, [r > 0 ? x : x - wide, y - half, r > 0 ? x + wide : x, y + half], near);
+  }
+
+  /** Somebody: their figure opens their window. Who is at no step has their name under it. */
+  private person(o: Person, n: Now, say: Say, W: number) {
+    const near = smooth(0.7, 1, o.h.open) * o.h.dim * (o.trip ? 0 : 1);
+    const box = headBox(o, n);
+    const name = shownName(o.name);
+    const does = say.steps[o.name] ?? "";
+    const key = `p${o.name}`;
+    const face = this.label(key, o);
+    this.write(face, "space-face", [], does ? `${name}: ${does}` : name, name);
+    this.put(key, face, box, near);
+    if (o.step !== null) return;
+    const l = this.label(`${key}+`, o);
+    const w = 92 * this.k;
+    const x = clamp((box[0] + box[2]) / 2 - w / 2, 4, W - w - 4);
+    this.write(l, "space-tag", [
+      ["b", this.fit(name, w, 1, 13, 600)],
+      ["span", this.fit(does, w, 2, 12), o.one.does === "stuck" ? "bad" : undefined],
+    ]);
+    this.put(`${key}+`, l, [x, box[3] + 2, x + w, box[3] + 2 + (does ? 54 : 18) * this.k], near);
+  }
+
+  /** From above: the name of each thread, how far it is, and what is stuck, asks or runs. */
+  private names(
+    threads: Thread[],
+    n: Now,
+    things: Things,
+    links: Link[],
+    say: Say,
+    { w: W, h: H }: Size,
+    titled: Thread | null,
+    taken: Box[],
+  ) {
+    const line = 18 * this.k;
+    const tight = H < 420 || threads.length > 6;
+    const order = threads
+      .map((h) => {
+        const steps = [...h.plot.route.steps.values()];
+        const first = (["ask", "bad", "run"] as const).map((is) => steps.filter((s) => s.is === is));
+        return { h, first, rank: first.findIndex((l) => l.length) };
+      })
+      .sort((a, b) => +(b.h === n.hovered) - +(a.h === n.hovered) || ((a.rank + 9) % 9) - ((b.rank + 9) % 9));
+    for (const { h, first } of order) {
+      const key = `h${h.id}`;
+      const l = this.label(key, h);
+      const { route } = h.plot;
+      const box = boxOf(rim(h, 16).map(([x, z]) => n.eye.at(x, 0, z)));
+      const hot = n.hovered === h;
+      const w = clamp(box[2] - box[0] + 8, 128 * this.k, Math.min(240, W - 16));
+      const name = this.fit(h.zone.name, w, tight ? 1 : 2, 13, 600);
+      const [asks, bad, runs] = first;
+      const bits: Bit[] = [["b", name]];
+      if (route.goal) bits.push(["span", say.count(route.done, route.total)]);
+      const it = asks[0] ?? bad[0] ?? (tight ? undefined : runs[0]);
+      if (it?.is === "run") {
+        const text =
+          runs.length > 1 ? say.working(runs.length) : `${it.who ? `${shownName(it.who)}: ` : ""}${it.title}`;
+        bits.push(["span", this.fit(text, w, 2, 12), "run"]);
+      } else if (it) bits.push(["span", this.fit(`${callOf(it, say)}: ${it.title}`, w, tight ? 1 : 2, 12), it.is]);
+      if (bits.length === 1) bits.push(["span", say.state(h.zone.standing)]);
+      const why = hot ? this.because(h, things, links, say) : "";
+      if (why) bits.push(["em", this.fit(why, w, 1, 12)]);
+      this.write(l, "space-zone", bits, name === h.zone.name ? "" : h.zone.name);
+      const rows = bits.reduce(
+        (a, [tag, t]) => a + (this.fit(t, w, 1, tag === "b" ? 13 : 12, tag === "b" ? 600 : 400) === t ? 1 : 2),
+        0,
+      );
+      const tall = rows * line;
+      const [fx, fy] = n.eye.at(h.x, 0, h.z + h.d / 2);
+      const free = (b: Box) => b[1] >= 0 && b[3] < H + 2 && !taken.some((q) => overlap(q, b) > 30);
+      const spots = [fy + 2, box[1] - tall - 2, fy - tall].flatMap((y) =>
+        [0, -14, 14, -28, 28].map((d): Box => {
+          const x = clamp(fx - w / 2 + d, 4, W - w - 4);
+          return [x, y, x + w, y + tall];
+        }),
+      );
+      const best = spots.find(free);
+      const lost = !hot && Math.abs(clamp(fx, 4, W - 4) - fx) > w / 2;
+      const alpha = h === titled || lost || !best ? 0 : h.dim * (n.focus ? 0 : 1);
+      if (alpha > 0.03) {
+        taken.push(best!);
+        this.words.push(best!);
+      }
+      this.put(key, l, best ?? spots[0], alpha);
+    }
+  }
+
+  /** The name of the step pointed at, where the picture does not show it whole. */
+  private hint(n: Now, say: Say, { w: W, h: H }: Size) {
+    const o = n.hovered;
+    if (o?.kind !== "job" || o.h.open < 0.5 || this.whole.has(o.id)) return;
+    const { h, job: s } = o;
+    const title = titleOf(s, say);
+    const who = s.who ? shownName(s.who) : "";
+    const head = s.id === PAST ? "" : [who, callOf(s, say)].filter(Boolean).join(" · ");
+    const most = Math.min(230 * this.k, W - 24);
+    const rows = [1, 2, 3, 4].find((n) => this.fit(title, most, n, 12) === title) ?? 4;
+    const w = rows > 1 ? most : Math.max(this.width(title, 12), this.width(head, 12, 600)) + 2;
+    const [x, y] = n.eye.at(h.x + h.k * (o.x + o.off), h.k * o.look.top, h.z + h.k * (o.z - 30 * o.k));
+    const [wide, tall] = [w + 18, (rows + +!!head) * 18 * this.k + 12];
+    const l = this.label("hint");
+    this.write(l, "space-hint", [
+      ["b", head],
+      ["span", title],
+    ]);
+    const top = y - tall - 6 < 4 ? y + 60 * o.k * h.k * Math.exp(n.view.s) + 8 : y - tall - 6;
+    const left = clamp(x - wide / 2, 4, W - wide - 4);
+    this.put("hint", l, [left, top, left + wide, Math.min(H - 2, top + tall)], 1);
+    l.el.style.pointerEvents = "none";
   }
 
   /** What waits for the boss is never out of sight: when it lies outside, a mark at the edge shows the side. */
-  private edges(
-    n: Now,
-    things: Things,
-    say: Say,
-    { w: W, h: H }: { w: number; h: number },
-    head: boolean,
-    taken: Box[],
-  ) {
+  private edges(n: Now, things: Things, say: Say, { w: W, h: H }: Size, head: boolean, taken: Box[]) {
+    let free = 10;
+    this.host.style.setProperty("--space-mark", "0px");
     const top = head ? HEAD : 8;
     const placed: Box[] = [];
     let i = 0;
-    for (const o of things.jobs.values()) {
-      if (!o.live || !o.job.asks) continue;
-      const [x, y] = n.eye.at(o.x, 14, o.z);
-      const behind = n.eye.behind(o.x, 14, o.z);
+    for (const o of things.steps()) {
+      if (o.job.is !== "ask") continue;
+      const at = [o.h.x + o.h.k * (o.x + o.off), 14 * o.h.k, o.h.z + o.h.k * o.z] as const;
+      const [x, y] = n.eye.at(...at);
+      const behind = n.eye.behind(...at);
       if (!behind && x > 8 && x < W - 8 && y > top && y < H - 8) continue;
       const m = (this.marks[i] ??= this.mark());
       const [dx, dy] = behind ? [W / 2 - x, Math.abs(y - H / 2) + H] : [x - W / 2, y - H / 2];
@@ -467,8 +429,13 @@ export class Names {
         (W / 2 - 10 - w / 2) / Math.abs(dx || 1),
         (H / 2 - (dy < 0 ? top + 17 : 23)) / Math.abs(dy || 1),
       );
-      const mx = clamp(W / 2 + dx * f - w / 2, 10, W - w - 10);
-      const my = clamp(H / 2 + dy * f - 13, top + 4, H - 36);
+      // (over the map of a thread it would cover names: there it stands under the heading, in a low picture beside it)
+      const low = H < 420;
+      const mx = n.focus ? (low ? W - w - 8 : free) : clamp(W / 2 + dx * f - w / 2, 10, W - w - 10);
+      const my = n.focus ? (low ? 8 : HEAD + 6) : clamp(H / 2 + dy * f - 13, top + 4, H - 36);
+      if (n.focus && (low ? i : mx + w > W - 10)) break;
+      if (n.focus && low) this.host.style.setProperty("--space-mark", `${w + 8}px`);
+      free += w + 6;
       const box: Box = [mx, my, mx + w, my + 26];
       // (two on the same side are one way to go)
       if (placed.some((q) => overlap(q, box) > 0)) continue;
@@ -483,14 +450,17 @@ export class Names {
     for (; i < this.marks.length; i++) this.marks[i].style.visibility = "hidden";
   }
   private mark() {
-    const m = make("button", "space-mark", this.box);
+    const m = make("button", "space-mark", this.over);
     m.innerHTML = ARROW;
     m.append(document.createElement("span"));
     return m;
   }
 }
 
-const asking = (o: Block | Person) => o.kind === "job" && o.job.asks;
+const callOf = (s: Step, say: Say) => ({ ask: say.asks, bad: say.blocked, handed: say.handed })[s.is as "ask"] ?? "";
+const titleOf = (s: Step, say: Say) => (s.id === PAST ? say.past(Number(s.says)) : s.title);
+const spokenOf = (s: Step, say: Say) =>
+  [titleOf(s, say), s.who && shownName(s.who), callOf(s, say), s.id === PAST ? "" : s.says].filter(Boolean).join(", ");
 
 function show(l: Label, alpha: number) {
   ease(l, "alpha", alpha, alpha ? 0.09 : 0.05);
@@ -499,14 +469,9 @@ function show(l: Label, alpha: number) {
   l.el.style.pointerEvents = alpha > 0.3 ? "" : "none";
 }
 
-/** The screen's box around a block, or a person's place. */
-export function blockBox(o: Pick<Block, "x" | "y" | "z" | "w" | "d" | "top">, n: Now): Box {
-  const [w, d] = [o.w / 2, o.d / 2];
-  const at = (x: number, z: number) => [n.eye.at(o.x + x, o.y, o.z + z), n.eye.at(o.x + x, o.top, o.z + z)];
-  return boxOf([at(-w, -d), at(w, -d), at(-w, d), at(w, d)].flat());
-}
-export function headBox({ at }: Person, n: Now): Box {
+/** The screen's box around somebody. */
+export function headBox({ at, size }: Person, n: Now): Box {
   const [x, y] = n.eye.at(...at!);
-  const u = Math.exp(n.view.s);
-  return [x - 16 * u, y - 58 * u, x + 16 * u, y];
+  const u = Math.max(size * Math.exp(n.view.s), 15);
+  return [x - 0.33 * u, y - 1.2 * u, x + 0.33 * u, y];
 }

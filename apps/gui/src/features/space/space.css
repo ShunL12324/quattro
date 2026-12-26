@@ -45,11 +45,18 @@
   content: "";
 }
 
-.space-names > button {
-  pointer-events: auto;
+.space-names > :is(button, div) {
   position: absolute;
   top: 0;
   left: 0;
+}
+
+.space-names > button {
+  pointer-events: auto;
+}
+
+.space-over {
+  z-index: 1;
 }
 
 .space-names > button:not(.space-mark):is(:hover, :active) {
@@ -81,12 +88,12 @@
   white-space: normal;
 }
 
-:is(.space-tag, .space-zone) [data-is="ask"] {
+:is(.space-tag, .space-zone, .space-step, .space-title) [data-is="ask"] {
   font-weight: var(--weight-medium);
   color: var(--warn);
 }
 
-:is(.space-tag, .space-zone) [data-is="bad"] {
+:is(.space-tag, .space-zone, .space-step, .space-title) [data-is="bad"] {
   color: var(--bad);
 }
 
@@ -107,40 +114,93 @@
   white-space: normal;
 }
 
-.space-zone.is-quiet b {
+.space-zone em {
+  font-style: normal;
+}
+
+/* a step: its plate in the picture and the words beside it are one button; the words are as large as the map reckons */
+.space-step {
+  box-sizing: border-box;
+  overflow: visible;
+  font: var(--meta);
+  font-size: calc(var(--text-meta) * 11.5 / 12);
+  line-height: calc(var(--text-meta) * 1.25);
+  text-align: start;
+}
+
+.space-step :is(b, span, em) {
+  display: block;
+  overflow: visible;
+  font: inherit;
+  line-height: inherit;
+  color: var(--ink);
+  white-space: normal;
+}
+
+.space-step b {
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.space-step em {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+:is(.space-step.is-wait, .space-step.is-free, .space-step.is-done) span {
   color: var(--muted);
 }
 
-.space-zone.is-tight b {
-  display: inline;
+.space-goal {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  font: var(--meta);
+  line-height: calc(var(--text-meta) * 1.25);
+  text-align: start;
+  pointer-events: none;
 }
 
-.space-zone i {
-  display: inline-block;
-  margin-left: var(--sm);
-  font-style: normal;
-  font-variant-numeric: tabular-nums;
+.space-goal.is-left {
+  text-align: end;
 }
 
-.space-zone i::before {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: var(--tight);
-  border-radius: 50%;
-  background: var(--dot-busy);
-  vertical-align: 1px;
-  content: "";
+.space-goal b {
+  font-weight: var(--weight-medium);
+  color: var(--ink);
 }
 
-.space-zone i:is([data-is="ask"], [data-is="bad"])::before {
-  background: currentcolor;
+.space-goal span {
+  color: var(--muted);
+}
+
+.space-hint {
+  z-index: 1;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border-radius: var(--r-button);
+  background: var(--surface-overlay, var(--surface));
+  box-shadow: 0 0 0 1px var(--line);
+  font: var(--meta);
+  line-height: var(--space-line);
+}
+
+.space-hint :is(b, span) {
+  display: block;
+}
+
+.space-hint b:empty {
+  display: none;
+}
+
+.space-hint b {
+  font-weight: var(--weight-medium);
 }
 
 .space-head {
   position: absolute;
   z-index: 1;
-  inset: var(--u2) var(--u4) auto var(--u2);
+  inset: var(--u2) calc(var(--u4) + var(--space-mark, 0px)) auto var(--u2);
   display: flex;
   gap: var(--u3);
   align-items: flex-start;

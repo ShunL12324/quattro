@@ -1,0 +1,372 @@
+// The look of a route map: the paths between steps, the steps in their seven states, and the goal.
+// One rule carries it: whole = finished, in pieces = still open. It holds for a path and for the ring of the goal.
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Group,
+  Mesh,
+  type MeshPhysicalMaterial,
+  ShaderMaterial,
+  type Texture,
+  Vector2,
+} from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+import { glass, type Palette, plate } from "./glass";
+import { clearing, core, type Edge, type Flat, lay, soft } from "./shaders";
+
+/** What the route map adds to the app's palette. */
+export const ROUTE = {
+  dark: { done: "#8696a6", open: "#56626e", holds: "#f4f8fc", full: "#e4ecf4", shade: 0.55 },
+  light: { done: "#7d90a1", open: "#a3b0bc", holds: "#1f2a35", full: "#ffffff", shade: 0.22 },
+};
+export type RoutePalette = (typeof ROUTE)["dark"];
+
+const k2 = new Color();
+const to = (c: Color, hex: string | Color, k: number) => c.lerp(k2.set(hex), k);
+
+// ------------------------------------------------------------------------------------------------------------ paths
+
+export type Point = [x: number, z: number];
+
+export function rounded(c: Point[], radius: number): Point[] {
+  const out: Point[] = [c[0]];
+  for (let i = 1; i < c.length - 1; i++) {
+    const [a, b, d] = [c[i - 1], c[i], c[i + 1]];
+    const [la, ld] = [Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(d[0] - b[0], d[1] - b[1])];
+    const r = Math.min(radius, la / 2, ld / 2);
+    if (r < 0.5) continue;
+    const p: Point = [b[0] + ((a[0] - b[0]) / la) * r, b[1] + ((a[1] - b[1]) / la) * r];
+    const q: Point = [b[0] + ((d[0] - b[0]) / ld) * r, b[1] + ((d[1] - b[1]) / ld) * r];
+    for (let j = 0; j <= 10; j++) {
+      const t = j / 10;
+      const [u, v, w] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
+      out.push([u * p[0] + v * b[0] + w * q[0], u * p[1] + v * b[1] + w * q[1]]);
+    }
+  }
+  out.push(c[c.length - 1]);
+  return out;
+}
+
+const BAND = 20;
+/** A flat band along the points. uv: along it and across it, in units of the floor. */
+function band(points: Point[]) {
+  const pos: number[] = [];
+  const way: number[] = [];
+  const index: number[] = [];
+  let long = 0;
+  // how sharply it turns at each point, and to which side
+  const turns = points.map(([x, z], i) => {
+    if (!i || i === points.length - 1) return 0;
+    const [ax, az, bx, bz] = [x - points[i - 1][0], z - points[i - 1][1], points[i + 1][0] - x, points[i + 1][1] - z];
+    return (2 * Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) / (Math.hypot(ax, az) + Math.hypot(bx, bz) || 1);
+  });
+  // (inside a bend the band ends at the middle of the bend: it would lie on itself and be drawn twice there)
+  const reach = (i: number, side: number) =>
+    Math.min(BAND, 1 / Math.max(1e-3, ...turns.slice(Math.max(0, i - 1), i + 2).map((t) => t * side)));
+  points.forEach(([x, z], i) => {
+    const a = points[Math.max(0, i - 1)];
+    const b = points[Math.min(points.length - 1, i + 1)];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const [tx, tz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    if (i) long += Math.hypot(x - points[i - 1][0], z - points[i - 1][1]);
+    // (longer than the path at both ends, for the round ends and the shadow)
+    const over = i === 0 ? -BAND : i === points.length - 1 ? BAND : 0;
+    for (const side of [-1, 1]) {
+      const by = side * reach(i, side);
+      pos.push(x + tx * over - tz * by, 0, z + tz * over + tx * by);
+      way.push(long + over, by);
+    }
+    if (i) index.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i, 2 * i - 1, 2 * i + 1);
+  });
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute("way", new BufferAttribute(new Float32Array(way), 2));
+  g.setIndex(index);
+  return { g, long };
+}
+
+export interface PathLook {
+  /** How far it is filled, from its beginning: 0 open, 1 finished. Easing this is the motion of a finished step. */
+  fill: number;
+  /** How much it is on the way that holds up the goal: 0..1. */
+  holds: number;
+  a: number;
+  /** Units of the floor for one pixel there: from afar a path stays wide enough to see. */
+  px: number;
+}
+export class Path {
+  readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
+  private long = 1;
+  constructor(
+    points: Point[],
+    private round = false,
+  ) {
+    const m = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: 2,
+      uniforms: {
+        c: { value: new Color() },
+        o: { value: new Color() },
+        a: { value: 1 },
+        h: { value: 0.4 },
+        L: { value: 1 },
+        F: { value: 0 },
+        W: { value: new Vector2(5, 4) },
+        D: { value: new Vector2(20, 11) },
+        e: { value: 1 },
+      },
+      vertexShader:
+        "attribute vec2 way; varying vec2 q; void main(){ q=way; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
+      // pill: a piece from x0 to x1 with round ends, r = half its width
+      fragmentShader: `varying vec2 q; uniform vec3 c,o; uniform float a,h,L,F,e; uniform vec2 W,D;
+float pill(vec2 p,float x0,float x1,float r){ float m=clamp(p.x,min(x0+r,x1-r),max(x0+r,x1-r)); return length(vec2(p.x-m,p.y))-r; }
+float open(vec2 p){ if(F>=L-.5) return 1e3; float n=max(1.,floor((L+D.y)/(D.x+D.y)+.5)), s=(L+D.y)/n; float i=clamp(floor((p.x+D.y*.5)/s),0.,n-1.); float x0=max(i*s,F+D.y), x1=i*s+s-D.y; return x1-x0<2.*W.y ? 1e3 : pill(p,x0,x1,W.y); }
+float full(vec2 p){ return F<=.5 ? 1e3 : pill(p,min(0.,F-2.*W.x),F,W.x); }
+void main(){
+  float f=full(q), g=open(q), w=fwidth(q.y)+fwidth(q.x)*.5;
+  float s=max((1.-smoothstep(-2.,8.,full(q-vec2(0.,2.))))*1., (1.-smoothstep(-2.,6.,open(q)))*.6)*h;
+  float kf=1.-smoothstep(-w*.6,w*.6,f), kg=(1.-smoothstep(-w*.6,w*.6,g))*e;
+  float up=1.-.16*smoothstep(-1.,1.,abs(q.y)/W.x);
+  vec3 col=mix(o,c*up,kf); float k=max(kf,kg);
+  gl_FragColor=vec4(mix(vec3(0.),col,k/max(k+s*(1.-k),1e-3)),a*(k+s*(1.-k)));
+  #include <colorspace_fragment>
+}`,
+    });
+    this.mesh = new Mesh(new BufferGeometry(), m);
+    this.mesh.position.y = 0.6;
+    this.mesh.frustumCulled = false;
+    this.set(points);
+  }
+  /** Another way for it: the map has changed. */
+  set(points: Point[]) {
+    const { g, long } = band(points);
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = g;
+    this.long = long;
+  }
+  draw(s: PathLook, R: RoutePalette, fog: Color, dim = 1) {
+    const u = this.mesh.material.uniforms;
+    this.mesh.visible = s.a > 0.01;
+    // (what holds up the goal lies over the others where they meet, and the finished ones over the open)
+    this.mesh.renderOrder = -0.6 + 0.2 * s.fill + 0.4 * s.holds;
+    const out = (1 - dim) * 0.85;
+    (u.c.value as Color).set(R.done).lerp(fog, out);
+    to((u.o.value as Color).set(R.open), R.holds, s.holds).lerp(fog, out);
+    u.a.value = s.a;
+    u.h.value = R.shade * dim;
+    u.L.value = this.long;
+    u.F.value = this.long * s.fill;
+    const half = Math.max(5.5, 1.7 * s.px);
+    const open = Math.max(3.4, 1.05 * s.px) * (1 + 0.75 * s.holds);
+    u.W.value.set(half, open);
+    const piece = this.round ? 0.8 : 1;
+    u.D.value.set(Math.max(20, open * 4.4) * piece, Math.max(11, open * 1.9) * piece);
+  }
+  dispose() {
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.mesh.removeFromParent();
+  }
+}
+
+// ------------------------------------------------------------------------------------------------------------ steps
+
+export type State = "done" | "works" | "handed" | "waits" | "ready" | "blocked" | "asks";
+/** How high it stands, and how large, in each state: the shape alone tells them apart. */
+export const SHAPE: Record<State, { high: number; size: number }> = {
+  done: { high: 6, size: 0.5 }, //       a small, low, solid stone
+  works: { high: 17, size: 1 }, //       glass with blue light, and somebody on it
+  handed: { high: 17, size: 1 }, //      the white stone is ready, still in its glass
+  waits: { high: 3, size: 0.86 }, //     a thin plate
+  ready: { high: 17, size: 1 }, //       clear empty glass at full height
+  blocked: { high: 17, size: 1 }, //     red, broken in two
+  asks: { high: 30, size: 1 }, //        amber, the highest and the brightest
+};
+
+export interface StepLook {
+  x: number;
+  z: number;
+  /** How large it is, 1 = whole. */
+  size: number;
+  /** How much it is in each state now: ease each to 0 or 1. */
+  is: Partial<Record<State, number>>;
+  a: number;
+  dim: number;
+  hot: number;
+  /** From afar what asks or is blocked stays large enough: units of the floor for one pixel. */
+  px: number;
+}
+export class Step {
+  readonly g = new Group();
+  /** Where its upper side is: people stand there. */
+  top = 0;
+  /** How large it is now, for names and clicks. */
+  size = 1;
+  private broken?: boolean;
+  private shade = soft("#000");
+  private spill: Flat = soft("#fff", true);
+  private inner!: Mesh<BufferGeometry, ShaderMaterial>;
+  private body!: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+  private edge!: Edge;
+  constructor(
+    env: Texture,
+    readonly w = 106,
+    readonly d = 60,
+  ) {
+    const m = glass(env);
+    this.edge = clearing(m);
+    this.inner = new Mesh(new BufferGeometry(), core(w - 8, 16, d - 8));
+    this.body = new Mesh(new BufferGeometry(), m);
+    this.spill.position.y = 0.7;
+    this.shade.position.set(2, 0.3, 3);
+    this.g.add(this.shade, this.spill, this.inner, this.body);
+  }
+  /** 16 high; whole, or in two pieces that have come apart. */
+  private shape(broken: boolean) {
+    if (broken === this.broken) return;
+    this.broken = broken;
+    const { w, d } = this;
+    const make = (by: number, h: number, r: number, b: number) => {
+      if (!broken) return plate(w - by, d - by, h, r, b);
+      const [l, k] = [w * 0.8, w * 0.17];
+      return mergeGeometries([
+        plate(l - by, d - by, h, r, b).translate(-w / 2 + l / 2, 0, 3),
+        plate(k - by, d - by, h * 0.72, r, b)
+          .rotateY(-0.16)
+          .translate(w / 2 - k / 2 + 3, 0, -6),
+      ]);
+    };
+    this.inner.geometry.dispose();
+    this.body.geometry.dispose();
+    this.inner.geometry = make(8, 14, 10, 2.4);
+    this.body.geometry = make(0, 16, 13, 3);
+  }
+  draw(s: StepLook, P: Palette, R: RoutePalette, fog: Color) {
+    const { g } = this;
+    g.visible = s.a > 0.02;
+    if (!g.visible) return;
+    const is = (k: State) => s.is[k] ?? 0;
+    this.shape(is("blocked") > 0.5);
+    let [high, sum] = [0, 0];
+    for (const k of Object.keys(SHAPE) as State[]) {
+      high += SHAPE[k].high * is(k);
+      sum += is(k);
+    }
+    high /= sum || 1;
+    const calls = Math.max(is("asks"), is("blocked"));
+    // (what needs somebody is never smaller than 15 pixels)
+    this.size = s.size * Math.max(1, 1 + calls * ((15 * s.px) / this.w - 1));
+    this.top = high * s.a;
+    g.position.set(s.x, 0, s.z);
+    g.scale.set(this.size, (high / 16) * s.a, this.size);
+    const out = (1 - s.dim) * 0.85;
+    const solid = is("done");
+    const lit = Math.min(1, is("works") + is("handed") + is("blocked") + is("asks"));
+
+    const m = this.body.material;
+    m.color.set(P.body);
+    to(m.color, R.done, solid);
+    to(m.color, "#8a6a3a", is("asks"));
+    to(m.color, P.bad, is("blocked") * 0.35);
+    to(m.color, "#fff", s.hot * 0.2);
+    m.color.lerp(fog, out);
+    const e = this.edge.uEdge.value.set(P.edge);
+    to(e, "#a9d3ff", is("works"));
+    to(e, "#ffdf9f", is("asks"));
+    to(e, P.bad, is("blocked") * 0.6);
+    e.lerp(fog, out);
+    this.edge.uClear.value = 0.34 - 0.18 * lit + 0.62 * solid - 0.2 * is("waits");
+    this.edge.uRim.value = 0.55 - 0.4 * solid - 0.2 * is("waits");
+    m.opacity = s.dim * (1 - 0.35 * is("waits")) * Math.min(1, s.a * 2);
+    m.envMapIntensity = P.env * (1 - 0.4 * solid);
+    this.inner.renderOrder = is("asks") > 0.02 ? 3 : 1;
+    this.body.renderOrder = this.inner.renderOrder + 1;
+
+    this.inner.visible = this.spill.visible = lit > 0.02;
+    if (lit > 0.02) {
+      const { c, a } = this.inner.material.uniforms;
+      const light = (into: Color) => {
+        into.set(P.fresh);
+        to(into, R.full, is("handed"));
+        to(into, P.bad, is("blocked"));
+        return to(into, P.gold, is("asks"));
+      };
+      light(c.value as Color)
+        .multiplyScalar(1 + 0.3 * is("asks"))
+        .lerp(fog, out);
+      a.value = Math.min(1, s.a * 2);
+      this.inner.position.y = 1;
+      this.inner.scale.y = lit * (is("handed") > 0.5 ? 0.8 : 0.9);
+      light(this.spill.material.uniforms.c.value as Color);
+      lay(this.spill, this.w + 6, this.d + 8, 26, (0.18 + 0.2 * is("asks") - 0.12 * is("handed")) * lit * s.dim * s.a);
+    }
+    lay(this.shade, this.w, this.d, 13 - 6 * solid - 8 * is("waits"), P.shade * s.dim * s.a * (1 - 0.5 * is("waits")));
+  }
+  dispose() {
+    for (const m of [this.inner, this.body]) m.geometry.dispose();
+    for (const m of [this.inner, this.body, this.shade, this.spill])
+      (m as Mesh<BufferGeometry, ShaderMaterial>).material.dispose();
+    this.g.removeFromParent();
+  }
+}
+
+// ------------------------------------------------------------------------------------------------------------- goal
+
+/**
+ * The goal: the only round thing. Its ring is a path that closes: whole as far as steps are finished, in pieces for the
+ * rest. It begins where the paths come in (in front) and goes round clockwise.
+ */
+export class Goal {
+  readonly g = new Group();
+  private ring: Path;
+  private shade = soft("#000");
+  private body: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+  private edge: Edge;
+  constructor(
+    env: Texture,
+    readonly r = 52,
+  ) {
+    this.ring = new Path(
+      Array.from({ length: 97 }, (_, i): Point => {
+        const t = 0.06 + (i / 96) * (2 * Math.PI - 0.12);
+        return [-Math.sin(t) * r, Math.cos(t) * r];
+      }),
+      true,
+    );
+    const m = glass(env);
+    this.edge = clearing(m);
+    const inside = 2 * (r - 15);
+    this.body = new Mesh(plate(inside, inside, 7, inside / 2, 2.5), m);
+    this.body.renderOrder = 2;
+    this.shade.position.y = 0.3;
+    this.g.add(this.shade, this.ring.mesh, this.body);
+  }
+  /** Where the owner stands. */
+  get top() {
+    return 7;
+  }
+  /** `fill`: finished steps / all steps. `holds`: 1 while something holds it up. */
+  draw(s: PathLook & { x: number; z: number }, P: Palette, R: RoutePalette, fog: Color, dim = 1) {
+    this.g.position.set(s.x, 0, s.z);
+    this.ring.draw(s, R, fog, dim);
+    const whole = s.fill >= 1 ? 1 : 0;
+    const out = (1 - dim) * 0.85;
+    const m = this.body.material;
+    to(m.color.set(P.body), R.done, whole).lerp(fog, out);
+    this.edge.uEdge.value.set(P.edge).lerp(fog, out);
+    this.edge.uClear.value = 0.3 + 0.6 * whole;
+    m.opacity = s.a * dim;
+    m.envMapIntensity = P.env;
+    lay(this.shade, this.r * 1.5, this.r * 1.5, 20, P.shade * 0.7 * dim * s.a);
+  }
+  dispose() {
+    this.ring.dispose();
+    this.body.geometry.dispose();
+    this.body.material.dispose();
+    this.shade.material.dispose();
+    this.g.removeFromParent();
+  }
+}
