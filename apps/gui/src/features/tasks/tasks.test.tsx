@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Card, type Member } from "../../lib/api";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskDetail } from "./TaskDetail";
-import { TaskRow } from "./TaskRow";
 
 const createCardSpy = vi.fn();
 const updateCardSpy = vi.fn();
@@ -14,7 +13,6 @@ const messagesSpy = vi.fn();
 const openCardSpy = vi.fn();
 const closeTaskSpy = vi.fn();
 const loadCardBodySpy = vi.fn();
-const setStageOpenSpy = vi.fn();
 
 // the fixtures are hoisted with the vi.mock factories that read them
 const { MEMBERS, CARDS } = vi.hoisted(() => {
@@ -113,7 +111,6 @@ vi.mock("../../lib/store", () => {
     cards: { 1: CARDS },
     members: { 1: MEMBERS },
     messages: { 1: [] },
-    openCard: null,
     taskDetail: 10,
   };
   return {
@@ -124,7 +121,6 @@ vi.mock("../../lib/store", () => {
       openCard: (...args: unknown[]) => openCardSpy(...args),
       closeTask: (...args: unknown[]) => closeTaskSpy(...args),
       loadCardBody: (...args: unknown[]) => loadCardBodySpy(...args),
-      setStageOpen: (...args: unknown[]) => setStageOpenSpy(...args),
       fail: vi.fn(),
       draft: vi.fn(),
       setView: vi.fn(),
@@ -143,7 +139,6 @@ beforeEach(() => {
   openCardSpy.mockReset();
   closeTaskSpy.mockReset();
   loadCardBodySpy.mockReset().mockResolvedValue(undefined);
-  setStageOpenSpy.mockReset();
 
   const proto = HTMLElement.prototype as HTMLElement & {
     showPopover: () => void;
@@ -209,56 +204,6 @@ describe("Silver D6 tasks", () => {
     await act(async () => submit.click());
     expect(createCardSpy).toHaveBeenCalledWith(1, expect.objectContaining({ title: "Ship Silver D6" }));
     expect(onClose).toHaveBeenCalled();
-  });
-
-  it("renames a board task row inline on F2 and renders SVG tree joints for open subtasks", async () => {
-    const el = render(
-      <TaskRow
-        card={CARDS[0]}
-        cards={CARDS}
-        members={MEMBERS}
-        forms={{ lead: "knot", iris: "band", mira: "petals" }}
-        busy={new Set(["iris"])}
-      />,
-    );
-
-    expect(el.querySelectorAll(".task-children .child-task-row .tree-joint svg.elbow")).toHaveLength(1);
-
-    const rowBtn = el.querySelector<HTMLButtonElement>(".task-body")!;
-    act(() => {
-      rowBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
-    });
-
-    const input = el.querySelector<HTMLInputElement>(".rename input")!;
-    expect(input).toBeTruthy();
-    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    act(() => {
-      setValue.call(input, "Renamed parent");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const form = el.querySelector<HTMLFormElement>(".rename")!;
-    await act(async () => {
-      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
-    expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Renamed parent" });
-  });
-
-  it("says on a subtask's row on the board that it is blocked or waits for the boss", () => {
-    const needs = { ...CARDS[1], id: 13, flags: ["needs"], waiting_on: [] } as Card;
-    const parent = { ...CARDS[0], children: [11, 12, 13] };
-    const el = render(
-      <TaskRow
-        card={parent}
-        cards={[parent, CARDS[1], CARDS[2], needs]}
-        members={MEMBERS}
-        forms={{}}
-        busy={new Set()}
-      />,
-    );
-    const flags = (id: number) =>
-      [...el.querySelectorAll(`.child-task-row[data-sub="${id}"] .task-flag`)].map((f) => f.textContent);
-    expect(flags(11)).toEqual(["common:flag.blocked", "waitsOn"]);
-    expect(flags(13)).toEqual(["common:flag.needs"]);
   });
 
   it("reads the body the list left out, and does not offer to edit before it is there", async () => {
@@ -375,65 +320,5 @@ describe("Silver D6 tasks", () => {
     await act(async () => page.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!.click());
     expect(updateCardSpy).toHaveBeenLastCalledWith(1, 10, { body: "Whole" });
     expect(editor(open(CARDS[0]))).toBeNull();
-  });
-
-  it("keeps context menu open across rerenders, does not steal focus on blur, and acts on right-clicked subtask", async () => {
-    const externalInput = document.createElement("input");
-    document.body.append(externalInput);
-
-    const el = render(
-      <TaskRow
-        card={CARDS[0]}
-        cards={CARDS}
-        members={MEMBERS}
-        forms={{ lead: "knot", iris: "band", mira: "petals" }}
-        busy={new Set(["iris"])}
-      />,
-    );
-
-    // Right-click parent row, then force a rerender: menu stays open
-    const article = el.querySelector<HTMLElement>(".task-card")!;
-    act(() => {
-      article.dispatchEvent(
-        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }),
-      );
-    });
-    expect(el.querySelector("[role=menu]")).toBeTruthy();
-
-    act(() =>
-      root!.render(
-        <TaskRow
-          card={{ ...CARDS[0] }}
-          cards={CARDS}
-          members={MEMBERS}
-          forms={{ lead: "knot", iris: "band", mira: "petals" }}
-          busy={new Set(["iris"])}
-        />,
-      ),
-    );
-    expect(el.querySelector("[role=menu]")).toBeTruthy();
-
-    // Moving focus outside the menu closes it without bouncing focus back to the task row
-    act(() => {
-      externalInput.focus();
-      el.querySelector<HTMLElement>("[role=menu]")!.dispatchEvent(
-        new FocusEvent("focusout", { bubbles: true, relatedTarget: externalInput }),
-      );
-    });
-    expect(el.querySelector("[role=menu]")).toBeNull();
-    expect(document.activeElement).toBe(externalInput);
-    externalInput.remove();
-
-    // Right-clicking a subtask row opens a menu that acts on the subtask (id 11), not the parent (id 10)
-    const subRow = el.querySelector<HTMLElement>('.child-task-row[data-sub="11"]')!;
-    act(() => {
-      subRow.dispatchEvent(
-        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }),
-      );
-    });
-    const completeItem = el.querySelector<HTMLButtonElement>('[data-action-id="toggle-status"]')!;
-    expect(completeItem).toBeTruthy();
-    await act(async () => completeItem.click());
-    expect(updateCardSpy).toHaveBeenCalledWith(1, 11, { status: "done" });
   });
 });

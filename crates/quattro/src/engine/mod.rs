@@ -221,7 +221,16 @@ pub fn has_conversation(member: &Member) -> bool {
     }
 }
 
-/// A member's conversation is over (session reset, member dismissed): free what the engine keeps.
+/// The member goes on without this conversation: free what the engine keeps, but not the files the
+/// member made.
+pub async fn replace(home: &Path, member: &Member) {
+    match (member.engine.as_str(), member.session_id.as_deref()) {
+        ("claude", Some(s)) => claude::replace(home, member.id, s).await,
+        _ => forget(member).await,
+    }
+}
+
+/// A member is gone, and its conversation with it: free what the engine keeps.
 /// (A dismissed member's conversation stays resumable: Claude Code keeps the transcript, a Codex
 /// thread is only archived.)
 pub async fn forget(member: &Member) {

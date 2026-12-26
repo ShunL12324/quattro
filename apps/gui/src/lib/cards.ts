@@ -15,22 +15,7 @@ export function subtasks(card: Card, cards: Card[]): Card[] {
   return (card.children ?? []).flatMap((id) => index.get(id) ?? []);
 }
 
-/** The steps a member could be at work on: not finished or handed in, waiting on no other. Once one is begun, those
- *  only given out are not among them. */
-export function stepsAtHand(cards: Card[], name: string): Card[] {
-  const open = cards.filter(
-    (c) =>
-      c.assignee === name &&
-      c.status !== "done" &&
-      c.open?.kind !== "finished" &&
-      !c.waiting_on?.length &&
-      !subtasks(c, cards).length,
-  );
-  const begun = open.filter((c) => c.status === "doing");
-  return begun.length ? begun : open;
-}
-
-/** A stage's cards in the order the 任务 tab shows them: flagged first, then newest; finished ones by when they finished. */
+/** A stage's cards in the order the board shows them: flagged first, then newest; finished ones by when they finished. */
 export function stageCards(cards: Card[], status: CardStatus): Card[] {
   // subtasks sit inside their parent, not in a stage of their own
   const index = cardIndex(cards);

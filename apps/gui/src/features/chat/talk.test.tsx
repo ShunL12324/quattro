@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Members among themselves (new look): one line, and all of it by who talks with whom on a click.
+// Members among themselves: one line, and all of it by who talks with whom on a click.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";

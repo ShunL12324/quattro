@@ -4,19 +4,7 @@ import { type Act } from "../live/acts";
 import { loadKit } from "../live/figures";
 import { callClip, Life, PICK, PUT } from "../live/life";
 import { P } from "../live/poses";
-import {
-  DEEP,
-  type Corner,
-  ground,
-  PITCH,
-  ROW,
-  type Plan,
-  planOf,
-  seat,
-  type Seat,
-  seen,
-  type Spot,
-} from "./plan";
+import { type Corner, DEEP, ground, PITCH, type Plan, planOf, ROW, type Seat, seat, seen, type Spot } from "./plan";
 import { type Rgb, Stage } from "./scene";
 import { type Shape } from "./things";
 import { type Block as Solid, round, smooth } from "./way";
@@ -175,41 +163,39 @@ const local = (s: { x: number; y: number; a: number }, x: number, y: number): Sp
 const mix = (a: Rgb, b: Rgb, k: number): Rgb => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k) as unknown as Rgb;
 
 /** What stands in place of a block of desks, around its middle; the last two of `spots` are how long and deep. */
-const CORNERS: Record<
-  Corner,
-  { things: [Shape, number, number, number][]; solid: [number, number, number, number] }
-> = {
-  coffee: {
-    things: [
-      ["coffee", -0.35, 0.62, 0],
-      ["plant", 1.05, 0.66, 0],
-      ["table", 0.95, -0.55, 0],
-    ],
-    solid: [0, 0.62, 1.35, 0.4],
-  },
-  talk: {
-    things: [
-      ["board", 0, 0.95, 0],
-      ["meeting", 0, -0.15, 0],
-      ["chair", -0.62, -0.82, Math.PI],
-      ["chair", 0.42, -0.86, Math.PI * 0.94],
-      ["chair", -0.5, 0.42, 0.1],
-      ["chair", 0.6, 0.4, -0.16],
-    ],
-    solid: [0, 0, 1.3, 1.1],
-  },
-  green: {
-    things: [
-      ["shelf", -0.75, 0.3, 0],
-      ["shelf", 0.75, 0.3, 0],
-      ["plant", -1.75, 0.25, 0],
-      ["armchair", -0.55, -0.75, Math.PI * 0.9],
-      ["table", 0.35, -0.8, 0],
-      ["plant", 1.8, 0.3, 1],
-    ],
-    solid: [0, 0.1, 1.9, 1],
-  },
-};
+const CORNERS: Record<Corner, { things: [Shape, number, number, number][]; solid: [number, number, number, number] }> =
+  {
+    coffee: {
+      things: [
+        ["coffee", -0.35, 0.62, 0],
+        ["plant", 1.05, 0.66, 0],
+        ["table", 0.95, -0.55, 0],
+      ],
+      solid: [0, 0.62, 1.35, 0.4],
+    },
+    talk: {
+      things: [
+        ["board", 0, 0.95, 0],
+        ["meeting", 0, -0.15, 0],
+        ["chair", -0.62, -0.82, Math.PI],
+        ["chair", 0.42, -0.86, Math.PI * 0.94],
+        ["chair", -0.5, 0.42, 0.1],
+        ["chair", 0.6, 0.4, -0.16],
+      ],
+      solid: [0, 0, 1.3, 1.1],
+    },
+    green: {
+      things: [
+        ["shelf", -0.75, 0.3, 0],
+        ["shelf", 0.75, 0.3, 0],
+        ["plant", -1.75, 0.25, 0],
+        ["armchair", -0.55, -0.75, Math.PI * 0.9],
+        ["table", 0.35, -0.8, 0],
+        ["plant", 1.8, 0.3, 1],
+      ],
+      solid: [0, 0.1, 1.9, 1],
+    },
+  };
 const SHADE: Partial<Record<Shape, [number, number, number]>> = {
   coffee: [2.2, 1, 0.26],
   shelf: [1.8, 0.8, 0.26],
@@ -375,7 +361,14 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
       if (!b.seen.to) continue;
       const p = onScreen(b.x, b.y, upright(b) ? 1.5 : 1.22);
       const under = b.at?.side === 1 && !b.steps.length ? onScreen(b.x, b.y).y + 0.34 * k : null;
-      people.push({ name: b.who.name, x: p.x, y: p.y, shown: inside(p.x) * b.seen.value, walks: b.steps.length > 0, under });
+      people.push({
+        name: b.who.name,
+        x: p.x,
+        y: p.y,
+        shown: inside(p.x) * b.seen.value,
+        walks: b.steps.length > 0,
+        under,
+      });
       if (b.who.at === null || !b.at) continue;
       const head = onScreen(b.at.x, b.at.y, 1.22);
       const foot = onScreen(b.at.x, b.at.y).y + 0.36 * k;
@@ -670,8 +663,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     if (!stage) return;
     const pale = near === null ? 0.3 : 0.5;
     for (const { x, y, long, rows } of plan?.blocks ?? [])
-      for (let n = 0; n < long && rows === 2; n++)
-        stage.thing("felt", x + (n - (long - 1) / 2) * PITCH, y, 0, 1, pale);
+      for (let n = 0; n < long && rows === 2; n++) stage.thing("felt", x + (n - (long - 1) / 2) * PITCH, y, 0, 1, pale);
     for (const b of plan?.corners ?? [])
       for (const [shape, x, y, a] of CORNERS[b.is].things) {
         stage.thing(shape, b.x + x, b.y + y, a, 1, pale);

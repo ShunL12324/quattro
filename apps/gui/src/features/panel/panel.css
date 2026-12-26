@@ -1,4 +1,4 @@
-/* Side panel: one column on the window's plane, split from the conversation and between members and
+/* Side panel: one column on the window's plane, split from the conversation and between tasks and
  * tabs by hairlines (design/css/tasks.css); group settings. */
 .panel {
   position: relative;
@@ -83,52 +83,6 @@
 .group-fields > .pset-end {
   border-top: var(--divider-block);
   padding-top: var(--md);
-}
-
-/* The kit sizes the scrolling rows and leaves room for the scrollbar. */
-.team-list {
-  position: relative;
-}
-
-/* the title above the list: aligned with the brand and group header on the same horizontal line */
-.team-surface > .section-title {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  height: var(--ledge);
-  min-height: var(--ledge);
-  margin: 0 var(--panel-pad);
-  padding: var(--caption) 0 0 var(--panel-inset);
-  color: var(--text-3);
-}
-
-/* Windows: the window buttons sit at this row's right end (window.css .has-caption), so the add
- * button follows the count instead of the row's end */
-.desktop.has-caption .team-surface > .section-title {
-  margin-right: 0;
-  padding-right: var(--caption-reserve);
-}
-
-.desktop.has-caption .team-surface .section-caption {
-  flex: none;
-  max-width: calc(100% - var(--hit-s) - var(--sm));
-}
-
-.desktop.has-caption .team-surface > .section-title > .tool {
-  color: var(--muted);
-}
-
-.team-surface .section-caption {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--sm);
-  min-width: 0;
-}
-
-.team-surface small {
-  font: var(--meta);
-  color: var(--text-3);
 }
 
 /* the retry of a failed member sits at the row's end */
