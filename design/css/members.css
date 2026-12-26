@@ -265,6 +265,10 @@
   font: var(--meta);
   gap: var(--u3);
 }
+/* the latest steps stand off from the figures as the window's sections do */
+.profile .usage-steps {
+  margin-top: calc(var(--u8) - var(--u3));
+}
 /* the word ends on the column's edge, its plate reaches past it */
 .profile .row-word {
   margin-right: calc(-1 * var(--panel-inset));
