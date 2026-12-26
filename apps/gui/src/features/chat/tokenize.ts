@@ -53,15 +53,17 @@ function keepPathBackslashes(text: string) {
  *  becomes a link: its chip looks the card up when it draws (TaskRef), so the text does not depend on
  *  the board and a card's change redraws its chips only. */
 export function tokenize(text: string, names: Set<string>) {
+  const lowerNames = new Set([...names].map((n) => n.toLowerCase()));
   return text
     .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
     .map((part, i) =>
       i % 2
         ? part
         : keepPathBackslashes(part)
-            .replace(/(^|[^\w/])@([a-z][\w-]*)/g, (m, p, n) =>
-              names.has(n) || n === "boss" || n === "all" ? `${p}[@${n}](mention:${n})` : m,
-            )
+            .replace(/(^|[^\w/])@([a-zA-Z][\w-]*)/g, (m, p, n: string) => {
+              const low = n.toLowerCase();
+              return lowerNames.has(low) || low === "boss" || low === "all" ? `${p}[@${n}](mention:${low})` : m;
+            })
             // (not inside a link's own text: `[#12](url)`, `[PR #12](url)` stay links)
             .replace(/(^|[^\w&/#[])(#(?:card-)?(\d+))\b(?!\]\()/g, (_, p, ref, id) => `${p}[${ref}](card:${id})`),
     )

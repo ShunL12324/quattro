@@ -43,6 +43,41 @@ dialog
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+/* Every list comes `--u2` from its trigger and goes back to it (page-rules.md, Menu). One that leaves the page
+ * goes as a copy (ui/leaveMenu.ts); one that stays in it (the decisions) goes by itself. */
+:is(.action-pop, .select-pop, .thread-pop, .decision-list, .picker) {
+  --menu-offset: 0 calc(-1 * var(--u2));
+}
+.picker,
+:is(.action-pop, .select-pop)[data-above] {
+  --menu-offset: 0 var(--u2);
+}
+.action-pop.is-submenu {
+  --menu-offset: calc(-1 * var(--u2)) 0;
+}
+.action-pop.is-submenu.reverse {
+  --menu-offset: var(--u2) 0;
+}
+.picker,
+:is(.action-pop, .select-pop, .thread-pop, .decision-list):popover-open {
+  animation: menu-arrive var(--fade) var(--ease);
+}
+.decision-list {
+  transition:
+    translate var(--touch) var(--exit),
+    opacity var(--touch) var(--exit),
+    display var(--touch) allow-discrete,
+    overlay var(--touch) allow-discrete;
+}
+.decision-list:not(:popover-open) {
+  translate: var(--menu-offset);
+}
+@keyframes menu-arrive {
+  from {
+    translate: var(--menu-offset);
+    opacity: 0;
+  }
+}
 .jump-latest {
   -webkit-backdrop-filter: var(--filter-pill);
   backdrop-filter: var(--filter-pill);

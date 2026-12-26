@@ -23,7 +23,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::holder::{self, Out};
 use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, one_line, parse_json, str_at};
-use crate::model::{ContextUse, Usage};
+use crate::model::ContextUse;
 
 /// How long setup requests (initialize, session/new, …) may take.
 const ANSWER: Duration = Duration::from_secs(90);
@@ -557,7 +557,7 @@ impl Turn {
             // how full the context is (agy reports no token counts)
             Some("usage_update") => {
                 if let Some(used) = u["used"].as_i64() {
-                    (ctx.usage)(Usage::default(), Some(ContextUse { used, size: u["size"].as_i64() }));
+                    (ctx.usage)(None, Some(ContextUse { used, size: u["size"].as_i64() }));
                     // it only grows, but for a summary
                     if used < self.peak / 10 * 9 {
                         lost = self.left.given.take();

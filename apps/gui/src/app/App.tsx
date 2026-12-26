@@ -78,11 +78,16 @@ function fly(
   if (!app) return [];
   const planes = [...app.querySelectorAll<HTMLElement>(".columns > .main-card")];
   const toggle = app.querySelector<HTMLElement>(":scope > .dock-toggle");
+  const headTools = planes.map((p) => [
+    ...p.querySelectorAll<HTMLElement>(":scope > .group-head > .heading-in > :is(.pin, .head-more)"),
+  ]);
   const away = planes.map((p) => p.getBoundingClientRect());
   const awayToggle = toggle?.getBoundingClientRect();
+  const awayTools = headTools.map((list) => list.map((el) => el.getBoundingClientRect().left));
   app.classList.remove(...flight);
   const there = planes.map((p) => p.getBoundingClientRect());
   const thereToggle = toggle?.getBoundingClientRect();
+  const thereTools = headTools.map((list) => list.map((el) => el.getBoundingClientRect().left));
   app.classList.add(...flight);
 
   const timing = { duration: ms("shift"), easing: token("flow"), fill: "both" as FillMode };
@@ -104,6 +109,13 @@ function fly(
     const shift = (t.left + t.right - a.left - a.right) / 2;
     for (const child of plane.querySelectorAll(":scope > :not(.thread-pane)"))
       anims.push(child.animate(order({ translate: `${shift}px 0` }, { translate: "0 0" }), timing));
+    // Right-anchored header tools track the panel edge (not the centered chat column), so add the
+    // remaining delta on top of `.group-head`'s `shift` so `.dock-toggle` never overtakes `…` mid-flight.
+    headTools[i].forEach((el, j) => {
+      const extra = thereTools[i][j] - awayTools[i][j] - shift;
+      if (Math.abs(extra) >= 0.5)
+        anims.push(el.animate(order({ translate: `${extra}px 0` }, { translate: "0 0" }), timing));
+    });
   });
   if (toggle && awayToggle && thereToggle) {
     const dx = thereToggle.left - awayToggle.left;

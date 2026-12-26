@@ -1,23 +1,26 @@
 // The 文件 tab (design/js/inspect.js browser): the group's folder as a tree. A folder opens in place
 // under its row (a guide line runs down its contents); the path of the row last chosen sits above,
 // each part leading back to that folder (the middle ones fold into a menu when deep). The folders
-// shown are read again after each turn, so what the team adds shows up. A file opens as a preview:
-// its path, the text with line numbers, and what it is (kind, size, read-only).
+// shown are read again after each turn, so what the team adds shows up. A file opens as a page: its name, one
+// line on where and what it is, then the file with the page's whole height; a Markdown file as a document.
 import { type CSSProperties, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
-import { arrive } from "../../design/motion";
 import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "../../lib/api";
 import { isImageFile, isVideoFile } from "../../lib/fileKind";
 import { fileSize } from "../../lib/format";
 import { openDownload, openLocal, reveal } from "../../lib/reveal";
 import { actions, useStore } from "../../lib/store";
-import { type Action, ContextMenu } from "../../ui/Actions";
+import { type Action, Actions, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { KindIcon } from "../../ui/KindIcon";
+import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
+import { Unfold } from "../../ui/Unfold";
+import { MarkdownBody } from "../chat/Markdown";
+import { withoutFrontmatter } from "../library/text";
 import { VideoPlayer } from "../media/VideoPlayer";
 import { Detail } from "../panel/Detail";
 import { type Step } from "../panel/DetailPage";
@@ -61,6 +64,8 @@ const baseName = (p: string) =>
     .replace(/[\\/]+$/, "")
     .split(/[\\/]/)
     .pop() || p;
+/** Names in a file of the project are not members to call. */
+const NOBODY = new Set<string>();
 const parentOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 
 export function FilesTab({ groupId }: { groupId: number }) {
@@ -147,6 +152,7 @@ export function FilesTab({ groupId }: { groupId: number }) {
         current={current}
         activeFile={file?.path ?? null}
         err={err}
+        onRetry={() => (setErr(null), void read(""))}
         onToggle={toggle}
         onReach={reach}
         onFile={(e) => (setCurrent(e.path), setFile(e))}
@@ -165,6 +171,7 @@ function Tree({
   current,
   activeFile,
   err,
+  onRetry,
   onToggle,
   onReach,
   onFile,
@@ -177,6 +184,7 @@ function Tree({
   current: string;
   activeFile: string | null;
   err: unknown;
+  onRetry: () => void;
   onToggle: (dir: string) => void;
   onReach: (dir: string) => void;
   onFile: (e: TreeEntry) => void;
@@ -189,10 +197,9 @@ function Tree({
     pos: { x: number; y: number };
     returnEl: HTMLButtonElement | null;
   } | null>(null);
-  // a folder just opened: its contents arrive under it (once read), the row chosen comes into view.
+  // the row chosen comes into view.
   // Only reveal when `current` actually changes (or a crumb was clicked), not when Activity
   // reconnects effects on a tab switch or background refresh updates `entries` (#561).
-  const opened = useRef<string | null>(null);
   const revealed = useRef("");
   const wantReveal = useRef(false);
   useLayoutEffect(() => {
@@ -207,10 +214,6 @@ function Tree({
       wantReveal.current = false;
       revealed.current = "";
     }
-    const dir = opened.current;
-    if (dir === null || !entries[dir]) return;
-    opened.current = null;
-    arrive(row?.nextElementSibling?.matches(".tree-group") ? row.nextElementSibling : null, 0, -4);
   }, [current, open, entries]);
 
   // the path of the row chosen: its folder for a file, itself for a folder
@@ -243,7 +246,7 @@ function Tree({
     if (!list.length)
       return (
         <small className="file-empty tree-note" style={{ "--depth": depth } as CSSProperties}>
-          {dir ? t("emptyFolder") : t("emptyRoot")}
+          {t("emptyFolder")}
         </small>
       );
     return list.map((e) => {
@@ -261,7 +264,6 @@ function Tree({
             {...tip(e.path)}
             onClick={() => {
               if (!e.dir) return onFile(e);
-              if (!isOpen) opened.current = e.path;
               onToggle(e.path);
             }}
             onContextMenu={(ev) => {
@@ -279,10 +281,12 @@ function Tree({
             <span className="file-name">{e.name}</span>
             {!e.dir && <small>{size(e.size)}</small>}
           </button>
-          {isOpen && (
-            <div className="tree-group" role="group" style={{ "--depth": depth } as CSSProperties}>
-              {rows(e.path, depth + 1)}
-            </div>
+          {e.dir && (
+            <Unfold open={isOpen}>
+              <div className="tree-group" role="group" style={{ "--depth": depth } as CSSProperties}>
+                {rows(e.path, depth + 1)}
+              </div>
+            </Unfold>
           )}
         </Fragment>
       );
@@ -344,12 +348,19 @@ function Tree({
         <nav className="path-line" aria-label={t("pathLabel")}>
           {crumb(root, "", cwd)}
           {keys.length > 1 && (
-            <details className="ancestors">
-              <summary aria-label={t("ancestors")} {...tip(t("ancestors"))}>
-                <Icon name="more" size={16} />
-              </summary>
-              <div className="ancestors-menu">{keys.slice(0, -1).map((k, j) => crumb(k, path(j)))}</div>
-            </details>
+            <Actions
+              compact
+              label={t("ancestors")}
+              items={keys.slice(0, -1).map((k, j) => ({
+                id: path(j),
+                label: k,
+                icon: "folder",
+                onSelect: () => {
+                  wantReveal.current = true;
+                  onReach(path(j));
+                },
+              }))}
+            />
           )}
           {keys.length > 0 && (
             <>
@@ -360,7 +371,11 @@ function Tree({
         </nav>
       </div>
       {err ? (
-        <div className="err-msg">{errorText(err) || t("readFailed")}</div>
+        <PaneState text={t("readFailed")} error={err} onRetry={onRetry} />
+      ) : !entries[""] ? (
+        <PaneState loading text={t("loading")} />
+      ) : !entries[""].length ? (
+        <PaneState text={t("emptyRoot")} />
       ) : (
         <div className="file-items file-tree" role="tree" aria-label={t("treeLabel")}>
           {rows("", 0)}
@@ -399,14 +414,13 @@ function Preview({
   const { t } = useTranslation(["files", "common", "app"]);
   const api = useStore((s) => s.api)!;
   const [data, setData] = useState<FilePreview | { error: unknown } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [tries, setTries] = useState(0);
   const [videoError, setVideoError] = useState(false);
   // stepped to another file: start it afresh
   const [shown, setShown] = useState(entry.path);
   if (shown !== entry.path) {
     setShown(entry.path);
     setData(null);
-    setCopied(false);
     setVideoError(false);
   }
   const picture = isImageFile(entry.name);
@@ -421,23 +435,10 @@ function Preview({
     return () => {
       live = false;
     };
-  }, [api, groupId, entry.path, picture, video]);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1200);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  }, [api, groupId, entry.path, picture, video, tries]);
   const dir = parentOf(entry.path);
   const full = `${cwd.replace(/[\\/]+$/, "")}/${entry.path}`;
   const remote = isRemote(groupId);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(full);
-      setCopied(true);
-    } catch (e) {
-      actions.fail(errorText(e));
-    }
-  };
   const text = data && !("error" in data) ? data.text : null;
   const rawUrl = api.fileUrl(groupId, entry.path);
   const openExternal = remote
@@ -445,36 +446,25 @@ function Preview({
     : inTauri
       ? () => void openLocal(full)
       : undefined;
-  const openLabel = video ? t("app:viewer.openPlayer") : t("common:action.openDefault");
-  // what it is: the language (by extension), its size, and that it is read here only
-  const kind = [
+  const openLabel = remote ? t("download") : video ? t("app:viewer.openPlayer") : t("common:action.openDefault");
+  // where it is and what it is: its folder, the language (by extension), its size, and that it is read here only
+  const sub = [
+    [baseName(cwd), ...(dir ? dir.split("/") : [])].join(" / "),
     picture || video ? ext(entry.name).toUpperCase() : LANGUAGES[ext(entry.name)],
     size(data && !("error" in data) ? data.size : entry.size),
     t("readOnly"),
   ]
     .filter(Boolean)
     .join(" · ");
-  const revealBtn = remote
-    ? !(video && videoError) && (
-        <button type="button" className="btn mini ghost" onClick={() => void openDownload(rawUrl, entry.name)}>
-          <Icon name="download" size={14} />
-          {t("download")}
-        </button>
-      )
-    : inTauri && (
-        <>
-          {!(video && videoError) && (
-            <button type="button" className="btn mini ghost" onClick={() => void openLocal(full)}>
-              <Icon name="external" size={14} />
-              {openLabel}
-            </button>
-          )}
-          <button type="button" className="btn mini ghost" onClick={() => reveal(full)}>
-            <Icon name="folder" size={14} />
-            {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
-          </button>
-        </>
-      );
+  const openBtn = (className: string) =>
+    openExternal && (
+      <button type="button" className={className} onClick={openExternal}>
+        <Icon name={remote ? "download" : "external"} size={14} />
+        {openLabel}
+      </button>
+    );
+  // what cannot be shown here has the button in its place, a video that fails brings its own
+  const unseen = data !== null && !("error" in data) && text === null;
   return (
     <Detail
       className="files-reader"
@@ -483,17 +473,33 @@ function Preview({
       back={t("back")}
       onBack={onBack}
       title={entry.name}
-      sub={[baseName(cwd), ...(dir ? dir.split("/") : [])].join(" / ")}
+      sub={sub}
       tools={
-        <button
-          type="button"
-          className="tool mini"
-          aria-label={t("copyPath")}
-          {...tip(copied ? t("copied") : `${t("copyPath")} · ${full}`)}
-          onClick={() => void copy()}
-        >
-          <Icon name={copied ? "check" : "copy"} size={15} />
-        </button>
+        <>
+          {!unseen && !videoError && openBtn("btn mini ghost")}
+          <Actions
+            compact
+            label={t("fileActions")}
+            items={[
+              {
+                id: "copy-path",
+                label: t("copyPath"),
+                icon: "copy",
+                onSelect: () => void navigator.clipboard.writeText(full).catch((e) => actions.fail(errorText(e))),
+              },
+              ...(!remote && inTauri
+                ? [
+                    {
+                      id: "reveal",
+                      label: isMac ? t("common:action.revealMac") : t("common:action.reveal"),
+                      icon: "folder",
+                      onSelect: () => void reveal(full),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </>
       }
     >
       {picture ? (
@@ -523,19 +529,24 @@ function Preview({
           onErrorChange={setVideoError}
         />
       ) : data === null ? (
-        <div className="panel-quiet">{t("loading")}</div>
+        <PaneState loading text={t("loading")} />
       ) : "error" in data ? (
-        <div className="err-msg">{errorText(data.error)}</div>
+        <PaneState
+          text={t("fileFailed")}
+          error={data.error}
+          onRetry={() => {
+            setData(null);
+            setTries((n) => n + 1);
+          }}
+        />
       ) : text === null ? (
-        <div className="panel-quiet">{t("noPreview")}</div>
+        <PaneState text={t("noPreview")}>{openBtn("btn mini")}</PaneState>
+      ) : ext(entry.name) === "md" ? (
+        <div className="doc-text">
+          <MarkdownBody text={withoutFrontmatter(text)} names={NOBODY} />
+        </div>
       ) : (
         <Source text={text} />
-      )}
-      {(picture || video || (data !== null && !("error" in data))) && (
-        <div className="file-meta-bar">
-          <small className="file-kind">{kind}</small>
-          {revealBtn}
-        </div>
       )}
     </Detail>
   );

@@ -20,7 +20,7 @@
   box-shadow: var(--edge-signal);
   font: var(--meta);
   color: var(--warn);
-  animation: arrive var(--move) var(--ease);
+  animation: arrive var(--step) var(--ease);
 }
 
 .composer-place {
@@ -34,8 +34,8 @@
   background: var(--surface-composer);
   box-shadow: var(--edge-composer);
   transition:
-    box-shadow var(--short) var(--ease),
-    background-color var(--short) var(--ease);
+    box-shadow var(--fade) var(--ease),
+    background-color var(--fade) var(--ease);
 }
 
 .composer:hover {
@@ -176,7 +176,7 @@
   width: var(--progress, 0%);
   border-radius: inherit;
   background: var(--dot-info);
-  transition: width var(--short) var(--ease);
+  transition: width var(--fade) var(--ease);
 }
 
 .chip-thumb {
@@ -291,18 +291,7 @@
 }
 
 .composer[data-compose="sending"] :is(.composer-target, .target) {
-  animation: composer-blink 1.4s infinite;
-}
-
-@keyframes composer-blink {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-
-  50% {
-    opacity: 1;
-  }
+  opacity: 0.72;
 }
 
 .composer .tool {
@@ -359,7 +348,6 @@
   background: var(--surface-menu);
   box-shadow: var(--depth-menu);
   z-index: var(--z-menu);
-  animation: appear var(--short) var(--ease);
 }
 
 .picker-head {
@@ -377,6 +365,10 @@
   scrollbar-width: none;
 }
 
+.picker-list[data-more-below] {
+  mask-image: linear-gradient(#000 calc(100% - var(--u8)), transparent);
+}
+
 .picker-item,
 .picker button {
   display: flex;
@@ -390,7 +382,7 @@
   font: var(--label);
   color: var(--ink);
   cursor: pointer;
-  transition: background-color var(--snap) var(--ease);
+  transition: background-color var(--touch) var(--ease);
 }
 
 .picker-item.on,
