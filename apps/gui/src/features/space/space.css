@@ -231,6 +231,10 @@
   white-space: nowrap;
 }
 
+.space-why[data-is="bad"] {
+  color: var(--bad);
+}
+
 /* all there is to read of what the pointer is on */
 .space-card {
   position: absolute;

@@ -188,8 +188,8 @@ export const MARGIN = 14;
 /** How much of a length into the depth is seen. */
 export const SEEN = Math.sin(PITCH);
 
-/** How far up the floor somebody at a place of full size reaches, as the eye sees it. */
-const TALL = 160 / Math.tan(PITCH);
+/** How far up the floor somebody at a place of full size reaches, as the eye sees it. `row`: 0 the nearest, 1 the farthest, seen flatter. */
+const tallAt = (row: number) => 180 / Math.tan(PITCH + 0.32 * (0.5 - row));
 
 const FRONT = new Set<Is | undefined>(["run", "bad", "ask", "handed", "free"]);
 const [LANE, SIDE] = [16, 18];
@@ -587,7 +587,7 @@ function place(
         0,
         ...grid[i - 1].map((n) =>
           n.big && r.some((o) => !o.lane && o.x - o.l < n.x + 45 * n.k && o.x + o.r > n.x - 45 * n.k)
-            ? TALL * n.k ** 0.8 - deep[i - 1] / 2
+            ? tallAt((i - 1) / (grid.length - 1)) * n.k ** 0.8 - deep[i - 1] / 2
             : 0,
         ),
       );
@@ -641,7 +641,7 @@ function place(
   const x1 = Math.max(...every.map((n) => n.x + n.r), was?.box[1] ?? -Infinity);
   kept.box = [x0, x1];
   // (whoever stands at the goal is taller than it is deep)
-  const top = map.met ? TALL * nodes.get(GOAL)!.k ** 0.8 - deep[deep.length - 1] / 2 : 0;
+  const top = map.met ? tallAt(0.5) * nodes.get(GOAL)!.k ** 0.8 - deep[deep.length - 1] / 2 : 0;
   const over = map.goal ? Math.max(45 * air, top) : Math.max(words[words.length - 1], 60 * air);
   const [z0, z1] = [z - deep[deep.length - 1] / 2 - over, deep[0] / 2 + under[0]];
   // where the work is: a low panel shows from there to the goal

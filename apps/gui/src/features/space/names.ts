@@ -26,6 +26,8 @@ export interface Say {
   count(done: number, total: number): string;
   /** The same for a thread seen from far. */
   far(done: number, total: number): string;
+  /** The same with the word for them. */
+  steps(done: number, total: number): string;
   past(n: number): string;
   /** So many other threads wait for the boss. */
   others(n: number): string;
@@ -38,6 +40,8 @@ export interface Say {
   shares(files: number, thread: string): string;
   /** What holds up the goal of a thread. */
   goal(step: string): string;
+  /** The same where that step is blocked. */
+  stuck(step: string): string;
 }
 interface Label {
   el: HTMLElement;
@@ -223,7 +227,8 @@ export class Names {
   /** What is said under the goal of a thread: what holds it up, or what ties it to another thread. */
   why(id: number, { steps, holds }: Route, ...rest: [(id: number) => string | undefined, Link[], Say]) {
     const [say, held] = [rest[2], steps.get(holds[0])];
-    return held ? say.goal(titleOf(held, say)) : this.because(id, ...rest);
+    if (!held) return this.because(id, ...rest);
+    return (held.is === "bad" ? say.stuck : say.goal)(titleOf(held, say));
   }
   /** Why a thread stands where it does: its strongest tie. `name`: of a thread that is there. */
   because(id: number, name: (id: number) => string | undefined, links: Link[], say: Say) {
@@ -253,7 +258,9 @@ export class Names {
   ) {
     const name = (id: number) => (things.threads.get(id)?.live ? things.threads.get(id)!.zone.name : undefined);
     const why = (h: Thread) => this.because(h.id, name, links, say);
+    const route = titled?.plot.route;
     this.hud.draw(titled, back, titled ? this.why(titled.id, titled.plot.route, name, links, say) : "", say, W, H);
+    this.hud.stuck(route?.steps.get(route.holds[0])?.is === "bad");
     const top = this.hud.top;
     this.used = new Set();
     this.under.clear();
@@ -491,28 +498,40 @@ export class Names {
     const ends = [...boxes.values()].map(([x0, , x1]) => [(x0 + x1) / 2, x1]);
     for (const h of threads) {
       const { route } = h.plot;
+      const [x0, y0, x1, y1] = boxes.get(h)!;
       const task = h.zone.held?.is === "ask" && h.zone.held.at !== null && route.steps.get(h.zone.held.at)?.title;
       // (of a question the task it is about: the question itself is read there)
       const held = h.zone.held && heldOf(task ? { ...h.zone.held, says: task } : h.zone.held, say);
       const w = wide - 6;
       const rows = (text: string, size: number, weight: number) =>
         rowsOf(text, w, (t) => this.width(t, size, weight)).n;
-      // (what holds it up needs two lines to say something)
-      const name = this.fit(h.zone.name, w, lines > (held ? 4 : 2) ? 2 : 1, 13, 600);
-      let left = lines - rows(name, 13, 600);
+      const name = this.fit(h.zone.name, w, lines > 2 ? 2 : 1, 13, 600);
+      // (what waits for the boss is read in full where there is any room for it: no other words or map are in its way)
+      const asks = held?.is === "ask";
+      const reach = beside ? 1.7 * lines * line : 5 * line + 2;
+      const alone = threads.every((o) => {
+        const [a0, b0, a1, b1] = boxes.get(o)!;
+        if (o === h || Math.abs(a0 + a1 - x0 - x1) > (beside ? 80 : a1 - a0 + w)) return true;
+        return beside
+          ? o.zone.held?.is !== "ask" || Math.abs(b0 + b1 - y0 - y1) / 2 > reach
+          : b0 < y1 || b0 > y1 + reach;
+      });
+      let left = lines + (asks && alone ? 1 : 0) - rows(name, 13, 600);
       const bits: Bit[] = [["b", name]];
       const who = h.zone.people.map(({ one }) => shownName(one.name)).join(", ");
       const far = route.goal ? say.far(route.done, route.total) : say.state(h.zone.standing);
+      const all = (far: string) => (who ? `${far} · ${who}` : far);
+      const steps = all(route.goal ? say.steps(route.done, route.total) : far);
       // (what waits for the boss comes before how far it is)
-      if (left > (held?.is === "ask" ? 1 : 0)) {
-        bits.push(["span", this.fit(who ? `${far} · ${who}` : far, w, 1, 12)]);
+      const needs = asks ? rows(held.text, 12, 600) : 0;
+      if (left > Math.min(needs, 3)) {
+        bits.push(["span", this.width(steps, 12) <= w ? steps : this.fit(all(far), w, 1, 12)]);
         left--;
       }
       if (held && left > 0)
         bits.push(["span", this.fit(held.text, w, Math.min(3, left), 12, 600, held.word.length), held.is]);
       if (n.hovered === h) this.missing = true;
       const tall = bits.reduce((a, [tag, t]) => a + (tag === "b" ? rows(t, 13, 600) : rows(t, 12, 600)), 0) * line;
-      const [x0, y0, x1, y1] = boxes.get(h)!;
       const [x, y] = beside
         ? [
             Math.max(...ends.filter(([m]) => Math.abs(m - (x0 + x1) / 2) < 40).map(([, x]) => x)) + 6,

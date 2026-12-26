@@ -80,6 +80,10 @@ export class Hud {
     this.count.textContent = head?.count ?? "";
     this.why.textContent = because;
   }
+  /** Whether what it says of the goal is that something is blocked. */
+  stuck(is: boolean) {
+    if (is !== (this.why.dataset.is === "bad")) this.why.dataset.is = is ? "bad" : "";
+  }
   /** Shows the card of what the pointer is on, or none. */
   point(card: Card | undefined, W: number, H: number) {
     const low = !!card && card.y > (this.top + H) / 2;
