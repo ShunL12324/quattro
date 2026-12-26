@@ -45,6 +45,7 @@ export interface NoticeParams {
   card_ready: { done: number; dropped?: boolean; card: number; title: string; member: string | null };
   card_free: { done: number; dropped?: boolean; card: number; title: string; member: string };
   card_dropped: { card: number; title: string; member: string; by: string; reason: string };
+  card_reopened: { card: number; title: string; member: string; by: string };
   card_assigned: { card: number; title: string; member: string };
   card_children_done: { card: number; title: string };
   reloaded: { member: string };
@@ -191,6 +192,10 @@ const NOTICES: {
   card_dropped: {
     icon: "tasks",
     text: ({ card, title, by, reason }) => i18n.t("notices:card_dropped", { card, title, by: who(by), reason }),
+  },
+  card_reopened: {
+    icon: "retry",
+    text: ({ card, title, member, by }) => i18n.t("notices:card_reopened", { card, title, member, by: who(by) }),
   },
   card_assigned: {
     icon: "person",
