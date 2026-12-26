@@ -10,7 +10,7 @@ import { type Air, arrange, type Memory, type Shape } from "./layout";
 import type { Model } from "./model";
 import { ease, instantly, moving, put, still, tick } from "./motion";
 import { headBox, Names, type Say } from "./names";
-import { arrange as lay, PAST, room, routeOf } from "./plan";
+import { arrange as lay, MARGIN, PAST, routeOf } from "./plan";
 import { ROUTE } from "./route";
 import { world } from "./shaders";
 import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
@@ -74,6 +74,8 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   let { dark, say } = calls;
   let model: Model | null = null;
   let maps: Maps = new Map();
+  /** What the words at the edges take from the map of each thread. */
+  let edges = new Map<number, { top: number; low: number }>();
   /** The threads whose finished stretch was opened. */
   const unfolded = new Set<number>();
   let kept: Memory = { at: new Map() };
@@ -163,19 +165,18 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   function refit() {
     const zones = live();
     if (!zones.length || !size.w) return;
-    const { side, top, low } = room(panel());
     for (const h of zones) {
       const { k, x, z } = h.to;
       const { plan } = h.plot;
+      const { top, low } = edges.get(h.id)!;
       // (a low panel shows from what there is to do now to the goal)
       const d = plan.low ? plan.front + plan.d / 2 : plan.d;
       const at = { x, z: z + ((d - plan.d) / 2) * k, w: plan.w * k, d: d * k };
-      h.fit = fit(probe, [at], size, Math.log(LARGEST / k), [side, top, side, low]);
+      h.fit = fit(probe, [at], size, Math.log(LARGEST / k), [MARGIN, top, MARGIN, low]);
     }
-    all = whole([...zones.map((h) => h.to)]);
+    all = zones.length === 1 ? zones[0].fit : whole(zones.map((h) => h.to));
     aim();
   }
-  const panel = () => ({ ...size, text: names.k });
   /** The view of all of them, with room for the names in front of the nearest ones. */
   function whole(places: { x: number; z: number; w: number; d: number }[]) {
     const [side, low] = [Math.min(46, size.w * 0.09), size.h < 420];
@@ -398,9 +399,14 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   /** The map of each thread for this panel; one that was there is only changed where it has to be. */
   function mapped({ zones }: Model): Maps {
     return new Map(
-      zones.map(({ id, steps, goal }) => {
+      zones.map((zone) => {
+        const { id, steps, goal } = zone;
         const route = routeOf(steps, goal !== null, unfolded.has(id));
-        const at = lay(route, names.needs(route), panel(), maps.get(id)?.at);
+        // (one line less below is no reason to move everything)
+        const [edge, was] = [names.room(zone, route, say, size.w, size.h), edges.get(id)];
+        if (was && was.low > edge.low && was.low - edge.low < size.h / 5) edge.low = was.low;
+        edges.set(id, edge);
+        const at = lay(route, names.needs(route, say), { ...size, ...edge, text: names.k }, maps.get(id)?.at);
         return [id, { route, at }];
       }),
     );
@@ -441,6 +447,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     if (!model) return;
     // a panel of another shape gets its own arrangement
     if (other) {
+      edges = new Map();
       kept = { at: new Map() };
       maps = new Map();
     }

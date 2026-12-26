@@ -3,6 +3,7 @@
 import { shownName } from "../../lib/format";
 import type { Standing } from "../../lib/threads";
 import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
+import { Hud } from "./hud";
 import type { Link } from "./model";
 import { ease } from "./motion";
 import { type Is, PAST, type Route, type Step } from "./plan";
@@ -36,13 +37,11 @@ interface Label {
 }
 type Bit = [tag: string, text: string, kind?: string];
 
-const HEAD = 48;
 /** Words of a step: their size, and how deep a line of them is (plan.ts reckons with it). */
 const [SMALL, LINE] = [11.5, 15];
 const ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l5 5-5 5"/></svg>';
-const BACK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>';
 
-const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, parent: HTMLElement) => {
+export const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, parent: HTMLElement) => {
   const el = document.createElement(tag);
   el.className = name;
   if (el instanceof HTMLButtonElement) el.type = "button";
@@ -57,12 +56,10 @@ export class Names {
   private marks: HTMLButtonElement[] = [];
   private thingOf = new WeakMap<Element, Thing>();
   private box: HTMLElement;
-  private head: HTMLElement;
+  private hud: Hud;
   /** What lies above the heading and its soft edge: the ways to other threads. */
   private over: HTMLElement;
-  readonly back: HTMLButtonElement;
-  private title: HTMLElement;
-  private why: HTMLElement;
+  private threads: Things["threads"] | null = null;
   private font = "";
   /** Where the words of the last picture stand. */
   words: Box[] = [];
@@ -71,11 +68,10 @@ export class Names {
 
   constructor(private host: HTMLElement) {
     this.box = make("div", "space-names", host);
-    this.head = make("div", "space-head", host);
-    this.back = make("button", "space-back", this.head);
-    const words = make("div", "space-title", this.head);
-    this.title = make("b", "", words);
-    this.why = make("span", "", words);
+    this.hud = new Hud(host, (el, thread, step) => {
+      const thing = this.threads?.get(thread)?.plot.steps.get(step);
+      if (thing) this.thingOf.set(el, thing);
+    });
     this.over = make("div", "space-names space-over", host);
   }
   /** What a word stands for. */
@@ -85,20 +81,23 @@ export class Names {
   }
   /** The app's letters, as they are now. */
   measure() {
-    const style = getComputedStyle(this.title);
+    const style = getComputedStyle(this.hud.title);
     this.font = style.fontFamily || "sans-serif";
     this.k = (parseFloat(style.fontSize) || 13) / 13;
+    this.hud.measure(this.font, this.k);
   }
-  /** How wide the words of a step must be, in pixels, for its whole name in two lines: what runs, is stuck or asks. */
-  needs({ steps }: Route): Map<number, number> {
-    const out = new Map<number, number>();
-    for (const s of steps.values()) {
-      if (!["run", "bad", "ask", "handed"].includes(s.is)) continue;
-      let w = 84;
-      while (w < 340 && this.fit(s.title, w * this.k, 2, SMALL) !== s.title) w += 6;
-      out.set(s.id, w);
-    }
-    return out;
+  get back() {
+    return this.hud.back;
+  }
+  /** What the words at the edges leave of a panel for the map of a thread. */
+  room(...of: Parameters<Hud["room"]>) {
+    return this.hud.room(...of);
+  }
+  /** How wide the words by a step are, in pixels, where they are only one line: who is at it, or what it needs. */
+  needs({ steps }: Route, say: Say): Map<number, number> {
+    return new Map(
+      [...steps.values()].flatMap((s) => (NOW.includes(s.is) ? [[s.id, this.width(tagOf(s, say), SMALL, 600)]] : [])),
+    );
   }
   private width(text: string, size: number, weight = 400) {
     return widthOf(text, `${weight} ${size * this.k}px ${this.font}`);
@@ -157,18 +156,19 @@ export class Names {
 
   draw(n: Now, things: Things, links: Link[], say: Say, { w: W, h: H }: Size, titled: Thread | null, back: boolean) {
     const taken: Box[] = [[0, H - 4, W, H]];
-    this.heading(titled, back, things, links, say);
-    if (back || titled) taken.push([0, 0, W, HEAD]);
+    this.threads = things.threads;
+    this.hud.draw(titled, back, titled ? this.because(titled, things, links, say) : "", say, W, H, n.hovered);
+    const top = this.hud.top;
+    if (top) taken.push([0, 0, W, top]);
     this.used = new Set();
     this.words = [];
-    this.edges(n, things, say, { w: W, h: H }, back || !!titled, taken);
+    this.edges(n, things, say, { w: W, h: H }, top, taken);
 
     const threads = [...things.threads.values()].filter((h) => h.live);
     for (const h of threads) {
       const near = smooth(0.7, 1, h.open) * h.dim;
       if (near < 0.03) continue;
       for (const o of h.plot.steps.values()) this.step(o, near * o.a, n, say, H);
-      this.goal(h, near, n, say, W);
     }
     for (const o of things.people.values()) if (o.live && o.at && o.h.dim > 0.3) this.person(o, n, say, W);
     this.names(threads, n, things, links, say, { w: W, h: H }, titled, taken);
@@ -191,108 +191,43 @@ export class Names {
     show(l, alpha);
   }
 
-  /** The thread looked at, what holds up its goal, and the way back to all of them. */
-  private heading(h: Thread | null, back: boolean, things: Things, links: Link[], say: Say) {
-    this.host.toggleAttribute("data-head", back || !!h);
-    this.back.hidden = !back;
-    if (this.back.dataset.says !== say.back) {
-      this.back.innerHTML = BACK;
-      this.back.append(say.back);
-      this.back.dataset.says = say.back;
-    }
-    const { steps, holds } = h?.plot.route ?? {};
-    const it = holds?.length ? steps!.get(holds[0]) : undefined;
-    const name = h?.zone.name ?? "";
-    const why = it ? say.held(titleOf(it, say), it.is) : h ? this.because(h, things, links, say) : "";
-    if (this.title.textContent !== name) this.title.textContent = name;
-    if (this.why.textContent !== why) this.why.textContent = why;
-    this.why.dataset.is = it?.is ?? "";
-  }
-
-  /** The words of a step, and its plate with them: one button. */
+  /** A step: its plate, and in front of it who is there, or its name where all of it has room. They are one button. */
   private step(o: Block, alpha: number, n: Now, say: Say, H: number) {
     const { h, job: s, n: at } = o;
     const to = (x: number, y: number, z: number) => n.eye.at(h.x + h.k * x, h.k * y, h.z + h.k * z);
     const [w, d] = [106 * o.k, 60 * o.k];
-    const [x0, y0] = to(o.x + o.off - w / 2, o.look.top, o.z - d / 2);
+    let [x0, y0] = to(o.x + o.off - w / 2, o.look.top, o.z - d / 2);
     let [x1, y1] = to(o.x + o.off + w / 2, 0, o.z + d / 2);
-    const key = `s${s.id}`;
-    const l = this.label(key, o);
+    const l = this.label(`s${s.id}`, o);
     const line = LINE * this.k;
-    const call = callOf(s, say);
-    const who = s.who ? shownName(s.who) : "";
-    let bits: Bit[] = [];
-    let [x, y] = [x1, y1];
-    let whole = false;
-    if (at.named) {
-      // right of the path and in front of the step; those of a finished one beside it
-      const done = !at.big;
-      const front = [0, at.words].map((by) => to(o.x + at.text, 0, o.z + d / 2 + by)[0]);
-      [x, y] = done ? [x1 + 5, (y0 + y1) / 2 - line / 2] : [Math.max(...front) + 8, y1 + 3];
-      const wide = to(o.x + at.wide, 0, o.z + d / 2)[0] - x;
-      const title = titleOf(s, say);
-      const head = s.is === "run" ? who || say.nobody : done ? "" : call;
-      const [few, must] = [h.plot.plan.few, s.is !== "wait" && s.is !== "free" && !done];
-      const lines = done ? 1 : must && this.fit(title, wide, 2, SMALL) !== title ? 3 : 2;
-      const name = done && wide < 84 * this.k && s.id !== PAST ? "" : this.fit(title, wide, lines, SMALL);
-      whole = name === title;
-      const rows = this.rows(name, wide);
-      const says = s.is !== "run" ? s.says : few ? "" : (say.steps[s.who] ?? "");
-      const more = must && says && rows < 3 ? this.fit(says, wide, 3 - rows, SMALL) : "";
-      bits = [
-        ["b", head, s.is],
-        ["span", name],
-        ["em", more],
-      ];
-      x1 = Math.max(x1, x + wide, head ? x + this.width(head, SMALL, 600) + 2 : 0);
-      y1 = done ? Math.max(y1, y + line) : y + (+!!head + rows + this.rows(more, wide)) * line;
+    const [x, y] = [to(o.x + at.text, 0, o.z + d / 2)[0] + 7, y1 + 3];
+    const now = NOW.includes(s.is);
+    const wide = to(o.x + at.wide, 0, o.z + d / 2)[0] - x;
+    const name = titleOf(s, say);
+    const words = now
+      ? tagOf(s, say)
+      : at.named && s.is !== "done" && this.fit(name, wide, 2, SMALL) === name
+        ? name
+        : "";
+    this.whole.delete(s.id);
+    if (words) {
+      if (words === name) this.whole.add(s.id);
+      x1 = Math.max(x1, now ? x + this.width(words, SMALL, 600) + 2 : x + wide);
+      y1 = y + this.rows(words, wide) * line;
     } else {
       // (a small one is hard to hit: its button is larger)
-      const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
-      const r = Math.max(12, (x1 - x0) / 2);
-      this.write(l, "space-step", [], "", spokenOf(s, say));
-      this.put(key, l, [mx - r, my - 12, mx + r, my + 12], y1 < 0 || y0 > H ? 0 : alpha);
-      this.whole.delete(s.id);
-      return;
+      const [mx, my, r] = [(x0 + x1) / 2, (y0 + y1) / 2, Math.max(12, (x1 - x0) / 2)];
+      [x0, y0, x1, y1] = [mx - r, Math.min(y0, my - 12), mx + r, Math.max(y1, my + 12)];
     }
-    if (whole) this.whole.add(s.id);
-    else this.whole.delete(s.id);
-    this.write(l, `space-step is-${s.is}`, bits, "", spokenOf(s, say));
-    l.el.style.padding = `${Math.max(0, y - y0).toFixed(1)}px 0 0 ${Math.max(0, x - x0).toFixed(1)}px`;
-    this.put(key, l, [x0, y0, x1, y1], y1 < 0 || y0 > H ? 0 : alpha);
+    this.write(l, `space-step is-${s.is}`, [[now ? "b" : "span", words, s.is]], "", spokenOf(s, say));
+    l.el.style.padding = words ? `${Math.max(0, y - y0).toFixed(1)}px 0 0 ${Math.max(0, x - x0).toFixed(1)}px` : "";
+    this.put(`s${s.id}`, l, [x0, y0, x1, y1], y1 < 0 || y0 > H ? 0 : alpha);
   }
   /** The steps whose name is there to be read as it is. */
   private whole = new Set<number>();
   private rows(text: string, w: number) {
     if (!text) return 0;
     return [1, 2].find((n) => this.fit(text, w, n, SMALL) === text) ?? 3;
-  }
-
-  /** The goal in words and how far the work is, on the side with more room. */
-  private goal(h: Thread, near: number, n: Now, say: Say, W: number) {
-    const { end, route, plan } = h.plot;
-    const at = plan.nodes.get(0);
-    if (!end || !at) return;
-    const to = (x: number) => n.eye.at(h.x + h.k * x, 0, h.z + h.k * end.z);
-    const [cx, y] = to(end.x);
-    const r = cx > W / 2 + 20 ? -1 : 1;
-    const x = to(end.x + r * (at.w / 2 + 14))[0];
-    const wide = Math.min(210 * this.k, r > 0 ? W - x - 10 : x - 10);
-    const words = h.zone.goal ?? "";
-    const name = this.fit(words, wide - 2, 3, 12, 600);
-    const l = this.label(`g${h.id}`);
-    this.write(
-      l,
-      `space-goal${r < 0 ? " is-left" : ""}`,
-      [
-        ["b", name],
-        ["span", say.count(route.done, route.total)],
-      ],
-      name === words ? "" : words,
-    );
-    // (it ends above where the paths come in)
-    const [top, low] = [y - 60 * this.k, y + 8 * this.k];
-    this.put(`g${h.id}`, l, [r > 0 ? x : x - wide, top, r > 0 ? x + wide : x, low], near);
   }
 
   /** Somebody: their figure opens their window. Who is at no step has their name under it. */
@@ -384,7 +319,7 @@ export class Names {
   /** The name of the step pointed at, where the picture does not show it whole. */
   private hint(n: Now, say: Say, { w: W, h: H }: Size) {
     const o = n.hovered;
-    if (o?.kind !== "job" || o.h.open < 0.5 || this.whole.has(o.id)) return;
+    if (o?.kind !== "job" || o.h.open < 0.5 || this.whole.has(o.id) || NOW.includes(o.job.is)) return;
     const { h, job: s } = o;
     const title = titleOf(s, say);
     const who = s.who ? shownName(s.who) : "";
@@ -406,10 +341,10 @@ export class Names {
   }
 
   /** What waits for the boss is never out of sight: when it lies outside, a mark at the edge shows the side. */
-  private edges(n: Now, things: Things, say: Say, { w: W, h: H }: Size, head: boolean, taken: Box[]) {
+  private edges(n: Now, things: Things, say: Say, { w: W, h: H }: Size, head: number, taken: Box[]) {
     let free = 10;
     this.host.style.setProperty("--space-mark", "0px");
-    const top = head ? HEAD : 8;
+    const top = head || 8;
     const placed: Box[] = [];
     let i = 0;
     for (const o of things.steps()) {
@@ -433,7 +368,7 @@ export class Names {
       // (over the map of a thread it would cover names: there it stands under the heading, in a low picture beside it)
       const low = H < 420;
       const mx = n.focus ? (low ? W - w - 8 : free) : clamp(W / 2 + dx * f - w / 2, 10, W - w - 10);
-      const my = n.focus ? (low ? 8 : HEAD + 6) : clamp(H / 2 + dy * f - 13, top + 4, H - 36);
+      const my = n.focus ? (low ? 8 : head + 2) : clamp(H / 2 + dy * f - 13, top + 4, H - 36);
       if (n.focus && (low ? i : mx + w > W - 10)) break;
       if (n.focus && low) this.host.style.setProperty("--space-mark", `${w + 8}px`);
       free += w + 6;
@@ -458,6 +393,11 @@ export class Names {
   }
 }
 
+/** What the boss has to know of now: it is in words at the edge of the picture. */
+export const NOW: Is[] = ["ask", "bad", "run", "handed"];
+/** The one line by such a step. */
+const tagOf = (s: Step, say: Say) =>
+  s.is === "run" || s.is === "handed" ? (s.who ? shownName(s.who) : say.nobody) : callOf(s, say);
 const callOf = (s: Step, say: Say) => ({ ask: say.asks, bad: say.blocked, handed: say.handed })[s.is as "ask"] ?? "";
 const titleOf = (s: Step, say: Say) => (s.id === PAST ? say.past(Number(s.says)) : s.title);
 const spokenOf = (s: Step, say: Say) =>

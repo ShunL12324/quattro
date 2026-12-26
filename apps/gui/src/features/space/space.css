@@ -37,7 +37,7 @@
   position: absolute;
   z-index: 1;
   inset: 0 0 auto;
-  height: 64px;
+  height: 110px;
   background: currentcolor;
   color: var(--space-air);
   mask-image: linear-gradient(#000 40%, transparent);
@@ -88,12 +88,12 @@
   white-space: normal;
 }
 
-:is(.space-tag, .space-zone, .space-step, .space-title) [data-is="ask"] {
+:is(.space-tag, .space-zone, .space-step) [data-is="ask"] {
   font-weight: var(--weight-medium);
   color: var(--warn);
 }
 
-:is(.space-tag, .space-zone, .space-step, .space-title) [data-is="bad"] {
+:is(.space-tag, .space-zone, .space-step) [data-is="bad"] {
   color: var(--bad);
 }
 
@@ -128,7 +128,7 @@
   text-align: start;
 }
 
-.space-step :is(b, span, em) {
+.space-step :is(b, span) {
   display: block;
   overflow: visible;
   font: inherit;
@@ -142,45 +142,18 @@
   white-space: nowrap;
 }
 
-.space-step em {
-  color: var(--muted);
-}
-
 :is(.space-step.is-wait, .space-step.is-free, .space-step.is-done) span {
   color: var(--muted);
 }
 
-.space-goal {
-  display: flex;
-  flex-direction: column;
-  justify-content: end;
-  font: var(--meta);
-  line-height: calc(var(--text-meta) * 1.25);
-  text-align: start;
-  pointer-events: none;
-}
-
-.space-goal.is-left {
-  text-align: end;
-}
-
-.space-goal b {
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-  white-space: normal;
-}
-
-.space-goal span {
-  color: var(--muted);
-}
-
 .space-hint {
-  z-index: 1;
+  z-index: 2;
   box-sizing: border-box;
   padding: 6px 9px;
   border-radius: var(--r-button);
-  background: var(--surface-overlay, var(--surface));
-  box-shadow: 0 0 0 1px var(--line);
+  background: var(--glass-body);
+  box-shadow: var(--glass-depth);
+  backdrop-filter: var(--glass-filter);
   font: var(--meta);
   line-height: var(--space-line);
 }
@@ -197,13 +170,14 @@
   font-weight: var(--weight-medium);
 }
 
+/* fixed over the picture: the goal and how far it is (hud.ts reckons with the measures) */
 .space-head {
   position: absolute;
   z-index: 1;
-  inset: var(--u2) calc(var(--u4) + var(--space-mark, 0px)) auto var(--u2);
-  display: flex;
-  gap: var(--u3);
-  align-items: flex-start;
+  inset: 6px 10px auto;
+  font: var(--meta);
+  line-height: calc(var(--text-meta) * 1.5);
+  color: var(--muted);
   pointer-events: none;
 }
 
@@ -240,30 +214,164 @@
 }
 
 .space-title {
-  min-width: 0;
-  padding: var(--u2) 0 0 var(--u2);
+  display: flex;
+  gap: var(--u3);
+  align-items: center;
+  height: 28px;
+  margin-inline-end: var(--space-mark, 0);
 }
 
-.space-back[hidden] + .space-title {
-  padding-left: var(--row-pad);
-}
-
-.space-title :is(b, span) {
-  display: block;
+.space-title b {
   overflow: hidden;
+  min-width: 0;
   font: var(--label);
-  color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.space-title b {
-  font-weight: var(--weight-medium);
+.space-title span {
+  flex: none;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
 }
 
-.space-title span {
+.space-ticks {
+  display: flex;
+  gap: 3px;
+  margin: 2px 6px 4px;
+}
+
+.space-ticks[hidden] {
+  display: none;
+}
+
+.space-ticks i {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.space-ticks i[data-full] {
+  background: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+.space-goal,
+.space-why {
+  margin: 0 6px;
+}
+
+.space-goal {
+  overflow: hidden;
+  max-height: calc(var(--text-label) * 40 / 13);
+  font-size: calc(var(--text-label) * 14 / 13);
+  font-weight: var(--weight-medium);
+  line-height: calc(var(--text-label) * 20 / 13);
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.space-why {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-why[data-is="ask"] {
+  color: var(--warn);
+}
+
+.space-why[data-is="bad"] {
+  color: var(--bad);
+}
+
+/* what runs, is stuck or waits for the boss, each with its whole name */
+.space-now {
+  position: absolute;
+  z-index: 1;
+  inset: auto 8px 8px;
+  display: grid;
+  box-sizing: border-box;
+  overflow-y: auto;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin-inline: auto;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--glass-body);
+  box-shadow: var(--glass-depth);
+  backdrop-filter: var(--glass-filter);
   font: var(--meta);
+  line-height: calc(var(--text-meta) * 17 / 12);
+  cursor: default;
+}
+
+.space-now[hidden] {
+  display: none;
+}
+
+.space-now button {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 6px 8px 4px 22px;
+  border-radius: 9px;
+  font: inherit;
+  line-height: inherit;
+  text-align: start;
+}
+
+.space-now button::before {
+  position: absolute;
+  top: 11px;
+  left: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dot-busy);
+  content: "";
+}
+
+.space-now [data-is="ask"]::before {
+  background: var(--dot-warn);
+}
+
+.space-now [data-is="bad"]::before {
+  background: var(--dot-stuck);
+}
+
+.space-now [data-is="handed"]::before {
+  background: var(--dot-good);
+}
+
+.space-now button:is(:hover, [data-at]) {
+  background: var(--surface-hover);
+}
+
+.space-now :is(i, b, span) {
+  display: block;
+  font-style: normal;
   color: var(--muted);
+}
+
+.space-now b {
+  font-size: calc(var(--text-meta) * 12.5 / 12);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.space-now [data-is="ask"] i {
+  color: var(--warn);
+}
+
+.space-now [data-is="bad"] i {
+  color: var(--bad);
+}
+
+.space-now [data-is="run"] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* what waits for the boss lies outside the picture, on this side */
