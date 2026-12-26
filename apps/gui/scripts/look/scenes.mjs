@@ -120,6 +120,13 @@ export const SCREENS = [
     },
   },
   {
+    name: "member who asks",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".team-surface .member-summary", "Xiaoyu"));
+    },
+  },
+  {
     name: "settings",
     async go(w) {
       await w.click(at(w, ".rail [aria-label=Settings]"));
