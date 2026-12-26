@@ -74,7 +74,14 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
     (route) =>
       route.request().url().includes("checkout.svg")
         ? route.fulfill({ path: path.join(here, "checkout.svg"), contentType: "image/svg+xml" })
-        : route.abort(),
+        : route.request().method() === "POST" && route.request().url().includes("/attachments")
+          ? route.fulfill({ json: { path: "/kept/file", size: 1 }, headers: { "access-control-allow-origin": "*" } })
+          : route.request().method() === "OPTIONS"
+            ? route.fulfill({
+                status: 204,
+                headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+              })
+            : route.abort(),
   );
   // (port 1: no daemon, should a request ever get past the stand-in)
   await page.goto(`${url}?daemon=1&token=none`);

@@ -19,11 +19,15 @@ function reveal(steps: HTMLDetailsElement) {
   if (!history) return;
   const composer = history.closest(".conversation")?.querySelector(".composer");
   const cancel = new AbortController();
+  let frame = 0;
   const stop = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
     watch.disconnect();
     cancel.abort();
   };
-  const watch = new ResizeObserver(() => {
+  const step = () => {
+    frame = 0;
     if (!steps.open || !steps.isConnected || !history.clientHeight) return stop();
     const box = history.getBoundingClientRect();
     const floor = Math.min(box.bottom, composer?.getBoundingClientRect().top ?? box.bottom);
@@ -34,6 +38,9 @@ function reveal(steps: HTMLDetailsElement) {
     const revealed = row.bottom >= last - 1;
     if (delta > 0) history.scrollTop += delta;
     if (room < 1 || revealed) stop();
+  };
+  const watch = new ResizeObserver(() => {
+    if (!frame) frame = requestAnimationFrame(step);
   });
   for (const type of ["wheel", "pointerdown", "keydown"])
     history.addEventListener(type, stop, { passive: true, signal: cancel.signal });
@@ -78,7 +85,6 @@ export function Steps({ run }: { run: Run }) {
             </span>
             {live ? t("run.live") : t("run.done")}
           </span>
-          <time>{elapsed}</time>
         </div>
         {(run.context || run.files.length > 0) && (
           <div className="steps-meta">
@@ -102,19 +108,13 @@ export function Steps({ run }: { run: Run }) {
             ))}
           </div>
         )}
-        <div className="between steps-foot">
-          <span>
-            {t("run.steps", { count: run.steps })}
-            {total > 0 && (
-              <>
-                {" · "}
-                <span {...tip(t("run.tokensTitle", { n: exact(total) }))}>
-                  {amount(total)} {t("run.tokenUnit")}
-                </span>
-              </>
-            )}
-          </span>
-        </div>
+        {total > 0 && (
+          <div className="between steps-foot">
+            <span {...tip(t("run.tokensTitle", { n: exact(total) }))}>
+              {amount(total)} {t("run.tokenUnit")}
+            </span>
+          </div>
+        )}
       </div>
     </details>
   );
