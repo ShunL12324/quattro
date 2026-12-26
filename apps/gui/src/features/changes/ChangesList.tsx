@@ -56,6 +56,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
   const current = detail.asked;
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [waitingOpen, setWaitingOpen] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const allCards = useStore((s) => s.cards);
   const cards: Card[] = Object.values(allCards).flat();
   const members = useTeam(useStore((s) => s.active) ?? groupId);
@@ -67,6 +68,11 @@ export function ChangesList({ groupId }: { groupId: number }) {
   } | null>(null);
 
   const show = detail.show;
+  const retry = async () => {
+    setRetrying(true);
+    await actions.readChanges(groupId);
+    setRetrying(false);
+  };
 
   // every diff the list offers, in its order (filled while the list draws), for ← → in the open one
   const openers: OpenDiff[] = [];
@@ -342,7 +348,9 @@ export function ChangesList({ groupId }: { groupId: number }) {
             <Unfold open={waitingOpen}>{waiting.map(section)}</Unfold>
           </section>
         )}
-        {!changes || (changes.partial && !working.length && !waiting.length) ? (
+        {changes?.partial && changes.error && !retrying ? (
+          <PaneState text={t("listFailed")} error={changes.error} onRetry={() => void retry()} />
+        ) : !changes || (changes.partial && !working.length && !waiting.length) ? (
           <PaneState loading text={t("loading")} />
         ) : changes.partial ? (
           <small className="changes-note">{t("loading")}</small>

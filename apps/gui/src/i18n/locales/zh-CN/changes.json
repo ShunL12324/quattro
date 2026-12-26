@@ -1,5 +1,6 @@
 {
   "loading": "正在读取改动…",
+  "listFailed": "无法读取改动。",
   "back": "改动",
   "linesLoading": "正在读取改动…",
   "linesFailed": "无法读取这些改动。",

@@ -339,6 +339,10 @@ export const FILES_SCREENS = [
     await elsewhere(w);
     await open(w, "Changes");
   }),
+  screen("changes list failed", { "/changes": "fail" }, async (w) => {
+    await elsewhere(w);
+    await w.click(w.page.locator(".panel-tabs:visible [role=tab]").first());
+  }),
   screen("changes no git", { "/changes": "none" }, async (w) => {
     await elsewhere(w);
     await open(w, "Changes");
@@ -442,6 +446,12 @@ export const FILES_SCREENS = [
     await w.click(doc(w, "payment-providers"));
   }),
   screen("knowledge versions", {}, async (w) => {
+    await open(w, "Knowledge");
+    await w.click(doc(w, "payment-providers"));
+    await w.run(0.6);
+    await choose(w, pages(w).locator(".page-tools button").last(), 0);
+  }),
+  screen("knowledge versions failed", { "/library/versions": "fail" }, async (w) => {
     await open(w, "Knowledge");
     await w.click(doc(w, "payment-providers"));
     await w.run(0.6);

@@ -128,7 +128,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
   const label = (folder: string) => folder || t("topLevel");
 
   return (
-    <div className={`organizer ${dragging ? "dragging" : ""}`} ref={host}>
+    <div className={`organizer ${dragging && toMove.length ? "dragging" : ""}`} ref={host}>
       <div className="organizer-bar">
         <button type="button" className="btn mini ghost organizer-back" onClick={onBack}>
           <Icon name="back" size={14} />
