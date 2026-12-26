@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Card, type Member } from "../../lib/api";
+import { stageCards } from "../../lib/cards";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskDetail } from "./TaskDetail";
 import { TaskRow } from "./TaskRow";
@@ -428,5 +429,26 @@ describe("Silver D6 tasks", () => {
     expect(completeItem).toBeTruthy();
     await act(async () => completeItem.click());
     expect(updateCardSpy).toHaveBeenCalledWith(1, 11, { status: "done" });
+  });
+
+  it("shows a dropped task with its reason, without the tick, and leaves it out of the finished count", () => {
+    const gone = { ...CARDS[2], id: 13, title: "Dropped subtask", dropped: "Nobody needs it" } as Card;
+    const parent = { ...CARDS[0], children: [11, 12, 13] };
+    const all = [parent, CARDS[1], CARDS[2], gone];
+    const row = (card: Card) =>
+      render(<TaskRow card={card} cards={all} members={MEMBERS} forms={{}} busy={new Set()} />);
+    expect(row(parent).querySelector(".task-count")?.textContent).toBe("1/2");
+    const el = row(gone);
+    expect(el.querySelector('[data-icon="done"]')).toBeNull();
+    expect(el.textContent).toContain("Nobody needs it");
+    // (an older daemon says nothing about it: finished as before)
+    expect(row(CARDS[2]).querySelector('[data-icon="done"]')).toBeTruthy();
+    expect(stageCards([gone, CARDS[2]], "done").map((c) => c.id)).toEqual([12]);
+    expect(stageCards([gone, CARDS[2]], "dropped").map((c) => c.id)).toEqual([13]);
+
+    render(<TaskDetail card={gone} />);
+    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".state-word")?.textContent).toBe("common:stage.dropped");
+    expect(page.querySelector(".task-why")?.textContent).toBe("Nobody needs it");
   });
 });

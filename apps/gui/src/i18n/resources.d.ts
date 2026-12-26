@@ -666,6 +666,7 @@ export interface Resources {
       "todo": "To do";
       "doing": "In progress";
       "done": "Done";
+      "dropped": "Dropped";
     };
     "flag": {
       "blocked": "Blocked";
@@ -1470,6 +1471,7 @@ export interface Resources {
       "finished": "Finished";
     };
     "noBody": "No description yet";
+    "whyDropped": "Why it was dropped";
     "related": "Related messages";
     "relatedRecent": "Only the latest";
     "relatedAll_one": "Show all {{count}}";
