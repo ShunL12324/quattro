@@ -157,7 +157,6 @@ export function TaskDetail({ card }: { card: Card }) {
       return { text: `${d.text}${sep}#card-${card.id} ` };
     });
     actions.closeTask();
-    actions.setView("chat");
     requestAnimationFrame(focusComposer);
   };
 
