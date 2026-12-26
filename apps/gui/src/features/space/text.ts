@@ -28,6 +28,18 @@ export function widthOf(text: string, font: string) {
 /** (Chinese has no spaces: there each sign may be the last one of a line) */
 const partsOf = (t: string) => t.match(/[⺀-鿿＀-￯]|[^\s⺀-鿿＀-￯]+\s*|\s+/g) ?? [];
 
+/** How many lines a text takes in this width, and how wide the widest of them is. */
+export function rowsOf(text: string, width: number, measure: (t: string) => number) {
+  let [n, line, wide] = [1, "", 0];
+  for (const part of partsOf(text.trim())) {
+    if (line && measure((line + part).trimEnd()) > width) {
+      wide = Math.max(wide, measure(line.trimEnd()));
+      [n, line] = [n + 1, part];
+    } else line += part;
+  }
+  return { n, w: Math.min(width, Math.max(wide, measure(line.trimEnd()))) };
+}
+
 export function short(text: string, width: number, lines: number, measure: (t: string) => number): string {
   const t = text.replace(/ \(.*?\)/g, "").trim();
   /** How many of the parts have room. It looks no further than that: a text can be a whole message. */

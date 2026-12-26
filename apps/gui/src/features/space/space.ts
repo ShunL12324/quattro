@@ -173,8 +173,11 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 
   // -------------------------------------------------------------------------------------------------- the camera
 
-  const room = (zone: Model["zones"][number], route: Thread["plot"]["route"], open = false) =>
-    names.room(zone, route, say, size.w, size.h, model!.zones.length > 1, open);
+  const room = (zone: Model["zones"][number], route: Thread["plot"]["route"]) => {
+    const { zones, links } = model!;
+    const because = names.because(zone.id, (id) => zones.find((z) => z.id === id)?.name, links, say);
+    return names.room(zone, route, because, say, size.w, size.h, zones.length > 1);
+  };
   /** The views that show each thread, and all of them; then goes on to the one wanted. */
   function refit() {
     const zones = live();
@@ -182,8 +185,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     for (const h of zones) {
       const { k, x, z } = h.to;
       const { plan } = h.plot;
-      // (a list opened by the boss covers nothing of the map either)
-      const { top, low } = names.opened(h.id) ? room(h.zone, h.plot.route, true) : edges.get(h.id)!;
+      const { top, low } = edges.get(h.id)!;
       // (a low panel shows from what there is to do now to the goal)
       const d = plan.low ? plan.front + plan.d / 2 : plan.d;
       const at = { x, z: z + ((d - plan.d) / 2) * k, w: plan.w * k, d: d * k };
@@ -206,14 +208,12 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   function go(id: number | null) {
     want = id;
     mode = "follow";
-    if (names.less()) refit();
-    else aim();
+    aim();
   }
   function back() {
     if (mode !== "free" && !focused()) return;
     mode = "out";
-    if (names.less()) refit();
-    else aim();
+    aim();
   }
   function keep() {
     const zones = live().map((h) => h.to);
@@ -366,17 +366,14 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       }
       const target = e.target as Element;
       if (names.home(target)) {
-        names.less();
         mode = "out";
         want = null;
-        refit();
+        aim();
         return calls.onThread(null);
       }
-      if (names.more(target)) return refit();
       const word = names.of(target);
       const x = word ?? under(...spot(e));
       if (x) choose(x, e, !!word);
-      else if (names.less()) refit();
     },
     { capture: true },
   );
@@ -422,11 +419,9 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       zones.map((zone) => {
         const { id, steps, goal } = zone;
         const route = routeOf(steps, goal !== null, unfolded.has(id));
-        // (one line less below is no reason to move everything)
-        const [edge, was] = [room(zone, route), edges.get(id)];
-        if (was && was.low > edge.low && was.low - edge.low < size.h / 5) edge.low = was.low;
+        const edge = room(zone, route);
         edges.set(id, edge);
-        const at = lay(route, names.needs(route, say), { ...size, ...edge, text: names.k }, maps.get(id)?.at);
+        const at = lay(route, names.needs(id, route, say), { ...size, ...edge, text: names.k }, maps.get(id)?.at);
         return [id, { route, at }];
       }),
     );

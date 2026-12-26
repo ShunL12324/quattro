@@ -62,7 +62,7 @@ const REST: Pose = {
 };
 const SIT = { up: -0.075, legA: -1.45, legB: -1.45 };
 /** What tells the most is a little larger than life: it has to be read from far. */
-const LARGER: Partial<Record<Joint, number>> = { sign: 1.18, mark: 1.3, glass: 1.75, book: 1.2, zed: 1.35, zed2: 1.35 };
+const LARGER: Partial<Record<Joint, number>> = { sign: 1.18, mark: 1.3, glass: 1.35, book: 1.2, zed: 1.35, zed2: 1.35 };
 /** Somebody waves this long, then only holds the sign. */
 const WAVE = 2.4;
 export const CHEER = 1.9;
@@ -382,7 +382,7 @@ class Figure {
     j.sign.rotation.z = 0.34;
     at("mark", 0.45, 0.96, 0.1);
     at("folder", 0, HIP + 0.13 + p.up, 0.3);
-    at("glass", 0.49, 0.28, 0.12);
+    at("glass", 0.43, 0.22, 0.2);
     at("zed", -0.46, 0.86, 0.1);
     at("zed2", -0.64, 1.1, 0.1);
     j.zed.rotation.z = j.zed2.rotation.z = 0.15;
