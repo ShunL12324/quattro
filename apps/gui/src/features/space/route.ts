@@ -20,12 +20,12 @@ import { clearing, core, type Edge, type Flat, lay, soft } from "./shaders";
 export const ROUTE = {
   dark: {
     done: "#5fd0b0",
-    open: "#8a93a3",
-    holds: "#dfe8ff",
+    open: "#868b92",
+    holds: "#e8edf5",
     full: "#b9f3df",
     ring: "#6fe0be",
-    rest: "#8a94a6",
-    wait: "#959dab",
+    rest: "#868b92",
+    wait: "#8f949b",
     shade: 0.3,
     halo: "#8fc0f5",
     stage: "#8fc0f5",
