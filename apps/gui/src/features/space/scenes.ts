@@ -125,7 +125,7 @@ function scene(team: Record<string, string>, threads: Thread[]): Scene {
 
 const TEAM = {
   ...{ ada: "lin", milo: "bo", nora: "chen", felix: "dawei", yuki: "fang", omar: "hao", lena: "jun" },
-  ...{ ravi: "mei", clara: "rui", christopher: "tao", 小林: "xiaoyu", 阿远: "yan", ines: "bo", tomas: "chen" },
+  ...{ ravi: "mei", clara: "rui", christopher: "tao", 小林: "xiaoyu", 阿远: "yan", ines: "bo", tomas: "chen" }, // i18n-ignore: made up
 };
 
 /** Eleven threads, fourteen members: a question to the boss, something stuck, something handed in, a thread that
@@ -189,18 +189,19 @@ export const many = scene(TEAM, [
     ],
   },
   {
-    ...{ id: 5, title: "小组件：桌面上直接看今天的天气", owner: "小林" },
-    goal: "手机桌面放一个小组件，不打开应用也能看到今天的天气",
-    people: { 小林: { at: ["edit", "widget/today.swift", 21], card: 53 }, 阿远: {} },
+    ...{ id: 5, title: "小组件：桌面上直接看今天的天气", owner: "小林" }, // i18n-ignore: made up
+    goal: "手机桌面放一个小组件，不打开应用也能看到今天的天气", // i18n-ignore: made up
+    people: { 小林: { at: ["edit", "widget/today.swift", 21], card: 53 }, 阿远: {} }, // i18n-ignore: made up
     steps: [
-      done(51, "确定三种尺寸各显示什么", "小林"),
-      done(52, "每小时在后台更新一次数据", "阿远", { after: [51] }),
-      doing(53, "画出三种尺寸，深色和浅色都要", "小林", { after: [51] }),
+      done(51, "确定三种尺寸各显示什么", "小林"), // i18n-ignore: made up
+      done(52, "每小时在后台更新一次数据", "阿远", { after: [51] }), // i18n-ignore: made up
+      doing(53, "画出三种尺寸，深色和浅色都要", "小林", { after: [51] }), // i18n-ignore: made up
       doing(54, "没有网络时显示上一次的天气和时间", "阿远", {
+        // i18n-ignore: made up
         after: [52],
-        ...says("finished", "阿远", 16, "没有网络时显示上一次的天气"),
+        ...says("finished", "阿远", 16, "没有网络时显示上一次的天气"), // i18n-ignore: made up
       }),
-      todo(55, "在三台手机上试用一天", [53, 54]),
+      todo(55, "在三台手机上试用一天", [53, 54]), // i18n-ignore: made up
     ],
   },
   {
@@ -282,6 +283,7 @@ export const branches = scene(TEAM, [
 
 /** Three members; a thread whose owner has no task of their own, one without any task, a task with parts, a dropped one. */
 export const small = scene({ ada: "lin", ben: "hao", 小雨: "xiaoyu" }, [
+  // i18n-ignore: made up
   { id: 1 },
   {
     ...{ id: 2, title: "Garden calendar", owner: "ada" },
@@ -297,19 +299,20 @@ export const small = scene({ ada: "lin", ben: "hao", 小雨: "xiaoyu" }, [
     ],
   },
   {
-    ...{ id: 3, title: "名字和图标", owner: "小雨" },
-    people: { 小雨: { at: ["search", "图标", 1] } },
+    ...{ id: 3, title: "名字和图标", owner: "小雨" }, // i18n-ignore: made up
+    people: { 小雨: { at: ["search", "图标", 1] } }, // i18n-ignore: made up
   },
 ]);
 
 /** Nothing goes on: one thread at rest, and one that has not begun. */
 export const quiet = scene({ ada: "lin", ben: "hao", 小雨: "xiaoyu" }, [
+  // i18n-ignore: made up
   { id: 1 },
   {
     ...{ id: 2, title: "Garden calendar", owner: "ada", goal: "What to sow, week by week" },
     steps: [done(21, "List of plants", "ben"), done(22, "Weeks", "ben", { after: [21] }), todo(23, "Print it", [22])],
   },
-  { ...{ id: 3, title: "名字和图标", owner: "小雨" } },
+  { ...{ id: 3, title: "名字和图标", owner: "小雨" } }, // i18n-ignore: made up
 ]);
 
 export const SCENES = { many, branches, small, quiet };
