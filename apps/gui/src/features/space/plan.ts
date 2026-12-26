@@ -263,6 +263,7 @@ function place(
   spare: number,
   low: boolean,
   was?: Kept,
+  rowsBefore = was?.rank,
 ): Plan {
   const { steps, ways: edges } = map;
   // how far a waiting step is from the front
@@ -310,7 +311,8 @@ function place(
       d: 60 * k,
       named,
       big: named && !done,
-      words: lines * line + (lines ? 20 * u : 0),
+      // (the words of a finished one stand beside it)
+      words: lines ? lines * line + 20 * u : named ? Math.max(0, 1.1 * line - 60 * k) : 0,
     };
   };
   const nodes = new Map<number, Node>();
@@ -326,7 +328,7 @@ function place(
   };
 
   // a row for each length of the waits before a step; one whose steps are all in the stone is none
-  const rank = ranked(map, was?.rank);
+  const rank = ranked(map, rowsBefore);
   const ranks = [...new Set(rank.values())].sort((a, b) => a - b);
   const known = (key: string) => was?.x.get(key);
   const rows = ranks.map((r) =>
@@ -662,8 +664,8 @@ export function arrange(map: Route, need: Map<number, number>, size: Panel, befo
   const long = (at: Plan) => (low ? at.front + at.d / 2 : at.d);
   // (the near end is seen larger than the middle)
   const scale = (at: Plan) => Math.min(w / (at.w * 1.04), h / (long(at) * SEEN * 1.08), 1.25);
-  const lay = (L: Level, s: number, spare = 0, was?: Kept) =>
-    place(map, need, L, w / s, (1.06 * (size.text ?? 1)) / s, spare, low, was);
+  const lay = (L: Level, s: number, spare = 0, was?: Kept, rank?: Map<number, number>) =>
+    place(map, need, L, w / s, (1.06 * (size.text ?? 1)) / s, spare, low, was, rank ?? was?.rank);
   // (a panel with height to spare gives it to the paths)
   const more = (at: Plan, s: number) => {
     const spare = h / (s * SEEN * 1.08) - long(at);
@@ -681,25 +683,31 @@ export function arrange(map: Route, need: Map<number, number>, size: Panel, befo
     if (at.split <= plan.split && scale(at) > s * 0.93 && scale(at) < s * 1.5) return { plan: at, L, s, spare };
   }
   const was = before?.plan.kept;
-  let best: { at: Plan; s: number; got: number; L: Level; cost: number } | undefined;
-  LEVELS.forEach((L, i) => {
-    // (names of finished steps are for short maps)
-    if (L.done && map.steps.size > 12) return;
-    for (let s = 1.1; s > 0.34; s *= 0.9) {
-      if (best && i + 2 * (1 - s) >= best.cost) break;
-      const at = lay(L, s);
-      const got = scale(at);
-      // (what does not fit at this scale is seen smaller than it was meant to be)
-      const cost = i + 2 * at.split + 2 * (1 - s) + 30 * Math.max(0, 0.97 - got / s);
-      if (!best || cost < best.cost) best = { at, s, got, L, cost };
-    }
-  });
-  const { L, s, got, at } = best!;
+  const search = (rank?: Map<number, number>) => {
+    let best: { at: Plan; s: number; got: number; L: Level; cost: number } | undefined;
+    LEVELS.forEach((L, i) => {
+      // (names of finished steps are for short maps)
+      if (L.done && map.steps.size > 12) return;
+      for (let s = 1.1; s > 0.2; s *= 0.9) {
+        if (best && i + 2 * (1 - s) >= best.cost) break;
+        const at = lay(L, s, 0, undefined, rank);
+        const got = scale(at);
+        // (what does not fit at this scale is seen smaller than it was meant to be)
+        const cost = i + 2 * at.split + 2 * (1 - s) + 30 * Math.max(0, 0.97 - got / s);
+        if (!best || cost < best.cost) best = { at, s, got, L, cost };
+      }
+    });
+    return best!;
+  };
+  // (the rows it had stay, unless other ones are much better)
+  const fresh = search();
+  const same = was && search(was.rank);
+  const { L, s, got, at } = same && same.cost < fresh.cost + 2 ? same : fresh;
   // the same order and as near as can be to where it was, at the new scale
   const k = before ? before.s / s : 1;
   const kept = was && {
     x: new Map([...was.x].map(([id, x]) => [id, x * k])),
-    rank: new Map(),
+    rank: at.kept.rank,
     rows: new Map(),
     box: at.kept.box,
   };

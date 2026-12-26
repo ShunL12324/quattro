@@ -114,8 +114,8 @@
   white-space: normal;
 }
 
-.space-zone em {
-  font-style: normal;
+.space-zone span {
+  white-space: normal;
 }
 
 /* a step: its plate in the picture and the words beside it are one button; the words are as large as the map reckons */
@@ -144,7 +144,6 @@
 
 .space-step em {
   color: var(--muted);
-  white-space: nowrap;
 }
 
 :is(.space-step.is-wait, .space-step.is-free, .space-step.is-done) span {
@@ -154,7 +153,7 @@
 .space-goal {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: end;
   font: var(--meta);
   line-height: calc(var(--text-meta) * 1.25);
   text-align: start;
@@ -168,6 +167,7 @@
 .space-goal b {
   font-weight: var(--weight-medium);
   color: var(--ink);
+  white-space: normal;
 }
 
 .space-goal span {
@@ -186,7 +186,7 @@
 }
 
 .space-hint :is(b, span) {
-  display: block;
+  white-space: normal;
 }
 
 .space-hint b:empty {
