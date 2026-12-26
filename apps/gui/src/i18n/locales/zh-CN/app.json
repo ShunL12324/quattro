@@ -43,10 +43,6 @@
     "resizePanel": "调整右侧面板宽度"
   },
   "pause": {
-    "pause": "暂停",
-    "tip": "成员停下并释放内存，不会丢失任何内容",
-    "project": "暂停 {{name}}",
-    "all": "暂停这台电脑上的所有项目",
     "paused": "已暂停",
     "allPaused": "已全部暂停",
     "somePaused_other": "{{count}} 个项目已暂停",
