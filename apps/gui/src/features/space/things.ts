@@ -225,9 +225,9 @@ export class Things {
   hand(who: string, to: string) {
     const all = [...this.people.values()].filter((o) => o.live);
     const [from, near] = [all.filter((o) => o.name === who), all.filter((o) => o.name === to)];
-    // (the two in the same thread, when they are)
-    const a = from.find((o) => near.some((p) => p.h === o.h)) ?? from[0];
-    const b = near.find((o) => o.h === a?.h) ?? near[0];
+    // (only within a thread: from one to another it would cross those between them, as if it were theirs)
+    const a = from.find((o) => near.some((p) => p.h === o.h));
+    const b = near.find((o) => o.h === a?.h);
     if (!a?.at || !b?.at || still()) return;
     this.sparks.push({ from: a, to: b, since: time(), tail: this.tail(true) });
   }
@@ -299,7 +299,14 @@ export class Things {
       if (n.all && !tiny && h.fit.s - n.all.s < 0.15) h.open = 1;
       else if (n.all && tiny && !n.focus) h.open = Math.min(h.open, smooth(0.15, 0.4, n.view.s - n.all.s));
     }
-    const flat = h.to.row && n.all ? 1 - smooth(0.15, 0.4, n.view.s - n.all.s) : 0;
+    // (they go to their steps on the way to where the map is as large as when it is alone)
+    const way = h.fit && n.all ? h.fit.s - n.all.s : 0;
+    const near = !n.all
+      ? 1
+      : way < 0.15
+        ? +(h === n.focus)
+        : smooth(0.05, Math.min(0.28, 0.7 * way), n.view.s - n.all.s);
+    const flat = h.to.row ? 1 - near : 0;
     ease(h, "flat", flat, 0.1);
     if (h.to.row) {
       ease(h, "rx", h.to.row.x, 0.24);

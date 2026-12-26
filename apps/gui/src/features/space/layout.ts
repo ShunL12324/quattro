@@ -291,7 +291,7 @@ function rows(cols: number, rows: number, size: Size, text: number, shapes: Shap
     return { ...place, w: wide, row };
   });
   // (a short way is not drawn larger than the others: its goal would lie on the next one)
-  const usual = 1.1 * places.map(({ k }) => k).sort((a, b) => a - b)[places.length >> 1];
+  const usual = 1.1 * places.map(({ k }) => k).sort((a, b) => a - b)[places.length >> 2];
   if (mw)
     for (const p of places)
       if (p.k > usual) Object.assign(p, { w: (p.w * usual) / p.k, d: (p.d * usual) / p.k, k: usual });
