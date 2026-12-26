@@ -8,7 +8,10 @@
   "facts": {
     "created": "Created",
     "updated": "Updated",
-    "finished": "Finished"
+    "finished": "Finished",
+    "outcome": "Outcome",
+    "checkpoints": "Checkpoints",
+    "result": "Result"
   },
   "noBody": "No description yet",
   "whyDropped": "Why it was dropped",
