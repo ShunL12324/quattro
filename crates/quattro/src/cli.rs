@@ -11,7 +11,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::model::{BOSS, CARD_STATUSES, Card, FormerMember, Group, Member, Message};
-use crate::prompts::{card_head, format_card, format_message, format_team_with, not_finished, short_count, waits};
+use crate::prompts::{
+    card_head, format_card, format_message, format_team_with, not_finished, not_linked, short_count, waits,
+};
 
 pub const DEFAULT_PORT: u16 = 47821;
 
@@ -1632,8 +1634,13 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
         CardCmd::Link { id, after } => patch(id, json!({ "link": after }))?,
         CardCmd::Unlink { id, after } => patch(id, json!({ "unlink": after }))?,
     };
-    println!("{}", format_card(&card, &all()?));
+    let all = all()?;
+    println!("{}", format_card(&card, &all));
     if added {
+        // (the thread's own list has it with its links)
+        if let Some(hint) = all.iter().find(|x| x.id == card.id).and_then(|x| not_linked(x, &all)) {
+            println!("{hint}");
+        }
         say_beside(c, &ctx.path("/beside"));
     }
     Ok(())
