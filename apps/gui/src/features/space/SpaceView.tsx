@@ -226,6 +226,7 @@ function useSay(model: Model): Say {
               : t(is === "bad" ? "space.blocked" : "space.handed"),
       waits: (threads) => t("threads.waitsOn", { threads }),
       holds: (thread) => t("space.holds", { thread }),
+      goal: (step) => t("space.goal", { step }),
       shares: (count, thread) => t("space.shares", { count, thread }),
     }),
     [now, t],

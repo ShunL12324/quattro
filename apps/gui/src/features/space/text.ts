@@ -40,7 +40,8 @@ export function rowsOf(text: string, width: number, measure: (t: string) => numb
   return { n, w: Math.min(width, Math.max(wide, measure(line.trimEnd()))) };
 }
 
-export function short(text: string, width: number, lines: number, measure: (t: string) => number): string {
+/** `least`: a phrase that ends before it is not enough, more of the text is wanted. */
+export function short(text: string, width: number, lines: number, measure: (t: string) => number, least = 11): string {
   const t = text.replace(/ \(.*?\)/g, "").trim();
   /** How many of the parts have room. It looks no further than that: a text can be a whole message. */
   const room = (parts: string[]) => {
@@ -68,7 +69,7 @@ export function short(text: string, width: number, lines: number, measure: (t: s
   const phrases = [...t.slice(0, near + 1).matchAll(/[:?;：？；]/g)].map((m) =>
     t.slice(0, m.index + (/[?？]/.test(m[0]) ? 1 : 0)),
   );
-  const phrase = phrases.filter((x) => x.length > 11 && fits(x)).pop();
+  const phrase = phrases.filter((x) => x.length > least && fits(x)).pop();
   if (phrase) return phrase;
   const cut = () => `${parts.join("").replace(/[\s:,.;：，。；]+$/, "")}…`;
   while (parts.length > 1 && !fits(cut())) parts.pop();
