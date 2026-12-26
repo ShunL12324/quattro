@@ -1260,6 +1260,9 @@ export interface Resources {
       "openStep": "Open the step";
     };
     "team": {
+      "office": "Office";
+      "list": "Members";
+      "view": "Office or list";
       "members": "Members";
       "free": "Free";
       "add": "Add a member";

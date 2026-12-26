@@ -1,0 +1,103 @@
+/* The headings in the side panel's upper half (heads.tsx): one left edge and one right edge for both, those of the
+ * rows under them. */
+.team-head,
+.tasks-head {
+  --head-inset: calc(var(--panel-pad) + var(--panel-inset));
+
+  flex: none;
+  min-width: 0;
+}
+
+/* the title's row is the headers' row over the whole window; Windows has its buttons at the right end of it */
+.team-head > .section-title {
+  height: var(--ledge);
+  min-height: var(--ledge);
+  margin: 0;
+  padding: var(--caption) var(--head-inset) 0;
+}
+
+.desktop.has-caption .team-head > .section-title {
+  padding-right: var(--caption-reserve);
+}
+
+.team-head .section-caption {
+  display: flex;
+  min-width: 0;
+}
+
+.desktop.has-caption .team-head .section-caption {
+  flex: none;
+}
+
+.team-count {
+  color: var(--dim);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+}
+
+.team-line {
+  display: flex;
+  align-items: center;
+  gap: var(--u5);
+  min-height: var(--hit-s);
+  padding: 0 var(--head-inset) var(--u4);
+}
+
+.team-counts {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  white-space: nowrap;
+}
+
+.team-counts > span + span::before {
+  margin: 0 var(--u3);
+  color: var(--off);
+  content: "·";
+}
+
+.team-counts > [data-tone="bad"] {
+  color: var(--bad);
+}
+
+.team-counts > [data-tone="warn"] {
+  color: var(--warn);
+}
+
+.team-line > .seg {
+  flex: none;
+}
+
+.team-line .seg button {
+  padding: 0;
+}
+
+.team-view {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 100%;
+}
+
+.tasks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--panel-head);
+  padding: 0 var(--head-inset);
+}
+
+.tasks-head h3 {
+  margin: 0;
+  color: var(--ink);
+  font: var(--item);
+}
+
+/* its words end where the rows end; the plate behind them reaches further */
+.tasks-head .btn {
+  margin-right: calc(-1 * var(--u4));
+}

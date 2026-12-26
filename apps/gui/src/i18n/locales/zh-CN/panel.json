@@ -80,6 +80,9 @@
     "openStep": "打开这一步"
   },
   "team": {
+    "office": "办公室",
+    "list": "成员",
+    "view": "办公室或列表",
     "members": "成员",
     "free": "空闲",
     "add": "添加成员",
