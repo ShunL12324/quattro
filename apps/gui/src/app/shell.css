@@ -189,11 +189,11 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .pin.multiple > .svgbox:last-child {
+  .pin.multiple > .svgbox:last-child > svg {
     transition: transform var(--step) var(--ease);
   }
 
-  .pin.multiple[aria-expanded="true"] > .svgbox:last-child {
+  .pin.multiple[aria-expanded="true"] > .svgbox:last-child > svg {
     transform: rotate(180deg);
   }
 
