@@ -148,7 +148,19 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const u = ground.material.uniforms;
     u.e.value.copy(eye.cam.position);
     u.r.value = eye.far;
-    const n: Now = { eye, view, goal, all, focus, hovered, P, R: ROUTE[dark ? "dark" : "light"], fog: far, dark };
+    const n: Now = {
+      eye,
+      view,
+      goal,
+      all,
+      focus,
+      hovered,
+      P,
+      R: ROUTE[dark ? "dark" : "light"],
+      fog: far,
+      dark,
+      doing: say.doing,
+    };
     things.step(n);
     return n;
   }
@@ -379,11 +391,12 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   function mapped({ zones }: Model): Maps {
     return new Map(
       zones.map((zone) => {
-        const { id, steps, goal } = zone;
+        const { id, steps, goal, people } = zone;
         const route = routeOf(steps, goal !== null, unfolded.has(id));
+        route.met = route.goal && people.some(({ at }) => at === null || !route.steps.has(at));
         const edge = room(zone, route);
         edges.set(id, edge);
-        const at = lay(route, names.needs(route, say), { ...size, ...edge, text: names.k }, maps.get(id)?.at);
+        const at = lay(route, names.needs(id, route, say), { ...size, ...edge, text: names.k }, maps.get(id)?.at);
         return [id, { route, at }];
       }),
     );

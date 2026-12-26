@@ -123,3 +123,14 @@ test("when steps are dropped, what is left is laid out as if it were new", () =>
   const left = without(jobs, (s) => s.id === 3 || s.id === 6);
   expect(spots(lay(left, lay(jobs)))).toEqual(spots(lay(left)));
 });
+
+test("whoever stands at the goal has room above it", () => {
+  const route = routeOf(plan(), true);
+  const above = (met: boolean) => {
+    const { plan: at } = arrange({ ...route, met }, words, panel);
+    const goal = at.nodes.get(GOAL)!;
+    return (goal.z + at.d / 2) / goal.k ** 0.8;
+  };
+  expect(above(true)).toBeGreaterThan(108 * 1.3);
+  expect(above(true)).toBeGreaterThan(above(false));
+});
