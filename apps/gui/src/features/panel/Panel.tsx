@@ -12,7 +12,7 @@ import { type Member } from "../../lib/api";
 import { actions, ChatGroup, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
 import { Seg } from "../../ui/Seg";
 import { Recruit } from "../members/Recruit";
-import { OfficeBand } from "../office/band/OfficeBand";
+import { OfficeBand, OfficeCounts } from "../office/band/OfficeBand";
 import { TeamHead, type TeamView } from "./heads";
 import { MemberList } from "./MemberList";
 import { PanelSplit } from "./PanelSplit";
@@ -76,11 +76,12 @@ function Team({ project, active }: { project: number; active: number }) {
         onFold={fold}
         onAdd={() => setAdding(true)}
         people={members}
+        counts={<OfficeCounts project={project} active={active} />}
       />
       {!folded && (
         <div className="team-body">
           {view === "office" ? (
-            <OfficeBand project={project} active={active} onTeam={() => show("list")} />
+            <OfficeBand project={project} active={active} />
           ) : (
             <MemberList key={active} groupId={active} members={members} forms={forms} />
           )}
