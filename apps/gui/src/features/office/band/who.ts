@@ -1,5 +1,4 @@
-// Who stands where on the office floor: a desk group for each thread in progress, the people at their desks there, the
-// Lead at their own while they sit at no thread's, and whoever is free on the sofas.
+// Who does what on the office floor: the threads in progress with those who work in them, and everybody else.
 import { type Group, type Member } from "../../../lib/api";
 import { projectOf, type Seen, type Standing, standingOf as threadStanding } from "../../../lib/threads";
 import { currentAction } from "../../runs/format";
@@ -13,15 +12,11 @@ export interface DeskGroup {
 export interface Band {
   /** The most urgent first; among equals the newest thread first, so a message moves nobody. */
   groups: DeskGroup[];
-  /** So many of them come before the Lead's own desk: those that need the boss, and the failed ones. */
-  ahead: number;
   people: Person[];
-  /** How many have nothing to do, wherever they sit: those under Free in the panel. */
-  free: number;
 }
 
+export const WORKS: Does[] = ["type", "read", "watch", "talk"];
 const URGENCY: Standing[] = ["asks", "quiet", "failed", "stopped", "working", "waits", "idle", "done"];
-const AHEAD: Standing[] = ["asks", "quiet", "failed"];
 export const FLOOR_STATE: Record<Standing, State> = {
   asks: "ask",
   quiet: "ask",
@@ -47,9 +42,9 @@ function doesOf(m: Member): Does {
   return kind === "read" || kind === "search" || kind === "web" ? "read" : kind === "run" ? "watch" : "type";
 }
 
-/** Somebody at work in several threads sits in each of them; the floor knows them by these names. */
-const another = (name: string, thread: number) => `${name}\n${thread}`;
-export const nameOf = (person: string) => person.split("\n")[0];
+/** Everybody has one desk: whoever does several things is seen at the first of these. */
+const FIRST: Does[] = ["ask", "talk", "type", "watch", "read", "stuck", "wait"];
+const rank = (does: Does) => (WORKS.includes(does) ? 1 : FIRST.indexOf(does));
 
 /** `threads`: as from `floorThreads`. `here`: the open thread, which always has its desks, empty ones once it is closed. */
 export function bandOf(
@@ -65,7 +60,6 @@ export function bandOf(
   const lead = team.find((m) => m.is_lead);
   const open = threads.filter((g) => !g.closed_at);
   const people: Person[] = [];
-  let free = 0;
   const at = new Set<number>();
   const named = new Map(threads.map((g) => [g.id, new Map(members[g.id]?.map((m) => [m.name, m]))]));
   for (const one of team) {
@@ -75,24 +69,24 @@ export function bandOf(
         return m ? [{ thread: g.id, m, does: doesOf(m) }] : [];
       })
       .sort((a, b) => a.thread - b.thread);
-    // (what the Lead does in main, they do at a desk of their own, which is there while they sit at no thread's)
+    // (what the Lead does in main is no thread's)
     const leads = one === lead;
-    const busy = seats.filter((s) => s.does !== "free" && !(leads && s.thread === main!.id));
-    const who = { figure: forms[one.name], ...(leads && { lead: true }) };
-    if (seats.every((s) => s.does === "free")) free++;
-    if (!busy.length) {
-      // after a turn they stay at their desk for a while: at the one of the last turn
-      const does = leads ? doesOf(one) : "free";
-      const last = seats
-        .filter((s) => (leads || s.thread !== main!.id) && s.m.last_turn_at && atThread(s.m, now))
-        .sort((a, b) => Date.parse(b.m.last_turn_at!) - Date.parse(a.m.last_turn_at!))[0];
-      const stays = does === "free" && last && last.thread !== main!.id ? last.thread : null;
-      people.push({ ...who, name: one.name, at: stays === null ? null : String(stays), does });
-      if (stays !== null) at.add(stays);
-    }
-    busy.forEach((s, i) => {
-      people.push({ ...who, name: i ? another(one.name, s.thread) : one.name, at: String(s.thread), does: s.does });
-      at.add(s.thread);
+    const [busy] = seats
+      .filter((s) => s.does !== "free" && !(leads && s.thread === main!.id))
+      .sort((a, b) => Number(b.thread === here) - Number(a.thread === here) || rank(a.does) - rank(b.does));
+    const does = busy?.does ?? (leads ? doesOf(one) : "free");
+    // (after a turn they stay with that thread for a while)
+    const [last] = seats
+      .filter((s) => (leads || s.thread !== main!.id) && s.m.last_turn_at && atThread(s.m, now))
+      .sort((a, b) => Date.parse(b.m.last_turn_at!) - Date.parse(a.m.last_turn_at!));
+    const thread = busy?.thread ?? (does === "free" && last?.thread !== main!.id ? last?.thread : undefined);
+    if (thread !== undefined) at.add(thread);
+    people.push({
+      name: one.name,
+      figure: forms[one.name],
+      at: thread === undefined ? null : String(thread),
+      does,
+      ...(leads && { lead: true }),
     });
   }
   const groups = threads
@@ -105,8 +99,20 @@ export function bandOf(
         b.g.id - a.g.id,
     )
     .map(({ g, standing }): DeskGroup => ({ id: g.id, standing }));
-  const ahead = groups.filter((g) => AHEAD.includes(g.standing)).length;
-  return { groups, ahead, people, free };
+  return { groups, people };
+}
+
+/** The floor in numbers: all of it, or one thread. */
+export function sumOf({ groups, people }: Band, thread: number | null = null) {
+  const count = (...does: Does[]) =>
+    people.filter((p) => does.includes(p.does) && (thread === null || p.at === String(thread))).length;
+  return {
+    working: count(...WORKS),
+    waiting: count("wait"),
+    stuck: count("stuck"),
+    free: count("free"),
+    asks: groups.filter((g) => g.standing === "asks" && (thread === null || g.id === thread)).length,
+  };
 }
 
 /** The project's main, its threads that are in progress, and the open one, whatever it is. */
@@ -136,12 +142,11 @@ export interface Held {
   name: string;
   /** The groups as they stood when it was answered. */
   order: number[];
-  ahead: number;
 }
 export function hold(band: Band, held: Held | null): Band {
   if (!held) return band;
   const rest = band.groups.filter((g) => g.id !== held.id);
   const groups = [...rest, { id: held.id, standing: "idle" as const }];
   const place = (id: number) => (held.order.includes(id) ? held.order.indexOf(id) : held.order.length);
-  return { ...band, groups: groups.sort((a, b) => place(a.id) - place(b.id)), ahead: held.ahead };
+  return { ...band, groups: groups.sort((a, b) => place(a.id) - place(b.id)) };
 }

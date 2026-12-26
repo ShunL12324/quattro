@@ -59,7 +59,6 @@
   "card_done_unmerged": "#card-{{card}} has work on {{branch}} that is not merged: @{{lead}} merges it, and that closes it.",
   "card_done_lead_only": "#card-{{card}} is closed by its assignee or by @{{lead}}.",
   "thread_closed": "This thread is done. Reopen it to go on.",
-  "thread_tasks_off": "This action needs task threads. You can open an ordinary thread here, or turn on “A thread is a task” in project settings.",
   "already_moved": "This message was moved already.",
   "thread_unfinished": "Something in this thread is not finished yet.",
   "main_stays": "The main thread cannot be marked as done.",

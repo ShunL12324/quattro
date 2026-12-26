@@ -26,6 +26,7 @@ const drawings = {
   invite:['邀请成员','M11.8 7.2a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM2.4 18.6q.5-4.7 5.8-4.7 5.2 0 6.2 4.4.3 1.7-1.4 1.7H3.8q-1.5 0-1.4-1.4Z','M18.2 6.8v7.4m-3.7-3.7h7.4','turn'],
   people:['成员','M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2.5 19q.4-4.5 6-4.5 4.5 0 5.5 4.5l-.5 1H3Z','M15 5a3.4 3.4 0 0 1 0 6.8M17 15q4 0 4 4h-4','right'],
   person:['个人资料','M5 20q-1 0-1-1 0-5 8-5t8 5q0 1-1 1Z','M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z','up'],
+  desk:['办公室','M2.5 14.5h19M5 14.5V21M19 14.5V21M6.5 14.5q.4-4.3 5.5-4.3t5.5 4.3','M15 5.4a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z','up'],
   crown:['组长','M6.5 20h11','M3 6.5 8.5 11 12 3l3.5 8L21 6.5 19 16.6H5Z','up'],
   next:['展开','','m8 4 8 8-8 8','right'],
   back:['返回','','m16 4-8 8 8 8','left'],
@@ -151,7 +152,7 @@ const facesInRelief={
   diff:'M12 4H5q-2 0-2 2v12q0 2 2 2h7Z',terminal:'M3 8V5q0-1.5 2-1.5h14q2 0 2 1.5v3Z',
   token:'M4 12q8 6 16 0v5q-8 6-16 0Z',timer:'M12 14V6q4 0 5 2Z'
 };
-const cutFace = new Set('pin crown eye person play stop flag commit grid fit star layers bolt inbox image'.split(' '));
+const cutFace = new Set('pin crown eye person desk play stop flag commit grid fit star layers bolt inbox image'.split(' '));
 // Separate the moving bevel from open strokes in the same drawing.
 const actionFaces={
   folder:'M3.2 18.3 5 11.5q.4-1.6 2-1.6h13q2.2 0 1.6 2.2l-1.8 6.2q-.5 1.7-2.4 1.7H5q-1.9 0-1.8-1.7Z',
@@ -206,7 +207,7 @@ const sections = {
   messaging: 'send at hash attach file image video volume volumeOff expand contract reply chat quote forward copy',
   tasks: 'tasks stage-queued stage-active stage-review stage-done stage-blocked beacon branch clock board',
   work: 'steps lamp wake process download tokens terminal code diff',
-  team: 'team recruit person',
+  team: 'team recruit person desk',
   actions: 'search plus close check chevron-down chevron-right arrow-right more retry stop pause play edit trash external filter pin library folder folder-open',
   system: 'dial sidebar panel bell theme warning link command',
   window: 'win-min win-max win-restore win-close',

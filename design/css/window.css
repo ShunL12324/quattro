@@ -8,7 +8,7 @@
   --rail: 216px;
   /* the rail folded to its icon column (App.tsx clips the wide rail to it while it folds) */
   --rail-compact: 60px;
-  --dock: clamp(330px, 27vw, 384px);
+  --dock: clamp(330px, 27vw, 480px);
   --page-pad: var(--u8);
   --ledge: var(--row-xl);
   --caption: var(--u4);
@@ -52,13 +52,13 @@
 }
 
 .desktop[style*="--dock-size"] {
-  --dock: clamp(252px, var(--dock-size), min(560px, calc(100vw - var(--rail) - 494px)));
+  --dock: clamp(252px, var(--dock-size), min(600px, calc(100vw - var(--rail) - 494px)));
 }
 
 /* Compact rail sizes its few column/header consumers directly instead of mutating --rail on
  * .desktop, so toggling .compact never triggers a full-tree inherited custom-property recalc. */
 .desktop.compact[style*="--dock-size"] {
-  --dock: clamp(252px, var(--dock-size), min(560px, calc(100vw - var(--rail-compact) - 494px)));
+  --dock: clamp(252px, var(--dock-size), min(600px, calc(100vw - var(--rail-compact) - 494px)));
 }
 
 .columns {

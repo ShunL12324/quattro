@@ -15,7 +15,7 @@ export type Row =
   | { kind: "events"; key: string; items: Message[]; tight: boolean }
   /** What one member said while working, between two messages. */
   | { kind: "asides"; key: string; items: Message[]; tight: boolean }
-  /** What members said to each other between two messages (new look). */
+  /** What members said to each other between two messages. */
   | { kind: "talk"; key: string; items: Message[]; tight: boolean };
 
 /** Notices that keep a line of their own: a failure and what came of a thread (they have actions), and the
@@ -28,8 +28,8 @@ const ordinary = (m: Message) => m.kind === "system" && !HELD.includes(noticeOf(
 /** What a message's row goes by: the id it was first shown under. */
 export const keyOf = (m: Message) => m.local ?? m.id;
 
-/** `among`: the members' names where their messages to each other fold (new look). */
-export function buildRows(shown: Message[], among?: ReadonlySet<string>): Row[] {
+/** `among`: the members' names whose messages to each other fold. */
+export function buildRows(shown: Message[], among: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
   let run: Message[] = [];
   // by member, so those at work side by side keep a line each
@@ -72,7 +72,7 @@ export function buildRows(shown: Message[], among?: ReadonlySet<string>): Row[] 
       run.push(m);
       continue;
     }
-    if (among && foldsAway(m, among)) {
+    if (foldsAway(m, among)) {
       talk.push(m);
       continue;
     }
@@ -86,7 +86,7 @@ export function buildRows(shown: Message[], among?: ReadonlySet<string>): Row[] 
 /** Said between members, not to the boss (quieter, and folded when long). */
 export const betweenMembers = (m: Message, names: ReadonlySet<string>) =>
   m.kind === "chat" && m.sender !== "boss" && !m.mentions.includes("boss") && m.mentions.some((n) => names.has(n));
-/** Of those, what the new look folds: not what came from another project or went to the boss's phone. */
+/** Of those, what folds: not what came from another project or went to the boss's phone. */
 export const foldsAway = (m: Message, names: ReadonlySet<string>) =>
   betweenMembers(m, names) && !m.meta?.from && !m.meta?.im;
 /** The members a message is for. */

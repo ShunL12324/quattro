@@ -1,12 +1,7 @@
-/* The office across the top of the middle column (the new look, #card-1202). `--floor` is its height, set on the
-   column by OfficeBand.tsx; the chat keeps that much space over its first message. */
+/* The office at the top of the side panel. */
 .band {
-  position: absolute;
-  z-index: var(--z-sticky);
-  top: var(--under-head);
-  right: 0;
-  left: 0;
-  height: var(--floor);
+  position: relative;
+  height: 100%;
 }
 
 .band-floor,
@@ -16,55 +11,80 @@
   overflow: hidden;
 }
 
-/* (where it goes on beyond a side, whatever is not whole there goes out of sight) */
-@property --out-left {
-  inherits: false;
-  initial-value: 0;
-  syntax: "<length>";
-}
-
-@property --out-right {
-  inherits: false;
-  initial-value: 0;
-  syntax: "<length>";
-}
-
-.band-floor[data-cut] {
-  mask-image: linear-gradient(
-    90deg,
-    transparent,
-    rgb(0 0 0 / 0.35) calc(var(--out-left) * 0.6),
-    black var(--out-left),
-    black calc(100% - var(--out-right)),
-    rgb(0 0 0 / 0.35) calc(100% - var(--out-right) * 0.6),
-    transparent
-  );
-  transition:
-    --out-left var(--shift),
-    --out-right var(--shift);
-}
-
 .band-words {
   pointer-events: none;
 }
 
-.band-words .band-place {
+.band-words :is(.band-place, .band-tag) {
   position: absolute;
   top: 0;
   left: 0;
   opacity: 0;
+  transition: opacity var(--fade);
 }
 
+/* over a head: who it is, and what they do */
+.band-tag {
+  display: flex;
+  gap: var(--tight);
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--sm);
+  border-radius: var(--radius-pill);
+  background: var(--surface-notice);
+  font: var(--meta);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.band-tag b {
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.band-tag span {
+  max-width: 128px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.band-tag[data-short] span {
+  position: absolute;
+  visibility: hidden;
+}
+
+.band-tag[data-does="ask"] span {
+  color: var(--warn);
+}
+
+.band-tag[data-does="stuck"] span {
+  color: var(--bad);
+}
+
+/* (without room for the words) */
+.band-tag[data-short][data-does="ask"] b {
+  color: var(--warn);
+}
+
+.band-tag[data-short][data-does="stuck"] b {
+  color: var(--bad);
+}
+
+/* at the desks of a thread: its name, and since when */
 .band-label {
-  display: grid;
-  justify-items: start;
+  display: flex;
+  gap: var(--u3);
+  align-items: center;
   min-width: 0;
+  max-width: 240px;
+  height: 100%;
+  padding: 0 var(--sm);
+  border-radius: var(--radius-pill);
+  background: var(--surface-notice);
   font: var(--label);
 }
 
 .band-label > * {
-  max-width: 100%;
-
   /* (a last letter is a little wider than its box) */
   padding: 0 var(--hair) 0 0;
   overflow: hidden;
@@ -72,11 +92,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: auto;
-}
-
-/* (one group in view: its name stands under the middle of it) */
-.band-words .band-label[data-here] {
-  justify-items: center;
 }
 
 .band-title {
@@ -92,6 +107,7 @@
 }
 
 .band-note {
+  flex: none;
   font: var(--meta);
   color: var(--dim);
 }
@@ -102,35 +118,6 @@
 
 .band-label[data-tone="warn"] .band-note {
   color: var(--warn);
-}
-
-.band-grip {
-  position: absolute;
-  right: 0;
-  bottom: -8px;
-  left: 0;
-  height: 12px;
-  outline: none;
-  cursor: ns-resize;
-  touch-action: none;
-}
-
-.band-grip::after {
-  content: "";
-  position: absolute;
-  top: 5px;
-  left: 50%;
-  width: 36px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--line-grip);
-  translate: -50%;
-  opacity: 0;
-  transition: opacity var(--fade);
-}
-
-.band-grip:is(:hover, :active, :focus-visible)::after {
-  opacity: 0.4;
 }
 
 .band-more {
@@ -248,34 +235,4 @@
 
 .band-heads button:last-child:not(:has(.av)) {
   margin-left: var(--u3);
-}
-
-/* ---- the chat goes on beneath the office: messages are gone before they reach its words, over two lines, so that no
-   half of one is read */
-:root[data-look="new"] .main-body .history {
-  --top: calc(var(--under-head) + var(--floor, 0px));
-  --fade-out: 40px;
-
-  scroll-padding-top: calc(var(--top) + var(--fade-out));
-  mask-image: linear-gradient(
-    transparent calc(var(--top) + 12px),
-    rgb(0 0 0 / 0.2) calc(var(--top) + 24px),
-    black calc(var(--top) + var(--fade-out)),
-    black calc(100% - var(--lg)),
-    transparent
-  );
-}
-
-:root[data-look="new"] .main-body .conversation:has(> .dock > .jump-latest:not([hidden])) > .history {
-  mask-image: linear-gradient(
-    transparent calc(var(--top) + 12px),
-    rgb(0 0 0 / 0.2) calc(var(--top) + 24px),
-    black calc(var(--top) + var(--fade-out)),
-    black calc(100% - var(--row-xl)),
-    transparent
-  );
-}
-
-:root[data-look="new"] .main-body .stream {
-  padding-top: calc(var(--under-head) + var(--floor, 0px) + var(--fade-out));
 }

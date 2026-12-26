@@ -3,7 +3,6 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { setPref } from "../lib/prefs";
 import { BootFailure, EmptyGroup, FirstGroup, LoadingGroups, OfflineBanner } from "./Launch";
 
 vi.mock("react-i18next", () => ({
@@ -84,22 +83,9 @@ describe("Launch states (D12)", () => {
     expect(el.querySelector('[role="status"]')?.textContent).toContain("shell.loadingGroups");
   });
 
-  it("EmptyGroup hides start CTA when remote host is readonly", () => {
-    const editable = render(<EmptyGroup />);
-    expect(editable.querySelector("button")).not.toBeNull();
-    act(() => root!.unmount());
-    root = null;
-    editable.remove();
-
-    const readonly = render(<EmptyGroup readonly />);
-    expect(readonly.querySelector("button")).toBeNull();
-  });
-
-  it("EmptyGroup is one line in the new look", () => {
-    setPref("newLook", true);
+  it("EmptyGroup is one line", () => {
     const el = render(<EmptyGroup />);
     expect([el.textContent, el.querySelector(".av, button")]).toEqual(["emptyLine", null]);
-    setPref("newLook", false);
   });
 
   it("OfflineBanner renders host status and timestamp", () => {

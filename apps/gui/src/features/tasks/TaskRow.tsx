@@ -23,6 +23,7 @@ const SUBTASKS = 20;
 export function TaskRow({
   card,
   cards,
+  thread,
   members,
   forms,
   busy,
@@ -31,7 +32,9 @@ export function TaskRow({
   cards: Card[];
   members: Teammate[];
   forms: Record<string, string>;
-  /** Members working now. */
+  /** The name of its thread, among those of other threads. */
+  thread?: string;
+  /** Members working now (`<group>:<name>`). */
   busy: Set<string>;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
@@ -59,7 +62,7 @@ export function TaskRow({
   const owner = card.assignee ?? t("unassigned");
   const waiting = done ? [] : (card.waiting_on ?? []);
   const isSelected = currentId === card.id;
-  const isRunning = card.status === "doing" && !!card.assignee && busy.has(card.assignee);
+  const isRunning = card.status === "doing" && !!card.assignee && busy.has(`${card.group_id}:${card.assignee}`);
 
   // a card pointed at (left its detail, or named elsewhere) comes into view; skip Activity reconnects
   // when returning to the tab with the same card already marked (#561)
@@ -276,7 +279,7 @@ export function TaskRow({
               setMenu({ cardId: card.id, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
             }
           }}
-          {...tip(`#${card.id}  ${card.title} · ${owner}`)}
+          {...tip([`#${card.id}  ${card.title}`, thread, owner].filter(Boolean).join(" · "))}
         >
           <span className="task-ring-box" aria-hidden="true">
             {done ? (
@@ -299,12 +302,8 @@ export function TaskRow({
             </small>
           )}
           <span className="task-owner">
-            {card.assignee ? (
-              <>
-                <small>{shownName(card.assignee)}</small>
-                <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} />
-              </>
-            ) : null}
+            {(thread || card.assignee) && <small className="clip">{thread ?? shownName(card.assignee!)}</small>}
+            {card.assignee && <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} />}
           </span>
         </button>
       )}
@@ -313,7 +312,7 @@ export function TaskRow({
         <div className="task-children" role="group" aria-label={t("subtasksOf", { title: card.title })}>
           {openShown.map((k) => {
             const kDone = k.status === "done";
-            const kRunning = k.status === "doing" && !!k.assignee && busy.has(k.assignee);
+            const kRunning = k.status === "doing" && !!k.assignee && busy.has(`${k.group_id}:${k.assignee}`);
             const kOwner = k.assignee ?? t("unassigned");
             return (
               <div
