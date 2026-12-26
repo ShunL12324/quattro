@@ -2,10 +2,11 @@
 // two looks can be put side by side (compare.mjs). No daemon runs and nothing leaves the page.
 //
 //   pnpm look OUT [--app <apps/gui of another checkout>] [--only pictures|film] [--scene <words>] [--theme paper]
-//             [--locale zh-CN] [--members 40] [--size 2560x1440]
+//             [--locale zh-CN] [--members 40] [--size 2560x1440] [--reduced]
 //
 // `--members 3` or `--members 40` gives it a smaller or larger team, `--quiet` one mostly at rest with much finished work.
-// `--scene` takes only the screens and moments with these words in their name (several with commas); `--theme paper` films in light.
+// `--scene` takes only the screens and moments with these words in their name (several with commas); `--theme paper` films in light,
+// `--reduced` films with the app's reduced motion.
 // The film needs ffmpeg.
 //
 // The film is made picture by picture: the page's clock and its animations go on by a 60th of a second, then a
@@ -30,7 +31,7 @@ const scene = arg("--scene");
 const locale = arg("--locale") ?? "en";
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
   console.error(
-    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--quiet] [--size 2560x1440]",
+    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--quiet] [--size 2560x1440] [--reduced]",
   );
   process.exit(2);
 }
@@ -58,7 +59,7 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
     (prefs) => {
       localStorage.setItem("quattro.prefs", JSON.stringify(prefs));
     },
-    { locale, theme, motion: "full" },
+    { locale, theme, motion: process.argv.includes("--reduced") ? "reduce" : "full" },
   );
   const members = Number(arg("--members"));
   if (members) await context.addInitScript((n) => (window.lookMembers = n), members);
