@@ -77,13 +77,26 @@ test("an owner without a task, a task with parts, a dropped one, a thread withou
 test("a question that belongs to no task has a place of its own, and counts as no task", () => {
   const { read, project, forms } = small;
   const [asks] = many.read.asks[3];
-  const mine = { ...asks, id: 5, sender: "小雨" };
+  const mine = { ...asks, id: 5, sender: "小雨" }; // i18n-ignore: made up
   const groups = read.groups.map((g) => (g.id === 3 ? { ...g, waiting: 1 } : g));
   const z = zone(modelOf({ ...read, groups, asks: { 3: [mine] } }, project, forms, null), 3);
-  expect(z).toMatchObject({ total: 0, held: { is: "ask", who: "小雨" }, steps: [{ id: -3.5, state: "ask" }] });
-  expect(at(z, "小雨")?.at).toBe(-3.5);
+  expect(z).toMatchObject({ total: 0, held: { is: "ask", who: "小雨" }, steps: [{ id: -3.5, state: "ask" }] }); // i18n-ignore: made up
+  expect(at(z, "小雨")?.at).toBe(-3.5); // i18n-ignore: made up
   // (not read yet: that it asks is known, and nothing is made up)
   expect(zone(modelOf({ ...read, groups }, project, forms, null), 3).held).toMatchObject({ is: "ask", says: "" });
+});
+
+test("in Headquarters who only waits, without a task, is not seen", () => {
+  const { read, project, forms } = many;
+  const wait = { kind: "wakeup", what: "", since: "2026-01-01T00:00:00Z" } as const;
+  const waiting = { ...wait, until: null, wakeup: 1, card: null, pid: null };
+  const team = read.members[project].map((m): Member => ({ ...m, status: "idle", action: null, waiting }));
+  const none = {
+    ...{ ...read, liveRuns: {}, asks: {} },
+    members: { ...read.members, [project]: team },
+    cards: { ...read.cards, [project]: [] },
+  };
+  expect(modelOf(none, project, forms, null).zones.some((z) => z.id === project)).toBe(false);
 });
 
 test("nothing going on: nobody does anything, nothing is held up", () => {

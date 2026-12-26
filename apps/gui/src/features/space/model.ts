@@ -107,6 +107,8 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
   for (const z of zones) z.people = z.people.filter(({ one }) => strength(one) === most.get(one.name));
 
   // (Headquarters is no piece of work: only what goes on there is seen. A talk that rests is not seen either)
+  for (const z of zones)
+    if (z.goal === null) z.people = z.people.filter(({ one, at }) => at !== null || strength(one) === 2);
   zones = zones.filter(({ id, steps, people, goal, held, standing }) =>
     goal === null
       ? steps.length || people.some((p) => strength(p.one) === 2)
