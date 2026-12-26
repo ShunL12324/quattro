@@ -213,13 +213,28 @@
 }
 .profile-setup-head svg {
   color: var(--dim);
-  transition: rotate var(--shift) var(--ease);
+  transition: rotate var(--step) var(--ease);
 }
 .profile-setup-head[aria-expanded="true"] > .fill ~ .svgbox svg {
   rotate: 180deg;
 }
+.profile-setup {
+  gap: 0;
+}
 .profile-setup-rows {
+  gap: var(--u5);
   padding-top: var(--u4);
+}
+.profile-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--u4);
+  align-items: start;
+}
+@container (max-width: 440px) {
+  .profile-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .profile-end {
   display: flex;
@@ -227,38 +242,111 @@
   padding-top: var(--u2);
 }
 
-.profile .panel-card .row-setting + .row-setting {
-  border-top: var(--divider-row);
-  padding-top: var(--u4);
-}
+/* reset global settings.css .row-setting rules: member settings separate by space, not lines */
 .profile .panel-card .row-setting {
-  gap: var(--u4);
+  gap: var(--u2);
+  padding: 0;
+  border-top: 0;
 }
-.profile .panel-card .row-setting > .fill {
-  font: var(--label);
-  color: var(--body-ink);
-}
-.profile .panel-card .row-setting > .fill small {
-  font: var(--meta);
-  color: var(--dim);
-}
-.profile .panel-card .row-setting > :is(.select, input) {
-  width: min(56%, 220px);
-  flex: none;
+.profile .panel-card .row-setting + .row-setting {
+  border-top: 0;
+  padding-top: 0;
 }
 .profile .panel-card .row-setting--stack {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--u3);
+  gap: var(--u2);
+  min-width: 0;
+}
+.profile .panel-card .row-setting--stack > :is(.seg, .select, input, textarea) {
+  width: 100%;
+  max-width: 100%;
+  flex: none;
 }
 .profile .panel-card .row-setting--stack textarea {
-  width: 100%;
-  min-height: 76px;
+  min-height: 84px;
   resize: vertical;
+}
+.profile .panel-card .row-setting--inline {
+  gap: var(--u4);
+  padding-top: var(--u3);
+}
+.profile .panel-card .row-setting-label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  min-width: 0;
+}
+.profile .panel-card .row-setting-k {
+  font: var(--label);
+  color: var(--body-ink);
+}
+.profile .panel-card .row-setting-k .line {
+  gap: var(--u2);
+}
+.profile .panel-card .row-setting-d {
+  font: var(--meta);
+  color: var(--dim);
+}
+.profile .panel-card .row-setting-error {
+  font: var(--meta);
+  color: var(--bad);
+}
+.profile .panel-card .row-setting--figure {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.profile-figure-toggle {
+  gap: var(--u2);
+  color: var(--muted);
+}
+.profile-figure-toggle:hover:not(:disabled),
+.profile-figure-toggle[aria-expanded="true"] {
+  color: var(--ink);
+}
+.profile-figure-toggle > .svgbox svg {
+  color: var(--dim);
+  transition: rotate var(--step) var(--ease);
+}
+.profile-figure-toggle[aria-expanded="true"] > .svgbox svg {
+  rotate: 180deg;
+}
+.profile-figure-body {
+  padding-top: var(--u3);
 }
 .profile .session-reset {
   min-width: calc(6em + var(--xl) + 2 * var(--sm));
+}
+/* align PaneState flush with flat profile sections; keep inset inside runlog */
+.profile .pane-state {
+  padding-inline: 0;
+}
+.profile .runlog .pane-state {
+  padding: var(--u4);
+}
+/* ModelPicker failure inside Select menu: one quiet block instead of duplicate text + bar */
+.model-fail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--u2);
+  padding: var(--u4) var(--row-pad);
+}
+.model-fail > p {
+  margin: 0;
+  font: var(--label);
+  color: var(--body-ink);
+}
+.model-fail > small {
+  font: var(--meta);
+  color: var(--bad);
+  overflow-wrap: anywhere;
+}
+.model-fail > .btn {
+  margin-top: var(--u1);
 }
 /* Current turn & context summary cards */
 .profile .panel-card .usage {
@@ -307,11 +395,12 @@
 }
 .profile .run-row {
   display: flex;
-  align-items: center;
-  gap: var(--u3);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--u1);
   width: 100%;
   min-height: var(--hit);
-  padding: 0 var(--u3);
+  padding: var(--u2) var(--u3);
   border: 0;
   border-radius: var(--r-row);
   background: transparent;
@@ -319,7 +408,13 @@
   color: var(--body-ink);
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--snap);
+  transition: background-color var(--touch) var(--ease);
+}
+.profile .run-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
 }
 .profile .run-row:hover {
   background: var(--surface-hover);
@@ -333,7 +428,7 @@
 .profile .run-row .run-chevron {
   flex: none;
   color: var(--dim);
-  transition: rotate var(--short) var(--ease);
+  transition: rotate var(--step) var(--ease);
 }
 .profile .run-row[aria-expanded="true"] .run-chevron {
   rotate: 90deg;
@@ -370,12 +465,11 @@
   font-variant-numeric: var(--numbers);
   color: var(--dim);
 }
-.profile .run-row small.run-error {
-  flex: 0 1 auto;
-  max-width: 38%;
-  margin-right: var(--u3);
+.profile .run-row .run-error {
+  padding-left: calc(12px + 15px + 2 * var(--u3));
   font: var(--meta);
   color: var(--bad);
+  overflow-wrap: anywhere;
 }
 .profile .runs-quiet {
   padding: var(--u2) var(--u3);
@@ -387,11 +481,16 @@
   margin-left: var(--u1);
 }
 
+/* frameless surface, single scroll area with the dialog (#card-1301) */
 .profile .runlog {
   margin: var(--u2) var(--u3) var(--u3);
   border-radius: var(--r-code);
   background: var(--surface-inner);
-  box-shadow: var(--edge-code);
+}
+.profile .runlog--pending {
+  display: grid;
+  align-items: center;
+  min-height: 112px;
 }
 .profile .runlog--empty {
   padding: var(--u5);
@@ -410,10 +509,8 @@
 .profile .runlog-steps {
   display: grid;
   gap: var(--u1);
-  max-height: 420px;
   margin: 0;
   padding: var(--u3) var(--u4) var(--u4);
-  overflow: auto;
   list-style: none;
 }
 .profile .runlog-step {
@@ -453,10 +550,8 @@
   cursor: pointer;
 }
 .profile .log {
-  max-height: 360px;
   margin: 0;
   padding: var(--u4);
-  overflow: auto;
   border-radius: var(--r-inline);
   background: var(--surface-sunken);
   font: var(--code);
@@ -468,7 +563,6 @@
   background: transparent;
 }
 .profile .runlog-body .log {
-  max-height: 240px;
   margin-top: var(--u2);
 }
 

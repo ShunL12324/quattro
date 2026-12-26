@@ -91,27 +91,33 @@ export function QuotaBars({ snapshot }: { snapshot: QuotaSnapshot | undefined })
           <span>{t("quota.scriptFailed", { error: daemonErrorText(snapshot.error) })}</span>
         </div>
       )}
-      {snapshot.windows.map((w, i) => (
-        <Fragment key={i}>
-          {/* a model group's windows sit under its name (Antigravity) */}
-          {w.group && w.group !== snapshot.windows[i - 1]?.group && <span className="quota-group clip">{w.group}</span>}
-          <div className={`quota-window ${(w.used_pct ?? 0) >= NEAR ? "near" : ""}`}>
-            <span className="quota-label clip">{windowLabel(w)}</span>
-            {w.used_pct == null ? (
-              <span />
-            ) : (
-              <span className="meter-bar" aria-hidden="true">
-                <i style={{ transform: `scaleX(${Math.min(100, w.used_pct) / 100})` }} />
-              </span>
-            )}
-            <span className="quota-used">{usedText(w)}</span>
-            <span className="quota-reset">
-              {w.resets_at ? t("quota.resets", { when: resetText(w.resets_at, now) }) : ""}
-            </span>
-          </div>
-        </Fragment>
-      ))}
-      <small className="quota-facts">{facts.join(" · ")}</small>
+      {snapshot.windows.length > 0 && (
+        <div className="quota-list">
+          {snapshot.windows.map((w, i) => (
+            <Fragment key={i}>
+              {/* a model group's windows sit under its name (Antigravity) */}
+              {w.group && w.group !== snapshot.windows[i - 1]?.group && (
+                <span className="quota-group clip">{w.group}</span>
+              )}
+              <div className={`quota-window ${(w.used_pct ?? 0) >= NEAR ? "near" : ""}`}>
+                <span className="quota-label clip">{windowLabel(w)}</span>
+                {w.used_pct == null ? (
+                  <span />
+                ) : (
+                  <span className="meter-bar" aria-hidden="true">
+                    <i style={{ transform: `scaleX(${Math.min(100, w.used_pct) / 100})` }} />
+                  </span>
+                )}
+                <span className="quota-used">{usedText(w)}</span>
+                <span className="quota-reset">
+                  {w.resets_at ? t("quota.resets", { when: resetText(w.resets_at, now) }) : ""}
+                </span>
+              </div>
+            </Fragment>
+          ))}
+        </div>
+      )}
+      {facts.length > 0 && <small className="quota-facts">{facts.join(" · ")}</small>}
     </div>
   );
 }

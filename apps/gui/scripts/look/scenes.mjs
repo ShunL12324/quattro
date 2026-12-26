@@ -1,5 +1,7 @@
 // What shoot.mjs takes: the screens as pictures, and the moments of the film. `w` is its window (page, point, click, run).
 
+import { MEMBER_MOMENTS, MEMBER_SCREENS } from "./pages-members.mjs";
+
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 const tab = (w, name) => w.page.locator(".panel-tabs:visible [role=tab]", { hasText: name });
 const task = (w, title) => at(w, ".task-card .task-body", title);
@@ -271,6 +273,7 @@ export const SCREENS = [
       await w.page.keyboard.type("zzz");
     },
   },
+  ...MEMBER_SCREENS,
 ];
 
 /** Each begins on the main window and has its length, so that two films stay in step. */
@@ -428,4 +431,5 @@ export const MOMENTS = [
       await w.point(at(w, ".history"));
     },
   },
+  ...MEMBER_MOMENTS,
 ];
