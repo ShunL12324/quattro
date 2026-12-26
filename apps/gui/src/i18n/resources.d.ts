@@ -126,7 +126,7 @@ export interface Resources {
       };
       "kind": {
         "group": "Project";
-        "thread": "thread";
+        "thread": "Thread";
         "member": "Member";
         "task": "Task";
         "library": "Knowledge";
@@ -1001,8 +1001,12 @@ export interface Resources {
     };
     "runLog": {
       "empty": "No log yet";
+      "loading": "Loading log…";
+      "failed": "The log couldn't be read.";
       "steps_one": "{{count}} step";
       "steps_other": "{{count}} steps";
+      "lastSteps_one": "Last {{count}} step";
+      "lastSteps_other": "Last {{count}} steps";
       "showSteps": "Steps";
       "showRaw": "Raw log";
       "output": "Output";
@@ -1235,6 +1239,7 @@ export interface Resources {
       "updates": "Updates";
       "about": "About";
       "engines": "Engines";
+      "statistics": "Statistics";
     };
     "notifications": {
       "title": "Notifications";
@@ -1481,6 +1486,55 @@ export interface Resources {
         "rights": "If you allow it, it can see and use this computer's projects as you: read, write, answer decisions and update tasks. It cannot delete projects, use message channels or change remote control.";
       };
     };
+    "stats": {
+      "rangeLabel": "Time range";
+      "range": {
+        "today": "Today";
+        "7d": "7 days";
+        "30d": "30 days";
+        "all": "All";
+      };
+      "newTokens": "New tokens";
+      "cacheRead": "Read from cache";
+      "tipNew": "New tokens: {{amount}}";
+      "tipBreakdown": "Input {{input}} · Cache write {{write}} · Output {{output}}";
+      "tipCache": "Read from cache: {{amount}}";
+      "allUnreported_one": "No token counts reported in this range ({{count}} turn).";
+      "allUnreported_other": "No token counts reported in this range ({{count}} turns).";
+      "someUnreported": "{{unreported}} of {{turns}} turns did not report token usage.";
+      "waveAria": "Token usage wave over time. Use left and right arrow keys to inspect each time bucket.";
+      "waveNone": "No reported token usage in this range";
+      "perHour": "hr";
+      "perDay": "day";
+      "perWeek": "wk";
+      "peakLabel": "Peak {{amount}} / {{unit}}";
+      "weekOf": "Week of {{date}}";
+      "cacheShort": "{{amount}} cached";
+      "bucketEmpty": "No reported usage";
+      "enginesHeading": "Engines";
+      "modelsHeading": "Models";
+      "threadsHeading": "Threads";
+      "notReported": "Not reported";
+      "notReportedTurns_one": "Not reported · {{count}} turn";
+      "notReportedTurns_other": "Not reported · {{count}} turns";
+      "notReportedTip_one": "This engine did not report token usage ({{count}} turn).";
+      "notReportedTip_other": "This engine did not report token usage ({{count}} turns).";
+      "turnsTip_one": "{{count}} turn";
+      "turnsTip_other": "{{count}} turns";
+      "turnsPartialTip": "{{turns}} turns ({{unreported}} not reported)";
+      "modelNotKept": "Model not kept";
+      "modelsSince": "Models are counted since {{date}}.";
+      "claudeSubagents": "Claude's subagents are not counted.";
+      "headquarters": "Headquarters";
+      "emptyNeverTitle": "No usage recorded yet";
+      "emptyNeverCopy": "Token counts will appear here after your agents finish their first turns.";
+      "emptyRangeTitle": "No usage in this range";
+      "emptyRangeCopy": "Try a wider time range to see earlier activity.";
+      "loading": "Loading token statistics…";
+      "errorTitle": "Could not load statistics";
+      "unsupportedTitle": "This version of Quattro cannot count yet";
+      "unsupportedCopy": "Update the background service to see token usage statistics.";
+    };
   };
   "tasks": {
     "overtaken": "Somebody changed this task while you were writing. Saving puts your text in place of theirs.";
@@ -1517,6 +1571,12 @@ export interface Resources {
     "waitsOn": "waits on {{ids}}";
     "waitsOnDetail": "Waiting on #{{id}}";
     "waitsOnTitle": "Blocked until {{ids}} finished";
+    "waitsFor": "Waits for";
+    "answer": "Answer";
+    "openInChat": "View in chat";
+    "openLog": "Open log";
+    "bodyLoading": "Loading description…";
+    "bodyFailed": "The description couldn't be read.";
     "progress": "{{done}} of {{total}} subtasks done";
     "parentHint": "The parent is done when all its subtasks are.";
     "subtasksOf": "Subtasks of {{title}}";

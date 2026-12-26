@@ -73,17 +73,39 @@
 
   /* ---------------------------------------------------------------- the header */
   .hq-back {
-    display: flex;
+    display: inline-flex;
     flex: none;
     align-items: center;
     gap: var(--u2);
+    height: var(--hit-s);
+    padding: 0 var(--u2) 0 var(--u3);
+    margin-left: calc(-1 * var(--u3));
+    border-radius: var(--r-button);
     color: var(--dim);
-    font: var(--body);
+    font: var(--title);
+    font-weight: var(--weight-regular);
+    letter-spacing: -0.02em;
+    transition:
+      background-color var(--touch),
+      color var(--touch);
+  }
+
+  .hq-back > svg {
+    color: var(--off);
     transition: color var(--touch);
   }
 
   .hq-back:not(:disabled):hover {
-    background: none;
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
+
+  .hq-back:not(:disabled):hover > svg {
+    color: var(--muted);
+  }
+
+  .hq-back:not(:disabled):active {
+    background: var(--surface-press);
     color: var(--ink);
   }
 
@@ -107,7 +129,7 @@
   }
 
   /* under the title, where the window has no room for the column */
-  .thread-pop:popover-open {
+  .thread-pop:is(:popover-open, .leaving) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -125,5 +147,20 @@
 
   .thread-pop > .hq {
     padding-inline: 0;
+  }
+
+  /* paused state in the rail foot (PauseRow.tsx): warm cue matching the chat's paused bar */
+  .rail .pause-row {
+    color: var(--warn);
+  }
+
+  .rail .pause-row:is(:hover, :focus-visible) {
+    color: var(--warn);
+  }
+
+  .rail .pause-row .pause-go {
+    flex: none;
+    color: var(--ink);
+    font-weight: var(--weight-medium);
   }
 }
