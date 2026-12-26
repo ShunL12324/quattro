@@ -22,8 +22,8 @@ test("threads never lie over each other, and all of them are in the panel", () =
       all.forEach((a, i) => {
         const [x0, y0] = probe.at(a.x - a.w / 2, 0, a.z - a.d / 2);
         const [x1, y1] = probe.at(a.x + a.w / 2, 0, a.z + a.d / 2);
-        expect(Math.min(x0, y0)).toBeGreaterThan(-24);
-        expect(x1).toBeLessThan(size.w + 24);
+        expect(Math.min(x0, y0)).toBeGreaterThan(-1);
+        expect(x1).toBeLessThan(size.w + 1);
         expect(y1).toBeLessThan(size.h + 1);
         for (const b of all.slice(i + 1))
           expect(Math.abs(a.x - b.x) > (a.w + b.w) / 2 || Math.abs(a.z - b.z) > (a.d + b.d) / 2).toBe(true);

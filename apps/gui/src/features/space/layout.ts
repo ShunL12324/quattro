@@ -122,7 +122,9 @@ export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size
     const [back, front, middle] = [y - mh / 2, y + mh / 2, y].map((y) => probe.floor(x, y)!);
     // (the same size on the screen, whether it is near or far)
     const px = probe.at(middle.x + 1, 0, middle.z)[0] - x;
-    const [wide, deep] = [mw / px, front.z - back.z];
+    // (what is near is larger: also its near corners stay in the cell)
+    const [left, right] = [x - mw / 2, x + mw / 2].map((x) => probe.floor(x, y + mh / 2)!.x);
+    const [wide, deep] = [2 * Math.min(middle.x - left, right - middle.x), front.z - back.z];
     const k = Math.min(wide / (w + 30), deep / (d + 50), s / px);
     places.set(id, { x: middle.x, z: (front.z + back.z) / 2, w: wide, d: deep, k });
   }
