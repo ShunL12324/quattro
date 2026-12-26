@@ -36,7 +36,7 @@
             { scale: "1", opacity: 1 },
           ],
           "step",
-          "settle",
+          "ease",
           j * 6,
         );
     }

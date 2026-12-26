@@ -21,6 +21,58 @@
 .desktop:has(.columns.inspecting) .panel-toggle {
   visibility: hidden;
 }
+.desktop .sheet-dialog[data-dialog="finished"] {
+  width: min(680px, 94%);
+}
+/* The sheet is solid from the first frame. Keep the veil separate from its content. */
+.desktop .shade:not(.media-demo) {
+  background: transparent;
+  animation: none;
+}
+.desktop .shade:not(.media-demo)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--surface-veil);
+  animation: appear var(--fade) var(--ease);
+}
+.desktop .shade:not(.media-demo).replaced::before,
+.desktop .shade > .sheet-dialog {
+  animation: none;
+}
+.desktop .shade > .sheet-dialog > * {
+  animation: arrive var(--fade) var(--ease);
+}
+/* The previews keep these native popovers mounted. Reverse in place if interrupted. */
+:is(.action-pop, .select-pop)[popover] {
+  opacity: 0;
+  translate: var(--menu-offset);
+  transition:
+    translate var(--touch) var(--exit),
+    opacity var(--touch) var(--exit),
+    display var(--touch) allow-discrete,
+    overlay var(--touch) allow-discrete;
+}
+:is(.action-pop, .select-pop)[popover]:popover-open {
+  opacity: 1;
+  translate: none;
+  animation: none;
+  transition-duration: var(--fade);
+  transition-timing-function: var(--ease);
+}
+@starting-style {
+  :is(.action-pop, .select-pop)[popover]:popover-open {
+    opacity: 0;
+    translate: var(--menu-offset);
+  }
+}
+.shade :is(.action-pop, .select-pop, .menu) {
+  --dim: var(--text-4);
+  background: var(--surface-over);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 /* The app's dialogs set the root's data-dialog-open instead (window.css). */
 .desktop:has(.shade) :is(.group-head h2, .profile-in h1) {
   font-weight: 400;
@@ -77,7 +129,7 @@
   display: none;
 }
 [data-page="loading"] .blank .ic-stage-active {
-  animation: turn 1s linear infinite;
+  animation: turn var(--spin) linear infinite;
 }
 /* Reserve the longest state label, a 16px icon and the control's normal gap. */
 .btn:is([data-act="copyCode"], [data-act="copySample"], [data-act="reconnect"], [data-act="devices"],

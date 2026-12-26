@@ -4,6 +4,7 @@ Q.sections.components = (el) => {
     part,
     sample,
     member,
+    paneState,
     waits,
     card,
     cards,
@@ -36,7 +37,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "成员行",
-      "收起时行高 36 px，展开和收起时圆角始终为 8 px。点击任一行或用键盘确认，均在原处展开，再按一次收起。进度环表示工作中，时钟表示等待。时间每分钟刷新，工作时另有步数和累计 token。负责人常显。失败或停止后可从成员详情重试。",
+      "姓名旁显示职责，状态与时间靠右。在应用内，点成员打开同一个详情窗口。下列例子可原位展开，方便对照工作、等待和空闲时的内容。",
       pair(
         side(
           "常态与工作中",
@@ -92,7 +93,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "任务卡",
-      "每行 36 px，标题单行截尾，进度、依赖和负责人头像靠右。仅列出未完成子任务，左侧对齐父任务标题。分组标题只留本组数量和箭头，悬停或聚焦显示全组任务的总进度。待决定属于负责人发出的请求，受阻只说明任务状态。悬停或聚焦看编号与完整标题，点开查看正文与全部子任务。",
+      "每行 32 px，标题单行截尾，进度、依赖和负责人头像靠右。仅列出未完成子任务，左侧对齐父任务标题。分组标题只留本组数量和箭头，悬停或聚焦显示全组任务的总进度。待决定属于负责人发出的请求，受阻只说明任务状态。悬停或聚焦看编号与完整标题，点开查看正文与全部子任务。",
       pair(
         side(
           "待开始 · 进行中 · 已完成",
@@ -115,8 +116,8 @@ Q.sections.components = (el) => {
       ),
     ) +
     part(
-      "侧栏群行",
-      "群图标随群的固定编号分配，改名和重新排序时保持原样。窄栏、群标题、搜索和跨群消息共用，跨群消息加链接角标。36 px 行高。当前群用明亮名称和柔和底色标记，悬停只变底色。普通未读用灰色数字。提到你的 @ 和待决定用琥珀色，收起左栏时显示琥珀圆点。群名截尾，悬停看全名。",
+      "侧栏项目行",
+      "项目图标随项目的固定编号分配，改名和重新排序时保持原样。窄栏、项目标题、搜索和跨项目消息共用，跨项目消息加链接角标。32 px 行高。当前项目用明亮名称和柔和底色标记，悬停只变底色。普通未读用灰色数字。提到你的 @ 和待决定用琥珀色，收起左栏时显示琥珀圆点。项目名截尾，悬停看全名。",
       pair(
         side(
           "本机",
@@ -127,7 +128,7 @@ Q.sections.components = (el) => {
         ),
         side(
           "远程与待决定",
-          `<div class="line meta">${i("link", 14)}Shun 的 MacBook</div>${groupRow(["周末读书会", "决定"])}${groupRow(["周会资料与版本发布记录", "决定 2"])}`,
+          `<div class="line meta">${i("link", 14)}工作室的 MacBook</div>${groupRow(["周末读书会", "决定"])}${groupRow(["周会资料与版本发布记录", "决定 2"])}`,
         ),
       ),
     ) +
@@ -136,19 +137,19 @@ Q.sections.components = (el) => {
       "头像 36 px，正文 14/22。任务用 12 px 浅底标签，保留编号，标题最多约 20 个字，悬停或聚焦看全名。回复摘要与运行步骤各自占一行。职责、时间和操作随悬停或焦点出现，最后一条自己发的消息保留已读。阶梯表示运行步骤，进行中亮度轮换，完成后静止。附件用纯色底。展开步骤时只滚动对话到足以看见新内容，已在视野里时不动。仅有文件改动时追加分隔点和文件数。",
       sample(
         "回复、代码、附件与已读",
-        `<div class="stack">${message("iris", `已整理到 ${ref()}，原文件名是 <code>四季布偶.svg</code>。`, "14:17", sheet())}${Q.system("mira 将附件存入群资料", "file")}${message("boss", "@mira 验证一下旧版本。")}${message("mira", "正在检查两个版本的内容。", "14:28", steps())}</div>`,
+        `<div class="stack">${message("iris", `已整理到 ${ref()}，原文件名是 <code>四季布偶.svg</code>。`, "14:17", sheet())}${Q.system("mira 将附件存入知识库", "file")}${message("boss", "@mira 验证一下旧版本。")}${message("mira", "正在检查两个版本的内容。", "14:28", steps())}</div>`,
       ),
     ) +
     part(
-      "群动态",
+      "项目动态",
       "图标对齐正文起点，说明用 12 px 三级灰，最多一行。悬停、键盘聚焦或点按看全文。相邻的普通动态按日期分组收起，失败单独显示并保留操作。日期分隔、消息和失败会中断分组。",
       sample("唤醒、连续动态与失败", `<div class="stack">${Q.system("kai 继续 #103", "clock", "定时唤醒 · 复查资料版本。")}
-        ${Q.events([["lead 邀请 otto 加入群", "recruit"], ["iris 更新了群资料「尺寸说明」", "file"], ["mira 等待的任务 #103 已完成", "tasks"]])}
+        ${Q.events([["lead 邀请 otto 加入项目", "recruit"], ["iris 更新了知识库「尺寸说明」", "file"], ["mira 等待的任务 #103 已完成", "tasks"]])}
         ${Q.system("kai", "warning", "kai 本轮失败 · 连接中断。", true)}</div>`),
     ) +
     part(
       "输入框",
-      "12 px 圆角，12 px 内缩。附件和回复在上方，工具行高度 32 px。输入 @ 筛选成员，Enter 发送，Shift + Enter 换行。本机粘贴文件时插入路径。截图、附件按钮和远程传送使用附件。这里只展示示例，不访问剪贴板文件。",
+      "12 px 圆角，12 px 内缩。附件和回复在上方，工具行高度 32 px。输入 @ 筛选成员，名字不分大小写。用方向键选人，Enter 确认。收起列表后 Enter 发送，Shift + Enter 换行。本机粘贴文件时插入路径。截图、附件按钮和远程传送使用附件。这里只展示示例，不访问剪贴板文件。",
       ["empty", "typing", "multi", "path", "attached", "mention", "sending", "disabled", "error"]
         .map((key, j) =>
           sample(
@@ -170,14 +171,21 @@ Q.sections.components = (el) => {
     ) +
     part(
       "决定卡",
-      "选中一项后，行尾显示对勾。也可以在铅笔旁的「其他回复」里直接输入。输入会取消已选项，改选时会清空文字。点击「确认」或在输入时按 Enter 提交，Shift + Enter 换行。答复后展开卡片可回看完整内容。",
+      "问题下方直接显示短说明。两个短选项并排，选中后行尾显示对勾。也可以在铅笔旁的「其他回复」里直接输入。输入会取消已选项，改选时会清空文字。点击「确认」或在输入时按 Ctrl / ⌘ + Enter 提交，Enter 换行。答复后问题与所选答案同列一行，展开可回看完整内容。",
       sample("等待答复", decision()) +
         sample("没有预设选项", decision("open", 2)) +
         sample("已答复", decision("answered", 0, "只保留最新的一份，旧版移到归档。")),
     ) +
     part(
+      "列表状态",
+      "三种状态沿列表正文的左边缘排列。加载提示稍后出现，快速读完就不闪。失败时说明原因，保留可复制的错误信息。",
+      sample("正在读取", paneState("正在读取任务…", "loading")) +
+        sample("空列表", paneState("暂无任务")) +
+        sample("读取失败", paneState("无法读取任务", "failed", "与后台的连接已断开。")),
+    ) +
+    part(
       "基础控件",
-      "「银雕」雕刻材质原语：常规按钮用渐变与顶部高光边，输入框用凹槽，选择器用浮起面。按下只改变底色和影深，按钮、图标和列表行保持原位和原尺寸。键盘焦点沿控件画 2 px 轮廓。",
+      "用底色区分按钮与输入框。按下只改变色调，按钮、图标和列表行保持原位和原尺寸。键盘焦点沿控件画出轮廓。",
       sample(
         "32 px · 默认、悬停、按下、禁用、主要、幽灵、危险",
         `<div class="line wrap">${["", "hover", "pressed", ""].map((c, j) => btn("新建", "sample", "plus", c, j === 3 ? "disabled" : "")).join("")}${btn("保存", "sample", "check", "primary")}${btn("取消", "sample", "", "ghost")}${btn("删除", "sample", "trash", "danger")}</div>`,
@@ -188,11 +196,11 @@ Q.sections.components = (el) => {
         ) +
         sample(
           "单行和多行输入",
-          `<div class="stack"><input class="input" aria-label="群名" value="Quattro">
+          `<div class="stack"><input class="input" aria-label="项目名" value="Quattro">
             <input class="input" aria-label="重复的名称" value="已存在的名称" aria-invalid="true">
             <textarea class="input" aria-label="自定义提示" rows="2" placeholder="自定义提示"></textarea></div>`,
         ) +
-        side("右栏页签 · 仅当前页有下划线，左右键切换", `<div class="work-list">${Q.tabs("board")}</div>`) +
+        side("右栏页签 · 选中面覆盖整个按钮，左右键切换", `<div class="work-list">${Q.tabs("board")}</div>`) +
         pair(
           sample("分段 · 左右键切换", Q.seg([["a", "对比"], ["b", "修改前"], ["c", "修改后"]], "a", "select", "内容")),
           sample("下拉 · 方向键定位，回车确认", Q.choice("语言", [
