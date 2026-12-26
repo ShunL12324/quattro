@@ -9,7 +9,7 @@ import { PALETTE, reflections } from "./glass";
 import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import type { Model } from "./model";
 import { calm, ease, instantly, moving, put, still, tick } from "./motion";
-import { headBox, Names, type Say } from "./names";
+import { headBox, Names, named, type Say } from "./names";
 import { arrange as lay, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
 import { ROUTE } from "./route";
 import { world } from "./shaders";
@@ -253,7 +253,9 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const n = { eye, view } as Now;
     const inside = ([x0, y0, x1, y1]: number[], up = 0) => x > x0 && x < x1 && y > y0 - up && y < y1;
     const front = <T extends { z: number }>(list: T[]) => list.sort((a, b) => b.z - a.z)[0] as T | undefined;
-    const people = [...things.people.values()].filter((o) => o.live && o.at && o.h.open > 0.5 && inside(headBox(o, n)));
+    const people = [...things.people.values()].filter(
+      (o) => o.live && o.at && (o.h.open > 0.5 || named(o)) && inside(headBox(o, n)),
+    );
     if (people.length) return people.sort((a, b) => b.at![2] - a.at![2])[0];
     const over = [...things.steps()].filter((o) => {
       if (o.h.open < 0.5) return false;
@@ -413,9 +415,10 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   function put3d(first: boolean) {
     if (!model || !size.w) return;
     maps = mapped(model);
-    const shapes = model.zones.map(({ id }): Shape => {
-      const { plan, s } = maps.get(id)!.at;
-      return { id, w: plan.w, d: plan.d, s };
+    const shapes = model.zones.map((zone): Shape => {
+      const { route, at } = maps.get(zone.id)!;
+      const lines = (w: number) => names.told(zone, route, w, 4, "", say).lines;
+      return { id: zone.id, w: at.plan.w, d: at.plan.d, s: at.s, people: zone.front.length, lines };
     });
     lot = arrange(shapes, model.links, kept, size, names.k, probe);
     const { places } = lot;

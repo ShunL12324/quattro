@@ -33,8 +33,11 @@ export interface Thread {
   a: number;
   /** How near one is: 0 only its name, 1 its steps have theirs. */
   open: number;
-  /** 1: its people stand side by side without a map, 0: they are on it. */
+  /** 1: its people stand side by side, 0: they are on the map. */
   flat?: number;
+  /** Where the middle of that row is, from its own. */
+  rx?: number;
+  rz?: number;
   dim: number;
   ref?: number;
   stuck?: number;
@@ -199,6 +202,10 @@ export class Things {
       this.threads.set(zone.id, h);
     }
     if (h.a < 0.02) for (const k of ["x", "z", "w", "d", "k"] as const) put(h, k, to[k]);
+    if (to.row && (h.a < 0.02 || h.rx === undefined)) {
+      put(h, "rx", to.row.x);
+      put(h, "rz", to.row.z);
+    }
     return Object.assign(h, { zone, to, live: true });
   }
   private person(one: One, h: Thread, step: number | null) {
@@ -241,7 +248,8 @@ export class Things {
     const rows = new Map<Thread, Person[]>();
     for (const h of this.threads.values()) {
       if (!h.to.row) continue;
-      const all = [...this.people.values()].filter((o) => o.live && o.h === h);
+      const front = new Set(h.zone.front.map(({ one }) => one.name));
+      const all = [...this.people.values()].filter((o) => o.live && o.h === h && front.has(o.name));
       const some = seenOf(
         all.map(({ one, step }) => ({
           does: one.does,
@@ -293,6 +301,10 @@ export class Things {
     }
     const flat = h.to.row && n.all ? 1 - smooth(0.15, 0.4, n.view.s - n.all.s) : 0;
     ease(h, "flat", flat, 0.1);
+    if (h.to.row) {
+      ease(h, "rx", h.to.row.x, 0.24);
+      ease(h, "rz", h.to.row.z, 0.24);
+    }
     h.open = Math.min(h.open, 1 - flat);
     const clear = ease(h, "clear", n.focus && h !== n.focus ? 0 : 1, 0.2);
     const hot = ease(h, "hot", n.hovered === h ? 1 : 0);
@@ -306,7 +318,8 @@ export class Things {
 
     h.plot.g.position.set(h.x, 0, h.z);
     h.plot.g.scale.setScalar(h.k);
-    const lamps = h.plot.draw(h.dim * (1 - (h.flat ?? 0)), 1 / (Math.exp(n.view.s) * h.k), n.hovered, P, n.R, fog);
+    const bare = h.to.row && !h.to.row.words ? 1 - (h.flat ?? 0) : 1;
+    const lamps = h.plot.draw(h.dim * bare, 1 / (Math.exp(n.view.s) * h.k), n.hovered, P, n.R, fog);
     const u = h.pool.material.uniforms;
     h.pool.visible = h.dim > 0.02;
     h.pool.position.set(h.x, 0.1, h.z);
@@ -358,7 +371,7 @@ export class Things {
     const { row } = h.to;
     const flat = row && k ? (h.flat ?? 0) : 0;
     if (row && flat) {
-      const to = [h.x + row.x + (o.off ?? 0) * row.gap, 0, h.z + row.z];
+      const to = [h.x + (h.rx ?? row.x) + (o.off ?? 0) * row.gap, 0, h.z + (h.rz ?? row.z)];
       at.forEach((x, i) => (at[i] = mix(x, to[i], flat)));
     }
     // (from far they are smaller, but never too small to be seen)

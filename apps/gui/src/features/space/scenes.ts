@@ -338,4 +338,96 @@ export const quiet = scene({ ada: "lin", ben: "hao", 小雨: "xiaoyu" }, [
   { ...{ id: 3, title: "名字和图标", owner: "小雨" } }, // i18n-ignore: made up
 ]);
 
-export const SCENES = { many, branches, small, quiet };
+/** A shop as it was found in the real app: five threads, fourteen members, and one of them answers for three threads. */
+export const shop = scene(
+  {
+    ...{ lead: "lin", lin: "bo", kim: "chen", sam: "dawei", tom: "fang", olaf: "hao", ada: "jun", rui: "mei" },
+    ...{ bo: "rui", yara: "tao", mei: "xiaoyu", jun: "yan", ines: "bo", vera: "chen" },
+  },
+  [
+    { id: 1 },
+    {
+      ...{ id: 2, title: "Checkout on one page", owner: "lead", state: "asks", goal: "Buy on one page" },
+      ask: { id: 910, who: "lead", card: 24, text: "May we delete the old photos after the move?" },
+      people: {
+        lin: { at: ["run", "echo step", 3], card: 25 },
+        kim: { waits: { kind: "card", what: "Pay with one click", card: 24 } },
+      },
+      steps: [
+        done(21, "Draw the page", "kim"),
+        done(22, "Address", "lin", { after: [21] }),
+        done(23, "Cart", "lin", { after: [22] }),
+        doing(24, "Pay with one click", "lead", { after: [23] }),
+        doing(25, "Move the old cart over", "lin", { after: [23] }),
+        todo(26, "Try it on a phone", [24, 25], { assignee: "kim" }),
+        todo(27, "Switch over", [26]),
+      ],
+    },
+    {
+      ...{ id: 3, title: "Prices in two currencies", owner: "lead", goal: "Every price in euro and dollar" },
+      people: {
+        lead: { at: ["run", "echo step", 5] },
+        ada: { waits: { kind: "card", what: "Tax is right in every country", card: 33 } },
+        rui: { at: ["think", "", 2], card: 33 },
+        bo: { at: ["run", "echo step", 4], card: 34 },
+        yara: { at: ["edit", "rates.ts", 4], card: 35 },
+      },
+      steps: [
+        done(31, "Where the rates come from", "ada"),
+        done(32, "Two prices for each thing", "bo", { after: [31] }),
+        doing(33, "Tax is right in every country", "rui", { after: [32] }),
+        doing(34, "Receipts in both currencies", "bo", { after: [32] }),
+        doing(35, "Rates every hour", "yara", { after: [32] }),
+        todo(36, "Buy once in each", [33, 34, 35], { assignee: "ada" }),
+      ],
+    },
+    {
+      ...{ id: 4, title: "Photos load faster", owner: "sam", goal: "A page of photos in a second" },
+      people: {
+        sam: { waits: { kind: "review", what: "", card: 42 } },
+        tom: { waits: { kind: "card", what: "Make small copies", card: 42 } },
+        olaf: { at: ["run", "echo step", 6], card: 43 },
+      },
+      steps: [
+        done(41, "Measure the page", "sam"),
+        doing(42, "Make small copies", "sam", {
+          after: [41],
+          ...says("problem", "sam", 12, "The test server refuses the login since this morning"),
+        }),
+        doing(43, "Load what is seen first", "olaf", { after: [41] }),
+        todo(44, "Clean the storage", [42], { assignee: "tom" }),
+        todo(45, "Copies for old photos", [44]),
+        todo(46, "Measure again", [43, 45]),
+        todo(47, "Try it on a slow line", [46]),
+        todo(48, "Switch over", [47]),
+      ],
+    },
+    {
+      ...{ id: 5, title: "Search feels slow", owner: "lead", goal: "An answer before the finger is up" },
+      people: {
+        lead: { at: ["edit", "plan.md", 5] },
+        mei: { at: ["run", "echo step", 3], card: 53 },
+        jun: { waits: { kind: "card", what: "Ask less often", card: 53 } },
+        ines: { at: ["edit", "index.ts", 8], card: 54 },
+      },
+      steps: [
+        done(51, "Measure it", "mei"),
+        done(52, "Find the slow part", "ines", { after: [51] }),
+        doing(53, "Ask less often", "mei", { after: [52] }),
+        doing(54, "A smaller index", "ines", { after: [52] }),
+        todo(55, "Measure again", [53, 54], { assignee: "jun" }),
+      ],
+    },
+    {
+      ...{ id: 6, title: "Mail after the order", owner: "vera", goal: "One mail that says all of it" },
+      steps: [
+        todo(61, "The words"),
+        todo(62, "How it looks", [61]),
+        todo(63, "Send it", [62]),
+        todo(64, "Try it with three shops", [63]),
+      ],
+    },
+  ],
+);
+
+export const SCENES = { many, branches, shop, small, quiet };
