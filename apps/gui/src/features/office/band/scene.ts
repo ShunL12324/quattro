@@ -50,10 +50,6 @@ const COMMON = `
   float edge(float side, float top, float bottom) {
     vec2 p = gl_FragCoord.xy / uBox.z, s = uBox.xy / uBox.z;
     return smoothstep(0.0, side, min(p.x, s.x - p.x)) * smoothstep(0.0, top, s.y - p.y) * smoothstep(0.0, bottom, p.y);
-  }
-  // comes and goes dot by dot: nothing is mixed with what is behind it
-  void sieve(float seen) {
-    if (seen < 0.99 && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= seen) discard;
   }`;
 
 const PEOPLE = {
@@ -88,9 +84,9 @@ const PEOPLE = {
     varying vec3 vColor; varying vec3 vNormal; varying float vOpen; varying float vSeen; varying float vDim;
     ${COMMON}
     void main() {
-      sieve(vSeen);
       vec3 c = mix(srgb(lit(vColor, normalize(vNormal), vOpen)), uDim, vDim);
-      float a = edge(26.0, 1.0, 6.0);
+      // (what comes or goes lets the page through, not what stands behind it)
+      float a = edge(26.0, 1.0, 6.0) * vSeen;
       gl_FragColor = vec4(c * a, a);
     }`,
 };
@@ -115,7 +111,6 @@ const THINGS = {
     ${COMMON}
     float chance(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
-      sieve(vSeen);
       vec3 c = srgb(lit(vColor, normalize(vNormal), vOpen));
       if (vLit.z > 1.5) {
         // lines of a page, as long as chance has it
@@ -125,7 +120,8 @@ const THINGS = {
         c = mix(c, mix(uScreen, uScreen * 0.55, line * 0.7), vMore.y);
       } else if (vLit.z > 0.5) c = mix(c, vec3(1.0, 0.98, 0.93), vMore.y);
       c = mix(c, uDim, vMore.x);
-      float a = edge(26.0, 1.0, 6.0);
+      // (what comes or goes lets the page through, not what stands behind it)
+      float a = edge(26.0, 1.0, 6.0) * vSeen;
       gl_FragColor = vec4(c * a, a);
     }`,
 };
@@ -243,10 +239,13 @@ export class Stage {
   private readonly all: Many[] = [];
   private readonly shapes = {} as Record<Shape, Many>;
   private readonly bodies = new Map<string, Many>();
+  /** The same, for whoever is half there: the floor shows through them. */
+  private readonly faint = new Map<string, Many>();
   private readonly patches: Many;
   private readonly spots: Many;
   private readonly phones: Many;
   private readonly headsets: Many;
+  private readonly faintHeadsets: Many;
   private readonly drinks: Many[];
   private readonly bones = { value: table(64) };
   private rows = 0;
@@ -298,6 +297,12 @@ export class Stage {
     this.headsets = own(headset());
     this.drinks = drinks().map(own);
     for (const f of kit.figures) this.bodies.set(f.who, own(f.geometry));
+    const through = people.clone();
+    Object.assign(through, { uniforms: people.uniforms, blending: CustomBlending });
+    Object.assign(through, { blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
+    const half = (shape: BufferGeometry) => this.add(new Many(shape, through, { iAt: 4, iRow: 2 }, 1));
+    for (const f of kit.figures) this.faint.set(f.who, half(f.geometry));
+    this.faintHeadsets = half(headset());
   }
   private add(many: Many) {
     this.scene.add(many.mesh);
@@ -329,7 +334,7 @@ export class Stage {
   thing(shape: Shape, x: number, y: number, a: number, seen: number, dim: number, on = 0, page = 0) {
     this.shapes[shape].push(x, y, a, seen, dim, on, page);
   }
-  /** Somebody, in a pose. `desk`: where their own things stand, a drink of this kind among them. */
+  /** Somebody, in a pose. `past`: how much of them is left while a text is before them. `desk`: where their own things stand, a drink of this kind among them. */
   person(
     who: string,
     pose: Pose,
@@ -340,6 +345,7 @@ export class Stage {
     dim: number,
     wears: boolean,
     desk: { x: number; y: number; a: number; drink: number } | null,
+    past = 1,
   ) {
     const row = this.rows++;
     if (row >= this.bones.value.image.height) {
@@ -349,8 +355,9 @@ export class Stage {
       this.bones.value = more;
     }
     solve(pose, this.build(who), this.bones.value.image.data as Float32Array, row * STRIDE);
-    this.bodies.get(this.known(who))!.push(x, y, a, seen, row, dim);
-    if (wears) this.headsets.push(x, y, a, seen, row, dim);
+    const half = past < 1;
+    (half ? this.faint : this.bodies).get(this.known(who))!.push(x, y, a, seen * past, row, dim);
+    if (wears) (half ? this.faintHeadsets : this.headsets).push(x, y, a, seen * past, row, dim);
     if (!desk) return;
     this.phones.push(desk.x, desk.y, desk.a, seen, row, dim);
     this.drinks[desk.drink].push(desk.x, desk.y, desk.a, seen, row, dim);

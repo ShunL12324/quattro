@@ -13,12 +13,15 @@ export interface DeskGroup {
 export interface Band {
   /** The most urgent first; among equals the newest thread first, so a message moves nobody. */
   groups: DeskGroup[];
+  /** So many of them come before the Lead's own desk: those that need the boss, and the failed ones. */
+  ahead: number;
   people: Person[];
-  /** How many are on the sofas. */
+  /** How many have nothing to do, wherever they sit: those under Free in the panel. */
   free: number;
 }
 
 const URGENCY: Standing[] = ["asks", "quiet", "failed", "stopped", "working", "waits", "idle", "done"];
+const AHEAD: Standing[] = ["asks", "quiet", "failed"];
 export const FLOOR_STATE: Record<Standing, State> = {
   asks: "ask",
   quiet: "ask",
@@ -48,7 +51,7 @@ function doesOf(m: Member): Does {
 const another = (name: string, thread: number) => `${name}\n${thread}`;
 export const nameOf = (person: string) => person.split("\n")[0];
 
-/** `threads`: the project's main and its open threads. `here`: the open thread, which always has its desks. */
+/** `threads`: as from `floorThreads`. `here`: the open thread, which always has its desks, empty ones once it is closed. */
 export function bandOf(
   threads: Group[],
   members: Record<number, Member[]>,
@@ -59,11 +62,13 @@ export function bandOf(
   const main = threads.find((g) => g.project === undefined);
   const team = (main && members[main.id]) ?? [];
   const lead = team.find((m) => m.is_lead);
+  const open = threads.filter((g) => !g.closed_at);
   const people: Person[] = [];
+  let free = 0;
   const at = new Set<number>();
   const named = new Map(threads.map((g) => [g.id, new Map(members[g.id]?.map((m) => [m.name, m]))]));
   for (const one of team) {
-    const seats = threads
+    const seats = open
       .flatMap((g) => {
         const m = named.get(g.id)!.get(one.name);
         return m ? [{ thread: g.id, m, does: doesOf(m) }] : [];
@@ -73,6 +78,7 @@ export function bandOf(
     const leads = one === lead;
     const busy = seats.filter((s) => s.does !== "free" && !(leads && s.thread === main!.id));
     const who = { figure: forms[one.name], ...(leads && { lead: true }) };
+    if (seats.every((s) => s.does === "free")) free++;
     if (!busy.length) {
       // after a turn they stay at their desk for a while: at the one of the last turn
       const does = leads ? doesOf(one) : "free";
@@ -98,12 +104,13 @@ export function bandOf(
         b.g.id - a.g.id,
     )
     .map(({ g, standing }): DeskGroup => ({ id: g.id, standing }));
-  return { groups, people, free: people.filter((p) => p.at === null && !p.lead).length };
+  const ahead = groups.filter((g) => AHEAD.includes(g.standing)).length;
+  return { groups, ahead, people, free };
 }
 
-/** The project's main and its threads that are in progress. */
-export const floorThreads = (groups: Group[], project: number) =>
-  groups.filter((g) => projectOf(g) === project && !g.closed_at && !g.draft);
+/** The project's main, its threads that are in progress, and the open one, whatever it is. */
+export const floorThreads = (groups: Group[], project: number, here: number | null) =>
+  groups.filter((g) => projectOf(g) === project && !g.draft && (!g.closed_at || g.id === here));
 
 /** Reads the floor from the store, as text: the same one while members only go from step to step. */
 export function bandReader(project: number, forms: Record<string, string>, here: number | null, now: number) {
@@ -113,7 +120,7 @@ export function bandReader(project: number, forms: Record<string, string>, here:
       last = {
         groups: s.groups,
         members: s.members,
-        text: JSON.stringify(bandOf(floorThreads(s.groups, project), s.members, forms, now, here)),
+        text: JSON.stringify(bandOf(floorThreads(s.groups, project, here), s.members, forms, now, here)),
       };
     return last.text;
   };
@@ -126,11 +133,12 @@ export interface Held {
   name: string;
   /** The groups as they stood when it was answered. */
   order: number[];
+  ahead: number;
 }
 export function hold(band: Band, held: Held | null): Band {
   if (!held) return band;
   const rest = band.groups.filter((g) => g.id !== held.id);
   const groups = [...rest, { id: held.id, standing: "idle" as const }];
   const place = (id: number) => (held.order.includes(id) ? held.order.indexOf(id) : held.order.length);
-  return { ...band, groups: groups.sort((a, b) => place(a.id) - place(b.id)) };
+  return { ...band, groups: groups.sort((a, b) => place(a.id) - place(b.id)), ahead: held.ahead };
 }
