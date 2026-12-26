@@ -40,23 +40,26 @@ export interface Someone {
   turn?: number;
   /** How much of them is seen through the air: 1 all, 0 nothing. */
   dim?: number;
+  /** On the way: how many hops they have made. */
+  hops?: number;
   /** What they are at, in any words: with every new step of theirs their hands move for a while. */
   beat?: string;
 }
 
 // ---- a pose is a row of numbers, so one goes over into another by mixing them
 const PARTS = [
-  ...["up", "lean", "side", "turn", "nod", "look", "tilt"],
+  ...["up", "flat", "lean", "side", "turn", "nod", "look", "tilt"],
   ...["ax", "ay", "az", "bx", "by", "bz", "legA", "legB"],
   ...["ex", "ey"],
   ...["laptop", "book", "gear", "sign", "mark", "folder", "glass", "zed"],
 ] as const;
 type Part = (typeof PARTS)[number];
 type Pose = Record<Part, number>;
+const HELD = new Set<Part>(["laptop", "book", "gear", "sign", "mark", "folder", "glass", "zed"]);
 type Held = "laptop" | "book" | "gear" | "sign" | "mark" | "folder" | "glass" | "zed";
 
 const REST: Pose = {
-  ...{ up: 0, lean: 0, side: 0, turn: 0.25, nod: 0, look: 0, tilt: 0 },
+  ...{ up: 0, flat: 0, lean: 0, side: 0, turn: 0.25, nod: 0, look: 0, tilt: 0 },
   ...{ ax: 0.22, ay: 0.05, az: 0.05, bx: -0.22, by: 0.05, bz: 0.05, legA: 0, legB: 0, ex: 0, ey: 0 },
   ...{ laptop: 0, book: 0, gear: 0, sign: 0, mark: 0, folder: 0, glass: 0, zed: 0 },
 };
@@ -223,16 +226,19 @@ const DOING: Record<Act, Doing> = {
     face: "shut",
   },
   walk: {
-    pose: { turn: 0.7, lean: 0.06 },
+    // (`t` counts hops here, not seconds: the feet leave the ground as often as the way is long)
+    pose: { turn: 0.7, lean: 0.08, ay: 0.08, by: 0.08 },
     face: "glad",
     move(p, t) {
-      const s = Math.sin(t * 13);
-      p.legA += 0.75 * s;
-      p.legB -= 0.75 * s;
-      p.az -= 0.13 * s;
-      p.bz += 0.13 * s;
-      p.up += 0.035 * Math.abs(Math.cos(t * 13));
-      p.side += 0.05 * s;
+      const high = Math.sin(Math.PI * (t % 1));
+      const foot = Math.floor(t) % 2 ? -1 : 1;
+      p.up += 0.17 * high;
+      p.flat += 0.1 * (1 - Math.min(1, high * 2.5));
+      p.legA -= (0.2 + 0.4 * foot) * high;
+      p.legB -= (0.2 - 0.4 * foot) * high;
+      p.ay += 0.16 * high;
+      p.by += 0.16 * high;
+      p.side += 0.06 * foot * high;
     },
   },
 };
@@ -243,7 +249,7 @@ const UP = 0.15;
 /** How high the hands are, above the hips, when a pose says 0. */
 const LAP = HIP + 0.05;
 /** From one pose to the next. */
-const TURN = 0.36;
+const TURN = 0.44;
 const soft = (k: number) => k * k * (3 - 2 * k);
 
 const DOWN = new Vector3(0, -1, 0);
@@ -321,7 +327,7 @@ class Figure {
         const k = over ? 0 : soft(Math.min(1, s * 3, (BEAT - s) * 2));
         doing.move(p, t);
         for (const i of PARTS) p[i] = rest[i] + (p[i] - rest[i]) * k;
-      } else if (!over) doing.move(p, t);
+      } else if (!over) doing.move(p, act === "walk" ? (this.who.hops ?? 0) : t);
     }
     // (the end of cheering goes softly back to standing)
     if (act === "cheer" && !still && !over) {
@@ -329,15 +335,26 @@ class Figure {
       for (const k of PARTS) p[k] += (REST[k] - p[k]) * back;
     }
     const k = still ? 1 : soft(Math.min(1, (now - this.turned) / TURN));
-    if (k < 1) for (const i of PARTS) p[i] = this.from[i] + (p[i] - this.from[i]) * k;
+    if (k < 1) {
+      // (what they held is put away before the next thing comes out: two never go through each other)
+      const [away, out] = [soft(Math.min(1, k / 0.45)), soft(Math.max(0, (k - 0.45) / 0.55))];
+      for (const i of PARTS) {
+        const [a, b] = [this.from[i], p[i]];
+        p[i] = !HELD.has(i) || a === b ? a + (b - a) * k : a * (1 - away) + b * out;
+      }
+      p.flat += 0.06 * Math.sin(Math.PI * k);
+    }
     this.now = p;
     this.put(p, act === "cheer" && !still && !over ? t : -1, works ? this.wheel(act, now, still || over) : 0);
     const cheered = act === "cheer" && (over || still);
     this.face(k < 0.5 ? undefined : cheered ? "eyes" : doing.face);
     // a blink now and then, and only at work: whoever is still stays still
-    const lid = works && !still && !over && (t + this.odd) % 4.3 < 0.14 ? 0.12 : 1;
-    const { eyes } = this.joints;
-    if (eyes.scale.x === 1) eyes.scale.y = lid;
+    // (and one between two poses: behind it the look changes)
+    const blinks = works && !still && !over && (t + this.odd) % 4.3 < 0.14;
+    const lid = blinks ? 0.12 : k < 1 ? Math.min(1, 0.12 + Math.abs(k - 0.5) * 5) : 1;
+    const { eyes, glad, shut } = this.joints;
+    for (const e of [eyes, glad, shut])
+      if (e.scale.x === 1) e.scale.y = e === eyes ? lid : Math.max(lid, k < 1 ? 0.12 : 1);
     eyes.position.set(p.ex, FACE + p.ey + EYE[1] * (1 - lid), 0);
     return !still && (k < 1 || (!!doing.move && !over));
   }
@@ -365,7 +382,8 @@ class Figure {
     const j = this.joints;
     const { x, y, z, h } = this.who;
     this.mesh.position.set(x, y, z);
-    this.mesh.scale.setScalar(h * this.size);
+    const s = h * this.size;
+    this.mesh.scale.set(s * (1 + p.flat / 2), s * (1 - p.flat), s * (1 + p.flat / 2));
     this.mesh.rotation.set(-BACK, p.turn, 0);
     j.body.position.y = HIP + p.up;
     j.body.rotation.set(p.lean, 0, p.side);
@@ -410,7 +428,7 @@ class Figure {
       bit.position.set(
         side * (1 - Math.exp(-3 * t)) * 1.3,
         0.85 + (0.55 + 0.25 * Math.sin(a)) * t * 1.9 - 0.95 * t * t,
-        0.12,
+        -0.16,
       );
       bit.rotation.set(0.6 * Math.sin(t * (3 + i)), 0.6 * Math.sin(t * 4 + i), i + t);
     }
