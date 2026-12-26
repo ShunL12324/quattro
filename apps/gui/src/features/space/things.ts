@@ -212,7 +212,7 @@ export class Things {
   private spot({ h, step }: Person, nth: number): { at: Spot; k: number } {
     const world = (x: number, y: number, z: number): Spot => [h.x + h.k * x, h.k * y, h.z + h.k * z];
     const o = step === null ? undefined : h.plot.steps.get(step);
-    if (o) return { at: world(o.x + o.off + nth * 30 * o.k, o.look.top, o.z), k: o.k };
+    if (o) return { at: world(o.x + nth * 30 * o.k, o.look.top, o.z), k: o.k };
     const { end, plan } = h.plot;
     const goal = plan.nodes.get(GOAL);
     if (step === GOAL && end && goal) return { at: world(end.x + nth * 30, end.look.top, end.z + 4), k: goal.k };
