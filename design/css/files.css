@@ -222,13 +222,18 @@
   content: "";
   position: absolute;
   inset-block: 0;
-  left: calc(var(--row-pad) + var(--depth, 0) * var(--tree-indent) + (var(--md) - var(--stroke)) / 2);
+  left: calc(
+    var(--row-pad) + var(--depth, 0) * var(--tree-indent) +
+      (var(--md) - var(--stroke)) / 2
+  );
   width: var(--stroke);
   background: var(--line-guide);
   pointer-events: none;
 }
 .tree-note {
-  padding-left: calc(var(--row-pad) + var(--depth, 0) * var(--tree-indent) + var(--tree-indent));
+  padding-left: calc(
+    var(--row-pad) + var(--depth, 0) * var(--tree-indent) + var(--tree-indent)
+  );
 }
 /* A file's text with its line numbers in the main-area reader (「银雕」 .file-source). */
 .file-source {
@@ -289,4 +294,44 @@
   font: var(--meta);
   font-variant-numeric: var(--numbers);
   color: var(--dim);
+}
+
+/* A list or a page with nothing to show (features/files/PageState.tsx): being read, empty, or failed. */
+.page-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--u2);
+  min-width: 0;
+  padding: var(--u4) var(--row-pad);
+  color: var(--dim);
+}
+
+.page-state > p {
+  margin: 0;
+  font: var(--label);
+  font-weight: var(--weight-regular);
+}
+
+.page-state > small {
+  font: var(--meta);
+  overflow-wrap: anywhere;
+}
+
+.page-state > .btn {
+  margin-top: var(--u4);
+}
+
+.page-state[data-state="failed"] > p {
+  color: var(--ink);
+}
+
+/* what is read at once says nothing */
+.page-state[data-state="loading"] {
+  animation: appear var(--fade) var(--ease) var(--shift) backwards;
+}
+
+/* on a page it stands on the title's edge */
+.pdetail .page-state {
+  padding-inline: 0;
 }

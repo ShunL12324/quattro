@@ -1,7 +1,6 @@
-// The 图谱 tab (read-only git commit graph, #card-606): topological branch lanes with SVG curves,
-// short hash, subject, author/member avatar, relative time, branch/tag/HEAD chips, worktree owners,
-// click to open commit diff in the main-area reader (reusing D7's DiffView), right-click ContextMenu
-// to copy hash, virtualized + paged for long histories, live refresh when commits land.
+// The commits of a repository (#card-606): the lines of its branches, what each commit did, who made it and when,
+// and the branches that stand at it. A commit opens as a page; the rest is on the right click. Drawn only where it
+// is in view and read a page at a time; new commits arrive by themselves.
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { MouseEvent } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -9,17 +8,17 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { errorText, type Graph, type GraphCommit, inTauri, type Member } from "../../lib/api";
+import { type Graph, type GraphCommit, type Member } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
-import { commitWebUrl, refWebUrl, webHostName, webUrlLabel } from "../../lib/gitWeb";
+import { commitWebUrl, webHostName } from "../../lib/gitWeb";
 import { openExternalUrl } from "../../lib/reveal";
 import { EMPTY, groupChanges, teamOf, useStore } from "../../lib/store";
-import { type Action, ContextMenu } from "../../ui/Actions";
+import { type Action, Actions, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { Select } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
-import { DiffView } from "../changes/Diff";
-import { Detail } from "../panel/Detail";
+import { DiffPage } from "../changes/DiffReader";
+import { PageState } from "../files/PageState";
 import { type Step } from "../panel/DetailPage";
 import { useLoadedDetail } from "../panel/useLoadedDetail";
 import { LANE_COLORS, layoutGraph, type RowLayout } from "./layout";
@@ -128,8 +127,6 @@ export function GraphTab({ groupId }: { groupId: number }) {
       : Promise.reject(new Error("no repository")),
   );
   const open = detail.shown?.item ?? null;
-  const diff = detail.shown?.value;
-  const diffErr = detail.shown?.error ?? null;
   const current = detail.asked;
   const showCommit = detail.show;
   const setOpen = (c: GraphCommit | null) => (c ? showCommit(c) : detail.close());
@@ -310,7 +307,23 @@ export function GraphTab({ groupId }: { groupId: number }) {
     });
   }, [graph]);
 
-  const openBranch = open?.refs.find((r) => r.kind === "branch")?.name ?? graph?.head ?? undefined;
+  const refresh = () => setRefreshTick((n) => n + 1);
+  const headItems: Action[] = [
+    ...linkedWorktrees.map((wt) => ({
+      id: wt.path,
+      label: wt.branch,
+      icon: "branch",
+      meta: wt.owner ?? undefined,
+      onSelect: () => jumpToWorktree(wt.head),
+    })),
+    {
+      id: "refresh",
+      label: t("graph.refresh"),
+      icon: "retry",
+      separatorBefore: linkedWorktrees.length > 0,
+      onSelect: refresh,
+    },
+  ];
 
   return (
     <>
@@ -330,72 +343,20 @@ export function GraphTab({ groupId }: { groupId: number }) {
                 />
               </div>
             ) : (
-              <span className="graph-repo-label fill">
-                <Icon name="folder" size={14} />
-                <span className="clip">{graph?.root_name || t("graph.title")}</span>
-                {graph?.head && (
-                  <span className="branch-path">
-                    <Icon name="branch" size={13} />
-                    <span className="clip">{graph.head}</span>
-                  </span>
-                )}
+              <span className="graph-repo-label clip fill">
+                {[graph?.root_name, graph?.head].filter(Boolean).join(" · ")}
               </span>
             )}
-            <button
-              type="button"
-              className="tool mini"
-              aria-label={t("graph.refresh")}
-              {...tip(t("graph.refresh"))}
-              onClick={() => setRefreshTick((n) => n + 1)}
-            >
-              <Icon name="retry" size={14} />
-            </button>
+            <Actions compact label={t("graph.more")} items={headItems} />
           </div>
-
-          {linkedWorktrees.length > 0 && (
-            <div className="graph-worktrees">
-              {linkedWorktrees.map((wt) => {
-                const ownerMember = wt.owner ? memberByLower.get(wt.owner.toLowerCase()) : undefined;
-                return (
-                  <button
-                    key={wt.path}
-                    type="button"
-                    className="graph-wt-chip"
-                    {...tip(wt.owner ? t("graph.worktreeTitle", { branch: wt.branch, owner: wt.owner }) : wt.branch)}
-                    onClick={() => jumpToWorktree(wt.head)}
-                  >
-                    {ownerMember ? (
-                      <Avatar form={forms[ownerMember.name]} seed={ownerMember.name} size="sm" />
-                    ) : (
-                      <Icon name="branch" size={12} />
-                    )}
-                    <span className="clip">{wt.branch}</span>
-                    {wt.owner && <span className="graph-wt-owner">{wt.owner}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
 
         {err ? (
-          <div className="graph-empty" role="alert">
-            <Icon name="warning" size={16} />
-            <span className="fill">{t("readFailed", { error: errorText(err) })}</span>
-            <button type="button" className="btn mini" onClick={() => setRefreshTick((n) => n + 1)}>
-              {t("common:action.retry")}
-            </button>
-          </div>
+          <PageState text={t("graph.failed")} error={err} onRetry={refresh} />
         ) : loading && commits.length === 0 ? (
-          <div className="graph-empty" role="status">
-            <Icon name="stage-active" size={16} />
-            <span>{t("graph.loading")}</span>
-          </div>
+          <PageState loading text={t("graph.loading")} />
         ) : commits.length === 0 ? (
-          <div className="graph-empty">
-            <Icon name="branch" size={16} />
-            <span>{t("graph.empty")}</span>
-          </div>
+          <PageState text={t("graph.empty")} />
         ) : (
           <div ref={listRef} className="graph-list" style={{ height: `${virtualizer.getTotalSize()}px` }}>
             {virtualItems.map((vi) => {
@@ -404,14 +365,10 @@ export function GraphTab({ groupId }: { groupId: number }) {
               if (!c || !row) return null;
               const authorMember = memberByLower.get(c.author.toLowerCase());
               const when = timeAgo(c.committed_at);
-              const refSummary = c.refs.length
-                ? ` [${c.refs.map((r) => (r.owner ? `${r.name} (${r.owner})` : r.name)).join(", ")}]`
-                : "";
-              const tipText = `${c.short} · ${c.author}${when ? ` · ${when}` : ""}${refSummary}\n${c.subject}`;
-              const shownRefs = c.refs.slice(0, 2);
-              const extraRefs = c.refs.length - shownRefs.length;
-              const commitUrl = commitWebUrl(graph?.web, c.sha);
-
+              // a branch and its copy on the server at the same commit are one name
+              const names = c.refs.filter(
+                (r) => r.kind !== "remote" || !c.refs.some((o) => o.kind !== "remote" && r.name.endsWith(`/${o.name}`)),
+              );
               return (
                 <div
                   key={c.sha}
@@ -420,18 +377,13 @@ export function GraphTab({ groupId }: { groupId: number }) {
                   className={`graph-row${c.is_head ? " is-head" : ""}`}
                   style={{ transform: `translateY(${vi.start - scrollMargin}px)` }}
                   aria-current={current?.sha === c.sha ? "page" : undefined}
-                  {...tip(tipText)}
-                  onClick={(e) => {
-                    if ((e.target as HTMLElement).closest("a")) return;
-                    setOpen(c);
-                  }}
+                  onClick={() => setOpen(c)}
                   onKeyDown={(e) => {
                     if (isContextMenuKey(e)) {
                       e.preventDefault();
                       setMenu({ commit: c, pos: anchorFromElement(e.currentTarget) });
                       return;
                     }
-                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setOpen(c);
@@ -446,90 +398,18 @@ export function GraphTab({ groupId }: { groupId: number }) {
                       {when && <span className="graph-time">{when}</span>}
                     </span>
                     <span className="graph-meta">
-                      {commitUrl ? (
-                        <a
-                          className="graph-sha"
-                          href={commitUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          {...tip(webUrlLabel(commitUrl))}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (inTauri) {
-                              e.preventDefault();
-                              void openExternalUrl(commitUrl);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") e.stopPropagation();
-                          }}
+                      {authorMember && <Avatar form={forms[authorMember.name]} seed={authorMember.name} size="sm" />}
+                      <span className="graph-author">{c.author}</span>
+                      {names.length > 0 && (
+                        <span
+                          className="graph-refs clip"
+                          data-head={c.is_head ? "true" : undefined}
+                          {...tip(names.map((r) => r.name).join("\n"), { clipped: true })}
                         >
-                          {c.short}
-                        </a>
-                      ) : (
-                        <span className="graph-sha">{c.short}</span>
-                      )}
-                      {shownRefs.length > 0 && (
-                        <span className="graph-refs">
-                          {shownRefs.map((r) => {
-                            const refOwner = r.owner ? memberByLower.get(r.owner.toLowerCase()) : undefined;
-                            const refUrl = refWebUrl(graph?.web, r);
-                            const refContent = (
-                              <>
-                                {refOwner ? (
-                                  <Avatar form={forms[refOwner.name]} seed={refOwner.name} size="sm" />
-                                ) : r.kind === "branch" || r.kind === "head" ? (
-                                  <Icon name="branch" size={11} />
-                                ) : null}
-                                <span className="clip">{r.name}</span>
-                              </>
-                            );
-                            if (refUrl) {
-                              return (
-                                <a
-                                  key={`${r.kind}:${r.name}`}
-                                  className="graph-ref"
-                                  data-kind={r.kind}
-                                  data-head={r.head ? "true" : undefined}
-                                  data-owner={r.owner ? "true" : undefined}
-                                  href={refUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  {...tip(webUrlLabel(refUrl))}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (inTauri) {
-                                      e.preventDefault();
-                                      void openExternalUrl(refUrl);
-                                    }
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") e.stopPropagation();
-                                  }}
-                                >
-                                  {refContent}
-                                </a>
-                              );
-                            }
-                            return (
-                              <span
-                                key={`${r.kind}:${r.name}`}
-                                className="graph-ref"
-                                data-kind={r.kind}
-                                data-head={r.head ? "true" : undefined}
-                                data-owner={r.owner ? "true" : undefined}
-                              >
-                                {refContent}
-                              </span>
-                            );
-                          })}
-                          {extraRefs > 0 && <span className="graph-ref">+{extraRefs}</span>}
+                          <Icon name="branch" size={12} />
+                          {names.map((r) => r.name).join(", ")}
                         </span>
                       )}
-                      <span className="graph-author">
-                        {authorMember && <Avatar form={forms[authorMember.name]} seed={authorMember.name} size="sm" />}
-                        <span className="clip">{c.author}</span>
-                      </span>
                     </span>
                   </span>
                 </div>
@@ -552,32 +432,16 @@ export function GraphTab({ groupId }: { groupId: number }) {
       )}
 
       {open && (
-        <Detail
+        <DiffPage
           back={t("graph.title")}
-          onBack={() => setOpen(null)}
-          wide
+          detail={detail}
           step={step}
           shows={open.sha}
-          className="diff-reader"
-          title={null}
-          tools={
-            diff ? (
-              <button type="button" className="btn mini ghost" onClick={() => void navigator.clipboard.writeText(diff)}>
-                <Icon name="copy" size={14} />
-                {t("common:action.copy")}
-              </button>
-            ) : undefined
-          }
-        >
-          <DiffView
-            branch={openBranch}
-            title={open.subject}
-            sub={`${graph?.root_name ?? ""} · ${open.short} · ${open.author}${timeAgo(open.committed_at) ? ` · ${timeAgo(open.committed_at)}` : ""}`}
-            text={diff}
-            error={diffErr}
-            onRetry={detail.retry}
-          />
-        </Detail>
+          title={open.subject}
+          sub={[graph && graph.roots.length > 1 && graph.root_name, open.author, timeAgo(open.committed_at), open.short]
+            .filter(Boolean)
+            .join(" · ")}
+        />
       )}
     </>
   );

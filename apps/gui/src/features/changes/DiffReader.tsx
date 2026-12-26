@@ -1,52 +1,19 @@
-// An open diff over the place it was opened from, and the marks of a changed file and of a branch.
+// An open diff over the place it was opened from, and the marks of a changed file.
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
-import { type ChangeRoot, inTauri, isRemote } from "../../lib/api";
+import { type Commit, inTauri, isRemote } from "../../lib/api";
 import { reveal } from "../../lib/reveal";
 import { tip } from "../../ui/tooltip";
+import { PageState } from "../files/PageState";
 import { Detail } from "../panel/Detail";
 import { type Step } from "../panel/DetailPage";
 import { type useLoadedDetail } from "../panel/useLoadedDetail";
-import { DiffView } from "./Diff";
-import { aheadCount, type OpenDiff, statusOf } from "./files";
-
-/** Read-only status summary for a branch/root, derived strictly from real git data. */
-export function BranchStatus({ root }: { root: ChangeRoot }) {
-  const { t } = useTranslation("changes");
-  const hasConflict = root.files.some((f) => f.status === "U");
-  if (hasConflict) {
-    return (
-      <span className="branch-status" data-merge="conflict">
-        <Icon name="warning" size={14} />
-        <span className="clip">{t("mergeStatus.conflict")}</span>
-      </span>
-    );
-  }
-  if (root.ahead.length > 0) {
-    return (
-      <span className="branch-status" data-merge="ahead">
-        <Icon name="branch" size={14} />
-        <span className="clip">{aheadCount(root, "ahead")}</span>
-      </span>
-    );
-  }
-  if (root.files.length > 0) {
-    return (
-      <span className="branch-status" data-merge="dirty">
-        <Icon name="edit" size={14} />
-        <span className="clip">{t("mergeStatus.uncommitted", { count: root.files.length })}</span>
-      </span>
-    );
-  }
-  return (
-    <span className="branch-status" data-merge="clean">
-      <Icon name="done" size={14} />
-      <span className="clip">{t("allCommitted")}</span>
-    </span>
-  );
-}
+import { Diff } from "./Diff";
+import { type OpenDiff, statusOf } from "./files";
+import { parseDiff } from "./parse";
 
 /** A file's change counts (`+54 −8`), or the change word when git can't count lines (or deleted/conflict). */
 export function FileCounts({
@@ -78,40 +45,111 @@ export function FileCounts({
   );
 }
 
-/** The diff `detail` shows. `root`: the repository or worktree it is from, while the list still has it. */
-export function DiffReader({
-  groupId,
+/** A change or a commit as a page: its name and how much changed, one line about it, then the lines. The name
+ *  stands there while the lines are read, and when they cannot be. */
+export function DiffPage({
   back,
   detail,
   step,
-  root,
+  shows,
+  title,
+  sub,
+  commits,
+  actions,
 }: {
-  groupId: number;
   back: string;
-  detail: ReturnType<typeof useLoadedDetail<OpenDiff, string>>;
+  detail: { shown: { value?: string; error?: unknown } | null; close: () => void; retry: () => void };
   step?: Step;
-  root?: ChangeRoot;
+  shows: string;
+  title: string;
+  sub: string;
+  /** The commits it is made of, when there are several. */
+  commits?: Commit[];
+  actions?: ReactNode;
 }) {
   const { t } = useTranslation(["changes", "common"]);
-  if (!detail.shown) return null;
-  const { item: open, value: diff, error } = detail.shown;
+  const text = detail.shown?.value;
+  const error = detail.shown?.error;
+  const parsed = useMemo(() => (text !== undefined ? parseDiff(text) : null), [text]);
   return (
     <Detail
       back={back}
       onBack={detail.close}
       wide
       step={step}
-      shows={open.key}
+      shows={shows}
       className="diff-reader"
-      title={null}
+      title={
+        <>
+          {title}
+          {parsed && (parsed.added > 0 || parsed.removed > 0) && (
+            <>
+              {" "}
+              <span className="change-counts">
+                {parsed.added > 0 && <small className="chg-add">+{parsed.added}</small>}
+                {parsed.removed > 0 && <small className="chg-del">−{parsed.removed}</small>}
+              </span>
+            </>
+          )}
+        </>
+      }
+      sub={sub}
       tools={
-        diff ? (
-          <button type="button" className="btn mini ghost" onClick={() => void navigator.clipboard.writeText(diff)}>
+        text ? (
+          <button type="button" className="btn mini ghost" onClick={() => void navigator.clipboard.writeText(text)}>
             <Icon name="copy" size={14} />
             {t("common:action.copy")}
           </button>
         ) : undefined
       }
+      actions={actions}
+    >
+      {commits && commits.length > 1 && (
+        <details className="commit-log">
+          <summary>{t("commitsInside")}</summary>
+          {commits.map((c) => (
+            <div key={c.sha} className="commit-row">
+              <span className="commit-subject clip">{c.subject}</span>
+              <code className="commit-sha">{c.sha}</code>
+            </div>
+          ))}
+        </details>
+      )}
+      {error ? (
+        <PageState text={t("linesFailed")} error={error} onRetry={detail.retry} />
+      ) : parsed ? (
+        <Diff parsed={parsed} />
+      ) : (
+        <PageState loading text={t("linesLoading")} />
+      )}
+    </Detail>
+  );
+}
+
+/** The diff `detail` shows. */
+export function DiffReader({
+  groupId,
+  back,
+  detail,
+  step,
+}: {
+  groupId: number;
+  back: string;
+  detail: ReturnType<typeof useLoadedDetail<OpenDiff, string>>;
+  step?: Step;
+}) {
+  const { t } = useTranslation("common");
+  const open = detail.shown?.item;
+  if (!open) return null;
+  return (
+    <DiffPage
+      back={back}
+      detail={detail}
+      step={step}
+      shows={open.key}
+      title={open.title()}
+      sub={open.sub()}
+      commits={open.commits}
       actions={
         open.reveal &&
         inTauri &&
@@ -119,24 +157,10 @@ export function DiffReader({
         !isRemote(groupId) && (
           <button type="button" className="btn" onClick={() => reveal(open.reveal!)}>
             <Icon name="folder" />
-            {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
+            {isMac ? t("action.revealMac") : t("action.reveal")}
           </button>
         )
       }
-    >
-      <DiffView
-        branch={open.branch}
-        base={open.base}
-        status={root ? <BranchStatus root={root} /> : undefined}
-        title={open.title()}
-        sub={open.sub()}
-        filePath={open.filePath}
-        commits={open.commits}
-        aheadLabel={open.aheadLabel?.()}
-        text={diff}
-        error={error ?? null}
-        onRetry={detail.retry}
-      />
-    </Detail>
+    />
   );
 }
