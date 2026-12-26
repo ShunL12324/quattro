@@ -1,4 +1,5 @@
 // Types mirror crates/quattro/src/model.rs; the client wraps the daemon's HTTP API.
+import { type StatsRange, type TokenStats } from "../features/stats/types";
 import { tDynamic } from "../i18n";
 
 export type Engine = "claude" | "codex" | "agy";
@@ -627,6 +628,7 @@ export class ApiError extends Error {
     readonly code: string | null,
     readonly params: Record<string, unknown>,
     readonly fallback: string,
+    readonly status?: number,
   ) {
     super();
     // said in the language in use whenever it is read: an error kept in state follows a switch
@@ -636,14 +638,14 @@ export class ApiError extends Error {
   }
 
   /** From an error body: `{ error, code?, params? }` as JSON, or plain text. */
-  static from(body: string): ApiError {
+  static from(body: string, status?: number): ApiError {
     try {
       const v = JSON.parse(body);
-      if (v && typeof v === "object") return new ApiError(v.code ?? null, v.params ?? {}, v.error ?? body);
+      if (v && typeof v === "object") return new ApiError(v.code ?? null, v.params ?? {}, v.error ?? body, status);
     } catch {
       // plain text
     }
-    return new ApiError(null, {}, body);
+    return new ApiError(null, {}, body, status);
   }
 }
 
@@ -858,10 +860,11 @@ export class Api {
     private token: string | null,
   ) {}
 
-  private async call<T>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
+  private async call<T>(method: string, path: string, body?: unknown, raw?: Blob, signal?: AbortSignal): Promise<T> {
     const send = () =>
       fetch(this.base + path, {
         method,
+        signal,
         headers: {
           ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
           ...(raw
@@ -876,15 +879,15 @@ export class Api {
     try {
       res = await send();
     } catch (e) {
-      if (!unreachable(e)) throw e;
+      if (signal?.aborted || !unreachable(e)) throw e;
       // a change is not sent again: it may have reached the daemon before the connection went;
       // a read waits for the daemon to be back (the title bar says it is reconnecting) and asks again
       if (method !== "GET") throw unreachableError();
-      res = await this.whenBack(send);
+      res = await this.whenBack(send, signal);
     }
     if (res.status === 401 && (await this.renewToken())) res = await send();
     const text = await res.text();
-    if (!res.ok) throw ApiError.from(text);
+    if (!res.ok) throw ApiError.from(text, res.status);
     if (res.headers.get("content-type")?.startsWith("text/plain")) return text as T;
     try {
       return JSON.parse(text) as T;
@@ -895,15 +898,27 @@ export class Api {
 
   /** Sends a read again until the daemon answers: after a short pause, then less often, at the
    * daemon's current address (a new daemon may listen elsewhere); gives up after a while. */
-  private async whenBack(send: () => Promise<Response>): Promise<Response> {
+  private async whenBack(send: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
     const until = Date.now() + WAIT_FOR_DAEMON_MS;
     for (let pause = 300; ; pause = Math.min(pause * 2, 3000)) {
-      await new Promise((done) => setTimeout(done, pause));
+      if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
+      await new Promise<void>((done, reject) => {
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          done();
+        }, pause);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+        };
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
       await this.locate();
+      if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
       try {
         return await send();
       } catch (e) {
-        if (!unreachable(e)) throw e;
+        if (signal?.aborted || !unreachable(e)) throw e;
         if (Date.now() > until) throw unreachableError();
       }
     }
@@ -1085,6 +1100,9 @@ export class Api {
   /** The engines' allowances; `refresh` asks the engines now (up to ~30 s). */
   /** The engines' usage scripts, as the settings file names them. */
   usageSettings = () => this.call<UsageSettings>("GET", "/api/usage");
+  /** Token usage across all projects on this computer, grouped by local time, engine, model and thread. */
+  tokenStats = (range: StatsRange, signal?: AbortSignal) =>
+    this.call<TokenStats>("GET", `/api/stats/tokens?range=${encodeURIComponent(range)}`, undefined, undefined, signal);
   /** Runs the engine's script now. */
   checkUsage = (engine: Engine) => this.call<QuotaSnapshot>("POST", `/api/usage/${engine}/check`);
   quota = (refresh = false) => this.call<QuotaSnapshot[]>("GET", `/api/quota${refresh ? "?refresh=1" : ""}`);

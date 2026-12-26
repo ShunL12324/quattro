@@ -10,6 +10,7 @@ import { LaunchEditor } from "../features/engines/LaunchEditor";
 import { UsageScript } from "../features/engines/UsageScript";
 import { reloadEngines } from "../features/members/models";
 import { QuotaBars } from "../features/quota/Quota";
+import { StatsSection } from "../features/stats/StatsSection";
 import { currentLocale, type LocalePref, LOCALES } from "../i18n";
 import {
   daemonErrorText,
@@ -51,6 +52,7 @@ const SECTIONS: { id: SettingsSection; icon: string }[] = [
   { id: "channels", icon: "chat" },
   { id: "remote", icon: "remote" },
   { id: "engines", icon: "terminal" },
+  { id: "statistics", icon: "activity" },
   { id: "updates", icon: "update" },
   { id: "about", icon: "info" },
 ];
@@ -769,6 +771,7 @@ export function Settings() {
             {section === "engines" && (
               <EnginesSection engines={engines} onRecheck={checkEngines} onChanged={enginesChanged} />
             )}
+            {section === "statistics" && <StatsSection />}
           </section>
           <button
             type="button"

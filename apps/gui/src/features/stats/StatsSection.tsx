@@ -1,0 +1,418 @@
+// Settings → Statistics: token usage across all projects on this computer.
+// Top to bottom: range switcher, hero numbers (new vs cached kept strictly apart),
+// stacked monotone wave, engines, models, threads (top 8 + ShowMore).
+import "./stats.css";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { EngineMark, Icon } from "../../design";
+import { roll } from "../../design/motion";
+import { currentLocale } from "../../i18n";
+import { ApiError, ENGINES, errorText } from "../../lib/api";
+import { useStore } from "../../lib/store";
+import { Seg, type SegOption } from "../../ui/Seg";
+import { ShowMore } from "../../ui/ShowMore";
+import { tip } from "../../ui/tooltip";
+import { cacheRead, engineColorVar, formatCompact, formatExact, isAllUnreported, newTokens } from "./math";
+import { type StatsRange, type StatsState, type TokenStats, type Usage } from "./types";
+import { WaveChart } from "./WaveChart";
+
+const THREADS_PAGE = 8;
+
+const engineLabel = (id: string) => ENGINES.find((e) => e[0] === id)?.[1] ?? id;
+
+function formatDateMedium(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat(currentLocale(), { year: "numeric", month: "short", day: "numeric" }).format(d);
+}
+
+function formatSpan(fromIso: string, toIso: string, range: StatsRange): string {
+  const from = new Date(fromIso);
+  const to = new Date(toIso);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return "";
+  const locale = currentLocale();
+  if (range === "today") {
+    return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(from);
+  }
+  const sameYear = from.getFullYear() === to.getFullYear();
+  const fmt = new Intl.DateTimeFormat(
+    locale,
+    sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" },
+  );
+  return `${fmt.format(from)} – ${fmt.format(to)}`;
+}
+
+/** Smooth rolling digit display (jumps straight under reduced motion via motion.ts roll()). */
+function RollingNumber({ value, className }: { value: string; className: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const init = useRef(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (!init.current) {
+      init.current = true;
+      el.dataset.value = value;
+      el.textContent = value;
+      el.setAttribute("aria-label", value);
+      return;
+    }
+    roll(el, value);
+  }, [value]);
+  return <span ref={ref} className={className} />;
+}
+
+/**
+ * Reads GET /api/stats/tokens?range=... from the daemon.
+ * - Keeps the previous range's numbers on screen while a new range loads.
+ * - Drops any late/out-of-order response for a range that is no longer selected.
+ * - Distinguishes an older daemon (404) from general request errors.
+ */
+function useTokenStats(range: StatsRange): { state: StatsState; retry: () => void } {
+  const api = useStore((s) => s.api);
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<StatsState>({ kind: "loading" });
+  const reqIdRef = useRef(0);
+  const lastDataRef = useRef<TokenStats | null>(null);
+
+  const retry = useCallback(() => {
+    lastDataRef.current = null;
+    setState({ kind: "loading" });
+    setAttempt((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!api) return;
+    const seq = ++reqIdRef.current;
+    const ctrl = new AbortController();
+
+    // Keep the old picture visible while switching ranges; only show skeleton on initial load or retry.
+    setState((cur) => {
+      if (cur.kind === "ready") return { kind: "ready", data: cur.data, refreshing: true };
+      if (lastDataRef.current) return { kind: "ready", data: lastDataRef.current, refreshing: true };
+      return { kind: "loading" };
+    });
+
+    api
+      .tokenStats(range, ctrl.signal)
+      .then((data) => {
+        if (ctrl.signal.aborted || reqIdRef.current !== seq) return;
+        lastDataRef.current = data;
+        setState({ kind: "ready", data, refreshing: false });
+      })
+      .catch((err: unknown) => {
+        if (ctrl.signal.aborted || reqIdRef.current !== seq) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (err instanceof ApiError && err.status === 404) {
+          lastDataRef.current = null;
+          setState({ kind: "unsupported" });
+          return;
+        }
+        setState({ kind: "error", message: errorText(err) });
+      });
+
+    return () => {
+      ctrl.abort();
+    };
+  }, [api, range, attempt]);
+
+  return { state, retry };
+}
+
+function usageTip(u: Usage, t: ReturnType<typeof useTranslation<"settings">>["t"], extra?: string): string {
+  const parts: string[] = [
+    t("stats.tipNew", { amount: formatExact(newTokens(u)) }),
+    t("stats.tipBreakdown", {
+      input: formatExact(u.input),
+      write: formatExact(u.cache_write),
+      output: formatExact(u.output),
+    }),
+    t("stats.tipCache", { amount: formatExact(cacheRead(u)) }),
+  ];
+  if (extra) parts.push(extra);
+  return parts.join("\n");
+}
+
+function StatsBody({ data }: { data: TokenStats }) {
+  const { t } = useTranslation("settings");
+  const [expanded, setExpanded] = useState<{ range: StatsRange; count: number }>({
+    range: data.range,
+    count: THREADS_PAGE,
+  });
+  const shownThreads = expanded.range === data.range ? expanded.count : THREADS_PAGE;
+
+  const totalNew = newTokens(data.total);
+  const totalCache = cacheRead(data.total);
+  const allRangeUnreported = isAllUnreported(data);
+
+  // Empty state when no turns were recorded in this window (or ever).
+  if (data.turns === 0) {
+    return (
+      <div className="stats-empty" role="status">
+        <span className="stats-empty-icon" aria-hidden="true">
+          <Icon name="activity" size={24} />
+        </span>
+        <p className="stats-empty-title">
+          {data.first === null ? t("stats.emptyNeverTitle") : t("stats.emptyRangeTitle")}
+        </p>
+        <p className="stats-empty-copy">
+          {data.first === null ? t("stats.emptyNeverCopy") : t("stats.emptyRangeCopy")}
+        </p>
+      </div>
+    );
+  }
+
+  const maxEngineNew = Math.max(1, ...data.engines.map((e) => newTokens(e.total)));
+  const maxModelNew = Math.max(1, ...data.models.map((m) => newTokens(m.total)));
+  const hasUnknownModel = data.models.some((m) => m.model === null);
+  const showModelsSince =
+    data.models_since !== null && (hasUnknownModel || Date.parse(data.models_since) > Date.parse(data.from));
+  const visibleThreads = data.threads.slice(0, shownThreads);
+  const hiddenThreads = Math.max(0, data.threads.length - visibleThreads.length);
+
+  return (
+    <>
+      {/* Hero numbers: New tokens big, Read from cache smaller and strictly apart; never 0 if all unreported */}
+      {allRangeUnreported ? (
+        <div className="stats-hero">
+          <div className="stats-metric">
+            <span className="stats-metric-label">{t("stats.newTokens")}</span>
+            <span className="stats-metric-big is-unreported">{t("stats.notReported")}</span>
+          </div>
+        </div>
+      ) : (
+        <div className="stats-hero">
+          <div className="stats-metric" {...tip(usageTip(data.total, t))}>
+            <span className="stats-metric-label">{t("stats.newTokens")}</span>
+            <RollingNumber value={formatCompact(totalNew)} className="stats-metric-big" />
+          </div>
+          <div
+            className="stats-metric stats-metric--cache"
+            {...tip(t("stats.tipCache", { amount: formatExact(totalCache) }))}
+          >
+            <span className="stats-metric-label">{t("stats.cacheRead")}</span>
+            <RollingNumber value={formatCompact(totalCache)} className="stats-metric-sub" />
+          </div>
+        </div>
+      )}
+
+      {data.unreported > 0 && (
+        <p className="stats-footnote">
+          {allRangeUnreported
+            ? t("stats.allUnreported", { count: data.turns })
+            : t("stats.someUnreported", { unreported: data.unreported, turns: data.turns })}
+        </p>
+      )}
+
+      {/* Flowing stacked wave (omitted completely when every turn in the range is unreported) */}
+      {!allRangeUnreported && <WaveChart data={data} />}
+
+      {/* Engines breakdown */}
+      {data.engines.length > 0 && (
+        <section className="stats-group" aria-label={t("stats.enginesHeading")}>
+          <h3 className="stats-heading">{t("stats.enginesHeading")}</h3>
+          <div className="stats-list">
+            {data.engines.map((e) => {
+              const allUnreported = e.turns > 0 && e.unreported === e.turns;
+              const added = newTokens(e.total);
+              const ratio = allUnreported ? 0 : Math.max(added > 0 ? 0.02 : 0, added / maxEngineNew);
+              const detail = allUnreported
+                ? t("stats.notReportedTip", { count: e.turns })
+                : usageTip(
+                    e.total,
+                    t,
+                    e.unreported > 0
+                      ? t("stats.turnsPartialTip", { turns: e.turns, unreported: e.unreported })
+                      : t("stats.turnsTip", { count: e.turns }),
+                  );
+              return (
+                <div key={e.engine} className="stats-bar-row" {...tip(detail)}>
+                  <span className="stats-name clip">
+                    <EngineMark id={e.engine} size={15} color />
+                    <span className="clip">{engineLabel(e.engine)}</span>
+                  </span>
+                  {allUnreported ? (
+                    <span className="stats-unreported">{t("stats.notReportedTurns", { count: e.turns })}</span>
+                  ) : (
+                    <>
+                      <span className="stats-bar-track" aria-hidden="true">
+                        <span
+                          className="stats-bar-fill"
+                          style={{
+                            color: engineColorVar(e.engine),
+                            transform: `scaleX(${ratio})`,
+                          }}
+                        />
+                      </span>
+                      <span className="stats-value">{formatCompact(added)}</span>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {data.engines.some((e) => e.engine === "claude") && (
+            <p className="stats-footnote">{t("stats.claudeSubagents")}</p>
+          )}
+        </section>
+      )}
+
+      {/* Models breakdown */}
+      {data.models.length > 0 && (
+        <section className="stats-group" aria-label={t("stats.modelsHeading")}>
+          <h3 className="stats-heading">{t("stats.modelsHeading")}</h3>
+          <div className="stats-list">
+            {data.models.map((m, idx) => {
+              const added = newTokens(m.total);
+              const ratio = Math.max(added > 0 ? 0.02 : 0, added / maxModelNew);
+              const unknown = m.model === null;
+              return (
+                <div
+                  key={`${m.engine}:${m.model ?? "unknown"}:${idx}`}
+                  className="stats-bar-row"
+                  {...tip(usageTip(m.total, t))}
+                >
+                  <span className={`stats-name clip ${unknown ? "is-muted" : ""}`}>
+                    <EngineMark id={m.engine} size={14} color />
+                    <span className="clip">{unknown ? t("stats.modelNotKept") : m.model}</span>
+                  </span>
+                  <span className="stats-bar-track" aria-hidden="true">
+                    <span
+                      className="stats-bar-fill"
+                      style={{
+                        color: engineColorVar(m.engine),
+                        transform: `scaleX(${ratio})`,
+                      }}
+                    />
+                  </span>
+                  <span className="stats-value">{formatCompact(added)}</span>
+                </div>
+              );
+            })}
+          </div>
+          {showModelsSince && data.models_since && (
+            <p className="stats-footnote">{t("stats.modelsSince", { date: formatDateMedium(data.models_since) })}</p>
+          )}
+        </section>
+      )}
+
+      {/* Threads breakdown: top 8 + ShowMore */}
+      {data.threads.length > 0 && (
+        <section className="stats-group" aria-label={t("stats.threadsHeading")}>
+          <h3 className="stats-heading">{t("stats.threadsHeading")}</h3>
+          <div className="stats-list">
+            {visibleThreads.map((th) => {
+              const added = newTokens(th.total);
+              const allUnreported = added === 0 && cacheRead(th.total) === 0 && th.unreported > 0;
+              const engineSplit = th.engines
+                .map((e) => `${engineLabel(e.engine)} ${formatCompact(newTokens(e.total))}`)
+                .join(" · ");
+              const detail = allUnreported
+                ? t("stats.notReportedTip", { count: th.unreported })
+                : usageTip(th.total, t, engineSplit || undefined);
+              return (
+                <div key={th.group_id} className="stats-thread-row" {...tip(detail)}>
+                  <span className="stats-thread-title clip">
+                    {th.title === null ? t("stats.headquarters") : th.title}
+                  </span>
+                  <span className="stats-thread-project clip">{th.project}</span>
+                  {allUnreported ? (
+                    <span className="stats-unreported">{t("stats.notReported")}</span>
+                  ) : (
+                    <span className="stats-value">{formatCompact(added)}</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {hiddenThreads > 0 && (
+            <div className="stats-more">
+              <ShowMore
+                left={hiddenThreads}
+                page={THREADS_PAGE}
+                onMore={() =>
+                  setExpanded((cur) => ({
+                    range: data.range,
+                    count: (cur.range === data.range ? cur.count : THREADS_PAGE) + THREADS_PAGE,
+                  }))
+                }
+              />
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+export function StatsSection() {
+  const { t } = useTranslation(["settings", "common"]);
+  const [range, setRange] = useState<StatsRange>("7d");
+  const { state, retry } = useTokenStats(range);
+
+  const rangeOptions = useMemo<SegOption<StatsRange>[]>(
+    () => [
+      { value: "today", label: t("stats.range.today") },
+      { value: "7d", label: t("stats.range.7d") },
+      { value: "30d", label: t("stats.range.30d") },
+      { value: "all", label: t("stats.range.all") },
+    ],
+    [t],
+  );
+
+  const spanText = state.kind === "ready" ? formatSpan(state.data.from, state.data.to, state.data.range) : "";
+
+  return (
+    <div className="stack stats" aria-busy={state.kind === "loading" || (state.kind === "ready" && state.refreshing)}>
+      <div className="stats-top">
+        <Seg options={rangeOptions} value={range} onChange={setRange} small label={t("stats.rangeLabel")} />
+        {spanText && <span className="stats-span">{spanText}</span>}
+      </div>
+
+      {state.kind === "loading" && (
+        <div className="stats-loading" role="status">
+          <div className="stats-skel-hero">
+            <span className="stats-skel stats-skel--big" />
+            <span className="stats-skel stats-skel--sub" />
+          </div>
+          <div className="stats-skel stats-skel--wave" />
+          <div className="stats-skel-rows">
+            <span className="stats-skel stats-skel--row" />
+            <span className="stats-skel stats-skel--row" />
+            <span className="stats-skel stats-skel--row" />
+          </div>
+          <span className="stats-sr">{t("stats.loading")}</span>
+        </div>
+      )}
+
+      {state.kind === "unsupported" && (
+        <div className="stats-empty" role="status">
+          <span className="stats-empty-icon" aria-hidden="true">
+            <Icon name="activity" size={24} />
+          </span>
+          <p className="stats-empty-title">{t("stats.unsupportedTitle")}</p>
+          <p className="stats-empty-copy">{t("stats.unsupportedCopy")}</p>
+        </div>
+      )}
+
+      {state.kind === "error" && (
+        <div className="stats-error" role="alert">
+          <span className="stats-error-icon" aria-hidden="true">
+            <Icon name="warning" size={18} />
+          </span>
+          <div className="stats-error-copy">
+            <p className="stats-error-title">{t("stats.errorTitle")}</p>
+            <p className="stats-error-detail">{state.message}</p>
+          </div>
+          <button type="button" className="btn mini" onClick={retry}>
+            <Icon name="retry" size={14} />
+            {t("common:action.retry")}
+          </button>
+        </div>
+      )}
+
+      {state.kind === "ready" && <StatsBody data={state.data} />}
+    </div>
+  );
+}
