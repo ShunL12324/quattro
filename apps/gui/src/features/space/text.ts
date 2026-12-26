@@ -73,8 +73,11 @@ export function short(text: string, width: number, lines: number, measure: (t: s
   if (phrase) return phrase;
   const cut = () => `${parts.join("").replace(/[\s:,.;：，。；]+$/, "")}…`;
   while (parts.length > 1 && !fits(cut())) parts.pop();
+  const whole = cut();
   while (parts.length > 2 && SMALL.test(parts[parts.length - 1].trim())) parts.pop();
-  return fits(cut()) && parts.length > 1 ? cut() : inWord(t, fits);
+  // (a line that would end in its middle rather ends with a small word, or in a word)
+  const full = (x: string) => fits(x) && (lines > 1 || measure(x) > 0.85 * width);
+  return (parts.length > 1 && [cut(), whole].find(full)) || inWord(t, fits);
 }
 
 /** Cut inside a word, when whole words leave too little: a file's name, mostly. */
