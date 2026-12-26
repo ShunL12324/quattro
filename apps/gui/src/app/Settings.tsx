@@ -601,7 +601,7 @@ function EnginesSection({
                   )}
                 </div>
               </div>
-              {errText && <p className="engine-error">{errText}</p>}
+              {errText && <p className={s?.missing ? "engine-note" : "engine-error"}>{errText}</p>}
               <QuotaBars snapshot={quota[id]} />
               <Unfold open={script === id}>
                 <UsageScript engine={id} />

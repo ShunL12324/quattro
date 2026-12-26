@@ -16,7 +16,7 @@ const { api, actions, state } = vi.hoisted(() => {
     status,
     steps: 3,
     started_at: "2026-12-26T04:00:00Z",
-    ended_at: "2026-12-26T04:05:00Z",
+    ended_at: (status === "running" ? null : "2026-12-26T04:05:00Z") as string | null,
     error: status === "failed" ? "Connection refused" : null,
   });
   const api = {
@@ -62,6 +62,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  vi.useRealTimers();
   act(() => root.unmount());
   document.body.replaceChildren(); // (a closing window leaves a copy that fades out)
 });
@@ -138,6 +139,83 @@ it("opens a clicked run immediately and retries if loading its log fails", async
   });
   expect(api.runLogTail).toHaveBeenCalledTimes(2);
   expect(document.querySelector(".runlog")?.textContent).toContain("the log");
+});
+
+it("keeps refreshing a running log every 5 s after a failed read, hiding the error when log text is already shown", async () => {
+  vi.useFakeTimers();
+  api.runs.mockResolvedValueOnce([
+    {
+      id: 73,
+      group_id: 2,
+      member: "rex",
+      engine: "claude",
+      status: "running",
+      steps: 1,
+      started_at: "2026-12-26T04:00:00Z",
+      ended_at: null,
+      error: null,
+    },
+  ]);
+  api.runLogTail
+    .mockResolvedValueOnce({ text: "step 1\n", before: 0, end: 7 })
+    .mockRejectedValueOnce(new Error("daemon restarting"))
+    .mockResolvedValueOnce({ text: "step 2\n", before: 7, end: 14 });
+  await show();
+  await act(async () => {
+    document.getElementById("run-73")!.click();
+  });
+  expect(document.querySelector(".runlog")?.textContent).toContain("step 1");
+  expect(document.querySelector(".runlog .pane-state")).toBeNull();
+
+  // transient failure: keep the existing log on screen and retry in 5 s
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(api.runLogTail).toHaveBeenCalledTimes(2);
+  expect(document.querySelector(".runlog")?.textContent).toContain("step 1");
+  expect(document.querySelector(".runlog .pane-state")).toBeNull();
+
+  // next 5 s tick recovers and appends new output
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(api.runLogTail).toHaveBeenCalledTimes(3);
+  expect(api.runLogTail).toHaveBeenLastCalledWith(2, 73, 7, expect.any(Number));
+  expect(document.querySelector(".runlog")?.textContent).toContain("step 1");
+  expect(document.querySelector(".runlog")?.textContent).toContain("step 2");
+});
+
+it("shows Retry when a running log fails with no text yet, and recovers automatically on the 5 s tick", async () => {
+  vi.useFakeTimers();
+  api.runs.mockResolvedValueOnce([
+    {
+      id: 74,
+      group_id: 2,
+      member: "rex",
+      engine: "claude",
+      status: "running",
+      steps: 1,
+      started_at: "2026-12-26T04:00:00Z",
+      ended_at: null,
+      error: null,
+    },
+  ]);
+  api.runLogTail
+    .mockRejectedValueOnce(new Error("daemon restarting"))
+    .mockResolvedValueOnce({ text: "started\n", before: 0, end: 8 });
+  await show();
+  await act(async () => {
+    document.getElementById("run-74")!.click();
+  });
+  expect(document.querySelector(".runlog .pane-state")?.textContent).toContain("daemon restarting");
+  expect(document.querySelector(".runlog .pane-state button")?.textContent).toBe("Retry");
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(api.runLogTail).toHaveBeenCalledTimes(2);
+  expect(document.querySelector(".runlog .pane-state")).toBeNull();
+  expect(document.querySelector(".runlog")?.textContent).toContain("started");
 });
 
 it("rejects names already taken by another member", () => {
