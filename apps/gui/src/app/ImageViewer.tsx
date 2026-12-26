@@ -354,47 +354,49 @@ function Viewer() {
             )}
             {edgeButtons}
           </div>
-          <div className="viewer-tools">
-            <button
-              type="button"
-              className="tool"
-              aria-label={t("viewer.zoomOut")}
-              {...tip(t("viewer.zoomOut"))}
-              disabled={!natural}
-              onClick={() => zoomTo(scale / 1.25)}
-            >
-              <Icon name="zoomOut" size={16} />
-            </button>
-            <button
-              type="button"
-              className="viewer-zoom"
-              {...tip(zoomed ? t("viewer.fit") : t("viewer.actual"))}
-              onClick={() => zoomTo(zoomed ? fit : 1)}
-              disabled={!natural}
-            >
-              {Math.round(scale * 100)}%
-            </button>
-            <button
-              type="button"
-              className="tool"
-              aria-label={t("viewer.zoomIn")}
-              {...tip(t("viewer.zoomIn"))}
-              disabled={!natural}
-              onClick={() => zoomTo(scale * 1.25)}
-            >
-              <Icon name="zoomIn" size={16} />
-            </button>
-            <button
-              type="button"
-              className="tool"
-              aria-label={t("viewer.fit")}
-              {...tip(t("viewer.fit"))}
-              disabled={!natural}
-              onClick={() => zoomTo(fit)}
-            >
-              <Icon name="fit" size={16} />
-            </button>
-          </div>
+          {!failed && (
+            <div className="viewer-tools">
+              <button
+                type="button"
+                className="tool"
+                aria-label={t("viewer.zoomOut")}
+                {...tip(t("viewer.zoomOut"))}
+                disabled={!natural}
+                onClick={() => zoomTo(scale / 1.25)}
+              >
+                <Icon name="zoomOut" size={16} />
+              </button>
+              <button
+                type="button"
+                className="viewer-zoom"
+                {...tip(zoomed ? t("viewer.fit") : t("viewer.actual"))}
+                onClick={() => zoomTo(zoomed ? fit : 1)}
+                disabled={!natural}
+              >
+                {Math.round(scale * 100)}%
+              </button>
+              <button
+                type="button"
+                className="tool"
+                aria-label={t("viewer.zoomIn")}
+                {...tip(t("viewer.zoomIn"))}
+                disabled={!natural}
+                onClick={() => zoomTo(scale * 1.25)}
+              >
+                <Icon name="zoomIn" size={16} />
+              </button>
+              <button
+                type="button"
+                className="tool"
+                aria-label={t("viewer.fit")}
+                {...tip(t("viewer.fit"))}
+                disabled={!natural}
+                onClick={() => zoomTo(fit)}
+              >
+                <Icon name="fit" size={16} />
+              </button>
+            </div>
+          )}
         </div>
       )}
     </DialogLayer>
