@@ -2,7 +2,7 @@
 // knowledge, settings).
 import { memo, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
-import { type PanelTab } from "../../lib/store";
+import { type PanelTab, useStore } from "../../lib/store";
 import { ChangesList } from "../changes/ChangesList";
 import { FilesTab } from "../files/FilesTab";
 import { GraphTab } from "../graph/GraphTab";
@@ -52,6 +52,7 @@ export function Pane({
   const body = useRef<HTMLDivElement>(null);
   const scroll = useRef({ top: 0, left: 0 });
   const prevSeq = useRef(seq);
+  const panelOpen = useStore((s) => s.panelOpen);
   const edges = () => {
     const el = body.current;
     if (!el) return;
@@ -67,6 +68,7 @@ export function Pane({
   };
   // Activity hides inactive tabs with display:none (which resets scrollTop to 0 in Chromium) and
   // disconnects/reconnects layout effects on hide/show, so restore the saved scroll here (#561).
+  // The folded panel is display:none too: the same as it opens, in the commit that shows it.
   useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
@@ -82,22 +84,12 @@ export function Pane({
         scroll.current = { top: el.scrollTop, left: el.scrollLeft };
       }
     };
-  }, [seq]);
+  }, [seq, panelOpen]);
   // (runs again each time the tab shows: Activity pauses effects while it is hidden)
   useEffect(() => {
     const el = body.current;
     if (!el) return;
-    // the folded panel is not laid out either, and loses its scroll the same way
-    let away = false;
-    const watch = new ResizeObserver(() => {
-      const gone = !el.clientHeight && !el.clientWidth;
-      if (away && !gone) {
-        el.scrollTop = scroll.current.top;
-        el.scrollLeft = scroll.current.left;
-      }
-      away = gone;
-      edges();
-    });
+    const watch = new ResizeObserver(edges);
     const parts = () => {
       for (const part of el.children) watch.observe(part);
     };
