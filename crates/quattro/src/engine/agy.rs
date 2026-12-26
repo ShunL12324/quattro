@@ -5,7 +5,9 @@
 //! the next daemon follows its turn on. A turn is a
 //! `session/prompt`, answered when the turn ends; a message that arrives meanwhile is another
 //! prompt, which the running turn takes over (observed with agy 1.5.25: the first prompt ends at
-//! once and the new one carries on with both). Quattro never touches agy's credentials.
+//! once and the new one carries on with both). When agy summarises its memory as it takes a prompt,
+//! that prompt is lost: the model sees the summary alone (observed with 1.6.4), so it is given again.
+//! Quattro never touches agy's credentials.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -60,6 +62,8 @@ struct Left {
     session: String,
     /// The newest prompt: the turn is over when it is answered.
     prompt: i64,
+    /// Its text, until the agent takes its first step on it: agy may lose it until then.
+    given: Option<String>,
     /// What came up to this line is done with: shown, counted and said.
     after: i64,
     /// Tool calls that had started and not finished by then.
@@ -480,17 +484,37 @@ struct Turn {
     message: Option<String>,
     text_shown: Option<(tokio::time::Instant, String)>,
     thinking: bool,
+    /// The fullest the context was since the newest prompt.
+    peak: i64,
 }
 
 impl Turn {
     fn new(left: Left) -> Self {
         // the agent has the prompt: it works on it until its first step shows
-        Self { left, text: String::new(), began: 0, message: None, text_shown: None, thinking: true }
+        Self { left, text: String::new(), began: 0, message: None, text_shown: None, thinking: true, peak: 0 }
     }
 
     /// Gives the agent a message: the turn is over when the newest one is answered (one before it
     /// ends when a newer one takes over). Told to the next daemon first, which sees whether it arrived.
     fn prompt(&mut self, a: &Agent, ctx: &TurnCtx<'_>, text: &str) -> Result<oneshot::Receiver<Answer>> {
+        // (one just before it, with no step taken yet, may be lost with it)
+        let before = self.left.given.take().map_or(String::new(), |t| t + "\n\n");
+        self.left.given = Some(before + text);
+        self.send(a, ctx, text)
+    }
+
+    /// Gives the agent the message it lost to a summary, once.
+    fn again(&mut self, a: &Agent, ctx: &TurnCtx<'_>, text: &str) -> Result<oneshot::Receiver<Answer>> {
+        log(ctx.log, "--- agy: it summarised as it took the message; given again ---");
+        // (what it wrote without the message is no answer)
+        self.text.clear();
+        (self.thinking, self.text_shown) = (true, None);
+        (ctx.activity)(Activity::thinking());
+        self.send(a, ctx, text)
+    }
+
+    fn send(&mut self, a: &Agent, ctx: &TurnCtx<'_>, text: &str) -> Result<oneshot::Receiver<Answer>> {
+        self.peak = 0;
         self.left.prompt = a.next.fetch_add(1, Ordering::SeqCst);
         self.report(a, ctx);
         let params = json!({ "sessionId": self.left.session, "prompt": [{ "type": "text", "text": text }] });
@@ -502,12 +526,13 @@ impl Turn {
         let _ = a.out.send(Out::Seen(self.left.after));
     }
 
-    /// Line `n`, an update of the agent.
-    fn update(&mut self, a: &Agent, ctx: &TurnCtx<'_>, n: i64, v: &Value) {
+    /// Line `n`, an update of the agent. Gives the message back that it shows to be lost.
+    fn update(&mut self, a: &Agent, ctx: &TurnCtx<'_>, n: i64, v: &Value) -> Option<String> {
         log(ctx.log, &v.to_string());
         let u = &v["params"]["update"];
         // something was counted or said: another daemon goes on after it
         let mut done = false;
+        let mut lost = None;
         if let Some(id) = str_at(u, "/toolCallId") {
             match str_at(u, "/status") {
                 Some("completed" | "failed") => done = self.left.tools.remove(id),
@@ -527,11 +552,20 @@ impl Turn {
                 (self.thinking, self.text_shown) = (false, None);
                 self.text.clear();
                 (self.left.worked, done) = (true, true);
+                self.left.given = None;
             }
             // how full the context is (agy reports no token counts)
             Some("usage_update") => {
                 if let Some(used) = u["used"].as_i64() {
                     (ctx.usage)(Usage::default(), Some(ContextUse { used, size: u["size"].as_i64() }));
+                    // it only grows, but for a summary
+                    if used < self.peak / 10 * 9 {
+                        lost = self.left.given.take();
+                    }
+                    self.peak = self.peak.max(used);
+                    if lost.is_some() {
+                        self.left.after = n;
+                    }
                 }
             }
             Some("agent_thought_chunk") if !self.thinking => {
@@ -567,6 +601,7 @@ impl Turn {
             self.left.after = if self.text.is_empty() { n } else { self.began - 1 };
             self.report(a, ctx);
         }
+        lost
     }
 
     async fn follow(
@@ -602,12 +637,19 @@ impl Turn {
                 }
                 Some((n, v)) = updates.recv() => {
                     progress.saw();
-                    self.update(a, ctx, n, &v);
+                    if let Some(text) = self.update(a, ctx, n, &v).filter(|_| !stopping) {
+                        answer = self.again(a, ctx, &text)?;
+                    }
                 }
                 r = &mut answer => {
                     // (what came before it, all at once from a holder)
+                    let mut lost = None;
                     while let Ok((n, v)) = updates.try_recv() {
-                        self.update(a, ctx, n, &v);
+                        lost = self.update(a, ctx, n, &v).or(lost);
+                    }
+                    if let Some(text) = lost.filter(|_| !stopping) {
+                        answer = self.again(a, ctx, &text)?;
+                        continue;
                     }
                     // a newer prompt may have arrived just now: it carries the turn on
                     if let Some(rx) = ctx.live.as_mut() {
@@ -760,6 +802,53 @@ mod tests {
                 "One more check.",
             ]
         );
+    }
+
+    /// As agy 1.6.4 sent it: it summarises as it takes a message, and the model, which sees the summary
+    /// alone, asks what is wanted.
+    #[tokio::test]
+    async fn a_message_lost_to_a_summary_is_given_again_once() {
+        let size = |used: i64| update(&json!({ "sessionUpdate": "usage_update", "used": used, "size": 1_000_000 }));
+        let kept = crate::asides::tests::replay("agy", async |mut ctx| {
+            let (out, mut requests) = mpsc::unbounded_channel();
+            let a = by_hand(out);
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let agent = async {
+                let mut given = vec![];
+                let mut lines = 1..;
+                let mut say = |v: Value| tx.send((lines.next().unwrap(), v)).unwrap();
+                while given.len() < 2 {
+                    let Out::Line(l) = requests.recv().await.unwrap() else { continue };
+                    let r = parse_json(&l).unwrap();
+                    given.push(str_at(&r, "/params/prompt/0/text").unwrap().to_string());
+                    say(size(if given.len() == 1 { 59_747 } else { 35_920 }));
+                    if given.len() == 1 {
+                        say(update(&chunk("agent_message_chunk", "step-1", "What do you want me to do?")));
+                        say(size(27_144));
+                    } else {
+                        say(update(&chunk("agent_message_chunk", "step-2", "I look.")));
+                        say(update(&tool("t1")));
+                        say(update(&done("t1")));
+                        // a summary in the middle of its work: that has the message in it
+                        say(size(60_000));
+                        say(size(27_000));
+                    }
+                    let answer = a.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap();
+                    answer.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap();
+                }
+                given
+            };
+            let mut turn = Turn::new(Left { session: "s".into(), ..Default::default() });
+            let asked = turn.prompt(&a, &ctx, "go").unwrap();
+            let (out, given) = tokio::join!(turn.follow(&a, &mut ctx, asked, &mut rx), agent);
+            assert!(out.unwrap().ok);
+            assert_eq!(given, ["go", "go"]);
+            while let Ok(o) = requests.try_recv() {
+                assert!(!matches!(o, Out::Line(_)), "given a third time");
+            }
+        })
+        .await;
+        assert_eq!(kept, ["I look."]);
     }
 
     /// A new session is the member's once it has the message, while the turn still runs.
