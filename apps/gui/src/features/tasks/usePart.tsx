@@ -2,7 +2,7 @@
 // only some are drawn, and a click shows more.
 import { type ReactNode, useState } from "react";
 
-import { ShowMore } from "./ShowMore";
+import { ShowMore } from "../../ui/ShowMore";
 
 /** The first `page` items of `list`, and the button that shows as many again (nothing when all are there). */
 export function usePart<T>(list: T[], page: number): [T[], ReactNode] {

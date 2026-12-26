@@ -4,22 +4,6 @@
 body {
   user-select: none;
 }
-:is(
-    .text,
-    .md,
-    .decision-body,
-    pre,
-    code,
-    .file-text,
-    .doc-text,
-    .diff-lines,
-    .failure-text,
-    .boot-reason,
-    .group-overview-path,
-    .pset-static,
-    input,
-    textarea,
-    [contenteditable="true"]
-  ) {
+:is(.text, .md, .decision-body, pre, code, .file-text, .doc-text, .diff-lines, .failure-text, .boot-reason, .pset-static, input, textarea, [contenteditable="true"]) {
   user-select: text;
 }

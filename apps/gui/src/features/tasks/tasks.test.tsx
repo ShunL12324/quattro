@@ -279,22 +279,15 @@ describe("Silver D6 tasks", () => {
     expect(editItem(dialog).disabled).toBe(false);
   });
 
-  it("ticks subtasks, edits title/body, and hands over via TaskDetail on its page", async () => {
+  it("lists subtasks, edits title/body, and hands over via TaskDetail on its page", async () => {
     render(<TaskDetail card={CARDS[0]} />);
     const dialog = document.querySelector<HTMLElement>(".detail-page")!;
 
-    // Subtask checkboxes + flags rendered on the page with SVG tree joints
-    const checkboxes = [...dialog.querySelectorAll<HTMLButtonElement>(".subtask-line [role=checkbox]")];
-    expect(checkboxes).toHaveLength(2);
-    expect(dialog.querySelectorAll(".subtask-line .tree-joint svg.elbow")).toHaveLength(2);
-    const subFlags = [...dialog.querySelectorAll('.subtask-line[data-sub="11"] .task-flag')].map((n) => n.textContent);
-    expect(subFlags).toEqual(["common:flag.blocked", "waitsOn"]);
-
-    await act(async () => checkboxes[0].click());
-    expect(updateCardSpy).toHaveBeenCalledWith(1, 11, { status: "done" });
-
-    await act(async () => checkboxes[1].click());
-    expect(updateCardSpy).toHaveBeenCalledWith(1, 12, { status: "todo" });
+    // The subtasks are the board's rows; the finished ones are behind one line
+    const rows = () => [...dialog.querySelectorAll(".subtask-sec .task-card")].map((n) => n.getAttribute("data-task"));
+    expect(rows()).toEqual(["11"]);
+    await act(async () => dialog.querySelector<HTMLButtonElement>(".subtask-sec .quiet-line")!.click());
+    expect(rows()).toEqual(["11", "12"]);
 
     // The page's tools: Edit and the Hand over submenu
     const toolsHost = dialog.querySelector<HTMLElement>(".page-tools")!;

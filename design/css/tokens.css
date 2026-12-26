@@ -361,7 +361,7 @@
   --panel-pad: var(--row-pad);
   --panel-inset: calc(var(--lg) - var(--panel-pad));
   --panel-head: var(--u10);
-  --panel-row: max(36px, calc(var(--line-label) + 16px));
+  --panel-row: var(--hit);
   --member-size: 24px;
   /* portrait sizes (Avatar size=sm, lg, xl, 2xl); the default is --member-size */
   --avatar-sm: 18px;

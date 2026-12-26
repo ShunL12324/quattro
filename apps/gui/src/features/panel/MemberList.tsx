@@ -10,7 +10,7 @@ import { type TFunction } from "i18next";
 import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon, Reshape } from "../../design";
+import { Avatar, Reshape } from "../../design";
 import { avatars, useForms } from "../../design/helpers";
 import i18n from "../../i18n";
 import { type Action as RunAction, ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
@@ -20,6 +20,7 @@ import { LONG, rough } from "../../lib/span";
 import { actions, getState, useStore, useTeam } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
+import { QuietLine } from "../../ui/QuietLine";
 import { Since } from "../../ui/Since";
 import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
@@ -58,10 +59,9 @@ export function MemberList({ project, active }: { project: number; active: numbe
         </div>
       )}
       {rest.length > 0 && (
-        <button type="button" className="quiet-line" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {t(inThread ? "list.othersCount" : "list.restingCount", { count: rest.length })}
-          <Icon name="chevron-right" size={13} />
-        </button>
+        <QuietLine open={open} count={rest.length} onClick={() => setOpen(!open)}>
+          {t(inThread ? "list.others" : "list.resting")}
+        </QuietLine>
       )}
       {open && rest.length > 0 && (
         <div className="team-rest">
@@ -344,9 +344,10 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
                 )}
               </span>
             )}
-            {waiting && !(waiting.until && Date.parse(waiting.until) > now) && (
+            {/* (a question has its answer there instead) */}
+            {waiting && waiting.kind !== "boss" && !(waiting.until && Date.parse(waiting.until) > now) && (
               <span className="member-stamp">
-                <Since at={waiting.since} from={60} long={waiting.kind === "boss" ? LONG.asks : LONG.waits} />
+                <Since at={waiting.since} from={60} long={LONG.waits} />
               </span>
             )}
           </span>
@@ -364,7 +365,6 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
       )}
       {m.status === "error" && (
         <button type="button" className="member-retry" disabled={busy} onClick={() => void act("retry")}>
-          <Icon name="retry" size={13} />
           {t("common:action.retry")}
         </button>
       )}

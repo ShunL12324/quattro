@@ -34,7 +34,6 @@
   "notice": {
     "log": "查看日志",
     "openLog": "打开日志",
-    "tryAgain": "再试一次",
     "give": "交给别人",
     "giveCard": "任务转给你选的人接着做",
     "giveThread": "以后由你选的人负责这件事",
@@ -174,7 +173,7 @@
   },
   "decision": {
     "label": "待你决定的事",
-    "waiting": "待你决定",
+    "waiting": "等你",
     "options": "选项",
     "recommended": "推荐",
     "otherReply": "或自己写",

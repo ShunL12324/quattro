@@ -502,7 +502,7 @@
 /* Group rows inside machine sections */
 .group-row {
   color: var(--body-ink);
-  font: var(--item);
+  font: var(--label);
   border-radius: var(--r-row);
 }
 
