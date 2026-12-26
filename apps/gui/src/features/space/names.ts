@@ -642,7 +642,7 @@ function toldOf({ outcome, checkpoints = [], result }: Step): Card["lines"] {
   // (of many, those around the first that is open)
   const from = clamp(checkpoints.findIndex((p) => !p.done) - 2, 0, Math.max(0, checkpoints.length - POINTS));
   return [
-    ...(outcome ? [[outcome] as [string]] : []),
+    ...(outcome ? [[outcome, "outcome"] as [string, string]] : []),
     ...checkpoints
       .slice(from, from + POINTS)
       .map(({ text, done }): [string, string] => [text, done ? "point done" : "point"]),

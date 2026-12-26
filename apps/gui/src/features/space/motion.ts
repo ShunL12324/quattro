@@ -5,13 +5,18 @@ import { reduced } from "../../design/motion";
 let clock = 0;
 let step = 0;
 let busy = false;
+let alive = false;
 let cut = false;
 const speeds = new WeakMap<object, Record<string, number>>();
 
 export const time = () => clock;
-export const moving = () => busy;
+export const moving = () => busy || alive;
+/** Only people move, each in their place: that needs no more than some 60 pictures a second. */
+export const calm = () => alive && !busy;
 /** Something moves that is not a spring: keep drawing. */
 export const stir = () => void (busy = true);
+/** Somebody moves in their place. */
+export const live = () => void (alive = true);
 /** Without movement everything is at its end at once. */
 export const still = () => cut || reduced();
 /** Still waiting for its moment; without movement nothing waits. */
@@ -20,7 +25,7 @@ export const before = (t: number) => !still() && clock < t;
 export function tick(seconds: number) {
   step = seconds;
   clock += seconds;
-  busy = false;
+  busy = alive = false;
 }
 /** Runs `f` without the way there. */
 export function instantly(f: () => void) {
