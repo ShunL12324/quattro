@@ -1,24 +1,8 @@
-// Pure helpers and local types for daemon task facts (outcome, checkpoints, result).
-// Kept local here until Simon's api.ts types land in threads.
+// Pure helpers for the task facts (outcome, checkpoints, result) the daemon reads out of a task.
+import type { Card } from "../../lib/api";
 
-export interface TaskCheckpoint {
-  text: string;
-  done: boolean;
-  at: string | null;
-}
-
-export interface TaskResultFact {
-  text: string;
-  message: number;
-  by: string;
-  at: string;
-}
-
-export interface CardFacts {
-  outcome?: string | null;
-  checkpoints?: TaskCheckpoint[];
-  result?: TaskResultFact | null;
-}
+export type TaskCheckpoint = NonNullable<Card["checkpoints"]>[number];
+export type TaskResultFact = NonNullable<Card["result"]>;
 
 /** Independent visibility switches for the three parts. */
 export const SHOW_TASK_FACTS = {

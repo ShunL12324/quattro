@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
-import { type CardFacts, stripShownFacts } from "./facts";
+import { stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskDetail } from "./TaskDetail";
 import { TaskRow } from "./TaskRow";
@@ -665,7 +665,7 @@ describe("Silver D6 tasks", () => {
     // Running card with 0/3 checkpoints and a ~333-char outcome: full outcome shown, neutral 0/3 count (no %, no warning)
     const longOutcome =
       "Customers on mobile and desktop get ranked search results in under 80 ms across 50,000 catalog items while typing, older in-flight queries cancel cleanly so results never jump backwards, keyboard arrow selection stays intact after every keystroke, and the empty-query state returns to recent items with no extra round trip to the server.";
-    const runningWithFacts: Card & CardFacts = {
+    const runningWithFacts: Card = {
       ...CARDS[0],
       body: `Outcome: ${longOutcome}\n- [ ] Step one\n- [ ] Step two\n- [ ] Step three`,
       outcome: longOutcome,
@@ -686,7 +686,7 @@ describe("Silver D6 tasks", () => {
 
     // Finished card: Result comes before Outcome and Checkpoints; empty-after-strip hides noBody; editor keeps raw body
     const fullCardBody = "Outcome: Fast search\n- [x] Done step\n- [x] Null time step";
-    const doneWithFacts: Card & CardFacts = {
+    const doneWithFacts: Card = {
       ...CARDS[2],
       body: fullCardBody,
       outcome: "Fast search",
