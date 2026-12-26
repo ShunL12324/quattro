@@ -190,6 +190,8 @@ export interface TaskLook {
   /** Height of the light inside, how much it waits for the boss, how much it is finished: 0..1. */
   core: number;
   gold: number;
+  /** How much it stands still by a fault. */
+  bad: number;
   past: number;
 }
 export class Task extends Block {
@@ -224,8 +226,10 @@ export class Task extends Block {
     };
     const m = this.body.material;
     m.color.copy(mix(P.body, P.body, P.done, "#8a6a3a"));
+    to(m.color, P.bad, s.bad * 0.35);
     to(m.color, "#fff", s.hot * 0.2);
     this.edge.uEdge.value.copy(mix(P.edge, "#a9d3ff", P.edge, "#ffdf9f"));
+    to(this.edge.uEdge.value, P.bad, s.bad * 0.6);
     this.edge.uClear.value = (0.34 - 0.18 * Math.max(blue, s.gold)) * (1 - s.past) + 0.3 * fade * s.past;
     this.edge.uRim.value = 0.55 - 0.25 * s.past * fade;
     m.opacity = s.dim * (1 - 0.65 * s.past * (1 - fade)) * Math.min(1, s.a * 2);
@@ -237,11 +241,14 @@ export class Task extends Block {
     if (lit) {
       this.core.scale.y = s.core;
       const { c, a } = this.core.material.uniforms;
-      (c.value as Color).copy(mix(P.fresh, P.fresh, P.fresh, P.gold)).multiplyScalar(1 + 0.3 * s.gold);
+      to((c.value as Color).copy(mix(P.fresh, P.fresh, P.fresh, P.gold)), P.bad, s.bad).multiplyScalar(
+        1 + 0.3 * s.gold,
+      );
       a.value = Math.min(1, s.a * 2);
     }
     lay(this.shade, s.w, s.d, 13 - 8 * s.past, P.shade * s.dim * s.a * fade);
     to((this.spill.material.uniforms.c.value as Color).set(P.fresh), P.gold, s.gold);
+    to(this.spill.material.uniforms.c.value as Color, P.bad, s.bad);
     lay(this.spill, s.w + 6, s.d + 8, 26, 0.2 * s.dim * s.a * Math.min(1, s.core * 3));
   }
 }
@@ -439,10 +446,8 @@ export interface FigureLook {
   size: number;
   on: boolean;
   dim: number;
-  /** At work, waits for the boss, failed: 0..1. */
+  /** How much they are at it: 0..1. */
   awake: number;
-  gold: number;
-  bad: number;
 }
 export class Figure {
   readonly g = new Group();
@@ -479,7 +484,7 @@ export class Figure {
     this.g.position.set(s.x, s.y, s.z);
     this.g.scale.setScalar(s.size);
     const m = this.body.material;
-    to(to(to(m.color.set(P.rest), P.figure, s.awake), P.gold, s.gold), P.bad, s.bad * 0.75).lerp(fog, out);
+    to(m.color.set(P.rest), P.figure, s.awake).lerp(fog, out);
     m.envMapIntensity = P.env * 0.7;
     lay(this.shade, 0.62, 0.5, 0.16, P.shade * s.dim);
     const face = this.mask.material.color.set(P.eye).lerp(m.color, out * 0.5);
