@@ -862,7 +862,7 @@ export interface Resources {
     "newFolderHint": "Folder name, then Enter";
     "selected_one": " selected";
     "selected_other": " selected";
-    "moveIn": "Move in";
+    "moveIn": "Move";
     "discard": "Remove";
     "allThere": "Everything picked is already in this folder";
     "movedN_one": "Moved {{count}} item";
