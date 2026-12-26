@@ -103,8 +103,9 @@ function actOf({ one, h, step }: Person, kind: Doing["kind"] | undefined): Act {
         ? "run"
         : "write";
   if (one.does === "wait") {
-    const job = step === null ? undefined : h.plot.steps.get(step)?.job;
-    return job?.is === "handed" ? "hand" : "wait";
+    // (whoever waits at a blocked task of theirs is seen as stuck, like the task)
+    const is = step === null ? undefined : h.plot.steps.get(step)?.job.is;
+    return is === "handed" ? "hand" : is === "bad" ? "stuck" : is === "ask" ? "ask" : "wait";
   }
   return one.does === "free" ? "sleep" : one.does;
 }

@@ -227,6 +227,8 @@ const DOING: Record<Act, Doing> = {
     },
   },
 };
+/** The eye looks down on them: they lean back a little, or a hat would hide all they do. */
+const BACK = 0.28;
 /** From one pose to the next. */
 const TURN = 0.36;
 const soft = (k: number) => k * k * (3 - 2 * k);
@@ -351,7 +353,7 @@ class Figure {
     const { x, y, z, h } = this.who;
     this.mesh.position.set(x, y, z);
     this.mesh.scale.setScalar(h * this.size);
-    this.mesh.rotation.y = p.turn;
+    this.mesh.rotation.set(-BACK, p.turn, 0);
     j.body.position.y = HIP + p.up;
     j.body.rotation.set(p.lean, 0, p.side);
     j.head.rotation.set(p.nod, p.look, p.tilt);
