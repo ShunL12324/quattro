@@ -14,6 +14,7 @@ import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
 import { confirmAction } from "../../ui/confirmAction";
 import { Dialog } from "../../ui/Dialog";
+import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { amount, currentAction, tokenSum, useLiveRun, useRunSeconds, waitingText } from "../runs/format";
@@ -54,7 +55,11 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
   const [moreRuns, setMoreRuns] = useState(false);
   const [loadingRuns, setLoadingRuns] = useState(false);
   const [runsRead, setRunsRead] = useState(false);
+  const [runsError, setRunsError] = useState<unknown>(null);
+  const [runsTick, setRunsTick] = useState(0);
   const [openRun, setOpenRun] = useState<number | null>(null);
+  const [logError, setLogError] = useState<{ run: number; err: unknown } | null>(null);
+  const [logTick, setLogTick] = useState(0);
   // the open run's log, kept with the run it belongs to: its live last part (`start`: the byte
   // offset it begins at; null from an older daemon, which cannot page back) and the earlier
   // output loaded in front of it
@@ -67,7 +72,6 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
   const shownLog = log && log.run === openRun ? log : null;
   const shownEarlier =
     earlier && shownLog && earlier.run === openRun && earlier.joins === shownLog.start ? earlier : null;
-  const logText = shownLog && (shownEarlier?.text ?? "") + shownLog.text;
   const earliestShown = shownEarlier?.start ?? shownLog?.start ?? null;
   const [busyAct, setBusyAct] = useState<"stop" | "retry" | "reset" | null>(null);
   const [setup, setSetup] = useState(false);
@@ -86,18 +90,24 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
           if (!older.length) setMoreRuns(list.length >= RUNS_PAGE);
           return [...list, ...older];
         });
+        setRunsError(null);
         setRunsRead(true);
       },
-      () => {
+      (e) => {
         if (!active) return;
-        setRuns([]);
+        setRunsError(e);
         setRunsRead(true);
       },
     );
     return () => {
       active = false;
     };
-  }, [api, groupId, name, m?.status, runSeq]);
+  }, [api, groupId, name, m?.status, runSeq, runsTick]);
+  const retryRuns = () => {
+    setRunsError(null);
+    setRunsRead(false);
+    setRunsTick((n) => n + 1);
+  };
   const loadOlderRuns = async () => {
     const oldest = runs[runs.length - 1]?.id;
     if (!oldest || loadingRuns) return;
@@ -150,14 +160,12 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
               end = page.end;
             }
             setLog({ run: openRun, text: tail, start });
+            setLogError(null);
             if (openRunStatus === "running") timer = setTimeout(refresh, 5000);
           }
         },
         (e) => {
-          if (active) {
-            setOpenRun(null);
-            actions.fail(errorText(e));
-          }
+          if (active) setLogError({ run: openRun, err: e });
         },
       );
     void refresh();
@@ -165,7 +173,7 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
       active = false;
       clearTimeout(timer);
     };
-  }, [api, groupId, openRun, openRunStatus]);
+  }, [api, groupId, openRun, openRunStatus, logTick]);
   const loadEarlier = async () => {
     if (openRun === null || !shownLog?.start || !earliestShown || loadingEarlier) return;
     const run = openRun,
@@ -187,6 +195,7 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
     }
   };
   const toggleLog = (id: number) => {
+    setLogError(null);
     setOpenRun((cur) => (cur === id ? null : id));
   };
 
@@ -212,26 +221,49 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
       </div>
       {runs.length > 0 ? (
         <div className="turn-list stack">
-          {runs.map((r) => (
-            <div key={r.id} className="turn">
-              <RunRow
-                run={liveRun?.id === r.id ? liveRun : r}
-                open={openRun === r.id}
-                onToggle={() => toggleLog(r.id)}
-              />
-              <Unfold open={openRun === r.id && logText !== null}>
-                {logText !== null && (
-                  <RunLog
-                    text={logText}
-                    earlier={earliestShown ? { load: () => void loadEarlier(), busy: loadingEarlier } : undefined}
-                  />
-                )}
-              </Unfold>
-            </div>
-          ))}
+          {runs.map((r) => {
+            const isOpen = openRun === r.id;
+            const rLog = log && log.run === r.id ? log : null;
+            const rEarlier = earlier && rLog && earlier.run === r.id && earlier.joins === rLog.start ? earlier : null;
+            const rLogText = rLog ? (rEarlier?.text ?? "") + rLog.text : null;
+            const rEarliest = rEarlier?.start ?? rLog?.start ?? null;
+            const err = logError && logError.run === r.id ? logError.err : null;
+            return (
+              <div key={r.id} className="turn">
+                <RunRow run={liveRun?.id === r.id ? liveRun : r} open={isOpen} onToggle={() => toggleLog(r.id)} />
+                <Unfold open={isOpen}>
+                  {rLogText !== null ? (
+                    <RunLog
+                      text={rLogText}
+                      earlier={rEarliest ? { load: () => void loadEarlier(), busy: loadingEarlier } : undefined}
+                    />
+                  ) : err ? (
+                    <div className="runlog runlog--pending">
+                      <PaneState
+                        text={t("page.logFailed")}
+                        error={err}
+                        onRetry={() => {
+                          setLogError(null);
+                          setLogTick((n) => n + 1);
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="runlog runlog--pending">
+                      <PaneState loading text={t("page.logLoading")} />
+                    </div>
+                  )}
+                </Unfold>
+              </div>
+            );
+          })}
         </div>
+      ) : !runsRead ? (
+        <PaneState loading text={t("page.runsLoading")} />
+      ) : runsError ? (
+        <PaneState text={t("page.runsFailed")} error={runsError} onRetry={retryRuns} />
       ) : (
-        runsRead && <small className="runs-quiet">{t("page.noRuns")}</small>
+        <PaneState text={t("page.noRuns")} />
       )}
       {moreRuns && (
         <button
@@ -398,7 +430,11 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
           <Unfold open={setup}>
             <div className="stack profile-setup-rows">
               <MemberConfigRows groupId={groupId} m={m} />
-              <SettingRow k={t("page.session")} d={threads ? t("page.sessionHelpThread") : t("page.sessionHelp")}>
+              <SettingRow
+                inline
+                k={t("page.session")}
+                d={threads ? t("page.sessionHelpThread") : t("page.sessionHelp")}
+              >
                 <button
                   type="button"
                   className="btn mini session-reset"
@@ -536,27 +572,29 @@ function RunRow({ run, open, onToggle }: { run: Run; open: boolean; onToggle: ()
     <button
       type="button"
       id={`run-${run.id}`}
-      className={`run-row run-${run.status}`}
+      className={`run-row run-${run.status} ${error ? "has-error" : ""}`}
       aria-expanded={open}
-      {...tip(error ?? t(`run.status.${run.status}`))}
+      {...tip(t(`run.status.${run.status}`))}
       onClick={onToggle}
     >
-      <span className="run-chevron" aria-hidden="true">
-        <Icon name="next" size={12} />
-      </span>
-      <span className="run-glyph" aria-hidden="true">
-        <Icon name={RUN_ICON[run.status]} size={15} />
-      </span>
-      <time className="run-when">{runWhen(run.started_at)}</time>
-      <b className="run-steps clip fill">{t("chat:run.steps", { count: run.steps })}</b>
-      {error && <small className="alert clip run-error">{error}</small>}
-      {(total > 0 || timed) && (
-        <span className="run-meta">
-          {total > 0 ? `${amount(total)} ${t("chat:run.tokenUnit")}` : ""}
-          {total > 0 && timed ? " · " : ""}
-          {timed && <Duration seconds={seconds} />}
+      <span className="run-row-main">
+        <span className="run-chevron" aria-hidden="true">
+          <Icon name="next" size={12} />
         </span>
-      )}
+        <span className="run-glyph" aria-hidden="true">
+          <Icon name={RUN_ICON[run.status]} size={15} />
+        </span>
+        <time className="run-when">{runWhen(run.started_at)}</time>
+        <b className="run-steps clip fill">{t("chat:run.steps", { count: run.steps })}</b>
+        {(total > 0 || timed) && (
+          <span className="run-meta">
+            {total > 0 ? `${amount(total)} ${t("chat:run.tokenUnit")}` : ""}
+            {total > 0 && timed ? " · " : ""}
+            {timed && <Duration seconds={seconds} />}
+          </span>
+        )}
+      </span>
+      {error && <span className="alert run-error">{error}</span>}
     </button>
   );
 }

@@ -936,6 +936,10 @@ export interface Resources {
       "gone": "This member has left the project; its runs are below.";
       "recentRuns": "Recent runs";
       "noRuns": "No runs yet";
+      "runsLoading": "Loading runs…";
+      "runsFailed": "Couldn't load the runs.";
+      "logLoading": "Loading run log…";
+      "logFailed": "Couldn't load the run log.";
       "session": "Session";
       "sessionHelp": "A new session clears the context";
       "sessionHelpThread": "Clears the context in this thread only";
@@ -983,6 +987,7 @@ export interface Resources {
       "name": "Name";
       "namePlaceholder": "kai";
       "nameReserved": "This name is reserved";
+      "nameTaken": "Already used by another member";
       "nameRule": "Start with a lowercase letter; use only lowercase letters, digits, - and _";
       "nameHelp": "A short person's name. The team wakes this member with @name";
       "nameAlike": "Easily taken for {{name}}";

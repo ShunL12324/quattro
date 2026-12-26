@@ -65,3 +65,40 @@ it("shows nothing for what was left unread in a finished thread", () => {
   // an open one beside it still counts
   expect(badge([thread(2, { closed_at }), thread(3)], { 1: 10 }, { 2: 1, 3: 4 })).toBe("@");
 });
+
+it("slides the rail highlight by root project when switching from an open thread to another project", () => {
+  const calls: { el: Element; keyframes: unknown }[] = [];
+  const orig = HTMLElement.prototype.animate;
+  HTMLElement.prototype.animate = function (keyframes) {
+    calls.push({ el: this, keyframes });
+    return { effect: {} } as unknown as Animation;
+  };
+  try {
+    store.state = {
+      api: null,
+      groups: [project, thread(2), other],
+      groupsLoaded: true,
+      active: 2,
+      seen: {},
+      unread: {},
+      hosts: [],
+    };
+    act(() => root.render(<Rail onOpenInbox={() => {}} />));
+    calls.length = 0;
+
+    // Switching threads within the same project does not slide the rail.
+    store.state = { ...store.state, active: 1 };
+    act(() => root.render(<Rail onOpenInbox={() => {}} />));
+    expect(calls).toHaveLength(0);
+
+    // Switching from thread 2 back to another project slides the rail indicator onto `other`.
+    store.state = { ...store.state, active: 2 };
+    act(() => root.render(<Rail onOpenInbox={() => {}} />));
+    store.state = { ...store.state, active: other.id };
+    act(() => root.render(<Rail onOpenInbox={() => {}} />));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].el.getAttribute("data-group")).toBe(String(other.id));
+  } finally {
+    HTMLElement.prototype.animate = orig;
+  }
+});
