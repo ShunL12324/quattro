@@ -306,8 +306,8 @@ export class Names {
         }),
       );
       // (rather not on the map of another one)
-      const clear = (b: Box) => [...maps].every(([o, q]) => o === h || !overlap(q, b));
-      const best = spots.find((b) => free(b) && clear(b)) ?? spots.find(free);
+      const clear = (b: Box) => [...maps].every(([o, q]) => o === h || overlap(q, b) < w * line * 0.4);
+      const best = spots.slice(0, 10).find((b) => free(b) && clear(b)) ?? spots.find(free);
       const lost = !hot && Math.abs(clamp(fx, 4, W - 4) - fx) > w / 2;
       const alpha = h === titled || lost || !best ? 0 : h.dim * (n.focus ? 0 : 1);
       if (alpha > 0.03) {

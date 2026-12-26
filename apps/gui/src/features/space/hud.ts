@@ -9,7 +9,7 @@ import type { Thing, Thread } from "./things";
 
 const BACK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>';
 /** (space.css has the same measures) */
-const [SIDE, EDGE, LINE, ROW] = [16, 8, 16, 8];
+const [SIDE, EDGE, LINE, ROW] = [16, 8, 16, 6];
 
 interface Item {
   s: Step;
@@ -34,7 +34,6 @@ export class Hud {
   readonly back: HTMLButtonElement;
   readonly title: HTMLElement;
   private count: HTMLElement;
-  private ticks: HTMLElement;
   private why: HTMLElement;
   private list: HTMLElement;
   private rows = new Map<number, HTMLButtonElement>();
@@ -59,7 +58,6 @@ export class Hud {
     const goal = make("div", "space-goal", this.head);
     this.title = make("b", "", goal);
     this.count = make("span", "", goal);
-    this.ticks = make("div", "space-ticks", this.head);
     this.why = make("p", "space-why", this.head);
     this.list = make("div", "space-now", host);
     this.rest = make("button", "space-rest", this.list);
@@ -89,7 +87,7 @@ export class Hud {
     const rows = this.lines(text, W - 2 * SIDE - this.width(count) - 12, H < 420 ? 1 : 2, 14);
     return {
       ...{ text, count, rows },
-      height: (back ? 32 : 10) + (rows * 20 + LINE) * this.k + (count ? 11 : 0) + 4,
+      height: (back ? 32 : 10) + (rows * 20 + LINE) * this.k + 4,
     };
   }
   private listed(thread: number, route: Route, say: Say, W: number, H: number): List {
@@ -130,6 +128,7 @@ export class Hud {
     const list = h && route ? this.listed(h.id, route, say, W, H) : undefined;
     const head = h && route ? this.heading(h.zone, route, say, W, H, back) : undefined;
     this.top = head?.height ?? (back ? 36 : 0);
+    this.host.style.setProperty("--space-head", `${this.top + 10}px`);
     // the step pointed at, where the list does not have it
     const on = at?.kind === "job" && at.h === h ? at.job : undefined;
     const then = on && !list?.items.some(({ s }) => s.id === on.id) ? titleOf(on, say) : (list?.then ?? "");
@@ -144,14 +143,6 @@ export class Hud {
     this.back.append(say.back);
     this.title.textContent = head?.text ?? "";
     this.count.textContent = head?.count ?? "";
-    this.ticks.hidden = !head?.count;
-    this.ticks.replaceChildren(
-      ...Array.from({ length: route?.total ?? 0 }, (_, i) => {
-        const tick = document.createElement("i");
-        tick.toggleAttribute("data-full", i < route!.done);
-        return tick;
-      }),
-    );
     this.why.textContent = held ? say.held(titleOf(held, say), held.is) : because;
     this.why.dataset.is = held?.is ?? "";
     this.fill(this.shown, list, then, say);

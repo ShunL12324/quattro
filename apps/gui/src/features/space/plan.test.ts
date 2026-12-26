@@ -1,0 +1,104 @@
+import { expect, test } from "vitest";
+
+import { type Job, without } from "./model";
+import { arrange, type Before, GOAL, PAST, type Panel, routeOf } from "./plan";
+
+const job = (id: number, state: Job["state"], ...after: number[]): Job => ({
+  ...{ id, title: `Step ${id}`, who: "", state, says: "", after },
+});
+const panel: Panel = { w: 600, h: 490, top: 80, low: 120 };
+const words = new Map<number, number>();
+const lay = (jobs: Job[], before?: Before, size = panel) => arrange(routeOf(jobs, true), words, size, before);
+/** Two chains of work, and one step that both lead to. */
+const plan = () => [
+  ...[job(1, "done"), job(2, "run", 1), job(3, "", 2), job(4, "run", 1), job(5, "", 4), job(6, "", 3, 5)],
+];
+const spots = ({ plan }: Before) =>
+  new Map([...plan.nodes].filter(([id]) => id !== PAST).map(([id, n]) => [id, [n.x, n.z]]));
+
+test("a path goes to every step that waits, and from the last ones to the goal", () => {
+  const { ways } = routeOf(plan(), true);
+  expect(ways.map((w) => w.key).sort()).toEqual(["1>2", "1>4", "2>3", "3>6", "4>5", "5>6", "6>0"]);
+  expect(routeOf([job(1, "run"), job(2, "")], true).ways.map((w) => w.key)).toEqual(["1>0", "2>0"]);
+  expect(routeOf([job(1, "run"), job(2, "")], false).ways).toEqual([]);
+});
+
+test("a link that others already say is no path of its own, and a circle is none", () => {
+  const { steps } = routeOf([job(1, "run"), job(2, "", 1), job(3, "", 1, 2)], true);
+  expect(steps.get(3)!.waits).toEqual([2]);
+  const { ways, steps: round } = routeOf([job(1, "", 2), job(2, "", 1)], true);
+  expect(ways).toHaveLength(2);
+  expect(round.get(1)!.rank).not.toBe(round.get(2)!.rank);
+});
+
+test("what waited for a dropped step waits for what that one waited for", () => {
+  const steps = without([job(1, "run"), job(2, "", 1), job(3, "", 2), job(4, "", 3)], (s) => s.id === 2 || s.id === 3);
+  expect(steps.map((s) => [s.id, s.after])).toEqual([
+    [1, []],
+    [4, [1]],
+  ]);
+});
+
+test("what holds up the goal is what asks or is stuck, else the longest chain, and nothing between equal ones", () => {
+  expect(routeOf(plan(), true).holds).toEqual([]);
+  expect(routeOf([...plan(), job(7, "bad")], true).holds).toEqual([7]);
+  expect(routeOf([...plan(), job(7, "bad"), job(8, "ask")], true).holds).toEqual([8]);
+  expect(routeOf([job(1, "run"), job(2, "", 1), job(3, "run")], true).holds).toEqual([1, 2]);
+});
+
+test("finished steps that nothing waits for any more are one stone, and still count", () => {
+  const route = routeOf([job(1, "done"), job(2, "done", 1), job(3, "done", 2), job(4, "run", 3)], true);
+  expect([...route.steps.keys()].sort()).toEqual([PAST, 3, 4]);
+  expect([route.done, route.total]).toEqual([3, 4]);
+});
+
+test("each row is nearer to the goal than what it waits for, and no two steps of a row lie over each other", () => {
+  const { nodes } = lay(plan()).plan;
+  const z = (id: number) => nodes.get(id)!.z;
+  for (const [a, b] of [
+    [1, 2],
+    [2, 3],
+    [4, 5],
+    [3, 6],
+    [6, GOAL],
+  ])
+    expect(z(b)).toBeLessThan(z(a));
+  const all = [...nodes.values()];
+  all.forEach((a, i) => {
+    for (const b of all.slice(i + 1))
+      expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.z - b.z) >= (a.d + b.d) / 2).toBe(true);
+  });
+});
+
+test("every path starts at its step and ends in the middle of the next", () => {
+  const { plan: at } = lay(plan());
+  for (const { key, a, b } of routeOf(plan(), true).ways) {
+    const way = at.ways.get(key)!;
+    expect(way[0][0]).toBeCloseTo(at.nodes.get(a)!.x);
+    expect(way[way.length - 1][0]).toBeCloseTo(at.nodes.get(b)!.x);
+  }
+});
+
+test.each([
+  ["starts", (l: Job[]) => l.map((s) => (s.id === 3 ? { ...s, state: "run" as const } : s))],
+  ["is stuck", (l: Job[]) => l.map((s) => (s.id === 2 ? { ...s, state: "bad" as const } : s))],
+  ["finishes", (l: Job[]) => l.map((s) => (s.id === 2 ? { ...s, state: "done" as const } : s))],
+])("no other step moves when one %s", (_, change) => {
+  const before = lay(plan());
+  const after = spots(lay(change(plan()), before));
+  for (const [id, [x, z]] of spots(before)) {
+    expect(after.get(id)![0]).toBeCloseTo(x, 0);
+    expect(after.get(id)![1]).toBeCloseTo(z, 0);
+  }
+});
+
+test("a new step finds a place in a row, and the others stay in their order", () => {
+  const before = lay(plan());
+  const after = spots(lay([...plan(), job(7, "", 1)], before));
+  const order = (at: Map<number, number[]>, ids: number[]) => [...ids].sort((a, b) => at.get(a)![0] - at.get(b)![0]);
+  for (const row of [
+    [2, 4],
+    [3, 5],
+  ])
+    expect(order(after, row)).toEqual(order(spots(before), row));
+});

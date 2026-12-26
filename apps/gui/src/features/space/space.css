@@ -3,6 +3,9 @@
   /* (names.ts reckons with it) */
   --space-line: calc(var(--text-meta) * 1.5);
 
+  /* (the air of the space, as glass) */
+  --surface-space: color-mix(in srgb, var(--space-air) 72%, transparent);
+
   position: absolute;
   inset: 0;
 
@@ -37,10 +40,10 @@
   position: absolute;
   z-index: 1;
   inset: 0 0 auto;
-  height: 96px;
+  height: var(--space-head);
   background: currentcolor;
   color: var(--space-air);
-  mask-image: linear-gradient(#000 60%, transparent);
+  mask-image: linear-gradient(#000 70%, transparent);
   pointer-events: none;
   content: "";
 }
@@ -197,27 +200,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.space-ticks {
-  display: flex;
-  gap: var(--hair);
-  margin: var(--xs) var(--tight);
-}
-
-.space-ticks[hidden] {
-  display: none;
-}
-
-.space-ticks i {
-  flex: 1;
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-meter-strong);
-}
-
-.space-ticks i[data-full] {
-  background: var(--dot-stopped);
-}
-
 .space-why {
   overflow: hidden;
   margin: 0 var(--tight);
@@ -242,8 +224,9 @@
   overflow-y: auto;
   padding: var(--tight);
   border-radius: var(--r-card);
-  background: var(--surface-over);
+  background: var(--surface-space);
   box-shadow: var(--depth-over);
+  backdrop-filter: var(--glass-filter);
   font: var(--meta);
   color: var(--muted);
   cursor: default;
@@ -258,7 +241,7 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
-  padding: var(--xs) var(--sm) var(--xs) calc(var(--xl) + var(--space-who));
+  padding: var(--xs) var(--sm) var(--hair) calc(var(--xl) + var(--space-who));
   border-radius: var(--r-row);
   font: inherit;
   line-height: inherit;
@@ -322,7 +305,7 @@
 .space-then {
   overflow: hidden;
   margin: 0;
-  padding: var(--xs) var(--sm) var(--xs) var(--xl);
+  padding: var(--xs) var(--sm) var(--hair) var(--xl);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
