@@ -374,8 +374,8 @@ class Figure {
       j[k].scale.setScalar(Math.max(0.0001, p[k === "zed2" ? "zed" : k] * (LARGER[k] ?? 1)));
     };
     at("laptop", 0, 0.085, 0.4);
-    at("book", 0, HIP + 0.12 + p.up, 0.27);
-    j.book.rotation.x = -0.32;
+    at("book", 0, HIP + 0.1 + p.up, 0.32);
+    j.book.rotation.x = 1.15;
     at("gear", 0.085, 0.235 + p.up, 0.225);
     j.gear.rotation.z = -wheel * 1.6;
     at("sign", p.bx, HIP + p.by + p.up, p.bz + 0.02);

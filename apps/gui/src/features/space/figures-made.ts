@@ -262,22 +262,19 @@ function things(m: Made) {
   );
   m.add("laptop", "#e8edf4", slab(0.36, 0.23, 0.022, 0.025).rotateX(0.25).translate(0, 0.115, 0.03));
   m.add("laptop", BLUE, ball([0.03, 0.03, 0.006], [0, 0.115, 0.044], 14).rotateX(0));
-  // a book, open towards the person
+  // a book, open towards the person; the eye above them sees its pages, too
   for (const s of [-1, 1]) {
-    m.add(
-      "book",
-      NAVY,
-      slab(0.19, 0.25, 0.02, 0.02)
-        .translate(s * 0.095, 0, 0)
-        .rotateY(s * 0.3),
-    );
-    m.add(
-      "book",
-      WHITE,
-      slab(0.175, 0.25, 0.034, 0.012)
-        .translate(s * 0.09, 0.02, -0.024)
-        .rotateY(s * 0.3),
-    );
+    const leaf = (color: string, w: number, h: number, d: number, x: number, y: number, z: number) =>
+      m.add(
+        "book",
+        color,
+        slab(w, h, d, Math.min(0.02, h / 3))
+          .translate(s * x, y, z)
+          .rotateY(s * 0.32),
+      );
+    leaf(NAVY, 0.215, 0.29, 0.02, 0.107, 0, 0);
+    leaf(WHITE, 0.185, 0.245, 0.034, 0.093, 0, -0.024);
+    for (const y of [-0.065, 0, 0.065]) leaf("#8ea3c4", 0.12, 0.02, 0.008, 0.097, y, -0.043);
   }
   // a wheel with teeth
   const teeth = new Shape();
