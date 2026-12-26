@@ -48,6 +48,7 @@ export function ThreadPage({ group: g }: { group: Group }) {
   const groupId = g.id;
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
   const decision = useStore((s) => s.asks[groupId]?.[0]?.id);
+  const seen = useStore((s) => s.seen);
   const members = useTeam(groupId);
   const forms = useForms(members);
   const facts = useFacts(groupId, cards);
@@ -56,10 +57,10 @@ export function ThreadPage({ group: g }: { group: Group }) {
 
   const steps = stepsOf(cards);
   const done = steps.filter((c) => c.status === "done").length;
-  const how = standingOf(g);
+  const how = standingOf(g, seen);
   const state: State = how === "idle" && (done || g.last_at) ? "rest" : how;
-  // (what the boss is asked: a decision, or a message that names them)
-  const ask = state === "asks" ? decision : toBossOf(g)?.message;
+  // (what the boss is asked: a decision, or a message that names them, until they have read it)
+  const ask = state === "asks" ? decision : toBossOf(g, seen)?.message;
   // (where nobody goes on, it waits for a word of the boss, as in the list)
   const word = t(`thread.state.${state === "quiet" ? "asks" : state}`);
   const proofs = useMemo(() => {

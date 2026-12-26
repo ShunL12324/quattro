@@ -599,17 +599,17 @@ index 81c0f4a..5d11e90 100644
     send({ kind: "member", group_id: 4, member: { ...teamOf(4).find((m) => m.name === "Bo"), status: "error" } });
     send({ kind: "work", group_id: 4, work: { ...g.work, holders: ["Bo", "Chen"] } });
   };
-  /** The last word in a thread at rest is a question to the boss, as an ordinary message. */
+  /** The last word in a thread at rest is a question to the boss, as an ordinary message, not read yet. */
   const toBoss = () => {
     const g = groups.find((x) => x.id === 4);
     const text = "The German button is too long for the cart. Two lines, or a shorter word: which do you want?";
-    const said = { id: 9100, group_id: 4, sender: "Bo", text, mentions: ["boss"], kind: "chat", created_at: ago(3) };
+    const said = { id: 100_001, group_id: 4, sender: "Bo", text, mentions: ["boss"], kind: "chat", created_at: ago(3) };
     (elsewhere[4] ??= []).push({ reply_to: null, attachments: [], meta: null, ...said });
     g.at_work = [];
     send({
       kind: "work",
       group_id: 4,
-      work: { ...g.work, state: "idle", since: ago(3), to_boss: { message: 9100, who: "Bo", text } },
+      work: { ...g.work, state: "idle", since: ago(3), to_boss: { message: 100_001, who: "Bo", text } },
     });
   };
   const steps = [

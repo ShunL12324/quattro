@@ -9,9 +9,8 @@ import { Decision } from "../features/chat/Decision";
 import { type Group, groupRef, type Message } from "../lib/api";
 import { focusChatMessage } from "../lib/focus";
 import { fullTime, hhmm, shownName } from "../lib/format";
-import { useNewLook } from "../lib/prefs";
 import { actions, ChatGroup, useStore } from "../lib/store";
-import { projectOf, several, threadTitle, toBossOf } from "../lib/threads";
+import { projectOf, several, threadTitle } from "../lib/threads";
 import { Dialog } from "../ui/Dialog";
 import { tip } from "../ui/tooltip";
 
@@ -29,37 +28,6 @@ export function Inbox({ onClose }: { onClose: () => void }) {
   const membersByGroup = useStore((s) => s.members);
   const [fetched, setFetched] = useState<Record<number, Message[]>>({});
   const [answered, setAnswered] = useState<Record<string, AnsweredRecord>>({});
-
-  const newLook = useNewLook();
-  // Messages that name the boss in threads that wait for them, with no decision open there
-  const [said, setSaid] = useState<Record<string, Message>>({});
-  const toBoss = newLook
-    ? groups.flatMap((g) => {
-        const m = g.waiting ? undefined : toBossOf(g);
-        return m ? [{ id: g.id, message: m.message, key: `${g.id}:${m.message}` }] : [];
-      })
-    : [];
-  const wanted = toBoss.map((x) => x.key).join(",");
-  // (tried once each: one that cannot be read is still marked in the thread list)
-  const [tried, setTried] = useState<Set<string>>(() => new Set());
-  const unread = toBoss.filter((x) => !(x.key in said) && !tried.has(x.key));
-  useEffect(() => {
-    if (!api) return;
-    let alive = true;
-    for (const { id, message, key } of unread)
-      void api
-        .messages(id, { before: message + 1, limit: 1 })
-        .catch(() => [] as Message[])
-        .then((list) => {
-          if (!alive) return;
-          const m = list.find((x) => x.id === message);
-          if (m) setSaid((prev) => ({ ...prev, [key]: m }));
-          setTried((prev) => new Set(prev).add(key));
-        });
-    return () => {
-      alive = false;
-    };
-  }, [api, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Groups that report waiting decisions (or already have open asks in the store)
   const waitingGroupIds = useMemo(
@@ -114,14 +82,6 @@ export function Inbox({ onClose }: { onClose: () => void }) {
         out.push({ ...namesOf(g), hostName, m, open: !(key in answered) });
       }
     }
-    for (const key of wanted ? wanted.split(",") : []) {
-      const g = groups.find((x) => x.id === Number(key.split(":")[0]));
-      if (!g || !said[key] || seen.has(key)) continue;
-      seen.add(key);
-      const hostId = groupRef(g.id).host;
-      const hostName = hostId !== null ? (hostNames.get(hostId) ?? null) : null;
-      out.push({ ...namesOf(g), hostName, m: said[key], open: !(key in answered) });
-    }
     // Keep decisions that were answered inside this dialog after SSE removes them from storeAsks
     for (const [key] of Object.entries(answered)) {
       if (seen.has(key)) continue;
@@ -129,16 +89,16 @@ export function Inbox({ onClose }: { onClose: () => void }) {
       const gid = Number(gidStr);
       const mid = Number(midStr);
       const g = groups.find((x) => x.id === gid);
-      const m = fetched[gid]?.find((x) => x.id === mid) ?? said[key];
+      const m = fetched[gid]?.find((x) => x.id === mid);
       if (!g || !m) continue;
       const hostId = groupRef(g.id).host;
       const hostName = hostId !== null ? (hostNames.get(hostId) ?? null) : null;
       out.push({ ...namesOf(g), hostName, m, open: false });
     }
     return out;
-  }, [groups, storeAsks, fetched, hostNames, answered, wanted, said]);
+  }, [groups, storeAsks, fetched, hostNames, answered]);
 
-  const loading = !!api && (missing.length > 0 || unread.length > 0);
+  const loading = !!api && missing.length > 0;
   const jumpTo = (groupId: number, messageId: number) => {
     onClose();
     void actions.open(groupId).then(() => focusChatMessage(groupId, messageId, "smooth"));

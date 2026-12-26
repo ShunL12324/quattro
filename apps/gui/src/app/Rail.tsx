@@ -10,11 +10,11 @@ import { animate } from "../design/motion";
 import { QuotaChip } from "../features/quota/Quota";
 import { errorText, type Group, inTauri, type RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
-import { setPref, useNewLook } from "../lib/prefs";
+import { setPref } from "../lib/prefs";
 import { prepares } from "../lib/prepare";
 import { reveal } from "../lib/reveal";
 import { actions, getState, threadToOpen, useStore } from "../lib/store";
-import { projectOf, threadsOf, threadsOn, waitingIn } from "../lib/threads";
+import { projectOf, threadsOf, threadsOn } from "../lib/threads";
 import { installUpdate, useUpdate } from "../lib/updater";
 import { type Action, ContextMenu } from "../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
@@ -105,10 +105,9 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
       return next;
     });
 
-  const newLook = useNewLook();
   const totalWaiting = groups
     .filter((g) => g.project === undefined || threadsOn(groups, g.id))
-    .reduce((sum, g) => sum + waitingIn(g, newLook), 0);
+    .reduce((sum, g) => sum + (g.waiting ?? 0), 0);
   const localGroups = groups.filter((g) => g.host === undefined && g.project === undefined);
   const remoteHosts = hosts.filter((h) => h.name);
 
@@ -277,7 +276,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
     const all = [g, ...threads];
     const here = all.some((x) => x.id === active);
     const unread = here ? 0 : all.reduce((sum, x) => sum + (unreadCounts[x.id] ?? 0), 0);
-    const waiting = here && (view === "chat" || g.threads) ? 0 : all.reduce((sum, x) => sum + waitingIn(x, newLook), 0);
+    const waiting = here && (view === "chat" || g.threads) ? 0 : all.reduce((sum, x) => sum + (x.waiting ?? 0), 0);
     const mentioned = !here && all.some((x) => (x.last_mention_id ?? 0) > (seen[x.id] ?? 0));
     const why = [
       unread > 0 && t("rail.unread", { count: unread }),
