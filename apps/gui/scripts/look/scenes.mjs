@@ -1,5 +1,7 @@
 // What shoot.mjs takes: the screens as pictures, and the moments of the film. `w` is its window (page, point, click, run).
 
+import { FILES_MOMENTS, FILES_SCREENS } from "./pages-files.mjs";
+
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 const tab = (w, name) => w.page.locator(".panel-tabs:visible [role=tab]", { hasText: name });
 const task = (w, title) => at(w, ".task-card .task-body", title);
@@ -263,6 +265,7 @@ export const SCREENS = [
     },
   },
   { name: "finished threads", go: (w) => w.click(at(w, ".thread-pane .quiet-line", "Finished")) },
+  ...FILES_SCREENS,
 ];
 
 /** Each begins on the main window and has its length, so that two films stay in step. */
@@ -347,4 +350,5 @@ export const MOMENTS = [
       await w.click(at(w, ".jump-latest"));
     },
   },
+  ...FILES_MOMENTS,
 ];
