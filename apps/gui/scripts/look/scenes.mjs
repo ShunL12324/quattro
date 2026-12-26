@@ -167,6 +167,13 @@ export const SCREENS = [
     },
   },
   { name: "empty chat", go: (w) => w.click(at(w, ".rail button", "Garden planner")) },
+  {
+    name: "mention list",
+    async go(w) {
+      await w.click(at(w, ".composer textarea"));
+      await w.page.keyboard.type("@");
+    },
+  },
   { name: "chat menu", go: (w) => w.click(at(w, ".head-more button")) },
   {
     name: "headquarters menu",
