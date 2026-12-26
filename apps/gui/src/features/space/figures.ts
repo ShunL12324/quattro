@@ -403,7 +403,7 @@ class Figure {
       const bit = j[`bit${i}` as Joint];
       const t = party - 0.12;
       const on = party >= 0 && t > 0 && t < 1.5;
-      bit.scale.setScalar(on ? 1.7 * Math.min(1, t * 8, (1.5 - t) * 3) : 0.0001);
+      bit.scale.setScalar(on ? 2.8 * Math.min(1, t * 8, (1.5 - t) * 3) : 0.0001);
       if (!on) continue;
       const a = ((i + 0.5) / 8) * Math.PI;
       const side = Math.cos(a) * (0.45 + 0.1 * (i % 3));
@@ -412,7 +412,7 @@ class Figure {
         0.85 + (0.55 + 0.25 * Math.sin(a)) * t * 1.9 - 0.95 * t * t,
         0.12,
       );
-      bit.rotation.set(t * (3 + i), t * 4, i);
+      bit.rotation.set(0.6 * Math.sin(t * (3 + i)), 0.6 * Math.sin(t * 4 + i), i + t);
     }
   }
 
