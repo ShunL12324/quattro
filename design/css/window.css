@@ -320,8 +320,8 @@
   color: var(--muted);
   text-align: left;
   transition:
-    color var(--short) var(--ease),
-    background-color var(--short) var(--ease);
+    color var(--touch) var(--ease),
+    background-color var(--touch) var(--ease);
 }
 
 .nav-row:hover,
@@ -381,7 +381,7 @@
 }
 
 .counter.pending {
-  color: #191919;
+  color: var(--on-signal);
   background: var(--dot-signal);
   font-weight: var(--strong);
 }
@@ -434,7 +434,7 @@
   flex: none;
   color: var(--dim);
   opacity: 0;
-  transition: opacity var(--short) var(--ease);
+  transition: opacity var(--fade) var(--ease);
 }
 
 .machine-toggle:is(:hover, :focus-visible, [aria-expanded="false"]) .machine-caret {
@@ -442,7 +442,7 @@
 }
 
 .machine-caret svg {
-  transition: transform var(--move) var(--ease);
+  transition: transform var(--step) var(--ease);
 }
 
 .machine-toggle[aria-expanded="false"] .machine-caret svg {
@@ -608,6 +608,14 @@
 }
 
 /* Compact rail (unified manual collapse + <=965px) */
+.compact-only {
+  display: none;
+}
+
+.desktop.compact .compact-only {
+  display: flex;
+}
+
 .desktop.compact .wide {
   display: none;
 }
@@ -615,6 +623,23 @@
 .desktop.compact .nav-row {
   justify-content: center;
   padding-inline: 0;
+}
+
+.desktop.compact .search-trigger {
+  background: transparent;
+  box-shadow: none;
+}
+
+.desktop.compact .search-trigger:hover {
+  background: var(--surface-hover);
+}
+
+.desktop.compact .machine-add-compact {
+  color: var(--dim);
+}
+
+.desktop.compact .machine-add-compact:hover {
+  color: var(--ink);
 }
 
 .desktop.compact .machine-list {
@@ -673,13 +698,14 @@
 
 .desktop.compact .inbox .counter {
   position: absolute;
-  top: var(--u2);
-  right: var(--u2);
+  top: var(--u3);
+  right: var(--u3);
   min-width: 6px;
   width: 6px;
   height: 6px;
   padding: 0;
   font-size: 0;
+  box-shadow: var(--cut-window);
 }
 
 .desktop.compact .user-row {
@@ -898,7 +924,7 @@
   position: absolute;
   inset: 0 4px;
   background: transparent;
-  transition: background-color var(--short) var(--ease);
+  transition: background-color var(--touch) var(--ease);
 }
 
 .dock-resize:hover::after {
@@ -945,7 +971,7 @@
     position: absolute;
     inset: calc(var(--top-inset) + var(--ledge)) var(--frame-inset) var(--frame-inset) auto;
     width: min(calc(100% - var(--rail) - var(--u5)), 340px);
-    border-radius: var(--r-column);
+    border-radius: var(--r-column) 0 var(--r-column) var(--r-column);
     box-shadow: var(--depth-over);
   }
   .desktop.compact .side-dock {

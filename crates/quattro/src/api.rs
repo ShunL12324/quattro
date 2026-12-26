@@ -82,6 +82,15 @@ async fn health(State(app): AppState) -> Json<Value> {
     }))
 }
 
+async fn token_statistics(
+    State(app): AppState,
+    Query(query): Query<crate::store::tokens::Query>,
+) -> ApiResult<Json<crate::store::tokens::Statistics>> {
+    let path = app.cfg.home.join("quattro.db");
+    let stats = tokio::task::spawn_blocking(move || crate::store::tokens::read(&path, query.range)).await??;
+    Ok(Json(stats))
+}
+
 fn ok<T: serde::Serialize>(v: T) -> ApiResult {
     Ok(Json(serde_json::to_value(v)?))
 }
@@ -143,6 +152,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/engines", get(engines))
         .route("/api/quota", get(quota))
         .route("/api/usage", get(usage))
+        .route("/api/stats/tokens", get(token_statistics))
         .route("/api/usage/{engine}/check", post(usage_check))
         .route("/api/engines/{engine}/models", get(engine_models))
         .route("/api/engines/{engine}/launch", get(engine_launch).put(engine_launch_change))
