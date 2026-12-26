@@ -1,17 +1,17 @@
-// Deterministic, internally consistent made-up datasets for #card-1310.
-// All names are fictional (public repository); every total equals the exact sum of its parts.
-// Replaced by GET /api/stats/tokens in #card-1311.
+// Deterministic, internally consistent made-up datasets for unit tests and visual scripts.
+// NEVER imported by the production app bundle.
 import { addUsage, newTokens, zeroUsage } from "./math";
 import {
   type EngineStats,
   type ModelStats,
   type StatsBucket,
-  type StatsPreset,
   type StatsRange,
   type ThreadStats,
   type TokenStats,
   type Usage,
 } from "./types";
+
+export type StatsPreset = "much" | "little" | "empty" | "loading" | "error";
 
 /** Fixed local anchor (2026-12-27 16:00 local) so every screenshot and test is reproducible. */
 function localDate(year: number, month: number, day: number, hour = 0): Date {

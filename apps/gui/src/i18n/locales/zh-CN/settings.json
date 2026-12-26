@@ -296,6 +296,7 @@
     "emptyRangeCopy": "切换到更长的时间范围，可以查看更早的记录。",
     "loading": "正在加载统计数据…",
     "errorTitle": "无法加载统计数据",
-    "errorSample": "暂时无法连接后台服务。"
+    "unsupportedTitle": "当前版本的 Quattro 还无法统计用量",
+    "unsupportedCopy": "更新后台服务后即可查看 token 用量统计。"
   }
 }

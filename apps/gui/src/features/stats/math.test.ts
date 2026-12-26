@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   addUsage,
+  buildAxisTicks,
   buildStackedWave,
   cacheRead,
   easeStandard,
+  estimateTickWidth,
   evalCurveAt,
   formatCompact,
+  isAllUnreported,
   newTokens,
   sampleStackedWave,
   zeroUsage,
@@ -92,6 +95,62 @@ describe("stats math", () => {
       expect(val).toBeGreaterThanOrEqual(prev);
       prev = val;
     }
+  });
+
+  it("detects when every turn in the range is unreported", () => {
+    expect(isAllUnreported({ turns: 0, unreported: 0 })).toBe(false);
+    expect(isAllUnreported({ turns: 5, unreported: 2 })).toBe(false);
+    expect(isAllUnreported({ turns: 5, unreported: 5 })).toBe(true);
+  });
+
+  it("places 7d axis ticks strictly at true local day starts and drops to every 2nd day when narrow", () => {
+    const d = getMockStats("7d", "much");
+    const wide = buildAxisTicks(d.buckets, "hour", "7d", 480);
+    // 7 distinct local days (Dec 21..27), each tick at 00:00 local and exact idx/(n-1)
+    expect(wide).toHaveLength(7);
+    for (const tick of wide) {
+      expect(tick.pos).toBeCloseTo(tick.idx / (d.buckets.length - 1), 10);
+      const dt = new Date(tick.iso);
+      expect(dt.getHours()).toBe(0);
+      expect(dt.getMinutes()).toBe(0);
+    }
+
+    const narrow = buildAxisTicks(d.buckets, "hour", "7d", 240);
+    // Falls back to every 2nd day (Dec 21, 23, 25, 27) without shifting off true day starts
+    expect(narrow.length).toBeGreaterThanOrEqual(3);
+    expect(narrow.length).toBeLessThan(7);
+    for (const tick of narrow) {
+      expect(tick.pos).toBeCloseTo(tick.idx / (d.buckets.length - 1), 10);
+      expect(new Date(tick.iso).getHours()).toBe(0);
+    }
+
+    // Wider CJK date labels step down cleanly so adjacent labels never touch
+    const zhLabel = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric" }).format(new Date(d.buckets[0]));
+    const zhW = estimateTickWidth(zhLabel);
+    expect(zhW).toBeGreaterThan(estimateTickWidth("Dec 21"));
+    const zhTicks = buildAxisTicks(d.buckets, "hour", "7d", 449, zhW);
+    expect(zhTicks.length).toBeLessThan(7);
+    expect(zhTicks.length).toBeGreaterThanOrEqual(3);
+    for (const tick of zhTicks) {
+      expect(tick.pos).toBeCloseTo(tick.idx / (d.buckets.length - 1), 10);
+      expect(new Date(tick.iso).getHours()).toBe(0);
+    }
+  });
+
+  it("places today, 30d, and all ticks at exact bucket coordinates without overlap", () => {
+    for (const range of ["today", "30d", "all"] as StatsRange[]) {
+      const d = getMockStats(range, "much");
+      const ticks = buildAxisTicks(d.buckets, d.bucket, range, 440);
+      expect(ticks.length).toBeGreaterThanOrEqual(2);
+      for (const tick of ticks) {
+        expect(tick.pos).toBeCloseTo(tick.idx / (d.buckets.length - 1), 10);
+      }
+      for (let i = 1; i < ticks.length; i++) {
+        expect(ticks[i].idx).toBeGreaterThan(ticks[i - 1].idx);
+      }
+    }
+    expect(buildAxisTicks([], "hour", "today", 440)).toEqual([]);
+    expect(buildAxisTicks(["2026-12-27T00:00:00.000Z"], "hour", "today", 440)).toHaveLength(1);
   });
 });
 
