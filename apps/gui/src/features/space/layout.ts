@@ -26,6 +26,13 @@ export interface Memory {
   at: Map<number, [number, number]>;
   /** The waits already answered with a move. */
   waits?: Set<string>;
+  air?: Air;
+}
+/** The room the threads need for their names, in units of the floor, and how deep they stand for the panel. */
+export interface Air {
+  gap: number;
+  name: number;
+  deep: number;
 }
 
 type Body = { id: number; w: number; /** With its name. */ room: number; d: number; p: [number, number] };
@@ -39,13 +46,11 @@ export function arrange(
   kept: Memory,
   size: { w: number; h: number },
 ): Map<number, Place> {
-  const many = zones.length > 5;
   const slim = size.w < 480;
-  const flat = size.w > size.h * 1.2;
+  const flat = size.w > size.h * 1.2 ? 5 : size.w > size.h * 0.85 ? 4 : 0;
   const rows = new Map(zones.map((z) => [z.id, shapeOf(z, slim, flat)]));
   // room for the name of a thread in front of it, before the next one begins
-  const gap = many && slim ? 560 : 330;
-  const name = many && slim ? 420 : 300;
+  const { gap, name, deep: far } = kept.air ?? { gap: 330, name: 300, deep: 2.5 };
   const bodies = zones.map((z): Body => {
     const { cols, list } = rows.get(z.id)!;
     const w = Math.max(cols, 1.35) * COL + 40;
@@ -74,7 +79,7 @@ export function arrange(
   // together they fill a shape like the panel's, never one long row
   const area = bodies.reduce((n, b) => n + (b.room + 40) * (b.d + gap), 0);
   // (the floor is seen at a slant: it looks about half as deep as it is)
-  const deep = Math.sqrt((area * 1.25 * size.h) / (size.w * 0.4));
+  const deep = Math.sqrt((area * 1.25 * size.h * far) / size.w);
   const wide = (area * 1.25) / deep;
   // (so a way into the depth is a shorter one)
   const slant = clamp((0.9 * size.w) / size.h, 0.4, 0.9);
@@ -92,8 +97,9 @@ export function arrange(
   const settle = (h: Body, on: Body[]) => {
     const ties = on.map((o) => tie(h, o));
     let best = Infinity;
-    for (let x = -1800; x <= 1800; x += 30)
-      for (let z = -1800; z <= 1800; z += 30) {
+    const reach = Math.max(1800, deep);
+    for (let x = -1800; x <= 1800; x += 40)
+      for (let z = -reach; z <= reach; z += 40) {
         let cost = Math.hypot(x, z * slant) * 0.04;
         for (let i = 0; i < on.length && cost < best; i++) {
           const [o, t] = [on[i], ties[i]];
@@ -175,9 +181,9 @@ export function arrange(
 }
 
 /** In a slim panel two beside each other, as long as that does not become a long lane; in a low one they stand wide. */
-function shapeOf(zone: Zone, slim: boolean, flat: boolean) {
+function shapeOf(zone: Zone, slim: boolean, flat: number) {
   const n = zone.slots.length;
-  if (flat && n > 2) return rowsOf(zone, Math.min(5, n));
+  if (flat && n > 2) return rowsOf(zone, Math.min(flat, n));
   const two = rowsOf(zone, Math.min(2, Math.max(1, n)));
   return n <= 4 || (slim && two.list.length <= 4) ? two : rowsOf(zone, 3);
 }

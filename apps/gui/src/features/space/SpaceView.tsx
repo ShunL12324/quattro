@@ -21,7 +21,7 @@ import type { Space } from "./space";
 /** How long a thread stays as it is after its question was answered here. */
 const ANSWERED = 2000;
 /** A view lower than this has no room for the space over the list. */
-const LOW = 460;
+const LOW = 280;
 /** This computer cannot draw the space: found out once. */
 let noSpace = false;
 
@@ -54,6 +54,7 @@ export function SpaceView({ project, active }: { project: number; active: number
     watch.observe(view);
     return () => watch.disconnect();
   }, []);
+  const rows = flat || low;
   const connected = useStore((s) => s.connected);
   const threads = useStore((s) =>
     floorThreads(s.groups, project, null)
@@ -80,7 +81,6 @@ export function SpaceView({ project, active }: { project: number; active: number
     if (!groups.some((g) => g.id === thread && asks(g, seen))) return void actions.open(thread);
     setAsked((was) => (was?.thread === thread ? null : { thread, at }));
   }, []);
-  const rows = flat || low;
   const shown = { project, here: active === project ? null : active, known, asked: asking, onAsk };
   return (
     <section ref={box} className={rows ? "band is-flat" : "band"} aria-label={t("space.title")}>

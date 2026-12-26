@@ -80,6 +80,28 @@ const view = async (page, name) => {
   }
 };
 
+/** The panel is too low for the space with all its views on in the smallest window: the threads stand in plain rows. */
+const plainRows = async (page) =>
+  page.viewportSize().height <= 600 && (await page.locator('.view-switch:visible [aria-pressed="true"]').count()) > 1;
+
+/** The step with the whole panel for the members; after it the panel shows what it did before. */
+const membersAlone = (run) => async (on) => {
+  const { page } = on;
+  const others = page.locator(".view-switch:visible button:not(:first-of-type)");
+  const flip = async (pressed) => {
+    for (let i = 0; i < (await others.count()); i++)
+      if ((await others.nth(i).getAttribute("aria-pressed")) === pressed) await others.nth(i).click();
+    await page.waitForTimeout(350);
+  };
+  await view(page, "members");
+  await flip("true");
+  try {
+    return await run(on);
+  } finally {
+    await flip("false");
+  }
+};
+
 /** The tasks, or a tab of the project, in the side panel. */
 const tab = async (page, label) => {
   if (label === "任务") return view(page, "tasks");
@@ -169,6 +191,94 @@ const openTalk = async (page, wanted) => {
   }
 };
 
+/** The threads somebody is at, by name; a click on one is back in the conversation. */
+const spaceNames = async ({ page, snap }) => {
+  const out = [];
+  const fail = (detail) => out.push({ check: "space", detail });
+  await view(page, "members");
+  const rows = await plainRows(page);
+  const space = page.locator(rows ? ".band.is-flat:visible" : ".space:visible");
+  // (a name without room is there, but hidden)
+  const names = space.locator(rows ? ".band-title:visible" : ".space-zone:visible");
+  await names.first().waitFor();
+  await page.waitForTimeout(600);
+  out.push(...(await snap(await checks(page, all(".team-surface")))));
+  // every word that shows is inside the picture
+  const wide = await space.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    return [...el.querySelectorAll(".space-zone, .space-tag")].filter((word) => {
+      const t = word.getBoundingClientRect();
+      return (
+        getComputedStyle(word).visibility !== "hidden" &&
+        (t.left < b.left - 1 || t.right > b.right + 1 || t.top < b.top - 1 || t.bottom > b.bottom + 1)
+      );
+    }).length;
+  });
+  if (wide) fail(`${wide} names reach out of the picture`);
+  // (a shortened name has the whole one as its description)
+  const title = await names
+    .first()
+    .evaluate((el) => el.getAttribute("aria-description") ?? (el.querySelector("b") ?? el).textContent);
+  await names.first().click();
+  await page.waitForTimeout(500);
+  const head = await page.locator(".group-head:visible h2").innerText();
+  if (!head.includes(title)) fail(`"${title}" in the space opens "${head}"`);
+  // to another project and back, twice: no thread column stays behind
+  const here = await page.locator(".rail .group-row.selected").getAttribute("data-group");
+  for (let round = 0; round < 2; round++) {
+    await page.locator(`.rail .group-row:not([data-group="${here}"])`).first().click();
+    await page.waitForTimeout(300);
+    await page.locator(`.rail .group-row[data-group="${here}"]`).click();
+    await page.waitForTimeout(300);
+    const columns = await page.locator(".thread-pane").count();
+    if (columns !== 1) {
+      fail(`${columns} thread columns after another project`);
+      break;
+    }
+  }
+  return out;
+};
+
+/** People are at work, but nothing changes: nothing is drawn. With motion reduced a change is there at once. */
+const spaceAtRest = async ({ page, working }) => {
+  const out = [];
+  const root = ".team-surface";
+  const fail = async (detail) => {
+    const box = await page.locator(`${root}:visible`).first().boundingBox();
+    out.push({ check: "at rest", detail, box });
+  };
+  const motion = (value) => page.evaluate((value) => (document.documentElement.dataset.motion = value), value);
+  // (the check runs with motion reduced: what moves without end moves only without that)
+  await motion("full");
+  await view(page, "members");
+  const rows = await plainRows(page);
+  await page
+    .locator(`${root}:visible ${rows ? ".band-title" : "canvas"}`)
+    .first()
+    .waitFor();
+  for (const line of await atRest(page, root)) await fail(line);
+  if (rows) return out;
+
+  await motion("reduce");
+  await page.waitForTimeout(1000);
+  const members = await page.evaluate(async () => {
+    const [params, home] = [new URLSearchParams(location.search), document.querySelector(".rail .group-row.selected")];
+    const headers = { authorization: `Bearer ${params.get("token")}` };
+    const url = `http://127.0.0.1:${params.get("daemon")}/api/groups/${home.dataset.group}/office`;
+    return (await fetch(url, { headers })).json();
+  });
+  // (`working` is at work in Headquarters too, and would stay there)
+  const one = members.find((m) => m.group_id === THREAD_IDS.busy && m.status === "working" && m.name !== working);
+  const leaves = { kind: "member", group_id: one.group_id, member: { ...one, status: "idle", action: null } };
+  const now = await drawing(page, root, 1500, () => page.evaluate((e) => window.__layoutEvent(e), leaves));
+  if (!now.pictures.length) await fail(`${one.name} stops working and nothing is drawn`);
+  // (a change can come in a few steps: the data, then the words measured for it)
+  for (const p of now.pictures)
+    if (p.n > 4) await fail(`with motion reduced, ${p.what} was drawn ${p.n} times for one change`);
+  for (const a of now.animations) await fail(`with motion reduced, ${a} runs after a change`);
+  return out;
+};
+
 export const SCENARIOS = [
   {
     // projects | threads | chat: Headquarters, the open threads, and one line each for those at rest and finished
@@ -226,119 +336,11 @@ export const SCENARIOS = [
       return out;
     },
   },
-  {
-    // a room for each thread somebody is at; a click on one is back in the conversation
-    name: "threads: the office",
-    threads: "tasks",
-    run: async ({ page, snap }) => {
-      const out = [];
-      const fail = (detail) => out.push({ check: "office", detail });
-      await view(page, "members");
-      const band = page.locator(".band:visible");
-      const places = band.locator(".band-place, .band-group");
-      await places.first().waitFor();
-      await page.waitForTimeout(600);
-      out.push(...(await snap(await checks(page, all(".team-surface")))));
-      // every word on the floor is in it
-      const wide = await band.evaluate((el) => {
-        const b = el.getBoundingClientRect();
-        return [...el.querySelectorAll(".band-tag, .band-place")].filter((tag) => {
-          const t = tag.getBoundingClientRect();
-          return (
-            t.width && (t.left < b.left - 1 || t.right > b.right + 1 || t.top < b.top - 1 || t.bottom > b.bottom + 1)
-          );
-        }).length;
-      });
-      if (wide) fail(`${wide} names reach out of the floor`);
-      // the app's own motion setting stops the figures, and lets them go on
-      const drawn = (motion) =>
-        page.evaluate(async (value) => {
-          const root = document.documentElement;
-          const [was, proto] = [root.dataset.motion, WebGL2RenderingContext.prototype];
-          const { clear } = proto;
-          let count = 0;
-          root.dataset.motion = value;
-          await new Promise((done) => setTimeout(done, 200));
-          proto.clear = function (...args) {
-            count++;
-            return clear.apply(this, args);
-          };
-          await new Promise((done) => setTimeout(done, 600));
-          proto.clear = clear;
-          root.dataset.motion = was;
-          return count;
-        }, motion);
-      if (!(await drawn("full"))) fail("nobody at work moves");
-      if (await drawn("reduce")) fail("the figures move although motion is reduced");
-      const place = places.first();
-      const title = await place.locator(".band-title").textContent();
-      // (on a small floor a title without room is hidden)
-      await place.locator(".band-title").evaluate((button) => button.click());
-      await page.waitForTimeout(500);
-      const head = await page.locator(".group-head:visible h2").innerText();
-      if (!head.includes(title)) fail(`the desks of "${title}" open "${head}"`);
-      // to another project and back, twice: no thread column stays behind
-      const here = await page.locator(".rail .group-row.selected").getAttribute("data-group");
-      for (let round = 0; round < 2; round++) {
-        await page.locator(`.rail .group-row:not([data-group="${here}"])`).first().click();
-        await page.waitForTimeout(300);
-        await page.locator(`.rail .group-row[data-group="${here}"]`).click();
-        await page.waitForTimeout(300);
-        const columns = await page.locator(".thread-pane").count();
-        if (columns !== 1) {
-          fail(`${columns} thread columns after another project`);
-          break;
-        }
-      }
-      return out;
-    },
-  },
-  {
-    // people are at work, but nothing changes: nothing is drawn. With motion reduced a change is there at once
-    name: "members: still at rest",
-    threads: "tasks",
-    run: async ({ page, working }) => {
-      const out = [];
-      const root = ".team-surface";
-      const fail = async (detail) => {
-        const box = await page.locator(`${root}:visible`).first().boundingBox();
-        out.push({ check: "at rest", detail, box });
-      };
-      const motion = (value) => page.evaluate((value) => (document.documentElement.dataset.motion = value), value);
-      // (the check runs with motion reduced: what moves without end moves only without that)
-      await motion("full");
-      await view(page, "members");
-      // (beside Tasks and Files it is too low for the space)
-      for (const i of [2, 3]) {
-        const other = page.locator(`.view-switch:visible button:nth-of-type(${i})`);
-        if ((await other.getAttribute("aria-pressed")) === "true") await other.click();
-      }
-      await page.locator(`${root}:visible canvas`).first().waitFor();
-      for (const line of await atRest(page, root)) await fail(line);
-
-      await motion("reduce");
-      await page.waitForTimeout(1000);
-      const members = await page.evaluate(async () => {
-        const [params, home] = [
-          new URLSearchParams(location.search),
-          document.querySelector(".rail .group-row.selected"),
-        ];
-        const headers = { authorization: `Bearer ${params.get("token")}` };
-        const url = `http://127.0.0.1:${params.get("daemon")}/api/groups/${home.dataset.group}/office`;
-        return (await fetch(url, { headers })).json();
-      });
-      // (`working` is at work in Headquarters too, and would stay there)
-      const one = members.find((m) => m.group_id === THREAD_IDS.busy && m.status === "working" && m.name !== working);
-      const leaves = { kind: "member", group_id: one.group_id, member: { ...one, status: "idle", action: null } };
-      const now = await drawing(page, root, 1500, () => page.evaluate((e) => window.__layoutEvent(e), leaves));
-      if (!now.pictures.length) await fail(`${one.name} stops working and nothing is drawn`);
-      // (a change can come in a few steps: the data, then the words measured for it)
-      for (const p of now.pictures)
-        if (p.n > 4) await fail(`with motion reduced, ${p.what} was drawn ${p.n} times for one change`);
-      for (const a of now.animations) await fail(`with motion reduced, ${a} runs after a change`);
-      return out;
-    },
-  },
+  // (as the panel stands at first, with all its views, and with the members alone)
+  { name: "members: the space", threads: "tasks", run: spaceNames },
+  { name: "members: the space, alone", threads: "tasks", run: membersAlone(spaceNames) },
+  { name: "members: still at rest", threads: "tasks", run: spaceAtRest },
+  { name: "members: still at rest, alone", threads: "tasks", run: membersAlone(spaceAtRest) },
   {
     // where a thread is the task: its goal, state, owner and steps over the chat, and a sentence moved away
     name: "threads: tasks",

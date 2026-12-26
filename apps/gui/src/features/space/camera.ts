@@ -2,6 +2,8 @@
 // logarithm of the pixels for one unit at that point); from the scale also follows how steeply it looks down.
 import { PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
 
+/** A picture lower than this shows the whole project until a thread is chosen in it. */
+export const LOW = 300;
 const FOV = 28;
 const TAN = Math.tan((FOV * Math.PI) / 360);
 
@@ -88,18 +90,23 @@ export class Eye {
   }
 }
 
+export interface Fitted extends View {
+  /** How much of the height is used. */
+  fill: number;
+}
 /** The view that shows these zones as large as they fit between the margins. `probe` is an eye to try with. */
-export function fit(probe: Eye, zones: Zoned[], size: { w: number; h: number }, max: number, all: boolean): View {
+export function fit(probe: Eye, zones: Zoned[], size: { w: number; h: number }, max: number, all: boolean): Fitted {
   const side = all ? Math.min(46, size.w * 0.09) : 10;
-  const top = all ? 40 : 92;
-  const low = size.h - (all ? 56 : 58);
+  const tight = size.h < LOW;
+  const top = all ? (tight ? 10 : 28) : tight ? 50 : 92;
+  const low = size.h - (all ? (tight ? 28 : 48) : tight ? 40 : 58);
   // (from near also the outer tasks of the front row are to be whole)
   const corners = ({ x, z, w, d }: Zoned) =>
     [-1, 1].flatMap((i) => [-1, 1].map((j): [number, number] => [x + (i * w) / 2, z + (j * d) / 2 - 24 * j]));
   const points = zones.flatMap((h) => (all && zones.length > 1 ? rim(h, 20) : [...rim(h, 20), ...corners(h)]));
   const [x0, z0, x1, z1] = boxOf(points);
   let [near, far] = [max, -4];
-  let best: View | undefined;
+  let best: Fitted | undefined;
   for (let i = 0; i < 16; i++) {
     const s = i ? (near + far) / 2 : max;
     const view = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, s };
@@ -113,7 +120,7 @@ export function fit(probe: Eye, zones: Zoned[], size: { w: number; h: number }, 
       view.z += (p.z - view.z) * 0.9;
     }
     const fits = box[2] - box[0] <= size.w - 2 * side && box[3] - box[1] <= low - top;
-    if (fits || !best) best = view;
+    if (fits || !best) best = { ...view, fill: (box[3] - box[1]) / (low - top) };
     if (fits && !i) break;
     if (fits) far = s;
     else near = s;
