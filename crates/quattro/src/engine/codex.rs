@@ -31,7 +31,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
 
 use super::{Activity, Outcome, Progress, TurnCtx, command_running, log, one_line, parse_json, str_at};
-use crate::model::{ContextUse, Usage};
+use crate::model::{ContextUse, TokenReport, Usage};
 
 /// How long the server may take to answer a request.
 const ANSWER: Duration = Duration::from_secs(90);
@@ -49,8 +49,9 @@ struct Server {
     answers: Mutex<HashMap<i64, oneshot::Sender<Result<Value, String>>>>,
     /// thread id -> the turn following it
     threads: Mutex<HashMap<String, mpsc::UnboundedSender<Value>>>,
-    /// threads started or resumed on this connection (others must be resumed first)
-    loaded: Mutex<HashSet<String>>,
+    /// Threads started or resumed on this connection and the model the server
+    /// returned, including for later turns that skip thread/resume.
+    loaded: Mutex<HashMap<String, Option<String>>>,
     /// turns on this server (counted while the server slot is held, so parking cannot race one)
     turns: AtomicUsize,
     alive: AtomicBool,
@@ -181,7 +182,7 @@ async fn connect(home: &Path, pid: u32, port: u16, token: &str) -> Result<Arc<Se
         next: AtomicI64::new(1),
         answers: Mutex::new(HashMap::new()),
         threads: Mutex::new(HashMap::new()),
-        loaded: Mutex::new(HashSet::new()),
+        loaded: Mutex::default(),
         turns: AtomicUsize::new(0),
         alive: AtomicBool::new(true),
     });
@@ -300,6 +301,11 @@ impl Server {
         }
     }
 
+    fn loaded_thread(&self, thread: &str, response: &Value) {
+        let model = str_at(response, "/model").map(String::from);
+        self.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.to_string(), model);
+    }
+
     fn notify(&self, method: &str, params: Value) {
         let _ = self.out.send(json!({ "method": method, "params": params }).to_string());
     }
@@ -348,7 +354,7 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
         unload(srv, id).await;
     }
     let id = match mine {
-        Some(id) if srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).contains(id) => id.to_string(),
+        Some(id) if srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).contains_key(id) => id.to_string(),
         Some(id) => {
             let mut p = thread_params(ctx);
             p["threadId"] = id.into();
@@ -359,7 +365,8 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
                 resumed = srv.call("thread/resume", p).await;
             }
             match resumed {
-                Ok(_) => {
+                Ok(response) => {
+                    srv.loaded_thread(id, &response);
                     log(ctx.log, "--- codex: resumed the member's thread ---");
                     if changed {
                         tell_rules(srv, ctx, id).await?;
@@ -378,7 +385,6 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
     if mine == Some(id.as_str()) && (cleared("model", &ctx.member.model) || cleared("effort", &ctx.member.effort)) {
         back_to_default(srv, ctx, &id).await?;
     }
-    srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
     save_state(ctx, &id)?;
     Ok(id)
 }
@@ -399,7 +405,9 @@ async fn back_to_default(srv: &Server, ctx: &TurnCtx<'_>, id: &str) -> Result<()
             let m = models.iter().find(|m| name(m) == model)?;
             str_at(m, "/defaultReasoningEffort").map(String::from)
         });
-    srv.call("thread/settings/update", json!({ "threadId": id, "model": model, "effort": effort })).await?;
+    let reply = srv.call("thread/settings/update", json!({ "threadId": id, "model": model, "effort": effort })).await?;
+    let accepted = str_at(&reply, "/model").map(String::from).or(model);
+    srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), accepted);
     Ok(())
 }
 
@@ -456,9 +464,9 @@ async fn copy_thread(srv: &Server, ctx: &TurnCtx<'_>, from: &crate::fork::Source
     p["excludeTurns"] = true.into();
     let r = srv.call("thread/fork", p).await?;
     let id = str_at(&r, "/thread/id").context("thread/fork returned no thread id")?.to_string();
+    srv.loaded_thread(&id, &r);
     name_thread(srv, ctx, &id).await;
     tell_rules(srv, ctx, &id).await?;
-    srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
     save_state(ctx, &id)?;
     Ok(id)
 }
@@ -500,6 +508,7 @@ async fn start_thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
     }
     let r = srv.call("thread/start", thread_params(ctx)).await?;
     let id = str_at(&r, "/thread/id").context("thread/start returned no thread id")?.to_string();
+    srv.loaded_thread(&id, &r);
     name_thread(srv, ctx, &id).await;
     log(ctx.log, "--- codex: a new thread ---");
     Ok(id)
@@ -515,6 +524,10 @@ async fn start_turn(srv: &Server, ctx: &TurnCtx<'_>, thread: &str, text: &str) -
     }
     let r = srv.call("turn/start", p).await?;
     let turn = str_at(&r, "/turn/id").context("turn/start returned no turn id")?.to_string();
+    // A loaded thread may change models on an accepted turn/start without another resume.
+    if let Some(m) = str_at(&r, "/turn/model").or(ctx.member.model.as_deref()) {
+        srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.to_string(), Some(m.to_string()));
+    }
     // the next daemon follows the turn on from here (the server outlives this daemon)
     (ctx.handoff)(json!({ "thread": thread, "turn": turn }));
     Ok(turn)
@@ -571,8 +584,8 @@ async fn rejoin(
     thread: &str,
     events: &mut mpsc::UnboundedReceiver<Value>,
 ) -> Result<Outcome> {
-    srv.call("thread/resume", json!({ "threadId": thread, "excludeTurns": true })).await?;
-    srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.to_string());
+    let response = srv.call("thread/resume", json!({ "threadId": thread, "excludeTurns": true })).await?;
+    srv.loaded_thread(thread, &response);
     // the thread's latest turn: the one left running (or the one late messages started)
     let r = srv.call("thread/turns/list", json!({ "threadId": thread, "limit": 1 })).await?;
     let last = r.pointer("/data/0").context("the thread the previous daemon left has no turn")?;
@@ -648,8 +661,7 @@ async fn follow(
     let mut posting_failed = false;
     let mut reminded = false;
     let mut last_error: Option<String> = None;
-    // the thread's token total at the last report: what this run used is what it grew by
-    let mut thread_total: Option<Usage> = None;
+    let mut rerouted = None;
     loop {
         let incoming = async {
             match ctx.live.as_mut() {
@@ -711,13 +723,16 @@ async fn follow(
                             (ctx.activity)(a);
                         }
                     }
-                    "thread/tokenUsage/updated" if str_at(p, "/threadId").is_none_or(|t| t == thread) => {
+                    "model/rerouted" if str_at(p, "/turnId").is_none_or(|t| t == turn) => {
+                        rerouted = str_at(p, "/toModel").map(|model| (turn.clone(), model.to_owned()));
+                    }
+                    "thread/tokenUsage/updated" if str_at(p, "/threadId").is_none_or(|t| t == thread)
+                        && str_at(p, "/turnId").is_none_or(|t| t == turn) => {
                         if let Some((total, last, context)) = token_usage(&p["tokenUsage"]) {
-                            // the first report of a run: its last model call (the total holds
-                            // earlier turns of the thread)
-                            let used = thread_total.map_or(last, |before| total.since(&before));
-                            thread_total = Some(total);
-                            (ctx.usage)(used, context);
+                            let model = rerouted.as_ref().filter(|(id, _)| *id == turn).map(|(_, m)| m.clone())
+                                .or_else(|| srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).get(thread).cloned().flatten());
+                            let report = TokenReport { counter: thread, total, first: last, model: model.as_deref() };
+                            (ctx.usage)(Some(report), context);
                         }
                     }
                     "account/rateLimits/updated" => (ctx.quota)(crate::quota::codex(&[&p["rateLimits"]], None)),
@@ -771,7 +786,7 @@ async fn follow(
 
 /// A `thread/tokenUsage/updated` report: the thread's total, its last model call, and how full
 /// the context is. Codex counts cached input inside `inputTokens`; here it is apart.
-fn token_usage(u: &Value) -> Option<(Usage, Usage, Option<ContextUse>)> {
+pub(super) fn token_usage(u: &Value) -> Option<(Usage, Usage, Option<ContextUse>)> {
     let read = |b: &Value| -> Option<Usage> {
         let n = |k: &str| b.get(k).and_then(Value::as_i64).unwrap_or(0);
         let (cache_read, cache_write) = (n("cachedInputTokens"), n("cacheWriteInputTokens"));
@@ -991,13 +1006,18 @@ mod tests {
                 reported.lock().unwrap().push(id.to_string());
             };
             assert_eq!(ctx.member.id, 1);
-            let mut turn_ctx = TurnCtx { started: &started, ..ctx };
+            let reports = Mutex::new(vec![]);
+            let usage = |r: Option<TokenReport<'_>>, _: Option<ContextUse>| {
+                let r = r.unwrap();
+                reports.lock().unwrap().push((r.model.map(String::from), r.first.input, r.total.input));
+            };
+            let mut turn_ctx = TurnCtx { started: &started, usage: &usage, ..ctx };
             let server = async {
                 while let Some(r) = requests.recv().await {
                     let r = parse_json(&r).unwrap();
                     let method = str_at(&r, "/method").unwrap();
                     let answer = match method {
-                        "thread/start" => json!({ "thread": { "id": "th" } }),
+                        "thread/start" => json!({ "thread": { "id": "th" }, "model": "server-model" }),
                         "turn/start" => json!({ "turn": { "id": "t" } }),
                         _ => json!({}),
                     };
@@ -1010,12 +1030,21 @@ mod tests {
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 assert_eq!(*reported.lock().unwrap(), ["th"], "at once, not at the turn's end");
+                let report = |turn: &str| json!({"method":"thread/tokenUsage/updated","params":{
+                    "threadId":"th","turnId":turn,"tokenUsage":{"last":{"inputTokens":3},"total":{"inputTokens":103}}
+                }});
+                srv.dispatch(json!({"method":"model/rerouted","params":{"threadId":"th","turnId":"previous","toModel":"old"}}));
+                srv.dispatch(report("previous"));
+                srv.dispatch(report("t"));
+                srv.dispatch(json!({"method":"model/rerouted","params":{"threadId":"th","turnId":"t","toModel":"other"}}));
+                srv.dispatch(report("t"));
                 let done = json!({ "id": "t", "status": "completed", "error": null });
                 let done = json!({ "method": "turn/completed", "params": { "threadId": "th", "turn": done } });
                 srv.threads.lock().unwrap()["th"].send(done).unwrap();
             };
             let (out, ()) = tokio::join!(turn(&srv, &mut turn_ctx), server);
             assert_eq!(out.unwrap().session.as_deref(), Some("th"));
+            assert_eq!(*reports.lock().unwrap(), [(Some("server-model".into()), 3, 103), (Some("other".into()), 3, 103)]);
         })
         .await;
     }

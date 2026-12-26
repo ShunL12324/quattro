@@ -1,5 +1,5 @@
 // What is finished, in a window of its own: the newest first, with a search; some at a time, so hundreds stay fast.
-import { type ReactNode, useDeferredValue, useMemo, useState } from "react";
+import { type ReactNode, useDeferredValue, useMemo, useRef, useState } from "react";
 
 import { Icon } from "../design";
 import { Dialog } from "./Dialog";
@@ -27,6 +27,9 @@ export function FinishedWindow<T>({
 }) {
   const [find, setFind] = useState("");
   const [shown, setShown] = useState(PAGE);
+  // the list keeps the height it had before the search, so the window does not jump with what is found
+  const list = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number>();
   const words = useDeferredValue(find).trim().toLowerCase();
   const found = useMemo(() => {
     if (!words) return items;
@@ -47,16 +50,17 @@ export function FinishedWindow<T>({
           placeholder={hint}
           aria-label={hint}
           onChange={(e) => {
+            if (!find) setHeight(list.current?.offsetHeight);
             setFind(e.target.value);
             setShown(PAGE);
           }}
         />
         <small>{found.length}</small>
       </label>
-      <div className="finished-list">
+      <div ref={list} className="finished-list" style={{ height }}>
         {found.slice(0, shown).map(row)}
         <ShowMore left={found.length - shown} page={PAGE} onMore={() => setShown(shown + PAGE)} />
-        {!found.length && <p className="panel-note">{none}</p>}
+        {!found.length && <p className="finished-none">{none}</p>}
       </div>
     </Dialog>
   );
