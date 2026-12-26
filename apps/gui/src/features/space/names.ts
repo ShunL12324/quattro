@@ -523,8 +523,9 @@ export class Names {
       // (its second line is worth less than what holds the thread up)
       const far = route.goal ? say.far(route.done, route.total) : say.state(h.zone.standing);
       // (where there is one line for all, it ends with how far it is)
-      const end = row && lines === 1 ? ` · ${held ? held.word : far}` : "";
-      const name = this.fit(h.zone.name, w - this.width(end, 13, 600), lines > (held ? 3 : 2) ? 2 : 1, 13, 600) + end;
+      const end = row && lines === 1 ? (held ? held.word : far) : "";
+      const free = end ? w - this.width(end, 12, 600) - 8 : w;
+      const name = this.fit(h.zone.name, free, lines > (held ? 3 : 2) ? 2 : 1, 13, 600);
       // (what holds a thread up is read in full where there is any room for it: no other words or map are in its way)
       const asks = held?.is === "ask";
       const reach = beside ? 1.7 * lines * line : 5 * line + 2;
@@ -555,6 +556,7 @@ export class Names {
         bits.push(["span", this.fit(held.text, w, Math.min(3, left), 12, 600, held.word.length), held.is]);
       if (n.hovered === h) this.missing = true;
       const tall = bits.reduce((a, [tag, t]) => a + (tag === "b" ? rows(t, 13, 600) : rows(t, 12, 600)), 0) * line;
+      if (end) bits.push(["span", end, held?.is]);
       const [across, down] = beside
         ? [
             Math.max(...ends.filter(([m]) => Math.abs(m - (x0 + x1) / 2) < 40).map(([, x]) => x)) + 6,
@@ -565,7 +567,7 @@ export class Names {
       const [x, y] = [clamp(across, 2, Math.max(2, W - w - 2)), Math.min(down, H - tall - 2)];
       const key = `h${h.id}`;
       const l = this.label(key, h);
-      this.write(l, `space-zone${beside ? " is-beside" : ""}`, bits);
+      this.write(l, `space-zone${beside ? " is-beside" : ""}${end ? " is-line" : ""}`, bits);
       const alpha = h === titled || n.focus || y < top - 4 ? 0 : h.dim;
       const box: Box = [x, y, x + w, y + tall];
       if (alpha > 0.03) this.words.push(box);
