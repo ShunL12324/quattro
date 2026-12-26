@@ -215,7 +215,7 @@
 }
 
 .event-group > summary > .svgbox:last-child > svg {
-  transition: rotate var(--step) var(--flow);
+  transition: rotate var(--step) var(--ease);
 }
 
 .event-group[open] > summary > .svgbox:last-child > svg {
@@ -491,28 +491,6 @@
 
 .conversation details[open] > summary .ic-chevron-right {
   rotate: 90deg;
-}
-
-.conversation details[open] > :not(summary) {
-  animation: arrive var(--step) var(--ease);
-}
-
-@supports (interpolate-size: allow-keywords) {
-  .conversation details {
-    interpolate-size: allow-keywords;
-  }
-
-  .conversation details::details-content {
-    block-size: 0;
-    overflow: clip;
-    transition:
-      block-size var(--shift) var(--flow),
-      content-visibility var(--shift) allow-discrete;
-  }
-
-  .conversation details[open]::details-content {
-    block-size: auto;
-  }
 }
 
 /* ------------------------------------------------------------------ a turn's steps */

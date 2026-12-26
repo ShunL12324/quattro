@@ -620,6 +620,29 @@ export const MOMENTS = [
     },
   },
   {
+    name: "Chat picker and fold turned halfway",
+    seconds: 5.5,
+    async go(w) {
+      const box = at(w, ".composer textarea");
+      await w.click(box);
+      await w.page.keyboard.type("@");
+      await w.run(0.45);
+      await w.page.keyboard.press("Escape");
+      await w.run(0.35);
+      await w.page.keyboard.type("Mei ");
+      await w.run(0.45);
+      const steps = w.page.locator(".steps-head:visible").last();
+      await w.click(steps);
+      await w.run(0.06);
+      await w.click(steps);
+      await w.run(0.5);
+      const aside = w.page.locator(".asides summary:visible").last();
+      await w.click(aside);
+      await w.run(0.06);
+      await w.click(aside);
+    },
+  },
+  {
     name: "A dialog and its list",
     seconds: 5,
     async before(w) {
