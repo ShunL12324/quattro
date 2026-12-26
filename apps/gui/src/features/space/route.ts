@@ -73,7 +73,14 @@ export function rounded(c: Point[], radius: number): Point[] {
 
 const BAND = 30;
 /** A flat band along the points. uv: along it and across it, in units of the floor. */
-function band(points: Point[]) {
+function band(all: Point[]) {
+  // (two points at one place make a piece without length, which is drawn as a dark mark across the path)
+  const points: Point[] = [all[0]];
+  for (const p of all.slice(1, -1)) {
+    const [q, end] = [points[points.length - 1], all[all.length - 1]];
+    if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 1 && Math.hypot(p[0] - end[0], p[1] - end[1]) > 1) points.push(p);
+  }
+  points.push(all[all.length - 1]);
   const pos: number[] = [];
   const way: number[] = [];
   const index: number[] = [];
