@@ -358,11 +358,17 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
 }
 
 fn card_row(r: &Row) -> rusqlite::Result<Card> {
+    let body: String = r.get("body")?;
+    let ticks: Option<String> = r.get("ticks")?;
+    let ticks = ticks.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     Ok(Card {
         id: r.get("id")?,
         group_id: r.get("group_id")?,
         title: r.get("title")?,
-        body: r.get("body")?,
+        outcome: crate::outcome::outcome(&body),
+        checkpoints: crate::outcome::checkpoints(&body, &ticks),
+        result: r.get::<_, Option<String>>("result")?.and_then(|o| serde_json::from_str(&o).ok()),
+        body,
         body_left_out: false,
         status: r.get("status")?,
         flags: r.get::<_, String>("flags")?.split(',').filter(|f| !f.is_empty()).map(String::from).collect(),
@@ -2041,13 +2047,13 @@ impl Store {
 
     fn list_cards(&self, group_id: i64, light: bool) -> Result<Vec<Card>> {
         let mut st = self.conn.prepare(
-            "SELECT id, group_id, title, CASE WHEN ?2 AND status = 'done' THEN '' ELSE body END AS body, status, flags, open, dropped,
-                    assignee, created_by, created_at, updated_at, since, parent
-             FROM cards WHERE group_id = ?1 ORDER BY id",
+            "SELECT id, group_id, title, body, status, flags, open, dropped, ticks, result, assignee, created_by, created_at, updated_at,
+                    since, parent
+             FROM cards WHERE group_id = ? ORDER BY id",
         )?;
-        let mut cards: Vec<Card> =
-            st.query_map(params![group_id, light], card_row)?.collect::<rusqlite::Result<_>>()?;
+        let mut cards: Vec<Card> = st.query_map([group_id], card_row)?.collect::<rusqlite::Result<_>>()?;
         for c in cards.iter_mut().filter(|c| light && c.status == "done") {
+            c.body.clear();
             c.body_left_out = true;
         }
         let asks = self.asked_cards(group_id)?;
@@ -2093,6 +2099,26 @@ impl Store {
             .conn
             .prepare("SELECT 1 FROM messages WHERE group_id = ? AND run_id = ? AND kind IN ('chat','ask')")?
             .exists(params![group_id, run_id])?)
+    }
+
+    /// The turn a member is in, and the card it works on.
+    pub fn turn_of(&self, group_id: i64, member: &str) -> Result<Option<(i64, Option<i64>)>> {
+        let sql = "SELECT r.id, r.card_id FROM runs r JOIN members m ON m.id = r.member_id
+                   WHERE m.group_id = ? AND m.name = ? AND m.removed = 0 AND r.status = 'running' ORDER BY r.id DESC";
+        Ok(self.conn.query_row(sql, params![group_id, member], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
+    }
+
+    /// `member` does something with `card`: the turn they are in works on it when it is their own, and the
+    /// turn had none so far (`moves`: also when it had).
+    pub fn turn_does(&self, group_id: i64, member: &str, card: &Card, moves: bool) -> Result<()> {
+        if card.assignee.as_deref() == Some(member)
+            && card.children.is_empty()
+            && let Some((run, had)) = self.turn_of(group_id, member)?
+            && (had.is_none() || moves)
+        {
+            self.set_run_card(run, Some(card.id))?;
+        }
+        Ok(())
     }
 
     /// Records the card a running turn works on.
@@ -2160,7 +2186,28 @@ impl Store {
             "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             params![group_id, title, body, assignee, by, t, t, t],
         )?;
-        Ok(self.conn.last_insert_rowid())
+        let id = self.conn.last_insert_rowid();
+        self.set_ticks(id, &[], body)?;
+        Ok(id)
+    }
+
+    /// Keeps when the checkpoints of a card's text were met (`before`: as they were until now).
+    fn set_ticks(&self, id: i64, before: &[crate::model::Checkpoint], body: &str) -> Result<()> {
+        let ticks = crate::outcome::ticks(before, body, &now());
+        let ticks = (!ticks.is_empty()).then(|| serde_json::to_string(&ticks)).transpose()?;
+        self.conn.execute("UPDATE cards SET ticks = ? WHERE id = ?", params![ticks, id])?;
+        Ok(())
+    }
+
+    /// Ticks checkpoints of a card, or adds one, in the text as it is at this moment.
+    pub fn tick(&self, group_id: i64, id: i64, tick: &crate::outcome::Tick) -> Result<Card> {
+        let card = self.card(group_id, id)?;
+        let body = tick.apply(&card)?;
+        if body != card.body {
+            self.set_ticks(id, &card.checkpoints, &body)?;
+            self.conn.execute("UPDATE cards SET body = ?, updated_at = ? WHERE id = ?", params![body, now(), id])?;
+        }
+        self.card(group_id, id)
     }
 
     pub fn update_card(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<Card> {
@@ -2243,9 +2290,16 @@ impl Store {
         } else if p.status.is_some() {
             self.conn.execute("UPDATE cards SET dropped = NULL WHERE id = ?", [id])?;
         }
+        if p.status.as_deref().is_some_and(|s| s != "done" && s != card.status) {
+            self.set_card_result(id, None)?;
+        }
+        let body = p.body.as_deref().map(|b| crate::outcome::keep(&card.checkpoints, b));
+        if let Some(b) = &body {
+            self.set_ticks(id, &card.checkpoints, b)?;
+        }
         let fields: [(&str, Option<Option<&str>>); 4] = [
             ("title", p.title.as_deref().map(Some)),
-            ("body", p.body.as_deref().map(Some)),
+            ("body", body.as_deref().map(Some)),
             ("status", p.status.as_deref().map(Some)),
             ("assignee", p.assignee.as_deref().map(|a| Some(a).filter(|a| !a.is_empty()))),
         ];
@@ -2289,6 +2343,9 @@ impl Store {
                     "UPDATE cards SET status = ?1, flags = ?2, updated_at = ?3, since = ?3, dropped = ?5 WHERE id = ?4",
                     params![status, flags, now(), c.id, dropped],
                 )?;
+                if c.status == "done" && status != "done" {
+                    self.set_card_result(c.id, None)?;
+                }
                 if dropped.is_some() {
                     self.hand_on_waits(c.id)?;
                 }
@@ -2440,19 +2497,22 @@ mod tests {
     /// repeats find their rows by an index.
     #[test]
     fn what_windows_ask_for_again_and_again_is_light() {
+        const STORY: &str = "Outcome: It is told.\n- [x] the end";
         let (s, g, lead) = setup();
         migrate(&s.conn).unwrap();
         let open = s.create_card(g.id, "open", "the plan", None, "lead", None, &[]).unwrap();
-        let done = s.create_card(g.id, "done", "the long story", None, "lead", None, &[]).unwrap();
+        let done = s.create_card(g.id, "done", STORY, None, "lead", None, &[]).unwrap();
         s.conn.execute("UPDATE cards SET status = 'done' WHERE id = ?", [done.0.id]).unwrap();
         let light = s.cards_light(g.id).unwrap();
         assert_eq!(
             light.iter().map(|c| (&c.body[..], c.body_left_out)).collect::<Vec<_>>(),
             [("the plan", false), ("", true)]
         );
-        assert_eq!((light[0].id, s.card(g.id, done.0.id).unwrap().body.as_str()), (open.0.id, "the long story"));
+        assert_eq!((light[0].id, s.card(g.id, done.0.id).unwrap().body.as_str()), (open.0.id, STORY));
+        assert_eq!((light[1].outcome.as_deref(), light[1].checkpoints.len()), (Some("It is told."), 1));
+        assert!(light[1].checkpoints[0].at.is_some(), "written ticked");
         let whole = serde_json::to_value(s.cards(g.id).unwrap()).unwrap();
-        assert!(whole[1]["body"] == "the long story" && whole[1].get("body_left_out").is_none(), "{whole}");
+        assert!(whole[1]["body"] == STORY && whole[1].get("body_left_out").is_none(), "{whole}");
 
         let plan = |sql: &str| -> String {
             let mut st = s.conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
@@ -2643,7 +2703,7 @@ mod tests {
             s.sql(
                 "INSERT INTO messages (group_id, sender, text, kind, created_at) VALUES (1, 'boss', 'hello', 'chat', '');
                  INSERT INTO cards (group_id, title, body, status, assignee, created_by, created_at, updated_at)
-                 VALUES (1, 'One', 'b', 'doing', 'kai', 'lead', '', ''), (2, 'Two', '', 'done', NULL, 'lead', '', '');",
+                 VALUES (1, 'One', 'Outcome: x' || char(10) || '- [x] y', 'doing', 'kai', 'lead', '', ''), (2, 'Two', '', 'done', NULL, 'lead', '', '');",
             );
             s.route(lead.id, 1).unwrap();
             for (table, column, _) in work::COLUMNS {
@@ -2659,6 +2719,9 @@ mod tests {
             let t = s.group(t.id).unwrap();
             let w = s.work(&t).unwrap().unwrap();
             assert_eq!((w.owner.as_str(), w.steps), ("lead", crate::model::Steps { done: 1, total: 1 }));
+            let one = &s.cards(1).unwrap()[0];
+            assert_eq!((one.outcome.as_deref(), &one.result), (Some("x"), &None));
+            assert!(one.checkpoints[0].done && one.checkpoints[0].at.is_none(), "nobody knows when");
         }
         let copies: Vec<_> = std::fs::read_dir(home.join("backups")).unwrap().flatten().collect();
         assert_eq!(copies.len(), 1);

@@ -289,8 +289,9 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     let my_cards: Vec<_> =
         cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done").cloned().collect();
     // the turn works on the card it was woken for, else on the member's one card in progress, if it
-    // has exactly one (not a parent). Known from the start: a turn can fail before it begins the card
-    let doing: Vec<_> = my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty()).collect();
+    // has exactly one (not a parent, not handed in). Known from the start: a turn can fail before it begins the card
+    let doing: Vec<_> =
+        my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty() && !c.handed_in()).collect();
     let only = if let [one] = doing[..] { Some(one.id) } else { None };
     if let Some(card) = woken_for(&pending, &my_cards).or(only) {
         db.set_run_card(run.id, Some(card))?;
@@ -792,6 +793,7 @@ fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
 mod tests {
     use super::*;
     use crate::app::Config;
+    use crate::model::{Said, SaidKind};
     use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
 
     fn idle_for(now: Instant, engine: &str, minutes: u64) -> Idle {
@@ -882,16 +884,24 @@ mod tests {
             c.id
         };
         let one = doing("one");
+        let points = CardPatch { body: Some("- [x] a\n- [ ] b".into()), ..Default::default() };
+        app.update_card(g.id, BOSS, one, points).unwrap();
+        let told = std::cell::RefCell::new(String::new());
         let turn = |text: &str| {
             app.post(g.id, BOSS, text, &MessageExtra::default()).unwrap();
             let kai = app.member(g.id, "kai").unwrap();
             let t = prepare(&app, &kai).unwrap();
+            told.replace(t.prompt);
             app.db().run(t.run.id).unwrap().card_id
         };
         assert_eq!(turn("@kai go"), Some(one));
+        assert!(told.borrow().contains("] one (kai)\n  1. [x] a\n  2. [ ] b\n"), "{}", told.borrow());
         let two = doing("two");
         assert_eq!(turn("@kai and now"), Some(two), "just given");
         assert_eq!(turn("@kai and now"), None);
+        let step = Some(Said { kind: SaidKind::Finished, card: Some(two), answers: None });
+        app.post(g.id, "kai", "It works.", &MessageExtra { step, ..Default::default() }).unwrap();
+        assert_eq!(turn("@kai and now"), Some(one), "the other one is handed in");
         let _ = std::fs::remove_dir_all(&home);
     }
 
