@@ -44,7 +44,7 @@ export async function focusChatMessage(groupId: number, id: number, behavior: Sc
     if (!alive()) return;
     row = (await revealers.get(groupId)?.(id, alive)) ?? null;
   }
-  if (!row || !alive() || getState().view === "office") return;
+  if (!row || !alive()) return;
   row.focus({ preventScroll: true });
   return row;
 }

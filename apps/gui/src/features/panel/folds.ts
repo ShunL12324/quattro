@@ -1,4 +1,4 @@
-// Small helpers of the new look's side panel: what is folded and which cards are steps.
+// Small helpers of the side panel: what is folded and which cards are steps.
 import { useState } from "react";
 
 import { type Card } from "../../lib/api";

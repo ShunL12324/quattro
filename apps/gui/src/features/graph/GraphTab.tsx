@@ -96,7 +96,6 @@ export function GraphTab({ groupId }: { groupId: number }) {
   const members = useStore((s) => teamOf(s, groupId));
   const forms = useForms(members);
   const changes = useStore((s) => groupChanges(s, groupId));
-  const changesSeq = useStore((s) => s.changesSeq);
 
   const memberByLower = useMemo(() => {
     const map = new Map<string, Member>();
@@ -186,7 +185,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
     return () => {
       live = false;
     };
-  }, [api, groupId, selectedRoot, tipKey, changesSeq, refreshTick]);
+  }, [api, groupId, selectedRoot, tipKey, refreshTick]);
 
   const loadMore = useCallback(() => {
     if (!hasMore || !nextBefore || loadingMore || !graph) return;

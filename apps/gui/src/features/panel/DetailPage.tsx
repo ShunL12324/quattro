@@ -1,16 +1,12 @@
-// A detail as a page of the side panel (#card-1095): a task, a member, a file, a diff, a document, the project
-// overview. It lies over the panel, so the conversation stays in view and in use; code and diffs get a wider
-// page, which reaches over the conversation's edge while it is open. Back and Esc close it; ← → (or the pager)
-// step to the previous or next item of the list it came from. The panel under it keeps its tab and its scroll,
-// and the focus goes back to the row last viewed.
-// With the new look every page takes the place of the chat instead (features/panel/newlook.css).
+// A detail as a page (#card-1095): a task, a member, a file, a diff, a document, the project overview. It takes
+// the place of the chat; the side panel stays in view and in use. Back and Esc close it; ← → (or the pager) step to
+// the previous or next item of the list it came from, and the focus goes back to the row last viewed.
 // Pages can lie on each other (a task opened from the chat over a file): the newest shows, Back uncovers the next.
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { useNewLook } from "../../lib/prefs";
 import { CHAT_HOST, HOST, pushLayer } from "../../ui/dialogLayers";
 import { useScrollEdges } from "../../ui/scrollEdges";
 import { tip } from "../../ui/tooltip";
@@ -55,7 +51,6 @@ export function DetailPage({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const newLook = useNewLook();
   const page = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const closing = useRef(onClose);
@@ -167,6 +162,6 @@ export function DetailPage({
         </div>
       </div>
     </section>,
-    document.querySelector(newLook ? CHAT_HOST : HOST) ?? document.querySelector(HOST) ?? document.body,
+    document.querySelector(CHAT_HOST) ?? document.querySelector(HOST) ?? document.body,
   );
 }

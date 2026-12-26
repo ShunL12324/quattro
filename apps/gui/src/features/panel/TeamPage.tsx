@@ -1,4 +1,4 @@
-// The new look's side panel in Headquarters (#card-1197, design/explore/final): the members with what each of them
+// The side panel in Headquarters (#card-1197, design/explore/final): the members with what each of them
 // does anywhere in the project, those who need the boss first, the free ones at the end. A click on a row opens the
 // thread it is about, on a free one the member's page.
 import { useEffect, useMemo, useState } from "react";

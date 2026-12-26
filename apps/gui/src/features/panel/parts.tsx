@@ -1,4 +1,4 @@
-// What the new look's side panel is made of (design/css/side.css): parts with a heading, rows with a mark, one
+// What the side panel is made of (design/css/side.css): parts with a heading, rows with a mark, one
 // quiet line under the title and a time at the end, and what folds away in place.
 import { type ReactNode } from "react";
 

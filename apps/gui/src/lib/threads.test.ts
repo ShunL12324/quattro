@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import i18n from "../i18n";
 import { type Group, groupRef, type ThreadState, type ThreadWork } from "./api";
-import { setPref } from "./prefs";
 import {
   arrange,
   draftThread,
@@ -21,7 +20,7 @@ const thread = (id: number, at: string, over: Partial<Group> = {}) =>
   ({ id, project: 1, name: `app ${id}`, title: `t${id}`, created_at: at, last_at: at, ...over }) as Group;
 
 describe("arrange", () => {
-  it("puts main first, then what waits for the boss, is at work, rests, is done, the latest first in each", () => {
+  it("puts what waits for the boss first, then who is at work, rests, is done, the latest first in each", () => {
     const list = [
       thread(2, "2026-12-24T09:00:00Z"),
       thread(3, "2026-12-24T10:00:00Z"),
@@ -29,10 +28,8 @@ describe("arrange", () => {
       thread(5, "2026-12-24T09:10:00Z", { at_work: ["kai"] }),
       thread(6, "2026-12-24T09:20:00Z", { waited_for: ["kai"] }),
       thread(7, "2026-12-24T08:30:00Z", { waiting: 1, at_work: ["kai"] }),
-      main,
     ];
     expect(arrange(list).map((r) => `${r.id} ${r.part}`)).toEqual([
-      "1 main",
       "7 needs",
       "6 busy",
       "5 busy",
@@ -44,18 +41,17 @@ describe("arrange", () => {
 
   it("sets a thread in under the one it was split off, in the same part only", () => {
     const list = [
-      main,
       thread(2, "2026-12-24T09:00:00Z"),
       thread(3, "2026-12-24T11:00:00Z"),
       thread(4, "2026-12-24T12:00:00Z", { origin: { thread: 2, message: 10 } }),
       thread(5, "2026-12-24T12:00:00Z", { origin: { thread: 1, message: 11 } }),
       thread(6, "2026-12-24T12:00:00Z", { origin: { thread: 2, message: 12 }, waiting: 1 }),
     ];
-    expect(arrange(list).map((r) => `${r.id}${r.inset ? " in" : ""}`)).toEqual(["1", "6", "5", "3", "2", "4 in"]);
+    expect(arrange(list).map((r) => `${r.id}${r.inset ? " in" : ""}`)).toEqual(["6", "5", "3", "2", "4 in"]);
   });
 });
 
-it("in the new look what failed or was stopped is apart from the questions, and what waits from those at work", () => {
+it("what failed or was stopped is apart from the questions, and what waits from those at work", () => {
   const work = (state: ThreadState, holders?: string[]) => ({
     work: { state, owner: "kai", holders, waiting_on: [], after: [] } as unknown as ThreadWork,
   });
@@ -80,8 +76,8 @@ it("in the new look what failed or was stopped is apart from the questions, and 
     thread(7, at(7), { draft: true }),
     thread(8, at(8), { ...work("done"), closed_at: at(9) }),
   ];
-  expect(arrange(list, true).map((r) => `${r.id} ${r.part}`)).toEqual([
-    "7 main",
+  expect(arrange(list).map((r) => `${r.id} ${r.part}`)).toEqual([
+    "7 new",
     "6 needs",
     "10 needs",
     "17 needs",
@@ -100,18 +96,14 @@ it("in the new look what failed or was stopped is apart from the questions, and 
   ]);
 });
 
-it("a message to the boss makes a thread at rest wait for them until they have read it, in the new look only", () => {
+it("a message to the boss makes a thread at rest wait for them until they have read it", () => {
   const to = (message: number) => ({ message, who: "mira", text: "Blue or green" });
   const says = (state: ThreadState, more: Partial<Group> = {}, to_boss: ReturnType<typeof to> | null = to(40)) =>
     thread(2, "2026-12-24T09:00:00Z", {
       work: { state, owner: "kai", holders: [], waiting_on: [], after: [], to_boss } as unknown as ThreadWork,
       ...more,
     });
-  const how = (g: Group, seen: Seen) => [
-    standingOf(g, seen),
-    arrange([g], true, seen)[0].part,
-    toBossOf(g, seen)?.message,
-  ];
+  const how = (g: Group, seen: Seen) => [standingOf(g, seen), arrange([g], seen)[0].part, toBossOf(g, seen)?.message];
   const unread = ["quiet", "needs", 40];
   const rest = ["idle", "still", undefined];
   // never opened, read up to the one before, read in another thread only
@@ -130,26 +122,12 @@ it("a message to the boss makes a thread at rest wait for them until they have r
   expect(how(says("stopped", { failed: ["kai"] }), {})).toEqual(["failed", "failed", undefined]);
   expect(how(says("stopped", { stopped: ["kai"] }), {})).toEqual(["stopped", "stopped", undefined]);
   expect(how(says("idle", { closed_at: "2026-12-24T10:00:00Z" }), {})).toEqual(["done", "done", undefined]);
-  // without the switch nothing changes
-  expect(arrange([says("idle")])[0].part).toBe("still");
 });
 
-it("a project's own chat is Headquarters in the new look, with its threads as tasks or not", () => {
-  const [tasks, plainChat] = [{ ...main, thread_tasks: true }, main];
-  const titles = () => [threadTitle(tasks), threadTitle(plainChat)];
-  const headquarters = i18n.t("app:threads.frontDesk");
-  expect(titles()).toEqual([headquarters, "main"]);
-  setPref("newLook", true);
-  expect(titles()).toEqual([headquarters, headquarters]);
-  setPref("newLook", false);
-});
-
-it("a title shows without its code marks in the new look", () => {
+it("a project's own chat is Headquarters; a title shows without its code marks", () => {
+  expect(threadTitle(main)).toBe(i18n.t("app:threads.frontDesk"));
   const titled = (title: string) => threadTitle({ ...main, id: 2, project: 1, title });
-  expect(titled("Run `sleep 240` in")).toBe("Run `sleep 240` in");
-  setPref("newLook", true);
   expect(["Run `sleep 240` in", "Run `sle", "`"].map(titled)).toEqual(["Run sleep 240 in", "Run sle", "`"]);
-  setPref("newLook", false);
 });
 
 it("a project on an older computer, its threads switched off there, shows as one with a single chat", () => {
@@ -160,19 +138,15 @@ it("a project on an older computer, its threads switched off there, shows as one
 });
 
 describe("a thread not begun", () => {
-  it("stands right under main, is its project's to the daemon and takes no tasks", () => {
+  it("stands on top, is its project's to the daemon and takes no tasks", () => {
     const draft = draftThread(main, "new");
-    const list = [draft, thread(2, "2026-12-24T09:00:00Z", { waiting: 1 }), main];
-    expect(arrange(list).map((r) => `${r.id} ${r.part}`)).toEqual([`1 main`, `${draft.id} main`, "2 needs"]);
+    const list = [draft, thread(2, "2026-12-24T09:00:00Z", { waiting: 1 })];
+    expect(arrange(list).map((r) => `${r.id} ${r.part}`)).toEqual([`${draft.id} new`, "2 needs"]);
     expect(groupRef(draft.id)).toEqual(groupRef(main.id));
     const forks = [0, 1, 2].map((n) => draftThread({ ...main, id: -3_000_042 }, "new", null, n).id);
     expect(new Set(forks).size).toBe(3);
     for (const id of forks) expect(groupRef(id)).toEqual({ host: 3, id: 42 });
-    expect(arrange([main, draftThread(main, "new", { thread: 1, message: 9 })]).map((r) => r.inset)).toEqual([
-      false,
-      false,
-    ]);
-    expect([1, 2, draft.id].map((id) => takesWork(list, id))).toEqual([true, true, false]);
+    expect([2, draft.id].map((id) => takesWork(list, id))).toEqual([true, false]);
   });
 });
 
@@ -186,8 +160,8 @@ describe("a thread that is a task", () => {
     const placed = arrange(states.map((s, i) => thread(i + 2, at, { work: work(s) })));
     expect(placed.map((r) => [r.id, r.part])).toEqual([
       [5, "needs"],
-      [4, "busy"],
       [3, "busy"],
+      [4, "waits"],
       [2, "still"],
     ]);
   });

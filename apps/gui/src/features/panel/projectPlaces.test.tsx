@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
-// The new look: an entry of the project opens its page in the place of the chat; without it, the panel's tab.
+// An entry of the project opens its page in the place of the chat.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { initI18n } from "../../i18n";
-import { setPref } from "../../lib/prefs";
 import { actions, getState } from "../../lib/store";
 import { ProjectPlaces } from "./ProjectPlaces";
 
@@ -24,24 +23,16 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  setPref("newLook", false);
   actions.closePlace();
 });
 
-it("opens the panel's tab in today's app", () => {
-  act(() => actions.showTab("files"));
-  expect(getState()).toMatchObject({ panelTab: "files", place: null });
-  expect(host.querySelector(".place-page")).toBeNull();
-});
-
-it("opens a page with the new look, keeps what is in it, and Esc closes it", () => {
-  setPref("newLook", true);
-  act(() => actions.showTab("files"));
+it("opens a page, keeps what is in it, and Esc closes it", () => {
+  act(() => actions.openPlace("files"));
   const field = host.querySelector<HTMLInputElement>('input[aria-label="files"]')!;
   field.value = "kept";
-  act(() => actions.showTab("settings"));
+  act(() => actions.openPlace("settings"));
   expect(getState().place).toBe("settings");
-  act(() => actions.showTab("files"));
+  act(() => actions.openPlace("files"));
   expect(host.querySelector<HTMLInputElement>('input[aria-label="files"]')!.value).toBe("kept");
   act(() => {
     field.value = "";

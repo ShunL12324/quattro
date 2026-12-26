@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { useNewLook } from "../../lib/prefs";
 import { useTeam } from "../../lib/store";
 import { Select, type SelectItem } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
@@ -14,7 +13,7 @@ import { chatFind, useChatFind } from "./chatFind";
 export function ChatFindBar({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["chat", "common", "app"]);
   // (Headquarters is not a thread to the boss)
-  const label = t(useNewLook() ? "app:header.find" : "chat:find.label");
+  const label = t("app:header.find");
   const find = useChatFind();
   const members = useTeam(groupId);
   const forms = useForms(members);

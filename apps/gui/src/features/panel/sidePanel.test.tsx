@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// The new look's side panel: a thread's page with its steps and changes, today's panel without the switch, and what
-// an older daemon does not say is left out.
+// The side panel: a thread's page with its steps and changes, the members in Headquarters, and what an older daemon
+// does not say is left out.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -8,14 +8,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { initI18n } from "../../i18n";
 import { type Api, type Card } from "../../lib/api";
 import * as focus from "../../lib/focus";
-import { setPref } from "../../lib/prefs";
 import { actions, getState } from "../../lib/store";
 import { TaskDetail } from "../tasks/TaskDetail";
 import { Panel } from "./Panel";
 
 vi.mock("../../design", async (load) => ({ ...(await load<object>()), Icon: () => null }));
-vi.mock("./MemberList", () => ({ MemberList: () => <p data-members /> }));
-vi.mock("./TabPane", () => ({ TabPane: () => null }));
 
 const at = "2026-01-15T10:00:00Z";
 const group = (id: number, more = {}) => ({ id, name: `t${id}`, title: `t${id}`, cwd: "/x", created_at: at, ...more });
@@ -77,15 +74,13 @@ beforeEach(async () => {
     diff: vi.fn().mockResolvedValue({ text: "" }),
   };
   Object.assign(getState(), { api: api as unknown as Api, groups, cards: { 2: cards }, members: {}, active: 2 });
-  setPref("newLook", true);
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  setPref("newLook", false);
-  Object.assign(getState(), { changes: {}, changesSeq: {}, taskDetail: null });
+  Object.assign(getState(), { changes: {}, taskDetail: null });
 });
 const show = (id: number) => act(async () => root.render(<Panel groupId={id} />));
 const part = (name: string) => host.querySelector(`[data-part="${name}"]`);
@@ -199,13 +194,18 @@ it("claims no changes and no proof where the daemon does not say whose they are"
   expect(part("live")).not.toBeNull();
 });
 
-it("leaves today's panel to everyone without the switch", async () => {
-  setPref("newLook", false);
-  for (const id of [1, 2]) {
-    await show(id);
-    expect(host.querySelector(".rp")).toBeNull();
-    expect(host.querySelector("[data-members]")).not.toBeNull();
-  }
+it("shows a project of an older computer, its threads no tasks, without what it does not say", async () => {
+  api.facts.mockRejectedValue(new Error("404"));
+  api.office = vi.fn().mockRejectedValue(new Error("404"));
+  const member = { id: 1, group_id: 1, name: "mei", title: "", engine: "claude", status: "idle", role: "" };
+  Object.assign(getState(), {
+    groups: [group(1, { threads: true }), group(2, { project: 1 })],
+    members: { 1: [member], 2: [{ ...member, group_id: 2 }] },
+  });
+  await show(1);
+  expect(part("free")!.textContent).toBe("Free1Mei");
+  await show(2);
+  expect(part("steps")).not.toBeNull();
 });
 
 it("says in Headquarters what each member does anywhere in the project", async () => {

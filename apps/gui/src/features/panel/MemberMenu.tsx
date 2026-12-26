@@ -1,4 +1,4 @@
-// Right-click or Shift+F10 on somebody in the new look's panel: mention, page, log and stop.
+// Right-click or Shift+F10 on somebody in the side panel: mention, page, log and stop.
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 

@@ -24,7 +24,7 @@ import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
 import { besideName, dayLabel, hhmm } from "../../lib/format";
 import { isPaused } from "../../lib/pause";
-import { useNewLook, usePrefs } from "../../lib/prefs";
+import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { projectOf, threadTitle } from "../../lib/threads";
 import { bandHeight, onBandHeight } from "../office/band/height";
@@ -116,10 +116,6 @@ export function ChatView({ groupId }: { groupId: number }) {
   const messages = useMemo(() => (sending.length ? [...part, ...sending] : part), [part, sending]);
   const loaded = useStore((s) => !!s.loaded[groupId]);
   const begins = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.draft);
-  const remoteOffline = useStore((s) => {
-    const h = s.groups.find((g) => g.id === groupId)?.host;
-    return h !== undefined && s.hosts.find((x) => x.id === h)?.state !== "online";
-  });
   // the members as the rows need them (a string, so a member's step does not render the conversation)
   const seatsJson = useStore((s) => seatsOf(s.members[groupId] ?? EMPTY));
   const members = useMemo(() => JSON.parse(seatsJson) as Seat[], [seatsJson]);
@@ -135,7 +131,6 @@ export function ChatView({ groupId }: { groupId: number }) {
   // decisions answered with an option (the answer's `choice`) or in words (the boss's first reply to it),
   // and the last message of each turn (its summary goes under that one). An answer that only says the
   // option ("B: label", as the daemon words a bare pick) shows in place on its decision, not again as a bubble.
-  const newLook = useNewLook();
   const { choices, replies, lastOfRun, shown, foldedToAsk } = useMemo(() => {
     const choices = new Map<number, string>();
     const replies = new Map<number, string>();
@@ -153,18 +148,12 @@ export function ChatView({ groupId }: { groupId: number }) {
       } else if (m.sender === "boss" && m.reply_to && m.text && byId.get(m.reply_to)?.kind === "ask") {
         if (!replies.has(m.reply_to)) replies.set(m.reply_to, m.text);
       }
-      if (
-        m.run_id &&
-        m.sender !== "boss" &&
-        m.kind !== "system" &&
-        m.kind !== "aside" &&
-        !(newLook && foldsAway(m, names))
-      )
+      if (m.run_id && m.sender !== "boss" && m.kind !== "system" && m.kind !== "aside" && !foldsAway(m, names))
         runs.set(m.run_id, m.id);
     }
     const shown = folded.size ? messages.filter((m) => !folded.has(m.id)) : messages;
     return { choices, replies, lastOfRun: new Set(runs.values()), shown, foldedToAsk };
-  }, [messages, byId, newLook, names]);
+  }, [messages, byId, names]);
   // the boss's latest message: the ones before it keep their receipt line without the readers
   const lastOwn = useMemo(() => {
     for (let i = shown.length - 1; i >= 0; i--)
@@ -193,7 +182,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const [baseline, setBaseline] = useState<number | null>(null);
   if (baseline === null && loaded) setBaseline(taken[taken.length - 1]?.id ?? 0);
   const ready = baseline !== null;
-  const rows = useMemo(() => buildRows(shown, newLook ? names : undefined), [shown, newLook, names]);
+  const rows = useMemo(() => buildRows(shown, names), [shown, names]);
   const latest = useRef(rows);
   latest.current = rows;
   const byIdRef = useRef(byId);
@@ -260,7 +249,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   useLayoutEffect(() => {
     for (const el of drawn.current.splice(0)) measureRow.current?.(el);
   });
-  // (the office band of the new look lies over the upper end of the chat; the list is anchored to its end, so a
+  // (the office band lies over the upper end of the chat; the list is anchored to its end, so a
   // change of this space moves no message)
   const head = UNDER_HEAD + useSyncExternalStore(onBandHeight, bandHeight);
   // (the rows are not memoized against the virtualizer's functions: MessageRow is memo'd on its data)
@@ -919,9 +908,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       >
         <div className="stream" ref={streamRef}>
           {!loaded && !messages.length && <ChatLoading />}
-          {loaded &&
-            !messages.length &&
-            (begins ? <NewThread groupId={groupId} /> : <EmptyGroup readonly={remoteOffline} />)}
+          {loaded && !messages.length && (begins ? <NewThread groupId={groupId} /> : <EmptyGroup />)}
           {before > 0 && <div className="vspace" style={{ height: before }} />}
           {items.map((item) => {
             const r = rows[item.index];

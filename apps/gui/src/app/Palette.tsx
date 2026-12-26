@@ -169,23 +169,16 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               icon: icon("tasks"),
               label: t("palette.tasks"),
               badge: kind.panel,
-              run: () => actions.showTab("tasks"),
+              run: () => actions.showPanel(),
             },
             ...(hasChanges
               ? [
-                  {
-                    key: "changes",
-                    icon: icon("diff"),
-                    label: t("palette.changes"),
-                    badge: kind.panel,
-                    run: () => actions.showChanges(),
-                  },
                   {
                     key: "commits",
                     icon: icon("commit"),
                     label: t("palette.commits"),
                     badge: kind.panel,
-                    run: () => actions.showTab("graph"),
+                    run: () => actions.openPlace("graph"),
                   },
                 ]
               : []),
@@ -194,14 +187,14 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               icon: icon("folder"),
               label: t("palette.files"),
               badge: kind.panel,
-              run: () => actions.showTab("files"),
+              run: () => actions.openPlace("files"),
             },
             {
               key: "library",
               icon: icon("library"),
               label: t("palette.library"),
               badge: kind.panel,
-              run: () => actions.showTab("library"),
+              run: () => actions.openPlace("library"),
             },
             {
               key: "set",

@@ -4,24 +4,19 @@ import type { TFunction } from "i18next";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon } from "../design";
-import { useForms } from "../design/helpers";
+import { Icon } from "../design";
 import { animate } from "../design/motion";
 import { chatFind } from "../features/chat/chatFind";
-import { OriginLink } from "../features/chat/Forks";
-import { OfficeRow } from "../features/office/OfficeRow";
 import { useLastRun } from "../features/runs/format";
 import { ApiError, errorText, type Group, sibling } from "../lib/api";
 import { goTo } from "../lib/focus";
 import { fullTime, plain, runError, shortWhen, shownName } from "../lib/format";
-import { useNewLook } from "../lib/prefs";
 import { prepares } from "../lib/prepare";
 import { LONG } from "../lib/span";
 import { actions, getState, useStore, useTeam } from "../lib/store";
 import {
   arrange,
   failedOf,
-  NEW_PARTS,
   PARTS,
   projectOf,
   standingOf,
@@ -82,7 +77,6 @@ async function closeThread(g: Group, t: TFunction<["app", "common"]>) {
 /** What can be done with a thread (main has none of it: it stays, and is called main). */
 function useThreadActions(g: Group | undefined, rename: () => void): Action[] {
   const { t } = useTranslation(["app", "common"]);
-  const newLook = useNewLook();
   const from = useStore((s) => s.groups.find((x) => x.id === g?.origin?.thread)?.id);
   if (!g || g.project === undefined || g.draft) return [];
   const run = (what: Promise<unknown> | undefined) => void what?.catch((e: unknown) => actions.fail(errorText(e)));
@@ -93,9 +87,8 @@ function useThreadActions(g: Group | undefined, rename: () => void): Action[] {
     key: "B",
     onSelect: () => actions.fork(g.id),
   };
-  // (today's header has it beside the title)
   const origin: Action[] =
-    newLook && from !== undefined
+    from !== undefined
       ? [
           {
             id: "origin",
@@ -178,13 +171,10 @@ export function ThreadList({
   onPick?: () => void;
 }) {
   const { t } = useTranslation("app");
-  const newLook = useNewLook();
   const groups = useStore((s) => s.groups);
   const seen = useStore((s) => s.seen);
-  const active = useStore((s) => (s.view === "office" ? null : s.active));
-  const members = useTeam(useStore((s) => s.active) ?? project);
-  const forms = useForms(members);
-  const lead = members.find((m) => m.is_lead)?.name;
+  const active = useStore((s) => s.active);
+  const lead = useTeam(useStore((s) => s.active) ?? project).find((m) => m.is_lead)?.name;
   const list = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   const [allDone, setAllDone] = useState(false);
@@ -192,13 +182,9 @@ export function ThreadList({
   const [focused, setFocused] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number }; row: HTMLElement } | null>(null);
 
-  const threads = useMemo(
-    // (the new look has main above the list)
-    () => [...groups.filter((g) => g.id === project && !newLook), ...threadsOf(groups, project)],
-    [groups, project, newLook],
-  );
+  const threads = useMemo(() => threadsOf(groups, project), [groups, project]);
   // the order holds while the pointer is over the list; a thread that came or went changes it at once
-  const wanted = useMemo(() => arrange(threads, newLook, seen), [threads, newLook, seen]);
+  const wanted = useMemo(() => arrange(threads, seen), [threads, seen]);
   const [held, setHeld] = useState(wanted);
   const sameSet = held.length === wanted.length && wanted.every((r) => held.some((h) => h.id === r.id));
   const hold = over && sameSet;
@@ -254,7 +240,7 @@ export function ThreadList({
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(null);
       }}
     >
-      {(newLook ? NEW_PARTS : PARTS).map((part) => {
+      {PARTS.map((part) => {
         const here = listed.filter((r) => r.part === part);
         if (!here.length) return null;
         const cut = part === "done" && !words && !allDone ? DONE_SHOWN : here.length;
@@ -262,12 +248,11 @@ export function ThreadList({
         const shown = here.filter((r, i) => i < cut || r.id === active);
         return (
           <section key={part} data-part={part}>
-            {part !== "main" && (
+            {part !== "new" && (
               <h3>
                 {t(`threads.${part}`)} <span>{here.length}</span>
               </h3>
             )}
-            {part === "main" && !words && !newLook && <OfficeRow project={project} onPick={onPick} />}
             {shown.map((r) => {
               const g = byId.get(r.id)!;
               if (renaming === r.id)
@@ -297,14 +282,13 @@ export function ThreadList({
                   tabStop={r.id === stop}
                   menuOpen={menu?.id === r.id}
                   inset={r.inset}
-                  forms={forms}
                   lead={lead}
                   onOpen={() => {
                     onPick?.();
                     void actions.open(r.id);
                   }}
                   onMenu={(pos, row) => setMenu({ id: r.id, pos, row })}
-                  onRename={() => g.project !== undefined && !g.draft && !g.closed_at && setRenaming(r.id)}
+                  onRename={() => !g.draft && !g.closed_at && setRenaming(r.id)}
                 />
               );
             })}
@@ -349,7 +333,6 @@ function ThreadRow({
   tabStop,
   menuOpen,
   inset,
-  forms,
   lead,
   onOpen,
   onMenu,
@@ -362,14 +345,12 @@ function ThreadRow({
   /** its menu is open: the row shows which one the menu is for */
   menuOpen: boolean;
   inset: boolean;
-  forms: Record<string, string>;
   lead?: string;
   onOpen: () => void;
   onMenu: (pos: { x: number; y: number }, row: HTMLElement) => void;
   onRename: () => void;
 }) {
   const { t } = useTranslation(["app", "common"]);
-  const newLook = useNewLook();
   const unread = useStore((s) => (here ? 0 : (s.unread[g.id] ?? 0)));
   const draft = useStore((s) => (here ? "" : (s.drafts[g.id]?.text ?? "").trim()));
   // Keep the source of a split in the preview tooltip.
@@ -388,20 +369,13 @@ function ThreadRow({
           ? plain(last.text)
           : t("threads.line", { who: last.who === "boss" ? t("threads.you") : last.who, text: plain(last.text) }));
   const at = g.closed_at ?? g.last_at;
-  const names = (list: string[]) => list.join(t("common:listSeparator"));
-  const busy = g.closed_at ? [] : (g.at_work ?? []);
-  const waiting = g.closed_at ? [] : (g.waited_for ?? []);
-  const who = [
-    busy.length > 0 && t("threads.atWork", { names: names(busy) }),
-    waiting.length > 0 && t("threads.waitedFor", { names: names(waiting) }),
-  ].filter(Boolean);
-  // where the thread is the task: where it stands, in its owner's words, how far it is, and its owner
+  // where it stands, in its owner's words
   const work = g.closed_at || g.draft ? undefined : g.work;
   const state = work && stateOf(g);
   const note = count ? undefined : work?.note;
   const seen = useStore((s) => s.seen);
-  const toBoss = newLook ? toBossOf(g, seen) : undefined;
-  const standing = newLook && work ? standingOf(g, seen) : undefined;
+  const toBoss = toBossOf(g, seen);
+  const standing = work ? standingOf(g, seen) : undefined;
   const down = standing === "failed" || standing === "stopped" ? standing : undefined;
   const failed = failedOf(g) ?? "";
   const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
@@ -409,12 +383,11 @@ function ThreadRow({
   // (a helper is named, the owner is who a thread's line is about)
   const why = error && failed !== work?.owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
   const waitsOn = useStore((s) =>
-    newLook && state === "waits"
-      ? names(
-          work!.waiting_on
-            .flatMap((id) => s.groups.find((x) => x.id === sibling(g.id, id)) ?? [])
-            .map((x) => threadTitle(x)),
-        )
+    state === "waits"
+      ? work!.waiting_on
+          .flatMap((id) => s.groups.find((x) => x.id === sibling(g.id, id)) ?? [])
+          .map((x) => threadTitle(x))
+          .join(t("common:listSeparator"))
       : "",
   );
   return (
@@ -481,28 +454,11 @@ function ThreadRow({
                     ? plain(toBoss.text)
                     : t("threads.line", { who: shownName(toBoss.who), text: plain(toBoss.text) })
                   : down || state === "stopped"
-                    ? why || t(newLook ? "threads.stoppedLine" : "threads.state.stopped")
+                    ? why || t("threads.stoppedLine")
                     : waitsOn
                       ? t("threads.waitsOn", { threads: waitsOn })
                       : (note && plain(note.text)) || preview || (count ? t("rail.decide") : "")}
         </span>
-        {!newLook && !!work?.steps.total && (
-          <span className="thread-count" {...tip(t("threads.steps", work.steps))}>
-            {work.steps.done}/{work.steps.total}
-          </span>
-        )}
-        {newLook ? null : work ? (
-          <span className="thread-faces" {...tip([t("threads.owner", { name: work.owner }), ...who].join(" · "))}>
-            <Avatar form={forms[work.owner]} seed={work.owner} size="sm" working={state === "working"} />
-          </span>
-        ) : (
-          !count &&
-          busy.length > 0 && (
-            <span className="thread-faces" {...tip(who.join(" · "))}>
-              <Avatar form={forms[busy[0]]} seed={busy[0]} size="sm" working />
-            </span>
-          )
-        )}
         {(count > 1 || (count > 0 && draft)) && (
           <span className="thread-call" {...tip(t("rail.waiting", { count }))}>
             {count > 1 ? count : t("rail.decide")}
@@ -537,8 +493,7 @@ function NewThreadButton({ project }: { project: number }) {
 export function ThreadPane({ project }: { project: number }) {
   const { t } = useTranslation("app");
   const name = useStore((s) => s.groups.find((g) => g.id === project)?.name ?? "");
-  const newLook = useNewLook();
-  // (in the new look the column is there too where a project cannot have threads: with its Headquarters and pages)
+  // (the column is there too where a project cannot have threads: with its Headquarters and pages)
   const threaded = useStore((s) => threadsOn(s.groups, project));
   const alone = useStore((s) => threadsOn(s.groups, project) && !threadsOf(s.groups, project).length);
   const [find, setFind] = useState("");
@@ -551,7 +506,7 @@ export function ThreadPane({ project }: { project: number }) {
         </h2>
         {threaded && <NewThreadButton project={project} />}
       </div>
-      {newLook && <HeadquartersCard project={project} />}
+      <HeadquartersCard project={project} />
       <label className="thread-find" hidden={!threaded}>
         <Icon name="search" size={16} />
         <input
@@ -597,12 +552,12 @@ export function ThreadPane({ project }: { project: number }) {
           </div>
         )}
       </div>
-      {newLook && <Places />}
+      <Places />
     </aside>
   );
 }
 
-/** The new look's one button for what else can be done with the open chat (a right-click on its title has the most of
+/** The one button for what else can be done with the open chat (a right-click on its title has the most of
  *  it too). */
 export function ChatMenu({ group, onRename }: { group: Group; onRename: () => void }) {
   const { t } = useTranslation("app");
@@ -625,7 +580,7 @@ export function ChatMenu({ group, onRename }: { group: Group; onRename: () => vo
   );
 }
 
-/** The conversation's title: the open thread's, or the group's name where it cannot have threads. `page`: the name
+/** The conversation's title. `page`: the name
  *  of a page that takes the conversation's place. `renaming`: its title is a field now. */
 export function ThreadHeading({
   group,
@@ -641,9 +596,7 @@ export function ThreadHeading({
   const { t } = useTranslation("app");
   const project = projectOf(group);
   const name = useStore((s) => s.groups.find((g) => g.id === project)?.name ?? "");
-  const threaded = useStore((s) => threadsOn(s.groups, group.id));
   const slim = useMediaQuery(NO_THREAD_COLUMN);
-  const newLook = useNewLook();
   const [open, setOpen] = useState(false);
   const [headMenu, setHeadMenu] = useState<{ x: number; y: number } | null>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -657,116 +610,64 @@ export function ThreadHeading({
     el.style.maxHeight = `${window.innerHeight - r.bottom - 16}px`;
   }, [open]);
   const items = useThreadActions(group, () => onRenaming?.(true));
-  const title = page ?? (threaded ? threadTitle(group) : group.name);
-  const menu = items.length > 0 && threaded && !page && <Actions compact label={t("threads.actions")} items={items} />;
   if (renaming) return <RenameThread g={group} onDone={() => onRenaming?.(false)} />;
-  if (newLook) {
-    const main = group.project === undefined;
-    const said = page ?? threadTitle(group);
-    const back = !main && !page;
-    const pick = () => pop.current?.hidePopover();
-    const headItems = main ? folderActions(group, t) : items;
-    return (
-      <>
-        {back && (
-          <button type="button" className="hq-back" onClick={() => void actions.open(project)}>
-            {t("threads.frontDesk")}
-            <Icon name="chevron-right" size={14} />
-          </button>
-        )}
-        <h2
-          className={slim ? "thread-heading" : "clip"}
-          {...(slim ? {} : tip(said, { clipped: true }))}
-          onContextMenu={(e) => {
-            if (page || !headItems.length) return;
-            e.preventDefault();
-            setHeadMenu({ x: e.clientX, y: e.clientY });
-          }}
-        >
-          {slim ? (
-            <button ref={button} type="button" popoverTarget="thread-pop" aria-label={`${name} · ${said}`}>
-              <span className="clip">{said}</span>
-              <Icon name="chevron-down" size={13} />
-            </button>
-          ) : (
-            said
-          )}
-        </h2>
-        {headMenu && (
-          <ContextMenu
-            label={main ? t("header.folderActions") : t("threads.actions")}
-            items={headItems}
-            pos={headMenu}
-            onClose={() => setHeadMenu(null)}
-          />
-        )}
-        {slim && (
-          <div
-            ref={pop}
-            id="thread-pop"
-            popover="auto"
-            className="thread-pop"
-            aria-label={t("threads.list", { project: name })}
-            onToggle={(e) => setOpen(e.newState === "open")}
-          >
-            {open && (
-              <>
-                <HeadquartersCard project={project} onPick={pick} />
-                <ThreadList project={project} onPick={pick} />
-                <Places onPick={pick} />
-              </>
-            )}
-          </div>
-        )}
-      </>
-    );
-  }
-  if (!threaded || !slim)
-    return (
-      <>
-        <h2 className="clip" {...tip(title, { clipped: true })}>
-          {title}
-        </h2>
-        {threaded && !page && <OriginLink groupId={group.id} />}
-        {menu}
-      </>
-    );
+  const main = group.project === undefined;
+  const said = page ?? threadTitle(group);
+  const back = !main && !page;
+  const pick = () => pop.current?.hidePopover();
+  const headItems = main ? folderActions(group, t) : items;
   return (
     <>
-      <h2 className="thread-heading">
-        <button ref={button} type="button" popoverTarget="thread-pop" aria-label={`${name} · ${title}`}>
-          <span className="thread-project">{name}</span>
-          <span className="clip">{title}</span>
-          <Icon name="chevron-down" size={13} />
+      {back && (
+        <button type="button" className="hq-back" onClick={() => void actions.open(project)}>
+          {t("threads.frontDesk")}
+          <Icon name="chevron-right" size={14} />
         </button>
-      </h2>
-      {!page && <OriginLink groupId={group.id} />}
-      {menu}
-      <div
-        ref={pop}
-        id="thread-pop"
-        popover="auto"
-        className="thread-pop"
-        aria-label={t("threads.list", { project: name })}
-        onToggle={(e) => setOpen(e.newState === "open")}
+      )}
+      <h2
+        className={slim ? "thread-heading" : "clip"}
+        {...(slim ? {} : tip(said, { clipped: true }))}
+        onContextMenu={(e) => {
+          if (page || !headItems.length) return;
+          e.preventDefault();
+          setHeadMenu({ x: e.clientX, y: e.clientY });
+        }}
       >
-        {open && (
-          <>
-            <ThreadList project={project} onPick={() => pop.current?.hidePopover()} />
-            <button
-              type="button"
-              className="nav-row thread-more"
-              onClick={() => {
-                pop.current?.hidePopover();
-                actions.newThread(project);
-              }}
-            >
-              <Icon name="plus" size={15} />
-              {t("threads.begin")}
-            </button>
-          </>
+        {slim ? (
+          <button ref={button} type="button" popoverTarget="thread-pop" aria-label={`${name} · ${said}`}>
+            <span className="clip">{said}</span>
+            <Icon name="chevron-down" size={13} />
+          </button>
+        ) : (
+          said
         )}
-      </div>
+      </h2>
+      {headMenu && (
+        <ContextMenu
+          label={main ? t("header.folderActions") : t("threads.actions")}
+          items={headItems}
+          pos={headMenu}
+          onClose={() => setHeadMenu(null)}
+        />
+      )}
+      {slim && (
+        <div
+          ref={pop}
+          id="thread-pop"
+          popover="auto"
+          className="thread-pop"
+          aria-label={t("threads.list", { project: name })}
+          onToggle={(e) => setOpen(e.newState === "open")}
+        >
+          {open && (
+            <>
+              <HeadquartersCard project={project} onPick={pick} />
+              <ThreadList project={project} onPick={pick} />
+              <Places onPick={pick} />
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }

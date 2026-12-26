@@ -1,6 +1,5 @@
-// Group header (Silver 40926a7 + #833/#837): group name, remote host pill, project folder
-// link (opens Files tab) with disclosure menu (open working folder / copy path), 待你决定 pin
-// (1-item jump or N-item popover), and in-chat message find trigger / bar. Also exports PanelToggle.
+// Group header (Silver 40926a7 + #833/#837): the thread's title, remote host pill, 待你决定 pin
+// (1-item jump or N-item popover), the thread's menu, and the in-chat find bar. Also exports PanelToggle.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,47 +7,26 @@ import { Icon } from "../design";
 import { animate, arrive } from "../design/motion";
 import { chatFind, getChatFind, isFindShortcut, useChatFind } from "../features/chat/chatFind";
 import { ChatFindBar } from "../features/chat/ChatFindBar";
-import { ThreadLine } from "../features/chat/ThreadLine";
 import type { Message } from "../lib/api";
 import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
-import { useNewLook } from "../lib/prefs";
 import { actions, EMPTY, getState, useStore } from "../lib/store";
 import { mainOf } from "../lib/threads";
-import { Actions } from "../ui/Actions";
 import { tip } from "../ui/tooltip";
-import { folderActions } from "./folderActions";
 import { isMac } from "./platform";
 import { HostLabel } from "./Rail";
 import { ChatMenu, ThreadHeading } from "./Threads";
 
-/** Shorten a working directory path to its last two segments for compact display. */
-function shortPath(cwd: string) {
-  const parts = cwd.replace(/\\/g, "/").split("/").filter(Boolean);
-  if (parts.length <= 2) return cwd;
-  return `…/${parts.slice(-2).join("/")}`;
-}
-
 export function GroupHeader() {
-  const { t } = useTranslation(["app", "chat"]);
   const group = useStore((s) => s.groups.find((g) => g.id === s.active));
   const host = useStore((s) => (group?.host === undefined ? undefined : s.hosts.find((h) => h.id === group.host)));
   const view = useStore((s) => s.view);
   const order = useStore((s) => s.groups.map((g) => g.id).join());
   const find = useChatFind();
-  const newLook = useNewLook();
   const id = group?.id;
   const [renaming, setRenaming] = useState<number | null>(null);
   const inner = useRef<HTMLDivElement>(null);
   const shown = useRef<number | null>(null);
-  const folderMenuTrigger = useRef<HTMLButtonElement>(null);
-  // the path was just copied: the folder link shows a check for a moment
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1200);
-    return () => clearTimeout(timer);
-  }, [copied]);
 
   // Close find when switching groups or leaving the conversation view.
   useEffect(() => {
@@ -85,7 +63,7 @@ export function GroupHeader() {
   }, []);
 
   // A group switch: the heading arrives from the side of the rail the selection came from. Between
-  // threads of one project the folder and tools stay: only the title is new.
+  // threads of one project the tools stay: only the title is new.
   useLayoutEffect(() => {
     const before = shown.current;
     shown.current = id ?? null;
@@ -110,16 +88,7 @@ export function GroupHeader() {
 
   if (!group) return null;
 
-  const openTab = (tab: "files" | "settings") => {
-    if (!getState().panelOpen) actions.togglePanel();
-    actions.showTab(tab);
-  };
-
-  const folderItems = folderActions(group, t, () => setCopied(true));
-
   const findOpen = find.groupId === group.id;
-  const findShortcut = isMac ? "Meta+F" : "Control+F";
-  const findKeys = `${isMac ? "⌘" : "Ctrl"} F`;
 
   return (
     // the header row is the window's title bar here: it drags the window (its buttons still click)
@@ -140,59 +109,11 @@ export function GroupHeader() {
             <HostLabel host={host} />
           </button>
         )}
-        {group.cwd && !newLook && (
-          <div
-            className="folder-actions"
-            onContextMenu={(e) => {
-              e.preventDefault();
-              folderMenuTrigger.current?.click();
-            }}
-            onKeyDown={(e) => {
-              if (e.shiftKey && e.key === "F10") {
-                e.preventDefault();
-                folderMenuTrigger.current?.click();
-              }
-            }}
-          >
-            <button
-              type="button"
-              className="folder-link"
-              aria-label={t("header.viewFolderInFiles")}
-              {...tip(copied ? t("header.pathCopied") : group.cwd)}
-              onClick={() => openTab("files")}
-            >
-              <Icon name={copied ? "check" : "folder"} size={15} />
-              <span className="clip">{shortPath(group.cwd)}</span>
-            </button>
-            <Actions
-              compact
-              icon="chevron-down"
-              triggerRef={folderMenuTrigger}
-              label={t("header.folderActions")}
-              items={folderItems}
-            />
-          </div>
-        )}
         <span className="fill" />
         <DecisionPin groupId={group.id} />
-        {newLook ? (
-          <ChatMenu key={group.id} group={group} onRename={() => setRenaming(group.id)} />
-        ) : (
-          <button
-            type="button"
-            className="ib find-trigger"
-            aria-label={t("chat:find.label")}
-            aria-keyshortcuts={findShortcut}
-            {...tip(t("chat:find.triggerTitle", { keys: findKeys }))}
-            onClick={(e) => chatFind.open(group.id, e.currentTarget)}
-          >
-            <Icon name="search" size={18} />
-          </button>
-        )}
+        <ChatMenu key={group.id} group={group} onRename={() => setRenaming(group.id)} />
         {findOpen && <ChatFindBar groupId={group.id} />}
       </div>
-      {/* (the new look has the goal on top of the thread's panel) */}
-      {!newLook && <ThreadLine key={group.id} groupId={group.id} />}
     </header>
   );
 }
