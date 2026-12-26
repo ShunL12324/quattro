@@ -395,7 +395,8 @@ mod tests {
         b.turn(g, "theo", Some(proof), 12, true);
         b.turn(g, "nils", None, 3, true);
         let texts = b.doing("Texts for members, half as long", "iris");
-        let open = CardOpen { kind: SaidKind::Finished, by: "iris".into(), message: 812, at: before(25) };
+        let open =
+            CardOpen { kind: SaidKind::Finished, by: "iris".into(), message: 812, text: String::new(), at: before(25) };
         b.db.sql(&format!("UPDATE cards SET open = '{}' WHERE id = {texts}", serde_json::to_string(&open).unwrap()));
         let stale = b.doing("Changes of other threads in the panel", "june");
         b.card("Try the whole on a Mac", Some("tess"), &[crash, pause]);

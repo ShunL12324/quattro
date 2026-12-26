@@ -120,6 +120,10 @@ pub enum Cmd {
         /// The letter of the option you recommend
         #[arg(long)]
         recommend: Option<String>,
+        /// The task the question is about, shown on it until the boss answers (default: your one
+        /// card in progress)
+        #[arg(long, value_parser = card_id)]
+        card: Option<i64>,
         text: Vec<String>,
     },
     /// Your task is finished. Wakes the thread's owner (in Headquarters: the lead), who closes it or
@@ -1222,14 +1226,14 @@ pub fn run(cli: Cli) -> Result<()> {
             println!("posted #{}{}{}", v["id"], reached(&v), pushed_note(&v));
             print!("{}", could_ask(&v));
         }
-        Cmd::Ask { file, attach, im, options, recommend, text } => {
+        Cmd::Ask { file, attach, im, options, recommend, card, text } => {
             let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
             let v: Value = c.json(
                 "POST",
                 &ctx.path("/messages"),
                 Some(json!({
                     "sender": ctx.me, "text": text, "attachments": attachments, "ask": true, "im": im,
-                    "options": options, "recommend": recommend,
+                    "options": options, "recommend": recommend, "card": card,
                 })),
             )?;
             println!("posted #{}{}", v["id"], pushed_note(&v));
