@@ -17,11 +17,9 @@ import {
   type Message,
   type Paused,
   type QuotaSnapshot,
-  relabel,
-  remoteGroup,
+  remoteEvent,
   type RemoteHost,
   type RemoteHostStatus,
-  remoteShares,
   type Run,
   UNSENT,
   type UsageSettings,
@@ -1250,16 +1248,13 @@ function applyEvent(e: DaemonEvent) {
     case "remote_event": {
       const inner = e.event;
       // a paired computer's own handing over, pause, IM and remote control are none of this app's business
-      if (inner.kind === "group") applyEvent({ kind: "group", group: remoteGroup(inner.group, e.host) });
-      else if (inner.kind === "shares")
-        applyEvent({ ...relabel(inner, e.host), shares: remoteShares(inner.shares, e.host) });
-      else if (
+      if (
         inner.kind !== "draining" &&
         inner.kind !== "pause" &&
         inner.kind !== "im" &&
         !inner.kind.startsWith("remote")
       )
-        applyEvent(relabel(inner, e.host));
+        applyEvent(remoteEvent(inner, e.host));
       break;
     }
   }

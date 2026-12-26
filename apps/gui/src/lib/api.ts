@@ -505,8 +505,14 @@ export function relabel<T>(value: T, host: number): T {
   };
   return walk(value) as T;
 }
-export const remoteShares = (shares: Shares[], host: number): Shares[] =>
+const remoteShares = (shares: Shares[], host: number): Shares[] =>
   shares.map((s) => ({ ...s, threads: [remoteKey(host, s.threads[0]), remoteKey(host, s.threads[1])] }));
+/** What a paired computer's thread waits for, by the app's keys (a card's `waiting_on` are cards: they stay). */
+const remoteWork = (work: ThreadWork, host: number): ThreadWork => ({
+  ...work,
+  after: work.after.map((id) => remoteKey(host, id)),
+  waiting_on: work.waiting_on.map((id) => remoteKey(host, id)),
+});
 /** A paired computer's group as the app keys it. */
 export const remoteGroup = (g: Group, host: number): Group => ({
   ...g,
@@ -514,8 +520,17 @@ export const remoteGroup = (g: Group, host: number): Group => ({
   host,
   ...(g.project !== undefined && { project: remoteKey(host, g.project) }),
   ...(g.shares && { shares: remoteShares(g.shares, host) }),
+  ...(g.work && { work: remoteWork(g.work, host) }),
   ...(g.origin && { origin: { ...g.origin, thread: remoteKey(host, g.origin.thread) } }),
 });
+/** A paired computer's event as the app keys it. */
+export function remoteEvent(e: DaemonEvent, host: number): DaemonEvent {
+  if (e.kind === "group") return { kind: "group", group: remoteGroup(e.group, host) };
+  const event = relabel(e, host);
+  if (event.kind === "shares") return { ...event, shares: remoteShares(event.shares, host) };
+  if (event.kind === "work") return { ...event, work: remoteWork(event.work, host) };
+  return event;
+}
 
 /** A step of logging in to an IM channel. */
 export type ImLoginStep = { state: "qr"; svg: string } | { state: "scanned" } | { state: "need_code" };
