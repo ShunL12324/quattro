@@ -454,11 +454,11 @@
     background: var(--surface-hover);
   }
 
-  .thread-heading > button > .svgbox:last-child {
+  .thread-heading > button > .svgbox:last-child > svg {
     transition: transform var(--step) var(--ease);
   }
 
-  .thread-heading > button[aria-expanded="true"] > .svgbox:last-child {
+  .thread-heading > button[aria-expanded="true"] > .svgbox:last-child > svg {
     transform: rotate(180deg);
   }
 
