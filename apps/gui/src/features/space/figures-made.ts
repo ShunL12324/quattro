@@ -327,9 +327,7 @@ function things(m: Made) {
   // an hourglass: wide glass between thin plates, or from far it is a little somebody
   for (const s of [-1, 1]) {
     m.add("glass", "#7a5a48", new CylinderGeometry(0.125, 0.125, 0.028, 20).translate(0, s * 0.17, 0));
-    const bulb = [0, 0.02, 0.05, 0.085, 0.12, 0.158].map(
-      (y) => new Vector2(0.014 + 0.092 * smooth(0, 0.12, y), s * y),
-    );
+    const bulb = [0, 0.02, 0.05, 0.085, 0.12, 0.158].map((y) => new Vector2(0.014 + 0.092 * smooth(0, 0.12, y), s * y));
     m.add("glass", "#eef4fc", new LatheGeometry(s > 0 ? bulb : bulb.reverse(), 18));
   }
   m.add("glass", "#5f86c9", ball([0.1, 0.05, 0.1], [0, -0.112, 0.012], 16));

@@ -117,7 +117,7 @@ void main(){ vec2 q=p/(s*.75+80.); float d=dot(q,q)+.35*q.x*q.x*q.y*q.y; float k
     -2,
   );
 
-/** Light held inside a block: brightest low in the middle, falling off to the edge. e, l: a line along the edge, and how strong. */
+/** Light held inside a block: brightest low in the middle, falling off to the edge. e, l: a line along the edge, and how strong. f: how much of it is lit, from the left. */
 export const core = (w: number, h: number, d: number) =>
   new ShaderMaterial({
     transparent: true,
@@ -128,10 +128,11 @@ export const core = (w: number, h: number, d: number) =>
       a: { value: 1 },
       e: { value: new Color() },
       l: { value: 0 },
+      f: { value: 1 },
     },
     vertexShader: SOLID,
-    fragmentShader: `varying vec3 p; varying vec3 n; uniform vec3 c,s,e; uniform float a,l;
-void main(){ vec2 q=abs(p.xz)/(s.xz*.5); float t=1.-smoothstep(.05,1.1,length(pow(q,vec2(1.7)))); float top=smoothstep(.2,.9,n.y); vec3 k=mix(c*.42,c*.92,p.y/s.y); k=mix(k,mix(c*.72,c*1.14,t),top); vec2 r=abs(p.xz)-s.xz*.5+20.; float o=length(max(r,0.))+min(max(r.x,r.y),0.)-20.; float b=l*smoothstep(-7.5,-5.5,o); gl_FragColor=vec4(mix(k,e,b),a*mix(1.,mix(mix(.62,1.,t),1.,b),top)); ${OUT} }`,
+    fragmentShader: `varying vec3 p; varying vec3 n; uniform vec3 c,s,e; uniform float a,l,f;
+void main(){ vec2 q=abs(p.xz)/(s.xz*.5); float t=1.-smoothstep(.05,1.1,length(pow(q,vec2(1.7)))); float top=smoothstep(.2,.9,n.y); vec3 k=mix(c*.42,c*.92,p.y/s.y); k=mix(k,mix(c*.72,c*1.14,t),top); float u=step(f,.999)*smoothstep(-1.5,1.5,p.x-(f-.5)*s.x); vec2 r=abs(p.xz)-s.xz*.5+20.; float o=length(max(r,0.))+min(max(r.x,r.y),0.)-20.; float b=l*smoothstep(-7.5,-5.5,o); gl_FragColor=vec4(mix(k,e,b),a*(1.-.72*u)*mix(1.,mix(mix(.62,1.,t),1.,b),top)); ${OUT} }`,
   });
 
 /** The inside of a thread from far: dim glass, lit only around the people at work. */
