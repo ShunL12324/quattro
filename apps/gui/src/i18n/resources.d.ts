@@ -273,7 +273,6 @@ export interface Resources {
       };
     };
     "office": {
-      "title": "Office";
       "working_one": "{{count}} at work";
       "working_other": "{{count}} at work";
       "stuck_one": "{{count}} failed";
@@ -288,7 +287,6 @@ export interface Resources {
       "waitsForYou_one": "{{count}} waiting for you";
       "waitsForYou_other": "{{count}} waiting for you";
       "failed": "Failed";
-      "isFree": "Free";
     };
     "space": {
       "title": "Members at work";

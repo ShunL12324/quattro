@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { figureFor, headOf, pictureOf } from "../../design/figures";
+import { figureFor, headOf } from "../../design/figures";
 import { type Member } from "../../lib/api";
 import { atThread, doing, LINGER } from "./seats";
 
@@ -9,7 +9,7 @@ const member = (over: Partial<Member>) => ({ status: "idle", waiting: null, last
 const waits = (kind: string) => ({ kind }) as Member["waiting"];
 const ago = (ms: number) => new Date(now - ms).toISOString();
 
-describe("who is in the room", () => {
+describe("who is at a thread", () => {
   it("shows what somebody does", () => {
     expect(doing(member({ status: "working" }))).toBe("work");
     expect(doing(member({ status: "error" }))).toBe("stuck");
@@ -18,7 +18,7 @@ describe("who is in the room", () => {
     expect(doing(member({}))).toBe("free");
   });
 
-  it("keeps in a thread's room of the Office who is at it or was lately, and nobody else", () => {
+  it("keeps at a thread who is at it or was lately, and nobody else", () => {
     expect(atThread(member({ status: "error" }), now)).toBe(true);
     expect(atThread(member({ last_turn_at: ago(LINGER - 1000) }), now)).toBe(true);
     expect(atThread(member({ status: "stopped", last_turn_at: ago(1000) }), now)).toBe(true);
@@ -29,7 +29,7 @@ describe("who is in the room", () => {
 });
 
 describe("figures", () => {
-  it("has every picture of each, and gives nobody the same one before all are taken", () => {
+  it("has a face for each, and gives nobody the same one before all are taken", () => {
     const taken: string[] = [];
     for (let i = 0; i < 40; i++) {
       const f = figureFor(`1:m${i}`, { taken });
@@ -37,9 +37,6 @@ describe("figures", () => {
       taken.push(f);
     }
     expect(taken.filter((f) => f === taken[0]).length).toBeLessThanOrEqual(4);
-    for (const f of [...taken, figureFor("lead", { lead: true })]) {
-      expect(headOf(f)).toBeTruthy();
-      for (const d of ["work", "ask", "stuck", "wait", "free"] as const) expect(pictureOf(f, d)).toBeTruthy();
-    }
+    for (const f of [...taken, figureFor("lead", { lead: true })]) expect(headOf(f)).toBeTruthy();
   });
 });

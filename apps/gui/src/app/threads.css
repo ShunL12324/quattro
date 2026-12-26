@@ -8,7 +8,7 @@
     grid-template-columns: 272px minmax(0, 1fr);
   }
 
-  .with-threads > :is(.group-head, .main-body, .office-page) {
+  .with-threads > :is(.group-head, .main-body) {
     grid-column: 2;
     min-width: 0;
   }
@@ -174,12 +174,6 @@
     background: var(--surface-current);
     color: var(--ink);
     font: var(--micro);
-  }
-
-  /* with the projects folded to icons, the threads' rows stay rows */
-  .desktop.compact .nav-row.office-row {
-    justify-content: flex-start;
-    padding-inline: var(--nav-pad);
   }
 
   .desktop.compact .nav-row.thread-row {
