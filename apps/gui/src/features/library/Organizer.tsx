@@ -7,11 +7,12 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { iconMotion } from "../../design/helpers";
-import { animate, reduced, roll } from "../../design/motion";
+import { roll } from "../../design/motion";
 import { errorText, type LibraryDoc, type LibraryOp, type LibraryUndo } from "../../lib/api";
 import { fileName, fileSize } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { KindIcon } from "../../ui/KindIcon";
+import { leavesAsCopy } from "../../ui/leaveMenu";
 import { tip } from "../../ui/tooltip";
 
 const folderOf = (name: string) => (name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "");
@@ -20,8 +21,8 @@ const into = (folder: string, name: string) => (folder ? `${folder}/${fileName(n
 /** The folder last moved into, per group (it stays the target next time). */
 const TARGET = (groupId: number) => `quattro.library.target.${groupId}`;
 
-/** A done batch: its rows (folded), its undo, and how it was laid out (for the paper stack). */
-type Batch = { id: number; names: string[]; moved: boolean; undo: LibraryUndo; distances: number[] };
+/** A done batch: its rows (folded) and its undo. */
+type Batch = { id: number; names: string[]; moved: boolean; undo: LibraryUndo };
 
 export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: LibraryDoc[]; onBack: () => void }) {
   const { t } = useTranslation("library");
@@ -45,6 +46,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
   const [naming, setNaming] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const host = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const selCount = useRef<HTMLElement>(null);
   const folderCount = useRef<HTMLSpanElement>(null);
 
@@ -62,58 +64,6 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
 
   const slot = (name: string) => host.current?.querySelector<HTMLElement>(`[data-doc="${CSS.escape(name)}"]`);
 
-  /** The rows of a batch rise into a short stack of paper on the first row (and back down on undo). */
-  function layers(anchor: HTMLElement | null | undefined, distances: number[], back: boolean) {
-    if (!anchor || reduced()) return;
-    distances.slice(1).forEach((dy, j) => {
-      const paper = document.createElement("span");
-      paper.className = "paper-layer";
-      paper.style.zIndex = String(-j);
-      anchor.append(paper);
-      const frames = [
-        { opacity: 0.55, transform: `translateY(${dy}px)` },
-        { opacity: 0.85, transform: `translateY(${(j + 1) * 10}px) scaleX(${1 - 0.045 * (j + 1)})` },
-        { opacity: 0, transform: "translateY(0) scaleX(.87)" },
-      ];
-      const run = animate(paper, back ? frames.reverse() : frames, "shift", "flow");
-      if (run) run.onfinish = run.oncancel = () => paper.remove();
-      else paper.remove();
-    });
-  }
-  /** Each moved row sends a sheet of paper into the target row. */
-  function flights(names: string[]) {
-    const row = host.current?.querySelector(".collection")?.getBoundingClientRect();
-    if (!row || reduced()) return;
-    const top = slot(names[0])?.getBoundingClientRect().y ?? 0;
-    names.forEach((n, j) => {
-      const here = slot(n)?.getBoundingClientRect();
-      if (!here) return;
-      const card = document.createElement("span");
-      card.className = "paper-flight";
-      card.innerHTML = (window as unknown as { QIcons: { icon: (n: string, o: object) => string } }).QIcons.icon(
-        "file",
-        {
-          size: 17,
-        },
-      );
-      card.style.cssText = `left:${here.x + 30}px;top:${here.y + 6}px`;
-      document.body.append(card);
-      const run = animate(
-        card,
-        [
-          { transform: "none" },
-          { transform: `translate(23px,${top - here.y - 6}px) rotate(${(j - 1) * 8}deg)`, offset: 0.42 },
-          { transform: `translate(-18px,${row.y - here.y + 5}px) scale(.3)` },
-        ],
-        "shift",
-        "flow",
-        j * 18,
-      );
-      if (run) run.onfinish = run.oncancel = () => card.remove();
-      else card.remove();
-    });
-  }
-
   async function pack(move: boolean) {
     const names = move ? toMove : chosen;
     if (!names.length || busy) return;
@@ -123,19 +73,9 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
     setBusy(true);
     try {
       const { undo } = await api.libraryBatch(groupId, { ops });
-      const tops = names.map((n) => slot(n)?.getBoundingClientRect().top ?? 0);
-      const distances = tops.map((y) => y - tops[0]);
       if (move) {
-        flights(names);
         localStorage.setItem(TARGET(groupId), target);
         setWhere((w) => new Map([...w, ...names.map((n) => [n, target] as const)]));
-        animate(
-          host.current?.querySelector(".collection"),
-          [{ scale: "1" }, { scale: "1.025" }, { scale: "1" }],
-          "step",
-          "ease",
-          300,
-        );
       } else
         // a removed document no longer counts in any folder
         setWhere((w) => {
@@ -143,8 +83,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           names.forEach((n) => next.delete(n));
           return next;
         });
-      layers(slot(names[0]), distances, false);
-      setBatches((b) => [...b, { id: Date.now(), names, moved: move, undo, distances }]);
+      setBatches((b) => [...b, { id: Date.now(), names, moved: move, undo }]);
       setPicked((p) => new Set([...p].filter((n) => !names.includes(n))));
     } catch (e) {
       // the selection stays, so the boss can change the target or the names and try again
@@ -161,7 +100,6 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
       actions.fail(errorText(e));
       return;
     }
-    layers(slot(batch.names[0]), batch.distances, true);
     // moved or removed, each document is back in its own folder
     setWhere((w) => new Map([...w, ...batch.names.map((n) => [n, folderOf(n)] as const)]));
     setBatches((b) => b.filter((x) => x.id !== batch.id));
@@ -178,10 +116,14 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
       return next;
     });
 
-  const choose = (folder: string) => {
-    setTarget(folder);
+  const closeMenu = () => {
     setMenu(false);
     setNaming(null);
+  };
+  const choose = (folder: string) => {
+    setTarget(folder);
+    closeMenu();
+    trigger.current?.focus();
   };
   const label = (folder: string) => folder || t("topLevel");
 
@@ -194,8 +136,19 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
         </button>
       </div>
 
-      <div className="collection-wrap">
+      <div
+        className="collection-wrap"
+        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && closeMenu()}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || !menu) return;
+          e.preventDefault();
+          e.stopPropagation();
+          closeMenu();
+          trigger.current?.focus();
+        }}
+      >
         <button
+          ref={trigger}
           type="button"
           className="collection"
           aria-haspopup="menu"
@@ -213,7 +166,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           <Icon name="chevron-down" size={14} />
         </button>
         {menu && (
-          <div className="collection-menu" role="menu">
+          <div ref={leavesAsCopy} className="collection-menu" role="menu" tabIndex={-1}>
             {["", ...folders].map((f) => (
               <button
                 key={f || "/"}

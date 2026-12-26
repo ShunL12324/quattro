@@ -1,8 +1,4 @@
 /* Organizing the documents: where to, what is picked, the documents to pick (apps/gui Organizer.tsx). */
-:root {
-  --organizer-flight-w: 30px;
-}
-
 .organizer.dragging .collection {
   background: var(--surface-press);
 }
@@ -10,17 +6,6 @@
   position: relative;
   height: var(--panel-row);
   transition: height var(--shift) var(--flow);
-}
-:where(.organizer) .slot:has(.paper-layer) {
-  isolation: isolate;
-  z-index: 2;
-}
-.paper-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: var(--r-row);
-  background: var(--surface-paper-stack);
 }
 :where(.organizer) .slot .candidate:focus-visible {
   outline-offset: var(--focus-inside);
@@ -31,10 +16,7 @@
   color: var(--text-2);
   transition:
     background var(--fade),
-    border-radius var(--step),
-    opacity var(--fade) 125ms,
-    translate var(--step) var(--ease) 125ms,
-    scale var(--step) var(--ease) 125ms;
+    opacity var(--fade) var(--ease);
 }
 .candidate[aria-checked="true"] {
   background: var(--surface-inset);
@@ -58,9 +40,6 @@
 }
 .packed .candidate {
   opacity: 0;
-  scale: 0.95;
-  translate: 0 -6px;
-  transition-delay: 0ms;
   pointer-events: none;
 }
 .batch-undo {
@@ -74,16 +53,4 @@
 }
 .batch-undo .btn.ghost {
   color: var(--ink);
-}
-.paper-flight {
-  position: fixed;
-  z-index: var(--z-toast);
-  pointer-events: none;
-  display: grid;
-  place-items: center;
-  width: var(--organizer-flight-w);
-  height: var(--hit);
-  border-radius: var(--r-card);
-  background: var(--surface-small);
-  box-shadow: var(--depth-drag);
 }

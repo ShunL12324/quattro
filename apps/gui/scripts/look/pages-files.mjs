@@ -22,7 +22,13 @@ async function picture(w) {
   }
   await w.run(0.4);
   await w.click(it.first());
+  await w.run(0.4);
+  // the chat may still have moved under the first click
+  if (!(await w.page.locator(".viewer").count())) await w.click(it.first());
 }
+/** Where a tab stands: a project without changes has no Changes and no Commits. */
+const place = async (w, name) =>
+  TABS.indexOf(name) - TABS.length + (await w.page.locator(".panel-tabs:visible [role=tab]").count());
 async function open(w, name) {
   const toggle = at(w, ".dock-toggle");
   if ((await toggle.getAttribute("aria-expanded")) !== "true") {
@@ -30,7 +36,7 @@ async function open(w, name) {
     await w.run(0.6);
   }
   // by place, not by word: the scenes run in Chinese too
-  await w.click(w.page.locator(".panel-tabs:visible [role=tab]").nth(TABS.indexOf(name)));
+  await w.click(w.page.locator(".panel-tabs:visible [role=tab]").nth(await place(w, name)));
   await w.run(0.6);
 }
 
@@ -534,6 +540,30 @@ const inViewer = async (w) => {
   await picture(w);
   await w.run(0.6);
 };
+const inOrganize = async (w) => {
+  await given(w);
+  await open(w, "Knowledge");
+  await choose(w, w.page.locator(".library-actions:visible button").last(), 0);
+  await w.run(0.6);
+};
+/** The list of folders opens and goes back, one is chosen, two documents go into it; undone halfway, then moved again. */
+async function organize(w) {
+  await w.click(at(w, ".collection"));
+  await w.run(0.4);
+  await w.page.keyboard.press("Escape");
+  await w.run(0.3);
+  await w.click(at(w, ".collection"));
+  await w.run(0.3);
+  await w.click(at(w, ".collection-item", "rules"));
+  await w.run(0.3);
+  await w.click(w.page.locator(".candidate:visible").nth(0));
+  await w.click(w.page.locator(".candidate:visible").nth(1));
+  await w.run(0.3);
+  await w.click(w.page.locator(".batch-head:visible button").last());
+  await w.run(0.15);
+  await w.click(at(w, ".batch-undo .btn"));
+  await w.run(0.6);
+}
 const moment = (name, seconds, before, go) => [
   { name, seconds, before, go },
   {
@@ -548,6 +578,7 @@ const moment = (name, seconds, before, go) => [
 ];
 
 export const FILES_MOMENTS = [
-  ...moment("Folders open and close", 4, inFiles, folders),
+  ...moment("Folders open and close", 6, inFiles, folders),
   ...moment("A picture is zoomed", 4, inViewer, steps),
+  ...moment("Documents are moved and put back", 7, inOrganize, organize),
 ];

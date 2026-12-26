@@ -314,8 +314,8 @@
   color: var(--dim);
   translate: calc(-1 * var(--inset-arrow)) 0;
   transition:
-    rotate var(--move) var(--ease),
-    translate var(--move) var(--ease);
+    rotate var(--step) var(--ease),
+    translate var(--step) var(--ease);
 }
 
 .change-head[aria-expanded="true"] > .svgbox:first-child > svg {

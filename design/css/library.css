@@ -103,7 +103,7 @@
   background: var(--surface-field);
   box-shadow: var(--edge-field);
   color: var(--dim);
-  transition: box-shadow var(--short) var(--ease);
+  transition: box-shadow var(--fade) var(--ease);
 }
 .library-filter:hover {
   box-shadow: var(--edge-field-hover);
