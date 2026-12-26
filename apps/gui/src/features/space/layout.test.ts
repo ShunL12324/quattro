@@ -1,35 +1,133 @@
 import { expect, test } from "vitest";
 
+import { Eye } from "./camera";
 import { arrange, type Memory, type Shape } from "./layout";
 
-const thread = (id: number, w = 300, d = 240): Shape => ({ id, w, d, work: true, loose: false });
+const thread = (id: number, w = 300, d = 240): Shape => ({ id, w, d, s: 1 });
 const slim = { w: 388, h: 636 };
+const none = (): Memory => ({ at: new Map(), cols: 0, rows: 0 });
+const lay = (threads: Shape[], links: Parameters<typeof arrange>[1], kept: Memory, size = slim) => {
+  const probe = new Eye(size);
+  const lot = arrange(threads, links, kept, size, 1, probe);
+  probe.look(lot.view);
+  return { ...lot, probe };
+};
 
-test("threads never lie over each other, and stand in the shape of the panel", () => {
-  const threads = [thread(1, 420, 520), ...[2, 3, 4, 5, 6, 7].map((n) => thread(n))];
-  const kept: Memory = { at: new Map() };
-  const all = [...arrange(threads, [], kept, slim).values()];
-  all.forEach((a, i) => {
-    for (const b of all.slice(i + 1))
-      expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.z - b.z) >= (a.d + b.d) / 2).toBe(true);
-  });
-  const span = (k: "x" | "z", s: "w" | "d") =>
-    Math.max(...all.map((p) => p[k] + p[s] / 2)) - Math.min(...all.map((p) => p[k] - p[s] / 2));
-  expect(span("z", "d") / span("x", "w")).toBeGreaterThan(1.5);
+test("threads never lie over each other, and all of them are in the panel", () => {
+  for (const size of [slim, { w: 480, h: 550 }, { w: 600, h: 490 }, { w: 1100, h: 300 }])
+    for (const n of [2, 3, 7, 11, 16]) {
+      const threads = Array.from({ length: n }, (_, i) => thread(i + 1, i ? 300 : 420, i ? 240 : 900));
+      const { places, probe } = lay(threads, [], none(), size);
+      const all = [...places.values()];
+      all.forEach((a, i) => {
+        const [x0, y0] = probe.at(a.x - a.w / 2, 0, a.z - a.d / 2);
+        const [x1, y1] = probe.at(a.x + a.w / 2, 0, a.z + a.d / 2);
+        expect(Math.min(x0, y0)).toBeGreaterThan(-1);
+        expect(x1).toBeLessThan(size.w + 1);
+        expect(y1).toBeLessThan(size.h + 1);
+        for (const b of all.slice(i + 1))
+          expect(Math.abs(a.x - b.x) > (a.w + b.w) / 2 || Math.abs(a.z - b.z) > (a.d + b.d) / 2).toBe(true);
+      });
+    }
 });
 
-test("a thread keeps its place when another one comes or ends", () => {
-  const kept: Memory = { at: new Map() };
-  const first = arrange([thread(1), thread(2)], [], kept, slim);
-  const more = arrange([thread(1), thread(2), thread(3)], [], kept, slim);
-  for (const id of [1, 2]) expect([more.get(id)!.x, more.get(id)!.z]).toEqual([first.get(id)!.x, first.get(id)!.z]);
-  const less = arrange([thread(2)], [], kept, slim);
-  expect(less.get(2)!.x).toBe(first.get(2)!.x);
+test("a thread keeps its cell when another one comes or ends", () => {
+  const kept = none();
+  const threads = [1, 2, 3, 4, 5].map((n) => thread(n));
+  lay(threads, [], kept);
+  const cells = new Map(kept.at);
+  lay([...threads, thread(6)], [], kept);
+  for (const [id, at] of cells) expect(kept.at.get(id)).toBe(at);
+  lay([...threads.slice(1), thread(6)], [], kept);
+  expect(kept.at.get(6)).toBe(5);
 });
 
-test("threads with the same files stand nearer than those with nothing in common", () => {
-  const threads = [1, 2, 3, 4].map((n) => thread(n));
-  const at = arrange(threads, [{ a: 1, b: 4, files: 6 }], { at: new Map() }, slim);
-  const far = (a: number, b: number) => Math.hypot(at.get(a)!.x - at.get(b)!.x, at.get(a)!.z - at.get(b)!.z);
-  expect(far(1, 4)).toBeLessThan((far(1, 2) + far(1, 3)) / 2);
+test("threads with the same files stand next to each other", () => {
+  const kept = none();
+  lay(
+    [1, 2, 3, 4].map((n) => thread(n)),
+    [{ a: 1, b: 4, files: 6 }],
+    kept,
+  );
+  expect(kept.at.get(4)).toBe(kept.at.get(1)! + 1);
+});
+
+test("a panel of any size has a place in it for every thread", () => {
+  for (const w of [120, 260, 480, 900, 1440, 2560])
+    for (const h of [90, 180, 320, 550, 1440])
+      for (const n of [0, 1, 2, 5, 16])
+        for (const [wide, deep, s] of [
+          [300, 240, 1],
+          [120, 90, 3],
+          [2400, 300, 1.5],
+          [200, 2400, 1.5],
+        ]) {
+          const threads = Array.from({ length: n }, (_, i) => ({ ...thread(i + 1, i % 3 ? 300 : wide, deep), s }));
+          const { places, probe } = lay(threads, [], none(), { w, h });
+          for (const a of places.values()) {
+            const what = `${w}x${h}, ${n} threads of ${wide}x${deep}`;
+            expect(a.k > 0 && Object.values({ ...a, ...a.row, row: 0 }).every(Number.isFinite), what).toBe(true);
+            // (a map is never less than 20 pixels: where so many have no room, it is enough that they are there)
+            if (h / n < 40) continue;
+            const [x, y] = probe.at(a.x, 0, a.z);
+            expect(x > 0 && x < w && y > 0 && y < h, what).toBe(true);
+            const half = ((deep + 50) * a.k) / 2;
+            const [top, low] = [probe.at(a.x, 0, a.z - half)[1], probe.at(a.x, 0, a.z + half)[1]];
+            expect(top > -1 && low < h + 1 && top < low, what).toBe(true);
+          }
+        }
+});
+
+test("in the side panel no figure lies over another one or over words, however many threads there are", () => {
+  for (const w of [360, 388, 480])
+    for (const h of [172, 190, 210])
+      for (const n of [3, 5, 8]) {
+        const what = `${w}x${h}, ${n} threads`;
+        const threads = Array.from({ length: n }, (_, i) => thread(i + 1, 300 + 200 * (i % 3)));
+        const { places, words, probe } = lay(threads, [], none(), { w, h });
+        const boxes = [...places.values()].flatMap((a) => {
+          const row = a.row!;
+          expect(row, what).toBeDefined();
+          const unit = probe.at(a.x + 1, 0, a.z + row.z)[0] - probe.at(a.x, 0, a.z + row.z)[0];
+          const people = Array.from({ length: row.n }, (_, i) => {
+            const [x, y] = probe.at(a.x + row.x + (i - (row.n - 1) / 2) * row.gap, 0, a.z + row.z);
+            const u = row.size * unit;
+            expect(u, what).toBeGreaterThan(20);
+            // (the first may hold up a sign, the last one an hourglass)
+            return [x - (i ? 0.45 : 0.65) * u, y - u, x + (i < row.n - 1 ? 0.45 : 0.65) * u, y];
+          });
+          const right = probe.at(a.x + a.w / 2, 0, a.z + a.d / 2)[0] + 6;
+          const middle = probe.at(a.x, 0, a.z)[1];
+          const tall = (words.lines * 18) / 2;
+          return [...people, [right, middle - tall, right + words.w - 6, middle + tall]];
+        });
+        boxes.forEach((a, i) => {
+          expect(a[0] > 0 && a[1] > 0 && a[2] < w && a[3] < h, `${what}: ${a}`).toBe(true);
+          for (const b of boxes.slice(i + 1))
+            expect(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], `${what}: ${a} / ${b}`).toBe(true);
+        });
+      }
+});
+
+test("in a low panel the words of a thread are not over the next one", () => {
+  for (const h of [190, 210, 260])
+    for (const w of [388, 480, 600])
+      for (const n of [2, 4, 6]) {
+        const threads = Array.from({ length: n }, (_, i) => thread(i + 1, 300 + 200 * (i % 3)));
+        const { places, words, probe } = lay(threads, [], none(), { w, h });
+        const boxes = [...places.values()].map((a) => {
+          const right = probe.at(a.x + a.w / 2, 0, a.z + a.d / 2)[0];
+          return {
+            x: [probe.at(a.x - a.w / 2, 0, a.z)[0], right + (words.beside ? words.w : 0)],
+            y: probe.at(a.x, 0, a.z)[1],
+          };
+        });
+        boxes.forEach((a, i) => {
+          expect(a.x[1], `${w}x${h}, ${n}`).toBeLessThan(w + 1);
+          for (const b of boxes.slice(i + 1))
+            expect(Math.abs(a.y - b.y) > 40 || a.x[1] <= b.x[0] + 1 || b.x[1] <= a.x[0] + 1, `${w}x${h}, ${n}`).toBe(
+              true,
+            );
+        });
+      }
 });

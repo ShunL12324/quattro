@@ -19,27 +19,29 @@ import { clearing, core, type Edge, type Flat, lay, soft } from "./shaders";
 /** What the route map adds to the app's palette. */
 export const ROUTE = {
   dark: {
-    done: "#9db3c8",
-    open: "#6b7a89",
-    holds: "#f4f8fc",
-    full: "#e4ecf4",
-    ring: "#f1f6fb",
-    rest: "#a3b6c9",
-    wait: "#6d8197",
-    shade: 0.5,
-    halo: "#86b8e8",
+    done: "#5fd0b0",
+    open: "#868b92",
+    holds: "#e8edf5",
+    full: "#b9f3df",
+    ring: "#6fe0be",
+    rest: "#868b92",
+    wait: "#8f949b",
+    shade: 0.3,
+    halo: "#8fc0f5",
+    stage: "#8fc0f5",
     glow: 0.24,
   },
   light: {
-    done: "#6f8aa5",
-    open: "#93a4b4",
-    holds: "#1f2a35",
+    done: "#43c49f",
+    open: "#98a1ae",
+    holds: "#5a6473",
     full: "#ffffff",
-    ring: "#4b6a88",
-    rest: "#a9b9c8",
-    wait: "#d3dee9",
-    shade: 0.2,
+    ring: "#35c79d",
+    rest: "#a7b0bc",
+    wait: "#c3c8d0",
+    shade: 0.14,
     halo: "#ffffff",
+    stage: "#8fb8e8",
     glow: 0.75,
   },
 };
@@ -251,6 +253,8 @@ export interface StepLook {
   size: number;
   /** How much it is in each state now: ease each to 0 or 1. */
   is: Partial<Record<State, number>>;
+  /** How much of its light is on, from its left. */
+  level: number;
   a: number;
   dim: number;
   hot: number;
@@ -288,7 +292,7 @@ export class Step {
     this.form = form;
     const { w, d } = this;
     const make = (by: number, h: number, r: number, b: number) => {
-      if (form === "round") return plate(80 - by, 80 - by, h, 40, b);
+      if (form === "round") return plate(84 - by, 84 - by, h, 42, b);
       if (form === "whole") return plate(w - by, d - by, h, r, b);
       const [l, k] = [w * 0.74, w * 0.2];
       return mergeGeometries([
@@ -302,8 +306,8 @@ export class Step {
     };
     this.inner.geometry.dispose();
     this.body.geometry.dispose();
-    this.inner.geometry = make(4, HIGH - 3, 20, 5);
-    this.body.geometry = make(0, HIGH, 22, 7);
+    this.inner.geometry = make(4, HIGH - 3, 30, 8);
+    this.body.geometry = make(0, HIGH, 32, 10);
   }
   draw(s: StepLook, P: Palette, R: RoutePalette, fog: Color) {
     const { g } = this;
@@ -318,8 +322,8 @@ export class Step {
     }
     high /= sum || 1;
     const calls = Math.max(is("asks"), is("blocked"));
-    // (what needs somebody is never smaller than 15 pixels)
-    this.size = s.size * Math.max(1, 1 + calls * ((15 * s.px) / this.w - 1));
+    // (never too small to be seen, least of all what needs somebody)
+    this.size = Math.max(s.size, ((10 + 14 * calls) * s.px) / this.w);
     this.top = high * s.a;
     g.position.set(s.x, 0, s.z);
     g.scale.set(this.size, (high / HIGH) * s.a, this.size);
@@ -332,7 +336,7 @@ export class Step {
     const m = this.body.material;
     m.color.set(P.body);
     to(m.color, R.done, solid);
-    to(m.color, R.wait, 0.6 * is("waits") + 0.45 * is("ready"));
+    to(m.color, R.wait, 0.9 * is("waits") + 0.8 * is("ready"));
     to(m.color, "#8a6a3a", is("asks"));
     to(m.color, P.bad, is("blocked") * 0.35);
     to(m.color, "#fff", s.hot * 0.2);
@@ -352,7 +356,7 @@ export class Step {
     this.spill.visible = lit > 0.02;
     this.inner.visible = inside > 0.02;
     if (inside > 0.02) {
-      const { c, a, e: line, l } = this.inner.material.uniforms;
+      const { c, a, e: line, l, f } = this.inner.material.uniforms;
       // (ready to be looked at: a line along its edge, as strong as the finished part of the ring)
       (line.value as Color).set(R.ring).lerp(fog, out);
       l.value = 0.85 * is("handed");
@@ -368,6 +372,7 @@ export class Step {
         .multiplyScalar(1 + 0.3 * is("asks") + 0.12 * solid)
         .lerp(fog, out);
       a.value = Math.min(1, s.a * 2);
+      f.value = s.level;
       this.inner.position.y = 1;
       this.inner.scale.y = inside;
       light(this.spill.material.uniforms.c.value as Color);
@@ -448,7 +453,7 @@ export class Goal {
     this.ring.mesh.renderOrder = 1.1;
     const out = (1 - dim) * 0.85;
     for (const [i, m] of [this.stage.material, this.stone.material].entries()) {
-      to(m.color.set(P.body), R.halo, 0.35).lerp(fog, out);
+      to(m.color.set(P.body), R.stage, 0.45).lerp(fog, out);
       m.opacity = s.a * dim;
       m.envMapIntensity = P.env;
       this.edges[i].uEdge.value.set(P.edge).lerp(k2.set(R.full), 0.5).lerp(fog, out);
