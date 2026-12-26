@@ -937,8 +937,7 @@ export class Api {
   /** An update that waits for turns at work: they stop at the next safe point and go on after it. */
   switchNow = () => this.call<{ ok: boolean }>("POST", "/api/handover/now");
   paused = () => this.call<Paused>("GET", "/api/pause");
-  /** Stops a project (its main group) or everything (null). */
-  pause = (project: number | null) => this.call<Paused>("POST", "/api/pause", { project });
+  /** Ends the pause of a project (its main group) or of everything (null). */
   goOn = (project: number | null) =>
     this.call<Paused>("DELETE", `/api/pause${project === null ? "" : `?project=${project}`}`);
   /** Which engines a computer can run (this one, or a paired one for its groups). */

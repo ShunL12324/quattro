@@ -60,10 +60,6 @@ export interface Resources {
       "resizePanel": "Resize side panel";
     };
     "pause": {
-      "pause": "Pause";
-      "tip": "Members stop and free the memory; nothing is lost";
-      "project": "Pause {{name}}";
-      "all": "Pause everything on this computer";
       "paused": "Paused";
       "allPaused": "All paused";
       "somePaused_one": "{{count}} project paused";
