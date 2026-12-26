@@ -5,7 +5,7 @@ import { type Color, Group, type Scene, type Texture } from "three";
 import { clamp, mix } from "./camera";
 import type { Palette } from "./glass";
 import { ease, put } from "./motion";
-import { GOAL, type Is, type Node, PAST, type Plan, type Route, type Step, type Way } from "./plan";
+import { GOAL, type Is, type Node, PAST, type Plan, pointsOf, type Route, type Step, type Way } from "./plan";
 import { Goal, Path, type Point, rounded, type RoutePalette, type State, Step as Stone } from "./route";
 import type { Lamp } from "./shaders";
 import type { Thread } from "./things";
@@ -51,6 +51,7 @@ export interface Block {
   k: number;
   core?: number;
   gold?: number;
+  level?: number;
   hot?: number;
   is: Partial<Record<State, number>>;
   look: Stone;
@@ -185,8 +186,10 @@ export class Plot {
       for (const [k, name] of Object.entries(LOOKS)) ease(o.is, name, is === k ? 1 : 0, 0.2);
       const core = ease(o, "core", is === "run" || is === "ask" ? 1 : 0, 0.2);
       const gold = ease(o, "gold", is === "ask" ? 1 : 0, 0.2);
+      const points = pointsOf(o.job);
+      const level = ease(o, "level", points ? points.done / points.total : 1, 0.3);
       const hot = ease(o, "hot", hovered === o ? 1 : 0, 0.1);
-      o.look.draw({ x: o.x, z: o.z, size: o.k, is: o.is, a: o.a, dim, hot, px }, P, R, fog);
+      o.look.draw({ x: o.x, z: o.z, size: o.k, is: o.is, level, a: o.a, dim, hot, px }, P, R, fog);
       if (core > 0.02) lamps.push({ x: o.x, z: o.z, on: 0.8 * core * dim, gold });
     }
     const { end, route } = this;

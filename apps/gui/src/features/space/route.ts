@@ -253,6 +253,8 @@ export interface StepLook {
   size: number;
   /** How much it is in each state now: ease each to 0 or 1. */
   is: Partial<Record<State, number>>;
+  /** How much of its light is on, from its left. */
+  level: number;
   a: number;
   dim: number;
   hot: number;
@@ -354,7 +356,7 @@ export class Step {
     this.spill.visible = lit > 0.02;
     this.inner.visible = inside > 0.02;
     if (inside > 0.02) {
-      const { c, a, e: line, l } = this.inner.material.uniforms;
+      const { c, a, e: line, l, f } = this.inner.material.uniforms;
       // (ready to be looked at: a line along its edge, as strong as the finished part of the ring)
       (line.value as Color).set(R.ring).lerp(fog, out);
       l.value = 0.85 * is("handed");
@@ -370,6 +372,7 @@ export class Step {
         .multiplyScalar(1 + 0.3 * is("asks") + 0.12 * solid)
         .lerp(fog, out);
       a.value = Math.min(1, s.a * 2);
+      f.value = s.level;
       this.inner.position.y = 1;
       this.inner.scale.y = inside;
       light(this.spill.material.uniforms.c.value as Color);

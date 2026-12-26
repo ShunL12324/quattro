@@ -8,7 +8,7 @@ import { type Card, Hud } from "./hud";
 import { LINE as ROW, type Words as Lot } from "./layout";
 import { type Held, type Link, type Now as Doing, personKey } from "./model";
 import { ease } from "./motion";
-import { BESIDE, type Is, type Need, PAST, type Route, type Step } from "./plan";
+import { BESIDE, type Is, type Need, PAST, pointsOf, type Route, type Step } from "./plan";
 import { rowsOf, short, widthOf } from "./text";
 import { type Block, LEAST, type Now, type Person, type Thing, type Things, type Thread } from "./things";
 
@@ -44,7 +44,8 @@ interface Label {
   /** Which of the places for a name it has. */
   spot?: string;
 }
-type Bit = [tag: string, text: string, kind?: string];
+/** `tail`: what stands after the text and is never cut. */
+type Bit = [tag: string, text: string, kind?: string, tail?: string];
 /** Words in their lines: what they say, and the room they take. */
 interface Words {
   bits: Bit[];
@@ -60,6 +61,8 @@ const [SMALL, LINE] = [12, 16];
 const [NAME, SAID] = [3, 4];
 /** What somebody does changes all the time: it has always the same room, so that nothing moves for it. */
 const DOES = { w: 132, n: 2 };
+/** Points of a task in the card at most. */
+const POINTS = 7;
 const MOST = 4000;
 const ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l5 5-5 5"/></svg>';
 
@@ -139,13 +142,13 @@ export class Names {
       const { w, h } = this.wordsOf(s, thread, say, wide);
       // (the piece that has come off a broken one lies beside it)
       if (s.is !== "run") return { w: w + (s.is === "bad" ? 14 : 0), h };
-      const name = this.lay([["b", s.title]], wide, NAME);
+      const name = this.lay([nameOf(s, say)], wide, NAME);
       return { w: Math.max(name.w, Math.min(wide, DOES.w * this.k)), h: name.h + DOES.n * LINE * this.k };
     };
   }
   /** What stands by a step where there is all the room for it. */
   private wordsOf(s: Step, thread: number, say: Say, wide: number) {
-    return this.lay([["b", titleOf(s, say)], ...saidOf(s, thread, say)], wide, NAME, s.is === "run" ? DOES.n : SAID);
+    return this.lay([nameOf(s, say), ...saidOf(s, thread, say)], wide, NAME, s.is === "run" ? DOES.n : SAID);
   }
   /** Bits under one another, each in a few lines at most. */
   private lay(bits: Bit[], wide: number, name: number, said = SAID): Words {
@@ -153,11 +156,16 @@ export class Names {
     let out = this.laid.get(key);
     if (out) return out;
     out = { bits: [], w: 0, h: 0, whole: true };
-    for (const [tag, text, kind] of bits) {
+    for (const [tag, text, kind, tail] of bits) {
       const weight = tag === "b" || kind === "ask" ? 600 : 400;
-      const cut = this.fit(text, wide, tag === "b" ? name : said, SMALL, weight);
-      const { n, w } = rowsOf(cut, wide, (t) => this.width(t, SMALL, weight));
-      out.bits.push([tag, cut, kind]);
+      const most = tag === "b" ? name : said;
+      const rows = (t: string) => rowsOf(t, wide, (t) => this.width(t, SMALL, weight));
+      const whole = (t: string) => (tail ? `${t} ${tail}` : t);
+      let cut = this.fit(text, wide, most, SMALL, weight);
+      if (tail && rows(whole(cut)).n > most)
+        cut = this.fit(text, wide - this.width(` ${tail}`, SMALL, weight), most, SMALL, weight);
+      const { n, w } = rows(whole(cut));
+      out.bits.push([tag, cut, kind, tail]);
       out.w = Math.max(out.w, Math.ceil(w) + 1);
       out.h += n * LINE * this.k;
       if (cut !== text) out.whole = false;
@@ -199,10 +207,11 @@ export class Names {
     l.el.replaceChildren(
       ...bits
         .filter(([, text]) => text)
-        .map(([tag, text, kind]) => {
+        .map(([tag, text, kind, tail]) => {
           const el = document.createElement(tag);
           el.textContent = text;
           if (kind) el.dataset.is = kind;
+          if (tail) el.append(" ", Object.assign(document.createElement("i"), { textContent: tail }));
           return el;
         }),
     );
@@ -286,10 +295,12 @@ export class Names {
   }
   /** All there is to read of what the pointer is on, unless it stands there already. */
   private card({ hovered: o, eye }: Now, because: (h: Thread) => string, say: Say): Card | undefined {
-    if (!o || (o.kind !== "person" && !this.missing)) return;
+    const told = o?.kind === "job" ? toldOf(o.job) : [];
+    if (!o || (o.kind !== "person" && !this.missing && !told.length)) return;
     if (o.kind === "job") {
       const [, y] = eye.at(o.h.x + o.h.k * o.x, 0, o.h.z + o.h.k * o.z);
-      return { title: titleOf(o.job, say), lines: saidOf(o.job, o.h.id, say).map(([, text, is]) => [text, is]), y };
+      const said = this.missing ? saidOf(o.job, o.h.id, say).map(([, t, is]): Card["lines"][number] => [t, is]) : [];
+      return { title: titleOf(o.job, say), lines: [...said, ...told], y };
     }
     if (o.kind === "person") {
       // (at a step in progress it is read there)
@@ -354,7 +365,7 @@ export class Names {
         !taken.some((q) => overlap(q, b) > 0) &&
         !stones.some((q) => q.o !== o && overlap(q.box, b) > 0) &&
         !others.some((p) => overlap(p.box, b) > 16) &&
-        !paths.some(([px, py]) => px > b[0] - 2 && px < b[2] + 2 && py > b[1] && py < b[3] - 4);
+        !paths.some(([px, py]) => px > b[0] - 2 && px < b[2] + 2 && py > b[1] + 3 && py < b[3] - 4);
       const right = ({ w, h }: Words): Box => {
         const x = x1 + BESIDE - 2;
         // (more lines than the plate is deep go up from its near edge)
@@ -363,7 +374,7 @@ export class Names {
       };
       if (now) {
         const wide = o.n.wide || DOES.w * this.k;
-        const all: Bit[] = [["b", s.title], ...saidOf(s, h.id, say)];
+        const all: Bit[] = [nameOf(s, say), ...saidOf(s, h.id, say)];
         const ways = [
           () => this.wordsOf(s, h.id, say, wide),
           () => this.lay(all, wide, 2, 1),
@@ -564,8 +575,27 @@ function heldOf({ is, says }: Held, say: Say) {
 }
 const callOf = (s: Step, say: Say) => ({ ask: say.asks, bad: say.blocked, handed: say.handed })[s.is as "ask"] ?? "";
 const titleOf = (s: Step, say: Say) => (s.id === PAST ? say.past(Number(s.says)) : s.title);
+/** Its name, and how many of its points are done while somebody is at it. */
+function nameOf(s: Step, say: Say): Bit {
+  const points = pointsOf(s);
+  return ["b", titleOf(s, say), undefined, points && say.far(points.done, points.total).replace(/ /g, "\u00a0")];
+}
+/** What the task itself says: what came of it, or what is to come and the points on the way there. */
+function toldOf({ outcome, checkpoints = [], result }: Step): Card["lines"] {
+  if (result) return [[result]];
+  // (of many, those around the first that is open)
+  const from = clamp(checkpoints.findIndex((p) => !p.done) - 2, 0, Math.max(0, checkpoints.length - POINTS));
+  return [
+    ...(outcome ? [[outcome] as [string]] : []),
+    ...checkpoints
+      .slice(from, from + POINTS)
+      .map(({ text, done }): [string, string] => [text, done ? "point done" : "point"]),
+  ];
+}
 const spokenOf = (s: Step, say: Say) =>
-  [titleOf(s, say), s.who && shownName(s.who), callOf(s, say), s.id === PAST ? "" : s.says].filter(Boolean).join(", ");
+  [titleOf(s, say), s.who && shownName(s.who), nameOf(s, say)[3], callOf(s, say), s.id === PAST ? "" : s.says]
+    .filter(Boolean)
+    .join(", ");
 
 function show(l: Label, alpha: number) {
   ease(l, "alpha", alpha, alpha ? 0.09 : 0.05);

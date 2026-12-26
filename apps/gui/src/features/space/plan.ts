@@ -17,6 +17,11 @@ export interface Step extends Job {
   /** Its row by the links of all steps, also of those in the stone. */
   rank: number;
 }
+/** How many of the points of a task are done, while somebody is at it. */
+export const pointsOf = ({ is, checkpoints }: Step) =>
+  checkpoints?.length && (is === "run" || is === "bad" || is === "ask")
+    ? { done: checkpoints.filter((p) => p.done).length, total: checkpoints.length }
+    : undefined;
 export interface Way {
   key: string;
   a: number;
@@ -168,7 +173,7 @@ export const BESIDE = 8;
 /** Free beside the map, in pixels. */
 export const MARGIN = 14;
 /** How much of a length into the depth is seen. */
-const SEEN = Math.sin(PITCH);
+export const SEEN = Math.sin(PITCH);
 
 /** How far up the floor somebody at a place of full size reaches, as the eye sees it. */
 const TALL = 136 / Math.tan(PITCH);
@@ -182,7 +187,7 @@ export const FLOOR = 420;
 /** How much larger a step is that somebody is at, or can be. */
 const LARGER = 1.3;
 /** How large the plates are, the largest first that there is room for. */
-const SIZES = [1.5, 1.25, 1.05, 0.9, 0.75, 0.6];
+const SIZES = [1, 0.9, 0.8, 0.7, 0.6];
 
 /** A step, the goal, or a lane: the place of a long path in a row it passes. */
 export interface Node {
