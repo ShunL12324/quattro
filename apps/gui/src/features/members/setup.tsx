@@ -93,6 +93,7 @@ export function ModelPicker({
             <p>{t("setup.modelsFailed")}</p>
             <small>{error}</small>
             <button type="button" className="btn mini" onMouseDown={(e) => e.preventDefault()} onClick={refresh}>
+              <Icon name="retry" size={14} />
               {t("common:action.retry")}
             </button>
           </div>

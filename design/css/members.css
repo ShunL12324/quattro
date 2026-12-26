@@ -244,11 +244,13 @@
 
 /* reset global settings.css .row-setting rules: member settings separate by space, not lines */
 .profile .panel-card .row-setting {
+  min-height: 0;
   gap: var(--u2);
   padding: 0;
   border-top: 0;
 }
 .profile .panel-card .row-setting + .row-setting {
+  margin-top: 0;
   border-top: 0;
   padding-top: 0;
 }
@@ -346,7 +348,11 @@
   overflow-wrap: anywhere;
 }
 .model-fail > .btn {
-  margin-top: var(--u1);
+  margin-top: var(--u2);
+  background: var(--surface-menu-chosen);
+}
+.model-fail > .btn:not(:disabled):hover {
+  background: var(--surface-press);
 }
 /* Current turn & context summary cards */
 .profile .panel-card .usage {
