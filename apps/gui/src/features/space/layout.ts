@@ -1,9 +1,8 @@
 // Where each thread stands while all of them are in view: in a cell of its own, all of one size on the screen, with its
 // words beside its map or under it. So every one has its name and how far it is, and no two are in each other's way.
 // What is in a zone is its map (plan.ts).
-import { clamp, type Eye, type View } from "./camera";
+import { type Box, boxOf, clamp, type Eye, type View } from "./camera";
 import type { Link } from "./model";
-import { SEEN } from "./plan";
 
 /** Where the map of a thread lies, and how large. */
 export interface Place {
@@ -48,6 +47,8 @@ const [EDGE, GAP] = [8, 10];
 const [NARROW, BROAD] = [118, 230];
 /** From this width on they are read without words cut off. */
 const READ = 170;
+/** Less than this is no room for a map with people on it. */
+const LEAST = 84;
 /** How large the floor is seen there. */
 const VIEW: View = { x: 0, z: 0, s: Math.log(0.3) };
 
@@ -55,33 +56,76 @@ type Size = { w: number; h: number };
 interface Grid {
   cols: number;
   rows: number;
-  /** A cell, and the map in it, in pixels. */
+  /** A cell, and the room for a map in it, in pixels. */
   cell: [number, number];
   map: [number, number];
   words: Words;
-  /** The most pixels a unit of any map has, so that a short one is not a giant beside the others. */
-  most: number;
+  places: Place[];
   good: number;
 }
 
+/**
+ * The place of a map in the middle of a box on the screen, as large as it fits there: at most `most` pixels a unit. What
+ * is near is larger, so its corners are looked at as they are seen.
+ */
+function placed({ w, d }: Shape, [x0, y0, x1, y1]: Box, most: number, probe: Eye): Place {
+  const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const at = probe.floor(cx, cy)!;
+  const unit = probe.at(at.x + 1, 0, at.z)[0] - cx;
+  const place = { x: at.x, z: at.z, w: 0, d: 0, k: most / unit };
+  for (let i = 0; i < 6; i++) {
+    Object.assign(place, { w: (w + 30) * place.k, d: (d + 50) * place.k });
+    const box = () =>
+      boxOf(
+        [-1, 1].flatMap((i) =>
+          [-1, 1].map((j) => probe.at(place.x + (i * place.w) / 2, 0, place.z + (j * place.d) / 2)),
+        ),
+      );
+    const [a, b, c, e] = box();
+    const p = probe.floor((a + c) / 2, (b + e) / 2)!;
+    place.x += at.x - p.x;
+    place.z += at.z - p.z;
+    const [l, t, r, u] = box();
+    // (the last turn only makes it smaller, so that it surely fits)
+    const fits = Math.min((x1 - x0) / (2 * Math.max(cx - l, r - cx)), (y1 - y0) / (2 * Math.max(cy - t, u - cy)));
+    place.k = Math.min(place.k * (i < 5 ? fits : Math.min(1, fits)), most / unit);
+  }
+  const deep = (d + 50) * place.k;
+  // (its light is no narrow strip, as far as there is room beside it)
+  const wide = Math.max((w + 30) * place.k, Math.min(0.85 * deep, (0.8 * (x1 - x0)) / unit));
+  return Object.assign(place, { w: wide, d: deep });
+}
+
 /** The cells of so many columns and rows, with the words where they leave the map more room. */
-function grid(cols: number, rows: number, size: Size, text: number, shapes: Shape[]): Grid {
+function grid(cols: number, rows: number, size: Size, text: number, shapes: Shape[], at: number[], probe: Eye): Grid {
   const cell: [number, number] = [(size.w - 2 * EDGE) / cols, (size.h - 2 * EDGE) / rows];
   const [w, h] = cell;
   const line = LINE * text;
-  const make = (words: Words, [mw, mh]: [number, number]): Grid => {
-    const sizes = shapes.map(({ w, d, s }) => Math.min(mw / (w + 30), mh / ((d + 50) * SEEN), s));
-    const most = 1.5 * [...sizes].sort((a, b) => a - b)[sizes.length >> 1];
-    const seen = sizes.map((k) => Math.min(k, most));
-    // (words under a map are right under it, also where the cell is deeper)
-    const deep = Math.max(...shapes.map(({ d }, i) => (d + 50) * SEEN * seen[i]));
-    const map: [number, number] = [mw, words.beside ? mh : Math.min(mh, deep)];
+  const make = (words: Words, map: [number, number]): Grid => {
+    const [mw, mh] = map.map((x) => Math.max(20, x));
+    const put = (s: Shape, i: number, most: number) => {
+      const [x, y] = [EDGE + (at[i] % cols) * w, EDGE + Math.floor(at[i] / cols) * h];
+      const left = words.beside ? x : x + (w - mw) / 2;
+      const up = words.beside ? y + (h - mh) / 2 : y + GAP / 2;
+      return placed(s, [left, up, left + mw, up + mh], Math.min(s.s, most), probe);
+    };
+    const seen = (p: Place) => probe.at(p.x + p.k, 0, p.z)[0] - probe.at(p.x, 0, p.z)[0];
+    let places = shapes.map((s, i) => put(s, i, s.s));
+    const sizes = places.map(seen);
+    // (a short one is not a giant beside the others)
+    const most = 1.3 * [...sizes].sort((a, b) => a - b)[sizes.length >> 1];
+    places = places.map((p, i) => (sizes[i] > most ? put(shapes[i], i, most) : p));
     // (a name of two lines, how far, and what holds it up)
-    const missing = Math.max(0, 4 - words.lines) * 14 + Math.max(0, READ * text - words.w);
-    const good = (300 * seen.reduce((a, b) => a + b, 0)) / seen.length - missing;
-    return { cols, rows, cell, map, words, most, good };
+    // (and people, who are never tiny, have to stand on the map)
+    const missing =
+      Math.max(0, 4 - words.lines) * 14 +
+      Math.max(0, READ * text - words.w) * 0.6 +
+      Math.max(0, LEAST - mh) * 2 +
+      Math.max(0, LEAST - mw);
+    const good = (300 * sizes.reduce((a, k) => a + Math.min(k, most), 0)) / sizes.length - missing;
+    return { cols, rows, cell, map: [mw, mh], words, places, good };
   };
-  const side = clamp(w * 0.54, NARROW * text, BROAD * text);
+  const side = clamp(w * 0.5, NARROW * text, BROAD * text);
   const beside = make({ beside: true, w: side, lines: Math.floor((h - 4) / line) }, [w - side - GAP, h - GAP]);
   const under = make({ beside: false, w: Math.min(BROAD * text, w - GAP), lines: 4 }, [w - GAP, h - 4 * line - GAP]);
   return beside.good > under.good ? beside : under;
@@ -105,19 +149,23 @@ function ordered(shapes: Shape[], links: Link[]) {
 
 export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size, text: number, probe: Eye): Lot {
   const n = shapes.length;
+  probe.look(VIEW);
+  const order = ordered(shapes, links);
+  const first = shapes.map(({ id }) => order.indexOf(id));
   const tries = Array.from({ length: Math.min(n, 8) }, (_, i) =>
-    grid(i + 1, Math.ceil(n / (i + 1)), size, text, shapes),
+    grid(i + 1, Math.ceil(n / (i + 1)), size, text, shapes, first, probe),
   );
   let best = tries.reduce((a, b) => (b.good > a.good ? b : a));
   const here = new Set(shapes.map((s) => s.id));
   const old = [...kept.at].filter(([id]) => here.has(id)).sort((a, b) => a[1] - b[1]);
   // (another grid only where it is much better: whoever looks for a thread finds it where it was)
-  const same = kept.cols && kept.cols * kept.rows >= n ? grid(kept.cols, kept.rows, size, text, shapes) : undefined;
+  const same =
+    kept.cols && kept.cols * kept.rows >= n ? grid(kept.cols, kept.rows, size, text, shapes, first, probe) : undefined;
   if (same && same.good > best.good * 0.8) best = same;
   const cells = new Map<number, number>(best === same ? old : old.map(([id], i) => [id, i]));
   const taken = new Set(cells.values());
   let free = 0;
-  for (const id of ordered(shapes, links)) {
+  for (const id of order) {
     if (cells.has(id)) continue;
     while (taken.has(free)) free++;
     taken.add(free);
@@ -125,23 +173,7 @@ export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size
   }
   Object.assign(kept, { at: cells, cols: best.cols, rows: best.rows });
 
-  probe.look(VIEW);
-  const places = new Map<number, Place>();
-  for (const { id, w, d, s } of shapes) {
-    const at = cells.get(id)!;
-    const [cw, ch] = best.cell;
-    const [mw, mh] = best.map;
-    const under = best.words.lines * LINE * text;
-    const x = EDGE + (at % best.cols) * cw + (best.words.beside ? mw / 2 : cw / 2);
-    const y = EDGE + Math.floor(at / best.cols) * ch + (best.words.beside ? ch / 2 : (ch - under) / 2);
-    const [back, front, middle] = [y - mh / 2, y + mh / 2, y].map((y) => probe.floor(x, y)!);
-    // (the same size on the screen, whether it is near or far)
-    const px = probe.at(middle.x + 1, 0, middle.z)[0] - x;
-    // (what is near is larger: also its near corners stay in the cell)
-    const [left, right] = [x - mw / 2, x + mw / 2].map((x) => probe.floor(x, y + mh / 2)!.x);
-    const [wide, deep] = [2 * Math.min(middle.x - left, right - middle.x), front.z - back.z];
-    const k = Math.min(wide / (w + 30), deep / (d + 50), Math.min(s, best.most) / px);
-    places.set(id, { x: middle.x, z: (front.z + back.z) / 2, w: wide, d: deep, k });
-  }
-  return { places, view: VIEW, words: best.words };
+  const at = shapes.map(({ id }) => cells.get(id)!);
+  const { places, words } = grid(best.cols, best.rows, size, text, shapes, at, probe);
+  return { places: new Map(shapes.map(({ id }, i) => [id, places[i]])), view: VIEW, words };
 }

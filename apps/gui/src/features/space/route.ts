@@ -20,12 +20,12 @@ import { clearing, core, type Edge, type Flat, lay, soft } from "./shaders";
 export const ROUTE = {
   dark: {
     done: "#5fd0b0",
-    open: "#7f92bd",
-    holds: "#dfe8ff",
+    open: "#868b92",
+    holds: "#e8edf5",
     full: "#b9f3df",
     ring: "#6fe0be",
-    rest: "#7f97c4",
-    wait: "#8fa0cb",
+    rest: "#868b92",
+    wait: "#8f949b",
     shade: 0.3,
     halo: "#8fc0f5",
     stage: "#8fc0f5",
@@ -33,12 +33,12 @@ export const ROUTE = {
   },
   light: {
     done: "#43c49f",
-    open: "#869fca",
-    holds: "#5b78ab",
+    open: "#98a1ae",
+    holds: "#5a6473",
     full: "#ffffff",
     ring: "#35c79d",
-    rest: "#8ea9d2",
-    wait: "#a9c0e6",
+    rest: "#a7b0bc",
+    wait: "#c3c8d0",
     shade: 0.14,
     halo: "#ffffff",
     stage: "#8fb8e8",
@@ -336,7 +336,7 @@ export class Step {
     const m = this.body.material;
     m.color.set(P.body);
     to(m.color, R.done, solid);
-    to(m.color, R.wait, 0.6 * is("waits") + 0.45 * is("ready"));
+    to(m.color, R.wait, 0.9 * is("waits") + 0.8 * is("ready"));
     to(m.color, "#8a6a3a", is("asks"));
     to(m.color, P.bad, is("blocked") * 0.35);
     to(m.color, "#fff", s.hot * 0.2);
