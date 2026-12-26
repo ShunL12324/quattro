@@ -12,6 +12,8 @@ import { actions, useStore } from "../lib/store";
 import { confirmAction } from "../ui/confirmAction";
 import { Dialog } from "../ui/Dialog";
 import { Help } from "../ui/Form";
+import { PaneState } from "../ui/PaneState";
+import { tip } from "../ui/tooltip";
 import { Row, Switch } from "./SettingsRow";
 
 /** Runs an action of the section; its error shows as the app's toast. */
@@ -36,6 +38,23 @@ function HostPart() {
   const api = useStore((s) => s.api);
   const host = useStore((s) => s.remoteHost);
   const { busy, run } = useRun();
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!api || host) return;
+    let live = true;
+    api.remoteHost().then(
+      (h) => {
+        if (live) actions.remoteHost(h);
+      },
+      (e) => {
+        if (live) setLoadErr(errorText(e));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, host, attempt]);
   // the join code's expiry is shown as "valid until", and the code goes once it has passed
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -43,7 +62,21 @@ function HostPart() {
     const timer = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, [host?.invite]);
-  if (!api || !host) return null;
+  if (!api) return null;
+  if (!host) {
+    return loadErr ? (
+      <PaneState
+        text={t("remote.host.loadFailed")}
+        error={loadErr}
+        onRetry={() => {
+          setLoadErr(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
+    ) : (
+      <PaneState loading text={t("remote.host.loading")} />
+    );
+  }
   const invite = host.invite && new Date(host.invite.expires_at).getTime() > now ? host.invite : null;
   return (
     <>
@@ -116,47 +149,56 @@ function HostPart() {
       {host.devices.length > 0 && (
         <div className="remote-list">
           <span className="aset-row-help">{t("remote.host.devices")}</span>
-          {host.devices.map((d) => (
-            <div key={d.id} className="remote-item">
-              <span className={`remote-dot ${d.online ? "on" : ""}`} />
-              <span className="remote-item-name">{d.name}</span>
-              <span className="remote-item-meta">
-                {d.online
-                  ? t("remote.host.online")
-                  : d.last_seen
-                    ? t("remote.host.lastSeen", { when: timeAgo(d.last_seen) ?? "" })
-                    : osName(d.os)}
-              </span>
-              <button
-                type="button"
-                className="btn mini ghost"
-                disabled={busy}
-                onClick={async () => {
-                  if (
-                    await confirmAction({
-                      title: t("remote.host.revokeTitle", { name: d.name }),
-                      body: t("remote.host.revokeBody"),
-                      action: t("remote.host.revoke"),
-                      danger: true,
-                    })
-                  )
-                    void run(() => api.remoteRevoke(d.id));
-                }}
-              >
-                {t("remote.host.revoke")}
-              </button>
-            </div>
-          ))}
+          {host.devices.map((d) => {
+            const meta = d.online
+              ? t("remote.host.online")
+              : d.last_seen
+                ? t("remote.host.lastSeen", { when: timeAgo(d.last_seen) ?? "" })
+                : osName(d.os);
+            return (
+              <div key={d.id} className="remote-item">
+                <div className="remote-item-head">
+                  <span className={`remote-dot ${d.online ? "on" : ""}`} />
+                  <span className="remote-item-name">{d.name}</span>
+                  <span className="remote-item-meta" {...tip(meta, { clipped: true })}>
+                    {meta}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn mini ghost"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (
+                        await confirmAction({
+                          title: t("remote.host.revokeTitle", { name: d.name }),
+                          body: t("remote.host.revokeBody"),
+                          action: t("remote.host.revoke"),
+                          danger: true,
+                        })
+                      )
+                        void run(() => api.remoteRevoke(d.id));
+                    }}
+                  >
+                    {t("remote.host.revoke")}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </>
   );
 }
 
+/** Whether a paired computer's status is an error that needs full width on its own line. */
+function isHostError(h: RemoteHost) {
+  return h.state === "failed" || (h.state === "offline" && !!h.error && h.error !== "unreachable");
+}
+
 /** How a paired computer is, in words. */
 function hostStatus(t: ReturnType<typeof useTranslation<"settings">>["t"], h: RemoteHost) {
-  if (h.state === "failed" || (h.state === "offline" && h.error && h.error !== "unreachable"))
-    return t(`remote.guest.error.${(h.error ?? "unreachable") as "unreachable"}`);
+  if (isHostError(h)) return t(`remote.guest.error.${(h.error ?? "unreachable") as "unreachable"}`);
   return t(`remote.guest.state.${h.state}`);
 }
 
@@ -194,23 +236,34 @@ function GuestPart() {
     <div className="remote-guest">
       {hosts.length > 0 && (
         <div className="remote-list">
-          {hosts.map((h) => (
-            <div key={h.id} className="remote-item">
-              <span className={`remote-dot ${h.state === "online" ? "on" : ""}`} />
-              <span className="remote-item-name">{h.name || h.address || t("remote.guest.pairing")}</span>
-              <span className={`remote-item-meta ${h.state === "failed" ? "is-bad" : ""}`}>{hostStatus(t, h)}</span>
-              <button
-                type="button"
-                className="btn mini ghost"
-                disabled={busy}
-                onClick={() => void run(() => api.remoteForget(h.id))}
-              >
-                {h.state === "connecting" || h.state === "waiting_approval"
-                  ? t("common:action.cancel")
-                  : t("remote.guest.forget")}
-              </button>
-            </div>
-          ))}
+          {hosts.map((h) => {
+            const status = hostStatus(t, h);
+            const hasErr = isHostError(h);
+            return (
+              <div key={h.id} className="remote-item">
+                <div className="remote-item-head">
+                  <span className={`remote-dot ${h.state === "online" ? "on" : ""}`} />
+                  <span className="remote-item-name">{h.name || h.address || t("remote.guest.pairing")}</span>
+                  {!hasErr && (
+                    <span className="remote-item-meta" {...tip(status, { clipped: true })}>
+                      {status}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="btn mini ghost"
+                    disabled={busy}
+                    onClick={() => void run(() => api.remoteForget(h.id))}
+                  >
+                    {h.state === "connecting" || h.state === "waiting_approval"
+                      ? t("common:action.cancel")
+                      : t("remote.guest.forget")}
+                  </button>
+                </div>
+                {hasErr && <p className="remote-item-error">{status}</p>}
+              </div>
+            );
+          })}
         </div>
       )}
       <form
@@ -241,24 +294,28 @@ function GuestPart() {
           </div>
         )}
         <div className="remote-join-fields">
-          <input
-            className="input input--mono"
-            value={code}
-            placeholder={t("remote.guest.codeHint")}
-            aria-label={t("remote.guest.code")}
-            spellCheck={false}
-            autoCapitalize="characters"
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-          />
-          <div className="remote-join-address">
+          <label className="remote-join-field remote-join-code">
+            <span className="remote-join-label">{t("remote.guest.code")}</span>
             <input
               className="input input--mono"
-              value={address}
-              placeholder={t("remote.guest.addressHint")}
-              aria-label={t("remote.guest.address")}
+              value={code}
+              placeholder={t("remote.guest.codeHint")}
               spellCheck={false}
-              onChange={(e) => setAddress(e.target.value)}
+              autoCapitalize="characters"
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
             />
+          </label>
+          <div className="remote-join-address">
+            <label className="remote-join-field">
+              <span className="remote-join-label">{t("remote.guest.address")}</span>
+              <input
+                className="input input--mono"
+                value={address}
+                placeholder={t("remote.guest.addressHint")}
+                spellCheck={false}
+                onChange={(e) => setAddress(e.target.value)}
+              />
+            </label>
             <button type="submit" className="btn primary" disabled={busy || !codeOk}>
               {t("remote.guest.join")}
             </button>
@@ -316,6 +373,7 @@ export function RemoteRequests() {
       key={request.id}
       title={t("remote.prompt.title", { name: request.name })}
       width={420}
+      focusField={false}
       onClose={() => void decide(false)}
       foot={
         <>
@@ -329,7 +387,7 @@ export function RemoteRequests() {
       }
     >
       <p className="remote-prompt">{t("remote.prompt.body", { os: osName(request.os), address: request.address })}</p>
-      <p className="aset-note">{t("remote.prompt.rights")}</p>
+      <p className="remote-rights">{t("remote.prompt.rights")}</p>
     </Dialog>
   );
 }

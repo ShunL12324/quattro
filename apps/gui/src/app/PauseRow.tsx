@@ -29,7 +29,7 @@ export function PauseRow() {
       ? t("pause.paused")
       : t("pause.somePaused", { count: pause.projects.length });
   const label = waiting ? `${state} · ${t("pause.waiting", { count: waiting })}` : state;
-  const shortLabel = waiting ? `${state} · ${waiting}` : state;
+  const rowLabel = waiting ? `${t("pause.paused")} · ${t("pause.waiting", { count: waiting })}` : state;
 
   if (!pause.all && !pause.projects.length) return null;
   const only = pause.projects.length === 1 ? pause.projects[0]!.project : undefined;
@@ -65,8 +65,10 @@ export function PauseRow() {
         }}
       >
         <Icon name={direct ? "play" : "pause"} size={18} />
-        <span className="wide clip fill">{shortLabel}</span>
-        {direct && <span className="wide pause-go">{t("pause.goOn")}</span>}
+        <span className="wide pause-body">
+          <span className="clip pause-text">{rowLabel}</span>
+          {direct && <span className="pause-go">{t("pause.goOn")}</span>}
+        </span>
       </button>
       {menu && (
         <ContextMenu

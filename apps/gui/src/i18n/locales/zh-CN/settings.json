@@ -27,6 +27,7 @@
     "title": "更新",
     "devBuild": "开发版不检查更新；安装正式版后，这里可以检查和安装新版本。",
     "current": "当前版本 {{version}}",
+    "currentBrowser": "浏览器模式",
     "check": "检查更新",
     "install": "更新并重启",
     "auto": "自动检查更新",
@@ -39,7 +40,8 @@
       "downloading": "下载中",
       "downloadingPercent": "下载中 {{percent}}%",
       "restarting": "正在安装并重启…",
-      "failed": "更新失败：{{error}}",
+      "failedTitle": "无法检查更新",
+      "installFailedTitle": "无法安装更新 {{version}}",
       "never": "还没检查过"
     }
   },
@@ -168,9 +170,10 @@
     "title": "关于",
     "tagline": "在项目里与智能体一起工作。",
     "desktop": "桌面版",
-    "app": "应用版本",
-    "browser": "（浏览器）",
+    "browser": "浏览器",
     "daemon": "后台服务版本",
+    "address": "后台服务地址",
+    "copied": "已复制",
     "notConnected": "没有连上",
     "source": "项目仓库"
   },
@@ -199,12 +202,12 @@
   },
   "remote": {
     "title": "远程控制",
-    "help": "在同一个 Wi-Fi 下，用一台电脑使用另一台电脑上的项目。成员仍在创建项目的电脑上运行。",
+    "help": "在同一个 Wi\u2011Fi 下，用一台电脑使用另一台电脑上的项目。成员仍在创建项目的电脑上运行。",
     "allow": "允许",
     "deny": "拒绝",
     "host": {
       "allow": "允许其他电脑使用这台电脑上的项目",
-      "allowHelp": "只限同一个 Wi-Fi 下的电脑，而且每台都要你点允许。关闭时不对网络开放任何东西。第一次打开时，系统可能会问是否允许接入连接，请选允许。",
+      "allowHelp": "只限同一个 Wi\u2011Fi 下的电脑，而且每台都要你点允许。关闭时不对网络开放任何东西。第一次打开时，系统可能会问是否允许接入连接，请选允许。",
       "code": "加入码",
       "codeHelp": "生成一个加入码，在另一台电脑上输入。只能用一次，10 分钟内有效。",
       "codeUntil": "只能用一次，{{time}} 前有效",
@@ -218,15 +221,17 @@
       "revoke": "移除",
       "revokeTitle": "移除 {{name}}？",
       "revokeBody": "它会马上断开，不能再使用这台电脑上的项目。要再连接需要新的加入码。",
+      "loading": "正在读取远程控制状态…",
+      "loadFailed": "无法读取远程控制状态",
       "title": "这台电脑"
     },
     "guest": {
       "connectHelp": "在另一台电脑上打开远程控制并生成加入码，然后在下面选中它（或输入它的地址），再输入加入码。",
       "code": "加入码",
       "address": "地址",
-      "addressHint": "地址（列表里没有时填写）",
+      "addressHint": "列表里没有时填写",
       "join": "连接",
-      "noneNearby": "这个 Wi-Fi 下没找到打开了远程控制的电脑。可以直接输入它的地址（显示在加入码旁边）。",
+      "noneNearby": "这个 Wi\u2011Fi 下没找到打开了远程控制的电脑。可以直接输入它的地址（显示在加入码旁边）。",
       "pairing": "正在连接…",
       "forget": "移除",
       "state": {
@@ -242,15 +247,15 @@
         "code_expired": "加入码过期了，或对方没及时点允许",
         "denied": "对方拒绝了",
         "revoked": "对方已经移除了这台电脑",
-        "unreachable": "无法连接该电脑。请确认对方未休眠、处于同一 Wi-Fi 且已开启远程控制。",
-        "other_network": "那台电脑可能在另一个网络上，请把两台电脑连到同一个 Wi-Fi。"
+        "unreachable": "无法连接该电脑。请确认对方未休眠、处于同一 Wi\u2011Fi 且已开启远程控制。",
+        "other_network": "那台电脑可能在另一个网络上，请把两台电脑连到同一个 Wi\u2011Fi。"
       },
       "codeHint": "XXXX-XXXX-XXXX",
       "title": "其他电脑"
     },
     "prompt": {
       "title": "{{name}} 想连接这台电脑",
-      "body": "{{os}} · {{address}}，在你的 Wi-Fi 下。",
+      "body": "{{os}} · {{address}}，在你的 Wi\u2011Fi 下。",
       "rights": "允许后，对方可以你的身份查看和使用这台电脑上的项目：阅读消息、发言、答复决定、修改任务。不能删除项目、不能使用消息通道，也不能修改远程控制设置。"
     }
   },
