@@ -16,7 +16,7 @@ export interface Band {
   /** So many of them come before the Lead's own desk: those that need the boss, and the failed ones. */
   ahead: number;
   people: Person[];
-  /** How many have nothing to do, wherever they sit: those under Free in the panel. */
+  /** How many are on the sofas: not the Lead at their own desk, nor who is still at the desk of their last turn. */
   free: number;
 }
 
@@ -65,7 +65,6 @@ export function bandOf(
   const lead = team.find((m) => m.is_lead);
   const open = threads.filter((g) => !g.closed_at);
   const people: Person[] = [];
-  let free = 0;
   const at = new Set<number>();
   const named = new Map(threads.map((g) => [g.id, new Map(members[g.id]?.map((m) => [m.name, m]))]));
   for (const one of team) {
@@ -79,7 +78,6 @@ export function bandOf(
     const leads = one === lead;
     const busy = seats.filter((s) => s.does !== "free" && !(leads && s.thread === main!.id));
     const who = { figure: forms[one.name], ...(leads && { lead: true }) };
-    if (seats.every((s) => s.does === "free")) free++;
     if (!busy.length) {
       // after a turn they stay at their desk for a while: at the one of the last turn
       const does = leads ? doesOf(one) : "free";
@@ -106,7 +104,7 @@ export function bandOf(
     )
     .map(({ g, standing }): DeskGroup => ({ id: g.id, standing }));
   const ahead = groups.filter((g) => AHEAD.includes(g.standing)).length;
-  return { groups, ahead, people, free };
+  return { groups, ahead, people, free: people.filter((p) => p.at === null && !p.lead).length };
 }
 
 /** The project's main, its threads that are in progress, and the open one, whatever it is. */

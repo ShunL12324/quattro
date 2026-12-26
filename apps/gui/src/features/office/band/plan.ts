@@ -135,10 +135,10 @@ const TEXT_WIDE = 124;
 const BETWEEN = 10;
 /** … and between the text of one row and the heads of the next. */
 const AIR = 8;
-/** Units are never drawn larger than this (px). */
-const LARGEST = 84;
-/** What stands in one row alone is at least so large; smaller than ROOMY a second one that is not needed is not begun. */
-const [ALONE, ROOMY] = [46, 52];
+/** Units are never drawn larger than this (px): a small team is not much larger than a big one in the same band. */
+const largestIn = (height: number) => Math.min(84, Math.max(38, height / 6));
+/** What fits in one row stands in one, if it is at least so large there. */
+const ALONE = 28;
 /** Where one row does not hold them all there are more: this small, if need be, and not larger than this until all fit. */
 const [SMALL, USUAL] = [17, 38];
 /** … and where there is no room for a second row, no larger than this. */
@@ -200,13 +200,13 @@ export function pack(pods: Pod[], room: Room): Pack {
     }
     return lo;
   };
+  const top = largestIn(room.height);
   let rows = 1;
-  let scale = largest(1, ALONE, LARGEST, true);
-  // (all in one row: another one only to be larger)
-  const least = scale ? Math.max(ROOMY, scale) : SMALL;
+  let scale = largest(1, ALONE, top, true);
   for (let r = 2; r <= pods.length; r++) {
-    const k = largest(r, least, LARGEST, true);
-    if (k > scale) [rows, scale] = [r, k];
+    const k = largest(r, SMALL, top, true);
+    // (one more row only to be clearly larger)
+    if (k > scale * 1.25) [rows, scale] = [r, k];
   }
   // not all of them fit: as many rows as there is room for, and no larger for it
   for (let r = pods.length; r > 1 && !scale; r--) {
