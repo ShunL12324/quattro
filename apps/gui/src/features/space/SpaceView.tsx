@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
-import type { Group } from "../../lib/api";
+import type { Group, Member } from "../../lib/api";
 import { shownName } from "../../lib/format";
-import { actions, type State, useStore, useTeam } from "../../lib/store";
+import { actions, getState, type State, useStore, useTeam } from "../../lib/store";
 import { type Seen, type Standing, standingOf } from "../../lib/threads";
 import { useNow } from "../chat/runs";
 import { type Band, bandReader, floorThreads, type Held, hold } from "../office/band/who";
@@ -175,6 +175,22 @@ function Drawn({ project, here, known, onAsk, onFail }: Shown & { onFail: () => 
   );
 }
 
+/** Reads what the people in `where` ("thread:name,…") do now, as text: the same one while nothing in it changes. */
+function stepReader(where: string, does: (m: Member) => string) {
+  const all = where.split(",").map((x) => [Number(x.split(":")[0]), x.slice(x.indexOf(":") + 1)] as const);
+  let last: { of: State["members"]; text: string } | undefined;
+  return (s: State) => {
+    if (last?.of === s.members) return last.text;
+    const steps = all.flatMap(([id, name]) => {
+      const m = s.members[id]?.find((x) => x.name === name);
+      const step = m && does(m);
+      return step ? [[name, step]] : [];
+    });
+    last = { of: s.members, text: JSON.stringify(Object.fromEntries(steps)) };
+    return last.text;
+  };
+}
+
 /** The words of the space, and what everybody in it does now. */
 function useSay({ zones }: Model): Say {
   const { t } = useTranslation("app");
@@ -182,23 +198,16 @@ function useSay({ zones }: Model): Say {
   const where = zones
     .flatMap((z) => [...z.slots.map((s) => s.one), z.lead].flatMap((p) => (p ? [`${z.id}:${p.name}`] : [])))
     .join();
-  const reader = useMemo(() => {
-    const all = where.split(",").map((x) => [Number(x.split(":")[0]), x.slice(x.indexOf(":") + 1)] as const);
-    let last: { of: State["members"]; text: string } | undefined;
-    return (s: State) => {
-      if (last?.of === s.members) return last.text;
-      const steps = all.flatMap(([id, name]) => {
-        const m = s.members[id]?.find((x) => x.name === name);
-        if (!m) return [];
-        if (m.status === "error") return [[name, t("office.failed")]];
-        if (m.waiting) return [[name, waitingText(m.waiting)]];
+  const reader = useMemo(
+    () =>
+      stepReader(where, (m) => {
+        if (m.status === "error") return t("office.failed");
+        if (m.waiting) return waitingText(m.waiting);
         const step = m.status === "working" ? currentAction(m) : null;
-        return step ? [[name, `${tr(`run.now.${step.kind}`)} ${subject(step, true)}`.trim()]] : [];
-      });
-      last = { of: s.members, text: JSON.stringify(Object.fromEntries(steps)) };
-      return last.text;
-    };
-  }, [where, t, tr]);
+        return step ? `${tr(`run.now.${step.kind}`)} ${subject(step, true)}`.trim() : "";
+      }),
+    [where, t, tr],
+  );
   const steps = useStore(reader);
   return useMemo(
     () => ({
@@ -208,7 +217,10 @@ function useSay({ zones }: Model): Say {
       working: (count) => t("office.working", { count }),
       asking: (count) => t("office.waitsForYou", { count }),
       failed: (count) => t("office.stuck", { count }),
-      state: (standing: Standing) => t(`threads.state.${standing === "quiet" ? "asks" : standing}`),
+      state: (standing: Standing) =>
+        standing === "failed" || standing === "stopped"
+          ? t(`threads.${standing}`)
+          : t(`threads.state.${standing === "quiet" ? "asks" : standing}`),
       after: (name) => t("space.after", { name: shownName(name) }),
       waits: (threads) => t("threads.waitsOn", { threads }),
       holds: (thread) => t("space.holds", { thread }),

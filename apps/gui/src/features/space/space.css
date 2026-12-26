@@ -1,5 +1,8 @@
 /* The space in the Members view: a picture, and the words over it. */
 .space {
+  /* (names.ts reckons with it) */
+  --space-line: 18px;
+
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -33,7 +36,9 @@
   z-index: 1;
   inset: 0 0 auto;
   height: 64px;
-  background: linear-gradient(var(--space-air) 40%, transparent);
+  background: currentcolor;
+  color: var(--space-air);
+  mask-image: linear-gradient(#000 40%, transparent);
   pointer-events: none;
   content: "";
 }
@@ -54,7 +59,7 @@
 /* somebody at a task: who, and what they do */
 .space-tag {
   font: var(--meta);
-  line-height: 18px;
+  line-height: var(--space-line);
   color: var(--muted);
   text-align: left;
 }
@@ -81,7 +86,7 @@
 /* a thread from far: its name, and how many are at work */
 .space-zone {
   font: var(--meta);
-  line-height: 17px;
+  line-height: var(--space-line);
   color: var(--muted);
   text-align: center;
 }
@@ -89,7 +94,7 @@
 .space-zone b {
   font-size: 13px;
   font-weight: var(--weight-medium);
-  line-height: 18px;
+  line-height: var(--space-line);
   color: var(--ink);
   text-wrap: balance;
   white-space: normal;
@@ -110,9 +115,9 @@
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-right: 3px;
+  margin-right: var(--tight);
   border-radius: 50%;
-  background: var(--working);
+  background: var(--dot-busy);
   vertical-align: 1px;
   content: "";
 }
@@ -149,7 +154,7 @@
 }
 
 .space-back:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
@@ -194,7 +199,7 @@
   height: 26px;
   padding: 0 var(--u4) 0 var(--u3);
   border-radius: var(--radius-pill);
-  background: var(--warn);
+  background: var(--dot-warn);
   font: var(--meta);
   font-weight: var(--weight-medium);
   color: var(--space-air);
