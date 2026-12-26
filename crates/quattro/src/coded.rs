@@ -257,6 +257,22 @@ impl Notice {
         notice
     }
 
+    /// The same for a card its giver wants begun although it still waits (`waits`: on which cards).
+    pub fn card_begin_now(card: i64, title: &str, member: &str, waits: &[i64], mut unfinished: Vec<String>) -> Self {
+        let mut notice = Self::card_assigned(card, title, member);
+        if !waits.is_empty() {
+            let on: Vec<String> = waits.iter().map(|a| format!("#card-{a}")).collect();
+            let are = if on.len() == 1 { "is" } else { "are" };
+            let begin = format!(
+                "begin now, do not wait: this work can start already. It only cannot be finished before {} {are}",
+                on.join(", ")
+            );
+            unfinished.insert(0, begin);
+            notice.params["facts"] = json!(unfinished);
+        }
+        notice
+    }
+
     /// A card its assignee had begun is given up: they stop.
     pub fn card_dropped(card: i64, title: &str, member: &str, by: &str, reason: &str) -> Self {
         Self {
