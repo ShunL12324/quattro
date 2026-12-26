@@ -104,14 +104,10 @@ fn from_boss(member: &Member, k: &Known, now: &str) -> Option<Waiting> {
 
 fn from_review(member: &Member, k: &Known, last_said: Option<&Message>) -> Option<Waiting> {
     let said = last_said.filter(|m| !member.is_lead && m.mentions.iter().any(|n| n == k.lead))?;
-    let card = own_cards(member, k.cards).into_iter().find(|c| c.status == "doing" && names_card(&said.text, c.id))?;
+    let card = own_cards(member, k.cards)
+        .into_iter()
+        .find(|c| c.status == "doing" && crate::fork::names_card(&said.text, c.id))?;
     Some(on_card("review", card, &said.created_at))
-}
-
-/// `#card-12` in a text (not `#card-123`).
-fn names_card(text: &str, id: i64) -> bool {
-    let tag = format!("#card-{id}");
-    text.match_indices(&tag).any(|(i, _)| !text[i + tag.len()..].starts_with(|c: char| c.is_ascii_digit()))
 }
 
 fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
