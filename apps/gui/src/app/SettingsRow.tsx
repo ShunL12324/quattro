@@ -4,17 +4,22 @@ import type { ReactNode } from "react";
 
 export { Toggle as Switch } from "../ui/Form";
 
-export function Row({ title, help, children }: { title: ReactNode; help?: ReactNode; children?: ReactNode }) {
+export function Row({
+  title,
+  help,
+  disabled,
+  children,
+}: {
+  title: ReactNode;
+  help?: ReactNode;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
   return (
-    <div className="row-setting spread">
-      <div className="fill">
-        {title}
-        {help && (
-          <>
-            <br />
-            <small>{help}</small>
-          </>
-        )}
+    <div className={`row-setting spread${disabled ? " is-disabled" : ""}`} aria-disabled={disabled || undefined}>
+      <div className="fill row-setting-copy">
+        <div className="row-setting-title">{title}</div>
+        {help && <small>{help}</small>}
       </div>
       {children}
     </div>

@@ -96,32 +96,11 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="dialog-form">
-        <div className="new-heading">
-          <span className="group-emblem group-emblem--lg" aria-hidden="true">
-            <GroupMark id={nextGroupId} />
-          </span>
-          <div className="fill">
-            <Field label={t("newGroup.name.label")} htmlFor="new-name">
-              <input
-                id="new-name"
-                className="input"
-                value={name}
-                placeholder={dirName(cwd) || t("newGroup.name.placeholder")}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setErr("");
-                }}
-                onKeyDown={onEnter}
-              />
-            </Field>
-          </div>
-        </div>
-
         <Field
           label={t("newGroup.dir.label")}
           htmlFor="new-dir"
           help={t("newGroup.dir.help")}
-          note={t("newGroup.dir.access")}
+          note={err ? undefined : t("newGroup.dir.access")}
           error={err || null}
         >
           <div className="input-row">
@@ -147,6 +126,25 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
                 {t("newGroup.dir.pick")}
               </button>
             )}
+          </div>
+        </Field>
+
+        <Field label={t("newGroup.name.label")} htmlFor="new-name">
+          <div className="new-name-row">
+            <span className="group-emblem" aria-hidden="true">
+              <GroupMark id={nextGroupId} />
+            </span>
+            <input
+              id="new-name"
+              className="input fill"
+              value={name}
+              placeholder={dirName(cwd) || t("newGroup.name.placeholder")}
+              onChange={(e) => {
+                setName(e.target.value);
+                setErr("");
+              }}
+              onKeyDown={onEnter}
+            />
           </div>
         </Field>
 

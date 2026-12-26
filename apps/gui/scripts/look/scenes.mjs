@@ -1,7 +1,7 @@
 // What shoot.mjs takes: the screens as pictures, and the moments of the film. `w` is its window (page, point, click, run).
-
 import { FILES_MOMENTS, FILES_SCREENS } from "./pages-files.mjs";
 import { MEMBER_MOMENTS, MEMBER_SCREENS } from "./pages-members.mjs";
+import { SETTINGS_MOMENTS, SETTINGS_SCREENS } from "./pages-settings.mjs";
 import { TASK_MOMENTS, TASK_SCREENS } from "./pages-tasks.mjs";
 
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
@@ -498,6 +498,7 @@ export const SCREENS = [
   },
   ...FILES_SCREENS,
   ...MEMBER_SCREENS,
+  ...SETTINGS_SCREENS,
   ...TASK_SCREENS,
 ];
 
@@ -725,5 +726,6 @@ export const MOMENTS = [
   },
   ...FILES_MOMENTS,
   ...MEMBER_MOMENTS,
+  ...SETTINGS_MOMENTS,
   ...TASK_MOMENTS,
 ];
