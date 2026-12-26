@@ -24,6 +24,7 @@ import { CardLinks } from "./TaskLinks";
 import { TaskRing, TreeJoint } from "./TaskRing";
 import { TaskFlags } from "./TaskRow";
 import { usePart } from "./usePart";
+import { useTaskText } from "./useTaskText";
 
 const RELATED_SHOWN = 3;
 /** A description taller than this folds, its last lines fading out (unless only a little is hidden). */
@@ -46,7 +47,7 @@ const changed = (e: Edit) => e.title !== e.from.title || e.body !== e.from.body;
 const SUBTASKS = 50;
 
 export function TaskDetail({ card }: { card: Card }) {
-  const { t } = useTranslation(["tasks", "common"]);
+  const t = useTaskText(card.group_id);
   const api = useStore((s) => s.api)!;
   const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY) as Card[];
   const members = useTeam(card.group_id);
@@ -504,7 +505,7 @@ export function TaskDetail({ card }: { card: Card }) {
 
 /** The messages that mention the card, newest first: from the loaded chat and the whole history. */
 function Related({ card, messages, forms }: { card: Card; messages: Message[]; forms: Record<string, string> }) {
-  const { t } = useTranslation("tasks");
+  const t = useTaskText(card.group_id);
   const api = useStore((s) => s.api)!;
   const [all, setAll] = useState(false);
   const [found, setFound] = useState<Message[]>(EMPTY as Message[]);
