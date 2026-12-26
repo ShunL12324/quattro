@@ -151,16 +151,37 @@
 
   /* paused state in the rail foot (PauseRow.tsx): warm cue matching the chat's paused bar */
   .rail .pause-row {
+    height: auto;
+    padding-block: var(--u2);
     color: var(--warn);
+    font-variant-numeric: var(--numbers);
   }
 
   .rail .pause-row:is(:hover, :focus-visible) {
     color: var(--warn);
   }
 
-  .rail .pause-row .pause-go {
+  .rail .pause-body {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--u3);
+    min-width: 0;
+  }
+
+  .rail .pause-text {
+    min-width: 0;
+  }
+
+  .rail .pause-go {
     flex: none;
+    color: var(--dim);
+    transition: color var(--touch) var(--ease);
+  }
+
+  .rail .pause-row:is(:hover, :focus-visible) .pause-go {
     color: var(--ink);
-    font-weight: var(--weight-medium);
   }
 }
