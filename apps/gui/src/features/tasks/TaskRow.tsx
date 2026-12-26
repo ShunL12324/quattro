@@ -9,7 +9,7 @@ import { Avatar, Icon } from "../../design";
 import { type Card, errorText } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
 import { focusComposer } from "../../lib/focus";
-import { shortTitle, shownName } from "../../lib/format";
+import { shownName } from "../../lib/format";
 import { actions, type Teammate, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
@@ -431,7 +431,7 @@ export function TaskFlags({
   const inlineWait = (id: number) => {
     if (!showWaitNames) return `#${id}`;
     const target = cards?.find((c) => c.id === id);
-    return target ? shortTitle(target.title, 22) : `#${id}`;
+    return target ? target.title : `#${id}`;
   };
   return (
     <>
@@ -445,7 +445,10 @@ export function TaskFlags({
         </small>
       )}
       {waiting.length > 0 && (
-        <small className="task-flag dim" {...tip(t("waitsOnTitle", { ids: waiting.map(fullWait).join(sep) }))}>
+        <small
+          className={`task-flag dim${showWaitNames ? " task-wait clip" : ""}`}
+          {...tip(t("waitsOnTitle", { ids: waiting.map(fullWait).join(sep) }))}
+        >
           {t("waitsOn", { ids: waiting.map(inlineWait).join(sep) })}
         </small>
       )}
