@@ -172,7 +172,14 @@ function Drawn({ project, here, known, onAsk, onFail }: Shown & { onFail: () => 
   useEffect(() => space?.say(say), [space, say]);
   // (nobody is put anywhere before it is known where they all are)
   useEffect(() => {
-    if (known) space?.set(model);
+    if (!known) return;
+    // (an error in the picture costs the picture, not the app: the list is there instead)
+    try {
+      space?.set(model);
+    } catch (e) {
+      console.error("the space cannot be drawn", e);
+      latest.current.onFail();
+    }
   }, [space, model, known]);
   useEffect(() => space?.focus(here), [space, here]);
 

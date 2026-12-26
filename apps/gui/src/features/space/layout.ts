@@ -161,6 +161,7 @@ function ordered(shapes: Shape[], links: Link[]) {
 export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size, text: number, probe: Eye): Lot {
   const n = shapes.length;
   probe.look(VIEW);
+  if (!n) return { places: new Map(), view: VIEW, words: { beside: false, w: BROAD * text, lines: 4 } };
   const order = ordered(shapes, links);
   const first = shapes.map(({ id }) => order.indexOf(id));
   const tries = Array.from({ length: Math.min(n, 8) }, (_, i) =>

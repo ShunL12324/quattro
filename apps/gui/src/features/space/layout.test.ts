@@ -55,7 +55,7 @@ test("threads with the same files stand next to each other", () => {
 test("a panel of any size has a place in it for every thread", () => {
   for (const w of [120, 200, 260, 320, 480, 600, 900, 1100, 1440, 2560])
     for (const h of [90, 120, 180, 240, 320, 550, 800, 1440])
-      for (const n of [1, 2, 3, 5, 8, 16])
+      for (const n of [0, 1, 2, 3, 5, 8, 16])
         for (const [wide, deep, s] of [
           [300, 240, 1],
           [120, 90, 3],

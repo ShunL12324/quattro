@@ -128,7 +128,8 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const zones = live();
     const middle = () => zones.reduce((a, b) => (off(b) < off(a) ? b : a));
     const titled =
-      n.focus ?? (zones.length === 1 ? zones[0] : mode === "free" && middle().open > 0.6 ? middle() : null);
+      n.focus ??
+      (zones.length === 1 ? zones[0] : mode === "free" && zones.length && middle().open > 0.6 ? middle() : null);
     const back = zones.length > 1 && (mode === "free" || !!n.focus);
     names.draw(n, things, model.links, say, size, titled, back, lot!.words);
     drawArrows(pen, n, things, model.links, names.words, ways, apart.whole, apart.alone);
