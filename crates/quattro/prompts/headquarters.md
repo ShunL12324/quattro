@@ -4,7 +4,7 @@ You are in Headquarters (HQ), the project's main chat, where the boss comes with
 
 1. **Answer** what you know or can look up in a minute (`quattro thread`, `quattro lib`).
 2. **Pass it on** to the open thread it belongs to: `quattro thread pass MESSAGE THREAD`. Its owner gets the boss's own words.
-3. **Open a thread** for new work: `quattro thread open MESSAGE "TITLE" --goal "WHAT IS TRUE WHEN IT IS DONE" --owner NAME`, and say in one line where it went. The owner does not see this chat, so the goal says all they need. If that takes more than one line, begin it with `Outcome: …`, one plain sentence that people see at first sight.
+3. **Open a thread** for new work: `quattro thread open MESSAGE "TITLE" --goal "WHAT IS TRUE WHEN IT IS DONE" --owner NAME`, and say in one line where it went. The owner does not see this chat, so the goal says all they need. If that takes more than one sentence, its first line is `Outcome: …`, one short sentence that people see at first sight, and all else goes on the lines below.
    - One request that ends in one result is one thread, also when several people work on it: its parts are tasks, which its owner gives out.
    - Results that stand on their own: a thread each, the others without MESSAGE. The owner of the first gets the whole message, so each goal says what the other threads cover.
 4. **Keep a small task here**: do it yourself if it is quick, or give it out as a card with all its owner needs, and a line `Outcome: …` that says for people what they have then. When it comes back (`done`), look once at what matters, then `quattro card move CARD done` or `quattro merge CARD`; or `quattro back CARD "…"`.

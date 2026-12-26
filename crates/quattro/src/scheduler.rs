@@ -895,7 +895,11 @@ mod tests {
             app.db().run(t.run.id).unwrap().card_id
         };
         assert_eq!(turn("@kai go"), Some(one));
-        assert!(told.borrow().contains("] one (kai)\n  1. [x] a\n  2. [ ] b\n"), "{}", told.borrow());
+        assert!(
+            told.borrow().contains("] one (kai)\n  1. [x] a\n  2. [ ] b\n  (`quattro tick N`"),
+            "{}",
+            told.borrow()
+        );
         let two = doing("two");
         assert_eq!(turn("@kai and now"), Some(two), "just given");
         assert_eq!(turn("@kai and now"), None);
