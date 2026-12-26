@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import type { Card } from "../../lib/api";
+import { stageOf } from "../../lib/cards";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { TaskRing } from "./TaskRing";
@@ -47,7 +48,7 @@ export function CardLink({ id, kind, card }: { id: number; kind?: string; card?:
       {kind && <span className="task-link-kind">{kind}</span>}
       {card &&
         (done ? (
-          <Icon name="done" size={16} />
+          <Icon name={stageOf(card) === "dropped" ? "close" : "done"} size={16} />
         ) : (
           <TaskRing
             size={16}
@@ -58,6 +59,7 @@ export function CardLink({ id, kind, card }: { id: number; kind?: string; card?:
           />
         ))}
       <span className="clip fill">{card?.title ?? `#${id} · ${t("links.gone")}`}</span>
+      {card && stageOf(card) === "dropped" && <small className="task-flag dim">{t("common:stage.dropped")}</small>}
       {card && !kind && <TaskFlags card={card} waiting={card.waiting_on ?? []} />}
       {card && kind && <span className="task-id">#{id}</span>}
     </button>

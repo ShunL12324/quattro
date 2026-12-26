@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card, errorText } from "../../lib/api";
-import { subtasks } from "../../lib/cards";
+import { stageOf, subtasks } from "../../lib/cards";
 import { focusComposer } from "../../lib/focus";
 import { shownName } from "../../lib/format";
 import { actions, type Teammate, useStore } from "../../lib/store";
@@ -53,8 +53,10 @@ export function TaskRow({
   } | null>(null);
 
   const done = card.status === "done";
+  const dropped = stageOf(card) === "dropped";
   const kids = useMemo(() => subtasks(card, cards), [cards, card]);
-  const kidsDone = kids.filter((k) => k.status === "done").length;
+  const kidsDone = kids.filter((k) => stageOf(k) === "done").length;
+  const kidsAll = kids.filter((k) => stageOf(k) !== "dropped").length;
   const open = kids.filter((k) => k.status !== "done");
   const [openShown, openMore] = usePart(open, SUBTASKS);
   const owner = card.assignee ?? t("unassigned");
@@ -211,7 +213,7 @@ export function TaskRow({
     });
   }
 
-  const ringPercent = kids.length > 0 ? (kidsDone / kids.length) * 100 : card.status === "doing" ? 50 : 0;
+  const ringPercent = kidsAll > 0 ? (kidsDone / kidsAll) * 100 : card.status === "doing" ? 50 : 0;
 
   return (
     <article
@@ -277,7 +279,7 @@ export function TaskRow({
         <button
           ref={rowBtnRef}
           type="button"
-          className="task-body"
+          className={`task-body ${dropped ? "two" : ""}`}
           aria-current={isSelected ? "page" : undefined}
           onClick={() => actions.openCard(card.id)}
           onKeyDown={(e) => {
@@ -294,7 +296,7 @@ export function TaskRow({
         >
           <span className="task-ring-box" aria-hidden="true">
             {done ? (
-              <Icon name="done" size={16} />
+              <Icon name={dropped ? "close" : "done"} size={16} />
             ) : (
               <TaskRing
                 percent={ringPercent}
@@ -305,11 +307,18 @@ export function TaskRow({
               />
             )}
           </span>
-          <span className="task-title clip fill">{card.title}</span>
+          {dropped ? (
+            <span className="finished-copy">
+              <span className="task-title clip">{card.title}</span>
+              <small className="clip">{card.dropped}</small>
+            </span>
+          ) : (
+            <span className="task-title clip fill">{card.title}</span>
+          )}
           <TaskFlags card={card} waiting={waiting} />
-          {kids.length > 0 && (
+          {kidsAll > 0 && (
             <small className="task-count">
-              {kidsDone}/{kids.length}
+              {kidsDone}/{kidsAll}
             </small>
           )}
           <span className="task-owner">

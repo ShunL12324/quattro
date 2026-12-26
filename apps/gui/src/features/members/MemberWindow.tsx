@@ -8,6 +8,7 @@ import { useForms } from "../../design/helpers";
 import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
 import { type Card, errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
+import { stageOf } from "../../lib/cards";
 import { dayLabel, hhmm, runError, shownName } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
@@ -446,9 +447,9 @@ function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
   const open = mine
     .filter((c) => c.status !== "done")
     .sort((a, b) => Number(b.status === "doing") - Number(a.status === "doing"));
-  const done = mine.filter((c) => c.status === "done").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const done = mine.filter((c) => stageOf(c) === "done").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   const [openShown, openMore] = usePart(open, OPEN_SHOWN);
-  if (!mine.length) return null;
+  if (!open.length && !done.length) return null;
   return (
     <section className="panel-card stack">
       {open.length > 0 && (

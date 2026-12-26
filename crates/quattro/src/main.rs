@@ -29,6 +29,7 @@ mod names;
 mod passed;
 mod pause;
 mod places;
+mod plan;
 mod project;
 mod prompts;
 mod quota;
