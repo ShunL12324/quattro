@@ -3,6 +3,7 @@ import { act, Activity } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { actions, getState } from "../../lib/store";
 import { DetailPage } from "./DetailPage";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -68,4 +69,25 @@ it("is out of sight with its tab, and there again when the tab shows", () => {
   draw(<Activity mode="visible">{file}</Activity>);
   expect(page("file").hidden).toBe(false);
   expect(app.dataset.page).toBe("wide");
+});
+
+it("folds a panel that lies over it, which is back with the last page's end", () => {
+  const open = () => getState().panelOpen;
+  draw(file);
+  expect(open()).toBe(true); // beside the conversation: nothing changes
+  draw(null);
+  document.querySelector(".desktop")!.classList.add("threaded");
+  draw([<div key="a">{file}</div>]);
+  expect(open()).toBe(false);
+  draw([<div key="a">{file}</div>, <div key="b">{task}</div>]);
+  draw([<div key="a">{file}</div>]);
+  expect(open()).toBe(false);
+  draw(null);
+  expect(open()).toBe(true);
+  // one that was closed before stays closed
+  act(() => actions.togglePanel());
+  draw(file);
+  draw(null);
+  expect(open()).toBe(false);
+  act(() => actions.togglePanel());
 });

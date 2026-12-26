@@ -153,17 +153,17 @@
 /* no room for the panel: it lies over the conversation (app/threads.css), and a page lies on it in the same
    place; a wide one takes the window's height */
 @media (max-width: 1180px) {
-  .desktop.threaded .detail-page {
+  .desktop.threaded > .page-host > .detail-page {
     border-radius: var(--r-column);
     box-shadow: var(--depth-over);
   }
 
-  .desktop.threaded .detail-page:not(.is-wide) {
+  .desktop.threaded > .page-host > .detail-page:not(.is-wide) {
     top: calc(var(--top-inset) + var(--ledge));
     width: 340px;
   }
 
-  .desktop.threaded .detail-page:not(.is-wide) > .page-head {
+  .desktop.threaded > .page-host > .detail-page:not(.is-wide) > .page-head {
     padding-right: var(--u4);
   }
 }

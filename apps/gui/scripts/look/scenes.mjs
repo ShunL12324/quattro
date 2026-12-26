@@ -184,6 +184,14 @@ export const SCREENS = [
     },
   },
   {
+    name: "document open",
+    async go(w) {
+      await panel(w);
+      await w.click(tab(w, "Knowledge"));
+      await w.click(at(w, ".side-dock button", "payment-providers"));
+    },
+  },
+  {
     name: "folders above a file",
     async go(w) {
       await panel(w);

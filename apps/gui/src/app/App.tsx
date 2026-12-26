@@ -31,7 +31,7 @@ import { actions, CACHED_VIEWS, ChatGroup, findCard, getState, useStore } from "
 import { projectOf, several, threadTitle } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
-import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
+import { NO_THREAD_COLUMN, PANEL_LIES_OVER, useMediaQuery } from "../ui/useMediaQuery";
 import { GroupHeader, PanelToggle } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
 import { Inbox } from "./Inbox";
@@ -376,7 +376,7 @@ export default function App() {
   const project = activeGroup && projectOf(activeGroup);
   const noColumn = useMediaQuery(NO_THREAD_COLUMN);
   const threadPane = !noColumn && active !== null;
-  const tight = useMediaQuery("(max-width: 1180px)") && threaded;
+  const tight = useMediaQuery(PANEL_LIES_OVER) && threaded;
   const foldedPanel = useRef(false);
   useEffect(() => {
     // it comes back with the room, unless it was closed by hand
