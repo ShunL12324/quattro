@@ -65,6 +65,7 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
   if (members) await context.addInitScript((n) => (window.lookMembers = n), members);
   if (process.argv.includes("--quiet")) await context.addInitScript(() => (window.lookQuiet = true));
   await context.addInitScript({ path: path.join(here, "standin.js") });
+  await context.addInitScript(holdAnimations);
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on("pageerror", (e) => log(`ERROR in the page: ${e.message}`));
@@ -124,6 +125,20 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
   await page.locator(".thread-pane .thread-row", { hasText: "Checkout on one page" }).click();
   await window.run(0.5);
   return window;
+}
+
+/** In the page: an animation is held as it starts. On a busy computer a short one would be over before the next frame. */
+function holdAnimations() {
+  const held = (window.heldAnimations ??= new WeakSet());
+  const hold = () => {
+    for (const a of document.getAnimations()) {
+      if (held.has(a) || a.playState !== "running") continue;
+      held.add(a);
+      a.pause();
+      a.currentTime = 0;
+    }
+  };
+  for (const event of ["transitionrun", "animationstart"]) document.addEventListener(event, hold, true);
 }
 
 /** In the page: every animation goes on by `ms`; one that has reached its end is ended, so what waits for it goes on. */
