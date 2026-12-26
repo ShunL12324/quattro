@@ -3,9 +3,9 @@ import { expect, test } from "vitest";
 import { Eye } from "./camera";
 import { arrange, type Memory, seenOf, type Shape } from "./layout";
 import { modelOf, type One } from "./model";
-import { many } from "./scenes";
+import { many, shop } from "./scenes";
 
-const thread = (id: number, w = 300, d = 240): Shape => ({ id, w, d, s: 1 });
+const thread = (id: number, w = 300, d = 240): Shape => ({ id, w, d, s: 1, people: 3, lines: () => 3 });
 const slim = { w: 388, h: 636 };
 const none = (): Memory => ({ at: new Map(), cols: 0, rows: 0 });
 const lay = (threads: Shape[], links: Parameters<typeof arrange>[1], kept: Memory, size = slim) => {
@@ -68,7 +68,10 @@ test("a panel of any size has a place in it for every thread", () => {
           const { places, probe } = lay(threads, [], none(), { w, h });
           for (const a of places.values()) {
             const what = `${w}x${h}, ${n} threads of ${wide}x${deep}`;
-            expect(a.k > 0 && Object.values({ ...a, ...a.row, row: 0 }).every(Number.isFinite), what).toBe(true);
+            expect(
+              a.k > 0 && Object.values({ ...a, ...a.row, row: 0, named: 0, words: 0 }).every(Number.isFinite),
+              what,
+            ).toBe(true);
             // (a map is never less than 20 pixels: where so many have no room, it is enough that they are there)
             if (h / n < 40) continue;
             const [x, y] = probe.at(a.x, 0, a.z);
@@ -98,8 +101,9 @@ test("in the side panel no figure lies over another one or over words, however m
             // (the first may hold up a sign, the last one an hourglass)
             return [x - (i ? 0.45 : 0.65) * u, y - u, x + (i < row.n - 1 ? 0.45 : 0.65) * u, y];
           });
-          const right = probe.at(a.x + a.w / 2, 0, a.z + a.d / 2)[0] + 6;
           const middle = probe.at(a.x, 0, a.z)[1];
+          const feet = probe.at(a.x + row.x, 0, a.z + row.z)[0];
+          const right = row.words ? feet + row.words[0] : probe.at(a.x + a.w / 2, 0, a.z + a.d / 2)[0] + 6;
           const tall = (words.lines * 18) / 2;
           return [...people, [right, middle - tall, right + words.w - 6, middle + tall]];
         });
@@ -153,4 +157,60 @@ test("in a low panel the words of a thread are not over the next one", () => {
             );
         });
       }
+});
+
+test("a crowd in the panel of a common window: everybody has a place of their own, on nobody's map", () => {
+  const { zones } = modelOf(shop.read, shop.project, shop.forms, null);
+  const shapes = zones.map(({ id, front }) => ({ ...thread(id, 420, 300), people: front.length }));
+  for (const size of [
+    { w: 366, h: 600 },
+    { w: 480, h: 790 },
+    { w: 366, h: 440 },
+    { w: 640, h: 600 },
+  ]) {
+    const { places, probe } = lay(shapes, [], none(), size);
+    const what = `${size.w}x${size.h}`;
+    const [bodies, maps]: [number[][], number[][]] = [[], []];
+    for (const { id, front } of zones) {
+      const { x, z, w, d, row } = places.get(id)!;
+      expect(row, what).toBeTruthy();
+      expect(row!.n, what).toBeGreaterThanOrEqual(Math.min(front.length, 2));
+      const [x0, y0] = probe.at(x - w / 2, 0, z - d / 2);
+      const [x1, y1] = probe.at(x + w / 2, 0, z + d / 2);
+      if (row!.words) maps.push([x0, y0, x1, y1]);
+      for (let i = 0; i < row!.n; i++) {
+        const at = x + row!.x + (i - (row!.n - 1) / 2) * row!.gap;
+        const [px, py] = probe.at(at, 0, z + row!.z);
+        const side = probe.at(at + row!.size / 2, 0, z + row!.z)[0] - px;
+        bodies.push([px - side, py - 2 * side, px + side, py + 14]);
+      }
+    }
+    const meet = (a: number[], b: number[]) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
+    bodies.forEach((a, i) => {
+      expect(a[0] >= 0 && a[1] >= 0 && a[2] <= size.w && a[3] <= size.h, `${what} in the panel`).toBe(true);
+      expect(
+        bodies.slice(i + 1).some((b) => meet(a, b)),
+        `${what} person ${i} on another`,
+      ).toBe(false);
+      expect(
+        maps.some((b) => meet(a, b)),
+        `${what} person ${i} on a map`,
+      ).toBe(false);
+    });
+  }
+});
+
+test("ten threads in a slim panel still have their maps, beside their people", () => {
+  const { places, probe } = lay(
+    Array.from({ length: 10 }, (_, i) => thread(i + 1, 420, 300)),
+    [],
+    none(),
+  );
+  for (const { x, z, w, row } of places.values()) {
+    const [right] = probe.at(x + w / 2, 0, z);
+    expect(row?.words).toBeTruthy();
+    expect(probe.at(x + row!.x - ((row!.n - 1) * row!.gap + row!.size) / 2, 0, z + row!.z)[0]).toBeGreaterThan(
+      right - 2,
+    );
+  }
 });
