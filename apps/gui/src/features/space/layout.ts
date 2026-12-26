@@ -11,6 +11,16 @@ export interface Place {
   w: number;
   d: number;
   k: number;
+  /** There is no room for a map: people stand side by side on its ground. */
+  row?: Row;
+}
+/** `n` people at most, around this point of the thread, so far apart and so high, in units of the floor. */
+export interface Row {
+  n: number;
+  x: number;
+  z: number;
+  gap: number;
+  size: number;
 }
 /** Which cell each thread has: it keeps it, so that people find it again. */
 export interface Memory {
@@ -31,6 +41,8 @@ export interface Words {
   beside: boolean;
   w: number;
   lines: number;
+  /** They stand beside people without a map. */
+  row?: boolean;
 }
 export interface Lot {
   places: Map<number, Place>;
@@ -51,6 +63,12 @@ const [NARROW, BROAD] = [118, 230];
 const READ = 170;
 /** Less than this is no room for a map with people on it, and less than that not even for one of them. */
 const [LEAST, ONE] = [84, 44];
+/** In a panel lower than this, a map with less room than that (in square pixels, and on each side) is no map any more. */
+const [LOW, SMALLEST, SIDE] = [420, 15000, 60];
+/** People without a map: how many at most, how high at least and at most, and how far apart for their height. */
+const [MANY, SMALL, TALL, APART] = [3, 28, 40, 1.02];
+/** What they hold reaches this far over their places, for their height, on the left and on the right; and the least room for the words there. */
+const [SIGN, HOLDS, SHORT] = [0.16, 0.2, 104];
 /** How large the floor is seen there. */
 const VIEW: View = { x: 0, z: 0, s: Math.log(0.3) };
 
@@ -147,6 +165,45 @@ function grid(cols: number, rows: number, size: Size, text: number, shapes: Shap
   return beside.good > under.good ? beside : under;
 }
 
+/** The same cells without maps: people side by side, and the words right of them. */
+function rows(cols: number, rows: number, size: Size, text: number, shapes: Shape[], at: number[], probe: Eye): Grid {
+  const [w, h] = [(size.w - 2 * EDGE) / cols, (size.h - 2 * EDGE) / rows];
+  const least = SHORT * text;
+  const high = Math.min(TALL, h * 0.72);
+  // (as many as there is room for beside the words, smaller ones before fewer)
+  const fits = (n: number) => Math.min(high, (w - GAP - least) / (n * APART + SIGN + HOLDS));
+  const n = [MANY, 2].find((n) => fits(n) >= Math.min(SMALL, high)) ?? 1;
+  const tall = Math.max(12, fits(n));
+  const strip = (n * APART + SIGN + HOLDS) * tall;
+  const side = Math.min(BROAD * text, w - strip - GAP);
+  const words: Words = { beside: true, w: side, lines: Math.max(1, Math.floor(h / (LINE * text))), row: true };
+  const places = shapes.map((s, i): Place => {
+    const [x, y] = [EDGE + (at[i] % cols) * w, EDGE + Math.floor(at[i] / cols) * h];
+    const [cx, cy] = [x + strip / 2, y + h / 2];
+    const half = Math.max(20, h - GAP) / 2;
+    const place = placed(s, [x, cy - half, x + strip, cy + half], s.s, probe);
+    const feet = probe.floor(cx + ((SIGN - HOLDS) / 2) * tall, cy + 0.42 * tall)!;
+    const unit = probe.at(feet.x + 1, 0, feet.z)[0] - probe.at(feet.x, 0, feet.z)[0];
+    // (the words begin where their place ends in front)
+    const front = place.z + place.d / 2;
+    const middle = probe.at(place.x, 0, front)[0];
+    const wide = (2 * (x + strip - middle)) / (probe.at(place.x + 1, 0, front)[0] - middle);
+    return {
+      ...place,
+      w: wide,
+      row: { n, x: feet.x - place.x, z: feet.z - place.z, gap: (tall * APART) / unit, size: tall / unit },
+    };
+  });
+  const good =
+    20 * n +
+    2 * tall +
+    0.3 * side -
+    8 * Math.max(0, 3 - words.lines) -
+    60 * Math.max(0, 2 - words.lines) -
+    3 * Math.max(0, least - side);
+  return { cols, rows, cell: [w, h], map: [strip, h - GAP], words, places, good };
+}
+
 /** Neighbours in the list have to do with each other: the same files, or one waits for the other. */
 function ordered(shapes: Shape[], links: Link[]) {
   const tie = (a: number, b: number) => {
@@ -169,15 +226,20 @@ export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size
   if (!n) return { places: new Map(), view: VIEW, words: { beside: false, w: BROAD * text, lines: 4 } };
   const order = ordered(shapes, links);
   const first = shapes.map(({ id }) => order.indexOf(id));
-  const tries = Array.from({ length: Math.min(n, 8) }, (_, i) =>
-    grid(i + 1, Math.ceil(n / (i + 1)), size, text, shapes, first, probe),
-  );
-  let best = tries.reduce((a, b) => (b.good > a.good ? b : a));
+  const search = (of: typeof grid) =>
+    Array.from({ length: Math.min(n, 8) }, (_, i) =>
+      of(i + 1, Math.ceil(n / (i + 1)), size, text, shapes, first, probe),
+    ).reduce((a, b) => (b.good > a.good ? b : a));
+  const maps = search(grid);
+  const [mw, mh] = maps.map;
+  const without = n > 1 && size.h < LOW && (mw * mh < SMALLEST || Math.min(mw, mh) < SIDE);
+  const make = without ? rows : grid;
+  let best = without ? search(rows) : maps;
   const here = new Set(shapes.map((s) => s.id));
   const old = [...kept.at].filter(([id]) => here.has(id)).sort((a, b) => a[1] - b[1]);
   // (another grid only where it is much better: whoever looks for a thread finds it where it was)
   const same =
-    kept.cols && kept.cols * kept.rows >= n ? grid(kept.cols, kept.rows, size, text, shapes, first, probe) : undefined;
+    kept.cols && kept.cols * kept.rows >= n ? make(kept.cols, kept.rows, size, text, shapes, first, probe) : undefined;
   if (same && same.good > best.good - 0.2 * Math.abs(best.good)) best = same;
   const cells = new Map<number, number>(best === same ? old : old.map(([id], i) => [id, i]));
   const taken = new Set(cells.values());
@@ -191,6 +253,6 @@ export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size
   Object.assign(kept, { at: cells, cols: best.cols, rows: best.rows });
 
   const at = shapes.map(({ id }) => cells.get(id)!);
-  const { places, words } = grid(best.cols, best.rows, size, text, shapes, at, probe);
+  const { places, words } = make(best.cols, best.rows, size, text, shapes, at, probe);
   return { places: new Map(shapes.map(({ id }, i) => [id, places[i]])), view: VIEW, words };
 }

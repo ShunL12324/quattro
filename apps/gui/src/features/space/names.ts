@@ -10,7 +10,7 @@ import { type Held, type Link, type Now as Doing, personKey } from "./model";
 import { ease } from "./motion";
 import { ASIDE, BESIDE, FLOOR, type Is, type Need, PAST, pointsOf, type Route, type Step } from "./plan";
 import { rowsOf, short, widthOf } from "./text";
-import { type Block, LEAST, type Now, type Person, type Thing, type Things, type Thread } from "./things";
+import { type Block, type Now, type Person, type Thing, type Things, type Thread } from "./things";
 
 /** What the words say, in the boss's language. */
 export interface Say {
@@ -276,7 +276,9 @@ export class Names {
         return near < 0.03 ? [] : [...h.plot.steps.values()].map((o) => ({ o, alpha: near * o.a }));
       })
       .sort((a, b) => rank(a.o) - rank(b.o));
-    const people = [...things.people.values()].filter((o) => o.live && o.at && !o.trip && o.h.dim > 0.3);
+    const people = [...things.people.values()].filter(
+      (o) => o.live && o.at && !o.trip && o.h.dim > 0.3 && o.shown !== 0,
+    );
     const heads = people.map((o) => ({ o, box: headBox(o, n) }));
     const words: Box[] = [[0, 0, W, top]];
     // (no word lies on a stone, also not on one that gets its own words later)
@@ -496,7 +498,7 @@ export class Names {
     titled: Thread | null,
     { w: W, h: H, top }: Size & { top: number },
     heads: { o: Person; box: Box }[],
-    { beside, w: wide, lines }: Lot,
+    { beside, w: wide, lines, row }: Lot,
   ) {
     const line = ROW * this.k;
     const boxes = new Map(threads.map((h) => [h, boxOf(rim(h, 16).map(([x, z]) => n.eye.at(x, 0, z)))]));
@@ -519,7 +521,10 @@ export class Names {
       const rows = (text: string, size: number, weight: number) =>
         rowsOf(text, w, (t) => this.width(t, size, weight)).n;
       // (its second line is worth less than what holds the thread up)
-      const name = this.fit(h.zone.name, w, lines > (held ? 3 : 2) ? 2 : 1, 13, 600);
+      const far = route.goal ? say.far(route.done, route.total) : say.state(h.zone.standing);
+      // (where there is one line for all, it ends with how far it is)
+      const end = row && lines === 1 ? ` · ${held ? held.word : far}` : "";
+      const name = this.fit(h.zone.name, w - this.width(end, 13, 600), lines > (held ? 3 : 2) ? 2 : 1, 13, 600) + end;
       // (what holds a thread up is read in full where there is any room for it: no other words or map are in its way)
       const asks = held?.is === "ask";
       const reach = beside ? 1.7 * lines * line : 5 * line + 2;
@@ -531,15 +536,18 @@ export class Names {
           : b0 < y1 || tops.get(o)! > y1 + reach;
       });
       const room = beside || y1 + 2 + (lines + 1) * line < H;
-      let left = lines + (held && alone && room ? 1 : 0) - rows(name, 13, 600);
+      let left = lines + (!row && held && alone && room ? 1 : 0) - rows(name, 13, 600);
       const bits: Bit[] = [["b", name]];
       const who = h.zone.people.map(({ one }) => shownName(one.name)).join(", ");
-      const far = route.goal ? say.far(route.done, route.total) : say.state(h.zone.standing);
       const all = (far: string) => (who ? `${far} · ${who}` : far);
       const steps = all(route.goal ? say.steps(route.done, route.total) : far);
       // (what waits for the boss comes before how far it is)
-      const needs = asks ? rows(held.text, 12, 600) : 0;
-      if (left > Math.min(needs, 3)) {
+      // (in a low cell both have a line, and in one line it is what holds it up in a word, and how far it is)
+      const needs = row ? (held ? 1 : 0) : asks ? rows(held.text, 12, 600) : 0;
+      if (row && held && left === 1) {
+        bits.push(["span", this.fit(`${held.word} · ${route.goal ? far : who}`, w, 1, 12, 600), held.is]);
+        left = 0;
+      } else if (left > Math.min(needs, 3)) {
         bits.push(["span", this.width(steps, 12) <= w ? steps : this.fit(all(far), w, 1, 12)]);
         left--;
       }
@@ -561,6 +569,7 @@ export class Names {
       const alpha = h === titled || n.focus || y < top - 4 ? 0 : h.dim;
       const box: Box = [x, y, x + w, y + tall];
       if (alpha > 0.03) this.words.push(box);
+      if (row && alpha > 0.03) for (const { o, box } of heads) if (o.h === h) this.words.push(box);
       this.put(key, l, box, alpha);
     }
   }
@@ -682,8 +691,8 @@ function stoneBox({ h, job, look, k, x, z }: Block, n: Now): Box {
 }
 
 /** The screen's box around somebody. */
-export function headBox({ at, size }: Person, n: Now): Box {
+export function headBox({ at, size, tall = size }: Person, n: Now): Box {
   const [x, y] = n.eye.at(...at!);
-  const u = Math.max(size * Math.exp(n.view.s), LEAST);
+  const u = tall * Math.exp(n.view.s);
   return [x - 0.4 * u, y - u, x + 0.4 * u, y];
 }
