@@ -5,13 +5,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
-import { Icon } from "../../design";
+import { Avatar, Icon } from "../../design";
+import { useForms } from "../../design/helpers";
 import i18n from "../../i18n";
-import { type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
+import { type Card, type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { branchWebUrl, webUrlLabel } from "../../lib/gitWeb";
 import { openExternalUrl, reveal } from "../../lib/reveal";
-import { actions, EMPTY, groupChanges, useStore } from "../../lib/store";
+import { actions, EMPTY, groupChanges, useStore, useTeam } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
@@ -52,6 +53,11 @@ export function ChangesList({ groupId }: { groupId: number }) {
   // the row clicked is marked at once, before its diff shows
   const current = detail.asked;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [waitingOpen, setWaitingOpen] = useState(false);
+  const allCards = useStore((s) => s.cards);
+  const cards: Card[] = Object.values(allCards).flat();
+  const members = useTeam(useStore((s) => s.active) ?? groupId);
+  const forms = useForms(members);
   const [rowMenu, setRowMenu] = useState<{
     items: Action[];
     pos: { x: number; y: number };
@@ -76,93 +82,37 @@ export function ChangesList({ groupId }: { groupId: number }) {
 
   const activeRoot = open ? roots.find((r) => open.key.startsWith(`${r.path}:`)) : undefined;
 
-  return (
-    <>
-      <div className="changes-list">
-        {roots.map((r) => {
-          const isDirty = r.files.length > 0 || r.ahead.length > 0;
-          const hasBody = isDirty || r.recent.length > 0;
-          const isExpanded = !collapsed[r.path];
-          const repoLabel = `${t(`kind.${r.kind}`)} · ${r.name}`;
-
-          // A completely clean root with no recent commits renders as a single quiet repo line.
-          if (!hasBody) {
-            return (
-              <section className="file-group" key={r.path}>
-                <div className="repo-row" {...tip(r.path)}>
-                  <Icon name="folder" size={14} />
-                  <span className="clip fill">{repoLabel}</span>
-                  <span className="meta">{t("noChanges")}</span>
-                </div>
-              </section>
-            );
-          }
-
-          const branchUrl = branchWebUrl(r.web, r.branch, r.pushed);
+  const working = roots.filter((r) => r.files.length > 0);
+  const waiting = roots.filter((r) => !r.files.length && r.ahead.length > 0);
+  const section = (r: ChangeRoot) => {
+const isExpanded = !!collapsed[r.path];
+          const card = cards.find((c) => c.id === r.card);
+          const who = members.find((m) => m.name === card?.assignee);
 
           return (
-            <section className="file-group" key={r.path}>
-              <div className="repo-row" {...tip(r.path)}>
-                <Icon name="folder" size={14} />
-                <span className="clip fill">{repoLabel}</span>
-                {r.base && (
-                  <span className="branch-path">
-                    <Icon name="branch" size={13} />
-                    <span className="clip">{r.base}</span>
+            <section className="change-root" key={r.path}>
+              <button
+                type="button"
+                className="task-body change-head"
+                aria-expanded={isExpanded}
+                {...tip(r.branch || r.name)}
+                onClick={() => toggleRoot(r.path)}
+              >
+                <span className="task-title clip fill">{card?.title ?? (r.branch || r.name)}</span>
+                {r.files.some((f) => statusLetter(f.status) === "U") ? (
+                  <span className="task-flag warn">{t("mergeStatus.conflict")}</span>
+                ) : r.files.length ? (
+                  <RootTotals root={r} />
+                ) : (
+                  <span className="task-count">{aheadCount(r, "commitCount")}</span>
+                )}
+                {who && (
+                  <span className="task-owner">
+                    <Avatar form={forms[who.name]} title={who.name} />
                   </span>
                 )}
-              </div>
-
-              <div
-                role="button"
-                tabIndex={0}
-                className="branch-disclosure"
-                aria-expanded={isExpanded}
-                onClick={(e) => {
-                  if ((e.target as HTMLElement).closest("a")) return;
-                  toggleRoot(r.path);
-                }}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggleRoot(r.path);
-                  }
-                }}
-              >
-                <span className="branch-caption">
-                  <Icon name="chevron-down" size={14} />
-                  {branchUrl ? (
-                    <span className="branch-name fill">
-                      <a
-                        className="branch-link clip"
-                        href={branchUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        {...tip(webUrlLabel(branchUrl))}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (inTauri) {
-                            e.preventDefault();
-                            void openExternalUrl(branchUrl);
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") e.stopPropagation();
-                        }}
-                      >
-                        {r.branch}
-                      </a>
-                    </span>
-                  ) : (
-                    <b className="clip fill">{r.branch || r.name}</b>
-                  )}
-                  <RootTotals root={r} />
-                </span>
-                <span className="merge-line">
-                  <BranchStatus root={r} />
-                </span>
-              </div>
+                <Icon name="chevron-right" size={14} />
+              </button>
 
               <Unfold open={isExpanded}>
                 <div className="branch-body">
@@ -360,9 +310,28 @@ export function ChangesList({ groupId }: { groupId: number }) {
               </Unfold>
             </section>
           );
-        })}
+        };
+
+  return (
+    <>
+      <div className="changes-list">
+        {working.map(section)}
+        {waiting.length > 0 && (
+          <section className={`board-stage ${waitingOpen ? "open" : ""}`} data-stage="done">
+            <button
+              type="button"
+              className="board-stage-title fill-row"
+              aria-expanded={waitingOpen}
+              onClick={() => setWaitingOpen(!waitingOpen)}
+            >
+              <b>{t("waitingToMerge")}</b>
+              <span className="board-count">{waiting.length}</span>
+              <Icon name="chevron-right" size={14} />
+            </button>
+            <Unfold open={waitingOpen}>{waiting.map(section)}</Unfold>
+          </section>
+        )}
         {changes?.partial && <small className="changes-note">{t("loading")}</small>}
-        {!!changes?.hidden && <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>}
       </div>
 
       {rowMenu && (

@@ -143,18 +143,59 @@ function moveAnimations(ms) {
   }
 }
 
+/** In the page: where the ink of each text, icon and face begins and ends (not its box), to check alignment. */
+function inkBoxes() {
+  const boxes = [];
+  const add = (kind, text, r) => {
+    if (r.width > 0.5 && r.height > 0.5) boxes.push({ kind, text, l: r.left, r: r.right, t: r.top, b: r.bottom });
+  };
+  const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.data.trim() || !seen(n.parentElement)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    const clip = n.parentElement.closest(".clip")?.getBoundingClientRect();
+    for (const r of range.getClientRects())
+      add("text", n.data.trim().slice(0, 40), new DOMRect(r.left, r.top, Math.min(r.right, clip?.right ?? r.right) - r.left, r.height));
+  }
+  for (const svg of document.querySelectorAll("svg")) {
+    if (!seen(svg) || svg.closest(".av")) continue;
+    const parts = [...svg.querySelectorAll("path,circle,rect,line,polyline,ellipse")].map((e) => {
+      const r = e.getBoundingClientRect();
+      const st = getComputedStyle(e);
+      const s = st.stroke === "none" ? 0 : (parseFloat(st.strokeWidth) * svg.getBoundingClientRect().width) / (svg.viewBox.baseVal.width || 24) / 2;
+      return { l: r.left - s, r: r.right + s, t: r.top - s, b: r.bottom + s };
+    });
+    if (!parts.length) continue;
+    const l = Math.min(...parts.map((p) => p.l)), t = Math.min(...parts.map((p) => p.t));
+    add("icon", svg.closest("button,a,div")?.className?.toString().slice(0, 40) ?? "",
+      new DOMRect(l, t, Math.max(...parts.map((p) => p.r)) - l, Math.max(...parts.map((p) => p.b)) - t));
+  }
+  for (const av of document.querySelectorAll(".av")) if (seen(av)) add("face", "", av.getBoundingClientRect());
+  return boxes;
+}
+
 async function pictures(browser, url) {
-  const jobs = SIZES.flatMap((size) => ["dark", "paper"].map((theme) => ({ size, theme })));
+  const themes = arg("--theme") ? [arg("--theme")] : ["dark", "paper"];
+  const jobs = SIZES.flatMap((size) => themes.flatMap((theme) => picked(SCREENS).map((s) => ({ s, size, theme }))));
+  const one = async ({ s, size, theme }) => {
+    const w = await open(browser, url, { theme, size, scale: 2 });
+    try {
+      await s.go(w);
+      await w.run(1);
+    } catch (e) {
+      log(`"${s.name}" FAILED: ${e.message.split("\n")[0]}`);
+    }
+    const name = `${s.name}-${theme === "dark" ? "dark" : "light"}-${size[0]}`.replaceAll(" ", "-");
+    await w.page.screenshot({ path: path.join(out, `${name}.png`) });
+    if (process.argv.includes("--edges"))
+      fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify(await w.page.evaluate(inkBoxes)));
+    await w.page.context().close();
+  };
   await Promise.all(
-    jobs.map(async ({ size, theme }) => {
-      for (const s of picked(SCREENS)) {
-        const w = await open(browser, url, { theme, size, scale: 2 });
-        await s.go(w);
-        await w.run(1);
-        const name = `${s.name}-${theme === "dark" ? "dark" : "light"}-${size[0]}`.replaceAll(" ", "-");
-        await w.page.screenshot({ path: path.join(out, `${name}.png`) });
-        await w.page.context().close();
-      }
+    Array.from({ length: 4 }, async () => {
+      while (jobs.length) await one(jobs.shift());
     }),
   );
   log(`pictures: ${out}`);

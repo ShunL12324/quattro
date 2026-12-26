@@ -3,6 +3,7 @@
   "back": "Changes",
   "readFailed": "Couldn't load changes: {{error}}",
   "allCommitted": "All committed",
+  "waitingToMerge": "Waiting to be merged",
   "noChanges": "No changes",
   "noneInThread": "No changes in this thread yet.",
   "uncommittedSub": "{{repo}} · not committed",
