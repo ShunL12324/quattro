@@ -110,6 +110,12 @@
   box-shadow: var(--edge-field-hover);
 }
 
+/* a document is held that can go there */
+.organizer.dragging .collection {
+  background: var(--surface-press);
+  box-shadow: var(--edge-field-focus);
+}
+
 .collection-word {
   flex: none;
   color: var(--dim);
