@@ -11,7 +11,6 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   PMREMGenerator,
-  type ShaderMaterial,
   Shape,
   SphereGeometry,
   SplineCurve,
@@ -25,7 +24,7 @@ import {
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { clearing, core, type Edge, type Flat, flat, inside, type Lamp, lay, shine, soft } from "./shaders";
+import { lay, soft } from "./shaders";
 
 // (these are lights and materials of a picture, not colours of the interface)
 export const PALETTE = {
@@ -36,7 +35,7 @@ export const PALETTE = {
     lens: "#515a63",
     far: "#2b3947",
     near: "#0f1216",
-    island: "#1a1f26",
+    island: "#26313d",
     glow: "#2f4d6c",
     body: "#8d99a6",
     edge: "#b9c6d3",
@@ -45,7 +44,7 @@ export const PALETTE = {
     bad: "#e0685f",
     done: "#59626c",
     figure: "#b4bdc7",
-    rest: "#6d747c",
+    rest: "#8d97a2",
     eye: "#121417",
     trail: "#91c6fa",
     line: "#f1f1f1",
@@ -82,12 +81,11 @@ export const PALETTE = {
 };
 export type Palette = (typeof PALETTE)["dark"];
 
-const k1 = new Color();
 const k2 = new Color();
 const to = (c: Color, hex: string, k: number) => c.lerp(k2.set(hex), k);
 
 /** A plate from y = 0 up to h, with a rounded upper and lower edge of size b. */
-function plate(w: number, d: number, h: number, r: number, b: number) {
+export function plate(w: number, d: number, h: number, r: number, b: number) {
   b = Math.min(b, h / 2 - 0.01);
   const [x, y] = [w / 2 - b, d / 2 - b];
   r = Math.min(Math.max(0.5, r - b), x, y);
@@ -112,14 +110,6 @@ function plate(w: number, d: number, h: number, r: number, b: number) {
     .translate(0, b, 0);
 }
 
-function clear(g: Group) {
-  for (const m of [...g.children] as Mesh[]) {
-    g.remove(m);
-    if (m.geometry !== flat) m.geometry.dispose();
-    (m.material as ShaderMaterial).dispose();
-  }
-}
-
 /** What glass and porcelain reflect. */
 export function reflections(renderer: WebGLRenderer): Texture {
   const made = new PMREMGenerator(renderer);
@@ -127,7 +117,7 @@ export function reflections(renderer: WebGLRenderer): Texture {
   made.dispose();
   return texture;
 }
-const glass = (envMap: Texture) =>
+export const glass = (envMap: Texture) =>
   new MeshPhysicalMaterial({
     roughness: 0.22,
     envMap,
@@ -136,175 +126,6 @@ const glass = (envMap: Texture) =>
     clearcoat: 1,
     clearcoatRoughness: 0.12,
   });
-
-/** A block of glass with light in it, its shadow, and the light that falls out of it. */
-class Block {
-  readonly g = new Group();
-  private key = "";
-  protected shade!: Flat;
-  protected spill!: Flat;
-  protected core!: Mesh<BufferGeometry, ShaderMaterial>;
-  protected body!: Mesh<BufferGeometry, MeshPhysicalMaterial>;
-  protected edge!: Edge;
-  constructor(protected env: Texture) {}
-  /** Built again only when its shape at rest is another one. */
-  protected shape(key: string, build: () => { light: BufferGeometry; inner: ShaderMaterial; body: BufferGeometry }) {
-    if (key === this.key) return;
-    this.key = key;
-    clear(this.g);
-    const { light, inner, body } = build();
-    this.shade = soft("#000");
-    this.spill = soft("#fff", true);
-    this.spill.position.y = 0.4;
-    this.core = new Mesh(light, inner);
-    this.core.renderOrder = 1;
-    this.body = new Mesh(body, glass(this.env));
-    this.body.renderOrder = 2;
-    this.edge = clearing(this.body.material);
-    this.g.add(this.shade, this.spill, this.core, this.body);
-  }
-  dispose() {
-    clear(this.g);
-    this.g.removeFromParent();
-  }
-}
-
-export interface TaskLook {
-  x: number;
-  y: number;
-  z: number;
-  /** At rest: a new shape. */
-  w: number;
-  d: number;
-  full: number;
-  old: boolean;
-  /** Now. */
-  sx: number;
-  sz: number;
-  high: number;
-  a: number;
-  dim: number;
-  hot: number;
-  /** Its place among the finished ones, counted from the newest. */
-  i: number;
-  /** Height of the light inside, how much it waits for the boss, how much it is finished: 0..1. */
-  core: number;
-  gold: number;
-  /** How much it stands still by a fault. */
-  bad: number;
-  past: number;
-}
-export class Task extends Block {
-  draw(s: TaskLook, P: Palette, fog: Color) {
-    const { g } = this;
-    g.visible = s.a > 0.02;
-    if (!g.visible) return;
-    this.shape([s.w, s.d, s.full, s.old].map(Number).map(Math.round).join(), () => {
-      const r = s.old ? 4 : Math.min(13, s.d * 0.3);
-      const b = s.old ? 1.2 : Math.min(3.2, s.full / 2.5);
-      const [w, h, d] = [s.w - 7, Math.max(2, s.full - 2), s.d - 7];
-      return {
-        light: plate(w, d, h, Math.max(1, r - 3), Math.min(2.4, h / 2.5)),
-        inner: core(w, h, d),
-        body: plate(s.w, s.d, s.full, r, b),
-      };
-    });
-    this.shade.position.set(3, 0.25, 4);
-    this.core.position.y = 1.2;
-    const side = 0.9 + 0.1 * s.a;
-    g.position.set(s.x, s.y, s.z);
-    g.scale.set(s.sx * side, Math.max(0.01, (s.high / s.full) * s.a), s.sz * side);
-    const out = (1 - s.dim) * 0.85;
-    const fade = 1 - s.past * (1 - Math.max(0.25, 1 - s.i * 0.075));
-    const lit = s.core > 0.02;
-    const blue = lit ? 1 - s.past : 0;
-    // (on the way to amber it passes through the glass's own colour, not through green)
-    const mix = (free: string, works: string, done: string, gold: string) => {
-      to(to(k1.set(free), works, blue), done, s.past);
-      to(to(k1, P.body, s.gold < 1 ? Math.min(1, s.gold * 2) : 0), gold, Math.max(0, s.gold * 2 - 1));
-      return k1.lerp(fog, out);
-    };
-    const m = this.body.material;
-    m.color.copy(mix(P.body, P.body, P.done, "#8a6a3a"));
-    to(m.color, P.bad, s.bad * 0.35);
-    to(m.color, "#fff", s.hot * 0.2);
-    this.edge.uEdge.value.copy(mix(P.edge, "#a9d3ff", P.edge, "#ffdf9f"));
-    to(this.edge.uEdge.value, P.bad, s.bad * 0.6);
-    this.edge.uClear.value = (0.34 - 0.18 * Math.max(blue, s.gold)) * (1 - s.past) + 0.3 * fade * s.past;
-    this.edge.uRim.value = 0.55 - 0.25 * s.past * fade;
-    m.opacity = s.dim * (1 - 0.65 * s.past * (1 - fade)) * Math.min(1, s.a * 2);
-    m.envMapIntensity = P.env;
-    // (what waits for the boss lies over the glass of its thread)
-    this.core.renderOrder = s.gold > 0.02 ? 3 : 1;
-    this.body.renderOrder = this.core.renderOrder + 1;
-    this.core.visible = this.spill.visible = lit;
-    if (lit) {
-      this.core.scale.y = s.core;
-      const { c, a } = this.core.material.uniforms;
-      to((c.value as Color).copy(mix(P.fresh, P.fresh, P.fresh, P.gold)), P.bad, s.bad).multiplyScalar(
-        1 + 0.3 * s.gold,
-      );
-      a.value = Math.min(1, s.a * 2);
-    }
-    lay(this.shade, s.w, s.d, 13 - 8 * s.past, P.shade * s.dim * s.a * fade);
-    to((this.spill.material.uniforms.c.value as Color).set(P.fresh), P.gold, s.gold);
-    to(this.spill.material.uniforms.c.value as Color, P.bad, s.bad);
-    lay(this.spill, s.w + 6, s.d + 8, 26, 0.2 * s.dim * s.a * Math.min(1, s.core * 3));
-  }
-}
-
-export interface LensLook {
-  x: number;
-  z: number;
-  /** At rest. */
-  w: number;
-  d: number;
-  sx: number;
-  sz: number;
-  a: number;
-  open: number;
-  /** The share of its people at work. */
-  level: number;
-  /** People wait and nobody works. */
-  stuck: number;
-  lamps: Lamp[];
-  dim: number;
-}
-/** A thread as one lens of glass: from far it is closed and holds the light of its work; closer by it clears away. */
-export class Lens extends Block {
-  draw(s: LensLook, P: Palette, fog: Color) {
-    const { g } = this;
-    const a = s.a * (1 - s.open);
-    g.visible = a > 0.01;
-    if (!g.visible) return;
-    const high = 20;
-    this.shape([s.w, s.d].map(Math.round).join(), () => {
-      const r = Math.min(70, Math.min(s.w, s.d) * 0.42);
-      const [w, h, d] = [s.w - 14, high - 5, s.d - 14];
-      return { light: plate(w, d, h, r - 6, 5), inner: inside(w, h, d), body: plate(s.w, s.d, high, r, 7) };
-    });
-    this.shade.position.set(6, 0.2, 10);
-    this.core.position.y = 1.5;
-    g.position.set(s.x, 0, s.z);
-    g.scale.set(s.sx, Math.max(0.05, a), s.sz);
-    const out = (1 - s.dim) * 0.85;
-    const m = this.body.material;
-    m.color.set(P.lens).lerp(fog, out);
-    this.edge.uEdge.value.set(P.edge).lerp(fog, out);
-    this.edge.uClear.value = 0.13 * a;
-    m.opacity = a * s.dim;
-    m.envMapIntensity = P.env;
-    const u = this.core.material.uniforms;
-    to((u.c.value as Color).set(P.zone0), P.stuck, s.stuck).lerp(fog, out);
-    (u.g.value as Color).set(P.zone1).lerp(fog, out);
-    (u.y.value as Color).set(P.gold).lerp(fog, out * 0.4);
-    u.a.value = a;
-    shine(this.core.material, s.lamps, s.sx, s.sz, 62);
-    lay(this.shade, s.w, s.d, 22, P.shade * a * s.dim);
-    (this.spill.material.uniforms.c.value as Color).set(P.fresh);
-    lay(this.spill, s.w, s.d, 40, 0.34 * a * s.dim * s.level);
-  }
-}
 
 // ---------------------------------------------------------------------------------------------------------- people
 // Porcelain: a small cloaked figure with a face of dark glass. The hood tells one from the other; the eyes are lit at

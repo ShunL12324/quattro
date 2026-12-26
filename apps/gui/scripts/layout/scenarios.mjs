@@ -206,15 +206,18 @@ const spaceNames = async ({ page, snap }) => {
   // every word that shows is inside the picture
   const wide = await space.evaluate((el) => {
     const b = el.getBoundingClientRect();
-    return [...el.querySelectorAll(".space-zone, .space-tag")].filter((word) => {
-      const t = word.getBoundingClientRect();
-      return (
-        getComputedStyle(word).visibility !== "hidden" &&
-        (t.left < b.left - 1 || t.right > b.right + 1 || t.top < b.top - 1 || t.bottom > b.bottom + 1)
-      );
-    }).length;
+    return [...el.querySelectorAll(".space-zone, .space-tag, .space-step, .space-head, .space-now")]
+      .filter((word) => {
+        const t = word.getBoundingClientRect();
+        return (
+          t.width > 0 &&
+          getComputedStyle(word).visibility !== "hidden" &&
+          (t.left < b.left - 1 || t.right > b.right + 1 || t.top < b.top - 1 || t.bottom > b.bottom + 1)
+        );
+      })
+      .map((word) => `${word.className} "${word.textContent}"`);
   });
-  if (wide) fail(`${wide} names reach out of the picture`);
+  for (const word of wide) fail(`${word} reaches out of the picture`);
   // (a shortened name has the whole one as its description)
   const title = await names
     .first()

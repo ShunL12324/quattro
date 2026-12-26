@@ -1,25 +1,15 @@
 // Where everything stands. A thread is a zone on one floor without an end, and how far two zones are apart says how
-// much they have to do with each other: the same files, or one waits for the other. In a zone the task that can be done
-// now stands in front, what waits for it behind it; what is finished lies along the far edge.
+// much they have to do with each other: the same files, or one waits for the other. What is in a zone is its map (plan.ts).
 import { clamp } from "./camera";
-import { type Link, type Zone } from "./model";
+import type { Link } from "./model";
 
-export const COL = 150;
-export const ROW = 285;
-export const BLOCK = { w: 106, d: 60 };
-
-export interface Spot {
+/** Where the map of a thread lies, and how large. */
+export interface Place {
   x: number;
   z: number;
-}
-export interface Place extends Spot {
   w: number;
   d: number;
-  /** By the slot's key. */
-  slots: Map<string, Spot>;
-  lead?: Spot;
-  /** As many of the finished tasks as fit. */
-  done: Spot[];
+  k: number;
 }
 /** Where each thread stood: it keeps its place, so that people find it again. */
 export interface Memory {
@@ -37,33 +27,45 @@ export interface Air {
 
 type Body = { id: number; w: number; /** With its name. */ room: number; d: number; p: [number, number] };
 type Gap = [number, number];
-const DONE = { pitch: 19, d: 15 };
+/** How large the map of a thread is by itself. */
+export interface Shape {
+  id: number;
+  w: number;
+  d: number;
+  /** It has steps. */
+  work: boolean;
+  /** Not a piece of work with an end, as Headquarters. */
+  loose: boolean;
+}
+
+/** The maps at one scale, but none larger than its share; loose tasks never take more than a thread with work in it. */
+export function sized(shapes: Shape[]): Map<number, Pick<Place, "w" | "d" | "k">> {
+  const at = ({ w, d }: Shape, W = 330, D = 400) => {
+    const k = Math.min(0.62, W / w, D / d);
+    return { k, w: (w + 50) * k, d: (d + 50) * k };
+  };
+  const work = shapes.filter((s) => s.work && !s.loose).map((s) => at(s));
+  const least = (k: "w" | "d") => Math.min(...work.map((o) => o[k]));
+  return new Map(shapes.map((s) => [s.id, s.loose && work.length ? at(s, least("w") * 0.8, least("d") * 0.8) : at(s)]));
+}
 const between = ([x, z]: Gap) => Math.hypot(Math.max(0, x), Math.max(0, z));
 
 export function arrange(
-  zones: Zone[],
+  shapes: Shape[],
   links: Link[],
   kept: Memory,
   size: { w: number; h: number },
 ): Map<number, Place> {
-  const slim = size.w < 480;
-  const flat = size.w > size.h * 1.2 ? 5 : size.w > size.h * 0.85 ? 4 : 0;
-  const rows = new Map(zones.map((z) => [z.id, shapeOf(z, slim, flat)]));
+  const zones = sized(shapes);
   // room for the name of a thread in front of it, before the next one begins
   const { gap, name, deep: far } = kept.air ?? { gap: 330, name: 300, deep: 2.5 };
-  const bodies = zones.map((z): Body => {
-    const { cols, list } = rows.get(z.id)!;
-    const w = Math.max(cols, 1.35) * COL + 40;
-    // (one nobody works in is small)
-    const deep = z.slots.length ? list.length * ROW + 34 + (z.lead ? 40 : 0) : z.lead ? ROW : 150;
-    return {
-      id: z.id,
-      w,
-      room: Math.max(w, name),
-      d: deep + (z.done.length ? 34 : 0),
-      p: kept.at.get(z.id) ?? [0, 0],
-    };
-  });
+  const bodies = [...zones].map(([id, { w, d }]): Body => ({
+    id,
+    w,
+    room: Math.max(w, name),
+    d,
+    p: kept.at.get(id) ?? [0, 0],
+  }));
   const by = new Map(bodies.map((b) => [b.id, b]));
 
   const most = Math.max(5, ...links.map((l) => l.files));
@@ -161,55 +163,5 @@ export function arrange(
   }
 
   kept.at = new Map([...kept.at, ...bodies.map((b) => [b.id, b.p] as const)]);
-  return new Map(
-    zones.map((zone) => {
-      const { w, d, p } = by.get(zone.id)!;
-      const [x, z] = p;
-      const { cols, list } = rows.get(zone.id)!;
-      const slots = new Map<string, Spot>();
-      list.forEach((row, j) => {
-        for (const s of row) slots.set(s.key, { x: x + (s.col - (cols - 1) / 2) * COL, z: z + d / 2 - 84 - j * ROW });
-      });
-      const fit = Math.floor((w - 90) / DONE.pitch);
-      const done = zone.done
-        .slice(0, fit)
-        .map((_, i) => ({ x: x - w / 2 + 40 + i * DONE.pitch, z: z - d / 2 + DONE.d }));
-      const lead = zone.lead && { x: x + w / 2 - 50, z: z - d / 2 + 74 };
-      return [zone.id, { x, z, w, d, slots, done, ...(lead && { lead }) }] as const;
-    }),
-  );
-}
-
-/** In a slim panel two beside each other, as long as that does not become a long lane; in a low one they stand wide. */
-function shapeOf(zone: Zone, slim: boolean, flat: number) {
-  const n = zone.slots.length;
-  if (flat && n > 2) return rowsOf(zone, Math.min(flat, n));
-  const two = rowsOf(zone, Math.min(2, Math.max(1, n)));
-  return n <= 4 || (slim && two.list.length <= 4) ? two : rowsOf(zone, 3);
-}
-
-/** The slots of a thread in rows, the front one first: a task stands behind the one it waits for. */
-function rowsOf(zone: Zone, cols: number) {
-  const all = zone.slots.map((s) => ({ key: s.key, id: s.job?.id, after: s.job?.after ?? [], rank: 0, col: 0 }));
-  type One = (typeof all)[number];
-  const before = (s: One) => all.filter((o) => o.id !== undefined && s.after.includes(o.id));
-  const rank = (s: One, depth = 0): number =>
-    depth > 5 ? 0 : Math.max(0, ...before(s).map((o) => 1 + rank(o, depth + 1)));
-  for (const s of all) s.rank = rank(s);
-  const awaited = (s: One) => +all.some((o) => s.id !== undefined && o.after.includes(s.id));
-  const list: One[][] = [];
-  const col = (s: One) => before(s)[0]?.col ?? 0;
-  for (let r = 0; r <= Math.max(0, ...all.map((s) => s.rank)); r++) {
-    const line = all.filter((s) => s.rank === r).sort((a, b) => col(a) - col(b) || awaited(a) - awaited(b));
-    for (let i = 0; i < line.length; i += cols) {
-      const row = line.slice(i, i + cols);
-      const free = new Set(Array.from({ length: cols }, (_, n) => n));
-      for (const s of row) {
-        s.col = s.rank && free.has(col(s)) ? col(s) : Math.min(...free);
-        free.delete(s.col);
-      }
-      list.push(row);
-    }
-  }
-  return { cols, list };
+  return new Map(bodies.map(({ id, p: [x, z] }) => [id, { x, z, ...zones.get(id)! }]));
 }

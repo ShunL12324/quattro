@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
 import type { Group, Member } from "../../lib/api";
-import { shownName } from "../../lib/format";
 import { actions, getState, type State, useStore, useTeam } from "../../lib/store";
 import { type Seen, type Standing, standingOf } from "../../lib/threads";
 import { useNow } from "../chat/runs";
@@ -205,9 +204,7 @@ function stepReader(where: string, does: (m: Member) => string) {
 function useSay({ zones }: Model): Say {
   const { t } = useTranslation("app");
   const { t: tr } = useTranslation("chat");
-  const where = zones
-    .flatMap((z) => [...z.slots.map((s) => s.one), z.lead].flatMap((p) => (p ? [`${z.id}:${p.name}`] : [])))
-    .join();
+  const where = zones.flatMap((z) => z.people.map((p) => `${z.id}:${p.one.name}`)).join();
   const reader = useMemo(
     () =>
       stepReader(where, (m) => {
@@ -224,15 +221,20 @@ function useSay({ zones }: Model): Say {
       steps: JSON.parse(steps) as Say["steps"],
       back: t("space.back"),
       asks: t("office.asks"),
+      blocked: t("space.blocked"),
+      handed: t("space.handed"),
+      nobody: t("space.nobody"),
       working: (count) => t("office.working", { count }),
-      asking: (count) => t("office.waitsForYou", { count }),
-      failed: (count) => t("office.stuck", { count }),
       state: (standing: Standing) =>
         standing === "failed" || standing === "stopped"
           ? t(`threads.${standing}`)
           : t(`threads.state.${standing === "quiet" ? "asks" : standing}`),
-      done: (count) => t("space.done", { count }),
-      after: (name) => t("space.after", { name: shownName(name) }),
+      count: (done, count) => t("space.count", { done, count }),
+      past: (count) => t("space.past", { count }),
+      then: (step) => t("space.then", { step }),
+      more: (count) => t("space.more", { count }),
+      others: (count) => t("space.others", { count }),
+      held: (step, is) => t(`space.held.${is === "ask" || is === "bad" || is === "handed" ? is : "long"}`, { step }),
       waits: (threads) => t("threads.waitsOn", { threads }),
       holds: (thread) => t("space.holds", { thread }),
       shares: (count, thread) => t("space.shares", { count, thread }),
