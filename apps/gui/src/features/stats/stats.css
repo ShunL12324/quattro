@@ -54,6 +54,13 @@
   color: var(--ink);
 }
 
+.stats-metric-big.is-unreported {
+  font: var(--title);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
 .stats-metric-sub {
   font: var(--title);
   font-weight: var(--weight-medium);
@@ -89,6 +96,11 @@
   touch-action: pan-y;
 }
 
+.stats-wave-plot {
+  position: relative;
+  width: 100%;
+}
+
 .stats-wave-stage:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--u1);
@@ -108,6 +120,11 @@
 
 .stats-wave-baseline {
   stroke: var(--line);
+  stroke-width: 1;
+}
+
+.stats-wave-tickmark {
+  stroke: var(--line-strong);
   stroke-width: 1;
 }
 
@@ -142,12 +159,33 @@
 }
 
 .stats-wave-ticks {
-  display: flex;
-  justify-content: space-between;
-  padding-inline: var(--u2);
+  padding-inline: var(--u4);
   font: var(--micro);
   font-variant-numeric: var(--numbers);
   color: var(--dim);
+}
+
+.stats-wave-ticks-inner {
+  position: relative;
+  height: 16px;
+}
+
+.stats-wave-tick {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.stats-wave-tick.is-start {
+  transform: translateX(0);
+}
+
+.stats-wave-tick.is-center {
+  transform: translateX(-50%);
+}
+
+.stats-wave-tick.is-end {
+  transform: translateX(-100%);
 }
 
 .stats-legend {
@@ -174,19 +212,26 @@
   background: currentcolor;
 }
 
-/* Floating bucket inspection readout (liquid glass when data-depth="glass") */
+/* Floating bucket inspection readout: stays off the curve (above or below the plot). */
 .stats-popover {
   position: absolute;
-  top: var(--u3);
   z-index: var(--z-menu);
   min-width: 176px;
-  max-width: 240px;
+  max-width: 248px;
   padding: var(--u3) var(--u4);
   border-radius: var(--r-menu);
   background: var(--surface-menu);
   box-shadow: var(--depth-menu);
   backdrop-filter: var(--filter-menu);
   pointer-events: none;
+}
+
+.stats-popover.is-above {
+  bottom: calc(100% + var(--u5));
+}
+
+.stats-popover.is-below {
+  top: calc(100% + var(--u5));
 }
 
 .stats-popover-time {

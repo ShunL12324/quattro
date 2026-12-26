@@ -302,6 +302,7 @@
     "emptyRangeCopy": "Try a wider time range to see earlier activity.",
     "loading": "Loading token statistics…",
     "errorTitle": "Could not load statistics",
-    "errorSample": "Could not reach the background service."
+    "unsupportedTitle": "This version of Quattro cannot count yet",
+    "unsupportedCopy": "Update the background service to see token usage statistics."
   }
 }

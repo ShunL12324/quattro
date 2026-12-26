@@ -19,10 +19,12 @@ import { ENGINES } from "../../lib/api";
 import {
   bezierAreaPath,
   bezierLinePath,
+  buildAxisTicks,
   buildStackedWave,
   cacheRead,
   easeStandard,
   engineColorVar,
+  estimateTickWidth,
   formatCompact,
   newTokens,
   niceCeiling,
@@ -33,23 +35,20 @@ import {
 import { type EngineStats, type StatsBucket, type TokenStats } from "./types";
 
 const SAMPLES = 128;
-const CHART_H = 136;
+const CHART_H = 140;
 const PAD_TOP = 14;
-const PAD_BOTTOM = 4;
+const PAD_BOTTOM = 6;
 const PLOT_H = CHART_H - PAD_TOP - PAD_BOTTOM;
 
 const engineLabel = (id: string) => ENGINES.find((e) => e[0] === id)?.[1] ?? id;
 
 /** Format an axis tick cleanly for the active bucket granularity. */
-function formatTick(iso: string, bucket: StatsBucket, range: TokenStats["range"]): string {
+function formatTick(iso: string, range: TokenStats["range"]): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const locale = currentLocale();
   if (range === "today") {
     return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
-  }
-  if (bucket === "hour") {
-    return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(d);
   }
   return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(d);
 }
@@ -78,18 +77,6 @@ function formatBucketHeading(
   return weekOf(md);
 }
 
-/** Pick 4–5 evenly distributed bucket indices for crisp, non-overlapping x-axis labels. */
-function pickTickIndices(count: number, maxTicks = 5): number[] {
-  if (count <= 0) return [];
-  if (count === 1) return [0];
-  const steps = Math.min(maxTicks - 1, count - 1);
-  const set = new Set<number>();
-  for (let i = 0; i <= steps; i++) {
-    set.add(Math.round((i / steps) * (count - 1)));
-  }
-  return [...set].sort((a, b) => a - b);
-}
-
 interface FrameState {
   ids: string[];
   /** Cumulative top curves normalized to [0, 1], keyed by engine id. */
@@ -102,13 +89,18 @@ export function WaveChart({ data }: { data: TokenStats }) {
   const { t } = useTranslation("settings");
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const stageRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(460);
+  const plotRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(440);
+  const [popoverWidth, setPopoverWidth] = useState(216);
+  const [popoverBelow, setPopoverBelow] = useState(false);
   const [hover, setHover] = useState<{ key: string; idx: number } | null>(null);
   const [focus, setFocus] = useState<{ key: string; idx: number } | null>(null);
 
-  // Track exact container width so SVG stroke widths and hover dots never stretch.
+  // Measure the exact inner plot box (excluding stage horizontal padding) so SVG coords,
+  // pointer tracking, and x-axis tick percentages align pixel-for-pixel.
   useEffect(() => {
-    const el = stageRef.current;
+    const el = plotRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const update = () => {
       const w = Math.round(el.getBoundingClientRect().width);
@@ -268,7 +260,7 @@ export function WaveChart({ data }: { data: TokenStats }) {
   const safeActiveIdx = activeIdx !== null && activeIdx >= 0 && activeIdx < bucketCount ? activeIdx : null;
 
   const indexFromClientX = (clientX: number): number | null => {
-    const el = stageRef.current;
+    const el = plotRef.current;
     if (!el || bucketCount === 0) return null;
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0) return null;
@@ -306,7 +298,19 @@ export function WaveChart({ data }: { data: TokenStats }) {
     setFocus({ key: dataKey, idx: next });
   };
 
-  const tickIndices = useMemo(() => pickTickIndices(bucketCount, width < 380 ? 4 : 5), [bucketCount, width]);
+  const axisTicks = useMemo(() => {
+    let maxLabelW = 0;
+    const step = Math.max(1, Math.floor(data.buckets.length / 24));
+    for (let i = 0; i < data.buckets.length; i += step) {
+      const w = estimateTickWidth(formatTick(data.buckets[i], data.range));
+      if (w > maxLabelW) maxLabelW = w;
+    }
+    if (data.buckets.length > 0) {
+      const lastW = estimateTickWidth(formatTick(data.buckets[data.buckets.length - 1], data.range));
+      if (lastW > maxLabelW) maxLabelW = lastW;
+    }
+    return buildAxisTicks(data.buckets, data.bucket, data.range, width, maxLabelW || undefined);
+  }, [data.buckets, data.bucket, data.range, width]);
 
   // Active bucket inspection coordinates & values
   const activeX =
@@ -340,16 +344,34 @@ export function WaveChart({ data }: { data: TokenStats }) {
     return { heading, rows, anyReported };
   }, [safeActiveIdx, data.buckets, data.bucket, data.range, reportedEngines, t]);
 
-  // Clamp floating popover within stage bounds so it never clips left/right.
+  // Measure the floating popover and check whether enough space exists above the plot
+  // inside the scrollable Settings body; if scrolled near the top, flip below the plot
+  // so it never covers the curve AND never clips at the top edge.
+  useLayoutEffect(() => {
+    if (!activeDetails) return;
+    const pop = popoverRef.current;
+    const stage = stageRef.current;
+    if (pop) {
+      const pw = Math.ceil(pop.getBoundingClientRect().width);
+      if (pw > 0 && pw !== popoverWidth) setPopoverWidth(pw);
+    }
+    if (stage) {
+      const scrollHost = stage.closest(".settings-body");
+      const needed = (pop?.getBoundingClientRect().height ?? 96) + 12;
+      const roomAbove = scrollHost
+        ? stage.getBoundingClientRect().top - scrollHost.getBoundingClientRect().top
+        : stage.getBoundingClientRect().top;
+      setPopoverBelow(roomAbove < needed);
+    }
+  }, [activeDetails, popoverWidth]);
+
+  // Center the popover horizontally over the pointer crosshair, clamped cleanly to the plot edges.
   const popoverStyle = useMemo(() => {
     if (safeActiveIdx === null) return undefined;
-    const pct = bucketCount <= 1 ? 50 : (safeActiveIdx / (bucketCount - 1)) * 100;
-    const alignRight = pct > 62;
-    const alignLeft = pct < 38;
-    if (alignRight) return { right: `${Math.max(0, width - activeX + 10)}px`, left: "auto" };
-    if (alignLeft) return { left: `${Math.max(0, activeX + 10)}px`, right: "auto" };
-    return { left: `${activeX}px`, transform: "translateX(-50%)" };
-  }, [safeActiveIdx, bucketCount, width, activeX]);
+    const maxLeft = Math.max(0, width - popoverWidth);
+    const left = Math.max(0, Math.min(maxLeft, activeX - popoverWidth / 2));
+    return { left: `${Math.round(left)}px` };
+  }, [safeActiveIdx, width, popoverWidth, activeX]);
 
   const peakUnit =
     data.bucket === "hour" ? t("stats.perHour") : data.bucket === "day" ? t("stats.perDay") : t("stats.perWeek");
@@ -371,116 +393,147 @@ export function WaveChart({ data }: { data: TokenStats }) {
         onKeyDown={hasWave ? onKeyDown : undefined}
         onBlur={() => setFocus(null)}
       >
-        {hasWave && !activeDetails && (
+        {hasWave && (
           <span className="stats-wave-peak" aria-hidden="true">
             {t("stats.peakLabel", { amount: formatCompact(computed.peak), unit: peakUnit })}
           </span>
         )}
 
-        <svg
-          className="stats-wave-svg"
-          viewBox={`0 0 ${width} ${CHART_H}`}
-          width={width}
-          height={CHART_H}
-          aria-hidden="true"
-        >
-          <defs>
-            {renderIds.map((id) => (
-              <linearGradient key={id} id={`${uid}-grad-${id}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={engineColorVar(id)} stopOpacity="0.34" />
-                <stop offset="100%" stopColor={engineColorVar(id)} stopOpacity="0.05" />
-              </linearGradient>
+        <div ref={plotRef} className="stats-wave-plot">
+          <svg
+            className="stats-wave-svg"
+            viewBox={`0 0 ${width} ${CHART_H}`}
+            width={width}
+            height={CHART_H}
+            aria-hidden="true"
+          >
+            <defs>
+              {renderIds.map((id) => (
+                <linearGradient key={id} id={`${uid}-grad-${id}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={engineColorVar(id)} stopOpacity="0.34" />
+                  <stop offset="100%" stopColor={engineColorVar(id)} stopOpacity="0.05" />
+                </linearGradient>
+              ))}
+            </defs>
+
+            {/* Subtle horizontal reference guides */}
+            <line
+              className="stats-wave-guide"
+              x1={0}
+              x2={width}
+              y1={PAD_TOP + PLOT_H / 2}
+              y2={PAD_TOP + PLOT_H / 2}
+              strokeDasharray="2 4"
+            />
+            <line className="stats-wave-baseline" x1={0} x2={width} y1={PAD_TOP + PLOT_H} y2={PAD_TOP + PLOT_H} />
+
+            {/* Tiny baseline ticks locking each x-axis label to its exact bucket start */}
+            {axisTicks.map((tick) => {
+              const tx = tick.pos * width;
+              return (
+                <line
+                  key={tick.idx}
+                  className="stats-wave-tickmark"
+                  x1={tx}
+                  x2={tx}
+                  y1={PAD_TOP + PLOT_H}
+                  y2={PAD_TOP + PLOT_H + 4}
+                />
+              );
+            })}
+
+            {/* Stacked wave layers: path `d` managed synchronously in useLayoutEffect for zero-flash morphs */}
+            {reportedEngines.map((e) => (
+              <g key={e.engine}>
+                <path
+                  ref={(el) => {
+                    areaRefs.current[e.engine] = el;
+                  }}
+                  fill={`url(#${uid}-grad-${e.engine})`}
+                />
+                <path
+                  ref={(el) => {
+                    strokeRefs.current[e.engine] = el;
+                  }}
+                  fill="none"
+                  stroke={engineColorVar(e.engine)}
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              </g>
             ))}
-          </defs>
 
-          {/* Subtle horizontal reference guides */}
-          <line
-            className="stats-wave-guide"
-            x1={0}
-            x2={width}
-            y1={PAD_TOP + PLOT_H / 2}
-            y2={PAD_TOP + PLOT_H / 2}
-            strokeDasharray="2 4"
-          />
-          <line className="stats-wave-baseline" x1={0} x2={width} y1={PAD_TOP + PLOT_H} y2={PAD_TOP + PLOT_H} />
+            {/* Hover / keyboard crosshair and points */}
+            {safeActiveIdx !== null && (
+              <g className="stats-wave-cursor">
+                <line className="stats-wave-hairline" x1={activeX} x2={activeX} y1={0} y2={PAD_TOP + PLOT_H} />
+                {activeDots.map(
+                  (dot) =>
+                    dot.val > 0 && (
+                      <circle
+                        key={dot.engine}
+                        className="stats-wave-dot"
+                        cx={activeX}
+                        cy={dot.y}
+                        r="3.5"
+                        fill={engineColorVar(dot.engine)}
+                      />
+                    ),
+                )}
+              </g>
+            )}
+          </svg>
 
-          {/* Stacked wave layers: path `d` managed synchronously in useLayoutEffect for zero-flash morphs */}
-          {reportedEngines.map((e) => (
-            <g key={e.engine}>
-              <path
-                ref={(el) => {
-                  areaRefs.current[e.engine] = el;
-                }}
-                fill={`url(#${uid}-grad-${e.engine})`}
-              />
-              <path
-                ref={(el) => {
-                  strokeRefs.current[e.engine] = el;
-                }}
-                fill="none"
-                stroke={engineColorVar(e.engine)}
-                strokeWidth="1.6"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            </g>
-          ))}
-
-          {/* Hover / keyboard crosshair and points */}
-          {safeActiveIdx !== null && (
-            <g className="stats-wave-cursor">
-              <line className="stats-wave-hairline" x1={activeX} x2={activeX} y1={PAD_TOP} y2={PAD_TOP + PLOT_H} />
-              {activeDots.map(
-                (dot) =>
-                  dot.val > 0 && (
-                    <circle
-                      key={dot.engine}
-                      className="stats-wave-dot"
-                      cx={activeX}
-                      cy={dot.y}
-                      r="3.5"
-                      fill={engineColorVar(dot.engine)}
-                    />
-                  ),
+          {/* Floating bucket inspection readout: stays off the curve (above the plot, or below if scrolled) */}
+          {activeDetails && (
+            <div
+              ref={popoverRef}
+              className={`stats-popover ${popoverBelow ? "is-below" : "is-above"}`}
+              style={popoverStyle}
+              role="status"
+              aria-live="polite"
+            >
+              <div className="stats-popover-time">{activeDetails.heading}</div>
+              {activeDetails.anyReported ? (
+                <div className="stats-popover-rows">
+                  {activeDetails.rows.map((r) => (
+                    <div key={r.engine} className="stats-popover-row">
+                      <span className="stats-swatch" style={{ color: engineColorVar(r.engine) }} aria-hidden="true" />
+                      <span className="stats-popover-name">{r.name}</span>
+                      <span className="stats-popover-new" aria-label={t("stats.newTokens")}>
+                        {formatCompact(r.added)}
+                      </span>
+                      <span className="stats-popover-cache">
+                        {t("stats.cacheShort", { amount: formatCompact(r.cached) })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="stats-popover-empty">{t("stats.bucketEmpty")}</div>
               )}
-            </g>
+            </div>
           )}
-        </svg>
+        </div>
 
         {!hasWave && <div className="stats-wave-quiet">{t("stats.waveNone")}</div>}
-
-        {/* Floating bucket inspection readout (liquid glass via --surface-menu / --depth-menu) */}
-        {activeDetails && (
-          <div className="stats-popover" style={popoverStyle} role="status" aria-live="polite">
-            <div className="stats-popover-time">{activeDetails.heading}</div>
-            {activeDetails.anyReported ? (
-              <div className="stats-popover-rows">
-                {activeDetails.rows.map((r) => (
-                  <div key={r.engine} className="stats-popover-row">
-                    <span className="stats-swatch" style={{ color: engineColorVar(r.engine) }} aria-hidden="true" />
-                    <span className="stats-popover-name">{r.name}</span>
-                    <span className="stats-popover-new" aria-label={t("stats.newTokens")}>
-                      {formatCompact(r.added)}
-                    </span>
-                    <span className="stats-popover-cache">
-                      {t("stats.cacheShort", { amount: formatCompact(r.cached) })}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="stats-popover-empty">{t("stats.bucketEmpty")}</div>
-            )}
-          </div>
-        )}
       </div>
 
-      {/* HTML x-axis labels (no SVG <text>) */}
-      {tickIndices.length > 0 && (
+      {/* HTML x-axis labels anchored at exact bucket positions (no SVG <text>) */}
+      {axisTicks.length > 0 && (
         <div className="stats-wave-ticks" aria-hidden="true">
-          {tickIndices.map((idx) => (
-            <span key={idx}>{formatTick(data.buckets[idx], data.bucket, data.range)}</span>
-          ))}
+          <div className="stats-wave-ticks-inner">
+            {axisTicks.map((tick) => (
+              <span
+                key={tick.idx}
+                className={`stats-wave-tick is-${tick.align}`}
+                style={{ left: `${(tick.pos * 100).toFixed(4)}%` }}
+              >
+                {formatTick(tick.iso, data.range)}
+              </span>
+            ))}
+          </div>
         </div>
       )}
 

@@ -9,12 +9,12 @@ import { useTranslation } from "react-i18next";
 import { EngineMark, Icon } from "../../design";
 import { roll } from "../../design/motion";
 import { currentLocale } from "../../i18n";
-import { ENGINES } from "../../lib/api";
+import { ApiError, ENGINES, errorText } from "../../lib/api";
+import { useStore } from "../../lib/store";
 import { Seg, type SegOption } from "../../ui/Seg";
 import { ShowMore } from "../../ui/ShowMore";
 import { tip } from "../../ui/tooltip";
-import { cacheRead, engineColorVar, formatCompact, formatExact, newTokens } from "./math";
-import { currentMockPreset, getMockStats } from "./mockData";
+import { cacheRead, engineColorVar, formatCompact, formatExact, isAllUnreported, newTokens } from "./math";
 import { type StatsRange, type StatsState, type TokenStats, type Usage } from "./types";
 import { WaveChart } from "./WaveChart";
 
@@ -33,17 +33,15 @@ function formatSpan(fromIso: string, toIso: string, range: StatsRange): string {
   const to = new Date(toIso);
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return "";
   const locale = currentLocale();
-  // `to` is exclusive end of current hour/day; display inclusive end date.
-  const end = new Date(to.getTime() - 1);
   if (range === "today") {
     return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(from);
   }
-  const sameYear = from.getFullYear() === end.getFullYear();
+  const sameYear = from.getFullYear() === to.getFullYear();
   const fmt = new Intl.DateTimeFormat(
     locale,
     sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" },
   );
-  return `${fmt.format(from)} – ${fmt.format(end)}`;
+  return `${fmt.format(from)} – ${fmt.format(to)}`;
 }
 
 /** Smooth rolling digit display (jumps straight under reduced motion via motion.ts roll()). */
@@ -65,19 +63,59 @@ function RollingNumber({ value, className }: { value: string; className: string 
   return <span ref={ref} className={className} />;
 }
 
-/** Data source hook: uses deterministic made-up data in #card-1310; swapped to GET /api/stats/tokens in #card-1311. */
+/**
+ * Reads GET /api/stats/tokens?range=... from the daemon.
+ * - Keeps the previous range's numbers on screen while a new range loads.
+ * - Drops any late/out-of-order response for a range that is no longer selected.
+ * - Distinguishes an older daemon (404) from general request errors.
+ */
 function useTokenStats(range: StatsRange): { state: StatsState; retry: () => void } {
-  const { t } = useTranslation("settings");
-  const [tick, setTick] = useState(0);
-  const retry = useCallback(() => setTick((n) => n + 1), []);
+  const api = useStore((s) => s.api);
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<StatsState>({ kind: "loading" });
+  const reqIdRef = useRef(0);
+  const lastDataRef = useRef<TokenStats | null>(null);
 
-  const state = useMemo<StatsState>(() => {
-    void tick;
-    const preset = currentMockPreset();
-    if (preset === "loading") return { kind: "loading" };
-    if (preset === "error") return { kind: "error", message: t("stats.errorSample") };
-    return { kind: "ready", data: getMockStats(range, preset) };
-  }, [range, tick, t]);
+  const retry = useCallback(() => {
+    lastDataRef.current = null;
+    setState({ kind: "loading" });
+    setAttempt((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!api) return;
+    const seq = ++reqIdRef.current;
+    const ctrl = new AbortController();
+
+    // Keep the old picture visible while switching ranges; only show skeleton on initial load or retry.
+    setState((cur) => {
+      if (cur.kind === "ready") return { kind: "ready", data: cur.data, refreshing: true };
+      if (lastDataRef.current) return { kind: "ready", data: lastDataRef.current, refreshing: true };
+      return { kind: "loading" };
+    });
+
+    api
+      .tokenStats(range, ctrl.signal)
+      .then((data) => {
+        if (ctrl.signal.aborted || reqIdRef.current !== seq) return;
+        lastDataRef.current = data;
+        setState({ kind: "ready", data, refreshing: false });
+      })
+      .catch((err: unknown) => {
+        if (ctrl.signal.aborted || reqIdRef.current !== seq) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (err instanceof ApiError && err.status === 404) {
+          lastDataRef.current = null;
+          setState({ kind: "unsupported" });
+          return;
+        }
+        setState({ kind: "error", message: errorText(err) });
+      });
+
+    return () => {
+      ctrl.abort();
+    };
+  }, [api, range, attempt]);
 
   return { state, retry };
 }
@@ -106,6 +144,7 @@ function StatsBody({ data }: { data: TokenStats }) {
 
   const totalNew = newTokens(data.total);
   const totalCache = cacheRead(data.total);
+  const allRangeUnreported = isAllUnreported(data);
 
   // Empty state when no turns were recorded in this window (or ever).
   if (data.turns === 0) {
@@ -126,37 +165,48 @@ function StatsBody({ data }: { data: TokenStats }) {
 
   const maxEngineNew = Math.max(1, ...data.engines.map((e) => newTokens(e.total)));
   const maxModelNew = Math.max(1, ...data.models.map((m) => newTokens(m.total)));
-  const showModelsSince = data.models_since !== null && Date.parse(data.models_since) > Date.parse(data.from);
+  const hasUnknownModel = data.models.some((m) => m.model === null);
+  const showModelsSince =
+    data.models_since !== null && (hasUnknownModel || Date.parse(data.models_since) > Date.parse(data.from));
   const visibleThreads = data.threads.slice(0, shownThreads);
   const hiddenThreads = Math.max(0, data.threads.length - visibleThreads.length);
 
   return (
     <>
-      {/* Hero numbers: New tokens big, Read from cache smaller and strictly apart */}
-      <div className="stats-hero">
-        <div className="stats-metric" {...tip(usageTip(data.total, t))}>
-          <span className="stats-metric-label">{t("stats.newTokens")}</span>
-          <RollingNumber value={formatCompact(totalNew)} className="stats-metric-big" />
+      {/* Hero numbers: New tokens big, Read from cache smaller and strictly apart; never 0 if all unreported */}
+      {allRangeUnreported ? (
+        <div className="stats-hero">
+          <div className="stats-metric">
+            <span className="stats-metric-label">{t("stats.newTokens")}</span>
+            <span className="stats-metric-big is-unreported">{t("stats.notReported")}</span>
+          </div>
         </div>
-        <div
-          className="stats-metric stats-metric--cache"
-          {...tip(t("stats.tipCache", { amount: formatExact(totalCache) }))}
-        >
-          <span className="stats-metric-label">{t("stats.cacheRead")}</span>
-          <RollingNumber value={formatCompact(totalCache)} className="stats-metric-sub" />
+      ) : (
+        <div className="stats-hero">
+          <div className="stats-metric" {...tip(usageTip(data.total, t))}>
+            <span className="stats-metric-label">{t("stats.newTokens")}</span>
+            <RollingNumber value={formatCompact(totalNew)} className="stats-metric-big" />
+          </div>
+          <div
+            className="stats-metric stats-metric--cache"
+            {...tip(t("stats.tipCache", { amount: formatExact(totalCache) }))}
+          >
+            <span className="stats-metric-label">{t("stats.cacheRead")}</span>
+            <RollingNumber value={formatCompact(totalCache)} className="stats-metric-sub" />
+          </div>
         </div>
-      </div>
+      )}
 
       {data.unreported > 0 && (
         <p className="stats-footnote">
-          {data.unreported === data.turns
+          {allRangeUnreported
             ? t("stats.allUnreported", { count: data.turns })
             : t("stats.someUnreported", { unreported: data.unreported, turns: data.turns })}
         </p>
       )}
 
-      {/* Flowing stacked wave */}
-      <WaveChart data={data} />
+      {/* Flowing stacked wave (omitted completely when every turn in the range is unreported) */}
+      {!allRangeUnreported && <WaveChart data={data} />}
 
       {/* Engines breakdown */}
       {data.engines.length > 0 && (
@@ -314,14 +364,14 @@ export function StatsSection() {
   const spanText = state.kind === "ready" ? formatSpan(state.data.from, state.data.to, state.data.range) : "";
 
   return (
-    <div className="stack stats">
+    <div className="stack stats" aria-busy={state.kind === "loading" || (state.kind === "ready" && state.refreshing)}>
       <div className="stats-top">
         <Seg options={rangeOptions} value={range} onChange={setRange} small label={t("stats.rangeLabel")} />
         {spanText && <span className="stats-span">{spanText}</span>}
       </div>
 
       {state.kind === "loading" && (
-        <div className="stats-loading" aria-busy="true" role="status">
+        <div className="stats-loading" role="status">
           <div className="stats-skel-hero">
             <span className="stats-skel stats-skel--big" />
             <span className="stats-skel stats-skel--sub" />
@@ -333,6 +383,16 @@ export function StatsSection() {
             <span className="stats-skel stats-skel--row" />
           </div>
           <span className="stats-sr">{t("stats.loading")}</span>
+        </div>
+      )}
+
+      {state.kind === "unsupported" && (
+        <div className="stats-empty" role="status">
+          <span className="stats-empty-icon" aria-hidden="true">
+            <Icon name="activity" size={24} />
+          </span>
+          <p className="stats-empty-title">{t("stats.unsupportedTitle")}</p>
+          <p className="stats-empty-copy">{t("stats.unsupportedCopy")}</p>
         </div>
       )}
 

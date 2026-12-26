@@ -57,6 +57,8 @@ export interface TokenStats {
   models_since: string | null;
 }
 
-export type StatsState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: TokenStats };
-
-export type StatsPreset = "much" | "little" | "empty" | "loading" | "error";
+export type StatsState =
+  | { kind: "loading" }
+  | { kind: "unsupported" }
+  | { kind: "error"; message: string }
+  | { kind: "ready"; data: TokenStats; refreshing: boolean };

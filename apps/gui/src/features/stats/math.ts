@@ -2,13 +2,17 @@
 // Fritsch-Carlson monotone stacked Bezier curves (never < 0, never overshoots, never crosses),
 // and normalized resampling for smooth, interruptible range-change morphing.
 import { currentLocale } from "../../i18n";
-import { type Usage } from "./types";
+import { type StatsBucket, type StatsRange, type TokenStats, type Usage } from "./types";
 
 /** New tokens billed/generated on a turn (cache reads are kept strictly separate). */
 export const newTokens = (u: Usage): number => u.input + u.cache_write + u.output;
 
 /** Tokens read again from cache (never summed with newTokens). */
 export const cacheRead = (u: Usage): number => u.cache_read;
+
+/** True when turns occurred in this range, yet none reported token usage. */
+export const isAllUnreported = (data: Pick<TokenStats, "turns" | "unreported">): boolean =>
+  data.turns > 0 && data.unreported === data.turns;
 
 export const zeroUsage = (): Usage => ({ input: 0, cache_read: 0, cache_write: 0, output: 0 });
 
@@ -309,4 +313,130 @@ export function easeStandard(progress: number): number {
     else hi = mid;
   }
   return evalCubic(0, y1, y2, 1, (lo + hi) / 2);
+}
+
+/** One x-axis label anchored at the exact plotted position of its bucket. */
+export interface AxisTick {
+  idx: number;
+  /** Exact normalized x in [0, 1] matching the SVG plot coordinate for bucket `idx`. */
+  pos: number;
+  iso: string;
+  align: "start" | "center" | "end";
+}
+
+function tickSpan(x: number, align: AxisTick["align"], labelWidth: number): [number, number] {
+  if (align === "start") return [x, x + labelWidth];
+  if (align === "end") return [x - labelWidth, x];
+  return [x - labelWidth / 2, x + labelWidth / 2];
+}
+
+function fitTicks(
+  indices: number[],
+  buckets: string[],
+  width: number,
+  labelWidth: number,
+  minGap: number,
+  mode: "start-all" | "edge-clamped",
+): AxisTick[] | null {
+  const n = buckets.length;
+  if (indices.length === 0 || n === 0) return [];
+  const ticks: AxisTick[] = [];
+  let prevRight = -Infinity;
+  for (const idx of indices) {
+    const pos = n <= 1 ? 0.5 : idx / (n - 1);
+    const x = pos * width;
+    const align: AxisTick["align"] =
+      mode === "start-all" ? "start" : x < labelWidth / 2 ? "start" : width - x < labelWidth / 2 ? "end" : "center";
+    const [left, right] = tickSpan(x, align, labelWidth);
+    if (left < -0.5 || right > width + 0.5) return null;
+    if (left < prevRight + minGap) return null;
+    prevRight = right;
+    ticks.push({ idx, pos, iso: buckets[idx], align });
+  }
+  return ticks;
+}
+
+function localDayKey(d: Date): string {
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+/** Conservative pixel-width estimate for an axis label (accounts for wider CJK glyphs). */
+export function estimateTickWidth(label: string): number {
+  let w = 2;
+  for (const ch of label) {
+    w += /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(ch) ? 12 : 6.4;
+  }
+  return Math.ceil(w);
+}
+
+/**
+ * Place x-axis ticks ONLY where a true day, hour, or week bucket begins, at its exact
+ * normalized x coordinate on the plot (`idx / (n - 1)`).
+ * - 7 days (hourly): every local calendar day start (00:00) if all fit, else every 2nd day.
+ * - Today (hourly): clean local hour boundaries (1h / 2h / 3h / 4h / 6h / 8h / 12h).
+ * - Day / week buckets: clean integer bucket steps that never collide.
+ */
+export function buildAxisTicks(
+  buckets: string[],
+  bucket: StatsBucket,
+  range: StatsRange,
+  width: number,
+  labelWidth?: number,
+): AxisTick[] {
+  const n = buckets.length;
+  if (n === 0) return [];
+  if (n === 1) return [{ idx: 0, pos: 0.5, iso: buckets[0], align: "center" }];
+
+  const safeW = Math.max(120, width);
+  const estW = labelWidth ?? (range === "today" ? 34 : 42);
+  const minGap = 8;
+
+  if (range === "today" && bucket === "hour") {
+    const hours = buckets.map((iso) => {
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? -1 : d.getHours();
+    });
+    for (const step of [1, 2, 3, 4, 6, 8, 12]) {
+      const indices: number[] = [];
+      for (let i = 0; i < n; i++) {
+        if (hours[i] >= 0 && hours[i] % step === 0) indices.push(i);
+      }
+      if (indices.length === 0) continue;
+      const placed = fitTicks(indices, buckets, safeW, estW, minGap, "edge-clamped");
+      if (placed) return placed;
+    }
+    return [{ idx: 0, pos: 0, iso: buckets[0], align: "start" }];
+  }
+
+  if (bucket === "hour") {
+    // 7d (or any multi-day hourly series): place ticks only where each local day begins.
+    const dayStarts: number[] = [];
+    let prevKey = "";
+    for (let i = 0; i < n; i++) {
+      const d = new Date(buckets[i]);
+      if (Number.isNaN(d.getTime())) continue;
+      const key = localDayKey(d);
+      if (key !== prevKey) {
+        dayStarts.push(i);
+        prevKey = key;
+      }
+    }
+    for (const step of [1, 2, 3, 4]) {
+      const indices = dayStarts.filter((_, k) => k % step === 0);
+      const startAll = fitTicks(indices, buckets, safeW, estW, minGap, "start-all");
+      if (startAll) return startAll;
+      const clamped = fitTicks(indices, buckets, safeW, estW, minGap, "edge-clamped");
+      if (clamped) return clamped;
+    }
+    return [{ idx: 0, pos: 0, iso: buckets[0], align: "start" }];
+  }
+
+  // Daily or weekly buckets: every bucket is already a true day/week start.
+  for (const step of [1, 2, 3, 4, 5, 7, 10, 14, 21, 30, 60, 90]) {
+    const indices: number[] = [];
+    for (let i = 0; i < n; i += step) indices.push(i);
+    const placed = fitTicks(indices, buckets, safeW, estW, minGap, "edge-clamped");
+    if (placed) return placed;
+  }
+  return [{ idx: 0, pos: 0, iso: buckets[0], align: "start" }];
 }
