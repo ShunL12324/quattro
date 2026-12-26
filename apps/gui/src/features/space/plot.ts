@@ -19,6 +19,8 @@ const LOOKS: Record<Is, State> = {
   bad: "blocked",
   ask: "asks",
 };
+/** How wide the goal is at least, in pixels. */
+const RING = 34;
 const PARTS = 96;
 /** The same way in equal parts: so one can become another. */
 function parts(points: Point[]): Point[] {
@@ -193,8 +195,10 @@ export class Plot {
     if (end && n) {
       for (const k of ["x", "z"] as const) ease(end, k, n[k], 0.24);
       const fill = ease(end, "level", route.total ? route.done / route.total : 0, 0.3);
-      end.look.draw({ x: end.x, z: end.z, fill, holds: 0, a: 1, px: px / n.k }, P, R, fog, dim);
-      end.look.g.scale.setScalar(n.k);
+      // (from far its ring says how far the thread is: it is never too small to be read, and grows away from the steps)
+      const k = Math.max(n.k, (RING * px) / 138);
+      end.look.draw({ x: end.x, z: end.z - (k - n.k) * 50, fill, holds: 0, a: 1, px: px / k }, P, R, fog, dim);
+      end.look.g.scale.setScalar(k);
     }
     for (const p of this.lines.values()) {
       ease(p, "a", 1, 0.3);

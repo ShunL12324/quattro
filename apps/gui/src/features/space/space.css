@@ -108,6 +108,10 @@
   text-align: center;
 }
 
+.space-zone.is-beside {
+  text-align: start;
+}
+
 .space-zone b {
   font-size: var(--text-label);
   font-weight: var(--weight-medium);

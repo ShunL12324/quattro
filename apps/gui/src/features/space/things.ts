@@ -254,7 +254,7 @@ export class Things {
     const held = steps.some((s) => s.is === "bad") && !steps.some((s) => s.is === "run");
     const stuck = ease(h, "stuck", held ? 1 : 0);
     const eye = n.eye.cam.position;
-    const seen = 1 - 0.8 * air(Math.hypot(h.x - eye.x, eye.y, h.z - eye.z) / n.eye.far);
+    const seen = 1 - 0.35 * air(Math.hypot(h.x - eye.x, eye.y, h.z - eye.z) / n.eye.far);
     h.dim = seen * clear * h.a;
 
     h.plot.g.position.set(h.x, 0, h.z);

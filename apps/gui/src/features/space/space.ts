@@ -4,9 +4,9 @@ import { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } from "
 
 import type { Act } from "../office/live/acts";
 import { drawArrows, type Ways } from "./arrows";
-import { type Box, clamp, Eye, fit, type View } from "./camera";
+import { clamp, Eye, fit, type View } from "./camera";
 import { PALETTE, reflections } from "./glass";
-import { type Air, arrange, type Memory, type Shape } from "./layout";
+import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import type { Model } from "./model";
 import { ease, instantly, moving, put, still, tick } from "./motion";
 import { headBox, Names, type Say } from "./names";
@@ -15,7 +15,6 @@ import { ROUTE } from "./route";
 import { world } from "./shaders";
 import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
 
-const CLOSE = Math.log(1.55);
 const CLOSEST = Math.log(4);
 /** The map of a thread is laid out for this many pixels a unit at most. */
 const LARGEST = 1.25;
@@ -78,7 +77,9 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   let edges = new Map<number, { top: number; low: number }>();
   /** The threads whose finished stretch was opened. */
   const unfolded = new Set<number>();
-  let kept: Memory = { at: new Map() };
+  const fresh = (): Memory => ({ at: new Map(), cols: 0, rows: 0 });
+  let kept = fresh();
+  let lot: Lot | undefined;
   let shape = "";
   const ways: Ways = new Map();
   /** How wide for its height the panel was when the threads got their places. */
@@ -125,7 +126,8 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const middle = () => zones.reduce((a, b) => (off(b) < off(a) ? b : a));
     const titled =
       n.focus ?? (zones.length === 1 ? zones[0] : mode === "free" && middle().open > 0.6 ? middle() : null);
-    names.draw(n, things, model.links, say, size, titled, zones.length > 1 && (mode === "free" || !!n.focus));
+    const back = zones.length > 1 && (mode === "free" || !!n.focus);
+    names.draw(n, things, model.links, say, size, titled, back, lot!.words);
     drawArrows(pen, n, things, model.links, names.words, ways, apart.whole, apart.alone);
     if ((moving() || dirty) && !asked) asked = requestAnimationFrame(frame);
   }
@@ -191,14 +193,8 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       const at = { x, z: z + ((d - plan.d) / 2) * k, w: plan.w * k, d: d * k };
       h.fit = fit(probe, [at], size, Math.log(LARGEST / k), [MARGIN, top, MARGIN, low]);
     }
-    all = zones.length === 1 ? zones[0].fit : whole(zones.map((h) => h.to));
+    all = zones.length === 1 ? zones[0].fit : lot?.view;
     aim();
-  }
-  /** The view of all of them, with room for the names in front of the nearest ones. */
-  function whole(places: { x: number; z: number; w: number; d: number }[]) {
-    const [side, low] = [Math.min(46, size.w * 0.09), size.h < 420];
-    const edge: Box = [side, low ? 10 : 28, side, (low ? 40 : 76) * names.k];
-    return fit(probe, places, size, CLOSE, edge);
   }
   function aim() {
     const to = mode === "free" ? undefined : (focused()?.fit ?? all);
@@ -391,34 +387,13 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 
   // ------------------------------------------------------------------------------------------------ size and light
 
-  /** Places for all of them: as large as they get in this panel with room for their names. */
-  function settleDown(shapes: Shape[], links: Model["links"]) {
-    const [tall, wide] = size.h < 420 ? [36, 116] : [64, size.w < SLIM ? 110 : 140];
-    let air: Air = { gap: 330, name: 300, deep: 2.5 };
-    let best = -1;
-    for (let i = 0; i < 7; i++) {
-      const memory: Memory = { at: new Map(), air };
-      const { s, fill } = whole([...arrange(shapes, links, memory, size).values()]);
-      const px = Math.exp(s);
-      const [gap, name] = [tall / (px * 0.5), wide / (px * 0.9)];
-      const good = px * Math.min(1, air.gap / gap) * Math.min(1, air.name / name);
-      if (good > best) {
-        best = good;
-        kept = memory;
-      }
-      air = {
-        gap: clamp((air.gap + gap) / 2, 60, 1100),
-        name: clamp((air.name + name) / 2, 160, 900),
-        deep: clamp(air.deep * (fill < 0.8 ? 1.3 : 0.9), 0.8, 9),
-      };
-    }
-  }
   /** The map of each thread for this panel; one that was there is only changed where it has to be. */
   function mapped({ zones }: Model): Maps {
     return new Map(
       zones.map((zone) => {
-        const { id, steps, goal } = zone;
+        const { id, steps, goal, people } = zone;
         const route = routeOf(steps, goal !== null, unfolded.has(id));
+        route.met = route.goal && people.some(({ at }) => at === null || !route.steps.has(at));
         const edge = room(zone, route);
         edges.set(id, edge);
         const at = lay(route, names.needs(id, route, say), { ...size, ...edge, text: names.k }, maps.get(id)?.at);
@@ -429,12 +404,12 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   function put3d(first: boolean) {
     if (!model || !size.w) return;
     maps = mapped(model);
-    const shapes = model.zones.map(({ id, goal, steps }): Shape => {
-      const { w, d } = maps.get(id)!.at.plan;
-      return { id, w, d, work: steps.length > 0, loose: goal === null };
+    const shapes = model.zones.map(({ id }): Shape => {
+      const { plan, s } = maps.get(id)!.at;
+      return { id, w: plan.w, d: plan.d, s };
     });
-    if (!kept.at.size && shapes.length > 1) settleDown(shapes, model.links);
-    const places = arrange(shapes, model.links, kept, size);
+    lot = arrange(shapes, model.links, kept, size, names.k, probe);
+    const { places } = lot;
     things.set(model, places, maps);
     if (hovered && (hovered.kind === "job" ? hovered.out : !hovered.live)) hovered = null;
     const is = JSON.stringify([...places]);
@@ -465,7 +440,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     // a panel of another shape gets its own arrangement
     if (other) {
       edges = new Map();
-      kept = { at: new Map() };
+      kept = fresh();
       maps = new Map();
     }
     shape = "";

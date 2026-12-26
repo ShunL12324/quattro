@@ -37,6 +37,8 @@ export interface Route {
   old: Set<number>;
   open: boolean;
   goal: boolean;
+  /** Somebody stands at the goal, and has to be seen whole. */
+  met?: boolean;
 }
 
 /**
@@ -168,12 +170,17 @@ export const MARGIN = 14;
 /** How much of a length into the depth is seen. */
 const SEEN = Math.sin(PITCH);
 
+/** How far up the floor somebody at a place of full size reaches, as the eye sees it. */
+const TALL = 118 / Math.tan(PITCH);
+
 const FRONT = new Set<Is | undefined>(["run", "bad", "ask", "handed", "free"]);
 const [LANE, SIDE] = [16, 18];
 /** How far a path goes on straight ahead before it swings over, of its way to the next row. */
 const SWING = 0.8;
 /** How wide the floor is where people stand without a map. */
 export const FLOOR = 420;
+/** How much larger a step is that somebody is at, or can be. */
+const LARGER = 1.3;
 /** How large the plates are, the largest first that there is room for. */
 const SIZES = [1.5, 1.25, 1.05, 0.9, 0.75, 0.6];
 
@@ -286,12 +293,12 @@ function place(
   });
   const make = (id: number): Node => {
     if (id === GOAL) {
-      const k = 1.25 * plate * big;
+      const k = 0.95 * plate * big;
       return { ...blank(id, "goal"), k, w: 104 * k, d: 104 * k };
     }
     const s = steps.get(id)!;
     const [front, done] = [FRONT.has(s.is), s.is === "done"];
-    const k = plate * big * (front ? 1 : done ? (id === PAST ? 0.42 : 0.3) : 0.7);
+    const k = plate * big * (front ? LARGER : done ? (id === PAST ? 0.42 : 0.3) : 0.7);
     return {
       ...blank(id, String(id)),
       k,
@@ -378,7 +385,7 @@ function place(
       from = n;
     }
   }
-  const full = 106 * air;
+  const full = 106 * air * LARGER;
   for (const r of grid) {
     // what a row has to spare goes to its words: the wider they are, the fewer lines
     const said = r.filter((n) => !n.lane && n.id !== GOAL && need(n.id, BROAD));
@@ -541,7 +548,7 @@ function place(
         Math.min(70 * air, far * 0.3) +
         Math.min(90 * u, (spare * share[i - 1]) / parts);
       // (the words at a step reach over its plate, up to where its paths turn to the side)
-      const over = words[i - 1] && words[i - 1] + 26 * air;
+      const over = words[i - 1] && words[i - 1] + 36 * air;
       const free = Math.max(usual, over);
       const solid = deep[i - 1] / 2 + deep[i] / 2;
       // (rows that were neighbours stay as far apart as they were, as long as there is any room between them)
@@ -566,7 +573,10 @@ function place(
       const { x } = b;
       const [x0] = p[p.length - 1];
       // between two rows it swings over; beside plates and words it is straight
-      const z0 = grid[row - 1][0].z - deep[row - 1] / 2 - words[row - 1];
+      // (only where there are words on its way over: without them it takes all the room for a soft bend)
+      const [low, high] = [Math.min(x0, x) - LANE, Math.max(x0, x) + LANE];
+      const said = grid[row - 1].filter((n) => n.words && n.x + n.r > low && n.x + n.w / 2 < high);
+      const z0 = grid[row - 1][0].z - deep[row - 1] / 2 - Math.max(0, ...said.map((n) => n.words));
       const z1 = grid[row][0].z + deep[row] / 2;
       if (Math.abs(x - x0) > 1)
         for (let j = 0; j <= 14; j++) {
@@ -588,8 +598,9 @@ function place(
   const x0 = Math.min(...every.map((n) => n.x - n.l), was?.box[0] ?? Infinity);
   const x1 = Math.max(...every.map((n) => n.x + n.r), was?.box[1] ?? -Infinity);
   kept.box = [x0, x1];
-  // (at the goal somebody stands: they are taller than it is deep)
-  const over = map.goal ? 45 * plate * big : Math.max(words[words.length - 1], 60 * air);
+  // (whoever stands at the goal is taller than it is deep)
+  const top = map.met ? TALL * nodes.get(GOAL)!.k ** 0.8 - deep[deep.length - 1] / 2 : 0;
+  const over = map.goal ? Math.max(45 * air, top) : Math.max(words[words.length - 1], 60 * air);
   const [z0, z1] = [z - deep[deep.length - 1] / 2 - over, deep[0] / 2];
   // where the work is: a low panel shows from there to the goal
   const first = grid.findIndex((r) => r.some((n) => FRONT.has(steps.get(n.id)?.is) && n.id !== GOAL));
