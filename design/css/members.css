@@ -148,6 +148,10 @@
   gap: var(--u5);
   min-width: 0;
 }
+/* (the picture's own empty edge reaches past the column: the face stands on it) */
+.profile-intro > :first-child {
+  margin-left: calc(-1 * var(--u5));
+}
 .profile-who {
   display: flex;
   flex: 1;
