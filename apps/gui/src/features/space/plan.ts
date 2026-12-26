@@ -171,7 +171,7 @@ export const MARGIN = 14;
 const SEEN = Math.sin(PITCH);
 
 /** How far up the floor somebody at a place of full size reaches, as the eye sees it. */
-const TALL = 118 / Math.tan(PITCH);
+const TALL = 136 / Math.tan(PITCH);
 
 const FRONT = new Set<Is | undefined>(["run", "bad", "ask", "handed", "free"]);
 const [LANE, SIDE] = [16, 18];
