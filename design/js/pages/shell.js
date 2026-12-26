@@ -35,39 +35,44 @@
     </button>`;
   }
   const hostLabel = (offline) =>
-    `${i("link", 14)}<span class="clip">Shun 的 MacBook</span>${offline ? '<span class="away-state">离线</span>' : ""}`;
+    `${i("link", 14)}<span class="clip">工作室的 MacBook</span>${offline ? '<span class="away-state">离线</span>' : ""}`;
   function machine(rows, active, waiting, connection) {
     const remote = Boolean(connection);
     const heading = remote
-      ? '<span class="machine-copy wide"><span class="machine-status"></span><span class="machine-name clip">Shun 的 MacBook</span></span>'
+      ? '<span class="machine-copy wide"><span class="machine-status"></span><span class="machine-name clip">工作室的 MacBook</span></span>'
       : '<span class="machine-name wide">本机</span>';
     return `<div class="machine${remote ? " host-label" : ""}" data-connection="${connection || "local"}">
       <div class="machine-bar"><div class="machine-toggle">${heading}</div>
-        ${remote ? "" : tool("plus", "新建群", "new", "mini machine-add wide")}</div>
+        ${remote ? "" : tool("plus", "新建项目", "new", "mini machine-add wide")}</div>
       <div class="machine-groups">${rows.map((g) => {
         const pending = g === groups[0] && waiting && active !== g[0];
         return groupRow(pending ? [g[0], waiting > 1 ? `决定 ${waiting}` : "决定"] : g, g[0] === active);
-      }).join("")}</div></div>`;
+      }).join("")}
+      ${remote ? "" : `<button class="nav-row compact-only machine-add-compact" data-act="new" aria-label="新建项目" ${Q.tip("新建项目")}>${i("plus", 16)}</button>`}
+      </div></div>`;
   }
   const rail = (active, empty, offline, waiting) => `<aside class="rail stack">
     <button class="search search-trigger nav-row" data-act="palette" aria-label="搜索" aria-keyshortcuts="${Q.modifier}+K">${i("search", 17)}<span class="wide fill">搜索</span><span class="wide search-keys">${Q.modifier === "Meta" ? "⌘" : "Ctrl"} K</span></button>
-    <button class="inbox nav-row" data-act="decision" aria-label="待我决定">${i("inbox", 18)}<span class="wide fill">待我决定</span></button>
+    <button class="inbox nav-row${waiting ? " has-pending" : ""}" data-act="decision" aria-label="待我决定">
+      ${i("inbox", 18)}<span class="wide fill">待我决定</span>
+      ${waiting ? `<span class="counter pending">${waiting}</span>` : ""}
+    </button>
     <div class="rail-content machine-list">
       ${machine(empty ? [] : groups.slice(0, 4), active, waiting)}
       ${empty ? "" : machine(groups.slice(4), active, waiting, offline ? "offline" : "connected")}
     </div>
     <div class="rail-foot"><button class="nav-row rail-util" data-act="remote" aria-label="远程控制">${i("remote")}<span class="wide">远程控制</span></button>
     <div class="user-row"><span class="user-id wide">${Q.av("you", 20)}我</span>${tool("theme", "切换主题", "theme", "mini wide")}${tool("dial", "设置", "settings", "mini")}</div></div></aside>`;
-  const chrome = (page) => `<div class="chrome titlebar"><div class="brand"><span class="brand-mark wide">${QLogo.mark({ size: 20 })}${QWordmark.wordmark({ height: 9 })}</span>${tool("sidebar", "切换群列表", "rail", "mini rail-toggle")}</div><span class="fill"></span>
+  const chrome = (page) => `<div class="chrome titlebar"><div class="brand"><span class="brand-mark wide">${QLogo.mark({ size: 20 })}${QWordmark.wordmark({ height: 9 })}</span>${tool("sidebar", "切换项目列表", "rail", "mini rail-toggle")}</div><span class="fill"></span>
     ${page === "reconnecting" ? `<div class="connection-status line" role="status">${i("link", 16)}<span class="clip">正在重连…</span></div>` : ""}
     ${page === "update" ? '<button class="release-note line" data-act="previewUpdate" title="预览更新和重启"><span class="update-dot"></span>新版本 0.1.21</button>' : ""}
     <div class="windows">${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window", "ib")).join("")}</div></div>`;
   const pages = {
-    chat: "工作中的群聊",
+    chat: "工作中的对话",
     ...Q.findPages,
     ...Q.mediaPages,
     activity: "任务引用与群动态",
-    relay: "来自其他群的消息",
+    relay: "来自其他项目的消息",
     story: "连续演示",
     expanded: "展开成员",
     idleMember: "展开成员 · 空闲",
@@ -94,24 +99,24 @@
     diff: "查看差异",
     files: "文件",
     preview: "远程文件预览",
-    library: "群资料 · 文件夹",
-    libraryFlat: "群资料 · 两份文档",
-    libraryEmpty: "群资料 · 暂无资料",
-    libraryText: "群资料 · 阅读文档",
-    organize: "整理群资料",
+    library: "知识 · 文件夹",
+    libraryFlat: "知识 · 两份文档",
+    libraryEmpty: "知识 · 暂无资料",
+    libraryText: "知识 · 阅读文档",
+    organize: "整理知识",
     pair: "连接其他电脑",
     finish: "最后一项任务",
     libraryDoc: "资料详情",
-    group: "群设置",
-    groupRemote: "群设置 · 远程电脑",
+    group: "项目设置",
+    groupRemote: "项目设置 · 远程电脑",
     settings: "应用设置",
     update: "有新版本",
     remote: "远程控制",
     palette: "搜索",
     recruit: "添加成员",
-    new: "新建群",
+    new: "新建项目",
     empty: "首次使用",
-    loading: "读取群列表",
+    loading: "读取项目列表",
     bootFailed: "后台启动失败",
     reconnecting: "后台重连中",
     offline: "已配对电脑离线",
@@ -121,9 +126,9 @@
   function panelContent(page, id, finished, library) {
     if (page === "videoFile") return Q.browser();
     if (page === "emptyBoard")
-      return '<div class="listing"><p class="panel-note">暂无任务</p></div>';
+      return `<div class="listing">${Q.paneState("暂无任务")}</div>`;
     if (page === "finish") return board(true, Q.lastSet());
-    if (page === "historyBoard") return board(true, finished, id ?? 10);
+    if (page === "historyBoard") return board(true, finished, true);
     if (page === "task") return Q.taskDetail(id, finished);
     return Q.content(page, id, library) || board(page === "board", finished);
   }

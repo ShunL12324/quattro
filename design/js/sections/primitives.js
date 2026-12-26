@@ -1,28 +1,28 @@
 Q.sections.primitives = (el) => {
   const { head, part, sample, token } = Q;
   const colors = [
-    ["surface-sunken", "凹槽"],
-    ["surface-base", "衬底"],
-    ["surface-main", "三栏"],
-    ["surface-panel", "输入区"],
-    ["surface-raised", "卡片"],
-    ["surface-float", "菜单"],
+    ["surface-window", "项目列表"],
+    ["surface-side", "thread 和侧栏"],
+    ["surface-column", "对话"],
+    ["surface-card", "卡片"],
+    ["surface-field", "输入框"],
+    ["surface-control", "按钮"],
+    ["surface-menu", "菜单"],
+    ["surface-dialog", "弹窗"],
+    ["surface-active-row", "选中行"],
+    ["surface-tab", "选中页签"],
     ["surface-hover", "悬停"],
     ["surface-press", "按下"],
     ["text-1", "正文与姓名"],
     ["text-2", "辅助信息"],
     ["text-3", "时间与计数"],
     ["text-4", "占位与禁用"],
-    ["line-faint", "内层线"],
-    ["line", "常规边线"],
-    ["line-strong", "强调边线"],
-    ["focus-glow", "输入光晕"],
-    ["selected", "选中"],
     ["focus", "键盘焦点"],
-    ["signal", "待决定和提到你的 @"],
-    ["signal-fill", "计数底"],
-    ["danger", "错误"],
-    ["ok", "完成"],
+    ["signal", "待决定和提及"],
+    ["dot-signal", "待决定计数底"],
+    ["on-signal", "待决定数字"],
+    ["bad", "错误"],
+    ["good", "完成"],
   ];
   const grouping = (tokens, kind) =>
     `<div class="scales wrap line">${tokens
@@ -80,7 +80,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "色彩与层次",
-      "三栏共用底色。浮层靠细边和遮罩与页面分离。悬停与按下使用半透明叠色。指向色样可查看变量名。",
+      "项目列表、对话、侧栏各有底色。选中面与悬停面分开。琥珀色计数用深色数字，深浅主题都一样。指向色样可查看变量名。",
       themes,
     ) +
     part(
@@ -88,7 +88,7 @@ Q.sections.primitives = (el) => {
       "「银雕」字阶覆盖 11–21 px。控件和标签用 13/20（450），正文用 14/22，宽屏阅读用 15/24，小标题 16/24，弹窗和页面标题 18/26，主标题 21/29。时间和计数用 12 px 等宽数字。Windows 中文优先用内置思源黑体，生僻字回落到微软雅黑，西文用 Segoe UI；macOS 中文优先用苹方。",
       `<div class="plate">${Object.entries({
         display: "年鉴封面设计",
-        title: "新建群",
+        title: "新建项目",
         heading: "成员设置",
         reading: "附件已经同步到 MacBook，可以直接预览。",
         body: "mira 正在编辑资料",
@@ -106,7 +106,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "间距",
-      "「银雕」间距步进 u1–u10（2 / 4 / 6 / 8 / 12 / 16 / 20 / 24 / 32 / 40 px）。紧凑控件高 26 px（hit-s），常规控件高 32 px（hit），标题和大控件高 38 px（hit-l），列表行 36 / 44 / 48 / 56 px。",
+      "「银雕」间距步进 u1–u10（2 / 4 / 6 / 8 / 12 / 16 / 20 / 24 / 32 / 40 px）。紧凑控件高 26 px（hit-s），常规控件高 32 px（hit），标题和大控件高 38 px（hit-l），单行列表用 panel-row（32 px），双行用 row-l（48 px）。",
       sample("u1–u10 间距步进", grouping("u1 u2 u3 u4 u5 u6 u7 u8 u9 u10", "space")),
     ) +
     part(
@@ -116,7 +116,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "边界与焦点",
-      "分组间用弱线，分栏、输入框、卡片和浮层共用常规线，指向输入框时用强线。输入时在强线外加 3 px 淡光晕。按 Tab 时，独立按钮的 2 px 焦点框向外留 2 px，紧邻选项的焦点框向内收 2 px。错误输入保留红色边线。",
+      "用底色和间距分区。选中行只抬高一层，按下时原位变色。输入框在悬停和编辑时加深边缘，按 Tab 时保留清楚的焦点轮廓。",
       ["graphite", "paper"].map((theme) =>
         `<div data-theme="${theme}" class="plate edge-demo">
          <div class="edge-examples">${["常态","悬停","选中","按下"].map((label) => `<span>${label}</span>`).join("")}</div>
@@ -126,11 +126,11 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "表面和投影",
-      "分栏、消息、附件和决定卡只保留底色或单道细边。图上按钮和拖放缩略图只用 1 px 偏移、3 px 模糊的贴边影。提示贴近触发位置，菜单和浮动报错遮盖局部，弹窗覆盖整页。下方列出各层的实际阴影值。深色弹窗的投影向下偏移 16 px，模糊范围 48 px。浅色弹窗沿用较淡的双层投影。",
+      "卡片用底色分组，浮层才投影。提示贴近触发位置，菜单只遮挡局部。弹窗从出现的第一帧起就有实底，弹窗上的列表同样用实底。",
       ["graphite", "paper"].map((theme) =>
         `<div data-theme="${theme}" class="plate stack elevation-demo">
           <div class="elevation"><span>固定卡片</span><span>提示</span><span>菜单</span><span>弹窗</span></div>
-          ${["shadow-tip", "shadow", "shadow-dialog"].map((key, j) => `<div class="elevation-values"><small>${["提示", "菜单与报错", "弹窗"][j]}</small><code data-depth="${key}"></code></div>`).join("")}
+          ${["depth-tip", "depth-menu", "depth-dialog"].map((key, j) => `<div class="elevation-values"><small>${["提示", "菜单与报错", "弹窗"][j]}</small><code data-depth="${key}"></code></div>`).join("")}
         </div>`,
       ).join(""),
     ) +
@@ -144,10 +144,10 @@ Q.sections.primitives = (el) => {
   Q.all("[data-depth]", el).forEach((node) => {
     node.textContent = getComputedStyle(node).getPropertyValue("--" + node.dataset.depth).trim();
   });
-  Q.all("[data-color]", el).forEach(
-    (node) =>
-      (node.textContent = getComputedStyle(node)
-        .getPropertyValue("--" + node.dataset.color)
-        .trim()),
-  );
+  Q.all("[data-color]", el).forEach((node) => {
+    const swatch = node.previousElementSibling;
+    const value = getComputedStyle(swatch).backgroundColor;
+    node.textContent = value;
+    node.title = "--" + node.dataset.color;
+  });
 };

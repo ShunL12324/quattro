@@ -3,13 +3,13 @@
 (() => {
   const { $, all, i, tool, message, choice } = Q;
   const findPages = {
-    chatHeader: "群聊 · 顶栏",
-    folderMenu: "群聊 · 工作目录操作",
-    find: "搜索本群消息 · 定位原文",
-    findSender: "搜索本群消息 · 发言人",
-    findEmpty: "搜索本群消息 · 未输入",
-    findLoading: "搜索本群消息 · 搜索中",
-    findNone: "搜索本群消息 · 无结果",
+    chatHeader: "对话 · 顶栏",
+    folderMenu: "对话 · 工作目录操作",
+    find: "搜索当前对话 · 定位原文",
+    findSender: "搜索当前对话 · 发言人",
+    findEmpty: "搜索当前对话 · 未输入",
+    findLoading: "搜索当前对话 · 搜索中",
+    findNone: "搜索当前对话 · 无结果",
     latest: "回到最新 · 浏览历史",
     latestNew: "回到最新 · 新消息",
     latestMention: "回到最新 · 新消息与提及",
@@ -24,19 +24,19 @@
   function refreshFolder(app) {
     const link = $(".folder-actions .folder-link", app);
     if (!link) return;
-    const root = $(".group-head .host-label", app) ? "/Users/Shun/Projects/" : "C:\\Projects\\";
+    const root = $(".group-head .host-label", app) ? "/Users/demo/Projects/" : "C:\\Projects\\";
     const path = app.groupPrefs.get(app.groupKey)?.cwd ?? root + (app.groupKey === "Quattro" ? "quattro" : app.groupKey);
     link.title = path;
     const parts = path.split(/[\\/]/).filter(Boolean);
     $(".clip", link).textContent = parts.length > 2 ? "…/" + parts.slice(-2).join("/") : path;
   }
-  const findTrigger = () => `<button class="ib find-trigger" aria-label="搜索本群消息"
-    aria-keyshortcuts="${Q.modifier}+F" title="搜索本群消息 (${Q.modifier === "Meta" ? "⌘" : "Ctrl+"}F)">${i("search", 18)}</button>`;
+  const findTrigger = () => `<button class="ib find-trigger" aria-label="搜索当前对话"
+    aria-keyshortcuts="${Q.modifier}+F" title="搜索当前对话 (${Q.modifier === "Meta" ? "⌘" : "Ctrl+"}F)">${i("search", 18)}</button>`;
 
   const findHistory = () => `<div class="history"><div class="stream">
     ${Q.system("今天 · 13:42", "day")}
-    ${message("boss", "把上周定下来的头像和导出尺寸一起放到群知识库里。", "13:42", "", "", true)}
-    ${message("lead", "已有的设计稿保留原图，再加一份尺寸说明。@iris 麻烦把定稿发在群里。", "13:44")}
+    ${message("boss", "把上周定下来的头像和导出尺寸一起放到项目知识库里。", "13:42", "", "", true)}
+    ${message("lead", "已有的设计稿保留原图，再加一份尺寸说明。@iris 麻烦把定稿发在对话里。", "13:44")}
     ${message("iris", "这里是五个头像的定稿，源文件里保留了独立图层。", "13:52", Q.sheet())}
     ${message("mira", "这份附件已经存入知识库。再上传同名文件时会自动编号，保留两份。", "13:58")}
     ${message("boss", "聊天里看到的是缩略图，存进去的也会被压缩吗？", "14:01", "", "", true)}
@@ -59,9 +59,9 @@
       { id: "boss", name: "我", icon: Q.av("you", 18) },
       ...Q.roster(page).map(([name]) => ({ id: name, name, icon: Q.av(name, 18) })),
     ];
-    return `<div class="chat-find" role="search" aria-label="搜索本群消息">
+    return `<div class="chat-find" role="search" aria-label="搜索当前对话">
       <div class="input-wrap">${i("search")}
-        <input type="search" placeholder="搜索本群消息" aria-label="搜索本群消息" autocomplete="off" spellcheck="false">
+        <input type="search" placeholder="搜索当前对话" aria-label="搜索当前对话" autocomplete="off" spellcheck="false">
         <span class="find-count" role="status" aria-live="polite" aria-atomic="true"></span>
       </div>
       ${choice("发言人", senders, "", 'title="按发言人筛选"')}

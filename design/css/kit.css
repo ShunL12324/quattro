@@ -16,6 +16,12 @@
    - .group-icon shows the 「折银」 mark of js/lib/groups.js for a stable key: QGroupMarks.svg(key)
      inside it, or its QGroupMarks.url(key, size, light) images as --mark-dark / --mark-light.
      The same icon appears under .relay-origin with a .relay-badge. Use the same key after renaming.
+   - A list's .pane-state has data-state="loading", "empty" or "failed". The text is a
+     paragraph, with an optional small error and retry action. Keep the list's left edge.
+   - .finished-find and .finished-list live in the same sheet. Keep the list's original
+     height when filtering. Use .finished-none for an empty search result.
+   - .decision.open shows the question and short notes. A .decision.answered is a
+     details element with the question and answer in .decision-done-copy.
    - .sheet-dialog[data-dialog="palette"] contains .palette-search, .palette-results.stack
      and .palette-keys. Apply .more / .scrolled only to the dialog's scrolling .stack.
    - .task-ref keeps the number outside the truncated label. .event-line contains an

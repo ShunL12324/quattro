@@ -97,11 +97,11 @@
   const elapsed = (seconds) => seconds < 60 ? "刚刚" : seconds < 3600
     ? `${Math.floor(seconds / 60)} 分钟` : `${Math.floor(seconds / 3600)} 小时`;
   const context = ([used, size]) => (size ? `${Math.round((used / size) * 100)}%` : amount(used));
-  const metrics = (run) => `<span class="metrics">
-    <span><b data-steps>${run.steps}</b> 步</span>
+  const metrics = (run, showSteps = true) => `<span class="metrics">
+    ${showSteps ? `<span><b data-steps>${run.steps}</b> 步</span>` : ""}
     ${
       run.tokens
-        ? `<span title="本轮共 ${fmt(sum(run.tokens))} tokens"><b>${amount(sum(run.tokens))}</b> tokens</span>`
+        ? `<span title="本轮共 ${fmt(sum(run.tokens))} tokens"><b data-tokens>${amount(sum(run.tokens))}</b> tokens</span>`
         : run.context
           ? `<span>上下文 <b>${context(run.context)}</b></span>`
           : ""
@@ -160,7 +160,7 @@
   };
   const waits = {
     process: { icon: "process", label: "等 cargo build", when: "12分钟前" },
-    card: { icon: "clock", label: "等 #104：群资料库支持浏览、编辑和恢复版本", when: "5分钟前" },
+    card: { icon: "clock", label: "等 #104：知识库支持浏览、编辑和恢复版本", when: "5分钟前" },
     wakeup: { icon: "wake", label: "等头像导出", when: "8分钟后" },
     review: { icon: "stage-review", label: "等负责人审核 #105", when: "3分钟前" },
     boss: { icon: "beacon", label: "待你决定 #111", when: "7分钟前" },

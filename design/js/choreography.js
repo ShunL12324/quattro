@@ -1,6 +1,6 @@
 /* Timelines run on the actual controls in both the guide and the desktop. */
 (() => {
-  const { $, all, i, esc, animate, reduced, token } = Q;
+  const { $, all, i, animate, reduced } = Q;
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, reduced() ? 0 : ms));
   const finishMotion = () => {
     for (const animation of document.getAnimations()) {
@@ -19,31 +19,6 @@
       "ease",
       lag,
     );
-  }
-
-  function streamText(message, start = 0) {
-    if (reduced()) return;
-    const body = $(".text", message);
-    const segmenter = new Intl.Segmenter("zh-CN", { granularity: "word" });
-    let lag = start;
-    for (const node of [...body.childNodes]) {
-      if (node.nodeType === Node.TEXT_NODE) {
-        const parts = Array.from(segmenter.segment(node.textContent), ({ segment }) => {
-          const part = document.createElement("span");
-          part.textContent = segment;
-          return part;
-        });
-        node.replaceWith(...parts);
-        for (const part of parts) {
-          reveal(part, lag);
-          lag += parseFloat(token("beat"));
-        }
-      } else {
-        reveal(node, lag);
-        lag += 100;
-      }
-    }
-    reveal($(".steps", message), lag);
   }
 
   // Measure before and after changing the label. The trailing edge stays fixed.
@@ -67,48 +42,32 @@
   async function respond(button) {
     const card = button.closest(".decision"),
       app = card.closest(".desktop");
-    if (!card.classList.contains("open")) return;
+    if (card.inert || !card.classList.contains("open")) return;
     const index = Number(card.dataset.request);
-    const choice = $("[data-choice][aria-pressed=true]", card);
+    const choice = $("[data-choice][aria-checked=true]", card);
     const reply = $(".decision-reply", card);
     const label = choice ? Q.requests[index].choices[choice.dataset.choice] : reply.value.trim();
     if (!label) return;
-    card.classList.remove("open");
     card.setAttribute("aria-busy", "true");
     card.inert = true;
     await verify(button, "正在提交答复", "已答复");
-    await delay(300);
     if (!card.isConnected) return;
     app?.inbox?.answers.set(index, label);
     const start = card.offsetHeight;
-    const old = (choice || reply).getBoundingClientRect();
-    card.className = "decision answered";
-    card.dataset.state = "answered";
-    card.removeAttribute("aria-busy");
-    card.inert = false;
-    card.innerHTML = Q.answerSummary(index, label);
+    const result = document.createRange().createContextualFragment(Q.answerSummary(index, label)).firstElementChild;
+    card.replaceWith(result);
     app?.refreshDecisions?.();
-    const dest = $(".line", card);
-    const dy = old.top - dest.getBoundingClientRect().top;
     animate(
-      card,
+      result,
       [
-        { height: start + "px", borderRadius: "24px" },
-        { height: card.offsetHeight + "px", borderRadius: "18px" },
+        { height: start + "px", borderRadius: Q.token("decision-radius") },
+        { height: result.offsetHeight + "px", borderRadius: Q.token("decision-answered-radius") },
       ],
       "shift",
       "flow",
     );
-    animate(
-      dest,
-      [
-        { translate: "0 " + dy + "px", opacity: 0.35 },
-        { translate: "none", opacity: 1 },
-      ],
-      "shift",
-      "flow",
-    );
-    Q.iconMotion($("svg", card), true);
+    reveal($(".decision-done", result));
+    Q.iconMotion($("svg", result), true);
   }
 
   async function storeFile(app, sheet) {
@@ -140,7 +99,7 @@
   function updateRun(host) {
     const total = Q.tokenSum(latest.tokens);
     for (const step of all('[data-name="kai"] [data-steps]', host)) Q.roll(step, latest.steps);
-    for (const count of all('[data-name="kai"] .metrics>span:nth-child(2) b, [data-name="kai"] [data-tokens]', host)) {
+    for (const count of all('[data-name="kai"] [data-tokens]', host)) {
       Q.roll(count, Q.amount(total));
       count.setAttribute("aria-label", total.toLocaleString("en-US") + " tokens");
     }
@@ -177,33 +136,17 @@
     const append = (html) => {
       thread.insertAdjacentHTML("beforeend", html);
       const row = thread.lastElementChild;
-      animate(
-        row,
-        [
-          { height: "0px", opacity: 0 },
-          { height: row.offsetHeight + "px", opacity: 1 },
-        ],
-        "shift",
-        "flow",
-      );
+      Q.arrive(row);
       return row;
     };
     if (!(await wait(900))) return;
     await storeFile(app, $(".sheet", thread));
     if (!(await wait(500))) return;
     Q.show(app, "chat");
-    streamText(
-      append(
-        Q.message(
-          "mira",
-          `已存入 ${Q.btn("四季布偶.svg", "libraryDoc", "", "ref")}。两台电脑的校验值一致。`,
-          "14:21",
-        ),
-      ),
-    );
+    append(Q.message("mira", `已存入 ${Q.btn("四季布偶.svg", "libraryDoc", "", "ref")}。两台电脑的校验值一致。`, "14:21"));
     if (!(await wait(1330))) return;
     updateRun(app);
-    streamText(append(Q.message("kai", "恢复成功，两台电脑都收到了新版本。", "14:25", Q.steps(latest, false))));
+    append(Q.message("kai", "恢复成功，两台电脑都收到了新版本。", "14:25", Q.steps(latest, false)));
     // kai's turn ends: its row goes back to one line (name and role)
     for (const row of all('.team-list .member[data-name="kai"]', app)) {
       Q.reshape(row, () => {
@@ -225,5 +168,5 @@
     if (!(await wait(850))) return;
     $("[data-act=answer]", question)?.click();
   }
-  Object.assign(Q, { delay, finishMotion, streamText, verify, respond, storeFile, updateRun, story });
+  Object.assign(Q, { delay, finishMotion, verify, respond, storeFile, updateRun, story });
 })();

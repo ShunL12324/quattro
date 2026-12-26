@@ -20,9 +20,7 @@
   function listing({ docs } = Q.library()) {
     const items = docs.filter((d) => d.path);
     const add = () => btn("新建", "createDoc", "plus", "mini") + btn("添加文件", "upload", "attach", "mini ghost");
-    if (!items.length) return `<div class="library-empty stack">
-      ${i("library", 24)}<h3>还没有资料</h3>
-      <div class="line wrap">${add()}</div></div>`;
+    if (!items.length) return Q.paneState("还没有知识条目", "empty", "", `<div class="line wrap">${add()}</div>`);
     const groups = new Map();
     for (const item of items) {
       const dir = Q.parentFolder(item.path);
@@ -60,18 +58,18 @@
     "桌面端 0.1.19.md": [
       "桌面端 0.1.19",
       "远端文件可以下载到当前电脑。",
-      "群资料支持按文件夹浏览、编辑和恢复旧版本。",
+      "知识库支持按文件夹浏览、编辑和恢复旧版本。",
     ],
   };
   const files = {
     "design.html": "&lt;title&gt;Quattro · 设计系统&lt;/title&gt;",
     "Cargo.toml": '[workspace]\nmembers = ["crates/quattro"]',
-    "README.md": "# Quattro\n\n在一个群里和你的团队一起工作。",
+    "README.md": "# Quattro\n\n在一个项目里和你的团队一起工作。",
   };
   const changes = {
     "library.css": [".document { padding: 8px }", ".document { padding: 12px }"],
     "zh-CN.json": ["", '"restore": "恢复旧版本"'],
-    支持浏览群资料: ["", "LibraryTab.tsx · library.css"],
+    支持浏览知识库: ["", "LibraryTab.tsx · library.css"],
     添加版本记录: ["", "store.rs · api.rs"],
   };
   function article(id = "四季布偶.svg", { docs } = Q.library()) {
@@ -98,11 +96,11 @@
   function groupSettings() {
     return `<div class="stack listing group-settings">
       <div class="stack group-fields">
-        <label class="field"><span class="lbl">群名</span><input class="input" name="name" required></label>
+        <label class="field"><span class="lbl">项目名</span><input class="input" name="name" required></label>
         <div class="field">
           <span class="lbl line">工作目录${Q.help("工作目录", "成员在此开始工作，也能读写本机其他目录。")}</span>
           <input class="input directory" name="cwd" aria-label="工作目录" required spellcheck="false">
-          <small class="help" hidden>请在群所在的电脑上修改。</small>
+          <small class="help" hidden>请在项目所在的电脑上修改。</small>
         </div>
         <div class="field">
           <span class="lbl line">接力上限${Q.help("接力上限", "你不在时，成员之间可连续唤醒的次数。达到上限就停下等你。")}</span>
@@ -110,14 +108,14 @@
           <span role="alert" id="budget-error" class="alert"></span>
         </div>
         <div class="field" data-local>
-          <span class="lbl line">消息通道${Q.help("消息通道", "负责人可推送消息到你的手机。你在手机上的回复会进这个群。")}</span>
+          <span class="lbl line">消息通道${Q.help("消息通道", "负责人可推送消息到你的手机。你在手机上的回复会进这个项目。")}</span>
           ${Q.choice("消息通道", [
             { id: "", name: "不接入" },
             { id: "wechat", name: "微信" },
             { id: "feishu", name: "飞书", tag: "未登录", note: true },
           ], "", 'name="channel"')}
         </div>
-        <div class="line" data-local><span class="fill"></span>${Q.actions("群操作", [["删除群…", "deleteGroup", "trash", "D"]])}</div>
+        <div class="line" data-local><span class="fill"></span>${Q.actions("项目操作", [["删除项目…", "deleteGroup", "trash", "D"]])}</div>
       </div>
     </div>`;
   }
@@ -129,7 +127,7 @@
     const key = app.groupKey;
     const values = app.groupPrefs.get(key) ?? {
       name: key,
-      cwd: (remote ? "/Users/Shun/Projects/" : "C:\\Projects\\") + (key === "Quattro" ? "quattro" : key),
+      cwd: (remote ? "/Users/demo/Projects/" : "C:\\Projects\\") + (key === "Quattro" ? "quattro" : key),
       budget: "30",
       channel: "",
     };
@@ -190,7 +188,7 @@
   function changeList(clean) {
     return `<div class="stack listing change-list">
       ${branchLine("quattro", clean ? "master" : "q/104-library-tab", "C:\\Projects\\quattro")}
-      ${clean ? `<div class="panel-note line">${i("check", 16)}已全部提交</div>`
+      ${clean ? Q.paneState("已全部提交")
         : file("LibraryTab.tsx", "file", "diff", "+54  −8") + file("library.css", "file", "diff", "+32  −2") + file("zh-CN.json", "file", "diff", "+18")}
       ${clean ? "" : branchLine("q/105-save", "q/105-save", "C:\\Projects\\quattro.worktrees\\105-save") + file("library.css", "file", "diff", "+4  −2")}
     </div>`;
@@ -203,7 +201,7 @@
       changes: () => changeList(false),
       changesClean: () => changeList(true),
       graph: () => `<div class="stack listing change-list"><h4>最近提交</h4>
-        ${file("支持浏览群资料", "", "diff", "", "a42f3c9")}${file("添加版本记录", "", "diff", "", "c8df972")}</div>`,
+        ${file("支持浏览知识库", "", "diff", "", "a42f3c9")}${file("添加版本记录", "", "diff", "", "c8df972")}</div>`,
       diff: () => Q.diff(id, changes[id]),
       files: () => Q.browser(),
       preview: () =>
@@ -259,8 +257,8 @@
         <p class="dim">请退出 Quattro 后重新打开。</p>
         <details class="extra-info"><summary class="line">${i("chevron-right", 14)}错误详情</summary><div class="boot-reason line">${i("warning", 16)}<pre tabindex="0" aria-label="错误详情">后台 20 秒内没在端口 47821 上启动，详情见 ~/.quattro/daemon.log。</pre></div></details>
       </div>`;
-    return `<div class="blank stack">${QLogo.mark({ size: 54 })}<h1>还没有群</h1>
-      ${btn("新建群", "new", "plus", "primary")}</div>`;
+    return `<div class="blank stack">${QLogo.mark({ size: 54 })}<h1>还没有项目</h1>
+      ${btn("新建项目", "new", "plus", "primary")}</div>`;
   }
   Object.assign(Q, { row, content, profile, empty, bindGroup });
 })();

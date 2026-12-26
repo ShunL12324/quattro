@@ -36,7 +36,7 @@
       `<div class="spread row-setting"><span class="line">自定义提示${Q.help("自定义提示", "每轮附加到系统提示后。例如，每轮结束时列出改动的文件。")}</span>
        <textarea class="input" rows="2" aria-label="自定义提示"></textarea></div>`,
       row("会话", btn("新会话", "resetSession", "retry", "mini reset-session"), "新会话会清空上下文"),
-      name === "lead" ? "" : row("群成员", btn("移出群", "removeMember", "trash", "mini ghost destructive")),
+      name === "lead" ? "" : row("项目成员", btn("移出项目", "removeMember", "trash", "mini ghost destructive")),
     );
   }
   function modelChanged(container, engineChanged = false) {
@@ -83,24 +83,25 @@
     const body = [
       section("前往", [
         ...groups.map((row) => option(Q.groupIcon(row.dataset.group), $(".clip", row).textContent,
-          row.matches(".selected") ? "当前群" : "群", "group", `data-group="${Q.esc(row.dataset.group)}"`)),
-        option(i("library"), "群资料", "侧栏", "tab", 'data-key="library"'),
+          row.matches(".selected") ? "当前项目" : "项目", "group", `data-group="${Q.esc(row.dataset.group)}"`)),
+        option(i("library"), "知识", "侧栏", "tab", 'data-key="library"'),
         option(i("dial"), "远程控制", "设置", "remote"),
       ]),
       section("成员", Q.roster(app.dataset.page).map(([name]) => option(
-        av(name, 20), name === "lead" ? name : name + " · " + Q.team[name][1], name === "lead" ? "负责人" : "成员", "profile", `data-name="${name}"`))),
+        av(name, 20), Q.shownName(name) + " · " + Q.team[name][1], "", "profile", `data-name="${name}"`))),
       section("任务", Q.cards.map(([id, title, owner, stage]) => option(
         i("tasks"), `#${id} ${title} · ${owner}`, Q.stages[stage][1], "task", `data-id="${id}"`))),
       section("消息", messages.map((el, index) => option(
-        i("chat"), $(".text", el).textContent.trim().replace(/\s+/g, " "), el.dataset.name, "findMessage", `data-index="${index}"`))),
+        i("chat"), $(".text", el).textContent.trim().replace(/\s+/g, " "), Q.shownName(el.dataset.name), "findMessage", `data-index="${index}"`))),
     ];
     const input = `<div class="palette-search line">${i("search", 18)}
-      <input placeholder="搜索群、成员、任务和消息" aria-label="搜索" role="combobox" aria-autocomplete="list" aria-expanded="true" data-filter></div>`;
+      <input placeholder="搜索项目、成员、任务和消息" aria-label="搜索" role="combobox" aria-autocomplete="list" aria-expanded="true" data-filter></div>`;
     const hints = `<div class="palette-keys line">${Q.keycap("↑")}${Q.keycap("↓")}选择 ${Q.keycap("↵")}打开 <span class="fill"></span>${Q.keycap("Esc")}关闭</div>`;
     return ["搜索", `<div class="palette-results stack" role="listbox" aria-label="搜索结果">${body.join("")}
       <small class="center" role="status" hidden>没有匹配的结果</small></div>`, hints, input];
   }
   const dialogs = {
+    finished: Q.finishedWindow,
     settings: (app) => [
       "设置",
       panel("", row("Quattro 0.1.20",
@@ -151,24 +152,24 @@
         "工作室 · Windows",
         row("允许其他电脑连接", toggle("允许连接", Q.prefs.allowRemote, "allowRemote")),
         row("已授权的设备", btn("生成连接码", "invite", "plus", "mini")),
-        row("Shun 的 MacBook", btn("撤销授权", "revoke", "", "mini destructive", Q.tip("上次访问 · 今天 14:21"))),
+        row("工作室的 MacBook", btn("撤销授权", "revoke", "", "mini destructive", Q.tip("上次访问 · 今天 14:21"))),
       ) +
         panel(
           "其他电脑",
           app.hasAttribute("data-forgotten")
             ? "<small>还没有连接其他电脑</small>"
             : row(
-                "Shun 的 MacBook",
-                `<div class="line">${app.dataset.page === "offline" ? "" : btn("查看群", "remoteGroup", "arrow-right", "mini")}${btn("忘记", "forgetHost", "", "mini ghost")}</div>`,
+                "工作室的 MacBook",
+                `<div class="line">${app.dataset.page === "offline" ? "" : btn("查看项目", "remoteGroup", "arrow-right", "mini")}${btn("忘记", "forgetHost", "", "mini ghost")}</div>`,
                 app.dataset.page === "offline" ? "离线" : "已连接",
               ),
         ) +
         `<div class="spread">${btn("设置", "settings", "reply", "ghost")}${btn("连接其他电脑", "pair", "link", "primary")}</div>`,
     ],
     palette,
-    logout: () => ["退出微信登录？", "退出后，群消息将不再同步到微信。", footer("退出登录")],
+    logout: () => ["退出微信登录？", "退出后，项目消息将不再同步到微信。", footer("退出登录")],
     new: () => [
-      "新建群",
+      "新建项目",
       `<div class="field">
         <div class="lbl line"><label for="new-dir">工作目录</label>${Q.help("工作目录", "成员在此开始工作。想先看方案，可以告诉负责人「先给方案，等我同意再改」。")}</div>
         <div class="input-row">
@@ -177,11 +178,11 @@
         </div>
         <span class="help line"><span id="dir-access">成员也能读写其他目录</span><span role="alert" class="alert" id="dir-error"></span></span>
       </div>
-      <label class="field"><span class="lbl">群名</span><input class="input" data-group-name placeholder="默认取目录名"></label>` +
+      <label class="field"><span class="lbl">项目名</span><input class="input" data-group-name placeholder="默认取目录名"></label>` +
         panel(`<span class="line">负责人${Q.help("负责人", "负责接收消息、拆分任务和安排成员。可直接使用默认设置。")}</span>`,
           setupFields("claude"),
         ),
-      footer("建群"),
+      footer("新建项目"),
     ],
     recruit: () => [
       "添加成员",
@@ -192,17 +193,17 @@
     art: () => ["四季布偶.svg", sheet()],
     stop: () => ["停止本轮工作？", "已经写入的改动会保留。" + footer("停止")],
     deleteGroup: (app) => [
-      `删除群「${Q.esc($(".group-head h2", app).textContent)}」？`,
+      `删除项目「${Q.esc($(".group-head h2", app).textContent)}」？`,
       "成员、消息和看板会一起删除。工作目录里的文件不受影响。" +
         `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("删除", "confirm", "", "destructive")}</div>`,
     ],
     removeMember: (app) => [
-      `将 ${$(".profile-in", app).dataset.name} 移出群？`,
+      `将 ${$(".profile-in", app).dataset.name} 移出项目？`,
       "正在进行的工作会停止，聊天记录会保留。名下任务需要由负责人重新分派。" +
-        `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("移出群", "confirm", "", "destructive")}</div>`,
+        `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("移出项目", "confirm", "", "destructive")}</div>`,
     ],
     docMenu: (app) => ["资料操作", Q.docMenu(app)],
-    deleteDoc: () => ["删除这份资料？", "删除后，群内成员将无法再从资料库打开它。",
+    deleteDoc: () => ["删除这份资料？", "删除后，项目内成员将无法再从资料库打开它。",
       `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("删除", "confirm", "", "destructive")}</div>`],
     editDoc: (app) => [
       "编辑资料",
@@ -270,7 +271,7 @@
     }
     rows.forEach((row, i) => {
       row.id = list.id + "-" + i;
-      row.setAttribute("aria-label", $(".clip", row).textContent + " · " + $(".result-kind", row).textContent);
+      row.setAttribute("aria-label", [$(".clip", row).textContent, $(".result-kind", row).textContent].filter(Boolean).join(" · "));
       row.addEventListener("pointermove", () => {
         if (row.getAttribute("aria-selected") !== "true") pick(row);
       });
@@ -349,6 +350,7 @@
     const dialog = $(".sheet-dialog", app);
     if (key === "new") bindNewGroup(dialog);
     if (key === "palette") bindPalette(dialog);
+    if (key === "finished") Q.bindFinished(dialog);
     // Let the platform's scrollbar occupy the dialog padding, keeping the title
     // and fields aligned on both classic and overlay scrollbars.
     const scroller = $(":scope > .stack", dialog);
@@ -367,11 +369,9 @@
     dialog.stopEdges = () => edges.disconnect();
     updateEdges();
     if (old) {
-      dialog.parentElement.style.animation = dialog.style.animation = "none";
+      dialog.parentElement.classList.add("replaced");
       Q.animate(dialog, [{ height: start + "px" }, { height: dialog.offsetHeight + "px" }], "shift", "flow");
-      if (!search) Q.arrive($("h2", dialog), 12, 0);
     }
-    Q.cascade(Q.all(":scope > .stack > *", dialog), 50);
     dialog.tabIndex = -1;
     ($("input,textarea", dialog) || dialog).focus({ preventScroll: true });
   }
