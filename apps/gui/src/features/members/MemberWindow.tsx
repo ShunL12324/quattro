@@ -19,6 +19,7 @@ import { amount, currentAction, tokenSum, useLiveRun, useRunSeconds, waitingText
 import { ActionLine, Duration, RunMetrics, Usage } from "../runs/RunParts";
 import { CardLink } from "../tasks/TaskLinks";
 import { usePart } from "../tasks/usePart";
+import { useAsked } from "./asked";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
 import { RunLog } from "./RunLog";
 
@@ -40,6 +41,7 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
   const m = members.find((x) => x.name === name);
   const known = useStore((s) => s.members[groupId] !== undefined);
   const forms = useForms(members);
+  const asked = useAsked(groupId, m, actions.closeMember);
   const thread = useStore((s) => {
     const g = s.groups.find((x) => x.id === groupId);
     return g && several(s.groups, groupId) ? threadTitle(g) : null;
@@ -314,9 +316,13 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
         ? t("list.error")
         : m.status === "stopped"
           ? t("list.stopped")
-          : waiting
-            ? waitingText(waiting)
-            : t("idle.plain");
+          : asked?.text
+            ? t("row.asks")
+            : waiting
+              ? waitingText(waiting)
+              : t("idle.plain");
+  // (the question last: it may be long, and is cut there)
+  const about = [elsewhere && thread, asked?.text].filter((text): text is string => !!text);
   const lastContext =
     m.status !== "working" && runs[0]?.context && runs[0].engine === m.engine && m.session_id ? runs[0].context : null;
 
@@ -341,19 +347,25 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
                 </span>
               )}
             </div>
-            <span className="profile-state clip" {...tip(statusLabel, { clipped: true })}>
+            <span className="profile-state clip" {...tip([statusLabel, ...about].join(" · "), { clipped: true })}>
               <span className={`state-word ${statusTone}`}>{statusLabel}</span>
-              {elsewhere && thread !== null && ` · ${thread}`}
+              {about.map((text) => ` · ${text}`)}
             </span>
           </div>
         </div>
       }
       tools={
-        (m.status === "error" || m.status === "stopped") && (
-          <button type="button" className="btn mini" disabled={busyAct !== null} onClick={() => void act("retry")}>
-            <Icon name="retry" size={14} />
-            {t("common:action.retry")}
+        asked ? (
+          <button type="button" className="btn mini" onClick={asked.answer}>
+            {t("row.answer")}
           </button>
+        ) : (
+          (m.status === "error" || m.status === "stopped") && (
+            <button type="button" className="btn mini" disabled={busyAct !== null} onClick={() => void act("retry")}>
+              <Icon name="retry" size={14} />
+              {t("common:action.retry")}
+            </button>
+          )
         )
       }
     >
