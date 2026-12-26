@@ -296,6 +296,38 @@ pub fn not_finished(c: &Card, all: &[Card]) -> Vec<String> {
         .collect()
 }
 
+/// For who adds `c`: the open cards its text names without a link either way, and how to link them.
+pub fn not_linked(c: &Card, all: &[Card]) -> Option<String> {
+    // everything that comes before it, or after it
+    let reach = |next: fn(&Card) -> &Vec<i64>| {
+        let mut seen = vec![c.id];
+        let mut i = 0;
+        while let Some(id) = seen.get(i).copied() {
+            let new = all.iter().filter(|x| x.id == id).flat_map(next).filter(|n| !seen.contains(n));
+            let new: Vec<i64> = new.copied().collect();
+            seen.extend(new);
+            i += 1;
+        }
+        seen
+    };
+    let linked = [reach(|x| &x.after), reach(|x| &x.unblocks)].concat();
+    let named: Vec<&Card> = all
+        .iter()
+        .filter(|x| x.status != "done" && !linked.contains(&x.id) && c.parent != Some(x.id) && x.parent != Some(c.id))
+        .filter(|x| [&c.title, &c.body].iter().any(|t| crate::fork::names_card(t, x.id)))
+        .collect();
+    if named.is_empty() {
+        return None;
+    }
+    let list = |of: fn(i64) -> String, by: &str| named.iter().map(|x| of(x.id)).collect::<Vec<_>>().join(by);
+    Some(format!(
+        "names {} without a link. If it cannot be finished before: quattro card link {} --after {}",
+        list(|id| format!("#card-{id}"), ", "),
+        c.id,
+        list(|id| id.to_string(), ",")
+    ))
+}
+
 /// Messages for a member that arrive while its turn is running (engines that take input mid-turn).
 pub fn live(messages: &[Message]) -> String {
     let mut s = String::from("[quattro] New messages while you work (oldest first):\n");
@@ -869,6 +901,40 @@ mod tests {
             false,
         );
         assert!(line.contains("[sent to web (delivered), x@pc (held)] hi"), "{line}");
+    }
+
+    /// A new card that names an open card without a link says so, and how to link it.
+    #[test]
+    fn a_new_card_hears_what_it_names_without_a_link() {
+        let db = crate::store::Store::memory();
+        let g = db.create_group("shop", "/p").unwrap().id;
+        let config = crate::store::MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        db.create_member(g, "lead", true, &config).unwrap();
+        let add = |body: &str, parent: Option<i64>, after: &[i64]| {
+            db.create_card(g, "Step", body, None, "lead", parent, after).unwrap().0.id
+        };
+        let hint = |id: i64| {
+            let all = db.cards(g).unwrap();
+            not_linked(all.iter().find(|c| c.id == id).unwrap(), &all)
+        };
+        let a = add("", None, &[]);
+        let b = add("", None, &[a]);
+        let other = add("", None, &[]);
+        let c = add(&format!("Uses #card-{a} and #card-{other}, not #card-{a}99."), None, &[]);
+        assert_eq!(
+            hint(c).unwrap(),
+            format!(
+                "names #card-{a}, #card-{other} without a link. If it cannot be finished before: quattro card link {c} \
+                 --after {a},{other}"
+            )
+        );
+        // linked, also through another card; its parent; itself; nothing named
+        assert_eq!(hint(add(&format!("#card-{a} #card-{b}"), None, &[b])), None);
+        assert_eq!(hint(add(&format!("part of #card-{other}"), Some(other), &[])), None);
+        assert_eq!(hint(b), None);
+        // finished
+        db.sql(&format!("UPDATE cards SET status = 'done' WHERE id IN ({a}, {other})"));
+        assert_eq!(hint(c), None);
     }
 
     #[test]
