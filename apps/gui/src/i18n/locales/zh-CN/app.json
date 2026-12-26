@@ -264,9 +264,18 @@
   "space": {
     "title": "工作中的成员",
     "back": "全部 thread",
-    "after": "在 {{name}} 之后",
-    "done_other": "{{count}} 个已完成",
     "holds": "「{{thread}}」在等它",
-    "shares_other": "和「{{thread}}」共用 {{count}} 个文件"
+    "shares_other": "和「{{thread}}」共用 {{count}} 个文件",
+    "blocked": "受阻",
+    "handed": "已交付",
+    "nobody": "还没有人做",
+    "count_other": "{{count}} 步中已完成 {{done}} 步",
+    "past_other": "{{count}} 个已完成",
+    "held": {
+      "ask": "「{{step}}」在等你",
+      "bad": "「{{step}}」受阻",
+      "handed": "「{{step}}」已交付，等待验收",
+      "long": "目标在等：{{step}}"
+    }
   }
 }

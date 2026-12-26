@@ -291,12 +291,22 @@ export interface Resources {
     "space": {
       "title": "Members at work";
       "back": "All threads";
-      "after": "After {{name}}";
-      "done_one": "{{count}} done";
-      "done_other": "{{count}} done";
       "holds": "“{{thread}}” waits for this";
       "shares_one": "{{count}} file shared with “{{thread}}”";
       "shares_other": "{{count}} files shared with “{{thread}}”";
+      "blocked": "Blocked";
+      "handed": "Handed in";
+      "nobody": "Nobody on it";
+      "count_one": "{{done}} of {{count}} step finished";
+      "count_other": "{{done}} of {{count}} steps finished";
+      "past_one": "{{count}} finished";
+      "past_other": "{{count}} finished";
+      "held": {
+        "ask": "“{{step}}” waits for you";
+        "bad": "“{{step}}” is blocked";
+        "handed": "“{{step}}” is handed in and not accepted yet";
+        "long": "Holds up the goal: {{step}}";
+      };
     };
   };
   "changes": {

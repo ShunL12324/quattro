@@ -1,8 +1,7 @@
-// Lines over the picture: which task waits for which, and from further away which thread waits for which.
-import { type Box, mix, smooth } from "./camera";
+// Lines over the picture: which thread waits for which.
+import { type Box, mix } from "./camera";
 import type { Link } from "./model";
 import { ease } from "./motion";
-import { blockBox } from "./names";
 import type { Now, Things, Thread } from "./things";
 
 type Point = [number, number];
@@ -68,46 +67,23 @@ export function drawArrows(
   };
 
   const seen = new Set<string>();
-  const past = (key: string, tries: Point[][], alpha: number, blocks: Box[] = []) => {
+  const past = (key: string, tries: Point[][], alpha: number) => {
     seen.add(key);
     const way = ways.get(key) ?? { way: -1, alpha: 0 };
     ways.set(key, way);
-    const free = tries.findIndex((points) => !crosses(points, words) && !crosses(points, blocks, 0));
+    const free = tries.findIndex((points) => !crosses(points, words));
     // (another way, or none at this moment: the old line is gone at once, the new one comes softly)
     if (free !== way.way) way.alpha = 0;
     way.way = free;
     if (free >= 0) draw(tries[free], ease(way, "alpha", alpha, 0.09));
   };
 
-  for (const o of things.jobs.values()) {
-    if (!o.live || o.old) continue;
-    for (const id of o.job.after) {
-      const b = things.jobs.get(id);
-      if (!b?.live || b.old || b.h !== o.h) continue;
-      const alpha = 0.75 * o.show * Math.min(o.dim, b.dim) * smooth(0.8, 1, o.h.open);
-      if (alpha < 0.03) continue;
-      const to = (x: number) => n.eye.at(b.x + x, b.top, b.z - b.d / 2 - 4);
-      const right = [66, 72, 78, 84, 90].map((x) => [n.eye.at(o.x + x, 0, o.z), to(Math.min(50, x - 16))]);
-      // (or down beside the words, and in from the side)
-      const round = [78, 90, 105, 120, 135, 150, 165, 180, 195, 210].map((x) => [
-        n.eye.at(o.x + 60, 0, o.z),
-        n.eye.at(o.x + x, 0, o.z),
-        n.eye.at(o.x + x, 0, b.z - 8),
-        n.eye.at(b.x + (b.x > o.x ? -58 : 58), 0, b.z - 8),
-      ]);
-      const left = [-62, -70].map((x) => [n.eye.at(o.x + x, 0, o.z), to(-46)]);
-      const blocks = [...things.jobs.values()]
-        .filter((q) => q !== o && q !== b && q.h === o.h && q.live && !q.old)
-        .map((q) => blockBox(q, n));
-      past(`${o.id}>${b.id}`, [...right, ...round, ...left], alpha, blocks);
-    }
-  }
   for (const l of links) {
     if (l.waits === undefined) continue;
     const a = things.threads.get(l.waits);
     const b = things.threads.get(l.a === l.waits ? l.b : l.a);
     if (!a?.live || !b?.live) continue;
-    const alpha = 0.9 * Math.min(a.a, b.a) * (1 - alone) * Math.max(whole, 1 - Math.max(a.open, b.open));
+    const alpha = 0.9 * Math.min(a.dim, b.dim) * (1 - alone) * Math.max(whole, 1 - Math.max(a.open, b.open));
     if (alpha < 0.03) continue;
     const [dx, dz] = [b.x - a.x, b.z - a.z];
     const way = Math.hypot(dx, dz) || 1;

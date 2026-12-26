@@ -1,14 +1,18 @@
-// What stands in the space between two pictures: the threads, tasks and people of the model with where they are now,
+// What stands in the space between two pictures: the threads with their maps, and the people, with where they are now,
 // and one step of their way there. A picture is drawn from them; the words (names.ts) read where they are.
 import { Color, type Scene, type Texture } from "three";
 
-import { clamp, type Eye, mix, smooth, type View } from "./camera";
-import { air, Figure, Lens, type Palette, Task } from "./glass";
-import { BLOCK, type Place, type Spot } from "./layout";
-import type { Job, Model, One, Slot, Zone } from "./model";
+import { type Eye, mix, smooth, type View } from "./camera";
+import { air, Figure, type Palette } from "./glass";
+import type { Place } from "./layout";
+import type { Model, One, Zone } from "./model";
 import { before, ease, put, still, stir, time } from "./motion";
-import { type Flat, type Lamp, lay, pool, shine, soft } from "./shaders";
+import { type Before, GOAL, PAST, type Route } from "./plan";
+import { type Block, Plot } from "./plot";
+import type { Point, RoutePalette } from "./route";
+import { type Flat, lay, pool, shine, soft } from "./shaders";
 
+export type { Block } from "./plot";
 export interface Thread {
   kind: "thread";
   id: number;
@@ -21,68 +25,36 @@ export interface Thread {
   z: number;
   w: number;
   d: number;
+  /** How large its map lies there. */
+  k: number;
   a: number;
-  /** How far it is opened: 0 a closed lens, 1 its people and tasks. */
+  /** How near one is: 0 only its name, 1 its steps have theirs. */
   open: number;
   dim: number;
-  may?: number;
   ref?: number;
-  level?: number;
   stuck?: number;
   hot?: number;
   clear?: number;
   pool: Flat;
-  lens: Lens;
+  plot: Plot;
 }
-export interface Block {
-  kind: "job";
-  id: number;
-  job: Job;
-  h: Thread;
-  live: boolean;
-  old: boolean;
-  /** Its place among the finished ones. */
-  i: number;
-  to: Spot & { w: number; d: number };
-  born: number;
-  x: number;
-  z: number;
-  w: number;
-  d: number;
-  a: number;
-  y: number;
-  /** Its height now, and where its upper side is. */
-  high: number;
-  top: number;
-  show: number;
-  dim: number;
-  core?: number;
-  gold?: number;
-  bad?: number;
-  past?: number;
-  hot?: number;
-  look: Task;
-}
+type Spot = [x: number, y: number, z: number];
 export interface Person {
   kind: "person";
   name: string;
   one: One;
   h: Thread;
   live: boolean;
-  /** The task they are at; without one they stand at `to`. */
-  host?: Block;
-  to?: Spot;
-  /** Which place that was at the last picture: another one is a way to go. */
-  was?: string;
-  place: string;
+  /** The step they are at, the goal, or null: beside one another on the floor. */
+  step: number | null;
+  /** Where that was at the last picture: another one is a way to go. */
+  was?: { h: Thread; step: number | null };
   born: number;
-  x: number;
-  z: number;
   a: number;
-  dim: number;
-  at?: [number, number, number];
-  trip?: { from: [number, number, number]; since: number; lasts: number; way: number; e: number };
+  at?: Spot;
+  trip?: { from: Spot; since: number; lasts: number; way: number; e: number; path?: (t: number) => Point };
   awake?: number;
+  size: number;
   figure: Figure;
   tail?: Flat;
 }
@@ -100,27 +72,19 @@ export interface Now {
   goal: View;
   all?: View;
   focus: Thread | null;
-  alone: boolean;
-  /** Too low a picture for the people of each thread: from far they stay closed. */
-  closed: boolean;
   hovered: Thing | null;
-  /** What stays clear while something is pointed at. */
-  lit: Set<Thing> | null;
   P: Palette;
+  R: RoutePalette;
   fog: Color;
   dark: boolean;
 }
+export type Maps = Map<number, { route: Route; at: Before }>;
 
-const OLD = { w: 15, d: 12 };
-const heightOf = (lines: number) => (lines ? Math.min(1, Math.log2(1 + lines / 30) / 7) : 0);
 const tint = new Color();
 
 export class Things {
   readonly threads = new Map<number, Thread>();
-  readonly jobs = new Map<number, Block>();
   readonly people = new Map<string, Person>();
-  /** The places in use, with their threads. */
-  slots: { slot: Slot; o: Block | Person; person?: Person; h: Thread }[] = [];
   private sparks: Spark[] = [];
 
   constructor(
@@ -128,66 +92,49 @@ export class Things {
     private env: Texture,
   ) {}
 
-  set(model: Model, places: Map<number, Place>) {
-    for (const all of [this.threads, this.jobs, this.people]) for (const o of all.values()) o.live = false;
-    this.slots = [];
+  /** The steps that are drawn, of all threads. */
+  *steps(): Generator<Block> {
+    for (const h of this.threads.values()) if (h.live) for (const o of h.plot.steps.values()) if (!o.out) yield o;
+  }
+
+  set(model: Model, places: Map<number, Place>, maps: Maps) {
+    for (const all of [this.threads, this.people]) for (const o of all.values()) o.live = false;
     for (const zone of model.zones) {
-      const to = places.get(zone.id)!;
-      const h = this.thread(zone, to);
-      for (const slot of zone.slots) {
-        const at = to.slots.get(slot.key)!;
-        const job = slot.job && this.job(slot.job, h, { ...at, ...BLOCK }, false, 0);
-        const person = slot.one && this.person(slot.one, h, slot.key, job, at);
-        this.slots.push({ slot, o: job ?? person!, person, h });
+      const h = this.thread(zone, places.get(zone.id)!);
+      const { route, at } = maps.get(zone.id)!;
+      h.plot.set(h, route, at.plan);
+      for (const { one, at } of zone.people) {
+        const step = at !== null && route.steps.has(at) ? at : route.goal ? GOAL : null;
+        this.person(one, h, step);
       }
-      if (zone.lead) this.person(zone.lead, h, `lead${zone.id}`, undefined, to.lead);
-      to.done.forEach((at, i) => {
-        // (one that is worked on again stands in front)
-        if (!this.jobs.get(zone.done[i].id)?.live) this.job(zone.done[i], h, { ...at, ...OLD }, true, i);
-      });
     }
   }
 
   private thread(zone: Zone, to: Place): Thread {
     let h = this.threads.get(zone.id);
     if (!h) {
-      const { x, z, w, d } = to;
       h = {
-        ...{ kind: "thread", id: zone.id, zone, live: true, to, x, z, w, d, a: 0, open: 1, dim: 1 },
+        ...{ kind: "thread", id: zone.id, zone, live: true, to, ...to, a: 0, open: 1, dim: 1 },
         pool: pool(),
-        lens: new Lens(this.env),
+        plot: new Plot(this.scene, this.env),
       };
-      this.scene.add(h.pool, h.lens.g);
+      this.scene.add(h.pool);
       this.threads.set(zone.id, h);
     }
-    if (h.a < 0.02) for (const k of ["x", "z", "w", "d"] as const) put(h, k, to[k]);
+    if (h.a < 0.02) for (const k of ["x", "z", "w", "d", "k"] as const) put(h, k, to[k]);
     return Object.assign(h, { zone, to, live: true });
   }
-  private job(job: Job, h: Thread, to: Block["to"], old: boolean, i: number): Block {
-    let o = this.jobs.get(job.id);
-    if (!o) {
-      o = {
-        ...{ kind: "job", id: job.id, job, h, live: true, old, i, to, ...to, born: time() + 0.3 },
-        ...{ a: 0, y: 0, high: 0, top: 0, show: 0, dim: 1 },
-        look: new Task(this.env),
-      };
-      this.scene.add(o.look.g);
-      this.jobs.set(job.id, o);
-    }
-    return Object.assign(o, { job, h, live: true, old, i, to });
-  }
-  private person(one: One, h: Thread, place: string, host?: Block, to?: Spot): Person {
+  private person(one: One, h: Thread, step: number | null) {
     let o = this.people.get(one.name);
     if (!o) {
       o = {
-        ...{ kind: "person", name: one.name, one, h, live: true, place, born: time() + 0.5 },
-        ...{ x: to?.x ?? 0, z: to?.z ?? 0, a: 0, dim: 1 },
+        ...{ kind: "person", name: one.name, one, h, live: true, step, born: time() + 0.3, a: 0, size: 0 },
         figure: new Figure(one.figure, this.env),
       };
       this.scene.add(o.figure.g);
       this.people.set(one.name, o);
     }
-    return Object.assign(o, { one, h, place, host, to, live: true });
+    Object.assign(o, { one, h, step, live: true });
   }
 
   /** Somebody hands their work to somebody else here. */
@@ -204,111 +151,77 @@ export class Things {
 
   /** One step of everything on its way. */
   step(n: Now) {
-    const { P, fog } = n;
-    const eye = n.eye.cam.position;
-    const haze = (x: number, z: number) => 1 - 0.8 * air(Math.hypot(x - eye.x, eye.y, z - eye.z) / n.eye.far);
-    const near = (h: Thread) => Math.min(1, (n.eye.far / Math.hypot(h.x - eye.x, eye.y, h.z - eye.z)) * 1.1);
-
-    const lamps = new Map<Thread, Lamp[]>([...this.threads.values()].map((h) => [h, []]));
-    for (const o of this.jobs.values())
-      if ((o.gold ?? 0) > 0.02)
-        lamps.get(o.h)?.push({ x: o.x - o.h.x, z: o.z - o.h.z, on: (o.gold ?? 0) * o.a, gold: 1 });
-    for (const o of this.people.values())
-      if (o.live && o.at) lamps.get(o.h)?.push({ x: o.at[0] - o.h.x, z: o.at[2] - o.h.z, on: o.awake ?? 0, gold: 0 });
-
-    for (const h of this.threads.values()) {
-      ease(h, "a", h.live ? 1 : 0, 0.2);
-      if (!h.live && h.a < 0.01) {
-        h.pool.material.dispose();
-        h.pool.removeFromParent();
-        h.lens.dispose();
-        this.threads.delete(h.id);
-        continue;
-      }
-      for (const k of ["x", "z", "w", "d"] as const) ease(h, k, h.to[k], 0.22);
-      const { slots } = h.zone;
-      const works = slots.filter((s) => s.one?.does === "work").length;
-      const away = n.alone && h !== n.focus;
-      const may = ease(h, "may", away ? 0 : 1, 0.15);
-      if (h.fit) {
-        const ref = ease(h, "ref", h === n.focus ? Math.min(h.fit.s, n.goal.s) : h.fit.s, 0.2);
-        h.open = may * smooth(0.5, 0.84, Math.exp(n.view.s - ref) * near(h));
-        // (a few threads fit whole, with all that is in them)
-        if (n.all && h.fit.s - n.all.s < 0.2) h.open = 1;
-        if (n.closed) h.open = 0;
-      }
-      const level = ease(h, "level", slots.length ? works / slots.length : 0);
-      const hot = ease(h, "hot", n.hovered === h ? 1 : 0);
-      const stuck = ease(h, "stuck", !works && slots.some((s) => s.one?.does === "wait") ? 1 : 0);
-      const clear = ease(h, "clear", away ? 0.55 : 1);
-      const seen = haze(h.x, h.z);
-      h.dim = seen * clear;
-      const u = h.pool.material.uniforms;
-      h.pool.position.set(h.x, 0.1, h.z);
-      u.s.value.set(h.w + 60, h.d + 60);
-      u.c.value
-        .set(P.island)
-        .lerp(tint.set(P.stuck), stuck * 0.6)
-        .lerp(fog, 1 - seen);
-      u.g.value.set(P.glow).lerp(fog, 1 - seen);
-      u.y.value.set(P.gold);
-      u.a.value = h.a * (0.3 + 0.7 * h.open) * (1 + hot * 0.25);
-      shine(h.pool.material, lamps.get(h)!, 1, 1, 80);
-      h.lens.draw(
-        {
-          ...{ x: h.x, z: h.z, w: h.to.w, d: h.to.d, a: h.a, open: h.open, level, stuck, dim: h.dim },
-          sx: (h.w / h.to.w) * (1 + hot * 0.02),
-          sz: (h.d / h.to.d) * (1 + hot * 0.02),
-          lamps: lamps.get(h)!,
-        },
-        P,
-        fog,
-      );
+    for (const h of this.threads.values()) this.zone(h, n);
+    const beside = new Map<string, number>();
+    for (const o of this.people.values()) {
+      const key = `${o.h.id}/${o.step}`;
+      const nth = beside.get(key) ?? 0;
+      if (o.live) beside.set(key, nth + 1);
+      this.walk(o, n, nth);
     }
-    for (const o of this.jobs.values()) this.block(o, n, haze);
-    for (const o of this.people.values()) this.walk(o, n, haze);
     this.sparks = this.sparks.filter((s) => this.spark(s, n));
   }
 
-  private block(o: Block, n: Now, haze: (x: number, z: number) => number) {
-    const { job, old } = o;
-    if (o.live && o.a < 0.03) for (const k of ["x", "z", "w", "d"] as const) put(o, k, o.to[k]);
-    ease(o, "a", o.live && !before(o.born) ? 1 : 0, 0.15, o.born);
-    if (!o.live && o.a < 0.02) {
-      o.look.dispose();
-      this.jobs.delete(o.id);
+  private zone(h: Thread, n: Now) {
+    const { P, fog } = n;
+    ease(h, "a", h.live ? 1 : 0, 0.2);
+    if (!h.live && h.a < 0.01) {
+      h.pool.material.dispose();
+      h.pool.removeFromParent();
+      h.plot.dispose();
+      this.threads.delete(h.id);
       return;
     }
-    if (o.live) for (const k of ["x", "z", "w", "d"] as const) ease(o, k, o.to[k], 0.22);
-    ease(o, "dim", n.lit && !n.lit.has(o) && !job.asks ? 0.4 : 1);
-    // (colour is the work's: the people stay as they are)
-    const at = (does: One["does"]) => this.slots.some((s) => s.o === o && s.person?.one.does === does);
-    const works = at("work");
-    const bad = ease(o, "bad", at("stuck") && !job.asks ? 1 : 0);
-    const full = old ? 2 + heightOf(job.lines) * 2.5 : 9 + heightOf(job.lines) * 46;
-    ease(o, "high", full);
-    const core = ease(o, "core", job.asks ? 0.9 : bad || works ? 0.55 : 0);
-    const gold = ease(o, "gold", job.asks ? 1 : 0);
-    const past = ease(o, "past", old ? 1 : 0);
-    const hot = ease(o, "hot", n.hovered === o || (n.hovered?.kind === "person" && n.hovered.host === o) ? 1 : 0);
-    // (what waits for the boss is seen in a closed thread too)
-    const { open } = o.h;
-    o.show = o.a * mix(gold, 1, smooth(0.15, 0.85, open));
-    o.y = gold * (1 - open) * 21;
-    o.top = o.high * o.a * o.show + o.y;
-    o.look.draw(
-      {
-        ...{ x: o.x, y: o.y, z: o.z, w: o.to.w, d: o.to.d, full, old, high: o.high },
-        ...{ sx: o.w / o.to.w, sz: o.d / o.to.d, a: o.show, hot, i: o.i, core, gold, bad, past },
-        dim: o.dim * (job.asks ? 1 : haze(o.x, o.z)),
-      },
-      n.P,
-      n.fog,
+    for (const k of ["x", "z", "w", "d", "k"] as const) ease(h, k, h.to[k], 0.24);
+    if (h.fit) {
+      const ref = ease(h, "ref", h === n.focus ? Math.min(h.fit.s, n.goal.s) : h.fit.s, 0.2);
+      h.open = smooth(0.55, 0.9, Math.exp(n.view.s - ref));
+      // (a few threads fit whole, with all that is in them)
+      if (n.all && h.fit.s - n.all.s < 0.15) h.open = 1;
+    }
+    const clear = ease(h, "clear", n.focus && h !== n.focus ? 0 : 1, 0.2);
+    const hot = ease(h, "hot", n.hovered === h ? 1 : 0);
+    const steps = [...h.plot.route.steps.values()];
+    const held = steps.some((s) => s.is === "bad") && !steps.some((s) => s.is === "run");
+    const stuck = ease(h, "stuck", held ? 1 : 0);
+    const eye = n.eye.cam.position;
+    const seen = 1 - 0.8 * air(Math.hypot(h.x - eye.x, eye.y, h.z - eye.z) / n.eye.far);
+    h.dim = seen * clear * h.a;
+
+    h.plot.g.position.set(h.x, 0, h.z);
+    h.plot.g.scale.setScalar(h.k);
+    const lamps = h.plot.draw(h.dim, 1 / (Math.exp(n.view.s) * h.k), n.hovered, P, n.R, fog);
+    const u = h.pool.material.uniforms;
+    h.pool.visible = h.dim > 0.02;
+    h.pool.position.set(h.x, 0.1, h.z);
+    u.s.value.set(h.w, h.d);
+    u.c.value.set(P.island).lerp(tint.set(P.stuck), stuck * 0.6);
+    u.g.value.set(P.glow);
+    u.y.value.set(P.gold);
+    u.a.value = h.dim * mix(1, 0.75, h.open) * (1 + hot * 0.25);
+    shine(
+      h.pool.material,
+      lamps.map((l) => ({ ...l, x: l.x * h.k, z: l.z * h.k })),
+      1,
+      1,
+      95 * h.k,
     );
   }
 
-  private walk(o: Person, n: Now, haze: (x: number, z: number) => number) {
-    const { host, h } = o;
+  /** Where somebody stands: at their step, at the goal, or beside the others on the floor. */
+  private spot({ h, step }: Person, nth: number): { at: Spot; k: number } {
+    const world = (x: number, y: number, z: number): Spot => [h.x + h.k * x, h.k * y, h.z + h.k * z];
+    const o = step === null ? undefined : h.plot.steps.get(step);
+    if (o) return { at: world(o.x + 4 + nth * 30 * o.k, o.look.top, o.z + 6 * o.k), k: o.k };
+    const { end, plan } = h.plot;
+    const goal = plan.nodes.get(GOAL);
+    if (step === GOAL && end && goal) return { at: world(end.x + nth * 30, end.look.top, end.z + 4), k: goal.k };
+    const free = [...this.people.values()].filter((p) => p.live && p.h === h && p.step === null).length;
+    return { at: world((nth - (free - 1) / 2) * 60, 0, 8), k: 1 };
+  }
+
+  private walk(o: Person, n: Now, nth: number) {
+    const { h } = o;
     ease(o, "a", o.live && !before(o.born) ? 1 : 0, 0.13, o.born);
     if (!o.live && o.a < 0.02) {
       o.figure.dispose();
@@ -317,25 +230,23 @@ export class Things {
       this.people.delete(o.name);
       return;
     }
-    ease(o, "dim", n.lit && !n.lit.has(o) ? 0.45 : 1);
-    const { open } = h;
-    const size = mix(clamp(17 / Math.exp(n.view.s), 46, 76), 45, open);
-    if (o.to) {
-      if (o.a < 0.03) for (const k of ["x", "z"] as const) put(o, k, o.to[k]);
-      ease(o, "x", o.to.x, 0.22);
-      ease(o, "z", o.to.z, 0.22);
-    }
-    const x = host ? host.x - host.w / 2 + 24 : o.x;
-    const z = host ? host.z + 9 : o.z;
-    const y = Math.max(mix(21, 0, open), host ? host.top : 0);
-    if (o.live && o.place !== o.was) {
-      // somebody else's task, or another thread: they go there, in sight
-      const from = o.was !== undefined && o.at && !still() ? o.at : undefined;
-      o.was = o.place;
-      const way = from ? Math.hypot(from[0] - x, from[2] - z) : 0;
-      if (from && way > 20) {
-        o.trip = { from: [...from], since: time() + 0.25, lasts: 0.9 + Math.min(1.5, way / 700), way, e: 0 };
-        put(o, "a", Math.max(o.a, 0.5));
+    const { at, k } = o.live || !o.at ? this.spot(o, nth) : { at: o.at, k: 0 };
+    // (from far they are smaller, but never too small to be seen)
+    if (k) ease(o, "size", 50 * k ** 0.8 * h.k, 0.2);
+    const size = Math.max(o.size, 15 / Math.exp(n.view.s));
+    const { was } = o;
+    if (o.live && (was?.h !== h || was.step !== o.step)) {
+      // another step, or another thread: they go there, in sight, along the path when there is one
+      o.was = { h, step: o.step };
+      const from = was && o.at && !still() ? o.at : undefined;
+      const way = from ? Math.hypot(from[0] - at[0], from[2] - at[2]) : 0;
+      if (from && way > 8) {
+        const [a, b] = [was!.step, o.step];
+        const path =
+          was!.h === h && a !== null && b !== null
+            ? (h.plot.between(a, b) ?? (h.plot.route.old.has(a) ? h.plot.between(PAST, b) : undefined))
+            : undefined;
+        o.trip = { from: [...from], since: time() + 0.25, lasts: 0.9 + Math.min(1.5, way / 500), way, e: 0, path };
         o.born = 0;
       }
     }
@@ -347,29 +258,38 @@ export class Things {
         stir();
         t.e = smooth(0, 1, u);
         const [a, b, c] = t.from;
-        const lift = Math.sin(Math.PI * t.e) * Math.min(120, 24 + t.way * 0.12);
-        o.at = [mix(a, x, t.e), mix(b, y, t.e) + lift, mix(c, z, t.e)];
+        if (t.path) {
+          const [x, z] = t.path(t.e);
+          const [i, j] = [smooth(0, 0.2, t.e), smooth(0.8, 1, t.e)];
+          const go = (from: number, on: number, to: number) => mix(mix(from, on, i), to, j);
+          o.at = [go(a, h.x + h.k * x, at[0]), go(b, 0, at[1]), go(c, h.z + h.k * z, at[2])];
+        } else {
+          const lift = Math.sin(Math.PI * t.e) * Math.min(120, 24 + t.way * 0.12);
+          o.at = [mix(a, at[0], t.e), mix(b, at[1], t.e) + lift, mix(c, at[2], t.e)];
+        }
       }
     }
-    if (!o.trip && (o.live || !o.at)) o.at = [x, y, z];
+    if (!o.trip) o.at = at;
     if (!o.at) return;
     const { does } = o.one;
-    const s = size * o.a * (o.trip ? 1.25 : 1);
+    const dim = o.trip ? Math.max(h.dim, n.focus ? 0 : 0.6) : h.dim;
     o.figure.draw(
       {
-        ...{ x: o.at[0], y: o.at[1], z: o.at[2], size: Math.max(0.01, s), on: s > size * 0.3 },
+        ...{ x: o.at[0], y: o.at[1], z: o.at[2], size: Math.max(0.01, size * o.a) },
+        on: dim > 0.1 && o.a > 0.3,
         awake: ease(o, "awake", does === "wait" || does === "free" ? 0 : 1),
-        dim: o.dim * (does === "ask" || o.trip ? 1 : haze(o.at[0], o.at[2])),
+        dim,
       },
       n.P,
       n.fog,
     );
     // a trail of light on the floor shows from where to where
-    if (o.trip) {
+    if (o.trip && !o.trip.path && dim > 0.1) {
       const { since, lasts, from, e } = o.trip;
       const e0 = smooth(0, 1, (time() - since) / lasts - 0.3);
+      const point = (e: number): Point => [mix(from[0], at[0], e), mix(from[2], at[2], e)];
       o.tail ??= this.tail(n.dark);
-      stretch(o.tail, n, [mix(from[0], x, e0), mix(from[2], z, e0)], [mix(from[0], x, e), mix(from[2], z, e)], e);
+      stretch(o.tail, n, point(e0), point(e), e);
     } else if (o.tail) o.tail.visible = false;
   }
 
@@ -381,20 +301,20 @@ export class Things {
       return false;
     }
     stir();
-    const point = (k: number): [number, number] => [
+    const point = (k: number): Point => [
       mix(from.at![0], to.at![0], smooth(0, 1, k)),
       mix(from.at![2], to.at![2], smooth(0, 1, k)),
     ];
     stretch(tail, n, point(u - 0.25), point(u), u);
+    if (Math.min(from.h.dim, to.h.dim) < 0.1) tail.visible = false;
     return true;
   }
 
   dispose() {
     for (const h of this.threads.values()) {
-      h.lens.dispose();
+      h.plot.dispose();
       h.pool.material.dispose();
     }
-    for (const o of this.jobs.values()) o.look.dispose();
     for (const o of this.people.values()) {
       o.figure.dispose();
       o.tail?.material.dispose();
@@ -404,7 +324,7 @@ export class Things {
 }
 
 /** A line of light from a to b, coming and going with e. */
-function stretch(tail: Flat, n: Now, [x0, z0]: [number, number], [x1, z1]: [number, number], e: number) {
+function stretch(tail: Flat, n: Now, [x0, z0]: Point, [x1, z1]: Point, e: number) {
   tail.visible = true;
   (tail.material.uniforms.c.value as Color).set(n.P.trail);
   tail.position.set((x0 + x1) / 2, 22, (z0 + z1) / 2);

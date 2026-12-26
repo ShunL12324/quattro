@@ -17,7 +17,7 @@ test.each(sizes)("all threads are in the picture of $w x $h, however far apart t
     for (const side of [0, 300, 700, 1200]) {
       const zones = [zone(0, 0), zone(side, -deep / 2), zone(-side / 2, -deep), zone(180, deep / 3)];
       const eye = new Eye(size);
-      eye.look(fit(new Eye(size), zones, size, Math.log(1.55), true));
+      eye.look(fit(new Eye(size), zones, size, Math.log(1.55), [12, 12, 12, 12]));
       const lost = zones
         .flatMap((h) => rim(h, 12))
         .some(([x, z]) => {

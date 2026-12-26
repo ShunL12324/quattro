@@ -1,10 +1,12 @@
 // The eye of the space: one camera that flies over the floor. Where it looks is a point there and a scale (the
-// logarithm of the pixels for one unit at that point); from the scale also follows how steeply it looks down.
+// logarithm of the pixels for one unit at that point).
 import { PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
 
 /** A picture lower than this shows the whole project until a thread is chosen in it. */
 export const LOW = 300;
 const FOV = 28;
+/** How steeply it looks down: a map is read like a plan. */
+export const PITCH = 0.82;
 const TAN = Math.tan((FOV * Math.PI) / 360);
 
 export const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(high, x));
@@ -57,20 +59,12 @@ export class Eye {
   private v = new Vector3();
   constructor(private size: { w: number; h: number }) {}
   look({ x, z, s }: View) {
-    const k = smooth(-1.1, 0.15, s);
-    const pitch = mix(0.62, 0.42, k);
-    // (turned aside, a deep thread needs more width than a slim panel has)
-    const yaw = mix(-0.24, -0.16, k) * mix(0.35, 1, smooth(420, 620, this.size.w));
     const d = (this.far = this.size.h / 2 / TAN / Math.exp(s));
     const c = this.cam;
     c.near = d / 20;
     c.far = d * 12;
     c.aspect = this.size.w / this.size.h;
-    c.position.set(
-      x + Math.sin(yaw) * Math.cos(pitch) * d,
-      Math.sin(pitch) * d,
-      z + Math.cos(yaw) * Math.cos(pitch) * d,
-    );
+    c.position.set(x, Math.sin(PITCH) * d, z + Math.cos(PITCH) * d);
     c.lookAt(x, 0, z);
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
@@ -94,22 +88,19 @@ export interface Fitted extends View {
   /** How much of the height is used. */
   fill: number;
 }
-/** The view that shows these zones as large as they fit between the margins. `probe` is an eye to try with. */
-export function fit(probe: Eye, zones: Zoned[], size: { w: number; h: number }, max: number, all: boolean): Fitted {
-  const side = all ? Math.min(46, size.w * 0.09) : 10;
-  const tight = size.h < LOW;
-  // (a short picture spends less on its edges)
-  const roomy = smooth(LOW, 520, size.h);
-  const top = all ? (tight ? 10 : 28) : tight ? 50 : mix(62, 92, roomy);
-  const low = size.h - (all ? (tight ? 28 : 48) : tight ? 40 : mix(44, 58, roomy));
-  // (from near also the outer tasks of the front row are to be whole)
-  const corners = ({ x, z, w, d }: Zoned) =>
-    [-1, 1].flatMap((i) => [-1, 1].map((j): [number, number] => [x + (i * w) / 2, z + (j * d) / 2 - 24 * j]));
-  const points = zones.flatMap((h) => (all && zones.length > 1 ? rim(h, 20) : [...rim(h, 20), ...corners(h)]));
-  const [x0, z0, x1, z1] = boxOf(points);
+/**
+ * The view that shows these zones as large as they fit between the margins: left, top, right, bottom. `probe` is an eye
+ * to try with.
+ */
+export function fit(probe: Eye, zones: Zoned[], size: { w: number; h: number }, max: number, edge: Box): Fitted {
+  const [left, top, right, low] = edge;
+  const corners = zones.flatMap(({ x, z, w, d }) =>
+    [-1, 1].flatMap((i) => [-1, 1].map((j): [number, number] => [x + (i * w) / 2, z + (j * d) / 2])),
+  );
+  const [x0, z0, x1, z1] = boxOf(corners);
   let [near, far] = [max, -4];
   let best: Fitted | undefined;
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 18; i++) {
     const s = i ? (near + far) / 2 : max;
     const view = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, s };
     let box: Box = [0, 0, 0, 0];
@@ -117,16 +108,17 @@ export function fit(probe: Eye, zones: Zoned[], size: { w: number; h: number }, 
     for (let j = 0; j < 5; j++) {
       probe.look(view);
       // (what lies behind the eye has no place on the screen: too near)
-      behind = points.some(([x, z]) => probe.behind(x, 0, z));
+      behind = corners.some(([x, z]) => probe.behind(x, 0, z));
       if (behind) break;
-      box = boxOf(points.flatMap(([x, z]) => [probe.at(x, 0, z), probe.at(x, 50, z)]));
-      const p = probe.floor((box[0] + box[2]) / 2, (box[1] + box[3]) / 2 + size.h / 2 - (top + low) / 2);
+      box = boxOf(corners.map(([x, z]) => probe.at(x, 0, z)));
+      const p = probe.floor((box[0] + box[2] + right - left) / 2, (box[1] + box[3] + low - top) / 2);
       if (!p) break;
       view.x += (p.x - view.x) * 0.9;
       view.z += (p.z - view.z) * 0.9;
     }
-    const fits = !behind && box[2] - box[0] <= size.w - 2 * side && box[3] - box[1] <= low - top;
-    if (fits || !best) best = { ...view, fill: (box[3] - box[1]) / (low - top) };
+    const tall = size.h - top - low;
+    const fits = !behind && box[2] - box[0] <= size.w - left - right && box[3] - box[1] <= tall;
+    if (fits || !best) best = { ...view, fill: (box[3] - box[1]) / tall };
     if (fits && !i) break;
     if (fits) far = s;
     else near = s;
