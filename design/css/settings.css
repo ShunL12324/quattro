@@ -1041,12 +1041,20 @@
   margin-left: auto;
 }
 
-.engine-error {
+.engine-error,
+.engine-note {
   margin: var(--u1) 0 0;
   padding-left: calc(18px + var(--u3));
   font: var(--meta);
-  color: var(--bad);
   overflow-wrap: anywhere;
+}
+
+.engine-error {
+  color: var(--bad);
+}
+
+.engine-note {
+  color: var(--muted);
 }
 
 .engine-status {

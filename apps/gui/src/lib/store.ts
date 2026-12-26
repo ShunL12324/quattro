@@ -40,7 +40,8 @@ export const ChatGroup = createContext<number | null>(null);
 /** The side panel's tabs: the project's, the same in all its threads. */
 export type PanelTab = "changes" | "graph" | "files" | "library" | "settings";
 
-export type SettingsSection = "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines";
+export type SettingsSection =
+  "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines" | "statistics";
 
 export interface State {
   api: Api | null;

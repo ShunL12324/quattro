@@ -14,10 +14,19 @@ import { mainOf, projectOf, several, threadsOf, threadsOn, threadTitle } from ".
 import { DialogLayer } from "../ui/Dialog";
 import { Key } from "../ui/Key";
 import { KindIcon } from "../ui/KindIcon";
+import { PaneState } from "../ui/PaneState";
 import { useScrollEdges } from "../ui/scrollEdges";
 
 type Category = "all" | "groups" | "members" | "tasks" | "messages" | "library";
-type Item = { key: string; icon: ReactNode; label: string; detail?: string; badge: string; run: () => void };
+type Item = {
+  key: string;
+  icon: ReactNode;
+  label: string;
+  detail?: string;
+  badge: string;
+  showBadge?: boolean;
+  run: () => void;
+};
 /** A message and the chat it is in (the open group, or another thread of its project). */
 type Said = { chat: number; m: Message };
 type Section = { key: Exclude<Category, "all">; title: string; items: Item[] };
@@ -224,6 +233,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       label: shownName(m.name),
       detail: m.title || (m.is_lead ? undefined : m.role),
       badge: m.is_lead ? t("common:role.lead") : kind.member,
+      showBadge: !!m.is_lead,
       run: () => actions.openMember(m.name),
     }));
     const tasks: Item[] = cards.map((c) => ({
@@ -246,6 +256,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
             label: h.doc.name,
             detail: h.lines[0]?.[1] || h.doc.summary || undefined,
             badge: kind.library,
+            showBadge: false,
             run: () => actions.openLibrary(h.doc.name),
           });
         }
@@ -259,6 +270,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
             label: d.name,
             detail: d.summary || undefined,
             badge: kind.library,
+            showBadge: false,
             run: () => actions.openLibrary(d.name),
           });
         }
@@ -294,6 +306,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
             .filter(Boolean)
             .join(" · "),
           badge: t("palette.section.messages"),
+          showBadge: false,
           run: () => {
             actions.closeMember();
             void goTo(chat, m.id);
@@ -421,7 +434,6 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               }
             }}
           />
-          <Key k="Esc" />
         </div>
         <div className="palette-categories" role="group" aria-label={t("palette.categories.label")}>
           {CATEGORIES.map((c) => (
@@ -478,17 +490,13 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
                         <Marked text={it.detail} term={term} />
                       </small>
                     )}
-                    <span className="badge">{it.badge}</span>
+                    {it.showBadge !== false && <span className="badge">{it.badge}</span>}
                   </button>
                 );
               })}
             </div>
           ))}
-          {!items.length && (
-            <small className="center" role="status">
-              {t("palette.noMatch")}
-            </small>
-          )}
+          {!items.length && <PaneState text={t("palette.noMatch")} />}
         </div>
         <div className="palette-keys line">
           <Key k="↑" />

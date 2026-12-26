@@ -100,6 +100,202 @@ const REMOTE_NEARBY = [
   { name: "Mac Mini", address: "192.168.1.72:47822" },
 ];
 
+/** Deterministic synthetic 7-day TokenStats matching apps/gui/src/features/stats/types.ts. */
+function buildStats7d() {
+  const fromDate = new Date(2026, 11, 21, 0, 0, 0, 0);
+  const toDate = new Date(2026, 11, 27, 17, 0, 0, 0);
+  const totalHours = 6 * 24 + 17;
+  const buckets = [];
+  const claudeSeries = [];
+  const codexSeries = [];
+  const agySeries = [];
+  const zero = () => ({ input: 0, cache_read: 0, cache_write: 0, output: 0 });
+  const add = (a, b) => ({
+    input: a.input + b.input,
+    cache_read: a.cache_read + b.cache_read,
+    cache_write: a.cache_write + b.cache_write,
+    output: a.output + b.output,
+  });
+  const mk = (amt, cacheRatio, writeShare, outShare) => {
+    if (amt <= 0) return zero();
+    const output = Math.round(amt * outShare);
+    const cache_write = Math.round(amt * writeShare);
+    const input = Math.max(0, amt - output - cache_write);
+    const cache_read = Math.round(amt * cacheRatio);
+    return { input, cache_read, cache_write, output };
+  };
+  for (let i = 0; i < totalHours; i++) {
+    buckets.push(new Date(fromDate.getTime() + i * 3_600_000).toISOString());
+    const day = Math.floor(i / 24);
+    const hour = i % 24;
+    const awake = hour >= 8 && hour <= 22 ? 1 : hour === 7 || hour === 23 ? 0.25 : 0;
+    const pulse = [0.62, 0.95, 1.15, 0.72, 1.32, 0.85, 1.05][day] ?? 0.9;
+    const diurnal = 0.35 + 0.65 * Math.sin(((hour - 7) / 16) * Math.PI);
+    const burst = Math.sin(i * 0.43) * 0.22 + 1;
+    const cAmt = awake > 0 ? Math.max(0, Math.round(38_000 * awake * pulse * diurnal * burst)) : 0;
+    const xAmt =
+      awake > 0
+        ? Math.max(0, Math.round(21_000 * awake * pulse * diurnal * (Math.cos(i * 0.29 - 1.1) * 0.35 + 0.65)))
+        : 0;
+    claudeSeries.push(mk(cAmt, 8.4, 0.54, 0.24));
+    codexSeries.push(mk(xAmt, 3.6, 0.22, 0.34));
+    agySeries.push(zero());
+  }
+  const cTot = claudeSeries.reduce(add, zero());
+  const xTot = codexSeries.reduce(add, zero());
+  const aTot = zero();
+  const total = add(cTot, xTot);
+  const frac = (u, r) => ({
+    input: Math.round(u.input * r),
+    cache_read: Math.round(u.cache_read * r),
+    cache_write: Math.round(u.cache_write * r),
+    output: Math.round(u.output * r),
+  });
+  return {
+    range: "7d",
+    from: fromDate.toISOString(),
+    to: toDate.toISOString(),
+    bucket: "hour",
+    total,
+    turns: 249,
+    unreported: 21,
+    buckets,
+    engines: [
+      { engine: "claude", total: cTot, turns: 148, unreported: 2, series: claudeSeries },
+      { engine: "codex", total: xTot, turns: 82, unreported: 0, series: codexSeries },
+      { engine: "agy", total: aTot, turns: 19, unreported: 19, series: agySeries },
+    ],
+    models: [
+      { engine: "claude", model: "claude-opus-4-6", total: frac(cTot, 0.54) },
+      { engine: "codex", model: "gpt-5.4", total: frac(xTot, 0.58) },
+      { engine: "claude", model: "claude-sonnet-4-6", total: frac(cTot, 0.29) },
+      { engine: "claude", model: null, total: frac(cTot, 0.17) },
+      { engine: "codex", model: "gpt-5.4-mini", total: frac(xTot, 0.28) },
+      { engine: "codex", model: null, total: frac(xTot, 0.14) },
+    ],
+    threads: [
+      {
+        group_id: 101,
+        project_id: 1,
+        project: "Atlas",
+        title: "Checkout flow redesign",
+        closed: false,
+        total: add(frac(cTot, 0.26), frac(xTot, 0.22)),
+        engines: [
+          { engine: "claude", total: frac(cTot, 0.26) },
+          { engine: "codex", total: frac(xTot, 0.22) },
+        ],
+        unreported: 2,
+      },
+      {
+        group_id: 102,
+        project_id: 1,
+        project: "Atlas",
+        title: null,
+        closed: false,
+        total: add(frac(cTot, 0.2), frac(xTot, 0.12)),
+        engines: [
+          { engine: "claude", total: frac(cTot, 0.2) },
+          { engine: "codex", total: frac(xTot, 0.12) },
+        ],
+        unreported: 3,
+      },
+      {
+        group_id: 201,
+        project_id: 2,
+        project: "Harbor",
+        title: "Search ranking & filters",
+        closed: false,
+        total: add(frac(cTot, 0.16), frac(xTot, 0.2)),
+        engines: [
+          { engine: "claude", total: frac(cTot, 0.16) },
+          { engine: "codex", total: frac(xTot, 0.2) },
+        ],
+        unreported: 1,
+      },
+      {
+        group_id: 202,
+        project_id: 2,
+        project: "Harbor",
+        title: null,
+        closed: false,
+        total: add(frac(cTot, 0.12), frac(xTot, 0.12)),
+        engines: [
+          { engine: "claude", total: frac(cTot, 0.12) },
+          { engine: "codex", total: frac(xTot, 0.12) },
+        ],
+        unreported: 2,
+      },
+      {
+        group_id: 301,
+        project_id: 3,
+        project: "Loom",
+        title: "Dark theme color contrast",
+        closed: true,
+        total: add(frac(cTot, 0.1), frac(xTot, 0.12)),
+        engines: [
+          { engine: "claude", total: frac(cTot, 0.1) },
+          { engine: "codex", total: frac(xTot, 0.12) },
+        ],
+        unreported: 0,
+      },
+      {
+        group_id: 103,
+        project_id: 1,
+        project: "Atlas",
+        title: "CSV import & validation",
+        closed: false,
+        total: add(frac(cTot, 0.08), frac(xTot, 0.1)),
+        engines: [
+          { engine: "claude", total: frac(cTot, 0.08) },
+          { engine: "codex", total: frac(xTot, 0.1) },
+        ],
+        unreported: 2,
+      },
+      {
+        group_id: 401,
+        project_id: 4,
+        project: "Kite",
+        title: "Offline sync queue",
+        closed: false,
+        total: add(frac(cTot, 0.05), frac(xTot, 0.07)),
+        engines: [
+          { engine: "claude", total: frac(cTot, 0.05) },
+          { engine: "codex", total: frac(xTot, 0.07) },
+        ],
+        unreported: 1,
+      },
+      {
+        group_id: 203,
+        project_id: 2,
+        project: "Harbor",
+        title: "Keyboard shortcuts audit",
+        closed: true,
+        total: add(frac(cTot, 0.03), frac(xTot, 0.05)),
+        engines: [
+          { engine: "claude", total: frac(cTot, 0.03) },
+          { engine: "codex", total: frac(xTot, 0.05) },
+        ],
+        unreported: 0,
+      },
+      {
+        group_id: 302,
+        project_id: 3,
+        project: "Loom",
+        title: "Onboarding copy pass",
+        closed: true,
+        total: frac(cTot, 0.02),
+        engines: [{ engine: "claude", total: frac(cTot, 0.02) }],
+        unreported: 0,
+      },
+    ],
+    first: new Date(2026, 8, 13, 9, 0, 0, 0).toISOString(),
+    models_since: new Date(2026, 11, 23, 0, 0, 0, 0).toISOString(),
+  };
+}
+
+const STATS_7D = buildStats7d();
+
 /** Patch window.fetch responses by pathname (falls back to standin.js). */
 function patchFetch(routes) {
   const prev = window.fetch.bind(window);
@@ -279,9 +475,39 @@ export const SETTINGS_SCREENS = [
     },
   },
   {
+    name: "st-statistics",
+    async go(w) {
+      await reloadWith(w, patchFetch, { "/api/stats/tokens": STATS_7D });
+      await openSettings(w, 5);
+      await w.run(0.6);
+    },
+  },
+  {
+    name: "st-statistics-hover",
+    async go(w) {
+      await reloadWith(w, patchFetch, { "/api/stats/tokens": STATS_7D });
+      await openSettings(w, 5);
+      await w.run(0.6);
+      await w.page.locator(".settings-content").evaluate((el) => {
+        const stage = el.querySelector(".stats-wave-stage");
+        if (stage) {
+          el.scrollTop += Math.max(0, stage.getBoundingClientRect().top - el.getBoundingClientRect().top - 20);
+        } else {
+          el.scrollTop = 140;
+        }
+      });
+      await w.run(0.25);
+      const box = await w.page.locator(".stats-wave-plot").boundingBox();
+      if (box) {
+        await w.page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.5);
+      }
+      await w.run(0.35);
+    },
+  },
+  {
     name: "st-updates",
     async go(w) {
-      await openSettings(w, 5);
+      await openSettings(w, 6);
     },
   },
   {
@@ -307,7 +533,7 @@ export const SETTINGS_SCREENS = [
           transformCallback: () => 1,
         };
       });
-      await openSettings(w, 5);
+      await openSettings(w, 6);
       await w.run(0.6);
     },
   },
@@ -327,7 +553,7 @@ export const SETTINGS_SCREENS = [
           transformCallback: () => 1,
         };
       });
-      await openSettings(w, 5);
+      await openSettings(w, 6);
       await w.click(at(w, ".settings-body .row-setting .btn.mini"));
       await w.run(0.6);
     },
@@ -335,7 +561,7 @@ export const SETTINGS_SCREENS = [
   {
     name: "st-about",
     async go(w) {
-      await openSettings(w, 6);
+      await openSettings(w, 7);
     },
   },
   {

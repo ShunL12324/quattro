@@ -11,6 +11,7 @@ import { LaunchEditor } from "../features/engines/LaunchEditor";
 import { UsageScript } from "../features/engines/UsageScript";
 import { reloadEngines } from "../features/members/models";
 import { QuotaBars } from "../features/quota/Quota";
+import { StatsSection } from "../features/stats/StatsSection";
 import { currentLocale, type LocalePref, LOCALES } from "../i18n";
 import {
   daemonErrorText,
@@ -53,6 +54,7 @@ const SECTIONS: { id: SettingsSection; icon: string }[] = [
   { id: "channels", icon: "chat" },
   { id: "remote", icon: "remote" },
   { id: "engines", icon: "terminal" },
+  { id: "statistics", icon: "activity" },
   { id: "updates", icon: "update" },
   { id: "about", icon: "info" },
 ];
@@ -647,7 +649,7 @@ function EnginesSection({
                   )}
                 </div>
               </div>
-              {errText && <p className="engine-error">{errText}</p>}
+              {errText && <p className={s?.missing ? "engine-note" : "engine-error"}>{errText}</p>}
               <QuotaBars snapshot={quota[id]} />
               <Unfold open={script === id}>
                 <UsageScript engine={id} />
@@ -829,6 +831,7 @@ export function Settings() {
               {section === "engines" && (
                 <EnginesSection engines={engines} onRecheck={checkEngines} onChanged={enginesChanged} />
               )}
+              {section === "statistics" && <StatsSection />}
             </div>
           </section>
         </div>

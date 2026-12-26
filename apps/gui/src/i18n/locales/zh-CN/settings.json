@@ -8,7 +8,8 @@
     "remote": "远程控制",
     "updates": "更新",
     "about": "关于",
-    "engines": "引擎"
+    "engines": "引擎",
+    "statistics": "统计"
   },
   "notifications": {
     "title": "通知",
@@ -257,5 +258,50 @@
       "body": "{{os}} · {{address}}，在你的 Wi\u2011Fi 下。",
       "rights": "允许后，对方可以你的身份查看和使用这台电脑上的项目：阅读消息、发言、答复决定、修改任务。不能删除项目、不能使用消息通道，也不能修改远程控制设置。"
     }
+  },
+  "stats": {
+    "rangeLabel": "时间范围",
+    "range": {
+      "today": "今天",
+      "7d": "7 天",
+      "30d": "30 天",
+      "all": "全部"
+    },
+    "newTokens": "新增 tokens",
+    "cacheRead": "缓存读取",
+    "tipNew": "新增 tokens：{{amount}}",
+    "tipBreakdown": "输入 {{input}} · 写入缓存 {{write}} · 输出 {{output}}",
+    "tipCache": "缓存读取：{{amount}}",
+    "allUnreported_other": "这段时间没有上报 token 用量（共 {{count}} 轮）。",
+    "someUnreported": "共 {{turns}} 轮中，有 {{unreported}} 轮未上报 token 用量。",
+    "waveAria": "Token 用量时间曲线。按左右方向键可逐段查看用量。",
+    "waveNone": "这段时间没有已上报的 token 用量",
+    "perHour": "小时",
+    "perDay": "天",
+    "perWeek": "周",
+    "peakLabel": "峰值 {{amount}} / {{unit}}",
+    "weekOf": "{{date}} 当周",
+    "cacheShort": "缓存 {{amount}}",
+    "bucketEmpty": "无已上报用量",
+    "enginesHeading": "引擎",
+    "modelsHeading": "模型",
+    "threadsHeading": "Thread",
+    "notReported": "未上报",
+    "notReportedTurns_other": "未上报 · {{count}} 轮",
+    "notReportedTip_other": "这个引擎未上报 token 用量（{{count}} 轮）。",
+    "turnsTip_other": "{{count}} 轮",
+    "turnsPartialTip": "共 {{turns}} 轮（{{unreported}} 轮未上报）",
+    "modelNotKept": "未记录模型",
+    "modelsSince": "模型自 {{date}} 起开始统计。",
+    "claudeSubagents": "未计入 Claude 子代理的用量。",
+    "headquarters": "总部",
+    "emptyNeverTitle": "还没有用量记录",
+    "emptyNeverCopy": "成员完成第一轮工作后，这里会显示 token 用量。",
+    "emptyRangeTitle": "这段时间没有用量",
+    "emptyRangeCopy": "切换到更长的时间范围，可以查看更早的记录。",
+    "loading": "正在加载统计数据…",
+    "errorTitle": "无法加载统计数据",
+    "unsupportedTitle": "当前版本的 Quattro 还无法统计用量",
+    "unsupportedCopy": "更新后台服务后即可查看 token 用量统计。"
   }
 }
