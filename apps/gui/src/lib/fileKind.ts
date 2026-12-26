@@ -16,7 +16,7 @@ const KINDS: [FileKind, RegExp][] = [
   ["doc", /^(md|mdx|txt|rst|pdf|docx?|rtf|odt|pptx?|xlsx?)$/],
   [
     "config",
-    /^(json|jsonc|toml|ya?ml|ini|cfg|conf|env|lock|xml|csv|tsv|plist|properties|editorconfig|gitignore|gitattributes)$/,
+    /^(json|jsonc|toml|ya?ml|ini|cfg|conf|env|lock|xml|plist|properties|editorconfig|gitignore|gitattributes)$/,
   ],
   ["archive", /^(zip|tar|gz|tgz|bz2|xz|7z|rar|zst|dmg|iso|msi|exe|deb|rpm|whl|jar)$/],
 ];
