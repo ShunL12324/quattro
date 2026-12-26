@@ -1,7 +1,7 @@
 // Add-member dialog (Silver 40926a7 recruitForm()): live portrait beside the name input, inline
 // name validation mirroring daemon's valid_name, role, then engine · model · effort.
 import type { KeyboardEvent } from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -37,10 +37,11 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
   const setup = picked ?? { engine: defaultEngine, model: null, effort: null };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const { free, more, advice } = useNames(groupId, typed ?? "");
+  const takenNames = useMemo(() => new Set(members.map((m) => m.name.toLowerCase())), [members]);
+  const { free, more, advice } = useNames(groupId, typed ?? "", takenNames);
   const [turn, setTurn] = useState(0);
   const name = typed ?? free[turn] ?? "";
-  const nameOk = !nameProblem(name);
+  const nameOk = !nameProblem(name, takenNames);
   // the face the daemon will give it: the same choice there (store/figures.rs)
   const project = useStore((s) => mainOf(s.groups, groupId));
   const taken = Object.values(useForms(members));
@@ -82,7 +83,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
       void add();
     }
   };
-  const nameErr = name ? nameProblem(name) : null;
+  const nameErr = name ? nameProblem(name, takenNames) : null;
   return (
     <Dialog
       title={t("recruit.title")}

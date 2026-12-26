@@ -865,6 +865,48 @@
   gap: var(--u5);
 }
 
+.engine-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u5);
+}
+
+.engine-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.engine-head {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-height: var(--hit);
+  flex-wrap: wrap;
+}
+
+.engine-name {
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.engine-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u1);
+  margin-left: auto;
+}
+
+.engine-error {
+  margin: var(--u1) 0 0;
+  padding-left: calc(18px + var(--u3));
+  font: var(--meta);
+  color: var(--bad);
+  overflow-wrap: anywhere;
+}
+
 .engine-status {
   display: inline-flex;
   align-items: center;
@@ -873,8 +915,13 @@
   color: var(--muted);
 }
 
+.engine-status .ic-loading {
+  animation: turn var(--spin) linear infinite;
+}
+
 .engine-actions {
   display: flex;
+  padding-top: var(--u2);
 }
 
 @media (max-width: 640px) {
@@ -916,13 +963,22 @@
   display: flex;
   flex-direction: column;
   gap: var(--u2);
-  padding: 0 0 var(--u4) var(--u9);
+  padding: var(--u2) 0 var(--u2) calc(18px + var(--u3));
+}
+.quota-list {
+  display: grid;
+  grid-template-columns: minmax(4.8em, auto) minmax(80px, 1fr) minmax(
+      4.5em,
+      auto
+    ) auto;
+  align-items: center;
+  gap: var(--u2) var(--u4);
 }
 .quota-window {
   display: grid;
-  grid-template-columns: 4.5em minmax(60px, 1fr) auto auto;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
   align-items: center;
-  gap: var(--u4);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
   color: var(--muted);
@@ -938,14 +994,25 @@
 }
 /* a model group's windows sit under its name (Antigravity) */
 .quota-group {
+  grid-column: 1 / -1;
   margin-top: var(--u2);
   font: var(--meta);
+  font-weight: var(--weight-medium);
   color: var(--body-ink);
+}
+.quota-group:first-child {
+  margin-top: 0;
 }
 .quota-used {
   color: var(--body-ink);
+  text-align: right;
+  white-space: nowrap;
 }
-.quota-reset,
+.quota-reset {
+  color: var(--dim);
+  text-align: right;
+  white-space: nowrap;
+}
 .quota-facts {
   color: var(--dim);
 }
@@ -962,6 +1029,11 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+.quota-error > .svgbox {
+  display: flex;
+  align-items: center;
+  height: 1lh;
+}
 .quota-limited {
   display: flex;
   align-items: center;
@@ -971,30 +1043,36 @@
 }
 
 /* ---- An engine's launch command (#674): the fields, then the command they make */
+.engine-launch-toggle {
+  color: var(--muted);
+}
+.engine-launch-toggle:hover:not(:disabled),
+.engine-launch-toggle[aria-expanded="true"] {
+  color: var(--ink);
+}
 .engine-launch-toggle[aria-expanded="true"] {
   background: var(--surface-current);
-  color: var(--ink);
 }
 .launch {
   display: flex;
   flex-direction: column;
   gap: var(--u4);
-  margin: 0 0 var(--u5) var(--u9);
+  margin: var(--u2) 0 var(--u2) calc(18px + var(--u3));
   padding: var(--u5);
   border-radius: var(--r-card);
   background: var(--surface-sunken);
   box-shadow: var(--depth-sunken);
 }
 .launch-field {
-  display: grid;
-  grid-template-columns: 6.5em minmax(0, 1fr);
-  align-items: start;
-  gap: var(--u4);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--u2);
   font: var(--label);
   color: var(--body-ink);
 }
 .launch-field > span {
-  padding-top: var(--u3);
+  color: var(--body-ink);
 }
 .launch-option {
   display: flex;
@@ -1055,8 +1133,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--u3);
-  padding-top: var(--u4);
-  border-top: var(--divider-bar);
+  padding-top: var(--u2);
 }
 .launch-preview-head {
   display: flex;
@@ -1140,6 +1217,15 @@
   font: var(--meta);
   color: var(--dim);
 }
+.launch-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  margin: 0;
+  padding-left: var(--u5);
+  font: var(--meta);
+  color: var(--dim);
+}
 .launch-error,
 .launch-ok {
   display: flex;
@@ -1153,12 +1239,25 @@
 .launch-ok {
   color: var(--good);
 }
-.launch-actions {
+.launch-bar {
   display: flex;
   align-items: center;
   gap: var(--u3);
 }
+.launch-bar .ic-loading {
+  animation: turn var(--spin) linear infinite;
+}
 .launch-hint {
   flex: 1;
   min-width: 0;
+}
+:root[data-motion="reduce"] .engine-status .ic-loading,
+:root[data-motion="reduce"] .launch-bar .ic-loading {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .engine-status .ic-loading,
+  .launch-bar .ic-loading {
+    animation: none;
+  }
 }

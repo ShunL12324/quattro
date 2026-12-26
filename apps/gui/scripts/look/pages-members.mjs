@@ -22,24 +22,63 @@ function answers(list) {
 }
 const give = (w, list) => w.page.evaluate(answers, list);
 
+/** Re-opens the app with fresh startup fetch overrides (for module-level caches like engine status and model lists). */
+async function bootWith(w, list) {
+  await w.page.addInitScript((overrides) => {
+    for (const k of Object.keys(localStorage)) if (k.startsWith("quattro.models.")) localStorage.removeItem(k);
+    const before = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : (input.url ?? String(input)), location.href);
+      const method = init?.method && init.method !== "GET" ? `${init.method} ` : "";
+      const key = method + url.pathname.replace(/^\/api/, "");
+      if (url.origin === location.origin || !(key in overrides)) return before(input, init);
+      const said = overrides[key];
+      if (said === "never") return new Promise(() => {});
+      const wrong = typeof said === "string" && said.startsWith("!");
+      return new Response(JSON.stringify(wrong ? { error: said.slice(1) } : said), {
+        status: wrong ? 500 : 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+  }, list);
+  await w.page.reload();
+  await w.run(1);
+  await w.page.locator(".rail .group-row", { hasText: "Shop" }).click();
+  await w.run(0.3);
+  await w.page.locator(".thread-pane .thread-row", { hasText: "Checkout on one page" }).click();
+  await w.run(0.5);
+}
+
 const NOW = Date.parse("2026-01-15T10:01:00");
 const ago = (min) => new Date(NOW - min * 60_000).toISOString();
 
-async function member(w, name) {
+async function openPanel(w) {
   const toggle = at(w, ".dock-toggle");
   if ((await toggle.getAttribute("aria-expanded")) !== "true") {
     await w.click(toggle);
     await w.run(0.6);
   }
-  await w.click(at(w, ".team-surface .member-summary", name));
+}
+
+async function member(w, name) {
+  await openPanel(w);
+  const busy = w.page.locator(".team-surface .member-summary:visible", { hasText: name }).first();
+  if (await busy.count()) {
+    await w.click(busy);
+    await w.run(0.8);
+    return;
+  }
+  const restRow = w.page.locator(".team-rest .resting:visible", { hasText: name }).first();
+  if (!(await restRow.count())) {
+    await w.click(at(w, ".team-list .quiet-line"));
+    await w.run(0.4);
+  }
+  await w.click(at(w, ".team-rest .resting", name));
   await w.run(0.8);
 }
+
 async function recruit(w) {
-  const toggle = at(w, ".dock-toggle");
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
-    await w.click(toggle);
-    await w.run(0.6);
-  }
+  await openPanel(w);
   await w.click(at(w, ".team-surface .view-head .tool"));
   await w.run(0.8);
 }
@@ -70,7 +109,12 @@ const HISTORY = Array.from({ length: 20 }, (_, i) => ({
 
 const ENGINES = [
   { id: "claude", available: true, missing: false, error: null },
-  { id: "codex", available: false, missing: true, error: null },
+  {
+    id: "codex",
+    available: false,
+    missing: true,
+    error: "starting codex (is it installed and on PATH?)",
+  },
   { id: "agy", available: false, missing: false, error: "Not signed in. Run agy login in a terminal." },
 ];
 const LAUNCH = {
@@ -183,12 +227,132 @@ async function engines(w, { list = [], quotas = [], usage = USAGE } = {}) {
   });
   for (const snapshot of quotas)
     await w.page.evaluate((s) => window.look.send({ kind: "quota", snapshot: s }), snapshot);
-  await w.click(at(w, ".rail [aria-label=Settings]"));
+  await w.click(at(w, ".rail-settings-btn"));
   await w.run(0.5);
-  await w.click(at(w, ".settings-nav button", "Engines"));
+  await w.click(at(w, ".settings-nav button:has(.ic-terminal)"));
   await w.run(0.5);
 }
 const setup = (w) => w.click(at(w, ".profile-setup-head"));
+
+const SAMPLE_LOG = [
+  {
+    type: "assistant",
+    message: {
+      content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: "src/checkout/CheckoutForm.tsx" } }],
+    },
+  },
+  {
+    type: "assistant",
+    message: {
+      content: [{ type: "tool_use", id: "t2", name: "Read", input: { file_path: "src/checkout/AddressStep.tsx" } }],
+    },
+  },
+  {
+    type: "assistant",
+    message: {
+      content: [{ type: "tool_use", id: "t3", name: "Edit", input: { file_path: "src/checkout/CheckoutForm.tsx" } }],
+    },
+  },
+  {
+    type: "assistant",
+    message: {
+      content: [{ type: "tool_use", id: "t4", name: "Edit", input: { file_path: "src/checkout/CheckoutSection.tsx" } }],
+    },
+  },
+  {
+    type: "assistant",
+    message: {
+      content: [
+        {
+          type: "tool_use",
+          id: "t5",
+          name: "Bash",
+          input: { command: "pnpm test src/checkout/CheckoutForm.test.tsx" },
+        },
+      ],
+    },
+  },
+  {
+    type: "user",
+    message: {
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: "t5",
+          content:
+            "RUN  v3.1.2\n ✓ src/checkout/CheckoutForm.test.tsx (14 tests) 182ms\n\n Test Files  1 passed (1)\n      Tests  14 passed (14)",
+        },
+      ],
+    },
+  },
+  {
+    type: "assistant",
+    message: { content: [{ type: "tool_use", id: "t6", name: "Bash", input: { command: "pnpm tsc --noEmit" } }] },
+  },
+  { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t6", content: "Done in 1.4s" }] } },
+  {
+    type: "assistant",
+    message: {
+      content: [{ type: "tool_use", id: "t7", name: "Read", input: { file_path: "src/checkout/OrderTotal.tsx" } }],
+    },
+  },
+  {
+    type: "assistant",
+    message: {
+      content: [{ type: "tool_use", id: "t8", name: "Edit", input: { file_path: "src/checkout/OrderTotal.tsx" } }],
+    },
+  },
+  {
+    type: "assistant",
+    message: {
+      content: [
+        {
+          type: "text",
+          text: "Collapsed each completed section to one summary line and kept the total pinned to the bottom bar.",
+        },
+      ],
+    },
+  },
+]
+  .map((line) => JSON.stringify(line))
+  .join("\n");
+
+const RUN_LOG_HISTORY = [
+  {
+    id: 900,
+    group_id: 2,
+    member_id: 2,
+    member: "Mei",
+    engine: "claude",
+    log_path: "",
+    files: ["src/checkout/CheckoutForm.tsx", "src/checkout/CheckoutSection.tsx"],
+    started_at: ago(18),
+    ended_at: ago(12),
+    status: "ok",
+    error: null,
+    steps: 8,
+    tokens: { input: 14_200, cache_read: 185_000, cache_write: 9_600, output: 4_800 },
+    context: { used: 72_000, size: 200_000 },
+    card_id: 42,
+  },
+  {
+    id: 899,
+    group_id: 2,
+    member_id: 2,
+    member: "Mei",
+    engine: "claude",
+    log_path: "",
+    files: [],
+    started_at: ago(65),
+    ended_at: ago(60),
+    status: "ok",
+    error: null,
+    steps: 4,
+    tokens: { input: 8_100, cache_read: 92_000, cache_write: 4_200, output: 2_300 },
+    context: { used: 41_000, size: 200_000 },
+    card_id: 42,
+  },
+];
 
 export const MEMBER_SCREENS = [
   { name: "member at work", go: (w) => member(w, "Mei") },
@@ -197,18 +361,13 @@ export const MEMBER_SCREENS = [
   { name: "member failed", go: (w) => member(w, "Dawei") },
   { name: "member lead", go: (w) => member(w, "Lin") },
   {
-    name: "member usage unfolded",
-    async go(w) {
-      await member(w, "Mei");
-      await w.click(at(w, "dialog[open] button", "Usage"));
-    },
-  },
-  {
     name: "member long history",
     async go(w) {
       await give(w, { "/groups/2/runs": HISTORY });
       await member(w, "Dawei");
-      await w.page.mouse.wheel(0, 900);
+      await w.page.locator("dialog[open] .profile").evaluate((el) => {
+        el.closest(".sheet-body")?.scrollBy(0, 600);
+      });
     },
   },
   {
@@ -226,28 +385,42 @@ export const MEMBER_SCREENS = [
     },
   },
   {
+    name: "member run log",
+    async go(w) {
+      await give(w, {
+        "/groups/2/runs": RUN_LOG_HISTORY,
+        "/runs/900/log": { text: SAMPLE_LOG, before: 0, end: SAMPLE_LOG.length },
+      });
+      await member(w, "Mei");
+      await w.click(w.page.locator("dialog[open] .run-row").first());
+      await w.run(0.6);
+      await w.click(w.page.locator("dialog[open] .runlog-body details > summary").first());
+      await w.run(0.3);
+    },
+  },
+  {
     name: "member setup",
     async go(w) {
       await member(w, "Fang");
       await setup(w);
       await w.run(0.5);
-      await w.page.mouse.wheel(0, 900);
+      await w.page.locator("dialog[open] .profile-setup-head").scrollIntoViewIfNeeded();
     },
   },
   {
-    name: "member figures",
+    name: "member setup bottom",
     async go(w) {
       await member(w, "Fang");
       await setup(w);
       await w.run(0.5);
-      await w.click(at(w, "dialog[open] .profile button[aria-haspopup], dialog[open] .profile [aria-label*=igure]"));
+      await w.page.locator("dialog[open] .profile-dismiss").scrollIntoViewIfNeeded();
     },
   },
   { name: "recruit empty", go: recruit },
   {
     name: "recruit engine missing",
     async go(w) {
-      await give(w, { "/engines": ENGINES });
+      await bootWith(w, { "/engines": ENGINES });
       await recruit(w);
       await w.click(w.page.locator("dialog[open] .select-trigger").first());
     },
@@ -266,14 +439,15 @@ export const MEMBER_SCREENS = [
     name: "recruit figures",
     async go(w) {
       await recruit(w);
-      await w.click(at(w, "dialog[open] button:has(.av)"));
+      await w.click(at(w, "dialog[open] .recruit-figure"));
     },
   },
   {
     name: "recruit models fail",
     async go(w) {
-      await give(w, { "/engines/claude/models": "!claude: command timed out" });
+      await bootWith(w, { "/engines/claude/models": "!claude: command timed out" });
       await recruit(w);
+      await w.click(w.page.locator("dialog[open] .select-trigger").nth(1));
     },
   },
   { name: "engines found", go: (w) => engines(w) },
@@ -284,30 +458,30 @@ export const MEMBER_SCREENS = [
     name: "engines checking",
     async go(w) {
       await give(w, { "/engines": "never" });
-      await w.click(at(w, ".rail [aria-label=Settings]"));
+      await w.click(at(w, ".rail-settings-btn"));
       await w.run(0.5);
-      await w.click(at(w, ".settings-nav button", "Engines"));
+      await w.click(at(w, ".settings-nav button:has(.ic-terminal)"));
     },
   },
   {
     name: "engine own command",
     async go(w) {
       await engines(w, { quotas: QUOTAS });
-      await w.click(at(w, ".engine-check button", "Launch command"));
+      await w.click(at(w, ".engine-launch-toggle:has(.ic-terminal)"));
     },
   },
   {
     name: "engine command not found",
     async go(w) {
       await engines(w, { list: ENGINES });
-      await w.click(w.page.locator(".engine-check button", { hasText: "Launch command" }).nth(1));
+      await w.click(w.page.locator(".engine-launch-toggle:has(.ic-terminal)").nth(1));
     },
   },
   {
     name: "engine usage script",
     async go(w) {
       await engines(w, { quotas: QUOTAS });
-      await w.click(at(w, ".engine-check button", "Usage script"));
+      await w.click(at(w, ".engine-launch-toggle:has(.ic-activity)"));
     },
   },
 ];
