@@ -247,7 +247,18 @@ export interface Card {
   updated_at: string;
   /** What is open on this step; null when nothing is, absent from an older daemon. `finished` waits for
    *  the owner to accept it (done) or send it back; `sent_back`: its member goes on with it. */
-  open?: { kind: "finished" | "question" | "problem" | "sent_back"; by: string; message: number; at: string } | null;
+  open?: {
+    kind: "finished" | "question" | "problem" | "sent_back";
+    by: string;
+    message: number;
+    at: string;
+    /** The first line of that message, plain and cut short; absent on older entries. */
+    text?: string;
+  } | null;
+  /** The message of the boss's open question that belongs to this step; null when none is open. */
+  asks?: number | null;
+  /** Why it was dropped. Its status is `done`, but it is not finished work; null for any other card. */
+  dropped?: string | null;
   /** The card this one is a subtask of (one level only). A parent's status is derived from its subtasks. */
   parent?: number | null;
   /** Its subtasks, ascending. */
