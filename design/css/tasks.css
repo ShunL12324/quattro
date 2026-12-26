@@ -644,8 +644,8 @@
   margin-left: auto;
   translate: var(--inset-arrow) 0;
   transition:
-    rotate var(--move) var(--ease),
-    translate var(--move) var(--ease);
+    rotate var(--step) var(--ease),
+    translate var(--step) var(--ease);
 }
 :is(.board-stage-title, .quiet-line)[aria-expanded="true"]
   > .svgbox:last-child
@@ -845,7 +845,7 @@
   color: var(--dim);
 }
 .task-title {
-  transition: color var(--short) var(--ease);
+  transition: color var(--fade) var(--ease);
 }
 .task-flag {
   flex: none;
@@ -1433,7 +1433,7 @@ textarea.task-edit-body {
 .fold-clip {
   min-width: 0;
   overflow: hidden;
-  transition: max-height var(--reveal) var(--cross);
+  transition: max-height var(--shift) var(--flow);
 }
 .fold.is-tall:not(.is-open) .fold-clip {
   cursor: pointer;
@@ -1462,7 +1462,7 @@ textarea.task-edit-body {
   background: var(--surface-press);
 }
 .fold-toggle svg {
-  transition: rotate var(--move) var(--ease);
+  transition: rotate var(--step) var(--ease);
 }
 .fold.is-open .fold-toggle svg {
   rotate: 180deg;
@@ -1484,20 +1484,6 @@ textarea.task-edit-body {
 }
 .panel-content.more {
   --fade-bottom: var(--section);
-}
-.board.moving details::details-content {
-  transition: none;
-  overflow: visible;
-}
-.board details[open] > :not(summary) {
-  animation: none;
-}
-.board.moving {
-  overflow-anchor: none;
-  pointer-events: none;
-}
-.board .task-title {
-  transition: color var(--step);
 }
 
 /* rows in a page: their plate reaches out of the text's edge */

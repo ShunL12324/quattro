@@ -247,7 +247,7 @@ export const TASK_SCREENS = [
       });
       await w.click(at(w, ".hq-card"));
       await w.run(0.4);
-      await w.click(at(w, ".threads button", "Checkout on one page"));
+      await w.click(at(w, ".thread-pane .thread-row", "Checkout on one page"));
       await w.run(0.5);
       await open("Search answers before")(w);
       await w.run(0.5);
@@ -279,7 +279,7 @@ export const TASK_SCREENS = [
       });
       await w.click(at(w, ".hq-card"));
       await w.run(0.4);
-      await w.click(at(w, ".threads button", "Checkout on one page"));
+      await w.click(at(w, ".thread-pane .thread-row", "Checkout on one page"));
       await w.run(0.5);
       await open("Search answers before")(w);
       await w.run(0.4);
@@ -353,4 +353,63 @@ export const TASK_SCREENS = [
   },
   { name: "tasks log empty", go: log({ text: "", before: 0, end: 0 }) },
   { name: "tasks log loading", go: log("wait") },
+];
+
+export const TASK_MOMENTS = [
+  {
+    name: "tasks fold description",
+    seconds: 4.5,
+    async before(w) {
+      await open("Checkout on one page")(w);
+    },
+    async go(w) {
+      const toggle = at(w, ".fold-toggle");
+      await w.click(toggle);
+      await w.run(0.08);
+      await w.click(toggle);
+      await w.run(0.5);
+      await w.click(toggle);
+      await w.run(0.6);
+      await w.click(toggle);
+    },
+  },
+  {
+    name: "tasks board fold and subtasks",
+    seconds: 6,
+    async before(w) {
+      await panel(w);
+    },
+    async go(w) {
+      const stage = at(w, ".board-stage-title");
+      await w.click(stage);
+      await w.run(0.08);
+      await w.click(stage);
+      await w.run(0.4);
+      await w.click(row(w, "Checkout on one page"));
+      await w.run(0.6);
+      const line = at(w, ".subtask-sec .quiet-line");
+      await w.click(line);
+      await w.run(0.08);
+      await w.click(line);
+      await w.run(0.4);
+      await w.click(line);
+    },
+  },
+  {
+    name: "tasks log step fold",
+    seconds: 4,
+    async before(w) {
+      await log({ text: LOG, before: 0, end: LOG.length })(w);
+    },
+    async go(w) {
+      const summary = w.page.locator(".runlog-body details").first().locator("> summary");
+      await w.click(summary);
+      await w.run(0.08);
+      await w.click(summary);
+      await w.run(0.4);
+      await w.click(summary);
+      await w.run(0.5);
+      await w.click(at(w, ".runlog-bar button"));
+    },
+  },
 ];

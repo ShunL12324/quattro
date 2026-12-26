@@ -1,6 +1,6 @@
 // What shoot.mjs takes: the screens as pictures, and the moments of the film. `w` is its window (page, point, click, run).
 
-import { TASK_SCREENS } from "./pages-tasks.mjs";
+import { TASK_MOMENTS, TASK_SCREENS } from "./pages-tasks.mjs";
 
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 const tab = (w, name) => w.page.locator(".panel-tabs:visible [role=tab]", { hasText: name });
@@ -431,4 +431,5 @@ export const MOMENTS = [
       await w.point(at(w, ".history"));
     },
   },
+  ...TASK_MOMENTS,
 ];
