@@ -232,15 +232,14 @@
 /* a long line wraps; its number stays at its start */
 .file-line {
   display: block;
-  position: relative;
   padding-left: calc(var(--gutter) + var(--u5));
   counter-increment: line;
 }
 .file-line::before {
   content: counter(line);
-  position: absolute;
-  left: 0;
+  float: left;
   width: var(--gutter);
+  margin-left: calc(-1 * (var(--gutter) + var(--u5)));
   padding-right: var(--u4);
   text-align: right;
   color: var(--dim);
