@@ -1,6 +1,7 @@
-// Cuts a release of the stable line: node scripts/release.mjs <version>, in a checkout of `stable`
-// Sets the version everywhere it is written, commits, tags vX.Y.Z and pushes, then starts the Release
-// workflow (.github/workflows/release.yml) on stable for that tag (needs the GitHub CLI, gh).
+// Cuts a release of the stable line: node scripts/release.mjs <version> [--github], in a checkout of `stable`
+// Sets the version everywhere it is written, commits, tags vX.Y.Z and pushes. The installers are then built
+// on our own computers and uploaded by hand; with --github, the Release workflow
+// (.github/workflows/release.yml) builds and publishes them instead (needs the GitHub CLI, gh).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -9,9 +10,11 @@ import { fileURLToPath } from "node:url";
 import { LINE, refusal } from "./release-line.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const version = process.argv[2]?.replace(/^v/, "");
+const args = process.argv.slice(2);
+const onGithub = args.includes("--github");
+const version = args.find((arg) => !arg.startsWith("--"))?.replace(/^v/, "");
 if (!version || !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) {
-  console.error("usage: node scripts/release.mjs <x.y.z>");
+  console.error("usage: node scripts/release.mjs <x.y.z> [--github]");
   process.exit(1);
 }
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -55,9 +58,13 @@ git("add", "-A");
 git("commit", "-m", `release v${version}`);
 git("tag", `v${version}`);
 execFileSync("git", ["push", "--atomic", "origin", "HEAD", `v${version}`], { cwd: root, stdio: "inherit" });
-// on the branch, not the tag: that is where the workflow's build cache lives
-execFileSync("gh", ["workflow", "run", "release.yml", "--ref", LINE.branch, "-f", `tag=v${version}`], {
-  cwd: root,
-  stdio: "inherit",
-});
-console.log(`v${version} pushed; the Release workflow builds and publishes it.`);
+if (onGithub) {
+  // on the branch, not the tag: that is where the workflow's build cache lives
+  execFileSync("gh", ["workflow", "run", "release.yml", "--ref", LINE.branch, "-f", `tag=v${version}`], {
+    cwd: root,
+    stdio: "inherit",
+  });
+  console.log(`v${version} pushed; the Release workflow builds and publishes it.`);
+} else {
+  console.log(`v${version} pushed; build it on our computers now, nothing is started on GitHub.`);
+}
