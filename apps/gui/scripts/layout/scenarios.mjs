@@ -809,6 +809,23 @@ export const SCENARIOS = [
           return !!box && box.top >= 0 && box.bottom <= innerHeight ? null : JSON.stringify(box ?? "not drawn");
         });
         if (seen) fail(`a task far down the list is not in view after its page: ${seen}`);
+        // opened from the list and left again: the list is where it was, and nothing around it moved sideways
+        const place = () =>
+          other.evaluate(() => {
+            const at = [];
+            for (let el = document.querySelector("#task-5500"); el; el = el.parentElement)
+              if (el.scrollTop || el.scrollLeft) at.push([el.className, Math.round(el.scrollTop), el.scrollLeft]);
+            return JSON.stringify(at);
+          });
+        const left = await place();
+        if (JSON.parse(left).some(([, , x]) => x)) fail(`the panel is moved sideways after a page: ${left}`);
+        await other.locator("#task-5500 .task-body").first().click();
+        await other.locator('.detail-page[data-page="detail"]').waitFor();
+        await other.waitForTimeout(400);
+        await other.keyboard.press("Escape");
+        await other.waitForTimeout(1200);
+        const found = await place();
+        if (found !== left) fail(`the list lost its place under a page: ${left}, then ${found}`);
       } finally {
         await other.close();
       }

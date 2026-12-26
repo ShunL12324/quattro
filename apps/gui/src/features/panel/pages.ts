@@ -1,5 +1,7 @@
 // The detail pages that are open over the side panel (DetailPage.tsx).
 import { reduced } from "../../design/motion";
+import { actions, getState } from "../../lib/store";
+import { PANEL_LIES_OVER } from "../../ui/useMediaQuery";
 
 interface Page {
   el: HTMLElement;
@@ -19,13 +21,31 @@ function arrange() {
   else delete app.dataset.page;
 }
 
+/** The panel was open and is folded for the pages: it is back when the last one closes. */
+let folded = false;
+
+/** Where the panel lies over the conversation it would cover the page that takes its place. */
+function foldPanel() {
+  if (!getState().panelOpen || !document.querySelector(".desktop.threaded")) return;
+  if (!matchMedia(PANEL_LIES_OVER).matches) return;
+  folded = true;
+  actions.togglePanel();
+}
+
+function unfoldPanel() {
+  if (folded && !getState().panelOpen) actions.togglePanel();
+  folded = false;
+}
+
 /** Shows a page over the others; returns the way to take it off, which gives the page under it. */
 export function openPage(page: Page) {
   pages.push(page);
   arrange();
+  foldPanel();
   return () => {
     pages.splice(pages.indexOf(page), 1);
     arrange();
+    if (!pages.length) unfoldPanel();
     return pages[pages.length - 1]?.el;
   };
 }

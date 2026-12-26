@@ -17,5 +17,8 @@ export function useMediaQuery(query: string): boolean {
   return matches;
 }
 
+/** No room for the side panel beside the conversation, in a window with threads: it lies over it (app/threads.css). */
+export const PANEL_LIES_OVER = "(max-width: 1180px)";
+
 /** No room for the column of threads beside the conversation: the conversation's title opens the list. */
 export const NO_THREAD_COLUMN = "(max-width: 840px)";
