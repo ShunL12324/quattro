@@ -48,9 +48,10 @@ export interface Route {
 
 /**
  * The states, the links in use, and the chain that holds up the goal. `steps` is what is drawn: with the older finished
- * ones folded into one, unless `open`; `total` and `done` count them all.
+ * ones folded into one, unless `open`; `total` and `done` count them all. `as`: what was drawn when something was
+ * finished: that still stands, with its way to the goal, for as long as somebody is on it.
  */
-export function routeOf(jobs: Job[], goal: boolean, open = false): Route {
+export function routeOf(jobs: Job[], goal: boolean, open = false, as?: Route): Route {
   const known = new Set(jobs.map((s) => s.id));
   const steps = new Map(
     jobs.map((s): [number, Step] => [
@@ -116,7 +117,9 @@ export function routeOf(jobs: Job[], goal: boolean, open = false): Route {
   const work = [...steps.keys()].filter((id) => id > 0);
   const total = work.length;
   const done = work.filter(finished).length;
-  const old = work.filter((id) => finished(id) && (total > LARGE || next.get(id)!.every(finished)));
+  const old = work.filter(
+    (id) => finished(id) && !as?.steps.has(id) && (total > LARGE || next.get(id)!.every(finished)),
+  );
   if (old.length > 1) {
     const hid = new Set(open ? [] : old);
     for (const s of steps.values()) {
@@ -158,7 +161,8 @@ export function routeOf(jobs: Job[], goal: boolean, open = false): Route {
     for (const id of s.waits) way(id, s.id);
     // (finished ones do not go to the goal: its ring says it. Only when nothing is left there is one path)
     const last = all ? s.id === PAST || steps.size === 1 : s.is !== "done" && !next.get(s.id)!.length;
-    if (ends && last) way(s.id, GOAL);
+    const stays = as?.ways.some((w) => w.a === s.id && w.b === GOAL) && !next.get(s.id)?.length;
+    if (ends && (stays || (last && !(as && s.id === PAST)))) way(s.id, GOAL);
   }
   return { steps, ways, holds, done, total, old: new Set(old.length > 1 ? old : []), open, goal: ends };
 }
@@ -685,7 +689,8 @@ export interface Before {
  */
 export function arrange(map: Route, need: Need, size: Panel, last?: Before): Before {
   // (steps that are gone, not just finished, leave a hole: what is left is laid out as if it were new)
-  const here = (id: number) => id === GOAL || id === PAST || map.steps.has(id) || map.old.has(id);
+  // (so is what comes back out of the stone when a finished one is opened again: it had no place)
+  const here = (id: number) => id === GOAL || (id === PAST && map.old.size > 0) || map.steps.has(id) || map.old.has(id);
   const before = last && [...last.plan.nodes.keys()].every(here) ? last : undefined;
   const [w, h] = [size.w - 2 * MARGIN, size.h - size.top - size.low];
   const low = size.h < 420;
