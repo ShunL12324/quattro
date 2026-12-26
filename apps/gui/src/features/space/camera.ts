@@ -98,8 +98,10 @@ export interface Fitted extends View {
 export function fit(probe: Eye, zones: Zoned[], size: { w: number; h: number }, max: number, all: boolean): Fitted {
   const side = all ? Math.min(46, size.w * 0.09) : 10;
   const tight = size.h < LOW;
-  const top = all ? (tight ? 10 : 28) : tight ? 50 : 92;
-  const low = size.h - (all ? (tight ? 28 : 48) : tight ? 40 : 58);
+  // (a short picture spends less on its edges)
+  const roomy = smooth(LOW, 520, size.h);
+  const top = all ? (tight ? 10 : 28) : tight ? 50 : mix(62, 92, roomy);
+  const low = size.h - (all ? (tight ? 28 : 48) : tight ? 40 : mix(44, 58, roomy));
   // (from near also the outer tasks of the front row are to be whole)
   const corners = ({ x, z, w, d }: Zoned) =>
     [-1, 1].flatMap((i) => [-1, 1].map((j): [number, number] => [x + (i * w) / 2, z + (j * d) / 2 - 24 * j]));

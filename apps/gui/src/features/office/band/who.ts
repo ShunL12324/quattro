@@ -1,9 +1,18 @@
-// Who does what on the office floor: the threads in progress with those who work in them, and everybody else.
+// Who is where: the threads in progress with those who work in them, and everybody else.
 import { type Group, type Member } from "../../../lib/api";
 import { projectOf, type Seen, type Standing, standingOf as threadStanding } from "../../../lib/threads";
 import { currentAction } from "../../runs/format";
 import { atThread, doing } from "../seats";
-import { type Does, type Person, type State } from "./floor";
+
+export type Does = "type" | "read" | "watch" | "talk" | "ask" | "stuck" | "wait" | "free";
+export interface Person {
+  name: string;
+  figure: string;
+  /** The thread they work in; null for whoever is in none. */
+  at: string | null;
+  does: Does;
+  lead?: boolean;
+}
 
 export interface DeskGroup {
   id: number;
@@ -15,18 +24,8 @@ export interface Band {
   people: Person[];
 }
 
-export const WORKS: Does[] = ["type", "read", "watch", "talk"];
+const WORKS: Does[] = ["type", "read", "watch", "talk"];
 const URGENCY: Standing[] = ["asks", "quiet", "failed", "stopped", "working", "waits", "idle", "done"];
-export const FLOOR_STATE: Record<Standing, State> = {
-  asks: "ask",
-  quiet: "ask",
-  failed: "failed",
-  stopped: "still",
-  working: "work",
-  waits: "still",
-  idle: "still",
-  done: "still",
-};
 
 /** A thread stands as in the list and the panel; a talk without a task by who is at work there. */
 function standingOf(g: Group, seen: Seen): Standing {
@@ -102,7 +101,7 @@ export function bandOf(
   return { groups, people };
 }
 
-/** The floor in numbers: all of it, or one thread. */
+/** The band in numbers: all of it, or one thread. */
 export function sumOf({ groups, people }: Band, thread: number | null = null) {
   const count = (...does: Does[]) =>
     people.filter((p) => does.includes(p.does) && (thread === null || p.at === String(thread))).length;
@@ -119,7 +118,7 @@ export function sumOf({ groups, people }: Band, thread: number | null = null) {
 export const floorThreads = (groups: Group[], project: number, here: number | null) =>
   groups.filter((g) => projectOf(g) === project && !g.draft && (!g.closed_at || g.id === here));
 
-/** Reads the floor from the store, as text: the same one while members only go from step to step. */
+/** Reads the band from the store, as text: the same one while members only go from step to step. */
 export function bandReader(project: number, forms: Record<string, string>, here: number | null, now: number) {
   type Read = { groups: Group[]; members: Record<number, Member[]>; seen: Seen };
   let last: (Read & { text: string }) | undefined;
@@ -135,7 +134,7 @@ export function bandReader(project: number, forms: Record<string, string>, here:
   };
 }
 
-/** What was just answered on the floor stays where it is, neutral, for a moment. */
+/** What was just answered stays where it is, neutral, for a moment. */
 export interface Held {
   id: number;
   /** Who had asked. */

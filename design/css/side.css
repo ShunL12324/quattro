@@ -1,4 +1,4 @@
-/* The new look's side panel (design/explore/final/page.html): one page on the side surface without tabs. In a
+/* The new look's side panel (design/explore/final.html): one page on the side surface without tabs. In a
    thread its goal, owner, steps and changes; in Headquarters the members. And the folded talk between members. */
 .panel.rp {
   background: var(--surface-side);

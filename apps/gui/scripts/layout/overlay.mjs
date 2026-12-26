@@ -145,7 +145,7 @@ async function installThreads(page, groupId, tasks) {
       await route.fulfill({ response: res, json: [...list, ...threads] });
     },
   );
-  // the office: main's team at rest, and in each open thread the same people, at work where its row says so
+  // who is where: main's team at rest, and in each open thread the same people, at work where its row says so
   await page.route(
     (url) => url.pathname === `/api/groups/${groupId}/office`,
     async (route) => {
