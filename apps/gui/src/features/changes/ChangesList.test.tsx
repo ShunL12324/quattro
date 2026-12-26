@@ -12,6 +12,8 @@ vi.mock("react-i18next", async (real) => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+vi.mock("../../design", () => ({ Avatar: () => null, Icon: () => null }));
+
 const changes = vi.fn();
 const one = { path: "C:/app", name: "app", branch: "one", files: [], ahead: [{ sha: "a" }], recent: [] };
 const roots = [one as unknown as ChangeRoot];
