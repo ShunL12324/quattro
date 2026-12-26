@@ -8,8 +8,7 @@
     "add": "手动添加成员（通常由负责人按需招募）",
     "error": "失败",
     "stopped": "已停止",
-    "resting": "休息中",
-    "fold": "收起或展开成员"
+    "restingCount_other": "{{count}} 人休息中"
   },
   "waiting": {
     "card": "等 #{{card}}：{{what}}",

@@ -32,10 +32,11 @@
     "dangerZone": "Danger zone",
     "localHost": "This computer"
   },
-  "resizeTabs": "Resize the tasks and tabs",
-  "team": {
-    "office": "Office",
-    "list": "Members",
-    "view": "Office or list"
-  }
+  "views": {
+    "label": "Show or hide",
+    "members": "Members",
+    "tasks": "Tasks",
+    "project": "Project"
+  },
+  "resizeViews": "Resize {{above}} and {{below}}"
 }

@@ -30,10 +30,11 @@
     "dangerZone": "危险操作",
     "localHost": "本机"
   },
-  "resizeTabs": "调整任务和标签页的高度",
-  "team": {
-    "office": "办公室",
-    "list": "成员",
-    "view": "办公室或列表"
-  }
+  "views": {
+    "label": "显示或隐藏",
+    "members": "成员",
+    "tasks": "任务",
+    "project": "项目"
+  },
+  "resizeViews": "调整{{above}}和{{below}}的高度"
 }

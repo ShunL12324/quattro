@@ -64,6 +64,20 @@ export const SCREENS = [
     },
   },
   {
+    name: "finished tasks",
+    async go(w) {
+      await w.click(at(w, HEADQUARTERS));
+      await w.click(at(w, ".tasks-view .quiet-line"));
+    },
+  },
+  {
+    name: "tasks and project",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".view-switch button"));
+    },
+  },
+  {
     name: "project settings",
     async go(w) {
       await panel(w);
@@ -73,9 +87,8 @@ export const SCREENS = [
   {
     name: "paused project",
     async go(w) {
-      await w.click(at(w, ".rail-foot .rail-util", "Pause"));
+      await w.page.evaluate(() => window.look.pauseProject());
       await w.run(0.6);
-      await w.click(w.page.getByRole("menuitem").first());
     },
   },
   {
@@ -129,7 +142,7 @@ export const SCREENS = [
     name: "add member",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".team-surface .section-title .tool"));
+      await w.click(at(w, ".team-surface .view-head .tool"));
     },
   },
   {
