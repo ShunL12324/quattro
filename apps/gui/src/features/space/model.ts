@@ -1,35 +1,67 @@
-// What the space shows, read from the store: the threads in progress, the tasks and the people in them, and which
-// threads have to do with each other. Where it all stands is layout.ts, how it looks space.ts.
-import { type Card, type Group, type Member, type Run } from "../../lib/api";
-import { type Seen, type Standing, threadTitle } from "../../lib/threads";
-import { bandOf, floorThreads } from "../office/band/who";
+// What the Members view says, read from the store: who works on what, how far each thread is, what is stuck and why, what
+// waits for the boss, and which threads have to do with each other. Only what the daemon really knows: where a fact is
+// missing its text is "". Where it all stands is layout.ts, how it looks space.ts.
+import type { Action, Card, Group, Member, Message, Run } from "../../lib/api";
+import { plain } from "../../lib/format";
+import { liveKey } from "../../lib/store";
+import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../../lib/threads";
+import { floorThreads } from "../office/band/who";
+import { doing } from "../office/seats";
+import { currentAction, subject, waitingText } from "../runs/format";
 
 export interface Job {
   id: number;
   title: string;
   /** Who has it; "" when nobody has. */
   who: string;
-  /** "" when nobody is at it: whether it can start then says what comes before it. */
+  /** "" when it has not begun: whether it can start then says what comes before it. */
   state: "" | "done" | "run" | "handed" | "bad" | "ask";
-  /** Why it is stuck, or what it asks. */
+  /** It is in progress, but nobody is at it now. */
+  idle?: boolean;
+  /** Why it is stuck, or what it asks, in one line. */
   says: string;
-  /** The tasks it waits for. */
+  /** The tasks it waits for, finished ones too. */
   after: number[];
+  /** The task it is a part of. */
+  part?: string;
 }
 export interface One {
   name: string;
   figure: string;
   does: "work" | "wait" | "stuck" | "ask" | "free";
+  /** Since when; "" when nobody knows. */
+  since: string;
+}
+/** What holds a thread up. */
+export interface Held {
+  /** `ask`: waits for the boss. `failed`: a member's turn broke off. `bad`: a task somebody reported. `stopped`:
+   *  somebody stopped it. `waits`: for other threads. `handed`: nobody accepted it yet. */
+  is: "ask" | "failed" | "bad" | "stopped" | "waits" | "handed";
+  /** In their own words, in one line. */
+  says: string;
+  who: string;
+  /** The task it is about, if any. */
+  at: number | null;
+  since: string;
+  /** How many others of this kind there are. */
+  more: number;
 }
 export interface Zone {
   id: number;
   name: string;
   standing: Standing;
+  /** The tasks that have no parts and were not dropped; in Headquarters only those in progress. */
   steps: Job[];
-  /** Who is there, each at their task; `at` null: without one. */
+  /** How many of the tasks are finished, and of how many. */
+  done: number;
+  total: number;
+  /** Who is there, each at their task, never at a finished one; `at` null: without one. Somebody at work in two
+   *  threads is in both. */
   people: { one: One; at: number | null }[];
   /** What is to come out of it; null: loose tasks, which lead nowhere. */
   goal: string | null;
+  /** Null when nothing does. */
+  held: Held | null;
 }
 export interface Link {
   a: number;
@@ -40,6 +72,7 @@ export interface Link {
   waits?: number;
 }
 export interface Model {
+  /** What needs the boss first, then what is stuck, what is worked on, and the rest; the newest first in each. */
   zones: Zone[];
   links: Link[];
 }
@@ -52,97 +85,269 @@ export interface Read {
   members: Record<number, Member[]>;
   cards: Record<number, Card[]>;
   liveRuns: Record<string, Run>;
+  /** The open questions to the boss, as far as they are read (`actions.loadAsks`). */
+  asks: Record<number, Message[]>;
   seen: Seen;
 }
 
-const DOES: Record<string, One["does"]> = { ask: "ask", stuck: "stuck", wait: "wait", free: "free" };
+const isHanded = (c: Card) => c.open?.kind === "finished";
+const before = (c: Card) => c.after ?? c.waiting_on ?? [];
+/** How Headquarters stands, or a talk of an older daemon that says no more. */
+const bare = (g: Group): Standing =>
+  g.closed_at ? "done" : g.waiting ? "asks" : g.at_work?.length ? "working" : g.waited_for?.length ? "waits" : "idle";
 
-export function modelOf(s: Read, project: number, forms: Record<string, string>, here: number | null, now: number) {
+export function modelOf(s: Read, project: number, forms: Record<string, string>, here: number | null): Model {
   const threads = floorThreads(s.groups, project, here);
-  const main = threads.find((g) => g.id === project);
-  const band = bandOf(threads, s.members, forms, now, here, s.seen);
+  let zones = threads.map((g) => zoneOf(g, s, forms));
+  // everybody is where they do something; only who does nothing anywhere rests at their task
+  const strength = ({ does }: One) => (does === "free" ? 0 : does === "wait" ? 1 : 2);
+  const most = new Map<string, number>();
+  for (const z of zones)
+    for (const { one } of z.people) most.set(one.name, Math.max(most.get(one.name) ?? 0, strength(one)));
+  for (const z of zones) z.people = z.people.filter(({ one }) => strength(one) === most.get(one.name));
 
-  const standing = new Map(band.groups.map((g) => [g.id, g.standing]));
-  const zones: Zone[] = [];
-  for (const g of threads) {
-    const loose = g.id === project;
-    const cards: Card[] = s.cards[g.id] ?? [];
-    const open = cards.filter((c) => c.status !== "done").sort((a, b) => a.id - b.id);
-    const doing = open.filter((c) => c.status === "doing" && !c.children?.length);
-    // (the main chat is no piece of work: only what runs there is seen)
-    if (loose ? !doing.length : !standing.has(g.id) && !doing.length) continue;
-
-    // everybody at their task
-    const people: Zone["people"] = [];
-    for (const p of band.people) {
-      const m = s.members[g.id]?.find((x) => x.name === p.name);
-      const [last] = doing
-        .filter((c) => c.assignee === p.name)
-        .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-      const at = p.at === null ? null : Number(p.at);
-      if (at !== g.id && !(at === null && last && p.does === "free")) continue;
-      const does = DOES[p.does] ?? "work";
-      const run = s.liveRuns[`${g.id}:${p.name}`]?.card_id;
-      const wait = m?.waiting;
-      // (who waits for a step, often somebody else's, stands at their own)
-      const own =
-        wait?.kind === "card"
-          ? (last ?? open.find((c) => c.assignee === p.name && (c.after ?? c.waiting_on)?.includes(wait.card!)))
-          : (open.find((c) => c.id === wait?.card) ?? last);
-      const card = open.find((c) => c.id === run) ?? own;
-      if (does === "free" && !card) continue;
-      people.push({ one: { name: p.name, figure: p.figure ?? p.name, does }, at: card?.id ?? null });
-    }
-    const does = (c: Card, what: One["does"]) => people.some((p) => p.at === c.id && p.one.does === what);
-    const says = g.work?.to_boss?.text ?? "";
-    const stateOf = (c: Card): Job["state"] => {
-      if (c.status === "done") return "done";
-      if (c.asks || c.flags.includes("needs") || does(c, "ask")) return "ask";
-      // (somebody at work on it: then it is not stuck, whatever was said before)
-      if (does(c, "work")) return "run";
-      if (c.open?.kind === "problem" || c.flags.includes("blocked") || does(c, "stuck")) return "bad";
-      if (c.open?.kind === "finished") return "handed";
-      return c.status === "doing" && !c.children?.length ? "run" : "";
-    };
-    const jobOf = (c: Card): Job => {
-      const state = stateOf(c);
-      const why = state === "ask" || state === "bad" ? (c.open?.text ?? "") : "";
-      return {
-        ...{ id: c.id, title: c.title, who: c.assignee ?? "", state },
-        says: why || (state === "ask" ? says : ""),
-        // (a task with parts is where its parts meet)
-        after: [...new Set([...(c.after ?? c.waiting_on ?? []), ...(c.children ?? [])])],
-      };
-    };
-    const steps = without(loose ? doing : [...cards].sort((a, b) => a.id - b.id), (c) => !!c.dropped).map(jobOf);
-    const known = new Set(steps.map((x) => x.id));
-    for (const x of steps) x.after = x.after.filter((id) => known.has(id));
-    // a question that belongs to no task has a place of its own
-    const state = standing.get(g.id) ?? "idle";
-    if ((state === "asks" || state === "quiet") && !loose && !steps.some((x) => x.state === "ask")) {
-      const by = people.find((p) => p.one.does === "ask") ?? people.find((p) => p.one.name === g.work?.to_boss?.who);
-      const at = steps.find((x) => x.id === by?.at);
-      if (at) Object.assign(at, { state: "ask", says });
-      else {
-        const who = by?.one.name ?? g.work?.to_boss?.who ?? "";
-        steps.push({ id: askOf(g.id), title: says, who, state: "ask", says: "", after: [] });
-        if (by) by.at = askOf(g.id);
-      }
-    }
-    const goal = loose ? null : (g.work?.goal ?? "");
-    zones.push({ id: g.id, name: threadTitle(g), standing: state, steps, people, goal });
-  }
+  // (Headquarters is no piece of work: only what goes on there is seen. A talk that rests is not seen either)
+  zones = zones.filter(({ id, steps, people, goal, held, standing }) =>
+    goal === null
+      ? steps.length || people.some((p) => strength(p.one) === 2)
+      : id === here || steps.length || people.length || goal || held || standing !== "idle",
+  );
   // who answers for a thread stands at its goal, as long as they are nowhere else
   for (const z of zones) {
     const owner = threads.find((g) => g.id === z.id)?.work?.owner;
     if (!owner || !z.goal || zones.some((o) => o.people.some((p) => p.one.name === owner))) continue;
-    z.people.push({ one: { name: owner, figure: forms[owner] ?? owner, does: "free" }, at: null });
+    z.people.push({ one: { name: owner, figure: forms[owner] ?? owner, does: "free", since: "" }, at: null });
   }
-  return { zones, links: linksOf(threads, zones, main) } satisfies Model;
+  const level = ({ held, standing }: Zone) =>
+    held?.is === "ask"
+      ? 0
+      : held && ["failed", "bad", "stopped"].includes(held.is)
+        ? 1
+        : standing === "working"
+          ? 2
+          : 3;
+  const born = new Map(threads.map((g) => [g.id, Date.parse(g.created_at)]));
+  zones.sort((a, b) => level(a) - level(b) || born.get(b.id)! - born.get(a.id)! || b.id - a.id);
+  return {
+    zones,
+    links: linksOf(
+      threads,
+      zones,
+      s.groups.find((g) => g.id === project),
+    ),
+  };
 }
+
+function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
+  const home = g.project === undefined;
+  const members = s.members[g.id] ?? [];
+  const asks = s.asks[g.id] ?? [];
+  const cards = without(s.cards[g.id] ?? [], (c) => !!c.dropped);
+  const open = cards.filter((c) => c.status !== "done");
+  const leaves = cards.filter((c) => !c.children?.length);
+  const standing: Standing = g.work && !home ? standingOf(g, s.seen) : bare(g);
+  const told = standing === "quiet" ? g.work?.to_boss : undefined;
+
+  // everybody at their task
+  const people: Zone["people"] = [];
+  for (const m of members) {
+    const own = leaves
+      .filter((c) => c.assignee === m.name && c.status === "doing")
+      .sort((a, b) => Number(isHanded(a)) - Number(isHanded(b)) || b.updated_at.localeCompare(a.updated_at));
+    const person = (does: One["does"], at: number | null | undefined, since?: string | null) =>
+      people.push({
+        one: { name: m.name, figure: forms[m.name] ?? m.name, does, since: since ?? "" },
+        at: at ?? null,
+      });
+    const leaf = (id: number | null | undefined) => leaves.find((c) => c.id === id && c.status !== "done")?.id;
+    const run = s.liveRuns[liveKey(g.id, m.name)];
+    const now = doing(m);
+    const ask = asks.find((a) => a.sender === m.name);
+    if (ask || now === "ask")
+      person(
+        "ask",
+        leaves.find((c) => ask && c.asks === ask.id)?.id ?? leaf(m.waiting?.card) ?? leaf(run?.card_id) ?? own[0]?.id,
+        ask?.created_at ?? m.waiting?.since,
+      );
+    else if (now === "work") {
+      // (with several tasks in progress nobody can say which one it is)
+      const free = own.filter((c) => !isHanded(c));
+      person("work", leaf(run?.card_id) ?? (free.length === 1 ? free[0].id : null), run?.started_at);
+    } else if (now === "stuck") person("stuck", own[0]?.id, m.last_turn_at);
+    else if (told?.who === m.name) person("ask", own[0]?.id);
+    else if (m.waiting?.kind === "review") person("wait", leaf(m.waiting.card) ?? own[0]?.id, m.waiting.since);
+    else if (now === "wait") {
+      // (`card` is what they wait for: they stand at their own task that waits for it)
+      const for_ = m.waiting!.kind === "card" ? m.waiting!.card : null;
+      const by = leaves.filter((c) => c.assignee === m.name && c.status !== "done" && c.waiting_on?.includes(for_!));
+      person("wait", (by.find((c) => c.status === "doing") ?? by[0] ?? own[0])?.id, m.waiting!.since);
+    } else if (own.length && !home) {
+      const { open } = own[0];
+      const waits = isHanded(own[0]) || (open?.kind === "question" && open.by === m.name);
+      person(waits ? "wait" : "free", own[0].id, waits ? open!.at : null);
+    }
+  }
+
+  const at = (c: Card, does: One["does"]) => people.find((p) => p.at === c.id && p.one.does === does)?.one;
+  const asking = (c: Card) => !!c.asks || c.flags.includes("needs") || !!at(c, "ask");
+  const problem = (c: Card) =>
+    !asking(c) && !at(c, "work") && (c.open?.kind === "problem" || c.flags.includes("blocked"));
+  const error = (name: string) => line(members.find((m) => m.name === name)?.activity ?? "");
+  const question = (c: Card) => {
+    const who = at(c, "ask")?.name;
+    const by = asks.find((a) => a.id === c.asks) ?? asks.find((a) => a.sender === who);
+    return by ? questionOf(by) : (c.open && c.open.kind !== "finished" && line(c.open.text ?? "")) || saidBy(who);
+  };
+  const saidBy = (name?: string) => {
+    // (without a card `what` is the question itself, else only the card's title)
+    const w = members.find((m) => m.name === name)?.waiting;
+    if (w?.kind === "boss" && w.card === null) return asked(w.what);
+    return told && told.who === name ? asked(told.text) : "";
+  };
+
+  const parts = new Map(cards.filter((c) => c.children?.length).map((c) => [c.id, c]));
+  const known = new Set(leaves.map((c) => c.id));
+  const comes = (c: Card): number[] => {
+    const parent = parts.get(c.parent ?? NaN);
+    // (what comes after a task comes after all its parts)
+    const ids = [...before(c), ...(parent ? before(parent) : [])].filter((id) => id !== parent?.id);
+    const each = ids.flatMap((id) => (parts.has(id) ? parts.get(id)!.children! : [id]));
+    return [...new Set(each)].filter((id) => known.has(id) && id !== c.id);
+  };
+  const steps = leaves
+    .filter((c) => !home || c.status === "doing")
+    .sort((a, b) => a.id - b.id)
+    .map((c): Job => {
+      const failed = at(c, "stuck");
+      const works = !!at(c, "work");
+      const state: Job["state"] =
+        c.status === "done"
+          ? "done"
+          : asking(c)
+            ? "ask"
+            : works
+              ? "run"
+              : failed || problem(c)
+                ? "bad"
+                : isHanded(c)
+                  ? "handed"
+                  : c.status === "doing"
+                    ? "run"
+                    : "";
+      const says =
+        state === "ask"
+          ? question(c)
+          : state === "bad"
+            ? (failed && error(failed.name)) || line(c.open?.text ?? "")
+            : "";
+      const part = parts.get(c.parent ?? NaN)?.title;
+      return {
+        ...{ id: c.id, title: c.title, who: c.assignee ?? "", state, says, after: comes(c) },
+        ...(state === "run" && !works && { idle: true }),
+        ...(part && { part }),
+      };
+    });
+
+  const waits = (g.work?.waiting_on ?? []).flatMap((id) => {
+    const other = s.groups.find((x) => x.id === id);
+    return other && !other.closed_at ? [threadTitle(other)] : [];
+  });
+  const heldBy = (): Held | null => {
+    const held = (is: Held["is"], list: Omit<Held, "is" | "more">[]): Held | null =>
+      list.length ? { is, ...list[0], more: list.length - 1 } : null;
+    const card = (c: Card, says: string, who: string) => ({
+      ...{ says, who, at: known.has(c.id) ? c.id : null },
+      since: c.open?.at ?? "",
+    });
+    const byPerson = (does: One["does"], says: (name: string) => string) =>
+      people
+        .filter((p) => p.one.does === does)
+        .map(({ one, at }) => ({ says: says(one.name), who: one.name, at, since: one.since }));
+    // (a question somebody asked, and those that only stand on a card)
+    const byCard = open
+      .filter((c) => asking(c) && !at(c, "ask"))
+      .map((c) => {
+        const by = asks.find((a) => a.id === c.asks);
+        return { ...card(c, question(c), by?.sender ?? c.assignee ?? ""), ...(by && { since: by.created_at }) };
+      })
+      .filter((h) => !people.some(({ one }) => one.does === "ask" && one.name === h.who));
+    const people_ = byPerson("ask", (name) => {
+      const by = asks.find((a) => a.sender === name);
+      const c = open.find((c) => at(c, "ask")?.name === name);
+      return by ? questionOf(by) : c ? question(c) : saidBy(name);
+    });
+    const failed = failedOf(g) ?? "";
+    return (
+      held("ask", [...people_, ...byCard]) ??
+      // (the thread says that something waits, and what it is was not read yet)
+      (standing === "asks" || standing === "quiet"
+        ? held("ask", [
+            {
+              says: told ? asked(told.text) : asks[0] ? questionOf(asks[0]) : "",
+              who: told?.who ?? asks[0]?.sender ?? "",
+              at: null,
+              since: "",
+            },
+          ])
+        : null) ??
+      held(
+        "failed",
+        byPerson("stuck", error).sort((a, b) => Number(b.who === failed) - Number(a.who === failed)),
+      ) ??
+      held(
+        "bad",
+        open
+          .filter(problem)
+          .map((c) =>
+            card(c, line(c.open?.kind === "problem" ? (c.open.text ?? "") : ""), c.open?.by ?? c.assignee ?? ""),
+          ),
+      ) ??
+      (standing === "stopped"
+        ? held("stopped", [{ says: "", who: g.work?.owner ?? "", at: null, since: g.work?.since ?? "" }])
+        : null) ??
+      (waits.length && standing !== "working"
+        ? held("waits", [{ says: waits.join(", "), who: "", at: null, since: g.work?.since ?? "" }])
+        : null) ??
+      (standing !== "working"
+        ? held(
+            "handed",
+            open.filter((c) => known.has(c.id) && isHanded(c)).map((c) => card(c, "", c.assignee ?? "")),
+          )
+        : null)
+    );
+  };
+  const held = standing === "done" ? null : heldBy();
+  // a question that belongs to no task has a place of its own on the map
+  if (held?.is === "ask" && held.at === null && !home && !steps.some((x) => x.state === "ask")) {
+    const id = askOf(g.id);
+    steps.push({ id, title: held.says, who: held.who, state: "ask", says: "", after: [] });
+    const by = people.find((p) => p.one.name === held.who);
+    if (by && by.at === null) by.at = id;
+  }
+  const work = steps.filter((x) => x.id > 0);
+  return {
+    ...{ id: g.id, name: threadTitle(g), standing, steps, people, held },
+    ...{ done: work.filter((x) => x.state === "done").length, total: work.length },
+    goal: home ? null : (g.work?.goal ?? ""),
+  };
+}
+
+/** Without the marks of a chat message, and whom it is written to. */
+const words = (l: string) => plain(l).replace(/^\s*(@[\w-]+[\s,:，：]*)+/, "");
+/** The first line somebody wrote. */
+const line = (text: string) => text.split(/\r?\n/).map(words).find(Boolean) ?? "";
+/** The question in what somebody wrote to the boss: its first sentence with a question mark, else the first line. */
+const asked = (text: string) =>
+  text
+    .split(/\r?\n/)
+    .flatMap((l) => words(l).match(/.+?(?:[.!?](?=\s|$)|[。！？]|$)/g) ?? [])
+    .find((x) => /[?？]\s*$/.test(x))
+    ?.trim() ?? line(text);
+const questionOf = (m: Message) => asked(m.ask?.prompt ?? m.text);
 
 /** What is not to be done any more goes out of the plan: what waited for it waits for what it waited for. */
 export function without<T extends { id: number; after?: number[] }>(steps: T[], gone: (s: T) => boolean): T[] {
+  if (!steps.some(gone)) return steps;
   const by = new Map(steps.map((s) => [s.id, s]));
   const through = (id: number, seen: Set<number>): number[] => {
     const s = by.get(id);
@@ -178,17 +383,57 @@ function linksOf(threads: Group[], zones: Zone[], main: Group | undefined): Link
   return [...links.values()];
 }
 
-/** Reads the space from the store, as text: the same one while nothing in it changes. */
-export function modelReader(project: number, forms: Record<string, string>, here: number | null, now: number) {
-  const parts = ["groups", "members", "cards", "liveRuns", "seen"] as const;
-  let last: { of: Read; text: string } | undefined;
-  return (s: Read) => {
-    const was = last?.of;
-    if (!last || parts.some((k) => was![k] !== s[k])) {
-      const { groups, members, cards, liveRuns, seen } = s;
-      const of = { groups, members, cards, liveRuns, seen };
-      last = { of, text: JSON.stringify(modelOf(of, project, forms, here, now)) };
+const PARTS = ["groups", "members", "cards", "liveRuns", "asks", "seen"] as const;
+
+/** Reads the space from the store: the same object while nothing in it changes. */
+export function modelReader(project: number, forms: Record<string, string>, here: number | null) {
+  let last: { of: Read; text: string; model: Model } | undefined;
+  return (s: Read): Model => {
+    if (last && PARTS.every((k) => last!.of[k] === s[k])) return last.model;
+    const { groups, members, cards, liveRuns, asks, seen } = s;
+    const of = { groups, members, cards, liveRuns, asks, seen };
+    const model = modelOf(of, project, forms, here);
+    const text = JSON.stringify(model);
+    last = { of, text, model: last?.text === text ? last.model : model };
+    return last.model;
+  };
+}
+
+/** What somebody does right now, in a few words. */
+export interface Now {
+  /** Null while they wait, or when their turn broke off. */
+  kind: Action["kind"] | null;
+  words: string;
+}
+/** The key of a person in a thread in what `nowReader` reads. */
+export const personKey = liveKey;
+
+/** Reads what everybody in the space does now. This changes with every step of theirs and moves nobody, so it is read
+ *  apart from the model; the same object while no word of it changes. `verb`: the word for a kind of step;
+ *  `failed`: what stands there when nobody knows why a turn broke off. */
+export function nowReader({ zones }: Model, verb: (kind: Action["kind"]) => string, failed: string) {
+  const where = zones.flatMap((z) => z.people.map((p) => [z.id, p.one.name] as const));
+  let of: Read["members"] | undefined;
+  let last: { text: string; now: Record<string, Now> } | undefined;
+  return (s: Pick<Read, "members">): Record<string, Now> => {
+    if (last && of === s.members) return last.now;
+    of = s.members;
+    const now: Record<string, Now> = {};
+    for (const [thread, name] of where) {
+      const m = s.members[thread]?.find((x) => x.name === name);
+      if (!m) continue;
+      const step = m.status === "working" ? currentAction(m) : null;
+      const words = step
+        ? `${verb(step.kind)} ${subject(step, true)}`.trim()
+        : m.status === "error"
+          ? line(m.activity) || failed
+          : m.status === "idle" && m.waiting
+            ? waitingText(m.waiting)
+            : "";
+      if (words) now[personKey(thread, name)] = { kind: step?.kind ?? null, words };
     }
-    return last.text;
+    const text = JSON.stringify(now);
+    if (last?.text !== text) last = { text, now };
+    return last.now;
   };
 }
