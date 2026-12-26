@@ -50,14 +50,14 @@
   }
 
   .busy-bell {
-    fill: #191919;
+    fill: var(--on-signal);
   }
 
   .busy-face,
   .busy-hour,
   .busy-min {
     fill: none;
-    stroke: #191919;
+    stroke: var(--on-signal);
     stroke-linecap: round;
     stroke-width: 2.2; /* drawn on 18 units, shown at 10px: heavier so the lines stay crisp */
   }

@@ -15,9 +15,16 @@
   border-radius: 0;
   background: var(--surface-column);
   box-shadow: none;
+  container-type: inline-size;
   animation: appear var(--fade) var(--ease);
 
   --behind: var(--surface-column);
+}
+
+/* Closing a chat-hosted page fades out in place instead of replaying appear. */
+.chat-pages > .detail-page.leaving {
+  pointer-events: none;
+  animation: vanish var(--touch) var(--exit) forwards;
 }
 
 .chat-pages > .detail-page > .page-head {
@@ -25,9 +32,33 @@
   padding: 0 var(--u6);
 }
 
+/* Reading pages (tasks, knowledge, member, settings) share the chat's centered measure;
+ * code and diffs (.is-wide) keep the full pane width. The extra --u4 padding absorbs the
+ * negative-margin edge buttons (.btn:first-child / .tool:last-child) without overflowing .page-head. */
+.chat-pages > .detail-page:not(.is-wide) > .page-head {
+  width: min(calc(100cqi - 2 * var(--chat-inset) + 2 * var(--u4)), calc(var(--measure) + 2 * var(--u4)));
+  margin-inline: auto;
+  padding: 0 var(--u4);
+}
+
+.chat-pages > .detail-page:not(.is-wide) > .page-body {
+  padding: var(--u3) 0 var(--u8);
+}
+
+.chat-pages > .detail-page:not(.is-wide) > .page-body > .pdetail {
+  width: min(calc(100cqi - 2 * var(--chat-inset)), var(--measure));
+  margin-inline: auto;
+}
+
+@container (max-width: 610px) {
+  .chat-pages > .detail-page:not(.is-wide) > :is(.page-head, .page-body) {
+    --chat-inset: var(--u6);
+  }
+}
+
 /* its first and last control stand on the page's edges, their plates reach out */
 .chat-pages .page-head > .btn:first-child {
-  margin-left: calc(-1 * var(--u5));
+  margin-left: calc(-1 * var(--u4));
 }
 
 .chat-pages .page-head .tool:last-child {

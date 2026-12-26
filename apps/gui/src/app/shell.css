@@ -97,6 +97,62 @@
     color: var(--signal);
   }
 
+  /* rail project inline rename: error sits outside the field border, row stays compact */
+  .rail .rename {
+    display: flex;
+    flex-flow: column nowrap;
+    align-items: stretch;
+    gap: var(--u1);
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .rail .rename:is(:hover, :has(input:focus), [data-state="error"]) {
+    box-shadow: none;
+  }
+
+  .rail .rename-field {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--hit);
+    padding: 0 var(--u1) 0 var(--u3);
+    border-radius: var(--r-field);
+    background: var(--surface-field);
+    box-shadow: var(--edge-field);
+    transition: box-shadow var(--touch) var(--ease);
+  }
+
+  .rail .rename-field:hover {
+    box-shadow: var(--edge-field-hover);
+  }
+
+  .rail .rename-field:has(input:focus) {
+    box-shadow: var(--edge-field-focus);
+  }
+
+  .rail .rename[data-state="error"] .rename-field {
+    box-shadow: var(--edge-field-error);
+  }
+
+  .rail .rename-field input {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    min-height: var(--hit);
+  }
+
+  .rail .rename .name-error {
+    padding: 0 var(--u2);
+  }
+
   /* ------------------------------------------------------------------ dock panel sizing */
   .panel-col > .panel {
     flex: 1;
@@ -136,6 +192,14 @@
 
   .pin.multiple b {
     font-variant-numeric: tabular-nums;
+  }
+
+  .pin.multiple > .svgbox:last-child > svg {
+    transition: transform var(--step) var(--ease);
+  }
+
+  .pin.multiple[aria-expanded="true"] > .svgbox:last-child > svg {
+    transform: rotate(180deg);
   }
 
   .decision-list {

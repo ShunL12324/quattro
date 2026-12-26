@@ -70,8 +70,9 @@ const choose = (name: string) =>
 
 it("says whose turn failed, after how long, why, and on what", () => {
   show(failed);
-  for (const words of ["12", "API Error: Connection refused", "Checkout", "#12 Fix the rounding"])
+  for (const words of ["12", "API Error: Connection refused", "#12 Fix the rounding"])
     expect(host.textContent).toContain(words);
+  expect(host.textContent).not.toContain("Checkout");
 });
 
 it("opens the log of the turn that failed", async () => {
@@ -95,6 +96,7 @@ it("gives on the thread when the member answers for it and had no task", async (
     { id: 2, project: 1, title: "Checkout", work: { owner: "rex" } },
   ];
   show({ ...failed, card: null });
+  expect(host.textContent).toContain("Checkout");
   await click("Give to someone else");
   await choose("Mira");
   expect(api.updateWork).toHaveBeenCalledWith(2, { owner: "mira" });
