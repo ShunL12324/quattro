@@ -82,8 +82,14 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
       const at = p.at === null ? null : Number(p.at);
       if (at !== g.id && !(at === null && last && p.does === "free")) continue;
       const does = DOES[p.does] ?? "work";
-      const run = s.liveRuns[`${g.id}:${p.name}`]?.card_id ?? m?.waiting?.card;
-      const card = open.find((c) => c.id === run) ?? last;
+      const run = s.liveRuns[`${g.id}:${p.name}`]?.card_id;
+      const wait = m?.waiting;
+      // (who waits for a step, often somebody else's, stands at their own)
+      const own =
+        wait?.kind === "card"
+          ? (last ?? open.find((c) => c.assignee === p.name && (c.after ?? c.waiting_on)?.includes(wait.card!)))
+          : (open.find((c) => c.id === wait?.card) ?? last);
+      const card = open.find((c) => c.id === run) ?? own;
       if (does === "free" && !card) continue;
       people.push({ one: { name: p.name, figure: p.figure ?? p.name, does }, at: card?.id ?? null });
     }

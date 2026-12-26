@@ -117,3 +117,9 @@ test("a panel that shows its map smaller than asked for keeps the places too", (
     expect(Math.abs(spots(after).get(id)![1] - z)).toBeLessThan(20);
   }
 });
+
+test("when steps are dropped, what is left is laid out as if it were new", () => {
+  const jobs = [...plan(), job(7, "", 6)];
+  const left = without(jobs, (s) => s.id === 3 || s.id === 6);
+  expect(spots(lay(left, lay(jobs)))).toEqual(spots(lay(left)));
+});

@@ -280,37 +280,54 @@ export class Names {
       const { route } = h.plot;
       const box = boxOf(rim(h, 16).map(([x, z]) => n.eye.at(x, 0, z)));
       const hot = n.hovered === h;
-      const w = clamp(box[2] - box[0] + 8, 128 * this.k, Math.min(240, W - 16));
-      const name = this.fit(h.zone.name, w, tight ? 1 : 2, 13, 600);
       const [asks, bad, runs] = first;
-      const bits: Bit[] = [["b", name]];
-      if (route.goal) bits.push(["span", say.count(route.done, route.total)]);
       const it = asks[0] ?? bad[0] ?? (tight ? undefined : runs[0]);
+      // (what is stuck or asks stays in one line where it can)
+      const call = it && it.is !== "run" ? `${callOf(it, say)}: ${it.title}` : "";
+      const w = clamp(
+        Math.max(box[2] - box[0] + 8, this.width(call, 12, 600) + 4),
+        128 * this.k,
+        Math.min(260 * this.k, W - 16),
+      );
+      const name = this.fit(h.zone.name, w, tight ? 1 : 2, 13, 600);
+      let bits: Bit[] = [["b", name]];
+      if (route.goal) bits.push(["span", say.count(route.done, route.total)]);
       if (it?.is === "run") {
         const text =
           runs.length > 1 ? say.working(runs.length) : `${it.who ? `${shownName(it.who)}: ` : ""}${it.title}`;
         bits.push(["span", this.fit(text, w, 2, 12), "run"]);
-      } else if (it) bits.push(["span", this.fit(`${callOf(it, say)}: ${it.title}`, w, tight ? 1 : 2, 12), it.is]);
+      } else if (it) bits.push(["span", this.fit(call, w, tight ? 1 : 2, 12, 600), it.is]);
       if (bits.length === 1) bits.push(["span", say.state(h.zone.standing)]);
       const why = hot ? this.because(h, things, links, say) : "";
       if (why) bits.push(["em", this.fit(why, w, 1, 12)]);
-      this.write(l, "space-zone", bits, name === h.zone.name ? "" : h.zone.name);
-      const rows = bits.reduce(
-        (a, [tag, t]) => a + (this.fit(t, w, 1, tag === "b" ? 13 : 12, tag === "b" ? 600 : 400) === t ? 1 : 2),
-        0,
-      );
-      const tall = rows * line;
+      const tip = name === h.zone.name ? "" : h.zone.name;
+      const rowsOf = (list: Bit[]) =>
+        list.reduce(
+          (a, [tag, t]) => a + (this.fit(t, w, 1, tag === "b" ? 13 : 12, tag === "b" ? 600 : 400) === t ? 1 : 2),
+          0,
+        );
       const [fx, fy] = n.eye.at(h.x, 0, h.z + h.d / 2);
       const free = (b: Box) => b[1] >= 0 && b[3] < H + 2 && !taken.some((q) => overlap(q, b) > 30);
-      const spots = [fy + 2, box[1] - tall - 2, fy - tall].flatMap((y) =>
-        [0, -14, 14, -28, 28].map((d): Box => {
-          const x = clamp(fx - w / 2 + d, 4, W - w - 4);
-          return [x, y, x + w, y + tall];
-        }),
-      );
-      // (rather not on the map of another one)
-      const clear = (b: Box) => [...maps].every(([o, q]) => o === h || overlap(q, b) < w * line * 0.4);
-      const best = spots.slice(0, 10).find((b) => free(b) && clear(b)) ?? spots.find(free);
+      const spotsFor = (tall: number) =>
+        [fy + 2, box[1] - tall - 2, fy - tall].flatMap((y) =>
+          [0, -14, 14, -28, 28, -42, 42].map((d): Box => {
+            const x = clamp(fx - w / 2 + d, 4, W - w - 4);
+            return [x, y, x + w, y + tall];
+          }),
+        );
+      // (rather not on a map; before that it goes without the line of who is at work)
+      const over = (b: Box) => [...maps.values()].reduce((a, q) => a + overlap(q, b), 0);
+      const clear = (b: Box) => free(b) && over(b) < 128 * line * 0.3;
+      const least = bits.filter(([, , is]) => is !== "run");
+      let spots = spotsFor(rowsOf(bits) * line);
+      let best = spots.slice(0, 14).find(clear);
+      if (!best && !hot) {
+        bits = least;
+        spots = spotsFor(rowsOf(least) * line);
+        best = spots.slice(0, 14).find(clear);
+      }
+      this.write(l, "space-zone", bits, tip);
+      best ??= spots.filter(free).sort((a, b) => over(a) - over(b))[0];
       const lost = !hot && Math.abs(clamp(fx, 4, W - 4) - fx) > w / 2;
       const alpha = h === titled || lost || !best ? 0 : h.dim * (n.focus ? 0 : 1);
       if (alpha > 0.03) {
