@@ -101,6 +101,8 @@ export interface Now {
   all?: View;
   focus: Thread | null;
   alone: boolean;
+  /** Too low a picture for the people of each thread: from far they stay closed. */
+  closed: boolean;
   hovered: Thing | null;
   /** What stays clear while something is pointed at. */
   lit: Set<Thing> | null;
@@ -233,6 +235,7 @@ export class Things {
         h.open = may * smooth(0.5, 0.84, Math.exp(n.view.s - ref) * near(h));
         // (a few threads fit whole, with all that is in them)
         if (n.all && h.fit.s - n.all.s < 0.2) h.open = 1;
+        if (n.closed) h.open = 0;
       }
       const level = ease(h, "level", slots.length ? works / slots.length : 0);
       const hot = ease(h, "hot", n.hovered === h ? 1 : 0);
