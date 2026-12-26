@@ -28,18 +28,20 @@ export const ROUTE = {
     wait: "#8fa0cb",
     shade: 0.3,
     halo: "#8fc0f5",
+    stage: "#8fc0f5",
     glow: 0.24,
   },
   light: {
     done: "#43c49f",
-    open: "#9db3d6",
+    open: "#869fca",
     holds: "#5b78ab",
     full: "#ffffff",
     ring: "#35c79d",
-    rest: "#b5c8e4",
-    wait: "#dfe9fa",
+    rest: "#8ea9d2",
+    wait: "#a9c0e6",
     shade: 0.14,
     halo: "#ffffff",
+    stage: "#8fb8e8",
     glow: 0.75,
   },
 };
@@ -318,8 +320,8 @@ export class Step {
     }
     high /= sum || 1;
     const calls = Math.max(is("asks"), is("blocked"));
-    // (what needs somebody is never smaller than 15 pixels)
-    this.size = s.size * Math.max(1, 1 + calls * ((15 * s.px) / this.w - 1));
+    // (never too small to be seen, least of all what needs somebody)
+    this.size = Math.max(s.size, ((10 + 14 * calls) * s.px) / this.w);
     this.top = high * s.a;
     g.position.set(s.x, 0, s.z);
     g.scale.set(this.size, (high / HIGH) * s.a, this.size);
@@ -448,7 +450,7 @@ export class Goal {
     this.ring.mesh.renderOrder = 1.1;
     const out = (1 - dim) * 0.85;
     for (const [i, m] of [this.stage.material, this.stone.material].entries()) {
-      to(m.color.set(P.body), R.halo, 0.35).lerp(fog, out);
+      to(m.color.set(P.body), R.stage, 0.45).lerp(fog, out);
       m.opacity = s.a * dim;
       m.envMapIntensity = P.env;
       this.edges[i].uEdge.value.set(P.edge).lerp(k2.set(R.full), 0.5).lerp(fog, out);

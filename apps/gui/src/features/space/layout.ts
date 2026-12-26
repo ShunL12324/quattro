@@ -1,6 +1,7 @@
-// Where everything stands. A thread is a zone on one floor without an end, and how far two zones are apart says how
-// much they have to do with each other: the same files, or one waits for the other. What is in a zone is its map (plan.ts).
-import { clamp } from "./camera";
+// Where each thread stands while all of them are in view: in a cell of its own, all of one size on the screen, with its
+// words beside its map or under it. So every one has its name and how far it is, and no two are in each other's way.
+// What is in a zone is its map (plan.ts).
+import { clamp, type Eye, type View } from "./camera";
 import type { Link } from "./model";
 
 /** Where the map of a thread lies, and how large. */
@@ -11,157 +12,123 @@ export interface Place {
   d: number;
   k: number;
 }
-/** Where each thread stood: it keeps its place, so that people find it again. */
+/** Which cell each thread has: it keeps it, so that people find it again. */
 export interface Memory {
-  at: Map<number, [number, number]>;
-  /** The waits already answered with a move. */
-  waits?: Set<string>;
-  air?: Air;
+  at: Map<number, number>;
+  cols: number;
+  rows: number;
 }
-/** The room the threads need for their names, in units of the floor, and how deep they stand for the panel. */
-export interface Air {
-  gap: number;
-  name: number;
-  deep: number;
-}
-
-type Body = { id: number; w: number; /** With its name. */ room: number; d: number; p: [number, number] };
-type Gap = [number, number];
 /** How large the map of a thread is by itself. */
 export interface Shape {
   id: number;
   w: number;
   d: number;
-  /** It has steps. */
-  work: boolean;
-  /** Not a piece of work with an end, as Headquarters. */
-  loose: boolean;
+  /** The pixels for one unit that it was laid out for: it is never seen larger. */
+  s: number;
+}
+/** The words of a thread: beside its map or under it, how wide they are and how many lines there are for them. */
+export interface Words {
+  beside: boolean;
+  w: number;
+  lines: number;
+}
+export interface Lot {
+  places: Map<number, Place>;
+  /** The view that shows all of them. */
+  view: View;
+  words: Words;
 }
 
-/** The maps at one scale, but none larger than its share; loose tasks never take more than a thread with work in it. */
-export function sized(shapes: Shape[]): Map<number, Pick<Place, "w" | "d" | "k">> {
-  const at = ({ w, d }: Shape, W = 330, D = 400) => {
-    const k = Math.min(0.62, W / w, D / d);
-    return { k, w: (w + 50) * k, d: (d + 50) * k };
-  };
-  const work = shapes.filter((s) => s.work && !s.loose).map((s) => at(s));
-  const least = (k: "w" | "d") => Math.min(...work.map((o) => o[k]));
-  return new Map(shapes.map((s) => [s.id, s.loose && work.length ? at(s, least("w") * 0.8, least("d") * 0.8) : at(s)]));
+/** How deep a line of the words is. */
+export const LINE = 18;
+/** Free at the edges of the panel, and between a map and what is next to it. */
+const [EDGE, GAP] = [8, 10];
+/** The words are never less wide than this, nor wider. */
+const [NARROW, BROAD] = [118, 230];
+/** From this width on they are read without words cut off. */
+const READ = 170;
+/** How large the floor is seen there. */
+const VIEW: View = { x: 0, z: 0, s: Math.log(0.3) };
+
+type Size = { w: number; h: number };
+interface Grid {
+  cols: number;
+  rows: number;
+  /** A cell, and the map in it, in pixels. */
+  cell: [number, number];
+  map: [number, number];
+  words: Words;
+  good: number;
 }
-const between = ([x, z]: Gap) => Math.hypot(Math.max(0, x), Math.max(0, z));
 
-export function arrange(
-  shapes: Shape[],
-  links: Link[],
-  kept: Memory,
-  size: { w: number; h: number },
-): Map<number, Place> {
-  const zones = sized(shapes);
-  // room for the name of a thread in front of it, before the next one begins
-  const { gap, name, deep: far } = kept.air ?? { gap: 330, name: 300, deep: 2.5 };
-  const bodies = [...zones].map(([id, { w, d }]): Body => ({
-    id,
-    w,
-    room: Math.max(w, name),
-    d,
-    p: kept.at.get(id) ?? [0, 0],
-  }));
-  const by = new Map(bodies.map((b) => [b.id, b]));
-
-  const most = Math.max(5, ...links.map((l) => l.files));
-  const tie = (a: Body, b: Body) => {
-    const l = links.find((l) => (l.a === a.id && l.b === b.id) || (l.a === b.id && l.b === a.id));
-    return l ? Math.max(l.waits === undefined ? 0 : 1, l.files / most) : 0;
+/** The cells of so many columns and rows, with the words where they leave the map more room. */
+function grid(cols: number, rows: number, size: Size, text: number): Grid {
+  const cell: [number, number] = [(size.w - 2 * EDGE) / cols, (size.h - 2 * EDGE) / rows];
+  const [w, h] = cell;
+  const line = LINE * text;
+  const make = (words: Words, map: [number, number]): Grid => {
+    // (a name of two lines, how far, and what holds it up)
+    const missing = Math.max(0, 4 - words.lines) * 14 + Math.max(0, READ * text - words.w);
+    return { cols, rows, cell, map, words, good: Math.min(map[0] * 1.1, map[1]) - missing };
   };
-  const free = (a: Body, b: Body, x = a.p[0], z = a.p[1]): Gap => [
-    Math.abs(x - b.p[0]) - (a.room + b.room) / 2 - 40,
-    Math.abs(z - b.p[1]) - (a.d + b.d) / 2 - gap,
-  ];
+  const side = clamp(w * 0.54, NARROW * text, BROAD * text);
+  const beside = make({ beside: true, w: side, lines: Math.floor((h - 4) / line) }, [w - side - GAP, h - GAP]);
+  const under = make({ beside: false, w: Math.min(BROAD * text, w - GAP), lines: 4 }, [w - GAP, h - 4 * line - GAP]);
+  return beside.good > under.good ? beside : under;
+}
 
-  // together they fill a shape like the panel's, never one long row
-  const area = bodies.reduce((n, b) => n + (b.room + 40) * (b.d + gap), 0);
-  // (the floor is seen at a slant: it looks about half as deep as it is)
-  const deep = Math.sqrt((area * 1.25 * size.h * far) / size.w);
-  const wide = (area * 1.25) / deep;
-  // (so a way into the depth is a shorter one)
-  const slant = clamp((0.9 * size.w) / size.h, 0.4, 0.9);
-  const spread = (h: Body, on: Body[], x: number, z: number) => {
-    let [x0, x1, z0, z1] = [x - h.room / 2, x + h.room / 2, z - h.d / 2, z + h.d / 2];
-    for (const o of on) {
-      x0 = Math.min(x0, o.p[0] - o.room / 2);
-      x1 = Math.max(x1, o.p[0] + o.room / 2);
-      z0 = Math.min(z0, o.p[1] - o.d / 2);
-      z1 = Math.max(z1, o.p[1] + o.d / 2);
-    }
-    return (Math.max(0, x1 - x0 - wide) + Math.max(0, z1 - z0 - deep)) * 12;
+/** Neighbours in the list have to do with each other: the same files, or one waits for the other. */
+function ordered(shapes: Shape[], links: Link[]) {
+  const tie = (a: number, b: number) => {
+    const l = links.find((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a));
+    return l ? l.files + (l.waits === undefined ? 0 : 100) : 0;
   };
-  /** Looks for the best place: near to what it has to do with, away from the rest. */
-  const settle = (h: Body, on: Body[]) => {
-    const ties = on.map((o) => tie(h, o));
-    let best = Infinity;
-    const reach = Math.max(1800, deep);
-    for (let x = -1800; x <= 1800; x += 40)
-      for (let z = -reach; z <= reach; z += 40) {
-        let cost = Math.hypot(x, z * slant) * 0.04;
-        for (let i = 0; i < on.length && cost < best; i++) {
-          const [o, t] = [on[i], ties[i]];
-          const f = free(h, o, x, z);
-          if (f[0] < 0 && f[1] < 0) cost = Infinity;
-          else
-            cost +=
-              t * between([f[0], f[1] + gap]) +
-              (t < 0.12 ? Math.max(0, 170 - between(f)) * 0.8 : 0) +
-              Math.hypot(x - o.p[0], (z - o.p[1]) * slant) * 0.05 * (1 + 4 * t);
-        }
-        if (cost < best) cost += spread(h, on, x, z);
-        if (cost < best - 0.01) {
-          best = cost;
-          h.p = [x, z];
-        }
-      }
-  };
-
-  const on = bodies.filter((b) => kept.at.has(b.id));
-  const rest = bodies.filter((b) => !kept.at.has(b.id));
-  if (!on.length && rest.length) on.push(rest.shift()!);
+  const rest = shapes.map((s) => s.id);
+  const out: number[] = rest.splice(0, 1);
   while (rest.length) {
-    const pull = (h: Body) => Math.max(...on.map((o) => tie(h, o)));
-    const next = rest.reduce((a, b) => (pull(b) > pull(a) + 0.001 ? b : a));
-    rest.splice(rest.indexOf(next), 1);
-    settle(next, on);
-    on.push(next);
+    const last = out[out.length - 1];
+    const next = rest.reduce((a, b) => (tie(last, b) > tie(last, a) ? b : a));
+    out.push(...rest.splice(rest.indexOf(next), 1));
   }
-  // one that starts to wait for another moves next to it, once
-  const waits = new Set<string>();
-  for (const l of links) {
-    if (l.waits === undefined) continue;
-    const a = by.get(l.waits)!;
-    const b = by.get(l.a === l.waits ? l.b : l.a)!;
-    const id = `${a.id}>${b.id}`;
-    waits.add(id);
-    if (!kept.waits?.has(id) && between(free(a, b)) > 60)
-      settle(
-        a,
-        on.filter((o) => o !== a),
-      );
-  }
-  kept.waits = waits;
-  // if one grows, its neighbours give way
-  for (let i = 0, any = true; any && i < 200; i++) {
-    any = false;
-    bodies.forEach((a, n) => {
-      for (const b of bodies.slice(n + 1)) {
-        const f = free(a, b);
-        if (f[0] > -0.5 || f[1] > -0.5) continue;
-        any = true;
-        const k = f[0] > f[1] ? 0 : 1;
-        const e = -f[k] * (b.p[k] < a.p[k] ? -1 : 1);
-        a.p[k] -= n ? e / 2 : 0;
-        b.p[k] += n ? e / 2 : e;
-      }
-    });
-  }
+  return out;
+}
 
-  kept.at = new Map([...kept.at, ...bodies.map((b) => [b.id, b.p] as const)]);
-  return new Map(bodies.map(({ id, p: [x, z] }) => [id, { x, z, ...zones.get(id)! }]));
+export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size, text: number, probe: Eye): Lot {
+  const n = shapes.length;
+  const tries = Array.from({ length: Math.min(n, 8) }, (_, i) => grid(i + 1, Math.ceil(n / (i + 1)), size, text));
+  let best = tries.reduce((a, b) => (b.good > a.good ? b : a));
+  const here = new Set(shapes.map((s) => s.id));
+  const old = [...kept.at].filter(([id]) => here.has(id)).sort((a, b) => a[1] - b[1]);
+  // (another grid only where it is much better: whoever looks for a thread finds it where it was)
+  const same = kept.cols && kept.cols * kept.rows >= n ? grid(kept.cols, kept.rows, size, text) : undefined;
+  if (same && same.good > best.good * 0.8) best = same;
+  const cells = new Map<number, number>(best === same ? old : old.map(([id], i) => [id, i]));
+  const taken = new Set(cells.values());
+  let free = 0;
+  for (const id of ordered(shapes, links)) {
+    if (cells.has(id)) continue;
+    while (taken.has(free)) free++;
+    taken.add(free);
+    cells.set(id, free);
+  }
+  Object.assign(kept, { at: cells, cols: best.cols, rows: best.rows });
+
+  probe.look(VIEW);
+  const places = new Map<number, Place>();
+  for (const { id, w, d, s } of shapes) {
+    const at = cells.get(id)!;
+    const [cw, ch] = best.cell;
+    const [mw, mh] = best.map;
+    const x = EDGE + (at % best.cols) * cw + (best.words.beside ? mw / 2 : cw / 2);
+    const y = EDGE + Math.floor(at / best.cols) * ch + (best.words.beside ? ch / 2 : GAP / 2 + mh / 2);
+    const [back, front, middle] = [y - mh / 2, y + mh / 2, y].map((y) => probe.floor(x, y)!);
+    // (the same size on the screen, whether it is near or far)
+    const px = probe.at(middle.x + 1, 0, middle.z)[0] - x;
+    // (what is near is larger: also its near corners stay in the cell)
+    const [left, right] = [x - mw / 2, x + mw / 2].map((x) => probe.floor(x, y + mh / 2)!.x);
+    const [wide, deep] = [2 * Math.min(middle.x - left, right - middle.x), front.z - back.z];
+    const k = Math.min(wide / (w + 30), deep / (d + 50), s / px);
+    places.set(id, { x: middle.x, z: (front.z + back.z) / 2, w: wide, d: deep, k });
+  }
+  return { places, view: VIEW, words: best.words };
 }

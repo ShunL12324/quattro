@@ -228,7 +228,7 @@ const DOING: Record<Act, Doing> = {
   },
 };
 /** The eye looks down on them: they lean back a little, or a hat would hide all they do. */
-const BACK = 0.28;
+const BACK = 0.36;
 /** From one pose to the next. */
 const TURN = 0.36;
 const soft = (k: number) => k * k * (3 - 2 * k);
