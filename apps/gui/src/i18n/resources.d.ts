@@ -212,7 +212,7 @@ export interface Resources {
       "list": "Threads of {{project}}";
       "needs": "Waiting for you";
       "busy": "In progress";
-      "still": "At rest";
+      "still": "Resting";
       "done": "Finished";
       "more_one": "Show {{count}} more";
       "more_other": "Show {{count}} more";
@@ -252,7 +252,7 @@ export interface Resources {
       "steps": "{{done}} of {{total}} steps";
       "waitsOn": "Waits for “{{threads}}”";
       "state": {
-        "idle": "At rest";
+        "idle": "Resting";
         "working": "In progress";
         "waits": "Waiting";
         "asks": "Waiting for you";
