@@ -333,7 +333,11 @@ export class Names {
           .map((s) => at(s.o.x - BLOCK.w / 2, 0, s.o.z)[0]),
       );
       const close = !!person && !asking(o) && next - b[0] < 66;
-      if (close) w = next - b[0] - shift - 4;
+      if (close) {
+        if (next - b[0] - shift < 48) shift = 2;
+        // (narrower than this a name says nothing: then the one in front has it)
+        w = Math.max(44, next - b[0] - shift - 4);
+      }
       let room = 74;
       for (const q of others)
         if (!(shift > 2 && q[2] <= b[0] + shift) && q[0] < b[0] + w && q[2] > b[0] && q[3] > top + 12)
