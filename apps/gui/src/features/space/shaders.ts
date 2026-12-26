@@ -110,9 +110,9 @@ export const pool = () =>
         s: { value: new Vector2(1, 1) },
       },
       vertexShader:
-        "varying vec2 p; uniform vec2 s; void main(){ p=position.xz*(s+60.); gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,0.,p.y,1.); }",
+        "varying vec2 p; uniform vec2 s; void main(){ p=position.xz*(s*1.5+160.); gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,0.,p.y,1.); }",
       fragmentShader: `varying vec2 p; uniform vec2 s; uniform vec3 c,g,y; uniform float a; ${SPOT}
-void main(){ float r=min(46.,min(s.x,s.y)*.3); vec2 q=abs(p)-s*.5+r; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-r; float k=1.-smoothstep(-52.,20.,d); vec2 t=spot(p); gl_FragColor=vec4(mix(mix(c,g,t.x*(1.-t.y)),y,t.y*t.y*.3),a*k); ${OUT} ${DITHER} }`,
+void main(){ vec2 q=p/(s*.75+80.); float d=dot(q,q)+.35*q.x*q.x*q.y*q.y; float k=1.-smoothstep(0.,1.,d); k*=k*(3.-2.*k); vec2 t=spot(p); float to=smoothstep(.55,-.5,p.y/s.y); gl_FragColor=vec4(mix(mix(c*(.82+.5*to),g,t.x*(1.-t.y)),y,t.y*t.y*.3),a*k); ${OUT} ${DITHER} }`,
     }),
     -2,
   );
@@ -125,7 +125,7 @@ export const core = (w: number, h: number, d: number) =>
     uniforms: { c: { value: new Color() }, s: { value: new Vector3(w, h, d) }, a: { value: 1 } },
     vertexShader: SOLID,
     fragmentShader: `varying vec3 p; varying vec3 n; uniform vec3 c,s; uniform float a;
-void main(){ vec2 q=abs(p.xz)/(s.xz*.5); float e=1.-smoothstep(.35,1.05,length(pow(q,vec2(2.4)))); float top=smoothstep(.2,.9,n.y); vec3 k=mix(c*.42,c*.92,p.y/s.y); k=mix(k,mix(c*.56,c*1.04,e),top); gl_FragColor=vec4(k,a); ${OUT} }`,
+void main(){ vec2 q=abs(p.xz)/(s.xz*.5); float e=1.-smoothstep(.05,1.1,length(pow(q,vec2(1.7)))); float top=smoothstep(.2,.9,n.y); vec3 k=mix(c*.42,c*.92,p.y/s.y); k=mix(k,mix(c*.72,c*1.14,e),top); gl_FragColor=vec4(k,a*mix(1.,mix(.62,1.,e),top)); ${OUT} }`,
   });
 
 /** The inside of a thread from far: dim glass, lit only around the people at work. */
