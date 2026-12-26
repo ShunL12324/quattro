@@ -819,7 +819,8 @@ export const SCENARIOS = [
           });
         const left = await place();
         if (JSON.parse(left).some(([, , x]) => x)) fail(`the panel is moved sideways after a page: ${left}`);
-        await other.locator("#task-5500 .task-body").first().click();
+        // (a click by the mouse's way scrolls the row first)
+        await other.evaluate(() => document.querySelector("#task-5500 .task-body").click());
         await other.locator('.detail-page[data-page="detail"]').waitFor();
         await other.waitForTimeout(400);
         await other.keyboard.press("Escape");
