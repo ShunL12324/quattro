@@ -127,6 +127,8 @@ export interface PathLook {
 }
 export class Path {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
+  /** Its shadow and light, drawn before every path: they lie on the floor, never on another path. */
+  private under?: Mesh<BufferGeometry, ShaderMaterial>;
   private long = 1;
   constructor(
     points: Point[],
@@ -136,6 +138,8 @@ export class Path {
       transparent: true,
       depthWrite: false,
       side: 2,
+      // (0: all of it, 1: only its shadow and light, 2: only the path)
+      defines: { PART: round ? 0 : 2 },
       uniforms: {
         c: { value: new Color() },
         o: { value: new Color() },
@@ -164,6 +168,11 @@ void main(){
   float r=clamp(abs(q.y)/W.x,0.,1.);
   vec3 col=mix(o,c*(1.1-.26*r*r),kf); float k=max(kf,kg);
   vec4 under=mix(vec4(vec3(0.),dark),vec4(s,light),step(dark*(1.-G),light));
+#if PART == 1
+  k=0.;
+#elif PART == 2
+  under.a=0.;
+#endif
   gl_FragColor=vec4(mix(under.rgb,col,k/max(k+under.a*(1.-k),1e-3)),a*(k+under.a*(1.-k)));
   #include <colorspace_fragment>
 }`,
@@ -171,6 +180,15 @@ void main(){
     this.mesh = new Mesh(new BufferGeometry(), m);
     this.mesh.position.y = 0.6;
     this.mesh.frustumCulled = false;
+    if (!round) {
+      const under = m.clone();
+      under.defines.PART = 1;
+      under.uniforms = m.uniforms;
+      this.under = new Mesh(this.mesh.geometry, under);
+      this.under.frustumCulled = false;
+      this.under.renderOrder = -0.7;
+      this.mesh.add(this.under);
+    }
     this.set(points);
   }
   /** Another way for it: the map has changed. */
@@ -178,6 +196,7 @@ void main(){
     const { g, long } = band(points);
     this.mesh.geometry.dispose();
     this.mesh.geometry = g;
+    if (this.under) this.under.geometry = g;
     this.long = long;
   }
   draw(s: PathLook, R: RoutePalette, fog: Color, dim = 1) {
@@ -204,6 +223,7 @@ void main(){
   dispose() {
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
+    this.under?.material.dispose();
     this.mesh.removeFromParent();
   }
 }

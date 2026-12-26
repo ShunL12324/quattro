@@ -10,6 +10,8 @@ import type { Thing, Thread } from "./things";
 const BACK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>';
 /** (space.css has the same measures) */
 const [SIDE, EDGE, LINE, ROW] = [16, 8, 16, 6];
+/** What the list leaves of the panel's height to the map, also when all of it is open. */
+const [LEAST, OPEN] = [120, 180];
 
 interface Item {
   s: Step;
@@ -45,8 +47,9 @@ export class Hud {
   /** The thread whose whole list is open. */
   private open = 0;
   private shown = 0;
-  /** How much of the picture's top it covers now. */
+  /** How much of the picture's top and foot it covers now. */
   top = 0;
+  low = 0;
 
   /** `means`: what a click on a line is for. */
   constructor(
@@ -72,6 +75,13 @@ export class Hud {
     this.said = "";
     return true;
   }
+  /** Shows only the first lines again; whether it showed all of them. */
+  less() {
+    if (!this.open) return false;
+    this.open = 0;
+    this.said = "";
+    return true;
+  }
 
   private width(text: string, size = 12, weight = 400) {
     return widthOf(text, `${weight} ${size * this.k}px ${this.font}`);
@@ -90,13 +100,14 @@ export class Hud {
       height: (back ? 32 : 10) + (rows * 20 + LINE) * this.k + 4,
     };
   }
-  private listed(thread: number, route: Route, say: Say, W: number, H: number): List {
+  private listed(open: boolean, route: Route, say: Say, W: number, H: number, top: number): List {
     const now = [...route.steps.values()]
       .filter((s) => NOW.includes(s.is))
       .sort((a, b) => NOW.indexOf(a.is) - NOW.indexOf(b.is) || a.id - b.id);
     // (what needs the boss is never among the rest)
     const must = now.filter((s) => s.is === "ask" || s.is === "bad").length;
-    const most = this.open === thread ? now.length : Math.max(must, H < 420 ? 2 : 4);
+    const few = Math.max(must, H < 420 ? 2 : 4);
+    const most = open ? now.length : few;
     const seen = now.length === most + 1 ? now : now.slice(0, most);
     const names = seen.map((s) => (s.who ? shownName(s.who) : s.is === "run" ? say.nobody : ""));
     const who = Math.max(0, ...names.map((n) => this.width(n))) + 1;
@@ -111,12 +122,26 @@ export class Hud {
     const then = next && H >= 420 ? say.then(next.title) : "";
     const extra = (rest || then ? 1 : 0) * (LINE * this.k + ROW);
     const height = items.reduce((a, b) => a + b.height, extra) + (items.length || extra ? 12 : 0);
-    return { items, rest, then, who, height: Math.min(height, H * (this.open === thread ? 0.6 : 0.4)) };
+    const left = H - top - EDGE - 14;
+    if (open) {
+      const closed = this.listed(false, route, say, W, H, top).height;
+      return { items, rest, then, who, height: Math.min(height, Math.max(closed, left - OPEN * this.k)) };
+    }
+    // (a map too low to share its room keeps it: its steps have their words, and the heading says what holds it up)
+    const tall = Math.min(height, H * 0.4);
+    if (tall > left - LEAST * this.k) return { items: [], rest: 0, then: "", who: 0, height: 0 };
+    return { items, rest, then, who, height: tall };
   }
-  /** What it takes from a panel above and below the map of a thread. */
-  room(zone: Zone, route: Route, say: Say, W: number, H: number, back: boolean) {
-    const { height } = this.listed(-1, route, say, W, H);
-    return { top: this.heading(zone, route, say, W, H, back).height + 6, low: height ? height + EDGE + 8 : EDGE };
+  /** All lines of this thread's list are shown. */
+  opened(thread: number) {
+    return this.open === thread;
+  }
+  /** What it takes from a panel above and below the map of a thread. `open`: with all lines of its list. */
+  room(zone: Zone, route: Route, say: Say, W: number, H: number, back: boolean, open = false) {
+    const top = this.heading(zone, route, say, W, H, back).height + 6;
+    const { height } = this.listed(open, route, say, W, H, top);
+    // (who stands at the goal is taller than the map is deep there)
+    return { top: top + 10, low: height ? height + EDGE + 8 : EDGE };
   }
 
   draw(h: Thread | null, back: boolean, because: string, say: Say, W: number, H: number, at: Thing | null) {
@@ -125,9 +150,10 @@ export class Hud {
     if (this.open !== this.shown) this.open = 0;
     const route = h?.plot.route;
     const held = route?.holds.length ? route.steps.get(route.holds[0]) : undefined;
-    const list = h && route ? this.listed(h.id, route, say, W, H) : undefined;
     const head = h && route ? this.heading(h.zone, route, say, W, H, back) : undefined;
+    const list = h && route ? this.listed(this.open === h.id, route, say, W, H, head!.height + 6) : undefined;
     this.top = head?.height ?? (back ? 36 : 0);
+    this.low = list?.height ? list.height + EDGE : 0;
     this.host.style.setProperty("--space-head", `${this.top + 10}px`);
     // the step pointed at, where the list does not have it
     const on = at?.kind === "job" && at.h === h ? at.job : undefined;
@@ -142,6 +168,7 @@ export class Hud {
     this.back.innerHTML = BACK;
     this.back.append(say.back);
     this.title.textContent = head?.text ?? "";
+    this.title.style.setProperty("--space-rows", String(head?.rows ?? 1));
     this.count.textContent = head?.count ?? "";
     this.why.textContent = held ? say.held(titleOf(held, say), held.is) : because;
     this.why.dataset.is = held?.is ?? "";
@@ -150,7 +177,9 @@ export class Hud {
   private fill(thread: number, list: List | undefined, then: string, say: Say) {
     const { items = [], rest = 0, who = 0 } = list ?? {};
     this.list.hidden = !items.length && !then;
-    this.list.style.maxHeight = `${list?.height ?? 0}px`;
+    // (a step pointed at may be the only line)
+    const line = then && !list?.then && !rest ? LINE * this.k + ROW + (items.length ? 0 : 12) : 0;
+    this.list.style.maxHeight = `${(list?.height ?? 0) + line}px`;
     this.list.style.setProperty("--space-who", `${who > 1 ? who + 10 : 0}px`);
     const old = this.rows;
     // (a line stays the same button while its step is there: it may have the focus)

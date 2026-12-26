@@ -5,8 +5,8 @@ import type { Standing } from "../../lib/threads";
 import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
 import { Hud } from "./hud";
 import type { Link } from "./model";
-import { ease } from "./motion";
-import { type Is, PAST, type Route, type Step } from "./plan";
+import { ease, put } from "./motion";
+import { GOAL, type Is, PAST, type Route, type Step } from "./plan";
 import { short, widthOf } from "./text";
 import type { Block, Now, Person, Thing, Things, Thread } from "./things";
 
@@ -39,6 +39,11 @@ interface Label {
   el: HTMLElement;
   alpha: number;
   says: string;
+  /** How far its words stand from their usual place, and where they go. */
+  dx?: number;
+  to?: number;
+  /** Which of the places for a name it has. */
+  spot?: string;
 }
 type Bit = [tag: string, text: string, kind?: string];
 
@@ -112,6 +117,13 @@ export class Names {
   /** Opens the rest of the list, when that is what was pressed. */
   more(el: Element) {
     return this.hud.more(el);
+  }
+  /** Closes it again; whether it was open. */
+  less() {
+    return this.hud.less();
+  }
+  opened(thread: number) {
+    return this.hud.opened(thread);
   }
   /** What the words at the edges leave of a panel for the map of a thread. */
   room(...of: Parameters<Hud["room"]>) {
@@ -189,14 +201,28 @@ export class Names {
     this.edges(n, things, say, { w: W, h: H }, top, taken);
 
     const threads = [...things.threads.values()].filter((h) => h.live);
-    for (const h of threads) {
-      const near = smooth(0.7, 1, h.open) * h.dim;
-      if (near < 0.03) continue;
-      for (const o of h.plot.steps.values()) this.step(o, near * o.a, n, say, H);
-    }
+    const rank = (o: Block) => (NOW.indexOf(o.job.is) + 9) % 9;
+    const steps = threads
+      .flatMap((h) => {
+        const near = smooth(0.7, 1, h.open) * h.dim;
+        return near < 0.03 ? [] : [...h.plot.steps.values()].map((o) => ({ o, alpha: near * o.a }));
+      })
+      .sort((a, b) => rank(a.o) - rank(b.o));
+    const people = [...things.people.values()].filter((o) => o.live && o.at && !o.trip && o.h.dim > 0.3);
+    const heads = people.map((o) => ({ o, box: headBox(o, n) }));
+    const words: Box[] = [[0, 0, W, top]];
+    if (this.hud.low) words.push([0, H - this.hud.low, W, H]);
+    const paths = new Map(
+      [...new Set(steps.map(({ o }) => o.h))].map((h) => [
+        h,
+        h.plot.strong().map(([x, z]) => n.eye.at(h.x + h.k * x, 0, h.z + h.k * z)),
+      ]),
+    );
+    for (const { o, alpha } of steps) this.step(o, alpha, n, say, { w: W, h: H }, words, heads, paths.get(o.h)!);
     for (const o of things.people.values())
       if (o.live && o.at && o.h.dim > 0.3) this.person(o, n, say, W, things.apart(o.h));
-    this.names(threads, n, things, links, say, { w: W, h: H }, titled, taken);
+    const seen = heads.map((x) => x.box).concat(threads.flatMap((h) => goalBox(h, n)));
+    this.names(threads, n, things, links, say, { w: W, h: H }, titled, taken, seen);
 
     for (const [key, l] of this.labels) {
       if (this.used.has(key)) continue;
@@ -216,7 +242,16 @@ export class Names {
   }
 
   /** A step: its plate, and in front of it who is there, or its name where all of it has room. They are one button. */
-  private step(o: Block, alpha: number, n: Now, say: Say, H: number) {
+  private step(
+    o: Block,
+    alpha: number,
+    n: Now,
+    say: Say,
+    { w: W, h: H }: Size,
+    taken: Box[],
+    heads: { o: Person; box: Box }[],
+    paths: number[][],
+  ) {
     const { h, job: s } = o;
     const to = (x: number, y: number, z: number) => n.eye.at(h.x + h.k * x, h.k * y, h.z + h.k * z);
     const [w, d] = [106 * o.k, 60 * o.k];
@@ -224,13 +259,44 @@ export class Names {
     let [x1, y1] = to(o.x + w / 2, 0, o.z + d / 2);
     const l = this.label(`s${s.id}`, o);
     const line = LINE * this.k;
-    const words = NOW.includes(s.is) ? tagOf(s, say) : "";
+    let words = NOW.includes(s.is) ? tagOf(s, say) : "";
+    const wide = this.width(words, SMALL, 600);
     // (beside the path that comes to it from the front; in the middle where there is none)
-    const aside = o.n.down.length ? 7 : -this.width(words, SMALL, 600) / 2;
-    const [x, y] = [to(o.x, 0, o.z + d / 2)[0] + aside, y1 + 3];
+    const aside = o.n.down.length ? 7 : -wide / 2;
+    let x = to(o.x, 0, o.z + d / 2)[0] + aside;
+    const y = y1 + 3;
+    if (words && alpha > 0.03) {
+      // on a small map there is less room than words: they move along their plate, and what the boss has to know of
+      // goes before a name; that one is left out where there is no place for it
+      const reach = Math.min(wide, x1 - x0) / 2;
+      const moves = [0];
+      for (let i = 6; i < wide; i += 6) moves.push(-i, i);
+      const others = heads.filter((p) => p.o.h !== h || p.o.step !== s.id);
+      const at = (dx: number): Box => [x + dx - 2, y + 2, x + dx + wide + 2, y + line - 2];
+      const free = (dx: number) => {
+        const b = at(dx);
+        return (
+          (!dx || (Math.min(b[2], x1) - Math.max(b[0], x0) >= reach && b[0] >= 2 && b[2] <= W - 2)) &&
+          !taken.some((q) => overlap(q, b) > 0) &&
+          !others.some((p) => overlap(p.box, b) > 16)
+        );
+      };
+      const clear = (dx: number) => {
+        const b = at(dx);
+        return free(dx) && !paths.some(([px, py]) => px > b[0] - 3 && px < b[2] + 3 && py > b[1] && py < b[3]);
+      };
+      const kept = l.to === undefined ? moves : [l.to, ...moves];
+      const move = kept.find(clear) ?? kept.find(free);
+      if (move === undefined) words = "";
+      else taken.push(at(move));
+      l.to = move;
+      // (a word that comes stands where it belongs, one that is there goes there)
+      if (l.dx === undefined || move === undefined) put(l, "dx", move ?? 0);
+      x += ease(l, "dx", move ?? 0, 0.12);
+    }
     if (words) {
       x0 = Math.min(x0, x);
-      x1 = Math.max(x1, x + this.width(words, SMALL, 600) + 2);
+      x1 = Math.max(x1, x + wide + 2);
       y1 = y + line;
     } else {
       // (a small one is hard to hit: its button is larger)
@@ -274,6 +340,7 @@ export class Names {
     { w: W, h: H }: Size,
     titled: Thread | null,
     taken: Box[],
+    heads: Box[],
   ) {
     const line = 18 * this.k;
     const tight = H < 420 || threads.length > 6;
@@ -318,34 +385,62 @@ export class Names {
           0,
         );
       const [fx, fy] = n.eye.at(h.x, 0, h.z + h.d / 2);
-      const free = (b: Box) => b[1] >= 0 && b[3] < H + 2 && !taken.some((q) => overlap(q, b) > 30);
-      const spotsFor = (tall: number) =>
-        [fy + 2, box[1] - tall - 2, fy - tall].flatMap((y) =>
-          [0, -14, 14, -28, 28, -42, 42].map((d): Box => {
-            const x = clamp(fx - w / 2 + d, 4, W - w - 4);
-            return [x, y, x + w, y + tall];
-          }),
-        );
-      // (rather not on a map; before that it goes without the line of who is at work)
-      const over = (b: Box) => [...maps.values()].reduce((a, q) => a + overlap(q, b), 0);
-      const clear = (b: Box) => free(b) && over(b) < 128 * line * 0.3;
+      const [mx, my] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+      const spotsFor = (list: Bit[]) => {
+        const tall = rowsOf(list) * line;
+        const own = Math.max(...list.map(([tag, t]) => this.width(t, tag === "b" ? 13 : 12, 600))) + 6;
+        const wide = Math.min(w, own);
+        const spot = (key: string, at: number, y: number) => {
+          const x = clamp(at - wide / 2, 4, W - wide - 4);
+          return { key, box: [x, y, x + wide, y + tall] as Box };
+        };
+        const shifts = [0, -14, 14, -28, 28, -42, 42, -60, 60];
+        return [
+          // (higher above only where that takes no room from the names behind)
+          ...[fy + 2, box[1] - tall - 2, ...(H < 250 * this.k ? [] : [box[1] - tall - 14])].flatMap((y, i) =>
+            shifts.map((d) => spot(`${i}${d}`, fx + d, y)),
+          ),
+          ...[box[2] + wide / 2 + 4, box[0] - wide / 2 - 4].map((x, i) => spot(`side${i}`, x, my - tall / 2)),
+          ...shifts.map((d) => spot(`in${d}`, mx + d, fy - tall)),
+        ];
+      };
+      type Spot = ReturnType<typeof spotsFor>[number];
+      const free = ({ box: b }: Spot) => b[1] >= 0 && b[3] < H + 2 && !taken.some((q) => overlap(q, b) > 30);
+      // (never over somebody, and rather not on a map: before that it goes with fewer words)
+      const over = ({ box: b }: Spot) =>
+        [...maps.values()].reduce((a, q) => a + overlap(q, b), 0) + 12 * heads.reduce((a, q) => a + overlap(q, b), 0);
+      // (what waits for the boss is said, also where it takes some of a map)
+      const clear = (s: Spot, part = 0.3) => free(s) && over(s) < 128 * line * part;
       const least = bits.filter(([, , is]) => is !== "run");
-      let spots = spotsFor(rowsOf(bits) * line);
-      let best = spots.slice(0, 14).find(clear);
-      if (!best && !hot) {
-        bits = least;
-        spots = spotsFor(rowsOf(least) * line);
-        best = spots.slice(0, 14).find(clear);
+      const urgent = least.filter(([tag, , is]) => tag === "b" || is === "ask" || is === "bad");
+      const ways = hot ? [bits] : [bits, least, urgent, least.slice(0, 1)];
+      let best: Spot | undefined;
+      let rest: { spot: Spot; bits: Bit[]; cost: number } | undefined;
+      for (const list of ways) {
+        const spots = spotsFor(list);
+        // (while it moves it stays on its side as long as it can)
+        best =
+          spots.find((s) => s.key === l.spot && clear(s, asks.length && list !== bits ? 0.7 : 0.3)) ??
+          spots.find((s) => !s.key.startsWith("in") && clear(s, asks.length && list !== bits ? 0.7 : 0.3));
+        if (best) {
+          bits = list;
+          break;
+        }
+        for (const spot of spots.filter(free)) {
+          const cost = over(spot);
+          if (!rest || cost < rest.cost * 0.7) rest = { spot, bits: list, cost };
+        }
       }
+      if (!best && rest) [best, bits] = [rest.spot, rest.bits];
+      l.spot = best?.key;
       this.write(l, "space-zone", bits, tip);
-      best ??= spots.filter(free).sort((a, b) => over(a) - over(b))[0];
       const lost = !hot && Math.abs(clamp(fx, 4, W - 4) - fx) > w / 2;
       const alpha = h === titled || lost || !best ? 0 : h.dim * (n.focus ? 0 : 1);
       if (alpha > 0.03) {
-        taken.push(best!);
-        this.words.push(best!);
+        taken.push(best!.box);
+        this.words.push(best!.box);
       }
-      this.put(key, l, best ?? spots[0], alpha);
+      this.put(key, l, best?.box ?? [fx, fy, fx + w, fy + line], alpha);
     }
   }
 
@@ -424,4 +519,14 @@ export function headBox({ at, size }: Person, n: Now): Box {
   const [x, y] = n.eye.at(...at!);
   const u = Math.max(size * Math.exp(n.view.s), 15);
   return [x - 0.33 * u, y - 1.2 * u, x + 0.33 * u, y];
+}
+
+/** The screen's box around the goal of a thread, or nothing. */
+function goalBox(h: Thread, n: Now): Box[] {
+  const { end, plan } = h.plot;
+  const k = (plan.nodes.get(GOAL)?.k ?? 0) * h.k;
+  if (!end || !k) return [];
+  const [x, y] = n.eye.at(h.x + h.k * end.x, 0, h.z + h.k * end.z);
+  const u = k * Math.exp(n.view.s);
+  return [[x - 45 * u, y - 24 * u, x + 45 * u, y + 28 * u]];
 }

@@ -189,9 +189,11 @@
 
 .space-goal b {
   flex: 1;
+  display: -webkit-box;
   overflow: hidden;
-  max-height: calc(var(--line-item) * 2);
   font: var(--emphasis);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--space-rows);
   color: var(--ink);
 }
 

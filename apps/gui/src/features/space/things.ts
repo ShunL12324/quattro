@@ -27,6 +27,8 @@ export interface Thread {
   d: number;
   /** How large its map lies there. */
   k: number;
+  /** The pixels for one unit of its map that it was laid out for. */
+  s: number;
   a: number;
   /** How near one is: 0 only its name, 1 its steps have theirs. */
   open: number;
@@ -102,6 +104,7 @@ export class Things {
     for (const zone of model.zones) {
       const h = this.thread(zone, places.get(zone.id)!);
       const { route, at } = maps.get(zone.id)!;
+      h.s = at.s;
       h.plot.set(h, route, at.plan);
       for (const { one, at } of zone.people) {
         const step = at !== null && route.steps.has(at) ? at : route.goal ? GOAL : null;
@@ -114,7 +117,7 @@ export class Things {
     let h = this.threads.get(zone.id);
     if (!h) {
       h = {
-        ...{ kind: "thread", id: zone.id, zone, live: true, to, ...to, a: 0, open: 1, dim: 1 },
+        ...{ kind: "thread", id: zone.id, zone, live: true, to, ...to, s: 1, a: 0, open: 1, dim: 1 },
         pool: pool(),
         plot: new Plot(this.scene, this.env),
       };
@@ -177,7 +180,10 @@ export class Things {
       const ref = ease(h, "ref", h === n.focus ? Math.min(h.fit.s, n.goal.s) : h.fit.s, 0.2);
       h.open = smooth(0.55, 0.9, Math.exp(n.view.s - ref));
       // (a few threads fit whole, with all that is in them)
-      if (n.all && h.fit.s - n.all.s < 0.15) h.open = 1;
+      // (but on a tiny map the words of its steps have no room: they come on the way to it)
+      const tiny = n.all && Math.exp(n.all.s) * h.k <= 0.6 * h.s;
+      if (n.all && !tiny && h.fit.s - n.all.s < 0.15) h.open = 1;
+      else if (n.all && tiny && !n.focus) h.open = Math.min(h.open, smooth(0.15, 0.4, n.view.s - n.all.s));
     }
     const clear = ease(h, "clear", n.focus && h !== n.focus ? 0 : 1, 0.2);
     const hot = ease(h, "hot", n.hovered === h ? 1 : 0);

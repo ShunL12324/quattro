@@ -158,13 +158,21 @@ export class Plot {
     );
   }
 
+  /** Some points of the paths that are drawn strong: words keep clear of them. */
+  strong(): Point[] {
+    return [...this.lines.values()]
+      .filter((p) => p.way.hot || p.way.full)
+      .flatMap((p) => p.to.filter((_, i) => i % 2 === 0));
+  }
+
   /** `dim`: how clear it is; `px`: units of the map for one pixel. Gives the lights in it. */
   draw(dim: number, px: number, hovered: unknown, P: Palette, R: RoutePalette, fog: Color): Lamp[] {
     const lamps: Lamp[] = [];
     this.g.visible = dim > 0.02;
     for (const o of this.steps.values()) {
       const { n } = o;
-      ease(o, "a", o.out ? 0 : 1, 0.2);
+      // (on its way into the stone it is gone before it is seen beside the path)
+      ease(o, "a", o.out ? 0 : 1, o.out ? 0.06 : 0.2);
       if (o.out && o.a < 0.02) {
         o.look.dispose();
         this.steps.delete(o.id);

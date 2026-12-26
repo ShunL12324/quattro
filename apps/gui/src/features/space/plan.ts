@@ -552,7 +552,11 @@ function place(
           const away = 3 * t * (1 - t) * ((1 - t) * SWING + t * (1 - SWING)) + t ** 3;
           p.push([x0 + (x - x0) * t * t * (3 - 2 * t), z0 + (z1 - z0) * away]);
         }
-      if (i === joins) break;
+      if (i === joins) {
+        // (straight ahead: up to where the other one is)
+        if (Math.abs(x - x0) <= 1) p.push([x, z1]);
+        break;
+      }
       if (i === line.length - 1) p.push([x, b.z + b.d / 2 + (b.id === GOAL ? 8 : 4)]);
     }
     ways.set(e.key, p);
