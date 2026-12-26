@@ -1,9 +1,8 @@
-// The 资料 tab (design/js/pages/detail.js library): the group's library (documents the boss and the
-// members keep beyond one card), by folder. Each row: the document's name, its summary, and who changed
-// it last with when; a field above narrows the list. A document opens rendered under a byline (who,
-// when, size) with its actions (edit, open, 版本记录; move and delete under ⋯); its versions unfold in
-// place under the byline, each restorable. Writing and deleting are dialogs. It lives on the computer
-// that runs the group, so a paired computer's group works the same way.
+// The Knowledge tab: the project's documents (what the boss and the members keep beyond one task), by folder.
+// Each row: the document's name and when it changed, its summary below; a field above narrows the list. A
+// document opens as a page: who wrote it, when and its size under the name; its earlier versions unfold in
+// place, each restorable. Writing and deleting are dialogs. It lives on the computer that runs the project, so
+// a paired computer's project works the same way.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -21,18 +20,17 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { Dialog } from "../../ui/Dialog";
 import { useKept } from "../../ui/kept";
 import { KindIcon } from "../../ui/KindIcon";
-import { Tally } from "../../ui/Status";
+import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
 import { type Step } from "../panel/DetailPage";
 import { Organizer } from "./Organizer";
+import { withoutFrontmatter } from "./text";
 
 const isMarkdown = (name: string) => /\.md$/i.test(name);
 const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
-/** A document's text without its frontmatter (summary, by): the reader shows those above it. */
-const body = (text: string) => text.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").trimStart();
 const folderOf = (name: string) => (name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "");
 
 /** Who changed it last and when, as one line ("lead · 10分钟前"). */
@@ -64,6 +62,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   const wanted = useStore((s) => s.libraryOpen);
   const [docs, setDocs] = useState<LibraryDoc[] | null>(null);
   const [err, setErr] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
   const [organizing, setOrganizing] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -91,7 +90,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
     return () => {
       live = false;
     };
-  }, [api, groupId, seq]);
+  }, [api, groupId, seq, tries]);
   // a `lib:` link in the chat: that document, then the request is done
   if (wanted && open !== wanted) setOpen(wanted);
   useEffect(() => {
@@ -181,7 +180,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
     }
   };
 
-  // a row: the name, its summary on one line, then who changed it and when; the tooltip holds the
+  // a row: the name and when it changed, then what it holds (who wrote it, where nobody said); the tip holds the
   // whole path and summary
   const row = (d: LibraryDoc) => (
     <button
@@ -208,9 +207,11 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       ) : (
         <KindIcon name={d.name} />
       )}
-      <b className="doc-title clip">{fileName(d.name)}</b>
-      {d.summary && <span className="doc-summary clip">{d.summary}</span>}
-      <Byline groupId={groupId} doc={d} />
+      <span className="doc-heading line">
+        <b className="doc-title clip">{fileName(d.name)}</b>
+        <small className="doc-when">{timeAgo(d.updated_at)}</small>
+      </span>
+      <span className="doc-summary clip">{d.summary || d.by || changedText(d)}</span>
     </button>
   );
   const create = () => setSheet({ kind: "new" });
@@ -231,7 +232,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   if (err)
     return (
       <>
-        <div className="err-msg">{errorText(err)}</div>
+        <PaneState text={t("readFailed")} error={err} onRetry={() => (setErr(null), setTries((n) => n + 1))} />
         {reader}
         {dialogs}
       </>
@@ -239,7 +240,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   if (docs === null)
     return (
       <>
-        <div className="panel-quiet">{t("loading")}</div>
+        <PaneState loading text={t("loading")} />
         {reader}
         {dialogs}
       </>
@@ -267,43 +268,38 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   return (
     <div className="library-list listing stack" role="group" aria-label={t("listLabel", { count: all.length })}>
       <div className="library-actions line">
-        <button
-          type="button"
-          className="btn mini ghost"
-          {...tip(t("newTitleCount", { count: all.length }))}
-          onClick={create}
-        >
+        <label className="library-filter line fill">
+          <Icon name="search" size={14} />
+          <input
+            className="fill"
+            value={filter}
+            placeholder={t("filter")}
+            aria-label={t("filter")}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && filter && (e.preventDefault(), e.stopPropagation(), setFilter(""))}
+          />
+        </label>
+        <button type="button" className="btn mini ghost" onClick={create}>
           <Icon name="plus" size={14} />
           {t("newShort")}
         </button>
-        <span className="fill" />
-        <button type="button" className="btn mini ghost" onClick={() => setOrganizing(true)}>
-          {t("organize")}
-        </button>
         <Actions
+          compact
           label={t("listActions")}
-          items={[{ id: "add", label: t("addFile"), icon: "attach", key: "A", onSelect: pickFile }]}
+          items={[
+            { id: "organize", label: t("organize"), icon: "folder", key: "O", onSelect: () => setOrganizing(true) },
+            { id: "add", label: t("addFile"), icon: "attach", key: "A", onSelect: pickFile },
+          ]}
         />
         {picker}
       </div>
-      <label className="library-filter line">
-        <Icon name="search" size={14} />
-        <input
-          className="fill"
-          value={filter}
-          placeholder={t("filter")}
-          aria-label={t("filter")}
-          onChange={(e) => setFilter(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && filter && (e.preventDefault(), e.stopPropagation(), setFilter(""))}
-        />
-      </label>
-      {!list.length && <small className="file-empty">{t("noMatch")}</small>}
+      {!list.length && <PaneState text={t("noMatch")} />}
       {named.map((folder) => (
         <details key={folder} className="library-folder" open>
           <summary className="line" {...tip(folder, { clipped: true })}>
             <Icon name="folder" />
             <span className="clip">{folder}</span>
-            <Tally count={folders.get(folder)!.length} />
+            <span className="board-count">{folders.get(folder)!.length}</span>
             <span className="fill" />
             <Icon name="chevron-right" size={14} />
           </summary>
@@ -396,6 +392,7 @@ function DocView({
   const names = useStore((s) => teamOf(s, groupId));
   const [doc, setDoc] = useState<LibraryRead | { error: unknown } | null>(null);
   const [versions, setVersions] = useState(false);
+  const [tries, setTries] = useState(0);
   // stepped to another document: start it afresh (one dialog for all, so it does not close between)
   const [shown, setShown] = useState(name);
   if (shown !== name) {
@@ -412,11 +409,13 @@ function DocView({
     return () => {
       live = false;
     };
-  }, [api, groupId, name, seq]);
+  }, [api, groupId, name, seq, tries]);
 
   const ready = doc && !("error" in doc) ? doc : null;
   const openIt = () => void openDownload(api.libraryRawUrl(groupId, name), fileName(name));
-  // the document's actions sit in the top bar; who changed it, when and its size under its path
+  const written = ready && isMarkdown(name) && ready.text !== null;
+  const unseen = ready && !isImage(name) && ready.text === null;
+  // what cannot be shown here has the button that opens it in its place, so the menu does not say it again
   return (
     <Detail
       className="doc-reader"
@@ -424,38 +423,40 @@ function DocView({
       shows={name}
       back={t("back")}
       onBack={onBack}
-      title={name}
-      sub={ready && <Byline groupId={groupId} doc={ready} extra={fileSize(ready.size)} />}
+      title={fileName(name)}
+      sub={
+        ready && (
+          <Byline
+            groupId={groupId}
+            doc={ready}
+            extra={[fileSize(ready.size), folderOf(name)].filter(Boolean).join(" · ")}
+          />
+        )
+      }
       tools={
         ready && (
           <>
-            {isMarkdown(name) && ready.text !== null ? (
+            {written && (
               <button type="button" className="btn mini ghost" onClick={onEdit}>
                 <Icon name="edit" size={14} />
                 {t("edit")}
               </button>
-            ) : (
-              <button type="button" className="btn mini ghost" onClick={openIt}>
-                <Icon name="external" size={14} />
-                {t("open")}
-              </button>
             )}
-            <button
-              type="button"
-              className="btn mini ghost"
-              aria-expanded={versions}
-              onClick={() => setVersions((v) => !v)}
-            >
-              <Icon name="history" size={14} />
-              {t("versionsLong")}
-            </button>
             <Actions
+              compact
               label={t("docActions")}
               items={[
-                ...(isMarkdown(name) && ready.text !== null
-                  ? [{ id: "open", label: t("open"), icon: "external", key: "O", onSelect: openIt }]
-                  : []),
-                { id: "more", label: t("moveOrDelete"), icon: "more", key: "M", onSelect: onMore },
+                {
+                  id: "versions",
+                  label: t(versions ? "hideVersions" : "earlierVersions"),
+                  icon: "history",
+                  key: "V",
+                  onSelect: () => setVersions((v) => !v),
+                },
+                ...(unseen
+                  ? []
+                  : [{ id: "open", label: t("openExternal"), icon: "external", key: "O", onSelect: openIt }]),
+                { id: "more", label: t("moveOrDelete"), icon: "folder", key: "M", onSelect: onMore },
               ]}
             />
           </>
@@ -466,9 +467,16 @@ function DocView({
         {ready && <Versions groupId={groupId} doc={ready} onRestored={() => setVersions(false)} />}
       </Unfold>
       {doc === null ? (
-        <div className="panel-quiet">{t("loading")}</div>
+        <PaneState loading text={t("loading")} />
       ) : "error" in doc ? (
-        <div className="err-msg">{errorText(doc.error)}</div>
+        <PaneState
+          text={t("docFailed")}
+          error={doc.error}
+          onRetry={() => {
+            setDoc(null);
+            setTries((n) => n + 1);
+          }}
+        />
       ) : isImage(name) ? (
         <button
           type="button"
@@ -480,13 +488,18 @@ function DocView({
           <img className="doc-image" src={api.libraryRawUrl(groupId, name)} alt={name} />
         </button>
       ) : doc.text === null ? (
-        <div className="panel-quiet">{t(doc.too_large ? "tooLarge" : "noPreview")}</div>
+        <PaneState text={t(doc.too_large ? "tooLarge" : "noPreview")}>
+          <button type="button" className="btn mini" onClick={openIt}>
+            <Icon name="external" size={14} />
+            {t("openExternal")}
+          </button>
+        </PaneState>
       ) : isMarkdown(name) ? (
         <div className="doc-text">
-          <MarkdownBody text={body(doc.text)} names={new Set(names.map((m) => m.name))} />
+          <MarkdownBody text={withoutFrontmatter(doc.text)} names={new Set(names.map((m) => m.name))} />
         </div>
       ) : (
-        <pre className="file-text">{doc.text}</pre>
+        <pre className="doc-plain">{doc.text}</pre>
       )}
     </Detail>
   );
@@ -569,8 +582,7 @@ function More({
   );
 }
 
-/** 版本记录, in place under the byline: the current version (who saved it, when), then the earlier ones
- *  as the library kept them (when, size), each restorable after a confirmation. */
+/** The earlier versions as the library kept them (when, size), each restorable after a confirmation. */
 function Versions({ groupId, doc, onRestored }: { groupId: number; doc: LibraryRead; onRestored: () => void }) {
   const { t } = useTranslation("library");
   const api = useStore((s) => s.api)!;
@@ -603,18 +615,14 @@ function Versions({ groupId, doc, onRestored }: { groupId: number; doc: LibraryR
     }
   };
   return (
-    <div className="doc-versions" role="list" aria-label={t("versionsTitle")}>
-      <div className="doc-version" role="listitem">
-        <Byline groupId={groupId} doc={doc} extra={fileSize(doc.size)} />
-        <span className="fill" />
-        <span className="badge good doc-current">{t("current")}</span>
-      </div>
+    <div className="doc-versions" role="list" aria-label={t("earlierVersions")}>
+      <h2>{t("earlierVersions")}</h2>
       {versions === null ? (
-        <small className="file-empty">{t("loading")}</small>
+        <PaneState loading text={t("loading")} />
       ) : "error" in versions ? (
-        <div className="err-msg">{errorText(versions.error)}</div>
+        <PaneState text={t("versionsFailed")} error={versions.error} />
       ) : !versions.length ? (
-        <small className="file-empty">{t("noVersions")}</small>
+        <PaneState text={t("noVersions")} />
       ) : (
         versions.map((v) => (
           <div key={v.id} className="doc-version" role="listitem">
@@ -623,7 +631,6 @@ function Versions({ groupId, doc, onRestored }: { groupId: number; doc: LibraryR
               <small> · {fileSize(v.size)}</small>
             </span>
             <button type="button" className="btn mini ghost" onClick={() => void restore(v)}>
-              <Icon name="retry" size={14} />
               {t("restore")}
             </button>
           </div>
@@ -683,7 +690,9 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
   };
   return (
     <Dialog
-      title={name === null ? t("newTitle") : t("editTitle")}
+      name="document"
+      width={760}
+      title={name === null ? t("newTitle") : fileName(name)}
       onClose={() => onDone()}
       foot={
         <>
@@ -722,7 +731,6 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
           <span className="lbl">{t("body")}</span>
           <textarea
             className="input doc-textarea"
-            placeholder={t("body")}
             value={text}
             spellCheck={false}
             disabled={!loaded}
