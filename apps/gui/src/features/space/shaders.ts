@@ -95,7 +95,7 @@ void main(){ gl_FragColor=vec4(mix(n,f,smoothstep(.92,1.97,length(p-e)/r)),1.); 
     -3,
   );
 
-/** The ground of a thread: a pool of light on that floor. */
+/** The ground of a thread: a pool of light on that floor. It is gone at the edge of the picture, which so has none. */
 export const pool = () =>
   lying(
     new ShaderMaterial({
@@ -110,9 +110,9 @@ export const pool = () =>
         s: { value: new Vector2(1, 1) },
       },
       vertexShader:
-        "varying vec2 p; uniform vec2 s; void main(){ p=position.xz*(s*1.5+160.); gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,0.,p.y,1.); }",
-      fragmentShader: `varying vec2 p; uniform vec2 s; uniform vec3 c,g,y; uniform float a; ${SPOT}
-void main(){ vec2 q=p/(s*.75+80.); float d=dot(q,q)+.35*q.x*q.x*q.y*q.y; float k=1.-smoothstep(0.,1.,d); k*=k*(3.-2.*k); vec2 t=spot(p); float to=smoothstep(.55,-.5,p.y/s.y); gl_FragColor=vec4(mix(mix(c*(.82+.5*to),g,t.x*(1.-t.y)),y,t.y*t.y*.3),a*k); ${OUT} ${DITHER} }`,
+        "varying vec2 p; varying vec4 o; uniform vec2 s; void main(){ p=position.xz*(s*1.5+160.); o=gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,0.,p.y,1.); }",
+      fragmentShader: `varying vec2 p; varying vec4 o; uniform vec2 s; uniform vec3 c,g,y; uniform float a; ${SPOT}
+void main(){ vec2 q=p/(s*.75+80.); float d=dot(q,q)+.35*q.x*q.x*q.y*q.y; float k=1.-smoothstep(0.,1.,d); k*=k*(3.-2.*k); vec2 m=1.-smoothstep(.75,1.,abs(o.xy/o.w)); k*=m.x*m.y; vec2 t=spot(p); float to=smoothstep(.55,-.5,p.y/s.y); gl_FragColor=vec4(mix(mix(c*(.82+.5*to),g,t.x*(1.-t.y)),y,t.y*t.y*.3),a*k); ${OUT} ${DITHER} }`,
     }),
     -2,
   );

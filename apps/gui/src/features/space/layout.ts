@@ -47,8 +47,8 @@ const [EDGE, GAP] = [8, 10];
 const [NARROW, BROAD] = [118, 230];
 /** From this width on they are read without words cut off. */
 const READ = 170;
-/** Less than this is no room for a map with people on it. */
-const LEAST = 84;
+/** Less than this is no room for a map with people on it, and less than that not even for one of them. */
+const [LEAST, ONE] = [84, 44];
 /** How large the floor is seen there. */
 const VIEW: View = { x: 0, z: 0, s: Math.log(0.3) };
 
@@ -126,8 +126,11 @@ function grid(cols: number, rows: number, size: Size, text: number, shapes: Shap
     const missing =
       Math.max(0, 4 - words.lines) * 14 +
       Math.max(0, READ * text - words.w) * 0.6 +
+      Math.max(0, NARROW * text - words.w) * 3 +
       Math.max(0, LEAST - mh) * 2 +
-      Math.max(0, LEAST - mw);
+      Math.max(0, LEAST - mw) +
+      // (what has no room at all lies over its neighbours)
+      (Math.max(0, ONE - map[0]) + Math.max(0, ONE - map[1])) * 20;
     const good = (300 * sizes.reduce((a, k) => a + Math.min(k, most), 0)) / sizes.length - missing;
     return { cols, rows, cell, map: [mw, mh], words, places, good };
   };
@@ -167,7 +170,7 @@ export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size
   // (another grid only where it is much better: whoever looks for a thread finds it where it was)
   const same =
     kept.cols && kept.cols * kept.rows >= n ? grid(kept.cols, kept.rows, size, text, shapes, first, probe) : undefined;
-  if (same && same.good > best.good * 0.8) best = same;
+  if (same && same.good > best.good - 0.2 * Math.abs(best.good)) best = same;
   const cells = new Map<number, number>(best === same ? old : old.map(([id], i) => [id, i]));
   const taken = new Set(cells.values());
   let free = 0;

@@ -77,3 +77,26 @@ test("a panel of any size has a place in it for every thread", () => {
           }
         }
 });
+
+test("in a low panel the words of a thread are not over the next one", () => {
+  for (const h of [190, 210, 260])
+    for (const w of [388, 480, 600])
+      for (const n of [2, 4, 6]) {
+        const threads = Array.from({ length: n }, (_, i) => thread(i + 1, 300 + 200 * (i % 3)));
+        const { places, words, probe } = lay(threads, [], none(), { w, h });
+        const boxes = [...places.values()].map((a) => {
+          const right = probe.at(a.x + a.w / 2, 0, a.z + a.d / 2)[0];
+          return {
+            x: [probe.at(a.x - a.w / 2, 0, a.z)[0], right + (words.beside ? words.w : 0)],
+            y: probe.at(a.x, 0, a.z)[1],
+          };
+        });
+        boxes.forEach((a, i) => {
+          expect(a.x[1], `${w}x${h}, ${n}`).toBeLessThan(w + 1);
+          for (const b of boxes.slice(i + 1))
+            expect(Math.abs(a.y - b.y) > 40 || a.x[1] <= b.x[0] + 1 || b.x[1] <= a.x[0] + 1, `${w}x${h}, ${n}`).toBe(
+              true,
+            );
+        });
+      }
+});
