@@ -42,7 +42,7 @@ export function NewTaskDialog({
       ...members.map((m) => ({
         id: m.name,
         label: shownName(m.name),
-        desc: m.title || m.role || undefined,
+        desc: m.title || undefined,
         icon: <Avatar form={forms[m.name]} seed={`${groupId}:${m.name}`} size="sm" />,
       })),
     ],
@@ -121,6 +121,13 @@ export function NewTaskDialog({
             write({ title: e.target.value });
             if (error) setError(null);
           }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void submit();
+            }
+          }}
         />
       </Field>
       <Field label={t("bodyLabel")} htmlFor={bodyId}>
@@ -143,7 +150,12 @@ export function NewTaskDialog({
       </Field>
       {parentItems.length > 1 && (
         <Field label={t("parentLabel")}>
-          <Select items={parentItems} value={parent} onChange={(v) => write({ parent: v })} label={t("parentLabel")} />
+          <Select
+            items={parentItems}
+            value={parent}
+            onChange={(v) => write(v && v === after ? { parent: v, after: "" } : { parent: v })}
+            label={t("parentLabel")}
+          />
         </Field>
       )}
       {afterItems.length > 1 && (

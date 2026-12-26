@@ -6,6 +6,7 @@ import { useForms } from "../../design/helpers";
 import { type Card } from "../../lib/api";
 import { useTeam } from "../../lib/store";
 import { QuietLine } from "../../ui/QuietLine";
+import { Unfold } from "../../ui/Unfold";
 import { TaskRow } from "./TaskRow";
 import { usePart } from "./usePart";
 
@@ -24,14 +25,14 @@ export function Dropped({ groupId, cards, dropped }: { groupId: number; cards: C
       <QuietLine open={open} count={dropped.length} onClick={() => setOpen(!open)}>
         {t("stage.dropped")}
       </QuietLine>
-      {open && (
+      <Unfold open={open}>
         <div className="board-stage-list">
           {shown.map((c) => (
             <TaskRow key={c.id} card={c} cards={cards} members={members} forms={forms} busy={NOBODY} />
           ))}
           {more}
         </div>
-      )}
+      </Unfold>
     </>
   );
 }
