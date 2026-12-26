@@ -1,0 +1,301 @@
+// The tasks and the log of a turn, in every state: for scenes.mjs. Names begin with "tasks", so that
+// `--scene tasks` takes them all.
+
+const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
+const row = (w, title) => at(w, ".task-card .task-body", title);
+
+/** In a narrow window the right side is folded away at first. */
+async function panel(w) {
+  const toggle = at(w, ".dock-toggle");
+  if ((await toggle.getAttribute("aria-expanded")) === "true") return;
+  await w.click(toggle);
+  await w.run(0.6);
+}
+const open = (title, then) => async (w) => {
+  await panel(w);
+  await w.click(row(w, title));
+  await w.run(0.6);
+  await then?.(w);
+};
+/** Changes made-up tasks, as an event from the service would. */
+const change = (w, id, more) => w.page.evaluate(([i, m]) => window.look.card(i, m), [id, more]);
+/** Something open on a task: what its member handed in, asks, or is stuck on. */
+const left = (kind, by, text) => ({ open: { kind, by, message: 1, at: "2026-01-15T09:52:00Z", text } });
+const PROBLEM = left("problem", "Rui", "The drawing needs the new brand colours, and nobody has decided them yet.");
+/** Answers requests whose path matches with `body`, never ("wait"), or with an error. */
+const answer = (w, path, body, status = 200) =>
+  w.page.evaluate(
+    ([p, b, s]) => {
+      const load = window.fetch;
+      window.fetch = (input, init) => {
+        const url = String(input.url ?? input);
+        if (!new RegExp(p).test(url)) return load(input, init);
+        if (b === "wait") return new Promise(() => {});
+        return Promise.resolve(
+          new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } }),
+        );
+      };
+    },
+    [path, body, status],
+  );
+const menu = async (w, id) => {
+  await w.click(at(w, ".page-tools button"));
+  await w.run(0.4);
+  if (id) await w.click(w.page.locator(`[role=menu]:popover-open [data-action-id=${id}]`));
+  await w.run(0.5);
+};
+
+const use = (id, name, input) => ({
+  type: "assistant",
+  message: { content: [{ type: "tool_use", id, name, input }] },
+});
+const result = (id, content, is_error = false) => ({
+  type: "user",
+  message: { content: [{ type: "tool_result", tool_use_id: id, content, is_error }] },
+});
+const says = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
+const LOG =
+  [
+    says("I start with the form: the three steps become three sections on one page."),
+    use("1", "Read", { file_path: "src/checkout/CheckoutForm.tsx" }),
+    use("2", "Read", { file_path: "src/checkout/steps.ts" }),
+    use("3", "Bash", { command: "rg -n 'AddressStep|DeliveryStep|PaymentStep' src tests" }),
+    result("3", "src/checkout/CheckoutForm.tsx:18\nsrc/checkout/CheckoutForm.tsx:19\ntests/checkout.spec.ts:42"),
+    use("4", "Edit", { file_path: "src/checkout/CheckoutForm.tsx" }),
+    use("5", "Write", { file_path: "src/checkout/CheckoutSection.tsx" }),
+    use("6", "Bash", { command: "pnpm test checkout" }),
+    result(
+      "6",
+      "FAIL tests/checkout.spec.ts\n  × keeps the names of the fields\n    expected 'postal_code', got 'zip'\n\n 1 failed, 11 passed",
+      true,
+    ),
+    says(
+      "One field was renamed by mistake. The server reads `postal_code`, so I put the old name back and run the tests again.",
+    ),
+    use("7", "Edit", { file_path: "src/checkout/CheckoutSection.tsx" }),
+    use("8", "Bash", { command: "pnpm test checkout" }),
+    result("8", "PASS tests/checkout.spec.ts\n 12 passed"),
+    use("9", "Bash", { command: "quattro say 'The page is ready to look at.'" }),
+  ]
+    .map((line) => JSON.stringify(line))
+    .join("\n") + "\n";
+const log = (body, then) => async (w) => {
+  await answer(w, "/runs/\\d+/log", body);
+  await w.click(at(w, ".turn-failure button", "Open log"));
+  await w.run(1);
+  await then?.(w);
+};
+
+export const TASK_SCREENS = [
+  { name: "tasks board", go: panel },
+  {
+    name: "tasks board states",
+    async go(w) {
+      await panel(w);
+      await change(w, 42, left("finished", "Mei", "The three steps are on one page."));
+      await change(w, 43, left("question", "Jun", "Which cards does the test bank decline?"));
+      await change(w, 46, left("sent_back", "Lin", "Results differ for names with accents."));
+      await change(w, 47, PROBLEM);
+    },
+  },
+  {
+    name: "tasks board headquarters",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".hq-card"));
+    },
+  },
+  {
+    name: "tasks board hover",
+    async go(w) {
+      await panel(w);
+      await w.point(row(w, "A drawing for the empty cart"));
+    },
+  },
+  {
+    name: "tasks board focus",
+    async go(w) {
+      await panel(w);
+      await row(w, "Checkout on one page").focus();
+      await w.page.keyboard.press("Tab");
+    },
+  },
+  {
+    name: "tasks board subtasks",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".task-card .task-progress, .task-card [aria-expanded]"));
+    },
+  },
+  {
+    name: "tasks board menu",
+    async go(w) {
+      await panel(w);
+      await w.click(row(w, "A drawing for the empty cart"), { button: "right" });
+    },
+  },
+  {
+    name: "tasks board rename",
+    async go(w) {
+      await panel(w);
+      await row(w, "A drawing for the empty cart").focus();
+      await w.page.keyboard.press("F2");
+    },
+  },
+  {
+    name: "tasks board none",
+    async go(w) {
+      await w.click(at(w, ".rail button", "Garden planner"));
+      await w.run(0.6);
+      await panel(w);
+    },
+  },
+  {
+    name: "tasks board all done",
+    async go(w) {
+      await panel(w);
+      for (const id of [42, 43, 45, 50, 41, 46, 47, 48, 49, 51]) await change(w, id, { status: "done", flags: [] });
+    },
+  },
+  { name: "tasks page parent", go: open("Checkout on one page") },
+  {
+    name: "tasks page unfolded",
+    go: open("Checkout on one page", async (w) => {
+      await w.click(at(w, ".fold-toggle"));
+      await w.run(0.6);
+      for (const line of await w.page.locator(".detail-page .quiet-line:visible").all()) await w.click(line);
+    }),
+  },
+  {
+    name: "tasks page end",
+    go: open("Checkout on one page", async (w) => {
+      await w.click(w.page.locator(".detail-page .quiet-line:visible").last());
+      await w.run(0.6);
+      await w.page.locator(".detail-page .quiet-line:visible").last().scrollIntoViewIfNeeded();
+      await w.page.mouse.wheel(0, 2000);
+    }),
+  },
+  { name: "tasks page text", go: open("Search answers before") },
+  { name: "tasks page no text", go: open("A drawing for the empty cart") },
+  { name: "tasks page needs you", go: open("Refunds from the order page") },
+  { name: "tasks page blocked", go: open("Send order mails again") },
+  {
+    name: "tasks page problem",
+    async go(w) {
+      await panel(w);
+      await change(w, 47, PROBLEM);
+      await open("A drawing for the empty cart")(w);
+    },
+  },
+  { name: "tasks page unassigned", go: open("Weekly numbers for the shop owner") },
+  {
+    name: "tasks page subtask",
+    go: open("Checkout on one page", (w) => w.click(at(w, ".subtask-sec .task-body", "Put address, delivery"))),
+  },
+  {
+    name: "tasks page waits",
+    go: open("Checkout on one page", (w) => w.click(at(w, ".subtask-sec .task-body", "Pictures of every step"))),
+  },
+  {
+    name: "tasks page finished",
+    go: open("Checkout on one page", async (w) => {
+      await w.click(at(w, ".subtask-sec .quiet-line"));
+      await w.run(0.6);
+      await w.click(at(w, ".subtask-sec .task-body", "Keep what was typed"));
+    }),
+  },
+  { name: "tasks page menu", go: open("Refunds from the order page", (w) => menu(w)) },
+  { name: "tasks page edit", go: open("Checkout on one page", (w) => menu(w, "edit")) },
+  {
+    name: "tasks page edit error",
+    go: open("Search answers before", async (w) => {
+      await menu(w, "edit");
+      await w.page.locator(".task-editor input").fill("");
+      await w.page.keyboard.press("Enter");
+    }),
+  },
+  {
+    name: "tasks page overtaken",
+    go: open("Search answers before", async (w) => {
+      await menu(w, "edit");
+      await w.page.locator(".task-editor textarea").fill("Bring it under 80 ms.");
+      await change(w, 46, { body: "Bring it under 50 ms." });
+    }),
+  },
+  {
+    name: "tasks page body waits",
+    async go(w) {
+      await answer(w, "/cards/46", "wait");
+      await change(w, 46, { body: "" });
+      await open("Search answers before")(w);
+    },
+  },
+  {
+    name: "tasks new",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".tasks-view .view-head .tool, .tasks-view .view-head button"));
+    },
+  },
+  {
+    name: "tasks new error",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".tasks-view .view-head .tool, .tasks-view .view-head button"));
+      await w.run(0.5);
+      await w.click(w.page.locator("dialog[open] .btn.primary"));
+    },
+  },
+  {
+    name: "tasks new filled",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".tasks-view .view-head .tool, .tasks-view .view-head button"));
+      await w.run(0.5);
+      await w.page.locator("dialog[open] input").first().fill("Show the delivery day before the customer pays");
+      await w.page
+        .locator("dialog[open] textarea")
+        .fill("Under the total, in one line.\n\n- The earliest day we can deliver\n- Changes with the address");
+    },
+  },
+  {
+    name: "tasks finished",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".tasks-view .quiet-line"));
+    },
+  },
+  {
+    name: "tasks finished none",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".tasks-view .quiet-line"));
+      await w.run(0.6);
+      await w.page.keyboard.type("passport");
+    },
+  },
+  {
+    name: "tasks dropped",
+    async go(w) {
+      await panel(w);
+      await w.click(w.page.locator(".tasks-view .quiet-line").last());
+      await w.run(0.6);
+      await w.page.locator(".tasks-view .task-card .task-body").last().click();
+    },
+  },
+  { name: "tasks log", go: log({ text: LOG, before: 0, end: LOG.length }) },
+  {
+    name: "tasks log output",
+    go: log({ text: LOG, before: 90_000, end: 90_000 + LOG.length }, async (w) => {
+      for (const s of await w.page.locator(".runlog-body summary:visible").all()) await s.click();
+      await w.run(0.4);
+      await w.page.locator(".runlog-step.is-failed").first().scrollIntoViewIfNeeded();
+    }),
+  },
+  {
+    name: "tasks log raw",
+    go: log({ text: LOG, before: 0, end: LOG.length }, (w) => w.click(at(w, ".runlog-bar button"))),
+  },
+  { name: "tasks log empty", go: log({ text: "", before: 0, end: 0 }) },
+  { name: "tasks log loading", go: log("wait") },
+];
