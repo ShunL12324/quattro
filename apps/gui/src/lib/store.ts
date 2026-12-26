@@ -852,6 +852,11 @@ export const actions = {
         .map((g) => g.id),
     );
   },
+  /** Reads the open questions to the boss of these chats. */
+  async loadAsks(ids: number[]) {
+    // (one that cannot be read is without its words; it is answered in its thread)
+    await Promise.allSettled(ids.map(refreshAsks));
+  },
   /** The tasks of the project's closed threads, once: nothing changes there. */
   async loadClosedCards(project: number) {
     await loadCards(

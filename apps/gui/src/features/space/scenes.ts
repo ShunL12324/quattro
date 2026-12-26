@@ -1,7 +1,7 @@
 // Made-up projects to draw and test the Members view with: what the store would hold, so every reader can read them.
 // Nobody and nothing in them is real.
 import type { Action, Card, Group, Member, Message, Run, ThreadWork, Waiting } from "../../lib/api";
-import type { Read } from "./facts";
+import type { Read } from "./model";
 
 export interface Scene {
   project: number;
@@ -159,7 +159,7 @@ export const many = scene(TEAM, [
     goal: "Everybody in the path of a storm is told an hour before",
     ask: {
       ...{ id: 900, who: "omar", card: 33 },
-      text: "[decision request] @boss **Two texts are ready.** May a storm warning ring at night, also when the phone is silent?",
+      text: "**Two texts are ready.** May a storm warning ring at night, also when the phone is silent?",
     },
     people: { omar: {}, lena: { at: ["edit", "server/warn.rs", 9], card: 34 } },
     steps: [
