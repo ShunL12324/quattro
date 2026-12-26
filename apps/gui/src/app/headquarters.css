@@ -129,7 +129,7 @@
   }
 
   /* under the title, where the window has no room for the column */
-  .thread-pop:popover-open {
+  .thread-pop:is(:popover-open, .leaving) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
