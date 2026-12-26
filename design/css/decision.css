@@ -59,7 +59,7 @@
 }
 
 .decision-explain .ic-chevron-down {
-  transition: rotate var(--short) var(--ease);
+  transition: rotate var(--fade) var(--ease);
 }
 
 .decision-explain[aria-expanded="true"] .ic-chevron-down {
@@ -202,7 +202,7 @@
   box-shadow: var(--edge-field);
   cursor: text;
   color: var(--dim);
-  transition: box-shadow var(--short) var(--ease);
+  transition: box-shadow var(--fade) var(--ease);
 }
 
 .decision-entry:hover {
@@ -297,13 +297,40 @@
   color: var(--good);
 }
 
+.decision-done-copy {
+  display: flex;
+  align-items: baseline;
+  gap: var(--u3);
+  flex: 1;
+  min-width: 0;
+}
+
+.decision-done-q {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.decision-done-sep {
+  flex: none;
+  color: var(--off);
+}
+
+.decision-done-a {
+  flex: 0 1 auto;
+  max-width: 55%;
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
 .decision.answered .answer-body {
   display: flex;
   flex-direction: column;
   gap: var(--u3);
-  margin-top: var(--u4);
-  padding-top: var(--u4);
-  border-top: var(--divider-section);
+  margin-top: var(--u3);
+  padding: var(--u4) var(--u5);
+  border-radius: var(--r-card-inner);
+  background: var(--surface-sunken);
   overflow-wrap: anywhere;
 }
 

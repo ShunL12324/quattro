@@ -144,7 +144,7 @@
   gap: var(--u1);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--short) var(--ease);
+  transition: opacity var(--fade) var(--ease);
 }
 /* next to the time, so it stays with this message instead of reaching the column's far edge */
 .by .actions {
@@ -381,13 +381,13 @@
 :is(.text, .md, .doc-text, .decision-body) .task-ref {
   display: inline-flex;
   gap: var(--u2);
-  max-width: min(100%, 20em);
+  max-width: min(100%, 18em);
   align-items: center;
   vertical-align: middle;
   position: relative;
   top: var(--chip-lift);
   height: var(--chip-h);
-  padding: 0 var(--u3);
+  padding: 0 var(--u2);
   border: 0;
   border-radius: var(--r-inline);
   font: var(--meta);
@@ -458,6 +458,7 @@
   box-shadow: var(--edge-code);
   overflow-x: auto;
   overflow-wrap: normal;
+  white-space: pre;
   font: var(--code);
   font-variant-numeric: var(--numbers);
 }
@@ -473,6 +474,8 @@
   background: none;
   line-height: inherit;
   vertical-align: baseline;
+  white-space: inherit;
+  overflow-wrap: inherit;
   color: var(--body-ink);
 }
 /* Markdown tables: stay compact for small tables, wrap sensibly inside the column, and scroll
@@ -482,8 +485,9 @@
   width: fit-content;
   max-width: 100%;
   overflow-x: auto;
-  border: var(--divider-table-edge);
+  border: 0;
   border-radius: var(--r-block-small);
+  background: var(--surface-sunken);
   white-space: normal;
 }
 .md-table table {
@@ -552,17 +556,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--u6);
+  padding-block: var(--u1);
   text-align: center;
   font: var(--meta);
   color: var(--dim);
-}
-.notice.day::before,
-.notice.day::after {
-  content: "";
-  background: var(--line-divider);
-  height: var(--stroke);
-  flex: 1;
 }
 .event-line,
 .event-group {
@@ -628,7 +625,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--u3);
-  width: min(100%, 560px);
+  width: 100%;
   padding: var(--u4) var(--u5);
   background: var(--surface-card);
   box-shadow: var(--edge-chip);
@@ -756,7 +753,6 @@
 }
 .cast .av {
   max-width: 20%;
-  transition: transform var(--shift) var(--settle);
   overflow: visible;
 }
 .cast .av:nth-child(1) {
@@ -764,22 +760,15 @@
 }
 .cast .av:nth-child(2) {
   transform: translateY(-7px) rotate(6deg);
-  transition-delay: 30ms;
 }
 .cast .av:nth-child(3) {
   transform: translateY(6px) rotate(-5deg);
-  transition-delay: 60ms;
 }
 .cast .av:nth-child(4) {
   transform: translateY(-9px) rotate(8deg);
-  transition-delay: 90ms;
 }
 .cast .av:nth-child(5) {
   transform: translateY(8px) rotate(6deg);
-  transition-delay: 120ms;
-}
-.sheet:hover .av {
-  transform: translateY(-4px) scale(1.08);
 }
 .attachment {
   position: relative;
@@ -811,16 +800,19 @@
   color: var(--ink);
   background: var(--surface-small);
   box-shadow: var(--depth-play);
-  transition: transform var(--shift) var(--settle);
+  transition: background-color var(--touch) var(--ease);
 }
 .sheet.is-video:hover .sheet-play {
-  transform: scale(1.06);
+  background: var(--surface-hover);
 }
 .steps {
   margin-top: var(--u3);
   color: var(--dim);
   width: fit-content;
-  max-width: min(100%, 540px);
+  max-width: 100%;
+}
+.steps[open] {
+  width: 100%;
 }
 .steps summary {
   display: inline-flex;
@@ -842,10 +834,10 @@
 .steps summary:active {
   background-color: transparent;
   color: var(--muted);
-  transition-duration: var(--snap);
+  transition-duration: var(--touch);
 }
 .steps summary :is(time, .steps-sep) {
-  transition: color var(--short) var(--ease);
+  transition: color var(--fade) var(--ease);
 }
 .steps summary:is(:hover, :focus-visible) :is(time, .steps-sep),
 .steps[open] > summary :is(time, .steps-sep) {
@@ -895,15 +887,15 @@
   display: flex;
   flex-direction: column;
   gap: var(--u2);
-  border-left: var(--divider-trace);
-  margin: var(--u3) 0 var(--u3) var(--u2);
-  padding-left: var(--u5);
+  margin: var(--u2) 0;
+  padding: var(--u3) var(--u4);
+  border-radius: var(--r-card-inner);
+  background: var(--surface-sunken);
 }
 .steps-foot {
   font: var(--meta);
   color: var(--dim);
-  padding-top: var(--u2);
-  border-top: var(--divider-bar);
+  padding-top: var(--u1);
 }
 .rhythm {
   gap: var(--u2);
@@ -975,15 +967,8 @@
   border: none;
   border-radius: var(--r-menu);
   box-shadow: var(--depth-menu);
-  transition:
-    opacity var(--touch) var(--ease),
-    display var(--touch) allow-discrete,
-    overlay var(--touch) allow-discrete;
 }
-.decision-list:popover-open {
-  animation: arrive var(--step) var(--ease);
-}
-/* it stays in the page while it closes, so it fades out too */
+/* it stays in the page while it closes, so it fades out too (motion in floating.css) */
 .decision-list:not(:popover-open) {
   opacity: 0;
 }

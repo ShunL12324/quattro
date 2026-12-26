@@ -55,6 +55,7 @@ export function Files({
   const images = paths.filter(isImageFile);
   const videos = paths.filter(isVideoFile);
   const others = paths.filter((p) => !isImageFile(p) && !isVideoFile(p));
+  const mediaCount = images.length + videos.length;
 
   const viewMedia = (p: string, kind: "image" | "video") =>
     actions.viewChatMedia(groupId, chatAttachmentKey(messageId, p), {
@@ -80,86 +81,100 @@ export function Files({
 
   return (
     <div className="msg-files">
-      {images.map((p) => (
-        <div className="attachment" key={p}>
-          <button
-            type="button"
-            className="sheet"
-            {...tip(t("file.open", { name: fileName(p) }))}
-            onClick={() => viewMedia(p, "image")}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setMenu({ path: p, mediaKind: "image", pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
-            }}
-            onKeyDown={(e) => {
-              if (!isContextMenuKey(e)) return;
-              e.preventDefault();
-              e.stopPropagation();
-              setMenu({
-                path: p,
-                mediaKind: "image",
-                pos: anchorFromElement(e.currentTarget),
-                returnEl: e.currentTarget,
-              });
-            }}
-          >
-            <span className="sheet-preview">
-              <img key={epoch} src={api.attachmentUrl(groupId, p)} alt={fileName(p)} loading="lazy" />
-            </span>
-            <span className="sheet-meta">
-              <Icon name="image" size={16} />
-              <span className="sheet-name">{fileName(p)}</span>
-            </span>
-          </button>
+      {mediaCount > 0 && (
+        <div className={mediaCount > 1 ? "msg-media msg-media--grid" : "msg-media"}>
+          {images.map((p) => (
+            <div className="attachment" key={p}>
+              <button
+                type="button"
+                className="sheet"
+                {...tip(t("file.open", { name: fileName(p) }))}
+                onClick={() => viewMedia(p, "image")}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMenu({
+                    path: p,
+                    mediaKind: "image",
+                    pos: { x: e.clientX, y: e.clientY },
+                    returnEl: e.currentTarget,
+                  });
+                }}
+                onKeyDown={(e) => {
+                  if (!isContextMenuKey(e)) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMenu({
+                    path: p,
+                    mediaKind: "image",
+                    pos: anchorFromElement(e.currentTarget),
+                    returnEl: e.currentTarget,
+                  });
+                }}
+              >
+                <span className="sheet-preview">
+                  <img key={epoch} src={api.attachmentUrl(groupId, p)} alt={fileName(p)} loading="lazy" />
+                </span>
+                <span className="sheet-meta">
+                  <Icon name="image" size={16} />
+                  <span className="sheet-name">{fileName(p)}</span>
+                </span>
+              </button>
+            </div>
+          ))}
+          {/* a video shows its first frame and opens in the built-in media viewer (muted) */}
+          {videos.map((p) => (
+            <div className="attachment" key={p}>
+              <button
+                type="button"
+                className="sheet is-video"
+                {...tip(t("file.open", { name: fileName(p) }))}
+                onClick={() => viewMedia(p, "video")}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMenu({
+                    path: p,
+                    mediaKind: "video",
+                    pos: { x: e.clientX, y: e.clientY },
+                    returnEl: e.currentTarget,
+                  });
+                }}
+                onKeyDown={(e) => {
+                  if (!isContextMenuKey(e)) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMenu({
+                    path: p,
+                    mediaKind: "video",
+                    pos: anchorFromElement(e.currentTarget),
+                    returnEl: e.currentTarget,
+                  });
+                }}
+              >
+                <span className="sheet-preview">
+                  <video
+                    key={epoch}
+                    src={`${api.attachmentUrl(groupId, p)}#t=0.1`}
+                    preload="metadata"
+                    muted
+                    playsInline
+                    tabIndex={-1}
+                    aria-hidden="true"
+                  />
+                  <span className="sheet-play" aria-hidden="true" data-layout-ignore>
+                    <Icon name="play" size={18} />
+                  </span>
+                </span>
+                <span className="sheet-meta">
+                  <KindIcon name={p} size={16} />
+                  <span className="sheet-name">{fileName(p)}</span>
+                </span>
+              </button>
+            </div>
+          ))}
         </div>
-      ))}
-      {/* a video shows its first frame and opens in the built-in media viewer (muted) */}
-      {videos.map((p) => (
-        <div className="attachment" key={p}>
-          <button
-            type="button"
-            className="sheet is-video"
-            {...tip(t("file.open", { name: fileName(p) }))}
-            onClick={() => viewMedia(p, "video")}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setMenu({ path: p, mediaKind: "video", pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
-            }}
-            onKeyDown={(e) => {
-              if (!isContextMenuKey(e)) return;
-              e.preventDefault();
-              e.stopPropagation();
-              setMenu({
-                path: p,
-                mediaKind: "video",
-                pos: anchorFromElement(e.currentTarget),
-                returnEl: e.currentTarget,
-              });
-            }}
-          >
-            <span className="sheet-preview">
-              <video
-                key={epoch}
-                src={`${api.attachmentUrl(groupId, p)}#t=0.1`}
-                preload="metadata"
-                muted
-                playsInline
-                tabIndex={-1}
-                aria-hidden="true"
-              />
-              <span className="sheet-play" aria-hidden="true" data-layout-ignore>
-                <Icon name="play" size={18} />
-              </span>
-            </span>
-            <span className="sheet-meta">
-              <KindIcon name={p} size={16} />
-              <span className="sheet-name">{fileName(p)}</span>
-            </span>
-          </button>
-        </div>
-      ))}
+      )}
       {others.length > 0 && (
         <div className="msg-file-row">
           {others.map((p) => (

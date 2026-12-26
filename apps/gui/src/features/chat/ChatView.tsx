@@ -18,6 +18,7 @@ import { isPaused } from "../../lib/pause";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { projectOf, threadTitle } from "../../lib/threads";
+import { PaneState } from "../../ui/PaneState";
 import { Asides } from "./Asides";
 import {
   applyFindHighlights,
@@ -106,6 +107,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const messages = useMemo(() => (sending.length ? [...part, ...sending] : part), [part, sending]);
   const loaded = useStore((s) => !!s.loaded[groupId]);
   const begins = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.draft);
+  const closed = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.closed_at);
   // the members as the rows need them (a string, so a member's step does not render the conversation)
   const seatsJson = useStore((s) => seatsOf(s.members[groupId] ?? EMPTY));
   const members = useMemo(() => JSON.parse(seatsJson) as Seat[], [seatsJson]);
@@ -554,6 +556,12 @@ export function ChatView({ groupId }: { groupId: number }) {
       holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
       if (resizing.current) cancel();
     };
+    // Clicking an action inside a message (like Reply) is not a user scroll; letting it trip holdUntil
+    // would stop the scroller from staying pinned while the reply bar opens and shrinks .history.
+    const onPointerDown = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest("button, summary, a, input, textarea, label")) return;
+      onUserInput();
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (!e.ctrlKey && !e.metaKey && !e.altKey && SCROLL_KEYS.has(e.key)) onUserInput();
     };
@@ -630,7 +638,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     el.addEventListener("scroll", follow, { passive: true });
     el.addEventListener("wheel", onUserInput, { passive: true });
     el.addEventListener("touchstart", onUserInput, { passive: true });
-    el.addEventListener("pointerdown", onUserInput, { passive: true });
+    el.addEventListener("pointerdown", onPointerDown, { passive: true });
     el.addEventListener("keydown", onKeyDown, { passive: true });
     return () => {
       clearTimers();
@@ -641,7 +649,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       el.removeEventListener("scroll", follow);
       el.removeEventListener("wheel", onUserInput);
       el.removeEventListener("touchstart", onUserInput);
-      el.removeEventListener("pointerdown", onUserInput);
+      el.removeEventListener("pointerdown", onPointerDown);
       el.removeEventListener("keydown", onKeyDown);
     };
   }, [virtualizer, keepEnd, recordAnchor, scheduleCommit, syncLatest]);
@@ -901,20 +909,32 @@ export function ChatView({ groupId }: { groupId: number }) {
       >
         <div className="stream" ref={streamRef}>
           {!loaded && !messages.length && <ChatLoading />}
-          {loaded && !messages.length && (begins ? <NewThread groupId={groupId} /> : <EmptyGroup />)}
+          {loaded &&
+            !messages.length &&
+            (begins ? (
+              <NewThread groupId={groupId} />
+            ) : closed ? (
+              <PaneState text={t("closedThread.empty")} />
+            ) : (
+              <EmptyGroup />
+            ))}
           {before > 0 && <div className="vspace" style={{ height: before }} />}
           {items.map((item) => {
             const r = rows[item.index];
             const prev = rows[item.index - 1];
-            // Look across the virtual list boundary, but never group relayed messages.
+            // Look across the virtual list boundary, but never group relayed messages, decisions,
+            // or messages more than 10 minutes apart.
             const continued =
               r.kind === "message" &&
               prev?.kind === "message" &&
               r.m.kind !== "system" &&
               prev.m.kind !== "system" &&
+              r.m.kind !== "ask" &&
+              prev.m.kind !== "ask" &&
               r.m.sender === prev.m.sender &&
               !prev.m.meta?.from &&
-              !r.m.meta?.from;
+              !r.m.meta?.from &&
+              Math.abs(Date.parse(r.m.created_at) - Date.parse(prev.m.created_at)) <= 10 * 60 * 1000;
             return (
               <div
                 key={item.key}

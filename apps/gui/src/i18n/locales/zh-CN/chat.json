@@ -51,7 +51,7 @@
     "fold": "收起"
   },
   "talk": {
-    "people": "{{names}}和另外 {{count}} 人",
+    "people": "{{names}} 和另外 {{count}} 人",
     "messages_other": "{{count}} 条消息",
     "says": "{{name}}：",
     "to": "对 {{names}}"
@@ -219,6 +219,7 @@
   },
   "closedThread": {
     "text": "这件事已完成。要接着说，先重新打开。",
+    "empty": "这个 thread 里没有消息。",
     "back": "回到「{{thread}}」",
     "reopen": "重新打开",
     "stopped_other": "{{names}} 还停着，@ 一下就会继续。"

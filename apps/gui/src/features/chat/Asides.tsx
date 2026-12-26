@@ -36,7 +36,11 @@ export function Asides({
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       {/* on the click, before the line unfolds to the height of what it holds */}
-      <summary onClick={() => flushSync(() => setOpen(true))}>
+      <summary
+        onClick={() => {
+          if (!open) flushSync(() => setOpen(true));
+        }}
+      >
         <Avatar form={form} seed={`${groupId}:${m.sender}`} size="sm" working={live} />
         <b>{shownName(m.sender)}</b>
         <span className="clip aside-latest" key={m.id}>
