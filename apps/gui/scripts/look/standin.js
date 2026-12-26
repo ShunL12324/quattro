@@ -705,8 +705,8 @@ index 81c0f4a..5d11e90 100644
       2300,
     );
   }
-  let answered = false;
-  const asks = () => (answered ? [] : messages.filter((m) => m.kind === "ask"));
+  const answered = new Set();
+  const asks = () => messages.filter((m) => m.kind === "ask" && !answered.has(m.id));
 
   const COMMITS = [
     ["Prices show with and without tax", "Hao", 52],
@@ -780,8 +780,10 @@ index 81c0f4a..5d11e90 100644
         asks: here ? asks() : [],
       };
     if (rest === "/messages" && method === "POST") {
-      const picked = body.choice === "B" ? "B: Take it off the refund" : "A: The shop pays it";
-      if (body.choice) answered = true;
+      const asked = messages.find((x) => x.id === body.reply_to && x.kind === "ask");
+      const label = asked?.ask.options.find((o) => o.id === body.choice)?.label;
+      const picked = `${body.choice}: ${label}`;
+      if (asked) answered.add(asked.id);
       else if (here) answer();
       const sent = tell("boss", String(body.text || picked), {
         group_id: gid,
@@ -905,6 +907,7 @@ index 81c0f4a..5d11e90 100644
   };
   window.look = {
     step,
+    tell,
     stop,
     helperFailed,
     toBoss,
