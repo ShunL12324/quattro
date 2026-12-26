@@ -14,6 +14,58 @@ async function panel(w) {
 /** The project's own chat: the card above the threads. */
 const HEADQUARTERS = ".hq-card";
 
+/** Something is said in the open thread: sender, words, and what else the message has. */
+const tell = (w, ...args) => w.page.evaluate((a) => void window.look.tell(...a), args);
+const LONG = `## What the week of tests says
+
+I went through **every order of the last seven days**, 4,218 in all. The new page is better in each of the three things we wanted, and worse in one.
+
+### Better
+
+1. People finish more often: 71 in 100, before it was 58.
+2. They need less time, about 40 seconds less on a phone.
+3. Nobody lost an address when the page was reloaded.
+
+### Worse
+
+- The page is heavier. On a slow line the first picture comes after 2.4 seconds.
+  - Most of it is the map in the delivery part.
+  - The map could wait until somebody opens it.
+- The field for a voucher is overlooked.
+
+> A customer wrote: "I looked for the voucher for five minutes, then I gave up and paid the full price."
+
+The numbers come from \`reports/checkout/2026-week-02.csv\`, and the page with all of them is https://shop.example/reports/checkout/2026/week-02?compare=2026-week-01&group=device
+
+---
+
+What I would do next, in this order: the map waits, the voucher goes beside the total, and then we look at the numbers again in a week.`;
+const CODE = `This is the whole change, it is small:
+
+\`\`\`ts
+export function groupAnswers(code: string): "again" | "other-card" {
+  // the bank's words never reach the page, only which of the two it is
+  const again = new Set(["no_money_left", "limit_reached", "bank_not_reached"]);
+  return again.has(code) ? "again" : "other-card"; // everything the bank does not know is answered with another card
+}
+\`\`\`
+
+Run it with \`pnpm test checkout\`.`;
+const ask = (prompt, options, recommended) => ({
+  kind: "ask",
+  mentions: ["boss"],
+  ask: { prompt, options: options.map((label, i) => ({ id: "ABCD"[i], label })), recommended },
+});
+const LONG_ASK = `Which parcel service do we take for the Netherlands?
+
+All three bring a parcel in two days. They differ in price and in what happens when nobody is at home:
+
+| Service | Price | Nobody at home |
+| --- | ---: | --- |
+| North | 4.10 | goes to a neighbour |
+| Quick | 5.30 | second try the next day |
+| Local | 3.80 | customer picks it up |`;
+
 export const SCREENS = [
   { name: "main window", go: async () => {} },
   {
@@ -225,6 +277,172 @@ export const SCREENS = [
       await w.click(at(w, ".ancestors summary"));
     },
   },
+  {
+    name: "chat long",
+    async go(w) {
+      await tell(w, "Bo", LONG);
+    },
+  },
+  {
+    name: "chat code",
+    async go(w) {
+      await tell(w, "Jun", CODE);
+      await tell(
+        w,
+        "boss",
+        "Good.\n\nPlease also say on the page that nothing was charged. People write to us because they are afraid of paying twice, and each of those letters takes ten minutes to answer.",
+      );
+    },
+  },
+  {
+    name: "chat files",
+    async go(w) {
+      await tell(w, "boss", "These three are from customers, the first is the worst.", {
+        attachments: ["a/checkout.svg", "b/checkout.svg", "c/checkout.svg", "orders of the week.csv"],
+      });
+      await tell(w, "Mei", "Here are all sizes, and the notes to them:", {
+        attachments: [
+          "d/checkout.svg",
+          "e/checkout.svg",
+          "notes-on-the-checkout-page-for-small-phones.md",
+          "prices.xlsx",
+          "terms.pdf",
+        ],
+      });
+    },
+  },
+  {
+    name: "chat decision long",
+    async go(w) {
+      await tell(
+        w,
+        "Chen",
+        LONG_ASK,
+        ask(
+          LONG_ASK,
+          [
+            "North: a neighbour takes it",
+            "Quick, and we pay the difference of 1.20 for each parcel ourselves",
+            "Local: the customer picks it up at a shop nearby",
+          ],
+          "A",
+        ),
+      );
+    },
+  },
+  {
+    name: "chat decision note",
+    async go(w) {
+      const text =
+        "Shall the old checkout stay for a week? Whoever has a page open keeps it, and we can go back at once if something is wrong. It costs nothing but a little care.";
+      await tell(w, "Lin", text, ask(text, ["Keep it a week", "Take it away"], "A"));
+      await w.run(0.4);
+      await w.click(w.page.locator(".decision-explain").last());
+      await w.click(w.page.locator(".choice").last());
+    },
+  },
+  {
+    name: "chat decision answered",
+    async go(w) {
+      await w.click(at(w, ".choice"));
+      await w.click(at(w, ".decision-foot .btn"));
+      await w.run(1);
+      await tell(w, "Xiaoyu", "Thank you, then the refund page says that nothing is taken off.");
+    },
+  },
+  {
+    name: "chat decision opened again",
+    async go(w) {
+      await w.click(at(w, ".choice"));
+      await w.click(at(w, ".decision-foot .btn"));
+      await w.run(1);
+      await w.click(at(w, ".decision.answered summary"));
+    },
+  },
+  {
+    name: "chat draft",
+    async go(w) {
+      await w.page.locator(".composer input[type=file]").setInputFiles([
+        {
+          name: "customer.svg",
+          mimeType: "image/svg+xml",
+          buffer: Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#58a"/></svg>',
+          ),
+        },
+        {
+          name: "orders of the week, with everything that was sent back.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from("a,b"),
+        },
+      ]);
+      const said = w.page.locator(".message:visible", { hasText: "The three parts are on one page" });
+      await w.point(said);
+      await w.click(said.locator(".actions button").first());
+      await w.click(at(w, ".composer textarea"));
+      await w.page.keyboard.type("@Mei please take this one first.");
+      await w.page.keyboard.press("Shift+Enter");
+      await w.page.keyboard.press("Shift+Enter");
+      await w.page.keyboard.type("It belongs to #42, and the customer waits for an answer today.");
+    },
+  },
+  {
+    name: "chat steps open",
+    async go(w) {
+      await w.click(w.page.locator(".steps-head:visible").last());
+    },
+  },
+  {
+    name: "chat between open",
+    async go(w) {
+      await w.click(w.page.locator(".rp-foldline:visible").last());
+    },
+  },
+  {
+    name: "chat asides open",
+    async go(w) {
+      await w.click(w.page.locator(".asides summary:visible").last());
+    },
+  },
+  {
+    name: "chat away",
+    async go(w) {
+      await w.point(at(w, ".history"));
+      await w.page.mouse.wheel(0, -900);
+      await w.run(0.6);
+      await tell(w, "Mei", "The way back from payment to address works on a phone now.");
+      await tell(w, "Jun", "@boss all nine answers of the bank have a test.", { mentions: ["boss"] });
+    },
+  },
+  {
+    name: "chat top",
+    async go(w) {
+      await w.point(at(w, ".history"));
+      for (let n = 0; n < 6; n++) {
+        await w.page.mouse.wheel(0, -900);
+        await w.run(0.2);
+      }
+    },
+  },
+  {
+    name: "chat pointed",
+    async go(w) {
+      await w.point(w.page.locator(".message:visible", { hasText: "The three parts are on one page" }));
+    },
+  },
+  {
+    name: "chat chinese",
+    async go(w) {
+      const text = "退款时手续费由谁承担？银行每次收取 0.30 欧元，金额不大，但每个月大约有两百笔退款。";
+      await tell(w, "boss", "手机上的付款按钮还是会被键盘挡住吗？我今天早上试了一次，第二页还是看不到按钮。");
+      await tell(
+        w,
+        "Mei",
+        "已经修好了，三部手机都试过（#card-42）。改动有三处：\n\n1. 按钮始终停在键盘上方，不会再被挡住\n2. 返回上一步时，**地址不会丢失**\n3. 送货日期完整显示，不再截断\n\n测试用 `pnpm test checkout` 运行，结果在 `reports/checkout.csv` 里。",
+      );
+      await tell(w, "Xiaoyu", text, ask(text, ["由店铺承担", "从退款中扣除"], "A"));
+    },
+  },
   { name: "chat menu", go: (w) => w.click(at(w, ".head-more button")) },
   {
     name: "headquarters menu",
@@ -330,6 +548,50 @@ export const MOMENTS = [
       await w.click(at(w, ".thread-pane .thread-row", "Search feels slow"));
       await w.run(1);
       await w.click(at(w, ".thread-pane .thread-row", "Checkout on one page"));
+    },
+  },
+  {
+    name: "A decision is answered",
+    seconds: 5,
+    async go(w) {
+      await w.click(w.page.locator(".choice:visible").last());
+      await w.run(0.3);
+      await w.click(w.page.locator(".choice:visible").first());
+      await w.run(0.4);
+      await w.click(at(w, ".decision-foot .btn"));
+    },
+  },
+  {
+    name: "Messages come in, at the end and further up",
+    seconds: 7,
+    async before(w) {
+      await w.point(at(w, ".history"));
+    },
+    async go(w) {
+      await tell(w, "Mei", "The way back from payment to address works on a phone now.");
+      await w.run(1.2);
+      await tell(w, "Bo", LONG);
+      await w.run(1.5);
+      for (let n = 0; n < 30; n++) {
+        await w.page.mouse.wheel(0, -20);
+        await w.run(1 / 60);
+      }
+      await w.run(0.4);
+      await tell(w, "Jun", "All nine answers of the bank have a test.");
+      await w.run(1);
+      await tell(w, "Mei", "Then the page is ready to be looked at.");
+    },
+  },
+  {
+    name: "Folded lines open and close",
+    seconds: 7,
+    async go(w) {
+      for (const line of [".steps-head:visible", ".asides summary:visible", ".rp-foldline:visible"]) {
+        await w.click(w.page.locator(line).last());
+        await w.run(0.6);
+        await w.click(w.page.locator(line).last());
+        await w.run(0.5);
+      }
     },
   },
   {
