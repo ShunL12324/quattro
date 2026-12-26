@@ -386,15 +386,6 @@ impl Notice {
         }
     }
 
-    /// An ordinary thread has opened. The main chat links to it.
-    pub fn thread_started(by: &str, thread: i64, title: &str) -> Self {
-        Self {
-            code: "thread_started",
-            params: json!({ "by": by, "thread": thread, "title": title }),
-            text: format!("{by} opened thread #{thread} \"{title}\""),
-        }
-    }
-
     /// A thread is closed: said where it came from (the project's main chat, or another thread).
     pub fn thread_closed(by: &str, thread: i64, title: &str, result: Option<&str>) -> Self {
         let what = result.map(|r| format!(": {r}")).unwrap_or_default();
@@ -412,7 +403,7 @@ impl Notice {
             params: json!({ "by": by, "member": member, "before": before }),
             text: format!(
                 "@{member} you answer for this thread from now on (given by {by}, before you {before}): read what was \
-                 said here and its steps, then take it to its goal."
+                 said here and its tasks, then take it to its goal."
             ),
         }
     }
@@ -500,7 +491,7 @@ impl Notice {
         }
     }
 
-    /// The boss: a message whose place was asked for is for the front desk, still at that turn.
+    /// The boss: a message whose place was asked for is for the lead of Headquarters, still at that turn.
     pub fn message_stays(owner: &str, id: i64) -> Self {
         Self {
             code: "message_stays",
@@ -509,7 +500,7 @@ impl Notice {
         }
     }
 
-    /// The front desk's conversation got long: before it starts afresh for the first time it writes down
+    /// The conversation of the lead in Headquarters got long: before it starts afresh for the first time it writes down
     /// what only that holds. `file`: the document it keeps for itself.
     pub fn desk_notes(owner: &str, file: &str) -> Self {
         Self {
