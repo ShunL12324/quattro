@@ -1315,7 +1315,8 @@ impl App {
     /// Forgets the member's conversation; its next turn starts fresh.
     pub fn reset_session(&self, group_id: i64, name: &str) -> Result<Member> {
         let m = self.member(group_id, name)?;
-        forget_session(&m);
+        let (home, old) = (self.cfg.home.clone(), m.clone());
+        tokio::spawn(async move { crate::engine::replace(&home, &old).await });
         self.db().set_session(m.id, None)?;
         let m = self.db().member(m.id)?;
         self.emit_member(&m);
