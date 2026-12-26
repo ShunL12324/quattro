@@ -191,7 +191,7 @@
     "list": "{{project}} 的 thread",
     "needs": "等你",
     "busy": "在做",
-    "still": "停着",
+    "still": "休息中",
     "done": "已完成",
     "more_other": "再看 {{count}} 件",
     "you": "你",
@@ -230,7 +230,7 @@
     "steps": "{{done}}/{{total}} 步",
     "waitsOn": "等「{{threads}}」",
     "state": {
-      "idle": "停着",
+      "idle": "休息中",
       "working": "在做",
       "waits": "在等",
       "asks": "等你",

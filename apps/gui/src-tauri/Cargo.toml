@@ -1,6 +1,6 @@
 [package]
 name = "quattro-gui"
-version = "0.1.93"
+version = "0.1.94"
 description = "Quattro desktop app"
 authors = ["Shun"]
 edition = "2024"
