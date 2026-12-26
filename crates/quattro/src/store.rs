@@ -21,6 +21,7 @@ mod pause;
 mod plan;
 mod ready;
 mod threads;
+pub mod tokens;
 mod work;
 pub use work::MergedFolder;
 
@@ -247,6 +248,29 @@ CREATE TABLE IF NOT EXISTS runs (
     -- its latest steps (JSON list of model::Action), newest last
     recent TEXT NOT NULL DEFAULT '[]'
 );
+-- Per-run breakdown. An empty model is unknown, including the part of an old
+-- run already counted before an upgrade. runs.tokens stays readable by old versions.
+CREATE TABLE IF NOT EXISTS token_hours (
+    run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    hour INTEGER NOT NULL,
+    model TEXT NOT NULL,
+    input INTEGER NOT NULL,
+    cache_read INTEGER NOT NULL,
+    cache_write INTEGER NOT NULL,
+    output INTEGER NOT NULL,
+    PRIMARY KEY(run_id, hour, model)
+) WITHOUT ROWID;
+-- A report and its checkpoint commit together, even across daemon changes.
+CREATE TABLE IF NOT EXISTS token_counters (
+    run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    counter TEXT NOT NULL,
+    total TEXT NOT NULL,
+    PRIMARY KEY(run_id, counter)
+) WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS forget_token_counters AFTER UPDATE OF ended_at ON runs
+WHEN NEW.ended_at IS NOT NULL BEGIN
+    DELETE FROM token_counters WHERE run_id = NEW.id;
+END;
 -- Messages from a group here to a group on a paired guest computer (crate::relay): the guest picks
 -- them up over its event stream and acknowledges each; held while it is away.
 CREATE TABLE IF NOT EXISTS relay_received (receipt TEXT PRIMARY KEY);
@@ -608,6 +632,8 @@ fn migrate(conn: &Connection) -> Result<()> {
     // the schema: an older database gets some of these columns above.)
     conn.execute_batch(
         "CREATE INDEX IF NOT EXISTS runs_member ON runs(member_id, started_at, ended_at, tokens);
+         CREATE INDEX IF NOT EXISTS runs_started ON runs(unixepoch(started_at), id, group_id, engine, ended_at, tokens);
+         CREATE INDEX IF NOT EXISTS token_hours_time ON token_hours(hour);
          CREATE INDEX IF NOT EXISTS runs_card ON runs(group_id, card_id, tokens) WHERE card_id IS NOT NULL;
          CREATE INDEX IF NOT EXISTS messages_ask ON messages(group_id, id) WHERE kind = 'ask';
          CREATE INDEX IF NOT EXISTS messages_boss ON messages(group_id, id) WHERE sender = 'boss';",
