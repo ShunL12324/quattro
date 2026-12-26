@@ -318,18 +318,18 @@ async fn list_groups(State(app): AppState, Query(q): Query<GroupListQuery>) -> A
     let db = app.db();
     let mut groups = db.groups()?;
     groups.retain(|g| g.project.is_none() || yes(&q.threads));
-    ok(groups.iter().map(|g| in_list(&db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
+    ok(groups.iter().map(|g| in_list(&app, &db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
 }
 
 /// A group or a thread as the lists show it.
-fn in_list(db: &crate::store::Store, g: &Group, unread_limit: i64) -> anyhow::Result<Value> {
+fn in_list(app: &App, db: &crate::store::Store, g: &Group, unread_limit: i64) -> anyhow::Result<Value> {
     let mut v = serde_json::to_value(g)?;
     v["last_message_id"] = json!(db.last_shown_message_id(g.id)?);
     if unread_limit > 0 {
         v["unread_ids"] = json!(db.unread_ids(g.id, unread_limit.min(100))?);
     }
     v["conversation_snapshot"] = json!(true);
-    with_work(db, g, &mut v)?;
+    with_work(app, db, g, &mut v)?;
     v["waiting"] = json!(db.boss_waiting(g.id)?);
     let members = db.members(g.id)?;
     let named = |status: &str| -> Vec<&str> {
@@ -350,10 +350,13 @@ fn in_list(db: &crate::store::Store, g: &Group, unread_limit: i64) -> anyhow::Re
     Ok(v)
 }
 
-/// How a thread stands (`work`; absent for a project's Headquarters).
-fn with_work(db: &crate::store::Store, g: &Group, v: &mut Value) -> anyhow::Result<()> {
+/// How a thread stands (`work`), and on a project which of its chats change the same files (`shares`).
+fn with_work(app: &App, db: &crate::store::Store, g: &Group, v: &mut Value) -> anyhow::Result<()> {
     if let Some(w) = db.work(g)? {
         v["work"] = serde_json::to_value(w)?;
+    }
+    if g.project.is_none() {
+        v["shares"] = serde_json::to_value(app.shares(db, g.id)?)?;
     }
     Ok(())
 }
@@ -412,7 +415,7 @@ async fn show_group(
         m.last_turn_at = db.member_last_turn(m.id)?;
     }
     let mut shown = serde_json::to_value(&group)?;
-    with_work(&db, &group, &mut shown)?;
+    with_work(&app, &db, &group, &mut shown)?;
     Ok(Json(GroupDetail {
         group: shown,
         members,
@@ -461,7 +464,7 @@ async fn list_threads(State(app): AppState, Path(key): Path<String>, Query(q): Q
     let db = app.db();
     let g = db.find_group(&key)?;
     let threads = db.threads(g.project.unwrap_or(g.id))?;
-    ok(threads.iter().map(|g| in_list(&db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
+    ok(threads.iter().map(|g| in_list(&app, &db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
 }
 
 /// Who is where in a project: the members of main and of each open thread, with what they do and when

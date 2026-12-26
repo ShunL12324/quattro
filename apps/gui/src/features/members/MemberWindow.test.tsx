@@ -1,0 +1,87 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+
+import { initI18n } from "../../i18n";
+import { MemberWindow } from "./MemberWindow";
+
+const { api, actions, state } = vi.hoisted(() => {
+  const run = (id: number, status: string) => ({
+    id,
+    group_id: 2,
+    member: "rex",
+    engine: "claude",
+    status,
+    steps: 3,
+    started_at: "2026-12-26T04:00:00Z",
+    ended_at: "2026-12-26T04:05:00Z",
+    error: status === "failed" ? "Connection refused" : null,
+  });
+  const api = {
+    runs: vi.fn(() => Promise.resolve([run(72, "ok"), run(71, "failed")])),
+    runLogTail: vi.fn(() => Promise.resolve({ text: "the log\n", before: 0, end: 8 })),
+    memberAction: vi.fn(() => Promise.resolve()),
+  };
+  const actions = { fail: vi.fn(), closeMember: vi.fn(), runShown: vi.fn(), openCard: vi.fn() };
+  return { api, actions, state: {} as Record<string, unknown> };
+});
+vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
+vi.mock("../../lib/store", async (original) => ({
+  ...(await original<object>()),
+  useStore: (pick: (s: unknown) => unknown) => pick(state),
+  getState: () => state,
+  actions,
+}));
+vi.mock("./MemberConfig", () => ({ MemberConfigRows: () => null, SettingRow: () => null }));
+
+beforeAll(() => initI18n("en"));
+
+let root: Root;
+let host: HTMLElement;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.clearAllMocks();
+  HTMLElement.prototype.showPopover ??= () => {}; // (missing in happy-dom)
+  HTMLElement.prototype.hidePopover ??= () => {};
+  Object.assign(state, {
+    api,
+    active: 2,
+    groups: [{ id: 2, name: "Shop" }],
+    members: { 2: [{ name: "rex", title: "Mail", engine: "claude", status: "error" }] },
+    cards: {},
+    liveRuns: {},
+    runSeq: 0,
+    runToOpen: null,
+  });
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  document.body.replaceChildren(); // (a closing window leaves a copy that fades out)
+});
+
+const show = () => act(async () => root.render(<MemberWindow groupId={2} name="rex" />));
+
+it("opens the run a failure names, not the newest", async () => {
+  state.runToOpen = 71;
+  await show();
+  expect(api.runLogTail).toHaveBeenCalledWith(2, 71, 0, expect.any(Number));
+  expect(document.getElementById("run-71")!.getAttribute("aria-expanded")).toBe("true");
+  expect(document.getElementById("run-72")!.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("offers Retry after a failure", async () => {
+  await show();
+  await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Retry")!.click());
+  expect(api.memberAction).toHaveBeenCalledWith(2, "rex", "retry");
+});
+
+it("shows the runs of someone who has left", async () => {
+  state.members = { 2: [] };
+  await show();
+  expect(document.querySelector("dialog h2")!.textContent).toBe("Rex");
+  expect(document.querySelectorAll(".run-row")).toHaveLength(2);
+  expect(document.querySelector(".profile-setup")).toBeNull();
+});
