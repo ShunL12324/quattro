@@ -22,6 +22,7 @@ import { NewTaskDialog } from "./NewTaskDialog";
 import { relatedText } from "./stage";
 import { CardLinks } from "./TaskLinks";
 import { TaskRing, TreeJoint } from "./TaskRing";
+import { TaskFlags } from "./TaskRow";
 import { usePart } from "./usePart";
 import { useTaskText } from "./useTaskText";
 
@@ -604,28 +605,5 @@ function Fold({ children }: { children: ReactNode }) {
         </button>
       )}
     </div>
-  );
-}
-
-/** Compact inline flags on a task or subtask row (blocked / needs boss / waiting on cards). */
-function TaskFlags({ card, waiting }: { card: Card; waiting: number[] }) {
-  const { t } = useTranslation(["tasks", "common"]);
-  return (
-    <>
-      {card.flags.includes("blocked") && <small className="task-flag bad">{t("common:flag.blocked")}</small>}
-      {card.flags.includes("needs") && <small className="task-flag warn">{t("common:flag.needs")}</small>}
-      {card.open && card.status !== "done" && (
-        <small
-          className={`task-flag ${card.open.kind === "problem" ? "bad" : card.open.kind === "question" ? "warn" : "dim"}`}
-        >
-          {t(`open.${card.open.kind}`)}
-        </small>
-      )}
-      {waiting.length > 0 && (
-        <small className="task-flag dim" {...tip(t("waitsOnTitle", { ids: waiting.map((id) => `#${id}`).join(", ") }))}>
-          {t("waitsOn", { ids: waiting.map((id) => `#${id}`).join(", ") })}
-        </small>
-      )}
-    </>
   );
 }

@@ -956,10 +956,8 @@ export class Api {
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>
-    // (`placed`: the roots say whose they are; an older daemon does not)
     this.gcall<{
       roots: ChangeRoot[];
-      placed?: boolean;
       stale?: boolean;
       roots_hidden?: number;
       partial?: boolean;
@@ -987,6 +985,7 @@ export class Api {
   file = (id: number, path: string) => this.gcall<FilePreview>("GET", id, `/file?${new URLSearchParams({ path })}`);
   /** The members of main and of every open thread of a project (each with its `group_id`). */
   office = (project: number) => this.gcall<Member[]>("GET", project, "/office");
+  cards = (id: number) => this.gcall<Card[]>("GET", id, "/cards?light=true");
   members = (id: number) => this.gcall<Member[]>("GET", id, "/members");
   conversation = async (id: number, combined: boolean) => {
     type Detail = { group: Group; members: Member[]; cards: Card[]; messages?: Message[]; asks?: Message[] };

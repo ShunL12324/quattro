@@ -1,9 +1,8 @@
-// The office across the top of the middle column (the new look): the floor with everybody at their desks, the words
-// under each group, a question answered where it is asked, and the band's height. The chat goes on beneath it.
+// The office at the top of the side panel: the floor with everybody at their desks, the words under each group, and a
+// question answered where it is asked.
 import {
   type CSSProperties,
   memo,
-  type PointerEvent,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -27,19 +26,17 @@ import { Decision } from "../../chat/Decision";
 import { useNow } from "../../chat/runs";
 import { brief, currentAction, waitingText } from "../../runs/format";
 import type { Floor, Place } from "./floor";
-import { chooseHeight, heightIn, setBandHeight } from "./height";
 import { type Band, bandReader, type DeskGroup, FLOOR_STATE, floorThreads, type Held, hold, nameOf } from "./who";
 
 const LEAD = "lead";
 const FREE = "free";
 /** How long a group stays as it is after its question was answered here. */
 const ANSWERED = 2000;
-/** Below the band the messages come out of nothing over so many pixels (band.css). */
-const FADE = 40;
 /** This computer cannot draw the floor: found out once. */
 let noFloor = false;
 
-export function OfficeBand({ project, active }: { project: number; active: number }) {
+/** `onTeam`: shows everybody as a list. */
+export function OfficeBand({ project, active, onTeam }: { project: number; active: number; onTeam: () => void }) {
   const { t } = useTranslation("app");
   const box = useRef<HTMLElement>(null);
   const [flat, setFlat] = useState(noFloor);
@@ -69,7 +66,6 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
     return () => clearTimeout(timer);
   }, [held]);
 
-  const size = useBandHeight(box, flat);
   const [asked, setAsking] = useState<number | null>(null);
   const asking = band.groups.some((g) => g.id === asked && g.standing === "asks") ? asked : null;
   const near = band.groups.some((g) => g.id === here) ? here : null;
@@ -118,7 +114,7 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
   return (
     <section ref={box} className={flat ? "band is-flat" : "band"} aria-label={t("office.title")}>
       {flat ? (
-        <Row ids={ids} band={band} near={near} words={words} project={project} />
+        <Row ids={ids} band={band} near={near} words={words} project={project} onTeam={onTeam} />
       ) : (
         <Drawn
           known={known}
@@ -127,29 +123,10 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
           near={near}
           words={words}
           project={project}
+          onTeam={onTeam}
           onFail={() => {
             noFloor = true;
             setFlat(true);
-          }}
-        />
-      )}
-      {!flat && (
-        <div
-          className="band-grip"
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label={t("office.resize")}
-          aria-valuenow={size.height}
-          aria-valuemin={size.least}
-          aria-valuemax={size.most}
-          tabIndex={0}
-          onPointerDown={size.drag}
-          onDoubleClick={() => size.choose(0)}
-          onKeyDown={(e) => {
-            const by = { ArrowUp: -16, ArrowDown: 16 }[e.key];
-            if (!by) return;
-            e.preventDefault();
-            size.choose(size.height + by);
           }}
         />
       )}
@@ -167,49 +144,6 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
       )}
     </section>
   );
-}
-
-// ---------------------------------------------------------------------------------------------------------- height
-
-function useBandHeight(box: React.RefObject<HTMLElement | null>, flat: boolean) {
-  const [size, setSize] = useState(() => heightIn(0, flat));
-  const fit = useRef(() => {});
-  useLayoutEffect(() => {
-    const column = box.current!.parentElement!;
-    let high = column.clientHeight;
-    fit.current = () => {
-      const next = heightIn(high, flat);
-      // (the chat hears of it once its own space has changed)
-      column.style.setProperty("--floor", `${next.height}px`);
-      setBandHeight(next.height + FADE);
-      setSize((was) => (was.height === next.height && was.most === next.most ? was : next));
-    };
-    fit.current();
-    const seen = new ResizeObserver(([e]) => {
-      if (e.contentRect.height === high || !e.contentRect.height) return;
-      high = e.contentRect.height;
-      fit.current();
-    });
-    seen.observe(column);
-    return () => {
-      seen.disconnect();
-      column.style.removeProperty("--floor");
-      setBandHeight(0);
-    };
-  }, [box, flat]);
-  const choose = (px: number) => {
-    chooseHeight(px && Math.min(size.most, Math.max(size.least, px)));
-    fit.current();
-  };
-  const drag = (e: PointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
-    const [grip, y, from] = [e.currentTarget, e.clientY, size.height];
-    grip.setPointerCapture(e.pointerId);
-    const move = (to: globalThis.PointerEvent) => choose(from + to.clientY - y);
-    grip.addEventListener("pointermove", move);
-    grip.addEventListener("lostpointercapture", () => grip.removeEventListener("pointermove", move), { once: true });
-  };
-  return { ...size, choose, drag };
 }
 
 // ----------------------------------------------------------------------------------------------------------- words
@@ -300,13 +234,13 @@ interface Shown {
   near: number | null;
   words: (id: string) => ReactNode;
   project: number;
+  onTeam: () => void;
 }
 
 const dark = () => document.documentElement.dataset.theme !== "paper";
 const person = (name: string) => actions.setView("member", nameOf(name));
-const team = () => actions.showPanel();
 
-function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { known: boolean; onFail: () => void }) {
+function Drawn({ known, ids, band, near, words, project, onTeam, onFail }: Shown & { known: boolean; onFail: () => void }) {
   const { t } = useTranslation("app");
   const host = useRef<HTMLDivElement>(null);
   const written = useRef<HTMLDivElement>(null);
@@ -317,9 +251,11 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
   const hint = useRef<HTMLDivElement>(null);
   const places = useRef<Place[]>([]);
   const failed = useRef(onFail);
+  const listed = useRef(onTeam);
   const nearest = useRef(near);
   useEffect(() => {
     failed.current = onFail;
+    listed.current = onTeam;
     nearest.current = near;
   });
 
@@ -349,7 +285,7 @@ function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { kno
           words: written.current,
           onGroup: (id) => void actions.open(Number(id) === nearest.current ? project : Number(id)),
           onPerson: person,
-          onFree: team,
+          onFree: () => listed.current(),
           onHover: (id, name) => setOver({ id, name }),
           onFail: () => live && failed.current(),
           onPlace(all, view) {
@@ -470,7 +406,7 @@ function Hint({ project, band, name }: { project: number; band: Band; name: stri
 
 const HEADS = 6;
 /** One row of the same groups, with the heads of their people. */
-function Row({ ids, band, near, words, project }: Shown) {
+function Row({ ids, band, near, words, project, onTeam }: Shown) {
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = near === null ? null : row.current!.querySelector(`[data-group="${near}"]`);
@@ -503,7 +439,7 @@ function Row({ ids, band, near, words, project }: Shown) {
                 </button>
               ))}
               {people.length > HEADS && (
-                <button type="button" onClick={() => (id === FREE ? team() : void actions.open(Number(id) || project))}>
+                <button type="button" onClick={() => (id === FREE ? onTeam() : void actions.open(Number(id) || project))}>
                   +{people.length - HEADS}
                 </button>
               )}
@@ -558,7 +494,7 @@ function Question({
     const el = card.current;
     if (drawn === undefined || !el) return;
     // under its words, and whole
-    const column = band.current!.parentElement!.getBoundingClientRect();
+    const column = band.current!.closest(".panel")!.getBoundingClientRect();
     const note = band.current!.querySelector(`[data-group="${thread}"] .band-asks`)!.getBoundingClientRect();
     const [w, h] = [el.offsetWidth, el.offsetHeight];
     const top = band.current!.getBoundingClientRect().top;
