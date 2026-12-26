@@ -212,7 +212,7 @@ export class Things {
   private spot({ h, step }: Person, nth: number): { at: Spot; k: number } {
     const world = (x: number, y: number, z: number): Spot => [h.x + h.k * x, h.k * y, h.z + h.k * z];
     const o = step === null ? undefined : h.plot.steps.get(step);
-    if (o) return { at: world(o.x + 4 + nth * 30 * o.k, o.look.top, o.z + 6 * o.k), k: o.k };
+    if (o) return { at: world(o.x + o.off + nth * 30 * o.k, o.look.top, o.z), k: o.k };
     const { end, plan } = h.plot;
     const goal = plan.nodes.get(GOAL);
     if (step === GOAL && end && goal) return { at: world(end.x + nth * 30, end.look.top, end.z + 4), k: goal.k };
@@ -232,7 +232,7 @@ export class Things {
     }
     const { at, k } = o.live || !o.at ? this.spot(o, nth) : { at: o.at, k: 0 };
     // (from far they are smaller, but never too small to be seen)
-    if (k) ease(o, "size", 50 * k ** 0.8 * h.k, 0.2);
+    if (k) ease(o, "size", 64 * k ** 0.8 * h.k, 0.2);
     const size = Math.max(o.size, 15 / Math.exp(n.view.s));
     const { was } = o;
     if (o.live && (was?.h !== h || was.step !== o.step)) {
