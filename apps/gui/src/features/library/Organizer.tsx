@@ -45,6 +45,8 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
   const [menu, setMenu] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  /** The document picked only by dragging it: let go elsewhere, it is as before. */
+  const pickedByDrag = useRef<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const selCount = useRef<HTMLElement>(null);
@@ -128,7 +130,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
   const label = (folder: string) => folder || t("topLevel");
 
   return (
-    <div className={`organizer ${dragging ? "dragging" : ""}`} ref={host}>
+    <div className={`organizer ${dragging && toMove.length ? "dragging" : ""}`} ref={host}>
       <div className="organizer-bar">
         <button type="button" className="btn mini ghost organizer-back" onClick={onBack}>
           <Icon name="back" size={14} />
@@ -154,9 +156,14 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           aria-haspopup="menu"
           aria-expanded={menu}
           onClick={() => setMenu((m) => !m)}
-          onDragOver={(e) => dragging && toMove.length && e.preventDefault()}
+          onDragOver={(e) => {
+            if (!dragging || !toMove.length) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+          }}
           onDrop={(e) => {
             e.preventDefault();
+            pickedByDrag.current = null;
             void pack(true);
           }}
         >
@@ -253,12 +260,17 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
                 {...tip(d.name)}
                 onClick={() => pick(d.name)}
                 onDragStart={(e) => {
+                  pickedByDrag.current = on ? null : d.name;
                   if (!on) pick(d.name, true);
                   setDragging(true);
                   e.dataTransfer.setData("text/plain", d.name);
                   e.dataTransfer.effectAllowed = "move";
                 }}
-                onDragEnd={() => setDragging(false)}
+                onDragEnd={() => {
+                  setDragging(false);
+                  if (pickedByDrag.current) pick(pickedByDrag.current, false);
+                  pickedByDrag.current = null;
+                }}
               >
                 <span className="tick">
                   <Icon name="check" size={14} />

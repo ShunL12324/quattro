@@ -316,6 +316,7 @@ export interface Resources {
   };
   "changes": {
     "loading": "Loading changes…";
+    "listFailed": "The changes couldn't be read.";
     "back": "Changes";
     "linesLoading": "Reading the changes…";
     "linesFailed": "These changes couldn't be read.";
@@ -638,6 +639,7 @@ export interface Resources {
     };
     "closedThread": {
       "text": "This thread is done. Reopen it to go on.";
+      "empty": "Nothing was said in this thread.";
       "back": "Back to “{{thread}}”";
       "reopen": "Reopen";
       "stopped_one": "{{names}} is still stopped. Mention it with @ to go on.";
