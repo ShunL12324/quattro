@@ -26,6 +26,7 @@
     "title": "Updates",
     "devBuild": "Development builds don't check for updates. In an installed release, you can check for and install new versions here.",
     "current": "Current version {{version}}",
+    "currentBrowser": "Running in browser",
     "check": "Check for updates",
     "install": "Update and restart",
     "auto": "Check for updates automatically",
@@ -39,6 +40,8 @@
       "downloadingPercent": "Downloading {{percent}}%",
       "restarting": "Installing and restarting…",
       "failed": "Update failed: {{error}}",
+      "failedTitle": "Could not check for updates",
+      "installFailedTitle": "Could not install update {{version}}",
       "never": "Not checked yet"
     }
   },
@@ -50,7 +53,7 @@
     "dark": "Dark",
     "light": "Light",
     "uiSize": "UI font size",
-    "uiSizeHelp": "Scale rail, panels and controls ({{min}}–{{max}} px, default {{def}} px)",
+    "uiSizeHelp": "Scale sidebar, panels and controls ({{min}}–{{max}} px, default {{def}} px)",
     "chatSize": "Chat message font size",
     "chatSizeHelp": "Scale message bodies, markdown and code in chat ({{min}}–{{max}} px, default {{def}} px)",
     "decreaseSize": "Decrease {{label}}",
@@ -169,7 +172,7 @@
     "tagline": "Work with AI agents together on your projects.",
     "desktop": "Desktop",
     "app": "App version",
-    "browser": "(browser)",
+    "browser": "Browser",
     "daemon": "Background service",
     "notConnected": "Not connected",
     "source": "Repository"
@@ -218,14 +221,15 @@
       "lastSeen": "Last seen {{when}}",
       "revoke": "Remove",
       "revokeTitle": "Remove {{name}}?",
-      "revokeBody": "It is disconnected now and can no longer use this computer's projects. To connect again it needs a new code.",
+      "revokeBody": "It will be disconnected right away and can no longer use this computer's projects. To connect again it needs a new code.",
+      "loading": "Checking remote control…",
       "title": "This computer"
     },
     "guest": {
       "connectHelp": "On the other computer, turn on remote control and make a join code. Pick it below (or type its address) and enter the code.",
       "code": "Join code",
       "address": "Address",
-      "addressHint": "Address (if it is not listed)",
+      "addressHint": "If not listed",
       "join": "Connect",
       "noneNearby": "No computer with remote control on was found on this Wi-Fi. Type its address instead (shown next to its code).",
       "pairing": "Connecting…",

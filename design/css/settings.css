@@ -15,6 +15,14 @@
   padding: var(--xs) 0;
   gap: var(--u5);
 }
+.row-setting.is-disabled {
+  opacity: var(--disabled);
+}
+.row-setting-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+}
 .row-setting > .fill > small,
 .aset-row-help {
   color: var(--muted);
@@ -150,6 +158,14 @@
   width: var(--settings-control-w);
   max-width: 100%;
   flex: none;
+}
+
+.settings-body .line:has(.field-help) {
+  gap: var(--u2);
+}
+
+.settings-body .pane-state {
+  padding-inline: 0;
 }
 
 /* Numeric pixel stepper (UI font size / chat message font size) */
@@ -322,8 +338,7 @@
 }
 
 .appearance button:not(:disabled):hover .theme-sample {
-  box-shadow:
-    var(--edge-sample-hover), var(--depth-plate);
+  box-shadow: var(--edge-sample-hover), var(--depth-plate);
 }
 
 .appearance button[aria-pressed="true"] {
@@ -332,8 +347,7 @@
 }
 
 .appearance button[aria-pressed="true"] .theme-sample {
-  box-shadow:
-    var(--edge-sample-on), var(--depth-raised);
+  box-shadow: var(--edge-sample-on), var(--depth-raised);
 }
 
 .theme-card-label {
@@ -476,8 +490,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--surface-track);
-  box-shadow:
-    var(--edge-tick);
+  box-shadow: var(--edge-tick);
 }
 
 .radio-dot::after {
@@ -519,12 +532,19 @@
 /* ------------------------------------------------------------------ Updates */
 .update-note {
   display: flex;
-  align-items: center;
-  gap: var(--u5);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--u4);
   padding: var(--u5) var(--u6);
   border-radius: var(--r-card);
   background: var(--surface-card);
   box-shadow: var(--edge-card);
+}
+
+.update-note-head {
+  display: flex;
+  align-items: center;
+  gap: var(--u5);
 }
 
 .update-note-icon {
@@ -554,21 +574,44 @@
 .aset-notes {
   max-height: 140px;
   margin: 0;
-  padding: var(--u5);
+  padding: var(--u4) 0 0;
   overflow: auto;
-  border-radius: var(--r-code);
-  background: var(--surface-sunken);
-  box-shadow: var(--depth-sunken);
+  border-top: var(--divider-row);
   font: var(--control);
   color: var(--muted);
   white-space: pre-wrap;
 }
 
 /* ------------------------------------------------------------------ Message channels (WeChat) */
+.wx-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u6);
+}
+
 .wx-panel,
 .aset-im {
   display: grid;
-  gap: var(--u5);
+  gap: var(--u4);
+}
+
+.wx-panel + .wx-panel {
+  padding-top: var(--u5);
+  border-top: var(--divider-row);
+}
+
+.wx-panel > .badge {
+  justify-self: start;
+}
+
+.aset-im-step-title {
+  font: var(--label);
+  font-weight: var(--strong);
+  color: var(--ink);
+}
+
+.aset-im-error {
+  color: var(--bad);
 }
 
 .aset-im-login {
@@ -658,6 +701,12 @@
   color: var(--dim);
 }
 
+.aset-im-focus::before {
+  content: "·";
+  margin-right: var(--u2);
+  color: var(--dim);
+}
+
 /* ------------------------------------------------------------------ Paired computers / Remote */
 .local-host {
   display: flex;
@@ -699,11 +748,19 @@
   align-items: center;
   gap: var(--u4);
   min-height: var(--hit-l);
-  padding: var(--u3) var(--u5);
+  padding: var(--u4) var(--u5);
   border-radius: var(--r-card);
   background: var(--surface-card);
   box-shadow: var(--edge-card);
   font: var(--label);
+}
+
+.remote-item-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
 }
 
 .remote-item-name {
@@ -716,10 +773,10 @@
 }
 
 .remote-item-meta {
-  flex: 1;
   min-width: 0;
   font: var(--meta);
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .remote-item-meta.is-bad {
@@ -753,28 +810,44 @@
 .remote-join-fields {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   gap: var(--u4);
 }
 
-/* the join code is always XXXX-XXXX-XXXX and the address hint "Address (if it is not listed)":
- * each field starts as wide as its text, about 8.3 and 17 em in the mono face. The address
- * and Connect stay together; where they do not fit beside the code (a large UI font) they go to a
- * second line and the code takes the first. */
-.remote-join-fields > .input {
+.remote-join-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  min-width: 0;
+}
+
+.remote-join-label {
+  font: var(--meta);
+  color: var(--muted);
+}
+
+.remote-join-field .input {
+  width: 100%;
+}
+
+/* the join code is always XXXX-XXXX-XXXX and the address sits beside it with Connect;
+ * where they do not fit beside the code (a large UI font) they wrap cleanly onto a second line. */
+.remote-join-code {
   flex: 1 0 calc(8.7em + 2 * var(--u4));
   min-width: 0;
 }
 
 .remote-join-address {
   display: flex;
+  align-items: flex-end;
   gap: var(--u4);
   /* the free room goes to the address, not to the code beside it */
   flex: 1000 1 auto;
   min-width: 0;
 }
 
-.remote-join-address .input {
-  flex: 1 0 calc(17.2em + 2 * var(--u4));
+.remote-join-address .remote-join-field {
+  flex: 1 0 calc(11em + 2 * var(--u4));
   min-width: 0;
 }
 
@@ -795,8 +868,9 @@
 }
 
 .remote-prompt {
-  margin: 0 0 var(--u4);
-  color: var(--muted);
+  margin: 0 0 var(--u3);
+  font: var(--label);
+  color: var(--ink);
 }
 
 /* ------------------------------------------------------------------ About */
@@ -835,10 +909,6 @@
 .about-rows {
   display: flex;
   flex-direction: column;
-  padding: var(--u2) var(--u6);
-  border-radius: var(--r-card);
-  background: var(--surface-card);
-  box-shadow: var(--edge-card);
 }
 
 .about-value {
@@ -904,8 +974,9 @@
   }
   .remote-join-fields {
     flex-direction: column;
+    align-items: stretch;
   }
-  .remote-join-fields > .input,
+  .remote-join-code,
   .remote-join-address {
     flex: none;
   }

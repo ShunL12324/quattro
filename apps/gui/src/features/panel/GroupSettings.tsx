@@ -1,6 +1,6 @@
 // A project's settings, a page in the place of the chat: form rows on one left edge, saved as you change them, and
 // deleting it at the end.
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText, isRemote } from "../../lib/api";
@@ -52,20 +52,28 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   const group = useStore((s) => s.groups.find((g) => g.id === mainOf(s.groups, groupId)));
   const threads = useStore((s) => s.groups.filter((g) => g.project === group?.id && !g.draft).length);
   const channels = useStore((s) => s.im);
+  const [nameErr, setNameErr] = useState<{ id: number; msg: string } | null>(null);
+  const [cwdErr, setCwdErr] = useState<{ id: number; msg: string } | null>(null);
 
   if (!group) return null;
+  const setErr = (setter: typeof setNameErr) => (msg: string | null) => setter(msg ? { id: group.id, msg } : null);
+  const nameError = nameErr?.id === group.id ? nameErr.msg : null;
+  const cwdError = cwdErr?.id === group.id ? cwdErr.msg : null;
   const deleted = threads ? t("settings.deleteBodyThreads", { count: threads }) : t("settings.deleteBody");
   // a paired computer's group: its folder, IM channel and deleting it stay with that computer
   const remote = isRemote(groupId);
 
-  const save = (p: Parameters<typeof api.updateGroup>[1]) =>
+  const save = (p: Parameters<typeof api.updateGroup>[1], onFieldError?: (err: string | null) => void) =>
     api.updateGroup(group.id, p).then(
       async () => {
+        onFieldError?.(null);
         await actions.reload();
         return true;
       },
       (e) => {
-        actions.fail(errorText(e));
+        const msg = errorText(e);
+        if (onFieldError) onFieldError(msg);
+        else actions.fail(msg);
         return false;
       },
     );
@@ -91,27 +99,29 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   return (
     <>
       <div className="group-settings">
-        <Setting label={t("settings.name")}>
+        <Setting label={t("settings.name")} error={nameError}>
           <Field
             value={group.name}
-            onSave={(v) => {
-              const name = v.trim();
-              return name ? save({ name }) : Promise.resolve(false);
-            }}
+            validate={(v) => (v.trim() ? null : t("settings.nameRequired"))}
+            onError={setErr(setNameErr)}
+            onSave={(v) => save({ name: v.trim() }, setErr(setNameErr))}
           />
         </Setting>
 
-        <Setting label={t("settings.cwd")} help={remote ? t("settings.cwdRemote") : t("settings.cwdHint")}>
+        <Setting
+          label={t("settings.cwd")}
+          help={remote ? t("settings.cwdRemote") : t("settings.cwdHint")}
+          error={remote ? null : cwdError}
+        >
           {remote ? (
             <div className="pset-static mono">{group.cwd}</div>
           ) : (
             <Field
               mono
               value={group.cwd}
-              onSave={(v) => {
-                const cwd = v.trim();
-                return cwd ? save({ cwd }) : Promise.resolve(false);
-              }}
+              validate={(v) => (v.trim() ? null : t("settings.cwdRequired"))}
+              onError={setErr(setCwdErr)}
+              onSave={(v) => save({ cwd: v.trim() }, setErr(setCwdErr))}
             />
           )}
         </Setting>
@@ -137,7 +147,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
         {!remote && (
           <div className="danger-zone">
             <b>{t("settings.dangerZone")}</b>
-            <small>{deleted}</small>
+            <small>{t("settings.dangerHint")}</small>
             <button type="button" className="btn mini danger" onClick={() => void remove()}>
               {t("settings.delete")}
             </button>

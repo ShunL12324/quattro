@@ -59,6 +59,10 @@
   color: var(--dim);
 }
 
+.group-settings .pset-static {
+  padding: var(--u2) 0;
+}
+
 .group-settings .setting-row {
   display: flex;
   align-items: center;
@@ -158,11 +162,17 @@
   gap: var(--u6);
 }
 
-.sheet-dialog[data-dialog="new"] .new-heading {
+.sheet-dialog[data-dialog="new"] .new-name-row {
   display: flex;
-  align-items: flex-end;
-  gap: var(--u6);
+  align-items: center;
+  gap: var(--u4);
   min-width: 0;
+}
+
+.sheet-dialog[data-dialog="new"] .new-name-row .group-emblem {
+  width: var(--hit);
+  height: var(--hit);
+  border-radius: var(--r-field);
 }
 
 .sheet-dialog[data-dialog="new"] .field {
