@@ -379,6 +379,7 @@ mod tests {
         Card {
             open: None,
             dropped: None,
+            asks: None,
             id,
             group_id: 1,
             title: title.into(),
