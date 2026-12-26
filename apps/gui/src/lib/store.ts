@@ -1,6 +1,7 @@
 // App state: a small external store fed by the daemon's event stream.
 import { createContext, useSyncExternalStore } from "react";
 
+import { tellRoom } from "../features/office/live/acts";
 import i18n from "../i18n";
 import {
   type Api,
@@ -1036,6 +1037,7 @@ const draftOf = (groupId: number): Draft => state.drafts[groupId] ?? NO_DRAFT;
 const olderInFlight = new Map<number, Promise<boolean>>();
 
 function applyEvent(e: DaemonEvent) {
+  tellRoom(e, state.members);
   switch (e.kind) {
     case "group": {
       const hadNone = state.active === null;
