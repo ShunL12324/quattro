@@ -158,6 +158,11 @@ export interface Panel {
   top: number;
   low: number;
 }
+/** How much room the words of a step take when they are this wide, in pixels; undefined: it has none of its own. */
+export type Need = (id: number, width: number) => { w: number; h: number } | undefined;
+/** How wide those words are: never less, never more. They stand right of the plate, this far from it. */
+const [NARROW, BROAD] = [112, 230];
+export const BESIDE = 8;
 /** Free beside the map, in pixels. */
 export const MARGIN = 14;
 /** How much of a length into the depth is seen. */
@@ -181,10 +186,11 @@ export interface Node {
   k: number;
   w: number;
   d: number;
-  /** It has a word in front of it: who is there. */
+  /** Somebody is at it, or can be: the large plates. */
   big: boolean;
   lane: boolean;
-  /** How deep its words are, and how much larger they look there. */
+  /** How wide its words are, in pixels; how far they reach over its plate into the depth; how much larger they look there. */
+  wide: number;
   words: number;
   far: number;
   x: number;
@@ -239,11 +245,13 @@ function ranked({ steps }: Route, was?: Map<number, number>) {
 
 /**
  * Where everything stands. x is where the paths come in and go out: `l` and `r` are what a step takes left and right of
- * it (its words are at the right). z towards the viewer; the goal is the far end. `u`: units of the floor for one pixel.
+ * it (its words are at the right). z towards the viewer; the goal is the far end. `u`: units of the floor for one pixel,
+ * at this `text` size.
  */
 function place(
   map: Route,
-  need: Map<number, number>,
+  need: Need,
+  text: number,
   plate: number,
   W: number,
   u: number,
@@ -253,7 +261,7 @@ function place(
   rowsBefore = was?.rank,
 ): Plan {
   const { steps, ways: edges } = map;
-  const line = (16 * u) / SEEN;
+  const px = u / text;
   // plates are measured in pixels: a map seen from further off does not make them smaller
   const big = Math.min(2.4, Math.max(1, u * 0.95));
   const air = plate * big;
@@ -266,6 +274,7 @@ function place(
       d: 0,
       big: false,
       lane: false,
+      wide: 0,
       words: 0,
       far: 1,
       x: 0,
@@ -289,13 +298,15 @@ function place(
       w: 106 * k,
       d: 60 * k,
       big: front,
-      words: need.has(id) ? line + 8 * u : 0,
     };
   };
   const nodes = new Map<number, Node>();
   for (const id of steps.keys()) nodes.set(id, make(id));
-  // (the word stands right of where the path goes on)
-  const least = (n: Node) => (n.lane ? LANE : Math.max(n.w, n.w / 2 + ((need.get(n.id) ?? 0) + 9) * u * n.far));
+  /** What a step takes from left to right, with its words. */
+  const least = (n: Node, wide = NARROW * text) => {
+    const words = n.lane || n.id === GOAL ? undefined : need(n.id, wide);
+    return words ? n.w + (BESIDE + words.w) * px * n.far : n.w;
+  };
 
   // a row for each length of the waits before a step; one whose steps are all in the stone is none
   const rank = ranked(map, rowsBefore);
@@ -312,7 +323,6 @@ function place(
   // (what is further off is smaller, and its words are not)
   for (const [id, n] of nodes) {
     n.far = 0.96 + (0.3 * rowOf.get(id)!) / rows.length;
-    n.words *= n.far;
   }
   // a row wider than the panel becomes two: nothing in it waits for another one of it
   const names: string[] = [];
@@ -370,13 +380,21 @@ function place(
   }
   const full = 106 * air;
   for (const r of grid) {
+    // what a row has to spare goes to its words: the wider they are, the fewer lines
+    const said = r.filter((n) => !n.lane && n.id !== GOAL && need(n.id, BROAD));
+    const spare = Math.max(0, W + SIDE - r.reduce((a, n) => a + least(n) + SIDE, 0)) / (said.length || 1);
+    for (const n of said) {
+      n.wide = Math.min(BROAD * text, NARROW * text + spare / (px * n.far));
+      n.words = Math.max(0, ((need(n.id, n.wide)!.h + 4) * px * n.far) / SEEN - n.d);
+    }
+    const own = (n: Node) => least(n, n.wide || undefined);
     // (where the row has room for it, one still to come has the place it needs once somebody is at it)
     const grown = (n: Node) =>
-      n.lane || n.id === GOAL || steps.get(n.id)!.is === "done" ? least(n) : Math.max(full, least(n));
+      n.lane || n.id === GOAL || steps.get(n.id)!.is === "done" ? own(n) : Math.max(full, own(n));
     const roomy = r.reduce((a, n) => a + grown(n) + SIDE, 0) <= W + SIDE;
     for (const n of r) {
-      n.l = (roomy && grown(n) > least(n) ? full : n.w) / 2;
-      n.r = (roomy ? grown(n) : least(n)) - n.l;
+      n.l = (roomy && !n.wide && grown(n) > own(n) ? full : n.w) / 2;
+      n.r = (roomy ? grown(n) : own(n)) - n.l;
     }
   }
   const mean = (list: Node[], k: "x" | "i") => list.reduce((a, n) => a + n[k], 0) / list.length;
@@ -518,15 +536,18 @@ function place(
     if (i) {
       // (a path that goes far to the side needs some way for it)
       const far = Math.max(0, ...grid[i - 1].flatMap((n) => n.up.map((o) => Math.abs(o.x - n.x))));
-      const free =
+      const usual =
         (small[i] && small[i - 1] ? 40 : stood[i - 1] ? 130 : 64) * air +
         Math.min(70 * air, far * 0.3) +
         Math.min(90 * u, (spare * share[i - 1]) / parts);
-      const solid = deep[i - 1] / 2 + words[i] + deep[i] / 2;
+      // (the words at a step reach over its plate, up to where its paths turn to the side)
+      const over = words[i - 1] && words[i - 1] + 26 * air;
+      const free = Math.max(usual, over);
+      const solid = deep[i - 1] / 2 + deep[i] / 2;
       // (rows that were neighbours stay as far apart as they were, as long as there is any room between them)
       const [old, next] = [was?.rows.get(names[i - 1])?.z, was?.rows.get(names[i])?.z];
       const had = old !== undefined && next !== undefined ? old - next : 0;
-      z -= had >= solid + 24 * air ? had : solid + free;
+      z -= had >= solid + Math.max(24 * air, over) ? had : solid + free;
     }
     kept.rows.set(names[i], { deep: deep[i], words: words[i], small: small[i], z });
     for (const n of r) n.z = z;
@@ -545,7 +566,8 @@ function place(
       const { x } = b;
       const [x0] = p[p.length - 1];
       // between two rows it swings over; beside plates and words it is straight
-      const [z0, z1] = [grid[row - 1][0].z - deep[row - 1] / 2, grid[row][0].z + deep[row] / 2 + words[row]];
+      const z0 = grid[row - 1][0].z - deep[row - 1] / 2 - words[row - 1];
+      const z1 = grid[row][0].z + deep[row] / 2;
       if (Math.abs(x - x0) > 1)
         for (let j = 0; j <= 14; j++) {
           const t = j / 14;
@@ -567,10 +589,11 @@ function place(
   const x1 = Math.max(...every.map((n) => n.x + n.r), was?.box[1] ?? -Infinity);
   kept.box = [x0, x1];
   // (at the goal somebody stands: they are taller than it is deep)
-  const [z0, z1] = [z - deep[deep.length - 1] / 2 - (map.goal ? 45 * plate * big : 0), deep[0] / 2 + words[0]];
+  const over = map.goal ? 45 * plate * big : Math.max(words[words.length - 1], 60 * air);
+  const [z0, z1] = [z - deep[deep.length - 1] / 2 - over, deep[0] / 2];
   // where the work is: a low panel shows from there to the goal
   const first = grid.findIndex((r) => r.some((n) => FRONT.has(steps.get(n.id)?.is) && n.id !== GOAL));
-  const front = first > 0 ? grid[first][0].z + deep[first] / 2 + words[first] + 18 : z1;
+  const front = first > 0 ? grid[first][0].z + deep[first] / 2 + 18 : z1;
   const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
   // (width to spare goes between the plates)
   const wider = Math.max(1, Math.min(1.45, W / (x1 - x0)));
@@ -604,10 +627,10 @@ export interface Before {
 
 /**
  * Of all sizes and scales that fit the panel the one with the largest plates and with rows in one piece. As long as what
- * is there still fits the way it was laid out `before`, it stays that way. `need`: pixels for the words by the
- * steps that have some.
+ * is there still fits the way it was laid out `before`, it stays that way. `need`: the room
+ * for the words by the steps that have some.
  */
-export function arrange(map: Route, need: Map<number, number>, size: Panel, last?: Before): Before {
+export function arrange(map: Route, need: Need, size: Panel, last?: Before): Before {
   // (steps that are gone, not just finished, leave a hole: what is left is laid out as if it were new)
   const here = (id: number) => id === GOAL || id === PAST || map.steps.has(id) || map.old.has(id);
   const before = last && [...last.plan.nodes.keys()].every(here) ? last : undefined;
@@ -617,7 +640,7 @@ export function arrange(map: Route, need: Map<number, number>, size: Panel, last
   // (the near end is seen larger than the middle)
   const scale = (at: Plan) => Math.min(w / (at.w * 1.04), h / (long(at) * SEEN * 1.08), map.goal ? 1.25 : 0.8);
   const lay = (plate: number, s: number, spare = 0, was?: Kept, rank?: Map<number, number>) =>
-    place(map, need, plate, w / s, (1.06 * (size.text ?? 1)) / s, spare, low, was, rank ?? was?.rank);
+    place(map, need, size.text ?? 1, plate, w / s, (1.06 * (size.text ?? 1)) / s, spare, low, was, rank ?? was?.rank);
   // (a panel with height to spare gives it to the paths)
   const more = (at: Plan, s: number) => {
     const spare = h / (s * SEEN * 1.08) - long(at);

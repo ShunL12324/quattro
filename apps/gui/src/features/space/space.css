@@ -129,13 +129,25 @@
   text-align: start;
 }
 
-.space-step b {
-  display: block;
+.space-step :is(b, span) {
   overflow: visible;
   font: inherit;
   line-height: inherit;
+  white-space: normal;
+}
+
+.space-step span {
+  color: var(--muted);
+}
+
+.space-step b {
   font-weight: var(--weight-medium);
   color: var(--ink);
+}
+
+.space-step:is(.is-done, .is-wait, .is-free) b {
+  font-weight: inherit;
+  color: var(--muted);
 }
 
 /* fixed over the picture: the goal and how far it is (hud.ts reckons with the measures) */
@@ -209,107 +221,44 @@
   white-space: nowrap;
 }
 
-.space-why[data-is="ask"] {
-  color: var(--warn);
-}
-
-.space-why[data-is="bad"] {
-  color: var(--bad);
-}
-
-/* what waits for the boss, is stuck, runs or was handed in: each with its whole name */
-.space-now {
+/* all there is to read of what the pointer is on */
+.space-card {
   position: absolute;
   z-index: 1;
-  inset: auto 8px 8px;
+  inset-inline: 8px;
   box-sizing: border-box;
-  overflow-y: auto;
-  padding: var(--tight);
+  overflow: hidden;
+  max-height: 45%;
+  padding: var(--md) var(--xl);
   border-radius: var(--r-card);
   background: var(--surface-space);
   box-shadow: var(--depth-over);
   backdrop-filter: var(--glass-filter);
   font: var(--meta);
   color: var(--muted);
-  cursor: default;
+  pointer-events: none;
 }
 
-:is(.space-now, .space-now > *)[hidden] {
+.space-card[hidden] {
   display: none;
 }
 
-.space-now button {
-  position: relative;
+.space-card b {
   display: block;
-  box-sizing: border-box;
-  width: 100%;
-  padding: var(--xs) var(--sm) var(--hair) calc(var(--xl) + var(--space-who));
-  border-radius: var(--r-row);
-  font: inherit;
-  line-height: inherit;
-  color: inherit;
-  text-align: start;
-}
-
-.space-now [data-is]::before {
-  position: absolute;
-  top: calc(var(--xs) + var(--line-meta) / 2 - 3.5px);
-  left: 6px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--dot-busy);
-  content: "";
-}
-
-.space-now [data-is="ask"]::before {
-  background: var(--dot-warn);
-}
-
-.space-now [data-is="bad"]::before {
-  background: var(--dot-stuck);
-}
-
-.space-now [data-is="handed"]::before {
-  background: var(--dot-good);
-}
-
-.space-now button:is(:hover, [data-at]) {
-  background: var(--surface-hover);
-}
-
-.space-now i {
-  position: absolute;
-  left: 20px;
-  font-style: normal;
-}
-
-.space-now b {
-  margin-inline-end: var(--sm);
   font-weight: var(--weight-medium);
   color: var(--ink);
 }
 
-.space-now [data-is="ask"] span {
+.space-card p {
+  margin: 0;
+}
+
+.space-card [data-is="ask"] {
   color: var(--warn);
 }
 
-.space-now [data-is="bad"] span {
+.space-card [data-is="bad"] {
   color: var(--bad);
-}
-
-.space-now .space-rest {
-  float: left;
-  width: auto;
-  padding-inline: var(--xl) var(--md);
-}
-
-.space-then {
-  overflow: hidden;
-  margin: 0;
-  padding: var(--xs) var(--sm) var(--hair) var(--xl);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* what waits for the boss lies outside the picture, on this side */
