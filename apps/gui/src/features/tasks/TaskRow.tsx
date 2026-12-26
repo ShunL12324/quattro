@@ -67,12 +67,26 @@ export function TaskRow({
   const wasMarked = useRef(false);
   useEffect(() => {
     const row = ref.current;
+    let laid: ResizeObserver | undefined;
     if (marked && !wasMarked.current && row) {
-      // far down a long list it is there at once: a glide would take as long as the mark stays
-      const near = Math.abs(row.getBoundingClientRect().top) < 2 * window.innerHeight;
-      row.scrollIntoView({ block: "nearest", behavior: near ? "smooth" : "auto" });
+      const show = () => {
+        // far down a long list it is there at once: a glide would take as long as the mark stays
+        const near = Math.abs(row.getBoundingClientRect().top) < 2 * window.innerHeight;
+        row.scrollIntoView({ block: "nearest", behavior: near ? "smooth" : "auto" });
+      };
+      if (row.getClientRects().length) show();
+      else {
+        // the panel was folded for the page (panel/pages.ts): once it is back, and its list where it was (Pane)
+        laid = new ResizeObserver(() => {
+          if (!row.getClientRects().length) return;
+          laid?.disconnect();
+          show();
+        });
+        laid.observe(row);
+      }
     }
     wasMarked.current = marked;
+    return () => laid?.disconnect();
   }, [marked]);
 
   const startRename = () => {

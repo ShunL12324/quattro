@@ -120,6 +120,7 @@ vi.mock("../../lib/store", () => {
     useTeam: () => MEMBERS,
     EMPTY: [],
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
+    getState: () => store,
     actions: {
       openCard: (...args: unknown[]) => openCardSpy(...args),
       closeTask: (...args: unknown[]) => closeTaskSpy(...args),

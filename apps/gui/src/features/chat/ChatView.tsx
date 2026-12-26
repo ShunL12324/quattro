@@ -565,11 +565,17 @@ export function ChatView({ groupId }: { groupId: number }) {
       const end = keepEnd();
       if (end !== atEnd.current) {
         atEnd.current = end;
-        el.style.overflowAnchor = end ? "none" : "auto";
         scheduleCommit();
       }
+      el.style.overflowAnchor = end ? "none" : "auto";
       if (!end && !resizing.current) recordAnchor();
       syncLatest();
+    };
+    // before the list's own scroll handler, which draws the rows coming into view at once: a reader who leaves
+    // the end is held by the anchoring from the first step, also when such a row is not as tall as guessed
+    const leaving = () => {
+      if (atEnd.current && !resizing.current && el.scrollTop < lastEnd.current - AT_END_THRESHOLD_PX)
+        el.style.overflowAnchor = "auto";
     };
     const ro = new ResizeObserver((entries) => {
       const box = entries[entries.length - 1]?.contentRect;
@@ -620,6 +626,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     ro.observe(el);
     cancelResize.current = cancel;
     scheduleResizeSync.current = schedule;
+    el.addEventListener("scroll", leaving, { passive: true, capture: true });
     el.addEventListener("scroll", follow, { passive: true });
     el.addEventListener("wheel", onUserInput, { passive: true });
     el.addEventListener("touchstart", onUserInput, { passive: true });
@@ -630,6 +637,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       ro.disconnect();
       cancelResize.current = null;
       scheduleResizeSync.current = null;
+      el.removeEventListener("scroll", leaving, { capture: true });
       el.removeEventListener("scroll", follow);
       el.removeEventListener("wheel", onUserInput);
       el.removeEventListener("touchstart", onUserInput);
