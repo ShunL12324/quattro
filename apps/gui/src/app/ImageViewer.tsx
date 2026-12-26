@@ -1,10 +1,19 @@
 // The built-in media viewer (「银雕」 darkroom): images and videos open here inside the app.
 // In chat mode, ‹ › and ← → step chronologically through all images and videos in the group,
 // loading older pages at the beginning without scrolling the conversation behind it.
-import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
+import { animate } from "../design/motion";
 import { collectGroupMedia } from "../features/media/chatMedia";
 import { VideoPlayer } from "../features/media/VideoPlayer";
 import { fullTime, shortWhen } from "../lib/format";
@@ -155,6 +164,36 @@ function Viewer() {
     [loadingOlder, viewer, index, items, reachedStart, api, currentKey, cwd, resetViewState],
   );
 
+  // a zoom by one step (a button, a key, a click) travels there from where the image is now, also when
+  // the last one is still on its way; the wheel follows the hand at once
+  const from = useRef<DOMRect | null>(null);
+  const glide = (next: number, cx = 0, cy = 0) => {
+    from.current = stage.current?.querySelector("img")?.getBoundingClientRect() ?? null;
+    zoomTo(next, cx, cy);
+  };
+  useLayoutEffect(() => {
+    const was = from.current;
+    from.current = null;
+    const img = stage.current?.querySelector("img");
+    if (!img) return;
+    // what follows starts from the image's own place (transitions of its opacity go on)
+    for (const run of img.getAnimations()) if (!(run instanceof CSSTransition)) run.cancel();
+    if (!was?.width) return;
+    const now = img.getBoundingClientRect();
+    if (!now.width) return;
+    const dx = was.x + was.width / 2 - (now.x + now.width / 2);
+    const dy = was.y + was.height / 2 - (now.y + now.height / 2);
+    animate(
+      img,
+      [
+        { translate: `${dx}px ${dy}px`, scale: String(was.width / now.width) },
+        { translate: "0 0", scale: "1" },
+      ],
+      "step",
+      "ease",
+    );
+  }, [zoom, pan]);
+
   /** Zooms to `next`, keeping the point under (cx, cy) (relative to the stage's centre) in place. */
   const zoomTo = (next: number, cx = 0, cy = 0) => {
     const s = Math.min(MAX_SCALE, Math.max(Math.min(fit, 0.1), next));
@@ -186,9 +225,9 @@ function Viewer() {
       }
       if (isVideo) return;
       if (target?.closest("input, textarea, select")) return;
-      if (e.key === "0") zoomTo(fit);
-      else if (e.key === "+" || e.key === "=") zoomTo(scale * 1.25);
-      else if (e.key === "-") zoomTo(scale / 1.25);
+      if (e.key === "0") glide(fit);
+      else if (e.key === "+" || e.key === "=") glide(scale * 1.25);
+      else if (e.key === "-") glide(scale / 1.25);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -218,8 +257,8 @@ function Viewer() {
     if (!d.onImage) close();
     else if (natural) {
       const [cx, cy] = fromCentre(e);
-      if (zoom !== null) zoomTo(fit);
-      else zoomTo(Math.max(1, fit * 2), cx, cy);
+      if (zoom !== null) glide(fit);
+      else glide(Math.max(1, fit * 2), cx, cy);
     }
   };
 
@@ -362,7 +401,7 @@ function Viewer() {
                 aria-label={t("viewer.zoomOut")}
                 {...tip(t("viewer.zoomOut"))}
                 disabled={!natural}
-                onClick={() => zoomTo(scale / 1.25)}
+                onClick={() => glide(scale / 1.25)}
               >
                 <Icon name="zoomOut" size={16} />
               </button>
@@ -370,7 +409,7 @@ function Viewer() {
                 type="button"
                 className="viewer-zoom"
                 {...tip(zoomed ? t("viewer.fit") : t("viewer.actual"))}
-                onClick={() => zoomTo(zoomed ? fit : 1)}
+                onClick={() => glide(zoomed ? fit : 1)}
                 disabled={!natural}
               >
                 {Math.round(scale * 100)}%
@@ -381,7 +420,7 @@ function Viewer() {
                 aria-label={t("viewer.zoomIn")}
                 {...tip(t("viewer.zoomIn"))}
                 disabled={!natural}
-                onClick={() => zoomTo(scale * 1.25)}
+                onClick={() => glide(scale * 1.25)}
               >
                 <Icon name="zoomIn" size={16} />
               </button>
@@ -391,7 +430,7 @@ function Viewer() {
                 aria-label={t("viewer.fit")}
                 {...tip(t("viewer.fit"))}
                 disabled={!natural}
-                onClick={() => zoomTo(fit)}
+                onClick={() => glide(fit)}
               >
                 <Icon name="fit" size={16} />
               </button>

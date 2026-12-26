@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
-import { arrive } from "../../design/motion";
 import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "../../lib/api";
 import { isImageFile, isVideoFile } from "../../lib/fileKind";
 import { fileSize } from "../../lib/format";
@@ -19,6 +18,7 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { KindIcon } from "../../ui/KindIcon";
 import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
+import { Unfold } from "../../ui/Unfold";
 import { MarkdownBody } from "../chat/Markdown";
 import { withoutFrontmatter } from "../library/text";
 import { VideoPlayer } from "../media/VideoPlayer";
@@ -197,10 +197,9 @@ function Tree({
     pos: { x: number; y: number };
     returnEl: HTMLButtonElement | null;
   } | null>(null);
-  // a folder just opened: its contents arrive under it (once read), the row chosen comes into view.
+  // the row chosen comes into view.
   // Only reveal when `current` actually changes (or a crumb was clicked), not when Activity
   // reconnects effects on a tab switch or background refresh updates `entries` (#561).
-  const opened = useRef<string | null>(null);
   const revealed = useRef("");
   const wantReveal = useRef(false);
   useLayoutEffect(() => {
@@ -215,10 +214,6 @@ function Tree({
       wantReveal.current = false;
       revealed.current = "";
     }
-    const dir = opened.current;
-    if (dir === null || !entries[dir]) return;
-    opened.current = null;
-    arrive(row?.nextElementSibling?.matches(".tree-group") ? row.nextElementSibling : null, 0, -4);
   }, [current, open, entries]);
 
   // the path of the row chosen: its folder for a file, itself for a folder
@@ -269,7 +264,6 @@ function Tree({
             {...tip(e.path)}
             onClick={() => {
               if (!e.dir) return onFile(e);
-              if (!isOpen) opened.current = e.path;
               onToggle(e.path);
             }}
             onContextMenu={(ev) => {
@@ -287,10 +281,12 @@ function Tree({
             <span className="file-name">{e.name}</span>
             {!e.dir && <small>{size(e.size)}</small>}
           </button>
-          {isOpen && (
-            <div className="tree-group" role="group" style={{ "--depth": depth } as CSSProperties}>
-              {rows(e.path, depth + 1)}
-            </div>
+          {e.dir && (
+            <Unfold open={isOpen}>
+              <div className="tree-group" role="group" style={{ "--depth": depth } as CSSProperties}>
+                {rows(e.path, depth + 1)}
+              </div>
+            </Unfold>
           )}
         </Fragment>
       );

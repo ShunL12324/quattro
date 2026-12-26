@@ -394,8 +394,14 @@ export const FILES_SCREENS = [
     await w.click(row(w, "tests"));
   }),
   screen("files empty folder", { "/tree": "empty" }, (w) => open(w, "Files")),
-  screen("files loading", { "/tree": "wait" }, (w) => open(w, "Files")),
-  screen("files failed", { "/tree": "fail" }, (w) => open(w, "Files")),
+  screen("files loading", { "/tree": "wait" }, async (w) => {
+    await elsewhere(w);
+    await open(w, "Files");
+  }),
+  screen("files failed", { "/tree": "fail" }, async (w) => {
+    await elsewhere(w);
+    await open(w, "Files");
+  }),
   screen("files code", {}, async (w) => {
     await open(w, "Files");
     await w.click(row(w, "src"));
@@ -491,4 +497,56 @@ export const FILES_SCREENS = [
   }),
 ];
 
-export const FILES_MOMENTS = [];
+/** The app's own "reduced" motion setting, for the same movement without travel. */
+const still = (w) => w.page.evaluate(() => (document.documentElement.dataset.motion = "reduce"));
+/** Folders open, one inside the other, close, and turn round halfway. */
+async function folders(w) {
+  await w.click(row(w, "src"));
+  await w.run(0.5);
+  await w.click(row(w, "checkout"));
+  await w.run(0.5);
+  await w.click(row(w, "src"));
+  await w.run(0.5);
+  for (let i = 0; i < 3; i++) {
+    await w.click(row(w, "src"));
+    await w.run(0.08);
+  }
+}
+/** Two steps in, the second while the first is on its way, a click back to the whole picture. */
+async function steps(w) {
+  const more = w.page.locator(".viewer-tools .tool").nth(1);
+  await w.click(more);
+  await w.run(0.5);
+  await w.click(more);
+  await w.run(0.06);
+  await w.click(more);
+  await w.run(0.5);
+  await w.click(w.page.locator(".viewer-stage img"));
+  await w.run(0.5);
+}
+const inFiles = async (w) => {
+  await given(w);
+  await open(w, "Files");
+};
+const inViewer = async (w) => {
+  await given(w);
+  await picture(w);
+  await w.run(0.6);
+};
+const moment = (name, seconds, before, go) => [
+  { name, seconds, before, go },
+  {
+    name: `${name}, reduced motion`,
+    seconds,
+    async before(w) {
+      await before(w);
+      await still(w);
+    },
+    go,
+  },
+];
+
+export const FILES_MOMENTS = [
+  ...moment("Folders open and close", 4, inFiles, folders),
+  ...moment("A picture is zoomed", 4, inViewer, steps),
+];
