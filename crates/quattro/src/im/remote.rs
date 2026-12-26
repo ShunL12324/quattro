@@ -58,6 +58,7 @@ pub(super) fn focus_of(host: i64, computer: &str, g: &Value) -> Option<RemoteFoc
         threads: g["threads"] == true,
         // (0.1.81 has threads and does not tell: main is called that there whenever they are on)
         split: g["split"].as_bool().unwrap_or(g["threads"] == true),
+        // (an older version there may say false, or nothing)
         tasks: g["thread_tasks"] == true,
     })
 }
