@@ -4,7 +4,6 @@
   --graph-lane-w: 12px;
   --graph-stroke: 1.5px;
   --graph-pad-x: var(--row-pad);
-  --graph-chip-h: 18px;
   --graph-avatar: var(--avatar-inline);
   --graph-lane-0: var(--info);
   --graph-lane-1: var(--good);
@@ -21,13 +20,12 @@
   padding-bottom: var(--u4);
 }
 
-/* Header bar: repository switcher (when multiple roots exist), active worktrees, refresh. */
+/* The repository (a choice when there are several) and the rest behind "…". */
 .graph-head {
   display: flex;
   flex-direction: column;
   gap: var(--u3);
-  padding: var(--u2) var(--graph-pad-x) var(--u4);
-  border-bottom: var(--divider-bar);
+  padding: 0 var(--graph-pad-x) var(--u2);
 }
 
 .graph-head-row {
@@ -38,76 +36,14 @@
 }
 
 .graph-repo-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u2);
   min-width: 0;
   font: var(--meta);
   color: var(--dim);
 }
 
-.graph-repo-label > .svgbox:first-child {
-  flex: none;
-  color: var(--dim);
-}
-
-.graph-repo-label > .svgbox:first-child > svg {
-  translate: calc(-1 * var(--inset-folder)) 0;
-}
-
 .graph-repo-select {
   flex: 1;
   min-width: 0;
-}
-
-.graph-worktrees {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: var(--u2);
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.graph-wt-chip {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: var(--u2);
-  min-height: var(--hit-s);
-  padding: var(--u1) var(--u3);
-  border: 0;
-  border-radius: var(--r-inline);
-  background: var(--surface-tint);
-  box-shadow: var(--edge-chip);
-  font: var(--micro);
-  color: var(--body-ink);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--touch);
-}
-
-.graph-wt-chip:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-
-.graph-wt-chip:active {
-  background: var(--surface-press);
-}
-
-.graph-wt-chip .av {
-  --s: var(--graph-avatar);
-}
-
-.graph-wt-chip .svgbox {
-  flex: none;
-  color: var(--dim);
-}
-
-.graph-wt-owner {
-  flex: none;
-  color: var(--dim);
 }
 
 /* Virtualized commit list */
@@ -140,6 +76,10 @@
 .graph-row:hover {
   background: var(--surface-hover);
   color: var(--ink);
+}
+
+.graph-row:focus-visible {
+  outline-offset: var(--focus-inside);
 }
 
 .graph-row:active {
@@ -224,123 +164,37 @@
   overflow: hidden;
 }
 
-.graph-sha {
+.graph-author {
   flex: none;
-  font: var(--code);
-  font-size: var(--text-micro);
-  line-height: var(--line-micro);
-  font-variant-numeric: var(--numbers);
+  font: var(--micro);
   color: var(--dim);
 }
 
-a.graph-sha {
-  cursor: pointer;
+.graph-meta .av {
+  --s: var(--graph-avatar);
 }
 
-a.graph-sha:is(:hover, :focus-visible) {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-a.graph-sha:focus-visible {
-  border-radius: var(--r-inline);
-  outline-offset: var(--focus-inside);
-}
-
+/* the branches that stand at this commit, in words */
 .graph-refs {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--u1);
+  gap: var(--u2);
   min-width: 0;
-  overflow: hidden;
-}
-
-.graph-ref {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u1);
-  max-width: 100%;
-  height: var(--graph-chip-h);
-  padding: 0 var(--u2);
-  border-radius: var(--r-inline);
-  background: var(--surface-tint);
-  box-shadow: var(--edge-chip);
+  margin-left: var(--u3);
   font: var(--micro);
   color: var(--muted);
-  white-space: nowrap;
 }
 
-.graph-ref[data-head="true"] {
-  background: var(--surface-ref-head);
-  box-shadow: var(--edge-ref-head);
-  color: var(--info);
+.graph-refs[data-head="true"] {
+  color: var(--ink);
 }
 
-.graph-ref[data-kind="branch"][data-owner="true"]:not([data-head="true"]) {
-  background: var(--surface-ref-owner);
-  box-shadow: var(--edge-ref-owner);
-  color: var(--good);
-}
-
-.graph-ref[data-kind="tag"] {
-  background: var(--surface-signal);
-  box-shadow: var(--edge-signal);
-  color: var(--warn);
-}
-
-.graph-ref[data-kind="remote"] {
-  background: transparent;
+.graph-refs > .svgbox {
   color: var(--dim);
-}
-
-.graph-ref .av {
-  --s: var(--u5);
-}
-
-.graph-ref > .svgbox {
-  flex: none;
-  color: inherit;
-}
-
-a.graph-ref {
-  cursor: pointer;
-}
-
-a.graph-ref:is(:hover, :focus-visible) .clip {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-a.graph-ref:focus-visible {
-  outline-offset: var(--focus-inside);
-}
-
-.graph-author {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u1);
-  margin-left: auto;
-  min-width: 0;
-  font: var(--micro);
-  color: var(--dim);
-}
-
-.graph-author .av {
-  --s: var(--graph-avatar);
 }
 
 .graph-foot {
   display: flex;
   justify-content: center;
   padding: var(--u4) var(--graph-pad-x) var(--u2);
-}
-
-.graph-empty {
-  display: flex;
-  align-items: center;
-  gap: var(--u3);
-  padding: var(--u5) var(--graph-pad-x);
-  font: var(--meta);
-  color: var(--dim);
 }

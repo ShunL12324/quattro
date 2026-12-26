@@ -1,52 +1,21 @@
-// An open diff over the place it was opened from, and the marks of a changed file and of a branch.
+// An open diff over the place it was opened from, and the marks of a changed file.
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
-import { Icon } from "../../design";
-import { type ChangeRoot, inTauri, isRemote } from "../../lib/api";
+import { type Commit, errorText, inTauri, isRemote } from "../../lib/api";
 import { reveal } from "../../lib/reveal";
+import { actions } from "../../lib/store";
+import { type Action, Actions } from "../../ui/Actions";
+import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
 import { type Step } from "../panel/DetailPage";
 import { type useLoadedDetail } from "../panel/useLoadedDetail";
-import { DiffView } from "./Diff";
-import { aheadCount, type OpenDiff, statusOf } from "./files";
-
-/** Read-only status summary for a branch/root, derived strictly from real git data. */
-export function BranchStatus({ root }: { root: ChangeRoot }) {
-  const { t } = useTranslation("changes");
-  const hasConflict = root.files.some((f) => f.status === "U");
-  if (hasConflict) {
-    return (
-      <span className="branch-status" data-merge="conflict">
-        <Icon name="warning" size={14} />
-        <span className="clip">{t("mergeStatus.conflict")}</span>
-      </span>
-    );
-  }
-  if (root.ahead.length > 0) {
-    return (
-      <span className="branch-status" data-merge="ahead">
-        <Icon name="branch" size={14} />
-        <span className="clip">{aheadCount(root, "ahead")}</span>
-      </span>
-    );
-  }
-  if (root.files.length > 0) {
-    return (
-      <span className="branch-status" data-merge="dirty">
-        <Icon name="edit" size={14} />
-        <span className="clip">{t("mergeStatus.uncommitted", { count: root.files.length })}</span>
-      </span>
-    );
-  }
-  return (
-    <span className="branch-status" data-merge="clean">
-      <Icon name="done" size={14} />
-      <span className="clip">{t("allCommitted")}</span>
-    </span>
-  );
-}
+import { Diff } from "./Diff";
+import { type OpenDiff, statusOf } from "./files";
+import { isOneSided, type View, VIEWS } from "./parse";
+import { parseDiff } from "./parse";
 
 /** A file's change counts (`+54 −8`), or the change word when git can't count lines (or deleted/conflict). */
 export function FileCounts({
@@ -78,65 +47,129 @@ export function FileCounts({
   );
 }
 
-/** The diff `detail` shows. `root`: the repository or worktree it is from, while the list still has it. */
-export function DiffReader({
-  groupId,
+/** A change or a commit as a page: its name and how much changed, one line about it, then the lines. The name
+ *  stands there while the lines are read, and when they cannot be. */
+export function DiffPage({
   back,
   detail,
   step,
-  root,
+  shows,
+  title,
+  sub,
+  commits,
+  more = [],
 }: {
-  groupId: number;
   back: string;
-  detail: ReturnType<typeof useLoadedDetail<OpenDiff, string>>;
+  detail: { shown: { value?: string; error?: unknown } | null; close: () => void; retry: () => void };
   step?: Step;
-  root?: ChangeRoot;
+  shows: string;
+  title: string;
+  sub: string;
+  /** The commits it is made of, when there are several. */
+  commits?: Commit[];
+  /** What else can be done with it, in the menu under the views. */
+  more?: Action[];
 }) {
   const { t } = useTranslation(["changes", "common"]);
-  if (!detail.shown) return null;
-  const { item: open, value: diff, error } = detail.shown;
+  const text = detail.shown?.value;
+  const error = detail.shown?.error;
+  const parsed = useMemo(() => (text !== undefined ? parseDiff(text) : null), [text]);
+  // the view chosen stays while the page steps from change to change
+  const [view, setView] = useState<View>("join");
+  const copy = () => void navigator.clipboard.writeText(text!).catch((e) => actions.fail(errorText(e)));
+  const items: Action[] = [
+    ...(parsed && !isOneSided(parsed)
+      ? VIEWS.map((v) => ({ id: v, label: t(`view.${v}`), selected: v === view, onSelect: () => setView(v) }))
+      : []),
+    ...(text
+      ? [{ id: "copy", label: t("copyDiff"), icon: "copy", separatorBefore: !isOneSided(parsed!), onSelect: copy }]
+      : []),
+    ...more,
+  ];
   return (
     <Detail
       back={back}
       onBack={detail.close}
       wide
       step={step}
-      shows={open.key}
+      shows={shows}
       className="diff-reader"
-      title={null}
-      tools={
-        diff ? (
-          <button type="button" className="btn mini ghost" onClick={() => void navigator.clipboard.writeText(diff)}>
-            <Icon name="copy" size={14} />
-            {t("common:action.copy")}
-          </button>
-        ) : undefined
+      title={
+        <>
+          {title}
+          {parsed && (parsed.added > 0 || parsed.removed > 0) && (
+            <>
+              {" "}
+              <span className="change-counts">
+                {parsed.added > 0 && <small className="chg-add">+{parsed.added}</small>}
+                {parsed.removed > 0 && <small className="chg-del">−{parsed.removed}</small>}
+              </span>
+            </>
+          )}
+        </>
       }
-      actions={
-        open.reveal &&
-        inTauri &&
-        // a paired computer's folders are not on this one
-        !isRemote(groupId) && (
-          <button type="button" className="btn" onClick={() => reveal(open.reveal!)}>
-            <Icon name="folder" />
-            {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
-          </button>
-        )
-      }
+      sub={sub}
+      tools={items.length > 0 && <Actions compact label={t("diffMore")} items={items} />}
     >
-      <DiffView
-        branch={open.branch}
-        base={open.base}
-        status={root ? <BranchStatus root={root} /> : undefined}
-        title={open.title()}
-        sub={open.sub()}
-        filePath={open.filePath}
-        commits={open.commits}
-        aheadLabel={open.aheadLabel?.()}
-        text={diff}
-        error={error ?? null}
-        onRetry={detail.retry}
-      />
+      {commits && commits.length > 1 && (
+        <details className="commit-log">
+          <summary>{t("commitsInside")}</summary>
+          {commits.map((c) => (
+            <div key={c.sha} className="commit-row">
+              <span className="commit-subject clip">{c.subject}</span>
+              <code className="commit-sha">{c.sha}</code>
+            </div>
+          ))}
+        </details>
+      )}
+      {error ? (
+        <PaneState text={t("linesFailed")} error={error} onRetry={detail.retry} />
+      ) : parsed ? (
+        <Diff parsed={parsed} view={isOneSided(parsed) ? "join" : view} />
+      ) : (
+        <PaneState loading text={t("linesLoading")} />
+      )}
     </Detail>
+  );
+}
+
+/** The diff `detail` shows. */
+export function DiffReader({
+  groupId,
+  back,
+  detail,
+  step,
+}: {
+  groupId: number;
+  back: string;
+  detail: ReturnType<typeof useLoadedDetail<OpenDiff, string>>;
+  step?: Step;
+}) {
+  const { t } = useTranslation("common");
+  const open = detail.shown?.item;
+  if (!open) return null;
+  return (
+    <DiffPage
+      back={back}
+      detail={detail}
+      step={step}
+      shows={open.key}
+      title={open.title()}
+      sub={open.sub()}
+      commits={open.commits}
+      more={
+        // a paired computer's folders are not on this one
+        open.reveal && inTauri && !isRemote(groupId)
+          ? [
+              {
+                id: "reveal",
+                label: isMac ? t("action.revealMac") : t("action.reveal"),
+                icon: "folder",
+                onSelect: () => void reveal(open.reveal!),
+              },
+            ]
+          : []
+      }
+    />
   );
 }

@@ -1,13 +1,14 @@
 {
   "loading": "正在读取改动…",
   "back": "改动",
-  "readFailed": "无法读取改动：{{error}}",
-  "allCommitted": "已全部提交",
+  "linesLoading": "正在读取改动…",
+  "linesFailed": "无法读取这些改动。",
+  "allCommitted": "改动都已提交。",
   "waitingToMerge": "等待合并",
   "noChanges": "无改动",
   "noneInThread": "这个 thread 还没有改动。",
-  "uncommittedSub": "{{repo}} · 未提交",
-  "aheadTitle": "{{repo}} 尚未合入 {{base}} 的改动",
+  "notCommitted": "未提交",
+  "commitsInside": "提交",
   "commitCount_other": "{{count}} 个提交",
   "ahead_other": "{{count}} 个提交尚未合入 {{base}}",
   "commitCount_more_other": "{{count}}+ 个提交",
@@ -25,8 +26,7 @@
     "worktree": "工作树"
   },
   "mergeStatus": {
-    "conflict": "有冲突",
-    "uncommitted_other": "{{count}} 个文件未提交"
+    "conflict": "有冲突"
   },
   "status": {
     "modified": {
@@ -51,28 +51,29 @@
     }
   },
   "fileCount_other": "{{count}} 个文件",
-  "lines_other": "{{count}} 行",
-  "split": "并排",
-  "join": "统一",
-  "mode": {
-    "compare": "差异",
-    "before": "修改前",
-    "after": "修改后"
+  "view": {
+    "join": "合在一栏",
+    "split": "左右并排",
+    "before": "只看改前",
+    "after": "只看改后"
   },
+  "copyDiff": "复制改动",
+  "diffMore": "显示方式和更多",
   "graph": {
     "title": "提交历史",
     "empty": "还没有提交记录",
     "loading": "正在读取提交历史…",
+    "failed": "无法读取提交。",
     "loadMore": "加载更多提交",
     "loadingMore": "正在加载…",
     "refresh": "刷新提交历史",
+    "more": "分支与刷新",
     "repo": "仓库",
     "copyShort": "复制短哈希",
     "copyFull": "复制完整哈希",
     "openWeb": "在 {{host}} 中打开",
     "openDiff": "查看差异",
-    "actions": "提交操作",
-    "worktreeTitle": "{{branch}} · {{owner}}"
+    "actions": "提交操作"
   },
   "viewDiff": "查看差异",
   "copyPath": "复制路径",

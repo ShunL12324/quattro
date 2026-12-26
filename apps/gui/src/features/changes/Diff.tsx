@@ -1,19 +1,14 @@
-// Read-only unified / side-by-side diff viewer (「银雕」 design-next/work.js diffView + diffTable):
-// 差异 shows removed and added lines with line numbers, 修改前 and 修改后 show one side with hunk
-// separators, and 统一 / 并排 switches between inline and side-by-side layout. Large diffs render
+// Read-only diff viewer: removed and added lines in one column or side by side, or the file as it was before or
+// after with hunk separators; which of these is chosen in the page's menu (DiffReader.tsx). Large diffs render
 // capped at MAX_INITIAL_ROWS with an on-demand "Show all" expansion (lib:frontend-pitfalls §7).
-import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../../design";
-import { type Commit, errorText } from "../../lib/api";
-import { KindIcon } from "../../ui/KindIcon";
-import { Seg } from "../../ui/Seg";
-import { buildSplit, type DiffLine, filterSide, type ParsedDiff, parseDiff } from "./parse";
+import { PaneState } from "../../ui/PaneState";
+import { buildSplit, type DiffLine, filterSide, type ParsedDiff, type View } from "./parse";
 
-type Mode = "compare" | "before" | "after";
-type Layout = "unified" | "split";
+/** What the lines after a gap belong to, as git names it (`@@ -1,2 +3,4 @@ name`): the numbers stand beside them. */
+const place = (header: string) => header.replace(/^@@[^@]*@@ ?/, "");
 
 const MAX_INITIAL_ROWS = 400;
 
@@ -39,20 +34,9 @@ function renderLine(line: DiffLine | null, side: "unified" | "left" | "right", k
   );
 }
 
-export function Diff({
-  text,
-  parsed: preParsed,
-  defaultSplit = false,
-}: {
-  text?: string;
-  parsed?: ParsedDiff;
-  defaultSplit?: boolean;
-}) {
+export function Diff({ parsed, view }: { parsed: ParsedDiff; view: View }) {
   const { t } = useTranslation("changes");
-  const fallbackParsed = useMemo(() => (preParsed ? null : parseDiff(text ?? "")), [preParsed, text]);
-  const parsed = preParsed ?? fallbackParsed!;
-  const [mode, setMode] = useState<Mode>("compare");
-  const [layout, setLayout] = useState<Layout>(defaultSplit ? "split" : "unified");
+  const side = view === "before" || view === "after" ? view : null;
   const [expandedFor, setExpandedFor] = useState<ParsedDiff | null>(null);
   const showAll = expandedFor === parsed;
 
@@ -60,62 +44,32 @@ export function Diff({
   const showFileHeads = parsed.files > 1;
 
   const singleLines = useMemo(() => {
-    if (mode === "compare") return [];
-    return filterSide(parsed.items, mode, showFileHeads);
-  }, [parsed.items, mode, showFileHeads]);
+    if (!side) return [];
+    return filterSide(parsed.items, side, showFileHeads);
+  }, [parsed.items, side, showFileHeads]);
 
   const splitItems = useMemo(() => {
-    if (mode !== "compare" || layout !== "split") return [];
+    if (view !== "split") return [];
     return buildSplit(parsed.items);
-  }, [parsed.items, mode, layout]);
+  }, [parsed.items, view]);
 
   const hasLines = parsed.items.some((it) => it.type === "line");
 
   if (!hasLines) {
-    return (
-      <div className="diff-placeholder" data-state="clean" role="status">
-        <Icon name="done" size={18} />
-        <span>{t("noDiff")}</span>
-      </div>
-    );
+    return <PaneState text={t("noDiff")} />;
   }
 
-  const sideBySide = mode === "compare" && layout === "split" && hasChanges;
+  const sideBySide = view === "split" && hasChanges;
   const hasSingleContent = singleLines.some((it) => it.type === "line");
 
-  const activeRows = mode !== "compare" ? singleLines : sideBySide ? splitItems : parsed.items;
+  const activeRows = side ? singleLines : sideBySide ? splitItems : parsed.items;
   const capped = !showAll && activeRows.length > MAX_INITIAL_ROWS;
   const visibleRows = capped ? activeRows.slice(0, MAX_INITIAL_ROWS) : activeRows;
 
   return (
     <div className="diff-view">
-      <div className="diff-options">
-        <Seg<Mode>
-          small
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: "compare", label: t("mode.compare") },
-            { value: "before", label: t("mode.before") },
-            { value: "after", label: t("mode.after") },
-          ]}
-        />
-        {mode === "compare" && hasChanges && (
-          <Seg<Layout>
-            small
-            className="diff-layout-seg"
-            value={layout}
-            onChange={setLayout}
-            options={[
-              { value: "unified", label: t("join") },
-              { value: "split", label: t("split") },
-            ]}
-          />
-        )}
-      </div>
-
       <div className="diff-scroll">
-        {mode !== "compare" ? (
+        {side ? (
           hasSingleContent ? (
             <div className="diff-lines">
               {(visibleRows as typeof singleLines).map((it, idx) =>
@@ -125,11 +79,11 @@ export function Diff({
                   </div>
                 ) : it.type === "hunk" ? (
                   <div key={idx} className="diff-hunk">
-                    {it.header}
+                    {place(it.header)}
                   </div>
                 ) : (
                   <div key={idx} className="diff-line">
-                    <span>{mode === "before" ? (it.line.oldNum ?? "") : (it.line.newNum ?? "")}</span>
+                    <span>{side === "before" ? (it.line.oldNum ?? "") : (it.line.newNum ?? "")}</span>
                     <i />
                     <pre>{it.line.text || " "}</pre>
                   </div>
@@ -150,7 +104,7 @@ export function Diff({
                 ) : null
               ) : it.type === "hunk" ? (
                 <div key={idx} className="diff-hunk">
-                  {it.header}
+                  {place(it.header)}
                 </div>
               ) : (
                 <div key={idx} className="diff-split-row">
@@ -171,7 +125,7 @@ export function Diff({
                 ) : null
               ) : it.type === "hunk" ? (
                 <div key={idx} className="diff-hunk">
-                  {it.header}
+                  {place(it.header)}
                 </div>
               ) : (
                 renderLine(it.line, "unified", idx)
@@ -190,128 +144,6 @@ export function Diff({
       )}
 
       {parsed.truncated && <small className="diff-truncated">{t("truncated")}</small>}
-    </div>
-  );
-}
-
-/** Reader-ready diff surface: branch bar, title + counts, preamble/commit log, and Diff / loading / error states. */
-export function DiffView({
-  branch,
-  base,
-  status,
-  title,
-  sub,
-  filePath,
-  commits,
-  aheadLabel,
-  text,
-  error,
-  onRetry,
-  defaultSplit,
-}: {
-  branch?: string;
-  base?: string | null;
-  status?: ReactNode;
-  title?: string;
-  sub?: string;
-  filePath?: string;
-  commits?: Commit[];
-  aheadLabel?: string;
-  text: string | undefined;
-  error: unknown;
-  onRetry?: () => void;
-  defaultSplit?: boolean;
-}) {
-  const { t } = useTranslation(["changes", "common"]);
-  const parsed = useMemo(() => (text !== undefined ? parseDiff(text) : null), [text]);
-  const lineCount = useMemo(() => {
-    if (!parsed) return 0;
-    return parsed.items.filter((it) => it.type === "line" && it.line.kind !== "del").length;
-  }, [parsed]);
-
-  if (error) {
-    return (
-      <div className="diff-placeholder" data-state="error" role="alert">
-        <Icon name="warning" size={18} />
-        <span className="fill">{t("readFailed", { error: errorText(error) })}</span>
-        {onRetry && (
-          <button type="button" className="btn mini" onClick={onRetry}>
-            {t("common:action.retry")}
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  if (parsed === null) {
-    return (
-      <div className="diff-placeholder" data-state="loading" role="status">
-        <Icon name="stage-active" size={18} />
-        <span>{t("loading")}</span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="diff-view">
-      {(branch || status) && (
-        <div className="branch-info">
-          {branch && (
-            <span className="branch-path">
-              <Icon name="branch" size={14} />
-              <span className="clip">{branch}</span>
-              {base && (
-                <>
-                  <Icon name="chevron-right" size={12} />
-                  <span className="clip">{base}</span>
-                </>
-              )}
-            </span>
-          )}
-          {status}
-        </div>
-      )}
-
-      {title && (
-        <div className="diff-title">
-          {filePath ? <KindIcon name={filePath} /> : <Icon name="branch" size={16} />}
-          <h1 className={`diff-heading clip ${filePath ? "mono" : ""}`}>{title}</h1>
-          {(parsed.added > 0 || parsed.removed > 0) && (
-            <span className="change-counts">
-              {parsed.added > 0 && <small className="chg-add">+{parsed.added}</small>}
-              {parsed.removed > 0 && <small className="chg-del">−{parsed.removed}</small>}
-            </span>
-          )}
-          {lineCount > 0 && <span className="meta">{t("lines", { count: lineCount })}</span>}
-        </div>
-      )}
-
-      {sub && <small className="diff-sub">{sub}</small>}
-
-      {parsed.preamble.length > 0 && (
-        <div className="diff-preamble">
-          {parsed.preamble.map((line, i) => (
-            <span key={i} className={i === 0 ? "diff-preamble-lead" : "meta"}>
-              {line}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {commits && commits.length > 0 && aheadLabel && (
-        <details className="commit-log">
-          <summary>{aheadLabel}</summary>
-          {commits.map((c) => (
-            <div key={c.sha} className="commit-row">
-              <Icon name="branch" size={14} />
-              <code className="commit-sha">{c.sha}</code>
-              <span className="commit-subject clip">{c.subject}</span>
-            </div>
-          ))}
-        </details>
-      )}
-
-      <Diff parsed={parsed} defaultSplit={defaultSplit} />
     </div>
   );
 }

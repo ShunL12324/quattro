@@ -1,5 +1,6 @@
 // What shoot.mjs takes: the screens as pictures, and the moments of the film. `w` is its window (page, point, click, run).
 
+import { FILES_MOMENTS, FILES_SCREENS } from "./pages-files.mjs";
 import { MEMBER_MOMENTS, MEMBER_SCREENS } from "./pages-members.mjs";
 
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
@@ -205,7 +206,8 @@ export const SCREENS = [
     async go(w) {
       await panel(w);
       await w.click(tab(w, "Knowledge"));
-      await w.click(at(w, "button.ghost", "Organize"));
+      await w.click(w.page.locator(".library-actions:visible button").last());
+      await w.click(at(w, ".menu-item", "Organize"));
       await w.click(at(w, ".collection"));
     },
   },
@@ -224,7 +226,7 @@ export const SCREENS = [
       await w.click(tab(w, "Files"));
       await w.click(at(w, ".tree-row", "src"));
       await w.click(at(w, ".tree-row", "parts"));
-      await w.click(at(w, ".ancestors summary"));
+      await w.click(at(w, ".folder-head button"));
     },
   },
   { name: "chat menu", go: (w) => w.click(at(w, ".head-more button")) },
@@ -273,6 +275,7 @@ export const SCREENS = [
       await w.page.keyboard.type("zzz");
     },
   },
+  ...FILES_SCREENS,
   ...MEMBER_SCREENS,
 ];
 
@@ -431,5 +434,6 @@ export const MOMENTS = [
       await w.point(at(w, ".history"));
     },
   },
+  ...FILES_MOMENTS,
   ...MEMBER_MOMENTS,
 ];
