@@ -6,10 +6,14 @@ import {
   Api,
   ApiError,
   errorText,
+  type Group,
+  remoteEvent,
+  remoteGroup,
   remoteKey,
   REVIVE_AFTER_MS,
   REVIVE_EVERY_MS,
   shouldRevive,
+  type ThreadWork,
   unreachable,
 } from "./api";
 
@@ -111,5 +115,27 @@ describe("message search query params", () => {
     expect(url.searchParams.get("sender")).toBe("kai");
     expect(url.searchParams.get("before")).toBe("99");
     expect(url.searchParams.get("limit")).toBe("500");
+  });
+});
+
+describe("which chats of a paired computer's project share files", () => {
+  it("names them by the app's own keys", () => {
+    const g = remoteGroup({ id: 1, shares: [{ threads: [1, 4], files: 3 }] } as Group, 2);
+    expect(g.shares).toEqual([{ threads: [remoteKey(2, 1), remoteKey(2, 4)], files: 3 }]);
+    expect(g.shares?.[0].threads[0]).toBe(g.id);
+  });
+});
+
+describe("what a paired computer's thread waits for", () => {
+  const work = { after: [4, 5], waiting_on: [4] } as ThreadWork;
+  const keyed = { after: [remoteKey(2, 4), remoteKey(2, 5)], waiting_on: [remoteKey(2, 4)] };
+
+  it("is named by the app's own keys, in the list and when it changes", () => {
+    expect(remoteGroup({ id: 1, work } as Group, 2).work).toEqual(keyed);
+    expect(remoteEvent({ kind: "work", group_id: 1, work }, 2)).toEqual({
+      kind: "work",
+      group_id: remoteKey(2, 1),
+      work: keyed,
+    });
   });
 });

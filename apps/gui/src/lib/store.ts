@@ -17,8 +17,7 @@ import {
   type Message,
   type Paused,
   type QuotaSnapshot,
-  relabel,
-  remoteGroup,
+  remoteEvent,
   type RemoteHost,
   type RemoteHostStatus,
   type Run,
@@ -1090,6 +1089,9 @@ function applyEvent(e: DaemonEvent) {
     case "work":
       set((s) => ({ groups: listed(s.groups, e.group_id, () => ({ work: e.work })) }));
       break;
+    case "shares":
+      set((s) => ({ groups: listed(s.groups, e.group_id, () => ({ shares: e.shares })) }));
+      break;
     case "group_removed": {
       const wasActive = state.active === e.group_id;
       const gone = state.groups.find((g) => g.id === e.group_id);
@@ -1246,14 +1248,13 @@ function applyEvent(e: DaemonEvent) {
     case "remote_event": {
       const inner = e.event;
       // a paired computer's own handing over, pause, IM and remote control are none of this app's business
-      if (inner.kind === "group") applyEvent({ kind: "group", group: remoteGroup(inner.group, e.host) });
-      else if (
+      if (
         inner.kind !== "draining" &&
         inner.kind !== "pause" &&
         inner.kind !== "im" &&
         !inner.kind.startsWith("remote")
       )
-        applyEvent(relabel(inner, e.host));
+        applyEvent(remoteEvent(inner, e.host));
       break;
     }
   }
