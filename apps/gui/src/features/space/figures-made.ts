@@ -46,6 +46,8 @@ const LIT = "#f3faff";
 const WHITE = "#ffffff";
 const PAPER = "#f4f7fb";
 const BLUE = "#3d96ee";
+/** Things at work: they have to stand out from a blue step too. */
+const NAVY = "#2a4f94";
 const YELLOW = "#ffc42e";
 const RED = "#ee3f45";
 const MINT = "#36b98c";
@@ -264,7 +266,7 @@ function things(m: Made) {
   for (const s of [-1, 1]) {
     m.add(
       "book",
-      BLUE,
+      NAVY,
       slab(0.19, 0.25, 0.02, 0.02)
         .translate(s * 0.095, 0, 0)
         .rotateY(s * 0.3),
@@ -287,7 +289,7 @@ function things(m: Made) {
   const hole = new Shape().absarc(0, 0, 0.06, 0, Math.PI * 2);
   teeth.holes.push(hole);
   const wheel = { depth: 0.035, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 14 };
-  m.add("gear", BLUE, new ExtrudeGeometry(teeth, wheel).translate(0, 0, -0.02));
+  m.add("gear", NAVY, new ExtrudeGeometry(teeth, wheel).translate(0, 0, -0.02));
   // a yellow sign with a question
   m.add("sign", "#dfe5ee", new CylinderGeometry(0.016, 0.016, 0.42, 8).translate(0, 0.13, 0));
   m.add("sign", YELLOW, slab(0.36, 0.36, 0.045, 0.09).translate(0, 0.45, 0));
