@@ -18,8 +18,8 @@ import { clearing, core, type Edge, type Flat, lay, soft } from "./shaders";
 
 /** What the route map adds to the app's palette. */
 export const ROUTE = {
-  dark: { done: "#8696a6", open: "#56626e", holds: "#f4f8fc", full: "#e4ecf4", shade: 0.55 },
-  light: { done: "#7d90a1", open: "#a3b0bc", holds: "#1f2a35", full: "#ffffff", shade: 0.22 },
+  dark: { done: "#9db3c8", open: "#6b7a89", holds: "#f4f8fc", full: "#e4ecf4", rest: "#b4c5d6", shade: 0.5, halo: "#7fb0dd", glow: 0.2 },
+  light: { done: "#6f8aa5", open: "#93a4b4", holds: "#1f2a35", full: "#ffffff", rest: "#5f7a94", shade: 0.2, halo: "#ffffff", glow: 0.75 },
 };
 export type RoutePalette = (typeof ROUTE)["dark"];
 
@@ -49,7 +49,26 @@ export function rounded(c: Point[], radius: number): Point[] {
   return out;
 }
 
-const BAND = 20;
+/**
+ * A path through these points, towards the goal: it leaves each and comes to the next straight ahead, with one soft bend
+ * between them. So all that end at one point have become one before they get there.
+ */
+export function flow(c: Point[]): Point[] {
+  const out: Point[] = [c[0]];
+  for (let i = 1; i < c.length; i++) {
+    const [[ax, az], [bx, bz]] = [c[i - 1], c[i]];
+    if (Math.abs(ax - bx) > 0.5)
+      for (let j = 1; j < 24; j++) {
+        const t = j / 24;
+        const [u, v] = [t * t * (3 - 2 * t), 1.65 * t * (1 - t) * (1 - t) + 1.35 * t * t * (1 - t) + t ** 3];
+        out.push([ax + (bx - ax) * u, az + (bz - az) * v]);
+      }
+    out.push([bx, bz]);
+  }
+  return out;
+}
+
+const BAND = 30;
 /** A flat band along the points. uv: along it and across it, in units of the floor. */
 function band(points: Point[]) {
   const pos: number[] = [];
@@ -117,21 +136,25 @@ export class Path {
         W: { value: new Vector2(5, 4) },
         D: { value: new Vector2(20, 11) },
         e: { value: 1 },
+        s: { value: new Color() },
+        G: { value: 0 },
       },
       vertexShader:
         "attribute vec2 way; varying vec2 q; void main(){ q=way; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
       // pill: a piece from x0 to x1 with round ends, r = half its width
-      fragmentShader: `varying vec2 q; uniform vec3 c,o; uniform float a,h,L,F,e; uniform vec2 W,D;
+      fragmentShader: `varying vec2 q; uniform vec3 c,o,s; uniform float a,h,L,F,e,G; uniform vec2 W,D;
 float pill(vec2 p,float x0,float x1,float r){ float m=clamp(p.x,min(x0+r,x1-r),max(x0+r,x1-r)); return length(vec2(p.x-m,p.y))-r; }
-float open(vec2 p){ if(F>=L-.5) return 1e3; float n=max(1.,floor((L+D.y)/(D.x+D.y)+.5)), s=(L+D.y)/n; float i=clamp(floor((p.x+D.y*.5)/s),0.,n-1.); float x0=max(i*s,F+D.y), x1=i*s+s-D.y; return x1-x0<2.*W.y ? 1e3 : pill(p,x0,x1,W.y); }
+float open(vec2 p){ if(F>=L-.5) return 1e3; float n=max(1.,floor((L+D.y)/(D.x+D.y)+.5)), s=(L+D.y)/n; float i=clamp(floor((p.x+D.y*.5)/s),0.,n-1.); float x0=max(i*s,F+D.y), x1=i*s+s-D.y; return x1-x0<1.5*W.y ? 1e3 : pill(p,x0,x1,W.y); }
 float full(vec2 p){ return F<=.5 ? 1e3 : pill(p,min(0.,F-2.*W.x),F,W.x); }
 void main(){
   float f=full(q), g=open(q), w=fwidth(q.y)+fwidth(q.x)*.5;
-  float s=max((1.-smoothstep(-2.,8.,full(q-vec2(0.,2.))))*1., (1.-smoothstep(-2.,6.,open(q)))*.6)*h;
+  float dark=max(1.-smoothstep(-2.,8.,full(q-vec2(0.,2.))),(1.-smoothstep(-2.,6.,g))*.6)*h;
+  float k1=clamp(1.-(f+W.x)/${BAND.toFixed(1)},0.,1.); float light=k1*k1*G;
   float kf=1.-smoothstep(-w*.6,w*.6,f), kg=(1.-smoothstep(-w*.6,w*.6,g))*e;
-  float up=1.-.16*smoothstep(-1.,1.,abs(q.y)/W.x);
-  vec3 col=mix(o,c*up,kf); float k=max(kf,kg);
-  gl_FragColor=vec4(mix(vec3(0.),col,k/max(k+s*(1.-k),1e-3)),a*(k+s*(1.-k)));
+  float r=clamp(abs(q.y)/W.x,0.,1.);
+  vec3 col=mix(o,c*(1.1-.26*r*r),kf); float k=max(kf,kg);
+  vec4 under=mix(vec4(vec3(0.),dark),vec4(s,light),step(dark*(1.-G),light));
+  gl_FragColor=vec4(mix(under.rgb,col,k/max(k+under.a*(1.-k),1e-3)),a*(k+under.a*(1.-k)));
   #include <colorspace_fragment>
 }`,
     });
@@ -156,14 +179,17 @@ void main(){
     (u.c.value as Color).set(R.done).lerp(fog, out);
     to((u.o.value as Color).set(R.open), R.holds, s.holds).lerp(fog, out);
     u.a.value = s.a;
-    u.h.value = R.shade * dim;
+    u.h.value = R.shade * dim * (this.round ? 0 : 1);
+    (u.s.value as Color).set(R.halo).lerp(fog, out);
+    u.G.value = R.glow * dim * (0.4 + 0.6 * s.fill);
     u.L.value = this.long;
     u.F.value = this.long * s.fill;
-    const half = Math.max(5.5, 1.7 * s.px);
-    const open = Math.max(3.4, 1.05 * s.px) * (1 + 0.75 * s.holds);
-    u.W.value.set(half, open);
-    const piece = this.round ? 0.8 : 1;
-    u.D.value.set(Math.max(20, open * 4.4) * piece, Math.max(11, open * 1.9) * piece);
+    const half = Math.max(8, 2.4 * s.px);
+    const open = Math.max(3.2, 1.1 * s.px) * (1 + 0.9 * s.holds);
+    u.W.value.set(half, this.round ? half * 0.62 : open);
+    // (far from the goal in time: small round marks; what holds it up is long and bright)
+    if (this.round) u.D.value.set(half * 2.6, half * 1.5);
+    else u.D.value.set(open * (2.2 + 2.8 * s.holds), open * (3.6 - 1.7 * s.holds));
   }
   dispose() {
     this.mesh.geometry.dispose();
@@ -177,14 +203,16 @@ void main(){
 export type State = "done" | "works" | "handed" | "waits" | "ready" | "blocked" | "asks";
 /** How high it stands, and how large, in each state: the shape alone tells them apart. */
 export const SHAPE: Record<State, { high: number; size: number }> = {
-  done: { high: 6, size: 0.5 }, //       a small, low, solid stone
-  works: { high: 17, size: 1 }, //       glass with blue light, and somebody on it
-  handed: { high: 17, size: 1 }, //      the white stone is ready, still in its glass
-  waits: { high: 3, size: 0.86 }, //     a thin plate
-  ready: { high: 17, size: 1 }, //       clear empty glass at full height
-  blocked: { high: 17, size: 1 }, //     red, broken in two
-  asks: { high: 30, size: 1 }, //        amber, the highest and the brightest
+  done: { high: 5, size: 0.4 }, //       a small round stone in the way
+  works: { high: 24, size: 1 }, //       glass with blue light, and somebody on it
+  handed: { high: 24, size: 1 }, //      the white stone is ready, still in its glass
+  waits: { high: 7, size: 0.7 }, //      a thin plate
+  ready: { high: 24, size: 1 }, //       clear empty glass at full height
+  blocked: { high: 24, size: 1 }, //     red, broken in two
+  asks: { high: 36, size: 1 }, //        amber, the highest and the brightest
 };
+/** How high the glass is made; each state stretches it to its own. */
+const HIGH = 24;
 
 export interface StepLook {
   x: number;
@@ -205,7 +233,7 @@ export class Step {
   top = 0;
   /** How large it is now, for names and clicks. */
   size = 1;
-  private broken?: boolean;
+  private form?: string;
   private shade = soft("#000");
   private spill: Flat = soft("#fff", true);
   private inner!: Mesh<BufferGeometry, ShaderMaterial>;
@@ -214,42 +242,45 @@ export class Step {
   constructor(
     env: Texture,
     readonly w = 106,
-    readonly d = 60,
+    readonly d = 68,
   ) {
     const m = glass(env);
     this.edge = clearing(m);
-    this.inner = new Mesh(new BufferGeometry(), core(w - 8, 16, d - 8));
+    this.inner = new Mesh(new BufferGeometry(), core(w - 4, HIGH, d - 4));
     this.body = new Mesh(new BufferGeometry(), m);
     this.spill.position.y = 0.7;
     this.shade.position.set(2, 0.3, 3);
     this.g.add(this.shade, this.spill, this.inner, this.body);
   }
-  /** 16 high; whole, or in two pieces that have come apart. */
-  private shape(broken: boolean) {
-    if (broken === this.broken) return;
-    this.broken = broken;
+  /** Whole, in two pieces that have come apart, or a round stone. */
+  private shape(form: "whole" | "broken" | "round") {
+    if (form === this.form) return;
+    this.form = form;
     const { w, d } = this;
     const make = (by: number, h: number, r: number, b: number) => {
-      if (!broken) return plate(w - by, d - by, h, r, b);
-      const [l, k] = [w * 0.8, w * 0.17];
+      if (form === "round") return plate(80 - by, 80 - by, h, 40, b);
+      if (form === "whole") return plate(w - by, d - by, h, r, b);
+      const [l, k] = [w * 0.74, w * 0.2];
       return mergeGeometries([
-        plate(l - by, d - by, h, r, b).translate(-w / 2 + l / 2, 0, 3),
-        plate(k - by, d - by, h * 0.72, r, b)
-          .rotateY(-0.16)
-          .translate(w / 2 - k / 2 + 3, 0, -6),
+        plate(l - by, d - by, h, r, b)
+          .rotateY(0.04)
+          .translate(-w / 2 + l / 2, 0, 3),
+        plate(k - by, d * 0.9 - by, h * 0.7, r, b)
+          .rotateY(-0.2)
+          .translate(w / 2 - k / 2 + 6, 0, -5),
       ]);
     };
     this.inner.geometry.dispose();
     this.body.geometry.dispose();
-    this.inner.geometry = make(8, 14, 10, 2.4);
-    this.body.geometry = make(0, 16, 13, 3);
+    this.inner.geometry = make(4, HIGH - 3, 20, 5);
+    this.body.geometry = make(0, HIGH, 22, 7);
   }
   draw(s: StepLook, P: Palette, R: RoutePalette, fog: Color) {
     const { g } = this;
     g.visible = s.a > 0.02;
     if (!g.visible) return;
     const is = (k: State) => s.is[k] ?? 0;
-    this.shape(is("blocked") > 0.5);
+    this.shape(is("done") > 0.5 ? "round" : is("blocked") > 0.5 ? "broken" : "whole");
     let [high, sum] = [0, 0];
     for (const k of Object.keys(SHAPE) as State[]) {
       high += SHAPE[k].high * is(k);
@@ -261,7 +292,7 @@ export class Step {
     this.size = s.size * Math.max(1, 1 + calls * ((15 * s.px) / this.w - 1));
     this.top = high * s.a;
     g.position.set(s.x, 0, s.z);
-    g.scale.set(this.size, (high / 16) * s.a, this.size);
+    g.scale.set(this.size, (high / HIGH) * s.a, this.size);
     const out = (1 - s.dim) * 0.85;
     const solid = is("done");
     const lit = Math.min(1, is("works") + is("handed") + is("blocked") + is("asks"));
@@ -269,18 +300,19 @@ export class Step {
     const m = this.body.material;
     m.color.set(P.body);
     to(m.color, R.done, solid);
+    to(m.color, R.halo, 0.25 * is("waits"));
     to(m.color, "#8a6a3a", is("asks"));
     to(m.color, P.bad, is("blocked") * 0.35);
     to(m.color, "#fff", s.hot * 0.2);
     m.color.lerp(fog, out);
     const e = this.edge.uEdge.value.set(P.edge);
-    to(e, "#a9d3ff", is("works"));
+    to(e, "#8fc4fb", is("works"));
     to(e, "#ffdf9f", is("asks"));
     to(e, P.bad, is("blocked") * 0.6);
     e.lerp(fog, out);
-    this.edge.uClear.value = 0.34 - 0.18 * lit + 0.62 * solid - 0.2 * is("waits");
-    this.edge.uRim.value = 0.55 - 0.4 * solid - 0.2 * is("waits");
-    m.opacity = s.dim * (1 - 0.35 * is("waits")) * Math.min(1, s.a * 2);
+    this.edge.uClear.value = 0.34 - 0.24 * lit + 0.62 * solid - 0.1 * is("waits");
+    this.edge.uRim.value = 0.6 - 0.45 * solid - 0.15 * is("waits") - 0.15 * lit;
+    m.opacity = s.dim * (1 - 0.25 * is("waits")) * Math.min(1, s.a * 2);
     m.envMapIntensity = P.env * (1 - 0.4 * solid);
     this.inner.renderOrder = is("asks") > 0.02 ? 3 : 1;
     this.body.renderOrder = this.inner.renderOrder + 1;
@@ -299,11 +331,14 @@ export class Step {
         .lerp(fog, out);
       a.value = Math.min(1, s.a * 2);
       this.inner.position.y = 1;
-      this.inner.scale.y = lit * (is("handed") > 0.5 ? 0.8 : 0.9);
+      this.inner.scale.y = lit;
       light(this.spill.material.uniforms.c.value as Color);
-      lay(this.spill, this.w + 6, this.d + 8, 26, (0.18 + 0.2 * is("asks") - 0.12 * is("handed")) * lit * s.dim * s.a);
+      lay(this.spill, this.w + 10, this.d + 14, 34, (0.26 + 0.16 * is("asks") - 0.16 * is("handed")) * lit * s.dim * s.a);
     }
-    lay(this.shade, this.w, this.d, 13 - 6 * solid - 8 * is("waits"), P.shade * s.dim * s.a * (1 - 0.5 * is("waits")));
+    // (the light comes from the left and the front: the higher it stands, the further its shadow falls)
+    const w = this.w * (1 - 0.25 * solid);
+    this.shade.position.set(2 + high * 0.34, 0.3, 2 - high * 0.12);
+    lay(this.shade, w, this.d, 5 + high * 0.4, P.shade * s.dim * s.a * (1 - 0.3 * is("waits")));
   }
   dispose() {
     for (const m of [this.inner, this.body]) m.geometry.dispose();
@@ -316,57 +351,73 @@ export class Step {
 // ------------------------------------------------------------------------------------------------------------- goal
 
 /**
- * The goal: the only round thing. Its ring is a path that closes: whole as far as steps are finished, in pieces for the
- * rest. It begins where the paths come in (in front) and goes round clockwise.
+ * The goal: the largest thing, a round stage with light of its own. The ring on it is a path that closes: whole as far as
+ * steps are finished, in pieces for the rest. It begins where the paths come in (in front) and goes round clockwise.
  */
+const STAGE = 9;
 export class Goal {
   readonly g = new Group();
   private ring: Path;
   private shade = soft("#000");
-  private body: Mesh<BufferGeometry, MeshPhysicalMaterial>;
-  private edge: Edge;
+  private light = soft("#fff");
+  private stage: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+  private stone: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+  private lamp: Mesh<BufferGeometry, ShaderMaterial>;
+  private edges: Edge[];
   constructor(
     env: Texture,
     readonly r = 52,
   ) {
     this.ring = new Path(
-      Array.from({ length: 97 }, (_, i): Point => {
-        const t = 0.06 + (i / 96) * (2 * Math.PI - 0.12);
+      Array.from({ length: 129 }, (_, i): Point => {
+        const t = 0.08 + (i / 128) * (2 * Math.PI - 0.16);
         return [-Math.sin(t) * r, Math.cos(t) * r];
       }),
       true,
     );
-    const m = glass(env);
-    this.edge = clearing(m);
-    const inside = 2 * (r - 15);
-    this.body = new Mesh(plate(inside, inside, 7, inside / 2, 2.5), m);
-    this.body.renderOrder = 2;
-    this.shade.position.y = 0.3;
-    this.g.add(this.shade, this.ring.mesh, this.body);
+    this.ring.mesh.position.y = STAGE + 0.6;
+    const [wide, inner] = [2 * (r + 17), 2 * (r - 17)];
+    const [a, b] = [glass(env), glass(env)];
+    this.edges = [clearing(a), clearing(b)];
+    this.stage = new Mesh(plate(wide, wide, STAGE, wide / 2, 5), a);
+    this.stone = new Mesh(plate(inner, inner, 6, inner / 2, 2.8), b);
+    this.lamp = new Mesh(plate(inner - 3, inner - 3, 5, inner / 2, 2), core(inner, 5, inner));
+    this.lamp.position.y = this.stone.position.y = STAGE;
+    [this.stage, this.ring.mesh, this.lamp, this.stone].forEach((m, i) => (m.renderOrder = 1 + i * 0.1));
+    this.shade.position.set(6, 0.3, -2);
+    this.light.position.y = 0.2;
+    this.g.add(this.light, this.shade, this.stage, this.ring.mesh, this.lamp, this.stone);
   }
   /** Where the owner stands. */
   get top() {
-    return 7;
+    return STAGE + 6;
   }
   /** `fill`: finished steps / all steps. `holds`: 1 while something holds it up. */
   draw(s: PathLook & { x: number; z: number }, P: Palette, R: RoutePalette, fog: Color, dim = 1) {
     this.g.position.set(s.x, 0, s.z);
-    this.ring.draw(s, R, fog, dim);
-    const whole = s.fill >= 1 ? 1 : 0;
+    this.ring.draw(s, { ...R, done: R.full, open: R.rest }, fog, dim);
+    this.ring.mesh.renderOrder = 1.1;
     const out = (1 - dim) * 0.85;
-    const m = this.body.material;
-    to(m.color.set(P.body), R.done, whole).lerp(fog, out);
-    this.edge.uEdge.value.set(P.edge).lerp(fog, out);
-    this.edge.uClear.value = 0.3 + 0.6 * whole;
-    m.opacity = s.a * dim;
-    m.envMapIntensity = P.env;
-    lay(this.shade, this.r * 1.5, this.r * 1.5, 20, P.shade * 0.7 * dim * s.a);
+    for (const [i, m] of [this.stage.material, this.stone.material].entries()) {
+      to(m.color.set(P.body), R.halo, 0.35).lerp(fog, out);
+      m.opacity = s.a * dim;
+      m.envMapIntensity = P.env;
+      this.edges[i].uEdge.value.set(P.edge).lerp(k2.set(R.full), 0.5).lerp(fog, out);
+      this.edges[i].uClear.value = i ? 0.05 : 0.24;
+      this.edges[i].uRim.value = 0.7;
+    }
+    const { c, a } = this.lamp.material.uniforms;
+    (c.value as Color).set(R.halo).lerp(k2.set(R.full), 0.55 + 0.45 * s.fill).multiplyScalar(0.8 + 0.25 * s.fill).lerp(fog, out);
+    a.value = s.a * dim;
+    (this.light.material.uniforms.c.value as Color).set(R.halo);
+    lay(this.light, this.r * 2.2, this.r * 2, this.r * 1.5, R.glow * (2 + 0.8 * s.fill) * dim * s.a);
+    lay(this.shade, this.r * 2.4, this.r * 2.4, 22, P.shade * 0.8 * dim * s.a);
   }
   dispose() {
     this.ring.dispose();
-    this.body.geometry.dispose();
-    this.body.material.dispose();
-    this.shade.material.dispose();
+    for (const m of [this.stage, this.stone, this.lamp]) m.geometry.dispose();
+    for (const m of [this.stage, this.stone, this.lamp, this.shade, this.light])
+      (m as Mesh<BufferGeometry, ShaderMaterial>).material.dispose();
     this.g.removeFromParent();
   }
 }
