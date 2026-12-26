@@ -180,6 +180,7 @@ export function ThreadList({
   const { t } = useTranslation("app");
   const newLook = useNewLook();
   const groups = useStore((s) => s.groups);
+  const seen = useStore((s) => s.seen);
   const active = useStore((s) => (s.view === "office" ? null : s.active));
   const members = useTeam(useStore((s) => s.active) ?? project);
   const forms = useForms(members);
@@ -197,7 +198,7 @@ export function ThreadList({
     [groups, project, newLook],
   );
   // the order holds while the pointer is over the list; a thread that came or went changes it at once
-  const wanted = useMemo(() => arrange(threads, newLook), [threads, newLook]);
+  const wanted = useMemo(() => arrange(threads, newLook, seen), [threads, newLook, seen]);
   const [held, setHeld] = useState(wanted);
   const sameSet = held.length === wanted.length && wanted.every((r) => held.some((h) => h.id === r.id));
   const hold = over && sameSet;
@@ -398,8 +399,9 @@ function ThreadRow({
   const work = g.closed_at || g.draft ? undefined : g.work;
   const state = work && stateOf(g);
   const note = count ? undefined : work?.note;
-  const toBoss = newLook ? toBossOf(g) : undefined;
-  const standing = newLook && work ? standingOf(g) : undefined;
+  const seen = useStore((s) => s.seen);
+  const toBoss = newLook ? toBossOf(g, seen) : undefined;
+  const standing = newLook && work ? standingOf(g, seen) : undefined;
   const down = standing === "failed" || standing === "stopped" ? standing : undefined;
   const failed = failedOf(g) ?? "";
   const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");

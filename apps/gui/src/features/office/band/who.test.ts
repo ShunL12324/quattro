@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { type Group, type Member } from "../../../lib/api";
 import { teamOf } from "../../panel/team";
-import { bandOf, floorThreads, hold } from "./who";
+import { bandOf, bandReader, floorThreads, hold } from "./who";
 
 const now = Date.parse("2026-12-25T12:00:00+08:00");
 const work = (state: string) => ({ state }) as Group["work"];
@@ -21,7 +21,7 @@ const at = (name: string, more: Partial<Member> = {}) =>
   }) as Member;
 const busy = { status: "working" } as const;
 const band = (threads: Group[], members: Record<number, Member[]>, here: number | null = null) =>
-  bandOf(threads, members, {}, now, here);
+  bandOf(threads, members, {}, now, here, {});
 const where = (b: ReturnType<typeof band>) => b.people.map((p) => [p.name, p.at, p.does]);
 
 describe("the office floor", () => {
@@ -138,5 +138,14 @@ describe("the office floor", () => {
       { id: 3, standing: "working" },
     ]);
     expect(hold(after, null)).toBe(after);
+  });
+
+  it("a thread stops waiting there once its word to the boss is read", () => {
+    const to_boss = { message: 40, who: "kai", text: "Blue or green" };
+    const read = bandReader(1, {}, null, now);
+    const state = { groups: [main, thread(2, { work: { ...work("idle"), to_boss } as Group["work"] })], members: {} };
+    const groups = (seen: Record<number, number>) => JSON.parse(read({ ...state, seen })).groups;
+    expect(groups({})).toEqual([{ id: 2, standing: "quiet" }]);
+    expect(groups({ 2: 40 })).toEqual([]);
   });
 });

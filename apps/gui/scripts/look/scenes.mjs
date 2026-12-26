@@ -263,14 +263,18 @@ export const NEW_SCREENS = [
       await w.page.evaluate(() => window.look.helperFailed());
     },
   },
-  ...["thread to boss", "decisions to boss"].map((name, inbox) => ({
+  ...["thread to boss", "thread to boss read"].map((name, read) => ({
     name,
     async go(w) {
-      await w.click(at(w, ".thread-pane .thread-row", "Shop in Dutch"));
+      const away = () => w.page.mouse.move(900, 500); // the list holds its order under the pointer
       await panel(w);
-      await w.page.mouse.move(900, 500); // the list holds its order under the pointer
+      await away();
       await w.page.evaluate(() => window.look.toBoss());
-      if (inbox) await w.click(w.page.locator(".rail .inbox"));
+      if (read) {
+        await w.run(0.6); // its row glides up first
+        await w.click(at(w, ".thread-pane .thread-row", "Shop in Dutch"));
+        await away();
+      }
     },
   })),
   ...[

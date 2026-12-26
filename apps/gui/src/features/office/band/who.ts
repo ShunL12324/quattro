@@ -1,7 +1,7 @@
 // Who stands where on the office floor: a desk group for each thread in progress, the people at their desks there, the
 // Lead at their own while they sit at no thread's, and whoever is free on the sofas.
 import { type Group, type Member } from "../../../lib/api";
-import { projectOf, type Standing, standingOf as threadStanding } from "../../../lib/threads";
+import { projectOf, type Seen, type Standing, standingOf as threadStanding } from "../../../lib/threads";
 import { currentAction } from "../../runs/format";
 import { atThread, doing } from "../seats";
 import { type Does, type Person, type State } from "./floor";
@@ -34,8 +34,8 @@ export const FLOOR_STATE: Record<Standing, State> = {
 };
 
 /** A thread stands as in the list and the panel; a talk without a task by who is at work there. */
-function standingOf(g: Group): Standing {
-  if (g.work && g.project !== undefined) return threadStanding(g);
+function standingOf(g: Group, seen: Seen): Standing {
+  if (g.work && g.project !== undefined) return threadStanding(g, seen);
   if (g.waiting) return "asks";
   return g.at_work?.length ? "working" : g.waited_for?.length ? "waits" : "idle";
 }
@@ -58,6 +58,7 @@ export function bandOf(
   forms: Record<string, string>,
   now: number,
   here: number | null,
+  seen: Seen,
 ): Band {
   const main = threads.find((g) => g.project === undefined);
   const team = (main && members[main.id]) ?? [];
@@ -95,7 +96,7 @@ export function bandOf(
     });
   }
   const groups = threads
-    .map((g) => ({ g, standing: standingOf(g) }))
+    .map((g) => ({ g, standing: standingOf(g, seen) }))
     .filter(({ g, standing }) => (g === main ? at.has(g.id) : g.id === here || at.has(g.id) || standing !== "idle"))
     .sort(
       (a, b) =>
@@ -114,13 +115,15 @@ export const floorThreads = (groups: Group[], project: number, here: number | nu
 
 /** Reads the floor from the store, as text: the same one while members only go from step to step. */
 export function bandReader(project: number, forms: Record<string, string>, here: number | null, now: number) {
-  let last: { groups: Group[]; members: Record<number, Member[]>; text: string } | undefined;
-  return (s: { groups: Group[]; members: Record<number, Member[]> }) => {
-    if (last?.groups !== s.groups || last.members !== s.members)
+  type Read = { groups: Group[]; members: Record<number, Member[]>; seen: Seen };
+  let last: (Read & { text: string }) | undefined;
+  return (s: Read) => {
+    if (last?.groups !== s.groups || last.members !== s.members || last.seen !== s.seen)
       last = {
         groups: s.groups,
         members: s.members,
-        text: JSON.stringify(bandOf(floorThreads(s.groups, project, here), s.members, forms, now, here)),
+        seen: s.seen,
+        text: JSON.stringify(bandOf(floorThreads(s.groups, project, here), s.members, forms, now, here, s.seen)),
       };
     return last.text;
   };
