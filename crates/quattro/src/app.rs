@@ -150,7 +150,7 @@ fn name_end(s: &str) -> Option<usize> {
 
 /// A line as it reads in a title: without the names it begins with (who it is for), and any later
 /// name without its `@`.
-fn title_line(line: &str) -> String {
+pub(crate) fn title_line(line: &str) -> String {
     let mut line = line.trim_start();
     while let Some(end) = name_end(line) {
         // (the last three: the full-width comma and colon, and the enumeration comma)
@@ -529,7 +529,7 @@ impl App {
         if by != BOSS && result.is_none() {
             bail!("say in one line what came of it");
         }
-        let (g, withdrawn, at_work, told) = {
+        let (g, withdrawn, asked, at_work, told) = {
             let db = self.db();
             let g = db.group(id)?;
             let Some(project) = g.project else {
@@ -567,16 +567,21 @@ impl App {
                     format!("this thread is not finished ({})", left.join("; ")),
                 ));
             }
+            let asked = db.asked_cards(id)?;
             let (g, withdrawn) = db.close_thread(id, result)?;
+            let asked = db.asked_since(id, &asked)?;
             // where it came from, if that chat still goes on; else main
             let from = g.origin.as_ref().map(|o| o.thread).filter(|t| db.check_open(*t).is_ok());
-            (g, withdrawn, at_work, from.unwrap_or(project))
+            (g, withdrawn, asked, at_work, from.unwrap_or(project))
         };
         for m in &at_work {
             self.stop(m.id);
         }
         for message in withdrawn {
             self.emit(Event::Message { group_id: id, message });
+        }
+        for card in asked {
+            self.emit(Event::Card { group_id: id, card });
         }
         self.emit(Event::Group { group: g.clone() });
         let title = g.title.as_deref().unwrap_or_default();
@@ -683,7 +688,7 @@ impl App {
         if text.is_empty() && extra.attachments.is_empty() {
             return Err(coded("message_empty", json!({}), "empty message"));
         }
-        let (msg, woken, group, routed, step) = {
+        let (msg, woken, group, routed, step, asked) = {
             let db = self.db();
             // (a notice still lands: a wake-up that fires waits there with the rest)
             if sender != SYSTEM {
@@ -736,6 +741,7 @@ impl App {
                     mentions.insert(0, BOSS.to_string());
                 }
             }
+            let about = if extra.ask { crate::work::asked_on(&db, group_id, sender, extra.card)? } else { None };
             // only the lead reaches the boss on the group's IM channel; the push is marked on the message
             let mut extra = extra.clone();
             if extra.im {
@@ -758,6 +764,9 @@ impl App {
                     }
                     extra.meta = Some(meta);
                 }
+            }
+            if let Some(card) = about {
+                extra.meta.get_or_insert_with(|| json!({}))["card"] = json!(card);
             }
             // what a member says about the work wakes whom it is for (crate::work)
             let here = db.group(group_id)?;
@@ -785,7 +794,10 @@ impl App {
             } else {
                 "chat"
             };
+            // (a question to the boss, or the boss's answer, changes the card it is about)
+            let asked = (extra.ask || sender == BOSS).then(|| db.asked_cards(group_id)).transpose()?;
             let msg = db.insert_message(group_id, sender, text, &mentions, kind, extra)?;
+            let asked = asked.map(|a| db.asked_since(group_id, &a)).transpose()?.unwrap_or_default();
 
             let group = if sender == BOSS {
                 db.reset_chain(group_id)?;
@@ -836,11 +848,14 @@ impl App {
                     routed.push(m.id);
                 }
             }
-            (msg, woken, group, routed, step)
+            (msg, woken, group, routed, step, asked)
         };
         // a note is for its members only: the app never shows it (crate::alerts)
         if !extra.note {
             self.emit(Event::Message { group_id, message: msg.clone() });
+        }
+        for card in asked {
+            self.emit(Event::Card { group_id, card });
         }
         if let Some(card) = step {
             if card.open.as_ref().is_some_and(|o| o.kind == crate::model::SaidKind::Finished) {
@@ -1576,7 +1591,7 @@ impl App {
         }
         let assignee = assignee.filter(|a| !a.is_empty());
         let mut handoff = None;
-        let card = self.change_cards(group_id, |db| {
+        let card = self.change_cards(group_id, by, |db| {
             let (card, message) = db.create_card(group_id, title.trim(), body, assignee, by, parent, after)?;
             handoff = message;
             Ok(card)
@@ -1602,6 +1617,9 @@ impl App {
             *a = self.member(group_id, a)?.name;
         }
         let lead = self.db().lead(group_id)?.name;
+        if patch.dropped.is_some() {
+            self.require_planner(group_id, by)?;
+        }
         let before = self.db().card(group_id, id)?;
         if patch.status.as_deref() == Some("done") && before.status != "done" && by != BOSS && by != lead {
             if before.assignee.as_deref() != Some(by) {
@@ -1623,7 +1641,7 @@ impl App {
                 ));
             }
         }
-        let card = self.change_cards(group_id, |db| db.update_card(group_id, id, &patch))?;
+        let card = self.change_cards(group_id, by, |db| db.update_card(group_id, id, &patch))?;
         // given to someone else: they are told, and what it still waits on
         if let Some(to) = card.assignee.as_deref()
             && patch.assignee.is_some()
@@ -1663,13 +1681,19 @@ impl App {
     /// its subtasks; cards waiting on one that is done are free), and wakes whom it concerns:
     /// - a card done that was the last one another waited on: that card's assignee may start (no
     ///   assignee: the lead is told). One who has begun is woken only when nothing else goes on;
-    /// - a parent done because its last subtask is: the lead checks the result.
-    fn change_cards(&self, group_id: i64, change: impl FnOnce(&Store) -> Result<Card>) -> Result<Card> {
-        let (before, card, after, lead) = {
+    /// - a parent done because its last subtask is: the lead checks the result;
+    /// - a card dropped that its assignee had begun: they stop.
+    pub(crate) fn change_cards<T>(
+        &self,
+        group_id: i64,
+        by: &str,
+        change: impl FnOnce(&Store) -> Result<T>,
+    ) -> Result<T> {
+        let (before, changed, after, lead) = {
             let db = self.db();
             let before = db.cards(group_id)?;
-            let card = change(&db)?;
-            (before, card, db.cards(group_id)?, db.lead(group_id)?.name)
+            let changed = change(&db)?;
+            (before, changed, db.cards(group_id)?, db.lead(group_id)?.name)
         };
         let old = |id: i64| before.iter().find(|c| c.id == id);
         for c in &after {
@@ -1689,7 +1713,13 @@ impl App {
             }
         }
         for done in &finished {
-            if !done.children.is_empty() {
+            let begun = old(done.id).is_some_and(|o| o.status == "doing");
+            if let Some(reason) = &done.dropped {
+                if let Some(who) = done.assignee.as_deref().filter(|w| begun && done.children.is_empty() && *w != by) {
+                    let notice = crate::coded::Notice::card_dropped(done.id, &done.title, who, by, reason);
+                    self.notify(group_id, notice, &[who]);
+                }
+            } else if !done.children.is_empty() {
                 self.notify(group_id, crate::coded::Notice::card_children_done(done.id, &done.title, &lead), &[&lead]);
             }
         }
@@ -1709,16 +1739,16 @@ impl App {
                         || self
                             .member(group_id, who)
                             .is_ok_and(|m| self.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id));
-                    let notice = crate::coded::Notice::card_free(done.id, c.id, &c.title, who);
+                    let notice = crate::coded::Notice::card_free(done, c.id, &c.title, who);
                     self.notify(group_id, notice, if busy { &[] } else { std::slice::from_ref(&who) });
                     continue;
                 }
-                let notice = crate::coded::Notice::card_ready(done.id, c.id, &c.title, who);
+                let notice = crate::coded::Notice::card_ready(done, c.id, &c.title, who);
                 self.notify(group_id, notice, &[who.unwrap_or(&lead)]);
             }
         }
         self.waiting_changed(group_id);
-        Ok(card)
+        Ok(changed)
     }
 }
 
@@ -2163,6 +2193,7 @@ mod tests {
             kind: crate::model::SaidKind::Finished,
             by: "kai".into(),
             message: 1,
+            text: String::new(),
             at: crate::model::now(),
         };
         app.db().set_card_open(g.id, next, Some(&open)).unwrap();

@@ -230,31 +230,49 @@ pub fn short_count(n: i64) -> String {
 pub fn format_card(c: &Card, all: &[Card]) -> String {
     let mut s = card_head(c);
     if !c.children.is_empty() {
-        let done = all.iter().filter(|k| c.children.contains(&k.id) && k.status == "done").count();
-        s.push_str(&format!(" · subtasks {done}/{} done", c.children.len()));
+        let (done, of) = subtasks(c, all);
+        s.push_str(&format!(" · subtasks {done}/{of} done"));
     }
     if let Some(p) = c.parent {
         s.push_str(&format!(" · subtask of #card-{p}"));
     }
     s.push_str(&waits(c));
+    if let Some(reason) = &c.dropped {
+        s.push_str(&format!(" · {reason}"));
+    }
     if let Some(o) = &c.open {
-        let what = match o.kind {
-            SaidKind::Finished => "finished, not looked at yet",
-            SaidKind::Question => "open question",
-            SaidKind::Problem => "problem",
-            SaidKind::SentBack => "sent back",
-            SaidKind::Answer | SaidKind::Note => "",
-        };
-        s.push_str(&format!(" · {what} (#{} from {})", o.message, o.by));
+        s.push_str(&format!(" · {} (#{} from {})", open_as(o.kind), o.message, o.by));
     }
     s
+}
+
+/// What is open on a card, in words.
+pub fn open_as(kind: SaidKind) -> &'static str {
+    match kind {
+        SaidKind::Finished => "finished, not looked at yet",
+        SaidKind::Question => "open question",
+        SaidKind::Problem => "problem",
+        SaidKind::SentBack => "sent back",
+        SaidKind::Answer | SaidKind::Note => "",
+    }
+}
+
+/// How many of a card's subtasks are finished, and of how many (those dropped are in neither).
+pub fn subtasks(c: &Card, all: &[Card]) -> (usize, usize) {
+    let of: Vec<&Card> = all.iter().filter(|k| c.children.contains(&k.id) && k.dropped.is_none()).collect();
+    (of.iter().filter(|k| k.status == "done").count(), of.len())
+}
+
+/// The stage a card is in, as it is shown: one given up is not done.
+pub fn stage(c: &Card) -> &str {
+    if c.dropped.is_some() { "dropped" } else { &c.status }
 }
 
 /// `#card-N [status +flags] title (assignee)`.
 pub fn card_head(c: &Card) -> String {
     let who = c.assignee.as_deref().unwrap_or("unassigned");
     let flags: String = c.flags.iter().map(|f| format!(" +{f}")).collect();
-    format!("#card-{} [{}{flags}] {} ({who})", c.id, c.status, c.title)
+    format!("#card-{} [{}{flags}] {} ({who})", c.id, stage(c), c.title)
 }
 
 /// ` · waits on #card-A, #card-B` while the card waits on unfinished cards.
@@ -276,6 +294,38 @@ pub fn not_finished(c: &Card, all: &[Card]) -> Vec<String> {
             format!("not finished yet: {}{since}", format_card(w, all))
         })
         .collect()
+}
+
+/// For who adds `c`: the open cards its text names without a link either way, and how to link them.
+pub fn not_linked(c: &Card, all: &[Card]) -> Option<String> {
+    // everything that comes before it, or after it
+    let reach = |next: fn(&Card) -> &Vec<i64>| {
+        let mut seen = vec![c.id];
+        let mut i = 0;
+        while let Some(id) = seen.get(i).copied() {
+            let new = all.iter().filter(|x| x.id == id).flat_map(next).filter(|n| !seen.contains(n));
+            let new: Vec<i64> = new.copied().collect();
+            seen.extend(new);
+            i += 1;
+        }
+        seen
+    };
+    let linked = [reach(|x| &x.after), reach(|x| &x.unblocks)].concat();
+    let named: Vec<&Card> = all
+        .iter()
+        .filter(|x| x.status != "done" && !linked.contains(&x.id) && c.parent != Some(x.id) && x.parent != Some(c.id))
+        .filter(|x| [&c.title, &c.body].iter().any(|t| crate::fork::names_card(t, x.id)))
+        .collect();
+    if named.is_empty() {
+        return None;
+    }
+    let list = |of: fn(i64) -> String, by: &str| named.iter().map(|x| of(x.id)).collect::<Vec<_>>().join(by);
+    Some(format!(
+        "names {} without a link. If it cannot be finished before: quattro card link {} --after {}",
+        list(|id| format!("#card-{id}"), ", "),
+        c.id,
+        list(|id| id.to_string(), ",")
+    ))
 }
 
 /// Messages for a member that arrive while its turn is running (engines that take input mid-turn).
@@ -851,6 +901,40 @@ mod tests {
             false,
         );
         assert!(line.contains("[sent to web (delivered), x@pc (held)] hi"), "{line}");
+    }
+
+    /// A new card that names an open card without a link says so, and how to link it.
+    #[test]
+    fn a_new_card_hears_what_it_names_without_a_link() {
+        let db = crate::store::Store::memory();
+        let g = db.create_group("shop", "/p").unwrap().id;
+        let config = crate::store::MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        db.create_member(g, "lead", true, &config).unwrap();
+        let add = |body: &str, parent: Option<i64>, after: &[i64]| {
+            db.create_card(g, "Step", body, None, "lead", parent, after).unwrap().0.id
+        };
+        let hint = |id: i64| {
+            let all = db.cards(g).unwrap();
+            not_linked(all.iter().find(|c| c.id == id).unwrap(), &all)
+        };
+        let a = add("", None, &[]);
+        let b = add("", None, &[a]);
+        let other = add("", None, &[]);
+        let c = add(&format!("Uses #card-{a} and #card-{other}, not #card-{a}99."), None, &[]);
+        assert_eq!(
+            hint(c).unwrap(),
+            format!(
+                "names #card-{a}, #card-{other} without a link. If it cannot be finished before: quattro card link {c} \
+                 --after {a},{other}"
+            )
+        );
+        // linked, also through another card; its parent; itself; nothing named
+        assert_eq!(hint(add(&format!("#card-{a} #card-{b}"), None, &[b])), None);
+        assert_eq!(hint(add(&format!("part of #card-{other}"), Some(other), &[])), None);
+        assert_eq!(hint(b), None);
+        // finished
+        db.sql(&format!("UPDATE cards SET status = 'done' WHERE id IN ({a}, {other})"));
+        assert_eq!(hint(c), None);
     }
 
     #[test]

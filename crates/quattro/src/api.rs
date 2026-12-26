@@ -170,6 +170,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/members/{{name}}/{{action}}"), post(member_action))
         .route(&format!("{g}/reload"), post(reload))
         .route(&format!("{g}/now"), get(right_now))
+        .route(&format!("{g}/plan"), get(show_plan).post(write_plan))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
         .route(&format!("{g}/cards/{{id}}/facts"), get(card_facts))
@@ -1386,6 +1387,26 @@ async fn right_now(State(app): AppState, Path(key): Path<String>, Query(q): Quer
     let me = app.member(g.id, &q.member)?;
     let text = crate::right_now::text(&app.db(), &g, &me, true)?;
     ok(json!({ "text": text }))
+}
+
+/// The steps of a thread as `quattro plan` prints them (crate::plan).
+async fn show_plan(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let cards = app.db().cards_light(g.id)?;
+    ok(json!({ "text": crate::plan::show(&cards, g.project.is_some()) }))
+}
+
+#[derive(Deserialize)]
+struct PlanText {
+    by: Option<String>,
+    text: String,
+}
+
+/// Writes, changes and drops steps, all that the text says or nothing. Says what became of each line.
+async fn write_plan(State(app): AppState, Path(key): Path<String>, Json(b): Json<PlanText>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let by = b.by.as_deref().unwrap_or(BOSS);
+    ok(json!({ "text": crate::plan::write(&app, &g, by, &b.text)? }))
 }
 
 async fn show_card(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {

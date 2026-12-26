@@ -7,6 +7,8 @@ use std::fmt;
 
 use serde_json::{Value, json};
 
+use crate::model::Card;
+
 /// An error with a code the app can translate. Raised through anyhow; the API finds it in the chain.
 #[derive(Debug)]
 pub struct Coded {
@@ -255,29 +257,42 @@ impl Notice {
         notice
     }
 
-    /// A card is done, and `card`, begun before that by `member`, waits on nothing any more.
-    pub fn card_free(done: i64, card: i64, title: &str, member: &str) -> Self {
+    /// A card its assignee had begun is given up: they stop.
+    pub fn card_dropped(card: i64, title: &str, member: &str, by: &str, reason: &str) -> Self {
+        Self {
+            code: "card_dropped",
+            params: json!({ "card": card, "title": title, "member": member, "by": by, "reason": reason }),
+            text: format!("@{member} {by} dropped #card-{card} ({title}), it is not needed any more: {reason}"),
+        }
+    }
+
+    /// A card is done (or dropped), and `card`, begun before that by `member`, waits on nothing any more.
+    pub fn card_free(done: &Card, card: i64, title: &str, member: &str) -> Self {
+        let (done, dropped) = (done.id, done.dropped.is_some());
+        let is = if dropped { "dropped" } else { "done" };
         Self {
             code: "card_free",
-            params: json!({ "done": done, "card": card, "title": title, "member": member }),
+            params: json!({ "done": done, "dropped": dropped, "card": card, "title": title, "member": member }),
             text: format!(
-                "#card-{done} is done: #card-{card} ({title}), which {member} has begun, waits on nothing now."
+                "#card-{done} is {is}: #card-{card} ({title}), which {member} has begun, waits on nothing now."
             ),
         }
     }
 
-    /// A card is done, and `card` waited only on it: its assignee (`member`) can start; without
-    /// one, the lead is told.
-    pub fn card_ready(done: i64, card: i64, title: &str, member: Option<&str>) -> Self {
+    /// A card is done (or dropped), and `card` waited only on it: its assignee (`member`) can start;
+    /// without one, the lead is told.
+    pub fn card_ready(done: &Card, card: i64, title: &str, member: Option<&str>) -> Self {
+        let (done, dropped) = (done.id, done.dropped.is_some());
+        let is = if dropped { "dropped" } else { "done" };
         let text = match member {
-            Some(m) => format!("#card-{done} is done: @{m}, you can start #card-{card} ({title}) now."),
+            Some(m) => format!("#card-{done} is {is}: @{m}, you can start #card-{card} ({title}) now."),
             None => {
-                format!("#card-{done} is done: #card-{card} ({title}) can start now, but nobody is assigned to it.")
+                format!("#card-{done} is {is}: #card-{card} ({title}) can start now, but nobody is assigned to it.")
             }
         };
         Self {
             code: "card_ready",
-            params: json!({ "done": done, "card": card, "title": title, "member": member }),
+            params: json!({ "done": done, "dropped": dropped, "card": card, "title": title, "member": member }),
             text,
         }
     }

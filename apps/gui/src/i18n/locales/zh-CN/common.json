@@ -22,7 +22,8 @@
   "stage": {
     "todo": "待开始",
     "doing": "进行中",
-    "done": "已完成"
+    "done": "已完成",
+    "dropped": "已放弃"
   },
   "flag": {
     "blocked": "受阻",

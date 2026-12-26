@@ -354,15 +354,13 @@ pub fn post(app: &Arc<App>, group: &Group, sender: &str, text: &str, extra: &Mes
 pub fn change(app: &Arc<App>, group: &Group, by: &str, id: i64, mut patch: CardPatch) -> Result<Card> {
     let before = app.db().card(group.id, id)?;
     let lead = app.db().lead(group.id)?.name;
-    let closes = patch.status.as_deref() == Some("done") && before.status != "done";
+    let closes = (patch.status.as_deref() == Some("done") || patch.dropped.is_some()) && before.status != "done";
     let to_lead = patch.assignee.as_deref().is_some_and(|a| a.trim_start_matches('@') == lead);
     let handed = to_lead && by != lead && before.assignee.as_deref() == Some(by) && before.status != "done" && !closes;
     if !handed {
         let card = app.update_card(group.id, by, id, patch)?;
         if closes {
-            // (closing changes nothing of it: nobody waits)
-            let (app, group, by) = (app.clone(), group.clone(), by.to_string());
-            std::thread::spawn(move || closed(&app, &group, &by, id));
+            closed_later(app, group, by, vec![id]);
         }
         return Ok(card);
     }
@@ -373,6 +371,12 @@ pub fn change(app: &Arc<App>, group: &Group, by: &str, id: i64, mut patch: CardP
         keep(app, id, Moment::HandedIn, by, f);
     }
     Ok(card)
+}
+
+/// Keeps the facts of cards just closed (closing changes nothing of them: nobody waits).
+pub fn closed_later(app: &Arc<App>, group: &Group, by: &str, cards: Vec<i64>) {
+    let (app, group, by) = (app.clone(), group.clone(), by.to_string());
+    std::thread::spawn(move || cards.iter().for_each(|id| closed(&app, &group, &by, *id)));
 }
 
 fn closed(app: &App, group: &Group, by: &str, id: i64) {

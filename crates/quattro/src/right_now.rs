@@ -15,6 +15,8 @@ const LINES: usize = 6;
 const NAMES: usize = 12;
 /// With fewer finished tasks nobody can say what is long.
 const ENOUGH: usize = 12;
+/// From this many open tasks on, a thread's owner hears that nothing links them.
+const UNLINKED: usize = 3;
 /// How often members wake each other between two notes about it to the lead.
 pub const TELL_EVERY: i64 = 100;
 
@@ -175,6 +177,9 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
     p.list("In progress, but nobody is at work on it", lines.collect());
 
     behind(&mut p, &cards);
+    if g.project.is_some() && me.is_lead {
+        no_links(&mut p, &cards);
+    }
     if all {
         // (a wake-up has them in a part of their own)
         p.list("Open threads", threads.iter().map(|(id, t, w)| crate::prompts::format_work(*id, t, w)).collect());
@@ -257,6 +262,18 @@ fn behind(p: &mut Page, cards: &[Card]) {
     let most: Vec<String> = on.iter().take(3).map(|(id, n)| format!("#card-{id} ({n})")).collect();
     let head = if on.len() > 3 { "most of them on" } else { "on" };
     p.text.push_str(&format!("Wait on other tasks: {}, {head} {}\n", waiting.len(), most.join(", ")));
+}
+
+/// For a thread's owner: several open tasks and not one link, so the map cannot show a way. A link
+/// to a finished task counts: then there is a way, and these are its last steps.
+fn no_links(p: &mut Page, cards: &[Card]) {
+    let open: Vec<&Card> = cards.iter().filter(|c| c.status != "done").collect();
+    let tasks = open.iter().filter(|c| c.parent.is_none()).count();
+    if tasks < UNLINKED || open.iter().any(|c| !c.after.is_empty() || !c.unblocks.is_empty()) {
+        return;
+    }
+    let how = if p.all { ". If one cannot be finished before another: `quattro card link ID --after A,B`" } else { "" };
+    p.text.push_str(&format!("{tasks} tasks, no links between them{how}\n"));
 }
 
 /// For who is in a thread: the project's other open threads, those with somebody at work first.
@@ -395,7 +412,8 @@ mod tests {
         b.turn(g, "theo", Some(proof), 12, true);
         b.turn(g, "nils", None, 3, true);
         let texts = b.doing("Texts for members, half as long", "iris");
-        let open = CardOpen { kind: SaidKind::Finished, by: "iris".into(), message: 812, at: before(25) };
+        let open =
+            CardOpen { kind: SaidKind::Finished, by: "iris".into(), message: 812, text: String::new(), at: before(25) };
         b.db.sql(&format!("UPDATE cards SET open = '{}' WHERE id = {texts}", serde_json::to_string(&open).unwrap()));
         let stale = b.doing("Changes of other threads in the panel", "june");
         b.card("Try the whole on a Mac", Some("tess"), &[crash, pause]);
@@ -452,6 +470,31 @@ mod tests {
         assert!(text.contains(&format!("#card-{first} First (nobody has it) · 140 tasks wait on it")), "{text}");
         let all = b.text(b.g.id, true);
         assert!(!all.contains("more\n") && all.contains("member39") && all.contains("Later 139"), "{all}");
+    }
+
+    /// A thread's owner hears that nothing links its tasks; from three on, and not in the main chat.
+    #[test]
+    fn an_owner_hears_that_its_tasks_have_no_links() {
+        let b = Board::new(&[]);
+        let thread = b.db.begin_thread(b.g.id, "Search", true, None).unwrap().id;
+        let add = |g: i64, after: &[i64]| b.db.create_card(g, "Step", "", None, "lead", None, after).unwrap().0.id;
+        let first = add(thread, &[]);
+        add(thread, &[]);
+        assert!(!b.text(thread, true).contains("no links"));
+        let last = add(thread, &[]);
+        assert!(b.text(thread, false).contains("\n3 tasks, no links between them\n"));
+        assert!(b.text(thread, true).contains("3 tasks, no links between them. If one cannot be finished before"));
+        for _ in 0..3 {
+            add(b.g.id, &[]);
+        }
+        assert!(!b.text(b.g.id, true).contains("no links"), "the main chat has no map");
+        // one link is enough, also to a task that is finished by now
+        let link = crate::store::CardPatch { link: Some(vec![first]), ..Default::default() };
+        b.db.update_card(thread, last, &link).unwrap();
+        assert!(!b.text(thread, true).contains("no links"));
+        add(thread, &[]);
+        b.status(first, "done");
+        assert!(!b.text(thread, true).contains("no links"));
     }
 
     /// An owner has its own thread in full and the others in a line; the main chat sees who is at

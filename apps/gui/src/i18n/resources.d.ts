@@ -681,6 +681,7 @@ export interface Resources {
       "todo": "To do";
       "doing": "In progress";
       "done": "Done";
+      "dropped": "Dropped";
     };
     "flag": {
       "blocked": "Blocked";
@@ -1091,6 +1092,10 @@ export interface Resources {
     "card_ready": "#card-{{done}} is done; {{member}} can start #card-{{card}} ({{title}})";
     "card_free": "#card-{{done}} is done; #card-{{card}} ({{title}}), which {{member}} has begun, waits on nothing now";
     "card_ready_nobody": "#card-{{done}} is done; #card-{{card}} ({{title}}) is ready to assign";
+    "card_ready_dropped": "#card-{{done}} is dropped; {{member}} can start #card-{{card}} ({{title}})";
+    "card_free_dropped": "#card-{{done}} is dropped; #card-{{card}} ({{title}}), which {{member}} has begun, waits on nothing now";
+    "card_ready_nobody_dropped": "#card-{{done}} is dropped; #card-{{card}} ({{title}}) is ready to assign";
+    "card_dropped": "{{by}} dropped #card-{{card}} ({{title}}): {{reason}}";
     "card_children_done": "All subtasks of #card-{{card}} ({{title}}) are done; ready for lead review";
     "reloaded": "{{member}} reloaded MCP servers and skills and resumed";
     "library_renamed": "{{by}} renamed “{{from}}” to “{{to}}”";
@@ -1155,6 +1160,7 @@ export interface Resources {
       "turn_failed": "Turn failed";
       "card_ready": "Task ready";
       "card_free": "Task no longer waits";
+      "card_dropped": "Task dropped";
       "card_assigned": "Task assigned";
       "card_children_done": "All subtasks done";
       "reloaded": "Reloaded";
@@ -1485,6 +1491,7 @@ export interface Resources {
       "finished": "Finished";
     };
     "noBody": "No description yet";
+    "whyDropped": "Why it was dropped";
     "related": "Related messages";
     "relatedRecent": "Only the latest";
     "relatedAll_one": "Show all {{count}}";
