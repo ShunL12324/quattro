@@ -1,0 +1,394 @@
+// The hooded little ones as shapes: a very large head in a hood with a face of dark glass, a bean of a body, short arms
+// and feet. What somebody wears on the head and one soft colour tell who it is, after their face in chat
+// (design/people). A figure is one mesh with a few joints; what it can hold is part of it, too small to be seen until a
+// pose takes it out.
+// Units: a figure stands at 0,0,0, about 1 high, and looks to z. "A" is the side at +x, "B" the one at -x.
+import {
+  BoxGeometry,
+  BufferAttribute,
+  type BufferGeometry,
+  CapsuleGeometry,
+  CatmullRomCurve3,
+  Color,
+  CylinderGeometry,
+  ExtrudeGeometry,
+  LatheGeometry,
+  Shape,
+  SphereGeometry,
+  TubeGeometry,
+  Vector2,
+  Vector3,
+} from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+import { HOODS, MASK, type Spot, surface } from "./figures-clay";
+
+export const JOINTS = [
+  ...["body", "head", "armA", "armB", "handA", "handB", "legA", "legB"],
+  ...["eyes", "glad", "shut", "brows"],
+  ...["laptop", "book", "gear", "sign", "mark", "folder", "glass", "zed", "zed2"],
+  ...["bit0", "bit1", "bit2", "bit3", "bit4", "bit5", "bit6", "bit7"],
+] as const;
+export type Joint = (typeof JOINTS)[number];
+
+/** Where the joints are when somebody just stands. */
+export const HIP = 0.12;
+export const NECK = 0.33;
+export const SHOULDER = [0.12, 0.29] as const;
+export const ARM = 0.15;
+/** The middle of the head above the neck. */
+export const FACE = 0.27;
+
+// (materials of a picture, not colours of the interface; yellow and red are only for "needs you" and "stuck")
+const INK = "#23262e";
+const GLASS = "#20242e";
+const LIT = "#f3faff";
+const WHITE = "#ffffff";
+const PAPER = "#f4f7fb";
+const BLUE = "#3d96ee";
+const YELLOW = "#ffc42e";
+const RED = "#ee3f45";
+const MINT = "#36b98c";
+const BITS = [BLUE, MINT, "#b9a3ff", PAPER, MINT, BLUE, PAPER, "#b9a3ff"];
+
+interface Look {
+  color: string;
+  /** Hands, feet and the inside of ears. */
+  light: string;
+  /** The hat, horns, leaves or wool. */
+  second?: string;
+  wide?: number;
+  tall?: number;
+}
+const LOOKS: Record<string, Look> = {
+  lin: { color: "#b4bfd6", light: "#dfe6f2" },
+  dawei: { color: "#94bfe0", light: "#cfe4f4", second: "#5f8fbd", wide: 1.08 },
+  xiaoyu: { color: "#8ddbb2", light: "#cdf2de", tall: 0.95 },
+  hao: { color: "#f3c3a6", light: "#fbe3d5", second: "#74b87c", tall: 1.02 },
+  chen: { color: "#b5a2e2", light: "#dfd5f6", second: "#8571bd", wide: 1.05, tall: 0.97 },
+  yan: { color: "#d9a5dc", light: "#f1d8f2" },
+  mei: { color: "#e9edf5", light: "#c4cfe0" },
+  jun: { color: "#7f89ad", light: "#c9d0e4" },
+  tao: { color: "#8fd5e6", light: "#d2f0f6", second: "#4d9fc0", wide: 1.05 },
+  rui: { color: "#f2b8d8", light: "#fbdfee", tall: 0.95 },
+  bo: { color: "#6f9a97", light: "#b5d0cc", second: "#e6ddd0", wide: 1.1, tall: 1.02 },
+  fang: { color: "#4fb8ab", light: "#b3e4dd", second: "#e3efee" },
+};
+export const KNOWN = Object.keys(LOOKS);
+
+const paint = new Color();
+/** How a part takes the light: matt cloth, glass that shines, or a light of its own. */
+type Finish = "matt" | "glass" | "lit";
+
+class Made {
+  private parts: BufferGeometry[] = [];
+  /** Puts a shape at a joint. `dark`: how much light is lost at a height, as where a body goes into the neck. */
+  add(joint: Joint, color: string, g: BufferGeometry, finish: Finish = "matt", dark?: (y: number) => number) {
+    const n = g.attributes.position.count;
+    const [colors, joints] = [new Uint8Array(n * 4), new Uint8Array(n * 4)];
+    const weights = new Uint8Array(n * 4);
+    paint.set(color);
+    for (let i = 0; i < n; i++) {
+      const k = 1 - (dark?.(g.attributes.position.getY(i)) ?? 0);
+      // (stored as roots: 8 bits are too coarse for dark colours otherwise)
+      for (const [c, v] of [paint.r, paint.g, paint.b].entries())
+        colors[i * 4 + c] = Math.round(255 * Math.sqrt(v * k));
+      colors[i * 4 + 3] = finish === "lit" ? 255 : finish === "glass" ? 128 : 0;
+      joints[i * 4] = JOINTS.indexOf(joint);
+      weights[i * 4] = 255;
+    }
+    g.setAttribute("look", new BufferAttribute(colors, 4, true));
+    g.setAttribute("skinIndex", new BufferAttribute(joints, 4));
+    g.setAttribute("skinWeight", new BufferAttribute(weights, 4, true));
+    for (const k of ["uv", "uv1"]) g.deleteAttribute(k);
+    // (some shapes come without a list of corners, and all must be alike to become one)
+    if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
+    this.parts.push(g);
+  }
+  done() {
+    const g = mergeGeometries(this.parts);
+    for (const p of this.parts) p.dispose();
+    return g;
+  }
+}
+
+const ball = (r: Spot, [x, y, z]: Spot, fine = 14) =>
+  new SphereGeometry(1, fine, Math.ceil(fine * 0.7)).scale(...r).translate(x, y, z);
+const tube = (points: Spot[], r: number, round = 7) =>
+  new TubeGeometry(new CatmullRomCurve3(points.map((p) => new Vector3(...p))), points.length * 4, r, round);
+/** A tube with round ends. */
+const cord = (points: Spot[], r: number) =>
+  mergeGeometries([tube(points, r), ball([r, r, r], points[0], 8), ball([r, r, r], points[points.length - 1], 8)]);
+const smooth = (a: number, b: number, x: number) => {
+  const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+/** A flat thing with round corners, its middle at 0,0,0. */
+function slab(w: number, h: number, d: number, r: number) {
+  const [x, y] = [w / 2, h / 2];
+  const s = new Shape()
+    .moveTo(-x + r, -y)
+    .absarc(x - r, -y + r, r, -Math.PI / 2, 0)
+    .absarc(x - r, y - r, r, 0, Math.PI / 2)
+    .absarc(-x + r, y - r, r, Math.PI / 2, Math.PI)
+    .absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5);
+  const b = Math.min(0.012, d / 3);
+  return new ExtrudeGeometry(s, {
+    ...{ depth: d - 2 * b, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 2, curveSegments: 5 },
+  }).translate(0, 0, -d / 2 + b);
+}
+
+// ---- the body
+
+const girth = (y: number) =>
+  y < 0.17 ? 0.17 * Math.sqrt(Math.max(0, 1 - ((0.17 - y) / 0.125) ** 2)) : 0.17 - 0.06 * smooth(0.17, 0.38, y);
+
+function body(m: Made, l: Look) {
+  const wide = l.wide ?? 1;
+  const points = Array.from({ length: 22 }, (_, i) => {
+    const y = 0.046 + (0.334 * i) / 21;
+    return new Vector2(Math.max(0.001, girth(y)), y - HIP);
+  });
+  const bean = new LatheGeometry(points, 28).scale(wide, 1, wide * 0.92);
+  m.add("body", l.color, bean, "matt", (y) => 0.34 * smooth(0.13, 0.22, y));
+  for (const [arm, hand, leg] of [
+    ["armA", "handA", "legA"],
+    ["armB", "handB", "legB"],
+  ] as const) {
+    m.add(arm, l.color, new CapsuleGeometry(0.052, ARM - 0.02, 5, 12).translate(0, 0.01 - ARM / 2, 0));
+    m.add(hand, l.light, ball([0.06, 0.06, 0.06], [0, 0, 0], 18));
+    m.add(leg, l.color, new CapsuleGeometry(0.06, 0.03, 4, 12).translate(0, -0.03, 0));
+    m.add(leg, l.light, ball([0.07, 0.046, 0.095], [0, -HIP + 0.046, 0.026], 14));
+  }
+}
+
+// ---- the head
+
+/** The surface of the dark glass at x, y from the middle of the head. */
+const glass = (x: number, y: number) => {
+  const [rx, ry, rz] = MASK.r;
+  return MASK.z + rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - ((y - MASK.y) / ry) ** 2));
+};
+/** Where an eye is, from the middle of the head. */
+export const EYE = [0.105, -0.045] as const;
+const bow = (s: number, up: number): Spot[] =>
+  [-1, -0.6, 0, 0.6, 1].map((t) => {
+    const [x, y] = [s * EYE[0] + t * 0.054, EYE[1] + up * (0.5 - t * t)];
+    return [x, y, glass(x, y) + 0.004];
+  });
+
+const clay = new Map<string, BufferGeometry>();
+function shaped(name: string, make: () => BufferGeometry) {
+  let g = clay.get(name);
+  if (!g) clay.set(name, (g = make()));
+  return g.clone().translate(0, FACE, 0);
+}
+function head(m: Made, figure: string, l: Look) {
+  const { hood, second } = HOODS[figure];
+  const seen = (y: number) => 0.2 * smooth(FACE + 0.05, FACE - 0.3, y);
+  m.add(
+    "head",
+    l.color,
+    shaped(figure, () => surface(hood())),
+    "matt",
+    seen,
+  );
+  if (second)
+    m.add(
+      "head",
+      l.second!,
+      shaped(`${figure} 2`, () => surface(second())),
+    );
+  if (figure === "tao") m.add("head", WHITE, ball([0.115, 0.11, 0.115], [0, FACE + 0.46, -0.02], 18));
+  for (const s of [-1, 1]) {
+    if (figure === "mei") m.add("head", l.light, ball([0.08, 0.08, 0.03], [s * 0.253, FACE + 0.275, 0.045], 16));
+    if (figure === "jun")
+      m.add(
+        "head",
+        l.light,
+        cord(
+          [
+            [s * 0.205, FACE + 0.26, 0.085],
+            [s * 0.245, FACE + 0.35, 0.035],
+          ],
+          0.032,
+        ),
+      );
+    if (figure === "yan") m.add("head", l.light, ball([0.055, 0.13, 0.03], [s * 0.468, FACE - 0.1, 0.104], 16));
+  }
+
+  const [rx, ry, rz] = MASK.r;
+  m.add("head", GLASS, ball([rx, ry, rz], [0, FACE + MASK.y, MASK.z], 34), "glass");
+  // (a window mirrored in the glass)
+  const shine = [0, 0.5, 1].map((t): Spot => {
+    const [x, y] = [-0.17 + t * 0.075, MASK.y + 0.075 + 0.04 * Math.sin(t * 1.5)];
+    return [x, FACE + y, glass(x, y) - 0.004];
+  });
+  m.add("head", "#6d7689", cord(shine, 0.011), "lit");
+  for (const s of [-1, 1]) {
+    const [x, y] = [s * EYE[0], EYE[1]];
+    m.add("eyes", LIT, ball([0.05, 0.072, 0.018], [x, y, glass(x, y)], 18), "lit");
+    m.add("glad", LIT, cord(bow(s, 0.066), 0.0195), "lit");
+    m.add("shut", LIT, cord(bow(s, -0.042), 0.0175), "lit");
+    // (high towards the middle: worried)
+    const brow = [0, 1].map((t): Spot => {
+      const [bx, by] = [s * (0.06 + t * 0.085), 0.076 - t * 0.045];
+      return [bx, by, glass(bx, by) + 0.003];
+    });
+    m.add("brows", LIT, cord(brow, 0.0135), "lit");
+  }
+}
+
+// ---- what they hold
+
+function letter(points: Spot[], r: number, dot?: Spot) {
+  const line = cord(points, r);
+  return dot ? mergeGeometries([line, ball([r * 1.25, r * 1.25, r * 1.1], dot, 10)]) : line;
+}
+function things(m: Made) {
+  // a laptop: 0,0,0 is its hinge, the keys are towards the person (-z), the lid looks to the viewer
+  m.add(
+    "laptop",
+    "#c9d1dc",
+    slab(0.36, 0.22, 0.022, 0.025)
+      .rotateX(-Math.PI / 2)
+      .translate(0, 0, -0.11),
+  );
+  m.add("laptop", "#e8edf4", slab(0.36, 0.23, 0.022, 0.025).rotateX(0.25).translate(0, 0.115, 0.03));
+  m.add("laptop", BLUE, ball([0.03, 0.03, 0.006], [0, 0.115, 0.044], 14).rotateX(0));
+  // a book, open towards the person
+  for (const s of [-1, 1]) {
+    m.add(
+      "book",
+      BLUE,
+      slab(0.19, 0.25, 0.02, 0.02)
+        .translate(s * 0.095, 0, 0)
+        .rotateY(s * 0.3),
+    );
+    m.add(
+      "book",
+      WHITE,
+      slab(0.175, 0.25, 0.034, 0.012)
+        .translate(s * 0.09, 0.02, -0.024)
+        .rotateY(s * 0.3),
+    );
+  }
+  // a wheel with teeth
+  const teeth = new Shape();
+  for (let i = 0; i <= 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    const r = i % 4 < 2 ? 0.19 : 0.142;
+    teeth[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const hole = new Shape().absarc(0, 0, 0.06, 0, Math.PI * 2);
+  teeth.holes.push(hole);
+  const wheel = { depth: 0.035, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 14 };
+  m.add("gear", BLUE, new ExtrudeGeometry(teeth, wheel).translate(0, 0, -0.02));
+  // a yellow sign with a question
+  m.add("sign", "#dfe5ee", new CylinderGeometry(0.016, 0.016, 0.42, 8).translate(0, 0.13, 0));
+  m.add("sign", YELLOW, slab(0.36, 0.36, 0.045, 0.09).translate(0, 0.45, 0));
+  const hook = Array.from({ length: 8 }, (_, i): Spot => {
+    const a = Math.PI * (1.02 - (i / 7) * 1.25);
+    return [0.062 * Math.cos(a), 0.5 + 0.062 * Math.sin(a), 0.028];
+  });
+  m.add("sign", INK, letter([...hook, [0.004, 0.43, 0.028], [0, 0.405, 0.028]], 0.021, [0, 0.345, 0.028]));
+  // a red ball with an "!"
+  m.add("mark", RED, ball([0.125, 0.125, 0.05], [0, 0, 0], 22));
+  m.add(
+    "mark",
+    "#ffffff",
+    letter(
+      [
+        [0, 0.066, 0.046],
+        [0, -0.012, 0.052],
+      ],
+      0.0185,
+      [0, -0.064, 0.046],
+    ),
+  );
+  // a folder, ticked
+  m.add("folder", PAPER, slab(0.36, 0.26, 0.04, 0.035));
+  m.add("folder", PAPER, slab(0.15, 0.07, 0.04, 0.025).translate(-0.095, 0.13, 0));
+  m.add(
+    "folder",
+    MINT,
+    cord(
+      [
+        [-0.075, 0, 0.026],
+        [-0.02, -0.055, 0.026],
+        [0.085, 0.06, 0.026],
+      ],
+      0.02,
+    ),
+  );
+  // an hourglass
+  for (const s of [-1, 1]) {
+    m.add("glass", "#8b6fd0", new CylinderGeometry(0.1, 0.1, 0.03, 18).translate(0, s * 0.145, 0));
+    const bulb = [0, 0.03, 0.06, 0.09, 0.115, 0.135].map((y) => new Vector2(0.018 + 0.062 * smooth(0, 0.08, y), s * y));
+    m.add("glass", "#e4ebf7", new LatheGeometry(s > 0 ? bulb : bulb.reverse(), 16));
+  }
+  m.add("glass", "#a68fe0", ball([0.078, 0.062, 0.078], [0, -0.075, 0.008], 14));
+  // sleep
+  for (const [z, k] of [
+    ["zed", 1],
+    ["zed2", 0.68],
+  ] as const) {
+    const q = 0.075 * k;
+    m.add(
+      z,
+      "#9db4d6",
+      cord(
+        [
+          [-q, q, 0],
+          [q, q, 0],
+        ],
+        0.026 * k,
+      ),
+    );
+    m.add(
+      z,
+      "#9db4d6",
+      cord(
+        [
+          [q, q, 0],
+          [-q, -q, 0],
+        ],
+        0.026 * k,
+      ),
+    );
+    m.add(
+      z,
+      "#9db4d6",
+      cord(
+        [
+          [-q, -q, 0],
+          [q, -q, 0],
+        ],
+        0.026 * k,
+      ),
+    );
+  }
+  BITS.forEach((c, i) =>
+    m.add(
+      `bit${i}` as Joint,
+      c,
+      i % 2 ? new BoxGeometry(0.06, 0.035, 0.012) : ball([0.024, 0.024, 0.024], [0, 0, 0], 8),
+    ),
+  );
+}
+
+const made = new Map<string, BufferGeometry>();
+/** The shape of a figure, made when it is first asked for. */
+export function shapeOf(figure: string): BufferGeometry {
+  let g = made.get(figure);
+  if (!g) {
+    const m = new Made();
+    const l = LOOKS[figure];
+    body(m, l);
+    head(m, figure, l);
+    things(m);
+    made.set(figure, (g = m.done()));
+  }
+  return g;
+}
+export const sizeOf = (figure: string) => LOOKS[figure].tall ?? 1;
