@@ -909,6 +909,7 @@ index 81c0f4a..5d11e90 100644
     helperFailed,
     toBoss,
     pauseProject,
+    card: (id, more) => event("card", { card: Object.assign(cards.find((c) => c.id === id), more) }),
     update: (waits_for) => send({ kind: "draining", waits_for }),
   };
 })();
