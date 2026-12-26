@@ -19,7 +19,8 @@ export function Seg<T extends string>({
   label,
 }: {
   options: SegOption<T>[];
-  value: T;
+  /** null: none is open, and a press opens any */
+  value: T | null;
   onChange: (v: T) => void;
   /** the chosen one is pressed once more */
   onAgain?: () => void;
@@ -39,11 +40,12 @@ export function Seg<T extends string>({
     const before = shown.current;
     shown.current = value;
     if (!seg || before === value) return;
-    const pick = (v: string) => seg.querySelector<HTMLElement>(`button[data-v="${CSS.escape(v)}"]`);
+    const pick = (v: string | null) =>
+      v !== null && seg.querySelector<HTMLElement>(`button[data-v="${CSS.escape(v)}"]`);
     const target = pick(value);
     // A second press continues from the in-flight indicator.
     const moving = seg.querySelector<HTMLElement>(":scope > .thumb");
-    const first = (moving ?? pick(before))?.getBoundingClientRect();
+    const first = (moving || pick(before) || null)?.getBoundingClientRect();
     seg.querySelectorAll(":scope > .thumb").forEach((t) => t.remove());
     seg.removeAttribute("data-sliding");
     if (!target || !first?.width || !target.offsetWidth) return;
@@ -93,14 +95,14 @@ export function Seg<T extends string>({
         if (options[i].value !== value) onChange(options[i].value);
       }}
     >
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={o.value}
           data-v={o.value}
           className={o.value === value ? "on" : ""}
           aria-pressed={o.value === value}
           role="tab"
-          tabIndex={o.value === value ? 0 : -1}
+          tabIndex={o.value === value || (value === null && i === 0) ? 0 : -1}
           aria-selected={o.value === value}
           onPointerDown={(e) => {
             chosen.current = value;

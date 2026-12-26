@@ -23,7 +23,6 @@ const SUBTASKS = 20;
 export function TaskRow({
   card,
   cards,
-  thread,
   members,
   forms,
   busy,
@@ -32,8 +31,6 @@ export function TaskRow({
   cards: Card[];
   members: Teammate[];
   forms: Record<string, string>;
-  /** The name of its thread, among those of other threads. */
-  thread?: string;
   /** Members working now (`<group>:<name>`). */
   busy: Set<string>;
 }) {
@@ -279,7 +276,7 @@ export function TaskRow({
               setMenu({ cardId: card.id, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
             }
           }}
-          {...tip([`#${card.id}  ${card.title}`, thread, owner].filter(Boolean).join(" · "))}
+          {...tip([`#${card.id}  ${card.title}`, owner].filter(Boolean).join(" · "))}
         >
           <span className="task-ring-box" aria-hidden="true">
             {done ? (
@@ -302,11 +299,7 @@ export function TaskRow({
             </small>
           )}
           <span className="task-owner">
-            {thread ? (
-              <small className="task-thread clip">{thread}</small>
-            ) : (
-              card.assignee && <small>{shownName(card.assignee)}</small>
-            )}
+            {card.assignee && <small>{shownName(card.assignee)}</small>}
             {card.assignee && <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} />}
           </span>
         </button>

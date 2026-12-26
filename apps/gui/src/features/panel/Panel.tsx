@@ -108,10 +108,10 @@ const WorkList = memo(function WorkList({ project }: { project: number }) {
           fill
           className="panel-tabs"
           label={t("tabs.label")}
-          value={tab}
+          value={folded ? null : tab}
           onChange={actions.showTab}
-          // the open one again folds them to their row, and back
-          onAgain={() => actions.foldTabs(!folded)}
+          // the open one again folds them to their row; there none is open, and any opens them
+          onAgain={() => actions.foldTabs(true)}
           options={shown.map((v) => {
             const label = t(`tabs.${v}`);
             return {

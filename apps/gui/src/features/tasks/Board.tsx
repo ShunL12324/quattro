@@ -1,7 +1,7 @@
 // The Silver task board: all-done completion dial when every task is finished, stages
 // (进行中 / 待开始 / 已完成) with counts and fold toggles,
 // and landing choreography when a task finishes.
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -42,7 +42,10 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
     ),
   );
   const threads = useMemo(() => JSON.parse(names) as Record<number, string>, [names]);
-  const stages = useMemo(() => ORDER.map((st) => [st, stageCards(cards, st)] as const), [cards]);
+  const stages = useMemo(
+    () => ORDER.map((st) => [st, byThread(stageCards(cards, st), threads)] as const),
+    [cards, threads],
+  );
   const total = stages.reduce((n, [, list]) => n + list.length, 0);
   const done = stages.find(([st]) => st === "done")![1].length;
   const all = total > 0 && done === total;
@@ -84,16 +87,13 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
             </div>
             <Unfold open={open && shown.length > 0}>
               <div className="board-stage-list">
-                {shown.map((c) => (
-                  <TaskRow
-                    key={c.id}
-                    card={c}
-                    cards={cards}
-                    thread={threads[c.group_id]}
-                    members={members}
-                    forms={forms}
-                    busy={busy}
-                  />
+                {shown.map((c, i) => (
+                  <Fragment key={c.id}>
+                    {threads[c.group_id] && c.group_id !== shown[i - 1]?.group_id && (
+                      <h4 className="task-thread clip">{threads[c.group_id]}</h4>
+                    )}
+                    <TaskRow card={c} cards={cards} members={members} forms={forms} busy={busy} />
+                  </Fragment>
                 ))}
                 <ShowMore
                   left={list.length - shown.length}
@@ -107,6 +107,18 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
       })}
     </section>
   );
+}
+
+/** The cards of a thread together, the threads in the order of their first card; before them those with no thread's
+ *  name to stand under (Headquarters' own, and all in a thread). */
+function byThread(cards: Card[], threads: Record<number, string>): Card[] {
+  const groups = new Map<number, Card[]>([[0, []]]);
+  for (const c of cards) {
+    const key = threads[c.group_id] ? c.group_id : 0;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(c);
+  }
+  return [...groups.values()].flat();
 }
 
 /** A number that rolls its changed digits (motion.ts `roll`) instead of jumping. */
