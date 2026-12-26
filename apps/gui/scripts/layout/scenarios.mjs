@@ -227,56 +227,39 @@ export const SCENARIOS = [
     },
   },
   {
-    // a room for each thread somebody is at; a click on one is back in the conversation
-    name: "threads: the office",
+    // the threads somebody is at, by name; a click on one is back in the conversation
+    name: "members: the space",
     threads: "tasks",
     run: async ({ page, snap }) => {
       const out = [];
-      const fail = (detail) => out.push({ check: "office", detail });
+      const fail = (detail) => out.push({ check: "space", detail });
       await view(page, "members");
-      const band = page.locator(".band:visible");
-      const places = band.locator(".band-place, .band-group");
-      await places.first().waitFor();
+      const space = page.locator(".space:visible");
+      // (a name without room is there, but hidden)
+      const names = space.locator(".space-zone:visible");
+      await names.first().waitFor();
       await page.waitForTimeout(600);
       out.push(...(await snap(await checks(page, all(".team-surface")))));
-      // every word on the floor is in it
-      const wide = await band.evaluate((el) => {
+      // every word that shows is inside the picture
+      const wide = await space.evaluate((el) => {
         const b = el.getBoundingClientRect();
-        return [...el.querySelectorAll(".band-tag, .band-place")].filter((tag) => {
-          const t = tag.getBoundingClientRect();
+        return [...el.querySelectorAll(".space-zone, .space-tag")].filter((word) => {
+          const t = word.getBoundingClientRect();
           return (
-            t.width && (t.left < b.left - 1 || t.right > b.right + 1 || t.top < b.top - 1 || t.bottom > b.bottom + 1)
+            getComputedStyle(word).visibility !== "hidden" &&
+            (t.left < b.left - 1 || t.right > b.right + 1 || t.top < b.top - 1 || t.bottom > b.bottom + 1)
           );
         }).length;
       });
-      if (wide) fail(`${wide} names reach out of the floor`);
-      // the app's own motion setting stops the figures, and lets them go on
-      const drawn = (motion) =>
-        page.evaluate(async (value) => {
-          const root = document.documentElement;
-          const [was, proto] = [root.dataset.motion, WebGL2RenderingContext.prototype];
-          const { clear } = proto;
-          let count = 0;
-          root.dataset.motion = value;
-          await new Promise((done) => setTimeout(done, 200));
-          proto.clear = function (...args) {
-            count++;
-            return clear.apply(this, args);
-          };
-          await new Promise((done) => setTimeout(done, 600));
-          proto.clear = clear;
-          root.dataset.motion = was;
-          return count;
-        }, motion);
-      if (!(await drawn("full"))) fail("nobody at work moves");
-      if (await drawn("reduce")) fail("the figures move although motion is reduced");
-      const place = places.first();
-      const title = await place.locator(".band-title").textContent();
-      // (on a small floor a title without room is hidden)
-      await place.locator(".band-title").evaluate((button) => button.click());
+      if (wide) fail(`${wide} names reach out of the picture`);
+      // (a shortened name has the whole one as its description)
+      const title = await names
+        .first()
+        .evaluate((el) => el.getAttribute("aria-description") ?? el.querySelector("b").textContent);
+      await names.first().click();
       await page.waitForTimeout(500);
       const head = await page.locator(".group-head:visible h2").innerText();
-      if (!head.includes(title)) fail(`the desks of "${title}" open "${head}"`);
+      if (!head.includes(title)) fail(`"${title}" in the space opens "${head}"`);
       // to another project and back, twice: no thread column stays behind
       const here = await page.locator(".rail .group-row.selected").getAttribute("data-group");
       for (let round = 0; round < 2; round++) {
