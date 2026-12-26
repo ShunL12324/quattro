@@ -52,12 +52,12 @@
       ${run.recent.map(activity).join("")}</div></details>`;
   const requests = [
     {
-      question: "同名附件存入资料库时，怎么处理？",
+      question: "同名附件存入知识库时，怎么处理？",
       context: "建议保留两份，避免把不同成员的同名文件当成同一份。资料浏览和编辑可以先上线。",
       choices: ["保留两份，自动编号", "覆盖并保留旧版本"],
     },
     {
-      question: "需要把旧项目的附件一起迁入资料库吗？",
+      question: "需要把旧项目的附件一起迁入知识库吗？",
       context: "建议先迁移最近一个月的附件，确认文件能正常打开后，再处理更早的记录。",
       choices: ["先迁移最近一个月", "迁移全部附件", "只保存新附件"],
     },
@@ -259,8 +259,8 @@
       ${system("kai 继续 #103", "clock", "14:11 定时唤醒 · 复查两台电脑上的资料版本。")}
       ${message("lead", `知识库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 @mira 和 @kai 分别验证。`, "14:12")}
       ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14", "", "", page !== "story")}
-      ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}${tool("library", "存入知识库", "save", "save-file mini")}</div>`)}
-      ${page === "story" ? "" : system("mira 将「四季布偶.svg」存入知识库", "file")}
+      ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}</div>`)}
+      ${page === "story" ? "" : system("Mira 将「四季布偶.svg」存入知识库", "file")}
       ${
         page === "story"
           ? ""
