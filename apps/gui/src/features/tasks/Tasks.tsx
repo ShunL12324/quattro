@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { stageCards } from "../../lib/cards";
 import { actions, finishedCards, projectCards, useStore } from "../../lib/store";
 import { takesWork } from "../../lib/threads";
 import { QuietLine } from "../../ui/QuietLine";
 import { TasksHead } from "../panel/heads";
 import { Pane } from "../panel/TabPane";
 import { Board } from "./Board";
+import { Dropped } from "./Dropped";
 import { Finished } from "./Finished";
 import { NewTaskDialog } from "./NewTaskDialog";
 
@@ -18,6 +20,7 @@ export function Tasks({ groupId }: { groupId: number }) {
   const groups = useStore((s) => s.groups);
   const cards = useMemo(() => projectCards({ groups, cards: all }, groupId), [groups, all, groupId]);
   const finished = useMemo(() => finishedCards({ groups, cards: all }, groupId), [groups, all, groupId]);
+  const dropped = useMemo(() => stageCards(cards, "dropped"), [cards]);
   const working = cards.some((c) => c.status !== "done");
   const [looking, setLooking] = useState(false);
   const open = takesWork(groups, groupId);
@@ -39,13 +42,16 @@ export function Tasks({ groupId }: { groupId: number }) {
           {working ? (
             <Board groupId={groupId} cards={cards} done={finished.length} />
           ) : (
-            <p className="panel-note">{t(finished.length ? "allDone" : "note")}</p>
+            (finished.length > 0 || !dropped.length) && (
+              <p className="panel-note">{t(finished.length ? "allDone" : "note")}</p>
+            )
           )}
           {finished.length > 0 && (
             <QuietLine count={finished.length} onClick={() => setLooking(true)}>
               {t("finished.line")}
             </QuietLine>
           )}
+          {dropped.length > 0 && <Dropped groupId={groupId} cards={cards} dropped={dropped} />}
         </div>
       </Pane>
       {looking && <Finished groupId={groupId} cards={finished} onClose={() => setLooking(false)} />}
