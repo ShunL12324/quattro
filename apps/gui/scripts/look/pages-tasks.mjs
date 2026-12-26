@@ -191,6 +191,63 @@ export const TASK_SCREENS = [
       await open("A drawing for the empty cart")(w);
     },
   },
+  {
+    name: "tasks page outcome",
+    async go(w) {
+      await panel(w);
+      await change(w, 46, {
+        outcome:
+          "Customers on mobile and desktop get ranked search results in under 80 ms across 50,000 products while typing, older in-flight queries cancel cleanly so results never jump backwards, and keyboard navigation stays intact after every keystroke.",
+        checkpoints: [
+          { text: "Build prefix index in `search/index.ts`", done: true, at: "2026-01-15T09:12:00Z" },
+          { text: "Cancel older requests when the customer keeps typing", done: true, at: null },
+          { text: "Measure p95 latency across 50k items with @jun", done: false, at: null },
+        ],
+        body: [
+          "**Outcome:** Customers on mobile and desktop get ranked search results in under 80 ms across 50,000 products while typing, older in-flight queries cancel cleanly so results never jump backwards, and keyboard navigation stays intact after every keystroke.",
+          "",
+          "- [x] Build prefix index in `search/index.ts`",
+          "- [x] Cancel older requests when the customer keeps typing",
+          "- [ ] Measure p95 latency across 50k items with @jun",
+          "",
+          "Keep the current ranking order and keyboard navigation unchanged.",
+        ].join("\n"),
+      });
+      await open("Search answers before")(w);
+    },
+  },
+  {
+    name: "tasks page result",
+    async go(w) {
+      await panel(w);
+      await change(w, 46, {
+        status: "done",
+        flags: [],
+        outcome: "Search answers in under 80 ms on 50,000 products without dropping keystrokes.",
+        checkpoints: [
+          { text: "Build prefix index in `search/index.ts`", done: true, at: "2026-01-15T09:12:00Z" },
+          { text: "Cancel older requests when the customer keeps typing", done: true, at: null },
+          { text: "Measure p95 latency across 50k items with @jun", done: true, at: "2026-01-15T09:48:00Z" },
+        ],
+        result: {
+          text: "Prefix index and request cancellation are merged; p95 dropped from 420 ms to 34 ms on 50k items.",
+          message: 1,
+          by: "Lin",
+          at: "2026-01-15T09:56:00Z",
+        },
+        body: [
+          "Outcome: Search answers in under 80 ms on 50,000 products without dropping keystrokes.",
+          "- [x] Build prefix index in `search/index.ts`",
+          "- [x] Cancel older requests when the customer keeps typing",
+          "- [x] Measure p95 latency across 50k items with @jun",
+        ].join("\n"),
+      });
+      await w.click(at(w, ".tasks-view .quiet-line"));
+      await w.run(0.6);
+      await w.click(at(w, ".finished-row", "Search answers before"));
+      await w.run(0.6);
+    },
+  },
   { name: "tasks page unassigned", go: open("Weekly numbers for the shop owner") },
   {
     name: "tasks page subtask",
