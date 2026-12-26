@@ -235,7 +235,11 @@
   color: var(--bad);
 }
 
-/* (a very low panel: one line, and the rest is the map's) */
+/* (a very low panel: one line, and the rest is the map's, whose picture runs out below and is not cut) */
+.space[data-tiny] canvas {
+  mask-image: linear-gradient(#000 calc(100% - var(--lg)), transparent);
+}
+
 .space[data-tiny] .space-head {
   display: flex;
   align-items: center;

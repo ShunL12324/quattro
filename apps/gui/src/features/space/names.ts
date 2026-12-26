@@ -505,7 +505,8 @@ export class Names {
       const w = wide - 6;
       const rows = (text: string, size: number, weight: number) =>
         rowsOf(text, w, (t) => this.width(t, size, weight)).n;
-      const name = this.fit(h.zone.name, w, lines > 2 ? 2 : 1, 13, 600);
+      // (its second line is worth less than what holds the thread up)
+      const name = this.fit(h.zone.name, w, lines > (held ? 3 : 2) ? 2 : 1, 13, 600);
       // (what waits for the boss is read in full where there is any room for it: no other words or map are in its way)
       const asks = held?.is === "ask";
       const reach = beside ? 1.7 * lines * line : 5 * line + 2;
