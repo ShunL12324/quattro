@@ -147,6 +147,15 @@
   animation: arrive var(--step) var(--ease);
 }
 
+/* a closing list goes back to its field as a copy left in its place (ui/leaveMenu.ts) */
+.collection-menu.leaving {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  pointer-events: none;
+  animation: menu-return var(--touch) var(--exit) forwards;
+}
+
 .collection-item {
   display: flex;
   align-items: center;
@@ -214,20 +223,12 @@
   transition: height var(--shift) var(--flow);
 }
 
-.slot:has(.paper-layer) {
-  isolation: isolate;
-  z-index: 2;
-}
-
 .candidate {
   height: 100%;
   background: transparent;
   transition:
     background var(--fade),
-    border-radius var(--step),
-    opacity var(--fade) 125ms,
-    translate var(--step) var(--ease) 125ms,
-    scale var(--step) var(--ease) 125ms;
+    opacity var(--fade) var(--ease);
 }
 
 .candidate:hover {
@@ -259,10 +260,6 @@
   gap: var(--sm);
   font: var(--control);
   animation: arrive var(--fade) var(--ease) backwards;
-}
-
-.paper-flight {
-  z-index: var(--z-toast);
 }
 
 .organizer-hint {

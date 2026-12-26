@@ -172,7 +172,7 @@
   color: var(--text-4);
 }
 .tree-row > .svgbox:first-child svg {
-  transition: rotate var(--touch) var(--ease);
+  transition: rotate var(--step) var(--ease);
 }
 .tree-row[aria-expanded="true"] > .svgbox:first-child svg {
   rotate: 90deg;
