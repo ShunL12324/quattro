@@ -27,6 +27,16 @@ describe("the groups on the floor", () => {
     expect(many.at.slice(0, 6).every((p) => p.left + p.width <= room.width - 47)).toBe(true);
   });
 
+  it("are not much larger for a handful", () => {
+    for (const some of [[], groups(1), groups(1, 2), groups(2, 1, 3)])
+      for (const width of [505, 560, 900]) {
+        const { scale } = pack([...some, desks(1, true), lounge(2)], { ...room, width });
+        const big = pack([...groups(3, 2, 3, 4, 3, 2, 3), desks(1, true), lounge(6)], { ...room, width });
+        expect(scale / big.scale).toBeLessThan(1.8);
+        expect(scale / big.scale).toBeGreaterThan(0.95);
+      }
+  });
+
   it("leave air between the text of one row and the next", () => {
     for (const p of [few, many]) {
       const text = Math.max(...p.at.filter((x) => x.row === 0).map((x) => x.text)) + 38;

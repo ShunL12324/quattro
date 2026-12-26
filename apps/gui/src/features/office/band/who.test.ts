@@ -43,7 +43,7 @@ describe("the office floor", () => {
     const lead = (inMain: Partial<Member>, in2: Partial<Member>, in3: Partial<Member> = {}) => {
       const b = band(threads, { 1: [at("lead", inMain)], 2: [at("lead", in2)], 3: [at("lead", in3)] });
       expect(b.people.every((p) => p.lead)).toBe(true);
-      expect(b.free).toBe([inMain, in2, in3].some((m) => m.status) ? 0 : 1);
+      expect(b.free).toBe(0);
       return b.people.map((p) => p.at);
     };
     const [early, late] = ["2026-12-25T11:40:00+08:00", "2026-12-25T11:50:00+08:00"];
@@ -58,14 +58,17 @@ describe("the office floor", () => {
     expect(lead(busy, { last_turn_at: late })).toEqual([null]);
   });
 
-  it("counts as free whoever has nothing to do, also at the desk of their last thread", () => {
+  it("counts on the sofas who sits there: not the Lead at their desk, nor who is still at a thread's", () => {
     const late = "2026-12-25T11:50:00+08:00";
-    const team = { 1: [at("lead"), at("nina")], 2: [at("lead"), at("nina", { last_turn_at: late })] };
+    const team = {
+      1: [at("lead"), at("nina"), at("omar")],
+      2: [at("lead"), at("nina", { last_turn_at: late }), at("omar")],
+    };
     const over = band([main, thread(2, { work: work("idle") })], team);
-    expect([over.people.map((p) => p.at), over.free]).toEqual([[null, "2"], 2]);
-    expect(over.free).toBe(teamOf([1, 2], team).free.length);
-    const one = { ...team, 2: [at("lead"), at("nina", busy)] };
-    expect(band([main, thread(2)], one).free).toBe(teamOf([1, 2], one).free.length);
+    expect(over.people.map((p) => p.at)).toEqual([null, "2", null]);
+    expect(over.free).toBe(1);
+    // (all of them, and the Lead, have nothing to do: the panel says so)
+    expect(teamOf([1, 2], team).free.length).toBe(3);
   });
 
   it("has the desks of a closed thread while it is open in the chat, and nobody at them", () => {

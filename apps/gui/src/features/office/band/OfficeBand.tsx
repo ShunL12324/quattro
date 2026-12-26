@@ -86,9 +86,7 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
     if (id === FREE)
       return (
         <div className="band-label">
-          <span className="band-title">
-            {band.free ? t("office.resting", { count: band.free }) : t("office.noneFree")}
-          </span>
+          <span className="band-title">{t("office.resting", { count: band.free })}</span>
         </div>
       );
     const g = band.groups.find((x) => String(x.id) === id)!;
@@ -112,7 +110,7 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
         ...groups.slice(0, band.ahead),
         ...(lead ? [LEAD] : []),
         ...groups.slice(band.ahead),
-        ...((band.free || !flat) && band.people.some((p) => !p.lead) ? [FREE] : []),
+        ...(band.free ? [FREE] : []),
       ]
     : [];
   return (

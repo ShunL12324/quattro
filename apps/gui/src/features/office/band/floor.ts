@@ -257,7 +257,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
 
   // -------------------------------------------------------------------------------------------------------- layout
   const order = () => {
-    const free = [...stands.values()].filter((s) => s.id === FREE || isCorner(s.id));
+    const free = [...stands.values()].filter((s) => s.seen.to && shared(s) === FREE);
     const lead = stands.get(LEAD);
     const all = groups.flatMap((g) => stands.get(g.id) ?? []);
     // (where nobody has work, the people come first)
@@ -428,7 +428,7 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     for (const p of state.people) put(p.at !== null && known.has(p.at) ? p.at : p.lead ? LEAD : FREE, p);
     // (the free ones: as many corners as they need, each stays in theirs)
     const free = want.get(FREE) ?? [];
-    const corners = Array.from({ length: Math.max(1, Math.ceil(free.length / CORNER)) }, (_, i) => corner(i));
+    const corners = Array.from({ length: Math.ceil(free.length / CORNER) }, (_, i) => corner(i));
     want.set(FREE, []);
     const homeless = free.filter((p) => {
       const id = bodies.get(p.name)?.at?.id;
@@ -448,9 +448,9 @@ export function mountFloor(host: HTMLElement, calls: Calls): Floor {
     for (const id of [LEAD, ...groups.map((g) => g.id), ...corners]) {
       const here = want.get(id) ?? [];
       let s = stands.get(id);
-      if (!here.length && (id === LEAD || (id === FREE && !s))) {
-        if (id === LEAD) stands.delete(id);
-        if (id === LEAD || state.people.every((p) => p.lead)) continue;
+      if (!here.length && id === LEAD) {
+        stands.delete(id);
+        continue;
       }
       const room = max(
         s?.room ?? 0,
