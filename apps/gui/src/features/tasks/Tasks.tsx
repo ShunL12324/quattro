@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { stageCards } from "../../lib/cards";
 import { actions, finishedCards, projectCards, useStore } from "../../lib/store";
 import { takesWork } from "../../lib/threads";
+import { PaneState } from "../../ui/PaneState";
 import { QuietLine } from "../../ui/QuietLine";
 import { TasksHead } from "../panel/heads";
 import { Pane } from "../panel/TabPane";
@@ -42,9 +43,7 @@ export function Tasks({ groupId }: { groupId: number }) {
           {working ? (
             <Board groupId={groupId} cards={cards} done={finished.length} />
           ) : (
-            (finished.length > 0 || !dropped.length) && (
-              <p className="panel-note">{t(finished.length ? "allDone" : "note")}</p>
-            )
+            (finished.length > 0 || !dropped.length) && <PaneState text={t(finished.length ? "allDone" : "note")} />
           )}
           {finished.length > 0 && (
             <QuietLine count={finished.length} onClick={() => setLooking(true)}>
