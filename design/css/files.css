@@ -50,7 +50,8 @@
   padding: var(--menu-pad);
   min-width: var(--files-ancestors-min-w);
   box-shadow: var(--depth-menu);
-  background: var(--surface-menu);
+  /* solid: the panel fades by a mask, and no blur works in one */
+  background: var(--surface-over);
   border-radius: var(--r-menu);
   gap: var(--u1);
   animation: appear var(--short) var(--ease);

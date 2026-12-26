@@ -174,6 +174,25 @@ export const SCREENS = [
       await w.page.keyboard.type("@");
     },
   },
+  {
+    name: "knowledge folders",
+    async go(w) {
+      await panel(w);
+      await w.click(tab(w, "Knowledge"));
+      await w.click(at(w, "button.ghost", "Organize"));
+      await w.click(at(w, ".collection"));
+    },
+  },
+  {
+    name: "folders above a file",
+    async go(w) {
+      await panel(w);
+      await w.click(tab(w, "Files"));
+      await w.click(at(w, ".tree-row", "src"));
+      await w.click(at(w, ".tree-row", "parts"));
+      await w.click(at(w, ".ancestors summary"));
+    },
+  },
   { name: "chat menu", go: (w) => w.click(at(w, ".head-more button")) },
   {
     name: "headquarters menu",
