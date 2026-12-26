@@ -1335,3 +1335,12 @@
 .board .task-title {
   transition: color var(--step);
 }
+
+/* rows in a page: their plate reaches out of the text's edge */
+.task-view :is(.subtask-sec, .task-history) :is(.board-stage-title, .task-card) {
+  margin-inline: calc(-1 * var(--row-pad));
+  width: calc(100% + 2 * var(--row-pad));
+}
+.subtask-sec + .task-summary {
+  margin-top: var(--u5);
+}

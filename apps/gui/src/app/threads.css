@@ -111,8 +111,42 @@
     font-variant-numeric: var(--numbers);
   }
 
-  .thread-list [data-part="needs"] h3 {
-    color: var(--signal);
+  .thread-part {
+    display: flex;
+    align-items: center;
+    gap: var(--u3);
+    width: 100%;
+    min-height: var(--regular);
+    margin-top: var(--u4);
+    padding: 0 var(--nav-pad);
+    border-radius: var(--r-row);
+    color: var(--body-ink);
+    font: var(--meta);
+    font-weight: var(--strong);
+  }
+
+  .thread-part > span:not(.svgbox) {
+    font: var(--micro);
+    font-variant-numeric: var(--numbers);
+    color: var(--dim);
+  }
+
+  .thread-part > .svgbox > svg {
+    margin-left: auto;
+  }
+
+  .thread-part .svgbox > svg {
+    color: var(--dim);
+    transition: rotate var(--move) var(--ease);
+  }
+
+  .thread-part.open .svgbox > svg {
+    rotate: 90deg;
+  }
+
+  .thread-part:not([data-fixed]):hover {
+    background: var(--surface-hover);
+    color: var(--ink);
   }
 
   .thread-none {

@@ -17,7 +17,6 @@ import { actions, getState, useStore, useTeam } from "../lib/store";
 import {
   arrange,
   failedOf,
-  PARTS,
   projectOf,
   standingOf,
   stateOf,
@@ -36,8 +35,14 @@ import { folderActions } from "./folderActions";
 import { HeadquartersCard } from "./Headquarters";
 import { isMac } from "./platform";
 
-/** Finished threads shown before the rest is asked for. */
-const DONE_SHOWN = 5;
+/** What the list is divided into: what needs the boss, what goes on, and what rests or is over (closed at first). */
+const GROUPS = [
+  ["new", ["new"]],
+  ["needs", ["needs", "failed", "stopped"]],
+  ["busy", ["busy", "waits"]],
+  ["still", ["still"]],
+  ["done", ["done"]],
+] as const;
 
 /** What `thread_unfinished` says is still open in a thread. */
 interface Unfinished {
@@ -177,7 +182,7 @@ export function ThreadList({
   const lead = useTeam(useStore((s) => s.active) ?? project).find((m) => m.is_lead)?.name;
   const list = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
-  const [allDone, setAllDone] = useState(false);
+  const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
   const [renaming, setRenaming] = useState<number | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number }; row: HTMLElement } | null>(null);
@@ -205,7 +210,7 @@ export function ThreadList({
         animate(row, [{ translate: `0 ${was - top}px` }, { translate: "0" }], "shift", "flow");
     }
     places.current = next;
-  }, [rows, allDone, find]);
+  }, [rows, unfolded, find]);
 
   const byId = new Map(threads.map((g) => [g.id, g]));
   // what the boss does to a thread here shows at once: it lets go of the held order
@@ -240,18 +245,28 @@ export function ThreadList({
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(null);
       }}
     >
-      {PARTS.map((part) => {
-        const here = listed.filter((r) => r.part === part);
+      {GROUPS.map(([part, parts]) => {
+        const here = parts.flatMap((p) => listed.filter((r) => r.part === p));
         if (!here.length) return null;
-        const cut = part === "done" && !words && !allDone ? DONE_SHOWN : here.length;
+        const quiet = part === "still" || part === "done";
+        const opened = !quiet || !!words || !!unfolded[part];
+        const cut = opened ? here.length : 0;
         // the open one is never among those left out
         const shown = here.filter((r, i) => i < cut || r.id === active);
         return (
           <section key={part} data-part={part}>
             {part !== "new" && (
-              <h3>
+              <button
+                type="button"
+                className={`thread-part ${opened ? "open" : ""}`}
+                tabIndex={quiet ? undefined : -1}
+                data-fixed={quiet ? undefined : ""}
+                aria-expanded={quiet ? opened : undefined}
+                onClick={() => quiet && setUnfolded((u) => ({ ...u, [part]: !u[part] }))}
+              >
                 {t(`threads.${part}`)} <span>{here.length}</span>
-              </h3>
+                {quiet && <Icon name="chevron-right" size={14} />}
+              </button>
             )}
             {shown.map((r) => {
               const g = byId.get(r.id)!;
@@ -292,11 +307,6 @@ export function ThreadList({
                 />
               );
             })}
-            {here.length > shown.length && (
-              <button type="button" className="nav-row thread-more" onClick={() => setAllDone(true)}>
-                {t("threads.more", { count: here.length - shown.length })}
-              </button>
-            )}
           </section>
         );
       })}

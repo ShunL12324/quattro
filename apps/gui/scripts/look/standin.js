@@ -296,6 +296,26 @@ index 81c0f4a..5d11e90 100644
       ahead: [],
       recent: [],
     },
+    // As a real project looks after some weeks: one more at work, finished ones not merged yet, and clean ones.
+    ...[
+      [43, "43-card-tests", [{ path: "tests/declined.spec.ts", status: "A", added: 118, removed: 0 }], 0],
+      [44, "44-keep-typed", [], 2],
+      [40, "40-prices-with-tax", [], 6],
+      [39, "39-cart-texts", [], 1],
+      [38, "38-help-page", [], 0],
+      [37, "37-larger-buttons", [], 0],
+    ].map(([id, branch, files, ahead]) => ({
+      path: `~/shop.worktrees/${branch}`,
+      card: id,
+      thread: OPEN,
+      name: "shop",
+      kind: "worktree",
+      branch,
+      base: "main",
+      files,
+      ahead: Array.from({ length: ahead }, (_, i) => commit(`${id}a${i}e90`, `Step ${i + 1}`, 60 * (i + 2))),
+      recent: [],
+    })),
   ];
 
   // what the daemon saw of a step when it was handed in
@@ -754,7 +774,7 @@ index 81c0f4a..5d11e90 100644
         ? words.filter((x) => q.get("limit") === "1" && x.id === q.get("before") - 1)
         : words.filter((x) => !q.get("card") || x.text.includes(`#card-${q.get("card")}`));
     if (rest === "/asks") return here ? asks() : [];
-    if (rest === "/changes") return { roots: gid < 60 ? roots : [], placed: true };
+    if (rest === "/changes") return { roots: gid < 60 ? roots : [], roots_hidden: gid < 60 ? 87 : 0, placed: true };
     if (rest === "/facts") return here ? proofs : [];
     if (rest === "/names") return { suggested: ["ada", "noor", "sam"], alike: null, model: false };
     if (rest === "/diff") return { text: DIFF };

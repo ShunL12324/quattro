@@ -45,6 +45,25 @@ export const SCREENS = [
     },
   },
   {
+    name: "changes list",
+    async go(w) {
+      await panel(w);
+      await w.click(tab(w, "Changes"));
+      await w.page.setViewportSize({ width: 1440, height: 1900 });
+      await w.run(0.6);
+    },
+  },
+  {
+    name: "changes open",
+    async go(w) {
+      await panel(w);
+      await w.click(tab(w, "Changes"));
+      await w.page.setViewportSize({ width: 1440, height: 1900 });
+      await w.click(at(w, ".change-head"));
+      await w.run(0.8);
+    },
+  },
+  {
     name: "project settings",
     async go(w) {
       await panel(w);

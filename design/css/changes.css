@@ -10,7 +10,7 @@
 .changes-list {
   display: flex;
   flex-direction: column;
-  gap: var(--u5);
+  gap: var(--u1);
   padding: 0 0 var(--u4);
 }
 
@@ -518,4 +518,21 @@
   padding: var(--u5);
   font: var(--meta);
   color: var(--dim);
+}
+
+.change-head > .svgbox > svg {
+  color: var(--dim);
+  transition: rotate var(--move) var(--ease);
+}
+.change-head[aria-expanded="true"] > .svgbox > svg {
+  rotate: 90deg;
+}
+.change-head {
+  color: var(--ink);
+}
+.board-stage-title.fill-row {
+  width: 100%;
+}
+.change-root + .board-stage {
+  margin-top: var(--u4);
 }
