@@ -54,6 +54,14 @@ const OPEN_ICON = {
   sent_back: "retry",
 } as const;
 
+function scrollParentOf(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const { overflowY } = getComputedStyle(p);
+    if (overflowY === "auto" || overflowY === "scroll" || p.classList.contains("page-body")) return p;
+  }
+  return null;
+}
+
 function findFailedTurn(card: Card, messages: Message[]) {
   if (card.status === "done" || !card.flags.includes("blocked") || card.open) return undefined;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -130,8 +138,19 @@ export function TaskDetail({ card }: { card: Card }) {
   useLayoutEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
+    const scroller = scrollParentOf(el);
+    const scrollTop = scroller?.scrollTop ?? 0;
+    const prevHeight = el.getBoundingClientRect().height;
     el.style.height = "auto";
-    el.style.height = `${Math.max(el.scrollHeight, 88)}px`;
+    const nextHeight = Math.max(el.scrollHeight, 88);
+    el.style.height = `${nextHeight}px`;
+    if (scroller) {
+      if (scroller.scrollTop !== scrollTop) scroller.scrollTop = scrollTop;
+      if (nextHeight > prevHeight && el === document.activeElement && el.selectionEnd === el.value.length) {
+        const bottomGap = el.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+        if (bottomGap > 0 && bottomGap < 80) scroller.scrollTop = scrollTop + bottomGap + 16;
+      }
+    }
   }, [edit?.body, isEditing]);
 
   // a done card's body comes when the card is opened

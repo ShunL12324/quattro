@@ -583,4 +583,43 @@ describe("Silver D6 tasks", () => {
     expect(createCardSpy).toHaveBeenCalledWith(1, expect.objectContaining({ title: "Enter submits" }));
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("keeps the page scroll position when resizing a long description, and marks named waits for truncation", () => {
+    const longCard: Card = {
+      ...CARDS[0],
+      body: Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of a long description`).join("\n"),
+    };
+    render(<TaskDetail card={longCard} />);
+    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+
+    // Named wait flag on subtask rows gets .task-wait.clip so the subtask title keeps room first
+    const waitFlag = page.querySelector<HTMLElement>(".subtask-sec .task-flag.task-wait.clip");
+    expect(waitFlag).toBeTruthy();
+
+    // Open in-place editor
+    const toolsHost = page.querySelector<HTMLElement>(".page-tools")!;
+    act(() => toolsHost.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!.click());
+    act(() => toolsHost.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
+
+    const scroller = page.querySelector<HTMLElement>(".page-body")!;
+    const textarea = page.querySelector<HTMLTextAreaElement>("textarea.task-edit-body")!;
+    scroller.scrollTop = 640;
+
+    // Simulate browser clamping scroller.scrollTop whenever textarea height briefly resets to "auto"
+    Object.defineProperty(textarea, "scrollHeight", {
+      configurable: true,
+      get() {
+        if (textarea.style.height === "auto") scroller.scrollTop = 120;
+        return 1200;
+      },
+    });
+
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    act(() => {
+      setValue.call(textarea, `${longCard.body}\nLine 61`);
+      textarea.setSelectionRange(20, 20);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(scroller.scrollTop).toBe(640);
+  });
 });
