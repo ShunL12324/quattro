@@ -1,17 +1,16 @@
-// One of the project's pages (tasks, changes, commits, files, knowledge, settings) in its own scroller: a tab of
-// the side panel (Panel.tsx), or with the new look a page in the place of the chat (ProjectPlaces.tsx).
-import { memo, useEffect, useLayoutEffect, useRef } from "react";
+// What scrolls on its own in the side panel (Panel.tsx): the tasks, and the project's tabs (changes, commits, files,
+// knowledge, settings).
+import { memo, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 import { type PanelTab } from "../../lib/store";
 import { ChangesList } from "../changes/ChangesList";
 import { FilesTab } from "../files/FilesTab";
 import { GraphTab } from "../graph/GraphTab";
 import { LibraryTab } from "../library/LibraryTab";
-import { TasksTab } from "../tasks/TasksTab";
 import { GroupSettings } from "./GroupSettings";
 
-/** One tab in its own scroller; its edges fade only where there is more to scroll to. Memoized, so a
- *  switch renders no tab again (`seq`: the 改动 list's reopen count, which starts it afresh). */
+/** One of the project's tabs. Memoized, so a switch renders no tab again (`seq`: the changes' reopen count, which
+ *  starts the list afresh). */
 export const TabPane = memo(function TabPane({
   tab,
   label,
@@ -22,6 +21,33 @@ export const TabPane = memo(function TabPane({
   label: string;
   groupId: number;
   seq: number;
+}) {
+  return (
+    <Pane label={label} role="tabpanel" seq={seq}>
+      {tab === "changes" && <ChangesList key={seq} groupId={groupId} />}
+      {tab === "graph" && <GraphTab groupId={groupId} />}
+      {tab === "files" && <FilesTab groupId={groupId} />}
+      {tab === "library" && <LibraryTab groupId={groupId} />}
+      {tab === "settings" && (
+        <div className="ptab-body">
+          <GroupSettings groupId={groupId} />
+        </div>
+      )}
+    </Pane>
+  );
+});
+
+/** A scroller that keeps its place while it is hidden; its edges fade only where there is more to scroll to. */
+export function Pane({
+  label,
+  role = "group",
+  seq = 0,
+  children,
+}: {
+  label: string;
+  role?: string;
+  seq?: number;
+  children: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const scroll = useRef({ top: 0, left: 0 });
@@ -76,17 +102,8 @@ export const TabPane = memo(function TabPane({
     };
   }, []);
   return (
-    <div ref={body} className="panel-tab" role="tabpanel" aria-label={label} onScroll={onScroll}>
-      {tab === "tasks" && <TasksTab groupId={groupId} />}
-      {tab === "changes" && <ChangesList key={seq} groupId={groupId} />}
-      {tab === "graph" && <GraphTab groupId={groupId} />}
-      {tab === "files" && <FilesTab groupId={groupId} />}
-      {tab === "library" && <LibraryTab groupId={groupId} />}
-      {tab === "settings" && (
-        <div className="ptab-body">
-          <GroupSettings groupId={groupId} />
-        </div>
-      )}
+    <div ref={body} className="panel-tab" role={role} aria-label={label} onScroll={onScroll}>
+      {children}
     </div>
   );
-});
+}

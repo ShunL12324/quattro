@@ -13,7 +13,6 @@ import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText, noticeTone } from "../../lib/notice";
 import { isPaused } from "../../lib/pause";
-import { useNewLook } from "../../lib/prefs";
 import { actions, useStore } from "../../lib/store";
 import { threadsOn } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -293,7 +292,6 @@ export const MessageRow = memo(function MessageRow({
 }) {
   // memo'd: the hook re-renders it when the language changes
   const { t } = useTranslation(["chat", "common"]);
-  const newLook = useNewLook();
   const threads = useStore((s) => threadsOn(s.groups, groupId));
   const api = useStore((s) => s.api);
   const row = useRef<RowEl>(null);
@@ -458,7 +456,7 @@ export const MessageRow = memo(function MessageRow({
         {contextMenu}
       </article>
     );
-  } else if (newLook && foldsAway(m, names)) {
+  } else if (foldsAway(m, names)) {
     // one of a folded stretch (Talk)
     body = (
       <article

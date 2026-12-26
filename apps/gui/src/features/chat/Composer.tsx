@@ -12,12 +12,9 @@ import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
 import { besideName, fileSize, previewText, shownName, titleMatches } from "../../lib/format";
-import { useNewLook } from "../../lib/prefs";
 import { actions, type Draft, type Teammate, type Upload, useStore } from "../../lib/store";
-import { several, threadTitle } from "../../lib/threads";
 import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
-import { useStepWords } from "../tasks/useTaskText";
 type MenuItem = { key: string; word: string; node: ReactNode };
 
 const NO_FILES: Upload[] = [];
@@ -46,7 +43,7 @@ export function Composer({
   /** Set when this remote group's paired computer is not online: read-only composer. */
   remoteHost?: RemoteHost;
 }) {
-  const t = useStepWords(useTranslation(["chat", "common"]).t, groupId);
+  const { t } = useTranslation(["chat", "common"]);
   const api = useStore((s) => s.api)!;
   const replyId = useStore((s) => s.replyTo[groupId] ?? null);
   // the replied message may be older than the loaded chat (an old decision from the panel)
@@ -69,12 +66,6 @@ export function Composer({
   const [drop, setDrop] = useState(false);
   // a thread that begins with what is sent here
   const begins = useStore((s) => s.groups.find((g) => g.id === groupId && g.draft));
-  // in a project with several threads: the one this goes to
-  const place = useStore((s) => {
-    const g = s.groups.find((x) => x.id === groupId);
-    return g && !g.draft && several(s.groups, groupId) ? threadTitle(g) : "";
-  });
-  const newLook = useNewLook();
   const headquarters = useStore((s) => s.groups.find((x) => x.id === groupId)?.project === undefined);
   const localOffline = useStore((s) => s.connected === false);
   const remoteOffline = !!remoteHost;
@@ -368,9 +359,7 @@ export function Composer({
         : localOffline
           ? t("composer.offline")
           : draft && to && !menu
-            ? place
-              ? t("composer.toIn", { thread: place, names: to })
-              : t("composer.to", { names: to })
+            ? t("composer.to", { names: to })
             : "";
 
   return (
@@ -485,12 +474,8 @@ export function Composer({
                 : localOffline
                   ? t("composer.offline")
                   : begins
-                    ? t(newLook ? "composer.about" : "composer.placeholderNew")
-                    : newLook
-                      ? t(headquarters ? "composer.toLead" : "composer.toThread")
-                      : place
-                        ? t("composer.placeholderIn", { thread: place })
-                        : t("composer.placeholder")
+                    ? t("composer.about")
+                    : t(headquarters ? "composer.toLead" : "composer.toThread")
             }
             onChange={(e) => {
               if (remoteOffline) return;

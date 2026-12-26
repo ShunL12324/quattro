@@ -59,7 +59,6 @@
   "card_done_unmerged": "#card-{{card}} 在 {{branch}} 上还有未合并的改动：由 @{{lead}} 合并后即完成。",
   "card_done_lead_only": "#card-{{card}} 只能由任务承担者或 @{{lead}} 标为完成。",
   "thread_closed": "这个 thread 已完成，重新打开后才能继续。",
-  "thread_tasks_off": "这个操作需要任务模式。你可以直接开一个普通 thread，也可以在项目设置里打开「thread 就是任务」。",
   "already_moved": "这条消息已经移动过了。",
   "thread_unfinished": "这个 thread 里还有没收尾的事。",
   "main_stays": "main 不能标为已完成。",

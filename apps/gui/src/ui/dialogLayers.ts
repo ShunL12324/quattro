@@ -4,7 +4,7 @@
 /** The place in the window the layers are drawn in (App.tsx puts it over the columns), whatever they were opened
  *  from: the panel hides what is in it while a page lies over it, and folds away in a narrow window. */
 export const HOST = ".page-host";
-/** The new look: the place of the chat, where the pages (not the dialogs) are drawn. */
+/** The place of the chat, where the pages (not the dialogs) are drawn. */
 export const CHAT_HOST = ".chat-pages";
 
 interface Layer {

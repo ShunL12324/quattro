@@ -1,136 +1,135 @@
-// Side panel: the members on top (MemberList.tsx), their height set by the divider (PanelSplit.tsx); below, the
-// tabs, each scrolling on its own. Picking a tab folds the members away, so that it has the
-// panel's height. Decisions waiting on the boss are not here: the pin beside the group title and the card in the conversation hold them.
+// Side panel. Its upper half follows the open thread: the office (or the list of the members) and the tasks. Its
+// lower half is the project's, the same in all its threads: a switch of the thread draws nothing there again.
 // Every tab stays rendered (React's Activity hides the others and pauses their effects), so a switch
 // only shows what is already there: the same folder, scroll and open detail as when it was left;
 // a tab's data is read again in the background when it shows.
-import { Activity, useLayoutEffect, useRef, useState } from "react";
+import { Activity, memo, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
 import { animate } from "../../design/motion";
 import { type Member } from "../../lib/api";
-import { useNewLook } from "../../lib/prefs";
-import { actions, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
-import { mainOf, threadTasks } from "../../lib/threads";
+import { actions, ChatGroup, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
 import { Seg } from "../../ui/Seg";
 import { Recruit } from "../members/Recruit";
+import { OfficeBand, OfficeCounts } from "../office/band/OfficeBand";
+import { TeamHead, type TeamView } from "./heads";
 import { MemberList } from "./MemberList";
 import { PanelSplit } from "./PanelSplit";
-import { SidePanel } from "./SidePanel";
 import { TabPane } from "./TabPane";
 
 /** The tabs, by their words alone (`panel:tabs.<value>`); the open one is underlined. */
-const TABS: PanelTab[] = ["tasks", "changes", "graph", "files", "library", "settings"];
+const TABS: PanelTab[] = ["changes", "graph", "files", "library", "settings"];
 
-export function Panel({ groupId }: { groupId: number }) {
-  const newLook = useNewLook();
-  // where a thread is the task: its own page, and the members in Headquarters
-  const group = useStore((s) =>
-    newLook && threadTasks(s.groups, groupId) ? s.groups.find((x) => x.id === groupId) : undefined,
-  );
-  return group ? <SidePanel group={group} /> : <TabbedPanel groupId={groupId} />;
-}
-
-function TabbedPanel({ groupId }: { groupId: number }) {
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
-  const forms = useForms(members);
-  const [adding, setAdding] = useState(false);
-  const folded = useStore((s) => s.teamFolded);
+/** `tasks`: the open thread's (App keeps those of the last threads). */
+export function Panel({ project, active, tasks }: { project: number; active: number; tasks: ReactNode }) {
+  const folded = useStore((s) => s.tabsFolded);
   const panel = useRef<HTMLElement>(null);
-  const top = () => panel.current!.querySelector(".work-list")!.getBoundingClientRect().top;
-  const from = useRef<number | null>(null);
-  const fold = (v: boolean) => {
-    if (v === folded) return;
-    from.current = top();
-    actions.foldTeam(v);
-  };
+  const was = useRef<{ folded: boolean; top: number } | null>(null);
   // the tabs glide to their new place: laid out once, then only moved
   useLayoutEffect(() => {
-    if (from.current === null) return;
-    const way = from.current - top();
-    from.current = null;
-    animate(
-      panel.current!.querySelector(".work-list")!,
-      [{ transform: `translateY(${way}px)` }, { transform: "none" }],
-      "shift",
-      "flow",
-    );
+    const list = panel.current!.querySelector<HTMLElement>(".work-list")!;
+    const before = was.current;
+    if (before && before.folded !== folded)
+      animate(
+        list,
+        [{ transform: `translateY(${before.top - list.offsetTop}px)` }, { transform: "none" }],
+        "shift",
+        "flow",
+      );
+    return () => void (was.current = { folded, top: list.offsetTop });
   }, [folded]);
   return (
     <aside ref={panel} className="panel" data-folded={folded || undefined} data-tauri-drag-region>
-      <section className="team-surface">
-        <MemberList
-          groupId={groupId}
-          members={members}
-          forms={forms}
-          folded={folded}
-          onFold={() => fold(!folded)}
-          onAdd={() => setAdding(true)}
-        />
-      </section>
+      <Team project={project} active={active} />
+      {tasks}
       {!folded && <PanelSplit />}
-      <WorkList groupId={groupId} onPick={(again) => fold(!again || !folded)} />
-      {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
+      <WorkList project={project} />
     </aside>
   );
 }
 
-/** The tabs and their content; a switch renders only this, not the members above. */
-function WorkList({ groupId, onPick }: { groupId: number; onPick: (again: boolean) => void }) {
-  const { t } = useTranslation("panel");
-  const hasChanges = useStore((s) => !!groupChanges(s, groupId)?.roots.length);
-  // the tasks are the open thread's; the folder and the library are the project's, the same in all of them
-  const project = useStore((s) => mainOf(s.groups, groupId));
-  const selected = useStore((s) => s.panelTab);
-  // where the thread is the task, its cards are its steps
-  const steps = useStore((s) => threadTasks(s.groups, groupId) && project !== groupId);
-  const name = (v: PanelTab) => t(v === "tasks" && steps ? "tabs.steps" : `tabs.${v}`);
-  const changesSeq = useStore((s) => s.changesSeq);
-  // (the front desk has none of its own, but for the open ones from before)
-  const desk = useStore(
-    (s) =>
-      threadTasks(s.groups, groupId) &&
-      project === groupId &&
-      !(s.cards[groupId] ?? []).some((c) => c.status !== "done"),
-  );
-  const shown = TABS.filter((v) => (v === "changes" || v === "graph" ? hasChanges : v !== "tasks" || !desk));
-  const tab = shown.includes(selected) ? selected : shown[0];
+const VIEW = "quattro.teamView";
+const FOLDED = "quattro.teamFolded";
+
+/** The office, or the same people as a list. */
+function Team({ project, active }: { project: number; active: number }) {
+  const members = useStore((s) => s.members[active] ?? EMPTY) as Member[];
+  const forms = useForms(members);
+  const [view, setView] = useState<TeamView>(() => (localStorage.getItem(VIEW) === "list" ? "list" : "office"));
+  const [folded, setFolded] = useState(() => localStorage.getItem(FOLDED) === "1");
+  const [adding, setAdding] = useState(false);
+  const show = (next: TeamView) => {
+    localStorage.setItem(VIEW, next);
+    setView(next);
+  };
+  const fold = () => {
+    localStorage.setItem(FOLDED, folded ? "0" : "1");
+    setFolded(!folded);
+  };
   return (
-    <section className="work-list">
-      <Seg
-        fill
-        className="panel-tabs"
-        label={t("tabs.label")}
-        value={tab}
-        // a tab takes the panel's height; the open one again gives it back to the team
-        onChange={(v) => {
-          onPick(false);
-          actions.showTab(v);
-        }}
-        onAgain={() => onPick(true)}
-        options={shown.map((v) => {
-          const label = name(v);
-          return {
-            value: v,
-            label: (
-              <span className="panel-tab-label" data-label={label}>
-                {label}
-              </span>
-            ),
-          };
-        })}
+    <section className="team-surface">
+      <TeamHead
+        view={view}
+        onView={show}
+        folded={folded}
+        onFold={fold}
+        onAdd={() => setAdding(true)}
+        people={members}
+        counts={<OfficeCounts project={project} active={active} />}
       />
-      {shown.map((v) => (
-        <Activity key={v} mode={v === tab ? "visible" : "hidden"}>
-          <TabPane
-            tab={v}
-            label={name(v)}
-            groupId={v === "tasks" || v === "settings" ? groupId : project}
-            seq={v === "changes" ? changesSeq : 0}
-          />
-        </Activity>
-      ))}
+      {!folded && (
+        <div className="team-body">
+          {view === "office" ? (
+            <OfficeBand project={project} active={active} />
+          ) : (
+            <MemberList key={active} groupId={active} members={members} forms={forms} />
+          )}
+        </div>
+      )}
+      {adding && <Recruit groupId={active} onClose={() => setAdding(false)} />}
     </section>
   );
 }
+
+/** The project's tabs and their content. (memoized: nothing here is the thread's) */
+const WorkList = memo(function WorkList({ project }: { project: number }) {
+  const { t } = useTranslation("panel");
+  const hasChanges = useStore((s) => !!groupChanges(s, project)?.roots.length);
+  const selected = useStore((s) => s.panelTab);
+  const folded = useStore((s) => s.tabsFolded);
+  const changesSeq = useStore((s) => s.changesSeq);
+  const shown = TABS.filter((v) => hasChanges || (v !== "changes" && v !== "graph"));
+  const tab = shown.includes(selected) ? selected : shown[0];
+  return (
+    <ChatGroup value={project}>
+      <section className="work-list">
+        <Seg
+          fill
+          className="panel-tabs"
+          label={t("tabs.label")}
+          value={tab}
+          onChange={actions.showTab}
+          // the open one again folds them to their row, and back
+          onAgain={() => actions.foldTabs(!folded)}
+          options={shown.map((v) => {
+            const label = t(`tabs.${v}`);
+            return {
+              value: v,
+              label: (
+                <span className="panel-tab-label" data-label={label}>
+                  {label}
+                </span>
+              ),
+            };
+          })}
+        />
+        {shown.map((v) => (
+          <Activity key={v} mode={v === tab && !folded ? "visible" : "hidden"}>
+            <TabPane tab={v} label={t(`tabs.${v}`)} groupId={project} seq={v === "changes" ? changesSeq : 0} />
+          </Activity>
+        ))}
+      </section>
+    </ChatGroup>
+  );
+});

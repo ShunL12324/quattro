@@ -1,7 +1,7 @@
 // The Silver task board: all-done completion dial when every task is finished, stages
-// (进行中 / 待开始 / 已完成) with counts and fold toggles, `+` to add a new task on 待开始,
+// (进行中 / 待开始 / 已完成) with counts and fold toggles,
 // and landing choreography when a task finishes.
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -10,10 +10,9 @@ import { animate, arrive, delay, ms, reduced, roll } from "../../design/motion";
 import { type Card, type CardStatus } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
 import { actions, STAGE_PAGE, useStore, useTeam } from "../../lib/store";
-import { takesWork } from "../../lib/threads";
+import { threadTitle } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
-import { NewTaskDialog } from "./NewTaskDialog";
 import { ShowMore } from "./ShowMore";
 import { TaskRow } from "./TaskRow";
 
@@ -25,17 +24,29 @@ const SEGMENTS = 24;
 export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
   const { t } = useTranslation(["tasks", "common"]);
   const members = useTeam(groupId);
-  const takes = useStore((s) => takesWork(s.groups, groupId));
   const stagesOpen = useStore((s) => s.stagesOpen);
   const stageShown = useStore((s) => s.stageShown);
   const forms = useForms(members);
-  const busy = useMemo(() => new Set(members.filter((m) => m.status === "working").map((m) => m.name)), [members]);
+  // who works, and in Headquarters the names of the threads (in one string: the board is drawn when it changes)
+  const working = useStore((s) =>
+    JSON.stringify(
+      [...new Set(cards.map((c) => c.group_id))].flatMap((id) =>
+        (s.members[id] ?? []).filter((m) => m.status === "working").map((m) => `${id}:${m.name}`),
+      ),
+    ),
+  );
+  const busy = useMemo(() => new Set(JSON.parse(working) as string[]), [working]);
+  const names = useStore((s) =>
+    JSON.stringify(
+      Object.fromEntries(s.groups.filter((g) => g.project === groupId).map((g) => [g.id, threadTitle(g)])),
+    ),
+  );
+  const threads = useMemo(() => JSON.parse(names) as Record<number, string>, [names]);
   const stages = useMemo(() => ORDER.map((st) => [st, stageCards(cards, st)] as const), [cards]);
   const total = stages.reduce((n, [, list]) => n + list.length, 0);
   const done = stages.find(([st]) => st === "done")![1].length;
   const all = total > 0 && done === total;
   const board = useRef<HTMLElement>(null);
-  const [creating, setCreating] = useState(false);
 
   useLanding(board, cards, stagesOpen.done);
 
@@ -53,8 +64,7 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
         </div>
       )}
       {stages.map(([st, list]) => {
-        // Keep 待开始 visible so the `+` new task button is always reachable.
-        if (!list.length && st !== "todo") return null;
+        if (!list.length) return null;
         const open = stagesOpen[st];
         const shown = list.slice(0, stageShown[st]);
         return (
@@ -71,22 +81,19 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
                 <Count value={list.length} className="board-count" />
                 <Icon name="chevron-right" size={14} />
               </button>
-              {st === "todo" && takes && (
-                <button
-                  type="button"
-                  className="tool mini"
-                  aria-label={t("newTask")}
-                  {...tip(t("newTask"))}
-                  onClick={() => setCreating(true)}
-                >
-                  <Icon name="add" size={15} />
-                </button>
-              )}
             </div>
             <Unfold open={open && shown.length > 0}>
               <div className="board-stage-list">
                 {shown.map((c) => (
-                  <TaskRow key={c.id} card={c} cards={cards} members={members} forms={forms} busy={busy} />
+                  <TaskRow
+                    key={c.id}
+                    card={c}
+                    cards={cards}
+                    thread={threads[c.group_id]}
+                    members={members}
+                    forms={forms}
+                    busy={busy}
+                  />
                 ))}
                 <ShowMore
                   left={list.length - shown.length}
@@ -98,7 +105,6 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
           </section>
         );
       })}
-      {creating && <NewTaskDialog groupId={groupId} onClose={() => setCreating(false)} />}
     </section>
   );
 }

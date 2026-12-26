@@ -52,7 +52,7 @@ export interface Group {
   /** Kept the same way: whose last turn failed, and whom somebody stopped (absent from an older daemon). */
   failed?: string[];
   stopped?: string[];
-  /** On a project: here a thread is the task, and its cards are steps (`setThreadTasks`). Off, or absent
+  /** On a project: here a thread is the task, and its cards are steps. Off, or absent
    *  from an older daemon: threads and cards as they were. */
   thread_tasks?: boolean;
   /** On a thread of such a project: what it is for and how it stands. In the lists, with the thread
@@ -956,10 +956,8 @@ export class Api {
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>
-    // (`placed`: the roots say whose they are; an older daemon does not)
     this.gcall<{
       roots: ChangeRoot[];
-      placed?: boolean;
       stale?: boolean;
       roots_hidden?: number;
       partial?: boolean;
@@ -987,6 +985,7 @@ export class Api {
   file = (id: number, path: string) => this.gcall<FilePreview>("GET", id, `/file?${new URLSearchParams({ path })}`);
   /** The members of main and of every open thread of a project (each with its `group_id`). */
   office = (project: number) => this.gcall<Member[]>("GET", project, "/office");
+  cards = (id: number) => this.gcall<Card[]>("GET", id, "/cards?light=true");
   members = (id: number) => this.gcall<Member[]>("GET", id, "/members");
   conversation = async (id: number, combined: boolean) => {
     type Detail = { group: Group; members: Member[]; cards: Card[]; messages?: Message[]; asks?: Message[] };
@@ -1025,7 +1024,6 @@ export class Api {
   closeThread = (id: number, closed: boolean, force = false) =>
     this.gcall<Group>("POST", id, "/closed", { closed, force });
   /** Switches a project to threads that are tasks, or back: nothing is lost either way. */
-  setThreadTasks = (project: number, on: boolean) => this.gcall<Group>("PATCH", project, "", { thread_tasks: on });
   /** A thread's goal, its owner (a member's name; they are told), or the threads it waits on (all of
    *  them, ids as the daemon has them). */
   updateWork = (thread: number, patch: { goal?: string; owner?: string; after?: number[] }) =>

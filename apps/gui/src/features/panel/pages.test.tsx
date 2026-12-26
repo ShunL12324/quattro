@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { DetailPage } from "./DetailPage";
-import { closePages } from "./pages";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
@@ -52,7 +51,7 @@ it("shows the newest page over the panel and closes it first", () => {
   expect([close.task.mock.calls.length, close.file.mock.calls.length]).toEqual([1, 0]);
   draw([<div key="a">{file}</div>]);
   expect(page("file").hasAttribute("data-under")).toBe(false);
-  closePages();
+  escape();
   expect(close.file).toHaveBeenCalledTimes(1);
   draw(null);
   expect(app.dataset.page).toBeUndefined();

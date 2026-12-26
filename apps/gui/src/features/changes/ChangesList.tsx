@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import i18n from "../../i18n";
-import { type ChangeRoot, type Commit, errorText, inTauri, isRemote, sibling } from "../../lib/api";
+import { type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { branchWebUrl, webUrlLabel } from "../../lib/gitWeb";
 import { openExternalUrl, reveal } from "../../lib/reveal";
@@ -41,16 +41,12 @@ function RootTotals({ root }: { root: ChangeRoot }) {
   );
 }
 
-/** `thread`: only that thread's own work; without it the whole project's. */
-export function ChangesList({ groupId, thread }: { groupId: number; thread?: number }) {
+export function ChangesList({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["changes", "common"]);
   const api = useStore((s) => s.api)!;
 
   const changes = useStore((s) => groupChanges(s, groupId));
-  const all = changes?.roots ?? EMPTY;
-  // (an older daemon does not say whose they are: all)
-  const own = thread !== undefined && !!changes?.placed;
-  const roots = own ? all.filter((r) => r.thread !== undefined && sibling(groupId, r.thread) === thread) : all;
+  const roots = changes?.roots ?? EMPTY;
   const detail = useLoadedDetail((o: OpenDiff) => o.load());
   const open = detail.shown?.item ?? null;
   // the row clicked is marked at once, before its diff shows
@@ -366,10 +362,7 @@ export function ChangesList({ groupId, thread }: { groupId: number; thread?: num
           );
         })}
         {changes?.partial && <small className="changes-note">{t("loading")}</small>}
-        {own && !roots.length && !changes.partial && <small className="changes-note">{t("noneInThread")}</small>}
-        {!own && !!changes?.hidden && (
-          <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>
-        )}
+        {!!changes?.hidden && <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>}
       </div>
 
       {rowMenu && (

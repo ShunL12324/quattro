@@ -1,7 +1,6 @@
 // App state: a small external store fed by the daemon's event stream.
 import { createContext, useSyncExternalStore } from "react";
 
-import { tellRoom } from "../features/office/live/acts";
 import i18n from "../i18n";
 import {
   type Api,
@@ -38,14 +37,9 @@ export const CACHED_VIEWS = 4;
 /** Inline attachments in a retained chat belong to its group even while another is open. */
 export const ChatGroup = createContext<number | null>(null);
 
-/** `office`: the open project's office, in the place of the conversation (features/office/OfficePage.tsx). */
-export type View = "chat" | "member" | "office";
-/** The side panel's tabs: what used to be the board, the changes sheet and the settings. */
-export type PanelTab = "tasks" | "changes" | "graph" | "files" | "library" | "settings";
-
-/** The project's own pages, which the new look opens in the place of the chat (ProjectPlaces.tsx). */
-export type Place = Extract<PanelTab, "files" | "graph" | "library" | "settings">;
-const PLACES: readonly string[] = ["files", "graph", "library", "settings"] satisfies Place[];
+export type View = "chat" | "member";
+/** The side panel's tabs: the project's, the same in all its threads. */
+export type PanelTab = "changes" | "graph" | "files" | "library" | "settings";
 
 export type SettingsSection = "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines";
 
@@ -61,26 +55,21 @@ export interface State {
   focusMember: string | null;
   /** The side panel's open tab. */
   panelTab: PanelTab;
-  /** The new look: the project's page open in the place of the chat. */
-  place: Place | null;
-  /** The team at the top of the side panel is folded away: a tab has its height. */
-  teamFolded: boolean;
-  /** The panel shows a detail (a task, a diff, a file) and is wider for it. */
-  panelWide: boolean;
-  /** The card just pointed at (from a chat chip or the palette, or the detail left): scrolled to
-   *  and briefly marked on the board. */
+  /** The tabs are folded to their row: the tasks above have the height. */
+  tabsFolded: boolean;
+  /** The card whose page was just left: scrolled to and briefly marked on the board. */
   openCard: number | null;
-  /** The card whose detail the 任务 tab shows instead of the board. */
-  taskDetail: number | null;
-  /** Which stages of the 任务 tab are unfolded (persisted). */
+  /** Which stages of the board are unfolded (persisted). */
   stagesOpen: Record<CardStatus, boolean>;
   /** How many cards each stage shows (more on request). */
   stageShown: Record<CardStatus, number>;
-  /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
-   *  it is still reading the others (the first time). */
-  changes: Record<number, { cwd: string; roots: ChangeRoot[]; placed: boolean; hidden: number; partial: boolean }>;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
+  /** The card whose page is open. */
+  taskDetail: number | null;
+  /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
+   *  it is still reading the others (the first time). */
+  changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number; partial: boolean }>;
   /** Open the newest run's log when the member page loads (from a failure notice). */
   runToOpen: number | "latest" | null;
   panelOpen: boolean;
@@ -192,6 +181,8 @@ const loadStages = (): Record<CardStatus, boolean> => {
     return fallback;
   }
 };
+/** A window this low has no room for the tasks and an open tab. */
+const LOW = 900;
 
 const loadSeen = (): Record<number, number> => {
   try {
@@ -210,10 +201,8 @@ let state: State = {
   active: null,
   view: "chat",
   focusMember: null,
-  panelTab: "tasks",
-  place: null,
-  teamFolded: false,
-  panelWide: false,
+  panelTab: "changes",
+  tabsFolded: window.innerHeight <= LOW,
   openCard: null,
   taskDetail: null,
   stagesOpen: loadStages(),
@@ -336,7 +325,7 @@ async function countUnread(api: Api, groups: Group[]) {
 }
 
 /** Whether the conversation is the one on the screen. */
-const reading = (id: number) => state.active === id && state.view !== "office";
+const reading = (id: number) => state.active === id;
 
 /** The boss looks at the group (it shows in the focused window): what waited there is seen. */
 function lookedAt(groupId: number) {
@@ -399,6 +388,24 @@ export function groupChanges(s: State, chat: number | null) {
   return cached && s.groups.find((g) => g.id === id)?.cwd === cached.cwd ? cached : undefined;
 }
 
+/** The tasks of a thread; in Headquarters those of the whole project, its open threads' too. */
+export const projectCards = (s: Pick<State, "groups" | "cards">, id: number): Card[] =>
+  s.groups
+    .filter((g) => g.id === id || (g.project === id && !g.closed_at && !g.draft))
+    .flatMap((g) => s.cards[g.id] ?? []);
+
+/** A card by its number, in whichever thread of the open project it is. */
+export function findCard(s: State, id: number | null): Card | undefined {
+  if (id === null || s.active === null) return undefined;
+  const project = mainOf(s.groups, s.active);
+  for (const g of s.groups) {
+    if (g.id !== project && g.project !== project) continue;
+    const card = s.cards[g.id]?.find((c) => c.id === id);
+    if (card) return card;
+  }
+  return undefined;
+}
+
 /** Whether the open chat is of this project. */
 const inProject = (project: number) => state.active !== null && mainOf(state.groups, state.active) === project;
 
@@ -413,9 +420,8 @@ async function refreshChanges(chat: number, fresh = true) {
   changesRequests.set(id, token);
   const current = () =>
     changesRequests.get(id) === token && state.api === api && state.groups.find((g) => g.id === id)?.cwd === cwd;
-  const save = ({ roots, placed = false, roots_hidden = 0, partial = false }: Awaited<ReturnType<Api["changes"]>>) => {
-    if (current())
-      set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, placed, hidden: roots_hidden, partial } } }));
+  const save = ({ roots, roots_hidden = 0, partial = false }: Awaited<ReturnType<Api["changes"]>>) => {
+    if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, hidden: roots_hidden, partial } } }));
   };
   try {
     let result = await api.changes(id, fresh && !!groupChanges(state, id));
@@ -434,6 +440,8 @@ async function refreshChanges(chat: number, fresh = true) {
 }
 
 // Focusing a rail row and opening it share one snapshot, including on the first visit.
+/** The project whose changes were read when it was opened. */
+let changesOf: number | null = null;
 const groupReads = new WeakMap<Api, Map<number, Promise<void>>>();
 async function loadGroup(id: number, prepare = false) {
   const api = state.api!;
@@ -460,7 +468,10 @@ async function loadGroup(id: number, prepare = false) {
     forget();
     if (state.api === api && state.active === id) {
       if (!document.hidden && reading(id)) markSeen(id);
-      void refreshChanges(id, false);
+      // (a thread's changes are its project's, and the events keep those up to date)
+      const project = mainOf(state.groups, id);
+      if (changesOf !== project || !groupChanges(state, id)) void refreshChanges(id, false);
+      changesOf = project;
     }
   }
 }
@@ -611,7 +622,7 @@ export const actions = {
     const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
     set({ groups, groupsLoaded: true });
     void countUnread(api, groups);
-    if (active === null) set({ active: null, openCard: null, view: "chat" });
+    if (active === null) set({ active: null, view: "chat" });
     else if (active === current) await loadGroup(active);
     else await actions.select(active);
 
@@ -654,9 +665,7 @@ export const actions = {
       preparedChats: state.preparedChats.filter((prepared) => prepared !== id),
       openCard: null,
       taskDetail: null,
-      place: null,
       stageShown: STAGE_PAGE,
-      panelWide: false,
     });
     try {
       await loadGroup(id);
@@ -767,13 +776,7 @@ export const actions = {
   },
 
   setView(view: View, focusMember: string | null = null) {
-    const back = state.view === "office" && view !== "office";
     set({ view, focusMember });
-    if (back && state.active !== null) markSeen(state.active);
-  },
-  /** The open project's office. */
-  openOffice() {
-    actions.setView("office");
   },
   /** Reads who is where in a project. What changed while that was read is newer and stays. */
   async loadOffice(project: number) {
@@ -809,52 +812,73 @@ export const actions = {
       },
     }));
   },
-  /** A tab of the side panel, shown (the conversation is where the panel lives). */
-  showTab(tab: PanelTab) {
-    if ((tab === "changes" || tab === "graph") && state.active !== null) void refreshChanges(state.active);
-    if (state.view === "office") actions.setView("chat");
-    if (initialPrefs().newLook) {
-      // no tabs: the project's pages take the chat's place, the rest is in the panel
-      const place = PLACES.includes(tab) ? (tab as Place) : null;
-      set({ view: "chat", focusMember: null, taskDetail: null, place, ...(place ? {} : { panelOpen: true }) });
-      return;
+  /** Reads the tasks of a project and of all its open threads. What changed while that was read is newer and stays. */
+  async loadProjectCards(project: number) {
+    const { api, cards: before } = state;
+    if (!api) return;
+    const ids = state.groups
+      .filter((g) => g.id === project || (g.project === project && !g.closed_at && !g.draft))
+      .map((g) => g.id);
+    try {
+      const read = await Promise.all(ids.map(api.cards));
+      if (state.api !== api) return;
+      set((s) => ({
+        cards: {
+          ...s.cards,
+          ...Object.fromEntries(
+            ids.map((id, i) => [id, s.cards[id] === before[id] ? keepBodies(s.cards[id], read[i]) : s.cards[id]]),
+          ),
+        },
+      }));
+    } catch (e) {
+      actions.fail(errorText(e));
     }
-    set({ view: "chat", focusMember: null, panelOpen: true, panelTab: tab });
   },
-  /** What a project changed, read again: a thread's page lists its own part. */
-  readChanges(chat: number) {
-    void refreshChanges(chat);
+  /** A tab of the side panel, shown. */
+  showTab(panelTab: PanelTab) {
+    if ((panelTab === "changes" || panelTab === "graph") && state.active !== null) void refreshChanges(state.active);
+    set({ panelOpen: true, panelTab, tabsFolded: false });
   },
-  /** The new look: back from a page of the project to the chat. */
-  closePlace() {
-    if (state.place) set({ place: null });
+  /** The changes, from their list. */
+  showChanges() {
+    actions.showTab("changes");
+    set((s) => ({ changesSeq: s.changesSeq + 1 }));
   },
-  /** Shows a card's detail in the 任务 tab (from a chat chip, the palette, a link, the board). */
+  foldTabs(tabsFolded: boolean) {
+    set({ tabsFolded });
+  },
+  /** Shows a card's page (from a chat chip, the palette, a link, the board): of any thread of the open project. */
   openCard(id: number) {
-    const cards = state.active === null ? [] : (state.cards[state.active] ?? []);
-    if (!cards.some((c) => c.id === id)) return;
-    actions.showTab("tasks");
-    set({ taskDetail: id });
+    if (findCard(state, id)) set({ view: "chat", focusMember: null, taskDetail: id });
   },
-  /** Leaves a card's detail for the board, where that card comes into view, briefly marked. */
+  /** Leaves a card's page; its row on the board comes into view, briefly marked. */
   closeTask() {
-    const id = state.taskDetail;
-    if (id === null) return;
-    const cards = state.active === null ? [] : (state.cards[state.active] ?? []);
-    const card = cards.find((c) => c.id === id);
+    const card = findCard(state, state.taskDetail);
+    if (!card) return set({ taskDetail: null });
     // a subtask is shown inside its parent, in the parent's stage
-    const top = cards.find((c) => c.id === card?.parent) ?? card;
-    if (top) {
-      const { status } = top;
-      const page = STAGE_PAGE[status];
-      const upTo = Math.ceil((stageCards(cards, status).findIndex((c) => c.id === top.id) + 1) / page) * page;
-      actions.setStageOpen(status, true);
-      if (upTo > state.stageShown[status]) set((s) => ({ stageShown: { ...s.stageShown, [status]: upTo } }));
-    }
-    set({ taskDetail: null, openCard: top?.id ?? null });
+    const top = findCard(state, card.parent ?? null) ?? card;
+    const { status } = top;
+    const page = STAGE_PAGE[status];
+    const cards = projectCards(state, state.active!);
+    const upTo = Math.ceil((stageCards(cards, status).findIndex((c) => c.id === top.id) + 1) / page) * page;
+    actions.setStageOpen(status, true);
+    set((s) => ({
+      taskDetail: null,
+      openCard: top.id,
+      stageShown: { ...s.stageShown, [status]: Math.max(upTo, s.stageShown[status]) },
+    }));
     setTimeout(() => {
-      if (state.openCard === (top?.id ?? null)) set({ openCard: null });
+      if (state.openCard === top.id) set({ openCard: null });
     }, 1800);
+  },
+  setStageOpen(status: CardStatus, open: boolean) {
+    if (state.stagesOpen[status] === open) return;
+    const stagesOpen = { ...state.stagesOpen, [status]: open };
+    localStorage.setItem(STAGES_KEY, JSON.stringify(stagesOpen));
+    set({ stagesOpen });
+  },
+  showMoreCards(status: CardStatus) {
+    set((s) => ({ stageShown: { ...s.stageShown, [status]: s.stageShown[status] + STAGE_PAGE[status] } }));
   },
   /** Reads the body the group's list left out of a done card. */
   async loadCardBody(groupId: number, id: number) {
@@ -869,21 +893,8 @@ export const actions = {
       },
     }));
   },
-  setStageOpen(status: CardStatus, open: boolean) {
-    if (state.stagesOpen[status] === open) return;
-    const stagesOpen = { ...state.stagesOpen, [status]: open };
-    localStorage.setItem(STAGES_KEY, JSON.stringify(stagesOpen));
-    set({ stagesOpen });
-  },
-  showMoreCards(status: CardStatus) {
-    set((s) => ({ stageShown: { ...s.stageShown, [status]: s.stageShown[status] + STAGE_PAGE[status] } }));
-  },
   openSettings() {
     actions.showTab("settings");
-  },
-  /** A detail (task, diff, file) widens the panel while it is open. */
-  setPanelWide(wide: boolean) {
-    if (state.panelWide !== wide) set({ panelWide: wide });
   },
   /** Reads which usage scripts are set (an older daemon knows of none). */
   async loadUsageSettings() {
@@ -896,20 +907,12 @@ export const actions = {
   newGroup(open: boolean) {
     set({ creating: open });
   },
-  /** The 改动 tab, from its list. */
-  showChanges() {
-    actions.showTab("changes");
-    set((s) => ({ changesSeq: s.changesSeq + 1 }));
-  },
   /** A member's page with a run's log open: the one named, or its newest. */
   showMemberLog(name: string, run: number | "latest" = "latest") {
     set({ view: "member", focusMember: name, runToOpen: run });
   },
   runShown() {
     set({ runToOpen: null });
-  },
-  foldTeam(teamFolded: boolean) {
-    set({ teamFolded });
   },
   togglePanel() {
     set((s) => ({ panelOpen: !s.panelOpen }));
@@ -1033,7 +1036,6 @@ const draftOf = (groupId: number): Draft => state.drafts[groupId] ?? NO_DRAFT;
 const olderInFlight = new Map<number, Promise<boolean>>();
 
 function applyEvent(e: DaemonEvent) {
-  tellRoom(e, state.members);
   switch (e.kind) {
     case "group": {
       const hadNone = state.active === null;
@@ -1072,8 +1074,6 @@ function applyEvent(e: DaemonEvent) {
         return {
           groups: s.groups.filter((g) => g.id !== e.group_id),
           active: next,
-          openCard: wasActive ? null : s.openCard,
-          panelWide: wasActive ? false : s.panelWide,
           view: wasActive && (s.view === "member" || next === null) ? "chat" : s.view,
           focusMember: wasActive ? null : s.focusMember,
           changes,

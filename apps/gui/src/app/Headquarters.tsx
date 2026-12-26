@@ -1,5 +1,4 @@
-// The new look's column beside the conversation (#card-1203): Headquarters on top, apart from the threads under it,
-// and at the foot the project's own pages.
+// The column beside the conversation (#card-1203): Headquarters on top, apart from the threads under it.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -99,37 +98,5 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
         />
       )}
     </div>
-  );
-}
-
-const PLACES = [
-  ["files", "folder"],
-  ["graph", "history"],
-  ["library", "book"],
-  ["settings", "gear"],
-] as const;
-
-/** The project's own pages: the same in all its threads, always in view. */
-export function Places({ onPick }: { onPick?: () => void }) {
-  const { t } = useTranslation(["app", "panel"]);
-  const open = useStore((s) => s.place);
-  return (
-    <nav className="places" aria-label={t("threads.places")}>
-      {PLACES.map(([place, icon]) => (
-        <button
-          key={place}
-          type="button"
-          aria-pressed={open === place}
-          onClick={() => {
-            onPick?.();
-            if (open === place) actions.closePlace();
-            else actions.showTab(place);
-          }}
-        >
-          <Icon name={icon} size={16} />
-          <span className="clip">{t(`panel:tabs.${place}`)}</span>
-        </button>
-      ))}
-    </nav>
   );
 }

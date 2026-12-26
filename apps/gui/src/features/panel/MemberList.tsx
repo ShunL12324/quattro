@@ -1,24 +1,12 @@
-// The room of the open thread (features/office), and under it a line for each who does something: who asks the boss
-// and who is stuck first, then who works, then who waits. Those at rest share one line at the end. Folded (while
-// a tab below has the panel's height) only the ones who need the boss are left.
+// The members as a list, in the place of the office: a line for each who does something, who asks the boss and who
+// is stuck first, then who works, then who waits. Those at rest share one line at the end.
 // - working: the current command and how long;
 // - waiting: what for and how long (only waiting on the boss stands out, and 待你决定 opens it);
 // - idle: name and role; error: the result and 重试 (only then); stopped: the result.
 // Hovering or focusing a working row shows its whole command, the steps before it and the tokens; a click or
 // Enter opens the member's page (over the panel); right-click or Shift+F10: mention, page, run log, stop.
 import { type TFunction } from "i18next";
-import {
-  Activity,
-  memo,
-  type ReactNode,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon, Reshape } from "../../design";
@@ -27,7 +15,6 @@ import i18n from "../../i18n";
 import { type Action as RunAction, ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
 import { focusComposer, jumpToMessage } from "../../lib/focus";
 import { besideName, nameAndTitle, roleLabel, shownName } from "../../lib/format";
-import { useNewLook } from "../../lib/prefs";
 import { LONG, rough } from "../../lib/span";
 import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -36,10 +23,6 @@ import { Since } from "../../ui/Since";
 import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
-import { point } from "../office/point";
-import { Room, type Seated } from "../office/Room";
-import { seatsOf } from "../office/seats";
-import { TurnBack } from "../office/TurnBack";
 import { useEngineLimited } from "../quota/limits";
 import { amount, countText, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
@@ -48,70 +31,36 @@ export function MemberList({
   groupId,
   members,
   forms,
-  folded,
-  onFold,
-  onAdd,
 }: {
   groupId: number;
   members: Member[];
   forms: Record<string, string>;
-  folded: boolean;
-  onFold: () => void;
-  onAdd: () => void;
 }) {
   const { t } = useTranslation(["members", "common"]);
-  const newLook = useNewLook();
-  // (the same people for as long as nobody does something else: a step draws no room again)
-  const key = JSON.stringify(seatsOf(members, forms));
-  const people = useMemo(() => JSON.parse(key) as Seated[], [key]);
-  const open = useCallback((name: string) => actions.setView("member", name), []);
   const busy = members.filter((m) => rank(m) < REST).sort((a, b) => rank(a) - rank(b));
   const rest = members.filter((m) => rank(m) === REST);
   // a team larger than the line at the end is listed there on demand
   const [all, setAll] = useState(false);
-  const rows = folded ? busy.filter((m) => rank(m) < WORKS) : all ? [...busy, ...rest] : busy;
   return (
-    <>
-      {/* the title stays in view; only the rows below it scroll */}
-      <div className="section-title" data-tauri-drag-region="deep">
-        <div className="section-caption">
-          <button type="button" className="team-fold" aria-expanded={!folded} {...tip(t("list.fold"))} onClick={onFold}>
-            <h3>{t("list.title")}</h3>
-            <span className="team-count">{members.length}</span>
-            <Icon name="chevron-down" size={14} />
-          </button>
+    <section className="team-list" aria-label={t("list.title")}>
+      {(all ? [...busy, ...rest] : busy).map((m) => (
+        <MemberRow key={m.id} groupId={groupId} m={m} form={forms[m.name]} />
+      ))}
+      {rest.length > 0 && (
+        <div className="team-rest">
+          <small>{t("list.resting")}</small>
+          {!all &&
+            rest
+              .slice(0, REST_SHOWN)
+              .map((m) => <RestingMember key={m.id} groupId={groupId} m={m} form={forms[m.name]} />)}
+          {rest.length > REST_SHOWN && (
+            <button type="button" className="team-more" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? t("common:action.collapse") : t("list.away", { count: rest.length - REST_SHOWN })}
+            </button>
+          )}
         </div>
-        {!newLook && <TurnBack />}
-        <button type="button" className="tool mini" {...tip(t("list.add"))} aria-label={t("list.add")} onClick={onAdd}>
-          <Icon name="invite" size={16} />
-        </button>
-      </div>
-      {/* (the new look has the office above the chat) */}
-      {!newLook && (
-        <Activity mode={folded ? "hidden" : "visible"}>
-          <Room id={groupId} people={people} team={members.length} known={members.length > 0} onOpen={open} />
-        </Activity>
       )}
-      <section className="team-list" aria-label={t("list.title")} hidden={folded && !rows.length}>
-        {rows.map((m) => (
-          <MemberRow key={m.id} groupId={groupId} m={m} form={forms[m.name]} />
-        ))}
-        {!folded && rest.length > 0 && (
-          <div className="team-rest">
-            <small>{t("list.resting")}</small>
-            {!all &&
-              rest
-                .slice(0, REST_SHOWN)
-                .map((m) => <RestingMember key={m.id} groupId={groupId} m={m} form={forms[m.name]} />)}
-            {rest.length > REST_SHOWN && (
-              <button type="button" className="team-more" aria-expanded={all} onClick={() => setAll(!all)}>
-                {all ? t("common:action.collapse") : t("list.away", { count: rest.length - REST_SHOWN })}
-              </button>
-            )}
-          </div>
-        )}
-      </section>
-    </>
+    </section>
   );
 }
 
@@ -317,14 +266,8 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
       data-status={live ? "live" : m.status}
       data-who={m.name}
       data-need={waiting?.kind === "boss" ? "ask" : m.status === "error" ? "stuck" : undefined}
-      onPointerEnter={(e) => {
-        point(e, m.name);
-        show();
-      }}
-      onPointerLeave={(e) => {
-        point(e, null);
-        hide();
-      }}
+      onPointerEnter={show}
+      onPointerLeave={hide}
       onContextMenu={(e) => {
         e.preventDefault();
         hide();

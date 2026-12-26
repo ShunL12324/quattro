@@ -32,11 +32,6 @@ export function openPage(page: Page) {
 
 export const closePage = (el: HTMLElement | null) => pages.find((p) => p.el === el)?.close();
 
-/** Closes every open page: the panel they belong to is folded away. */
-export function closePages() {
-  for (const p of [...pages].reverse()) p.close();
-}
-
 /** A page this big leaves without its copy: copying it would take longer than the motion. */
 const COPY_MAX = 2000;
 

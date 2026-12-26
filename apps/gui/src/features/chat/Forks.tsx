@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { goTo } from "../../lib/focus";
 import { plain } from "../../lib/format";
-import { useNewLook } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
 import { threadTitle, toBossOf } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
@@ -17,21 +16,11 @@ export function NewThread({ groupId }: { groupId: number }) {
   const origin = useGroup(groupId)?.origin;
   const from = useGroup(origin?.thread);
   const said = useStore((s) => s.messages[origin?.thread ?? 0]?.find((m) => m.id === origin?.message));
-  const newLook = useNewLook();
-  if ((!origin || !from) && newLook)
+  if (!origin || !from)
     return (
       <div className="new-thread">
         <h2>{t("newThread.ask")}</h2>
         <p>{t("newThread.how")}</p>
-      </div>
-    );
-  if (!origin || !from)
-    return (
-      <div className="new-thread">
-        <Icon name="chat" size={24} />
-        <h2>{t("newThread.title")}</h2>
-        <p>{t("newThread.body")}</p>
-        <p>{t("newThread.begin")}</p>
       </div>
     );
   const thread = threadTitle(from);
@@ -47,36 +36,13 @@ export function NewThread({ groupId }: { groupId: number }) {
       )}
       <p>
         {from.project === undefined
-          ? t(newLook ? "newThread.fromHeadquarters" : "newThread.fromMain")
+          ? t("newThread.fromHeadquarters")
           : origin.message === null
             ? t("newThread.whole", { thread })
             : t("newThread.fromThread")}
       </p>
       <p>{t("newThread.begin")}</p>
     </div>
-  );
-}
-
-/** Beside a thread's title: what it was split off, and the way back there. */
-export function OriginLink({ groupId }: { groupId: number }) {
-  const { t } = useTranslation("app");
-  const g = useGroup(groupId);
-  const from = useGroup(g?.origin?.thread);
-  if (!g?.origin || !from || g.draft) return null;
-  const { message } = g.origin;
-  const thread = threadTitle(from);
-  const label = message === null ? t("threads.split", { thread }) : t("threads.splitAt", { thread });
-  return (
-    <button
-      type="button"
-      className="origin-link"
-      aria-label={label}
-      {...tip(label)}
-      onClick={() => void goTo(from.id, message)}
-    >
-      <Icon name="branch" size={14} />
-      <span className="clip">{thread}</span>
-    </button>
   );
 }
 
@@ -102,10 +68,9 @@ export function Forks({ id, groupId, except }: { id: number; groupId: number; ex
 function Fork({ id }: { id: number }) {
   const { t } = useTranslation(["app", "common"]);
   const g = useGroup(id);
-  const newLook = useNewLook();
   const seen = useStore((s) => s.seen);
   if (!g) return null;
-  const needs = !g.closed_at && (!!g.waiting || (newLook && !!toBossOf(g, seen)));
+  const needs = !g.closed_at && (!!g.waiting || !!toBossOf(g, seen));
   const state = g.closed_at
     ? t("threads.closed")
     : needs
