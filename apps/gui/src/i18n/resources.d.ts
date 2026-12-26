@@ -1048,6 +1048,7 @@ export interface Resources {
     "member_left": "{{by}} dismissed {{member}}";
     "member_renamed": "{{by}} renamed {{from}} to {{to}}";
     "thread_closed": "{{by}} marked the thread “{{title}}” as done";
+    "thread_started": "{{by}} opened the thread “{{title}}”";
     "thread_closed_result": "{{by}} marked the thread “{{title}}” as done: {{result}}";
     "thread_opened": "{{by}} opened this thread for {{owner}}: {{goal}}";
     "thread_owner": "{{member}} answers for this thread now (before: {{before}})";
@@ -1121,6 +1122,7 @@ export interface Resources {
       "member_left": "Member left";
       "member_renamed": "Member renamed";
       "thread_closed": "Thread done";
+      "thread_started": "Thread opened";
       "thread_opened": "Opened";
       "thread_owner": "New owner";
       "thread_goal": "Goal";

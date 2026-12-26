@@ -52,7 +52,7 @@ describe("buildRows", () => {
   });
 
   it("never folds away what waits for the boss, or what has an action", () => {
-    for (const code of ["chain_paused", "turn_failed", "thread_closed"]) {
+    for (const code of ["chain_paused", "turn_failed", "thread_closed", "thread_started"]) {
       const held = event("2026-12-15T10:01:00", code);
       const rows = buildRows(
         [event("2026-12-15T10:00:00"), held, event("2026-12-15T10:02:00"), event("2026-12-15T10:03:00")],
