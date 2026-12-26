@@ -263,6 +263,14 @@ export const SCREENS = [
     },
   },
   { name: "finished threads", go: (w) => w.click(at(w, ".thread-pane .quiet-line", "Finished")) },
+  {
+    name: "finished threads, nothing found",
+    async go(w) {
+      await w.click(at(w, ".thread-pane .quiet-line", "Finished"));
+      await w.run(0.4);
+      await w.page.keyboard.type("zzz");
+    },
+  },
 ];
 
 /** Each begins on the main window and has its length, so that two films stay in step. */
