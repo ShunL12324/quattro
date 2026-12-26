@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import type { Run } from "../../lib/api";
-import { fileName } from "../../lib/format";
+import { fileNames } from "../../lib/format";
 import { tip } from "../../ui/tooltip";
 import { amount, contextShown, exact, tokenSum, useDuration, useRunSeconds } from "../runs/format";
 import { ActionLine, Roll } from "../runs/RunParts";
@@ -90,7 +90,7 @@ export function Steps({ run }: { run: Run }) {
             {run.context && run.files.length > 0 && " · "}
             {run.files.length > 0 && (
               <span {...tip(run.files.join("\n"))}>
-                {t("run.files", { count: run.files.length })}: {run.files.map(fileName).join(sep)}
+                {t("run.files", { count: run.files.length })}: {fileNames(run.files).join(sep)}
               </span>
             )}
           </div>
