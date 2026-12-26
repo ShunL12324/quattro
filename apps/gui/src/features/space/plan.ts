@@ -174,6 +174,8 @@ const [LANE, SIDE] = [16, 18];
 const SWING = 0.8;
 /** How wide the floor is where people stand without a map. */
 export const FLOOR = 420;
+/** How much larger a step is that somebody is at, or can be. */
+const LARGER = 1.3;
 /** How large the plates are, the largest first that there is room for. */
 const SIZES = [1.5, 1.25, 1.05, 0.9, 0.75, 0.6];
 
@@ -291,7 +293,7 @@ function place(
     }
     const s = steps.get(id)!;
     const [front, done] = [FRONT.has(s.is), s.is === "done"];
-    const k = plate * big * (front ? 1 : done ? (id === PAST ? 0.42 : 0.3) : 0.7);
+    const k = plate * big * (front ? LARGER : done ? (id === PAST ? 0.42 : 0.3) : 0.7);
     return {
       ...blank(id, String(id)),
       k,
@@ -378,7 +380,7 @@ function place(
       from = n;
     }
   }
-  const full = 106 * air;
+  const full = 106 * air * LARGER;
   for (const r of grid) {
     // what a row has to spare goes to its words: the wider they are, the fewer lines
     const said = r.filter((n) => !n.lane && n.id !== GOAL && need(n.id, BROAD));

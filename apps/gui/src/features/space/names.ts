@@ -354,7 +354,7 @@ export class Names {
         !taken.some((q) => overlap(q, b) > 0) &&
         !stones.some((q) => q.o !== o && overlap(q.box, b) > 0) &&
         !others.some((p) => overlap(p.box, b) > 16) &&
-        !paths.some(([px, py]) => px > b[0] - 2 && px < b[2] + 2 && py > b[1] && py < b[3]);
+        !paths.some(([px, py]) => px > b[0] - 2 && px < b[2] + 2 && py > b[1] && py < b[3] - 4);
       const right = ({ w, h }: Words): Box => {
         const x = x1 + BESIDE - 2;
         // (more lines than the plate is deep go up from its near edge)
@@ -407,8 +407,9 @@ export class Names {
     let pad = "";
     if (words) {
       const [bx, by] = [Math.min(x0, at[0]), Math.min(y0, at[1])];
-      pad = `${(at[1] - by).toFixed(1)}px 0 0 ${(at[0] - bx).toFixed(1)}px`;
-      [x0, y0, x1, y1] = [bx, by, Math.max(x1, at[2] + 1), Math.max(y1, at[3])];
+      const end = Math.max(x1, at[2] + 1);
+      pad = `${(at[1] - by).toFixed(1)}px ${(end - at[2] - 1).toFixed(1)}px 0 ${(at[0] - bx).toFixed(1)}px`;
+      [x0, y0, x1, y1] = [bx, by, end, Math.max(y1, at[3])];
     } else {
       // (a small one is hard to hit: its button is larger)
       const r = Math.max(12, (x1 - x0) / 2);

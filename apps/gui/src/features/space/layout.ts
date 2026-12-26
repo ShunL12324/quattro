@@ -45,6 +45,8 @@ export const LINE = 18;
 const [EDGE, GAP] = [8, 10];
 /** The words are never less wide than this, nor wider. */
 const [NARROW, BROAD] = [118, 230];
+/** From this width on they are read without words cut off. */
+const READ = 170;
 /** How large the floor is seen there. */
 const VIEW: View = { x: 0, z: 0, s: Math.log(0.3) };
 
@@ -66,7 +68,7 @@ function grid(cols: number, rows: number, size: Size, text: number): Grid {
   const line = LINE * text;
   const make = (words: Words, map: [number, number]): Grid => {
     // (a name of two lines, how far, and what holds it up)
-    const missing = Math.max(0, 4 - words.lines) * 14 + Math.max(0, NARROW * text - words.w);
+    const missing = Math.max(0, 4 - words.lines) * 14 + Math.max(0, READ * text - words.w);
     return { cols, rows, cell, map, words, good: Math.min(map[0] * 1.1, map[1]) - missing };
   };
   const side = clamp(w * 0.54, NARROW * text, BROAD * text);
