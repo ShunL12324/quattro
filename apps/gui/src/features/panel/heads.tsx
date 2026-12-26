@@ -84,15 +84,18 @@ export function TeamHead({
   );
 }
 
-export function TasksHead({ onNew }: { onNew: () => void }) {
+/** `onNew` is missing where no task can be given (a closed thread). */
+export function TasksHead({ onNew }: { onNew?: () => void }) {
   const { t } = useTranslation(["panel", "tasks"]);
   return (
     <div className="tasks-head">
       <h3>{t("tabs.tasks")}</h3>
-      <button type="button" className="btn ghost mini" onClick={onNew}>
-        <Icon name="plus" size={14} />
-        {t("tasks:newTask")}
-      </button>
+      {onNew && (
+        <button type="button" className="btn ghost mini" onClick={onNew}>
+          <Icon name="plus" size={14} />
+          {t("tasks:newTask")}
+        </button>
+      )}
     </div>
   );
 }

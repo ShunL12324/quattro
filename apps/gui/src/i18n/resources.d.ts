@@ -429,7 +429,6 @@ export interface Resources {
       "tryAgain": "Try again";
       "give": "Give to someone else";
       "giveCard": "Its task goes to the one you choose, who starts on it";
-      "giveCard_step": "Its step goes to the one you choose, who starts on it";
       "giveThread": "The one you choose answers for this thread from now on";
       "failedAfter": "{{name}}'s turn failed after {{time}}";
       "failedNow": "{{name}}'s turn failed";
@@ -471,7 +470,6 @@ export interface Resources {
       "dropHint": "Drop to attach";
       "menuMention": "Mention a member · wakes them up";
       "menuCard": "Reference a task";
-      "menuCard_step": "Reference a step";
       "viewImage": "View {{name}}";
       "label": "Message";
       "everyoneShort": "everyone";
@@ -773,7 +771,6 @@ export interface Resources {
     "card_done_unmerged": "#card-{{card}} has work on {{branch}} that is not merged: @{{lead}} merges it, and that closes it.";
     "card_done_lead_only": "#card-{{card}} is closed by its assignee or by @{{lead}}.";
     "thread_closed": "This thread is done. Reopen it to go on.";
-    "thread_tasks_off": "This action needs task threads. You can open an ordinary thread here, or turn on “A thread is a task” in project settings.";
     "already_moved": "This message was moved already.";
     "thread_unfinished": "Something in this thread is not finished yet.";
     "main_stays": "The main thread cannot be marked as done.";
@@ -942,7 +939,6 @@ export interface Resources {
       "runLog": "Run log";
       "settings": "Member settings";
       "tasks": "Tasks";
-      "tasks_step": "Steps";
       "finished": "Finished";
       "noRole": "Not set";
       "editRole": "Edit role";
@@ -1181,10 +1177,6 @@ export interface Resources {
       "files": "Files";
       "library": "Knowledge";
       "settings": "Settings";
-      "steps": "Steps";
-    };
-    "places": {
-      "settings": "Project settings";
     };
     "settings": {
       "name": "Project name";
@@ -1209,67 +1201,12 @@ export interface Resources {
       "recruit": "Add member";
       "dangerZone": "Danger zone";
       "localHost": "This computer";
-      "threadTasks": "A thread is a task";
-      "threadTasksHelp": "Each thread has a goal, an owner and a state; its tasks are steps. Nothing is lost when you switch it off.";
     };
-    "resizeMembers": "Resize the members area";
-    "thread": {
-      "state": {
-        "asks": "Waiting for you";
-        "working": "In progress";
-        "waits": "Waiting";
-        "idle": "Not begun";
-        "rest": "At rest";
-        "stopped": "Stopped";
-        "failed": "Failed";
-        "done": "Done";
-      };
-      "steps": "{{done}} of {{total}} steps";
-      "took": "took {{time}}";
-      "live": "In progress";
-      "next": "To do";
-      "finished_one": "{{count}} finished";
-      "finished_other": "{{count}} finished";
-      "changes": "Changes";
-      "files_one": "{{count}} file";
-      "files_other": "{{count}} files";
-      "moreFiles_one": "{{count}} more";
-      "moreFiles_other": "{{count}} more";
-      "also": "Also changed in “{{threads}}”";
-      "checks": "Checks";
-      "passed_one": "{{count}} check passed";
-      "passed_other": "{{count}} checks passed";
-      "checkFailed": "{{check}}: failed";
-      "changed": "Changed";
-      "noFiles": "No files changed";
-      "owner": "Owner";
-      "noOwner": "No owner yet";
-      "changeOwner": "Change the owner";
-      "goal": "Goal";
-      "noGoal": "No goal written yet";
-      "editGoal": "Change the goal";
-      "words": "Your words";
-      "showWords": "Show it in the chat";
-      "again": "Try again";
-      "waitsOn": "Waits for “{{what}}”";
-      "noSteps": "Steps appear here once {{name}} has cut up the work, with the files they change below them.";
-      "noStepsIdle": "Nobody has begun. Write in the thread and someone takes it.";
-      "draft": "Its goal, steps and changes appear here.";
-      "said": "Said about it";
-      "noWords": "Nothing yet";
-      "openStep": "Open the step";
-    };
+    "resizeTabs": "Resize the tasks and tabs";
     "team": {
       "office": "Office";
       "list": "Members";
       "view": "Office or list";
-      "members": "Members";
-      "free": "Free";
-      "add": "Add a member";
-      "more_one": "{{count}} more thread";
-      "more_other": "{{count}} more threads";
-      "tasks_one": "{{count}} open task";
-      "tasks_other": "{{count}} open tasks";
     };
   };
   "settings": {
@@ -1332,8 +1269,6 @@ export interface Resources {
       "resetSize": "Reset {{label}} to default ({{px}} px)";
       "pxUnit": "px";
       "motionHelp": "Turns off looping animations and most transitions. States and results still show.";
-      "newLook": "New look";
-      "newLookHelp": "Headquarters with the office on top, and one list of threads. Switched off, the app is as before.";
       "tasksOff": "“A thread is a task” is off in this project.";
       "tasksOn": "Turn on for this project";
       "reduceMotion": "Reduce motion";
@@ -1534,12 +1469,10 @@ export interface Resources {
   };
   "tasks": {
     "overtaken": "Somebody changed this task while you were writing. Saving puts your text in place of theirs.";
-    "overtaken_step": "Somebody changed this step while you were writing. Saving puts your text in place of theirs.";
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
     "allDone": "All done";
     "allDoneCount": "{{done}} / {{total}} tasks";
     "back": "Tasks";
-    "back_step": "Steps";
     "unassigned": "Unassigned";
     "leftTitle": "{{name}} has left the project";
     "facts": {
@@ -1553,11 +1486,9 @@ export interface Resources {
     "relatedAll_one": "Show all {{count}}";
     "relatedAll_other": "Show all {{count}}";
     "noRelated": "Nobody has mentioned this task in the chat yet";
-    "noRelated_step": "Nobody has mentioned this step in the chat yet";
     "usage": {
       "title": "Usage";
       "hint": "Tokens of the turns that worked on this task (a parent's include its subtasks')";
-      "hint_step": "Tokens of the turns that worked on this step (its substeps' included)";
       "tokens": "tokens";
       "runs_one": "{{count}} turn";
       "runs_other": "{{count}} turns";
@@ -1565,7 +1496,6 @@ export interface Resources {
     };
     "cite": "Cite";
     "copyId": "Copy task ID";
-    "copyId_step": "Copy step ID";
     "copiedId": "Copied ID";
     "complete": "Mark done";
     "reopen": "Reopen";
@@ -1574,58 +1504,41 @@ export interface Resources {
     "waitsOnTitle": "Blocked until {{ids}} finished";
     "progress": "{{done}} of {{total}} subtasks done";
     "parentHint": "The parent is done when all its subtasks are.";
-    "parentHint_step": "The step is done when all its substeps are.";
     "subtasksOf": "Subtasks of {{title}}";
     "subtaskLabel": "{{title}}, {{state}}, {{owner}}";
     "running": "Running";
     "newTask": "New task";
-    "newTask_step": "New step";
     "newSubtask": "Add subtask";
-    "newSubtask_step": "Add substep";
     "addTask": "Add task";
-    "addTask_step": "Add step";
     "editTask": "Edit task";
-    "editTask_step": "Edit step";
     "rename": "Rename";
     "handOver": "Hand over";
     "openDetail": "Open details";
     "moreActions": "More task actions";
-    "moreActions_step": "More step actions";
     "titleLabel": "Title";
     "titlePlaceholder": "Enter task title";
-    "titlePlaceholder_step": "Enter step title";
     "titleRequired": "Please enter a title";
-    "titleRequired_step": "Please enter a title";
     "bodyLabel": "Description";
     "bodyPlaceholder": "Optional, Markdown supported";
     "assigneeLabel": "Assign to";
     "parentLabel": "Parent task";
-    "parentLabel_step": "Part of";
     "parentNone": "None (standalone)";
-    "parentNone_step": "None (standalone)";
     "afterLabel": "Waits on";
-    "afterLabel_step": "Waits on";
     "afterNone": "None";
     "links": {
       "title": "Linked tasks";
-      "title_step": "Linked steps";
       "children": "Subtasks";
-      "children_step": "Substeps";
       "parent": "Parent";
-      "parent_step": "Part of";
       "after": "Waits on";
       "unblocks": "Unblocks";
       "open": "Show this task";
-      "open_step": "Show this step";
       "gone": "Removed";
     };
     "more_other": "Show {{count}} more";
     "more_one": "Show {{count}} more";
     "boardProgress": "Overall · {{done}} of {{total}} done";
     "record": "Task record";
-    "record_step": "Step record";
     "recordUsage": "Task record & usage";
-    "recordUsage_step": "Step record & usage";
     "open": {
       "finished": "Finished, not checked";
       "question": "Question";

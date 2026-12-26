@@ -37,7 +37,9 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
   );
   const busy = useMemo(() => new Set(JSON.parse(working) as string[]), [working]);
   const names = useStore((s) =>
-    JSON.stringify(Object.fromEntries(s.groups.filter((g) => g.project === groupId).map((g) => [g.id, threadTitle(g)]))),
+    JSON.stringify(
+      Object.fromEntries(s.groups.filter((g) => g.project === groupId).map((g) => [g.id, threadTitle(g)])),
+    ),
   );
   const threads = useMemo(() => JSON.parse(names) as Record<number, string>, [names]);
   const stages = useMemo(() => ORDER.map((st) => [st, stageCards(cards, st)] as const), [cards]);

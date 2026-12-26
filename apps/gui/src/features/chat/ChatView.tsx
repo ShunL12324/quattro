@@ -4,16 +4,7 @@
 // anchored to its end: it opens at the newest message and follows new ones while the reader is there;
 // older pages arriving above and rows growing out of view keep the reader's rows where they are.
 import { measureElement, useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -269,8 +260,8 @@ export function ChatView({ groupId }: { groupId: number }) {
       return h;
     },
     overscan: OVERSCAN,
-    paddingStart: head,
-    scrollPaddingStart: head,
+    paddingStart: UNDER_HEAD,
+    scrollPaddingStart: UNDER_HEAD,
     scrollPaddingEnd: UNDER_DOCK,
     paddingEnd: PAD_END,
     anchorTo: "end",
@@ -340,8 +331,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const recordAnchor = useCallback(() => {
     const offset = virtualizer.scrollOffset ?? 0;
     const list = virtualizer.getVirtualItems();
-    const hit =
-      list.find((it) => it.end - offset > UNDER_HEAD) ?? list.find((it) => it.end - offset > 0);
+    const hit = list.find((it) => it.end - offset > UNDER_HEAD) ?? list.find((it) => it.end - offset > 0);
     if (hit) {
       anchor.current = { key: String(hit.key), top: hit.start - offset };
       scheduleCommit();
@@ -427,8 +417,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         const rowEl = child as HTMLElement;
         if (!rowEl.dataset.key) continue;
         const rect = rowEl.getBoundingClientRect();
-        if (rect.bottom > top + UNDER_HEAD)
-          return { atEnd: false, key: rowEl.dataset.key, top: rect.top - top };
+        if (rect.bottom > top + UNDER_HEAD) return { atEnd: false, key: rowEl.dataset.key, top: rect.top - top };
       }
     }
     if (anchor.current) return { atEnd: false, key: anchor.current.key, top: anchor.current.top };
@@ -652,7 +641,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const renderedKeys = items.map((it) => it.key).join(",");
   // the rows not drawn, as space before and after the drawn ones (the space under the last row is the
   // stream's own padding, part of the list's total as paddingEnd)
-  const before = Math.max(0, (items[0]?.start ?? 0) - head);
+  const before = Math.max(0, (items[0]?.start ?? 0) - UNDER_HEAD);
   const after = Math.max(0, virtualizer.getTotalSize() - PAD_END - (items[items.length - 1]?.end ?? 0));
 
   // Keep the saved reading row current after settled commits, and re-sync after commits that land

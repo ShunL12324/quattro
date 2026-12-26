@@ -421,8 +421,7 @@ async function refreshChanges(chat: number, fresh = true) {
   const current = () =>
     changesRequests.get(id) === token && state.api === api && state.groups.find((g) => g.id === id)?.cwd === cwd;
   const save = ({ roots, roots_hidden = 0, partial = false }: Awaited<ReturnType<Api["changes"]>>) => {
-    if (current())
-      set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, hidden: roots_hidden, partial } } }));
+    if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, hidden: roots_hidden, partial } } }));
   };
   try {
     let result = await api.changes(id, fresh && !!groupChanges(state, id));

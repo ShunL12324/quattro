@@ -1,5 +1,6 @@
 // New task dialog (B3: POST /cards with title, body, assignee, optional parent and prerequisite).
 import { useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../design";
 import { useForms } from "../../design/helpers";
@@ -10,7 +11,6 @@ import { Dialog } from "../../ui/Dialog";
 import { DialogFoot, Field } from "../../ui/Form";
 import { useKept } from "../../ui/kept";
 import { Select, type SelectItem } from "../../ui/Select";
-import { useTaskText } from "./useTaskText";
 
 export function NewTaskDialog({
   groupId,
@@ -21,7 +21,7 @@ export function NewTaskDialog({
   defaultParent?: number | null;
   onClose: () => void;
 }) {
-  const t = useTaskText(groupId);
+  const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api)!;
   const members = useTeam(groupId);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];

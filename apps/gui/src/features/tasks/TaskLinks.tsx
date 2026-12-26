@@ -1,15 +1,15 @@
 // How a card hangs together with others, in its detail: its parent, the cards it waits on,
 // the cards waiting on it; deleted cards show dimmed.
+import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import type { Card } from "../../lib/api";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { TaskRing } from "./TaskRing";
-import { useTaskText } from "./useTaskText";
 
 export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
-  const t = useTaskText(card.group_id);
+  const { t } = useTranslation(["tasks", "common"]);
   const groups = [
     ["parent", card.parent ? [card.parent] : []],
     ["after", card.after ?? []],
@@ -32,7 +32,7 @@ export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
 
 /** One card as a line that opens it; `kind`: how it hangs together with the one it is shown at. */
 export function CardLink({ id, kind, card }: { id: number; kind?: string; card?: Card }) {
-  const t = useTaskText(card?.group_id);
+  const { t } = useTranslation(["tasks", "common"]);
   const done = card?.status === "done";
   return (
     <button

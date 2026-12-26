@@ -1,15 +1,6 @@
 // The office at the top of the side panel: the floor with everybody at their desks, the words under each group, and a
 // question answered where it is asked.
-import {
-  type CSSProperties,
-  memo,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../../design";
@@ -240,7 +231,16 @@ interface Shown {
 const dark = () => document.documentElement.dataset.theme !== "paper";
 const person = (name: string) => actions.setView("member", nameOf(name));
 
-function Drawn({ known, ids, band, near, words, project, onTeam, onFail }: Shown & { known: boolean; onFail: () => void }) {
+function Drawn({
+  known,
+  ids,
+  band,
+  near,
+  words,
+  project,
+  onTeam,
+  onFail,
+}: Shown & { known: boolean; onFail: () => void }) {
   const { t } = useTranslation("app");
   const host = useRef<HTMLDivElement>(null);
   const written = useRef<HTMLDivElement>(null);
@@ -439,7 +439,10 @@ function Row({ ids, band, near, words, project, onTeam }: Shown) {
                 </button>
               ))}
               {people.length > HEADS && (
-                <button type="button" onClick={() => (id === FREE ? onTeam() : void actions.open(Number(id) || project))}>
+                <button
+                  type="button"
+                  onClick={() => (id === FREE ? onTeam() : void actions.open(Number(id) || project))}
+                >
                   +{people.length - HEADS}
                 </button>
               )}

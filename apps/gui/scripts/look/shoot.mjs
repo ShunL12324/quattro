@@ -2,9 +2,8 @@
 // two looks can be put side by side (compare.mjs). No daemon runs and nothing leaves the page.
 //
 //   pnpm look OUT [--app <apps/gui of another checkout>] [--only pictures|film] [--scene <words>] [--theme paper]
-//             [--look new] [--locale zh-CN] [--tasks off] [--members 40]
+//             [--locale zh-CN] [--members 40] [--size 2560x1440]
 //
-// `--look new` switches the new look on, `--tasks off` "A thread is a task" off in the made-up project,
 // `--members 3` or `--members 40` gives it a smaller or larger team.
 // `--scene` takes only the screens and moments with these words in their name (several with commas); `--theme paper` films in light.
 // The film needs ffmpeg.
@@ -22,27 +21,28 @@ import { build, preview } from "vite";
 
 import { launchBrowser } from "../browser.mjs";
 import { freePort } from "../layout/daemon.mjs";
-import { MOMENTS, NEW_SCREENS, SCREENS } from "./scenes.mjs";
+import { MOMENTS, SCREENS } from "./scenes.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const only = arg("--only");
 const scene = arg("--scene");
 const locale = arg("--locale") ?? "en";
-const newLook = arg("--look") === "new";
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
   console.error(
-    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--look new] [--locale zh-CN] [--tasks off] [--members 40]",
+    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--size 2560x1440]",
   );
   process.exit(2);
 }
 const out = path.resolve(process.argv[2]);
 const app = path.resolve(arg("--app") ?? path.join(here, "../.."));
 const FPS = 60;
-const SIZES = [
-  [1440, 900],
-  [1100, 700],
-];
+const SIZES = arg("--size")
+  ? [arg("--size").split("x").map(Number)]
+  : [
+      [1440, 900],
+      [1100, 700],
+    ];
 const picked = (list) => list.filter((s) => !scene || scene.split(",").some((words) => s.name.includes(words)));
 
 const started = Date.now();
@@ -58,9 +58,8 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
     (prefs) => {
       localStorage.setItem("quattro.prefs", JSON.stringify(prefs));
     },
-    { locale, theme, motion: "full", ...(newLook && { newLook }) },
+    { locale, theme, motion: "full" },
   );
-  if (arg("--tasks") === "off") await context.addInitScript(() => (window.lookWithoutTasks = true));
   const members = Number(arg("--members"));
   if (members) await context.addInitScript((n) => (window.lookMembers = n), members);
   await context.addInitScript({ path: path.join(here, "standin.js") });
@@ -148,7 +147,7 @@ async function pictures(browser, url) {
   const jobs = SIZES.flatMap((size) => ["dark", "paper"].map((theme) => ({ size, theme })));
   await Promise.all(
     jobs.map(async ({ size, theme }) => {
-      for (const s of picked(newLook ? NEW_SCREENS : SCREENS)) {
+      for (const s of picked(SCREENS)) {
         const w = await open(browser, url, { theme, size, scale: 2 });
         await s.go(w);
         await w.run(1);

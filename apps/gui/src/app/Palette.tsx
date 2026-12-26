@@ -164,13 +164,6 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               badge: kind.command,
               run: () => actions.setView("chat"),
             },
-            {
-              key: "tasks",
-              icon: icon("tasks"),
-              label: t("palette.tasks"),
-              badge: kind.panel,
-              run: () => actions.showTab("tasks"),
-            },
             ...(hasChanges
               ? [
                   {
