@@ -205,6 +205,8 @@ export interface Plan {
   low: boolean;
   /** How many rows had to become two. */
   split: number;
+  /** How large its plates are, in units of the floor: 1 is the usual size. */
+  air: number;
   /** What the next one keeps. */
   kept: Kept;
 }
@@ -213,7 +215,7 @@ interface Kept {
   /** The row of each step. */
   rank: Map<number, number>;
   /** By row: how deep it was with its words. */
-  rows: Map<string, { deep: number; words: number; small: boolean }>;
+  rows: Map<string, { deep: number; words: number; small: boolean; z: number }>;
   box: [number, number];
 }
 
@@ -252,6 +254,7 @@ function place(
   const line = (16 * u) / SEEN;
   // plates are measured in pixels: a map seen from further off does not make them smaller
   const big = Math.min(2.4, Math.max(1, u * 0.95));
+  const air = plate * big;
   const blank = (id: number, key: string): Node => ({
     ...{
       id,
@@ -363,11 +366,17 @@ function place(
       from = n;
     }
   }
-  for (const r of grid)
+  const full = 106 * air;
+  for (const r of grid) {
+    // (where the row has room for it, one still to come has the place it needs once somebody is at it)
+    const grown = (n: Node) =>
+      n.lane || n.id === GOAL || steps.get(n.id)!.is === "done" ? least(n) : Math.max(full, least(n));
+    const roomy = r.reduce((a, n) => a + grown(n) + SIDE, 0) <= W + SIDE;
     for (const n of r) {
-      n.l = n.w / 2;
-      n.r = least(n) - n.l;
+      n.l = (roomy && grown(n) > least(n) ? full : n.w) / 2;
+      n.r = (roomy ? grown(n) : least(n)) - n.l;
     }
+  }
   const mean = (list: Node[], k: "x" | "i") => list.reduce((a, n) => a + n[k], 0) / list.length;
   // what had a place keeps it; what is new stands near what it is joined to
   if (was)
@@ -417,11 +426,12 @@ function place(
       const at = grid.findIndex((r) => r.includes(n));
       const others = grid[at].filter((o) => o !== n);
       const costs = grid[at].map((_, i) => {
-        grid[at] = others.toSpliced(i, 0, n);
+        grid[at] = [...others.slice(0, i), n, ...others.slice(i)];
         number(grid[at]);
         return crossings();
       });
-      grid[at] = others.toSpliced(costs.indexOf(Math.min(...costs)), 0, n);
+      const i = costs.indexOf(Math.min(...costs));
+      grid[at] = [...others.slice(0, i), n, ...others.slice(i)];
       number(grid[at]);
     }
   const spread = (r: Node[]) => {
@@ -476,6 +486,12 @@ function place(
       const to = [...n.up, ...n.down].map((o) => o.x).filter((x) => Math.abs(x - n.x) < 26 && fits(x));
       if (to.length) n.x = to.sort((p, q) => Math.abs(p - n.x) - Math.abs(q - n.x))[0];
     });
+  // the goal stands in the middle
+  const goal = nodes.get(GOAL);
+  if (goal && known(goal.key) === undefined) {
+    const every = grid.flat();
+    goal.x = (Math.min(...every.map((n) => n.x - n.l)) + Math.max(...every.map((n) => n.x + n.r))) / 2;
+  }
   // the rows, from the viewer to the goal
   // (a row stays as deep as it was: what finishes in it moves nothing)
   const kept: Kept = { x: new Map(), rank, rows: new Map(), box: [0, 0] };
@@ -489,7 +505,6 @@ function place(
       words[i] = Math.max(words[i], old.words);
       small[i] &&= old.small;
     }
-    kept.rows.set(names[i], { deep: deep[i], words: words[i], small: small[i] });
     for (const n of r) kept.x.set(n.key, n.x);
   });
   // (who stands at a step is not to hide where its path goes on)
@@ -502,11 +517,16 @@ function place(
       // (a path that goes far to the side needs some way for it)
       const far = Math.max(0, ...grid[i - 1].flatMap((n) => n.up.map((o) => Math.abs(o.x - n.x))));
       const free =
-        (small[i] && small[i - 1] ? 44 : stood[i - 1] ? 130 : 64) +
-        Math.min(110, far * 0.35) +
+        (small[i] && small[i - 1] ? 40 : stood[i - 1] ? 130 : 64) * air +
+        Math.min(70 * air, far * 0.3) +
         Math.min(90 * u, (spare * share[i - 1]) / parts);
-      z -= deep[i - 1] / 2 + free + words[i] + deep[i] / 2;
+      const solid = deep[i - 1] / 2 + words[i] + deep[i] / 2;
+      // (rows that were neighbours stay as far apart as they were, as long as there is any room between them)
+      const [old, next] = [was?.rows.get(names[i - 1])?.z, was?.rows.get(names[i])?.z];
+      const had = old !== undefined && next !== undefined ? old - next : 0;
+      z -= had >= solid + 24 * air ? had : solid + free;
     }
+    kept.rows.set(names[i], { deep: deep[i], words: words[i], small: small[i], z });
     for (const n of r) n.z = z;
   });
   const ways = new Map<string, Point[]>();
@@ -536,7 +556,7 @@ function place(
     ways.set(e.key, p);
   }
   const every = grid.flat();
-  if (!every.length) return { nodes, ways, w: 160, d: 80, front: 40, split: 0, low, kept };
+  if (!every.length) return { nodes, ways, w: 160, d: 80, front: 40, split: 0, low, kept, air };
   const x0 = Math.min(...every.map((n) => n.x - n.l), was?.box[0] ?? Infinity);
   const x1 = Math.max(...every.map((n) => n.x + n.r), was?.box[1] ?? -Infinity);
   kept.box = [x0, x1];
@@ -562,6 +582,7 @@ function place(
     split: split.length - rows.length - (map.goal ? 1 : 0),
     low,
     kept,
+    air,
     front: Math.max(z0 + 80, front - cz),
   };
 }
@@ -607,16 +628,14 @@ export function arrange(map: Route, need: Map<number, number>, size: Panel, befo
   const was = before?.plan.kept;
   const search = (rank?: Map<number, number>) => {
     let best: { at: Plan; s: number; got: number; plate: number; cost: number } | undefined;
-    SIZES.forEach((plate, i) => {
-      for (let s = 1.1; s > 0.2; s *= 0.9) {
-        if (best && i + 2 * (1 - s) >= best.cost) break;
+    for (const plate of SIZES)
+      for (let s = 1.1; s > 0.3; s *= 0.86) {
         const at = lay(plate, s, 0, undefined, rank);
         const got = scale(at);
         // (what does not fit at this scale is seen smaller than it was meant to be)
-        const cost = i + 2 * at.split + 2 * (1 - s) + 30 * Math.max(0, 0.97 - got / s);
-        if (!best || cost < best.cost) best = { at, s, got, plate, cost };
+        const cost = 6 * (1.5 - at.air * Math.min(s, got)) + 2 * at.split + 30 * Math.max(0, 0.97 - got / s);
+        if (!best || cost < best.cost - 0.01) best = { at, s, got, plate, cost };
       }
-    });
     return best!;
   };
   // (the rows it had stay, unless other ones are much better)

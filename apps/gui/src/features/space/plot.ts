@@ -1,6 +1,6 @@
 // One thread's map in the picture: its steps, the paths between them, and the goal, on the way to where plan.ts puts
 // them. Everything is measured in the map's own units; where the map lies and how large it is says its group.
-import { Color, Group, type Scene, type Texture } from "three";
+import { type Color, Group, type Scene, type Texture } from "three";
 
 import { clamp, mix } from "./camera";
 import type { Palette } from "./glass";
