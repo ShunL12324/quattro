@@ -516,7 +516,7 @@ export class Names {
         const [a0, b0, a1, b1] = boxes.get(o)!;
         if (o === h || Math.abs(a0 + a1 - x0 - x1) > (beside ? 80 : a1 - a0 + w)) return true;
         return beside
-          ? !o.zone.held || Math.abs(b0 + b1 - y0 - y1) / 2 > reach
+          ? Math.abs(b0 + b1 - y0 - y1) / 2 > (o.zone.held ? reach : (lines + 0.5) * line)
           : b0 < y1 || b0 > y1 + reach;
       });
       let left = lines + (held && alone ? 1 : 0) - rows(name, 13, 600);
