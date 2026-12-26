@@ -1,5 +1,5 @@
-// A group's cards: by id, as subtasks of one, and by stage.
-import { type Card, type CardStatus } from "./api";
+// A group's cards: by id, as subtasks of one, and as steps at hand.
+import { type Card } from "./api";
 
 /** Each group's cards by id, built once per board version. */
 const indexes = new WeakMap<Card[], Map<number, Card>>();
@@ -28,14 +28,4 @@ export function stepsAtHand(cards: Card[], name: string): Card[] {
   );
   const begun = open.filter((c) => c.status === "doing");
   return begun.length ? begun : open;
-}
-
-/** A stage's cards in the order the 任务 tab shows them: flagged first, then newest; finished ones by when they finished. */
-export function stageCards(cards: Card[], status: CardStatus): Card[] {
-  // subtasks sit inside their parent, not in a stage of their own
-  const index = cardIndex(cards);
-  const list = cards.filter((c) => c.status === status && !(c.parent && index.has(c.parent)));
-  return status === "done"
-    ? list.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
-    : list.sort((a, b) => b.flags.length - a.flags.length || b.id - a.id);
 }

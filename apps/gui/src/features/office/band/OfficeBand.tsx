@@ -304,7 +304,7 @@ interface Shown {
 
 const dark = () => document.documentElement.dataset.theme !== "paper";
 const person = (name: string) => actions.setView("member", nameOf(name));
-const team = () => actions.showTab("tasks");
+const team = () => actions.showPanel();
 
 function Drawn({ known, ids, band, near, words, project, onFail }: Shown & { known: boolean; onFail: () => void }) {
   const { t } = useTranslation("app");

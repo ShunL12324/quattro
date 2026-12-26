@@ -1,6 +1,6 @@
 // Desktop application shell (Silver 40926a7, slice D1 #card-567):
 // TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, resizable right Dock). Every
-// detail (task, member, file, diff, document, project overview) opens as a page of the dock (#card-1095).
+// detail (task, member, file, diff, document, project overview) opens as a page in the place of the chat (#card-1095).
 import {
   Activity,
   type ComponentType,
@@ -21,18 +21,15 @@ import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
 import { OfficeBand } from "../features/office/band/OfficeBand";
-import { OfficePage } from "../features/office/OfficePage";
 import { DetailPage } from "../features/panel/DetailPage";
-import { closePages } from "../features/panel/pages";
 import { Panel } from "../features/panel/Panel";
 import { ProjectPlaces } from "../features/panel/ProjectPlaces";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { followClicks } from "../lib/clicked";
-import { initialPrefs, useNewLook } from "../lib/prefs";
 import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
-import { projectOf, several, threadsOn, threadTitle } from "../lib/threads";
+import { projectOf, several, threadTitle } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
@@ -354,7 +351,6 @@ export default function App() {
   const activeHost = useStore((s) =>
     activeGroup?.host === undefined ? undefined : s.hosts.find((h) => h.id === activeGroup.host),
   );
-  const newLook = useNewLook();
   const place = useStore((s) => s.place);
   const view = useStore((s) => s.view);
   const focusMember = useStore((s) => s.focusMember);
@@ -382,24 +378,16 @@ export default function App() {
   }
   const project = activeGroup && projectOf(activeGroup);
   const noColumn = useMediaQuery(NO_THREAD_COLUMN);
-  const threadPane = useStore((s) => !noColumn && active !== null && (newLook || threadsOn(s.groups, active)));
+  const threadPane = !noColumn && active !== null;
   const tight = useMediaQuery("(max-width: 1180px)") && threaded;
   const foldedPanel = useRef(false);
-  const folding = useRef(false);
   useEffect(() => {
     // it comes back with the room, unless it was closed by hand
     if (tight ? getState().panelOpen : foldedPanel.current && !getState().panelOpen) {
       foldedPanel.current = tight;
-      folding.current = true;
       actions.togglePanel();
     } else if (!tight) foldedPanel.current = false;
   }, [tight]);
-  // the pages go with the panel when it is closed by hand; a window made narrow keeps what is being read
-  useEffect(() => {
-    // (with the new look they are not the panel's)
-    if (!panelOpen && !folding.current && !initialPrefs().newLook) closePages();
-    folding.current = false;
-  }, [panelOpen]);
   const railAsked = narrow ? !narrowExpanded : manualCompact;
   const rail = useRailMotion(railAsked, () => appRef.current);
   const railCompact = rail.compact;
@@ -529,10 +517,7 @@ export default function App() {
   }, [error]);
 
   const head = groupsLoaded && active !== null;
-  // the office has no side panel; where a project cannot have threads there is no office
-  const office = useStore((s) => s.view === "office" && s.active !== null && threadsOn(s.groups, s.active)) && head;
-  const panel = head && !office;
-  // every detail is a page of the dock: a member's and a task's here; a file's, a diff's, a document's and
+  // every detail is a page: a member's and a task's here; a file's, a diff's, a document's and
   // the project overview from their tab
   const memberOpen = head && view === "member" && !!focusMember;
   const taskCard = useStore((s) =>
@@ -550,9 +535,9 @@ export default function App() {
         railCompact ? "compact" : "",
         threaded ? "threaded" : "",
         rail.flying ? "rail-flying" : "",
-        !panel || !dock.laid ? "no-panel" : "",
-        !panel || !dock.shown ? "panel-off" : "",
-        panel && dock.shown && !dock.laid ? "dock-flying" : "",
+        !head || !dock.laid ? "no-panel" : "",
+        !head || !dock.shown ? "panel-off" : "",
+        head && dock.shown && !dock.laid ? "dock-flying" : "",
         hasCaption ? "has-caption" : "",
         inTauri && isMac ? "is-mac" : "",
         inTauri && isMac && lights === 0 ? "is-fullscreen" : "",
@@ -565,10 +550,10 @@ export default function App() {
       data-tauri-drag-region
     >
       <TitleBar railCompact={railCompact} onToggleRail={toggleRail} lights={lights} />
-      {panel && <PanelToggle />}
+      {head && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext.Provider value={active === null ? null : groupRef(active).host}>
-        <div className={`columns ${panel ? "" : "single"}`} data-tauri-drag-region>
+        <div className={`columns ${head ? "" : "single"}`} data-tauri-drag-region>
           <Rail onOpenInbox={handleOpenInbox} />
           {!head ? (
             <div className="main-card blank-card plane" data-tauri-drag-region>
@@ -590,25 +575,19 @@ export default function App() {
                 data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
               >
                 {threadPane && <ThreadPane key={`threads-${project}`} project={project!} />}
-                {office && <OfficePage key={`office-${project}`} project={project!} />}
-                {/* the conversation and its panel wait as they are */}
-                <Activity mode={office ? "hidden" : "visible"}>
-                  <GroupHeader />
-                  <section className="main-body">
-                    <GroupViews groupId={active} view={CachedChat} />
-                    {newLook && <OfficeBand key={`band-${project}`} project={project!} active={active} />}
-                    {newLook && (
-                      <div className="chat-pages" data-place={place ?? undefined}>
-                        <GroupViews groupId={project!} view={CachedPlaces} />
-                      </div>
-                    )}
-                  </section>
-                </Activity>
+                <GroupHeader />
+                <section className="main-body">
+                  <GroupViews groupId={active} view={CachedChat} />
+                  <OfficeBand key={`band-${project}`} project={project!} active={active} />
+                  <div className="chat-pages" data-place={place ?? undefined}>
+                    <GroupViews groupId={project!} view={CachedPlaces} />
+                  </div>
+                </section>
               </section>
             </>
           )}
           {head && (
-            <Activity mode={office ? "hidden" : "visible"}>
+            <>
               <div className="panel-col side-dock" inert={!panelOpen} data-tauri-drag-region>
                 <GroupViews groupId={active} view={CachedPanel} />
               </div>
@@ -623,7 +602,7 @@ export default function App() {
                   onKeyDown={onResizeKeyDown}
                 />
               )}
-            </Activity>
+            </>
           )}
         </div>
       </MachineContext.Provider>
@@ -643,13 +622,13 @@ export default function App() {
         </div>
       )}
       {inboxOpen && <Inbox onClose={() => setInboxOpen(false)} />}
-      {/* the open detail pages, over the dock */}
+      {/* the open detail pages */}
       <div className="page-host" />
       {/* a member opened from a task takes its place; Back returns to the task */}
       {memberOpen ? (
         <MemberDetail key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
       ) : (
-        panel && taskCard && <TaskDetail key={taskCard.id} card={taskCard} />
+        head && taskCard && <TaskDetail key={taskCard.id} card={taskCard} />
       )}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
       {appSettings && <Settings />}

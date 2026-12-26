@@ -1,4 +1,4 @@
-// The new look's side panel in a thread (#card-1197, design/explore/final): one page without tabs. How it stands,
+// The side panel in a thread (#card-1197, design/explore/final): one page without tabs. How it stands,
 // what it is for, who answers for it; then its steps and the files they change. A step, a file and a question open
 // in the place of the chat. What the daemon does not say is left out.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";

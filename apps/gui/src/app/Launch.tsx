@@ -4,32 +4,17 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../design";
 import type { RemoteHost } from "../lib/api";
-import { focusComposer } from "../lib/focus";
 import { shortWhen } from "../lib/format";
-import { useNewLook } from "../lib/prefs";
 import { actions } from "../lib/store";
 import { tip } from "../ui/tooltip";
 
-const ORNAMENTS = {
-  error: "M66 4 10 90h112ZM66 25v16m0 14v3",
-  chat: "M25 70 11 85l23-2m63-62q20-9 26 12l1 19",
-} as const;
-
-function EmptyArt({ kind }: { kind: keyof typeof ORNAMENTS }) {
-  const pair = kind === "chat";
+function ErrorArt() {
   return (
-    <div className={`empty-art empty-art--${kind} ${pair ? "empty-art--pair" : ""}`} aria-hidden="true">
+    <div className="empty-art" aria-hidden="true">
       <svg viewBox="0 0 132 100" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
-        <path d={ORNAMENTS[kind]} />
+        <path d="M66 4 10 90h112ZM66 25v16m0 14v3" />
       </svg>
-      {pair ? (
-        <>
-          <Avatar form="orbit" size="xl" />
-          <Avatar form="petals" size="lg" />
-        </>
-      ) : (
-        <Avatar form="frame" size="xl" />
-      )}
+      <Avatar form="frame" size="xl" />
     </div>
   );
 }
@@ -74,7 +59,7 @@ export function BootFailure({
   return (
     <div className="blank" role="alert">
       <div className="launch-content">
-        <EmptyArt kind="error" />
+        <ErrorArt />
         <h1>{t("shell.bootFailed")}</h1>
         <p>{t("shell.bootHelp")}</p>
         <div className="boot-reason">
@@ -139,25 +124,11 @@ export function FirstGroup() {
   );
 }
 
-export function EmptyGroup({ readonly = false }: { readonly?: boolean }) {
+export function EmptyGroup() {
   const { t } = useTranslation("chat");
-  // the new look has its picture above the chat, the office band
-  if (useNewLook())
-    return (
-      <div className="chat-empty place">
-        <p>{t("emptyLine")}</p>
-      </div>
-    );
   return (
     <div className="chat-empty place">
-      <EmptyArt kind="chat" />
-      <h2>{t("emptyTitle")}</h2>
-      <p>{t("empty")}</p>
-      {!readonly && (
-        <button type="button" className="btn primary" onClick={() => focusComposer()}>
-          {t("startMessage")}
-        </button>
-      )}
+      <p>{t("emptyLine")}</p>
     </div>
   );
 }

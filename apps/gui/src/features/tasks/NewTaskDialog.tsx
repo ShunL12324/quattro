@@ -87,7 +87,6 @@ export function NewTaskDialog({
         parent: parent ? Number(parent) : undefined,
         after: after ? [Number(after)] : undefined,
       });
-      actions.setStageOpen("todo", true);
       setForm(empty, false);
       onClose();
       if (!created.parent) actions.openCard(created.id);

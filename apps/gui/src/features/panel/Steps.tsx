@@ -1,4 +1,4 @@
-// The steps of a thread in the new look's panel: under way with who does what, to do, and the finished ones folded
+// The steps of a thread in the side panel: under way with who does what, to do, and the finished ones folded
 // with what each has to show for itself.
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";

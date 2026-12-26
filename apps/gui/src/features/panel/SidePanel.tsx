@@ -1,4 +1,4 @@
-// The new look's side panel (#card-1197): one page without tabs, scrolling as a whole. Each thread's page keeps what
+// The side panel (#card-1197): one page without tabs, scrolling as a whole. Each thread's page keeps what
 // was folded, the file that was open and where it was scrolled to.
 import { type UIEvent, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";

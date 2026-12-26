@@ -1,12 +1,10 @@
 // App state: a small external store fed by the daemon's event stream.
 import { createContext, useSyncExternalStore } from "react";
 
-import { tellRoom } from "../features/office/live/acts";
 import i18n from "../i18n";
 import {
   type Api,
   type Card,
-  type CardStatus,
   type ChangeRoot,
   type DaemonEvent,
   errorText,
@@ -27,7 +25,6 @@ import {
 } from "./api";
 import { atWindow, requestAttention, whenBack } from "./attention";
 import { batched } from "./batch";
-import { stageCards } from "./cards";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { renamed } from "./rename";
@@ -38,14 +35,9 @@ export const CACHED_VIEWS = 4;
 /** Inline attachments in a retained chat belong to its group even while another is open. */
 export const ChatGroup = createContext<number | null>(null);
 
-/** `office`: the open project's office, in the place of the conversation (features/office/OfficePage.tsx). */
-export type View = "chat" | "member" | "office";
-/** The side panel's tabs: what used to be the board, the changes sheet and the settings. */
-export type PanelTab = "tasks" | "changes" | "graph" | "files" | "library" | "settings";
-
-/** The project's own pages, which the new look opens in the place of the chat (ProjectPlaces.tsx). */
-export type Place = Extract<PanelTab, "files" | "graph" | "library" | "settings">;
-const PLACES: readonly string[] = ["files", "graph", "library", "settings"] satisfies Place[];
+export type View = "chat" | "member";
+/** The project's own pages, which open in the place of the chat (ProjectPlaces.tsx). */
+export type Place = "files" | "graph" | "library" | "settings";
 
 export type SettingsSection = "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines";
 
@@ -59,28 +51,13 @@ export interface State {
   view: View;
   /** Member shown on the member page. */
   focusMember: string | null;
-  /** The side panel's open tab. */
-  panelTab: PanelTab;
-  /** The new look: the project's page open in the place of the chat. */
+  /** The project's page open in the place of the chat. */
   place: Place | null;
-  /** The team at the top of the side panel is folded away: a tab has its height. */
-  teamFolded: boolean;
-  /** The panel shows a detail (a task, a diff, a file) and is wider for it. */
-  panelWide: boolean;
-  /** The card just pointed at (from a chat chip or the palette, or the detail left): scrolled to
-   *  and briefly marked on the board. */
-  openCard: number | null;
-  /** The card whose detail the 任务 tab shows instead of the board. */
+  /** The card whose page is open. */
   taskDetail: number | null;
-  /** Which stages of the 任务 tab are unfolded (persisted). */
-  stagesOpen: Record<CardStatus, boolean>;
-  /** How many cards each stage shows (more on request). */
-  stageShown: Record<CardStatus, number>;
   /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
    *  it is still reading the others (the first time). */
   changes: Record<number, { cwd: string; roots: ChangeRoot[]; placed: boolean; hidden: number; partial: boolean }>;
-  /** Bumped on every request to show changes, so a new request starts from a fresh list. */
-  changesSeq: number;
   /** Open the newest run's log when the member page loads (from a failure notice). */
   runToOpen: number | "latest" | null;
   panelOpen: boolean;
@@ -181,18 +158,6 @@ export type ViewerState =
   | { mode: "chat"; groupId: number; initialKey: string; fallback: ViewerImage; seq: number };
 
 const SEEN_KEY = "quattro.seen";
-const STAGES_KEY = "quattro.stagesOpen";
-/** How many cards a stage of the board shows at a time. */
-export const STAGE_PAGE: Record<CardStatus, number> = { doing: 50, todo: 50, done: 10 };
-const loadStages = (): Record<CardStatus, boolean> => {
-  const fallback = { todo: true, doing: true, done: false };
-  try {
-    return { ...fallback, ...JSON.parse(localStorage.getItem(STAGES_KEY) ?? "{}") };
-  } catch {
-    return fallback;
-  }
-};
-
 const loadSeen = (): Record<number, number> => {
   try {
     return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}");
@@ -210,16 +175,9 @@ let state: State = {
   active: null,
   view: "chat",
   focusMember: null,
-  panelTab: "tasks",
   place: null,
-  teamFolded: false,
-  panelWide: false,
-  openCard: null,
   taskDetail: null,
-  stagesOpen: loadStages(),
-  stageShown: STAGE_PAGE,
   changes: {},
-  changesSeq: 0,
   runToOpen: null,
   panelOpen: true,
   creating: false,
@@ -336,7 +294,7 @@ async function countUnread(api: Api, groups: Group[]) {
 }
 
 /** Whether the conversation is the one on the screen. */
-const reading = (id: number) => state.active === id && state.view !== "office";
+const reading = (id: number) => state.active === id;
 
 /** The boss looks at the group (it shows in the focused window): what waited there is seen. */
 function lookedAt(groupId: number) {
@@ -611,7 +569,7 @@ export const actions = {
     const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
     set({ groups, groupsLoaded: true });
     void countUnread(api, groups);
-    if (active === null) set({ active: null, openCard: null, view: "chat" });
+    if (active === null) set({ active: null, view: "chat" });
     else if (active === current) await loadGroup(active);
     else await actions.select(active);
 
@@ -652,11 +610,8 @@ export const actions = {
     set({
       active: id,
       preparedChats: state.preparedChats.filter((prepared) => prepared !== id),
-      openCard: null,
       taskDetail: null,
       place: null,
-      stageShown: STAGE_PAGE,
-      panelWide: false,
     });
     try {
       await loadGroup(id);
@@ -767,13 +722,7 @@ export const actions = {
   },
 
   setView(view: View, focusMember: string | null = null) {
-    const back = state.view === "office" && view !== "office";
     set({ view, focusMember });
-    if (back && state.active !== null) markSeen(state.active);
-  },
-  /** The open project's office. */
-  openOffice() {
-    actions.setView("office");
   },
   /** Reads who is where in a project. What changed while that was read is newer and stays. */
   async loadOffice(project: number) {
@@ -809,23 +758,20 @@ export const actions = {
       },
     }));
   },
-  /** A tab of the side panel, shown (the conversation is where the panel lives). */
-  showTab(tab: PanelTab) {
-    if ((tab === "changes" || tab === "graph") && state.active !== null) void refreshChanges(state.active);
-    if (state.view === "office") actions.setView("chat");
-    if (initialPrefs().newLook) {
-      // no tabs: the project's pages take the chat's place, the rest is in the panel
-      const place = PLACES.includes(tab) ? (tab as Place) : null;
-      set({ view: "chat", focusMember: null, taskDetail: null, place, ...(place ? {} : { panelOpen: true }) });
-      return;
-    }
-    set({ view: "chat", focusMember: null, panelOpen: true, panelTab: tab });
+  /** A page of the project, in the place of the chat. */
+  openPlace(place: Place) {
+    if (place === "graph" && state.active !== null) void refreshChanges(state.active);
+    set({ view: "chat", focusMember: null, taskDetail: null, place });
+  },
+  /** The chat with its side panel, whatever lay over them. */
+  showPanel() {
+    set({ view: "chat", focusMember: null, taskDetail: null, place: null, panelOpen: true });
   },
   /** What a project changed, read again: a thread's page lists its own part. */
   readChanges(chat: number) {
     void refreshChanges(chat);
   },
-  /** The new look: back from a page of the project to the chat. */
+  /** Back from a page of the project to the chat. */
   closePlace() {
     if (state.place) set({ place: null });
   },
@@ -833,28 +779,11 @@ export const actions = {
   openCard(id: number) {
     const cards = state.active === null ? [] : (state.cards[state.active] ?? []);
     if (!cards.some((c) => c.id === id)) return;
-    actions.showTab("tasks");
+    actions.showPanel();
     set({ taskDetail: id });
   },
-  /** Leaves a card's detail for the board, where that card comes into view, briefly marked. */
   closeTask() {
-    const id = state.taskDetail;
-    if (id === null) return;
-    const cards = state.active === null ? [] : (state.cards[state.active] ?? []);
-    const card = cards.find((c) => c.id === id);
-    // a subtask is shown inside its parent, in the parent's stage
-    const top = cards.find((c) => c.id === card?.parent) ?? card;
-    if (top) {
-      const { status } = top;
-      const page = STAGE_PAGE[status];
-      const upTo = Math.ceil((stageCards(cards, status).findIndex((c) => c.id === top.id) + 1) / page) * page;
-      actions.setStageOpen(status, true);
-      if (upTo > state.stageShown[status]) set((s) => ({ stageShown: { ...s.stageShown, [status]: upTo } }));
-    }
-    set({ taskDetail: null, openCard: top?.id ?? null });
-    setTimeout(() => {
-      if (state.openCard === (top?.id ?? null)) set({ openCard: null });
-    }, 1800);
+    set({ taskDetail: null });
   },
   /** Reads the body the group's list left out of a done card. */
   async loadCardBody(groupId: number, id: number) {
@@ -869,21 +798,8 @@ export const actions = {
       },
     }));
   },
-  setStageOpen(status: CardStatus, open: boolean) {
-    if (state.stagesOpen[status] === open) return;
-    const stagesOpen = { ...state.stagesOpen, [status]: open };
-    localStorage.setItem(STAGES_KEY, JSON.stringify(stagesOpen));
-    set({ stagesOpen });
-  },
-  showMoreCards(status: CardStatus) {
-    set((s) => ({ stageShown: { ...s.stageShown, [status]: s.stageShown[status] + STAGE_PAGE[status] } }));
-  },
   openSettings() {
-    actions.showTab("settings");
-  },
-  /** A detail (task, diff, file) widens the panel while it is open. */
-  setPanelWide(wide: boolean) {
-    if (state.panelWide !== wide) set({ panelWide: wide });
+    actions.openPlace("settings");
   },
   /** Reads which usage scripts are set (an older daemon knows of none). */
   async loadUsageSettings() {
@@ -896,20 +812,12 @@ export const actions = {
   newGroup(open: boolean) {
     set({ creating: open });
   },
-  /** The 改动 tab, from its list. */
-  showChanges() {
-    actions.showTab("changes");
-    set((s) => ({ changesSeq: s.changesSeq + 1 }));
-  },
   /** A member's page with a run's log open: the one named, or its newest. */
   showMemberLog(name: string, run: number | "latest" = "latest") {
     set({ view: "member", focusMember: name, runToOpen: run });
   },
   runShown() {
     set({ runToOpen: null });
-  },
-  foldTeam(teamFolded: boolean) {
-    set({ teamFolded });
   },
   togglePanel() {
     set((s) => ({ panelOpen: !s.panelOpen }));
@@ -968,7 +876,7 @@ export const actions = {
 
   /** A library document in the 资料 tab (a `lib:` link). */
   openLibrary(name: string) {
-    actions.showTab("library");
+    actions.openPlace("library");
     set({ libraryOpen: name });
   },
   libraryOpened() {
@@ -1033,7 +941,6 @@ const draftOf = (groupId: number): Draft => state.drafts[groupId] ?? NO_DRAFT;
 const olderInFlight = new Map<number, Promise<boolean>>();
 
 function applyEvent(e: DaemonEvent) {
-  tellRoom(e, state.members);
   switch (e.kind) {
     case "group": {
       const hadNone = state.active === null;
@@ -1072,8 +979,6 @@ function applyEvent(e: DaemonEvent) {
         return {
           groups: s.groups.filter((g) => g.id !== e.group_id),
           active: next,
-          openCard: wasActive ? null : s.openCard,
-          panelWide: wasActive ? false : s.panelWide,
           view: wasActive && (s.view === "member" || next === null) ? "chat" : s.view,
           focusMember: wasActive ? null : s.focusMember,
           changes,
