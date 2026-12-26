@@ -33,11 +33,12 @@
 }
 
 /* Reading pages (tasks, knowledge, member, settings) share the chat's centered measure;
- * code and diffs (.is-wide) keep the full pane width. */
+ * code and diffs (.is-wide) keep the full pane width. The extra --u4 padding absorbs the
+ * negative-margin edge buttons (.btn:first-child / .tool:last-child) without overflowing .page-head. */
 .chat-pages > .detail-page:not(.is-wide) > .page-head {
-  width: min(calc(100cqi - 2 * var(--chat-inset)), var(--measure));
+  width: min(calc(100cqi - 2 * var(--chat-inset) + 2 * var(--u4)), calc(var(--measure) + 2 * var(--u4)));
   margin-inline: auto;
-  padding: 0;
+  padding: 0 var(--u4);
 }
 
 .chat-pages > .detail-page:not(.is-wide) > .page-body {
