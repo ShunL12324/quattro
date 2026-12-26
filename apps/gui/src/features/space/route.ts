@@ -325,7 +325,10 @@ export class Step {
     this.spill.visible = lit > 0.02;
     this.inner.visible = inside > 0.02;
     if (inside > 0.02) {
-      const { c, a } = this.inner.material.uniforms;
+      const { c, a, e: line, l } = this.inner.material.uniforms;
+      // (ready to be looked at: a line along its edge, as strong as the finished part of the ring)
+      (line.value as Color).set(R.ring).lerp(fog, out);
+      l.value = 0.85 * is("handed");
       const light = (into: Color) => {
         into.set(P.fresh);
         to(into, R.wait, is("waits") + is("ready"));
