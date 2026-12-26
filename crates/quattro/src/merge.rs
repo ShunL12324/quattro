@@ -319,7 +319,7 @@ fn lock(repo: &Repository) -> Result<std::fs::File> {
     Ok(lock)
 }
 
-/// Removes the folders of merged steps that were in use then (whoever merges often stands in it):
+/// Removes the folders of merged tasks that were in use then (whoever merges often stands in it):
 /// when a turn ended. Exactly those, and only as [`cleanup`] would at the merge: never with
 /// uncommitted files or newer commits. One still in use a day later stays, and the log says why.
 pub fn tidy(app: &App) -> Result<()> {
@@ -683,7 +683,7 @@ target/
         assert!(p.app.db().merged_folders().unwrap().is_empty());
     }
 
-    /// Who merges from inside the step's folder holds it until their shell is gone.
+    /// Who merges from inside the task's folder holds it until their shell is gone.
     #[cfg(windows)]
     #[test]
     fn a_merged_folder_somebody_stood_in_goes_after_the_turn() {
@@ -749,7 +749,7 @@ target/
         assert!(tree.is_dir() && p.app.db().merged_folders().unwrap().is_empty());
     }
 
-    /// A step begun again while its folder was half deleted gets a whole one.
+    /// A task begun again while its folder was half deleted gets a whole one.
     #[cfg(windows)]
     #[test]
     fn a_half_deleted_folder_is_not_handed_out() {

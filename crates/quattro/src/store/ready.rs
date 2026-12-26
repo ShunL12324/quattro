@@ -33,7 +33,7 @@ impl Store {
         let free = |c: &Card| c.flags.is_empty() && c.waiting_on.is_empty();
         let tx = self.conn.unchecked_transaction()?;
         let mut sent = false;
-        // (with a step handed in or a question open, a member waits for somebody: that one is told)
+        // (with a task handed in or a question open, a member waits for somebody: that one is told)
         if !own.iter().any(|c| c.open.as_ref().is_some_and(|o| o.kind != SaidKind::SentBack)) {
             for c in own.iter().filter(|c| free(c)) {
                 let piece = format!("#card-{} {} ({})", c.id, c.title, c.status);
@@ -68,7 +68,7 @@ impl Store {
         Ok(sent)
     }
 
-    /// A step begun can wait for somebody of the thread who is at rest too: it was handed in, or a
+    /// A task begun can wait for somebody of the thread who is at rest too: it was handed in, or a
     /// question or a problem is open on it. When the thread's last turn ends like that, they hear
     /// of it. Not while anybody has a message to come or a command that runs.
     fn remind_whom_steps_wait_for(&self, g: &Group, cards: &[Card]) -> Result<bool> {

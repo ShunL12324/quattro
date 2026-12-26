@@ -44,11 +44,11 @@ fn key(member: &Member, kind: &str) -> String {
 }
 
 /// Tells the member's lead, once for this problem (`what` tells one from another). Of who answers
-/// for a thread that is a task, the project's lead hears, in the main chat.
+/// for a thread, the project's lead hears, in the main chat.
 fn tell(app: &App, member: &Member, kind: &str, what: &str, note: String) {
     let thread = {
         let db = app.db();
-        db.group(member.group_id).ok().filter(|g| member.is_lead && g.thread_tasks).and_then(|g| Some((g.project?, g)))
+        Some(member).filter(|m| m.is_lead).and_then(|m| db.group(m.group_id).ok()).and_then(|g| Some((g.project?, g)))
     };
     let (to, note) = match thread {
         Some((project, g)) => {

@@ -1,4 +1,4 @@
-//! The front desk's memory (the lead in the main chat, where threads are tasks: crate::work). It
+//! Headquarters' memory (the lead in a project's main chat: crate::work). It
 //! starts afresh often, and small: its rules, the open threads, the knowledge base, what was said
 //! lately between it and the boss, and what it wrote down for itself ([`NOTES`]).
 //!
@@ -10,13 +10,13 @@
 //!
 //! The first time it is asked before to write down what only it knows ([`Notice::desk_notes`]), and
 //! starts afresh only right after the turn it did that in; the
-//! conversation from before is set aside, not ended, and taken up again when threads are only chats.
+//! conversation from before is set aside, not ended.
 //! All of it at the beginning of a turn, so never within one; messages and wake-ups are the member's,
 //! not the session's, and stay.
 //!
 //! [`Notice::desk_notes`]: crate::coded::Notice::desk_notes
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -31,7 +31,7 @@ use crate::store::Store;
 const SMALL: i64 = 60_000;
 /// Claude keeps a conversation at hand for five minutes.
 const REST: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
-/// Messages between the boss and the front desk a new session is shown, and how much of each.
+/// Messages between the boss and the lead a new session is shown, and how much of each.
 const LATELY: i64 = 25;
 const EACH: usize = 1500;
 /// The document it keeps for itself, and how much of it a new session is shown.
@@ -42,7 +42,7 @@ const NOTES_SHOWN: usize = 8000;
 /// So often it is asked for them without writing any: then it stays in the conversation it has.
 const ASKED: i64 = 3;
 
-/// What is kept of the front desk's sessions (`Store::desk`).
+/// What is kept of the lead's sessions in Headquarters (`Store::desk`).
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct Kept {
     /// The message that asked it to write down what is under way.
@@ -71,26 +71,14 @@ pub enum Start {
     Ask,
     /// A new one.
     Fresh,
-    /// The one from before the front desk.
-    Back,
 }
 
 /// Decides it, before the turn takes its messages (`pending`).
 pub fn start(db: &Store, home: &Path, g: &Group, m: &Member, pending: &[Message]) -> Result<Start> {
-    if g.project.is_some() || !m.is_lead {
+    if g.project.is_some() || !m.is_lead || m.session_id.is_none() || asks(db, g, m, pending)? {
         return Ok(Start::Same);
     }
     let kept = db.desk(m.id)?;
-    if !g.thread_tasks {
-        let back = kept.is_some_and(|k| {
-            let before = Member { session_id: k.session.clone(), ..m.clone() };
-            k.engine == m.engine && crate::engine::has_conversation(&before)
-        });
-        return Ok(if back { Start::Back } else { Start::Same });
-    }
-    if m.session_id.is_none() || asks(db, g, m, pending)? {
-        return Ok(Start::Same);
-    }
     let first = kept.as_ref().is_none_or(|k| k.since.is_none());
     if let Some((k, id)) = kept.as_ref().and_then(|k| Some((k, k.asked?))).filter(|_| first) {
         match (db.has_read(m.id, id)?, wrote(db, home, g, id)?) {
@@ -145,39 +133,20 @@ fn asks(db: &Store, g: &Group, m: &Member, pending: &[Message]) -> Result<bool> 
 }
 
 /// Gives the member the session its turn begins with. (The engine's part, off the store: [`leave`].)
-pub fn change(db: &Store, home: &Path, m: &Member, start: &Start) -> Result<()> {
-    match start {
-        Start::Same | Start::Ask => {}
-        Start::Fresh => {
-            let kept = db.desk(m.id)?.unwrap_or_default();
-            if kept.since.is_none() {
-                // what the engine knows of the session goes aside with it
-                if let Err(e) = std::fs::copy(state(home, m, ""), state(home, m, ".kept")) {
-                    eprintln!("quattro: setting the lead's conversation aside: {e}");
-                }
-                let first =
-                    Kept { since: Some(now()), session: m.session_id.clone(), engine: m.engine.clone(), ..kept };
-                db.set_desk(m.id, Some(&first))?;
-            }
-            db.set_session(m.id, None)?;
+pub fn change(db: &Store, m: &Member, start: &Start) -> Result<()> {
+    if *start == Start::Fresh {
+        let kept = db.desk(m.id)?.unwrap_or_default();
+        if kept.since.is_none() {
+            let first = Kept { since: Some(now()), session: m.session_id.clone(), engine: m.engine.clone(), ..kept };
+            db.set_desk(m.id, Some(&first))?;
         }
-        Start::Back => {
-            let kept = db.desk(m.id)?.unwrap_or_default();
-            std::fs::copy(state(home, m, ".kept"), state(home, m, ""))?;
-            db.set_session(m.id, kept.session.as_deref())?;
-            db.set_desk(m.id, None)?;
-        }
+        db.set_session(m.id, None)?;
     }
     Ok(())
 }
 
-/// Where an engine keeps what it knows of the member's session (crate::engine).
-fn state(home: &Path, m: &Member, aside: &str) -> PathBuf {
-    home.join("members").join(m.id.to_string()).join(format!("{}{aside}.json", m.engine))
-}
-
 /// The process of the session a turn did not go on with (`m`: with that session) goes. `keep`: its
-/// conversation is taken up again some day.
+/// conversation, from before the first small start, stays with the engine.
 pub fn leave(home: &Path, m: &Member, keep: bool) {
     // (Codex and Antigravity: one process for more than this session, which goes on)
     if m.engine != "claude" || m.session_id.is_none() || tokio::runtime::Handle::try_current().is_err() {
@@ -200,11 +169,8 @@ pub fn leave(home: &Path, m: &Member, keep: bool) {
 
 /// What a session that does not remember the main chat is told at its beginning: `None` for one that
 /// goes on. `shown`: messages its wake-up has anyway.
-pub fn told(app: &App, g: &Group, m: &Member, start: &Start, shown: &[i64]) -> Result<Option<String>> {
-    let desk = g.project.is_none() && g.thread_tasks && m.is_lead;
-    let back = *start == Start::Back;
-    let small = desk && m.session_id.is_none();
-    if !back && !small {
+pub fn told(app: &App, g: &Group, m: &Member, shown: &[i64]) -> Result<Option<String>> {
+    if g.project.is_some() || !m.is_lead || m.session_id.is_some() {
         return Ok(None);
     }
     let (lately, wakeups) = {
@@ -212,14 +178,10 @@ pub fn told(app: &App, g: &Group, m: &Member, start: &Start, shown: &[i64]) -> R
         (db.lately(g.id, &m.name, LATELY)?, db.wakeups(g.id)?)
     };
     let lately: Vec<&Message> = lately.iter().filter(|x| !shown.contains(&x.id)).collect();
-    let mut s = String::from(if back {
-        "## Your memory\nThreads are only chats again in this project, so you take up the conversation you had before \
-         they were tasks. What happened since then you do not remember: see `quattro board`, `quattro thread` and what \
-         was said lately.\n"
-    } else {
+    let mut s = String::from(
         "## Your memory\nYou begin with a small one, on purpose: this wake-up, and what you look up. What was here \
-         before is in the chat (`quattro read --before ID`), the threads and the knowledge base.\n"
-    });
+         before is in the chat (`quattro read --before ID`), the threads and the knowledge base.\n",
+    );
     let mut wakes = wakeups.iter().filter(|w| w.member_id == m.id).peekable();
     if wakes.peek().is_some() {
         s.push_str("\n### Wake-ups you have set\n");
@@ -268,36 +230,18 @@ impl App {
         };
         db.set_desk(lead.id, Some(&Kept { asked, times: times + 1, ..Kept::default() }))
     }
-
-    /// Threads are tasks from now on: a lead with a long conversation is asked at once.
-    pub(crate) fn desk_opens(&self, g: &Group) -> Result<()> {
-        let lead = {
-            let db = self.db();
-            let lead = db.lead(g.id)?;
-            let long = db.last_context(lead.id)?.is_some_and(|(used, _)| used > SMALL);
-            if lead.session_id.is_none() || !long || db.desk(lead.id)?.is_some() {
-                return Ok(());
-            }
-            lead
-        };
-        self.ask_desk_notes(g, &lead)
-    }
 }
 
 /// The whole of it for one turn, before its messages are taken: the member as it begins, and how.
 pub fn begin(app: &Arc<App>, db: &Store, g: &Group, m: &Member, pending: &[Message]) -> (Member, Start) {
     let begun = (|| -> Result<(Member, Start)> {
         let start = start(db, &app.cfg.home, g, m, pending)?;
-        change(db, &app.cfg.home, m, &start)?;
-        if !g.thread_tasks {
-            // a turn where threads are only chats: the next switch-on begins from the start
-            db.set_desk(m.id, None)?;
-        }
+        change(db, m, &start)?;
         Ok((db.member(m.id)?, start))
     })();
     match begun {
         Ok((now, start)) => {
-            if matches!(start, Start::Fresh | Start::Back) {
+            if start == Start::Fresh {
                 let kept = db.desk(m.id).ok().flatten().is_some_and(|k| k.session == m.session_id);
                 leave(&app.cfg.home, m, kept);
             }
@@ -305,7 +249,7 @@ pub fn begin(app: &Arc<App>, db: &Store, g: &Group, m: &Member, pending: &[Messa
         }
         // (it goes on with what it has: nothing depends on this)
         Err(e) => {
-            eprintln!("quattro: the front desk's memory: {e:#}");
+            eprintln!("quattro: the lead's memory: {e:#}");
             (m.clone(), Start::Same)
         }
     }
@@ -313,6 +257,8 @@ pub fn begin(app: &Arc<App>, db: &Store, g: &Group, m: &Member, pending: &[Messa
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use serde_json::json;
 
     use super::*;
@@ -334,7 +280,7 @@ mod tests {
         }
     }
 
-    /// A lead (on an engine that is not started for this) in the session "old", its file with it.
+    /// A lead (on an engine that is not started for this) in the session "old".
     fn demo(name: &str) -> Demo {
         let home = std::env::temp_dir().join(format!("quattro-desk-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
@@ -349,23 +295,12 @@ mod tests {
             db.set_session(lead.id, Some("old")).unwrap();
             (g.id, lead)
         };
-        let d = Demo { app, home, g, lead: lead.id };
-        std::fs::create_dir_all(state(&d.home, &lead, "").parent().unwrap()).unwrap();
-        d.engine_has("old");
-        d
+        Demo { app, home, g, lead: lead.id }
     }
 
     impl Demo {
         fn lead(&self) -> Member {
             self.app.db().member(self.lead).unwrap()
-        }
-
-        fn engine_has(&self, session: &str) {
-            std::fs::write(state(&self.home, &self.lead(), ""), session).unwrap();
-        }
-
-        fn engine_file(&self) -> String {
-            std::fs::read_to_string(state(&self.home, &self.lead(), "")).unwrap()
         }
 
         fn boss(&self, text: &str) -> i64 {
@@ -394,9 +329,6 @@ mod tests {
                 db.finish_run(t.run.id, "ok", None).unwrap();
                 db.ack_run(t.run.id).unwrap();
                 db.set_status(self.lead, "idle", "").unwrap();
-            }
-            if had.is_none() {
-                self.engine_has(then);
             }
             self.ended(minutes_ago);
             (had, t.prompt, took)
@@ -430,14 +362,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_front_desk_starts_afresh_only_when_long_and_at_rest() {
+    async fn headquarters_starts_afresh_only_when_long_and_at_rest() {
         let d = demo("when");
         d.boss("hello");
         d.turn(150_000, 60, "");
         d.boss("again");
-        assert_eq!(d.start(d.lead), Start::Same, "threads are only chats");
-        // (switched on without the question at once, which has its own test)
-        d.app.db().set_thread_tasks(d.g, true).unwrap();
         assert_eq!(d.start(d.lead), Start::Ask, "the first time it writes down what is under way");
 
         let first =
@@ -499,12 +428,10 @@ mod tests {
         };
         let wake = d.app.db().add_wakeup(&later).unwrap().id;
 
-        // switched on: a long conversation is asked at once, once
-        d.app.set_thread_tasks(d.g, true).unwrap();
-        let asked = d.waits();
-        assert_eq!(d.app.db().message(d.g, asked[0]).unwrap().meta.unwrap()["code"], "desk_notes");
-        d.app.set_thread_tasks(d.g, true).unwrap();
-        assert_eq!(d.waits(), asked);
+        // a long conversation is asked for its notes first, once
+        d.boss("go");
+        assert_eq!(d.turn(150_000, 0, "").0.as_deref(), Some("old"));
+        assert!(d.asked() && d.waits().len() == 1);
         let (had, prompt, _) = d.turn(151_000, 0, "");
         assert_eq!((had.as_deref(), prompt.contains("## Your memory")), (Some("old"), false));
 
@@ -526,16 +453,6 @@ mod tests {
         d.boss("two");
         assert_eq!(d.turn(50_000, 60, "small-2").0, None);
         assert_eq!(d.app.db().desk(d.lead).unwrap().unwrap().session.as_deref(), Some("old"), "the first is kept");
-
-        // switched off: the conversation from before, told what it missed
-        d.app.set_thread_tasks(d.g, false).unwrap();
-        let back = d.boss("three");
-        let (had, prompt, took) = d.turn(150_000, 60, "");
-        assert_eq!((had.as_deref(), took, d.engine_file().as_str()), (Some("old"), vec![back], "old"));
-        assert!(prompt.contains("take up the conversation you had before"));
-        d.boss("four");
-        assert_eq!(d.start(d.lead), Start::Same);
-        assert_eq!(d.app.db().desk(d.lead).unwrap(), None);
     }
 
     #[tokio::test]
@@ -543,7 +460,6 @@ mod tests {
         let d = demo("ask");
         d.boss("hello");
         d.turn(150_000, 60, "");
-        d.app.db().set_thread_tasks(d.g, true).unwrap();
         d.boss("go");
         assert_eq!(d.turn(150_000, 60, "").0.as_deref(), Some("old"));
         let asked = d.waits();
@@ -564,7 +480,8 @@ mod tests {
         let long_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
         let file = d.app.library_dir(d.g).join(NOTES);
         std::fs::File::options().append(true).open(&file).unwrap().set_modified(long_ago).unwrap();
-        d.app.set_thread_tasks(d.g, true).unwrap();
+        d.boss("go");
+        d.turn(150_000, 60, "");
         assert!(d.asked());
         d.turn(150_000, 60, "");
 
@@ -618,7 +535,8 @@ mod tests {
         let file = d.app.library_dir(d.g).join(NOTES);
         let long_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
         std::fs::File::options().append(true).open(&file).unwrap().set_modified(long_ago).unwrap();
-        d.app.set_thread_tasks(d.g, true).unwrap();
+        d.boss("go");
+        d.turn(150_000, 60, "");
         assert!(d.asked());
         d.turn(150_000, 60, "");
         d.boss("next");
@@ -636,7 +554,6 @@ mod tests {
         let d = demo("forgotten");
         d.boss("hello");
         d.turn(150_000, 60, "");
-        d.app.db().set_thread_tasks(d.g, true).unwrap();
         let ask = |text: &str| {
             let extra = MessageExtra { ask: true, ..Default::default() };
             d.app.post(d.g, "lead", text, &extra).unwrap();
@@ -652,40 +569,10 @@ mod tests {
         assert_eq!(d.start(d.lead), Start::Ask);
     }
 
-    #[tokio::test]
-    async fn switched_off_nothing_is_kept_for_the_next_time() {
-        // the lead got another engine meanwhile; and one that was asked, but did not start afresh yet
-        let other =
-            Kept { since: Some(now()), session: Some("s".into()), engine: "claude".into(), ..Default::default() };
-        let asked = Kept { asked: Some(1), times: 1, ..Default::default() };
-        for (name, kept) in [("engine", other), ("asked", asked)] {
-            let d = demo(name);
-            d.boss("hello");
-            d.turn(150_000, 60, "");
-            d.app.db().set_desk(d.lead, Some(&kept)).unwrap();
-            // off and on with no turn between: as it was
-            d.app.set_thread_tasks(d.g, true).unwrap();
-            assert_eq!(d.app.db().desk(d.lead).unwrap(), Some(kept));
-            d.app.set_thread_tasks(d.g, false).unwrap();
-            d.boss("go");
-            assert_eq!(d.turn(150_000, 60, "").0.as_deref(), Some("old"));
-            assert_eq!(d.app.db().desk(d.lead).unwrap(), None);
-
-            d.app.set_thread_tasks(d.g, true).unwrap();
-            assert!(d.asked(), "{name}: as the first time");
-            d.turn(150_000, 60, "");
-            d.wrote("all of it");
-            d.boss("next");
-            assert_eq!(d.turn(50_000, 0, "small").0, None);
-            assert_eq!(d.app.db().desk(d.lead).unwrap().unwrap().session.as_deref(), Some("old"), "set aside");
-        }
-    }
-
     #[test]
     fn where_it_belongs_is_shown_until_the_boss_says() {
         let d = demo("where");
         d.app.db().sql("UPDATE members SET session_id = NULL");
-        d.app.set_thread_tasks(d.g, true).unwrap();
         let to = |title: &str, owner: &str| crate::work::To {
             title: title.into(),
             goal: format!("{title} is right."),
@@ -698,14 +585,14 @@ mod tests {
 
         let m = d.boss("the links are wrong");
         let new = to("Links", "kai");
-        assert!(d.app.ask_where(d.g, m, "kai", &[footer], &new).is_err(), "only the front desk");
+        assert!(d.app.ask_where(d.g, m, "kai", &[footer], &new).is_err(), "only the lead");
         assert!(d.app.ask_where(d.g, m, "lead", &[], &new).is_err());
         assert!(d.app.ask_where(d.g, m, "lead", &[d.g], &new).is_err());
         d.app.ask_where(d.g, m, "lead", &[footer], &new).unwrap();
         quiet();
         assert_eq!((&meta(m)["where"]["threads"], &meta(m)["where"]["title"]), (&json!([footer]), &json!("Links")));
 
-        // "New thread": the one it had in mind; the front desk is not woken
+        // "New thread": the one it had in mind; the lead is not woken
         let (g, there) = d.app.move_message(d.g, m, BOSS, &crate::work::To::default()).unwrap();
         assert_eq!(g.title.as_deref(), Some("Links"));
         let w = d.app.db().work(&g).unwrap().unwrap();
@@ -724,7 +611,7 @@ mod tests {
         assert_eq!((g.id, d.waits()), (footer, vec![]));
         d.app.db().ack_run(run.id).unwrap();
 
-        // "Keep it here": the front desk's again, though it had read it
+        // "Keep it here": the lead's again, though it had read it
         let m = d.boss("what is a footer?");
         d.app.ask_where(d.g, m, "lead", &[footer], &new).unwrap();
         quiet();

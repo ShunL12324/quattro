@@ -1,4 +1,4 @@
-//! Threads that are tasks (a project's switch, `Group::thread_tasks`): what a thread is for, who
+//! A thread is one matter and holds the tasks (cards) for it: what it is for, who
 //! answers for it, how it stands and which threads it waits on; and the messages held back because
 //! they are only a sentence, not a change of the work. Tables and columns of their own, added to an
 //! older database: an earlier version opens it and shows threads and cards as it knows them.
@@ -69,7 +69,7 @@ pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("thread_work", "nudged", "INTEGER"),
 ];
 
-/// A merged step's checkout, still to be removed.
+/// A merged task's checkout, still to be removed.
 #[derive(Debug, Clone)]
 pub struct MergedFolder {
     pub card: i64,
@@ -81,22 +81,6 @@ pub struct MergedFolder {
 }
 
 impl Store {
-    pub fn set_thread_tasks(&self, project: i64, on: bool) -> Result<Group> {
-        if self.group(project)?.project.is_some() {
-            bail!("a thread follows its project; switch it there");
-        }
-        self.conn.execute("UPDATE groups SET thread_tasks = ? WHERE id = ?", params![on, project])?;
-        if !on {
-            // nothing stays held back by a rule that no longer holds
-            self.conn.execute(
-                "UPDATE inbox SET not_before = NULL WHERE acked = 0 AND message_id IN
-                 (SELECT id FROM messages WHERE group_id IN (SELECT id FROM groups WHERE id = ?1 OR project = ?1))",
-                [project],
-            )?;
-        }
-        self.group(project)
-    }
-
     fn begin_work(&self, thread: i64) -> Result<()> {
         self.conn.execute("INSERT OR IGNORE INTO thread_work (thread) VALUES (?)", [thread])?;
         Ok(())
@@ -185,10 +169,10 @@ impl Store {
         Ok(())
     }
 
-    /// How a thread stands ([`ThreadWork`]); `None` where threads are not tasks. Its state is
+    /// How a thread stands ([`ThreadWork`]); `None` for a project's Headquarters. Its state is
     /// worked out here and nowhere else; `since` is kept, so it outlives a restart.
     pub fn work(&self, g: &Group) -> Result<Option<ThreadWork>> {
-        if g.project.is_none() || !g.thread_tasks {
+        if g.project.is_none() {
             return Ok(None);
         }
         type Kept = (String, Option<String>, String, String, Option<i64>);
@@ -327,7 +311,7 @@ impl Store {
         Ok(out)
     }
 
-    /// A merged step whose folder was still in use (crate::merge::tidy).
+    /// A merged task whose folder was still in use (crate::merge::tidy).
     pub fn keep_merged_folder(&self, f: &MergedFolder) -> Result<()> {
         self.conn.execute(
             "INSERT OR REPLACE INTO merged_folders (card, repo, branch, tip) VALUES (?, ?, ?, ?)",
@@ -381,7 +365,6 @@ impl Store {
     /// every open thread's.
     pub fn work_told(&self, g: &Group, lead: bool) -> Result<Vec<(i64, String, ThreadWork)>> {
         let threads = match g.project {
-            _ if !g.thread_tasks => vec![],
             Some(_) => vec![g.clone()],
             None if lead => self.threads(g.id)?,
             None => vec![],
@@ -399,7 +382,7 @@ impl Store {
     /// it: they come from one request, and their owners do not see each other. Two that began at
     /// different messages of the boss's do not belong together.
     pub fn opened_with(&self, g: &Group) -> Result<Vec<String>> {
-        if !g.thread_tasks || g.project.is_none() {
+        if g.project.is_none() {
             return Ok(vec![]);
         }
         let mut st = self.conn.prepare(
@@ -425,7 +408,7 @@ impl Store {
         Ok(told)
     }
 
-    // ------------------------------------------------------------ the front desk (crate::desk)
+    // ------------------------------------------------------------ Headquarters (crate::desk)
 
     pub fn desk(&self, member: i64) -> Result<Option<Kept>> {
         Ok(self
@@ -489,9 +472,9 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    // ------------------------------------------------------------ steps
+    // ------------------------------------------------------------ tasks
 
-    /// What is open on a step from now on; `None`: nothing.
+    /// What is open on a card from now on; `None`: nothing.
     pub fn set_card_open(&self, group_id: i64, card: i64, open: Option<&CardOpen>) -> Result<()> {
         let open = open.map(serde_json::to_string).transpose()?;
         self.conn.execute(
@@ -529,7 +512,7 @@ impl Store {
         Ok(())
     }
 
-    /// Moves a chat's cards, with their subtasks, to another of the project: they become its steps.
+    /// Moves a chat's cards, with their subtasks, to another of the project: they become its tasks.
     pub fn move_cards(&self, from: i64, cards: &[i64], to: i64) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         for id in cards {

@@ -350,7 +350,7 @@ fn in_list(db: &crate::store::Store, g: &Group, unread_limit: i64) -> anyhow::Re
     Ok(v)
 }
 
-/// How a thread that is a task stands (`work`; absent where threads are only chats).
+/// How a thread stands (`work`; absent for a project's Headquarters).
 fn with_work(db: &crate::store::Store, g: &Group, v: &mut Value) -> anyhow::Result<()> {
     if let Some(w) = db.work(g)? {
         v["work"] = serde_json::to_value(w)?;
@@ -434,8 +434,6 @@ struct GroupPatch {
     /// The IM channel to put the group on (`null`: none); absent: unchanged.
     #[serde(default, deserialize_with = "present")]
     im_channel: Option<Option<String>>,
-    /// Whether the project's threads are tasks (crate::work).
-    thread_tasks: Option<bool>,
     /// A thread's title, given by the boss or its lead.
     title: Option<String>,
     by: Option<String>,
@@ -452,9 +450,6 @@ async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Js
         return ok(app.title_thread(g.id, b.by.as_deref().unwrap_or(BOSS), &title)?);
     }
     let mut g = app.update_group(g.id, b.name.as_deref(), b.cwd.as_deref(), b.chain_budget)?;
-    if let Some(on) = b.thread_tasks {
-        g = app.set_thread_tasks(g.id, on)?;
-    }
     if let Some(channel) = b.im_channel {
         g = crate::im::bind(&app, g.id, channel.as_deref().filter(|c| !c.is_empty()))?;
     }
@@ -558,7 +553,7 @@ struct Where {
     new: crate::work::To,
 }
 
-/// The front desk cannot tell where a message belongs (App::ask_where); the boss: here.
+/// The lead cannot tell where a message belongs (App::ask_where); the boss: here.
 async fn ask_where(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<Where>) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.ask_where(g.id, id, &b.by, &b.threads, &b.new)?)
@@ -1802,9 +1797,10 @@ mod thread_tests {
         }
     }
 
-    /// Threads that are tasks, from a window here and from a paired computer.
+    /// From a window here and from a paired computer. An older version of either still sends the switch
+    /// that turned Headquarters on and off: it is taken and changes nothing.
     #[test]
-    fn a_thread_that_is_a_task_is_shown_changed_and_moved_to() {
+    fn a_thread_is_shown_changed_and_moved_to() {
         crate::remote::host::tests::with_pair(async |pair| {
             for (app, root) in [(&pair.guest, ""), (&pair.host, "/r/1")] {
                 let api = Api { client: reqwest::Client::new(), base: format!("{}{root}", pair.base) };
@@ -1814,10 +1810,10 @@ mod thread_tests {
                 let events = events.send().await.unwrap();
                 let said = api.post("/groups/g/messages", json!({ "text": "The footer is wrong." })).await.1;
                 let path = format!("/groups/g/messages/{}/move", said["id"]);
-                let (status, e) = api.post(&path, json!({})).await;
-                assert_eq!((status == 200, &e["code"]), (false, &json!("thread_tasks_off")), "{e}");
-                let (status, g) = api.call(Method::PATCH, "/groups/g", json!({ "thread_tasks": true })).await;
-                assert_eq!((status, &g["thread_tasks"]), (200, &json!(true)), "{g}");
+                for on in [false, true] {
+                    let (status, g) = api.call(Method::PATCH, "/groups/g", json!({ "thread_tasks": on })).await;
+                    assert_eq!((status, &g["thread_tasks"]), (200, &json!(true)), "{g}");
+                }
 
                 let (status, moved) = api.post(&path, json!({ "title": "Footer", "goal": "It is right." })).await;
                 assert_eq!(status, 200, "{moved}");
