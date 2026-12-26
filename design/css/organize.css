@@ -9,7 +9,7 @@
 :where(.organizer) .slot {
   position: relative;
   height: var(--panel-row);
-  transition: height 430ms var(--flow);
+  transition: height var(--shift) var(--flow);
 }
 :where(.organizer) .slot:has(.paper-layer) {
   isolation: isolate;
