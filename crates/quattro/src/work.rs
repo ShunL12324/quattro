@@ -25,7 +25,7 @@ use tokio::sync::Notify;
 use crate::app::App;
 use crate::changes::{Changes, MAX_ROOTS, Placed, Root, Shared};
 use crate::coded::{Notice, coded};
-use crate::model::{BOSS, Card, CardOpen, Event, Group, Member, Message, Note, Said, SaidKind, ThreadWork};
+use crate::model::{BOSS, Card, CardOpen, Event, Group, Member, Message, Note, Said, SaidKind, Shares, ThreadWork};
 use crate::store::{CardPatch, MessageExtra, Store};
 
 /// How long a plain sentence waits for something else to wake its member.
@@ -525,15 +525,20 @@ impl App {
     }
 
     /// Tells two threads whose tasks change the same files, once: the owner of the one begun later is
-    /// woken, the other reads it when next at work. Not where one waits on the other.
+    /// woken, the other reads it when next at work. Not where one waits on the other. And keeps what
+    /// every two chats share, those and Headquarters too, for the app ([`App::shares`]).
     fn warn_same_files(&self) -> Result<()> {
         let projects: Vec<Group> = self.db().groups()?.into_iter().filter(|g| g.project.is_none()).collect();
         let mut shared = HashMap::new();
+        self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).retain(|id, _| projects.iter().any(|p| p.id == *id));
         for p in projects {
             // the open threads, each with its cards (their branches: `q/<card>-<slug>`)
             let mut threads = vec![];
+            // Headquarters keeps every task it ever had: only the open ones count
+            let own: HashSet<i64>;
             {
                 let db = self.db();
+                own = db.cards_light(p.id)?.iter().filter(|c| c.status != "done").map(|c| c.id).collect();
                 for (id, title, w) in db.work_told(&p, true)? {
                     let cards: HashSet<i64> = db.cards_light(id)?.iter().map(|c| c.id).collect();
                     if !cards.is_empty() {
@@ -541,26 +546,40 @@ impl App {
                     }
                 }
             }
-            if threads.len() < 2 {
+            let hq = threads.len();
+            if hq + usize::from(!own.is_empty()) < 2 {
+                self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).remove(&p.id);
                 continue;
             }
             let of = |branch: &str| {
                 let card = crate::changes::branch_card_id(branch)?;
-                threads.iter().position(|(_, _, _, cards)| cards.contains(&card))
+                let thread = threads.iter().position(|(_, _, _, cards)| cards.contains(&card));
+                thread.or_else(|| own.contains(&card).then_some(hq))
             };
-            // (no repository: nothing to compare)
+            // (no repository: nothing to compare; one that cannot be read now: what was kept stands)
             let Ok(branches) = crate::changes::touched(Path::new(&p.cwd), |b| of(b).is_some()) else { continue };
-            let mut files = vec![BTreeSet::new(); threads.len()];
+            let mut files = vec![BTreeSet::new(); hq + 1];
             for (branch, changed) in &branches {
                 if let Some(i) = of(branch) {
                     files[i].extend(changed.iter().cloned());
                 }
             }
+            let id = |i: usize| threads.get(i).map_or(p.id, |t| t.0);
+            let mut shares: Vec<Shares> = (0..=hq)
+                .flat_map(|j| (0..j).map(move |i| (i, j)))
+                .map(|(i, j)| Shares {
+                    threads: [id(i).min(id(j)), id(i).max(id(j))],
+                    files: files[i].intersection(&files[j]).count(),
+                })
+                .filter(|s| s.files > 0)
+                .collect();
+            shares.sort_by_key(|s| s.threads);
+            self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).insert(p.id, shares);
             let linked = |i: usize, j: usize| {
                 threads[i].2.after.contains(&threads[j].0) || threads[j].2.after.contains(&threads[i].0)
             };
             for (branch, changed) in branches {
-                let Some(i) = of(&branch) else { continue };
+                let Some(i) = of(&branch).filter(|i| *i != hq) else { continue };
                 let others = |file: &String| {
                     let too = (0..threads.len()).filter(|&j| j != i && files[j].contains(file) && !linked(i, j));
                     too.map(|j| threads[j].0).collect::<Vec<_>>()
@@ -582,6 +601,20 @@ impl App {
         }
         *self.work.shared.lock().unwrap_or_else(|e| e.into_inner()) = shared;
         Ok(())
+    }
+
+    /// The open chats of a project that change the same files, as last compared. (`db`: its caller
+    /// holds the store already.)
+    pub fn shares(&self, db: &Store, project: i64) -> Result<Vec<Shares>> {
+        let kept = self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).get(&project).cloned();
+        let mut shares = kept.unwrap_or_default();
+        if !shares.is_empty() {
+            // (a thread may have been closed since)
+            let threads = db.threads(project)?;
+            let open = |id: &i64| *id == project || threads.iter().any(|t| t.id == *id && t.closed_at.is_none());
+            shares.retain(|s| s.threads.iter().all(open));
+        }
+        Ok(shares)
     }
 
     /// Whose work each of the project's repositories is, seen from the chat `from`: those shown, and
@@ -656,6 +689,9 @@ pub struct Watch {
     told: Mutex<HashMap<i64, ThreadWork>>,
     /// By project and branch: the files other open threads change too, as last compared.
     shared: Mutex<HashMap<(i64, String), Vec<Shared>>>,
+    /// By project: what its chats share, as last compared, and as the app was last told.
+    shares: Mutex<HashMap<i64, Vec<Shares>>>,
+    shares_told: Mutex<HashMap<i64, Vec<Shares>>>,
     changed: Notify,
 }
 
@@ -670,6 +706,7 @@ pub async fn follow(app: Arc<App>) {
             () = app.work.changed.notified() => {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 tell(&app);
+                tell_shares(&app);
             }
             _ = look.tick() => {
                 looks = looks.wrapping_add(1);
@@ -677,13 +714,14 @@ pub async fn follow(app: Arc<App>) {
                     continue;
                 }
                 let app = app.clone();
-                let files = looks.is_multiple_of(FILES_EVERY);
+                let files = looks % FILES_EVERY == 1; // (the first look too)
                 // (git is asked: beside, and one look at a time)
                 let _ = tokio::task::spawn_blocking(move || {
                     let looked = app.wake_owners(chrono::Utc::now() - STILL);
                     if let Err(e) = looked.and_then(|()| if files { app.warn_same_files() } else { Ok(()) }) {
                         eprintln!("quattro: looking after the threads: {e:#}");
                     }
+                    tell_shares(&app);
                 })
                 .await;
             }
@@ -708,6 +746,21 @@ fn tell(app: &App) {
             Ok(Some(_)) => {}
             // (gone, or its project was switched back)
             _ => drop(told.remove(&id)),
+        }
+    }
+}
+
+/// Tells the app which chats of a project change the same files, where that is not as last told.
+fn tell_shares(app: &App) {
+    let compared: Vec<i64> = app.work.shares.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect();
+    // (held throughout: two that tell at once would tell in the wrong order)
+    let mut told = app.work.shares_told.lock().unwrap_or_else(|e| e.into_inner());
+    let known: HashSet<i64> = told.keys().copied().chain(compared).collect();
+    for project in known {
+        let Ok(shares) = app.shares(&app.db(), project) else { continue };
+        if told.get(&project).map_or(&[][..], Vec::as_slice) != shares {
+            told.insert(project, shares.clone());
+            app.emit(Event::Shares { group_id: project, shares });
         }
     }
 }
@@ -1341,14 +1394,14 @@ mod tests {
         assert!(d.woken().is_empty());
     }
 
-    #[tokio::test]
-    async fn two_threads_that_change_the_same_files_are_told_once() {
-        let d = demo("files");
+    /// A repository with a.txt and b.txt as the project's folder, and what makes a card's worktree there.
+    fn repository(d: &Demo) -> (PathBuf, impl Fn(i64, &str) -> PathBuf) {
         let repo = d.home.join("repo");
         std::fs::create_dir_all(&repo).unwrap();
-        let git = |args: &[&str]| {
+        let at = repo.clone();
+        let git = move |args: &[&str]| {
             let who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
-            let out = crate::changes::git_output(&repo, &[&who, args].concat()).unwrap();
+            let out = crate::changes::git_output(&at, &[&who, args].concat()).unwrap();
             assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
         };
         git(&["init", "-q"]);
@@ -1358,14 +1411,65 @@ mod tests {
         git(&["add", "."]);
         git(&["commit", "-qm", "one"]);
         d.app.db().sql(&format!("UPDATE groups SET cwd = '{}'", repo.to_string_lossy()));
-        let to = To { title: "Header".into(), goal: "g".into(), owner: Some("mira".into()), ..To::default() };
-        let second = d.app.open_thread(d.main, "lead", &to).unwrap().id;
-        let tree = |thread: i64, who: &str| {
+        let tree = move |thread: i64, who: &str| {
             let card = d.app.create_card(thread, who, "Step", "", Some(who), None, &[]).unwrap().id;
             let dir = d.home.join(format!("t{card}"));
             git(&["worktree", "add", "-q", "-b", &format!("q/{card}-step"), &dir.to_string_lossy()]);
             dir
         };
+        (repo, tree)
+    }
+
+    #[tokio::test]
+    async fn the_app_is_told_which_chats_change_the_same_files() {
+        let d = demo("shares");
+        let (_, tree) = repository(&d);
+        let to = To {
+            title: "Header".into(),
+            goal: "g".into(),
+            owner: Some("mira".into()),
+            after: vec![d.thread],
+            ..To::default()
+        };
+        let second = d.app.open_thread(d.main, "lead", &to).unwrap().id;
+        let (hq, one, two) = (tree(d.main, "june"), tree(d.thread, "kai"), tree(second, "mira"));
+        let mut events = d.app.subscribe();
+        let mut told = || {
+            d.app.warn_same_files().unwrap();
+            tell_shares(&d.app);
+            let all = std::iter::from_fn(|| events.try_recv().ok());
+            all.filter_map(|e| match e {
+                Event::Shares { group_id, shares } => Some((group_id, shares)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+        };
+        std::fs::write(one.join("a.txt"), "2\n").unwrap();
+        std::fs::write(hq.join("b.txt"), "2\n").unwrap();
+        assert_eq!(told(), vec![], "different files");
+        for f in ["a.txt", "b.txt"] {
+            std::fs::write(two.join(f), "3\n").unwrap();
+        }
+        std::fs::write(one.join("b.txt"), "2\n").unwrap();
+        let pair = |a, b, files| Shares { threads: [a, b], files };
+        // the two threads too, although one waits on the other
+        let all = vec![pair(d.main, d.thread, 1), pair(d.main, second, 1), pair(d.thread, second, 2)];
+        assert_eq!(told(), vec![(d.main, all.clone())]);
+        assert_eq!(d.app.shares(&d.app.db(), d.main).unwrap(), all, "what the lists carry");
+        assert_eq!(told(), vec![], "nothing changed");
+        d.app.close_thread(second, "mira", "done", true).unwrap();
+        assert_eq!(told(), vec![(d.main, vec![all[0].clone()])], "a closed thread is near nobody");
+        let card = d.app.db().cards_light(d.main).unwrap()[0].id;
+        d.app.db().sql(&format!("UPDATE cards SET status = 'done' WHERE id = {card}"));
+        assert_eq!(told(), vec![(d.main, vec![])], "nor does a finished task of Headquarters count");
+    }
+
+    #[tokio::test]
+    async fn two_threads_that_change_the_same_files_are_told_once() {
+        let d = demo("files");
+        let (repo, tree) = repository(&d);
+        let to = To { title: "Header".into(), goal: "g".into(), owner: Some("mira".into()), ..To::default() };
+        let second = d.app.open_thread(d.main, "lead", &to).unwrap().id;
         let (one, two) = (tree(d.thread, "kai"), tree(second, "mira"));
         d.quiet();
         std::fs::write(one.join("a.txt"), "2\n").unwrap();
