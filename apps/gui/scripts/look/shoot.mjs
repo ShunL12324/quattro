@@ -177,6 +177,40 @@ function inkBoxes() {
   return boxes;
 }
 
+/** In the page: size, type and look of every control and text style, to count how many kinds there are. */
+function controls() {
+  const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const box = (r) => ({ l: r.left, r: innerWidth - r.right, t: r.top, w: r.width, h: r.height });
+  const place = (el) => {
+    const c = el.parentElement?.closest(
+      "[role=dialog],[role=menu],.thread-pane,.rail,.composer,.view-switch,.view-head,.page-head,.detail-page,.panel,.head,main",
+    );
+    return c ? c.className.toString().split(" ")[0] || c.role : "";
+  };
+  const buttons = [...document.querySelectorAll("button,a[href],[role=button],input,textarea,select")]
+    .filter((e) => seen(e) && e.getBoundingClientRect().width > 1)
+    .map((e) => {
+      const st = getComputedStyle(e);
+      const svg = e.querySelector("svg:not(.av svg)")?.getBoundingClientRect();
+      return {
+        cls: e.className.toString(), in: place(e), row: e.parentElement?.className?.toString().slice(0, 50),
+        text: (e.innerText || e.ariaLabel || e.placeholder || "").trim().replace(/\s+/g, " ").slice(0, 30),
+        ...box(e.getBoundingClientRect()), font: `${st.fontSize}/${st.fontWeight}`, color: st.color,
+        plate: st.backgroundColor, round: st.borderRadius, icon: svg ? Math.round(svg.width * 10) / 10 : 0,
+      };
+    });
+  const texts = {};
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const e = n.parentElement;
+    if (!n.data.trim() || !seen(e)) continue;
+    const st = getComputedStyle(e);
+    const key = `${st.fontSize}/${st.fontWeight} ${st.color}`;
+    (texts[key] ??= []).push(`${place(e)}|${e.className.toString().slice(0, 24)}|${n.data.trim().slice(0, 24)}`);
+  }
+  return { buttons, texts };
+}
+
 async function pictures(browser, url) {
   const themes = arg("--theme") ? [arg("--theme")] : ["dark", "paper"];
   const jobs = SIZES.flatMap((size) => themes.flatMap((theme) => picked(SCREENS).map((s) => ({ s, size, theme }))));
@@ -192,6 +226,8 @@ async function pictures(browser, url) {
     await w.page.screenshot({ path: path.join(out, `${name}.png`) });
     if (process.argv.includes("--edges"))
       fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify(await w.page.evaluate(inkBoxes)));
+    if (process.argv.includes("--controls"))
+      fs.writeFileSync(path.join(out, `${name}.controls.json`), JSON.stringify(await w.page.evaluate(controls)));
     await w.page.context().close();
   };
   await Promise.all(

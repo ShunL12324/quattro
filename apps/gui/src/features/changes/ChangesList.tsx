@@ -98,6 +98,7 @@ const isExpanded = !!collapsed[r.path];
                 {...tip(r.branch || r.name)}
                 onClick={() => toggleRoot(r.path)}
               >
+                <Icon name="chevron-right" size={16} />
                 <span className="task-title clip fill">{card?.title ?? (r.branch || r.name)}</span>
                 {r.files.some((f) => statusLetter(f.status) === "U") ? (
                   <span className="task-flag warn">{t("mergeStatus.conflict")}</span>
@@ -111,7 +112,6 @@ const isExpanded = !!collapsed[r.path];
                     <Avatar form={forms[who.name]} title={who.name} />
                   </span>
                 )}
-                <Icon name="chevron-right" size={14} />
               </button>
 
               <Unfold open={isExpanded}>

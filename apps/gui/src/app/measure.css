@@ -1,0 +1,67 @@
+/* Prototype of the measures (#card-1231): one line is --hit, two lines are --two; one left and one right edge per
+ * column, met by the ink; one icon size; a row's action is a word, a plate comes with the pointer. */
+:root {
+  --two: 48px;
+  --panel-row: var(--hit);
+  --row-font: var(--weight-regular) var(--text-label) / var(--line-label) var(--font-sans);
+}
+
+/* ---- rows */
+.nav-row.thread-row { height: var(--two); min-height: var(--two); }
+.thread-row .thread-title, .group-row.nav-row, .member-summary b.clip, .hq-text > b { font: var(--row-font); }
+.group-row.selected, .thread-row.selected .thread-title, .thread-row.unread .thread-title, .hq-text > b { font-weight: var(--weight-medium); }
+.hq-card { min-height: var(--two); height: var(--two); gap: var(--u4); padding: 0 var(--nav-pad); }
+.changes-list .change-row { min-height: var(--hit); height: var(--hit); gap: var(--u4); }
+.change-status { width: 16px; text-align: left; }
+.child-task { min-height: var(--hit); gap: var(--u4); }
+.board-stage-list, .thread-list section { gap: 0; }
+.child-task-row + .child-task-row { margin-top: 0; }
+
+/* ---- headings: what stands behind one line looks the same everywhere, its chevron on the right edge */
+.quiet-line, .board-stage-title, .thread-part { min-height: var(--hit); gap: var(--u3); font: var(--meta); font-weight: var(--weight-medium); color: var(--dim); }
+.quiet-line { padding: 0 var(--row-pad); }
+.quiet-line .svgbox > svg, .quiet-line > svg { margin-left: auto; }
+.team-surface .quiet-line { width: 100%; }
+:is(.quiet-line, .board-stage-title, .thread-part, .change-head, .change-row) > .svgbox:last-child > svg { flex: none; width: 16px; height: 16px; translate: 4px 0; transition: rotate var(--move) var(--ease), translate var(--move) var(--ease); }
+:is(.thread-part.open, [aria-expanded="true"], .board-stage.open > .board-stage-title) > .svgbox:last-child > svg { translate: 1.7px 0; }
+
+/* ---- a row's one action: a word on the row's right edge */
+.team-list .member { padding-right: 0; }
+.member-retry { height: var(--hit); padding: 0 var(--row-pad); background: none; box-shadow: none; color: var(--ink); font: var(--meta); font-weight: var(--weight-medium); }
+.member-retry:hover { background: var(--surface-hover); }
+.member-retry > .svgbox { display: none; }
+.member:has(> .member-retry) .member-stamp { display: none; }
+.member:has(> .member-retry) > .member-summary { padding-right: 0; }
+
+/* ---- state: a word in its colour */
+.task-view .badge { padding: 0; background: none; box-shadow: none; }
+
+/* ---- page head: its ink on the page's edges */
+.chat-pages .page-head > .btn:first-child { margin-left: -12px; }
+.chat-pages .page-head .tool:last-child { margin-right: -7px; }
+
+/* ---- second round: one second edge (sign 16 or face 24, then 8), faces last in every row */
+.task-ring-box { margin-right: 1.33px; }
+.task-owner:empty { display: none; }
+.member-summary { gap: var(--u4); }
+.change-head > .svgbox:first-child > svg { flex: none; width: 16px; height: 16px; translate: -4px 0; transition: rotate var(--move) var(--ease), translate var(--move) var(--ease); }
+.change-head[aria-expanded="true"] > .svgbox:first-child > svg { translate: -1.7px 0; }
+.task-children { margin-left: 24px; }
+.child-task { padding-left: 0; padding-left: var(--row-pad); }
+.tree-joint { left: -6px; }
+.child-task .child-ring { width: 16px; height: 16px; margin-left: -1px; }
+.task-view .md :is(ul, ol) { padding-left: 24px; }
+.task-meta-line > .badge { padding: 0; background: none; box-shadow: none; color: var(--working); font-weight: var(--weight-medium); }
+.board-stage-title, .board-stage-title b, .quiet-line, .thread-part { color: var(--dim); }
+.view-switch-buttons { margin-left: -10px; }
+.work-list > .seg.panel-tabs { margin-inline: -4px; }
+.view-head > .tool { margin-right: -6px; }
+.thread-pane-head > .ib { margin-right: 1px; }
+.thread-find > .svgbox > svg, .hq-card > svg, .hq-card > .svgbox > svg { margin-left: -1px; margin-right: 1px; }
+
+/* no line between two views, only space; the line comes with the pointer that may drag it */
+.panel-split::after { background: none; }
+.panel-split + * > .view-head, .panel-split + .view-head { margin-top: var(--u4); }
+
+/* a list shows whole rows */
+.team-busy { flex: none; max-height: round(down, min(5 * var(--panel-row), 15vh), var(--panel-row)); }

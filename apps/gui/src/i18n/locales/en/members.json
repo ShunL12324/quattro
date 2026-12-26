@@ -12,8 +12,8 @@
     "add": "Add a member yourself (the lead usually recruits as needed)",
     "error": "Failed",
     "stopped": "Stopped",
-    "restingCount_one": "{{count}} resting",
-    "restingCount_other": "{{count}} resting"
+    "restingCount_one": "Resting {{count}}",
+    "restingCount_other": "Resting {{count}}"
   },
   "waiting": {
     "card": "Waiting on #{{card}} {{what}}",
