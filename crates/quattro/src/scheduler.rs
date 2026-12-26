@@ -526,14 +526,19 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             }
         };
         // the turn's steps and changed files, on the run (a turn followed on goes on from its counts)
-        let stats = std::sync::Mutex::new(Stats {
-            steps: t.run.steps,
-            files: t.run.files.clone(),
-            tokens: t.run.tokens,
-            context: t.run.context,
-        });
+        let stats = std::sync::Mutex::new(Stats { steps: t.run.steps, files: t.run.files.clone() });
         let scratch = app.scratch_dir(member_id);
         let (run_id, group_id) = (t.run.id, t.group.id);
+        let upgrade = t.adopt.is_some() && t.run.tokens.is_some() && app.db().needs_counters(run_id).unwrap_or(false);
+        if let Some(tokens) = t.run.tokens.filter(|_| upgrade) {
+            let (path, engine) = (log_path.clone(), t.run.engine.clone());
+            let old = tokio::task::spawn_blocking(move || engine::old_counters(&path, &engine, tokens)).await;
+            if let Ok(Some(counters)) = old
+                && let Err(e) = app.db().restore_counters(run_id, counters)
+            {
+                eprintln!("quattro: restoring token counters for run {run_id}: {e:#}");
+            }
+        }
         let step = |files: Vec<String>| {
             // (the step before is done, this one has hardly begun)
             t.pausing.safe_point(&t.stop);
@@ -546,22 +551,16 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                 app.emit(Event::Run { group_id, run });
             }
         };
-        let usage = |used: crate::model::Usage, context: Option<crate::model::ContextUse>| {
-            let (tokens, context) = {
-                let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
-                if !used.is_zero() {
-                    s.tokens.get_or_insert_default().add(&used);
-                }
-                if let Some(c) = context {
-                    s.context = Some(c);
-                    if let Some(size) = c.size {
-                        crate::alerts::context(&app, &t.member, c.used, size);
-                    }
-                }
-                (s.tokens, s.context)
-            };
-            if let Ok(run) = app.db().set_run_usage(run_id, tokens.as_ref(), context.as_ref()) {
-                app.emit(Event::Run { group_id, run });
+        let usage = |report: Option<crate::model::TokenReport<'_>>, context: Option<crate::model::ContextUse>| {
+            if let Some(c) = context
+                && let Some(size) = c.size
+            {
+                crate::alerts::context(&app, &t.member, c.used, size);
+            }
+            let saved = app.db().record_usage(run_id, report, context);
+            match saved {
+                Ok(run) => app.emit(Event::Run { group_id, run }),
+                Err(e) => eprintln!("quattro: recording usage for run {run_id}: {e:#}"),
             }
         };
         let quota = |q: crate::quota::Quota| app.quota.report(&app, q, true);
@@ -731,8 +730,6 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
 struct Stats {
     steps: i64,
     files: Vec<String>,
-    tokens: Option<crate::model::Usage>,
-    context: Option<crate::model::ContextUse>,
 }
 
 impl Stats {
@@ -851,7 +848,7 @@ mod tests {
     #[test]
     fn steps_and_the_files_they_change() {
         let (cwd, scratch) = (Path::new("/work/app"), Path::new("/home/q/members/3/scratch"));
-        let mut s = Stats { steps: 2, files: vec!["/work/app/a.rs".into()], ..Default::default() };
+        let mut s = Stats { steps: 2, files: vec!["/work/app/a.rs".into()] };
         s.add(vec![], cwd, scratch);
         s.add(vec!["src/b.rs".into(), "/work/app/a.rs".into()], cwd, scratch);
         s.add(vec!["/home/q/members/3/scratch/note.md".into()], cwd, scratch);
