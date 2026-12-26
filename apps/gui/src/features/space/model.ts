@@ -1,7 +1,7 @@
 // What the Members view says, read from the store: who works on what, how far each thread is, what is stuck and why, what
 // waits for the boss, and which threads have to do with each other. Only what the daemon really knows: where a fact is
 // missing its text is "". Where it all stands is layout.ts, how it looks space.ts.
-import type { Action, Card, Group, Member, Message, Run } from "../../lib/api";
+import type { Action, Card, Group, Member, Message, Run, Waiting } from "../../lib/api";
 import { plain } from "../../lib/format";
 import { liveKey } from "../../lib/store";
 import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../../lib/threads";
@@ -12,7 +12,7 @@ import { currentAction, subject, waitingText } from "../runs/format";
 export interface Job {
   id: number;
   title: string;
-  /** Who has it; "" when nobody has. */
+  /** Who has it, or of a question who asks it; "" when nobody does. */
   who: string;
   /** "" when it has not begun: whether it can start then says what comes before it. */
   state: "" | "done" | "run" | "handed" | "bad" | "ask";
@@ -199,7 +199,10 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
       const by = leaves.filter((c) => c.assignee === m.name && c.status !== "done" && c.waiting_on?.includes(for_!));
       // (a task they are in the middle of comes before one not begun, which may wait for that very task)
       const begun = by.find((c) => c.status === "doing") ?? own.find((c) => !isHanded(c));
-      person("wait", (begun ?? by[0] ?? own[0])?.id, m.waiting!.since);
+      const at = begun ?? by[0] ?? own[0];
+      // (their own task in progress does not wait only because a later one of theirs does: they rest there)
+      const rests = for_ !== null && at?.status === "doing" && !isHanded(at) && !at.waiting_on?.includes(for_);
+      person(rests ? "free" : "wait", at?.id, rests ? null : m.waiting!.since);
     } else if (own.length && !home) {
       const { open } = own[0];
       const waits = isHanded(own[0]) || (open?.kind === "question" && open.by === m.name);
@@ -218,6 +221,7 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
     if (c && problem(c)) p.one = { ...p.one, does: "stuck", since: c.open?.at ?? p.one.since };
   }
   const error = (name: string) => line(members.find((m) => m.name === name)?.activity ?? "");
+  const asker = (c: Card) => asks.find((a) => a.id === c.asks)?.sender ?? at(c, "ask")?.name;
   const question = (c: Card) => {
     const who = at(c, "ask")?.name;
     const by = asks.find((a) => a.id === c.asks) ?? asks.find((a) => a.sender === who);
@@ -267,7 +271,8 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
             : "";
       const part = parts.get(c.parent ?? NaN)?.title;
       return {
-        ...{ id: c.id, title: c.title, who: c.assignee ?? "", state, says, after: comes(c) },
+        ...{ id: c.id, title: c.title, who: (state === "ask" && asker(c)) || (c.assignee ?? "") },
+        ...{ state, says, after: comes(c) },
         ...(state === "run" && !works && { idle: true }),
         ...(part && { part }),
         ...toldOf(c),
@@ -454,14 +459,17 @@ export const personKey = liveKey;
  *  apart from the model; the same object while no word of it changes. `verb`: the word for a kind of step;
  *  `failed`: what stands there when nobody knows why a turn broke off. */
 export function nowReader({ zones }: Model, verb: (kind: Action["kind"]) => string, failed: string) {
-  const where = zones.flatMap((z) => z.people.map((p) => [z.id, p.one.name] as const));
+  const where = zones.flatMap((z) => z.people.map((p) => ({ thread: z.id, name: p.one.name, ...p })));
+  // (whoever rests at their own task waits for nothing there, nor does anybody wait for the task they are at)
+  const rests = (w: Waiting, one: One, at: number | null) =>
+    w.kind === "card" && ((one.does === "free" && at !== null) || w.card === at);
   let of: Read["members"] | undefined;
   let last: { text: string; now: Record<string, Now> } | undefined;
   return (s: Pick<Read, "members">): Record<string, Now> => {
     if (last && of === s.members) return last.now;
     of = s.members;
     const now: Record<string, Now> = {};
-    for (const [thread, name] of where) {
+    for (const { thread, name, one, at } of where) {
       const m = s.members[thread]?.find((x) => x.name === name);
       if (!m) continue;
       const step = m.status === "working" ? currentAction(m) : null;
@@ -469,8 +477,9 @@ export function nowReader({ zones }: Model, verb: (kind: Action["kind"]) => stri
         ? `${verb(step.kind)} ${subject(step, true)}`.trim()
         : m.status === "error"
           ? line(m.activity) || failed
-          : m.status === "idle" && m.waiting
-            ? waitingText(m.waiting)
+          : m.status === "idle" && m.waiting && !rests(m.waiting, one, at)
+            ? // (numbers of tasks say nothing in a picture)
+              waitingText({ ...m.waiting, card: null }, m.waiting.kind === "card")
             : "";
       if (words) now[personKey(thread, name)] = { kind: step?.kind ?? null, words };
     }
