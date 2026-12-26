@@ -1,6 +1,111 @@
 import { expect, test } from "vitest";
 
-import { modelOf, type Read } from "./model";
+import type { Member } from "../../lib/api";
+import { type Model, modelOf, modelReader, nowReader, type Read, type Zone } from "./model";
+import { branches, many, quiet, type Scene, SCENES, small } from "./scenes";
+
+const model = ({ read, project, forms }: Scene) => modelOf(read, project, forms, null);
+const zone = (m: Model, id: number) => m.zones.find((z) => z.id === id)!;
+const job = (z: Zone, id: number) => z.steps.find((x) => x.id === id)!;
+const at = (z: Zone, name: string) => z.people.find((p) => p.one.name === name);
+
+test("in every scene numbers and tasks agree, and nobody stands at a finished one or one that is not there", () => {
+  for (const s of Object.values(SCENES))
+    for (const z of model(s).zones) {
+      expect([z.done, z.total]).toEqual([z.steps.filter((x) => x.state === "done").length, z.steps.length]);
+      const { work } = s.read.groups.find((g) => g.id === z.id)!;
+      if (work) expect([z.done, z.total]).toEqual([work.steps.done, work.steps.total]);
+      for (const p of z.people) if (p.at !== null) expect(job(z, p.at).state).not.toBe("done");
+      for (const x of z.steps)
+        if (x.state === "run") expect(z.people.some((p) => p.at === x.id && p.one.does === "work")).toBe(!x.idle);
+    }
+});
+
+test("many threads: what needs the boss first, then what is stuck, then the work", () => {
+  const m = model(many);
+  expect(m.zones.map((z) => [z.id, z.held?.is])).toEqual([
+    [3, "ask"],
+    [8, "failed"],
+    [4, "bad"],
+    [7, undefined],
+    [5, undefined],
+    [2, undefined],
+    [1, undefined],
+    [10, undefined],
+    [9, undefined],
+    [6, "waits"],
+  ]);
+  const night = "May a storm warning ring at night, also when the phone is silent?";
+  expect(zone(m, 3).held).toMatchObject({ who: "omar", at: 33, more: 0, says: night });
+  expect(job(zone(m, 3), 33)).toMatchObject({ state: "ask", says: night });
+  expect(zone(m, 4).held).toMatchObject({ who: "ravi", at: 42 });
+  expect(job(zone(m, 4), 42).says).toMatch(/^The bank's test account is locked/);
+  expect(zone(m, 8).held).toMatchObject({ who: "tomas", at: 82, says: "The connection to the engine was lost" });
+  expect(zone(m, 6).held?.says).toBe("Rain map that moves with the clouds");
+  expect(job(zone(m, 5), 54).state).toBe("handed");
+  expect(zone(m, 1).people.map((p) => p.one.name)).toEqual(["ada", "milo"]);
+});
+
+test("somebody at work in two threads is in both; who waits stands at their own task", () => {
+  const m = model(many);
+  expect([at(zone(m, 4), "clara")?.at, at(zone(m, 7), "clara")?.at]).toEqual([43, 73]);
+  expect(at(zone(m, 2), "yuki")).toMatchObject({ one: { does: "wait" }, at: 26 });
+});
+
+test("branches stay apart and meet again", () => {
+  const [z] = model(branches).zones;
+  expect([z.done, z.total]).toEqual([17, 34]);
+  expect(z.people.map((p) => p.at)).toEqual([215, 224, 233, 242, 251]);
+  expect(job(z, 270).after).toEqual([215, 225, 235, 245, 255]);
+});
+
+test("an owner without a task, a task with parts, a dropped one, a thread without tasks", () => {
+  const m = model(small);
+  const z = zone(m, 2);
+  expect(at(z, "ada")).toMatchObject({ one: { does: "work" }, at: null });
+  expect(z.steps.map((x) => [x.id, x.state])).toEqual([
+    [21, "done"],
+    [23, "run"],
+    [24, ""],
+    [26, ""],
+  ]);
+  expect(job(z, 23)).toMatchObject({ after: [21], part: "The calendar" });
+  expect(job(z, 26).after).toEqual([23, 24]);
+  expect(zone(m, 3)).toMatchObject({ total: 0, held: null, steps: [] });
+});
+
+test("a question that belongs to no task has a place of its own, and counts as no task", () => {
+  const { read, project, forms } = small;
+  const [asks] = many.read.asks[3];
+  const mine = { ...asks, id: 5, sender: "小雨" };
+  const groups = read.groups.map((g) => (g.id === 3 ? { ...g, waiting: 1 } : g));
+  const z = zone(modelOf({ ...read, groups, asks: { 3: [mine] } }, project, forms, null), 3);
+  expect(z).toMatchObject({ total: 0, held: { is: "ask", who: "小雨" }, steps: [{ id: -3.5, state: "ask" }] });
+  expect(at(z, "小雨")?.at).toBe(-3.5);
+  // (not read yet: that it asks is known, and nothing is made up)
+  expect(zone(modelOf({ ...read, groups }, project, forms, null), 3).held).toMatchObject({ is: "ask", says: "" });
+});
+
+test("nothing going on: nobody does anything, nothing is held up", () => {
+  const { zones } = model(quiet);
+  expect(zones.map((z) => [z.id, z.done, z.total, z.held])).toEqual([[2, 2, 3, null]]);
+  expect(zones[0].people).toMatchObject([{ one: { name: "ada", does: "free" }, at: null }]);
+});
+
+test("a step of somebody changes their words, and nothing in the model", () => {
+  const { read, project, forms } = many;
+  const reader = modelReader(project, forms, null);
+  const first = reader(read);
+  expect(reader({ ...read })).toBe(first);
+  const words = nowReader(first, (kind) => kind, "failed");
+  expect(words(read)["2:nora"].words).toBe("edit clouds.ts");
+  const step = (m: Member): Member =>
+    m.name === "nora" ? { ...m, action: { kind: "run", target: "cargo build" } } : m;
+  const next = { ...read, members: { ...read.members, 2: read.members[2].map(step) } };
+  expect(reader(next)).toBe(first);
+  expect(words(next)["2:nora"].words).toBe("run cargo");
+  expect(reader({ ...next, cards: { ...read.cards, 9: read.cards[9].slice(0, 2) } })).not.toBe(first);
+});
 
 const card = (id: number, assignee: string, status: string, more = {}) => ({
   ...{ id, group_id: 2, title: `Step ${id}`, status, assignee, flags: [], updated_at: "2026-01-01T00:00:00Z" },
@@ -26,11 +131,11 @@ const read = (second: string) => {
         card(2, second, "todo", { after: [1], waiting_on: [1] }),
       ],
     },
-    ...{ liveRuns: {}, seen: {} },
+    ...{ liveRuns: {}, asks: {}, seen: {} },
   } as unknown as Read;
 };
 const places = (r: Read) => {
-  const zone = modelOf(r, 1, {}, 2, Date.parse("2026-01-01T00:01:00Z")).zones.find((z) => z.id === 2)!;
+  const zone = modelOf(r, 1, {}, 2).zones.find((z) => z.id === 2)!;
   return { steps: zone.steps, at: Object.fromEntries(zone.people.map((p) => [p.one.name, p.at])) };
 };
 
