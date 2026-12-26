@@ -15,7 +15,7 @@ async function choose(w, button, nth) {
 /** Up the chat, to the message with the picture. */
 async function picture(w) {
   await w.point(at(w, ".history"));
-  const it = w.page.locator(".sheet.att-img");
+  const it = w.page.locator(".history .sheet:has(.sheet-preview img)");
   for (let n = 0; n < 40 && !(await it.count()); n++) {
     await w.page.mouse.wheel(0, -200);
     await w.run(0.1);
@@ -312,7 +312,8 @@ const screen = (name, state, go) => ({
 /** Another project, whose changes have not been read yet. */
 async function elsewhere(w) {
   await w.click(at(w, ".rail button", "Garden planner"));
-  await w.run(0.6);
+  // (its tabs are others: they settle once its changes are read)
+  await w.run(1.5);
 }
 const row = (w, text) => at(w, ".tree-row", text);
 const file = (name, state, text) =>
