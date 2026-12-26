@@ -579,51 +579,49 @@ export const SETTINGS_SCREENS = [
 export const SETTINGS_MOMENTS = [
   {
     name: "st-motion-settings",
-    seconds: 6.5,
+    seconds: 7.5,
     async go(w) {
       await w.page.keyboard.press("Control+,");
-      await w.run(0.5);
-      // rapid section switches including halfway interruption
+      await w.run(0.45);
+      // section switch interrupted halfway
       await w.click(w.page.locator(".settings-nav button").nth(3));
       await w.run(0.06);
-      await w.click(w.page.locator(".settings-nav button").nth(1));
-      await w.run(0.45);
-      // radio option + halfway switch back + toggle
+      await w.page.locator(".settings-nav button").nth(1).click();
+      await w.run(0.4);
+      // radio option interrupted halfway + toggle switch
       await w.click(w.page.locator(".settings-content .radio-option").nth(1));
       await w.run(0.06);
-      await w.click(w.page.locator(".settings-content .radio-option").nth(0));
+      await w.page.locator(".settings-content .radio-option").nth(0).click();
       await w.run(0.35);
       await w.click(w.page.locator(".settings-content [role=switch]").first());
       await w.run(0.35);
-      await w.click(w.page.locator(".settings-nav button").nth(6));
-      await w.run(0.35);
       await w.click(w.page.locator(".settings-nav button").nth(0));
       await w.run(0.35);
-      // theme card + halfway back + language menu
+      // theme card interrupted halfway + language menu open & close
       await w.click(w.page.locator(".appearance button").nth(1));
       await w.run(0.06);
-      await w.click(w.page.locator(".appearance button").nth(0));
+      await w.page.locator(".appearance button").nth(0).click();
       await w.run(0.35);
       await w.click(w.page.locator(".settings-content .select-trigger").first());
       await w.run(0.4);
       await w.page.keyboard.press("Escape");
-      await w.run(0.3);
+      await w.run(0.25);
       await w.page.keyboard.press("Escape");
-      await w.run(0.4);
+      await w.run(0.35);
     },
   },
   {
     name: "st-motion-new-project",
-    seconds: 3.5,
+    seconds: 2.5,
     async go(w) {
       await w.page.keyboard.press("Control+n");
-      await w.run(0.5);
+      await w.run(0.45);
       await w.page.keyboard.press("Escape");
-      await w.run(0.05);
+      await w.run(0.04);
       await w.page.keyboard.press("Control+n");
-      await w.run(0.5);
+      await w.run(0.45);
       await w.page.keyboard.press("Escape");
-      await w.run(0.4);
+      await w.run(0.35);
     },
   },
 ];
