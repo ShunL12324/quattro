@@ -57,9 +57,20 @@ export interface Person {
   born: number;
   a: number;
   at?: Spot;
-  trip?: { from: Spot; since: number; lasts: number; way: number; e: number; path?: (t: number) => Point };
+  trip?: {
+    from: Spot;
+    since: number;
+    lasts: number;
+    way: number;
+    e: number;
+    hops: number;
+    hop: number;
+    path?: (t: number) => Point;
+  };
   /** How high they are. */
   size: number;
+  /** Where they look on the way. */
+  turn: number;
   /** A task of theirs was finished: until then they are glad about it, and stay where they are. */
   glad: number;
   tail?: Flat;
@@ -184,7 +195,7 @@ export class Things {
     if (!o) {
       o = {
         ...{ kind: "person", key, name: one.name, one, h, live: true, step },
-        ...{ born: time() + 0.3, a: 0, size: 0, glad: 0 },
+        ...{ born: time() + 0.3, a: 0, size: 0, turn: 0, glad: 0 },
       };
       this.people.set(key, o);
     }
@@ -323,10 +334,15 @@ export class Things {
           was!.h === h && a !== null && b !== null
             ? (h.plot.between(a, b) ?? (h.plot.route.old.has(a) ? h.plot.between(PAST, b) : undefined))
             : undefined;
+        const lasts = 0.9 + Math.min(1.5, way / 500);
+        // (along a path in small hops, never more than the eye can follow; elsewhere in one leap)
+        const hops = path ? Math.max(2, Math.min(Math.round(lasts * 3.2), Math.round(way / (size * 0.5)))) : 1;
         o.trip = {
           from: [...from],
           since: Math.max(time() + 0.25, glad ? o.glad : 0),
-          lasts: 0.9 + Math.min(1.5, way / 500),
+          lasts,
+          hops,
+          hop: 0,
           way,
           e: 0,
           path,
@@ -340,7 +356,10 @@ export class Things {
       if (u >= 1 || still()) o.trip = undefined;
       else {
         stir();
-        t.e = smooth(0, 1, u);
+        // (they push off, fly and land: hardly any way is made while the feet are down)
+        const hop = (t.hop = Math.max(0, mix(u, smooth(0, 1, u), 0.4)) * t.hops);
+        t.e = (hop - (0.8 * Math.sin(2 * Math.PI * hop)) / (2 * Math.PI)) / t.hops;
+        const [x0, z0] = o.at ? [o.at[0], o.at[2]] : [t.from[0], t.from[2]];
         const [a, b, c] = t.from;
         if (t.path) {
           const [x, z] = t.path(t.e);
@@ -351,6 +370,10 @@ export class Things {
           const lift = Math.sin(Math.PI * t.e) * Math.min(120, 24 + t.way * 0.12);
           o.at = [mix(a, at[0], t.e), mix(b, at[1], t.e) + lift, mix(c, at[2], t.e)];
         }
+        // (they look where they go, but never quite away)
+        const [dx, dz] = [o.at[0] - x0, o.at[2] - z0];
+        const on = Math.hypot(dx, dz);
+        ease(o, "turn", on > 0.01 ? (0.9 * dx) / on : o.turn, 0.12);
       }
     }
     if (!o.trip) o.at = at;
@@ -370,9 +393,9 @@ export class Things {
     const now = n.doing[o.key];
     return {
       ...{ id: o.key, figure: o.one.figure, x, y, z, h: size * o.a, dim, beat: now?.words },
-      act: glad ? "cheer" : goes ? "walk" : actOf(o, now?.kind),
-      // (they look where they go, but never quite away)
-      ...(goes && { turn: 0.9 * Math.max(-1, Math.min(1, (at[0] - o.trip!.from[0]) / 40)) || 0.01 }),
+      // (nobody takes out the next thing before they are there)
+      act: glad ? "cheer" : goes ? "walk" : o.trip ? "stand" : actOf(o, now?.kind),
+      ...(goes && { turn: o.turn || 0.01, hops: o.trip!.hop }),
     };
   }
 
