@@ -914,6 +914,13 @@
 .about-value {
   font: var(--code);
   color: var(--muted);
+  user-select: text;
+}
+
+.about-addr {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
 }
 
 .about-link {

@@ -173,6 +173,8 @@
     "app": "应用版本",
     "browser": "浏览器",
     "daemon": "后台服务版本",
+    "address": "后台服务地址",
+    "copied": "已复制",
     "notConnected": "没有连上",
     "source": "项目仓库"
   },
