@@ -768,7 +768,7 @@ export function Settings() {
                 <Icon name="close" size={18} />
               </button>
             </div>
-            <div className="settings-content">
+            <div key={section} className="settings-content">
               {section === "appearance" && (
                 <div className="stack">
                   <ThemeCards value={prefs.theme} onChange={(v) => setPref("theme", v)} />
