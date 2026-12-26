@@ -80,6 +80,10 @@ const view = async (page, name) => {
   }
 };
 
+/** The panel is too low for the space with all its views on in the smallest window: the threads stand in plain rows. */
+const plainRows = async (page) =>
+  page.viewportSize().height <= 600 && (await page.locator('.view-switch:visible [aria-pressed="true"]').count()) > 1;
+
 /** The step with the whole panel for the members; after it the panel shows what it did before. */
 const membersAlone = (run) => async (on) => {
   const { page } = on;
@@ -192,9 +196,10 @@ const spaceNames = async ({ page, snap }) => {
   const out = [];
   const fail = (detail) => out.push({ check: "space", detail });
   await view(page, "members");
-  const space = page.locator(".space:visible");
+  const rows = await plainRows(page);
+  const space = page.locator(rows ? ".band.is-flat:visible" : ".space:visible");
   // (a name without room is there, but hidden)
-  const names = space.locator(".space-zone:visible");
+  const names = space.locator(rows ? ".band-title:visible" : ".space-zone:visible");
   await names.first().waitFor();
   await page.waitForTimeout(600);
   out.push(...(await snap(await checks(page, all(".team-surface")))));
@@ -213,7 +218,7 @@ const spaceNames = async ({ page, snap }) => {
   // (a shortened name has the whole one as its description)
   const title = await names
     .first()
-    .evaluate((el) => el.getAttribute("aria-description") ?? el.querySelector("b").textContent);
+    .evaluate((el) => el.getAttribute("aria-description") ?? (el.querySelector("b") ?? el).textContent);
   await names.first().click();
   await page.waitForTimeout(500);
   const head = await page.locator(".group-head:visible h2").innerText();
@@ -246,8 +251,13 @@ const spaceAtRest = async ({ page, working }) => {
   // (the check runs with motion reduced: what moves without end moves only without that)
   await motion("full");
   await view(page, "members");
-  await page.locator(`${root}:visible canvas`).first().waitFor();
+  const rows = await plainRows(page);
+  await page
+    .locator(`${root}:visible ${rows ? ".band-title" : "canvas"}`)
+    .first()
+    .waitFor();
   for (const line of await atRest(page, root)) await fail(line);
+  if (rows) return out;
 
   await motion("reduce");
   await page.waitForTimeout(1000);

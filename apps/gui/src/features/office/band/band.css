@@ -33,6 +33,10 @@
   color: var(--ink);
 }
 
+:is(.band-title, .band-asks, .band-heads button):is(:hover, :active) {
+  background: none;
+}
+
 :is(.band-title, .band-asks):hover {
   text-decoration: underline;
   text-underline-offset: 3px;
