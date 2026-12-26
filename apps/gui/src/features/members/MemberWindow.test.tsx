@@ -26,6 +26,8 @@ const { api, actions, state } = vi.hoisted(() => {
   const actions = { fail: vi.fn(), closeMember: vi.fn(), runShown: vi.fn(), openCard: vi.fn() };
   return { api, actions, state: {} as Record<string, unknown> };
 });
+const { goTo } = vi.hoisted(() => ({ goTo: vi.fn(() => Promise.resolve()) }));
+vi.mock("../../lib/focus", () => ({ goTo }));
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
 vi.mock("../../lib/store", async (original) => ({
   ...(await original<object>()),
@@ -50,6 +52,7 @@ beforeEach(() => {
     groups: [{ id: 2, name: "Shop" }],
     members: { 2: [{ name: "rex", title: "Mail", engine: "claude", status: "error" }] },
     cards: {},
+    asks: {},
     liveRuns: {},
     runSeq: 0,
     runToOpen: null,
@@ -63,6 +66,29 @@ afterEach(() => {
 });
 
 const show = () => act(async () => root.render(<MemberWindow groupId={2} name="rex" />));
+
+it("shows the question a member waits with, and answers it", async () => {
+  const waits = (card: number | null, what: string) =>
+    (state.members = {
+      2: [{ name: "rex", engine: "claude", status: "idle", waiting: { kind: "boss", card, what, until: null } }],
+    });
+  const answer = () =>
+    act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Answer")!.click());
+  waits(48, "Which colour?");
+  await show();
+  expect(document.querySelector(".profile-state")!.textContent).toBe("Waiting for you · Which colour?");
+  answer();
+  expect(actions.openCard).toHaveBeenCalledWith(48);
+
+  // asked in the chat, without a card
+  waits(null, "");
+  state.asks = { 2: [{ id: 9, sender: "rex", text: "Ship it?" }] };
+  await show();
+  expect(document.querySelector(".profile-state")!.textContent).toBe("Waiting for you · Ship it?");
+  answer();
+  expect(actions.closeMember).toHaveBeenCalled();
+  expect(goTo).toHaveBeenCalledWith(2, 9);
+});
 
 it("opens the run a failure names, not the newest", async () => {
   state.runToOpen = 71;
