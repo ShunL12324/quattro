@@ -63,16 +63,16 @@ export function Panel({ project, active, tasks }: { project: number; active: num
   );
 }
 
-/** The office, and under it who is at work. The same in all threads of the project. */
+/** The office, and under it who is at work: in the open thread, or in the whole project from Headquarters. */
 function Team({ project, active }: { project: number; active: number }) {
   const [adding, setAdding] = useState(false);
   return (
     <section className="team-surface">
-      <MembersHead counts={<OfficeCounts project={project} active={project} />} onAdd={() => setAdding(true)} />
+      <MembersHead counts={<OfficeCounts project={project} active={active} />} onAdd={() => setAdding(true)} />
       <div className="team-body">
         <OfficeBand project={project} active={active} />
       </div>
-      <MemberList project={project} />
+      <MemberList project={project} active={active} />
       {adding && <Recruit groupId={active} onClose={() => setAdding(false)} />}
     </section>
   );

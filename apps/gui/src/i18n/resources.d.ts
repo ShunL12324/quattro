@@ -878,6 +878,8 @@ export interface Resources {
       "add": "Add a member yourself (the lead usually recruits as needed)";
       "error": "Failed";
       "stopped": "Stopped";
+      "othersCount_one": "{{count}} other";
+      "othersCount_other": "{{count}} others";
       "restingCount_one": "{{count}} resting";
       "restingCount_other": "{{count}} resting";
     };
