@@ -1284,6 +1284,124 @@ button.task-owner-line:active {
   background: var(--surface-press);
 }
 
+/* Task facts: result (finished), outcome, and checkpoints. */
+.task-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u5);
+}
+.task-fact-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  padding: var(--u4) var(--u5);
+  border-radius: var(--r-row);
+  background: var(--surface-good);
+}
+.task-fact-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--u2) var(--u3);
+  min-width: 0;
+}
+.task-fact-head > :is(svg, .svgbox) {
+  flex: none;
+  color: var(--good);
+}
+.task-fact-label {
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--good);
+}
+.task-fact-meta {
+  flex: 1;
+  min-width: 0;
+  font: var(--meta);
+  color: var(--dim);
+  font-variant-numeric: var(--numbers);
+}
+.task-fact-head > .btn {
+  flex: none;
+  margin-left: auto;
+}
+.task-fact-text {
+  margin: 0;
+  font: var(--body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.task-fact-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+}
+.task-fact-block > h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  margin: 0;
+  font: var(--meta);
+  font-weight: var(--strong);
+  color: var(--muted);
+}
+.task-outcome-text {
+  margin: 0;
+  font: var(--body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.task-checkpoints {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.task-checkpoint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--u3);
+  min-width: 0;
+  color: var(--ink);
+}
+.task-checkpoint.is-done {
+  color: var(--muted);
+}
+.task-check-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--task-ring);
+  height: 1.55em;
+  color: var(--dim);
+}
+.task-checkpoint.is-done .task-check-mark {
+  color: var(--good);
+}
+.task-check-text {
+  flex: 1;
+  min-width: 0;
+  font: var(--label);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.task-check-text p {
+  margin: 0;
+  color: inherit;
+}
+.task-check-at {
+  flex: none;
+  margin-left: auto;
+  font: var(--micro);
+  line-height: 1.8;
+  color: var(--dim);
+  font-variant-numeric: var(--numbers);
+  white-space: nowrap;
+}
+
 /* Inline title + body editor inside task detail */
 .task-editor {
   display: flex;
