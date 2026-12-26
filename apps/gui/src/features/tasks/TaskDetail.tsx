@@ -21,7 +21,7 @@ import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { MarkdownBody } from "../chat/Markdown";
 import { DetailPage } from "../panel/DetailPage";
-import { type CardFacts, SHOW_TASK_FACTS, stripShownFacts } from "./facts";
+import { SHOW_TASK_FACTS, stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { relatedText } from "./stage";
 import { TaskCheckpoints, TaskOutcome, TaskResult } from "./TaskFacts";
@@ -282,11 +282,9 @@ export function TaskDetail({ card }: { card: Card }) {
 
   const failedTurn = findFailedTurn(card, messages);
 
-  const cardFacts = card as Card & CardFacts;
-  const shownResult = SHOW_TASK_FACTS.result && cardFacts.result?.text?.trim() ? cardFacts.result : null;
-  const shownOutcome = SHOW_TASK_FACTS.outcome && cardFacts.outcome?.trim() ? cardFacts.outcome.trim() : null;
-  const shownCheckpoints =
-    SHOW_TASK_FACTS.checkpoints && cardFacts.checkpoints?.length ? cardFacts.checkpoints : undefined;
+  const shownResult = SHOW_TASK_FACTS.result && card.result?.text?.trim() ? card.result : null;
+  const shownOutcome = SHOW_TASK_FACTS.outcome && card.outcome?.trim() ? card.outcome.trim() : null;
+  const shownCheckpoints = SHOW_TASK_FACTS.checkpoints && card.checkpoints?.length ? card.checkpoints : undefined;
   const hasFacts = !!(shownResult || shownOutcome || shownCheckpoints);
   const displayBody = useMemo(
     () => stripShownFacts(card.body, { outcome: shownOutcome, checkpoints: shownCheckpoints }),
