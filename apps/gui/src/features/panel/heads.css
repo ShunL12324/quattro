@@ -19,7 +19,9 @@
 .view-switch-buttons {
   display: flex;
   gap: var(--u1);
-  margin-left: calc(-1 * var(--u3));
+
+  /* the first drawing stands on the edge, its plate reaches out */
+  margin-left: calc(-1 * var(--row-pad));
 }
 
 .view-switch .tool[aria-pressed="false"] {
@@ -49,6 +51,10 @@
   flex: none;
   margin-right: calc(-1 * var(--u4));
   margin-left: auto;
+}
+
+.view-head > .tool {
+  margin-right: calc(-1 * var(--u3));
 }
 
 .team-counts {

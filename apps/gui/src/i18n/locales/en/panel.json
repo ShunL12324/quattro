@@ -24,13 +24,7 @@
     "cwdRemote": "Change it on the computer the project runs on.",
     "actions": "Project actions",
     "deleteShort": "Delete project…",
-    "members": "Members",
-    "memberCount_one": "{{count}} member",
-    "memberCount_other": "{{count}} members",
-    "overview": "Overview",
-    "recruit": "Add member",
-    "dangerZone": "Danger zone",
-    "localHost": "This computer"
+    "dangerZone": "Danger zone"
   },
   "views": {
     "label": "Show or hide",

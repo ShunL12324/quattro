@@ -158,20 +158,31 @@ function inkBoxes() {
     range.selectNodeContents(n);
     const clip = n.parentElement.closest(".clip")?.getBoundingClientRect();
     for (const r of range.getClientRects())
-      add("text", n.data.trim().slice(0, 40), new DOMRect(r.left, r.top, Math.min(r.right, clip?.right ?? r.right) - r.left, r.height));
+      add(
+        "text",
+        n.data.trim().slice(0, 40),
+        new DOMRect(r.left, r.top, Math.min(r.right, clip?.right ?? r.right) - r.left, r.height),
+      );
   }
   for (const svg of document.querySelectorAll("svg")) {
     if (!seen(svg) || svg.closest(".av")) continue;
     const parts = [...svg.querySelectorAll("path,circle,rect,line,polyline,ellipse")].map((e) => {
       const r = e.getBoundingClientRect();
       const st = getComputedStyle(e);
-      const s = st.stroke === "none" ? 0 : (parseFloat(st.strokeWidth) * svg.getBoundingClientRect().width) / (svg.viewBox.baseVal.width || 24) / 2;
+      const s =
+        st.stroke === "none"
+          ? 0
+          : (parseFloat(st.strokeWidth) * svg.getBoundingClientRect().width) / (svg.viewBox.baseVal.width || 24) / 2;
       return { l: r.left - s, r: r.right + s, t: r.top - s, b: r.bottom + s };
     });
     if (!parts.length) continue;
-    const l = Math.min(...parts.map((p) => p.l)), t = Math.min(...parts.map((p) => p.t));
-    add("icon", svg.closest("button,a,div")?.className?.toString().slice(0, 40) ?? "",
-      new DOMRect(l, t, Math.max(...parts.map((p) => p.r)) - l, Math.max(...parts.map((p) => p.b)) - t));
+    const l = Math.min(...parts.map((p) => p.l)),
+      t = Math.min(...parts.map((p) => p.t));
+    add(
+      "icon",
+      svg.closest("button,a,div")?.className?.toString().slice(0, 40) ?? "",
+      new DOMRect(l, t, Math.max(...parts.map((p) => p.r)) - l, Math.max(...parts.map((p) => p.b)) - t),
+    );
   }
   for (const av of document.querySelectorAll(".av")) if (seen(av)) add("face", "", av.getBoundingClientRect());
   return boxes;
@@ -193,10 +204,16 @@ function controls() {
       const st = getComputedStyle(e);
       const svg = e.querySelector("svg:not(.av svg)")?.getBoundingClientRect();
       return {
-        cls: e.className.toString(), in: place(e), row: e.parentElement?.className?.toString().slice(0, 50),
+        cls: e.className.toString(),
+        in: place(e),
+        row: e.parentElement?.className?.toString().slice(0, 50),
         text: (e.innerText || e.ariaLabel || e.placeholder || "").trim().replace(/\s+/g, " ").slice(0, 30),
-        ...box(e.getBoundingClientRect()), font: `${st.fontSize}/${st.fontWeight}`, color: st.color,
-        plate: st.backgroundColor, round: st.borderRadius, icon: svg ? Math.round(svg.width * 10) / 10 : 0,
+        ...box(e.getBoundingClientRect()),
+        font: `${st.fontSize}/${st.fontWeight}`,
+        color: st.color,
+        plate: st.backgroundColor,
+        round: st.borderRadius,
+        icon: svg ? Math.round(svg.width * 10) / 10 : 0,
       };
     });
   const texts = {};

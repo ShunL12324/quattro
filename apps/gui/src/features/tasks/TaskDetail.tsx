@@ -1,11 +1,10 @@
 // A card's detail as a page of the side panel (<DetailPage>):
-// stage badge, #id, optional parent chip, assignee portrait, title + markdown body (inline editable),
-// waiting/blocked chips, subtasks with SVG tree lines + meter bar + clickable checkboxes,
-// linked cards, related messages, and task record & token usage.
+// its state, #id, optional parent, assignee, title; the open subtasks (the finished ones behind a line), the
+// markdown body (inline editable), what it waits for, linked cards, related messages, and its record behind a line.
 import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, EngineMark, Icon, WorkDot } from "../../design";
+import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
 import { subtasks } from "../../lib/cards";
@@ -13,16 +12,15 @@ import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus"
 import { fullTime, hhmm, nameAndTitle, shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
-import { Field, Help } from "../../ui/Form";
+import { Field } from "../../ui/Form";
 import { useKept } from "../../ui/kept";
+import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
 import { DetailPage } from "../panel/DetailPage";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { relatedText } from "./stage";
 import { CardLinks } from "./TaskLinks";
-import { TaskRing, TreeJoint } from "./TaskRing";
-import { TaskFlags } from "./TaskRow";
 import { TaskRow } from "./TaskRow";
 import { usePart } from "./usePart";
 
@@ -54,22 +52,26 @@ export function TaskDetail({ card }: { card: Card }) {
   const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY) as Message[];
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
-  const busy = useMemo(() => new Set(members.filter((m) => m.status === "working").map((m) => m.name)), [members]);
+  const busy = useMemo(
+    () => new Set(members.filter((m) => m.status === "working").map((m) => `${card.group_id}:${m.name}`)),
+    [members, card.group_id],
+  );
   const kids = useMemo(() => subtasks(card, cards), [cards, card]);
-  const [kidsShown, kidsMore] = usePart(kids, SUBTASKS);
+  const kidsOpen = useMemo(() => kids.filter((k) => k.status !== "done"), [kids]);
+  const kidsDone = useMemo(() => kids.filter((k) => k.status === "done"), [kids]);
+  const [openShown, openMore] = usePart(kidsOpen, SUBTASKS);
+  const [doneShown, doneMore] = usePart(kidsDone, SUBTASKS);
   const parentCard = useMemo(
     () => (card.parent ? cards.find((c) => c.id === card.parent) : undefined),
     [cards, card.parent],
   );
-  const kidsDone = kids.filter((k) => k.status === "done").length;
-  const kidsPct = kids.length ? Math.round((kidsDone / kids.length) * 100) : 0;
   const owner = members.find((m) => m.name === card.assignee);
   const done = card.status === "done";
   const waiting = done ? [] : (card.waiting_on ?? []);
 
   const [moving, setMoving] = useState(false);
-  const [ticking, setTicking] = useState<Set<number>>(() => new Set());
-  const [copied, setCopied] = useState(false);
+  const [doneOpen, setDoneOpen] = useState(false);
+  const [recordOpen, setRecordOpen] = useState(false);
   const [addingSub, setAddingSub] = useState(false);
 
   // Inline edit state for title + body (PATCH /cards/{id})
@@ -149,23 +151,6 @@ export function TaskDetail({ card }: { card: Card }) {
     }
   };
 
-  const toggleSubtask = async (sub: Card) => {
-    if (ticking.has(sub.id)) return;
-    setTicking((prev) => new Set(prev).add(sub.id));
-    try {
-      const next: CardStatus = sub.status === "done" ? "todo" : "done";
-      await api.updateCard(sub.group_id, sub.id, { status: next });
-    } catch (e) {
-      actions.fail(errorText(e));
-    } finally {
-      setTicking((prev) => {
-        const next = new Set(prev);
-        next.delete(sub.id);
-        return next;
-      });
-    }
-  };
-
   const cite = () => {
     actions.draft(card.group_id, (d) => {
       const sep = d.text && !/\s$/.test(d.text) ? " " : "";
@@ -176,11 +161,7 @@ export function TaskDetail({ card }: { card: Card }) {
     requestAnimationFrame(focusComposer);
   };
 
-  const copyId = () => {
-    void navigator.clipboard?.writeText(`#card-${card.id}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
-  };
+  const copyId = () => void navigator.clipboard?.writeText(`#card-${card.id}`);
 
   const handOverChildren: Action[] = members.map((m) => ({
     id: `assign-${m.name}`,
@@ -199,9 +180,6 @@ export function TaskDetail({ card }: { card: Card }) {
       onSelect: () => void handOver(""),
     });
   }
-  const [doneOpen, setDoneOpen] = useState(false);
-  const [recordOpen, setRecordOpen] = useState(false);
-  const busyKeys = new Set([...busy].map((n) => `${card.group_id}:${n}`));
   const menuItems: Action[] = [
     { id: "cite", label: t("cite"), icon: "quote", onSelect: cite },
     { id: "copy", label: t("copyId"), icon: "copy", onSelect: copyId },
@@ -233,15 +211,17 @@ export function TaskDetail({ card }: { card: Card }) {
     });
   }
 
-  const badgeTone = card.flags.includes("blocked")
-    ? "bad"
-    : card.flags.includes("needs")
-      ? "warn"
-      : done
-        ? "good"
-        : card.status === "doing"
-          ? "accent"
-          : "";
+  // one word for how it stands
+  const flag = done
+    ? undefined
+    : card.flags.includes("blocked")
+      ? "blocked"
+      : card.flags.includes("needs")
+        ? "needs"
+        : undefined;
+  const state = flag ? t(`common:flag.${flag}`) : t(`common:stage.${card.status}`);
+  const tone = flag === "blocked" ? "bad" : flag ? "warn" : done ? "good" : card.status === "doing" ? "doing" : "";
+  const kidRow = (k: Card) => <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} />;
 
   const totalTokens = card.usage
     ? card.usage.input + card.usage.cache_read + card.usage.cache_write + card.usage.output
@@ -258,14 +238,10 @@ export function TaskDetail({ card }: { card: Card }) {
         else actions.closeTask();
       }}
       title={card.title}
-      tools={
-        <>
-          <Actions label={t("moreActions")} items={menuItems} compact />
-        </>
-      }
+      tools={<Actions label={t("moreActions")} items={menuItems} compact />}
       sub={
         <div className="task-meta-line">
-          <span className={`badge ${badgeTone}`}>{t(`common:stage.${card.status}`)}</span>
+          <span className={`state-word ${tone}`}>{state}</span>
           <span className="task-id">#{card.id}</span>
           {parentCard && (
             <>
@@ -280,11 +256,10 @@ export function TaskDetail({ card }: { card: Card }) {
             {card.assignee ? (
               <>
                 <span className="clip">{owner ? nameAndTitle(owner) : shownName(card.assignee)}</span>
-                
                 <Avatar
                   form={forms[card.assignee]}
                   seed={`${card.group_id}:${card.assignee}`}
-                  working={!done && busy.has(card.assignee)}
+                  working={!done && busy.has(`${card.group_id}:${card.assignee}`)}
                 />
               </>
             ) : (
@@ -297,38 +272,25 @@ export function TaskDetail({ card }: { card: Card }) {
       <div className="task-view" data-task={card.id}>
         {kids.length > 0 && (
           <section className="subtask-sec">
-            <div className="board-stage-title fill-row">
-              <b>{t("links.children")}</b>
+            <h4 className="line-head">
+              {t("links.children")}
               <span className="board-count">
-                {kidsDone}/{kids.length}
+                {kidsDone.length}/{kids.length}
               </span>
-            </div>
-            <div className="board-stage-list">
-              {kidsShown
-                .filter((k) => k.status !== "done")
-                .map((k) => (
-                  <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busyKeys} />
-                ))}
-            </div>
-            {kidsDone > 0 && (
-              <button
-                type="button"
-                className={`board-stage-title fill-row ${doneOpen ? "open" : ""}`}
-                aria-expanded={doneOpen}
-                onClick={() => setDoneOpen(!doneOpen)}
-              >
-                <b>{t("common:stage.done")}</b>
-                <span className="board-count">{kidsDone}</span>
-                <Icon name="chevron-right" size={14} />
-              </button>
+            </h4>
+            {openShown.map(kidRow)}
+            {openMore}
+            {kidsDone.length > 0 && (
+              <QuietLine open={doneOpen} count={kidsDone.length} onClick={() => setDoneOpen(!doneOpen)}>
+                {t("common:stage.done")}
+              </QuietLine>
             )}
-            {doneOpen &&
-              kids
-                .filter((k) => k.status === "done")
-                .map((k) => (
-                  <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busyKeys} />
-                ))}
-            {kidsMore}
+            {doneOpen && (
+              <>
+                {doneShown.map(kidRow)}
+                {doneMore}
+              </>
+            )}
           </section>
         )}
 
@@ -398,25 +360,12 @@ export function TaskDetail({ card }: { card: Card }) {
             <p className="quiet">{t("noBody")}</p>
           )}
 
-          {(card.flags.length > 0 || waiting.length > 0) && (
+          {waiting.length > 0 && (
             <div className="task-flags-row">
-              {card.flags.includes("blocked") && (
-                <span className="badge bad">
-                  <Icon name="stage-blocked" size={14} />
-                  {t("common:flag.blocked")}
-                </span>
-              )}
-              {!done && card.flags.includes("needs") && (
-                <span className="badge warn">
-                  <Icon name="choice" size={14} />
-                  {t("common:flag.needs")}
-                </span>
-              )}
               {waiting.map((wid) => (
                 <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid)}>
-                  <Icon name="clock" size={15} />
+                  <Icon name="clock" size={16} />
                   <span>{t("waitsOnDetail", { id: wid })}</span>
-                  <Icon name="chevron-right" size={13} />
                 </button>
               ))}
             </div>
@@ -428,39 +377,36 @@ export function TaskDetail({ card }: { card: Card }) {
         <Related card={card} messages={messages} forms={forms} />
 
         <section className="task-history">
-          <button
-            type="button"
-            className={`board-stage-title fill-row ${recordOpen ? "open" : ""}`}
-            aria-expanded={recordOpen}
-            onClick={() => setRecordOpen(!recordOpen)}
-          >
-            <b className="fill">{t("record")}</b>
-            <Icon name="chevron-right" size={14} />
-          </button>
-          {recordOpen && (<>
-          {card.usage && (
-            <div className="task-usage" {...tip(t("usage.hint"))}>
-              <span>
-                {t("usage.runs", { count: card.usage.runs })} · {amount(totalTokens)} {t("usage.tokens")}
-              </span>
-              <small>
-                {t("usage.parts", {
-                  input: amount(card.usage.input),
-                  cached: amount(card.usage.cache_read + card.usage.cache_write),
-                  output: amount(card.usage.output),
-                })}
+          <QuietLine open={recordOpen} onClick={() => setRecordOpen(!recordOpen)}>
+            {t("record")}
+          </QuietLine>
+          {recordOpen && (
+            <div className="task-record">
+              {card.usage && (
+                <div className="task-usage" {...tip(t("usage.hint"))}>
+                  <span>
+                    {t("usage.runs", { count: card.usage.runs })} · {amount(totalTokens)} {t("usage.tokens")}
+                  </span>
+                  <small>
+                    {t("usage.parts", {
+                      input: amount(card.usage.input),
+                      cached: amount(card.usage.cache_read + card.usage.cache_write),
+                      output: amount(card.usage.output),
+                    })}
+                  </small>
+                </div>
+              )}
+              <small className="task-facts-line">
+                <span {...tip(fullTime(card.created_at))}>
+                  {t("facts.created")} {card.created_by} {hhmm(card.created_at)}
+                </span>
+                {" · "}
+                <span {...tip(fullTime(card.updated_at))}>
+                  {done ? t("facts.finished") : t("facts.updated")} {hhmm(card.updated_at)}
+                </span>
               </small>
             </div>
           )}
-          <small className="task-facts-line">
-            <span {...tip(fullTime(card.created_at))}>
-              {t("facts.created")} {card.created_by} {hhmm(card.created_at)}
-            </span>
-            {" · "}
-            <span {...tip(fullTime(card.updated_at))}>
-              {done ? t("facts.finished") : t("facts.updated")} {hhmm(card.updated_at)}
-            </span>
-          </small></>)}
         </section>
       </div>
 
@@ -502,33 +448,30 @@ function Related({ card, messages, forms }: { card: Card; messages: Message[]; f
   return (
     <section className="task-history">
       <h4>{t("related")}</h4>
-      {(
-        <div className="task-msgs">
-          {shown.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className="task-msg"
-              onClick={() => {
-                actions.closeTask();
-                const mounted = document.getElementById(chatMessageId(card.group_id, m.id));
-                void focusChatMessage(card.group_id, m.id, mounted ? "smooth" : "instant");
-              }}
-            >
-              {m.kind !== "system" && <Avatar form={forms[m.sender]} seed={`${card.group_id}:${m.sender}`} size="sm" />}
-              {m.kind !== "system" && <span className="task-msg-sender">{shownName(m.sender)}</span>}
-              <span className="task-msg-text clip">{relatedText(m).slice(0, 160)}</span>
-              <time>{hhmm(m.created_at)}</time>
-              <Icon name="chevron-right" size={12} />
-            </button>
-          ))}
-          {related.length > RELATED_SHOWN && (
-            <button type="button" className="btn ghost mini task-related-more" onClick={() => setAll((v) => !v)}>
-              {all ? t("relatedRecent") : t("relatedAll", { count: related.length })}
-            </button>
-          )}
-        </div>
-      )}
+      <div className="task-msgs">
+        {shown.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            className="task-msg"
+            onClick={() => {
+              actions.closeTask();
+              const mounted = document.getElementById(chatMessageId(card.group_id, m.id));
+              void focusChatMessage(card.group_id, m.id, mounted ? "smooth" : "instant");
+            }}
+          >
+            {m.kind !== "system" && <Avatar form={forms[m.sender]} seed={`${card.group_id}:${m.sender}`} size="sm" />}
+            {m.kind !== "system" && <span className="task-msg-sender">{shownName(m.sender)}</span>}
+            <span className="task-msg-text clip">{relatedText(m).slice(0, 160)}</span>
+            <time>{hhmm(m.created_at)}</time>
+          </button>
+        ))}
+        {related.length > RELATED_SHOWN && (
+          <button type="button" className="btn ghost mini task-related-more" onClick={() => setAll((v) => !v)}>
+            {all ? t("relatedRecent") : t("relatedAll", { count: related.length })}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -567,7 +510,7 @@ function Fold({ children }: { children: ReactNode }) {
       </div>
       {tall && (
         <button type="button" className="fold-toggle" aria-expanded={open} onClick={toggle}>
-          <Icon name="chevron-down" size={12} />
+          <Icon name="chevron-down" size={16} />
           {open ? t("action.collapse") : t("action.expand")}
         </button>
       )}

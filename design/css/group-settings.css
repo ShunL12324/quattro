@@ -88,20 +88,12 @@
   color: var(--bad);
 }
 
-.group-settings .group-members-faces {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u2);
-  flex-wrap: wrap;
-}
-
 .group-settings .danger-zone {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--u3);
-  border-top: var(--divider-block);
-  padding-top: var(--u5);
+  margin-top: var(--u6);
   color: var(--bad);
 }
 
@@ -152,136 +144,11 @@
 }
 
 /* ------------------------------------------------------------------ group overview (reader) */
-.group-reader .pdetail-title {
-  display: flex;
-  align-items: center;
-}
-
-.group-overview-head {
-  display: flex;
-  align-items: center;
-  gap: var(--u5);
-  min-width: 0;
-}
-
-.group-overview-head > .stack {
-  gap: var(--u1);
-  min-width: 0;
-}
-
-.group-overview-name {
-  font: var(--display);
-  color: var(--ink);
-}
-
-.group-overview-path {
-  font: var(--code);
-  color: var(--dim);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-.group-overview {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u6);
-  width: 100%;
-  max-width: var(--group-overview-max);
-}
-
-.roster-list {
-  display: flex;
-  flex-direction: column;
-  margin-inline: calc(-1 * var(--u3));
-  gap: var(--u1);
-}
-
-.roster {
-  display: flex;
-  align-items: center;
-  gap: var(--u4);
-  width: 100%;
-  min-height: var(--row);
-  padding: var(--u2) var(--u3);
-  border: 0;
-  border-radius: var(--r-row);
-  background: transparent;
-  color: var(--ink);
-  font: var(--label);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--touch);
-}
-
-.roster:hover {
-  background: var(--surface-hover);
-}
-
-.roster:active {
-  background: var(--surface-press);
-}
-
-.roster b {
-  flex: none;
-  font: var(--body);
-  font-weight: var(--strong);
-  color: var(--ink);
-}
-
-.roster .roster-role {
-  min-width: 0;
-  font: var(--meta);
-  color: var(--dim);
-}
-
-.roster .roster-eng {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: var(--u2);
-  width: var(--roster-engine-w);
-  font: var(--meta);
-  color: var(--muted);
-}
-
-.roster .roster-eng > .svgbox {
-  flex: none;
-}
-
-.roster > .svgbox {
-  flex: none;
-  color: var(--dim);
-}
 
 .group-settings .danger-zone > b {
   font: var(--label);
   font-weight: var(--strong);
   color: var(--bad);
-}
-
-.group-settings .group-members-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--u3);
-  width: calc(100% + 2 * var(--u3));
-  padding: var(--u2) var(--u3);
-  margin-inline: calc(-1 * var(--u3));
-  border: 0;
-  border-radius: var(--r-button);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  transition: background-color var(--touch);
-}
-
-.group-settings .group-members-btn:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-
-.group-settings .group-members-btn:active {
-  background: var(--surface-press);
 }
 
 /* ------------------------------------------------------------------ new group dialog */

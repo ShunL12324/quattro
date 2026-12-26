@@ -1,6 +1,6 @@
 /* Changes tab & diff reader kit styles (「银雕」). Owned by slice D7 (#card-558). */
 :root {
-  --diff-status-w: 14px;
+  --diff-status-w: 16px;
   --diff-gutter-w: 40px;
   --diff-sign-w: 24px;
   --diff-mode-w: 208px;
@@ -10,39 +10,10 @@
 .changes-list {
   display: flex;
   flex-direction: column;
-  gap: var(--u1);
   padding: 0 0 var(--u4);
 }
 
-.changes-list .file-group {
-  display: flex;
-  flex-direction: column;
-}
-
-.changes-list .file-group + .file-group {
-  border-top: var(--divider-row);
-  padding-top: var(--u5);
-}
-
 /* Repository / worktree caption row above the branch disclosure. */
-.repo-row {
-  display: flex;
-  align-items: center;
-  gap: var(--u3);
-  min-width: 0;
-  padding: var(--u1) var(--row-pad);
-  font: var(--meta);
-  color: var(--dim);
-}
-
-.repo-row > .svgbox:first-child {
-  flex: none;
-  color: var(--dim);
-}
-
-.repo-row > .svgbox:first-child > svg {
-  translate: calc(-1 * var(--inset-folder)) 0;
-}
 
 .branch-path {
   display: inline-flex;
@@ -59,88 +30,6 @@
 }
 
 /* Collapsible branch summary row (branch name, +/- totals, read-only merge/status line). */
-.branch-disclosure {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--u1);
-  width: 100%;
-  padding: var(--u3) var(--row-pad);
-  border: 0;
-  border-radius: var(--r-row);
-  background: transparent;
-  color: var(--ink);
-  font: var(--label);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--touch);
-}
-
-.branch-disclosure:hover {
-  background: var(--surface-hover);
-}
-
-.branch-disclosure:active {
-  background: var(--surface-press);
-}
-
-.branch-caption {
-  display: flex;
-  align-items: center;
-  gap: var(--u3);
-  width: 100%;
-  min-width: 0;
-}
-
-.branch-caption > .svgbox:first-child {
-  flex: none;
-  color: var(--dim);
-}
-
-.branch-caption > .svgbox:first-child > svg {
-  transition: rotate var(--step) var(--ease);
-}
-
-.branch-disclosure[aria-expanded="false"] .branch-caption > .svgbox:first-child > svg {
-  rotate: -90deg;
-}
-
-.branch-caption > b {
-  font: var(--label);
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-}
-
-.branch-caption > .branch-name {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.branch-link {
-  display: inline-block;
-  max-width: 100%;
-  font: var(--label);
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.branch-link:is(:hover, :focus-visible) {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.branch-link:focus-visible {
-  border-radius: var(--r-inline);
-  outline-offset: var(--focus-inside);
-}
-
-.merge-line {
-  display: flex;
-  align-items: center;
-  padding-left: var(--mark);
-}
 
 .branch-status {
   display: inline-flex;
@@ -207,7 +96,7 @@
 }
 
 .changes-list .change-row {
-  gap: var(--u3);
+  gap: var(--u4);
   padding-inline: var(--row-pad);
   color: var(--body-ink);
   font: var(--label);
@@ -223,7 +112,6 @@
   width: var(--diff-status-w);
   font: var(--code);
   font-weight: var(--weight-medium);
-  text-align: center;
   color: var(--dim);
 }
 
@@ -241,14 +129,6 @@
 
 .change-status[data-kind="R"] {
   color: var(--info);
-}
-
-.changes-list .file-group h4 {
-  margin: var(--u4) var(--row-pad) 0;
-  padding-block: var(--u5) var(--u2);
-  border-top: var(--divider-section);
-  font: var(--panel-label);
-  color: var(--dim);
 }
 
 .changes-note {
@@ -520,19 +400,21 @@
   color: var(--dim);
 }
 
-.change-head > .svgbox > svg {
-  color: var(--dim);
-  transition: rotate var(--move) var(--ease);
-}
-.change-head[aria-expanded="true"] > .svgbox > svg {
-  rotate: 90deg;
-}
+/* One place with changes: the task it belongs to; its arrow's ink stands on the edge. */
 .change-head {
   color: var(--ink);
 }
-.board-stage-title.fill-row {
-  width: 100%;
+
+.change-head > .svgbox:first-child > svg {
+  flex: none;
+  color: var(--dim);
+  translate: calc(-1 * var(--inset-arrow)) 0;
+  transition:
+    rotate var(--move) var(--ease),
+    translate var(--move) var(--ease);
 }
-.change-root + .board-stage {
-  margin-top: var(--u4);
+
+.change-head[aria-expanded="true"] > .svgbox:first-child > svg {
+  rotate: 90deg;
+  translate: calc(-1 * var(--inset-arrow-down)) 0;
 }

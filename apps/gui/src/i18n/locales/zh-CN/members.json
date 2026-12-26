@@ -8,14 +8,14 @@
     "add": "手动添加成员（通常由负责人按需招募）",
     "error": "失败",
     "stopped": "已停止",
-    "restingCount_other": "{{count}} 人休息中"
+    "resting": "休息中"
   },
   "waiting": {
     "card": "等 #{{card}}：{{what}}",
     "other": "等 {{what}}",
     "wakeup": "等唤醒",
     "review": "等负责人审核",
-    "boss": "待你决定",
+    "boss": "等你",
     "memory": "等空位：内存不足",
     "place": "等空位：同时工作的已满"
   },
@@ -26,7 +26,7 @@
     "openAsk": "打开这个决定",
     "limited": "额度用完",
     "limitedTip": "{{engine}} 额度已用完，暂时不能开始新的一轮",
-    "asks": "待你决定",
+    "asks": "等你",
     "answer": "回答",
     "queued": "排队中",
     "check": "等条件达成",
@@ -57,7 +57,6 @@
     "dismissBody": "当前正在执行的一轮会立即停止；名下任务仍保留原执行人，需由负责人改派；聊天记录保留。",
     "olderRuns": "更早的运行",
     "current": "当前一轮",
-    "runLog": "运行日志",
     "settings": "成员设置",
     "tasks": "手上的任务",
     "finished": "已完成的任务",

@@ -77,8 +77,7 @@
   },
   "finished": {
     "title": "Finished tasks",
-    "count_one": "Finished {{count}}",
-    "count_other": "Finished {{count}}",
+    "line": "Finished",
     "find": "Find a finished task",
     "none": "No finished task matches."
   }

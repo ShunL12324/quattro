@@ -10,9 +10,9 @@ import { type Card } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
 import { actions, type OpenStage, STAGE_PAGE, useStore, useTeam } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
+import { ShowMore } from "../../ui/ShowMore";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
-import { ShowMore } from "./ShowMore";
 import { TaskRow } from "./TaskRow";
 
 /** The stages in the order the board shows them. */
@@ -66,7 +66,7 @@ export function Board({ groupId, cards, done }: { groupId: number; cards: Card[]
               >
                 <b>{t(`common:stage.${st}`)}</b>
                 <Count value={list.length} className="board-count" />
-                <Icon name="chevron-right" size={14} />
+                <Icon name="chevron-right" size={16} />
               </button>
             </div>
             <Unfold open={open && shown.length > 0}>

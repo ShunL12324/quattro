@@ -14,7 +14,8 @@ import { actions, type Teammate, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
-import { type RingTone, TaskRing, TreeJoint } from "./TaskRing";
+import { TaskRing, TreeJoint } from "./TaskRing";
+import { toneOf } from "./tone";
 import { usePart } from "./usePart";
 
 /** A row lists this many open subtasks at a time. */
@@ -345,10 +346,10 @@ export function TaskRow({
                 >
                   <span className="child-ring" aria-hidden="true">
                     {kDone ? (
-                      <Icon name="done" size={14} />
+                      <Icon name="done" size={16} />
                     ) : (
                       <TaskRing
-                        size={14}
+                        size={16}
                         percent={k.status === "doing" ? 50 : 0}
                         tone={toneOf(k)}
                         waiting={k.flags.includes("needs")}
@@ -358,7 +359,7 @@ export function TaskRow({
                   </span>
                   <span className="clip fill">{k.title}</span>
                   <TaskFlags card={k} waiting={k.waiting_on ?? []} />
-                  {k.assignee && <span className="assignee">{k.assignee}</span>}
+                  {k.assignee && <span className="assignee">{shownName(k.assignee)}</span>}
                   {k.assignee && (
                     <Avatar
                       form={forms[k.assignee]}
@@ -390,16 +391,6 @@ export function TaskRow({
     </article>
   );
 }
-
-/** The colour of a task's ring. */
-const toneOf = (card: Card): RingTone =>
-  card.flags.includes("blocked")
-    ? "bad"
-    : card.flags.includes("needs")
-      ? "warn"
-      : card.status === "doing"
-        ? "accent"
-        : "muted";
 
 /** Compact inline flags on a task or subtask row (blocked / needs boss / waiting on cards). */
 export function TaskFlags({ card, waiting }: { card: Card; waiting: number[] }) {
