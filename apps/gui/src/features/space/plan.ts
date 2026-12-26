@@ -171,7 +171,7 @@ export const BESIDE = 8;
 /** Free beside the map, in pixels. */
 export const MARGIN = 14;
 /** How much of a length into the depth is seen. */
-const SEEN = Math.sin(PITCH);
+export const SEEN = Math.sin(PITCH);
 
 const FRONT = new Set<Is | undefined>(["run", "bad", "ask", "handed", "free"]);
 const [LANE, SIDE] = [16, 18];
@@ -182,7 +182,7 @@ export const FLOOR = 420;
 /** How much larger a step is that somebody is at, or can be. */
 const LARGER = 1.3;
 /** How large the plates are, the largest first that there is room for. */
-const SIZES = [1.5, 1.25, 1.05, 0.9, 0.75, 0.6];
+const SIZES = [1, 0.9, 0.8, 0.7, 0.6];
 
 /** A step, the goal, or a lane: the place of a long path in a row it passes. */
 export interface Node {

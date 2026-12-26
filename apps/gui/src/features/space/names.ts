@@ -365,7 +365,7 @@ export class Names {
         !taken.some((q) => overlap(q, b) > 0) &&
         !stones.some((q) => q.o !== o && overlap(q.box, b) > 0) &&
         !others.some((p) => overlap(p.box, b) > 16) &&
-        !paths.some(([px, py]) => px > b[0] - 2 && px < b[2] + 2 && py > b[1] && py < b[3] - 4);
+        !paths.some(([px, py]) => px > b[0] - 2 && px < b[2] + 2 && py > b[1] + 3 && py < b[3] - 4);
       const right = ({ w, h }: Words): Box => {
         const x = x1 + BESIDE - 2;
         // (more lines than the plate is deep go up from its near edge)
