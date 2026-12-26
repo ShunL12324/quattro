@@ -40,8 +40,8 @@ function modelList(host: number | null, engine: Engine) {
     load(fetchModels: () => Promise<ModelInfo[]>, refresh = false) {
       if (latest && !refresh) return;
       const request = (latest = fetchModels());
-      // with a cached list the refresh is silent; only an empty picker shows "loading"
-      if (!state.models.length) publish({ ...state, loading: true, error: "" });
+      // with a cached list a background refresh is silent; an explicit reload clears any prior error
+      if (refresh || !state.models.length) publish({ ...state, loading: !state.models.length, error: "" });
       request.then(
         (models) => {
           if (request !== latest) return;
@@ -51,7 +51,7 @@ function modelList(host: number | null, engine: Engine) {
         (e) => {
           if (request !== latest) return;
           latest = undefined;
-          publish({ models: state.models, loading: false, error: state.models.length ? "" : errorText(e) });
+          publish({ models: state.models, loading: false, error: refresh || !state.models.length ? errorText(e) : "" });
         },
       );
     },

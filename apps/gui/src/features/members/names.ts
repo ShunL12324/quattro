@@ -5,15 +5,19 @@ import { shownName } from "../../lib/format";
 import { useStore } from "../../lib/store";
 
 /** What is wrong with a member's name (null: nothing). Mirrors the daemon's valid_name: starts with
- *  a-z; a-z 0-9 - _; not a reserved name. */
-export function nameProblem(name: string): string | null {
+ *  a-z; a-z 0-9 - _; not a reserved name; not already taken by another member. */
+export function nameProblem(name: string, taken?: ReadonlySet<string>): string | null {
   if (!/^[a-z][a-z0-9_-]{0,23}$/.test(name)) return i18n.t("members:recruit.nameRule");
-  return ["boss", "system", "all"].includes(name) ? i18n.t("members:recruit.nameReserved") : null;
+  if (["boss", "system", "all"].includes(name)) return i18n.t("members:recruit.nameReserved");
+  if (taken && (taken.has(name) || [...taken].some((x) => x.toLowerCase() === name))) {
+    return i18n.t("members:recruit.nameTaken");
+  }
+  return null;
 }
 
 /** Free names for a new member, and what speaks against the one typed (the daemon knows both; an
  *  older one neither). */
-export function useNames(groupId: number, typed: string) {
+export function useNames(groupId: number, typed: string, taken?: ReadonlySet<string>) {
   const api = useStore((s) => s.api)!;
   const [free, setFree] = useState<string[]>([]);
   const [advice, setAdvice] = useState<{ name: string; text: string } | null>(null);
@@ -28,8 +32,9 @@ export function useNames(groupId: number, typed: string) {
       live = false;
     };
   }, [api, groupId, round]);
+  const blocked = !typed || !!nameProblem(typed, taken);
   useEffect(() => {
-    if (!typed || nameProblem(typed)) return;
+    if (blocked) return;
     let live = true;
     const wait = window.setTimeout(() => {
       api.names(groupId, typed).then(
@@ -50,6 +55,6 @@ export function useNames(groupId: number, typed: string) {
       live = false;
       window.clearTimeout(wait);
     };
-  }, [api, groupId, typed]);
+  }, [api, groupId, typed, blocked]);
   return { free, more: () => setRound((n) => n + 1), advice: advice?.name === typed ? advice.text : "" };
 }
