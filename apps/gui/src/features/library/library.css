@@ -3,9 +3,8 @@
  * .doc-reader); what follows is only what the app's markup adds: icon boxes, the picture thumbnail
  * and the reader in the panel's own detail frame. */
 
-/* the first column's icons are drawn on the panel's text edge, like the 文件 tab's (their glyphs
- * start 2 px into the box); layout is untouched */
-.library-actions > .btn:first-child > .svgbox:first-child > svg,
+/* the first column's icons are drawn on the panel's text edge, like the files' (their glyphs start 2 px into
+ * the box); layout is untouched */
 .library-folder > summary > .svgbox:first-child > svg {
   translate: calc(-1 * var(--hair)) 0;
 }
@@ -63,23 +62,18 @@
   align-items: center;
 }
 
-/* ------------------------------------------------------------------ 整理 (Organizer.tsx; design/css/organize.css) */
+/* ------------------------------------------------------------------ Organizer.tsx (design/css/organize.css):
+ * the list's own rows on the list's own edge */
 .organizer {
   display: flex;
   flex-direction: column;
-  padding: var(--sm) calc(var(--panel-pad) + var(--row-pad)) var(--md);
+  padding: 0 0 var(--md);
 }
 
 .organizer-bar {
   display: flex;
   align-items: center;
-  min-height: var(--compact);
-  font: var(--meta);
-  color: var(--text-3);
-}
-
-.organizer-back {
-  margin-left: calc(-1 * var(--sm));
+  min-height: var(--panel-head);
 }
 
 .collection-wrap {
@@ -90,25 +84,35 @@
 .candidate {
   display: flex;
   align-items: center;
-  gap: var(--row-pad);
+  gap: var(--sm);
   width: 100%;
-  height: var(--row);
-  padding: 0 var(--md);
+  padding: 0 var(--row-pad);
   border: 0;
   border-radius: var(--r-row);
-  font: var(--item);
+  font: var(--label);
   text-align: start;
   cursor: pointer;
 }
 
 .collection {
-  background: var(--surface-hover);
-  outline: var(--divider-target);
-  outline-offset: -1px;
-  color: var(--text-1);
+  height: var(--hit);
+  border-radius: var(--r-field);
+  background: var(--surface-field);
+  box-shadow: var(--edge-field);
+  color: var(--ink);
   transition:
     background-color var(--fade),
-    outline-color var(--fade);
+    box-shadow var(--fade);
+}
+
+.collection:hover,
+.collection[aria-expanded="true"] {
+  box-shadow: var(--edge-field-hover);
+}
+
+.collection-word {
+  flex: none;
+  color: var(--dim);
 }
 
 .collection-name {
@@ -122,16 +126,7 @@
 .folder-count {
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-3);
-}
-
-.collection > .ic-chevron-right {
-  color: var(--text-3);
-  transition: rotate var(--step) var(--ease);
-}
-
-.collection[aria-expanded="true"] > .ic-chevron-right {
-  rotate: 90deg;
+  color: var(--dim);
 }
 
 .collection-menu {
@@ -150,6 +145,15 @@
   background: var(--surface-over);
   box-shadow: var(--depth-menu);
   animation: arrive var(--step) var(--ease);
+}
+
+/* a closing list goes back to its field as a copy left in its place (ui/leaveMenu.ts) */
+.collection-menu.leaving {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  pointer-events: none;
+  animation: menu-return var(--touch) var(--exit) forwards;
 }
 
 .collection-item {
@@ -178,20 +182,34 @@
   margin: var(--hair);
 }
 
+/* the hint, and in its place what the picked documents can have done */
 .batch-head {
+  display: grid;
+  align-items: center;
+  min-height: var(--panel-head);
+}
+
+.batch-head > * {
+  grid-area: 1 / 1;
+  transition: opacity var(--fade) var(--ease);
+}
+
+.batch-head[data-picked] > .organizer-hint,
+.batch-head:not([data-picked]) > .batch-picked {
+  opacity: 0;
+}
+
+.batch-picked {
   display: flex;
   align-items: center;
-  gap: var(--tight);
+  gap: var(--u2);
+  padding-left: var(--row-pad);
 }
 
 .batch-count {
+  font: var(--label);
   font-variant-numeric: var(--numbers);
-}
-
-.batch-head .btn {
-  transition:
-    opacity var(--step),
-    background-color var(--step);
+  color: var(--ink);
 }
 
 .batch-list {
@@ -201,23 +219,16 @@
 
 .slot {
   position: relative;
-  height: var(--row);
-  transition: height 430ms var(--flow);
-}
-
-.slot:has(.paper-layer) {
-  isolation: isolate;
-  z-index: 2;
+  height: var(--panel-row);
+  transition: height var(--shift) var(--flow);
 }
 
 .candidate {
+  height: 100%;
   background: transparent;
   transition:
     background var(--fade),
-    border-radius var(--step),
-    opacity var(--fade) 125ms,
-    translate var(--step) var(--ease) 125ms,
-    scale var(--step) var(--ease) 125ms;
+    opacity var(--fade) var(--ease);
 }
 
 .candidate:hover {
@@ -230,19 +241,13 @@
   color: var(--text-3);
 }
 
-.tick {
-  flex: none;
+.candidate > .file-name {
+  flex: 1;
+  min-width: 0;
 }
 
-/* picked neighbours join into one block */
-.slot:has(+ .slot:not(.packed) [aria-pressed="true"]) [aria-pressed="true"] {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.slot:not(.packed):has([aria-pressed="true"]) + .slot [aria-pressed="true"] {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+.candidate-dir {
+  margin-left: var(--u3);
 }
 
 .slot.packed:not(:has(.batch-undo)) {
@@ -257,12 +262,18 @@
   animation: arrive var(--fade) var(--ease) backwards;
 }
 
-.paper-flight {
-  z-index: var(--z-toast);
+.organizer-hint {
+  padding-inline: var(--row-pad);
+  font: var(--meta);
+  color: var(--dim);
 }
 
-.organizer-hint {
-  padding: var(--xs) 0;
-  font: var(--meta);
-  color: var(--text-3);
+/* A document's own headings: a step below the page's title, and above its text. */
+.page-body .doc-text h1 {
+  font: var(--title);
+}
+
+.page-body .doc-text h2 {
+  font: var(--reading);
+  font-weight: var(--strong);
 }

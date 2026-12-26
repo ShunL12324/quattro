@@ -2,7 +2,7 @@
 // settings dialog (design/css/settings.css): section navigation on the left, active section on the
 // right (appearance & language, notifications, message channels, paired computers, engines, updates,
 // about). Group settings stay in the group's side panel.
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon, LogoMark } from "../design";
@@ -43,6 +43,7 @@ import { Help, Toggle } from "../ui/Form";
 import { PaneState } from "../ui/PaneState";
 import { Select } from "../ui/Select";
 import { tip } from "../ui/tooltip";
+import { Unfold } from "../ui/Unfold";
 import { RemoteView } from "./Remote";
 import { Row } from "./SettingsRow";
 
@@ -596,49 +597,18 @@ function EnginesSection({
           <span>{t("usage.fileWrong", { error: daemonErrorText(settings.error) })}</span>
         </div>
       )}
-      <div className="stack">
+      <div className="engine-list">
         {ENGINES.map(([id, name]) => {
           const s = engines?.find((e) => e.id === id);
+          const errText = !checking && s && !s.available && s.error ? s.error : null;
           return (
-            <Fragment key={id}>
-              <Row
-                title={
-                  <span className="line">
-                    <EngineMark id={id} size={16} color />
-                    {name}
-                  </span>
-                }
-                help={!checking && s && !s.available && s.error ? s.error : undefined}
-              >
-                <button
-                  type="button"
-                  className="btn mini ghost engine-launch-toggle"
-                  aria-expanded={launch === id}
-                  onClick={() => {
-                    setLaunch((cur) => (cur === id ? null : id));
-                    setScript(null);
-                  }}
-                >
-                  <Icon name="terminal" size={14} />
-                  {t("launch.edit")}
-                </button>
-                {settings && (
-                  <button
-                    type="button"
-                    className="btn mini ghost engine-launch-toggle"
-                    aria-expanded={script === id}
-                    onClick={() => {
-                      setScript((cur) => (cur === id ? null : id));
-                      setLaunch(null);
-                    }}
-                  >
-                    <Icon name="activity" size={14} />
-                    {t("usage.edit")}
-                  </button>
-                )}
+            <div key={id} className="engine-item">
+              <div className="engine-head">
+                <EngineMark id={id} size={18} color />
+                <span className="engine-name">{name}</span>
                 {checking ? (
                   <span className="engine-status">
-                    <Icon name="loading" size={15} />
+                    <Icon name="loading" size={14} />
                     {t("engines.checking")}
                   </span>
                 ) : s?.available ? (
@@ -646,15 +616,46 @@ function EnginesSection({
                 ) : s?.missing ? (
                   <span className="badge">{t("engines.missing")}</span>
                 ) : (
-                  <span className="badge bad" {...(s?.error ? tip(s.error) : {})}>
-                    {t("engines.unavailable")}
-                  </span>
+                  <span className="badge bad">{t("engines.unavailable")}</span>
                 )}
-              </Row>
+                <div className="engine-controls">
+                  <button
+                    type="button"
+                    className="btn mini ghost engine-launch-toggle"
+                    aria-expanded={launch === id}
+                    onClick={() => {
+                      setLaunch((cur) => (cur === id ? null : id));
+                      setScript(null);
+                    }}
+                  >
+                    <Icon name="terminal" size={14} />
+                    {t("launch.edit")}
+                  </button>
+                  {settings && (
+                    <button
+                      type="button"
+                      className="btn mini ghost engine-launch-toggle"
+                      aria-expanded={script === id}
+                      onClick={() => {
+                        setScript((cur) => (cur === id ? null : id));
+                        setLaunch(null);
+                      }}
+                    >
+                      <Icon name="activity" size={14} />
+                      {t("usage.edit")}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {errText && <p className="engine-error">{errText}</p>}
               <QuotaBars snapshot={quota[id]} />
-              {script === id && <UsageScript engine={id} />}
-              {launch === id && <LaunchEditor engine={id} onSaved={onChanged} />}
-            </Fragment>
+              <Unfold open={script === id}>
+                <UsageScript engine={id} />
+              </Unfold>
+              <Unfold open={launch === id}>
+                <LaunchEditor engine={id} onSaved={onChanged} />
+              </Unfold>
+            </div>
           );
         })}
       </div>

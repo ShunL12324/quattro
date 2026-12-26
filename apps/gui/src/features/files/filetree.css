@@ -58,28 +58,6 @@
   color: var(--text-2);
 }
 
-.ancestors summary {
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-inline);
-  color: var(--text-3);
-  cursor: pointer;
-  list-style: none;
-}
-
-.ancestors summary::-webkit-details-marker {
-  display: none;
-}
-
-.ancestors summary:hover {
-  background: var(--surface-hover);
-  color: var(--text-1);
-}
-
-.ancestors-menu .crumb {
-  text-align: start;
-}
-
 .file-items {
   display: flex;
   flex-direction: column;

@@ -206,3 +206,11 @@ export function buildSplit(items: DiffItem[]): SplitItem[] {
   }
   return out;
 }
+
+/** The two versions in one column, side by side, or one of them alone. */
+export const VIEWS = ["join", "split", "before", "after"] as const;
+export type View = (typeof VIEWS)[number];
+
+/** A new or a deleted file has one side only: there is nothing to compare. */
+export const isOneSided = (d: ParsedDiff) =>
+  (d.added === 0 || d.removed === 0) && d.items.every((it) => it.type !== "line" || it.line.kind !== "ctx");

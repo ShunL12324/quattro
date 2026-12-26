@@ -3,28 +3,10 @@
   --doc-editor-min-h: 240px;
 }
 
-.library-head {
-  gap: var(--xs);
-  padding-right: 0;
-}
-.library-actions,
-.doc-actions {
-  min-height: var(--panel-head);
-  gap: var(--hair);
-  flex-wrap: wrap;
-}
 .library-actions {
-  padding-block: var(--xs);
-}
-.doc-actions {
-  margin-inline: calc(-1 * var(--row-pad));
-}
-.library-actions > :first-child,
-.doc-actions > .back {
-  padding-left: var(--row-pad);
-}
-.library-actions > .btn:last-of-type {
-  padding-right: var(--row-pad);
+  gap: var(--u2);
+  min-height: var(--panel-head);
+  padding: var(--xs) 0;
 }
 .library-folder > .listing {
   position: relative;
@@ -42,12 +24,12 @@
   grid-template-columns: var(--lg) minmax(0, 1fr);
   align-items: start;
   width: 100%;
-  min-height: var(--row-tall);
-  padding: var(--sm) var(--row-pad);
+  min-height: var(--row);
+  padding: var(--u2) var(--row-pad);
   border-radius: var(--r-button);
   background: transparent;
   text-align: start;
-  gap: var(--hair) var(--sm);
+  gap: 0 var(--sm);
   align-content: center;
 }
 .library-list .document:hover {
@@ -81,14 +63,15 @@
 }
 .doc-heading {
   align-items: baseline;
+  min-width: 0;
+  gap: var(--u4);
 }
-.doc-heading b {
-  font: var(--item);
-  color: var(--text-1);
-}
-.doc-heading .meta {
+.doc-when {
   flex: none;
-  max-width: 43%;
+  margin-left: auto;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
 }
 .library-list .doc-summary {
   font: var(--meta);
@@ -114,13 +97,13 @@
   align-items: center;
   gap: var(--u2);
   min-height: var(--compact);
-  margin: 0 var(--row-pad) var(--u2);
+  min-width: 0;
   padding-inline: var(--u4);
   border-radius: var(--r-field);
   background: var(--surface-field);
   box-shadow: var(--edge-field);
   color: var(--dim);
-  transition: box-shadow var(--short) var(--ease);
+  transition: box-shadow var(--fade) var(--ease);
 }
 .library-filter:hover {
   box-shadow: var(--edge-field-hover);
@@ -136,33 +119,29 @@
   font: var(--label);
   color: var(--ink);
 }
-/* 版本记录 in place under the reader's byline: Silver layered card with restorable versions */
+/* the earlier versions, unfolded above the text */
 .doc-versions {
   display: flex;
   flex-direction: column;
-  padding: var(--u2) var(--u5);
-  border-radius: var(--r-card);
-  background: var(--surface-card);
-  box-shadow: var(--edge-card);
+  padding-bottom: var(--u6);
+}
+.doc-versions > h2 {
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
 }
 .doc-version {
   display: flex;
   align-items: center;
   gap: var(--u4);
   min-height: var(--panel-row);
-  font: var(--meta);
+  font: var(--label);
   font-variant-numeric: var(--numbers);
   color: var(--body-ink);
-}
-.doc-version + .doc-version {
-  border-top: var(--divider-row);
 }
 .doc-version small {
   font: var(--meta);
   color: var(--dim);
-}
-.doc-current {
-  flex: none;
 }
 .library-empty {
   padding: var(--margin) var(--row-pad);
@@ -182,21 +161,6 @@
   padding-top: 0;
   gap: var(--u5);
 }
-.pdetail.doc-reader .pdetail-sub {
-  padding-bottom: var(--u5);
-  border-bottom: var(--divider-bar);
-}
-.pdetail.doc-reader .pdetail-sub .doc-byline {
-  gap: var(--u3);
-}
-.pdetail.doc-reader .pdetail-sub .doc-byline .av {
-  --s: var(--avatar-md);
-}
-.doc-source {
-  gap: var(--u2);
-  padding-bottom: var(--u5);
-  border-bottom: var(--divider-bar);
-}
 .doc-reader .sheet {
   width: 100%;
   padding: 0;
@@ -212,6 +176,12 @@
   color: var(--body-ink);
   overflow-wrap: anywhere;
   user-select: text;
+}
+.doc-plain {
+  margin: 0;
+  overflow-x: auto;
+  font: var(--code);
+  color: var(--body-ink);
 }
 .doc-image-wrap {
   display: block;
@@ -231,13 +201,26 @@
   object-fit: contain;
 }
 .doc-editor {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--u5);
 }
+/* the text takes the window's height; the page behind it stays where it is */
+.sheet-dialog[data-dialog="document"] {
+  height: calc(100% - 2 * var(--u8));
+}
+.sheet-dialog[data-dialog="document"] > .stack {
+  flex: 1;
+}
+.doc-editor > .field:has(.doc-textarea) {
+  flex: 1;
+  grid-template-rows: auto minmax(var(--doc-editor-min-h), 1fr);
+  min-height: 0;
+}
 .doc-textarea {
-  min-height: var(--doc-editor-min-h);
-  resize: vertical;
+  resize: none;
   font: var(--code);
 }
 .doc-move {

@@ -145,12 +145,9 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
         />
       </label>
       {loginShell && (
-        <div className="launch-field">
-          <span />
-          <div className="launch-option">
-            <Toggle on={shell} onChange={setShell} label={t("launch.viaShell", { shell: loginShell })} />
-            <span>{t("launch.viaShell", { shell: loginShell })}</span>
-          </div>
+        <div className="launch-option">
+          <Toggle on={shell} onChange={setShell} label={t("launch.viaShell", { shell: loginShell })} />
+          <span>{t("launch.viaShell", { shell: loginShell })}</span>
         </div>
       )}
       <div className="launch-field">
@@ -220,67 +217,71 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
         </div>
       </div>
 
-      <div className="launch-preview">
-        <div className="launch-preview-head">
-          <span>{t("launch.preview")}</span>
-          <button type="button" className="btn mini ghost" disabled={!line} onClick={copy}>
-            <Icon name={copied ? "check" : "copy"} size={14} />
-            {copied ? t("launch.copied") : t("launch.copy")}
-          </button>
-        </div>
-        {preview && (
-          <>
-            <code className="launch-argv">
-              {preview.argv.map((a, i) => (
-                <span
-                  key={i}
-                  className={`launch-word from-${a.from} ${a.required ? "required" : ""}`}
-                  {...(a.required ? tip(t("launch.required")) : a.from === "user" ? tip(t("launch.user")) : {})}
+      {preview && (
+        <div className="launch-preview">
+          <div className="launch-preview-head">
+            <span>{t("launch.preview")}</span>
+            <button type="button" className="btn mini ghost" disabled={!line} onClick={copy}>
+              <Icon name={copied ? "check" : "copy"} size={14} />
+              {copied ? t("launch.copied") : t("launch.copy")}
+            </button>
+          </div>
+          <code className="launch-argv">
+            {preview.argv.map((a, i) => (
+              <span
+                key={i}
+                className={`launch-word from-${a.from} ${a.required ? "required" : ""}`}
+                {...(a.required ? tip(t("launch.required")) : a.from === "user" ? tip(t("launch.user")) : {})}
+              >
+                {shellWord(a.value)}
+              </span>
+            ))}
+          </code>
+          {preview.env.length > 0 && (
+            <div className="launch-env-preview">
+              {preview.env.map((e) => (
+                <code
+                  key={e.key}
+                  className={`launch-word from-${e.from}`}
+                  {...tip(
+                    [
+                      e.from === "daemon" ? t("launch.fromDaemon") : e.masked ? t("launch.masked") : null,
+                      `${e.key}=${e.value}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  )}
                 >
-                  {shellWord(a.value)}
-                </span>
+                  {e.key}={e.value}
+                </code>
               ))}
-            </code>
-            {preview.env.length > 0 && (
-              <div className="launch-env-preview">
-                {preview.env.map((e) => (
-                  <code
-                    key={e.key}
-                    className={`launch-word from-${e.from}`}
-                    {...tip(
-                      [
-                        e.from === "daemon" ? t("launch.fromDaemon") : e.masked ? t("launch.masked") : null,
-                        `${e.key}=${e.value}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · "),
-                    )}
-                  >
-                    {e.key}={e.value}
-                  </code>
-                ))}
-              </div>
-            )}
-            <small className="launch-facts">
-              {[
-                t("launch.cwd", { cwd: preview.cwd }),
-                shell && loginShell
-                  ? t("launch.runsVia", { shell: loginShell })
-                  : preview.resolved
-                    ? t("launch.resolved", { path: preview.resolved })
-                    : t("launch.notFound"),
-                ...preview.notes.map((n) => tDynamic(`settings:launch.notes.${n.code}`, n.params) ?? n.text),
-              ].join(" · ")}
-            </small>
-            {!!preview.searched?.length && (
-              <details className="launch-searched">
-                <summary>{t("launch.searched", { n: preview.searched.length })}</summary>
-                <code>{preview.searched.join("\n")}</code>
-              </details>
-            )}
-          </>
-        )}
-      </div>
+            </div>
+          )}
+          <small className="launch-facts">
+            {[
+              t("launch.cwd", { cwd: preview.cwd }),
+              shell && loginShell
+                ? t("launch.runsVia", { shell: loginShell })
+                : preview.resolved
+                  ? t("launch.resolved", { path: preview.resolved })
+                  : t("launch.notFound"),
+            ].join(" · ")}
+          </small>
+          {preview.notes.length > 0 && (
+            <ul className="launch-notes">
+              {preview.notes.map((n, i) => (
+                <li key={i}>{tDynamic(`settings:launch.notes.${n.code}`, n.params) ?? n.text}</li>
+              ))}
+            </ul>
+          )}
+          {!!preview.searched?.length && (
+            <details className="launch-searched">
+              <summary>{t("launch.searched", { n: preview.searched.length })}</summary>
+              <code>{preview.searched.join("\n")}</code>
+            </details>
+          )}
+        </div>
+      )}
 
       {shown != null && (
         <div className="launch-error" role="alert">
@@ -306,7 +307,7 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
           <span>{t("launch.notWorking", { error: probe.error ?? "" })}</span>
         </div>
       )}
-      <div className="launch-actions">
+      <div className="launch-bar">
         <small className="launch-hint">{t("launch.hint")}</small>
         <button
           type="button"

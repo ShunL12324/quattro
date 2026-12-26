@@ -342,13 +342,10 @@ export const SETTINGS_SCREENS = [
     name: "st-project-settings",
     async go(w) {
       await openPanel(w);
+      await w.click(w.page.locator(".view-switch-buttons:visible button").nth(0));
+      await w.click(w.page.locator(".view-switch-buttons:visible button").nth(1));
       await w.click(w.page.locator(".panel-tabs:visible [role=tab]").last());
-      await w.run(0.3);
-      await w.page
-        .locator(".panel-tabs:visible")
-        .first()
-        .evaluate((el) => el.scrollIntoView({ block: "start" }));
-      await w.run(0.3);
+      await w.run(0.4);
     },
   },
   {

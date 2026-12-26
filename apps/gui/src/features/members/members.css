@@ -14,7 +14,7 @@
   color: var(--bad);
 }
 
-.run-row > .fill,
+.run-row-main > .fill,
 .runlog-bar .fill {
   flex: 1;
 }
