@@ -290,6 +290,16 @@ export interface Resources {
       "failed": "Failed";
       "isFree": "Free";
     };
+    "space": {
+      "title": "Members at work";
+      "back": "All threads";
+      "after": "After {{name}}";
+      "done_one": "{{count}} done";
+      "done_other": "{{count}} done";
+      "holds": "“{{thread}}” waits for this";
+      "shares_one": "{{count}} file shared with “{{thread}}”";
+      "shares_other": "{{count}} files shared with “{{thread}}”";
+    };
   };
   "changes": {
     "loading": "Loading changes…";

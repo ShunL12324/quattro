@@ -1,0 +1,281 @@
+// The Members view: the threads in progress as places in one space, with their tasks and who is at them. What somebody
+// does, what waits for the boss and what has to do with what is seen there; a question is answered over it.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { useForms } from "../../design/helpers";
+import type { Group, Member } from "../../lib/api";
+import { shownName } from "../../lib/format";
+import { actions, getState, type State, useStore, useTeam } from "../../lib/store";
+import { type Seen, type Standing, standingOf } from "../../lib/threads";
+import { useNow } from "../chat/runs";
+import { type Band, bandReader, floorThreads, type Held, hold } from "../office/band/who";
+import { onAct } from "../office/live/acts";
+import { currentAction, subject, waitingText } from "../runs/format";
+import { type Model, modelReader } from "./model";
+import type { Say } from "./names";
+import { Question } from "./Question";
+import { Row, Words } from "./Row";
+import type { Space } from "./space";
+
+/** How long a thread stays as it is after its question was answered here. */
+const ANSWERED = 2000;
+/** A view lower than this has no room for the space over the list. */
+const LOW = 280;
+/** This computer cannot draw the space: found out once. */
+let noSpace = false;
+
+/** A decision of the boss is open there. */
+const asks = (g: Group, seen: Seen) =>
+  g.work && g.project !== undefined ? standingOf(g, seen) === "asks" : !!g.waiting;
+
+interface Shown {
+  project: number;
+  /** The open thread; null in Headquarters. */
+  here: number | null;
+  /** Everybody's places are read. */
+  known: boolean;
+  asked: Asked | null;
+  onAsk: (thread: number, at: { x: number; y: number }) => void;
+}
+interface Asked {
+  thread: number;
+  at: { x: number; y: number };
+}
+
+export function SpaceView({ project, active }: { project: number; active: number }) {
+  const { t } = useTranslation("app");
+  const box = useRef<HTMLElement>(null);
+  const [flat, setFlat] = useState(noSpace);
+  const [low, setLow] = useState(false);
+  useLayoutEffect(() => {
+    const view = box.current!.closest(".team-surface")!;
+    const watch = new ResizeObserver(() => view.clientHeight && setLow(view.clientHeight < LOW));
+    watch.observe(view);
+    return () => watch.disconnect();
+  }, []);
+  const rows = flat || low;
+  const connected = useStore((s) => s.connected);
+  const threads = useStore((s) =>
+    floorThreads(s.groups, project, null)
+      .map((g) => g.id)
+      .join(),
+  );
+  // the threads not opened yet are read together; after that the events keep them up to date
+  const [read, setRead] = useState(false);
+  useEffect(() => {
+    if (connected !== false)
+      void Promise.all([actions.loadOffice(project), actions.loadProjectCards(project)]).finally(() => setRead(true));
+  }, [project, threads, connected]);
+  const known = useStore(
+    (s) => read || threads.split(",").every((id) => s.members[Number(id)]?.length && s.cards[Number(id)]),
+  );
+
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const [answered, setAnswered] = useState<{ id: number; name: string } | null>(null);
+  const waiting = useStore((s) => s.groups.some((g) => g.id === asked?.thread && asks(g, s.seen)));
+  const asking = waiting ? asked : null;
+  const onAsk = useCallback((thread: number, at: Asked["at"]) => {
+    const { groups, seen } = getState();
+    // (what is only said to the boss is answered in the thread)
+    if (!groups.some((g) => g.id === thread && asks(g, seen))) return void actions.open(thread);
+    setAsked((was) => (was?.thread === thread ? null : { thread, at }));
+  }, []);
+  const shown = { project, here: active === project ? null : active, known, asked: asking, onAsk };
+  return (
+    <section ref={box} className={rows ? "band is-flat" : "band"} aria-label={t("space.title")}>
+      {rows ? (
+        <Flat {...shown} answered={answered} />
+      ) : (
+        <Drawn
+          {...shown}
+          onFail={() => {
+            noSpace = true;
+            setFlat(true);
+          }}
+        />
+      )}
+      {asking && (
+        <Question
+          key={asking.thread}
+          thread={asking.thread}
+          at={asking.at}
+          band={box}
+          onClose={() => setAsked(null)}
+          onAnswered={(name) => {
+            setAnswered({ id: asking.thread, name });
+            setAsked(null);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+const dark = () => document.documentElement.dataset.theme !== "paper";
+
+function Drawn({ project, here, known, onAsk, onFail }: Shown & { onFail: () => void }) {
+  const { t } = useTranslation("app");
+  const host = useRef<HTMLDivElement>(null);
+  const [space, setSpace] = useState<Space | null>(null);
+  const now = useNow(true, 60_000);
+  const forms = useForms(useTeam(project));
+  const key = useStore(useMemo(() => modelReader(project, forms, here, now), [project, forms, here, now]));
+  const model = useMemo(() => JSON.parse(key) as Model, [key]);
+  const say = useSay(model);
+
+  const latest = useRef({ say, onAsk, onFail });
+  useEffect(() => {
+    latest.current = { say, onAsk, onFail };
+  });
+  useEffect(() => {
+    let made: Space | null = null;
+    let live = true;
+    const fail = (e: unknown) => {
+      if (!live) return;
+      console.error("the space cannot be drawn", e);
+      latest.current.onFail();
+    };
+    void import("./space")
+      .then(({ mountSpace }) => {
+        if (!live) return;
+        made = mountSpace(host.current!, {
+          dark: dark(),
+          home: project,
+          say: latest.current.say,
+          onThread: (id) => void actions.open(id ?? project),
+          onPerson: (name, thread) => actions.openMember(name, thread),
+          onTask: actions.openCard,
+          onAsk: (thread, at) => latest.current.onAsk(thread, at),
+        });
+        setSpace(made);
+      })
+      .catch(fail);
+    const theme = new MutationObserver(() => made?.theme(dark()));
+    theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+    return () => {
+      live = false;
+      theme.disconnect();
+      made?.stop();
+      setSpace(null);
+    };
+  }, [project]);
+
+  // (the words first: a picture with new people already knows what they do)
+  useEffect(() => space?.say(say), [space, say]);
+  // (nobody is put anywhere before it is known where they all are)
+  useEffect(() => {
+    if (known) space?.set(model);
+  }, [space, model, known]);
+  useEffect(() => space?.focus(here), [space, here]);
+
+  // what really happens in the project and its threads
+  const rooms = [...new Set([project, ...model.zones.map((z) => z.id)])].join();
+  useEffect(() => {
+    if (!space) return;
+    const off = rooms.split(",").map((room) => onAct(Number(room), space.act));
+    return () => off.forEach((stop) => stop());
+  }, [space, rooms]);
+
+  return (
+    <>
+      <div ref={host} className="space" />
+      {known && !model.zones.length && <p className="space-empty">{t("office.allFree")}</p>}
+    </>
+  );
+}
+
+/** Reads what the people in `where` ("thread:name,…") do now, as text: the same one while nothing in it changes. */
+function stepReader(where: string, does: (m: Member) => string) {
+  const all = where.split(",").map((x) => [Number(x.split(":")[0]), x.slice(x.indexOf(":") + 1)] as const);
+  let last: { of: State["members"]; text: string } | undefined;
+  return (s: State) => {
+    if (last?.of === s.members) return last.text;
+    const steps = all.flatMap(([id, name]) => {
+      const m = s.members[id]?.find((x) => x.name === name);
+      const step = m && does(m);
+      return step ? [[name, step]] : [];
+    });
+    last = { of: s.members, text: JSON.stringify(Object.fromEntries(steps)) };
+    return last.text;
+  };
+}
+
+/** The words of the space, and what everybody in it does now. */
+function useSay({ zones }: Model): Say {
+  const { t } = useTranslation("app");
+  const { t: tr } = useTranslation("chat");
+  const where = zones
+    .flatMap((z) => [...z.slots.map((s) => s.one), z.lead].flatMap((p) => (p ? [`${z.id}:${p.name}`] : [])))
+    .join();
+  const reader = useMemo(
+    () =>
+      stepReader(where, (m) => {
+        if (m.status === "error") return t("office.failed");
+        if (m.waiting) return waitingText(m.waiting);
+        const step = m.status === "working" ? currentAction(m) : null;
+        return step ? `${tr(`run.now.${step.kind}`)} ${subject(step, true)}`.trim() : "";
+      }),
+    [where, t, tr],
+  );
+  const steps = useStore(reader);
+  return useMemo(
+    () => ({
+      steps: JSON.parse(steps) as Say["steps"],
+      back: t("space.back"),
+      asks: t("office.asks"),
+      working: (count) => t("office.working", { count }),
+      asking: (count) => t("office.waitsForYou", { count }),
+      failed: (count) => t("office.stuck", { count }),
+      state: (standing: Standing) =>
+        standing === "failed" || standing === "stopped"
+          ? t(`threads.${standing}`)
+          : t(`threads.state.${standing === "quiet" ? "asks" : standing}`),
+      done: (count) => t("space.done", { count }),
+      after: (name) => t("space.after", { name: shownName(name) }),
+      waits: (threads) => t("threads.waitsOn", { threads }),
+      holds: (thread) => t("space.holds", { thread }),
+      shares: (count, thread) => t("space.shares", { count, thread }),
+    }),
+    [steps, t],
+  );
+}
+
+function Flat({ project, here, asked, onAsk, answered }: Shown & { answered: { id: number; name: string } | null }) {
+  const now = useNow(true, 60_000);
+  const forms = useForms(useTeam(project));
+  const key = useStore(useMemo(() => bandReader(project, forms, here, now), [project, forms, here, now]));
+  const read = useMemo(() => JSON.parse(key) as Band, [key]);
+  const [held, setHeld] = useState<Held | null>(null);
+  const [was, setWas] = useState(answered);
+  if (was !== answered) {
+    setWas(answered);
+    setHeld(answered && { ...answered, order: read.groups.map((g) => g.id) });
+  }
+  useEffect(() => {
+    if (!held) return;
+    const timer = setTimeout(() => setHeld(null), ANSWERED);
+    return () => clearTimeout(timer);
+  }, [held]);
+  const band = useMemo(() => hold(read, held), [read, held]);
+  const near = band.groups.some((g) => g.id === here) ? here : null;
+  const words = (id: number) => {
+    const g = band.groups.find((x) => x.id === id);
+    if (!g) return null;
+    return (
+      <Words
+        group={g}
+        project={project}
+        now={now}
+        here={id === near}
+        answered={held?.id === id ? held.name : undefined}
+        asking={asked?.thread === id}
+        onAsk={(id, words) => {
+          const r = words.getBoundingClientRect();
+          onAsk(id, { x: r.left, y: r.bottom });
+        }}
+      />
+    );
+  };
+  return <Row band={band} near={near} words={words} project={project} />;
+}
