@@ -43,11 +43,11 @@
       `<button class="task-state" data-act="complete" title="演示完成 · ${text}" aria-label="演示完成 · ${text}">${html}</button>`;
     return `<article class="task-card ${done ? "done" : ""}" data-task="${id}">
       ${finish && !children ? action(symbol, title) : `<span class="task-state" title="${stages[stage][1]}">${symbol}</span>`}
-      <button class="task-body line" data-act="task" data-id="${id}" ${Q.tip(`#${id}  ${title} · ${name}`)}>
+      <button class="task-body line" data-act="task" data-id="${id}" ${Q.tip(`#${id}  ${title} · ${Q.shownName(name)}`)}>
         <span class="task-title clip fill">${title}</span>
         ${flag ? `<span class="tag ${label}">${i(label === "bad" ? "stage-blocked" : label ? "beacon" : "clock", 13)}${flag}</span>` : ""}
         ${children ? Q.tally(children.length - remaining, "task-count", children.length) : ""}
-        <span class="line task-owner">${av(name, 19)}<small>${name}</small></span>
+        <span class="line task-owner">${av(name, 19)}<small>${Q.shownName(name)}</small></span>
       </button>
       ${
         demo && finish && id === 105
@@ -261,7 +261,7 @@
     );
   const taskById = (id, finished) => resolve(allCards.find((c) => c[0] === +id) || cards[1], finished);
   const dependencies = [[104, 108], [102, 103]];
-  function links(num, finished) {
+  function links(num, finished, waiting) {
     const rows = [];
     function link(label, id) {
       const [, title, , stage] = taskById(id, finished);
@@ -271,7 +271,7 @@
     }
     if (cards[1][5].some((c) => c[0] === num)) link("父任务", 104);
     for (const [before, after] of dependencies) {
-      if (num === after) link("前置", before);
+      if (num === after && !waiting.includes(before)) link("前置", before);
       if (num === before) link("后续", after);
     }
     return rows.length ? `<section class="stack task-sec"><h4>关联任务</h4>${rows.join("")}</section>` : "";
@@ -314,19 +314,32 @@
     const [num, title, owner, stage, flag, children] = taskById(id, finished);
     const done = stage === 2;
     const usage = taskUsage(num);
+    const waiting = done ? [] : dependencies.filter(([before, after]) =>
+      after === num && taskById(before, finished)[3] !== 2).map(([before]) => before);
+    const reason = flag === "受阻" ? `<div class="task-hold bad">
+      <div class="task-hold-head">${i("stage-blocked", 14)}<span class="task-hold-label">受阻</span></div>
+      <p class="task-hold-text">等待旧项目数据的访问权限。</p></div>` : "";
+    const waits = waiting.map((before) => `<button class="waiting-chip" data-act="task" data-id="${before}">
+      ${i("clock", 14)}<span class="waiting-label">等待</span>
+      <span class="waiting-title clip fill">${taskById(before, finished)[1]}</span><span class="task-id">#${before}</span>
+    </button>`).join("");
     return `<div class="detail stack task-detail">
       <div class="spread">${btn(i("arrow-right", 14) + "任务", "back", "", "ghost mini back")}<small>#${num}</small></div>
       <h2>${title}</h2>
-      <div class="line">${av(owner, 24)}${owner}${QEngines.engineMark(Q.team[owner][2], { size: 12 })}<span class="fill"></span>
-        <span class="line ${done ? "ok" : ""}">${i("stage-" + stages[stage][0], 16)}${stages[stage][1]}</span>${flag || ""}</div>
+      <div class="task-meta-line">
+        <span class="state-word ${done ? "good" : stage === 1 ? "doing" : ""}">${stages[stage][1]}</span>
+        <button class="task-owner-line" data-act="profile" data-name="${owner}">
+          ${av(owner, 24)}${Q.shownName(owner)} · ${Q.team[owner][1]}</button>
+      </div>
+      ${reason || waits ? `<div class="task-holds">${reason}${waits ? `<div class="task-waits">${waits}</div>` : ""}</div>` : ""}
       ${
         children
           ? `<p>从项目里的文件夹找到文档。编辑并保存后可以查看历史记录，恢复时保留现有版本。</p>
             <section class="stack task-sec"><h4 class="line">子任务${Q.tally(children.filter((c) => c[3] === 2).length, "task-count", children.length)} ${Q.help("子任务", "子任务全部完成后，父任务自动完成。")}</h4>
-            <div class="detail-tasks">${children.map(card).join("")}</div></section>`
-          : `<p>${flag === "受阻" ? "等待旧项目数据的访问权限。" : "完成后在项目内回报验证结果。"}</p>`
+            <div class="detail-tasks">${children.map((child) => card(child)).join("")}</div></section>`
+          : `<p>${num === 109 ? "将旧项目中的附件迁入知识库，保留原来的文件名和版本。" : "完成后在项目内回报验证结果。"}</p>`
       }
-      ${links(num, finished)}
+      ${links(num, finished, waiting)}
       <details class="extra-info"><summary class="line">${i("chevron-right", 14)}相关消息</summary>
         <div class="task-messages" data-id="${num}"></div></details>
       <details class="extra-info"><summary class="line">${i("chevron-right", 14)}${usage ? "记录与用量" : "任务记录"}</summary>

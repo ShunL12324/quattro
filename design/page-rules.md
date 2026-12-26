@@ -31,7 +31,7 @@
 | Part                       | Use in either theme                                                                                                                         |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Layout                     | `--surface-window` for projects, `--surface-side` for threads and team, `--surface-column` for chat                                         |
-| Detail in chat             | `--surface-column` with the chat’s `--measure` for the heading and body. Files and diffs can use the full width                          |
+| Detail in chat             | `--surface-column` with the chat’s `--measure` for the heading and body. Files, diffs and wide document readers can use the full width                          |
 | Member, settings or dialog | Headings and gaps between sections. One `--surface-dialog` with `--depth-dialog` around a dialog                                            |
 | Card or decision           | `--surface-card` with `--r-card`, or `--surface-decision` with `--decision-radius` and `--surface-answer` choices                           |
 | Navigation                 | `--surface-hover` and `--surface-press` for feedback, `--surface-active-row` with `--depth-active-row` for selection                        |
@@ -48,6 +48,9 @@ Default type is `--meta` (12 px), `--label` (13), `--body` (14), `--title` (16).
 - Keep project creation in reach when the rail folds. When the thread column folds into a menu, keep the project name and thread creation there too.
 - Leave `--u5` between thread sections and `--u1` from a heading to its rows. Mark an open finished thread with a check. When renaming, keep the preview and any error outside the field.
 - Focus the thread menu itself on opening, the first item in a decision list, and the search field in Finished. Up, Down, Home and End navigate thread and decision rows. Escape returns focus to the menu trigger.
+- Keep three or fewer project tabs together at the left. With four or more, fill the available width.
+- Show what holds up a task above its description. Link each unfinished prerequisite by its title and number. The owner opens the member dialog.
+- In search results, keep the type searchable and in the accessible name. Only show a badge for destinations, task stages and the lead. Keep Esc in the footer.
 - Put short context under a decision question. Only longer or multiline prose can fold. Keep pictures, links, lists and tables visible. On answer, keep the question beside the answer and let each truncate separately. Expand to read both in full.
 - In a decision reply, Enter starts a line. The confirmation button or Ctrl/⌘ + Enter submits it. In the Inbox, let the reader choose before focusing a reply field.
 
