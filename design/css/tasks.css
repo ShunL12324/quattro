@@ -68,17 +68,21 @@
   max-height: 55%;
   padding-block: var(--u2);
 }
-/* five lines at most and always whole ones, then they scroll */
+/* (opened, it takes more: a line of each has to fit, or it lies over the view below) */
+.team-list:has(> .team-rest) {
+  max-height: 68%;
+}
+/* five lines at most and whole ones, then they scroll; in a low panel those at rest give way first */
 .team-busy,
 .team-rest {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   min-height: var(--panel-row);
   overflow: hidden auto;
   overflow-anchor: none;
   scrollbar-width: thin;
 }
 .team-busy {
-  flex: none;
+  flex-shrink: 1;
   max-height: round(down, min(5 * var(--panel-row), 15vh), var(--panel-row));
 }
 .tasks-view {

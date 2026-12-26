@@ -41,7 +41,8 @@ export function arrange(
 ): Map<number, Place> {
   const many = zones.length > 5;
   const slim = size.w < 480;
-  const rows = new Map(zones.map((z) => [z.id, shapeOf(z, slim)]));
+  const flat = size.w > size.h * 1.2;
+  const rows = new Map(zones.map((z) => [z.id, shapeOf(z, slim, flat)]));
   // room for the name of a thread in front of it, before the next one begins
   const gap = many && slim ? 560 : 330;
   const name = many && slim ? 420 : 300;
@@ -173,9 +174,10 @@ export function arrange(
   );
 }
 
-/** In a slim panel two beside each other, as long as that does not become a long lane. */
-function shapeOf(zone: Zone, slim: boolean) {
+/** In a slim panel two beside each other, as long as that does not become a long lane; in a low one they stand wide. */
+function shapeOf(zone: Zone, slim: boolean, flat: boolean) {
   const n = zone.slots.length;
+  if (flat && n > 2) return rowsOf(zone, Math.min(5, n));
   const two = rowsOf(zone, Math.min(2, Math.max(1, n)));
   return n <= 4 || (slim && two.list.length <= 4) ? two : rowsOf(zone, 3);
 }
