@@ -154,7 +154,6 @@ try {
       await page.waitForTimeout(800);
       await page.addScriptTag({ path: path.join(here, "checks.js") });
     };
-    await enter();
     const clipOf = (box) => {
       const x = Math.max(0, Math.floor(box.x));
       const y = Math.max(0, Math.floor(box.y));
@@ -182,13 +181,13 @@ try {
     };
     for (let s = left.shift(); s; s = left.shift()) {
       let found;
-      let failed = false;
       const from = Date.now();
       try {
+        // each begins on a fresh page: what it finds does not depend on what was visited before it
+        await enter();
         await panelFor(s.name);
         found = await s.run({ page, snap, ...live });
       } catch (e) {
-        failed = true;
         const [what, ...log] = String(e.message).split("\n");
         const waited = log.find((l) => l.includes("waiting for"))?.trim() ?? "";
         const box = { x: 0, y: 0, width: cfg.w, height: cfg.h };
@@ -210,8 +209,6 @@ try {
       }
       // (written again after each: a run that is stopped has not run for nothing)
       report();
-      // one that stopped halfway leaves its menus and dialogs open: the next begins on a fresh page
-      if (failed) await enter();
     }
     await ctx.close();
   };
