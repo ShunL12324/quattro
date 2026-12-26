@@ -29,15 +29,23 @@
     <div class="field"><span class="lbl line">推理强度${Q.help("推理强度", "越高越仔细，也越慢。不确定就用默认。")}</span>${effortSelect(engine)}</div>`;
   function memberSettings(name) {
     const [, , engine, model] = Q.team[name];
-    return panel("成员设置",
-      row("引擎", engineSelect(engine), "切换会开始新会话"),
-      row("模型", modelSelect(engine, model)),
-      row("推理强度", effortSelect(engine)),
-      `<div class="spread row-setting"><span class="line">自定义提示${Q.help("自定义提示", "每轮附加到系统提示后。例如，每轮结束时列出改动的文件。")}</span>
-       <textarea class="input" rows="2" aria-label="自定义提示"></textarea></div>`,
-      row("会话", btn("新会话", "resetSession", "retry", "mini reset-session"), "新会话会清空上下文"),
-      name === "lead" ? "" : row("项目成员", btn("移出项目", "removeMember", "trash", "mini ghost destructive")),
-    );
+    const setting = (label, control, note = "") => `<div class="row-setting row-setting--stack">
+      <div class="row-setting-k">${label}</div>${control}${note ? `<small class="row-setting-d">${note}</small>` : ""}
+    </div>`;
+    return `<details class="panel-card profile-setup">
+      <summary class="profile-setup-head">${i("gear", 14)}<h3>成员设置</h3><span class="fill"></span>${i("chevron-right", 14)}</summary>
+      <div class="stack profile-setup-rows">
+        ${setting("引擎", engineSelect(engine), "切换会开始新会话")}
+        ${setting("模型", modelSelect(engine, model))}
+        ${setting("推理强度", effortSelect(engine))}
+        ${setting(`<span class="line">自定义提示${Q.help("自定义提示", "每轮附加到系统提示后。例如，每轮结束时列出改动的文件。")}</span>`,
+          '<textarea class="input" rows="2" aria-label="自定义提示"></textarea>')}
+        <div class="row-setting row-setting--inline spread">
+          <div class="row-setting-label fill"><span class="row-setting-k">会话</span><small class="row-setting-d">新会话会清空上下文</small></div>
+          ${btn("新会话", "resetSession", "retry", "mini session-reset")}
+        </div>
+        ${name === "lead" ? "" : `<div class="profile-end">${btn("移出项目", "removeMember", "leave", "mini ghost profile-dismiss")}</div>`}
+      </div></details>`;
   }
   function modelChanged(container, engineChanged = false) {
     const engine = $("[data-engine]", container).value;
@@ -102,6 +110,7 @@
   }
   const dialogs = {
     finished: Q.finishedWindow,
+    member: (app, { name, status, run }) => Q.profile(name, status, run),
     settings: (app) => [
       "设置",
       panel("", row("Quattro 0.1.20",
@@ -198,7 +207,7 @@
         `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("删除", "confirm", "", "destructive")}</div>`,
     ],
     removeMember: (app) => [
-      `将 ${$(".profile-in", app).dataset.name} 移出项目？`,
+      `将 ${Q.shownName($(".profile", app).dataset.name)} 移出项目？`,
       "正在进行的工作会停止，聊天记录会保留。名下任务需要由负责人重新分派。" +
         `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("移出项目", "confirm", "", "destructive")}</div>`,
     ],
@@ -331,17 +340,17 @@
     pick(rows[0]);
   }
   let paletteId = 0;
-  function modal(app, key) {
+  function modal(app, key, context) {
     const old = $(".shade:not(.leaving) .sheet-dialog", app);
     const start = old?.getBoundingClientRect().height;
     if (!old) app.launcher = document.activeElement;
     old?.stopEdges?.();
+    const [title, body, actions = "", header] = dialogs[key](app, context);
     Q.all(".shade", app).forEach((s) => s.remove());
-    const [title, body, actions = "", search] = dialogs[key](app);
     app.insertAdjacentHTML(
       "beforeend",
       `<div class="shade"><div role="dialog" aria-modal="true" aria-label="${title}" class="sheet-dialog" data-dialog="${key}">
-      ${search || `<div class="spread"><h2>${title}</h2>${tool("close", "关闭", "dismiss")}</div>`}${search ? body : `<div class="stack">${body}</div>`}${actions}</div></div>`,
+      ${header || `<div class="spread"><h2>${title}</h2>${tool("close", "关闭", "dismiss")}</div>`}${header ? body : `<div class="stack">${body}</div>`}${actions}</div></div>`,
     );
     $(".canvas", app).inert = true;
     $(".rail", app).inert = true;
@@ -373,7 +382,8 @@
       Q.animate(dialog, [{ height: start + "px" }, { height: dialog.offsetHeight + "px" }], "shift", "flow");
     }
     dialog.tabIndex = -1;
-    ($("input,textarea", dialog) || dialog).focus({ preventScroll: true });
+    const focus = key === "member" ? dialog : $("input,textarea", dialog);
+    (focus || dialog).focus({ preventScroll: true });
   }
   Object.assign(Q, { modal, dialogs, memberSettings, modelChanged, editRole });
 })();

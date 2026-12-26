@@ -88,38 +88,6 @@
       arrive($(".group-head", app), 0, d > 0 ? -10 : 10);
     }
   }
-  // Keep the original conversation, draft, scroll positions and task state alive underneath.
-  function openProfile(app, name, button) {
-    const canvas = $(".canvas", app);
-    if (!$(".conversation", app)) return;
-    dismiss(app);
-    $(".profile.leaving", app)?.remove();
-    if ($(".profile", app)) return;
-    app.origin = button;
-    const row = Q.roster(app.dataset.page).find(([id]) => id === name);
-    const member = button?.closest(".member");
-    const status = member?.dataset.status || row?.[1];
-    const run = member?.liveRun || row?.[2]?.run;
-    $(".main-body", canvas).insertAdjacentHTML("beforeend", Q.profile(name || "mira", status, run));
-    canvas.classList.add("inspecting");
-    all(".conversation,.panel,[data-act=panel]", app).forEach((node) => (node.inert = true));
-    const profile = $(".profile", canvas);
-    animate(profile, [{ opacity: 0 }, { opacity: 1 }], "fade");
-    $("button", profile).focus({ preventScroll: true });
-  }
-  function closeProfile(app) {
-    const profile = $(".inspecting .profile", app);
-    if (!profile) return false;
-    const canvas = profile.closest(".canvas");
-    canvas.classList.remove("inspecting");
-    $(".conversation", canvas).inert = false;
-    $(".panel", canvas).inert = app.classList.contains("collapsed");
-    $("[data-act=panel]", app).inert = false;
-    app.origin?.focus({ preventScroll: true });
-    app.origin = null;
-    leave(profile);
-    return true;
-  }
   function leave(el) {
     if (!el) return;
     el.inert = true;
@@ -140,7 +108,7 @@
     dialog?.stopEdges?.();
     leave(shade);
     all(".canvas,.rail,.chrome", app).forEach((el) => (el.inert = false));
-    if ($(".dock-toggle", app)) $(".dock-toggle", app).inert = !!$(".inspecting", app);
+    if ($(".dock-toggle", app)) $(".dock-toggle", app).inert = false;
     app.launcher?.focus({ preventScroll: true });
     app.launcher = null;
   }
@@ -244,5 +212,5 @@
     change();
     play?.();
   }
-  Object.assign(Q, { arrive, cascade, swap, select, enter, openProfile, closeProfile, dismiss, morph, reshape });
+  Object.assign(Q, { arrive, cascade, swap, select, enter, dismiss, morph, reshape });
 })();

@@ -147,34 +147,31 @@
       <div class="panel-content">${content}</div></div></div></aside>`;
   }
   const pageName = (key) => (Object.hasOwn(pages, key) ? key : "chat");
-  function shell(key, group, name = "mira", inbox, library) {
+  function shell(key, group, inbox, library) {
     const page = pageName(key),
       empty = ["empty", "loading", "bootFailed"].includes(page),
-      offline = page === "offline",
-      profile = ["member", "memberError", "memberStopped"].includes(page);
+      offline = page === "offline";
     group ??= offline || page === "preview" || page === "groupRemote" ? groups[5][0] : groups[0][0];
     const remote = groups.slice(4).some((g) => g[0] === group);
     const waiting = inbox ? (inbox.page === "decisionQueue" ? 2 : 1) - inbox.answers.size : 0;
     const head = `<header class="group-head"><div class="heading-in">
       <h2 class="clip" title="${Q.esc(group)}">${Q.esc(group)}</h2>
       ${remote ? `<span class="line meta host-label" role="status">${hostLabel(offline)}</span>` : ""}
-      ${profile ? "" : Q.folderActions(remote)}
+      ${Q.folderActions(remote)}
       <span class="fill"></span>${page === "decision" || page === "decisionQueue" ? pin() : ""}
-      ${profile ? "" : Q.findTrigger()}
+      ${Q.findTrigger()}
     </div></header>`;
     const body = empty
       ? Q.empty(page)
-      : profile
-        ? Q.profile(name, page)
-        : `<div class="conversation">${Object.hasOwn(Q.findPages, page) ? Q.findHistory() : chat(page, group, inbox?.answers)}<div class="dock">${composer(page)}</div></div>`;
+      : `<div class="conversation">${Object.hasOwn(Q.findPages, page) ? Q.findHistory() : chat(page, group, inbox?.answers)}<div class="dock">${composer(page)}</div></div>`;
     return `<div class="desktop has-caption ${page === "reconnecting" ? "reconnecting" : ""} ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed no-panel" : ""}" data-page="${page}" ${offline && remote ? "data-away" : ""}>
-      ${chrome(page)}${profile || empty ? "" : tool("panel", "切换侧栏", "panel", "ib dock-toggle panel-toggle")}
-      <div class="canvas columns ${profile || empty ? "single" : ""}">
+      ${chrome(page)}${empty ? "" : tool("panel", "切换侧栏", "panel", "ib dock-toggle panel-toggle")}
+      <div class="canvas columns ${empty ? "single" : ""}">
         ${rail(group, empty, offline, waiting)}
         <div class="main-card plane${empty ? " blank-card" : " chat-pane"}">
           ${empty ? "" : head}<section class="main-body">${body}</section>
         </div>
-        ${profile || empty ? "" : panel(page, library)}
+        ${empty ? "" : panel(page, library)}
       </div>
     </div>`;
   }
@@ -199,7 +196,7 @@
       library.docs = key === "libraryEmpty" ? [] : library.docs.filter((d) => ["协作约定.md", "尺寸说明.md"].includes(d.id));
       for (const item of library.docs) item.path = item.id;
     }
-    container.innerHTML = shell(key, group, name, inbox, library);
+    container.innerHTML = shell(key, group, inbox, library);
     const app = $(".desktop", container),
       history = $(".history", app);
     app.classList.toggle("compact", old?.classList.contains("compact") ?? app.clientWidth <= 965);
@@ -270,6 +267,7 @@
     const openMember = $(".member.open", app);
     if (openMember) Q.fitMember(openMember);
     if (key === "task") Q.related(app);
+    if (["member", "memberError", "memberStopped"].includes(key)) Q.modal(app, "member", { name: name || "mira", status: key });
     if (["new", "settings", "pair", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
     if (Object.hasOwn(Q.mediaPages, key)) Q.bindMedia(app, key);
     return app;

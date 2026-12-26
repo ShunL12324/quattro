@@ -5,8 +5,7 @@
 #preview {
   height: 100dvh;
 }
-/* The same grid tracks as the desktop window. Only the preview mounts a
-   member profile directly inside the conversation and uses .inspecting. */
+/* The same grid tracks as the desktop window. */
 .columns .side-dock > .panel {
   flex: 1;
   height: 100%;
@@ -14,12 +13,8 @@
 .columns:not(.single) .chat-pane > .main-body {
   grid-template-rows: minmax(0, 1fr);
 }
-.columns.inspecting .main-card {
-  grid-column: 2 / -1;
-}
-.columns.inspecting :is(.side-dock, .heading-in > :not(h2)),
-.desktop:has(.columns.inspecting) .panel-toggle {
-  visibility: hidden;
+.desktop .sheet-dialog[data-dialog="member"] {
+  width: min(640px, 94%);
 }
 .desktop .sheet-dialog[data-dialog="finished"] {
   width: min(680px, 94%);
@@ -74,7 +69,7 @@
   backdrop-filter: none;
 }
 /* The app's dialogs set the root's data-dialog-open instead (window.css). */
-.desktop:has(.shade) :is(.group-head h2, .profile-in h1) {
+.desktop:has(.shade) .group-head h2 {
   font-weight: 400;
 }
 .desktop.has-caption .team-surface > .view-head {
