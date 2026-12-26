@@ -42,9 +42,11 @@ export const failedOf = (g: Group) =>
 
 /** How a thread stands in the new look, by one rule for the list and the side panel: it failed when its owner's last
  *  turn did, or a helper's with a step there while nobody is at work, and is stopped only when somebody stopped the
- *  owner. `quiet`: nobody goes on, or the last word to the boss has no answer, so it waits for the boss. */
+ *  owner. `quiet`: nobody goes on, or the boss has not read the last word to them yet, so it waits for the boss. */
 export type Standing = ThreadState | "failed" | "quiet";
-export function standingOf(g: Group): Standing {
+/** The last message the boss has seen in each group (the store's `seen`). */
+export type Seen = Record<number, number>;
+export function standingOf(g: Group, seen: Seen): Standing {
   const state = stateOf(g);
   const owner = g.work?.owner ?? "";
   if (state === "done" || state === "asks") return state;
@@ -52,14 +54,13 @@ export function standingOf(g: Group): Standing {
   if (failed === owner || (failed && state !== "working")) return "failed";
   if (state === "working") return state;
   if (g.stopped?.includes(owner)) return "stopped";
-  return state === "stopped" || (state === "idle" && g.work?.to_boss) ? "quiet" : state;
+  const unread = (g.work?.to_boss?.message ?? 0) > (seen[g.id] ?? 0);
+  return state === "stopped" || (state === "idle" && unread) ? "quiet" : state;
 }
 
 /** The message a thread waits for the boss with in the new look, where no decision is open. */
-export const toBossOf = (g: Group) => (g.work && !g.draft && standingOf(g) === "quiet" && g.work.to_boss) || undefined;
-
-/** How much waits for the boss in a group: its open decisions, else in the new look a message to them. */
-export const waitingIn = (g: Group, newLook: boolean) => g.waiting || (newLook && toBossOf(g) ? 1 : 0);
+export const toBossOf = (g: Group, seen: Seen) =>
+  (g.work && !g.draft && standingOf(g, seen) === "quiet" && g.work.to_boss) || undefined;
 
 /** Whether the group's project has threads beside main, so that a thread has to be named. */
 export const several = (groups: Group[], id: number) => {
@@ -136,9 +137,9 @@ function partOf(g: Group): Part {
   return g.at_work?.length || g.waited_for?.length ? "busy" : "still";
 }
 
-function newPartOf(g: Group): Part {
+function newPartOf(g: Group, seen: Seen): Part {
   if (!g.work || g.draft) return partOf(g);
-  const standing = standingOf(g);
+  const standing = standingOf(g, seen);
   if (standing === "failed" || standing === "stopped") return standing;
   if (standing === "quiet") return "needs";
   return standing === "waits" ? standing : partOf(g);
@@ -146,14 +147,14 @@ function newPartOf(g: Group): Part {
 
 /** The threads in the list's order: by part, in each the latest message first. One split off another stands
  *  right under it when both are in the same part (main is above them all: those split off it are not set in). */
-export function arrange(threads: Group[], newLook = false): Placed[] {
+export function arrange(threads: Group[], newLook = false, seen: Seen = {}): Placed[] {
   const parts = newLook ? NEW_PARTS : PARTS;
   const placeOf = newLook ? newPartOf : partOf;
   const at = (g: Group) => Date.parse(g.closed_at ?? g.last_at ?? g.created_at) || 0;
   const out: Placed[] = [];
   for (const part of parts) {
     const here = threads
-      .filter((g) => placeOf(g) === part)
+      .filter((g) => placeOf(g, seen) === part)
       .sort((a, b) => Number(!!a.draft) - Number(!!b.draft) || at(b) - at(a) || b.id - a.id);
     const origin = (g: Group) =>
       here.find((o) => o.project !== undefined && o.id !== g.id && o.id === g.origin?.thread);
