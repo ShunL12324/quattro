@@ -190,7 +190,7 @@ pub struct Placed<'a> {
     /// The project's card it was made for …
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<i64>,
-    /// … and the thread that card is a step of (none: the main chat's).
+    /// … and the thread that card is in (none: the main chat's).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<i64>,
     /// As last looked for, every few minutes ([`crate::work`]); committed files too.

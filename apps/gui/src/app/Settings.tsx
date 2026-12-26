@@ -2,7 +2,7 @@
 // settings dialog (design/css/settings.css): section navigation on the left, active section on the
 // right (appearance & language, notifications, message channels, paired computers, engines, updates,
 // about). Group settings stay in the group's side panel.
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon, LogoMark } from "../design";
@@ -36,7 +36,6 @@ import {
   usePrefs,
 } from "../lib/prefs";
 import { actions, type SettingsSection, useStore } from "../lib/store";
-import { mainOf } from "../lib/threads";
 import { checkForUpdate, installUpdate, setAutoUpdate, updatable, useAutoUpdate, useUpdate } from "../lib/updater";
 import { DialogLayer } from "../ui/Dialog";
 import { Help, Toggle } from "../ui/Form";
@@ -56,39 +55,6 @@ const SECTIONS: { id: SettingsSection; icon: string }[] = [
 ];
 
 const REPO = "https://github.com/ShunL12324/quattro";
-
-/** The new look shows threads as tasks: where the open project has them off, this says so. Only the boss turns them
- *  on; it is the switch in the project's settings. */
-function TasksOff({ reveal }: { reveal: boolean }) {
-  const { t } = useTranslation(["settings", "panel"]);
-  const api = useStore((s) => s.api);
-  const project = useStore((s) => {
-    const main = s.active === null ? undefined : s.groups.find((g) => g.id === mainOf(s.groups, s.active!));
-    return main?.thread_tasks === false ? main.id : null;
-  });
-  const [busy, setBusy] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  // (it comes under the switch just pressed, below the edge of the dialog)
-  useEffect(() => {
-    if (reveal) button.current?.closest(".row-setting")?.scrollIntoView({ block: "nearest" });
-  }, [reveal]);
-  if (!api || project === null) return null;
-  const turnOn = () => {
-    setBusy(true);
-    void api
-      .setThreadTasks(project, true)
-      .then(() => actions.reload())
-      .catch((e: unknown) => actions.fail(errorText(e)))
-      .finally(() => setBusy(false));
-  };
-  return (
-    <Row title={t("appearance.tasksOff")} help={t("panel:settings.threadTasksHelp")}>
-      <button ref={button} type="button" className="btn mini" disabled={busy} onClick={turnOn}>
-        {t("appearance.tasksOn")}
-      </button>
-    </Row>
-  );
-}
 
 /** Visual theme preview cards using real [data-theme="dark"] / [data-theme="light"] tokens. */
 function ThemeCards({ value, onChange }: { value: ThemePref; onChange: (v: ThemePref) => void }) {
@@ -659,7 +625,6 @@ export function Settings() {
   const api = useStore((s) => s.api);
   const prefs = usePrefs();
   const section = useStore((s) => s.appSettings) ?? "appearance";
-  const [turnedOn, setTurnedOn] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
   const [daemon, setDaemon] = useState<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
@@ -793,17 +758,6 @@ export function Settings() {
                     label={t("appearance.reduceMotion")}
                   />
                 </Row>
-                <Row title={t("appearance.newLook")} help={t("appearance.newLookHelp")}>
-                  <Toggle
-                    on={prefs.newLook}
-                    onChange={(on) => {
-                      setPref("newLook", on);
-                      setTurnedOn(on);
-                    }}
-                    label={t("appearance.newLook")}
-                  />
-                </Row>
-                {prefs.newLook && <TasksOff reveal={turnedOn} />}
               </div>
             )}
             {section === "notifications" && <NotificationsSection />}

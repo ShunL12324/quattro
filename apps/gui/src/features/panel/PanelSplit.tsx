@@ -1,30 +1,26 @@
-// The divider between the members (top of the side panel) and the tabs below: dragged, or moved with
-// ↑/↓ when focused, it sets how tall the member list is; Home or a double-click goes back to the
-// default. The height is kept for the window (like the dock's width) and applies to every group's
-// panel. While dragging only a CSS variable changes: nothing renders again.
+// The divider between the tasks and the project's tabs below them: dragged, or moved with ↑/↓ when focused, it sets
+// how tall the tabs are; Home or a double-click goes back to the default (half each). The height is kept for the
+// window (like the dock's width) and applies to every project's panel. While dragging only a CSS variable changes:
+// nothing renders again.
 import { useLayoutEffect } from "react";
 import { useTranslation } from "react-i18next";
 
-const KEY = "quattro.teamRows";
+const KEY = "quattro.tabsHeight";
 /** px per ↑/↓ */
 const STEP = 16;
+/** The least height of the tabs, and of the tasks. */
+const LEAST = 140;
 
 function saved(): number | null {
   const v = Number(localStorage.getItem(KEY));
   return Number.isFinite(v) && v > 0 ? v : null;
 }
 
-/** Sets the member list's height for every panel (null: the default, by the number of members). */
+/** Sets the tabs' height for every panel (null: the default). */
 function apply(px: number | null) {
   const root = document.documentElement;
-  if (px === null) {
-    root.style.removeProperty("--team-size");
-    delete root.dataset.teamSized;
-  } else {
-    root.style.setProperty("--team-size", `${Math.round(px)}px`);
-    // the members may then take what the tabs leave (design/css/tasks.css)
-    root.dataset.teamSized = "";
-  }
+  if (px === null) root.style.removeProperty("--tabs-size");
+  else root.style.setProperty("--tabs-size", `${Math.round(px)}px`);
 }
 
 function keep(px: number | null) {
@@ -33,21 +29,12 @@ function keep(px: number | null) {
   else localStorage.setItem(KEY, String(Math.round(px)));
 }
 
-/** How tall the member list may be in this panel: room for two members, and for the tabs' own minimum. */
+/** How tall the tabs are, and how tall they may be: the tasks keep their least. */
 function bounds(split: HTMLElement) {
-  const panel = split.closest<HTMLElement>(".panel");
-  const surface = panel?.querySelector<HTMLElement>(".team-surface");
-  const list = surface?.querySelector<HTMLElement>(".team-list");
-  if (!panel || !surface || !list) return null;
-  const style = getComputedStyle(list);
-  const pad = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-  const row = list.querySelector<HTMLElement>(".member")?.offsetHeight || 36;
-  // the title and the room
-  const above = surface.offsetHeight - list.offsetHeight;
-  const tabs = parseFloat(getComputedStyle(panel).getPropertyValue("--tabs-min")) || 180;
-  const min = 2 * row + pad;
-  const max = Math.max(min, panel.clientHeight - above - tabs);
-  return { list, min, max };
+  const tabs = split.nextElementSibling as HTMLElement;
+  const tasks = split.parentElement!.querySelector<HTMLElement>(":scope > .tasks-view")!;
+  const now = tabs.offsetHeight;
+  return { now, max: Math.max(LEAST, now + tasks.offsetHeight - LEAST) };
 }
 
 export function PanelSplit() {
@@ -57,23 +44,21 @@ export function PanelSplit() {
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    const b = bounds(e.currentTarget);
-    if (!b) return;
+    const { now, max } = bounds(e.currentTarget);
     e.preventDefault();
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
     const startY = e.clientY;
-    const startH = b.list.getBoundingClientRect().height;
-    let current = startH;
+    let current = now;
     const onMove = (ev: PointerEvent) => {
-      current = Math.max(b.min, Math.min(b.max, startH + ev.clientY - startY));
+      current = Math.max(LEAST, Math.min(max, now - ev.clientY + startY));
       apply(current);
     };
     const onUp = () => {
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onUp);
-      if (current !== startH) keep(current);
+      if (current !== now) keep(current);
     };
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
@@ -87,11 +72,10 @@ export function PanelSplit() {
       return;
     }
     const dir = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
-    const b = dir ? bounds(e.currentTarget) : null;
-    if (!b) return;
+    if (!dir) return;
     e.preventDefault();
-    const h = b.list.getBoundingClientRect().height;
-    keep(Math.max(b.min, Math.min(b.max, h + dir * STEP)));
+    const { now, max } = bounds(e.currentTarget);
+    keep(Math.max(LEAST, Math.min(max, now - dir * STEP)));
   };
 
   return (
@@ -99,7 +83,7 @@ export function PanelSplit() {
       className="panel-split"
       role="separator"
       aria-orientation="horizontal"
-      aria-label={t("resizeMembers")}
+      aria-label={t("resizeTabs")}
       tabIndex={0}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}

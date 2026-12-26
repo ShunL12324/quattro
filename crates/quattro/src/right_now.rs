@@ -1,4 +1,4 @@
-//! "Right now": the state of the work as the front desk, a lead or a thread's owner needs it when it
+//! "Right now": the state of the work as the lead or a thread's owner needs it when it
 //! decides. In a wake-up each list is cut short and says what is left out; `quattro now` shows all.
 
 use std::collections::{HashMap, HashSet};

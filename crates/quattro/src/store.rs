@@ -406,19 +406,26 @@ fn run_row(r: &Row) -> rusqlite::Result<Run> {
 pub const CHAIN_BUDGET: i64 = 100;
 
 /// Copies the database to `backups` beside it, once each: before every project in it gets threads
-/// (version 2 of [`migrate`]; not where they all had them already), and before threads can be tasks
-/// (version 3).
+/// (version 2 of [`migrate`]; not where they all had them already), before a thread has a goal and an
+/// owner (version 3), and before every project works that way (version 4; not where they all did).
 fn copy_before(conn: &Connection, path: &Path) -> Result<()> {
     let has = |table: &str, column: &str| {
         conn.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?.exists([table, column])
     };
     let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version >= 3 || !has("groups", "id")? {
+    if version >= 4 || !has("groups", "id")? {
+        return Ok(());
+    }
+    if version == 3 && !conn.prepare("SELECT 1 FROM groups WHERE project IS NULL AND thread_tasks = 0")?.exists([])? {
         return Ok(());
     }
     let off = if has("groups", "threads")? { "project IS NULL AND threads = 0" } else { "1" };
     let gets_threads = version < 2 && conn.prepare(&format!("SELECT 1 FROM groups WHERE {off}"))?.exists([])?;
-    let what = if gets_threads { "threads" } else { "tasks" };
+    let what = match version {
+        _ if gets_threads => "threads",
+        3 => "headquarters",
+        _ => "tasks",
+    };
     let dir = path.parent().context("no folder")?.join("backups");
     std::fs::create_dir_all(&dir)?;
     let to = dir.join(format!("before-{what}-{}.db", chrono::Local::now().format("%Y%m%d-%H%M%S")));
@@ -550,7 +557,7 @@ fn migrate(conn: &Connection) -> Result<()> {
     if version < 2 {
         conn.execute_batch("UPDATE groups SET threads = 1 WHERE project IS NULL; PRAGMA user_version = 2;")?;
     }
-    // threads that are tasks (store/work.rs): only added to, so an older version still opens it
+    // what a thread is for (store/work.rs): only added to, so an older version still opens it
     conn.execute_batch(work::SCHEMA)?;
     conn.execute_batch(pause::SCHEMA)?;
     for (table, column, kind) in work::COLUMNS {
@@ -558,8 +565,19 @@ fn migrate(conn: &Connection) -> Result<()> {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind};"))?;
         }
     }
-    if version < 3 {
-        conn.execute_batch("PRAGMA user_version = 3;")?;
+    // version 4: every project works with Headquarters and threads. Only the column changes: nobody is
+    // woken by it, and nothing that was said or given out does
+    if version < 4 {
+        let tx = conn.unchecked_transaction()?;
+        // (a goal from an earlier try of it: the thread's owner is not woken now because it stands still)
+        tx.execute_batch(
+            "UPDATE thread_work SET nudged = (SELECT MAX(id) FROM messages WHERE group_id = thread)
+             WHERE nudged IS NULL AND goal != '' AND thread IN (SELECT t.id FROM groups t JOIN groups p ON p.id = t.project
+                                                               WHERE p.thread_tasks = 0);
+             UPDATE groups SET thread_tasks = 1 WHERE project IS NULL;
+             PRAGMA user_version = 4;",
+        )?;
+        tx.commit()?;
     }
     // leads once got a default role written in (the app's "负责人", or the daemon's English
     // description); a lead's role is now empty unless someone gave it one, and the app names it
@@ -645,7 +663,8 @@ pub struct RemoteFocus {
     /// It has begun one ([`Group::split`]).
     #[serde(default)]
     pub split: bool,
-    /// A thread is a task there ([`Group::thread_tasks`]): the lead of its main chat passes messages on.
+    /// Its Headquarters passes messages on ([`Group::thread_tasks`]; not on every computer with an
+    /// older version).
     #[serde(default)]
     pub tasks: bool,
 }
@@ -876,7 +895,7 @@ impl Store {
     pub fn create_group(&self, name: &str, cwd: &str) -> Result<Group> {
         // given here: a database made before keeps the old column defaults
         self.conn.execute(
-            "INSERT INTO groups (name, cwd, chain_budget, created_at, threads) VALUES (?, ?, ?, ?, 1)",
+            "INSERT INTO groups (name, cwd, chain_budget, created_at, threads, thread_tasks) VALUES (?, ?, ?, ?, 1, 1)",
             params![name, cwd, CHAIN_BUDGET, now()],
         )?;
         self.group(self.conn.last_insert_rowid())
@@ -2547,8 +2566,8 @@ mod tests {
         }
     }
 
-    /// A database from before the design's fields gets them, empty, and works as before.
-    /// From the version before threads could be tasks: a copy first, and every row as it was.
+    /// From the version before a thread had a goal and an owner: a copy first, every row as it was, and
+    /// the old threads stand as new ones do, the lead answering for them.
     #[test]
     fn a_database_from_before_tasks_keeps_everything() {
         let home = std::env::temp_dir().join(format!("quattro-before-tasks-{}", std::process::id()));
@@ -2571,7 +2590,7 @@ mod tests {
             });
             all.collect()
         };
-        let (g, t, was) = {
+        let (t, was) = {
             let s = Store::open(&path).unwrap();
             let g = s.create_group("demo", "/tmp/demo").unwrap();
             let cfg = MemberConfig { engine: Some("claude".into()), ..Default::default() };
@@ -2588,29 +2607,88 @@ mod tests {
                 s.sql(&format!("ALTER TABLE {table} DROP COLUMN {column}"));
             }
             s.sql("DROP TABLE thread_work; DROP TABLE thread_deps; PRAGMA user_version = 2;");
-            (g, t, rows(&s.conn))
+            (t, rows(&s.conn))
         };
         for _ in 0..2 {
             let s = Store::open(&path).unwrap();
             assert_eq!(rows(&s.conn), was);
             assert_eq!(s.members_to_wake().unwrap().len(), 1, "what waited still wakes");
             let t = s.group(t.id).unwrap();
-            assert!(!t.thread_tasks && s.work(&t).unwrap().is_none(), "nothing is switched on by itself");
+            let w = s.work(&t).unwrap().unwrap();
+            assert_eq!((w.owner.as_str(), w.steps), ("lead", crate::model::Steps { done: 1, total: 1 }));
         }
         let copies: Vec<_> = std::fs::read_dir(home.join("backups")).unwrap().flatten().collect();
         assert_eq!(copies.len(), 1);
         let copy = Connection::open(copies[0].path()).unwrap();
         assert_eq!(rows(&copy), was);
         drop(copy);
-
-        // switched on: old threads are tasks with their steps, and the lead answers for them
-        let s = Store::open(&path).unwrap();
-        s.set_thread_tasks(g.id, true).unwrap();
-        let w = s.work(&s.group(t.id).unwrap()).unwrap().unwrap();
-        assert_eq!((w.owner.as_str(), w.steps), ("lead", crate::model::Steps { done: 1, total: 1 }));
-        assert_eq!(rows(&s.conn), was);
-        drop(s);
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// Version 4: a project that had Headquarters off gets it. All it holds stays, nobody is woken, a
+    /// lead within a turn stays in it, and the next start changes nothing more.
+    #[test]
+    fn every_project_gets_headquarters_and_keeps_what_it_has() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("quattro.db");
+        let copies = || std::fs::read_dir(home.path().join("backups")).map_or(0, |d| d.count());
+        let rows = |s: &Store| -> Vec<String> {
+            let of = |table: &str, columns: &str| {
+                let sql = format!(
+                    "SELECT json_group_array(json_array({columns})) FROM (SELECT * FROM {table} ORDER BY 1, 2)"
+                );
+                s.conn.query_row(&sql, [], |r| r.get(0)).unwrap()
+            };
+            vec![
+                of("groups", "id, name, cwd, project, title, closed_at"),
+                of("members", "id, group_id, person, name, is_lead, session_id, status, activity, cursor"),
+                of("cards", "id, group_id, title, body, status, assignee, parent, flags, updated_at"),
+                of("messages", "id, group_id, sender, text, kind, meta"),
+                of("inbox", "member_id, message_id, run_id, acked, not_before"),
+                of("runs", "id, group_id, member_id, status, ended_at"),
+                of("front_desk", "member, asked, times"),
+            ]
+        };
+        let (off, on, t, was) = {
+            let s = Store::open(&path).unwrap();
+            let cfg = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            let (off, on) = (s.create_group("off", "/p").unwrap(), s.create_group("on", "/q").unwrap());
+            assert!(off.thread_tasks && on.thread_tasks, "new projects begin that way");
+            let lead = s.create_member(off.id, "lead", true, &cfg).unwrap();
+            s.create_member(off.id, "kai", false, &cfg).unwrap();
+            let t = s.begin_thread(off.id, "Footer", true, None).unwrap();
+            s.sql(
+                "INSERT INTO messages (group_id, sender, text, kind, created_at) VALUES (1, 'boss', 'hello', 'chat', '');
+                 INSERT INTO cards (group_id, title, body, status, assignee, created_by, created_at, updated_at)
+                 VALUES (1, 'One', 'b', 'doing', 'kai', 'lead', '', '');",
+            );
+            // a thread with a goal from an earlier try, long at rest
+            s.sql(&format!(
+                "INSERT INTO messages (group_id, sender, text, kind, created_at) VALUES ({}, 'boss', 'go', 'chat', '')",
+                t.id
+            ));
+            s.set_goal(t.id, "It is right.").unwrap();
+            s.sql("UPDATE thread_work SET state = 'idle', since = '2026-01-01T00:00:00Z'");
+            // the lead is within a turn, in a long conversation
+            s.set_session(lead.id, Some("long")).unwrap();
+            s.set_status(lead.id, "working", "").unwrap();
+            s.sql(&format!("UPDATE groups SET thread_tasks = 0 WHERE id = {}; PRAGMA user_version = 3;", off.id));
+            assert!(!s.group(t.id).unwrap().thread_tasks);
+            (off.id, on.id, t.id, rows(&s))
+        };
+        for _ in 0..2 {
+            let s = Store::open(&path).unwrap();
+            assert!([off, on, t].iter().all(|id| s.group(*id).unwrap().thread_tasks));
+            assert_eq!(rows(&s), was);
+            assert!(s.members_to_wake().unwrap().is_empty());
+            assert!(s.at_rest(chrono::Utc::now()).unwrap().is_empty());
+            assert_eq!(copies(), 1, "a copy from before, once");
+        }
+
+        // where every project worked that way there is nothing to copy
+        Store::open(&path).unwrap().sql("PRAGMA user_version = 3;");
+        Store::open(&path).unwrap();
+        assert_eq!(copies(), 1);
     }
 
     #[test]

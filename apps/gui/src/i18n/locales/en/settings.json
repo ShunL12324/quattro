@@ -58,8 +58,6 @@
     "resetSize": "Reset {{label}} to default ({{px}} px)",
     "pxUnit": "px",
     "motionHelp": "Turns off looping animations and most transitions. States and results still show.",
-    "newLook": "New look",
-    "newLookHelp": "Headquarters with the office on top, and one list of threads. Switched off, the app is as before.",
     "tasksOff": "“A thread is a task” is off in this project.",
     "tasksOn": "Turn on for this project",
     "reduceMotion": "Reduce motion"

@@ -542,8 +542,7 @@ index 81c0f4a..5d11e90 100644
 
   if (size < 12) groups.splice(2, 5);
   // a thread is a task here: what each is for, whose it is, how it stands
-  const tasks = !window.lookWithoutTasks;
-  groups[0].thread_tasks = tasks;
+  groups[0].thread_tasks = true;
   const goals = {
     [OPEN]: ["Address, delivery and payment on one page, on every phone", "Lin", 5, 14],
     3: ["Results in under 100 ms while one is typing", "Hao", 2, 4],

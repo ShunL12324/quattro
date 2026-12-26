@@ -1,7 +1,6 @@
-// The office across the top of the middle column: one floor with everybody at their desks, over each head who it is and
-// what they do, at each thread's desks its name, and in the corner the whole in one line; a question answered where it
-// is asked, and the band's height. The chat goes on beneath it.
-import { memo, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+// The office at the top of the side panel: one floor with everybody at their desks, with a few words who it is and what
+// they do, and at each thread's desks its name; a question answered where it is asked; and how it all stands, in counts.
+import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../../design";
@@ -17,17 +16,14 @@ import { tip } from "../../../ui/tooltip";
 import { Decision } from "../../chat/Decision";
 import { useNow } from "../../chat/runs";
 import { currentAction, subject, waitingText } from "../../runs/format";
-import type { Floor, GroupPlace, PersonPlace, View } from "./floor";
-import { chooseHeight, heightIn, setBandHeight } from "./height";
 import { onAct } from "../live/acts";
+import type { Floor, GroupPlace, PersonPlace, View } from "./floor";
 import { type Band, bandReader, type DeskGroup, FLOOR_STATE, floorThreads, type Held, hold, sumOf } from "./who";
 import { putWords, type Size, TITLE } from "./words";
 
 const REST = "rest";
 /** How long a group stays as it is after its question was answered here. */
 const ANSWERED = 2000;
-/** Below the band the messages come out of nothing over so many pixels (band.css). */
-const FADE = 40;
 /** This computer cannot draw the floor: found out once. */
 let noFloor = false;
 
@@ -61,7 +57,6 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
     return () => clearTimeout(timer);
   }, [held]);
 
-  const size = useBandHeight(box, flat);
   const [asked, setAsking] = useState<number | null>(null);
   const asking = band.groups.some((g) => g.id === asked && g.standing === "asks") ? asked : null;
   const near = band.groups.some((g) => g.id === here) ? here : null;
@@ -98,26 +93,6 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
           }}
         />
       )}
-      {!flat && (
-        <div
-          className="band-grip"
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label={t("office.resize")}
-          aria-valuenow={size.height}
-          aria-valuemin={size.least}
-          aria-valuemax={size.most}
-          tabIndex={0}
-          onPointerDown={size.drag}
-          onDoubleClick={() => size.choose(0)}
-          onKeyDown={(e) => {
-            const by = { ArrowUp: -16, ArrowDown: 16 }[e.key];
-            if (!by) return;
-            e.preventDefault();
-            size.choose(size.height + by);
-          }}
-        />
-      )}
       {asking !== null && (
         <Question
           key={asking}
@@ -132,49 +107,6 @@ export function OfficeBand({ project, active }: { project: number; active: numbe
       )}
     </section>
   );
-}
-
-// ---------------------------------------------------------------------------------------------------------- height
-
-function useBandHeight(box: React.RefObject<HTMLElement | null>, flat: boolean) {
-  const [size, setSize] = useState(() => heightIn(0, flat));
-  const fit = useRef(() => {});
-  useLayoutEffect(() => {
-    const column = box.current!.parentElement!;
-    let high = column.clientHeight;
-    fit.current = () => {
-      const next = heightIn(high, flat);
-      // (the chat hears of it once its own space has changed)
-      column.style.setProperty("--floor", `${next.height}px`);
-      setBandHeight(next.height + FADE);
-      setSize((was) => (was.height === next.height && was.most === next.most ? was : next));
-    };
-    fit.current();
-    const seen = new ResizeObserver(([e]) => {
-      if (e.contentRect.height === high || !e.contentRect.height) return;
-      high = e.contentRect.height;
-      fit.current();
-    });
-    seen.observe(column);
-    return () => {
-      seen.disconnect();
-      column.style.removeProperty("--floor");
-      setBandHeight(0);
-    };
-  }, [box, flat]);
-  const choose = (px: number) => {
-    chooseHeight(px && Math.min(size.most, Math.max(size.least, px)));
-    fit.current();
-  };
-  const drag = (e: PointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
-    const [grip, y, from] = [e.currentTarget, e.clientY, size.height];
-    grip.setPointerCapture(e.pointerId);
-    const move = (to: globalThis.PointerEvent) => choose(from + to.clientY - y);
-    grip.addEventListener("pointermove", move);
-    grip.addEventListener("lostpointercapture", () => grip.removeEventListener("pointermove", move), { once: true });
-  };
-  return { ...size, choose, drag };
 }
 
 // ----------------------------------------------------------------------------------------------------------- words
@@ -398,10 +330,6 @@ function Drawn({ known, band, near, words, project, onFail }: Shown & { known: b
     looked.current = floor;
   }, [floor, near]);
 
-  const ref = (all: React.RefObject<Map<string, HTMLElement>>, id: string) => (el: HTMLElement | null) => {
-    if (el) all.current.set(id, el);
-    return () => void all.current.delete(id);
-  };
   return (
     <>
       <div
@@ -423,7 +351,16 @@ function Drawn({ known, band, near, words, project, onFail }: Shown & { known: b
           band.people
             .filter((p) => p.does !== "free")
             .map((p) => (
-              <div key={p.name} ref={ref(tags, p.name)} className="band-tag" data-does={p.does}>
+              <div
+                key={p.name}
+                ref={(el) => {
+                  const all = tags.current;
+                  if (el) all.set(p.name, el);
+                  return () => void all.delete(p.name);
+                }}
+                className="band-tag"
+                data-does={p.does}
+              >
                 <Tag project={project} name={p.name} at={p.at} onSize={measured} />
               </div>
             ))}
@@ -431,7 +368,11 @@ function Drawn({ known, band, near, words, project, onFail }: Shown & { known: b
           band.groups.map((g) => (
             <div
               key={g.id}
-              ref={ref(titles, String(g.id))}
+              ref={(el) => {
+                const all = titles.current;
+                if (el) all.set(String(g.id), el);
+                return () => void all.delete(String(g.id));
+              }}
               className="band-place"
               style={{ height: TITLE }}
               data-group={g.id}
@@ -505,7 +446,8 @@ const Tag = memo(function Tag({
   at: string | null;
   onSize: (name: string, size: Size) => void;
 }) {
-  const [who, does] = [useRef<HTMLElement>(null), useRef<HTMLSpanElement>(null)];
+  const who = useRef<HTMLElement>(null);
+  const does = useRef<HTMLSpanElement>(null);
   const step = useStep(project, name, at);
   useLayoutEffect(() => {
     const short = who.current!.offsetWidth + 14;
@@ -629,7 +571,7 @@ function Question({
     const el = card.current;
     if (drawn === undefined || !el) return;
     // under its words, and whole
-    const column = band.current!.parentElement!.getBoundingClientRect();
+    const column = band.current!.closest(".panel")!.getBoundingClientRect();
     const note = band.current!.querySelector(`[data-group="${thread}"] .band-asks`)!.getBoundingClientRect();
     const [w, h] = [el.offsetWidth, el.offsetHeight];
     const top = band.current!.getBoundingClientRect().top;

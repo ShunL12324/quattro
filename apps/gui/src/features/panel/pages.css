@@ -1,0 +1,26 @@
+/* A detail page (DetailPage.tsx) takes the place of the chat. */
+.chat-pages {
+  display: contents;
+}
+
+/* The chat keeps its size, its place and its draft under a page, out of sight and out of reach. */
+.desktop[data-page] .main-body:has(> .chat-pages) > .conversation {
+  visibility: hidden;
+}
+
+.chat-pages > .detail-page {
+  inset: var(--under-head) 0 0;
+  width: auto;
+  min-width: 0;
+  border-radius: 0;
+  background: var(--surface-column);
+  box-shadow: none;
+  animation: appear var(--fade) var(--ease);
+
+  --behind: var(--surface-column);
+}
+
+.chat-pages > .detail-page > .page-head {
+  height: var(--row-l);
+  padding: 0 var(--u6);
+}

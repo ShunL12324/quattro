@@ -498,7 +498,6 @@ mod tests {
             db.create_member(g.id, "kai", false, &claude).unwrap();
             g
         };
-        app.set_thread_tasks(main.id, true).unwrap();
         let to = crate::work::To { title: "Links".into(), goal: "They work.".into(), ..Default::default() };
         let thread = app.open_thread(main.id, "lead", &to).unwrap();
         let card = app.create_card(thread.id, "lead", "Links", "", Some("kai"), None, &[]).unwrap().id;

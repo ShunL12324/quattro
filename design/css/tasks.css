@@ -1,6 +1,4 @@
 .panel {
-  /* the tabs' least height when the divider gives the members more (PanelSplit.tsx) */
-  --tabs-min: 180px;
   grid-area: 1/2;
   min-width: 0;
   min-height: 0;
@@ -32,50 +30,40 @@
   container-type: inline-size;
   min-height: 0;
 }
-/* Space outside the scroll port leaves the last name fully visible. */
+.team-surface {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+/* The office, or the members in its place: the same height, so nothing below moves. */
+.team-body {
+  height: clamp(220px, 32vh, 300px);
+}
+.team-body:has(> .band.is-flat) {
+  height: auto;
+}
 .team-list {
-  margin-block-start: var(--panel-pad);
+  position: relative;
+  height: 100%;
   padding-block: 0;
   padding-inline-end: var(--u1);
   overflow: auto;
   overflow-anchor: none;
 }
-.team-surface {
-  display: grid;
+/* Tasks and tabs share what the office leaves, half each until the divider says otherwise. */
+.tasks-view {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
-  overflow: clip;
-  flex: none;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  max-height: 68%;
+  border-top: var(--divider-column);
 }
-/* a height set with the divider: the members may take what the tabs leave, their minimum kept
-   (also when the window gets shorter) */
-[data-team-sized] .team-surface {
-  max-height: calc(100% - var(--tabs-min));
+.tasks-view > .panel-tab {
+  padding-inline: var(--panel-pad);
+  container-type: inline-size;
 }
-/* Show whole rows up to the panel limit. A manual split follows the pointer exactly. */
-.team-surface > .team-list {
-  --available: calc(100% - var(--panel-pad));
-  height: var(--team-size, auto);
-  max-height: min(var(--available), 10 * var(--panel-row));
-}
-@supports (height: round(down, 9px, 2px)) {
-  .team-surface > .team-list {
-    max-height: min(round(down, var(--available), var(--panel-row)), 10 * var(--panel-row));
-  }
-}
-[data-team-sized] .team-surface > .team-list {
-  max-height: var(--available);
-}
-/* the tabs have the panel's height: only who needs the boss is left above them */
-.panel[data-folded] .team-list {
-  height: auto;
-  max-height: calc(3 * var(--panel-row));
-}
-.panel[data-folded] .team-surface {
-  max-height: none;
-}
-/* The divider between the members and the tabs: a line that takes a drag (10 px tall), shown on
+/* The divider between the tasks and the tabs: a line that takes a drag (10 px tall), shown on
    hover and while moved or focused. */
 .panel-split {
   position: relative;
@@ -112,8 +100,14 @@
   box-shadow: var(--edge-pane);
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 0;
   gap: var(--xs);
+}
+:root[style*="--tabs-size"] .work-list {
+  flex: 0 1 var(--tabs-size);
+}
+.panel[data-folded] .work-list {
+  flex: none;
 }
 .work-list > .seg,
 .panel-content,
@@ -139,11 +133,6 @@
   margin: 0;
   font: var(--item);
   color: var(--text-1);
-}
-/* Only the rows scroll. The member count and Add button stay in view. */
-.team-surface > .section-title {
-  margin: var(--panel-pad) var(--panel-pad) 0;
-  padding: 0 0 0 var(--panel-inset);
 }
 .section-caption {
   flex: 1;
@@ -515,7 +504,9 @@
   font-weight: var(--weight-medium);
 }
 /* One travelling surface sits underneath a full-size tab while its label stays still. */
-.work-list > .seg:not([data-sliding]) button[aria-pressed="true"]:not(:disabled),
+.work-list
+  > .seg:not([data-sliding])
+  button[aria-pressed="true"]:not(:disabled),
 .work-list > .seg > .thumb {
   background: var(--surface-tab);
   box-shadow: var(--depth-tab);
@@ -704,13 +695,17 @@
   font-weight: var(--weight-regular);
   color: var(--ink);
 }
-.board-stage[data-stage="todo"] .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
+.board-stage[data-stage="todo"]
+  .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
   color: var(--muted);
 }
-.board-stage[data-stage="done"] .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
+.board-stage[data-stage="done"]
+  .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
   color: var(--dim);
 }
-.board-stage:not([data-stage="doing"]) .task-body:not(:hover, :focus-visible, [aria-current="page"]) .av {
+.board-stage:not([data-stage="doing"])
+  .task-body:not(:hover, :focus-visible, [aria-current="page"])
+  .av {
   opacity: 0.82;
 }
 .task-ring-box {
@@ -1265,7 +1260,11 @@
 }
 .fold.is-tall:not(.is-open) .fold-clip {
   cursor: pointer;
-  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--task-fold-fade)), transparent);
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - var(--task-fold-fade)),
+    transparent
+  );
 }
 .fold-toggle {
   justify-self: start;

@@ -6,17 +6,13 @@ use std::path::Path;
 use crate::model::{BOSS, Card, Group, Member, Message, Said, SaidKind, ThreadWork};
 
 const PLAYBOOK: &str = include_str!("../prompts/playbook.md");
+/// What an owner and the lead share: about the boss, other projects, IM channels and the board.
 const LEAD: &str = include_str!("../prompts/lead.md");
-/// How work goes, for everyone: where it is given out as cards, or (`TASKS`) where threads are tasks.
-const CARDS: &str = include_str!("../prompts/cards.md");
-/// Where threads are tasks (crate::work): for everyone; for who answers for a thread; and, instead
-/// of the lead's duties, for the lead in the main chat.
+/// How work goes, for everyone (crate::work); then for who answers for a thread, and for the lead in
+/// Headquarters.
 const TASKS: &str = include_str!("../prompts/tasks.md");
 const OWNER: &str = include_str!("../prompts/owner.md");
-const FRONT_DESK: &str = include_str!("../prompts/front-desk.md");
-/// Where the part of the lead's duties begins that they keep: about the boss, other projects and IM
-/// channels; and where the board's begins, which the front desk has no use for.
-const KEPT: (&str, &str) = ("## Asking the boss", "## Board basics");
+const HEADQUARTERS: &str = include_str!("../prompts/headquarters.md");
 
 const USAGE: &str = include_str!("../prompts/guide-usage.md");
 
@@ -58,20 +54,15 @@ pub fn worktrees_dir(cwd: &str) -> String {
     parent.join(format!("{name}.worktrees")).to_string_lossy().replace('\\', "/")
 }
 
-/// Standing rules for a member: playbook, how work goes in this project, lead duties, custom instructions.
+/// Standing rules for a member: playbook, how work goes, lead duties, custom instructions.
 pub fn system(v: &Vars) -> String {
     let mut s = v.render(PLAYBOOK);
-    let tasks = v.group.thread_tasks;
-    s.push_str(&v.render(if tasks { TASKS } else { CARDS }));
+    s.push_str(&v.render(TASKS));
     if v.member.is_lead {
         s.push('\n');
-        let desk = v.group.project.is_none();
-        let kept = &LEAD[LEAD.find(KEPT.0).unwrap_or(0)..];
-        s.push_str(&match (tasks, desk) {
-            (false, _) => v.render(LEAD),
-            (true, false) => v.render(OWNER) + "\n" + &v.render(kept),
-            (true, true) => v.render(FRONT_DESK) + &v.render(&kept[..kept.find(KEPT.1).unwrap_or(kept.len())]),
-        });
+        s.push_str(&v.render(if v.group.project.is_some() { OWNER } else { HEADQUARTERS }));
+        s.push('\n');
+        s.push_str(&v.render(LEAD));
     }
     let custom = v.member.instructions.trim();
     if !custom.is_empty() {
@@ -321,19 +312,19 @@ pub struct Wake<'a> {
     pub library: Option<String>,
     /// For the lead: how the work stands (crate::right_now).
     pub right_now: Option<String>,
-    /// Where threads are tasks: how this one stands; in the main chat, for its lead: every open one.
+    /// How this thread stands; in Headquarters, for the lead: every open one.
     pub work: Vec<(i64, String, ThreadWork)>,
     /// For a thread's owner: the threads opened in the same turn as it (Store::opened_with).
     pub beside: Vec<String>,
-    /// For a front desk that starts afresh: what it needs to know (crate::desk).
+    /// For a lead in Headquarters who starts afresh: what it needs to know (crate::desk).
     pub memory: Option<String>,
 }
 
-/// One thread that is a task: its number and title, and how it stands.
+/// One thread: its number and title, and how it stands.
 pub fn format_work(id: i64, title: &str, w: &ThreadWork) -> String {
     let mut s = format!("#{id} {title} · {} · owner {}", w.state, w.owner);
     if w.steps.total > 0 {
-        s.push_str(&format!(" · {} of {} steps done", w.steps.done, w.steps.total));
+        s.push_str(&format!(" · {} of {} tasks done", w.steps.done, w.steps.total));
     }
     if !w.waiting_on.is_empty() {
         let on: Vec<String> = w.waiting_on.iter().map(|t| format!("#{t}")).collect();
@@ -366,10 +357,10 @@ pub fn format_beside(t: &Group, w: &ThreadWork) -> String {
 /// Open threads told in full in a wake-up.
 const OPEN_THREADS: usize = 12;
 
-/// The task a thread is, or the open threads as the front desk sees them.
+/// How the thread stands, or the open threads as the lead in Headquarters sees them.
 fn work(w: &Wake) -> String {
     if w.group.project.is_none() {
-        // those that may need the front desk first; the rest are in `quattro now`
+        // those that may need the lead first; the rest are in `quattro now`
         let turn = |s: &str| ["stopped", "asks", "idle", "waits"].iter().position(|x| *x == s).unwrap_or(9);
         let mut threads: Vec<_> = w.work.iter().collect();
         threads.sort_by_key(|(id, _, k)| (turn(&k.state), *id));
@@ -381,7 +372,7 @@ fn work(w: &Wake) -> String {
         return format!("## Open threads\n{}\n", if list.is_empty() { "(none)\n" } else { &list });
     }
     let Some((id, title, k)) = w.work.first() else { return String::new() };
-    let mut s = format!("## This task\n{}\n", format_work(*id, title, k));
+    let mut s = format!("## This thread\n{}\n", format_work(*id, title, k));
     if w.for_lead {
         s.push_str("You are its owner: you answer for it.\n");
         if k.goal.is_empty() {
@@ -429,7 +420,7 @@ pub fn wake(w: &Wake) -> String {
     if w.group.project.is_some() {
         s.push_str(&thread(w));
     }
-    if w.group.thread_tasks && (w.for_lead || w.group.project.is_some()) {
+    if w.for_lead || w.group.project.is_some() {
         s.push_str(&work(w));
     }
     if let Some(m) = &w.memory {
@@ -600,7 +591,7 @@ mod tests {
 
     fn group() -> Group {
         Group {
-            thread_tasks: false,
+            thread_tasks: true,
             id: 1,
             name: "g".into(),
             cwd: "/p".into(),
@@ -646,7 +637,7 @@ mod tests {
         };
         let new = Group { project: Some(1), title: Some("Footer".into()), titled: false, ..group() };
         let titled = Group { titled: true, ..new.clone() };
-        assert!(!of(&group(), true).contains("thread"));
+        assert!(!of(&group(), false).contains("thread") && !of(&group(), true).contains("This is a thread"));
         assert!(of(&new, false).contains("This is a thread") && !of(&new, false).contains("quattro thread"));
         assert!(of(&new, true).contains("quattro thread title") && of(&new, true).contains("quattro thread close"));
         assert!(!of(&titled, true).contains("quattro thread title"));
@@ -657,39 +648,33 @@ mod tests {
     fn a_threads_title_is_not_in_the_system_prompt() {
         let m = member(true);
         let of = |g: &Group| system(&Vars { member: &m, group: g, scratch: "/s" });
-        let main = of(&group());
+        let untitled = of(&Group { project: Some(1), ..group() });
         for (title, name) in [("Footer", "g · Footer"), ("Footer", "g · Footer (2)"), ("a · b", "g · a · b")] {
-            assert_eq!(of(&Group { project: Some(1), title: Some(title.into()), name: name.into(), ..group() }), main);
+            let g = Group { project: Some(1), title: Some(title.into()), name: name.into(), ..group() };
+            assert_eq!(of(&g), untitled);
         }
     }
 
-    /// Where threads are tasks: everyone's rules, the front desk's brief in the main chat, the
-    /// owner's in a thread; elsewhere the rules for cards instead, never both.
+    /// Everyone's rules; then the lead's brief in Headquarters, the owner's in a thread.
     #[test]
-    fn who_answers_for_a_task_has_a_brief_of_their_own() {
-        let of = |lead: bool, project: Option<i64>, thread_tasks: bool| {
-            let m = member(lead);
-            system(&Vars { member: &m, group: &Group { thread_tasks, project, ..group() }, scratch: "/s" })
+    fn who_answers_for_the_work_has_a_brief_of_their_own() {
+        let of = |lead: bool, project: Option<i64>| {
+            system(&Vars { member: &member(lead), group: &Group { project, ..group() }, scratch: "/s" })
         };
         let headings = |s: &str| -> Vec<String> {
             s.lines().filter_map(|l| l.strip_prefix("## ")).skip(4).map(String::from).collect()
         };
-        let about = ["Asking the boss", "Cross-group coordination", "IM channels"];
-        let tasks = "Threads are the tasks";
-        let cards = "Cards";
-        assert_eq!(headings(&of(false, Some(1), true)), [tasks]);
-        assert_eq!(headings(&of(true, None, true)), [&[tasks, "Headquarters"][..], &about].concat());
-        let owner = [&[tasks, "Answering for this thread"][..], &about, &["Board basics"]].concat();
-        assert_eq!(headings(&of(true, Some(1), true)), owner);
-        assert_eq!(headings(&of(false, Some(1), false)), [cards]);
-        let lead = [&[cards, "Leading the team"][..], &about, &["Board basics"]].concat();
-        assert_eq!(headings(&of(true, None, false)), lead);
-        assert_eq!(of(true, None, false), of(true, Some(1), false));
-        for s in [of(true, None, true), of(true, Some(1), true)] {
+        let both = ["Asking the boss", "Cross-group coordination", "IM channels", "Board basics"];
+        let tasks = "Threads and tasks";
+        assert_eq!(headings(&of(false, None)), [tasks]);
+        assert_eq!(of(false, Some(1)), of(false, None));
+        assert_eq!(headings(&of(true, None)), [&[tasks, "Headquarters"][..], &both].concat());
+        assert_eq!(headings(&of(true, Some(1))), [&[tasks, "Answering for this thread"][..], &both].concat());
+        for s in [of(true, None), of(true, Some(1))] {
             assert!(!s.contains("{{") && non_english(&s).is_none());
         }
 
-        // the wake-up: the front desk sees every open thread, a member in a thread its own
+        // the wake-up: the lead sees every open thread, a member in a thread its own
         let work = ThreadWork {
             goal: "It is right.".into(),
             owner: "kai".into(),
@@ -703,7 +688,7 @@ mod tests {
             to_boss: None,
         };
         let m = member(true);
-        let g = Group { thread_tasks: true, ..group() };
+        let g = group();
         let of = |g: &Group, for_lead: bool| {
             wake(&Wake {
                 group: g,
@@ -724,33 +709,26 @@ mod tests {
                 memory: None,
             })
         };
-        let line = "#5 Footer · working · owner kai · 1 of 4 steps done · waits on thread #7\n  goal: It is right.";
+        let line = "#5 Footer · working · owner kai · 1 of 4 tasks done · waits on thread #7\n  goal: It is right.";
         assert!(of(&g, true).contains(&format!("## Open threads\n- {line}")));
         assert!(!of(&g, false).contains("Open threads"));
         let thread = Group { project: Some(1), ..g.clone() };
-        assert!(of(&thread, false).contains(&format!("## This task\n{line}")));
+        assert!(of(&thread, false).contains(&format!("## This thread\n{line}")));
         assert!(of(&thread, true).contains("You are its owner"));
         assert!(of(&thread, true).contains(&format!("\n{BESIDE}\n- #6 Header\n")));
         assert!(!of(&thread, false).contains(BESIDE) && !of(&g, true).contains(BESIDE));
     }
 
     /// What cannot be taken back, whose work it is, secrets and what is visible: told to everyone,
-    /// whichever way the project works, together with who brings a decision to the boss.
+    /// in Headquarters and in a thread, together with who brings a decision to the boss.
     #[test]
     fn everyone_is_told_what_stays_fixed() {
-        for (lead, project, thread_tasks) in [
-            (false, None, false),
-            (true, None, false),
-            (false, Some(1), true),
-            (true, Some(1), true),
-            (true, None, true),
-        ] {
-            let m = member(lead);
-            let s = system(&Vars { member: &m, group: &Group { thread_tasks, project, ..group() }, scratch: "/s" });
+        for (lead, project) in [(false, None), (true, None), (false, Some(1)), (true, Some(1))] {
+            let s = system(&Vars { member: &member(lead), group: &Group { project, ..group() }, scratch: "/s" });
             for said in
                 ["Only `quattro say`", "What cannot be undone", "you did not make", "Secrets", "only the boss can"]
             {
-                assert!(s.contains(said), "{said} (lead: {lead}, thread: {project:?}, tasks: {thread_tasks})");
+                assert!(s.contains(said), "{said} (lead: {lead}, thread: {project:?})");
             }
         }
     }
@@ -764,7 +742,6 @@ mod tests {
             assert!(!s.contains("{{"), "unfilled placeholder (lead: {lead})");
             assert!(s.contains("quattro say --file PATH") && s.contains("posted #N"));
             assert!(!s.contains("<<'EOF'"));
-            assert_eq!(s.contains("## Leading the team"), lead);
             assert_eq!(s.contains("## Asking the boss"), lead);
             assert_eq!(s.contains("## Board basics"), lead);
             assert_eq!(s.contains("quattro guide board|worktree|usage|recruit"), lead);

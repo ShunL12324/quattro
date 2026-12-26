@@ -15,7 +15,6 @@ import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { useDuration } from "../runs/format";
-import { useStepWords } from "../tasks/useTaskText";
 
 const orFail = (p: Promise<unknown> | undefined) => void p?.catch((e: unknown) => actions.fail(errorText(e)));
 
@@ -30,7 +29,7 @@ export function Failure({
   failed: NoticeParams["turn_failed"];
   rowRef: RefObject<HTMLDivElement | null>;
 }) {
-  const t = useStepWords(useTranslation(["chat", "common"]).t, groupId);
+  const { t } = useTranslation(["chat", "common"]);
   const duration = useDuration();
   const { member, run, seconds, card } = failed;
   const team = useTeam(groupId);
