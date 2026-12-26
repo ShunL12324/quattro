@@ -1,12 +1,13 @@
 // Motion primitives of the design system (design/js/kit.js, flow.js, choreography.js), typed for
 // the app. Native Web Animations timed by the CSS motion tokens of design/css/tokens.css:
 //   durations  --touch 80 · --fade 140 · --step 200 · --shift 240 · --beat 42 (stagger)
-//   easings    --ease (arrive) · --settle (settle in, no overshoot) · --flow (travel) · --cross (cross-fade)
+//   easings    --ease (comes to rest) · --flow (goes from one place to another) · --exit (leaves)
+//              (--settle and --cross are older names of --ease and --flow)
 // Nothing springs back past its end: no overshoot curves anywhere.
 // Reduced motion is the app's motion setting (<html data-motion>, "full" by default), not the OS.
 
 export type Duration = "touch" | "fade" | "step" | "shift" | number;
-export type Easing = "ease" | "settle" | "flow" | "cross";
+export type Easing = "ease" | "flow" | "exit" | "settle" | "cross";
 
 const root = () => document.documentElement;
 
@@ -63,7 +64,7 @@ export const delay = (duration: Duration) =>
  * Arrives into place: fades in from a small offset. No blur: an animated filter keeps the whole
  * animation off the compositor, about 50 ms of main thread for each step of a member (#card-1074).
  */
-export const arrive = (el: Element | null | undefined, dx = 0, dy = 8, lag = 0) =>
+export const arrive = (el: Element | null | undefined, dx = 0, dy = 4, lag = 0) =>
   animate(
     el,
     [
@@ -87,12 +88,6 @@ export const reveal = (el: Element | null | undefined, lag = 0) =>
     "ease",
     lag,
   );
-
-/** Rows arriving one after another; the stagger stops growing after the sixth row. */
-export function cascade(els: Iterable<Element>, lag = 0) {
-  if (reduced()) return;
-  [...els].forEach((el, i) => arrive(el, 0, 9, lag + Math.min(i, 6) * 32));
-}
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 

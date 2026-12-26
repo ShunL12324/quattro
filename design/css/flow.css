@@ -82,23 +82,19 @@
   transition-duration: var(--fade);
 }
 @supports (interpolate-size: allow-keywords) {
-  details:not(.moving *)::details-content {
+  details::details-content {
     interpolate-size: allow-keywords;
     block-size: 0;
     overflow: clip;
     opacity: 0;
     transition:
       block-size var(--shift) var(--flow),
-      opacity var(--fade),
+      opacity var(--fade) var(--ease),
       content-visibility var(--shift) allow-discrete;
   }
-  details[open]:not(.moving *)::details-content {
+  details[open]::details-content {
     block-size: auto;
     opacity: 1;
-    transition-delay: 0ms, 65ms, 0ms;
-  }
-  details[open] > :not(summary) {
-    animation: none;
   }
   [data-motion="reduce"] details::details-content {
     transition: none !important;

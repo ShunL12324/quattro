@@ -753,79 +753,83 @@ export function Settings() {
             </div>
           </aside>
           <section className="settings-body" role="tabpanel" aria-label={t(`sections.${section}`)}>
-            <h2>{t(`sections.${section}`)}</h2>
-            {section === "appearance" && (
-              <div className="stack">
-                <ThemeCards value={prefs.theme} onChange={(v) => setPref("theme", v)} />
-                <Row title={t("appearance.language")}>
-                  <Select
-                    label={t("appearance.language")}
-                    value={prefs.locale}
-                    onChange={(v) => setPref("locale", v as LocalePref)}
-                    items={[
-                      { id: "system", label: t("appearance.followSystem"), tag: resolved },
-                      // each language by its own name, never translated (a wrong pick can always be undone)
-                      ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
-                    ]}
-                  />
-                </Row>
-                <Row
-                  title={t("appearance.uiSize")}
-                  help={t("appearance.uiSizeHelp", { min: UI_SIZE_MIN, max: UI_SIZE_MAX, def: DEFAULT_UI_SIZE })}
-                >
-                  <PxStepper
-                    label={t("appearance.uiSize")}
-                    value={prefs.uiSize}
-                    min={UI_SIZE_MIN}
-                    max={UI_SIZE_MAX}
-                    defaultValue={DEFAULT_UI_SIZE}
-                    onChange={(v) => setPref("uiSize", v)}
-                  />
-                </Row>
-                <Row
-                  title={t("appearance.chatSize")}
-                  help={t("appearance.chatSizeHelp", {
-                    min: CHAT_SIZE_MIN,
-                    max: CHAT_SIZE_MAX,
-                    def: DEFAULT_CHAT_SIZE,
-                  })}
-                >
-                  <PxStepper
-                    label={t("appearance.chatSize")}
-                    value={prefs.chatSize}
-                    min={CHAT_SIZE_MIN}
-                    max={CHAT_SIZE_MAX}
-                    defaultValue={DEFAULT_CHAT_SIZE}
-                    onChange={(v) => setPref("chatSize", v)}
-                  />
-                </Row>
-                <Row title={t("appearance.reduceMotion")} help={t("appearance.motionHelp")}>
-                  <Toggle
-                    on={prefs.motion === "reduce"}
-                    onChange={(on) => setPref("motion", on ? "reduce" : "full")}
-                    label={t("appearance.reduceMotion")}
-                  />
-                </Row>
-              </div>
-            )}
-            {section === "notifications" && <NotificationsSection />}
-            {section === "channels" && <ChannelsSection />}
-            {section === "remote" && <RemoteView />}
-            {section === "updates" && <UpdateSection version={version} />}
-            {section === "about" && <AboutSection version={version} daemon={daemon} base={api?.base} />}
-            {section === "engines" && (
-              <EnginesSection engines={engines} onRecheck={checkEngines} onChanged={enginesChanged} />
-            )}
+            <div className="settings-head">
+              <h2>{t(`sections.${section}`)}</h2>
+              <button
+                type="button"
+                className="ib settings-close"
+                aria-label={t("common:action.close")}
+                {...tip(t("common:action.close"))}
+                onClick={close}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <div className="settings-content">
+              {section === "appearance" && (
+                <div className="stack">
+                  <ThemeCards value={prefs.theme} onChange={(v) => setPref("theme", v)} />
+                  <Row title={t("appearance.language")}>
+                    <Select
+                      label={t("appearance.language")}
+                      value={prefs.locale}
+                      onChange={(v) => setPref("locale", v as LocalePref)}
+                      items={[
+                        { id: "system", label: t("appearance.followSystem"), tag: resolved },
+                        // each language by its own name, never translated (a wrong pick can always be undone)
+                        ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
+                      ]}
+                    />
+                  </Row>
+                  <Row
+                    title={t("appearance.uiSize")}
+                    help={t("appearance.uiSizeHelp", { min: UI_SIZE_MIN, max: UI_SIZE_MAX, def: DEFAULT_UI_SIZE })}
+                  >
+                    <PxStepper
+                      label={t("appearance.uiSize")}
+                      value={prefs.uiSize}
+                      min={UI_SIZE_MIN}
+                      max={UI_SIZE_MAX}
+                      defaultValue={DEFAULT_UI_SIZE}
+                      onChange={(v) => setPref("uiSize", v)}
+                    />
+                  </Row>
+                  <Row
+                    title={t("appearance.chatSize")}
+                    help={t("appearance.chatSizeHelp", {
+                      min: CHAT_SIZE_MIN,
+                      max: CHAT_SIZE_MAX,
+                      def: DEFAULT_CHAT_SIZE,
+                    })}
+                  >
+                    <PxStepper
+                      label={t("appearance.chatSize")}
+                      value={prefs.chatSize}
+                      min={CHAT_SIZE_MIN}
+                      max={CHAT_SIZE_MAX}
+                      defaultValue={DEFAULT_CHAT_SIZE}
+                      onChange={(v) => setPref("chatSize", v)}
+                    />
+                  </Row>
+                  <Row title={t("appearance.reduceMotion")} help={t("appearance.motionHelp")}>
+                    <Toggle
+                      on={prefs.motion === "reduce"}
+                      onChange={(on) => setPref("motion", on ? "reduce" : "full")}
+                      label={t("appearance.reduceMotion")}
+                    />
+                  </Row>
+                </div>
+              )}
+              {section === "notifications" && <NotificationsSection />}
+              {section === "channels" && <ChannelsSection />}
+              {section === "remote" && <RemoteView />}
+              {section === "updates" && <UpdateSection version={version} />}
+              {section === "about" && <AboutSection version={version} daemon={daemon} base={api?.base} />}
+              {section === "engines" && (
+                <EnginesSection engines={engines} onRecheck={checkEngines} onChanged={enginesChanged} />
+              )}
+            </div>
           </section>
-          <button
-            type="button"
-            className="ib settings-close"
-            aria-label={t("common:action.close")}
-            {...tip(t("common:action.close"))}
-            onClick={close}
-          >
-            <Icon name="close" size={18} />
-          </button>
         </div>
       </div>
     </DialogLayer>

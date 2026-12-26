@@ -232,13 +232,13 @@ summary:active {
   box-shadow: var(--depth-control-busy);
 }
 .btn[data-status="busy"] .ic-stage-active {
-  animation: turn 840ms linear infinite;
+  animation: turn var(--spin) linear infinite;
 }
 .btn[data-status="busy"] span {
   color: transparent;
   /* stylelint-disable-next-line quattro/surface-roles -- the light that runs through the words */
   background: linear-gradient(105deg, var(--dim) 28%, var(--ink) 48%, var(--dim) 66%) 100% 0 / 300% 100% text;
-  animation: sweep 0.86s var(--cross) both;
+  animation: sweep var(--spin) var(--flow) both;
 }
 .btn[data-status="success"] {
   background: transparent;
@@ -255,22 +255,6 @@ summary:active {
 @keyframes sweep {
   to {
     background-position: 0 0;
-  }
-}
-
-@supports (interpolate-size: allow-keywords) {
-  details {
-    interpolate-size: allow-keywords;
-  }
-  details::details-content {
-    block-size: 0;
-    overflow: clip;
-    transition:
-      block-size var(--reveal) var(--cross),
-      content-visibility var(--reveal) allow-discrete;
-  }
-  details[open]::details-content {
-    block-size: auto;
   }
 }
 
@@ -318,7 +302,7 @@ summary:active {
 /* Only a pending decision count can use the solid signal. Unread counts are neutral. */
 .pin .pill.count {
   background: var(--dot-signal);
-  color: #191919;
+  color: var(--on-signal);
   padding-inline: var(--u3);
 }
 .tag.bad {
@@ -444,7 +428,7 @@ summary:active {
   background-color: var(--surface-key-press);
 }
 .toggle:disabled {
-  opacity: 0.47;
+  opacity: var(--disabled);
 }
 
 /* ------------------------------------------------------------------ checkbox */
@@ -564,9 +548,6 @@ details > summary {
 }
 details[open] > summary .ic-chevron-right {
   rotate: 90deg;
-}
-details[open] > :not(summary) {
-  animation: arrive var(--move) var(--ease);
 }
 summary .ic-chevron-right {
   transition: rotate var(--move) var(--ease);
@@ -771,23 +752,6 @@ summary .ic-chevron-right {
   overflow: visible;
   color: var(--ink);
   font: var(--label);
-  --menu-offset: 0 calc(-1 * var(--u2));
-  animation: menu-arrive var(--fade) var(--ease);
-}
-.action-pop[data-above] {
-  --menu-offset: 0 var(--u2);
-}
-.action-pop.is-submenu {
-  --menu-offset: calc(-1 * var(--u2)) 0;
-}
-.action-pop.is-submenu.reverse {
-  --menu-offset: var(--u2) 0;
-}
-@keyframes menu-arrive {
-  from {
-    translate: var(--menu-offset);
-    opacity: 0;
-  }
 }
 .action-pop .menu-item {
   width: 100%;
@@ -812,6 +776,7 @@ summary .ic-chevron-right {
   color: var(--dim);
 }
 .action-pop .menu-check {
+  flex: none;
   color: var(--ink);
 }
 .action-pop .menu-item .menu-meta {
@@ -820,6 +785,20 @@ summary .ic-chevron-right {
   gap: var(--u2);
   font: var(--meta);
   color: var(--dim);
+}
+/* The name comes first: a long note beside it is the one that is cut. */
+.action-pop .menu-item:has(.menu-note) {
+  grid-template-columns: auto auto minmax(30%, 1fr);
+}
+.action-pop .menu-item:has(.menu-note) .menu-meta {
+  justify-content: flex-end;
+  min-width: 0;
+}
+.action-pop .menu-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .action-pop .kbd {
   color: var(--dim);
@@ -913,6 +892,7 @@ summary .ic-chevron-right {
   flex: none;
   display: grid;
   color: var(--muted);
+  transition: rotate var(--step) var(--ease);
 }
 .select-trigger:is(:hover, [aria-expanded="true"]) .select-chev {
   color: var(--ink);
@@ -962,7 +942,6 @@ summary .ic-chevron-right {
 }
 .select-menu {
   width: 100%;
-  transform-origin: top center;
 }
 .select-pop .select-menu {
   display: flex;
@@ -971,6 +950,8 @@ summary .ic-chevron-right {
 }
 .select-menu .menu-list {
   overflow: hidden auto;
+  /* as in every other list: the marked row ends as far from the edge on both sides */
+  scrollbar-width: none;
   min-height: 0;
 }
 .select-menu .menu-item {
@@ -1131,6 +1112,24 @@ summary .ic-chevron-right {
   border: none;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+/* it comes and goes in its place */
+.info-tip[popover] {
+  opacity: 0;
+  transition:
+    opacity var(--touch) var(--exit),
+    display var(--touch) allow-discrete,
+    overlay var(--touch) allow-discrete;
+}
+.info-tip:popover-open {
+  opacity: 1;
+  transition-duration: var(--fade);
+  transition-timing-function: var(--ease);
+}
+@starting-style {
+  .info-tip:popover-open {
+    opacity: 0;
+  }
 }
 .tooltip {
   display: inline-flex;
