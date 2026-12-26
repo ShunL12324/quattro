@@ -152,6 +152,7 @@ export function DialogLayer({
 export function Dialog({
   title,
   lead,
+  heading,
   tools,
   onClose,
   children,
@@ -163,6 +164,8 @@ export function Dialog({
   title: string;
   /** Optional leading icon/badge in the title row (e.g. Confirm's danger sign). */
   lead?: ReactNode;
+  /** What stands in the title row in place of the title's words (who a window is about). */
+  heading?: ReactNode;
   /** Small tools in the title row, before the close button (a detail's copy, more). */
   tools?: ReactNode;
   focusField?: boolean;
@@ -185,14 +188,15 @@ export function Dialog({
     <DialogLayer title={title} onClose={onClose} focusField={focusField}>
       <div className="sheet-dialog" data-dialog={name} style={width ? { width } : undefined}>
         <div className="spread modal-title">
-          {lead ? (
-            <div className="line modal-title-lead">
-              {lead}
+          {heading ??
+            (lead ? (
+              <div className="line modal-title-lead">
+                {lead}
+                <h2 className="clip">{title}</h2>
+              </div>
+            ) : (
               <h2 className="clip">{title}</h2>
-            </div>
-          ) : (
-            <h2 className="clip">{title}</h2>
-          )}
+            ))}
           <span className="line modal-title-tools">
             {tools}
             <button className="tool" aria-label={t("action.close")} {...tip(t("action.close"))} onClick={onClose}>

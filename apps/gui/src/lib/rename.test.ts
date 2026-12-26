@@ -21,8 +21,7 @@ it("a renamed member keeps its place in its chat, and only there", () => {
       "1:opus": { group_id: 1, member: "opus" },
       "2:opus": { group_id: 2, member: "opus" },
     } as unknown as Record<string, Run>,
-    active: 1,
-    focusMember: "opus",
+    member: { name: "opus", group: 1 },
   };
   const now = { ...s, ...renamed(s, 1, "opus", "noa") };
   expect(now.messages[1].map((m) => [m.sender, m.mentions, m.text])).toEqual([
@@ -30,7 +29,7 @@ it("a renamed member keeps its place in its chat, and only there", () => {
     ["boss", ["kai", "noa"], "@opus hi"],
   ]);
   expect([now.members[1][0].name, now.members[2][0].name]).toEqual(["noa", "opus"]);
-  expect([now.cards[1][0].assignee, now.cards[1][0].created_by, now.focusMember]).toEqual(["noa", "lead", "noa"]);
+  expect([now.cards[1][0].assignee, now.cards[1][0].created_by, now.member?.name]).toEqual(["noa", "lead", "noa"]);
   expect(Object.keys(now.liveRuns).sort()).toEqual(["1:noa", "2:opus"]);
   expect(now.groups[0].work).toEqual({ owner: "kai", holders: ["noa"] });
   expect([now.groups[0].at_work, now.groups[0].last_line?.who, now.groups[1].at_work]).toEqual([

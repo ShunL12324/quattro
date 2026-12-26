@@ -20,7 +20,6 @@ import { ChatMenu, ThreadHeading } from "./Threads";
 export function GroupHeader() {
   const group = useStore((s) => s.groups.find((g) => g.id === s.active));
   const host = useStore((s) => (group?.host === undefined ? undefined : s.hosts.find((h) => h.id === group.host)));
-  const view = useStore((s) => s.view);
   const order = useStore((s) => s.groups.map((g) => g.id).join());
   const find = useChatFind();
   const id = group?.id;
@@ -28,13 +27,13 @@ export function GroupHeader() {
   const inner = useRef<HTMLDivElement>(null);
   const shown = useRef<number | null>(null);
 
-  // Close find when switching groups or leaving the conversation view.
+  // Close find when switching groups.
   useEffect(() => {
     const activeFind = getChatFind().groupId;
-    if (activeFind !== null && (activeFind !== id || view !== "chat")) {
+    if (activeFind !== null && activeFind !== id) {
       chatFind.close(false, false);
     }
-  }, [id, view]);
+  }, [id]);
 
   // Global Ctrl/⌘F to open in-chat find and Escape to close & return to pre-search scroll position.
   useEffect(() => {
@@ -42,7 +41,7 @@ export function GroupHeader() {
       if (e.isComposing || e.keyCode === 229) return;
       if (document.querySelector("dialog[open]")) return;
       const st = getState();
-      if (st.active === null || st.view !== "chat") return;
+      if (st.active === null) return;
       if (isFindShortcut(e, isMac)) {
         e.preventDefault();
         chatFind.open(st.active);

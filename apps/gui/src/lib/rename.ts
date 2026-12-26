@@ -8,8 +8,7 @@ interface Named {
   asks: Record<number, Message[]>;
   cards: Record<number, Card[]>;
   liveRuns: Record<string, Run>;
-  active: number | null;
-  focusMember: string | null;
+  member: { name: string; group: number } | null;
 }
 
 /** A member of a chat has another name: what the app holds of that chat, with the new one (texts stay
@@ -60,6 +59,6 @@ export function renamed(s: Named, id: number, from: string, to: string): Partial
         run.group_id === id && run.member === from ? [`${id}:${to}`, { ...run, member: to }] : [key, run],
       ),
     ),
-    focusMember: s.active === id ? now(s.focusMember) : s.focusMember,
+    member: s.member?.group === id ? { ...s.member, name: now(s.member.name) } : s.member,
   };
 }

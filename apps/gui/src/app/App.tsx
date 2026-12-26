@@ -18,9 +18,8 @@ import { Icon } from "../design";
 import { iconMotion } from "../design/helpers";
 import { ms, reduced, token } from "../design/motion";
 import { ChatView } from "../features/chat/ChatView";
-import { MemberPage } from "../features/members/MemberPage";
+import { MemberWindow } from "../features/members/MemberWindow";
 import { MachineContext, prefetchModels } from "../features/members/models";
-import { DetailPage } from "../features/panel/DetailPage";
 import { Panel } from "../features/panel/Panel";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Tasks } from "../features/tasks/Tasks";
@@ -28,7 +27,7 @@ import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { followClicks } from "../lib/clicked";
 import { actions, CACHED_VIEWS, ChatGroup, findCard, getState, useStore } from "../lib/store";
-import { projectOf, several, threadTitle } from "../lib/threads";
+import { projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
 import { NO_THREAD_COLUMN, PANEL_LIES_OVER, useMediaQuery } from "../ui/useMediaQuery";
@@ -349,8 +348,7 @@ export default function App() {
   const activeHost = useStore((s) =>
     activeGroup?.host === undefined ? undefined : s.hosts.find((h) => h.id === activeGroup.host),
   );
-  const view = useStore((s) => s.view);
-  const focusMember = useStore((s) => s.focusMember);
+  const member = useStore((s) => s.member);
   const panelOpen = useStore((s) => s.panelOpen);
   const error = useStore((s) => s.error);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
@@ -514,9 +512,8 @@ export default function App() {
   }, [error]);
 
   const head = groupsLoaded && active !== null;
-  // every detail is a page: a member's and a task's here; a file's, a diff's, a document's and
-  // the project overview from their tab
-  const memberOpen = head && view === "member" && !!focusMember;
+  // every detail is a page: a task's here; a file's, a diff's, a document's and the project overview
+  // from their tab. A member's is a window over whatever is shown
   const taskCard = useStore((s) => findCard(s, s.taskDetail));
   const hasCaption = inTauri && !isMac;
   const lights = useTrafficLightInset();
@@ -622,11 +619,11 @@ export default function App() {
       {inboxOpen && <Inbox onClose={() => setInboxOpen(false)} />}
       {/* the open detail pages */}
       <div className="page-host" />
-      {/* a member opened from a task takes its place; Back returns to the task */}
-      {memberOpen ? (
-        <MemberDetail key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
-      ) : (
-        head && taskCard && <TaskDetail key={taskCard.id} card={taskCard} />
+      {head && taskCard && <TaskDetail key={taskCard.id} card={taskCard} />}
+      {head && member && (
+        <MachineContext.Provider value={groupRef(member.group).host}>
+          <MemberWindow key={`${member.group}:${member.name}`} groupId={member.group} name={member.name} />
+        </MachineContext.Provider>
       )}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
       {appSettings && <Settings />}
@@ -661,22 +658,4 @@ function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentT
         </ChatGroup>
       </Activity>
     ));
-}
-
-/** A member's page. Opened from a task, its Back returns to the task (still open under it in the store). */
-function MemberDetail({ groupId, name }: { groupId: number; name: string }) {
-  const { t } = useTranslation("app");
-  // what it did and its session are the open thread's
-  const thread = useStore((s) => {
-    const g = s.groups.find((x) => x.id === groupId);
-    return g && several(s.groups, groupId) ? threadTitle(g) : null;
-  });
-  return (
-    <DetailPage
-      label={thread === null ? t("header.memberProfile") : t("header.memberIn", { thread })}
-      onClose={() => actions.setView("chat")}
-    >
-      <MemberPage groupId={groupId} name={name} />
-    </DetailPage>
-  );
 }

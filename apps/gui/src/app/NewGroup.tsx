@@ -56,7 +56,6 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
         // no role: the lead is named by the app, in its language
       });
       await actions.reload();
-      actions.setView("chat");
       await actions.open(g.id);
       onClose();
       // the closing dialog hands focus back to its opener; the caret belongs in the new chat

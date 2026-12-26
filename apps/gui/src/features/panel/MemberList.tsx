@@ -5,7 +5,7 @@
 // - waiting: what for and how long (only waiting on the boss stands out, and 待你决定 opens it);
 // - idle: name and role; error: the result and 重试 (only then); stopped: the result.
 // Hovering or focusing a working row shows its whole command, the steps before it and the tokens; a click or
-// Enter opens the member's page (over the panel); right-click or Shift+F10: mention, page, run log, stop.
+// Enter opens the member's window; right-click or Shift+F10: mention, window, run log, stop.
 import { type TFunction } from "i18next";
 import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -82,15 +82,14 @@ function mention(name: string) {
     const sep = d.text && !/\s$/.test(d.text) ? " " : "";
     return { text: `${d.text}${sep}@${name} ` };
   });
-  actions.setView("chat");
   requestAnimationFrame(focusComposer);
 }
 
 /** What a right-click on a member offers. */
-const menuOf = (t: TFunction<["members", "common", "chat"]>, name: string): Action[] => [
+const menuOf = (t: TFunction<["members", "common", "chat"]>, name: string, groupId?: number): Action[] => [
   { id: "mention", label: t("live.mention", { name }), icon: "at", onSelect: () => mention(name) },
-  { id: "profile", label: t("live.profile"), icon: "person", onSelect: () => actions.setView("member", name) },
-  { id: "log", label: t("live.log"), icon: "run", onSelect: () => actions.showMemberLog(name) },
+  { id: "profile", label: t("live.profile"), icon: "person", onSelect: () => actions.openMember(name, groupId) },
+  { id: "log", label: t("live.log"), icon: "run", onSelect: () => actions.showMemberLog(name, "latest", groupId) },
 ];
 
 /** Somebody at rest: the portrait and the name, in the line at the end. */
@@ -98,7 +97,7 @@ const RestingMember = memo(function RestingMember({ m, form }: { m: Member; form
   const { t } = useTranslation(["members", "common", "chat"]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const open = useStore((s) => s.view === "member" && s.focusMember === m.name);
+  const open = useStore((s) => s.member?.name === m.name);
   return (
     <>
       <button
@@ -109,7 +108,7 @@ const RestingMember = memo(function RestingMember({ m, form }: { m: Member; form
         {...tip(
           [nameAndTitle(m), roleLabel(m), m.status === "stopped" ? t("list.stopped") : ""].filter(Boolean).join(" · "),
         )}
-        onClick={() => actions.setView("member", m.name)}
+        onClick={() => actions.openMember(m.name)}
         onContextMenu={(e) => {
           e.preventDefault();
           setMenu({ x: e.clientX, y: e.clientY });
@@ -155,8 +154,8 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
   const row = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
-  // its page is open (over the panel): the row stays marked meanwhile
-  const profiled = useStore((s) => s.view === "member" && s.focusMember === m.name);
+  // its window is open: the row stays marked meanwhile
+  const profiled = useStore((s) => s.member?.name === m.name);
   // a decision without a card: the question it asked
   const ask = useStore((s) =>
     waiting?.kind === "boss" && waiting.card === null
@@ -173,7 +172,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
       setBusy(false);
     }
   };
-  const open = () => actions.setView("member", m.name);
+  const open = () => actions.openMember(m.name, groupId);
   // 待你决定: the card it waits on, or the question it asked
   const decide = () => {
     if (waiting?.card != null) actions.openCard(waiting.card);
@@ -181,7 +180,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
     else if (getState().active !== groupId) void actions.open(groupId);
     else open();
   };
-  const contextItems = menuOf(t, m.name);
+  const contextItems = menuOf(t, m.name, groupId);
   if (working)
     contextItems.push({
       id: "stop",
