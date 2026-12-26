@@ -130,12 +130,10 @@ async function narrowHeader({ page, snap }) {
 }
 
 const threadRow = (page, title) => page.locator(".thread-pane .thread-row").filter({ hasText: title }).first();
-const threadList = (page) =>
-  page.evaluate(() => [...document.querySelectorAll(".thread-pane .thread-row")].map((r) => r.dataset.group).join());
 
 export const SCENARIOS = [
   {
-    // projects | threads | chat: main first, five of the finished ones shown, one split off set in under its own
+    // projects | threads | chat: Headquarters, the open threads, and one line each for those at rest and finished
     name: "threads: the column",
     threads: true,
     run: async ({ page, snap }) => {
@@ -144,28 +142,22 @@ export const SCENARIOS = [
       const list = [
         ...all(".thread-pane"),
         ...all(".chat-pane > .group-head"),
-        ["rowHeights", ".thread-row", [50]],
+        ["rowHeights", ".thread-row", [48]],
         ["edges", ".thread-top", "right", ["time"], "times"],
       ];
       out.push(...(await snap(await checks(page, list))));
       const rows = page.locator(".thread-pane .thread-row");
-      if ((await rows.count()) !== 13) fail(`${await rows.count()} rows, not 13`);
-      if (!(await rows.first().innerText()).startsWith("main")) fail("main is not first");
-      if ((await page.locator(".thread-pane .inset").count()) !== 1) fail("the one split off is not set in");
+      if ((await rows.count()) !== 4) fail(`${await rows.count()} rows, not 4`);
       if (await page.locator(".rail .thread-row").count()) fail("a thread is in the projects' list");
 
-      // the open thread is named in the header and the composer, and takes the row's plate
+      // the open thread is named in the header, and takes the row's plate
       await threadRow(page, "合并被挡住时").click();
       await page.waitForTimeout(500);
-      const [head, asks, chosen] = await page.evaluate(() => {
+      const [head, chosen] = await page.evaluate(() => {
         const seen = (sel) => [...document.querySelectorAll(sel)].find(window.__layout.visible);
-        return [
-          seen(".group-head h2")?.textContent,
-          seen(".composer textarea")?.placeholder,
-          seen(".thread-row.selected")?.textContent,
-        ];
+        return [seen(".group-head h2")?.textContent, seen(".thread-row.selected")?.textContent];
       });
-      for (const [what, text] of Object.entries({ header: head, composer: asks, row: chosen }))
+      for (const [what, text] of Object.entries({ header: head, row: chosen }))
         if (!text?.includes("合并被挡住时")) fail(`the ${what} does not name the open thread: ${text}`);
       out.push(...(await snap(await checks(page, list))));
 
@@ -191,19 +183,6 @@ export const SCENARIOS = [
         }
       }
 
-      await page.locator(".thread-more").click();
-      await page.waitForTimeout(200);
-      if ((await rows.count()) !== 16) fail(`${await rows.count()} rows with all shown, not 16`);
-      await page.locator(".thread-find input").fill("升级");
-      await page.waitForTimeout(200);
-      if ((await rows.count()) !== 2) fail(`finding shows ${await rows.count()} rows, not 2`);
-      out.push(...(await snap(await checks(page, list))));
-      await page.locator(".thread-find input").fill("没有这个");
-      await page.waitForTimeout(200);
-      out.push(...(await snap(await checks(page, all(".thread-pane")))));
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(200);
-      if ((await threadList(page)).split(",").length < 13) fail("Escape does not clear the words");
       await rows.first().click();
       await page.waitForTimeout(400);
       return out;
@@ -681,12 +660,8 @@ export const SCENARIOS = [
       await seen(".action-pop.is-submenu:popover-open", "handing a task over");
       await esc();
       if (await page.locator(".action-pop:popover-open").count()) await esc();
-      const sub = open.locator(".subtask-sec-head .tool");
-      if (await sub.count()) await sub.click();
-      else {
-        await menu("the task's menu");
-        await inMenu("add-sub");
-      }
+      await menu("the task's menu");
+      await inMenu("add-sub");
       if (await seen(DIALOG, "a new subtask")) {
         await write("a new subtask");
         await page.locator("dialog[open] .select-trigger").first().click();

@@ -24,3 +24,12 @@
   height: var(--row-l);
   padding: 0 var(--u6);
 }
+
+/* its first and last control stand on the page's edges, their plates reach out */
+.chat-pages .page-head > .btn:first-child {
+  margin-left: calc(-1 * var(--u5));
+}
+
+.chat-pages .page-head .tool:last-child {
+  margin-right: calc(var(--stroke) - var(--u4));
+}

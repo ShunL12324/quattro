@@ -11,6 +11,10 @@
   min-width: 0;
 }
 
+.work-list > .panel-tabs {
+  margin-inline: calc(-1 * var(--u2));
+}
+
 .work-list {
   min-height: 0;
   padding: var(--panel-pad);
@@ -80,8 +84,7 @@
 }
 
 .group-fields > .pset-end {
-  border-top: var(--divider-block);
-  padding-top: var(--md);
+  margin-top: var(--md);
 }
 
 /* the retry of a failed member sits at the row's end */

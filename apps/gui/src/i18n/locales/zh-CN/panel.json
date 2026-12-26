@@ -23,12 +23,7 @@
     "cwdRemote": "请在项目所在的电脑上修改。",
     "actions": "项目操作",
     "deleteShort": "删除项目…",
-    "members": "项目成员",
-    "memberCount_other": "{{count}} 名成员",
-    "overview": "项目概览",
-    "recruit": "添加成员",
-    "dangerZone": "危险操作",
-    "localHost": "本机"
+    "dangerZone": "危险操作"
   },
   "views": {
     "label": "显示或隐藏",

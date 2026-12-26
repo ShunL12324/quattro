@@ -62,26 +62,13 @@
   padding-left: var(--section);
 }
 
-/* Keep labels and values on the same two axes throughout a form. */
-:is(.group-fields, .sheet-dialog) .field {
-  grid-template-columns: var(--field-label, 124px) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--xs) var(--md);
-}
+/* A form has one edge: each label stands over its field. */
 :is(.group-fields, .sheet-dialog) .field .lbl {
   display: flex;
-  justify-content: flex-end;
   align-items: center;
   gap: var(--xs);
-  color: var(--text-3);
-}
-/* beside a tall field the label stands at its first line */
-:is(.group-fields, .sheet-dialog) .field:has(> textarea) > .lbl {
-  align-self: start;
-  min-height: var(--hit);
 }
 :is(.group-fields, .sheet-dialog) .field .help {
-  grid-column: 2;
   justify-content: space-between;
   flex-wrap: wrap;
 }

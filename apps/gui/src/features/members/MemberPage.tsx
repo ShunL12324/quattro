@@ -182,11 +182,6 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const toggleLog = (id: number) => {
     setOpenRun((cur) => (cur === id ? null : id));
   };
-  /** Opens a run's log and brings its row into view (the current turn's 运行日志). */
-  const showLog = (id: number) => {
-    setOpenRun(id);
-    bringRun(id);
-  };
 
   // the run to open (a failure names its own) as soon as the runs are known; an older one is looked for further back
   const wanted = useStore((s) => s.runToOpen);
@@ -309,7 +304,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const modelName = modelInfo?.label ?? m.model;
   const waiting = m.status === "idle" ? m.waiting : null;
   const statusTone =
-    m.status === "working" ? "working" : m.status === "error" ? "error" : waiting?.kind === "boss" ? "waiting" : "idle";
+    m.status === "working" ? "doing" : m.status === "error" ? "bad" : waiting?.kind === "boss" ? "warn" : "";
   const statusLabel =
     m.status === "working"
       ? t("run.status.running")
@@ -337,7 +332,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
                 {t("common:role.lead")}
               </span>
             )}
-            <span className={`profile-status profile-status--${statusTone}`} {...tip(statusLabel)}>
+            <span className={`state-word clip ${statusTone}`} {...tip(statusLabel)}>
               {statusLabel}
             </span>
           </div>
@@ -353,12 +348,12 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
                 </span>
                 <button
                   type="button"
-                  className="btn mini ghost"
+                  className="tool"
+                  aria-label={t("page.editRole")}
                   {...tip(t("page.editRole"))}
                   onClick={() => setEditingRole(true)}
                 >
-                  <Icon name="edit" size={13} />
-                  {t("page.editRole")}
+                  <Icon name="edit" size={16} />
                 </button>
               </>
             )}
@@ -390,7 +385,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           once stays folded at the end (#card-1095) */}
       <div className="profile-body stack">
         {m.status === "working" && (
-          <CurrentRun groupId={groupId} m={m} busy={busyAct !== null} onStop={() => void act("stop")} onLog={showLog} />
+          <CurrentRun groupId={groupId} m={m} busy={busyAct !== null} onStop={() => void act("stop")} />
         )}
         {lastContext && (
           <section className="panel-card context-sheet stack">
@@ -509,39 +504,21 @@ function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
 }
 
 /** The turn the member is on: counters, usage and latest steps ("preparing" until the run is
- *  known), its log and the way to stop it. */
-function CurrentRun({
-  groupId,
-  m,
-  busy,
-  onStop,
-  onLog,
-}: {
-  groupId: number;
-  m: Member;
-  busy: boolean;
-  onStop: () => void;
-  onLog: (run: number) => void;
-}) {
+ *  known), the way to stop it (its log is the first of the recent runs). */
+function CurrentRun({ groupId, m, busy, onStop }: { groupId: number; m: Member; busy: boolean; onStop: () => void }) {
   const { t } = useTranslation("members");
   const { run, recent } = useLiveRun(groupId, m, true);
   return (
     <section className="panel-card stack">
       <div className="spread wrap">
         <h2>{t("page.current")}</h2>
+        <span className="fill" />
         {run && <RunMetrics run={run} />}
-      </div>
-      {run ? <Usage run={run} recent={recent} /> : <ActionLine action={currentAction(m)} />}
-      <div className="spread">
-        <button type="button" className="btn mini" disabled={!run} onClick={() => run && onLog(run.id)}>
-          <Icon name="terminal" size={14} />
-          {t("page.runLog")}
-        </button>
-        <button type="button" className="btn mini" disabled={busy} onClick={onStop}>
-          <Icon name="stop" size={14} />
+        <button type="button" className="row-word" disabled={busy} onClick={onStop}>
           {t("live.stop")}
         </button>
       </div>
+      {run ? <Usage run={run} recent={recent} /> : <ActionLine action={currentAction(m)} />}
     </section>
   );
 }

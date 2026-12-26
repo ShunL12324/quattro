@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../../design";
 import { actions, finishedCards, projectCards, useStore } from "../../lib/store";
 import { takesWork } from "../../lib/threads";
+import { QuietLine } from "../../ui/QuietLine";
 import { TasksHead } from "../panel/heads";
 import { Pane } from "../panel/TabPane";
 import { Board } from "./Board";
@@ -42,10 +42,9 @@ export function Tasks({ groupId }: { groupId: number }) {
             <p className="panel-note">{t(finished.length ? "allDone" : "note")}</p>
           )}
           {finished.length > 0 && (
-            <button type="button" className="quiet-line" aria-haspopup="dialog" onClick={() => setLooking(true)}>
-              {t("finished.count", { count: finished.length })}
-              <Icon name="chevron-right" size={13} />
-            </button>
+            <QuietLine count={finished.length} onClick={() => setLooking(true)}>
+              {t("finished.line")}
+            </QuietLine>
           )}
         </div>
       </Pane>

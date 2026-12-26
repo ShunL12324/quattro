@@ -45,6 +45,25 @@ export const SCREENS = [
     },
   },
   {
+    name: "changes list",
+    async go(w) {
+      await panel(w);
+      await w.click(tab(w, "Changes"));
+      await w.page.setViewportSize({ width: 1440, height: 1900 });
+      await w.run(0.6);
+    },
+  },
+  {
+    name: "changes open",
+    async go(w) {
+      await panel(w);
+      await w.click(tab(w, "Changes"));
+      await w.page.setViewportSize({ width: 1440, height: 1900 });
+      await w.click(at(w, ".change-head"));
+      await w.run(0.8);
+    },
+  },
+  {
     name: "finished tasks",
     async go(w) {
       await w.click(at(w, HEADQUARTERS));
@@ -112,7 +131,9 @@ export const SCREENS = [
       await panel(w);
       await w.click(task(w, "Checkout on one page"));
       await w.run(0.6);
-      await w.click(at(w, ".subtask-sec-head .tool"));
+      await w.click(at(w, ".page-tools button"));
+      await w.run(0.4);
+      await w.click(w.page.locator("[role=menu]:popover-open [data-action-id=add-sub]"));
       await w.run(0.6);
       await w.click(w.page.locator("dialog[open] .select-trigger").first());
     },
@@ -132,15 +153,6 @@ export const SCREENS = [
       await w.click(at(w, ".rail [aria-label=Settings]"));
       await w.run(0.5);
       await w.click(at(w, ".settings-nav button", "Notifications"));
-    },
-  },
-  {
-    name: "members overview",
-    async go(w) {
-      await panel(w);
-      await w.click(tab(w, "Settings"));
-      await w.run(0.5);
-      await w.click(at(w, ".group-settings .btn", "Overview"));
     },
   },
   {
@@ -184,7 +196,15 @@ export const SCREENS = [
       await w.page.evaluate(() => window.look.toBoss());
     },
   },
-  { name: "thread done", go: (w) => w.click(at(w, ".thread-pane .thread-row", "Larger buttons")) },
+  {
+    name: "thread done",
+    async go(w) {
+      await w.click(at(w, ".thread-pane .quiet-line", "Finished"));
+      await w.run(0.6);
+      await w.click(at(w, ".finished-row", "Larger buttons"));
+    },
+  },
+  { name: "finished threads", go: (w) => w.click(at(w, ".thread-pane .quiet-line", "Finished")) },
 ];
 
 /** Each begins on the main window and has its length, so that two films stay in step. */

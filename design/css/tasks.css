@@ -68,7 +68,7 @@
   max-height: 55%;
   padding-block: var(--u2);
 }
-/* five lines, then they scroll */
+/* five lines at most and always whole ones, then they scroll */
 .team-busy,
 .team-rest {
   flex: 0 1 auto;
@@ -78,7 +78,8 @@
   scrollbar-width: thin;
 }
 .team-busy {
-  max-height: calc(5 * var(--panel-row));
+  flex: none;
+  max-height: round(down, min(5 * var(--panel-row), 15vh), var(--panel-row));
 }
 .tasks-view {
   display: flex;
@@ -91,8 +92,8 @@
   padding-inline: var(--panel-pad);
   container-type: inline-size;
 }
-/* The divider between two views: a line that takes a drag (10 px tall), shown on
-   hover and while moved or focused. */
+/* Between two views is space; the line that takes a drag (10 px tall) shows on hover
+   and while moved or focused. */
 .panel-split {
   position: relative;
   z-index: 2;
@@ -113,7 +114,6 @@
   inset: 0 calc(var(--panel-pad) + var(--panel-inset)) auto;
   height: 1px;
   pointer-events: none;
-  background: var(--line-guide);
   transition: background-color var(--short) var(--ease);
 }
 .panel-split:hover::after {
@@ -121,6 +121,10 @@
 }
 .panel-split:is(:active, :focus-visible)::after {
   background: var(--line-grip-active);
+}
+.panel-split + .view-head,
+.panel-split + * > .view-head {
+  margin-top: var(--u4);
 }
 .work-list {
   position: relative;
@@ -180,7 +184,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--sm);
+  gap: var(--u4);
   padding: 0 var(--panel-inset);
   flex: 1;
   text-align: left;
@@ -203,7 +207,7 @@
   background-color: var(--surface-press);
 }
 .member-summary b.clip {
-  font: var(--item);
+  font: var(--label);
   color: var(--text-1);
 }
 .member.open .member-summary b.clip {
@@ -550,8 +554,10 @@
 /* ------------------------------------------------------------------ task board & detail (Silver D6) */
 :root {
   --task-ring: 16px;
-  --task-sub-ring: 14px;
   --task-tree-w: 14px;
+  /* from a chevron's box to its ink: pointing right, pointing down */
+  --inset-arrow: 4px;
+  --inset-arrow-down: 1.7px;
   --task-elbow-h: 8px;
   --task-fold-fade: 72px;
   --task-link-kind-w: 4.5em;
@@ -577,47 +583,63 @@
 .task-heading > .tool {
   margin-right: var(--u2);
 }
-.board-stage-title {
+/* A line over or under a list: a heading (.line-head), a stage of the board that opens, and what is out of
+ * the way behind one line (.quiet-line). They look the same everywhere: a word, how many, the arrow on
+ * the right edge. */
+.line-head,
+.board-stage-title,
+.quiet-line {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--u3);
-  flex: 1;
+  width: 100%;
   min-width: 0;
-  min-height: var(--regular);
+  min-height: var(--hit);
+  margin: 0;
   padding: 0 var(--row-pad);
   border-radius: var(--r-row);
   font: var(--meta);
-  font-weight: var(--strong);
+  font-weight: var(--weight-medium);
   color: var(--dim);
   text-align: left;
 }
-.board-stage-title:hover {
+.task-heading > .board-stage-title {
+  flex: 1;
+}
+:is(.board-stage-title, .quiet-line):hover {
   background: var(--surface-hover);
   color: var(--ink);
 }
-.board-stage-title:active {
+:is(.board-stage-title, .quiet-line):active {
   background: var(--surface-press);
 }
 .board-stage-title b {
   font: inherit;
+  color: inherit;
 }
-.board-stage-title .board-count {
-  font: var(--micro);
+.board-count {
+  font-weight: var(--weight-regular);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
-  margin-right: auto;
 }
-.board-stage-title > .svgbox > svg {
-  color: var(--dim);
-  transition: rotate var(--move) var(--ease);
+/* the arrow's ink ends on the edge, turned or not */
+:is(.board-stage-title, .quiet-line) > .svgbox:last-child > svg {
+  flex: none;
+  margin-left: auto;
+  translate: var(--inset-arrow) 0;
+  transition:
+    rotate var(--move) var(--ease),
+    translate var(--move) var(--ease);
 }
-.board-stage.open .board-stage-title > .svgbox > svg {
+:is(.board-stage-title, .quiet-line)[aria-expanded="true"]
+  > .svgbox:last-child
+  > svg {
   rotate: 90deg;
+  translate: var(--inset-arrow-down) 0;
 }
 .board-stage-list {
   display: flex;
   flex-direction: column;
-  gap: var(--u1);
   min-width: 0;
 }
 .task-more {
@@ -631,39 +653,11 @@
   margin-left: var(--u8);
 }
 
-/* What is out of the way, behind one line: who is at rest, the finished tasks */
-.quiet-line {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--u2);
-  width: 100%;
-  min-height: var(--regular);
-  padding: 0 var(--panel-inset);
-  border-radius: var(--r-row);
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--dim);
-  text-align: left;
-}
-.quiet-line:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-.quiet-line:active {
-  background: var(--surface-press);
-}
-.quiet-line svg {
-  transition: rotate var(--move) var(--ease);
-}
-.quiet-line[aria-expanded="true"] svg {
-  rotate: 90deg;
-}
 .board + .quiet-line {
   margin-top: var(--u3);
 }
 
-/* The window of the finished tasks (Finished.tsx) */
+/* The window of what is finished: tasks, threads (ui/Finished.tsx) */
 .finished-find {
   display: flex;
   flex: none;
@@ -704,7 +698,7 @@
   align-items: center;
   gap: var(--u4);
   width: 100%;
-  height: 36px;
+  height: var(--hit);
   padding: 0 var(--u5);
   border-radius: var(--r-row);
   font: var(--label);
@@ -722,6 +716,15 @@
   flex: none;
   color: var(--good);
 }
+.finished-row.two {
+  height: var(--row-l);
+}
+.finished-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
 .finished-thread {
   flex: 0 1 auto;
   max-width: 34%;
@@ -730,7 +733,7 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 22px;
+  width: 24px;
 }
 .finished-row time {
   flex: none;
@@ -803,7 +806,8 @@
   flex: none;
   width: var(--task-ring);
   height: var(--task-ring);
-  margin-left: calc(-1 * var(--inset-round));
+  /* the ring's ink is on the edge; the words after it stay on the second one */
+  margin-inline: calc(-1 * var(--inset-round)) var(--inset-round);
   color: var(--dim);
 }
 .task-title {
@@ -838,6 +842,9 @@
   gap: var(--u2);
   flex: none;
   white-space: nowrap;
+}
+.task-owner:empty {
+  display: none;
 }
 .task-owner .av {
   --s: var(--avatar-md);
@@ -885,17 +892,17 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* its rows' signs stand under the parent's words */
   margin-left: var(--u8);
 }
-.child-task-row,
-.subtask-line {
+.child-task-row {
   position: relative;
   min-width: 0;
 }
 .tree-joint {
   position: absolute;
   pointer-events: none;
-  left: calc(-1 * var(--u4));
+  left: calc(-1 * var(--u3));
   top: 0;
   bottom: 0;
   width: var(--task-tree-w);
@@ -923,20 +930,17 @@
 .child-task-row:first-child > .tree-joint {
   --above: var(--u2);
 }
-:is(.child-task-row, .subtask-line):last-child > .tree-joint .trunk {
+.child-task-row:last-child > .tree-joint .trunk {
   height: calc(50% + var(--above) - var(--u3));
-}
-.child-task-row + .child-task-row {
-  margin-top: var(--u1);
 }
 .child-task {
   display: flex;
   align-items: center;
-  gap: var(--u3);
+  gap: var(--u4);
   width: 100%;
   min-width: 0;
-  min-height: var(--hit-s);
-  padding: 0 var(--row-pad) 0 var(--u3);
+  min-height: var(--hit);
+  padding: 0 var(--row-pad);
   border-radius: var(--r-row);
   font: var(--label);
   color: var(--body-ink);
@@ -963,8 +967,9 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: var(--task-sub-ring);
-  height: var(--task-sub-ring);
+  width: var(--task-ring);
+  height: var(--task-ring);
+  margin-inline: calc(-1 * var(--inset-round)) var(--inset-round);
   color: var(--dim);
 }
 .child-task .assignee {
@@ -1052,6 +1057,24 @@
   font-variant-numeric: var(--numbers);
   color: var(--dim);
 }
+/* how it stands: a word in its colour, the same on every page */
+.state-word {
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+}
+.state-word.doing {
+  color: var(--working);
+}
+.state-word.good {
+  color: var(--good);
+}
+.state-word.warn {
+  color: var(--warn);
+}
+.state-word.bad {
+  color: var(--bad);
+}
 .task-parent-chip {
   display: inline-flex;
   align-items: center;
@@ -1106,18 +1129,18 @@
 .waiting-chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--u3);
+  gap: var(--u4);
   align-self: flex-start;
-  padding: var(--u3) var(--u4);
-  margin-left: calc(-1 * var(--u4));
-  border-radius: var(--r-chip);
-  color: var(--warn);
-  font: var(--body);
-  font-weight: var(--strong);
+  min-height: var(--hit);
+  padding: 0 var(--row-pad);
+  margin-left: calc(-1 * var(--row-pad));
+  border-radius: var(--r-row);
+  color: var(--muted);
+  font: var(--label);
 }
 .waiting-chip:hover {
   background: var(--surface-hover);
-  color: var(--warn);
+  color: var(--ink);
 }
 .waiting-chip:active {
   background: var(--surface-press);
@@ -1141,102 +1164,17 @@
   gap: var(--u3);
 }
 
-/* Subtasks section in task detail */
+/* The page's lists: the subtasks, the record */
 .subtask-sec,
 .task-history {
   display: flex;
   flex-direction: column;
-  gap: var(--u3);
-  padding-top: var(--u5);
-  border-top: var(--divider-section);
 }
-.subtask-sec-head {
-  display: flex;
-  align-items: center;
-  gap: var(--u3);
-}
-.subtask-sec-head b {
-  font: var(--heading);
-  color: var(--ink);
-}
-.subtask-sec-head > .tool {
-  margin-right: calc((var(--icon-row) - var(--hit-s)) / 2);
-}
-.subtask-sec-head .task-count {
-  margin-left: auto;
-  font: var(--meta);
-}
-.subtask-sec .meter-bar {
-  margin: 0 0 var(--u2);
-  color: var(--accent);
-}
-.subtask-sec .meter-bar.is-complete {
-  color: var(--good);
-}
-.subtask-lines {
+.task-record {
   display: flex;
   flex-direction: column;
-  gap: var(--u1);
-}
-.subtask-line {
-  display: flex;
-  align-items: center;
   gap: var(--u3);
-  min-height: var(--hit);
-  /* the row's tone reaches past the edge its face ends on */
-  margin: 0 calc(-1 * var(--u3)) 0 var(--u8);
-  padding: 0 var(--u3);
-  border-radius: var(--r-row);
-}
-.subtask-line:hover,
-.subtask-line:focus-within {
-  background: var(--surface-hover);
-}
-.subtask-line > .tree-joint {
-  left: calc(-1 * var(--u6));
-  width: var(--u7);
-}
-.subtask-line:first-child > .tree-joint {
-  --above: var(--u2);
-}
-.subtask-check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  padding: var(--u2);
-  margin: calc(-1 * var(--u2));
-  border-radius: var(--r-tick);
-}
-.subtask-open {
-  flex: 1;
-  min-width: 0;
-  padding: var(--u2);
-  border-radius: var(--r-inline);
-  font: var(--label);
-  font-weight: var(--strong);
-  color: var(--ink);
-  text-align: left;
-}
-.subtask-line[data-done="true"] .subtask-open {
-  font-weight: var(--weight-regular);
-  color: var(--muted);
-}
-.subtask-line .subtask-open:hover {
-  background: transparent;
-}
-.step-live {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u2);
-  flex: none;
-  font: var(--meta);
-  color: var(--muted);
-}
-.subtask-line .meta {
-  flex: none;
-  font: var(--meta);
-  color: var(--dim);
+  padding-block: var(--u2);
 }
 
 /* Task links, related messages, record & usage */
@@ -1405,4 +1343,14 @@
 }
 .board .task-title {
   transition: color var(--step);
+}
+
+/* rows in a page: their plate reaches out of the text's edge */
+.task-view :is(.subtask-sec, .task-history)   :is(.line-head, .quiet-line, .task-card) {
+  margin-inline: calc(-1 * var(--row-pad));
+  width: calc(100% + 2 * var(--row-pad));
+}
+/* a list's signs stand on the edge, its words on the second one */
+.task-view .md :is(ul, ol) {
+  padding-left: var(--u8);
 }

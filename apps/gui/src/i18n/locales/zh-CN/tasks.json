@@ -74,7 +74,7 @@
   },
   "finished": {
     "title": "已完成的任务",
-    "count_other": "已完成 {{count}}",
+    "line": "已完成",
     "find": "查找已完成的任务",
     "none": "没有找到匹配的任务。"
   }

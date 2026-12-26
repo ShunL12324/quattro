@@ -34,38 +34,15 @@
     padding: var(--caption) var(--u5) 0 calc(var(--u4) + var(--nav-pad));
   }
 
+  .thread-pane-head > .ib {
+    margin-right: var(--stroke);
+  }
+
   .thread-pane-head h2 {
     margin: 0;
     color: var(--ink);
     font: var(--title);
     letter-spacing: -0.02em;
-  }
-
-  .thread-find {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--u4);
-    height: var(--hit);
-    margin: var(--u4) var(--u4) var(--u2);
-    padding: 0 var(--u3) 0 var(--nav-pad);
-    border-radius: var(--r-field);
-    background: var(--surface-hover);
-    box-shadow: var(--edge-field-quiet);
-    color: var(--dim);
-  }
-
-  .thread-find:focus-within {
-    box-shadow: var(--edge-field-focus);
-  }
-
-  .thread-find input {
-    flex: 1;
-    min-width: 0;
-    outline: none;
-    background: none;
-    color: var(--ink);
-    font: var(--label);
   }
 
   .thread-scroll {
@@ -74,14 +51,6 @@
     padding: 0 var(--u4) var(--u6);
     overflow: hidden auto;
     scrollbar-width: none;
-  }
-
-  /* main stays in view */
-  .thread-scroll [data-part="main"] {
-    position: sticky;
-    z-index: 2;
-    top: 0;
-    background: var(--surface-side);
   }
 
   /* ---------------------------------------------------------------- the list */
@@ -93,34 +62,15 @@
   .thread-list section {
     display: flex;
     flex-direction: column;
-    gap: var(--u1);
   }
 
-  .thread-list h3 {
-    display: flex;
-    align-items: baseline;
-    gap: var(--u4);
-    margin: 0;
-    padding: var(--u5) var(--nav-pad) var(--u1);
-    color: var(--dim);
-    font: var(--meta);
+  /* the column's edges are the rows' */
+  .thread-list :is(.line-head, .quiet-line) {
+    padding-inline: var(--nav-pad);
   }
 
-  .thread-list h3 span {
-    color: var(--off);
-    font-variant-numeric: var(--numbers);
-  }
-
-  .thread-list [data-part="needs"] h3 {
-    color: var(--signal);
-  }
-
-  .thread-none {
-    margin: 0;
-    padding: var(--u6) var(--nav-pad);
-    color: var(--dim);
-    font: var(--label);
-    overflow-wrap: anywhere;
+  .thread-list section + :is(section, .quiet-line) {
+    margin-top: var(--u4);
   }
 
   /* only main is there yet: what a thread is for, under it */
@@ -139,25 +89,13 @@
     text-wrap: pretty;
   }
 
-  .thread-more {
-    height: var(--hit);
-    min-height: var(--hit);
-    color: var(--dim);
-    font: var(--meta);
-  }
-
   .nav-row.thread-row {
     flex-direction: column;
     align-items: stretch;
     justify-content: center;
     gap: 0;
-    height: 50px;
-    min-height: 50px;
-  }
-
-  .thread-find input::placeholder {
-    color: var(--dim);
-    opacity: 1;
+    height: var(--row-l);
+    min-height: var(--row-l);
   }
 
   /* The chosen surface comes from the list. The conversation stays readable during the switch. */
@@ -195,10 +133,6 @@
 
   .thread-row time {
     flex: none;
-  }
-
-  [data-part="done"] .thread-row:not(.selected) .thread-title {
-    color: var(--muted);
   }
 
   .thread-row.unread .thread-title {
@@ -243,7 +177,7 @@
   }
 
   /* with the projects folded to icons, the threads' rows stay rows */
-  .desktop.compact :is(.thread-more, .nav-row.office-row) {
+  .desktop.compact .nav-row.office-row {
     justify-content: flex-start;
     padding-inline: var(--nav-pad);
   }
@@ -266,7 +200,7 @@
     flex-flow: column nowrap;
     align-items: stretch;
     justify-content: center;
-    height: 48px;
+    height: var(--row-l);
     padding: 0 var(--nav-pad);
   }
 

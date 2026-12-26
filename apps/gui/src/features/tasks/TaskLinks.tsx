@@ -7,6 +7,8 @@ import type { Card } from "../../lib/api";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { TaskRing } from "./TaskRing";
+import { TaskFlags } from "./TaskRow";
+import { toneOf } from "./tone";
 
 export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
   const { t } = useTranslation(["tasks", "common"]);
@@ -45,17 +47,19 @@ export function CardLink({ id, kind, card }: { id: number; kind?: string; card?:
       {kind && <span className="task-link-kind">{kind}</span>}
       {card &&
         (done ? (
-          <Icon name="done" size={14} />
+          <Icon name="done" size={16} />
         ) : (
           <TaskRing
-            size={14}
+            size={16}
             percent={card.status === "doing" ? 50 : 0}
-            tone={card.status === "doing" ? "accent" : "muted"}
+            tone={toneOf(card)}
+            waiting={card.flags.includes("needs")}
+            running={card.status === "doing"}
           />
         ))}
       <span className="clip fill">{card?.title ?? `#${id} · ${t("links.gone")}`}</span>
-      {card && <span className="task-id">#{id}</span>}
-      {card && <Icon name="chevron-right" size={14} />}
+      {card && !kind && <TaskFlags card={card} waiting={card.waiting_on ?? []} />}
+      {card && kind && <span className="task-id">#{id}</span>}
     </button>
   );
 }

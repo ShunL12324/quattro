@@ -24,3 +24,8 @@
   grid-column: 2;
   min-width: 0;
 }
+
+/* the head over it says the sum */
+.profile .usage-head {
+  display: none;
+}

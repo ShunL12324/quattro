@@ -3,6 +3,7 @@
   "back": "改动",
   "readFailed": "无法读取改动：{{error}}",
   "allCommitted": "已全部提交",
+  "waitingToMerge": "等待合并",
   "noChanges": "无改动",
   "noneInThread": "这个 thread 还没有改动。",
   "uncommittedSub": "{{repo}} · 未提交",

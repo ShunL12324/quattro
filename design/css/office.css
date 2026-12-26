@@ -191,7 +191,6 @@
 }
 /* One small activity light in the time column. A single word carries the signal. */
 .team-list {
-  --panel-row: max(32px, calc(var(--line-label) + 12px));
   --member-size: 22px;
 }
 .team-list .member-doing .action > :is(svg, .svgbox) {

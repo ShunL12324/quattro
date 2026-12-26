@@ -43,7 +43,7 @@ export interface Resources {
     };
     "header": {
       "togglePanel": "Show / hide the side panel ({{keys}})";
-      "decisions": "Your call · {{count}} waiting";
+      "decisions": "Waiting for you · {{count}}";
       "decisionList": "Questions waiting on you";
       "find": "Search in this chat";
       "more": "More";
@@ -77,7 +77,6 @@ export interface Resources {
       "groups": "Projects";
       "thisComputer": "This computer";
       "noGroups": "No projects yet";
-      "pairedComputers": "Remote control";
       "machineList": "Projects by computer";
       "newGroup": "New project ({{keys}})";
       "newGroupHere": "New project on {{where}}";
@@ -86,11 +85,10 @@ export interface Resources {
       "unread_one": "{{count}} unread";
       "unread_other": "{{count}} unread";
       "mentioned": "Someone @-mentioned you";
-      "decide": "Your call";
-      "decideCount": "Your call {{count}}";
+      "decide": "Waiting for you";
+      "decideCount": "Waiting for you {{count}}";
       "settings": "Settings";
       "settingsKeys": "Settings ({{keys}})";
-      "theme": "Switch theme";
       "updateReady": "Update {{version}} is ready";
       "hostRevoked": "Removed";
       "openGroup": "Open project";
@@ -215,12 +213,9 @@ export interface Resources {
       "needs": "Waiting for you";
       "busy": "In progress";
       "still": "At rest";
-      "done": "Done";
+      "done": "Finished";
       "more_one": "Show {{count}} more";
       "more_other": "Show {{count}} more";
-      "find": "Find a thread";
-      "clear": "Clear";
-      "none": "No thread has “{{words}}”";
       "you": "You";
       "line": "{{who}}: {{text}}";
       "closed": "Done";
@@ -271,23 +266,28 @@ export interface Resources {
       "stoppedLine": "It stands still until you write to it";
       "toOrigin": "Back to where it began";
       "places": "The project's pages";
+      "finished": {
+        "title": "Finished threads";
+        "find": "Find a finished thread";
+        "none": "No finished thread matches.";
+      };
     };
     "office": {
       "title": "Office";
       "working_one": "{{count}} at work";
       "working_other": "{{count}} at work";
-      "stuck_one": "{{count}} stuck";
-      "stuck_other": "{{count}} stuck";
+      "stuck_one": "{{count}} failed";
+      "stuck_other": "{{count}} failed";
       "allFree": "Everybody is free";
       "resting_one": "{{count}} free";
       "resting_other": "{{count}} free";
-      "asks": "Has a question";
+      "asks": "Waiting for you";
       "answered": "Answered · {{name}} goes on";
       "nowWorking_one": "{{count}} working";
       "nowWorking_other": "{{count}} working";
-      "waitsForYou_one": "{{count}} waits for you";
-      "waitsForYou_other": "{{count}} wait for you";
-      "failed": "Stopped by an error";
+      "waitsForYou_one": "{{count}} waiting for you";
+      "waitsForYou_other": "{{count}} waiting for you";
+      "failed": "Failed";
       "isFree": "Free";
     };
   };
@@ -296,6 +296,7 @@ export interface Resources {
     "back": "Changes";
     "readFailed": "Couldn't load changes: {{error}}";
     "allCommitted": "All committed";
+    "waitingToMerge": "Waiting to be merged";
     "noChanges": "No changes";
     "noneInThread": "No changes in this thread yet.";
     "uncommittedSub": "{{repo}} · not committed";
@@ -418,7 +419,6 @@ export interface Resources {
     "notice": {
       "log": "View log";
       "openLog": "Open log";
-      "tryAgain": "Try again";
       "give": "Give to someone else";
       "giveCard": "Its task goes to the one you choose, who starts on it";
       "giveThread": "The one you choose answers for this thread from now on";
@@ -567,7 +567,7 @@ export interface Resources {
     };
     "decision": {
       "label": "A decision waiting on you";
-      "waiting": "Your call";
+      "waiting": "Waiting for you";
       "options": "Options";
       "recommended": "Recommended";
       "otherReply": "Or write your own";
@@ -661,7 +661,7 @@ export interface Resources {
     };
     "flag": {
       "blocked": "Blocked";
-      "needs": "Your call";
+      "needs": "Waiting for you";
     };
     "effort": {
       "none": "Off";
@@ -878,17 +878,15 @@ export interface Resources {
       "add": "Add a member yourself (the lead usually recruits as needed)";
       "error": "Failed";
       "stopped": "Stopped";
-      "othersCount_one": "{{count}} other";
-      "othersCount_other": "{{count}} others";
-      "restingCount_one": "{{count}} resting";
-      "restingCount_other": "{{count}} resting";
+      "others": "Others";
+      "resting": "Resting";
     };
     "waiting": {
       "card": "Waiting on #{{card}} {{what}}";
       "other": "Waits for {{what}}";
       "wakeup": "Waits for a wake-up";
       "review": "Waiting for lead review";
-      "boss": "Your call";
+      "boss": "Waiting for you";
       "memory": "Queued: memory is short";
       "place": "Queued: too many at work";
     };
@@ -899,7 +897,7 @@ export interface Resources {
       "openAsk": "Open this decision";
       "limited": "Out of quota";
       "limitedTip": "{{engine}} has used up its allowance; no new turns for now";
-      "asks": "Your call";
+      "asks": "Waiting for you";
       "answer": "Answer";
       "queued": "Queued";
       "check": "Waits for a condition";
@@ -930,7 +928,6 @@ export interface Resources {
       "dismissBody": "Its running turn stops; assigned tasks keep their assignee until the lead reassigns them; chat history stays.";
       "olderRuns": "Older runs";
       "current": "Current turn";
-      "runLog": "Run log";
       "settings": "Member settings";
       "tasks": "Tasks";
       "finished": "Finished";
@@ -1188,13 +1185,7 @@ export interface Resources {
       "cwdRemote": "Change it on the computer the project runs on.";
       "actions": "Project actions";
       "deleteShort": "Delete project…";
-      "members": "Members";
-      "memberCount_one": "{{count}} member";
-      "memberCount_other": "{{count}} members";
-      "overview": "Overview";
-      "recruit": "Add member";
       "dangerZone": "Danger zone";
-      "localHost": "This computer";
     };
     "views": {
       "label": "Show or hide";
@@ -1541,8 +1532,7 @@ export interface Resources {
     };
     "finished": {
       "title": "Finished tasks";
-      "count_one": "Finished {{count}}";
-      "count_other": "Finished {{count}}";
+      "line": "Finished";
       "find": "Find a finished task";
       "none": "No finished task matches.";
     };
