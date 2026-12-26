@@ -275,7 +275,8 @@ pub fn write(app: &Arc<App>, group: &Group, by: &str, text: &str) -> Result<Stri
         let can_start = c.waiting_on.is_empty() && (given || (free && c.status == "todo"));
         if can_start || applied.early.contains(&c.id) {
             let unfinished = crate::prompts::not_finished(c, &after);
-            app.notify(group.id, Notice::card_assigned_early(c.id, &c.title, who, unfinished), &[who]);
+            // (woken while it still waits: only by `early`)
+            app.notify(group.id, Notice::card_begin_now(c.id, &c.title, who, &c.waiting_on, unfinished), &[who]);
             woken.push(c.id);
         }
     }
@@ -440,6 +441,12 @@ mod tests {
         let said = d.plan("x @mira: X\ny @june after x, early: Y").unwrap();
         assert_eq!(who(&d.woken()), ["mira", "june"], "{said}");
         assert!(!d.shown().contains("early"));
+        let june = d.app.member(d.g.id, "june").unwrap().id;
+        d.app.db().sql("UPDATE inbox SET acked = 0");
+        let told = d.app.db().pending(june).unwrap().pop().unwrap().meta.unwrap();
+        let begin = told["params"]["facts"][0].as_str().unwrap();
+        assert!(begin.starts_with("begin now") && begin.ends_with(&format!("#card-{} is", d.card("X").id)), "{begin}");
+        assert!(!told.to_string().contains("your call"));
     }
 
     #[test]
