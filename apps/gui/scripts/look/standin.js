@@ -192,7 +192,7 @@ The account pages, the mails, and how prices are worked out.`;
     ...more,
   });
   const cards = [
-    card(41, "Checkout on one page", "doing", "Lin", 4, { body: LONG, children: [42, 43, 44, 45, 50] }),
+    card(41, "Checkout on one page", "doing", "Lin", 4, { body: LONG, children: [42, 43, 44, 45, 50, 52] }),
     card(42, "Put address, delivery and payment on one page", "doing", "Mei", 5, {
       parent: 41,
       unblocks: [45],
@@ -206,6 +206,10 @@ The account pages, the mails, and how prices are worked out.`;
       waiting_on: [42],
     }),
     card(50, "Go through the whole checkout on a small phone", "doing", "Bo", 5, { parent: 41 }),
+    card(52, "Let the customer pay in three parts", "done", "Mei", 40, {
+      parent: 41,
+      dropped: "The payment provider does not offer it in the Netherlands.",
+    }),
     card(46, "Search answers before the customer stops typing", "doing", "Hao", 9, {
       body: "Search takes 640 ms at the 95th percentile. Bring it under 100 ms with the same results.",
     }),
@@ -213,6 +217,9 @@ The account pages, the mails, and how prices are worked out.`;
     card(48, "Refunds from the order page", "doing", "Xiaoyu", 6, { flags: ["needs"] }),
     card(49, "Send order mails again after the mail server was away", "doing", "Dawei", 32, { flags: ["blocked"] }),
     card(51, "Weekly numbers for the shop owner in one mail", "todo", null, 200),
+    card(53, "A second menu for small phones", "done", "Rui", 63, {
+      dropped: "The one menu now fits on small phones as well, so a second one would only be more to keep in order.",
+    }),
     card(40, "Prices with and without tax in the cart", "done", "Hao", 51),
     card(39, "Dutch and German texts for the cart", "done", "Chen", 74),
     card(38, "Help page: change or cancel an order", "done", "Tao", 118),

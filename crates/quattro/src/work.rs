@@ -40,6 +40,8 @@ const FILES_EVERY: u32 = 3;
 const BACK: Duration = Duration::from_secs(5);
 /// How much of a progress note is kept as the thread's line.
 const LINE: usize = 200;
+/// How much of a message's beginning is kept with what is open on a card.
+const OPENING: usize = 160;
 
 /// What a member's words about the work do.
 pub struct Plan {
@@ -82,12 +84,7 @@ pub fn plan(
             if said.card.is_none() {
                 // their one task in progress, else the one not begun, when that is clear
                 let cards = db.cards_light(group.id)?;
-                let one = |status: &str| {
-                    let mut mine = cards.iter().filter(|c| {
-                        c.assignee.as_deref() == Some(sender) && c.status == status && c.children.is_empty()
-                    });
-                    mine.next().map(|c| (c.id, mine.next().is_none()))
-                };
+                let one = |status| only_one(&cards, sender, status);
                 said.card = one("doing").or_else(|| one("todo")).filter(|(_, only)| *only).map(|(id, _)| id);
             }
             if let Some(id) = said.card {
@@ -142,6 +139,36 @@ pub fn plan(
     Ok(Plan { to, card, line, said })
 }
 
+/// The first of their cards in this stage, and whether it is the only one.
+fn only_one(cards: &[Card], who: &str, status: &str) -> Option<(i64, bool)> {
+    let mut mine =
+        cards.iter().filter(|c| c.assignee.as_deref() == Some(who) && c.status == status && c.children.is_empty());
+    mine.next().map(|c| (c.id, mine.next().is_none()))
+}
+
+/// The card a question to the boss is about: the one named, else the asker's one card in progress.
+pub fn asked_on(db: &Store, group: i64, asker: &str, card: Option<i64>) -> Result<Option<i64>> {
+    let cards = db.cards_light(group)?;
+    match card {
+        Some(id) if !cards.iter().any(|c| c.id == id) => bail!("#card-{id} is not a task of this chat"),
+        Some(id) => Ok(Some(id)),
+        None => Ok(only_one(&cards, asker, "doing").filter(|(_, only)| *only).map(|(id, _)| id)),
+    }
+}
+
+/// How a message begins: its first line with words, as plain text, without whom it is for.
+fn opening(text: &str) -> String {
+    let text = crate::im::text::plain(text, crate::im::text::Words::new("en"));
+    // (what stands for a heading, a list, a quote or code)
+    let mark = |c: char| c.is_whitespace() || "▍│•-*+>".contains(c);
+    let mut lines = text.lines().map(|l| crate::app::title_line(l.trim_start_matches(mark)));
+    let line = lines.find(|l| !l.is_empty()).unwrap_or_default();
+    match line.char_indices().nth(OPENING) {
+        Some((cut, _)) => format!("{}…", line[..cut].trim_end()),
+        None => line,
+    }
+}
+
 /// What the plan changes beside the chat, once its message is there. Returns the card as it is now.
 pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Card>> {
     if plan.line {
@@ -161,6 +188,7 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
         kind,
         by: message.sender.clone(),
         message: message.id,
+        text: opening(&message.text),
         at: message.created_at.clone(),
     });
     db.set_card_open(message.group_id, id, open.as_ref())?;
@@ -906,6 +934,78 @@ mod tests {
         d.app.close_thread(line.id, "mira", "It is in.", true).unwrap();
         assert_eq!(of(code.id), [format!("- #{} Line · done · owner mira\n  result: It is in.", line.id)]);
         assert!(of(d.main).is_empty() && of(d.thread).is_empty());
+    }
+
+    #[test]
+    fn a_card_says_why_it_is_stuck() {
+        let d = demo("stuck");
+        let card = d.app.create_card(d.thread, "kai", "Links", "", Some("mira"), None, &[]).unwrap().id;
+        let open = || d.app.db().card(d.thread, card).unwrap().open;
+        let said = "@kai\n\n## @kai **No access** to `main`, see [the log](https://x.dev/a)\n\nmore";
+        d.step("mira", said, SaidKind::Problem, Some(card), None).unwrap();
+        assert_eq!(open().unwrap().text, "No access to main, see the log (https://x.dev/a)");
+        d.step("mira", &"word ".repeat(60), SaidKind::Problem, Some(card), None).unwrap();
+        let text = open().unwrap().text;
+        assert!(text.ends_with("word…") && text.chars().count() <= OPENING + 1, "{text}");
+
+        // one from before this was kept
+        let old = r#"{"kind":"problem","by":"mira","message":7,"at":"2026-12-01T10:00:00Z"}"#;
+        d.app.db().sql(&format!("UPDATE cards SET open = '{old}' WHERE id = {card}"));
+        let was = open().unwrap();
+        assert_eq!((was.message, was.text.as_str()), (7, ""));
+        assert_eq!(serde_json::to_string(&was).unwrap(), old);
+    }
+
+    #[test]
+    fn a_question_to_the_boss_stands_on_its_card_until_it_is_answered() {
+        let d = demo("asks");
+        let give =
+            |chat: i64, by: &str, to: &str| d.app.create_card(chat, by, "Links", "", Some(to), None, &[]).unwrap().id;
+        let (hers, elsewhere) = (give(d.thread, "kai", "mira"), give(d.main, "lead", "june"));
+        let asks = |id| d.app.db().card(d.thread, id).unwrap().asks;
+        let ask = |card| {
+            let extra = MessageExtra { ask: true, card, ..Default::default() };
+            d.app.post(d.thread, "kai", "Blue or green?", &extra)
+        };
+        let mut events = d.app.subscribe();
+        // the cards the app was told of, with their question
+        let mut told = || {
+            let mut cards = vec![];
+            while let Ok(e) = events.try_recv() {
+                if let Event::Card { card, .. } = e {
+                    cards.push((card.id, card.asks));
+                }
+            }
+            cards
+        };
+
+        assert!(ask(Some(elsewhere)).unwrap_err().to_string().contains("not a task of this chat"));
+        ask(None).unwrap();
+        assert_eq!((asks(hers), told()), (None, vec![]), "the asker has no card in progress");
+        d.say(BOSS, "blue");
+
+        let q = ask(Some(hers)).unwrap().id;
+        assert_eq!((asks(hers), told()), (Some(q), vec![(hers, Some(q))]));
+        d.say("mira", "I would take the blue one");
+        assert_eq!(asks(hers), Some(q), "only the boss answers");
+        d.say(BOSS, "blue");
+        assert_eq!((asks(hers), told()), (None, vec![(hers, None)]));
+
+        // without a card named: the asker's one in progress
+        let own = give(d.thread, "kai", "kai");
+        let doing = || CardPatch { status: Some("doing".into()), ..Default::default() };
+        d.app.update_card(d.thread, "kai", own, doing()).unwrap();
+        told();
+        let q = ask(None).unwrap().id;
+        assert_eq!((asks(own), told()), (Some(q), vec![(own, Some(q))]));
+        let second = give(d.thread, "kai", "kai");
+        d.app.update_card(d.thread, "kai", second, doing()).unwrap();
+        ask(None).unwrap();
+        assert_eq!((asks(own), asks(second)), (Some(q), None), "which of the two is not clear");
+
+        told();
+        d.app.close_thread(d.thread, BOSS, "", true).unwrap();
+        assert_eq!((asks(own), told()), (None, vec![(own, None)]), "withdrawn with the thread");
     }
 
     #[test]

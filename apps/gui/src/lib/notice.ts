@@ -41,8 +41,10 @@ export interface NoticeParams {
     seconds?: number | null;
     card?: { id: number; title: string } | null;
   };
-  card_ready: { done: number; card: number; title: string; member: string | null };
-  card_free: { done: number; card: number; title: string; member: string };
+  /** (`dropped`: `done` was given up, not finished; not from an older daemon) */
+  card_ready: { done: number; dropped?: boolean; card: number; title: string; member: string | null };
+  card_free: { done: number; dropped?: boolean; card: number; title: string; member: string };
+  card_dropped: { card: number; title: string; member: string; by: string; reason: string };
   card_assigned: { card: number; title: string; member: string };
   card_children_done: { card: number; title: string };
   reloaded: { member: string };
@@ -176,14 +178,19 @@ const NOTICES: {
   },
   card_ready: {
     icon: "tasks",
-    text: ({ done, card, title, member }) =>
+    text: ({ done, dropped, card, title, member }) =>
       member
-        ? i18n.t("notices:card_ready", { done, card, title, member })
-        : i18n.t("notices:card_ready", { done, card, title, context: "nobody" }),
+        ? i18n.t(dropped ? "notices:card_ready_dropped" : "notices:card_ready", { done, card, title, member })
+        : i18n.t(dropped ? "notices:card_ready_nobody_dropped" : "notices:card_ready_nobody", { done, card, title }),
   },
   card_free: {
     icon: "tasks",
-    text: ({ done, card, title, member }) => i18n.t("notices:card_free", { done, card, title, member }),
+    text: ({ done, dropped, card, title, member }) =>
+      i18n.t(dropped ? "notices:card_free_dropped" : "notices:card_free", { done, card, title, member }),
+  },
+  card_dropped: {
+    icon: "tasks",
+    text: ({ card, title, by, reason }) => i18n.t("notices:card_dropped", { card, title, by: who(by), reason }),
   },
   card_assigned: {
     icon: "person",

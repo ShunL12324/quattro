@@ -171,7 +171,7 @@ fn place(g: &Group) -> String {
 }
 
 /// `#card-N` in a text, not the start of a longer number.
-fn names_card(text: &str, id: i64) -> bool {
+pub fn names_card(text: &str, id: i64) -> bool {
     let name = format!("#card-{id}");
     text.match_indices(&name).any(|(i, _)| !text[i + name.len()..].starts_with(|c: char| c.is_ascii_digit()))
 }

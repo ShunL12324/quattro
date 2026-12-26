@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
-import { subtasks } from "../../lib/cards";
+import { stageOf, subtasks } from "../../lib/cards";
 import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
 import { fullTime, hhmm, nameAndTitle, shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
@@ -58,19 +58,23 @@ export function TaskDetail({ card }: { card: Card }) {
   );
   const kids = useMemo(() => subtasks(card, cards), [cards, card]);
   const kidsOpen = useMemo(() => kids.filter((k) => k.status !== "done"), [kids]);
-  const kidsDone = useMemo(() => kids.filter((k) => k.status === "done"), [kids]);
+  const kidsDone = useMemo(() => kids.filter((k) => stageOf(k) === "done"), [kids]);
+  const kidsDropped = useMemo(() => kids.filter((k) => stageOf(k) === "dropped"), [kids]);
   const [openShown, openMore] = usePart(kidsOpen, SUBTASKS);
   const [doneShown, doneMore] = usePart(kidsDone, SUBTASKS);
+  const [droppedShown, droppedMore] = usePart(kidsDropped, SUBTASKS);
   const parentCard = useMemo(
     () => (card.parent ? cards.find((c) => c.id === card.parent) : undefined),
     [cards, card.parent],
   );
   const owner = members.find((m) => m.name === card.assignee);
   const done = card.status === "done";
+  const dropped = stageOf(card) === "dropped";
   const waiting = done ? [] : (card.waiting_on ?? []);
 
   const [moving, setMoving] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
+  const [droppedOpen, setDroppedOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const [addingSub, setAddingSub] = useState(false);
 
@@ -218,8 +222,9 @@ export function TaskDetail({ card }: { card: Card }) {
       : card.flags.includes("needs")
         ? "needs"
         : undefined;
-  const state = flag ? t(`common:flag.${flag}`) : t(`common:stage.${card.status}`);
-  const tone = flag === "blocked" ? "bad" : flag ? "warn" : done ? "good" : card.status === "doing" ? "doing" : "";
+  const state = flag ? t(`common:flag.${flag}`) : t(`common:stage.${stageOf(card)}`);
+  const tone =
+    flag === "blocked" ? "bad" : flag ? "warn" : done && !dropped ? "good" : card.status === "doing" ? "doing" : "";
   const kidRow = (k: Card) => <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} />;
 
   const totalTokens = card.usage
@@ -273,9 +278,11 @@ export function TaskDetail({ card }: { card: Card }) {
           <section className="subtask-sec">
             <h4 className="line-head">
               {t("links.children")}
-              <span className="board-count">
-                {kidsDone.length}/{kids.length}
-              </span>
+              {kids.length > kidsDropped.length && (
+                <span className="board-count">
+                  {kidsDone.length}/{kids.length - kidsDropped.length}
+                </span>
+              )}
             </h4>
             {openShown.map(kidRow)}
             {openMore}
@@ -290,6 +297,24 @@ export function TaskDetail({ card }: { card: Card }) {
                 {doneMore}
               </>
             )}
+            {kidsDropped.length > 0 && (
+              <QuietLine open={droppedOpen} count={kidsDropped.length} onClick={() => setDroppedOpen(!droppedOpen)}>
+                {t("common:stage.dropped")}
+              </QuietLine>
+            )}
+            {droppedOpen && (
+              <>
+                {droppedShown.map(kidRow)}
+                {droppedMore}
+              </>
+            )}
+          </section>
+        )}
+
+        {card.dropped && dropped && (
+          <section className="task-history">
+            <h4>{t("whyDropped")}</h4>
+            <p className="task-why">{card.dropped}</p>
           </section>
         )}
 
@@ -401,7 +426,7 @@ export function TaskDetail({ card }: { card: Card }) {
                 </span>
                 {" · "}
                 <span {...tip(fullTime(card.updated_at))}>
-                  {done ? t("facts.finished") : t("facts.updated")} {hhmm(card.updated_at)}
+                  {done && !dropped ? t("facts.finished") : t("facts.updated")} {hhmm(card.updated_at)}
                 </span>
               </small>
             </div>

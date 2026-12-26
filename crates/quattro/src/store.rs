@@ -18,6 +18,7 @@ mod im;
 mod names;
 mod now;
 mod pause;
+mod plan;
 mod ready;
 mod threads;
 mod work;
@@ -25,6 +26,7 @@ pub use work::MergedFolder;
 
 pub use im::{Asked, Said, Who};
 pub use now::AtWork;
+pub use plan::kept_links;
 
 pub struct Store {
     conn: Connection,
@@ -365,6 +367,9 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         status: r.get("status")?,
         flags: r.get::<_, String>("flags")?.split(',').filter(|f| !f.is_empty()).map(String::from).collect(),
         open: r.get::<_, Option<String>>("open")?.and_then(|o| serde_json::from_str(&o).ok()),
+        // (an earlier version of Quattro takes a card up again without clearing it)
+        dropped: r.get::<_, Option<String>>("dropped")?.filter(|_| r.get("status").is_ok_and(|s: String| s == "done")),
+        asks: None,
         assignee: r.get("assignee")?,
         created_by: r.get("created_by")?,
         created_at: r.get("created_at")?,
@@ -681,6 +686,9 @@ pub struct MessageExtra {
     /// A decision request to the boss (`quattro ask`, lead only): kind `ask`.
     #[serde(default)]
     pub ask: bool,
+    /// The card the decision is about (kept as `meta.card`; default: the asker's one card in progress).
+    #[serde(default)]
+    pub card: Option<i64>,
     /// A system notice's code and values (set by the daemon only, never read from a request).
     #[serde(skip)]
     pub meta: Option<serde_json::Value>,
@@ -752,6 +760,8 @@ pub struct CardPatch {
     pub link: Option<Vec<i64>>,
     /// Cards it no longer waits on.
     pub unlink: Option<Vec<i64>>,
+    /// Gives the card up, for this reason (store/plan.rs); nothing else of it changes with that.
+    pub dropped: Option<String>,
     /// Handed back to the lead: what was not tried …
     pub not_tried: Option<String>,
     /// … and what Quattro knows about the work, in a few lines (crate::facts).
@@ -1763,6 +1773,21 @@ impl Store {
         Ok(rows)
     }
 
+    /// The cards an open question to the boss is about, each with the newest one's message.
+    pub fn asked_cards(&self, group_id: i64) -> Result<HashMap<i64, i64>> {
+        let asks = self.open_asks(group_id)?;
+        Ok(asks.iter().filter_map(|a| Some((a.meta.as_ref()?.get("card")?.as_i64()?, a.id))).collect())
+    }
+
+    /// The cards whose question to the boss is another one, or none, since `before`.
+    pub fn asked_since(&self, group_id: i64, before: &HashMap<i64, i64>) -> Result<Vec<Card>> {
+        let now = self.asked_cards(group_id)?;
+        if now == *before {
+            return Ok(vec![]);
+        }
+        Ok(self.cards(group_id)?.into_iter().filter(|c| now.get(&c.id) != before.get(&c.id)).collect())
+    }
+
     pub fn boss_waiting(&self, group_id: i64) -> Result<i64> {
         Ok(self.open_asks(group_id)?.len() as i64)
     }
@@ -2016,7 +2041,7 @@ impl Store {
 
     fn list_cards(&self, group_id: i64, light: bool) -> Result<Vec<Card>> {
         let mut st = self.conn.prepare(
-            "SELECT id, group_id, title, CASE WHEN ?2 AND status = 'done' THEN '' ELSE body END AS body, status, flags, open,
+            "SELECT id, group_id, title, CASE WHEN ?2 AND status = 'done' THEN '' ELSE body END AS body, status, flags, open, dropped,
                     assignee, created_by, created_at, updated_at, since, parent
              FROM cards WHERE group_id = ?1 ORDER BY id",
         )?;
@@ -2025,10 +2050,12 @@ impl Store {
         for c in cards.iter_mut().filter(|c| light && c.status == "done") {
             c.body_left_out = true;
         }
+        let asks = self.asked_cards(group_id)?;
         let deps = self.deps(group_id)?;
         let status: HashMap<i64, String> = cards.iter().map(|c| (c.id, c.status.clone())).collect();
         let parents: Vec<(i64, i64)> = cards.iter().filter_map(|c| Some((c.parent?, c.id))).collect();
         for c in &mut cards {
+            c.asks = asks.get(&c.id).copied();
             c.children = parents.iter().filter(|(p, _)| *p == c.id).map(|(_, k)| *k).collect();
             c.after = deps.iter().filter(|(x, _)| *x == c.id).map(|(_, a)| *a).collect();
             c.waiting_on = c.after.iter().copied().filter(|a| status.get(a).is_some_and(|s| s != "done")).collect();
@@ -2101,12 +2128,7 @@ impl Store {
     ) -> Result<(Card, Option<CardHandoff>)> {
         let tx = self.conn.unchecked_transaction()?;
         let owner = assignee.map(|name| self.member_by_name(group_id, name)).transpose()?;
-        let t = now();
-        self.conn.execute(
-            "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            params![group_id, title, body, owner.as_ref().map(|m| &m.name), by, t, t, t],
-        )?;
-        let id = self.conn.last_insert_rowid();
+        let id = self.insert_card(group_id, title, body, owner.as_ref().map(|m| m.name.as_str()), by)?;
         let link = Some(after.to_vec()).filter(|a| !a.is_empty());
         self.apply(group_id, id, &CardPatch { parent, link, ..CardPatch::default() })?;
         let card = self.card(group_id, id)?;
@@ -2132,6 +2154,15 @@ impl Store {
         Ok((card, handoff))
     }
 
+    fn insert_card(&self, group_id: i64, title: &str, body: &str, assignee: Option<&str>, by: &str) -> Result<i64> {
+        let t = now();
+        self.conn.execute(
+            "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params![group_id, title, body, assignee, by, t, t, t],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
     pub fn update_card(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<Card> {
         let tx = self.conn.unchecked_transaction()?;
         self.apply(group_id, id, p)?;
@@ -2145,6 +2176,10 @@ impl Store {
         let cards = self.cards(group_id)?;
         let card = cards.iter().find(|c| c.id == id).with_context(|| format!("no card #{id}"))?;
         let find = |x: i64| cards.iter().find(|c| c.id == x).with_context(|| format!("no card #{x}"));
+        if let Some(reason) = &p.dropped {
+            self.drop_card(&cards, card, reason)?;
+            return self.derive_parents(group_id);
+        }
         if let Some(s) = &p.status
             && !crate::model::CARD_STATUSES.contains(&s.as_str())
         {
@@ -2205,6 +2240,8 @@ impl Store {
         }
         if p.status.as_deref() == Some("done") {
             self.conn.execute("UPDATE cards SET open = NULL WHERE id = ?", [id])?;
+        } else if p.status.is_some() {
+            self.conn.execute("UPDATE cards SET dropped = NULL WHERE id = ?", [id])?;
         }
         let fields: [(&str, Option<Option<&str>>); 4] = [
             ("title", p.title.as_deref().map(Some)),
@@ -2240,15 +2277,21 @@ impl Store {
     fn derive_parents(&self, group_id: i64) -> Result<()> {
         let cards = self.cards(group_id)?;
         for c in cards.iter().filter(|c| !c.children.is_empty()) {
-            let children = cards.iter().filter(|k| k.parent == Some(c.id)).map(|k| k.status.as_str());
-            let status = derived_status(children);
-            if status != c.status {
+            let children: Vec<&Card> = cards.iter().filter(|k| k.parent == Some(c.id)).collect();
+            let status = derived_status(children.iter().map(|k| k.status.as_str()));
+            // given up, not finished, when all of them were, or when it was dropped itself
+            let all = children[0].dropped.as_ref().filter(|_| children.iter().all(|k| k.dropped.is_some()));
+            let dropped = all.or(c.dropped.as_ref()).filter(|_| status == "done");
+            if status != c.status || dropped.is_some() != c.dropped.is_some() {
                 // a finished parent settles its flags too, as any finished card
                 let flags = if status == "done" { String::new() } else { c.flags.join(",") };
                 self.conn.execute(
-                    "UPDATE cards SET status = ?1, flags = ?2, updated_at = ?3, since = ?3 WHERE id = ?4",
-                    params![status, flags, now(), c.id],
+                    "UPDATE cards SET status = ?1, flags = ?2, updated_at = ?3, since = ?3, dropped = ?5 WHERE id = ?4",
+                    params![status, flags, now(), c.id, dropped],
                 )?;
+                if dropped.is_some() {
+                    self.hand_on_waits(c.id)?;
+                }
             }
         }
         Ok(())

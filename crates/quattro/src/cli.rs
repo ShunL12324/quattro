@@ -11,7 +11,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::model::{BOSS, CARD_STATUSES, Card, FormerMember, Group, Member, Message};
-use crate::prompts::{card_head, format_card, format_message, format_team_with, not_finished, short_count, waits};
+use crate::prompts::{
+    card_head, format_card, format_message, format_team_with, not_finished, not_linked, short_count, waits,
+};
 
 pub const DEFAULT_PORT: u16 = 47821;
 
@@ -120,6 +122,10 @@ pub enum Cmd {
         /// The letter of the option you recommend
         #[arg(long)]
         recommend: Option<String>,
+        /// The task the question is about, shown on it until the boss answers (default: your one
+        /// card in progress)
+        #[arg(long, value_parser = card_id)]
+        card: Option<i64>,
         text: Vec<String>,
     },
     /// Your task is finished. Wakes the thread's owner (in Headquarters: the lead), who closes it or
@@ -194,6 +200,14 @@ pub enum Cmd {
     /// Create or update task cards
     #[command(subcommand)]
     Card(CardCmd),
+    /// Write the whole way to the goal as linked steps in one text, and change it line by line (thread
+    /// owner only). Without a text: the steps as they are now, in the same format
+    #[command(after_help = crate::plan::HELP)]
+    Plan {
+        /// The text, or `-` for stdin (also read when something is piped in)
+        #[arg(long)]
+        file: Option<PathBuf>,
+    },
     /// Integrate a reviewed card, close it, and clean up its branch and worktree
     Merge {
         #[arg(value_parser = card_id)]
@@ -326,6 +340,15 @@ pub enum CardCmd {
         /// Close it although its branch holds work that is not merged or not committed
         #[arg(long)]
         force: bool,
+    },
+    /// Give a card up (thread owner only): it closes, but is not finished work. What waited on it waits
+    /// on what it waited on. `card move ID todo` takes it up again
+    Drop {
+        #[arg(value_parser = card_id)]
+        id: i64,
+        /// Why
+        #[arg(required = true)]
+        reason: Vec<String>,
     },
     /// Set or clear a flag: blocked, needs
     Flag {
@@ -531,7 +554,7 @@ pub enum LibCmd {
 }
 
 /// A card id as written anywhere: `12`, `#12`, `card-12`, `#card-12`.
-fn card_id(s: &str) -> Result<i64, String> {
+pub(crate) fn card_id(s: &str) -> Result<i64, String> {
     let t = s.trim();
     let t = t.strip_prefix('#').unwrap_or(t);
     let t = t.strip_prefix("card-").unwrap_or(t);
@@ -1222,14 +1245,14 @@ pub fn run(cli: Cli) -> Result<()> {
             println!("posted #{}{}{}", v["id"], reached(&v), pushed_note(&v));
             print!("{}", could_ask(&v));
         }
-        Cmd::Ask { file, attach, im, options, recommend, text } => {
+        Cmd::Ask { file, attach, im, options, recommend, card, text } => {
             let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
             let v: Value = c.json(
                 "POST",
                 &ctx.path("/messages"),
                 Some(json!({
                     "sender": ctx.me, "text": text, "attachments": attachments, "ask": true, "im": im,
-                    "options": options, "recommend": recommend,
+                    "options": options, "recommend": recommend, "card": card,
                 })),
             )?;
             println!("posted #{}{}", v["id"], pushed_note(&v));
@@ -1322,8 +1345,10 @@ pub fn run(cli: Cli) -> Result<()> {
             for status in CARD_STATUSES {
                 if *status == "done" && !all {
                     let n = cards.iter().filter(|c| c.status == "done").count();
+                    let dropped = cards.iter().filter(|c| c.dropped.is_some()).count();
                     if n > 0 {
-                        println!("\n## done\n({n} cards; --all shows them)");
+                        let also = if dropped > 0 { format!(", {dropped} dropped") } else { String::new() };
+                        println!("\n## done\n({} cards{also}; --all shows them)", n - dropped);
                     }
                     continue;
                 }
@@ -1338,6 +1363,22 @@ pub fn run(cli: Cli) -> Result<()> {
             }
         }
         Cmd::Card(cmd) => card(&ctx, cmd)?,
+        Cmd::Plan { file } => {
+            let text = match file {
+                Some(f) if f.as_os_str() != "-" => Some(text_arg(Some(f), vec![])?),
+                Some(_) => Some(text_arg(None, vec![])?),
+                // (a pipe that brings nothing is how an agent's shell runs any command)
+                None => piped_input().ok().map(std::io::read_to_string).transpose()?.filter(|t| !t.trim().is_empty()),
+            };
+            let v: Value = match text {
+                Some(text) => {
+                    check_text(&text)?;
+                    c.json("POST", &ctx.path("/plan"), Some(json!({ "by": ctx.me, "text": text })))?
+                }
+                None => c.json("GET", &ctx.path("/plan"), None)?,
+            };
+            print!("{}", v["text"].as_str().unwrap_or_default());
+        }
         Cmd::Lib { cmd } => lib(&ctx, cmd)?,
         Cmd::Leftover { cmd, member } => leftover(&ctx, cmd, member)?,
         Cmd::Merge { id, branch } => {
@@ -1611,6 +1652,12 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             }
             card
         }
+        CardCmd::Drop { id, reason } => {
+            let left = before_closing(ctx, Some(id), &format!("#card-{id}"), true)?;
+            let card = patch(id, json!({ "dropped": reason.join(" ") }))?;
+            say_left(&left);
+            card
+        }
         CardCmd::Flag { id, flag, off } => {
             let card: Card = c.json("GET", &ctx.path(&format!("/cards/{id}")), None)?;
             let mut flags: Vec<String> = card.flags.into_iter().filter(|f| *f != flag).collect();
@@ -1632,8 +1679,13 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
         CardCmd::Link { id, after } => patch(id, json!({ "link": after }))?,
         CardCmd::Unlink { id, after } => patch(id, json!({ "unlink": after }))?,
     };
-    println!("{}", format_card(&card, &all()?));
+    let all = all()?;
+    println!("{}", format_card(&card, &all));
     if added {
+        // (the thread's own list has it with its links)
+        if let Some(hint) = all.iter().find(|x| x.id == card.id).and_then(|x| not_linked(x, &all)) {
+            println!("{hint}");
+        }
         say_beside(c, &ctx.path("/beside"));
     }
     Ok(())
