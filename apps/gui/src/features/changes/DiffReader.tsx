@@ -6,8 +6,8 @@ import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import { type Commit, inTauri, isRemote } from "../../lib/api";
 import { reveal } from "../../lib/reveal";
+import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
-import { PageState } from "../files/PageState";
 import { Detail } from "../panel/Detail";
 import { type Step } from "../panel/DetailPage";
 import { type useLoadedDetail } from "../panel/useLoadedDetail";
@@ -116,11 +116,11 @@ export function DiffPage({
         </details>
       )}
       {error ? (
-        <PageState text={t("linesFailed")} error={error} onRetry={detail.retry} />
+        <PaneState text={t("linesFailed")} error={error} onRetry={detail.retry} />
       ) : parsed ? (
         <Diff parsed={parsed} />
       ) : (
-        <PageState loading text={t("linesLoading")} />
+        <PaneState loading text={t("linesLoading")} />
       )}
     </Detail>
   );

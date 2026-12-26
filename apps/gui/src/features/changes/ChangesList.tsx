@@ -15,10 +15,10 @@ import { openExternalUrl, reveal } from "../../lib/reveal";
 import { actions, EMPTY, groupChanges, useStore, useTeam } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
+import { PaneState } from "../../ui/PaneState";
 import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
-import { PageState } from "../files/PageState";
 import { type Step } from "../panel/DetailPage";
 import { useLoadedDetail } from "../panel/useLoadedDetail";
 import { DiffReader, FileCounts } from "./DiffReader";
@@ -343,11 +343,11 @@ export function ChangesList({ groupId }: { groupId: number }) {
           </section>
         )}
         {!changes || (changes.partial && !working.length && !waiting.length) ? (
-          <PageState loading text={t("loading")} />
+          <PaneState loading text={t("loading")} />
         ) : changes.partial ? (
           <small className="changes-note">{t("loading")}</small>
         ) : (
-          !working.length && !waiting.length && <PageState text={t("allCommitted")} />
+          !working.length && !waiting.length && <PaneState text={t("allCommitted")} />
         )}
       </div>
 

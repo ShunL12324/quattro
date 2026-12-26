@@ -5,8 +5,8 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { PaneState } from "../../ui/PaneState";
 import { Seg } from "../../ui/Seg";
-import { PageState } from "../files/PageState";
 import { buildSplit, type DiffLine, filterSide, type ParsedDiff, parseDiff } from "./parse";
 
 /** What the lines after a gap belong to, as git names it (`@@ -1,2 +3,4 @@ name`): the numbers stand beside them. */
@@ -75,7 +75,7 @@ export function Diff({
   const hasLines = parsed.items.some((it) => it.type === "line");
 
   if (!hasLines) {
-    return <PageState text={t("noDiff")} />;
+    return <PaneState text={t("noDiff")} />;
   }
 
   const sideBySide = mode === "compare" && layout === "split" && hasChanges;
