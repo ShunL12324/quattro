@@ -82,6 +82,15 @@ async fn health(State(app): AppState) -> Json<Value> {
     }))
 }
 
+async fn token_statistics(
+    State(app): AppState,
+    Query(query): Query<crate::store::tokens::Query>,
+) -> ApiResult<Json<crate::store::tokens::Statistics>> {
+    let path = app.cfg.home.join("quattro.db");
+    let stats = tokio::task::spawn_blocking(move || crate::store::tokens::read(&path, query.range)).await??;
+    Ok(Json(stats))
+}
+
 fn ok<T: serde::Serialize>(v: T) -> ApiResult {
     Ok(Json(serde_json::to_value(v)?))
 }
@@ -143,6 +152,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/engines", get(engines))
         .route("/api/quota", get(quota))
         .route("/api/usage", get(usage))
+        .route("/api/stats/tokens", get(token_statistics))
         .route("/api/usage/{engine}/check", post(usage_check))
         .route("/api/engines/{engine}/models", get(engine_models))
         .route("/api/engines/{engine}/launch", get(engine_launch).put(engine_launch_change))
@@ -173,6 +183,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/plan"), get(show_plan).post(write_plan))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
+        .route(&format!("{g}/tick"), post(tick))
         .route(&format!("{g}/cards/{{id}}/facts"), get(card_facts))
         .route(&format!("{g}/facts"), get(all_facts))
         .route(&format!("{g}/left"), get(left))
@@ -1015,6 +1026,13 @@ async fn post_message(
     out["wakes"] = json!(now);
     out["later"] = json!(later);
     out["could_ask"] = json!(app.could_ask(&g, &m)?);
+    // (a task handed in: what of it is not ticked, for who sent it)
+    let step = m.meta.as_ref().map(|v| &v["step"]).filter(|s| s["kind"] == "finished");
+    if let Some(id) = step.and_then(|s| s["card"].as_i64()) {
+        let points = app.db().card(g.id, id)?.checkpoints;
+        let numbered = crate::outcome::numbered(&points).into_iter().zip(&points);
+        out["not_ticked"] = json!(numbered.filter(|(_, p)| !p.done).map(|(line, _)| line).collect::<Vec<_>>());
+    }
     // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)
     if b.extra.im {
         out["pushed"] = serde_json::to_value(crate::im::push(&app, g.id, &m).await?)?;
@@ -1450,6 +1468,20 @@ async fn update_card(
     let g = group(&app, &key)?;
     let by = b.by.unwrap_or(BOSS.into());
     ok(tokio::task::spawn_blocking(move || crate::facts::change(&app, &g, &by, id, b.patch)).await??)
+}
+
+#[derive(Deserialize)]
+struct Ticked {
+    by: Option<String>,
+    /// Default: the one `by` has at hand.
+    card: Option<i64>,
+    #[serde(flatten)]
+    tick: crate::outcome::Tick,
+}
+
+async fn tick(State(app): AppState, Path(key): Path<String>, Json(b): Json<Ticked>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.tick(g.id, b.by.as_deref().unwrap_or(BOSS), b.card, &b.tick)?)
 }
 
 /// What Quattro knew each time the card was handed in, merged or closed, the newest first

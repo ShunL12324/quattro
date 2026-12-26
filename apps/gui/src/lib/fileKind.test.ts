@@ -15,6 +15,8 @@ describe("fileKind", () => {
     expect(fileKind("take.mov")).toBe("video");
     expect(fileKind("build.tar.gz")).toBe("archive");
     expect(fileKind("LICENSE")).toBe("other");
+    expect(fileKind("orders of the week.csv")).toBe("other");
+    expect(fileKind("report.TSV")).toBe("other");
     expect(fileKind("src", true)).toBe("folder");
   });
 
@@ -22,6 +24,7 @@ describe("fileKind", () => {
     expect(kindIcon("folder", true)).toBe("folder-open");
     expect(kindIcon("doc")).toBe("book");
     expect(kindIcon("video")).toBe("video");
+    expect(kindIcon("other")).toBe("file");
   });
 
   it("identifies inline-playable images and videos", () => {

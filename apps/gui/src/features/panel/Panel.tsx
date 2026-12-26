@@ -83,16 +83,21 @@ function Team({ project, active }: { project: number; active: number }) {
 const WorkList = memo(function WorkList({ project }: { project: number }) {
   const { t } = useTranslation("panel");
   const hasChanges = useStore((s) => !!groupChanges(s, project)?.roots.length);
+  // (a first read that failed: the tab says why)
+  const unread = useStore((s) => {
+    const changes = groupChanges(s, project);
+    return !!changes?.partial && !!changes.error;
+  });
   const selected = useStore((s) => s.panelTab);
   const changesSeq = useStore((s) => s.changesSeq);
-  const shown = TABS.filter((v) => hasChanges || (v !== "changes" && v !== "graph"));
+  const shown = TABS.filter((v) => hasChanges || (v === "changes" ? unread : v !== "graph"));
   const tab = shown.includes(selected) ? selected : shown[0];
   return (
     <ChatGroup value={project}>
       <section className="work-list">
         <Seg
-          fill
-          className="panel-tabs"
+          fill={shown.length > 3}
+          className={shown.length > 3 ? "panel-tabs" : "panel-tabs panel-tabs--few"}
           label={t("tabs.label")}
           value={tab}
           onChange={actions.showTab}

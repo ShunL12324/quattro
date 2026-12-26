@@ -8,7 +8,10 @@
   "facts": {
     "created": "Created",
     "updated": "Updated",
-    "finished": "Finished"
+    "finished": "Finished",
+    "outcome": "Outcome",
+    "checkpoints": "Checkpoints",
+    "result": "Result"
   },
   "noBody": "No description yet",
   "whyDropped": "Why it was dropped",
@@ -33,6 +36,12 @@
   "waitsOn": "waits on {{ids}}",
   "waitsOnDetail": "Waiting on #{{id}}",
   "waitsOnTitle": "Blocked until {{ids}} finished",
+  "waitsFor": "Waits for",
+  "answer": "Answer",
+  "openInChat": "View in chat",
+  "openLog": "Open log",
+  "bodyLoading": "Loading description…",
+  "bodyFailed": "The description couldn't be read.",
   "progress": "{{done}} of {{total}} subtasks done",
   "parentHint": "The parent is done when all its subtasks are.",
   "subtasksOf": "Subtasks of {{title}}",

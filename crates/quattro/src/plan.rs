@@ -15,11 +15,17 @@ pub const HELP: &str = "\
 One line for each step, what is to be done indented below it:
 
   files @kai: The daemon says which threads share files
-    Goal: … Done when: …
+    Outcome: People see which threads change the same files.
+    - [ ] The daemon finds them
+    - [ ] The list names them
+    Goal, files, anything else
   space @theo after files: The space on live data
   look @iris after space, early: Look check
   test after look: Full test in the real app
 
+  Outcome:     one plain sentence for people: what they have when it is done
+  - [ ]        a checkpoint, something one can see is true; 2 to 6 of them when the step takes a while.
+               Its member ticks them (`quattro tick`); sent again in the same words it stays ticked
   name         only links the lines of this text; the step then has a task number
   @who         who does it. Without: nobody yet, and you are woken when it can start
   after a, b   it cannot be finished before these are: names of this text, or numbers (#12)
@@ -424,6 +430,7 @@ mod tests {
         }
         assert!(parse(" \n").is_err());
         assert!(HELP.contains("after") && parse(HELP.split("\n\n").nth(1).unwrap()).unwrap().len() == 4);
+        assert!(crate::outcome::outcome(HELP.split("\n\n").nth(1).unwrap()).is_some());
     }
 
     #[test]
@@ -494,6 +501,17 @@ mod tests {
         d.plan(&format!("#{a} @mira: A\n  new text")).unwrap();
         assert_eq!(d.card("A").body, "new text");
         assert!(d.woken().is_empty());
+
+        // what its member ticked stays when the step is sent again
+        let step = format!("#{a} @mira: A\n  Outcome: It is so.\n  - [ ] one\n  - [ ] two");
+        d.plan(&step).unwrap();
+        d.app.tick(d.g.id, "mira", Some(a), &crate::outcome::Tick { points: vec![1], ..Default::default() }).unwrap();
+        let ticked = serde_json::to_value(d.card("A")).unwrap();
+        d.plan(&step).unwrap();
+        assert_eq!(serde_json::to_value(d.card("A")).unwrap(), ticked);
+        d.plan(&format!("{step}, really")).unwrap();
+        let points: Vec<_> = d.card("A").checkpoints.into_iter().map(|p| (p.text, p.done)).collect();
+        assert_eq!(points, [("one".into(), true), ("two, really".to_string(), false)]);
     }
 
     #[test]

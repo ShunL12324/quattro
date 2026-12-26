@@ -79,6 +79,10 @@ impl Group {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ThreadWork {
     pub goal: String,
+    /// What people have when it is done, in one sentence out of the goal (crate::outcome); `None`: the
+    /// goal does not say it.
+    #[serde(default)]
+    pub outcome: Option<String>,
     /// The member who answers for it: the thread's lead.
     pub owner: String,
     /// done · asks (the boss) · working · waits · idle: the first that applies
@@ -348,6 +352,24 @@ pub struct Message {
     pub answer: Option<Answer>,
 }
 
+/// Something about a task that one can see is true, on the way to its outcome.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Checkpoint {
+    pub text: String,
+    pub done: bool,
+    /// When it was ticked (`None` also when nobody kept it).
+    pub at: Option<String>,
+}
+
+/// What came of a task: how the message begins with which it was handed in.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CardResult {
+    pub text: String,
+    pub message: i64,
+    pub by: String,
+    pub at: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Card {
     pub id: i64,
@@ -357,6 +379,15 @@ pub struct Card {
     /// The card is done and was asked for without its body (`?light=true`): the card itself has it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub body_left_out: bool,
+    /// What people have when it is done, and what they can see come true on the way: read out of the
+    /// body (crate::outcome), and there also when that is left out.
+    #[serde(default)]
+    pub outcome: Option<String>,
+    #[serde(default)]
+    pub checkpoints: Vec<Checkpoint>,
+    /// From when it was handed in, until it is sent back or taken up again.
+    #[serde(default)]
+    pub result: Option<CardResult>,
     pub status: String,
     pub flags: Vec<String>,
     /// What is open on it (handed in, a question, a problem, sent back); `None`: nothing.
@@ -397,6 +428,13 @@ pub struct Card {
     pub usage: Option<CardUsage>,
 }
 
+impl Card {
+    /// Finished for its member, and not looked at yet.
+    pub fn handed_in(&self) -> bool {
+        self.open.as_ref().is_some_and(|o| o.kind == SaidKind::Finished)
+    }
+}
+
 /// What a card's turns used.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CardUsage {
@@ -431,8 +469,9 @@ pub struct Run {
     /// How full the model's context is now, when the engine says.
     #[serde(default)]
     pub context: Option<ContextUse>,
-    /// The card it worked on, when that is clear: the member's one card in progress when the turn
-    /// started, or the card it moved to `doing` during the turn (the last one).
+    /// The card it worked on, when that is clear: the one it was woken for or the member's one card in
+    /// progress when the turn started, or what the member did during it says so: the last card it began
+    /// or ticked a checkpoint of, else the first it handed in or asked about.
     #[serde(default)]
     pub card_id: Option<i64>,
     /// Its latest steps, newest last ([`RECENT_STEPS`] at most).
@@ -451,6 +490,16 @@ pub struct Usage {
     pub cache_read: i64,
     pub cache_write: i64,
     pub output: i64,
+}
+
+/// Absolute counter from an engine. Claude counts per response, Codex per thread.
+/// Only the last call of a Codex thread belongs here on its first report.
+#[derive(Clone, Copy)]
+pub struct TokenReport<'a> {
+    pub counter: &'a str,
+    pub total: Usage,
+    pub first: Usage,
+    pub model: Option<&'a str>,
 }
 
 impl Usage {

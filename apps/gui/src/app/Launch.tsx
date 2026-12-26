@@ -10,11 +10,19 @@ import { tip } from "../ui/tooltip";
 
 function ErrorArt() {
   return (
-    <div className="empty-art" aria-hidden="true">
-      <svg viewBox="0 0 132 100" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
-        <path d="M66 4 10 90h112ZM66 25v16m0 14v3" />
+    <div className="empty-art empty-art--error" aria-hidden="true">
+      <svg
+        viewBox="0 0 88 68"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M44 9 11 60h66Z" />
+        <path d="M44 27v14" />
+        <circle cx="44" cy="50" r="1.5" fill="currentColor" stroke="none" />
       </svg>
-      <Avatar form="frame" size="xl" />
     </div>
   );
 }
@@ -44,10 +52,11 @@ export function BootFailure({
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const detail = error.replace(/^Error:\s*/i, "");
 
   const copyError = () => {
     void navigator.clipboard
-      ?.writeText(error)
+      ?.writeText(detail)
       .then(() => {
         setCopied(true);
         clearTimeout(timer.current);
@@ -66,7 +75,7 @@ export function BootFailure({
           <Icon name="warning" size={16} />
           {/* the whole reason, selectable, to copy into a report */}
           <pre tabIndex={0} aria-label={t("shell.bootDetail")}>
-            {error}
+            {detail}
           </pre>
         </div>
         <div className="launch-actions">
