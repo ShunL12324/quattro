@@ -28,6 +28,7 @@ import {
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
 import { confirmAction } from "../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
+import { leaveMenu } from "../ui/leaveMenu";
 import { QuietLine } from "../ui/QuietLine";
 import { Since } from "../ui/Since";
 import { tip } from "../ui/tooltip";
@@ -668,6 +669,9 @@ export function ThreadHeading({
           tabIndex={-1}
           className="thread-pop"
           aria-label={t("threads.list", { project: name })}
+          onBeforeToggle={(e) => {
+            if (e.newState === "closed") leaveMenu(e.currentTarget);
+          }}
           onToggle={(e) => setOpen(e.newState === "open")}
           onKeyDown={(e) => {
             if (e.key === "Escape") {

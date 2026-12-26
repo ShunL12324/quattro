@@ -381,7 +381,7 @@
 }
 
 .counter.pending {
-  color: #191919;
+  color: var(--on-signal);
   background: var(--dot-signal);
   font-weight: var(--strong);
 }

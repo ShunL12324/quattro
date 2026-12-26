@@ -78,9 +78,9 @@ function fly(
   if (!app) return [];
   const planes = [...app.querySelectorAll<HTMLElement>(".columns > .main-card")];
   const toggle = app.querySelector<HTMLElement>(":scope > .dock-toggle");
-  const headTools = planes.map((p) =>
-    [...p.querySelectorAll<HTMLElement>(":scope > .group-head > .heading-in > :is(.pin, .head-more)")],
-  );
+  const headTools = planes.map((p) => [
+    ...p.querySelectorAll<HTMLElement>(":scope > .group-head > .heading-in > :is(.pin, .head-more)"),
+  ]);
   const away = planes.map((p) => p.getBoundingClientRect());
   const awayToggle = toggle?.getBoundingClientRect();
   const awayTools = headTools.map((list) => list.map((el) => el.getBoundingClientRect().left));

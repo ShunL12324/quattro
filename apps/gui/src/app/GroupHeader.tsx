@@ -188,7 +188,6 @@ function DecisionPin({ groupId }: { groupId: number }) {
       el.style.maxHeight = `${Math.max(70, window.innerHeight - r.bottom - 20)}px`;
     };
     place();
-    arrive(el, 0, -6);
     el.querySelector("button")?.focus({ preventScroll: true });
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
