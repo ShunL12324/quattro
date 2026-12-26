@@ -43,6 +43,8 @@ export interface Lot {
 export const LINE = 18;
 /** Free at the edges of the panel, and between a map and what is next to it. */
 const [EDGE, GAP] = [8, 10];
+/** Whoever stands at a goal reaches this far over the map: there are no words of the thread above. */
+const HEAD = 18;
 /** The words are never less wide than this, nor wider. */
 const [NARROW, BROAD] = [118, 230];
 /** From this width on they are read without words cut off. */
@@ -114,7 +116,7 @@ function grid(cols: number, rows: number, size: Size, text: number, shapes: Shap
       const left = words.beside ? x : x + (w - mw) / 2;
       // (in low rows heads reach over the map, and above the first one the panel ends)
       const head = rows > 1 && h < LEAST && at[i] < cols ? 8 : 0;
-      const up = (words.beside ? y + (h - mh) / 2 : y + GAP / 2) + head;
+      const up = (words.beside ? y + (h - mh) / 2 : y + GAP / 2 + HEAD) + head;
       return placed(s, [left, up, left + mw, up + mh], Math.min(s.s, most), probe);
     };
     const seen = (p: Place) => probe.at(p.x + p.k, 0, p.z)[0] - probe.at(p.x, 0, p.z)[0];
@@ -138,7 +140,10 @@ function grid(cols: number, rows: number, size: Size, text: number, shapes: Shap
   };
   const side = clamp(w * 0.5, NARROW * text, BROAD * text);
   const beside = make({ beside: true, w: side, lines: Math.floor((h - 4) / line) }, [w - side - GAP, h - GAP]);
-  const under = make({ beside: false, w: Math.min(BROAD * text, w - GAP), lines: 4 }, [w - GAP, h - 4 * line - GAP]);
+  const under = make({ beside: false, w: Math.min(BROAD * text, w - GAP), lines: 4 }, [
+    w - GAP,
+    h - 4 * line - GAP - HEAD,
+  ]);
   return beside.good > under.good ? beside : under;
 }
 

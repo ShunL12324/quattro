@@ -291,7 +291,7 @@ export class Names {
       this.step(o, alpha, n, say, { w: W, h: H }, words, stones, heads, paths.get(o.h)!);
     for (const o of things.people.values())
       if (o.live && o.at && o.h.dim > 0.3) this.person(o, n, say, W, this.alone(o, things) ? FLOOR : things.apart(o.h));
-    this.names(threads, n, say, titled, top, lot);
+    this.names(threads, n, say, titled, { w: W, h: H, top }, heads, lot);
 
     this.hud.point(this.card(n, why, say), W, H);
 
@@ -316,11 +316,14 @@ export class Names {
       return { title: titleOf(o.job, say), lines: [...said, ...told], y };
     }
     if (o.kind === "person") {
-      // (at a step in progress it is read there)
+      // (what they do is read at their step, but not its points)
       const job = o.step === null ? undefined : o.h.plot.steps.get(o.step)?.job;
       const does = say.doing[o.key]?.words;
-      if (!o.at || (job ? !this.cut.has(job.id) : !this.untold.has(o.key))) return;
-      return { title: shownName(o.name), lines: [[job?.title ?? ""], [does ?? ""]], y: eye.at(...o.at)[1] };
+      const more = job ? toldOf(job) : [];
+      const cut = job ? this.cut.has(job.id) : this.untold.has(o.key);
+      if (!o.at || (!cut && !more.length)) return;
+      const lines: Card["lines"] = [[job?.title ?? ""], [cut ? (does ?? "") : ""], ...more];
+      return { title: shownName(o.name), lines, y: eye.at(...o.at)[1] };
     }
     const { zone, plot } = o;
     const who = zone.people.map(({ one }) => shownName(one.name)).join(", ");
@@ -491,13 +494,21 @@ export class Names {
     n: Now,
     say: Say,
     titled: Thread | null,
-    top: number,
+    { w: W, h: H, top }: Size & { top: number },
+    heads: { o: Person; box: Box }[],
     { beside, w: wide, lines }: Lot,
   ) {
     const line = ROW * this.k;
     const boxes = new Map(threads.map((h) => [h, boxOf(rim(h, 16).map(([x, z]) => n.eye.at(x, 0, z)))]));
+    const tops = new Map(
+      [...boxes].map(([h, b]) => [h, Math.min(b[1], ...heads.filter(({ o }) => o.h === h).map(({ box }) => box[1]))]),
+    );
     // (words in one column begin on one line)
-    const ends = [...boxes.values()].map(([x0, , x1]) => [(x0 + x1) / 2, x1]);
+    // (nor on somebody who stands at the edge of the map, as far as that is a small step)
+    const ends = [...boxes].map(([h, [x0, , x1]]) => {
+      const reach = Math.max(...heads.filter(({ o }) => o.h === h).map(({ box }) => box[2] - 4));
+      return [(x0 + x1) / 2, clamp(reach, x1, x1 + 20)];
+    });
     for (const h of threads) {
       const { route } = h.plot;
       const [x0, y0, x1, y1] = boxes.get(h)!;
@@ -517,9 +528,10 @@ export class Names {
         if (o === h || Math.abs(a0 + a1 - x0 - x1) > (beside ? 80 : a1 - a0 + w)) return true;
         return beside
           ? Math.abs(b0 + b1 - y0 - y1) / 2 > (o.zone.held ? reach : (lines + 0.5) * line)
-          : b0 < y1 || b0 > y1 + reach;
+          : b0 < y1 || tops.get(o)! > y1 + reach;
       });
-      let left = lines + (held && alone ? 1 : 0) - rows(name, 13, 600);
+      const room = beside || y1 + 2 + (lines + 1) * line < H;
+      let left = lines + (held && alone && room ? 1 : 0) - rows(name, 13, 600);
       const bits: Bit[] = [["b", name]];
       const who = h.zone.people.map(({ one }) => shownName(one.name)).join(", ");
       const far = route.goal ? say.far(route.done, route.total) : say.state(h.zone.standing);
@@ -535,12 +547,14 @@ export class Names {
         bits.push(["span", this.fit(held.text, w, Math.min(3, left), 12, 600, held.word.length), held.is]);
       if (n.hovered === h) this.missing = true;
       const tall = bits.reduce((a, [tag, t]) => a + (tag === "b" ? rows(t, 13, 600) : rows(t, 12, 600)), 0) * line;
-      const [x, y] = beside
+      const [across, down] = beside
         ? [
             Math.max(...ends.filter(([m]) => Math.abs(m - (x0 + x1) / 2) < 40).map(([, x]) => x)) + 6,
             (y0 + y1 - tall) / 2,
           ]
         : [(x0 + x1 - w) / 2, Math.max(y1, this.under.get(h) ?? 0) + 2];
+      // (those of the outer ones stay in the picture)
+      const [x, y] = [clamp(across, 2, Math.max(2, W - w - 2)), Math.min(down, H - tall - 2)];
       const key = `h${h.id}`;
       const l = this.label(key, h);
       this.write(l, `space-zone${beside ? " is-beside" : ""}`, bits);
