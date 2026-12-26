@@ -5,12 +5,15 @@ Below, "the lead" is whoever answers for the work: in a thread, its owner.
 - **Stages:** `todo`, `doing` (needs an assignee), `done`. Work handed in stays in `doing`, with its branch noted in the card, until the lead has looked: `done` tells the boss it is there, and frees what waits for it. `quattro merge` sets it; a card with nothing to merge its assignee can close too.
 - **Flags:** `blocked` (say in the card by what) and `needs` (the boss has to decide). `done` clears both.
 - **Subtasks** (`--parent P`, one level) move their parent: to `doing` with the first that starts, to `done` with the last.
-- **Waiting** (`--after A,B`): the assignee hears at once what is not finished yet, and may begin if the result is not needed. When the last is done, Quattro wakes them unless they are already at work on it, or the lead if nobody has the card.
-- `--to` and `assign` wake NAME by themselves.
-- Anybody can add a card for something found on the way. What the next reader needs goes into the card, not only the chat. `#card-ID` becomes a link.
+- **After** (`--after A,B`): cannot be finished before A and B; its assignee may begin earlier. When the last is done, Quattro wakes them unless they are at work on it, or the lead if nobody has the card.
+- **Plan:** a thread's owner writes its steps and links in one text, and later sends only new or changed lines. `drop #ID: REASON` takes out a step no longer wanted; what waited for it then waits for what it waited for.
+- `--to` and `assign` wake NAME.
+- Anybody can add a card for something found on the way. What the next reader needs goes into the card. `#card-ID` becomes a link.
 
 ```
 quattro board [--all]                                  # --all: done ones too
+quattro plan [--file PATH]                             # print the plan, or send lines; --help: the form
+quattro ask --card ID …                                # the boss's answer is needed for this card
 quattro card add "title" [--to NAME] [--body "…"] [--parent P] [--after A,B]
 quattro card show ID
 quattro card move ID todo|doing|done
