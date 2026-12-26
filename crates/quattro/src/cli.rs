@@ -122,19 +122,19 @@ pub enum Cmd {
         recommend: Option<String>,
         text: Vec<String>,
     },
-    /// Where threads are tasks: your step is finished. Wakes the thread's owner, who closes it or
+    /// Your task is finished. Wakes the thread's owner (in Headquarters: the lead), who closes it or
     /// sends it back
     Done {
         #[command(flatten)]
         said: SaidArgs,
-        /// The step (default: your one card in progress)
+        /// The task (default: your one card in progress)
         #[arg(long, value_parser = card_id)]
         card: Option<i64>,
         /// What you did not try. Commits, files and checks are added by Quattro
         #[arg(long)]
         not_tried: Option<String>,
     },
-    /// Where threads are tasks: ask what you cannot go on without. Wakes the owner, or whom you
+    /// Ask what you cannot go on without. Wakes the owner, or whom you
     /// name: `quattro question NAME "TEXT"`
     Question {
         #[command(flatten)]
@@ -142,7 +142,7 @@ pub enum Cmd {
         #[arg(long, value_parser = card_id)]
         card: Option<i64>,
     },
-    /// Where threads are tasks: answer a member's question. Wakes who asked
+    /// Answer a member's question. Wakes who asked
     Answer {
         /// The question's message
         #[arg(value_parser = message_id)]
@@ -150,21 +150,21 @@ pub enum Cmd {
         #[command(flatten)]
         said: SaidArgs,
     },
-    /// Where threads are tasks: you are stuck, or the goal will be missed. Wakes the owner
+    /// You are stuck, or the goal will be missed. Wakes the owner
     Problem {
         #[command(flatten)]
         said: SaidArgs,
         #[arg(long, value_parser = card_id)]
         card: Option<i64>,
     },
-    /// Where threads are tasks: send a step back with what to change (owner only). Wakes who did it
+    /// Send a task back with what to change (owner only). Wakes who did it
     Back {
         #[arg(value_parser = card_id)]
         card: i64,
         #[command(flatten)]
         said: SaidArgs,
     },
-    /// Where threads are tasks: progress in one line, shown on the thread. Wakes nobody
+    /// Progress in one line, shown on the thread. Wakes nobody
     Note {
         #[command(flatten)]
         said: SaidArgs,
@@ -394,19 +394,18 @@ pub enum ThreadCmd {
         /// Threads it waits on (comma-separated)
         #[arg(long, value_delimiter = ',', value_parser = message_id)]
         after: Vec<i64>,
-        /// Cards of this chat that become its steps (comma-separated)
+        /// Tasks (cards) of this chat that go with it (comma-separated)
         #[arg(long, value_delimiter = ',', value_parser = card_id)]
         cards: Vec<i64>,
     },
-    /// Where threads are tasks: pass a message of the boss's on to an open thread (lead only)
+    /// Pass a message of the boss's on to an open thread (lead only)
     Pass {
         #[arg(value_parser = message_id)]
         message: i64,
         #[arg(value_parser = message_id)]
         thread: i64,
     },
-    /// Where threads are tasks: you cannot tell where a message of the boss's belongs (lead only). The app
-    /// shows the boss these threads and a new one under it; a click moves it there, without you
+    /// You cannot tell where a message of the boss's belongs (lead only). The app shows the boss these threads and a new one under it; a click moves it there, without you
     Which {
         #[arg(value_parser = message_id)]
         message: i64,
@@ -423,7 +422,7 @@ pub enum ThreadCmd {
         #[arg(long)]
         owner: Option<String>,
     },
-    /// Where threads are tasks: say what this thread is for (owner)
+    /// Say what this thread is for (owner)
     Goal {
         #[arg(required = true)]
         goal: Vec<String>,
@@ -431,16 +430,14 @@ pub enum ThreadCmd {
         #[arg(long, value_parser = message_id)]
         thread: Option<i64>,
     },
-    /// Where threads are tasks: somebody else answers for this thread from now on (owner). They are
-    /// told
+    /// Somebody else answers for this thread from now on (owner). They are told
     Owner {
         name: String,
         /// Another thread (lead)
         #[arg(long, value_parser = message_id)]
         thread: Option<i64>,
     },
-    /// Where threads are tasks: the threads this one waits on, all of them; its owner is woken when
-    /// the last is done. Without any: none
+    /// The threads this one waits on, all of them; its owner is woken when the last is done. Without any: none
     After {
         #[arg(value_delimiter = ',', value_parser = message_id)]
         after: Vec<i64>,
@@ -960,7 +957,7 @@ fn post_step(ctx: &Ctx, said: SaidArgs, step: Value, not_tried: Option<String>, 
     Ok(())
 }
 
-/// What Quattro added to a step handed in, as its owner reads it.
+/// What Quattro added to a task handed in, as its owner reads it.
 fn known(v: &Value) -> String {
     let lines: Vec<&str> = v["meta"]["facts"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     if lines.is_empty() { String::new() } else { format!("the owner also reads:\n  - {}\n", lines.join("\n  - ")) }

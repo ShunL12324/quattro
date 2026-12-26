@@ -328,7 +328,7 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     if start == crate::desk::Start::Ask {
         app.ask_desk_notes(&group, had)?;
     }
-    let memory = crate::desk::told(app, &group, &member, &start, &shown)?;
+    let memory = crate::desk::told(app, &group, &member, &shown)?;
 
     let scratch_dir = app.scratch_dir(member.id);
     std::fs::create_dir_all(&scratch_dir)?;
@@ -712,12 +712,12 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         let (home, group, name) = (app.cfg.home.clone(), t.group.id.to_string(), t.member.name.clone());
         tokio::task::spawn_blocking(move || crate::heavy::end_of(&home, &group, &name));
     }
-    // whoever stood in a merged step's folder may be out of it now
+    // whoever stood in a merged task's folder may be out of it now
     if !app.db().merged_folders().unwrap_or_default().is_empty() {
         let app = app.clone();
         tokio::task::spawn_blocking(move || {
             if let Err(e) = crate::merge::tidy(&app) {
-                eprintln!("quattro: folders of merged steps: {e:#}");
+                eprintln!("quattro: folders of merged tasks: {e:#}");
             }
         });
     }

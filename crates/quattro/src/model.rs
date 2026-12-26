@@ -48,8 +48,9 @@ pub struct Group {
     /// A project that has begun a thread: only then is its own chat called main.
     #[serde(default)]
     pub split: bool,
-    /// In this project a thread is a task and its cards are steps (store/work.rs); a thread has its
-    /// project's.
+    /// True for every project and thread: what an older window, or a computer paired with this one,
+    /// needs to see to show Headquarters and how its threads stand. (An older version may send false,
+    /// or nothing.)
     #[serde(default)]
     pub thread_tasks: bool,
     /// A thread that is finished: when it was closed, and what came of it in one line.
@@ -74,7 +75,7 @@ impl Group {
     }
 }
 
-/// What a thread is for and how it stands (store/work.rs), where threads are tasks.
+/// What a thread is for and how it stands (store/work.rs).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ThreadWork {
     pub goal: String,
@@ -85,8 +86,9 @@ pub struct ThreadWork {
     pub since: String,
     /// The last progress anybody noted.
     pub note: Option<Note>,
+    /// Its tasks: the cards on its board.
     pub steps: Steps,
-    /// The members with a step they could be at work on: not finished or handed in, waiting on no other.
+    /// The members with a card they could be at work on: not finished or handed in, waiting on no other.
     #[serde(default)]
     pub holders: Vec<String>,
     /// The threads it waits on, and those of them still open.
@@ -123,7 +125,7 @@ pub struct Steps {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Said {
     pub kind: SaidKind,
-    /// The step; `None`: the thread as a whole.
+    /// The card; `None`: the thread as a whole.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<i64>,
     /// An answer: the question's message.
@@ -476,7 +478,7 @@ pub enum Event {
     GroupRemoved {
         group_id: i64,
     },
-    /// A thread that is a task stands differently (store/work.rs).
+    /// A thread stands differently (store/work.rs).
     Work {
         group_id: i64,
         work: ThreadWork,

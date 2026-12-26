@@ -2,14 +2,14 @@
 //! the hub's.) While a project has only its one chat there is nothing to tell apart: no names and no
 //! receipts, and all of this but `+ text` and the quotes begins with its first thread.
 //!
-//! Where a thread is a task the boss never chooses one: a project on the channel is its Headquarters
-//! (its own chat), whose lead passes messages on.
+//! The boss never chooses a thread: a project on the channel is its Headquarters (its own chat), whose
+//! lead passes messages on.
 //! - A quoted message goes to its thread; an option's letter, or a plain yes, to the only question
 //!   that waits. Anything else goes to Headquarters, with what its lead has to know to place it
 //!   ([`facts`]): the last push before it, the questions that wait, what was quoted.
 //! - The boss gets a line back only for what went into a thread, or on to one ([`went_on`]).
 //!
-//! Elsewhere:
+//! A project on a paired computer with an older version may not work that way ([`Target::tasks`]):
 //! - A quoted message answers in its chat, whichever project that is in.
 //! - Else the text goes on with the project last used: to the one chat that asked since the boss
 //!   last wrote, or the one the talk was about last. Where the boss wrote in one and another spoke
@@ -70,9 +70,11 @@ impl Target {
         }
     }
 
-    /// A thread is a task there: the lead of its Headquarters passes messages on.
+    /// The lead of its Headquarters passes messages on. True for every project here; not on every
+    /// paired computer with an older version.
     pub fn tasks(&self) -> bool {
         match self {
+            // (off only in the tests, which stand in for an older version that way)
             Target::Here(g) => g.thread_tasks,
             Target::There(f) => f.tasks,
         }
@@ -844,6 +846,11 @@ mod tests {
             self.ch.sent.lock().unwrap().last().unwrap().clone()
         }
 
+        /// As on a computer with an older version, where the boss's words may go to any chat.
+        fn older(&self) {
+            self.app.db().sql("UPDATE groups SET thread_tasks = 0");
+        }
+
         fn last(&self, g: i64) -> Message {
             self.app.db().last_boss_message(g).unwrap().unwrap()
         }
@@ -856,6 +863,7 @@ mod tests {
     #[tokio::test]
     async fn plain_text_goes_on_with_the_talk_or_is_asked_about() {
         let (p, main) = Phone::new(true);
+        p.older();
         assert_eq!(p.says("hello").await, "→ work · main");
         assert_eq!(p.says("+ Fix the footer. It is grey").await, "→ work · Fix the footer (new)");
         let footer = p.thread(main);
@@ -904,6 +912,7 @@ mod tests {
     #[tokio::test]
     async fn questions_and_quotes_find_their_chat() {
         let (p, main) = Phone::new(true);
+        p.older();
         p.says("+ Footer").await;
         let footer = p.thread(main);
         p.says("+ Header").await;
@@ -947,6 +956,7 @@ mod tests {
 
         // the list, with other projects'; a question seen there counts as seen
         let shop = p.project("shop", true);
+        p.older();
         let ask = MessageExtra { ask: true, options: vec!["Yes".into(), "No".into()], ..Default::default() };
         p.app.post(main, "lead", "Release?", &ask).unwrap();
         p.app.post(shop, "lead", "Open?", &ask).unwrap();
@@ -966,6 +976,7 @@ mod tests {
     #[tokio::test]
     async fn a_project_with_one_chat_stays_quiet_until_its_first_thread() {
         let (p, main) = Phone::new(false);
+        p.older();
         let news = p.pushes(main, "news", &[]).await;
         assert_eq!(news, "[#1 work · lead]\nnews");
         for text in ["+1", "?", "3", "hello"] {
@@ -973,6 +984,7 @@ mod tests {
             assert_eq!(p.last(main).text, text);
         }
         let other = p.project("other", false);
+        p.older();
         let push = p.pushes(other, "from there", &[]).await;
         assert!(push.ends_with(&format!("you're in #1 work; reply with /{other} text to answer here")), "{push}");
         // a quote goes where it is from: told only when that is another project
@@ -997,11 +1009,10 @@ mod tests {
         assert!(p.says("/help").await.contains("This project has threads"));
     }
 
-    /// A thread is a task: the boss never chooses one.
+    /// The boss never chooses a thread.
     #[tokio::test]
     async fn headquarters_gets_what_is_not_plainly_for_a_thread() {
         let (p, main) = Phone::new(true);
-        p.app.set_thread_tasks(main, true).unwrap();
         let read = |m: &Message| crate::prompts::format_message(m, true);
         assert_eq!(p.says("+ Footer").await, "→ work · Footer (new)");
         let footer = p.thread(main);
@@ -1084,7 +1095,6 @@ mod tests {
 
         // another project is chosen as before, and is its Headquarters too
         let shop = p.project("shop", true);
-        p.app.set_thread_tasks(shop, true).unwrap();
         assert_eq!(p.says(&format!("/{shop} open up")).await, "");
         assert_eq!(p.last(shop).text, "open up");
         assert_eq!(p.quotes(&report, "well done").await, "→ work · Headquarters");
@@ -1107,6 +1117,8 @@ mod tests {
         crate::remote::host::tests::with_pair(async |pair| {
             let (host, guest) = (pair.host.clone(), pair.guest.clone());
             ready(&guest);
+            // (with an older version there, first)
+            host.db().sql("UPDATE groups SET thread_tasks = 0");
             let n = std::cell::Cell::new(0);
             let say = async |text: &str, quoted: Option<String>| {
                 n.set(n.get() + 1);
@@ -1147,8 +1159,8 @@ mod tests {
             assert_eq!(say("this", Some(push)).await, "→ g · main @ host (2 messages)");
             assert_eq!(host.db().last_boss_message(1).unwrap().unwrap().reply_to, Some(m.id));
 
-            // a thread is a task there: Headquarters, with the same facts
-            host.set_thread_tasks(1, true).unwrap();
+            // updated: Headquarters, with the same facts
+            host.db().sql("UPDATE groups SET thread_tasks = 1");
             let quiet = ch.sent.lock().unwrap().len();
             say("a new logo", None).await;
             assert_eq!(ch.sent.lock().unwrap().len(), quiet, "Headquarters: nothing to tell");
