@@ -66,7 +66,7 @@ test("a panel of any size has a place in it for every thread", () => {
           const { places, probe } = lay(threads, [], none(), { w, h });
           for (const a of places.values()) {
             const what = `${w}x${h}, ${n} threads of ${wide}x${deep}`;
-            expect(a.k > 0 && Object.values(a).every(Number.isFinite), what).toBe(true);
+            expect(a.k > 0 && Object.values({ ...a, ...a.row, row: 0 }).every(Number.isFinite), what).toBe(true);
             // (a map is never less than 20 pixels: where so many have no room, it is enough that they are there)
             if (h / n < 40) continue;
             const [x, y] = probe.at(a.x, 0, a.z);
@@ -76,6 +76,37 @@ test("a panel of any size has a place in it for every thread", () => {
             expect(top > -1 && low < h + 1 && top < low, what).toBe(true);
           }
         }
+});
+
+test("in the side panel no figure lies over another one or over words, however many threads there are", () => {
+  for (const w of [360, 388, 480])
+    for (const h of [172, 190, 210])
+      for (const n of [3, 5, 8]) {
+        const what = `${w}x${h}, ${n} threads`;
+        const threads = Array.from({ length: n }, (_, i) => thread(i + 1, 300 + 200 * (i % 3)));
+        const { places, words, probe } = lay(threads, [], none(), { w, h });
+        const boxes = [...places.values()].flatMap((a) => {
+          const row = a.row!;
+          expect(row, what).toBeDefined();
+          const unit = probe.at(a.x + 1, 0, a.z + row.z)[0] - probe.at(a.x, 0, a.z + row.z)[0];
+          const people = Array.from({ length: row.n }, (_, i) => {
+            const [x, y] = probe.at(a.x + row.x + (i - (row.n - 1) / 2) * row.gap, 0, a.z + row.z);
+            const u = row.size * unit;
+            expect(u, what).toBeGreaterThan(20);
+            // (the first may hold up a sign, the last one an hourglass)
+            return [x - (i ? 0.45 : 0.65) * u, y - u, x + (i < row.n - 1 ? 0.45 : 0.65) * u, y];
+          });
+          const right = probe.at(a.x + a.w / 2, 0, a.z + a.d / 2)[0] + 6;
+          const middle = probe.at(a.x, 0, a.z)[1];
+          const tall = (words.lines * 18) / 2;
+          return [...people, [right, middle - tall, right + words.w - 6, middle + tall]];
+        });
+        boxes.forEach((a, i) => {
+          expect(a[0] > 0 && a[1] > 0 && a[2] < w && a[3] < h, `${what}: ${a}`).toBe(true);
+          for (const b of boxes.slice(i + 1))
+            expect(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], `${what}: ${a} / ${b}`).toBe(true);
+        });
+      }
 });
 
 test("in a low panel the words of a thread are not over the next one", () => {

@@ -33,6 +33,8 @@ export interface Thread {
   a: number;
   /** How near one is: 0 only its name, 1 its steps have theirs. */
   open: number;
+  /** 1: its people stand side by side without a map, 0: they are on it. */
+  flat?: number;
   dim: number;
   ref?: number;
   stuck?: number;
@@ -69,8 +71,12 @@ export interface Person {
     /** From a task to the goal. */
     home: boolean;
   };
-  /** How high they are. */
+  /** How high they are, and how high they are seen: never too small. */
   size: number;
+  tall?: number;
+  /** Their place among those without a map, from its middle; and how much of them is seen: not all have room there. */
+  off?: number;
+  shown?: number;
   /** Where they look on the way. */
   turn: number;
   /** A task of theirs was finished: until then they are glad about it, and stay where they are. */
@@ -106,6 +112,8 @@ const tint = new Color();
 const HIGH = 108;
 export const LEAST = 30;
 const BESIDE = 62;
+/** Who is seen where not all have room: who waits for the boss, who is stuck, who works. */
+const FIRST: One["does"][] = ["ask", "stuck", "work", "wait", "free"];
 
 /** What somebody is seen doing. */
 function actOf({ one, h, step }: Person, kind: Doing["kind"] | undefined): Act {
@@ -232,9 +240,24 @@ export class Things {
       const key = `${o.h.id}/${o.step}`;
       if (o.live) beside.set(key, [...(beside.get(key) ?? []), o]);
     }
+    const rows = new Map<Thread, Person[]>();
+    for (const h of this.threads.values()) {
+      if (!h.to.row) continue;
+      const all = [...this.people.values()].filter((o) => o.live && o.h === h);
+      const first = [...all].sort((a, b) => FIRST.indexOf(a.one.does) - FIRST.indexOf(b.one.does));
+      const some = first.slice(0, h.to.row.n);
+      rows.set(
+        h,
+        all.filter((o) => some.includes(o)),
+      );
+    }
     const seen: Someone[] = [];
     for (const o of this.people.values()) {
       const all = beside.get(`${o.h.id}/${o.step}`) ?? [];
+      const row = rows.get(o.h);
+      const i = row?.indexOf(o) ?? -1;
+      ease(o, "shown", i < 0 ? 1 - (o.h.flat ?? 0) : 1, 0.12);
+      if (row && i >= 0) ease(o, "off", i - (row.length - 1) / 2, 0.2);
       const one = this.walk(o, n, all.indexOf(o) - (all.length - 1) / 2);
       if (one) seen.push(one);
     }
@@ -265,18 +288,22 @@ export class Things {
       if (n.all && !tiny && h.fit.s - n.all.s < 0.15) h.open = 1;
       else if (n.all && tiny && !n.focus) h.open = Math.min(h.open, smooth(0.15, 0.4, n.view.s - n.all.s));
     }
+    const flat = h.to.row && n.all ? 1 - smooth(0.15, 0.4, n.view.s - n.all.s) : 0;
+    ease(h, "flat", flat, 0.1);
+    h.open = Math.min(h.open, 1 - flat);
     const clear = ease(h, "clear", n.focus && h !== n.focus ? 0 : 1, 0.2);
     const hot = ease(h, "hot", n.hovered === h ? 1 : 0);
     const steps = [...h.plot.route.steps.values()];
     const held = steps.some((s) => s.is === "bad") && !steps.some((s) => s.is === "run");
     const stuck = ease(h, "stuck", held ? 1 : 0);
     const eye = n.eye.cam.position;
-    const seen = 1 - 0.35 * air(Math.hypot(h.x - eye.x, eye.y, h.z - eye.z) / n.eye.far);
+    // (without a map all are equally near)
+    const seen = 1 - 0.35 * (1 - h.flat!) * air(Math.hypot(h.x - eye.x, eye.y, h.z - eye.z) / n.eye.far);
     h.dim = seen * clear * h.a;
 
     h.plot.g.position.set(h.x, 0, h.z);
     h.plot.g.scale.setScalar(h.k);
-    const lamps = h.plot.draw(h.dim, 1 / (Math.exp(n.view.s) * h.k), n.hovered, P, n.R, fog);
+    const lamps = h.plot.draw(h.dim * (1 - (h.flat ?? 0)), 1 / (Math.exp(n.view.s) * h.k), n.hovered, P, n.R, fog);
     const u = h.pool.material.uniforms;
     h.pool.visible = h.dim > 0.02;
     h.pool.position.set(h.x, 0.1, h.z);
@@ -325,9 +352,16 @@ export class Things {
       return;
     }
     const { at, k } = o.live || !o.at ? this.spot(o, off) : { at: o.at, k: 0 };
+    const { row } = h.to;
+    const flat = row && k ? (h.flat ?? 0) : 0;
+    if (row && flat) {
+      const to = [h.x + row.x + (o.off ?? 0) * row.gap, 0, h.z + row.z];
+      at.forEach((x, i) => (at[i] = mix(x, to[i], flat)));
+    }
     // (from far they are smaller, but never too small to be seen)
     if (k) ease(o, "size", HIGH * k ** 0.8 * h.k, 0.2);
-    const size = Math.max(o.size, LEAST / Math.exp(n.view.s));
+    const least = Math.max(o.size, LEAST / Math.exp(n.view.s));
+    const size = (o.tall = flat && row ? mix(least, row.size, flat) : least);
     const { was } = o;
     if (o.live && (was?.h !== h || was.step !== o.step)) {
       // another step, or another thread: they go there, in sight, along the path when there is one
@@ -337,7 +371,7 @@ export class Things {
       if (from && way > 8) {
         const [a, b] = [was!.step, o.step];
         const path =
-          was!.h === h && a !== null && b !== null
+          !flat && was!.h === h && a !== null && b !== null
             ? (h.plot.between(a, b) ?? (h.plot.route.old.has(a) ? h.plot.between(PAST, b) : undefined))
             : undefined;
         const lasts = 0.9 + Math.min(1.5, way / 500);
@@ -401,7 +435,8 @@ export class Things {
       o.tail ??= this.tail(n.dark);
       stretch(o.tail, n, point(e0), point(e), e);
     } else if (o.tail) o.tail.visible = false;
-    if (dim <= 0.1 || o.a <= 0.05) return;
+    const shown = o.a * (o.shown ?? 1);
+    if (dim <= 0.1 || shown <= 0.05) return;
     const [x, y, z] = o.at;
     const goes = !!o.trip && time() >= o.trip.since;
     const now = n.doing[o.key];
@@ -409,7 +444,7 @@ export class Things {
     const hop = 0.4 * size * Math.sin(Math.PI * o.a);
     const here = o.live && !o.trip && o.a > 0.9;
     return {
-      ...{ id: o.key, figure: o.one.figure, x, y: y + hop, z, h: size * o.a, dim, beat: now?.words },
+      ...{ id: o.key, figure: o.one.figure, x, y: y + hop, z, h: size * shown, dim, beat: now?.words },
       // (nobody takes out the next thing before they are there)
       act: glad ? "cheer" : goes ? "walk" : here ? actOf(o, now?.kind) : "stand",
       ...(goes && { turn: o.turn || 0.01, hops: o.trip!.hop }),
