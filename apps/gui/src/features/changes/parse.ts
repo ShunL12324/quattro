@@ -15,8 +15,6 @@ export type SplitItem =
   | { type: "pair"; left: DiffLine | null; right: DiffLine | null };
 
 export interface ParsedDiff {
-  /** Commit metadata lines printed before the first diff header (e.g. git show --format). */
-  preamble: string[];
   items: DiffItem[];
   added: number;
   removed: number;
@@ -36,7 +34,7 @@ function cleanPath(p: string): string {
   return trimmed.startsWith('"') && trimmed.endsWith('"') ? trimmed.slice(1, -1) : trimmed;
 }
 
-/** Parses a unified diff into preamble metadata, file headers, hunk headers, and numbered lines. */
+/** Parses a unified diff into file headers, hunk headers and numbered lines; what stands before the first header is left out. */
 export function parseDiff(text: string): ParsedDiff {
   let truncated = false;
   let body = text.replace(/\r\n/g, "\n").replace(/\n$/, "");
@@ -48,7 +46,6 @@ export function parseDiff(text: string): ParsedDiff {
     body = body.slice(0, -TRUNCATED_LINE.length - 1);
   }
 
-  const preamble: string[] = [];
   const items: DiffItem[] = [];
   let added = 0;
   let removed = 0;
@@ -67,7 +64,7 @@ export function parseDiff(text: string): ParsedDiff {
     pendingFile = null;
   };
 
-  if (!body) return { preamble, items, added, removed, files, truncated };
+  if (!body) return { items, added, removed, files, truncated };
 
   for (const raw of body.split("\n")) {
     const isDiffStart =
@@ -78,12 +75,8 @@ export function parseDiff(text: string): ParsedDiff {
       raw.startsWith("Binary files ");
 
     if (!seenDiff) {
-      if (isDiffStart) {
-        seenDiff = true;
-      } else {
-        if (raw.trim()) preamble.push(raw);
-        continue;
-      }
+      if (!isDiffStart) continue;
+      seenDiff = true;
     }
 
     if (raw.startsWith("diff ")) {
@@ -138,7 +131,7 @@ export function parseDiff(text: string): ParsedDiff {
       items.push({ type: "line", line: { kind: "ctx", oldNum: oldNum++, newNum: newNum++, text: content } });
     }
   }
-  return { preamble, items, added, removed, files, truncated };
+  return { items, added, removed, files, truncated };
 }
 
 /** Filters parsed diff items for Before/After single-side view while preserving hunk separators. */

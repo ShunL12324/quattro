@@ -20,7 +20,6 @@ describe("parseDiff", () => {
     expect(res.files).toBe(1);
     expect(res.added).toBe(2);
     expect(res.removed).toBe(1);
-    expect(res.preamble).toEqual([]);
     expect(res.truncated).toBe(false);
     const lines = res.items.filter((i) => i.type === "line").map((i) => i.line);
     expect(lines).toEqual([
@@ -32,7 +31,7 @@ describe("parseDiff", () => {
     ]);
   });
 
-  it("extracts git show preamble as metadata and ignores non-hunk lines", () => {
+  it("leaves out what git show prints before the diff", () => {
     const commit = [
       "a1b2c3d Add new file",
       "Shun · 2 minutes ago",
@@ -47,18 +46,20 @@ describe("parseDiff", () => {
       "… (diff truncated)",
     ].join("\n");
     const res = parseDiff(commit);
-    expect(res.preamble).toEqual(["a1b2c3d Add new file", "Shun · 2 minutes ago"]);
+    expect(res.items.filter((i) => i.type !== "line")).toEqual([
+      { type: "file", path: "src/new.ts" },
+      { type: "hunk", header: "@@ -0,0 +1,2 @@" },
+    ]);
     expect(res.truncated).toBe(true);
     expect(res.added).toBe(2);
     expect(res.removed).toBe(0);
-    // Before side of a newly added file has zero lines (never includes commit preamble)
+    // Before side of a newly added file has zero lines (never includes the commit's own lines)
     expect(filterSide(res.items, "before", false)).toEqual([]);
   });
 
-  it("treats a clean merge commit with only preamble as having no diff items", () => {
+  it("treats a clean merge commit as having no diff items", () => {
     const merge = "f00ba12 Merge branch 'feat'\nShun · 5 minutes ago\n";
     const res = parseDiff(merge);
-    expect(res.preamble).toEqual(["f00ba12 Merge branch 'feat'", "Shun · 5 minutes ago"]);
     expect(res.items).toEqual([]);
   });
 
