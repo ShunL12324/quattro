@@ -24,6 +24,12 @@ export interface Job {
   after: number[];
   /** The task it is a part of. */
   part?: string;
+  /** What is there when it is finished, in one line. */
+  outcome?: string;
+  /** The points on the way there. */
+  checkpoints?: { text: string; done: boolean }[];
+  /** What came out of it, in one line; only of a finished one. */
+  result?: string;
 }
 export interface One {
   name: string;
@@ -247,6 +253,7 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
         ...{ id: c.id, title: c.title, who: c.assignee ?? "", state, says, after: comes(c) },
         ...(state === "run" && !works && { idle: true }),
         ...(part && { part }),
+        ...toldOf(c),
       };
     });
 
@@ -331,6 +338,16 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
     ...{ id: g.id, name: threadTitle(g), standing, steps, people, held },
     ...{ done: work.filter((x) => x.state === "done").length, total: work.length },
     goal: home ? null : (g.work?.goal ?? ""),
+  };
+}
+
+/** What the task itself says of its end and of the way there; nothing where it says nothing. */
+function toldOf({ status, outcome, checkpoints, result }: Card): Pick<Job, "outcome" | "checkpoints" | "result"> {
+  const [end, came] = [line(outcome ?? ""), status === "done" ? line(result?.text ?? "") : ""];
+  return {
+    ...(end && { outcome: end }),
+    ...(checkpoints?.length && { checkpoints: checkpoints.map(({ text, done }) => ({ text: line(text), done })) }),
+    ...(came && { result: came }),
   };
 }
 
