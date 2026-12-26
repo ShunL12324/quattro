@@ -98,8 +98,8 @@ export function UsageScript({ engine }: { engine: Engine }) {
           {t("usage.works", { count: works })}
         </div>
       )}
-      <Guide />
-      <div className="launch-actions">
+      <Guide initial={settings.guide} />
+      <div className="launch-bar">
         <small className="launch-hint">{script ? t("usage.every", { n: script.every }) : t("usage.hint")}</small>
         {inTauri && (
           <button
@@ -120,20 +120,22 @@ export function UsageScript({ engine }: { engine: Engine }) {
 }
 
 /** How to write one: the text members read with `quattro guide usage`. */
-function Guide() {
+function Guide({ initial }: { initial?: string }) {
   const { t } = useTranslation("settings");
   const api = useStore((s) => s.api);
-  const [text, setText] = useState("");
+  const [fetched, setFetched] = useState("");
+  const text = initial || fetched;
   useEffect(() => {
+    if (initial) return;
     let live = true;
     api?.usageSettings().then(
-      (s) => live && setText(s.guide ?? ""),
+      (s) => live && setFetched(s.guide ?? ""),
       () => undefined,
     );
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, initial]);
   if (!text) return null;
   return (
     <details className="launch-searched usage-guide">
