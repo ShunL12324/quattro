@@ -61,6 +61,12 @@ test("what was drawn when the last step was finished still stands, with its path
   expect([route.done, route.total]).toEqual([4, 4]);
 });
 
+test("a finished task that is opened again, after all were one stone, is laid out as if it were new", () => {
+  const jobs = (last: Job["state"]) => [job(1, "done"), job(2, "done", 1), job(3, "done", 1), job(4, last, 2, 3)];
+  const before = lay(jobs("done"), lay(jobs("run")));
+  expect(spots(lay(jobs("run"), before))).toEqual(spots(lay(jobs("run"))));
+});
+
 test("each row is nearer to the goal than what it waits for, and no two steps of a row lie over each other", () => {
   const { nodes } = lay(plan()).plan;
   const z = (id: number) => nodes.get(id)!.z;
