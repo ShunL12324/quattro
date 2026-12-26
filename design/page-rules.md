@@ -8,7 +8,7 @@
 2. **A fact once.** A number, a name or a state stands in one place of a view.
 3. **Resting and finished are one line** at the end of their list (`.quiet-line`). A few open in place. Finished tasks and threads open in a window with a search.
 4. **The same thing looks the same everywhere:** one row for a task, a member, a thread, a change.
-5. **A click on a row opens its page** in place of the chat, and Back returns. A dialog is only for filling in, for confirming and for the finished window.
+5. **A click on a row opens its page** in place of the chat, and Back returns. **A member is the exception:** a click on one, wherever it is, opens the same window over the view, never a page. Other dialogs are only for filling in, for confirming and for the finished window.
 6. **One visible button per place.** The rest is in "…", and a right click shows the same menu.
 7. **One word and one colour for a state:** Waiting for you (amber), Failed (red), running (blue). A task somebody reported stuck is Blocked (red).
 8. **A control stays only if the boss asked for it** or work stops without it.
@@ -28,14 +28,14 @@
 
 ## Choose a [role](css/tokens.css)
 
-| Part               | Use in either theme                                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Layout             | `--surface-window` for projects, `--surface-side` for threads and team, `--surface-column` for chat                                         |
-| Task or member     | `--surface-side`, with `--depth-over` where it lies over chat. Sections lie flat on the page's one edge; a row's hover tone reaches past it |
-| Settings or dialog | Headings and gaps between sections. One `--surface-dialog` with `--depth-dialog` around a dialog                                            |
-| Card or decision   | `--surface-card` with `--r-card`, or `--surface-decision` with `--decision-radius` and `--surface-answer` choices                           |
-| Navigation         | `--surface-hover` and `--surface-press` for feedback, `--surface-active-row` with `--depth-active-row` for selection                        |
-| Controls           | `--surface-field` for input, `--surface-control` for buttons, `--surface-key` for the primary action                                        |
+| Part                       | Use in either theme                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Layout                     | `--surface-window` for projects, `--surface-side` for threads and team, `--surface-column` for chat                                         |
+| Task                       | `--surface-side`, with `--depth-over` where it lies over chat. Sections lie flat on the page's one edge; a row's hover tone reaches past it |
+| Member, settings or dialog | Headings and gaps between sections. One `--surface-dialog` with `--depth-dialog` around a dialog                                            |
+| Card or decision           | `--surface-card` with `--r-card`, or `--surface-decision` with `--decision-radius` and `--surface-answer` choices                           |
+| Navigation                 | `--surface-hover` and `--surface-press` for feedback, `--surface-active-row` with `--depth-active-row` for selection                        |
+| Controls                   | `--surface-field` for input, `--surface-control` for buttons, `--surface-key` for the primary action                                        |
 
 Align headings and fields. Space related items by `--u2` (4 px), neighbours by `--u4` (8), groups by `--u6` (16). Icons use `--icon-row` (16) or `--icon-inline` (14).
 
