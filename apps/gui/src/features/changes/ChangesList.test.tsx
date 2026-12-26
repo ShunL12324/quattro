@@ -7,11 +7,7 @@ import type { Api, ChangeRoot, Group } from "../../lib/api";
 import { actions, getState } from "../../lib/store";
 import { ChangesList } from "./ChangesList";
 
-vi.mock("react-i18next", async (real) => ({
-  ...(await real<typeof import("react-i18next")>()),
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
-
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../../design", () => ({ Avatar: () => null, Icon: () => null }));
 
 const changes = vi.fn();
