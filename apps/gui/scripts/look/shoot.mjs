@@ -10,7 +10,7 @@
 //
 // The film is made picture by picture: the page's clock and its animations go on by a 60th of a second, then a
 // screenshot is taken. So it shows how a movement is meant, not whether this computer keeps up with it. Not in step
-// with that clock: the browser's own smooth scrolling (switched off here), videos and workers (the live office).
+// with that clock: the browser's own smooth scrolling (switched off here) and videos.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
