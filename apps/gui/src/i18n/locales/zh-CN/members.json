@@ -8,6 +8,7 @@
     "add": "手动添加成员（通常由负责人按需招募）",
     "error": "失败",
     "stopped": "已停止",
+    "others": "其他成员",
     "resting": "休息中"
   },
   "waiting": {

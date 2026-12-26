@@ -878,6 +878,7 @@ export interface Resources {
       "add": "Add a member yourself (the lead usually recruits as needed)";
       "error": "Failed";
       "stopped": "Stopped";
+      "others": "Others";
       "resting": "Resting";
     };
     "waiting": {
