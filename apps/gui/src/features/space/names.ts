@@ -514,9 +514,7 @@ export class Names {
     for (const h of threads) {
       const { route } = h.plot;
       const [x0, y0, x1, y1] = boxes.get(h)!;
-      const task = h.zone.held?.is === "ask" && h.zone.held.at !== null && route.steps.get(h.zone.held.at)?.title;
-      // (of a question the task it is about: the question itself is read there)
-      const held = h.zone.held && heldOf(task ? { ...h.zone.held, says: task } : h.zone.held, say);
+      const held = h.zone.held && heldOf(h.zone.held, say);
       const w = wide - 6;
       const rows = (text: string, size: number, weight: number) =>
         rowsOf(text, w, (t) => this.width(t, size, weight)).n;

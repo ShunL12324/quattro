@@ -171,3 +171,50 @@ test("who waits for a step stands at their own, not at the one they wait for", (
 test("who waits for somebody else's step and has none stands at none", () => {
   expect(places(read("")).at).toMatchObject({ nina: 1, omar: null });
 });
+
+/** The scene of the test above, with other tasks and other things its members wait for. */
+const thread = (
+  cards: object[],
+  waiting: Record<string, object | null>,
+  asks: object[] = [],
+  working: string[] = [],
+) => {
+  const r = read("omar") as unknown as { members: Record<number, Member[]> };
+  const members = r.members[2].map((m) => ({
+    ...{ ...m, waiting: waiting[m.name] ?? null },
+    status: working.includes(m.name) ? "working" : "idle",
+  }));
+  const all = { ...r, members: { ...r.members, 2: members }, cards: { 2: cards }, asks: { 2: asks } };
+  return zone(modelOf(all as unknown as Read, 1, {}, 2), 2);
+};
+const stuck = card(1, "nina", "doing", { open: { kind: "problem", by: "nina", text: "No photos", at: "2026-01-02" } });
+const next = (id: number, who: string) => card(id, who, "todo", { after: [1], waiting_on: [1] });
+
+test("who reported a problem is stuck at that task, not waiting at a later one of theirs", () => {
+  const z = thread([stuck, next(2, "nina"), next(3, "omar")], {
+    nina: { kind: "card", card: 1 },
+    omar: { kind: "card", card: 1 },
+  });
+  expect(at(z, "nina")).toMatchObject({ at: 1, one: { does: "stuck", since: "2026-01-02" } });
+  expect(at(z, "omar")).toMatchObject({ at: 3, one: { does: "wait" } });
+  // (it is the task that is blocked: nobody's turn broke off)
+  expect(z.held).toMatchObject({ is: "bad", who: "nina", at: 1, says: "No photos" });
+});
+
+test("what waits for the boss is the question; the name of the task only where there is none", () => {
+  const boss = { nina: { kind: "boss", card: 1, what: "Step 1" } };
+  const flagged = card(1, "nina", "doing", { flags: ["needs"], asks: 7 });
+  const ask = { id: 7, sender: "nina", text: "May we delete the old photos?", created_at: "2026-01-02" };
+  expect(thread([flagged], boss, [ask]).held).toMatchObject({ is: "ask", at: 1, says: ask.text });
+  expect(thread([flagged], boss).held).toMatchObject({ is: "ask", at: 1, says: "Step 1" });
+});
+
+test("with all threads in view who only waits is not seen, unless nobody does anything", () => {
+  const seen = (z: Zone) => z.front.map((p) => p.one.name);
+  const waits = { kind: "card", card: 1 };
+  const works = thread([card(1, "nina", "doing"), next(2, "omar")], { omar: waits }, [], ["nina"]);
+  expect(works.people.map((p) => p.one.name)).toEqual(["nina", "omar"]);
+  expect(seen(works)).toEqual(["nina"]);
+  expect(seen(thread([stuck, next(2, "omar")], { nina: waits, omar: waits }))).toEqual(["nina"]);
+  expect(seen(thread([card(1, "", "todo"), next(2, "omar")], { omar: waits }))).toEqual(["omar"]);
+});
