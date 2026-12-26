@@ -1,5 +1,6 @@
-// The members under the office: a line for each who does something, in whichever thread of the project: who asks the
-// boss and who is stuck first, then who works, then who waits. Those at rest are behind one line at the end.
+// The members under the office: a line for each who does something: who asks the boss and who is stuck first, then who
+// works, then who waits. In Headquarters that is the whole project, and those at rest are behind one line at the end. In a
+// thread it is what they do there, then who has worked in it; everybody else is behind that line.
 // - working: the current command and how long;
 // - waiting: what for and how long (only waiting on the boss stands out, and 待你决定 opens it);
 // - idle: name and role; error: the result and 重试 (only then); stopped: the result.
@@ -28,24 +29,25 @@ import { floorThreads } from "../office/band/who";
 import { useEngineLimited } from "../quota/limits";
 import { amount, countText, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
+import { projectRows, threadRows } from "./rows";
 
-export function MemberList({ project }: { project: number }) {
+export function MemberList({ project, active }: { project: number; active: number }) {
   const { t } = useTranslation("members");
   const team = useTeam(project);
   const forms = useForms(team);
   const groups = useStore((s) => s.groups);
   const members = useStore((s) => s.members);
-  // each at the seat, in Headquarters or a thread, where something happens
-  const { busy, rest } = useMemo(() => {
-    const seats = floorThreads(groups, project, null).flatMap((g) => members[g.id] ?? []);
-    const all = (members[project] ?? []).map((m) =>
-      seats.reduce((best, s) => (s.name === m.name && rank(s) < rank(best) ? s : best), m),
-    );
-    return {
-      busy: all.filter((m) => rank(m) < REST).sort((a, b) => rank(a) - rank(b)),
-      rest: all.filter((m) => rank(m) === REST),
-    };
-  }, [groups, members, project]);
+  const inThread = active !== project;
+  const { busy, rest } = useMemo(
+    () =>
+      inThread
+        ? threadRows(members[project] ?? [], members[active] ?? [])
+        : projectRows(
+            members[project] ?? [],
+            floorThreads(groups, project, null).flatMap((g) => members[g.id] ?? []),
+          ),
+    [groups, members, project, active, inThread],
+  );
   const [open, setOpen] = useState(false);
   return (
     <section className="team-list" aria-label={t("list.title")}>
@@ -58,7 +60,7 @@ export function MemberList({ project }: { project: number }) {
       )}
       {rest.length > 0 && (
         <QuietLine open={open} count={rest.length} onClick={() => setOpen(!open)}>
-          {t("list.resting")}
+          {t(inThread ? "list.others" : "list.resting")}
         </QuietLine>
       )}
       {open && rest.length > 0 && (
@@ -70,16 +72,6 @@ export function MemberList({ project }: { project: number }) {
       )}
     </section>
   );
-}
-
-/** Where a member stands in the list: who needs the boss first, the resting ones last. */
-const WORKS = 2;
-const REST = 4;
-function rank(m: Member) {
-  if (m.status === "error") return 1;
-  if (m.status === "working") return WORKS;
-  if (m.status === "idle" && m.waiting) return m.waiting.kind === "boss" ? 0 : 3;
-  return REST;
 }
 
 /** Puts @name at the end of the open chat's draft and goes there. */

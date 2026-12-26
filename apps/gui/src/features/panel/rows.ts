@@ -1,0 +1,35 @@
+// Who has a line in the member list, in which order, and who is behind the line at the end.
+import { type Member } from "../../lib/api";
+
+export interface Rows {
+  busy: Member[];
+  rest: Member[];
+}
+
+const REST = 4;
+/** Who needs the boss first, those at rest last. */
+function rank(m: Member) {
+  if (m.status === "error") return 1;
+  if (m.status === "working") return 2;
+  if (m.status === "idle" && m.waiting) return m.waiting.kind === "boss" ? 0 : 3;
+  return REST;
+}
+
+/** The whole project: each at the seat, in Headquarters or a thread, where something happens. */
+export function projectRows(team: Member[], seats: Member[]): Rows {
+  const all = team.map((m) => seats.reduce((best, s) => (s.name === m.name && rank(s) < rank(best) ? s : best), m));
+  return {
+    busy: all.filter((m) => rank(m) < REST).sort((a, b) => rank(a) - rank(b)),
+    rest: all.filter((m) => rank(m) === REST),
+  };
+}
+
+/** One thread: what they do there, then who has worked in it, the last one first. A seat alone gives no line. */
+export function threadRows(team: Member[], seats: Member[]): Rows {
+  const last = (m: Member) => (m.last_turn_at ? Date.parse(m.last_turn_at) : 0);
+  const busy = seats
+    .filter((m) => rank(m) < REST || last(m))
+    .sort((a, b) => rank(a) - rank(b) || (rank(a) === REST ? last(b) - last(a) : 0));
+  const shown = new Set(busy.map((m) => m.name));
+  return { busy, rest: team.filter((m) => !shown.has(m.name)) };
+}
