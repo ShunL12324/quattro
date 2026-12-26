@@ -272,9 +272,11 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
     const threads = threadsOf(groups, g.id);
     const all = [g, ...threads];
     const here = all.some((x) => x.id === active);
-    const unread = here ? 0 : all.reduce((sum, x) => sum + (unreadCounts[x.id] ?? 0), 0);
+    // (a finished thread is folded away in that list: what was left unread there calls nobody)
+    const open = all.filter((x) => !x.closed_at);
+    const unread = here ? 0 : open.reduce((sum, x) => sum + (unreadCounts[x.id] ?? 0), 0);
     const waiting = here ? 0 : all.reduce((sum, x) => sum + (x.waiting ?? 0), 0);
-    const mentioned = !here && all.some((x) => (x.last_mention_id ?? 0) > (seen[x.id] ?? 0));
+    const mentioned = !here && open.some((x) => (x.last_mention_id ?? 0) > (seen[x.id] ?? 0));
     const why = [
       unread > 0 && t("rail.unread", { count: unread }),
       mentioned && t("rail.mentioned"),
