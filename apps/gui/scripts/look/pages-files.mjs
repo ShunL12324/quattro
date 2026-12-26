@@ -230,6 +230,8 @@ const fee = provider.part * total + provider.fixed;
     ],
     tests: [],
   };
+  // one line without a space, as a built file has it
+  const PACKED = "function(e,t){return(e=t.prices[e]||0)&&e*t.count},".repeat(16);
   const KINDS = {
     "/changes": {
       many: { roots: [root({ files: many })], roots_hidden: 0, placed: true },
@@ -254,6 +256,12 @@ const fee = provider.part * total + provider.fixed;
         /\.(pdf|mp4|svg)$/.test(q.get("path"))
           ? { path: q.get("path"), size: 2_400_000, text: null }
           : { path: q.get("path"), size: 1100, text: q.get("path").endsWith(".md") ? DOC : CODE },
+      packed: (q) => ({ path: q.get("path"), size: 1100, text: `"use strict";\n${PACKED}\nexport { total };\n` }),
+    },
+    "/diff": {
+      packed: {
+        text: `diff --git a/shop.js b/shop.js\n--- a/shop.js\n+++ b/shop.js\n@@ -1,3 +1,3 @@\n "use strict";\n-${PACKED}\n+${PACKED}\n export { total };\n`,
+      },
     },
     "/library": { much: docs, empty: [] },
     "/library/doc": {
@@ -353,6 +361,10 @@ export const FILES_SCREENS = [
     await w.run(0.6);
     await w.click(at(w, ".change-row"));
   }),
+  screen("changes long line", { "/diff": "packed" }, async (w) => {
+    await open(w, "Commits");
+    await w.click(w.page.locator(".graph-row:visible").nth(2));
+  }),
   screen("changes side by side", {}, async (w) => {
     await open(w, "Changes");
     await w.click(at(w, ".change-head"));
@@ -414,6 +426,14 @@ export const FILES_SCREENS = [
     await open(w, "Files");
   }),
   screen("files code", {}, async (w) => {
+    await open(w, "Files");
+    await w.click(row(w, "src"));
+    await w.run(0.4);
+    await w.click(row(w, "checkout"));
+    await w.run(0.4);
+    await w.click(row(w, "OrderTotal"));
+  }),
+  screen("files long line", { "/file": "packed" }, async (w) => {
     await open(w, "Files");
     await w.click(row(w, "src"));
     await w.run(0.4);
@@ -487,6 +507,8 @@ export const FILES_SCREENS = [
     await w.run(0.6);
     await w.click(w.page.locator(".candidate:visible").nth(0));
     await w.click(w.page.locator(".candidate:visible").nth(1));
+    // down the documents: what can be done with the two stays
+    await w.page.mouse.wheel(0, 2000);
   }),
   screen("knowledge moved", {}, async (w) => {
     await open(w, "Knowledge");
