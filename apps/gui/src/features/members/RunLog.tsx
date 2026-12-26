@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { readableRun, type RunStep } from "../../lib/runlog";
+import { PaneState } from "../../ui/PaneState";
 
 const ICON: Record<RunStep["kind"], string> = {
   cmd: "terminal",
@@ -21,23 +22,58 @@ const ICON: Record<RunStep["kind"], string> = {
  *  text, its prompt or the log's other lines. */
 const TOOL_STEPS = new Set<RunStep["kind"]>(["cmd", "edit", "read", "say"]);
 
+/** Inline `code` spans inside a member's note so backticks read as code, not punctuation. */
+function inlineCode(s: string) {
+  const parts = s.split(/(`[^`\n]+`)/g);
+  if (parts.length === 1) return s;
+  return parts.map((part, i) => (i % 2 === 1 && part.length > 2 ? <code key={i}>{part.slice(1, -1)}</code> : part));
+}
+
 export function RunLog({
   text,
+  error,
+  onRetry,
   earlier,
 }: {
-  text: string;
+  /** `null` while the log is still being read. */
+  text: string | null;
+  /** Why reading the log failed. */
+  error?: unknown;
+  /** Reads the log again after a failure. */
+  onRetry?: () => void;
   /** The log goes on before `text`: loads more of it. */
   earlier?: { load: () => void; busy: boolean };
 }) {
   const { t, i18n } = useTranslation("members");
   // step titles are built in the app's language: parsed again when it changes
-  const steps = useMemo(() => readableRun(text), [text, i18n.language]); // eslint-disable-line react-hooks/exhaustive-deps
+  const steps = useMemo(() => readableRun(text ?? ""), [text, i18n.language]); // eslint-disable-line react-hooks/exhaustive-deps
   const [raw, setRaw] = useState(false);
-  if (!text) return <div className="runlog runlog--empty">{t("runLog.empty")}</div>;
+  if (error !== undefined && error !== null) {
+    return (
+      <div className="runlog">
+        <PaneState text={t("runLog.failed")} error={error} onRetry={onRetry} />
+      </div>
+    );
+  }
+  if (text === null) {
+    return (
+      <div className="runlog">
+        <PaneState loading text={t("runLog.loading")} />
+      </div>
+    );
+  }
+  if (!text) {
+    return (
+      <div className="runlog">
+        <PaneState text={t("runLog.empty")} />
+      </div>
+    );
+  }
+  const stepCount = steps.filter((s) => TOOL_STEPS.has(s.kind)).length;
   return (
     <div className="runlog">
       <div className="runlog-bar">
-        <span className="fill">{t("runLog.steps", { count: steps.filter((s) => TOOL_STEPS.has(s.kind)).length })}</span>
+        <span className="fill">{t(earlier ? "runLog.lastSteps" : "runLog.steps", { count: stepCount })}</span>
         {earlier && (
           <button type="button" className="btn mini ghost" disabled={earlier.busy} onClick={earlier.load}>
             <Icon name="clock" size={14} />
@@ -57,9 +93,11 @@ export function RunLog({
             <li key={i} className={`runlog-step runlog-step--${s.kind} ${s.failed ? "is-failed" : ""}`}>
               <Icon name={ICON[s.kind]} size={14} />
               <div className="runlog-body">
-                <div className={`runlog-title ${s.kind === "cmd" ? "mono" : ""}`}>{s.title}</div>
+                <div className={`runlog-title ${s.kind === "cmd" ? "mono" : ""}`}>
+                  {s.kind === "text" ? inlineCode(s.title) : s.title}
+                </div>
                 {s.detail && (
-                  <details>
+                  <details open={s.failed || undefined}>
                     <summary>{s.failed ? t("runLog.outputFailed") : t("runLog.output")}</summary>
                     <pre className="log">{s.detail}</pre>
                   </details>
