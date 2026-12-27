@@ -15,15 +15,13 @@ import { besideName, previewText, shownName, titleMatches } from "../../lib/form
 import { actions, type Draft, type Teammate, type Upload, useStore } from "../../lib/store";
 import { leavesAsCopy } from "../../ui/leaveMenu";
 import { tip } from "../../ui/tooltip";
+import { draftMentions, mentionBackspaceStart, renderDraftMirror, tokenBeforeCaret } from "./composerTokens";
 import { uploadDraftFiles } from "./composerUploads";
 import { StagedFiles } from "./StagedFiles";
-import { codeParts } from "./tokenize";
 
 type MenuItem = { key: string; word: string; node: ReactNode };
 
 const NO_FILES: Upload[] = [];
-
-const esc = (t: string) => t.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 
 export function Composer({
   groupId,
@@ -155,41 +153,13 @@ export function Composer({
     };
   }, [text]);
 
-  const mirror =
-    codeParts(text)
-      .map(({ text: part, code }) => {
-        if (code) return esc(part);
-        const tokenRe = /(^|[^\w/])@([a-zA-Z][\w-]*)|(^|[^\w&/#])#(?:card-)?(\d+)\b/g;
-        let out = "",
-          last = 0,
-          m: RegExpExecArray | null;
-        while ((m = tokenRe.exec(part))) {
-          out += esc(part.slice(last, m.index));
-          if (m[2] !== undefined) {
-            const pre = m[1],
-              name = m[2];
-            out += esc(pre) + (canonicalName(name) ? `<span class="tok-at">@${esc(name)}</span>` : `@${esc(name)}`);
-          } else {
-            const pre = m[3],
-              id = m[4],
-              raw = m[0].slice(pre.length);
-            out += esc(pre) + (ids.has(+id) ? `<span class="tok-task">${esc(raw)}</span>` : esc(raw));
-          }
-          last = m.index + m[0].length;
-        }
-        return out + esc(part.slice(last));
-      })
-      .join("") + (text.endsWith("\n") ? " " : "");
+  const mirror = renderDraftMirror(text, canonicalName, ids);
 
   // ------------------------------------------------------------ @ / # menus
   const tokenBefore = () => {
     const el = input.current;
     if (!el || el !== document.activeElement || el.selectionStart !== el.selectionEnd) return null;
-    const head = el.value.slice(0, el.selectionStart);
-    const at = /(^|[^\w/])@([\p{L}\p{N}_-]*)$/u.exec(head);
-    if (at) return { kind: "@" as const, q: at[2].toLowerCase(), start: el.selectionStart - at[2].length };
-    const hash = /(^|[^\w&/#])#([^\s@#]*)$/.exec(head);
-    return hash ? { kind: "#" as const, q: hash[2].toLowerCase(), start: el.selectionStart - hash[2].length } : null;
+    return tokenBeforeCaret(el.value, el.selectionStart);
   };
   const byCardId = menu?.kind === "#" && /^(?:card-?)?\d*$/.test(menu.q);
   const items: MenuItem[] = !menu
@@ -327,14 +297,8 @@ export function Composer({
 
   // who it wakes, as the daemon routes it: the @ in the text and the member replied to, else the lead
   const draft = text.trim().length > 0 || files.length > 0;
-  const mentioned = new Set(
-    codeParts(text)
-      .flatMap((p) => (p.code ? [] : [...p.text.matchAll(/(^|[^\w/])@([a-zA-Z][\w-]*)/g)]))
-      .map((x) => canonicalName(x[2]))
-      .filter((n): n is string => n !== undefined),
-  );
   const replyCanonical = replyMsg ? namesByLower.get(replyMsg.sender.toLowerCase()) : undefined;
-  if (replyCanonical) mentioned.add(replyCanonical);
+  const mentioned = draftMentions(text, canonicalName, replyCanonical);
   const lead = members.find((m) => m.is_lead)?.name;
   const to = mentioned.has("all")
     ? t("composer.everyoneShort")
@@ -484,11 +448,9 @@ export function Composer({
                 if (e.key === "Backspace") {
                   const el = e.currentTarget;
                   if (el.selectionStart === el.selectionEnd) {
-                    const before = el.value.slice(0, el.selectionStart),
-                      m = /(^|[^\w/])@([a-zA-Z][\w-]*) ?$/.exec(before);
-                    if (m && canonicalName(m[2])) {
+                    const cut = mentionBackspaceStart(el.value, el.selectionStart, canonicalName);
+                    if (cut !== null) {
                       e.preventDefault();
-                      const cut = before.length - m[0].length + m[1].length;
                       setText(el.value.slice(0, cut) + el.value.slice(el.selectionStart));
                       requestAnimationFrame(() => el.setSelectionRange(cut, cut));
                       return;
