@@ -195,7 +195,7 @@ export function Composer({
     setFailed("");
     // the arrow leaves upward and comes back from below (design's send)
     const arrow = sendBtn.current?.querySelector(".mv");
-    animate(
+    void animate(
       arrow,
       [
         { translate: "0 0", opacity: 1 },
@@ -203,16 +203,19 @@ export function Composer({
       ],
       "fade",
       "exit",
-    )?.finished.then(() =>
-      animate(
-        arrow,
-        [
-          { translate: "0 10px", opacity: 0 },
-          { translate: "0 0", opacity: 1 },
-        ],
-        "step",
-        "ease",
-      ),
+    )?.finished.then(
+      () => {
+        animate(
+          arrow,
+          [
+            { translate: "0 10px", opacity: 0 },
+            { translate: "0 0", opacity: 1 },
+          ],
+          "step",
+          "ease",
+        );
+      },
+      () => {},
     );
     const body = text.trim();
     try {
