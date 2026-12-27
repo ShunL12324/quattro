@@ -21,7 +21,8 @@ const { api, actions, state } = vi.hoisted(() => {
     libraryOpened: vi.fn(),
     viewImages: vi.fn(),
   };
-  return { api, actions, state: {} as Record<string, unknown> };
+  const state: Record<string, unknown> = {};
+  return { api, actions, state };
 });
 
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));

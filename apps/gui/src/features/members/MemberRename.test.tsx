@@ -54,24 +54,23 @@ beforeAll(() => initI18n("en"));
 let root: Root;
 let host: HTMLElement;
 
-const makeMember = (id: number, name: string, title: string): Member =>
-  ({
-    id,
-    group_id: 2,
-    name,
-    title,
-    role: "Worker",
-    engine: "claude",
-    model: null,
-    effort: null,
-    instructions: "",
-    is_lead: false,
-    session_id: null,
-    status: "idle",
-    activity: "",
-    cursor: 0,
-    created_at: "2026-12-26T00:00:00Z",
-  }) as Member;
+const makeMember = (id: number, name: string, title: string): Member => ({
+  id,
+  group_id: 2,
+  name,
+  title,
+  role: "Worker",
+  engine: "claude",
+  model: null,
+  effort: null,
+  instructions: "",
+  is_lead: false,
+  session_id: null,
+  status: "idle",
+  activity: "",
+  cursor: 0,
+  created_at: "2026-12-26T00:00:00Z",
+});
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -172,7 +171,7 @@ it("keeps Settings open and preserves text being typed in Job title across a del
   expect(api.configure).toHaveBeenLastCalledWith(2, "fox", { title: "Backend" });
 
   // Switching to another member remounts cleanly (Settings folds shut, fields show the other person)
-  state.member = { name: "kai", group: 2 };
+  Object.assign(state, { member: { name: "kai", group: 2 } });
   await renderWindow();
   const kaiToggle = document.querySelector<HTMLButtonElement>(".profile-setup-head")!;
   expect(kaiToggle.getAttribute("aria-expanded")).toBe("false");
