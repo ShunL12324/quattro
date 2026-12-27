@@ -20,7 +20,7 @@ import { PaneState } from "../ui/PaneState";
 import { useScrollEdges } from "../ui/scrollEdges";
 
 type Category = "all" | "groups" | "members" | "tasks" | "messages" | "library";
-type Item = {
+interface Item {
   key: string;
   icon: ReactNode;
   label: string;
@@ -28,10 +28,17 @@ type Item = {
   badge: string;
   showBadge?: boolean;
   run: () => void;
-};
+}
 /** A message and the chat it is in (the open group, or another thread of its project). */
-type Said = { chat: number; m: Message };
-type Section = { key: Exclude<Category, "all">; title: string; items: Item[] };
+interface Said {
+  chat: number;
+  m: Message;
+}
+interface Section {
+  key: Exclude<Category, "all">;
+  title: string;
+  items: Item[];
+}
 
 const CATEGORIES: Category[] = ["all", "groups", "members", "tasks", "messages", "library"];
 const PANEL_TAB_ACTIONS: Record<PanelTab, () => void> = {
@@ -369,7 +376,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     const it = items[i];
     if (it) {
       onClose();
-      void it.run();
+      it.run();
     }
   };
   const limit = Math.max(drawn, idx + ROWS / 2);
