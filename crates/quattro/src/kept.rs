@@ -6,17 +6,10 @@
 //! - Codex reports the item `contextCompaction`: the note goes into the running turn;
 //! - Antigravity says nothing, but the context it reports falls: the note goes in like a message.
 
-use std::sync::Arc;
-
 use anyhow::{Result, bail};
-use axum::Json;
-use axum::extract::{Path, Query, State};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
-use crate::api::ApiResult;
-use crate::app::App;
-use crate::model::{BOSS, Card, Member};
+use crate::model::{Card, Member};
 use crate::store::Store;
 
 /// Every member pays for it each time it comes back.
@@ -101,39 +94,6 @@ pub fn after_shortening(db: &Store, member: &Member) -> Result<Option<String>> {
 /// For the message a member is woken with, when it starts afresh on a task.
 pub fn at_start(db: &Store, member: &Member) -> Result<Option<String>> {
     Ok(notes(db, member, true)?.map(|n| format!("## Kept on your tasks\n{n}")))
-}
-
-#[derive(Deserialize)]
-pub struct New {
-    by: Option<String>,
-    card: Option<i64>,
-    text: String,
-}
-
-pub async fn write(State(app): State<Arc<App>>, Path(key): Path<String>, Json(b): Json<New>) -> ApiResult {
-    let g = crate::api::group(&app, &key)?;
-    let card = keep(&app.db(), g.id, b.by.as_deref().unwrap_or(BOSS), b.card, &b.text)?;
-    Ok(Json(serde_json::to_value(card)?))
-}
-
-#[derive(Deserialize)]
-pub struct Whose {
-    member: String,
-}
-
-/// What a member's hook prints after a shortening.
-pub async fn again(State(app): State<Arc<App>>, Path(key): Path<String>, Query(q): Query<Whose>) -> ApiResult {
-    let g = crate::api::group(&app, &key)?;
-    let db = app.db();
-    let member = db.member_by_name(g.id, &q.member)?;
-    Ok(Json(json!({ "text": after_shortening(&db, &member)? })))
-}
-
-pub async fn of_card(State(app): State<Arc<App>>, Path((key, id)): Path<(String, i64)>) -> ApiResult {
-    let g = crate::api::group(&app, &key)?;
-    let db = app.db();
-    db.card(g.id, id)?;
-    Ok(Json(db.kept(id)?.map_or(Value::Null, |k| json!(k))))
 }
 
 #[cfg(test)]
