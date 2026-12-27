@@ -7,6 +7,7 @@ Below, "the lead" is whoever answers for the work: in a thread, its owner.
 - **Subtasks** (`--parent P`, one level) move their parent: to `doing` with the first that starts, to `done` with the last.
 - **After** (`--after A,B`): cannot be finished before A and B; its assignee may begin earlier. When the last is done, Quattro wakes them unless they are at work on it, or the lead if nobody has the card.
 - **Plan:** a thread's owner writes its steps and links in one text, and later sends only new or changed lines. `drop #ID: REASON` takes out a step no longer wanted; what waited for it then waits for what it waited for.
+- **Outcome and checkpoints** are lines of a card's text, for people who look at the board: `Outcome: …`, what they have when it is done, in one plain sentence; and, when it takes a while, 2 to 6 lines `- [ ] …`, each something one can see is true. A checkpoint sent again in the same words stays ticked.
 - `--to` and `assign` wake NAME.
 - Anybody can add a card for something found on the way. What the next reader needs goes into the card. `#card-ID` becomes a link.
 
@@ -17,6 +18,7 @@ quattro ask --card ID …                                # the boss's answer is 
 quattro card add "title" [--to NAME] [--body "…"] [--parent P] [--after A,B]
 quattro card show ID
 quattro card move ID todo|doing|done
+quattro tick N [--off] [--add "…"] [--card ID]         # checkpoint N is true now, or not after all; one more
 quattro card flag ID blocked|needs [--off]
 quattro card assign ID NAME|"" [--not-tried "…"]
 quattro card edit ID [--title "…"] [--body "…"] [--parent P|""]

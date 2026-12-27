@@ -26,6 +26,7 @@ mod merge;
 mod model;
 mod models;
 mod names;
+mod outcome;
 mod passed;
 mod pause;
 mod places;

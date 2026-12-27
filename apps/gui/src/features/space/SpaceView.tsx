@@ -4,14 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
-import type { Group, Member } from "../../lib/api";
-import { actions, getState, type State, useStore, useTeam } from "../../lib/store";
+import type { Group } from "../../lib/api";
+import { actions, getState, useStore, useTeam } from "../../lib/store";
 import { type Seen, type Standing, standingOf } from "../../lib/threads";
 import { useNow } from "../chat/runs";
 import { type Band, bandReader, floorThreads, type Held, hold } from "../office/band/who";
 import { onAct } from "../office/live/acts";
-import { currentAction, subject, waitingText } from "../runs/format";
-import { type Model, modelReader } from "./model";
+import { type Model, modelReader, nowReader } from "./model";
 import type { Say } from "./names";
 import { Question } from "./Question";
 import { Row, Words } from "./Row";
@@ -70,7 +69,24 @@ export function SpaceView({ project, active }: { project: number; active: number
     (s) => read || threads.split(",").every((id) => s.members[Number(id)]?.length && s.cards[Number(id)]),
   );
 
+  // what they ask, in the threads not opened yet
+  const open = useStore((s) =>
+    s.groups
+      .filter((g) => threads.split(",").includes(String(g.id)) && g.waiting && !s.asks[g.id])
+      .map((g) => g.id)
+      .join(),
+  );
+  useEffect(() => {
+    if (open && connected !== false) void actions.loadAsks(open.split(",").map(Number));
+  }, [open, connected]);
+
   const [asked, setAsked] = useState<Asked | null>(null);
+  // (a question is closed by going to another thread, whichever way)
+  const [was, setWas] = useState(active);
+  if (was !== active) {
+    setWas(active);
+    setAsked(null);
+  }
   const [answered, setAnswered] = useState<{ id: number; name: string } | null>(null);
   const waiting = useStore((s) => s.groups.some((g) => g.id === asked?.thread && asks(g, s.seen)));
   const asking = waiting ? asked : null;
@@ -117,10 +133,8 @@ function Drawn({ project, here, known, onAsk, onFail }: Shown & { onFail: () => 
   const { t } = useTranslation("app");
   const host = useRef<HTMLDivElement>(null);
   const [space, setSpace] = useState<Space | null>(null);
-  const now = useNow(true, 60_000);
   const forms = useForms(useTeam(project));
-  const key = useStore(useMemo(() => modelReader(project, forms, here, now), [project, forms, here, now]));
-  const model = useMemo(() => JSON.parse(key) as Model, [key]);
+  const model = useStore(useMemo(() => modelReader(project, forms, here), [project, forms, here]));
   const say = useSay(model);
 
   const latest = useRef({ say, onAsk, onFail });
@@ -164,7 +178,14 @@ function Drawn({ project, here, known, onAsk, onFail }: Shown & { onFail: () => 
   useEffect(() => space?.say(say), [space, say]);
   // (nobody is put anywhere before it is known where they all are)
   useEffect(() => {
-    if (known) space?.set(model);
+    if (!known) return;
+    // (an error in the picture costs the picture, not the app: the list is there instead)
+    try {
+      space?.set(model);
+    } catch (e) {
+      console.error("the space cannot be drawn", e);
+      latest.current.onFail();
+    }
   }, [space, model, known]);
   useEffect(() => space?.focus(here), [space, here]);
 
@@ -184,62 +205,46 @@ function Drawn({ project, here, known, onAsk, onFail }: Shown & { onFail: () => 
   );
 }
 
-/** Reads what the people in `where` ("thread:name,…") do now, as text: the same one while nothing in it changes. */
-function stepReader(where: string, does: (m: Member) => string) {
-  const all = where.split(",").map((x) => [Number(x.split(":")[0]), x.slice(x.indexOf(":") + 1)] as const);
-  let last: { of: State["members"]; text: string } | undefined;
-  return (s: State) => {
-    if (last?.of === s.members) return last.text;
-    const steps = all.flatMap(([id, name]) => {
-      const m = s.members[id]?.find((x) => x.name === name);
-      const step = m && does(m);
-      return step ? [[name, step]] : [];
-    });
-    last = { of: s.members, text: JSON.stringify(Object.fromEntries(steps)) };
-    return last.text;
-  };
-}
-
 /** The words of the space, and what everybody in it does now. */
-function useSay({ zones }: Model): Say {
+function useSay(model: Model): Say {
   const { t } = useTranslation("app");
   const { t: tr } = useTranslation("chat");
-  const where = zones.flatMap((z) => z.people.map((p) => `${z.id}:${p.one.name}`)).join();
-  const reader = useMemo(
-    () =>
-      stepReader(where, (m) => {
-        if (m.status === "error") return t("office.failed");
-        if (m.waiting) return waitingText(m.waiting);
-        const step = m.status === "working" ? currentAction(m) : null;
-        return step ? `${tr(`run.now.${step.kind}`)} ${subject(step, true)}`.trim() : "";
-      }),
-    [where, t, tr],
+  const now = useStore(
+    useMemo(() => nowReader(model, (kind) => tr(`run.now.${kind}`), t("office.failed")), [model, t, tr]),
   );
-  const steps = useStore(reader);
   return useMemo(
     () => ({
-      steps: JSON.parse(steps) as Say["steps"],
+      doing: now,
       back: t("space.back"),
       asks: t("office.asks"),
       blocked: t("space.blocked"),
       handed: t("space.handed"),
       nobody: t("space.nobody"),
-      working: (count) => t("office.working", { count }),
       state: (standing: Standing) =>
         standing === "failed" || standing === "stopped"
           ? t(`threads.${standing}`)
           : t(`threads.state.${standing === "quiet" ? "asks" : standing}`),
       count: (done, count) => t("space.count", { done, count }),
+      far: (done, total) => t("space.far", { done, total }),
+      steps: (done, count) => t("space.steps", { done, count }),
       past: (count) => t("space.past", { count }),
-      then: (step) => t("space.then", { step }),
-      more: (count) => t("space.more", { count }),
       others: (count) => t("space.others", { count }),
-      held: (step, is) => t(`space.held.${is === "ask" || is === "bad" || is === "handed" ? is : "long"}`, { step }),
+      calls: (thread) => t("space.calls", { thread }),
+      held: (is) =>
+        is === "ask"
+          ? t("office.asks")
+          : is === "failed" || is === "stopped"
+            ? t(`threads.${is}`)
+            : is === "waits"
+              ? t("threads.state.waits")
+              : t(is === "bad" ? "space.blocked" : "space.handed"),
       waits: (threads) => t("threads.waitsOn", { threads }),
       holds: (thread) => t("space.holds", { thread }),
+      goal: (step) => t("space.goal", { step }),
+      stuck: (step) => t("space.stuck", { step }),
       shares: (count, thread) => t("space.shares", { count, thread }),
     }),
-    [steps, t],
+    [now, t],
   );
 }
 

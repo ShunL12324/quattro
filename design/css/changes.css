@@ -178,7 +178,6 @@
 .diff-lines {
   padding-block: var(--u3);
   width: 100%;
-  min-width: max-content;
   font: var(--code);
 }
 
@@ -208,18 +207,6 @@
 
 .diff-hunk:empty {
   padding-block: 0;
-}
-
-/* Both sides always stand in the page: a long line breaks instead of pushing the other side out. */
-.diff-lines.split {
-  min-width: 0;
-}
-
-.diff-lines.split .diff-line > pre {
-  flex: 1;
-  min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .diff-lines.split > .diff-split-row {
@@ -261,7 +248,10 @@
   user-select: none;
 }
 
+/* a long line wraps: nothing of it stands outside the page, on both sides too */
 .diff-line > pre {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   padding: var(--u1) var(--u5) var(--u1) 0;
   border: 0;
@@ -270,7 +260,8 @@
   box-shadow: none;
   font: inherit;
   color: inherit;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .diff-more {

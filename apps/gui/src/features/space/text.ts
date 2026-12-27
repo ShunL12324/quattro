@@ -28,7 +28,20 @@ export function widthOf(text: string, font: string) {
 /** (Chinese has no spaces: there each sign may be the last one of a line) */
 const partsOf = (t: string) => t.match(/[⺀-鿿＀-￯]|[^\s⺀-鿿＀-￯]+\s*|\s+/g) ?? [];
 
-export function short(text: string, width: number, lines: number, measure: (t: string) => number): string {
+/** How many lines a text takes in this width, and how wide the widest of them is. */
+export function rowsOf(text: string, width: number, measure: (t: string) => number) {
+  let [n, line, wide] = [1, "", 0];
+  for (const part of partsOf(text.trim())) {
+    if (line && measure((line + part).trimEnd()) > width) {
+      wide = Math.max(wide, measure(line.trimEnd()));
+      [n, line] = [n + 1, part];
+    } else line += part;
+  }
+  return { n, w: Math.min(width, Math.max(wide, measure(line.trimEnd()))) };
+}
+
+/** `least`: a phrase that ends before it is not enough, more of the text is wanted. */
+export function short(text: string, width: number, lines: number, measure: (t: string) => number, least = 11): string {
   const t = text.replace(/ \(.*?\)/g, "").trim();
   /** How many of the parts have room. It looks no further than that: a text can be a whole message. */
   const room = (parts: string[]) => {
@@ -56,12 +69,15 @@ export function short(text: string, width: number, lines: number, measure: (t: s
   const phrases = [...t.slice(0, near + 1).matchAll(/[:?;：？；]/g)].map((m) =>
     t.slice(0, m.index + (/[?？]/.test(m[0]) ? 1 : 0)),
   );
-  const phrase = phrases.filter((x) => x.length > 11 && fits(x)).pop();
+  const phrase = phrases.filter((x) => x.length > least && fits(x)).pop();
   if (phrase) return phrase;
   const cut = () => `${parts.join("").replace(/[\s:,.;：，。；]+$/, "")}…`;
   while (parts.length > 1 && !fits(cut())) parts.pop();
+  const whole = cut();
   while (parts.length > 2 && SMALL.test(parts[parts.length - 1].trim())) parts.pop();
-  return fits(cut()) && parts.length > 1 ? cut() : inWord(t, fits);
+  // (a line that would end in its middle rather ends with a small word, or in a word)
+  const full = (x: string) => fits(x) && (lines > 1 || measure(x) > 0.85 * width);
+  return (parts.length > 1 && [cut(), whole].find(full)) || inWord(t, fits);
 }
 
 /** Cut inside a word, when whole words leave too little: a file's name, mostly. */

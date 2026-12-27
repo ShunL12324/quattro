@@ -818,6 +818,10 @@ impl App {
             }
             let stepped = plan.is_some();
             let step = plan.map(|p| crate::work::carry_out(&db, &p, &msg)).transpose()?.flatten();
+            let asks_on = about.map(|id| db.card(group_id, id)).transpose()?;
+            for card in step.iter().chain(&asks_on) {
+                db.turn_does(group_id, sender, card, false)?;
+            }
             // moved here: the thread's owner answers for it, whoever it names
             if extra.meta.as_ref().is_some_and(|m| m.get("moved_from").is_some())
                 && let Some(lead) = members.iter().find(|m| m.is_lead)
@@ -1681,6 +1685,11 @@ impl App {
             }
         }
         Ok(card)
+    }
+
+    /// Ticks checkpoints of a card (crate::work::tick). Wakes nobody.
+    pub fn tick(&self, group_id: i64, by: &str, card: Option<i64>, tick: &crate::outcome::Tick) -> Result<Card> {
+        self.change_cards(group_id, by, |db| crate::work::tick(db, group_id, by, card, tick))
     }
 
     /// Changes cards, then tells the app about every card that changed with it (a parent follows

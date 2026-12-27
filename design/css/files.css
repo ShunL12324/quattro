@@ -209,34 +209,40 @@
 }
 /* A file's text with its line numbers in the main-area reader (「银雕」 .file-source). */
 .file-source {
-  display: grid;
-  grid-template-columns: auto minmax(max-content, 1fr);
-  align-content: start;
   overflow: auto;
   border-radius: var(--r-code);
   background: var(--surface-sunken);
   box-shadow: var(--edge-code);
   font: var(--code);
 }
-.file-source pre {
+.file-source .file-text {
+  --gutter: max(
+    var(--files-lines-min-w),
+    calc(var(--digits) * 1ch + 2 * var(--u4))
+  );
+
   margin: 0;
-  padding: var(--u4) var(--u5);
-  white-space: pre;
+  padding: var(--u4) var(--u5) var(--u4) 0;
+  color: var(--body-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  counter-reset: line;
 }
-.file-source .file-lines {
-  position: sticky;
-  left: 0;
-  min-width: var(--files-lines-min-w);
-  padding-inline: var(--u4);
+/* a long line wraps; its number stays at its start */
+.file-line {
+  display: block;
+  padding-left: calc(var(--gutter) + var(--u5));
+  counter-increment: line;
+}
+.file-line::before {
+  content: counter(line);
+  float: left;
+  width: var(--gutter);
+  margin-left: calc(-1 * (var(--gutter) + var(--u5)));
+  padding-right: var(--u4);
   text-align: right;
   color: var(--dim);
-  background: var(--surface-sunken);
-  border-right: var(--divider-gutter);
-  user-select: none;
-}
-.file-source .file-text {
-  color: var(--body-ink);
-  user-select: text;
 }
 .file-image-wrap {
   display: block;
