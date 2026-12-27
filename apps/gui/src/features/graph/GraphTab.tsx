@@ -122,9 +122,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
   // Open commit diff in the main-area reader (reusing D7's DiffView).
   // the commit clicked (marked at once) and the one shown with its diff (#card-632)
   const detail = useLoadedDetail((c: GraphCommit) =>
-    graph?.root
-      ? api.diff(groupId, graph.root, c.sha).then((res) => res.text)
-      : Promise.reject(new Error("no repository")),
+    graph?.root ? api.diff(groupId, graph.root, c.sha) : Promise.reject(new Error("no repository")),
   );
   const open = detail.shown?.item ?? null;
   const current = detail.asked;
