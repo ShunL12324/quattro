@@ -317,6 +317,57 @@ fn open_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
     app.opener().open_path(&path, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// The types that open with their default app: ones that app only shows or plays. A member may have
+/// written the file, so everything else is shown in its folder; a list of the dangerous types
+/// instead would miss some. Left out on purpose: `svg` and `html` (a browser runs their scripts),
+/// `doc`, `xls`, `ppt` and OpenDocument (can hold macros), `rtf` (can hold embedded programs).
+const HARMLESS: &[&str] = &[
+    "pdf", // documents
+    "txt", "log", "md", "markdown", "csv", // text
+    "docx", "xlsx", "pptx", // office; with macros these are `docm`, `xlsm`, `pptm`
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif", "heic", "tif", "tiff", // pictures
+    "mp3", "wav", "m4a", "aac", "flac", "ogg", "oga", "opus", // sound
+    "mp4", "m4v", "mov", "webm", "mkv", "avi", "ogv", // video
+];
+
+/// The full path of the ordinary file at `path`, and whether it may be opened with its default app
+/// (else: only shown in its folder).
+fn judge_file(path: &Path) -> Result<(PathBuf, bool), String> {
+    if !path.is_absolute() {
+        return Err("Not a full path".into());
+    }
+    // As Windows itself reads the name: backslashes, no dots or spaces at the end.
+    let path = std::path::absolute(path).map_err(|e| e.to_string())?;
+    if !std::fs::metadata(&path).map_err(|e| e.to_string())?.is_file() {
+        return Err("Not a file".into());
+    }
+    let harmless = |p: &Path| {
+        // `tool.bat:x.pdf` names a stream inside `tool.bat` on Windows.
+        !p.file_name().is_some_and(|n| n.to_string_lossy().contains(':'))
+            && p.extension().is_some_and(|e| HARMLESS.iter().any(|h| e.eq_ignore_ascii_case(h)))
+    };
+    // A link is judged by the file it leads to as well.
+    let opens = harmless(&path) && harmless(&path.canonicalize().map_err(|e| e.to_string())?);
+    Ok((path, opens))
+}
+
+/// Opens a harmless file with its default app and shows any other in its folder.
+fn open_or_show(app: &tauri::AppHandle, path: &Path) -> Result<(), String> {
+    let (path, opens) = judge_file(path)?;
+    if opens {
+        app.opener().open_path(path.to_string_lossy(), None::<&str>)
+    } else {
+        app.opener().reveal_item_in_dir(&path)
+    }
+    .map_err(|e| e.to_string())
+}
+
+/// Opens a file of this computer, see `open_or_show`.
+#[tauri::command]
+fn open_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    open_or_show(&app, Path::new(&path))
+}
+
 mod download;
 #[cfg(windows)]
 mod minimised;
@@ -352,6 +403,7 @@ pub fn run() {
             ensure_daemon,
             daemon_address,
             daemon_token,
+            open_file,
             open_folder,
             clipboard::clipboard_files,
             download::open_download,
@@ -382,6 +434,75 @@ mod tests {
         assert!(validate_folder(&dir.path().to_string_lossy()).is_ok());
         assert!(validate_folder(&file.to_string_lossy()).is_err());
         assert!(validate_folder(&dir.path().join("missing").to_string_lossy()).is_err());
+    }
+
+    #[test]
+    fn only_harmless_files_open_with_their_app() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("Mes été 项目");
+        std::fs::create_dir(&folder).unwrap();
+        let file = |name: &str| {
+            let path = folder.join(name);
+            std::fs::write(&path, "x").unwrap();
+            path
+        };
+        let opens = |path: &Path| judge_file(path).map(|(_, opens)| opens);
+        for name in ["Bericht für März 报告.pdf", "SCAN.PDF", "a.Jpg", "b.mp3", "c.mp4", "d.txt", "README.md", "e.docx"]
+        {
+            assert_eq!(opens(&file(name)), Ok(true), "{name}");
+        }
+        for name in [
+            "a.bat",
+            "a.js",
+            "a.lnk",
+            "noending",
+            "a.exe",
+            "A.CMD",
+            "a.ps1",
+            "a.vbs",
+            "a.url",
+            "a.html",
+            "a.svg",
+            "a.docm",
+            "a.doc",
+            "a.sh",
+            "a.command",
+            "a.pdf.exe",
+            "a.unknown",
+            ".pdf",
+        ] {
+            assert_eq!(opens(&file(name)), Ok(false), "{name}");
+        }
+        assert!(opens(&folder).is_err());
+        std::fs::create_dir(folder.join("folder.pdf")).unwrap();
+        assert!(opens(&folder.join("folder.pdf")).is_err());
+        assert!(opens(&folder.join("missing.pdf")).is_err());
+        assert!(opens(Path::new("a.pdf")).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_program_under_another_name_does_not_open() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.bat"), "x").unwrap();
+        let stream = dir.path().join("a.bat:x.pdf");
+        std::fs::write(&stream, "x").unwrap();
+        assert!(!judge_file(&stream).unwrap().1);
+        // Windows drops the dot: this is `a.bat` itself.
+        let (path, opens) = judge_file(&dir.path().join("a.bat.")).unwrap();
+        assert!(path.ends_with("a.bat") && !opens);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_judged_by_the_file_it_leads_to() {
+        let dir = tempfile::tempdir().unwrap();
+        for (target, link, harmless) in [("a.sh", "a.pdf", false), ("b.pdf", "c.pdf", true)] {
+            std::fs::write(dir.path().join(target), "x").unwrap();
+            let link = dir.path().join(link);
+            std::os::unix::fs::symlink(dir.path().join(target), &link).unwrap();
+            assert_eq!(judge_file(&link).unwrap().1, harmless);
+        }
     }
 
     #[test]
