@@ -7,6 +7,7 @@
 //! at once). The daemon probes every engine at start and again every TTL; a stale entry is
 //! still served while a background probe replaces it. Only a never-seen engine waits.
 
+use super::Engine;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -32,7 +33,6 @@ pub struct ModelInfo {
 
 const TTL: Duration = Duration::from_secs(30 * 60);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(45);
-const ENGINES: [&str; 3] = ["claude", "codex", "agy"];
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Entry {
@@ -61,9 +61,8 @@ pub struct EngineStatus {
 
 pub fn status() -> Vec<EngineStatus> {
     with(|c| {
-        ENGINES
-            .iter()
-            .map(|&id| {
+        Engine::names()
+            .map(|id| {
                 let ok = c.entries.get(id).is_some_and(|e| !e.models.is_empty());
                 let error = if ok { None } else { c.failures.get(id).map(|(_, why)| why.clone()) };
                 let missing = error.as_deref().is_some_and(missing);
@@ -99,10 +98,11 @@ pub fn start(home: &Path) {
     });
     tokio::spawn(async {
         loop {
-            for engine in ENGINES {
+            for engine in Engine::all() {
+                let name = engine.name();
                 let fresh = with(|c| {
-                    c.entries.get(engine).is_some_and(|e| e.at.elapsed().unwrap_or(TTL) < TTL)
-                        || failed_recently(c, engine).is_some()
+                    c.entries.get(name).is_some_and(|e| e.at.elapsed().unwrap_or(TTL) < TTL)
+                        || failed_recently(c, name).is_some()
                 });
                 if !fresh {
                     let _ = fetch(engine).await; // an engine that is not installed just stays empty
@@ -115,9 +115,7 @@ pub fn start(home: &Path) {
 
 /// The engine's models: cached when possible (stale entries refresh in the background).
 pub async fn list(engine: &str, refresh: bool) -> Result<Vec<ModelInfo>> {
-    if !ENGINES.contains(&engine) {
-        bail!("unknown engine {engine:?}");
-    }
+    let kind = Engine::parse(engine).with_context(|| format!("unknown engine {engine:?}"))?;
     // an engine that just failed (usually: not installed) answers from memory instead of probing again
     if !refresh
         && let Some(why) = with(|c| (!c.entries.contains_key(engine)).then(|| failed_recently(c, engine)).flatten())
@@ -126,34 +124,34 @@ pub async fn list(engine: &str, refresh: bool) -> Result<Vec<ModelInfo>> {
     }
     if !refresh && let Some(e) = with(|c| c.entries.get(engine).cloned()) {
         if e.at.elapsed().unwrap_or(TTL) >= TTL {
-            let engine = engine.to_string();
             tokio::spawn(async move {
-                let _ = fetch(&engine).await;
+                let _ = fetch(kind).await;
             });
         }
         return Ok(e.models);
     }
-    fetch(engine).await
+    fetch(kind).await
 }
 
 /// Forgets what was learned of the engine (its launch setting changed: what the old command
 /// listed says nothing of the new one) and probes it again.
-pub async fn reprobe(engine: &str) -> Result<Vec<ModelInfo>> {
+pub async fn reprobe(kind: Engine) -> Result<Vec<ModelInfo>> {
+    let engine = kind.name();
     with(|c| {
         c.entries.remove(engine);
         c.failures.remove(engine);
     });
-    fetch(engine).await
+    fetch(kind).await
 }
 
 /// Probes every engine again, now (Settings → 重新检查): a failure is not left for the TTL.
 pub async fn reprobe_all() {
-    let _ = tokio::join!(fetch("claude"), fetch("codex"), fetch("agy"));
+    futures_util::future::join_all(Engine::all().map(fetch)).await;
 }
 
 /// Probes the engine and stores the result (one probe per engine at a time).
-async fn fetch(engine: &str) -> Result<Vec<ModelInfo>> {
-    fetch_with(engine, async {
+async fn fetch(engine: Engine) -> Result<Vec<ModelInfo>> {
+    fetch_with(engine.name(), async {
         match timed_probe(engine).await {
             // Not found: it may have been installed since the PATH was worked out.
             Err(e) if missing(&format!("{e:#}")) && crate::user_path::renew().await => timed_probe(engine).await,
@@ -210,19 +208,18 @@ async fn fetch_with(engine: &str, probe: impl Future<Output = Result<Vec<ModelIn
     result
 }
 
-async fn timed_probe(engine: &str) -> Result<Vec<ModelInfo>> {
+async fn timed_probe(engine: Engine) -> Result<Vec<ModelInfo>> {
     tokio::time::timeout(PROBE_TIMEOUT, probe(engine))
         .await
-        .with_context(|| format!("{engine} did not list its models within {}s", PROBE_TIMEOUT.as_secs()))
+        .with_context(|| format!("{} did not list its models within {}s", engine.name(), PROBE_TIMEOUT.as_secs()))
         .and_then(|r| r)
 }
 
-async fn probe(engine: &str) -> Result<Vec<ModelInfo>> {
+async fn probe(engine: Engine) -> Result<Vec<ModelInfo>> {
     match engine {
-        "claude" => claude().await,
-        "codex" => codex().await,
-        "agy" => agy().await,
-        other => bail!("unknown engine {other:?}"),
+        Engine::Claude => claude().await,
+        Engine::Codex => codex().await,
+        Engine::Agy => agy().await,
     }
 }
 
@@ -469,6 +466,12 @@ async fn agy() -> Result<Vec<ModelInfo>> {
 #[cfg(test)]
 mod tests {
     use super::{fetch_with, split_level};
+
+    #[tokio::test]
+    async fn unknown_model_engine_keeps_its_error() {
+        let result = super::list("CODEX", false).await.unwrap_err();
+        assert_eq!(result.to_string(), "unknown engine \"CODEX\"");
+    }
 
     #[tokio::test]
     async fn cancelled_model_probe_releases_only_its_own_slot() {

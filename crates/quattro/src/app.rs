@@ -1868,16 +1868,16 @@ fn check_figure(figure: Option<&str>) -> Result<()> {
 
 fn check_engine(engine: Option<&str>) -> Result<()> {
     match engine {
-        Some(e) if crate::model::ENGINES.contains(&e) => Ok(()),
+        Some(e) if crate::engine::Engine::parse(e).is_some() => Ok(()),
         Some(e) => Err(coded(
             "engine_unknown",
             json!({ "engine": e }),
-            format!("unknown engine {e:?} (use {})", crate::model::ENGINES.join(", ")),
+            format!("unknown engine {e:?} (use {})", crate::engine::Engine::choices()),
         )),
         None => Err(coded(
             "engine_required",
             json!({}),
-            format!("an engine is required ({})", crate::model::ENGINES.join(", ")),
+            format!("an engine is required ({})", crate::engine::Engine::choices()),
         )),
     }
 }
