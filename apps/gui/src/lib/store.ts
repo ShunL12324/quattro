@@ -30,6 +30,7 @@ import { batched } from "./batch";
 import { cardIndex, stageCards } from "./cards";
 import { pruneDecisionDrafts } from "./decisionDrafts";
 import { followAppLanguage, syncImLang } from "./im";
+import { PANEL_TAB_SPECS, type PanelTab } from "./model/navigation";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { renamed } from "./rename";
 import { chatName, draftThread, mainOf, projectOf, threadsOf } from "./threads";
@@ -40,7 +41,7 @@ export const CACHED_VIEWS = 4;
 export const ChatGroup = createContext<number | null>(null);
 
 /** The side panel's tabs: the project's, the same in all its threads. */
-export type PanelTab = "changes" | "graph" | "files" | "library" | "settings";
+export type { PanelTab };
 
 export type SettingsSection =
   "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines" | "statistics";
@@ -984,7 +985,7 @@ export const actions = {
   },
   /** A tab of the side panel, shown. */
   showTab(panelTab: PanelTab) {
-    if ((panelTab === "changes" || panelTab === "graph") && state.active !== null) void refreshChanges(state.active);
+    if (PANEL_TAB_SPECS[panelTab].refreshesChanges && state.active !== null) void refreshChanges(state.active);
     actions.showView("project");
     set({ panelOpen: true, panelTab });
   },

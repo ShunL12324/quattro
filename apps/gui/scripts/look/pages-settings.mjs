@@ -570,7 +570,7 @@ export const SETTINGS_SCREENS = [
       await openPanel(w);
       await w.click(w.page.locator(".view-switch-buttons:visible button").nth(0));
       await w.click(w.page.locator(".view-switch-buttons:visible button").nth(1));
-      await w.click(w.page.locator(".panel-tabs:visible [role=tab]").last());
+      await w.click(w.page.locator('.panel-tabs:visible [role=tab][data-v="settings"]'));
       await w.run(0.4);
     },
   },
@@ -578,7 +578,7 @@ export const SETTINGS_SCREENS = [
     name: "st-project-delete",
     async go(w) {
       await openPanel(w);
-      await w.click(w.page.locator(".panel-tabs:visible [role=tab]").last());
+      await w.click(w.page.locator('.panel-tabs:visible [role=tab][data-v="settings"]'));
       await w.run(0.4);
       await w.click(at(w, ".danger-zone .btn.danger"));
       await w.run(0.4);
@@ -644,7 +644,7 @@ export const SETTINGS_SCREENS = [
       await w.click(w.page.locator(".rail .group-row", { hasText: "Payments API" }));
       await w.run(0.5);
       await openPanel(w);
-      await w.click(w.page.locator(".panel-tabs:visible [role=tab]").last());
+      await w.click(w.page.locator('.panel-tabs:visible [role=tab][data-v="settings"]'));
       await w.run(0.4);
     },
   },

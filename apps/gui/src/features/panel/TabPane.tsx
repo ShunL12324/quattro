@@ -2,12 +2,30 @@
 // knowledge, settings).
 import { memo, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
-import { type PanelTab, useStore } from "../../lib/store";
+import { type PanelTab } from "../../lib/model/navigation";
+import { useStore } from "../../lib/store";
 import { ChangesList } from "../changes/ChangesList";
 import { FilesTab } from "../files/FilesTab";
 import { GraphTab } from "../graph/GraphTab";
 import { LibraryTab } from "../library/LibraryTab";
 import { GroupSettings } from "./GroupSettings";
+
+interface TabPaneContentProps {
+  groupId: number;
+  seq: number;
+}
+
+const TAB_RENDERERS: Record<PanelTab, (props: TabPaneContentProps) => ReactNode> = {
+  changes: ({ groupId, seq }) => <ChangesList key={seq} groupId={groupId} />,
+  graph: ({ groupId }) => <GraphTab groupId={groupId} />,
+  files: ({ groupId }) => <FilesTab groupId={groupId} />,
+  library: ({ groupId }) => <LibraryTab groupId={groupId} />,
+  settings: ({ groupId }) => (
+    <div className="ptab-body">
+      <GroupSettings groupId={groupId} />
+    </div>
+  ),
+};
 
 /** One of the project's tabs. Memoized, so a switch renders no tab again (`seq`: the changes' reopen count, which
  *  starts the list afresh). */
@@ -24,15 +42,7 @@ export const TabPane = memo(function TabPane({
 }) {
   return (
     <Pane label={label} role="tabpanel" seq={seq}>
-      {tab === "changes" && <ChangesList key={seq} groupId={groupId} />}
-      {tab === "graph" && <GraphTab groupId={groupId} />}
-      {tab === "files" && <FilesTab groupId={groupId} />}
-      {tab === "library" && <LibraryTab groupId={groupId} />}
-      {tab === "settings" && (
-        <div className="ptab-body">
-          <GroupSettings groupId={groupId} />
-        </div>
-      )}
+      {TAB_RENDERERS[tab]({ groupId, seq })}
     </Pane>
   );
 });
