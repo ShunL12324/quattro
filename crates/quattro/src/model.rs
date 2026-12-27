@@ -104,8 +104,8 @@ pub struct ThreadWork {
     /// reported it, else the task's title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked: Option<String>,
-    /// While it is open: the result its owner stated, until something new comes up there (a word of the
-    /// boss's, a task, another goal). The thread is at rest then, and the boss closes it.
+    /// While it is open: the result its owner stated, until work goes on there (a task added or opened
+    /// again, another goal). The thread is at rest then, and the boss closes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reached: Option<CardResult>,
 }
