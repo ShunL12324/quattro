@@ -178,7 +178,7 @@ export function buildStackedWave(layers: number[][]): CubicSegment[][] {
 }
 
 /** Evaluate a 1D cubic Bezier at t ∈ [0, 1]. */
-export function evalCubic(p0: number, p1: number, p2: number, p3: number, t: number): number {
+function evalCubic(p0: number, p1: number, p2: number, p3: number, t: number): number {
   const mt = 1 - t;
   return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
 }

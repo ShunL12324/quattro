@@ -5,7 +5,7 @@ import { currentAction } from "../../runs/format";
 import { atThread, doing } from "../seats";
 
 export type Does = "type" | "read" | "watch" | "talk" | "ask" | "stuck" | "wait" | "free";
-export interface Person {
+interface Person {
   name: string;
   figure: string;
   /** The thread they work in; null for whoever is in none. */

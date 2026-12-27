@@ -415,10 +415,3 @@ export function getMockStats(range: StatsRange, preset: StatsPreset = "much"): T
   if (preset === "empty") return buildEmpty(range);
   return buildMuch(range);
 }
-
-/** Optional test/capture override (no UI controls; defaults to "much"). */
-export function currentMockPreset(): StatsPreset {
-  if (typeof window === "undefined") return "much";
-  const w = window as unknown as { __quattroStatsPreset?: StatsPreset };
-  return w.__quattroStatsPreset ?? "much";
-}
