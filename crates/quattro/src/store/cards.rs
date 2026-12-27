@@ -78,7 +78,7 @@ pub struct CardPatch {
 
 /// A parent's status, from its children's: all done → done; any started (doing or done) → doing;
 /// otherwise todo.
-pub fn derived_status<'a>(children: impl IntoIterator<Item = &'a str>) -> &'static str {
+fn derived_status<'a>(children: impl IntoIterator<Item = &'a str>) -> &'static str {
     let (mut n, mut done, mut started) = (0, 0, false);
     for s in children {
         n += 1;

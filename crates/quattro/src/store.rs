@@ -29,11 +29,10 @@ pub mod tokens;
 mod wakeups;
 mod work;
 
-pub use cards::{CardHandoff, CardPatch, derived_status};
+pub use cards::CardPatch;
 pub use channels::{ChannelState, RemoteFocus};
 pub use groups::CHAIN_BUDGET;
 pub use im::{Asked, Said, Who};
-pub use leftovers::LeftoverRow;
 pub use members::MemberConfig;
 pub use messages::MessageExtra;
 pub use now::AtWork;
