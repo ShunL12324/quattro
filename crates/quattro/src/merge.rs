@@ -152,7 +152,10 @@ fn empty_staged(tree: &Path) -> Result<()> {
                     if !perms.readonly() {
                         return Err(e);
                     }
-                    #[allow(clippy::permissions_set_readonly_false)]
+                    #[expect(
+                        clippy::permissions_set_readonly_false,
+                        reason = "this Windows-only cleanup clears the read-only attribute on a regular file"
+                    )]
                     perms.set_readonly(false);
                     std::fs::set_permissions(&path, perms)?;
                     std::fs::remove_file(&path)

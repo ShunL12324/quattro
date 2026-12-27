@@ -1041,6 +1041,7 @@ pub(crate) mod tests {
     /// The device router on a local port, with one paired device: what it may do, and that it is
     /// the boss whatever it claims.
     #[tokio::test]
+    #[expect(clippy::too_many_lines, reason = "compare permitted and denied requests under the same paired identity")]
     async fn a_device_is_the_boss_and_no_more() {
         use crate::app::Config;
         use crate::store::{MemberConfig, Store};

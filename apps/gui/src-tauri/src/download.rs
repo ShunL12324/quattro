@@ -30,8 +30,7 @@ async fn save(daemon: &super::Daemon, resource: &str, name: &str, dir: &Path) ->
     // The updater plugin has reqwest built so that no client can be made, not even for plain HTTP,
     // before a TLS provider is set, and sets one only when it looks for an update.
     if rustls::crypto::CryptoProvider::get_default().is_none() {
-        // The one the updater sets (an error: it was first). This client only speaks to 127.0.0.1.
-        #[allow(deprecated)]
+        #[expect(deprecated, reason = "match the updater's provider for this loopback-only HTTP client")]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     let client = reqwest::Client::builder()

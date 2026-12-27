@@ -347,7 +347,10 @@ fn here(
 
 /// Into a group on a host: files uploaded there first under their own names (the host stamps them
 /// anew: the links follow).
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the relay needs both endpoints and distinguishes linked files from direct attachments"
+)]
 async fn to_host(
     c: &reqwest::Client,
     h: &HostEntry,

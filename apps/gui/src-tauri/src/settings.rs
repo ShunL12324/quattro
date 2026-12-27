@@ -59,7 +59,7 @@ const NOTEPAD: &str = "notepad.exe";
 
 /// The program Windows has for files with this extension.
 #[cfg(windows)]
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "Windows file associations are queried through the shell API")]
 fn program_for(extension: &str) -> Option<String> {
     use windows_sys::Win32::UI::Shell::{ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, AssocQueryStringW};
     let extension: Vec<u16> = extension.encode_utf16().chain([0]).collect();

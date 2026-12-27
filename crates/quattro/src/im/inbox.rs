@@ -311,7 +311,10 @@ pub(super) fn picks(open: &[Message], reply: Option<i64>, text: &str) -> Option<
 /// the link to that computer; when that fails the boss is told it was not delivered (`None`).
 /// `reply`: the message there it answers. `about`: what the lead has to know to place it
 /// (threads::facts); then it is known to answer no question, and a letter in it picks no option.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "keep the original inbound message and its reply context separate from the routed text"
+)]
 pub(super) async fn deliver(
     app: &Arc<App>,
     ch: &dyn Channel,
@@ -408,6 +411,11 @@ async fn find_target(app: &App, key: &str) -> Result<Option<(Target, bool)>, Str
 }
 
 /// A command (the text after `/`).
+#[expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "keep command precedence and the delivery order of pending messages visible together"
+)]
 async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Words) -> Result<()> {
     let id = ch.id();
     let channel = w.channel(id, ch.name());

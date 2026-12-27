@@ -77,6 +77,11 @@ impl App {
     }
 
     /// Posts a message; a system notice wakes the members in `notify` (others wake no one).
+    #[expect(
+        clippy::cognitive_complexity,
+        clippy::too_many_lines,
+        reason = "the stored text, recipients and wake-ups must come from the same posting decision"
+    )]
     pub(crate) fn post_waking(
         &self,
         group_id: i64,

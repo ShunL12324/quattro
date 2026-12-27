@@ -272,7 +272,7 @@ pub fn after_turn(app: &Arc<App>, group_id: i64, ended: Option<(i64, i64)>) {
     }
 }
 
-#[cfg_attr(test, allow(dead_code))]
+#[cfg_attr(test, expect(dead_code, reason = "tests supply process snapshots instead of scanning the host"))]
 fn scan(app: &App, group_id: i64) -> HashMap<String, Vec<Found>> {
     let procs = app.processes();
     let kept: Vec<(u32, u64)> =
@@ -600,6 +600,10 @@ mod tests {
     /// A self-assignment deliberately has no assignment wake. Ending that turn supplies the
     /// missing one. Ignoring it informs the giver once, even after another turn.
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "compare reminder eligibility across transitions without resetting the test clock or history"
+    )]
     fn only_unattended_ready_work_gets_a_private_reminder() {
         use crate::app::Config;
         use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};

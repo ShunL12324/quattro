@@ -4,9 +4,6 @@
 //! public and private networks for every quattro.exe path that does so (each version, each test
 //! build); the DNS Client sends and receives the queries for us, and this process opens no socket.
 
-// FFI to dnsapi; nothing else here is unsafe.
-#![allow(unsafe_code)]
-
 use std::ffi::c_void;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -36,6 +33,7 @@ fn wide(s: &str) -> Vec<u16> {
 ///
 /// # Safety
 /// `p` is null or points to a NUL-terminated UTF-16 string.
+#[expect(unsafe_code, reason = "DNS records expose null-terminated wide strings")]
 unsafe fn text(p: *const u16) -> String {
     if p.is_null() {
         return String::new();
@@ -75,6 +73,7 @@ impl<T> Slot<T> {
 }
 
 /// Instance names of the service (`NAME._quattro._tcp.local`) announced within `within`.
+#[expect(unsafe_code, reason = "the Windows browse callback borrows DNS records and receives a raw context pointer")]
 fn browse_names(service: &str, within: Duration) -> Vec<String> {
     unsafe extern "system" fn found(status: u32, ctx: *const c_void, records: *const DNS_RECORDW) {
         // SAFETY: `ctx` is the Arc<Slot> handed to DnsServiceBrowse, alive until the cancel ends
@@ -130,6 +129,10 @@ fn browse_names(service: &str, within: Duration) -> Vec<String> {
 }
 
 /// One instance resolved: its port, addresses and TXT properties.
+#[expect(
+    unsafe_code,
+    reason = "the Windows resolver returns a native instance and uses the callback context until completion"
+)]
 fn resolve(instance: &str, until: Instant) -> Option<Found> {
     unsafe extern "system" fn resolved(status: u32, ctx: *const c_void, inst: *const DNS_SERVICE_INSTANCE) {
         // SAFETY: `ctx` is the Arc<Slot> handed to DnsServiceResolve, alive until the request ends

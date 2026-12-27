@@ -57,6 +57,11 @@ const COME_BACK: Duration = Duration::from_secs(3 * 60);
 ///
 /// So are messages for a process that is only starting: its inbox opens before it takes the message it
 /// was started with, and what lies there would go first.
+#[expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "keep the ordering of transcript updates, cancellation and turn completion visible in one loop"
+)]
 pub(super) async fn follow(
     ctx: &mut TurnCtx<'_>,
     session: &str,

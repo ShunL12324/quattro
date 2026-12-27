@@ -184,8 +184,6 @@ impl Store {
         if running {
             self.agy_running.fetch_add(1, Ordering::SeqCst);
         } else {
-            // newer Rust calls this `try_update`, which 1.93 does not have yet
-            #[allow(deprecated)]
             let _ = self.agy_running.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
         }
         *self.agy_seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());

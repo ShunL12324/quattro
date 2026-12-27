@@ -114,7 +114,7 @@ fn rename(from: &Path, to: &Path) -> Result<()> {
         let (from, to) = (wide(from)?, wide(to)?);
         // SAFETY: both buffers are NUL-terminated and live through the call. Zero flags
         // preserves file attributes and refuses to overwrite any existing destination.
-        #[allow(unsafe_code)]
+        #[expect(unsafe_code, reason = "MoveFileExW can preserve attributes without replacing the destination")]
         let moved = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) };
         if moved == 0 {
             return Err(std::io::Error::last_os_error().into());
@@ -146,6 +146,7 @@ fn history_files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+#[expect(clippy::too_many_lines, reason = "review validation, changes and rollback together for a single batch")]
 pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
     ensure!(!batch.ops.is_empty(), coded("library_selection_empty", json!({}), "no documents selected"));
     let mut renames = Vec::new();

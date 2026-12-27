@@ -139,7 +139,10 @@ pub async fn find(app: &App, host: i64, group: i64) -> Result<Option<(RemoteFocu
 /// The boss's message into the group there: files uploaded first, a letter answering the one
 /// decision waiting there, or the one it replies to (as for groups here). `about`: see `im::deliver`.
 /// True when that computer is outdated (its lead's pushes will not come back here).
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the paired API takes the message, attachments and reply context as separate fields"
+)]
 pub(super) async fn deliver(
     api: &HostApi,
     f: &RemoteFocus,

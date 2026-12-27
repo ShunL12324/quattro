@@ -12,6 +12,10 @@ use std::sync::Arc;
 const AMBIENT_LIMIT: i64 = 30;
 
 /// [`super::prepare`]'s work; `claimed` is the turn from the moment its run exists.
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep the point of claiming a turn visible beside the setup steps that can still fail"
+)]
 pub(super) fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> Result<()> {
     let db = app.db();
     // it was chosen a moment ago: its thread may be closed since, or it has left

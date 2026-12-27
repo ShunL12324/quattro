@@ -543,6 +543,10 @@ fn on_local_network(ip: std::net::IpAddr, nets: &[(std::net::Ipv4Addr, std::net:
 // ---------------------------------------------------------------- the proxy
 
 /// `ANY /api/r/{host}/{*rest}` → the host's `/api/{rest}` with this computer's device token.
+#[expect(
+    clippy::too_many_lines,
+    reason = "check routing, forwarding and response handling together for the same paired request"
+)]
 pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, String)>, req: Request) -> Response {
     let (Some(h), Some(client)) =
         (app.remote.entry(id), app.remote.guest_rt().hosts.get(&id).and_then(|l| l.client.clone()))

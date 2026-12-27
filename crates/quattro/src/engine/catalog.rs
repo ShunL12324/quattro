@@ -242,7 +242,7 @@ impl Drop for Session {
             && let Some(pid) = self.child.id().and_then(|id| i32::try_from(id).ok()).filter(|id| *id > 0)
         {
             // SAFETY: the unreaped child leads a private process group created below.
-            #[allow(unsafe_code)]
+            #[expect(unsafe_code, reason = "killing the probe process group requires a Unix signal")]
             unsafe {
                 libc::killpg(pid, libc::SIGKILL);
             }

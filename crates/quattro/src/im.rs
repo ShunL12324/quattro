@@ -284,6 +284,10 @@ pub(super) mod tests {
     /// `/H.G`, picked, written to (a letter answers its decision), and the lead's `--im` there is
     /// relayed back and pushed here, then taken off the host's queue.
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "keep the paired hosts and their changing conversation state in one test scenario"
+    )]
     fn groups_on_a_paired_computer() {
         let fake = Arc::new(Fake { refuse: "never", sent: Default::default(), files: Default::default() });
         TEST_CHANNELS.with(|c| *c.borrow_mut() = Some(vec![fake.clone() as Arc<dyn Channel>]));

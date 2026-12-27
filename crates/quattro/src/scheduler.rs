@@ -240,6 +240,10 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the order of starting, stopping and closing a turn determines when its member is free"
+)]
 async fn execute(app: Arc<App>, mut t: Turn) {
     let run_dir = app.runs_dir().join(t.run.id.to_string());
     let log_path = run_dir.join("output.log");

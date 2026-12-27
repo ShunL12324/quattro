@@ -275,6 +275,10 @@ pub async fn receive(
     }
 }
 
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "the order of reply, choice and routing checks determines which chat receives a message"
+)]
 async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &Inbound, w: Words) -> Result<bool> {
     let text = m.text.trim();
     let asked = app.db().im_asked(ch.id())?;
@@ -584,7 +588,10 @@ pub async fn went_on(app: &App, ch: &dyn Channel, at: &Target, new: bool) -> Res
 
 /// Sends them into a chat and says so in one line, unless that is plain (the one chat of the project
 /// last used, or its Headquarters); `about`: see [`deliver`]. Its project is the one last used from now on.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one routing decision carries the inbound batch, reply context and pending notices"
+)]
 async fn go(
     app: &Arc<App>,
     ch: &dyn Channel,

@@ -168,7 +168,10 @@ impl Store {
     }
 
     /// Adds a card, as a subtask of `parent` and waiting on `after` when given.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "these are the fields and links written together when creating a card"
+    )]
     pub fn create_card(
         &self,
         group_id: i64,

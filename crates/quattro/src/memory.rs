@@ -29,7 +29,7 @@ pub fn free() -> Free {
     #[expect(clippy::cast_possible_truncation, reason = "a small struct")]
     let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     // SAFETY: the struct says its own size, and is only written to.
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "GlobalMemoryStatusEx writes the system memory counters into our buffer")]
     if unsafe { GlobalMemoryStatusEx(&mut m) } == 0 {
         return unknown();
     }

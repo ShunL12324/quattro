@@ -11,7 +11,10 @@ use crate::store::{CardPatch, Store};
 use crate::tasks::CardStatus;
 
 impl App {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "keep the optional parent and prerequisites explicit alongside the new card fields"
+    )]
     pub fn create_card(
         &self,
         group_id: i64,

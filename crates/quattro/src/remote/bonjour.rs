@@ -5,9 +5,6 @@
 //! lives as long as this process holds it: when the daemon exits (a handover included), the system
 //! withdraws it.
 
-// FFI to libSystem's dns_sd; nothing else here is unsafe.
-#![allow(unsafe_code)]
-
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
@@ -31,6 +28,7 @@ const FLAG_ADD: u32 = 0x2;
 const PROTOCOL_IPV4: u32 = 0x1;
 
 #[link(name = "System", kind = "dylib")]
+#[expect(unsafe_code, reason = "declare the system DNS-SD entry points with the native ABI")]
 unsafe extern "C" {
     fn DNSServiceRegister(
         sd_ref: *mut ServiceRef,
@@ -83,9 +81,11 @@ unsafe extern "C" {
 pub struct Handle(ServiceRef);
 
 // SAFETY: the reference is only used by its owner, then deallocated once; mDNSResponder does the rest.
+#[expect(unsafe_code, reason = "the DNS-SD handle transfers exclusive ownership between threads")]
 unsafe impl Send for Handle {}
 
 impl Drop for Handle {
+    #[expect(unsafe_code, reason = "release the owned DNS-SD reference through libSystem")]
     fn drop(&mut self) {
         // SAFETY: a `Handle` holds a reference mDNSResponder gave out, and this is its only end.
         unsafe { DNSServiceRefDeallocate(self.0) }
@@ -96,6 +96,7 @@ impl Drop for Handle {
 pub type Registration = Handle;
 
 /// Announces `name` as `regtype` (`_quattro._tcp`) on `port`, with TXT `key=value` pairs.
+#[expect(unsafe_code, reason = "DNSServiceRegister borrows native strings and returns an owned handle")]
 pub fn register(name: &str, regtype: &str, port: u16, txt: &[(&str, &str)]) -> Result<Registration> {
     let record = txt_record(txt)?;
     let len = u16::try_from(record.len())?;
@@ -162,6 +163,7 @@ type Resolved = (CString, u16, Vec<u8>);
 
 /// Hosts announcing `regtype` within about `within`: browse, then resolve each (port, TXT), then
 /// its IPv4 addresses. Blocking: run it off the async runtime.
+#[expect(unsafe_code, reason = "the DNS-SD operations pass raw context pointers to their callbacks")]
 pub fn browse(regtype: &str, within: Duration) -> Vec<Found> {
     let start = Instant::now();
     let Ok(regtype) = CString::new(regtype) else { return vec![] };
@@ -219,6 +221,7 @@ pub fn browse(regtype: &str, within: Duration) -> Vec<Found> {
 }
 
 /// Hands the replies waiting on these operations to their callbacks until `until`.
+#[expect(unsafe_code, reason = "poll native service descriptors before processing DNS-SD callbacks")]
 fn pump(ops: &[&Handle], until: Instant) {
     if ops.is_empty() {
         return;
@@ -249,6 +252,7 @@ fn pump(ops: &[&Handle], until: Instant) {
     }
 }
 
+#[expect(unsafe_code, reason = "the browse callback receives native service names and a context pointer")]
 extern "C" fn on_browse(
     _sd: ServiceRef,
     flags: u32,
@@ -271,6 +275,7 @@ extern "C" fn on_browse(
     }
 }
 
+#[expect(unsafe_code, reason = "the resolver callback receives native TXT bytes and a context pointer")]
 extern "C" fn on_resolve(
     _sd: ServiceRef,
     _flags: u32,
@@ -302,6 +307,7 @@ extern "C" fn on_resolve(
     }
 }
 
+#[expect(unsafe_code, reason = "the address callback receives a native socket address and a context pointer")]
 extern "C" fn on_addr(
     _sd: ServiceRef,
     _flags: u32,

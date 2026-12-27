@@ -224,7 +224,7 @@ pub fn processes(home: &Path) -> Vec<Proc> {
 fn process_group(pid: u32) -> Option<u32> {
     let pid = libc::pid_t::try_from(pid).ok()?;
     // SAFETY: `getpgid` takes a number and touches no memory of ours; -1 for a process that is gone.
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "getpgid checks the process group of an existing PID")]
     let group = unsafe { libc::getpgid(pid) };
     u32::try_from(group).ok()
 }
@@ -727,7 +727,7 @@ mod tests {
 /// leftovers_here -- --ignored --nocapture` (a check by hand on a real machine).
 #[cfg(test)]
 #[test]
-#[ignore]
+#[ignore = "manual inspection of a real group and its processes"]
 fn leftovers_here() {
     let group = std::env::var("QUATTRO_PROBE_GROUP").ok().and_then(|g| g.parse().ok()).unwrap_or(1);
     let now = crate::model::unix_now();

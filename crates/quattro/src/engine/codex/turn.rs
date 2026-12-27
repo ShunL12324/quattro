@@ -151,6 +151,11 @@ fn failed_post(item: &Value) -> bool {
 
 /// Follows a turn on the thread to its end: `turn` when it runs already, else one started with
 /// the prompt.
+#[expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "all server events for one turn share the same completion and cancellation state"
+)]
 async fn follow(
     srv: &Server,
     ctx: &mut TurnCtx<'_>,

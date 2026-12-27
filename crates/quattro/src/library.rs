@@ -792,6 +792,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::cognitive_complexity,
+        reason = "exercise both siblings in the same directory so a collision cannot pass unnoticed"
+    )]
     fn extensionless_files_are_searched_and_kept_apart_from_markdown_siblings() {
         let dir = tempfile::tempdir().unwrap();
         let r = dir.path();

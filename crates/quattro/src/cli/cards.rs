@@ -39,6 +39,7 @@ pub(super) fn board(ctx: &Ctx, all: bool) -> Result<()> {
     Ok(())
 }
 
+#[expect(clippy::too_many_lines, reason = "one exhaustive match maps each card subcommand to its request and output")]
 pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
     let c = &ctx.client;
     let patch = |id: i64, mut body: Value| -> Result<Card> {

@@ -3,9 +3,6 @@
 //! Only the installed app takes that place: a copy run from another folder shows notifications too,
 //! but nothing follows a click on them.
 
-// (COM; the calls are kept to this file)
-#![allow(unsafe_code)]
-
 use std::ffi::c_void;
 use std::path::Path;
 
@@ -76,6 +73,7 @@ pub fn install(app: &AppHandle) {
     let _ = std::env::current_exe().map(|exe| take_clicks(app, &name, &exe));
 }
 
+#[expect(unsafe_code, reason = "register the COM activation callback with Windows")]
 fn take_clicks(app: &AppHandle, name: &str, exe: &Path) -> Result<()> {
     // SAFETY: runs on the main thread, where Tauri has set up COM; the strings and `command` live
     // through the calls they are passed to, and `size` is the size of `command` in bytes.
@@ -95,7 +93,7 @@ fn take_clicks(app: &AppHandle, name: &str, exe: &Path) -> Result<()> {
             size,
         )
         .ok()?;
-        let factory: IClassFactory = Factory(app.clone()).into();
+        let factory: IClassFactory = com::Factory(app.clone()).into();
         CoRegisterClassObject(&ACTIVATOR, &factory, CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE)?;
     }
     Ok(())
@@ -103,6 +101,7 @@ fn take_clicks(app: &AppHandle, name: &str, exe: &Path) -> Result<()> {
 
 /// Writes the activator into the app's Start menu shortcut (the installer leaves it out). False when
 /// there is no shortcut to this very program.
+#[expect(unsafe_code, reason = "the shell needs a registered COM server for toast clicks")]
 unsafe fn name_activator(name: &str, exe: &Path) -> Result<bool> {
     // SAFETY: COM is set up on this thread (see the caller). `folder` is read before it is freed, once;
     // `target` is passed with its length, and every other argument lives through its call.
@@ -132,12 +131,21 @@ unsafe fn name_activator(name: &str, exe: &Path) -> Result<bool> {
     }
 }
 
-#[implement(IClassFactory)]
-struct Factory(AppHandle);
+#[expect(unsafe_code, reason = "implement generates the raw COM vtables and pointer conversions")]
+mod com {
+    use super::{AppHandle, IClassFactory, INotificationActivationCallback, implement};
 
-impl IClassFactory_Impl for Factory_Impl {
+    #[implement(IClassFactory)]
+    pub(super) struct Factory(pub(super) AppHandle);
+
+    #[implement(INotificationActivationCallback)]
+    pub(super) struct Activator(pub(super) AppHandle);
+}
+
+impl IClassFactory_Impl for com::Factory_Impl {
+    #[expect(unsafe_code, reason = "COM supplies the interface ID and receives a raw interface pointer")]
     fn CreateInstance(&self, _: Ref<IUnknown>, wanted: *const GUID, out: *mut *mut c_void) -> Result<()> {
-        let activator: IUnknown = Activator(self.0.clone()).into();
+        let activator: IUnknown = com::Activator(self.0.clone()).into();
         // SAFETY: COM passes a valid id and a place for the pointer.
         unsafe { activator.query(wanted, out).ok() }
     }
@@ -147,10 +155,8 @@ impl IClassFactory_Impl for Factory_Impl {
     }
 }
 
-#[implement(INotificationActivationCallback)]
-struct Activator(AppHandle);
-
-impl INotificationActivationCallback_Impl for Activator_Impl {
+impl INotificationActivationCallback_Impl for com::Activator_Impl {
+    #[expect(unsafe_code, reason = "the toast callback receives a borrowed UTF-16 launch string")]
     fn Activate(&self, _: &PCWSTR, launch: &PCWSTR, _: *const NOTIFICATION_USER_INPUT_DATA, _: u32) -> Result<()> {
         // SAFETY: Windows passes the `launch` text of the notification, valid during this call.
         let launch = unsafe { launch.to_string() };

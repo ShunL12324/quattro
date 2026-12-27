@@ -414,6 +414,7 @@ fn add_columns(conn: &Connection, cols: &[(&str, &str, &str)]) -> Result<()> {
 }
 
 /// Brings an older database up to the current schema.
+#[expect(clippy::too_many_lines, reason = "migration steps must remain in version order on the same connection")]
 pub(super) fn migrate(conn: &Connection) -> Result<()> {
     // version 1: the relay budget counts only members waking members, so the old default (30)
     // moves to the new one; a group set to anything else keeps it
