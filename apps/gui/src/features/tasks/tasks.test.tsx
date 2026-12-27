@@ -164,16 +164,22 @@ vi.mock("../../lib/store", () => {
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
     getState: () => store,
     actions: {
-      open: (...args: unknown[]) => openGroupSpy(...args),
+      open: (...args: unknown[]) => {
+        openGroupSpy(...args);
+      },
       openCard: (...args: unknown[]) => openCardSpy(...args),
       closeTask: (...args: unknown[]) => closeTaskSpy(...args),
       loadCardBody: (...args: unknown[]) => loadCardBodySpy(...args),
-      loadThrough: (...args: unknown[]) => loadThroughSpy(...args),
+      loadThrough: (...args: unknown[]) => {
+        loadThroughSpy(...args);
+      },
       setStageOpen: (...args: unknown[]) => setStageOpenSpy(...args),
       openMember: (...args: unknown[]) => openMemberSpy(...args),
       showMemberLog: (...args: unknown[]) => showMemberLogSpy(...args),
       fail: vi.fn(),
-      draft: (...args: unknown[]) => draftSpy(...args),
+      draft: (...args: unknown[]) => {
+        draftSpy(...args);
+      },
     },
   };
 });
@@ -586,7 +592,7 @@ describe("Silver D6 tasks", () => {
     expect(page.querySelector(".waiting-chip")?.textContent).toContain("Earlier prerequisite");
     // Parent and unmet waiting_on are not repeated in CardLinks
     expect(page.querySelector(".task-links")).toBeNull();
-    expect(page.textContent!.split("Earlier prerequisite")).toHaveLength(2);
+    expect(page.textContent.split("Earlier prerequisite")).toHaveLength(2);
     // Clicking Open log calls showMemberLog with (member, run, group_id)
     act(() => failedHold.querySelector<HTMLButtonElement>("button")!.click());
     expect(showMemberLogSpy).toHaveBeenCalledWith("mira", 77, 1);
@@ -850,7 +856,9 @@ describe("Silver D6 tasks", () => {
       // Answer jump switches from Headquarters (1) to thread (2) and focuses g2-m801
       await act(async () => {
         page.querySelector<HTMLButtonElement>(".task-hold.warn button")!.click();
-        await new Promise((r) => setTimeout(r, 20));
+        await new Promise<void>((r) => {
+          setTimeout(r, 20);
+        });
       });
       expect(openGroupSpy).toHaveBeenCalledWith(2);
       expect(row801.scrollIntoView).toHaveBeenCalled();
@@ -862,7 +870,9 @@ describe("Silver D6 tasks", () => {
       openGroupSpy.mockClear();
       await act(async () => {
         page.querySelector<HTMLButtonElement>(".task-msg")!.click();
-        await new Promise((r) => setTimeout(r, 20));
+        await new Promise<void>((r) => {
+          setTimeout(r, 20);
+        });
       });
       expect(openGroupSpy).toHaveBeenCalledWith(2);
       expect(row804.scrollIntoView).toHaveBeenCalled();
@@ -877,7 +887,9 @@ describe("Silver D6 tasks", () => {
       act(() => moreBtn.click());
       await act(async () => {
         page.querySelector<HTMLButtonElement>('[data-action-id="cite"]')!.click();
-        await new Promise((r) => setTimeout(r, 20));
+        await new Promise<void>((r) => {
+          setTimeout(r, 20);
+        });
       });
       expect(draftSpy).toHaveBeenCalledWith(2, expect.any(Function));
       expect(openGroupSpy).toHaveBeenCalledWith(2);
@@ -899,7 +911,9 @@ describe("Silver D6 tasks", () => {
       });
       await act(async () => {
         el.querySelector<HTMLButtonElement>('[data-action-id="cite"]')!.click();
-        await new Promise((r) => setTimeout(r, 20));
+        await new Promise<void>((r) => {
+          setTimeout(r, 20);
+        });
       });
       expect(draftSpy).toHaveBeenCalledWith(2, expect.any(Function));
       expect(openGroupSpy).toHaveBeenCalledWith(2);

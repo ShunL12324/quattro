@@ -629,7 +629,7 @@
 /* the figures to choose from: heads, those of somebody else a step back */
 .figures {
   display: grid;
-  /* twelve in even rows, also in the narrow panel */
+  /* 24 in even rows, also in the narrow panel */
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--u2);
 }
@@ -643,7 +643,6 @@
 .figures img {
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-pill);
 }
 .figures .is-taken img {
   opacity: 0.45;

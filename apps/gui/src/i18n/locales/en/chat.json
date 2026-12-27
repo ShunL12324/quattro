@@ -228,10 +228,10 @@
     "begin": "It begins with your first words; leave before that and nothing is kept.",
     "ask": "What do you want done?",
     "how": "Write it below. The lead finds somebody for it, and the work begins.",
-    "fromHeadquarters": "It brings what was said around that message, so there is no need to repeat it. Nothing else from Headquarters comes along."
+    "fromHeadquarters": "It brings what was said around that message, so there is no need to repeat it. Nothing else from the main thread comes along."
   },
   "closedThread": {
-    "text": "This thread is done. Reopen it to go on.",
+    "text": "This thread is closed. Reopen it to go on.",
     "empty": "Nothing was said in this thread.",
     "back": "Back to “{{thread}}”",
     "reopen": "Reopen",
