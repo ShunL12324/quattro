@@ -13,12 +13,12 @@ import {
   UI_SIZE_MIN,
 } from "./prefs";
 
-const chat = { kind: "chat", sender: "mira", mentions: [] };
-const mention = { kind: "chat", sender: "mira", mentions: ["boss"] };
-const ask = { kind: "ask", sender: "lead", mentions: [] };
-const own = { kind: "chat", sender: "boss", mentions: ["boss"] };
-const sys = { kind: "system", sender: "system", mentions: ["boss"] };
-const aside = { kind: "aside", sender: "mira", mentions: ["boss"] };
+const chat = { kind: "chat" as const, sender: "mira", mentions: [] };
+const mention = { kind: "chat" as const, sender: "mira", mentions: ["boss"] };
+const ask = { kind: "ask" as const, sender: "lead", mentions: [] };
+const own = { kind: "chat" as const, sender: "boss", mentions: ["boss"] };
+const sys = { kind: "system" as const, sender: "system", mentions: ["boss"] };
+const aside = { kind: "aside" as const, sender: "mira", mentions: ["boss"] };
 
 describe("shouldNotifyMessage", () => {
   it("notifies only for non-boss chat and ask messages under 'all'", () => {
