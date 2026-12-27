@@ -51,7 +51,7 @@ pub fn install(app: &AppHandle) {
     let this = Delegate::alloc().set_ivars(app.clone());
     let delegate: Retained<Delegate> = unsafe { msg_send![super(this), init] };
     unsafe { center.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
-    // the centre does not hold its delegate; this one stays as long as the app
+    #[expect(clippy::mem_forget, reason = "the centre does not hold its delegate; this one stays as long as the app")]
     std::mem::forget(delegate);
 }
 

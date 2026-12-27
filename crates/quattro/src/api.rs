@@ -75,9 +75,13 @@ async fn claude_hook(State(app): AppState, Query(q): Query<HookQuery>, body: axu
     Json(json!({}))
 }
 
-/// The daemon's version, and whether it is handing over to a newer one.
+/// The daemon's version, its home, and whether it is handing over to a newer one.
 async fn health(State(app): AppState) -> Json<Value> {
-    Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "draining": app.draining(),
+    Json(json!({
+        "ok": true,
+        "version": env!("CARGO_PKG_VERSION"),
+        "home": crate::leftovers::owner(&app.cfg.home),
+        "draining": app.draining(),
         "waits_for": app.handover.waits_for(),
     }))
 }

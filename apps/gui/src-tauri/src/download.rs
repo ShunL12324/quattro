@@ -1,3 +1,5 @@
+//! Saving a file of a group to the Downloads folder, and opening it there.
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
