@@ -1,0 +1,49 @@
+# Installs, updates, removes and installs again the packages of a release, also one that is still a draft,
+# on computers that are thrown away afterwards (scripts/install-check.mjs). Builds and publishes nothing.
+# Before a release goes out:
+#   gh workflow run install-check.yml --ref vX.Y.Z -f version=X.Y.Z
+name: Install check
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to try, e.g. 0.2.0"
+        required: true
+      from:
+        description: "Version it updates (empty: the latest published one before it)"
+        required: false
+
+run-name: Install check ${{ inputs.version }}
+
+permissions:
+  contents: write # a draft release can be read only with it
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node scripts/install-check.mjs out
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          FROM: ${{ inputs.from }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.os }}
+          path: out/report
+          retention-days: 7
+          if-no-files-found: ignore
