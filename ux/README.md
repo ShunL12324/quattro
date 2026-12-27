@@ -52,7 +52,7 @@ Stop rule: stop when a round finds no 阻断/严重 problem, or after 3 rounds; 
 6. **Tell the boss** — a short plain-text summary (decided / not doing / why) over WeChat and
    in the terminal; full files in the repo.
 
-7. **Build** — implement the decisions, `pnpm check` + `cargo fmt --check` + `cargo clippy -D
-warnings`, verify each change in the app, commit `ux round <N>: …`, push.
+7. **Build** — implement the decisions, `node scripts/check.mjs`,
+verify each change in the app, commit `ux round <N>: …`, push.
 
 8. **Tear down** — `node ux/env.mjs down <N>`. Next round starts from step 1.

@@ -96,13 +96,16 @@ crates/quattro     daemon + CLI (axum, rusqlite, tokio)
 apps/gui           desktop app (Tauri 2, React 19, Vite)
 ```
 
-Before you commit, run these checks:
+One command checks all code: formatting, lint rules, types and tests, for Rust, the web UI and the
+scripts. CI runs the same.
 
 ```sh
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-(cd apps/gui && pnpm check)
+node scripts/check.mjs --quick    # while you work: without the Rust tests and the check for the other system
+node scripts/check.mjs            # everything, before you hand in
 ```
+
+On Windows the whole command also checks the macOS code; it needs `rustup target add aarch64-apple-darwin`
+once. What no tool can check is in [docs/code-style.md](docs/code-style.md).
 
 Before a release, also run the layout check (about two minutes):
 
