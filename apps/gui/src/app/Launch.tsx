@@ -156,7 +156,9 @@ export function ChatLoading() {
 /** Read-only banner above the composer when a paired computer cannot be reached. */
 export function OfflineBanner({ host }: { host: RemoteHost }) {
   const { t } = useTranslation("app");
-  const stateLabel = host.error === "revoked" ? t("rail.hostRevoked") : t(`rail.hostState.${host.state}`);
+  const stateLabel = (host.error === "revoked" ? t("rail.hostRevoked") : t(`rail.hostState.${host.state}`))
+    .toLowerCase()
+    .replace(/…$/, "");
   const tone =
     host.state === "online"
       ? "connected"
@@ -164,16 +166,18 @@ export function OfflineBanner({ host }: { host: RemoteHost }) {
         ? "reconnecting"
         : "offline";
   const since = host.since ? shortWhen(host.since) : "";
-  const title = [host.name, stateLabel, host.address].filter(Boolean).join(" · ");
+  const address = host.address && host.address !== host.name ? host.address : "";
+  const text = since
+    ? t("offline.readonlySince", { host: host.name, state: stateLabel, time: since })
+    : t("offline.readonly", { host: host.name, state: stateLabel });
   return (
     <div className="offline-note" role="status">
       <span className={`host-icon ${tone}`} aria-hidden="true">
         <Icon name="remote" size={14} />
       </span>
-      <span className="offline-note-text clip" {...tip(title)}>
-        {t("offline.readonly", { host: host.name, state: stateLabel })}
+      <span className="offline-note-text clip" {...tip(address)}>
+        {text}
       </span>
-      {since && <small className="offline-since">{t("offline.since", { time: since })}</small>}
     </div>
   );
 }
