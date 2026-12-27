@@ -7,6 +7,7 @@ import {
   Shape,
   type Texture,
   type WebGLRenderer,
+  type WebGLRenderTarget,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
@@ -98,12 +99,16 @@ export function plate(w: number, d: number, h: number, r: number, b: number) {
     .translate(0, b, 0);
 }
 
-/** What glass and porcelain reflect. */
-export function reflections(renderer: WebGLRenderer): Texture {
+/** What glass and porcelain reflect. Whoever asks for it disposes all of it: its texture alone leaves the rest behind. */
+export function reflections(renderer: WebGLRenderer): WebGLRenderTarget {
   const made = new PMREMGenerator(renderer);
-  const { texture } = made.fromScene(new RoomEnvironment(), 0.06);
-  made.dispose();
-  return texture;
+  const room = new RoomEnvironment();
+  try {
+    return made.fromScene(room, 0.06);
+  } finally {
+    room.dispose();
+    made.dispose();
+  }
 }
 export const glass = (envMap: Texture) =>
   new MeshPhysicalMaterial({
