@@ -475,7 +475,7 @@ pub async fn change(app: &crate::app::App, engine: &str, change: Change) -> Resu
     let launch = validate(engine, change)?;
     let version = check(engine, &launch).await?;
     store().write().unwrap_or_else(|e| e.into_inner()).save(engine, launch)?;
-    let probe = crate::models::reprobe(engine).await;
+    let probe = crate::engine::catalog::reprobe(engine).await;
     let mut v = show(app, engine).await;
     v["version"] = version.into();
     v["available"] = probe.as_ref().is_ok_and(|m| !m.is_empty()).into();

@@ -306,7 +306,7 @@ fn agy(v: &Value) -> Result<Quota> {
 
 /// Asks Codex on a one-off app-server.
 async fn ask_codex() -> Result<Quota> {
-    let mut s = crate::models::Session::start("codex", &["app-server"]).await?;
+    let mut s = crate::engine::catalog::Session::start("codex", &["app-server"]).await?;
     s.send(&json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "quattro", "version": env!("CARGO_PKG_VERSION") } } })).await?;
     s.until(|v| (v["id"] == 1).then_some(())).await?;
     s.send(&json!({ "method": "initialized" })).await?;
@@ -320,7 +320,7 @@ async fn ask_codex() -> Result<Quota> {
 
 /// Asks Antigravity, then ends the command (it does not exit by itself).
 async fn ask_agy() -> Result<Quota> {
-    let mut s = crate::models::Session::start("agy", &["usage", "--json"]).await?;
+    let mut s = crate::engine::catalog::Session::start("agy", &["usage", "--json"]).await?;
     let answer = s.until(|v| v.get("command").map(|_| v.clone())).await?;
     agy(&answer)
 }

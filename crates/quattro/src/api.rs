@@ -658,9 +658,9 @@ struct EnginesQuery {
 /// `refresh` probes them all first (Settings → 重新检查).
 async fn engines(Query(q): Query<EnginesQuery>) -> ApiResult {
     if yes(&q.refresh) {
-        crate::models::reprobe_all().await;
+        crate::engine::catalog::reprobe_all().await;
     }
-    ok(crate::models::status())
+    ok(crate::engine::catalog::status())
 }
 
 #[derive(Deserialize)]
@@ -1212,7 +1212,7 @@ struct ModelsQuery {
 
 /// Models and reasoning efforts an engine offers, as its own CLI reports them (cached).
 async fn engine_models(Path(engine): Path<String>, Query(q): Query<ModelsQuery>) -> ApiResult {
-    ok(crate::models::list(&engine, q.refresh).await?)
+    ok(crate::engine::catalog::list(&engine, q.refresh).await?)
 }
 
 /// An engine's launch setting (a secret's value left out) and the command it gives now
