@@ -1,7 +1,6 @@
 [
   "dep:package.json:motion",
   "export:scripts/layout/overlay.mjs:runningRun",
-  "export:src/app/Threads.tsx:ThreadList",
   "export:src/design/helpers.ts:groupMark",
   "export:src/design/index.tsx:BusyBadge",
   "export:src/design/index.tsx:Flag",
@@ -36,7 +35,6 @@
   "export:src/lib/api.ts:relabel",
   "export:src/lib/api.ts:unreachableError",
   "export:src/lib/format.ts:INTERRUPTED",
-  "export:src/lib/threads.ts:PARTS",
   "export:src/ui/Status.tsx:Tally",
   "file:src/ui/Label.tsx",
   "type:src/design/index.tsx:EngineId",
