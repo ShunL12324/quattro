@@ -1,5 +1,7 @@
 //! Task state shared by storage, scheduling, the API and the command line.
 
+pub mod checkpoints;
+
 use std::fmt;
 
 use serde::{Deserialize, Serialize, Serializer};

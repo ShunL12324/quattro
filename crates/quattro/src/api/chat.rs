@@ -121,7 +121,7 @@ pub(super) async fn post_message(
     let step = m.meta.as_ref().map(|v| &v["step"]).filter(|s| s["kind"] == "finished");
     if let Some(id) = step.and_then(|s| s["card"].as_i64()) {
         let points = app.db().card(g.id, id)?.checkpoints;
-        let numbered = crate::outcome::numbered(&points).into_iter().zip(&points);
+        let numbered = crate::tasks::checkpoints::numbered(&points).into_iter().zip(&points);
         out["not_ticked"] = json!(numbered.filter(|(_, p)| !p.done).map(|(line, _)| line).collect::<Vec<_>>());
     }
     // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)

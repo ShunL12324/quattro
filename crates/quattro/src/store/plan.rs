@@ -62,7 +62,7 @@ impl Store {
                 p.title = Some(step.title.clone()).filter(|t| *t != c.title);
                 // (what was ticked meanwhile is no change of the text)
                 p.body =
-                    Some(crate::outcome::keep(&c.checkpoints, &step.body)).filter(|b| !b.is_empty() && *b != c.body);
+                    Some(crate::tasks::checkpoints::keep(&c.checkpoints, &step.body)).filter(|b| !b.is_empty() && *b != c.body);
                 p.assignee = Some(who.clone().unwrap_or_default()).filter(|_| *who != c.assignee);
             }
             let changes = p.link.is_some() || p.title.is_some() || p.body.is_some() || p.assignee.is_some();

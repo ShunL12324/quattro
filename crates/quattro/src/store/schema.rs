@@ -276,7 +276,7 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 /// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
 /// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
 /// (`card_facts.facts`: a crate::facts::Proof, one for each time a card was handed in, merged or closed)
-/// (`cards.ticks`: when each checkpoint was met, a crate::outcome::Ticks; `cards.result`: a CardResult)
+/// (`cards.ticks`: when each checkpoint was met, a crate::tasks::checkpoints::Ticks; `cards.result`: a CardResult)
 /// (`inbox.not_before`: epoch ms until which a message alone does not wake its member)
 const WORK_SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_work (

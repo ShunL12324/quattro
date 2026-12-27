@@ -77,7 +77,7 @@ impl Group {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ThreadWork {
     pub goal: String,
-    /// What people have when it is done, in one sentence out of the goal (crate::outcome); `None`: the
+    /// What people have when it is done, in one sentence out of the goal (crate::tasks::checkpoints); `None`: the
     /// goal does not say it.
     #[serde(default)]
     pub outcome: Option<String>,
@@ -382,7 +382,7 @@ pub struct Card {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub body_left_out: bool,
     /// What people have when it is done, and what they can see come true on the way: read out of the
-    /// body (crate::outcome), and there also when that is left out.
+    /// body (crate::tasks::checkpoints), and there also when that is left out.
     #[serde(default)]
     pub outcome: Option<String>,
     #[serde(default)]

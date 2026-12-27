@@ -198,7 +198,7 @@ impl Store {
         )?;
         let holders = held.query_map([g.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(Some(ThreadWork {
-            outcome: crate::outcome::of_goal(&goal),
+            outcome: crate::tasks::checkpoints::of_goal(&goal),
             goal,
             owner: owner.map(|m| m.name.clone()).unwrap_or_default(),
             state: state.into(),

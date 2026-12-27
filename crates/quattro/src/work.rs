@@ -28,7 +28,7 @@ use crate::coded::{Notice, coded};
 use crate::model::{
     BOSS, Card, CardOpen, CardResult, Event, Group, Member, Message, Note, Said, SaidKind, Shares, ThreadWork,
 };
-use crate::outcome::Tick;
+use crate::tasks::checkpoints::Tick;
 use crate::store::{CardPatch, MessageExtra, Store};
 use crate::tasks::CardStatus;
 
