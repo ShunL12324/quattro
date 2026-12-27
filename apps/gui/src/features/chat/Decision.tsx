@@ -6,7 +6,6 @@
 import { Component, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import { iconMotion } from "../../design/helpers";
 import { animate, reveal } from "../../design/motion";
@@ -14,6 +13,7 @@ import { errorText, type Message } from "../../lib/api";
 import { clearDecisionDraft, useDecisionDraft } from "../../lib/decisionDrafts";
 import { sizesItself } from "../../lib/fieldSizing";
 import { askPrompt, plain } from "../../lib/format";
+import { isMac } from "../../lib/platform";
 import { actions, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "./Markdown";

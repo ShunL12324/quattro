@@ -21,8 +21,8 @@ vi.mock("./store", () => ({
   },
 }));
 
-import { openPage } from "../features/panel/pages";
-import { chatMessageId, goTo, jumpToMessage } from "./focus";
+import { closePages, openPage } from "../features/panel/pages";
+import { chatMessageId, goTo, jumpToMessage, registerPageCloser } from "./focus";
 
 const cleanups: (() => void)[] = [];
 
@@ -58,16 +58,21 @@ function mountMessage(groupId: number, id: number) {
   return row;
 }
 
+let unregisterPageCloser: (() => void) | null = null;
+
 beforeEach(() => {
   state.active = 1;
   state.taskDetail = null;
   openSpy.mockClear();
   closeTaskSpy.mockClear();
+  unregisterPageCloser = registerPageCloser(closePages);
   window.matchMedia = vi.fn().mockReturnValue({ matches: false });
   document.body.innerHTML = '<div class="desktop"></div>';
 });
 
 afterEach(() => {
+  unregisterPageCloser?.();
+  unregisterPageCloser = null;
   while (cleanups.length) cleanups.pop()?.();
   document.body.innerHTML = "";
 });

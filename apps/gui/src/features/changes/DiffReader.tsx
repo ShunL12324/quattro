@@ -2,8 +2,8 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { isMac } from "../../app/platform";
 import { type Commit, type DiffText, errorText, inTauri, isRemote } from "../../lib/api";
+import { isMac } from "../../lib/platform";
 import { reveal } from "../../lib/reveal";
 import { actions } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";

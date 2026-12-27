@@ -1,5 +1,13 @@
-import { tellRoom } from "../../features/office/live/acts";
-import { type DaemonEvent, errorText, groupRef, inTauri, type Message, remoteEvent, type RemoteHost } from "../api";
+import {
+  type DaemonEvent,
+  errorText,
+  groupRef,
+  inTauri,
+  type Member,
+  type Message,
+  remoteEvent,
+  type RemoteHost,
+} from "../api";
 import { atWindow, requestAttention, whenBack } from "../attention";
 import { pruneDecisionDrafts } from "../decisionDrafts";
 import { alertsBoss, countsAsUnread, updatesLastLine } from "../model/messages";
@@ -15,8 +23,17 @@ import { reload, UNREAD_CAP } from "./projects";
 import { fail, SEEN_KEY, set, state } from "./state";
 import { refreshAsks } from "./tasks";
 
+type EventObserver = (e: DaemonEvent, members: Record<number, Member[] | undefined>) => void;
+const eventObservers = new Set<EventObserver>();
+
+/** Subscribes a feature observer (such as the 3D room animator) to incoming daemon events. */
+export function observeEvents(observer: EventObserver): () => void {
+  eventObservers.add(observer);
+  return () => eventObservers.delete(observer);
+}
+
 export function applyEvent(e: DaemonEvent) {
-  tellRoom(e, state.members);
+  for (const observe of eventObservers) observe(e, state.members);
   switch (e.kind) {
     case "group": {
       const hadNone = state.active === null;
@@ -204,6 +221,9 @@ export function applyEvent(e: DaemonEvent) {
       break;
     case "remote_hosts":
       hostsChanged(e.hosts);
+      break;
+    case "handed_back":
+      // Animated in the 3D space via event observers; no store state changes.
       break;
     case "remote_event": {
       const inner = e.event;

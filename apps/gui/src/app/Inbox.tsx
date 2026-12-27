@@ -57,7 +57,7 @@ export function Inbox({ onClose }: { onClose: () => void }) {
     return () => {
       alive = false;
     };
-  }, [api, missingKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, missingKey]); // eslint-disable-line react-hooks/exhaustive-deps -- missingKey serializes the missing group ids so fresh array references do not re-fetch
 
   const hostNames = useMemo(() => new Map(hosts.map((h) => [h.id, h.name])), [hosts]);
 

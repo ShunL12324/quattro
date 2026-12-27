@@ -51,7 +51,7 @@ export function kindIcon(kind: FileKind, open = false) {
       return "video";
     case "archive":
       return "archive";
-    default:
+    case "other":
       return "file";
   }
 }

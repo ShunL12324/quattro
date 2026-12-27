@@ -83,7 +83,7 @@ export function readableRun(log: string): RunStep[] {
     input = null;
     let o: Obj;
     try {
-      o = JSON.parse(t);
+      o = obj(JSON.parse(t));
     } catch {
       steps.push({ kind: "raw", title: clip(t, 400) });
       continue;

@@ -467,3 +467,27 @@ it("applies the four message kinds consistently to unread counts, alerts, and la
   expect(getState().attention[2]).toBe(1);
   expect(getState().groups.find((g) => g.id === 2)?.last_at).toBe("2026-12-27T10:03:00Z");
 });
+
+it("falls back cleanly when persisted localStorage values are null, arrays, or wrong types", async () => {
+  vi.resetModules();
+  localStorage.setItem("quattro.seen", "null");
+  localStorage.setItem("quattro.stagesOpen", '"bad"');
+  localStorage.setItem("quattro.panelViews", '["members"]');
+  const { getState } = await import("./store");
+  expect(getState().seen).toEqual({});
+  expect(getState().stagesOpen).toEqual({ todo: true, doing: true });
+  expect(getState().panelViews).toEqual({ members: true, tasks: true, project: true });
+
+  vi.resetModules();
+  localStorage.setItem("quattro.seen", '{"1":42,"bad":"nope","2":null}');
+  localStorage.setItem("quattro.stagesOpen", '{"todo":false,"doing":"yes"}');
+  localStorage.setItem("quattro.panelViews", '{"members":false,"tasks":false,"project":false}');
+  const reloaded = await import("./store");
+  expect(reloaded.getState().seen).toEqual({ 1: 42 });
+  expect(reloaded.getState().stagesOpen).toEqual({ todo: false, doing: true });
+  expect(reloaded.getState().panelViews).toEqual({ members: true, tasks: true, project: true });
+
+  localStorage.removeItem("quattro.seen");
+  localStorage.removeItem("quattro.stagesOpen");
+  localStorage.removeItem("quattro.panelViews");
+});
