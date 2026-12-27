@@ -10,6 +10,7 @@ import type { LibraryDoc, LibrarySearchHit, Message } from "../lib/api";
 import { goTo } from "../lib/focus";
 import { plain, shortWhen, shownName } from "../lib/format";
 import { isSearchableMessage } from "../lib/model/messages";
+import { PANEL_TAB_SPECS, type PanelTab, visiblePaletteTabs } from "../lib/model/navigation";
 import { actions, EMPTY, getState, groupChanges, threadToOpen, useStore } from "../lib/store";
 import { mainOf, projectOf, several, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { DialogLayer } from "../ui/Dialog";
@@ -33,6 +34,13 @@ type Said = { chat: number; m: Message };
 type Section = { key: Exclude<Category, "all">; title: string; items: Item[] };
 
 const CATEGORIES: Category[] = ["all", "groups", "members", "tasks", "messages", "library"];
+const PANEL_TAB_ACTIONS: Record<PanelTab, () => void> = {
+  changes: () => actions.showChanges(),
+  graph: () => actions.showTab("graph"),
+  files: () => actions.showTab("files"),
+  library: () => actions.showTab("library"),
+  settings: () => actions.openSettings(),
+};
 /** Messages listed before anything is typed, and at most while searching. */
 const RECENT = 20;
 const FOUND = 50;
@@ -174,45 +182,16 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               badge: kind.command,
               run: () => actions.closeMember(),
             },
-            ...(hasChanges
-              ? [
-                  {
-                    key: "changes",
-                    icon: icon("diff"),
-                    label: t("palette.changes"),
-                    badge: kind.panel,
-                    run: () => actions.showChanges(),
-                  },
-                  {
-                    key: "commits",
-                    icon: icon("commit"),
-                    label: t("palette.commits"),
-                    badge: kind.panel,
-                    run: () => actions.showTab("graph"),
-                  },
-                ]
-              : []),
-            {
-              key: "files",
-              icon: icon("folder"),
-              label: t("palette.files"),
-              badge: kind.panel,
-              run: () => actions.showTab("files"),
-            },
-            {
-              key: "library",
-              icon: icon("library"),
-              label: t("palette.library"),
-              badge: kind.panel,
-              run: () => actions.showTab("library"),
-            },
-            {
-              key: "set",
-              icon: icon("dial"),
-              label: t("palette.groupSettings"),
-              badge: kind.settings,
-              run: () => actions.openSettings(),
-            },
+            ...visiblePaletteTabs(hasChanges).map((id) => {
+              const { palette } = PANEL_TAB_SPECS[id];
+              return {
+                key: palette.key,
+                icon: icon(palette.icon),
+                label: t(palette.labelKey),
+                badge: kind[palette.badgeKind],
+                run: PANEL_TAB_ACTIONS[id],
+              };
+            }),
           ]
         : []),
     ];

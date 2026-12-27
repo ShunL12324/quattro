@@ -5,7 +5,13 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
-const TABS = ["Changes", "Commits", "Files", "Knowledge", "Settings"];
+const TAB_IDS = {
+  Changes: "changes",
+  Commits: "graph",
+  Files: "files",
+  Knowledge: "library",
+  Settings: "settings",
+};
 /** One entry of the menu behind the last button that `button` finds. */
 async function choose(w, button, nth) {
   await w.click(button);
@@ -26,9 +32,6 @@ async function picture(w) {
   // the chat may still have moved under the first click
   if (!(await w.page.locator(".viewer").count())) await w.click(it.first());
 }
-/** Where a tab stands: a project without changes has no Changes and no Commits. */
-const place = async (w, name) =>
-  TABS.indexOf(name) - TABS.length + (await w.page.locator(".panel-tabs:visible [role=tab]").count());
 async function panel(w) {
   const toggle = at(w, ".dock-toggle");
   if ((await toggle.getAttribute("aria-expanded")) === "true") return;
@@ -37,8 +40,8 @@ async function panel(w) {
 }
 async function open(w, name) {
   await panel(w);
-  // by place, not by word: the scenes run in Chinese too
-  await w.click(w.page.locator(".panel-tabs:visible [role=tab]").nth(await place(w, name)));
+  // by stable tab id (`data-v`), not by word or position: scenes run in Chinese too
+  await w.click(w.page.locator(`.panel-tabs:visible [role=tab][data-v="${TAB_IDS[name]}"]`));
   await w.run(0.6);
 }
 
@@ -360,12 +363,11 @@ export const FILES_SCREENS = [
   }),
   screen("changes list failed", { "/changes": "fail" }, async (w) => {
     await elsewhere(w);
-    await panel(w);
-    await w.click(w.page.locator(".panel-tabs:visible [role=tab]").first());
+    await open(w, "Changes");
   }),
   screen("changes no git", { "/changes": "none" }, async (w) => {
     await elsewhere(w);
-    await open(w, "Changes");
+    await open(w, "Files");
   }),
   screen("changes one file", {}, async (w) => {
     await open(w, "Changes");
