@@ -1,7 +1,11 @@
 //! A member's name: who has it, who had it, and giving a member another one. Names are written into
 //! what was said and done, so a rename rewrites them there; texts stay as they were written.
 
-use super::*;
+use anyhow::Result;
+use rusqlite::{OptionalExtension, params};
+
+use super::{MEMBER_COLS, Store, member_row};
+use crate::model::Member;
 
 /// Where a member's name is written, besides its own row (each table has a `group_id`).
 const WRITTEN: &[(&str, &str)] = &[

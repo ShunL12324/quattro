@@ -258,9 +258,8 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::setup;
-    use super::super::MemberConfig;
     use super::*;
+    use crate::store::{MemberConfig, tests::setup};
 
     #[test]
     fn tokens_add_up_per_member_and_day() {

@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 
-use super::{CHAIN_BUDGET, Store, figures};
+use super::{CHAIN_BUDGET, Store, figures, pause, work};
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS groups (
@@ -327,7 +327,7 @@ fn add_columns(conn: &Connection, cols: &[(&str, &str, &str)]) -> Result<()> {
 }
 
 /// Brings an older database up to the current schema.
-fn migrate(conn: &Connection) -> Result<()> {
+pub(super) fn migrate(conn: &Connection) -> Result<()> {
     // version 1: the relay budget counts only members waking members, so the old default (30)
     // moves to the new one; a group set to anything else keeps it
     let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -526,9 +526,8 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::setup;
-    use super::super::MemberConfig;
     use super::*;
+    use crate::store::{MemberConfig, tests::setup};
 
     /// The light list leaves out only the bodies of done cards; the sums and searches every window
     /// repeats find their rows by an index.

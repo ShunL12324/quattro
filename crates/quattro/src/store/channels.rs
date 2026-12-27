@@ -4,7 +4,7 @@ use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 
 use super::{GROUPS, Store, group_row};
-use crate::model::Group;
+use crate::model::{Group, Message};
 
 /// An IM channel's state (`im_channels`).
 #[derive(Clone, Debug)]

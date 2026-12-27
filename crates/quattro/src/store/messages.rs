@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::{NEXT_ID, Store};
-use crate::model::{Answer, Ask, Message, now};
+use crate::model::{Answer, Ask, Card, Message, now};
 
 pub(super) fn message_row(r: &Row) -> rusqlite::Result<Message> {
     let mentions: String = r.get("mentions")?;
@@ -301,8 +301,8 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::setup;
     use super::*;
+    use crate::store::tests::setup;
 
     /// Unseen messages: the member's own are left out before the page is cut, and a page stays
     /// within its bytes (the newest message always comes).
