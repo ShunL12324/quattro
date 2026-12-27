@@ -96,7 +96,7 @@ pub(super) fn park_idle(app: &Arc<App>) {
 
 /// An idle member's engine could not be put away yet: it is looked at again after a while, unless a
 /// turn has begun meanwhile (its end counts then).
-fn still_there(app: &App, m: &Member) {
+pub(super) fn still_there(app: &App, m: &Member) {
     let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
     if !running.contains_key(&m.id) {
         let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
