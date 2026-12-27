@@ -15,6 +15,8 @@ interface Named {
  *  as they were written, as in the daemon's store/names.rs). */
 export function renamed(s: Named, id: number, from: string, to: string): Partial<Named> {
   const now = <T extends string | null>(n: T) => (n === from ? to : n);
+  const selected = s.member;
+  const inDraft = selected && s.groups.some((g) => g.id === selected.group && g.draft && g.project === id);
   const spoken = (list?: Message[]) =>
     list?.map((m) =>
       m.sender === from || m.mentions.includes(from)
@@ -59,7 +61,7 @@ export function renamed(s: Named, id: number, from: string, to: string): Partial
         run.group_id === id && run.member === from ? [`${id}:${to}`, { ...run, member: to }] : [key, run],
       ),
     ),
-    member: s.member?.group === id ? { ...s.member, name: now(s.member.name) } : s.member,
+    member: selected && (selected.group === id || inDraft) ? { ...selected, name: now(selected.name) } : selected,
   };
 }
 

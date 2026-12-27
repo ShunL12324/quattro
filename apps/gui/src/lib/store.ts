@@ -11,6 +11,7 @@ import {
   type DaemonEvent,
   errorText,
   type Group,
+  groupRef,
   type ImStatus,
   inTauri,
   type Member,
@@ -254,7 +255,22 @@ const listeners = new Set<() => void>();
 let waits = false;
 
 function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
+  const before = state.members;
   state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
+  // A draft has no daemon ID or events of its own. Mirror every project roster update,
+  // including office snapshots, with everyone at rest in the unstarted thread.
+  if (state.members !== before) {
+    for (const { id, project, draft } of state.groups) {
+      if (!draft || project === undefined || state.members[project] === before[project]) continue;
+      state.members[id] = (state.members[project] ?? []).map((m) => ({
+        ...m,
+        status: "idle",
+        activity: "",
+        action: null,
+        waiting: null,
+      }));
+    }
+  }
   if (!waits) listeners.forEach((l) => l());
 }
 
@@ -313,26 +329,76 @@ function keepBodies(before: Card[] = [], read: Card[]) {
 
 const sortMembers = (list: Member[]) => [...list].sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || a.id - b.id);
 
+/** Keep recruitments, edits and dismissals that arrived while the roster was being read. */
+function readMembers(read: Member[], before: Member[] = [], now: Member[] = []) {
+  const was = new Map(before.map((m) => [m.id, m]));
+  const result = new Map(read.map((m) => [m.id, m]));
+  for (const m of now) {
+    if (m !== was.get(m.id)) result.set(m.id, m);
+    was.delete(m.id);
+  }
+  for (const id of was.keys()) result.delete(id);
+  return sortMembers([...result.values()]);
+}
+
 /** Unread counts at most this far back (the rail shows 99+ beyond it). */
 const UNREAD_CAP = 100;
+let reloadSeq = 0;
+
+// A paired computer can keep the whole list waiting. Keep fields updated by events during
+// that wait, while still taking changes to other fields that we missed while disconnected.
+function keepUpdates(read: Group, before: Group | undefined, now: Group) {
+  if (now === before) return read;
+  const changed = (Object.keys(now) as (keyof Group)[]).filter((key) => now[key] !== before?.[key]);
+  return { ...read, ...Object.fromEntries(changed.map((key) => [key, now[key]])) };
+}
+
+function reconcileGroups(read: Group[], before: Group[]) {
+  const was = new Map(before.map((g) => [g.id, g]));
+  const now = new Map(state.groups.map((g) => [g.id, g]));
+  const groups: Group[] = [];
+  for (const g of read) {
+    const current = now.get(g.id);
+    if (current) groups.push(keepUpdates(g, was.get(g.id), current));
+    else if (!was.has(g.id)) groups.push(g);
+    now.delete(g.id);
+  }
+  // Threads created during the request are absent from the response. Keep drafts with their project.
+  for (const g of now.values()) if (!g.draft && !was.has(g.id)) groups.push(g);
+  for (const g of now.values()) if (g.draft && groups.some((p) => p.id === g.project)) groups.push(g);
+  return groups;
+}
 
 /** Counts each group's unread messages from others since the boss last saw it. */
-async function countUnread(api: Api, groups: Group[]) {
+async function countUnread(api: Api, groups: Group[], seq: number) {
   const from = state.seen;
-  const counts = await Promise.all(
+  const pages = await Promise.all(
     groups.map(async (g) => {
       const seen = from[g.id] ?? 0;
-      if ((g.last_message_id ?? 0) <= seen) return [g.id, 0] as const;
-      if (g.unread_ids) return [g.id, g.unread_ids.filter((id) => id > seen).length] as const;
-      const list = await api.messages(g.id, { after: seen, limit: UNREAD_CAP }).catch(() => []);
-      return [g.id, list.filter((m) => m.sender !== "boss" && m.kind !== "aside").length] as const;
+      if ((g.last_message_id ?? 0) <= seen) return [];
+      if (g.unread_ids) return g.unread_ids;
+      const list = await api.messages(g.id, { after: seen, limit: UNREAD_CAP }).catch(() => undefined);
+      return list?.filter((m) => m.sender !== "boss" && m.kind !== "aside").map((m) => m.id);
     }),
   );
-  if (api !== state.api) return;
-  // a group read meanwhile stays read
-  set((s) => ({
-    unread: Object.fromEntries(counts.map(([id, n]) => [id, s.seen[id] !== from[id] ? 0 : n])),
-  }));
+  if (api !== state.api || seq !== reloadSeq) return;
+  const present = new Set(state.groups.map((g) => g.id));
+  const unread = { ...state.unread };
+  groups.forEach((g, i) => {
+    const ids = pages[i];
+    if (!ids || !present.has(g.id)) return;
+    const seen = state.seen[g.id] ?? 0;
+    const pending = new Set(ids.filter((id) => id > seen));
+    // A fallback page can also contain events received during either request. Count them once.
+    const list = state.messages[g.id] ?? [];
+    const after = Math.max(seen, g.last_message_id ?? 0);
+    for (let j = list.length - 1; j >= 0 && list[j].id > after; j--) {
+      const m = list[j];
+      if (m.sender !== "boss" && m.kind !== "aside") pending.add(m.id);
+    }
+    unread[g.id] = Math.min(UNREAD_CAP, pending.size);
+  });
+  set({ unread });
 }
 
 /** Whether the conversation is the one on the screen. */
@@ -359,7 +425,7 @@ async function refreshAsks(id: number) {
   const api = state.api;
   if (!api) return;
   const asks = await api.asks(id);
-  if (state.api !== api) return;
+  if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
   set((s) => ({
     asks: { ...s.asks, [id]: asks },
     groups: s.groups.map((g) => (g.id === id ? { ...g, waiting: asks.length } : g)),
@@ -485,6 +551,17 @@ async function refreshChanges(chat: number, fresh = true) {
 /** The project whose changes were read when it was opened. */
 let changesOf: number | null = null;
 const groupReads = new WeakMap<Api, Map<number, Promise<void>>>();
+// A live event after reconnect can advance the tail past a hole in the cached history.
+// Remember the last continuous tail until a fresh page has joined it, even across repeated outages.
+const unjoined = new Map<number, number>();
+function rememberTails(host?: number) {
+  for (const { id, host: source } of state.groups) {
+    const list = state.messages[id];
+    if ((host === undefined || source === host) && list?.length && !unjoined.has(id))
+      unjoined.set(id, list[list.length - 1].id);
+  }
+}
+
 async function loadGroup(id: number, prepare = false) {
   const api = state.api!;
   let reads = groupReads.get(api);
@@ -520,27 +597,18 @@ async function loadGroup(id: number, prepare = false) {
 
 async function readGroup(api: Api, id: number) {
   const reads = groupReads.get(api);
-  const combined = !!state.groups.find((g) => g.id === id)?.conversation_snapshot;
-  const detail = await api.conversation(id, combined);
-  if (state.groups.find((g) => g.id === id)?.draft) {
-    // not begun: the project's team, at rest here
-    const members = detail.members.map((m) => ({
-      ...m,
-      status: "idle" as const,
-      activity: "",
-      action: null,
-      waiting: null,
-    }));
-    detail.members = members;
-    detail.cards = detail.messages = detail.asks = [];
-  }
+  const group = state.groups.find((g) => g.id === id);
+  const roster = group?.draft ? projectOf(group) : id;
+  const before = state.members[roster];
+  const detail = await api.conversation(id, !!group?.conversation_snapshot);
+  if (group?.draft) detail.cards = detail.messages = detail.asks = [];
   const { messages, asks } = detail;
   if (state.api !== api || groupReads.get(api) !== reads || !state.groups.some((g) => g.id === id)) return;
   set((s) => {
-    const merged = joinPage(s.messages[id], messages);
+    const merged = joinPage(id, s.messages[id], messages);
     const lastId = merged[merged.length - 1]?.id ?? 0;
     return {
-      members: { ...s.members, [id]: sortMembers(detail.members) },
+      members: { ...s.members, [roster]: readMembers(detail.members, before, s.members[roster]) },
       cards: { ...s.cards, [id]: keepBodies(s.cards[id], detail.cards) },
       messages: { ...s.messages, [id]: merged },
       asks: { ...s.asks, [id]: asks },
@@ -567,9 +635,14 @@ const PAGE = 200;
  * cached message may leave out messages between them (more than a page arrived while disconnected):
  * the page then replaces the list, so it stays one continuous run that "older" pages back from.
  */
-function joinPage(current: Message[] = [], page: Message[]) {
-  const last = current[current.length - 1]?.id ?? 0;
-  if (page.length >= PAGE && page[0].id > last) return page;
+function joinPage(id: number, current: Message[] = [], page: Message[]) {
+  const last = unjoined.get(id) ?? current[current.length - 1]?.id ?? 0;
+  unjoined.delete(id);
+  if (page.length >= PAGE && page[0].id > last) {
+    // Drop reads anchored to the old page, but keep events newer than the response.
+    olderInFlight.delete(id);
+    return page.concat(current.filter((m) => m.id > page[page.length - 1].id));
+  }
   return mergeMessages(current, page);
 }
 
@@ -585,7 +658,8 @@ export const actions = {
     set((s) => ({ liveRuns: withRun(s.liveRuns, run) }));
   },
   start(api: Api) {
-    set({ api, changes: {}, connected: null, error: null });
+    rememberTails();
+    set({ api, changes: {}, connected: null, error: null, liveRuns: {} });
     followAppLanguage();
     const refresh = () => {
       void actions.reload().catch((e) => actions.fail(errorText(e)));
@@ -622,7 +696,12 @@ export const actions = {
       batched((events) => together(() => events.forEach(applyEvent))),
       (connected) => {
         const reconnect = connected && state.connected === false;
-        set({ connected });
+        if (reconnect) {
+          rememberTails();
+          groupReads.delete(api);
+        }
+        // A final run event may have been missed. Open logs must read the latest status again.
+        set({ connected, ...(reconnect && { liveRuns: {}, runSeq: state.runSeq + 1 }) });
         if (reconnect) refresh();
       },
     );
@@ -631,28 +710,40 @@ export const actions = {
   },
 
   async reload() {
-    const api = state.api;
+    const { api, groups: before, hosts: previousHosts } = state;
     if (!api) return;
+    const seq = ++reloadSeq;
     const [own, hosts] = await Promise.all([api.groups(null, UNREAD_CAP), api.remoteHosts().catch(() => state.hosts)]);
-    if (api !== state.api) return;
+    if (api !== state.api || seq !== reloadSeq) return;
     // a paired computer's groups: fresh while it is online, else the ones already shown
     const remote = await Promise.all(
-      hosts.map((h) =>
-        h.state === "online"
-          ? api.groups(h.id, UNREAD_CAP).catch(() => state.groups.filter((g) => g.host === h.id))
-          : state.groups.filter((g) => g.host === h.id),
-      ),
+      hosts.map((h) => (h.state === "online" ? api.groups(h.id, UNREAD_CAP).catch(() => undefined) : undefined)),
     );
-    if (api !== state.api) return;
+    if (api !== state.api || seq !== reloadSeq) return;
     groupReads.delete(api);
-    const read = [...own, ...remote.flat()];
-    const groups = [...read, ...state.groups.filter((g) => g.draft && read.some((p) => p.id === g.project))];
-    set({ hosts });
+    const currentHosts = state.hosts === previousHosts ? hosts : state.hosts;
+    const read = [...own];
+    const paired = currentHosts.flatMap((h) => {
+      const page = remote[hosts.findIndex((host) => host.id === h.id)];
+      if (page) read.push(...page);
+      return page ?? state.groups.filter((g) => g.host === h.id && !g.draft);
+    });
+    const groups = reconcileGroups([...own, ...paired], before);
+    // A group may have disappeared while its removal event could not reach this window.
+    const present = new Set(groups.map((g) => g.id));
+    const remaining = (counts: Record<number, number>) =>
+      Object.fromEntries(Object.entries(counts).filter(([id]) => present.has(Number(id))));
     const firstLoad = !state.groupsLoaded;
     const current = state.active;
     const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
-    set({ groups, groupsLoaded: true });
-    void countUnread(api, groups);
+    set({
+      hosts: currentHosts,
+      groups,
+      groupsLoaded: true,
+      attention: remaining(state.attention),
+      unread: remaining(state.unread),
+    });
+    void countUnread(api, read, seq);
     if (active === null) set({ active: null, member: null });
     else if (active === current) await loadGroup(active);
     else await actions.select(active);
@@ -792,6 +883,7 @@ export const actions = {
     const { group, message } = await state.api!.beginThread(draft.project!, text, attachments, draft.origin);
     actions.draft(draft.id, left);
     const { [draft.id]: rest = NO_DRAFT, ...drafts } = state.drafts;
+    const { [draft.id]: team, ...members } = state.members;
     const here = state.active === draft.id;
     set((s) => ({
       drafts: { ...drafts, [group.id]: rest },
@@ -800,7 +892,7 @@ export const actions = {
         // (its row shows them at once, whichever comes first: this answer or the message's event)
         { ...lineOf(message, group), ...s.groups.find((g) => g.id === group.id), ...group },
       ),
-      members: { ...s.members, [group.id]: s.members[group.id] ?? s.members[draft.id] },
+      members: { ...members, [group.id]: members[group.id] ?? team },
       messages: { ...s.messages, [group.id]: upsert(s.messages[group.id], message) },
     }));
     if (here) await actions.open(group.id);
@@ -841,10 +933,9 @@ export const actions = {
               .filter((m) => m.group_id === id)
               .map((m) => {
                 const known = is.find((x) => x.id === m.id);
-                if (known && known !== was.find((x) => x.id === m.id)) return known;
                 return known ? { ...known, ...m, tokens_total: m.tokens_total ?? known.tokens_total } : m;
               });
-            return [id, list.length ? sortMembers(list) : is];
+            return [id, list.length ? readMembers(list, was, is) : is];
           }),
         ),
       },
@@ -1005,10 +1096,16 @@ export const actions = {
     const list = state.messages[id] ?? [];
     const api = state.api;
     if (!list.length || !api) return false;
-    const request = api
+    const request: Promise<boolean> = api
       .messages(id, { before: list[0].id, limit })
       .then((older) => {
-        if (!older.length || state.api !== api || !state.groups.some((g) => g.id === id)) return false;
+        if (
+          !older.length ||
+          state.api !== api ||
+          olderInFlight.get(id) !== request ||
+          !state.groups.some((g) => g.id === id)
+        )
+          return false;
         set((s) => ({ messages: { ...s.messages, [id]: mergeMessages(s.messages[id], older) } }));
         return true;
       })
@@ -1111,6 +1208,9 @@ function applyEvent(e: DaemonEvent) {
       set((s) => ({ groups: listed(s.groups, e.group_id, () => ({ shares: e.shares })) }));
       break;
     case "group_removed": {
+      unjoined.delete(e.group_id);
+      olderInFlight.delete(e.group_id);
+      lastSent.delete(e.group_id);
       const wasActive = state.active === e.group_id;
       const gone = state.groups.find((g) => g.id === e.group_id);
       const next = wasActive
@@ -1132,8 +1232,20 @@ function applyEvent(e: DaemonEvent) {
         const { [e.group_id]: _chg, ...changes } = s.changes;
         const { [e.group_id]: _l, ...loaded } = s.loaded;
         const { [e.group_id]: _s, ...seen } = s.seen;
+        const { [e.group_id]: _attention, ...attention } = s.attention;
+        const { [e.group_id]: _unread, ...unread } = s.unread;
+        const { [e.group_id]: _asks, ...asks } = s.asks;
+        const { [e.group_id]: _sending, ...sending } = s.sending;
+        const { [e.group_id]: _library, ...librarySeq } = s.librarySeq;
         localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
         return {
+          attention,
+          unread,
+          asks,
+          sending,
+          librarySeq,
+          preparedChats: s.preparedChats.filter((id) => id !== e.group_id),
+          liveRuns: Object.fromEntries(Object.entries(s.liveRuns).filter(([, run]) => run.group_id !== e.group_id)),
           groups: s.groups.filter((g) => g.id !== e.group_id),
           active: next,
           member: wasActive || s.member?.group === e.group_id ? null : s.member,
@@ -1217,15 +1329,20 @@ function applyEvent(e: DaemonEvent) {
     case "member_renamed":
       set((s) => renamed(s, e.group_id, e.from, e.to));
       break;
-    case "member_removed":
+    case "member_removed": {
+      const { [liveKey(e.group_id, e.name)]: _run, ...liveRuns } = state.liveRuns;
       set((s) => ({
+        liveRuns,
         members: { ...s.members, [e.group_id]: (s.members[e.group_id] ?? []).filter((m) => m.name !== e.name) },
         groups: listed(s.groups, e.group_id, (g) => ({
+          at_work: withName(g.at_work, e.name, false),
+          waited_for: withName(g.waited_for, e.name, false),
           failed: withName(g.failed, e.name, false),
           stopped: withName(g.stopped, e.name, false),
         })),
       }));
       break;
+    }
     case "card":
       set((s) => ({
         cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], { ...e.card, body_left_out: false }) },
@@ -1283,9 +1400,16 @@ function hostsChanged(hosts: RemoteHost[]) {
   const before = state.hosts;
   set({ hosts });
   const back = hosts.filter((h) => h.state === "online" && before.find((b) => b.id === h.id)?.state !== "online");
+  for (const host of back) rememberTails(host.id);
   const gone = state.groups.filter((g) => g.host !== undefined && !hosts.some((h) => h.id === g.host));
   for (const g of gone) applyEvent({ kind: "group_removed", group_id: g.id });
-  if (back.length) void actions.reload().catch((err) => actions.fail(errorText(err)));
+  if (back.length) {
+    const keep = Object.entries(state.liveRuns).filter(
+      ([, run]) => !back.some((h) => h.id === groupRef(run.group_id).host),
+    );
+    set({ liveRuns: Object.fromEntries(keep), runSeq: state.runSeq + 1 });
+    void actions.reload().catch((err) => actions.fail(errorText(err)));
+  }
 }
 
 // the window comes up on a group: what waited there is seen
