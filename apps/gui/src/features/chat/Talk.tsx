@@ -19,6 +19,7 @@ export function Talk({
   names,
   forms,
   hold,
+  onToggle,
   children,
 }: {
   groupId: number;
@@ -27,6 +28,8 @@ export function Talk({
   forms: Record<string, string>;
   /** Keeps the line where it is while `change` draws. */
   hold: (line: HTMLElement, change: () => void) => void;
+  /** Called right after the stretch expands or folds in the DOM. */
+  onToggle?: () => void;
   /** Draws one message of it. */
   children: (m: Message) => ReactNode;
 }) {
@@ -51,6 +54,7 @@ export function Talk({
     // (what leads here scrolls by itself)
     if (e.nativeEvent.isTrusted) hold(e.currentTarget, draw);
     else draw();
+    onToggle?.();
   };
   return (
     <div className="rp-talk" id={id}>

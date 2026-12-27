@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Message } from "../../lib/api";
 import {
+  applyFindHighlights,
   filterSearchHits,
   findTextRanges,
   foldedAskId,
@@ -125,6 +126,52 @@ describe("findTextRanges", () => {
     row.innerHTML = html;
     const ranges = findTextRanges(row, "原图"); // i18n-ignore: CJK search fixture
     expect(ranges.map((r) => r.toString())).toEqual(["原图"]); // i18n-ignore: CJK search fixture
+  });
+
+  it("finds ranges across both sender (.rp-title b) and body (.text) inside a Talk (.rp-between) row", () => {
+    const row = document.createElement("article");
+    row.className = "rp-between";
+    row.innerHTML =
+      '<div><div class="rp-title"><b>Kai</b><i>to Mei</i><time>10:00</time></div><div class="text quiet"><p>Ask kai about it</p></div></div>';
+    const ranges = findTextRanges(row, "kai");
+    expect(ranges.map((r) => r.toString())).toEqual(["Kai", "kai"]);
+  });
+});
+
+describe("applyFindHighlights", () => {
+  it("highlights both regular .message rows and Talk .rp-between rows", () => {
+    const registry = new Map<string, { ranges: Range[] }>();
+    const prevCss = Object.getOwnPropertyDescriptor(globalThis, "CSS");
+    const prevHighlight = Object.getOwnPropertyDescriptor(globalThis, "Highlight");
+    class FakeHighlight {
+      ranges: Range[];
+      constructor(...ranges: Range[]) {
+        this.ranges = ranges;
+      }
+    }
+    Object.defineProperty(globalThis, "CSS", { value: { highlights: registry }, configurable: true, writable: true });
+    Object.defineProperty(globalThis, "Highlight", { value: FakeHighlight, configurable: true, writable: true });
+    try {
+      const stream = document.createElement("div");
+      stream.innerHTML = `
+        <article class="message" id="g1-m10"><div class="by"><b>Mei</b></div><div class="text"><p>Check kai</p></div></article>
+        <div class="rp-talk" id="g1-m20-talk">
+          <div class="rp-talkbody">
+            <article class="rp-between find-current" id="g1-m20">
+              <div><div class="rp-title"><b>Kai</b></div><div class="text quiet"><p>Ping KAI now</p></div></div>
+            </article>
+          </div>
+        </div>
+      `;
+      applyFindHighlights(stream, 1, new Set([10, 20]), 20, "kai");
+      expect(registry.get("chat-hit")?.ranges.map((r) => r.toString())).toEqual(["kai", "Kai", "KAI"]);
+      expect(registry.get("chat-active")?.ranges.map((r) => r.toString())).toEqual(["Kai", "KAI"]);
+    } finally {
+      if (prevCss) Object.defineProperty(globalThis, "CSS", prevCss);
+      else delete (globalThis as { CSS?: unknown }).CSS;
+      if (prevHighlight) Object.defineProperty(globalThis, "Highlight", prevHighlight);
+      else delete (globalThis as { Highlight?: unknown }).Highlight;
+    }
   });
 });
 
