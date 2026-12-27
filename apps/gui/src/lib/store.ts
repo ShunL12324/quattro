@@ -27,6 +27,7 @@ import {
 import { atWindow, requestAttention, whenBack } from "./attention";
 import { batched } from "./batch";
 import { stageCards } from "./cards";
+import { pruneDecisionDrafts } from "./decisionDrafts";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { renamed } from "./rename";
@@ -360,6 +361,10 @@ async function refreshAsks(id: number) {
   if (!api) return;
   const asks = await api.asks(id);
   if (state.api !== api) return;
+  pruneDecisionDrafts(
+    id,
+    asks.map((m) => m.id),
+  );
   set((s) => ({
     asks: { ...s.asks, [id]: asks },
     groups: s.groups.map((g) => (g.id === id ? { ...g, waiting: asks.length } : g)),
@@ -536,6 +541,10 @@ async function readGroup(api: Api, id: number) {
   }
   const { messages, asks } = detail;
   if (state.api !== api || groupReads.get(api) !== reads || !state.groups.some((g) => g.id === id)) return;
+  pruneDecisionDrafts(
+    id,
+    asks.map((m) => m.id),
+  );
   set((s) => {
     const merged = joinPage(s.messages[id], messages);
     const lastId = merged[merged.length - 1]?.id ?? 0;
@@ -1111,6 +1120,7 @@ function applyEvent(e: DaemonEvent) {
       set((s) => ({ groups: listed(s.groups, e.group_id, () => ({ shares: e.shares })) }));
       break;
     case "group_removed": {
+      pruneDecisionDrafts(e.group_id, []);
       const wasActive = state.active === e.group_id;
       const gone = state.groups.find((g) => g.id === e.group_id);
       const next = wasActive
