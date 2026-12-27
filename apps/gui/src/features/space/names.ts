@@ -5,12 +5,12 @@ import { shownName } from "../../lib/format";
 import type { Standing } from "../../lib/threads";
 import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
 import { type Card, Hud, TINY } from "./hud";
-import { LINE as ROW, type Words as Lot } from "./layout";
+import { DEEP, type Folk, GOAL_DEEP, LINE as ROW, PAIR, PLATE, tagged, type Words as Lot } from "./layout";
 import { type Held, type Link, type Now as Doing, personKey, type Zone } from "./model";
 import { ease } from "./motion";
-import { ASIDE, BESIDE, FLOOR, type Is, type Need, PAST, pointsOf, type Route, type Step } from "./plan";
+import { ASIDE, BESIDE, FLOOR, GOAL, type Is, type Need, PAST, pointsOf, type Route, type Step } from "./plan";
 import { rowsOf, short, widthOf } from "./text";
-import { type Block, type Now, type Person, type Thing, type Things, type Thread } from "./things";
+import { apart, type Block, type Now, type Person, type Thing, type Things, type Thread } from "./things";
 
 /** What the words say, in the boss's language. */
 export interface Say {
@@ -28,6 +28,8 @@ export interface Say {
   far(done: number, total: number): string;
   /** The same with the word for them. */
   steps(done: number, total: number): string;
+  /** So many more people are there. */
+  more(n: number): string;
   past(n: number): string;
   /** So many other threads wait for the boss. */
   others(n: number): string;
@@ -301,6 +303,7 @@ export class Names {
       this.step(o, alpha, n, say, { w: W, h: H }, words, stones, heads, paths.get(o.h)!);
     for (const o of things.people.values())
       if (o.live && o.at && o.h.dim > 0.3) this.person(o, n, say, W, this.alone(o, things) ? FLOOR : things.apart(o.h));
+    this.tags(things, n);
     this.asking.clear();
     this.names(threads, n, say, titled, { w: W, h: H, top }, heads, lot);
 
@@ -313,6 +316,52 @@ export class Names {
       l.el.remove();
       this.labels.delete(key);
     }
+  }
+  /** The names of those at one step, in one line on the side of it that is free. */
+  private tags(things: Things, n: Now) {
+    const at = new Map<string, Person[]>();
+    for (const o of things.people.values()) {
+      if (!o.live || !o.at || !o.h.called || o.h.dim <= 0.3) continue;
+      const key = `n${o.h.id}/${o.step ?? o.name}`;
+      at.set(key, [...(at.get(key) ?? []), o]);
+    }
+    for (const [key, all] of at) {
+      const { h, step, name } = all[0];
+      const node = step === null ? undefined : h.plot.plan.nodes.get(step);
+      const o = (step === null ? undefined : h.plot.steps.get(step)) ?? (step === GOAL ? h.plot.end : undefined);
+      const body = boxOf(all.flatMap((p) => corners(headBox(p, n))));
+      let plate: Box = [body[0], body[3], body[2], body[3]];
+      if (o && node) {
+        const [w, d] = [PLATE * node.k, (step === GOAL ? GOAL_DEEP : DEEP) * node.k];
+        const to = (x: number, z: number) => n.eye.at(h.x + h.k * x, 0, h.z + h.k * z);
+        plate = [...to(o.x - w, o.z - d), ...to(o.x + w, o.z + d)];
+      }
+      const text = all.map((p) => shownName(p.name)).join(", ");
+      const w = this.width(text, SMALL) + 4;
+      const l = this.label(key, all.length === 1 ? all[0] : h);
+      this.write(l, "space-tag is-named", [["span", text]]);
+      const side = h.to.tags?.get(`${step ?? name}`) ?? "under";
+      const box = tagged(side, plate, body, w, this.k);
+      const seen = h.called! * h.dim * (all.some((p) => p.trip) ? 0 : 1);
+      if (seen > 0.03) this.under.set(h, Math.max(this.under.get(h) ?? 0, box[3]));
+      this.put(key, l, box, seen);
+    }
+  }
+  /** Who is on the map of a thread, and where. */
+  folk({ people }: Zone, { steps, goal }: Route, nodes: Map<number, { x: number; z: number; k: number }>): Folk[] {
+    const all = people.map(({ one, at }) => ({
+      name: this.width(shownName(one.name), SMALL) + 4,
+      one,
+      step: at !== null && steps.has(at) ? at : goal ? GOAL : null,
+    }));
+    return all.map(({ name, one, step }, i) => {
+      const beside = all.filter((q) => q.step === step);
+      const off = beside.indexOf(all[i]) - (beside.length - 1) / 2;
+      const node = step === null ? undefined : nodes.get(step);
+      return node
+        ? { at: `${step}`, step, name, x: node.x + off * PAIR * node.k, z: node.z, k: node.k }
+        : { at: one.name, step: null, name, x: off * apart(beside.length), z: 8, k: 1 };
+    });
   }
   private alone({ h, key }: Person, things: Things) {
     return ![...things.people.values()].some((p) => p.live && p.h === h && p.step === null && p.key !== key);
@@ -471,8 +520,8 @@ export class Names {
   }
   /** Somebody: their figure opens their window. Who is at no step has their name under it. */
   private person(o: Person, n: Now, say: Say, W: number, apart: number) {
-    const far = named(o) ? smooth(0.7, 1, o.h.flat!) : 0;
-    const near = Math.max(smooth(0.7, 1, o.h.open), far) * o.h.dim * (o.trip ? 0 : 1);
+    const far = o.h.to.row && named(o) ? smooth(0.7, 1, o.h.flat!) : 0;
+    const near = Math.max(smooth(0.7, 1, o.h.open), far, o.h.called ?? 0) * o.h.dim * (o.trip ? 0 : 1);
     const box = headBox(o, n);
     const name = shownName(o.name);
     const does = say.doing[o.key]?.words ?? "";
@@ -487,7 +536,7 @@ export class Names {
       this.write(l, "space-tag", [["span", this.fit(name, w, 1, 12)]]);
       return this.put(`${key}+`, l, [x - w / 2, y, x + w / 2, y + 16 * this.k], near);
     }
-    if (o.step !== null) return;
+    if (o.step !== null || o.h.called) return;
     const l = this.label(`${key}+`, o);
     // (no wider than the way to the one beside them)
     const [a, b] = [0, apart * o.h.k].map((d) => n.eye.at(o.h.x + d, 0, o.h.z)[0]);
@@ -516,19 +565,41 @@ export class Names {
     const far = route.goal ? say.steps(route.done, route.total) : say.state(zone.standing);
     const bits: Bit[] = [["b", name]];
     let lines = rows(name, 13, 600);
-    if (lines + (held ? 1 : 0) < most) {
-      bits.push(["span", this.fit(who ? `${far} · ${who}` : far, w, 1, 12)]);
-      lines++;
-    }
-    if (held && lines < most) {
-      const room = Math.min(2, most - lines);
-      const cut = this.fit(held.text, w, room, 12, 600, held.word.length);
-      // (a word or less of what it is says nothing: then only how it stands)
-      const text = room === 1 && cut !== held.text && cut.length < held.word.length + 9 ? held.word : cut;
-      bits.push(["span", text, held.is]);
-      lines += rows(text, 12, 600);
-    }
+    const said = who ? `${far} · ${who}` : far;
+    const more = held
+      ? this.holding(held, route, said, w, most - lines, 2, say)
+      : lines < most
+        ? [["span", this.fit(said, w, 1, 12)] as Bit]
+        : [];
+    lines += more.reduce((a, [, t, is]) => a + rows(t, 12, is === undefined ? 400 : 600), 0);
+    bits.push(...more);
     return { bits, lines };
+  }
+  /**
+   * How far a thread is and what holds it up, in so many lines: that has up to `most` of them, and where none is left for
+   * how far it is, both are in one.
+   */
+  private holding(held: Call, route: Route, steps: string, w: number, lines: number, most: number, say: Say): Bit[] {
+    const rows = rowsOf(held.text, w, (t) => this.width(t, 12, 600)).n;
+    if (lines > Math.min(most, rows))
+      return [
+        ["span", this.fit(steps, w, 1, 12)],
+        ["span", this.fit(held.text, w, Math.min(most, lines - 1), 12, 600, held.word.length), held.is],
+      ];
+    if (lines < 1) return [];
+    const call = this.call(held, route, w, say);
+    const text = held.says ? `${call}: ${held.says}` : call;
+    if (lines === 1) {
+      const whole = [text, call, held.word].find((t) => this.width(t, 12, 600) <= w);
+      return [["span", whole ?? this.fit(held.word, w, 1, 12, 600), held.is]];
+    }
+    return [["span", this.fit(text, w, lines, 12, 600, call.length), held.is]];
+  }
+  /** How a thread stands and how far it is, in fewer signs where there is less room. */
+  private call(held: Call, { goal, done, total }: Route, w: number, say: Say) {
+    if (!goal) return held.word;
+    const long = `${held.word} · ${say.far(done, total)}`;
+    return this.width(long, 12, 600) <= w ? long : `${held.word} · ${done}/${total}`;
   }
   /** From above: the name of each thread, how far it is and who is there, and what holds it up. */
   private names(
@@ -561,9 +632,11 @@ export class Names {
       const who =
         folk?.named && flat > 0.5
           ? hidden > 0
-            ? `+${hidden}`
+            ? say.more(hidden)
             : ""
-          : h.zone.front.map(({ one }) => shownName(one.name)).join(", ");
+          : (h.called ?? 0) > 0.5
+            ? ""
+            : h.zone.front.map(({ one }) => shownName(one.name)).join(", ");
       // (come closer, they go to their steps, and the words to the side of the map)
       const alpha = h === titled || n.focus ? 0 : h.dim * (folk?.words ? Math.abs(2 * flat - 1) : 1);
       if (folk?.words && flat > 0.5) {
@@ -586,14 +659,14 @@ export class Names {
         rowsOf(text, w, (t) => this.width(t, size, weight)).n;
       // (its second line is worth less than what holds the thread up)
       const far = route.goal ? say.far(route.done, route.total) : say.state(h.zone.standing);
-      // (where there is one line for all, it ends with how far it is)
-      const both = held && route.goal ? `${held.word} · ${far}` : "";
-      const whole = both && this.width(h.zone.name, 13, 600) + this.width(both, 12, 600) + 8 <= w;
-      const end = row && lines === 1 ? (whole ? both : held ? held.word : far) : "";
+      // (where there is one line for all, it ends with how far it is: the name gives way for that, but stays a name)
+      const own = this.width(h.zone.name, 13, 600);
+      const both = held && this.call(held, route, w - own - 8, say);
+      const keeps = both && w - this.width(both, 12, 600) - 8 >= Math.min(own, 0.6 * own + 8);
+      const end = row && lines === 1 ? (held ? (keeps ? both : held.word) : far) : "";
       const free = end ? w - this.width(end, 12, 600) - 8 : w;
       const name = this.fit(h.zone.name, free, lines > (held ? 3 : 2) ? 2 : 1, 13, 600);
       // (what holds a thread up is read in full where there is any room for it: no other words or map are in its way)
-      const asks = held?.is === "ask";
       const reach = beside ? 1.7 * lines * line : 5 * line + 2;
       const alone = threads.every((o) => {
         const [a0, b0, a1, b1] = boxes.get(o)!;
@@ -603,23 +676,14 @@ export class Names {
           : b0 < y1 || tops.get(o)! > y1 + reach;
       });
       const room = beside || y1 + 2 + (lines + 1) * line < H;
-      let left = lines + (!row && held && alone && room ? 1 : 0) - rows(name, 13, 600);
+      const left = lines + (!row && held && alone && room ? 1 : 0) - rows(name, 13, 600);
       const bits: Bit[] = [["b", name]];
       const all = (far: string) => (who ? `${far} · ${who}` : far);
       const steps = all(route.goal ? say.steps(route.done, route.total) : far);
-      // (what waits for the boss comes before how far it is)
-      // (in a low cell both have a line, and in one line it is what holds it up in a word, and how far it is)
-      const needs = row ? (held ? 1 : 0) : asks ? rows(held.text, 12, 600) : 0;
-      if (row && held && left === 1) {
-        const more = `${held.word} · ${route.goal ? far : who}`;
-        bits.push(["span", this.width(more, 12, 600) <= w ? more : this.fit(held.word, w, 1, 12, 600), held.is]);
-        left = 0;
-      } else if (left > Math.min(needs, 3)) {
+      if (held && !end) bits.push(...this.holding(held, route, steps, w, left, 3, say));
+      else if (!held && left > 0) {
         bits.push(["span", this.width(steps, 12) <= w ? steps : this.fit(all(far), w, 1, 12)]);
-        left--;
       }
-      if (held && left > 0)
-        bits.push(["span", this.fit(held.text, w, Math.min(3, left), 12, 600, held.word.length), held.is]);
       if (n.hovered === h) this.missing = true;
       const tall = bits.reduce((a, [tag, t]) => a + (tag === "b" ? rows(t, 13, 600) : rows(t, 12, 600)), 0) * line;
       if (end) bits.push(["span", end, held?.is]);
@@ -717,10 +781,12 @@ function saidOf(s: Step, thread: number, say: Say): Bit[] {
   return [["span", who ? `${who} · ${call}` : call, s.is], ...why];
 }
 /** What holds a thread up: in a word, and with its reason. */
-function heldOf({ is, says }: Held, say: Say) {
+type Call = { word: string; says: string; text: string; is: Is | "" };
+function heldOf({ is, says }: Held, say: Say): Call {
   const word = say.held(is);
   return {
     word,
+    says,
     text: says ? `${word}: ${says}` : word,
     is: is === "ask" ? "ask" : is === "waits" || is === "handed" ? "" : "bad",
   };
@@ -763,8 +829,14 @@ function stoneBox({ h, job, look, k, x, z }: Block, n: Now): Box {
   return [...to(x - w, look.top, z - d), ...to(x + w + (job.is === "bad" ? 16 * k : 0), 0, z + d)];
 }
 
-/** While all threads are in view: they stand beside the map with their name under them. */
-export const named = ({ h, shown = 1 }: Person) => !!h.to.row?.named && (h.flat ?? 0) > 0.5 && shown > 0.5;
+/** While all threads are in view: they stand at their step or beside the map, with their name under them. */
+export const named = ({ h, shown = 1 }: Person) =>
+  (h.called ?? 0) > 0.5 || (!!h.to.row?.named && (h.flat ?? 0) > 0.5 && shown > 0.5);
+
+const corners = ([a, b, c, d]: Box): [number, number][] => [
+  [a, b],
+  [c, d],
+];
 
 /** The screen's box around somebody. */
 export function headBox({ at, size, tall = size }: Person, n: Now): Box {

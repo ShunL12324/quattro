@@ -64,6 +64,15 @@ export function within({ x, z, s }: View, zones: Zoned[], size: { w: number; h: 
   const off = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z);
   return spots.reduce((a, b) => (off(b) < off(a) ? b : a), spots[0] ?? { x, z });
 }
+/** From a point between the zones, how far it is to a place well inside the nearest one; from a point in one, nothing. */
+export function toZone({ x, z }: { x: number; z: number }, zones: Zoned[]): [number, number] {
+  const to = (at: number, middle: number, long: number, part: number) =>
+    clamp(at, middle - (part * long) / 2, middle + (part * long) / 2) - at;
+  const ways = zones.map((h) => ({ h, off: Math.hypot(to(x, h.x, h.w, 1), to(z, h.z, h.d, 1)) }));
+  if (!ways.length || ways.some(({ off }) => !off)) return [0, 0];
+  const { h } = ways.reduce((a, b) => (b.off < a.off ? b : a));
+  return [to(x, h.x, h.w, 0.5), to(z, h.z, h.d, 0.5)];
+}
 /** Drawn past its end it follows less and less, and never further than `most`. */
 export function give(x: number, z: number, most: number): [number, number] {
   const k = most / (most + Math.hypot(x, z));

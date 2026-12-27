@@ -284,6 +284,8 @@
     "nobody": "Nobody on it",
     "count_one": "{{done}} of {{count}} step finished",
     "count_other": "{{done}} of {{count}} steps finished",
+    "more_one": "+{{count}} more",
+    "more_other": "+{{count}} more",
     "past_one": "{{count}} finished",
     "past_other": "{{count}} finished",
     "others_one": "{{count}} other thread waits for you",
