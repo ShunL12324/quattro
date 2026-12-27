@@ -279,10 +279,7 @@ export function fail(error: string | null) {
 
 const teams = new Map<number, Teammate[]>();
 const sameMate = (a: Teammate, b: Teammate) =>
-  a === b ||
-  (Object.keys(b) as (keyof Member)[]).every(
-    (k) => k === "action" || k === "activity" || a[k as keyof Teammate] === b[k as keyof Teammate],
-  );
+  a === b || (Object.keys(b) as (keyof Member)[]).every((k) => k === "action" || k === "activity" || a[k] === b[k]);
 
 /** The people of a group: the same list while they only go from step to step (many times a second when
  *  a big team works), so those steps draw nothing but the rows that show them. */
