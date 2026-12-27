@@ -251,7 +251,7 @@ export interface Plan {
   air: number;
   /** What the next one keeps. */
   kept: Kept;
-  /** How those on a floor without a map stand, when it has the panel to itself. */
+  /** How those at no step stand, when it has the panel to itself. */
   crew?: Crew;
 }
 /** People in lines, all of them whole and beside each other, in units of the floor. */
@@ -262,6 +262,8 @@ interface Crew {
   gap: number;
   line: number;
   first: number;
+  /** The middle of them. */
+  x: number;
   /** How high they are. */
   size: number;
   /** The lines of words there is room for under each: none, their name, or also what they do. */
@@ -694,10 +696,8 @@ const TALL = 108 * LARGEST;
 const LEAST = { 3: 60, 1: 34, 0: 0 };
 const [NAME, UNDER] = [40, { 3: 54, 1: 20, 0: 0 }];
 
-/** A floor without a map that has the panel to itself: its `n` people are as large as all of them have room for. */
-export function crewed(plan: Plan, n: number, size: Panel): Plan {
-  const text = size.text ?? 1;
-  const [w, h] = [(size.w - 2 * MARGIN) / 1.04, (size.h - size.top - size.low) / 1.08];
+/** So many people in lines, as large as all of them have room for in `w` x `h` pixels. */
+function lined(n: number, w: number, h: number, text: number) {
   const ways = ([3, 1, 0] as const).map((words) => {
     const under = UNDER[words] * text;
     const all = Array.from({ length: n }, (_, i) => {
@@ -710,16 +710,52 @@ export function crewed(plan: Plan, n: number, size: Panel): Plan {
     return all.sort((a, b) => b.tall - a.tall || a.lines - b.lines)[0];
   });
   const best = ways.find((way) => way && way.tall >= LEAST[way.words])!;
-  const deep = LARGEST * SEEN;
-  const [line, d] = [best.line / deep, (best.lines * best.line) / deep];
+  /** The same in units of the floor, seen at `s` pixels each. Its far end is at `z`. */
+  const at = (s: number, x: number, z: number): Crew => ({
+    ...{ cols: best.cols, words: best.words, gap: best.gap / s, size: best.tall / s, x },
+    ...{ line: best.line / (s * SEEN), first: z + (best.tall * AWAY) / (s * SEEN) },
+  });
+  return { w: best.cols * best.gap, h: best.lines * best.line, at };
+}
+
+/** A floor that has the panel to itself, with `n` people who are at no step: before its map or beside it, if it has one. */
+export function crewed(map: Route, need: Need, size: Panel, n: number, last?: Before): Before {
+  const text = size.text ?? 1;
+  const [w, h] = [(size.w - 2 * MARGIN) / 1.04, (size.h - size.top - size.low) / 1.08];
+  if (!map.steps.size) {
+    const got = arrange(map, need, size, last);
+    const crew = lined(n, w, h, text);
+    const d = crew.h / (LARGEST * SEEN);
+    const wide = Math.max(Math.min(FLOOR, w / LARGEST), crew.w / LARGEST);
+    return { ...got, plan: { ...got.plan, w: wide, d, front: d / 2, crew: crew.at(LARGEST, 0, -d / 2) } };
+  }
+  // they have half of it at most, and the map all that they leave
+  const beside = w > 1.6 * h;
+  const crew = beside ? lined(n, w / 2, h, text) : lined(n, w, h / 2, text);
+  const [mw, mh] = beside ? [w - crew.w - 2 * MARGIN, h] : [w, h - crew.h];
+  const left = { ...size, w: mw * 1.04 + 2 * MARGIN, h: mh * 1.08 + size.top + size.low };
+  const got = arrange(map, need, left, last);
+  const { plan } = got;
+  const all = [...plan.nodes.values()];
+  const [x0, x1] = [Math.min(...all.map((o) => o.x - o.l)), Math.max(...all.map((o) => o.x + o.r))];
+  // (whoever is at a step is whole too)
+  const far = (o: Node) => Math.max(o.d / 2 + o.words, o.big ? tallAt(0.5) * o.k ** 0.8 : 0);
+  const [z0, z1] = [Math.min(...all.map((o) => o.z - far(o))), Math.max(...all.map((o) => o.z + o.d / 2 + o.under))];
+  const s = Math.min(mw / (x1 - x0), mh / ((z1 - z0) * SEEN), LARGEST);
+  const [cw, cd, gap] = [crew.w / s, crew.h / (s * SEEN), (2 * MARGIN) / s];
+  const wide = beside ? x1 - x0 + gap + cw : Math.max(x1 - x0, cw);
+  const d = beside ? Math.max(z1 - z0, cd) : z1 - z0 + cd;
+  const dx = beside ? -wide / 2 - x0 : -(x0 + x1) / 2;
+  const dz = beside ? -(z0 + z1) / 2 : -d / 2 - z0;
   return {
-    ...plan,
-    w: Math.max(Math.min(FLOOR, w / LARGEST), (best.cols * best.gap) / LARGEST),
-    d,
-    front: d / 2,
-    crew: {
-      ...{ cols: best.cols, words: best.words, gap: best.gap / LARGEST, size: best.tall / LARGEST },
-      ...{ line, first: (best.tall * AWAY) / deep - d / 2 },
+    ...got,
+    alone: plan,
+    plan: {
+      ...plan,
+      nodes: new Map([...plan.nodes].map(([id, o]) => [id, { ...o, x: o.x + dx, z: o.z + dz }])),
+      ways: new Map([...plan.ways].map(([key, way]) => [key, way.map(([x, z]): Point => [x + dx, z + dz])])),
+      ...{ w: wide, d, front: d / 2 },
+      crew: beside ? crew.at(s, (wide - cw) / 2, -cd / 2) : crew.at(s, 0, d / 2 - cd),
     },
   };
 }
@@ -727,6 +763,8 @@ export function crewed(plan: Plan, n: number, size: Panel): Plan {
 /** How a thread's map was laid out: the next one starts from it. */
 export interface Before {
   plan: Plan;
+  /** The same map as it was before people at no step were put beside it. */
+  alone?: Plan;
   plate: number;
   /** The words of its steps are under their plates. */
   below: boolean;
@@ -746,7 +784,8 @@ export function arrange(map: Route, need: Need, size: Panel, last?: Before): Bef
   // (steps that are gone, not just finished, leave a hole: what is left is laid out as if it were new)
   // (so is what comes back out of the stone when a finished one is opened again: it had no place)
   const here = (id: number) => id === GOAL || (id === PAST && map.old.size > 0) || map.steps.has(id) || map.old.has(id);
-  const before = last && [...last.plan.nodes.keys()].every(here) ? last : undefined;
+  const before =
+    last && [...last.plan.nodes.keys()].every(here) ? { ...last, plan: last.alone ?? last.plan } : undefined;
   const [w, h] = [size.w - 2 * MARGIN, size.h - size.top - size.low];
   const low = size.h < 420;
   const long = (at: Plan) => (low ? at.front + at.d / 2 : at.d);

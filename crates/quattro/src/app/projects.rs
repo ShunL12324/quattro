@@ -12,6 +12,7 @@ use super::{App, forget_session};
 use crate::coded::coded;
 use crate::model::{BOSS, Event, Group, Member, Message, Origin};
 use crate::store::{MemberConfig, MessageExtra};
+use crate::tasks::CardStatus;
 
 /// Where the `@name` at the start of `s` ends (`@scope/package` is no name).
 fn name_end(s: &str) -> Option<usize> {
@@ -283,7 +284,7 @@ impl App {
             }
             let asks = db.open_asks(id)?;
             let cards = db.cards(id)?;
-            let open: Vec<_> = cards.iter().filter(|c| c.status != "done").collect();
+            let open: Vec<_> = cards.iter().filter(|c| c.status != CardStatus::Done).collect();
             // (the lead closing it is at work itself)
             let at_work: Vec<Member> =
                 db.members(id)?.into_iter().filter(|m| m.status == "working" && m.name != by).collect();

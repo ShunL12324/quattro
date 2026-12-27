@@ -5,6 +5,7 @@ use rusqlite::{OptionalExtension, params};
 
 use super::{MessageExtra, Store};
 use crate::model::{Card, Group, Member, SYSTEM, SaidKind};
+use crate::tasks::CardStatus;
 
 impl Store {
     /// Called under the same store lock used to establish that the member has no deliberate wait.
@@ -24,7 +25,7 @@ impl Store {
         }
         let own: Vec<_> = cards
             .iter()
-            .filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done" && c.children.is_empty())
+            .filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != CardStatus::Done && c.children.is_empty())
             .collect();
         let work = self.work(&g)?;
         if work.as_ref().is_some_and(|w| matches!(w.state.as_str(), "asks" | "waits")) {
@@ -80,7 +81,8 @@ impl Store {
         }
         let mut sent = false;
         for c in cards {
-            if c.status == "done" || !c.children.is_empty() || !c.flags.is_empty() || !c.waiting_on.is_empty() {
+            if c.status == CardStatus::Done || !c.children.is_empty() || !c.flags.is_empty() || !c.waiting_on.is_empty()
+            {
                 continue;
             }
             let Some(who) = members.iter().find(|x| c.assignee.as_deref() == Some(&x.name)) else { continue };

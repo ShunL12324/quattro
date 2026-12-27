@@ -3,8 +3,9 @@
 use anyhow::{Result, bail};
 
 use crate::model::Card;
-use crate::outcome::Tick;
 use crate::store::{CardPatch, Store};
+use crate::tasks::CardStatus;
+use crate::tasks::checkpoints::Tick;
 
 /// The first of their cards like this, and whether it is the only one.
 pub(super) fn only_one(cards: &[Card], who: &str, like: impl Fn(&Card) -> bool) -> Option<(i64, bool)> {
@@ -21,7 +22,7 @@ pub(super) enum AtHand {
 
 /// Of their cards in progress and not handed in: the only one, or the one their turn works on.
 pub(super) fn at_hand(db: &Store, group: i64, cards: &[Card], who: &str) -> Result<AtHand> {
-    let open = |c: &Card| c.status == "doing" && !c.handed_in();
+    let open = |c: &Card| c.status == CardStatus::Doing && !c.handed_in();
     Ok(match only_one(cards, who, open) {
         None => AtHand::Nothing,
         Some((id, true)) => AtHand::One(id),
@@ -63,10 +64,104 @@ pub fn tick(db: &Store, group: i64, by: &str, card: Option<i64>, tick: &Tick) ->
     let id = meant(db, group, by, card)?;
     let mut card = db.tick(group, id, tick)?;
     let begun = !tick.off && !tick.points.is_empty() && card.assignee.as_deref() == Some(by);
-    if begun && card.status == "todo" && card.children.is_empty() {
-        let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+    if begun && card.status == CardStatus::Todo && card.children.is_empty() {
+        let doing = CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
         card = db.update_card(group, id, &doing)?;
     }
     db.turn_does(group, by, &card, true)?;
     Ok(card)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::SaidKind;
+    use crate::work::tests::demo;
+
+    #[test]
+    fn a_member_ticks_what_is_true() {
+        let d = demo("tick");
+        let add = |title: &str, body: &str| {
+            let id = d.app.create_card(d.thread, "kai", title, body, Some("mira"), None, &[]).unwrap().id;
+            let doing = CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
+            d.app.update_card(d.thread, "kai", id, doing).unwrap();
+            id
+        };
+        let body = "Outcome: Links work.\n- [ ] a\n- [ ] b\nMore";
+        let one = add("Links", body);
+        d.quiet();
+        let tick = |card: Option<i64>, points: &[usize], off: bool, add: Option<&str>| {
+            let t = Tick { points: points.to_vec(), off, add: add.map(Into::into) };
+            d.app.tick(d.thread, "mira", card, &t)
+        };
+        let card = tick(None, &[2], false, None).unwrap();
+        assert_eq!(card.body, "Outcome: Links work.\n- [ ] a\n- [x] b\nMore");
+        assert_eq!(card.outcome.as_deref(), Some("Links work."));
+        let at = card.checkpoints[1].at.clone().unwrap();
+        assert!(d.since().is_empty(), "wakes nobody");
+
+        // who sends the text again loses no tick
+        let again = CardPatch { body: Some(format!("{body}\n- [ ] c")), ..Default::default() };
+        let card = d.app.update_card(d.thread, "kai", one, again).unwrap();
+        let points: Vec<_> = card.checkpoints.iter().map(|p| (p.text.as_str(), p.done)).collect();
+        assert_eq!(points, [("a", false), ("b", true), ("c", false)]);
+        assert_eq!(card.checkpoints[1].at.as_ref(), Some(&at));
+
+        let card = tick(None, &[2], true, Some("d")).unwrap();
+        assert!(card.body.ends_with("- [ ] b\nMore\n- [ ] c\n- [ ] d") && card.checkpoints[1].at.is_none());
+        let e = tick(None, &[5], false, None).unwrap_err().to_string();
+        assert!(e.contains("4. [ ] d"), "{e}");
+
+        // two at once: both are kept
+        std::thread::scope(|s| {
+            for n in 1..=4 {
+                let tick = &tick;
+                s.spawn(move || tick(None, &[n], false, None).unwrap());
+            }
+        });
+        assert!(d.app.db().card(d.thread, one).unwrap().checkpoints.iter().all(|p| p.done));
+
+        // with two in progress it is the one the turn works on; a tick moves the turn
+        let two = add("Lines", "- [ ] x");
+        assert!(tick(None, &[1], false, None).is_err(), "no guessing");
+        let run = {
+            let db = d.app.db();
+            db.create_run(&db.member_by_name(d.thread, "mira").unwrap(), "").unwrap().id
+        };
+        let on = || d.app.db().run(run).unwrap().card_id;
+        d.step("mira", "Which?", SaidKind::Question, Some(two), None).unwrap();
+        assert_eq!(on(), Some(two), "a turn without a task takes the one asked about");
+        d.step("mira", "How?", SaidKind::Question, Some(one), None).unwrap();
+        assert_eq!(on(), Some(two));
+        tick(Some(one), &[1], true, None).unwrap();
+        assert_eq!(on(), Some(one));
+        assert!(!tick(None, &[2], true, None).unwrap().checkpoints[1].done);
+        // one handed in is not at hand any more
+        let done = d.step("mira", "Links work.", SaidKind::Finished, None, None).unwrap();
+        assert_eq!(done.meta.unwrap()["step"]["card"], one);
+        assert_eq!(tick(None, &[1], false, None).unwrap().id, two);
+    }
+
+    /// #card-1321: the first tick of its own member begins a card.
+    #[test]
+    fn a_tick_begins_a_card() {
+        let d = demo("begin");
+        let id = d.app.create_card(d.thread, "kai", "Links", "- [ ] a\n- [ ] b", Some("mira"), None, &[]).unwrap().id;
+        d.quiet();
+        let tick = |by: &str, card: Option<i64>, points: &[usize], off: bool, add: Option<&str>| {
+            let t = Tick { points: points.to_vec(), off, add: add.map(Into::into) };
+            d.app.tick(d.thread, by, card, &t).map(|c| c.status.to_string())
+        };
+        assert!(tick("mira", None, &[1], false, None).is_err(), "not begun: which one is not guessed");
+        assert_eq!(tick("kai", Some(id), &[1], false, None).unwrap(), "todo", "somebody else");
+        assert_eq!(tick("mira", Some(id), &[1], true, None).unwrap(), "todo");
+        assert_eq!(tick("mira", Some(id), &[], false, Some("c")).unwrap(), "todo");
+        assert_eq!(tick("mira", Some(id), &[1], false, None).unwrap(), "doing");
+        assert!(d.since().is_empty(), "wakes nobody");
+        assert_eq!(tick("mira", None, &[2], false, None).unwrap(), "doing");
+        // one that is done stays done
+        let done = CardPatch { status: Some(CardStatus::Done), ..Default::default() };
+        d.app.update_card(d.thread, "kai", id, done).unwrap();
+        assert_eq!(tick("mira", Some(id), &[3], false, None).unwrap(), "done");
+    }
 }
