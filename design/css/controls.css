@@ -1110,6 +1110,7 @@ summary .ic-chevron-right {
   margin: 0;
   max-width: min(288px, calc(100vw - 2 * var(--u4)));
   border: none;
+  pointer-events: none;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
