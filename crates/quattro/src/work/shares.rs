@@ -245,7 +245,7 @@ mod tests {
         assert!(crate::changes::git_output(&one, &commit).unwrap().status.success());
         std::fs::write(two.join("a.txt"), "3\n").unwrap();
         d.app.warn_same_files().unwrap();
-        assert_eq!(d.since(), ["mira"], "the one begun later makes room");
+        assert_eq!(d.since(), ["mira"], "the owner of the one begun later is woken");
         let last = |thread| d.app.db().messages(thread, 0, None, 200).unwrap().pop().unwrap().meta.unwrap();
         assert_eq!(
             (&last(second)["params"]["files"], &last(second)["params"]["thread"]),

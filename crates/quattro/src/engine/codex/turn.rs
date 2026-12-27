@@ -320,7 +320,7 @@ async fn follow(
             }
             _ = tokio::time::sleep_until(progress.deadline()) => {
                 // quiet, but a step still runs a command of the member: it goes on
-                if (unseen_step || !open_steps.is_empty()) && command_running(ctx.home, ctx.member).await {
+                if (unseen_step || !open_steps.is_empty()) && command_running(ctx.home, ctx.member, None).await {
                     progress.saw();
                     continue;
                 }

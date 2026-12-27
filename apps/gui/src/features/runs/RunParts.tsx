@@ -1,28 +1,16 @@
 // A turn's figures and steps as design/ draws them in the chat and the members (design/js/pages/
 // team.js: metrics(), activity(), usage()): counters whose digits roll, the action line (replaced in
-// place when it changes), the unfolded usage and the model a member runs on. Data: ./format.
+// place when it changes), and the unfolded usage. Data: ./format.
 
 import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { EngineMark, Icon } from "../../design";
+import { Icon } from "../../design";
 import { arrive, reveal, roll } from "../../design/motion";
-import { type Action, ENGINES, type Member, type Run } from "../../lib/api";
+import { type Action, type Run } from "../../lib/api";
 import { fileNames } from "../../lib/format";
 import { tip } from "../../ui/tooltip";
-import { useModels } from "../members/models";
-import {
-  amount,
-  brief,
-  contextShown,
-  countText,
-  exact,
-  sameAction,
-  subject,
-  tokenSum,
-  useDuration,
-  useRunSeconds,
-} from "./format";
+import { amount, brief, contextShown, exact, tokenSum, useDuration, useRunSeconds } from "./format";
 
 /** The icon of each kind of step. */
 const ACTION_ICON: Record<Action["kind"], string> = {
@@ -208,162 +196,6 @@ function Step({ seq, action }: { seq: number; action: Action }) {
     <div ref={ref} className="usage-line">
       <span className="seq">{seq}</span>
       <ActionLine action={action} />
-    </div>
-  );
-}
-
-/** A working member's current step in its row (design/js/pages/team.js currentActivity()): icon,
- *  verb and what it works on, a command by its program. `now`: the unfolded card's headline, which
- *  says it as ongoing ("正在编辑 …"). A new step replaces the line in place. */
-export function NowLine({
-  action,
-  now = false,
-  compact = false,
-}: {
-  action: Action | null;
-  now?: boolean;
-  /** the open member card's headline: "思考中", "在改 x" (design/js/pages/team.js currentActivity) */
-  compact?: boolean;
-}) {
-  const { t } = useTranslation("chat");
-  const ref = useRef<HTMLSpanElement>(null);
-  const key = action
-    ? `${action.kind}
-${action.target}`
-    : "";
-  const seen = useRef(key);
-  useLayoutEffect(() => {
-    if (seen.current !== key) reveal(ref.current);
-    seen.current = key;
-  }, [key]);
-  if (!action)
-    return (
-      <span ref={ref} className="line action fill">
-        <span className="clip">{t("run.preparing")}</span>
-      </span>
-    );
-  const short = compact && (action.kind === "think" || action.kind === "edit");
-  const verb = t(
-    short
-      ? `run.nowShort.${action.kind as "think" | "edit"}`
-      : now
-        ? `run.now.${action.kind}`
-        : `run.action.${action.kind}`,
-  );
-  return (
-    <span ref={ref} className="line action fill" {...tip(`${t(`run.action.${action.kind}`)} ${action.target}`.trim())}>
-      <Icon name={ACTION_ICON[action.kind]} size={14} />
-      <span className="clip">{`${verb} ${subject(action, true)}`.trim()}</span>
-    </span>
-  );
-}
-
-/** Steps and this turn's tokens, the live proof that a member works ("12 步 · 1.2M"); a member that
- *  reports no usage shows its steps alone, never a zero. Exact figures are in the tip. */
-export function RunCounts({ run, inRow = false }: { run: Run; inRow?: boolean }) {
-  const { t } = useTranslation("chat");
-  const total = run.tokens ? tokenSum(run.tokens) : null;
-  return (
-    <span className="run-counts" {...(inRow ? {} : { tabIndex: 0, ...tip(countText(run)) })}>
-      <span>
-        <Roll as="span" value={run.steps} /> {t("run.stepUnit", { count: run.steps })}
-      </span>
-      {total !== null && (
-        <>
-          <span aria-hidden="true">·</span>
-          <Roll as="span" value={amount(total)} />
-        </>
-      )}
-    </span>
-  );
-}
-
-/** The open working card's middle (design/js/pages/team.js progress()): the current action with the
- *  counts, pinned; under it, scrolling, the files changed (the list in the tip) and the steps before the
- *  current one (newest first, at most three). The model and context row and the tools follow it. */
-export function Progress({ run, recent, current }: { run: Run; recent: Action[] | null; current: Action | null }) {
-  const { t } = useTranslation("chat");
-  const list = recent ?? [];
-  // the last step is the headline when it is the current one
-  const shown = sameAction(list[list.length - 1], current) ? list.slice(0, -1) : list;
-  const prior = shown.slice(-3).reverse();
-  return (
-    <>
-      <div className="line progress-now">
-        <NowLine action={current} now compact />
-        <RunCounts run={run} />
-      </div>
-      {/* the history scrolls; a turn with none yet has no middle */}
-      {(run.files.length > 0 || prior.length > 0) && (
-        <div className="progress stack">
-          {run.files.length > 0 && (
-            <span className="changed" tabIndex={0} {...tip(fileNames(run.files).join("\n"))}>
-              {t("run.usage.changedCount", { count: run.files.length })}
-            </span>
-          )}
-          {prior.length > 0 && (
-            <div className="stack recent" role="list" aria-label={t("run.usage.priorSteps")}>
-              {prior.map((a, j) => (
-                <div
-                  key={j}
-                  className="line"
-                  role="listitem"
-                  {...tip(`${t(`run.action.${a.kind}`)} ${a.target}`.trim())}
-                >
-                  {t(`run.action.${a.kind}`)}
-                  <span className="clip fill">{subject(a, false)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </>
-  );
-}
-
-/** The card's model and context, always shown (design/css/tasks.css .member-model): the engine mark
- *  under the portrait, the model's name from the name's edge, and on the right a thin bar with
- *  used / size; only the amount used when the size is unknown, a dash when nothing is known. One tip
- *  holds the full model and the exact values. `last`: the context is the previous turn's. */
-export function ModelRow({
-  m,
-  context,
-  last = false,
-}: {
-  m: Member;
-  context: Run["context"] | undefined;
-  last?: boolean;
-}) {
-  const { t } = useTranslation("chat");
-  const { models } = useModels(m.engine);
-  const model = m.model ? models.find((x) => x.id === m.model) : models.find((x) => x.default);
-  const name = model?.label ?? m.model ?? ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
-  const word = t("run.usage.context");
-  const value = context
-    ? context.size
-      ? `${amount(context.used)} / ${amount(context.size)}`
-      : `${word} ${amount(context.used)}`
-    : `${word} —`;
-  const which = t(last ? "run.usage.lastContext" : "run.usage.turnContext");
-  const amounts = context
-    ? t("run.usage.tokens", { n: `${exact(context.used)}${context.size ? ` / ${exact(context.size)}` : ""}` })
-    : t("run.usage.noData");
-  return (
-    <div
-      className="line member-model"
-      role="group"
-      aria-label={t("run.usage.modelContext")}
-      tabIndex={0}
-      {...tip(`${m.model ?? name} · ${which} ${amounts}`)}
-    >
-      {/* the engine in its own colours, so it reads as that engine at 14 px (boss #6169) */}
-      <EngineMark id={m.engine} size={14} color />
-      <span className="clip fill">{name}</span>
-      {context?.size ? (
-        <span className="context-bar" style={{ "--percent": contextShown(context) } as CSSProperties} />
-      ) : null}
-      <span className="context-value">{value}</span>
     </div>
   );
 }

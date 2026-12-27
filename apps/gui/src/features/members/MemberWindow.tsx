@@ -7,7 +7,7 @@ import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
-import { type Card, errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
+import { errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
 import { dayLabel, hhmm, runError, shownName } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
@@ -35,7 +35,7 @@ const utf8Length = (s: string) => new TextEncoder().encode(s).length;
 export function MemberWindow({ groupId, name }: { groupId: number; name: string }) {
   const { t } = useTranslation(["members", "common", "chat", "app"]);
   const api = useStore((s) => s.api)!;
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const members = useStore((s) => s.members[groupId] ?? EMPTY);
   const runSeq = useStore((s) => s.runSeq);
   const liveRun = useStore((s) => s.liveRuns[liveKey(groupId, name)]);
   // the setup is the project's; the session and the runs are this thread's
@@ -483,7 +483,7 @@ const OPEN_SHOWN = 20;
 /** What the member has on its desk in this thread, and what it finished (newest first). */
 function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
   const { t } = useTranslation(["members", "common"]);
-  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
   const [all, setAll] = useState(false);
   // (a task with subtasks is done through them)
   const mine = cards.filter((c) => c.assignee === name && !c.children?.length);

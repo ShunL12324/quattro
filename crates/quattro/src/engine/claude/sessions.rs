@@ -40,6 +40,23 @@ pub(super) fn live(session: &str) -> Option<Live> {
     None
 }
 
+/// The process of each of these sessions that runs now: session, pid and start (seconds since the
+/// epoch). A file without a start it can be told by is left out: its pid may be another's by now.
+pub(crate) fn running(sessions: &[String]) -> Vec<(String, u32, u64)> {
+    let files = std::fs::read_dir(config_dir().join("sessions")).into_iter().flatten().flatten();
+    files
+        .filter(|f| f.path().extension().is_some_and(|e| e == "json"))
+        .filter_map(|f| {
+            let v = parse_json(&std::fs::read_to_string(f.path()).ok()?)?;
+            let session = sessions.iter().find(|s| str_at(&v, "/sessionId") == Some(s.as_str()))?;
+            let start =
+                chrono::NaiveDateTime::parse_from_str(str_at(&v, "/procStart")?, "%a %b %e %H:%M:%S %Y").ok()?;
+            let pid = u32::try_from(v.get("pid")?.as_u64()?).ok()?;
+            Some((session.clone(), pid, u64::try_from(start.and_utc().timestamp()).ok()?))
+        })
+        .collect()
+}
+
 pub(super) fn process_alive(pid: u64) -> bool {
     // (not `tasklist`: 0.2 s each time, for every member at work every few seconds)
     #[cfg(windows)]

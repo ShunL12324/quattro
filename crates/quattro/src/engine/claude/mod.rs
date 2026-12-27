@@ -30,6 +30,7 @@ pub(super) use command::preview;
 pub(super) use fork::fork;
 pub(super) use jobs::{forget, park, replace};
 pub(super) use monitor::usage_of;
+pub(crate) use sessions::running;
 pub(super) use sessions::{existing_transcripts, has_transcript};
 
 use self::command::{claude, launch};

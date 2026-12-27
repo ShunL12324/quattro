@@ -47,6 +47,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
   const newerDisabled = find.loading || !total || find.index <= 0;
 
   return (
+    // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- stops pointer propagation from triggering the Tauri window drag region
     <div
       className="chat-find"
       role="search"
@@ -54,7 +55,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
       // Keep pointer interaction inside the bar from triggering the header's Tauri drag region.
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <div className="input-wrap" onClick={() => inputRef.current?.focus()}>
+      <label className="input-wrap">
         <Icon name="search" size={16} />
         <input
           ref={inputRef}
@@ -99,7 +100,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
             `${find.index + 1} / ${total}${find.hasMore ? "+" : ""}`
           ) : null}
         </span>
-      </div>
+      </label>
       <Select
         label={t("find.senderLabel")}
         title={t("find.senderTitle")}

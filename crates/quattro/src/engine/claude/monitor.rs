@@ -311,7 +311,7 @@ pub(super) async fn follow(
                     });
                     return out;
                 }
-                if progress.stalled() && !still_going(ctx, &path, &seen, in_shell, &mut progress).await {
+                if progress.stalled() && !still_going(ctx, session, &path, &seen, in_shell, &mut progress).await {
                     let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
                     out.error = Some(Progress::error());
                     return out;
@@ -377,6 +377,7 @@ fn ends(v: &Value, so_far: bool) -> bool {
 /// build, a test, a download).
 async fn still_going(
     ctx: &TurnCtx<'_>,
+    session: &str,
     path: &Option<PathBuf>,
     seen: &Seen,
     in_shell: bool,
@@ -384,7 +385,7 @@ async fn still_going(
 ) -> bool {
     let since = progress.last_seen();
     let going = path.as_deref().is_some_and(|p| written_since(&p.with_extension("").join("subagents"), since))
-        || ((in_shell || !seen.open_tools.is_empty()) && command_running(ctx.home, ctx.member).await);
+        || ((in_shell || !seen.open_tools.is_empty()) && command_running(ctx.home, ctx.member, Some(session)).await);
     if going {
         progress.saw();
     }
