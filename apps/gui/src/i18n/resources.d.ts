@@ -1578,8 +1578,7 @@ export interface Resources {
     "copiedId": "Copied ID";
     "complete": "Mark done";
     "reopen": "Reopen";
-    "waitsOn": "waits on {{ids}}";
-    "waitsOnDetail": "Waiting on #{{id}}";
+    "waitsOn": "waits for {{ids}}";
     "waitsOnTitle": "Blocked until {{ids}} finished";
     "waitsFor": "Waits for";
     "answer": "Answer";
@@ -1608,13 +1607,13 @@ export interface Resources {
     "assigneeLabel": "Assign to";
     "parentLabel": "Parent task";
     "parentNone": "None (standalone)";
-    "afterLabel": "Waits on";
+    "afterLabel": "Waits for";
     "afterNone": "None";
     "links": {
       "title": "Linked tasks";
       "children": "Subtasks";
       "parent": "Parent";
-      "after": "Waits on";
+      "after": "Waits for";
       "unblocks": "Unblocks";
       "open": "Show this task";
       "gone": "Removed";
