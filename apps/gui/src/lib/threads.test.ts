@@ -56,6 +56,25 @@ it("a question, an unread last word and a failure with nobody at work need the b
   expect(part({ ...says("idle", word), draft: true })).toBe("open");
 });
 
+it("a thread with its result needs the boss until they have read it, then it is open and at rest", () => {
+  const reached = { text: "Three links work", message: 40, by: "kai", at: "2026-12-24T09:00:00Z" };
+  const to_boss = { message: 40, who: "kai", text: "Three links work" };
+  const how = (over: Partial<Group>, seen: Seen) => {
+    const g = thread(2, "2026-12-24T09:00:00Z", over);
+    return [standingOf(g, seen), arrange([g], seen)[0].part];
+  };
+  const read = { 2: 40 };
+  expect(how(says("idle", { reached, to_boss }), {})).toEqual(["quiet", "needs"]);
+  // the owner stopped or failed after it: no matter
+  for (const more of [{}, { stopped: ["kai"] }, { failed: ["kai"] }])
+    expect(how({ ...says("idle", { reached, to_boss }), ...more }, read)).toEqual(["idle", "open"]);
+  // stopped with a word but no result, it waits for the boss although that was read
+  expect(how(says("stopped", { to_boss }), read)).toEqual(["quiet", "needs"]);
+  // work that goes on, and a question, say more
+  expect(how(says("working", { reached }), read)).toEqual(["working", "open"]);
+  expect(how({ ...says("asks", { reached }), waiting: 1 }, read)).toEqual(["asks", "needs"]);
+});
+
 it("the thread the boss reads stays where it was until they leave it or answer", () => {
   const at = "2026-12-24T09:00:00Z";
   const read = { 2: 40 };
