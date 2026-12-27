@@ -605,6 +605,21 @@ impl Store {
         all.map(|f| Ok(serde_json::from_str(&f?)?)).collect()
     }
 
+    /// Recheck under the same lock as the copy: preparing a destination can take time.
+    pub fn begin_move<'a>(&self, source: &'a Message, to: &Group) -> Result<(rusqlite::Transaction<'_>, &'a Message)> {
+        let tx = self.conn.unchecked_transaction()?;
+        let from = self.group(source.group_id)?;
+        let current = self.message(from.id, source.id)?;
+        if from.project.unwrap_or(from.id) != to.project.unwrap_or(to.id)
+            || current.created_at != source.created_at
+            || current.sender != BOSS
+        {
+            bail!("the source of the move changed");
+        }
+        crate::work::check_unmoved(&current)?;
+        Ok((tx, source))
+    }
+
     /// A deleted destination can have both its chat and message IDs reused.
     pub fn moved_copy(&self, from: i64, id: i64, thread: i64, copy: i64) -> Result<Option<Group>> {
         let sql = "SELECT 1 FROM messages m JOIN groups g ON g.id = m.group_id JOIN groups src ON src.id = ?1
