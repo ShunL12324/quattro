@@ -109,6 +109,9 @@ export interface ThreadWork {
   /** While nobody is at work there: what holds up a blocked task of it, in the words of whoever reported it, else
    *  the task's title. Absent without one and from an older daemon. */
   blocked?: string | null;
+  /** The result its owner stated, while nothing new came after it: the work is finished, and the thread stays open
+   *  until the boss closes it. Absent without one and from an older daemon. */
+  reached?: { text: string; message: number; by: string; at: string } | null;
 }
 
 /** A diff, cut where it is very long, and how many lines all of it adds and removes: null for a merge, absent from
