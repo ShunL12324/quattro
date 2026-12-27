@@ -1,9 +1,9 @@
 import { Linter } from "eslint";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // @ts-expect-error ESM script without .d.ts
 import noNativeTitle from "../../scripts/eslint-no-native-title.mjs";
-import { tip, tipPosition } from "./tooltip";
+import { installTooltip, tip, tipPosition } from "./tooltip";
 
 function rect(left: number, top: number, width: number, height: number): DOMRect {
   return {
@@ -37,6 +37,37 @@ describe("tip()", () => {
     expect(tip(undefined)).toEqual({});
     expect(tip(null)).toEqual({});
     expect(tip("", { clipped: true })).toEqual({});
+  });
+});
+
+describe("a tip on keyboard focus", () => {
+  it("shows for a focus moved by Tab, not for one given back after Esc", () => {
+    vi.useFakeTimers();
+    HTMLElement.prototype.showPopover ??= () => {};
+    HTMLElement.prototype.hidePopover ??= () => {};
+    installTooltip();
+    const bubble = document.querySelector<HTMLElement>(".info-tip")!;
+    const shown = vi.spyOn(bubble, "showPopover").mockImplementation(() => {});
+    const button = document.createElement("button");
+    button.dataset.tip = "";
+    button.setAttribute("aria-description", "Actions");
+    button.getClientRects = () => [rect(0, 0, 20, 20)] as unknown as DOMRectList;
+    vi.spyOn(button, "matches").mockReturnValue(true);
+    document.body.append(button);
+    const focusAfter = (key: string) => {
+      button.blur();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      button.focus();
+      vi.runAllTimers();
+    };
+
+    focusAfter("Escape");
+    expect(shown).not.toHaveBeenCalled();
+    focusAfter("Tab");
+    expect(shown).toHaveBeenCalledOnce();
+
+    button.remove();
+    vi.useRealTimers();
   });
 });
 
