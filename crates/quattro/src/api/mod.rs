@@ -203,6 +203,8 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
         .route(&format!("{g}/tick"), post(tick))
+        .route(&format!("{g}/kept"), get(kept_notes).post(keep_note))
+        .route(&format!("{g}/cards/{{id}}/kept"), get(card_note))
         .route(&format!("{g}/cards/{{id}}/facts"), get(card_facts))
         .route(&format!("{g}/facts"), get(all_facts))
         .route(&format!("{g}/left"), get(left))

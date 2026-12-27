@@ -366,7 +366,8 @@ pub struct Wake<'a> {
     pub work: Vec<(i64, String, ThreadWork)>,
     /// For a thread's owner: the threads opened in the same turn as it (Store::opened_with).
     pub beside: Vec<String>,
-    /// For a lead in Headquarters who starts afresh: what it needs to know (crate::desk).
+    /// For a member who starts afresh: what it needs to know (crate::desk, for a lead in Headquarters)
+    /// and what it kept on its tasks (crate::kept).
     pub memory: Option<String>,
 }
 
