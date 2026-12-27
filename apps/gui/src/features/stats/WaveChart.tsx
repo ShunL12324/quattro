@@ -18,20 +18,22 @@ import { currentLocale } from "../../i18n";
 import { ENGINES } from "../../lib/api";
 import { type EngineStats, type StatsBucket, type TokenStats } from "../../lib/api";
 import {
+  addUsage,
   bezierAreaPath,
   bezierLinePath,
   buildAxisTicks,
   buildStackedWave,
-  cacheRead,
   easeStandard,
   engineColorVar,
   estimateTickWidth,
   formatCompact,
-  newTokens,
   niceCeiling,
   sampledAreaPath,
   sampledLinePath,
   sampleStackedWave,
+  totalTokens,
+  USAGE_PARTS,
+  zeroUsage,
 } from "./math";
 
 const SAMPLES = 128;
@@ -112,9 +114,9 @@ export function WaveChart({ data }: { data: TokenStats }) {
     return () => ro.disconnect();
   }, []);
 
-  // Only engines with reported new tokens contribute layers to the wave (largest at bottom).
+  // Only engines with reported tokens contribute layers to the wave (largest at bottom).
   const reportedEngines = useMemo<EngineStats[]>(
-    () => data.engines.filter((e) => newTokens(e.total) > 0),
+    () => data.engines.filter((e) => totalTokens(e.total) > 0),
     [data.engines],
   );
 
@@ -122,7 +124,7 @@ export function WaveChart({ data }: { data: TokenStats }) {
   const computed = useMemo(() => {
     const n = data.buckets.length;
     const rawLayers = reportedEngines.map((e) =>
-      Array.from({ length: n }, (_, i) => (e.series[i] ? newTokens(e.series[i]) : 0)),
+      Array.from({ length: n }, (_, i) => (e.series[i] ? totalTokens(e.series[i]) : 0)),
     );
     const curves = buildStackedWave(rawLayers);
     let peak = 0;
@@ -138,7 +140,7 @@ export function WaveChart({ data }: { data: TokenStats }) {
     ids.forEach((id, idx) => {
       tops[id] = sampled[idx];
     });
-    return { rawLayers, curves, peak, yMax, frame: { ids, tops } as FrameState };
+    return { rawLayers, curves, peak, yMax, frame: { ids, tops } };
   }, [data.buckets.length, reportedEngines]);
 
   // Interruptible direct-DOM rAF morph between previous and target wave frames.
@@ -336,12 +338,11 @@ export function WaveChart({ data }: { data: TokenStats }) {
       return {
         engine: e.engine,
         name: engineLabel(e.engine),
-        added: u ? newTokens(u) : 0,
-        cached: u ? cacheRead(u) : 0,
+        used: u ? totalTokens(u) : 0,
       };
     });
-    const anyReported = rows.some((r) => r.added > 0 || r.cached > 0);
-    return { heading, rows, anyReported };
+    const sum = reportedEngines.reduce((acc, e) => addUsage(acc, e.series[safeActiveIdx] ?? zeroUsage()), zeroUsage());
+    return { heading, rows, sum };
   }, [safeActiveIdx, data.buckets, data.bucket, data.range, reportedEngines, t]);
 
   // Measure the floating popover and check whether enough space exists above the plot
@@ -494,21 +495,27 @@ export function WaveChart({ data }: { data: TokenStats }) {
               role="status"
               aria-live="polite"
             >
-              <div className="stats-popover-time">{activeDetails.heading}</div>
-              {activeDetails.anyReported ? (
+              <div className="stats-popover-time">
+                <span>{activeDetails.heading}</span>
+                {totalTokens(activeDetails.sum) > 0 && <span>{formatCompact(totalTokens(activeDetails.sum))}</span>}
+              </div>
+              {totalTokens(activeDetails.sum) > 0 ? (
                 <div className="stats-popover-rows">
                   {activeDetails.rows.map((r) => (
                     <div key={r.engine} className="stats-popover-row">
                       <span className="stats-swatch" style={{ color: engineColorVar(r.engine) }} aria-hidden="true" />
                       <span className="stats-popover-name">{r.name}</span>
-                      <span className="stats-popover-new" aria-label={t("stats.newTokens")}>
-                        {formatCompact(r.added)}
-                      </span>
-                      <span className="stats-popover-cache">
-                        {t("stats.cacheShort", { amount: formatCompact(r.cached) })}
-                      </span>
+                      <span className="stats-popover-value">{formatCompact(r.used)}</span>
                     </div>
                   ))}
+                  <div className="stats-popover-parts">
+                    {USAGE_PARTS.map((part) => (
+                      <div key={part.key} className="stats-popover-row">
+                        <span className="stats-popover-name">{t(part.label)}</span>
+                        <span className="stats-popover-value">{formatCompact(activeDetails.sum[part.key])}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <div className="stats-popover-empty">{t("stats.bucketEmpty")}</div>

@@ -1500,11 +1500,12 @@ export interface Resources {
         "30d": "30 days";
         "all": "All";
       };
-      "newTokens": "New tokens";
-      "cacheRead": "Read from cache";
-      "tipNew": "New tokens: {{amount}}";
-      "tipBreakdown": "Input {{input}} · Cache write {{write}} · Output {{output}}";
-      "tipCache": "Read from cache: {{amount}}";
+      "allTokens": "All tokens";
+      "cacheRead": "Cache read";
+      "cacheWrite": "Cache write";
+      "newInput": "New input";
+      "output": "Output";
+      "tipLine": "{{label}}: {{amount}}";
       "allUnreported_one": "No token counts reported in this range ({{count}} turn).";
       "allUnreported_other": "No token counts reported in this range ({{count}} turns).";
       "someUnreported": "{{unreported}} of {{turns}} turns did not report token usage.";
@@ -1515,7 +1516,6 @@ export interface Resources {
       "perWeek": "wk";
       "peakLabel": "Peak {{amount}} / {{unit}}";
       "weekOf": "Week of {{date}}";
-      "cacheShort": "{{amount}} cached";
       "bucketEmpty": "No reported usage";
       "enginesHeading": "Engines";
       "modelsHeading": "Models";
@@ -1528,8 +1528,8 @@ export interface Resources {
       "turnsTip_one": "{{count}} turn";
       "turnsTip_other": "{{count}} turns";
       "turnsPartialTip": "{{turns}} turns ({{unreported}} not reported)";
-      "modelNotKept": "Model not kept";
-      "modelsSince": "Models are counted since {{date}}.";
+      "modelNotKept": "Earlier turns, model unknown";
+      "modelsSince": "Quattro has stored the model of each turn since {{date}}. Tokens from earlier turns are counted, but which model used them is not known.";
       "claudeSubagents": "Claude's subagents are not counted.";
       "headquarters": "Main thread";
       "emptyNeverTitle": "No usage recorded yet";
