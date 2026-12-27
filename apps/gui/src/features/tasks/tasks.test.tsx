@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
+import { stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskDetail } from "./TaskDetail";
 import { TaskRow } from "./TaskRow";
@@ -621,5 +622,101 @@ describe("Silver D6 tasks", () => {
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(scroller.scrollTop).toBe(640);
+    // Cancel so the kept draft for card #1 does not leak into later tests
+    act(() => page.querySelector<HTMLButtonElement>(".task-editor-foot button.ghost")!.click());
+  });
+
+  it("shows outcome, checkpoints, and result in the right order, deduplicates matching body lines, and keeps full text in the editor", async () => {
+    // Old cards without facts render no task-facts container
+    render(<TaskDetail card={CARDS[0]} />);
+    let page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".task-facts")).toBeNull();
+
+    // stripShownFacts edge cases: **Outcome:**, case-insensitive, second Outcome: kept, fenced code kept, mismatched kept
+    const rawBody = [
+      "**Outcome:** Fast search",
+      "Outcome: Second line stays",
+      "- [x] Done step",
+      "* [X] Uppercase X step",
+      "+ [ ] Open step",
+      "- [ ] Different wording stays",
+      "```md",
+      "Outcome: Fast search",
+      "- [x] Done step",
+      "```",
+      "Extra context",
+    ].join("\n");
+    const stripped = stripShownFacts(rawBody, {
+      outcome: "Fast search",
+      checkpoints: [
+        { text: "Done step", done: true, at: "2026-12-15T10:15:00Z" },
+        { text: "Uppercase X step", done: true, at: null },
+        { text: "Open step", done: false, at: null },
+      ],
+    });
+    expect(stripped).toContain("Outcome: Second line stays");
+    expect(stripped).toContain("- [ ] Different wording stays");
+    expect(stripped).toContain("```md\nOutcome: Fast search\n- [x] Done step\n```");
+    expect(stripped).toContain("Extra context");
+    expect(stripped).not.toContain("**Outcome:** Fast search");
+    expect(stripped).not.toContain("* [X] Uppercase X step");
+    expect(stripped).not.toContain("+ [ ] Open step");
+
+    // Running card with 0/3 checkpoints and a ~333-char outcome: full outcome shown, neutral 0/3 count (no %, no warning)
+    const longOutcome =
+      "Customers on mobile and desktop get ranked search results in under 80 ms across 50,000 catalog items while typing, older in-flight queries cancel cleanly so results never jump backwards, keyboard arrow selection stays intact after every keystroke, and the empty-query state returns to recent items with no extra round trip to the server.";
+    const runningWithFacts: Card = {
+      ...CARDS[0],
+      body: `Outcome: ${longOutcome}\n- [ ] Step one\n- [ ] Step two\n- [ ] Step three`,
+      outcome: longOutcome,
+      checkpoints: [
+        { text: "Step one", done: false, at: null },
+        { text: "Step two", done: false, at: null },
+        { text: "Step three", done: false, at: null },
+      ],
+    };
+    if (root) act(() => root!.unmount());
+    render(<TaskDetail card={runningWithFacts} />);
+    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".task-outcome-text")?.textContent).toBe(longOutcome);
+    const factsEl = page.querySelector<HTMLElement>(".task-facts")!;
+    expect(factsEl.querySelector(".board-count")?.textContent).toBe("0/3");
+    expect(factsEl.textContent).not.toContain("%");
+    expect(factsEl.querySelector(".warn, .bad")).toBeNull();
+
+    // Finished card: Result comes before Outcome and Checkpoints; empty-after-strip hides noBody; editor keeps raw body
+    const fullCardBody = "Outcome: Fast search\n- [x] Done step\n- [x] Null time step";
+    const doneWithFacts: Card = {
+      ...CARDS[2],
+      body: fullCardBody,
+      outcome: "Fast search",
+      checkpoints: [
+        { text: "Done step", done: true, at: "2026-12-15T10:15:00Z" },
+        { text: "Null time step", done: true, at: null },
+      ],
+      result: { text: "Merged and verified at 34 ms.", message: 901, by: "iris", at: "2026-12-15T10:30:00Z" },
+    };
+    if (root) act(() => root!.unmount());
+    render(<TaskDetail card={doneWithFacts} />);
+    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+
+    const resultEl = page.querySelector<HTMLElement>(".task-fact-result")!;
+    const blocks = [...page.querySelectorAll<HTMLElement>(".task-fact-block")];
+    expect(resultEl).toBeTruthy();
+    expect(blocks).toHaveLength(2);
+    expect(resultEl.compareDocumentPosition(blocks[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page.querySelectorAll(".task-checkpoint")).toHaveLength(2);
+    expect(page.querySelectorAll(".task-check-at")).toHaveLength(1);
+    expect(page.querySelector(".task-summary")).toBeNull();
+
+    // Clicking View in chat closes task page to jump to result.message
+    act(() => resultEl.querySelector<HTMLButtonElement>("button")!.click());
+    expect(closeTaskSpy).toHaveBeenCalled();
+
+    // Opening editor still shows the complete raw body
+    const moreBtn = page.querySelector<HTMLButtonElement>(".page-tools button[aria-haspopup=menu]")!;
+    act(() => moreBtn.click());
+    act(() => page.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
+    expect(page.querySelector<HTMLTextAreaElement>(".task-editor textarea")!.value).toBe(fullCardBody);
   });
 });

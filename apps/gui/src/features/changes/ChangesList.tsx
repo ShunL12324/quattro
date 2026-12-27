@@ -151,6 +151,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
               const { name, dir } = splitPath(f.path);
               const fileDiff: OpenDiff = {
                 key: itemKey,
+                oneFile: true,
                 title: () => name,
                 sub: () =>
                   [dir, r.branch || r.name, statusLetter(f.status) === "U" && i18n.t("changes:mergeStatus.conflict")]

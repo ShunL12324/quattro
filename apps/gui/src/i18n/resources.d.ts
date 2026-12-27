@@ -291,6 +291,8 @@ export interface Resources {
     "space": {
       "title": "Members at work";
       "back": "All threads";
+      "goal": "The goal waits longest for “{{step}}”";
+      "stuck": "“{{step}}” is blocked";
       "holds": "“{{thread}}” waits for this";
       "shares_one": "{{count}} file shared with “{{thread}}”";
       "shares_other": "{{count}} files shared with “{{thread}}”";
@@ -301,17 +303,12 @@ export interface Resources {
       "count_other": "{{done}} of {{count}} steps finished";
       "past_one": "{{count}} finished";
       "past_other": "{{count}} finished";
-      "then": "Then: {{step}}";
-      "more_one": "{{count}} more";
-      "more_other": "{{count}} more";
       "others_one": "{{count}} other thread waits for you";
       "others_other": "{{count}} other threads wait for you";
-      "held": {
-        "ask": "“{{step}}” waits for you";
-        "bad": "“{{step}}” is blocked";
-        "handed": "“{{step}}” is handed in and not accepted yet";
-        "long": "Holds up the goal: {{step}}";
-      };
+      "far": "{{done}} of {{total}}";
+      "steps_one": "{{done}} of {{count}} step";
+      "steps_other": "{{done}} of {{count}} steps";
+      "calls": "“{{thread}}” waits for you";
     };
   };
   "changes": {
@@ -862,7 +859,7 @@ export interface Resources {
     "newFolderHint": "Folder name, then Enter";
     "selected_one": " selected";
     "selected_other": " selected";
-    "moveIn": "Move in";
+    "moveIn": "Move";
     "discard": "Remove";
     "allThere": "Everything picked is already in this folder";
     "movedN_one": "Moved {{count}} item";
@@ -1557,6 +1554,9 @@ export interface Resources {
       "created": "Created";
       "updated": "Updated";
       "finished": "Finished";
+      "outcome": "Outcome";
+      "checkpoints": "Checkpoints";
+      "result": "Result";
     };
     "noBody": "No description yet";
     "whyDropped": "Why it was dropped";

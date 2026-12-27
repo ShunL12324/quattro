@@ -5,28 +5,35 @@ import { reduced } from "../../design/motion";
 let clock = 0;
 let step = 0;
 let busy = false;
+let alive = false;
 let cut = false;
+// (asked once per picture: it reads the page, and every spring wants to know)
+let off = reduced();
 const speeds = new WeakMap<object, Record<string, number>>();
 
 export const time = () => clock;
-export const moving = () => busy;
+export const moving = () => busy || alive;
 /** Something moves that is not a spring: keep drawing. */
 export const stir = () => void (busy = true);
+/** Somebody moves in their place. */
+export const live = () => void (alive = true);
 /** Without movement everything is at its end at once. */
-export const still = () => cut || reduced();
+export const still = () => cut || off;
 /** Still waiting for its moment; without movement nothing waits. */
 export const before = (t: number) => !still() && clock < t;
 
 export function tick(seconds: number) {
   step = seconds;
   clock += seconds;
-  busy = false;
+  off = reduced();
+  busy = alive = false;
 }
 /** Runs `f` without the way there. */
 export function instantly(f: () => void) {
+  const was = cut;
   cut = true;
   f();
-  cut = false;
+  cut = was;
 }
 
 type Keys<T> = { [K in keyof T]-?: T[K] extends number | undefined ? K : never }[keyof T] & string;

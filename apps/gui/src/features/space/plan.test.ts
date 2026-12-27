@@ -7,7 +7,7 @@ const job = (id: number, state: Job["state"], ...after: number[]): Job => ({
   ...{ id, title: `Step ${id}`, who: "", state, says: "", after },
 });
 const panel: Panel = { w: 600, h: 490, top: 80, low: 120 };
-const words = new Map<number, number>();
+const words = () => undefined;
 const lay = (jobs: Job[], before?: Before, size = panel) => arrange(routeOf(jobs, true), words, size, before);
 /** Two chains of work, and one step that both lead to. */
 const plan = () => [
@@ -50,6 +50,21 @@ test("finished steps that nothing waits for any more are one stone, and still co
   const route = routeOf([job(1, "done"), job(2, "done", 1), job(3, "done", 2), job(4, "run", 3)], true);
   expect([...route.steps.keys()].sort()).toEqual([PAST, 3, 4]);
   expect([route.done, route.total]).toEqual([3, 4]);
+});
+
+test("what was drawn when the last step was finished still stands, with its path to the goal", () => {
+  const jobs = (last: Job["state"]) => [job(1, "done"), job(2, "done", 1), job(3, "done", 2), job(4, last, 3)];
+  const as = routeOf(jobs("run"), true);
+  const route = routeOf(jobs("done"), true, false, as);
+  expect([...route.steps.keys()].sort()).toEqual([...as.steps.keys()].sort());
+  expect(route.ways.map((w) => w.key).sort()).toEqual(as.ways.map((w) => w.key).sort());
+  expect([route.done, route.total]).toEqual([4, 4]);
+});
+
+test("a finished task that is opened again, after all were one stone, is laid out as if it were new", () => {
+  const jobs = (last: Job["state"]) => [job(1, "done"), job(2, "done", 1), job(3, "done", 1), job(4, last, 2, 3)];
+  const before = lay(jobs("done"), lay(jobs("run")));
+  expect(spots(lay(jobs("run"), before))).toEqual(spots(lay(jobs("run"))));
 });
 
 test("each row is nearer to the goal than what it waits for, and no two steps of a row lie over each other", () => {
@@ -122,4 +137,15 @@ test("when steps are dropped, what is left is laid out as if it were new", () =>
   const jobs = [...plan(), job(7, "", 6)];
   const left = without(jobs, (s) => s.id === 3 || s.id === 6);
   expect(spots(lay(left, lay(jobs)))).toEqual(spots(lay(left)));
+});
+
+test("whoever stands at the goal has room above it", () => {
+  const route = routeOf(plan(), true);
+  const above = (met: boolean) => {
+    const { plan: at } = arrange({ ...route, met }, words, panel);
+    const goal = at.nodes.get(GOAL)!;
+    return (goal.z + at.d / 2) / goal.k ** 0.8;
+  };
+  expect(above(true)).toBeGreaterThan(108 * 1.3);
+  expect(above(true)).toBeGreaterThan(above(false));
 });

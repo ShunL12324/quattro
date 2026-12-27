@@ -34,14 +34,15 @@ function renderLine(line: DiffLine | null, side: "unified" | "left" | "right", k
   );
 }
 
-export function Diff({ parsed, view }: { parsed: ParsedDiff; view: View }) {
+/** `names`: a single file is named over its lines too (several always are). */
+export function Diff({ parsed, view, names }: { parsed: ParsedDiff; view: View; names: boolean }) {
   const { t } = useTranslation("changes");
   const side = view === "before" || view === "after" ? view : null;
   const [expandedFor, setExpandedFor] = useState<ParsedDiff | null>(null);
   const showAll = expandedFor === parsed;
 
   const hasChanges = parsed.added > 0 || parsed.removed > 0;
-  const showFileHeads = parsed.files > 1;
+  const showFileHeads = names || parsed.files > 1;
 
   const singleLines = useMemo(() => {
     if (!side) return [];
@@ -56,7 +57,24 @@ export function Diff({ parsed, view }: { parsed: ParsedDiff; view: View }) {
   const hasLines = parsed.items.some((it) => it.type === "line");
 
   if (!hasLines) {
-    return <PaneState text={t("noDiff")} />;
+    // (a picture or another file git cannot show by lines still has its name)
+    const named = showFileHeads ? parsed.items.filter((it) => it.type === "file") : [];
+    return (
+      <>
+        {named.length > 0 && (
+          <div className="diff-scroll">
+            <div className="diff-lines">
+              {named.map((it) => (
+                <div key={it.path} className="diff-file-head">
+                  {it.path}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        <PaneState text={t("noDiff")} />
+      </>
+    );
   }
 
   const sideBySide = view === "split" && hasChanges;

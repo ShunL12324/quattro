@@ -4,23 +4,23 @@ import { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } from "
 
 import type { Act } from "../office/live/acts";
 import { drawArrows, type Ways } from "./arrows";
-import { type Box, clamp, Eye, fit, type View } from "./camera";
+import { clamp, Eye, fit, give, PASSING, RESTING, type View, within } from "./camera";
 import { PALETTE, reflections } from "./glass";
-import { type Air, arrange, type Memory, type Shape } from "./layout";
+import { arrange, type Lot, type Memory, type Shape } from "./layout";
+import { Loop } from "./loop";
 import type { Model } from "./model";
 import { ease, instantly, moving, put, still, tick } from "./motion";
-import { headBox, Names, type Say } from "./names";
-import { arrange as lay, MARGIN, PAST, routeOf } from "./plan";
+import { headBox, named, Names, type Say } from "./names";
+import { arrange as lay, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
 import { ROUTE } from "./route";
 import { world } from "./shaders";
 import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
 
-const CLOSE = Math.log(1.55);
 const CLOSEST = Math.log(4);
-/** The map of a thread is laid out for this many pixels a unit at most. */
-const LARGEST = 1.25;
 /** Narrower than this, the threads stand in one column. */
 const SLIM = 480;
+/** How far the map gives, in pixels, where it cannot be moved any further. */
+const GIVE = 40;
 
 export interface Calls {
   dark: boolean;
@@ -78,7 +78,11 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   let edges = new Map<number, { top: number; low: number }>();
   /** The threads whose finished stretch was opened. */
   const unfolded = new Set<number>();
-  let kept: Memory = { at: new Map() };
+  /** The threads where somebody is glad about a finished task, or on the way from it, as they were before. */
+  const held = new Map<number, Route>();
+  const fresh = (): Memory => ({ at: new Map(), cols: 0, rows: 0 });
+  let kept = fresh();
+  let lot: Lot | undefined;
   let shape = "";
   const ways: Ways = new Map();
   /** How wide for its height the panel was when the threads got their places. */
@@ -99,24 +103,20 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 
   // ------------------------------------------------------------------------------------------------- the picture
 
-  let asked = 0;
   let dirty = false;
-  let last = 0;
+  const loop = new Loop((seconds) => draw(seconds));
   function wake() {
     dirty = true;
-    if (!asked && size.w) asked = requestAnimationFrame(frame);
+    loop.ask();
   }
-  function frame(now: number) {
-    asked = 0;
-    // (after a rest the first step is as long as any other)
-    const step = now - last > 100 ? 1000 / 60 : Math.min(50, now - last);
-    last = now;
-    draw(step / 1000);
-  }
-  function draw(seconds: number) {
-    if (!model || !size.w) return;
+  /** `whole`: the words are there at once too. */
+  function draw(seconds: number, whole = false) {
+    if (!model || !loop.shown) return;
     dirty = false;
     frames++;
+    const done = [...held.keys()].filter((id) => !things.busy(id));
+    for (const id of done) held.delete(id);
+    if (done.length) put3d(false);
     tick(seconds);
     const n = place();
     renderer.render(scene, eye.cam);
@@ -124,10 +124,17 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const zones = live();
     const middle = () => zones.reduce((a, b) => (off(b) < off(a) ? b : a));
     const titled =
-      n.focus ?? (zones.length === 1 ? zones[0] : mode === "free" && middle().open > 0.6 ? middle() : null);
-    names.draw(n, things, model.links, say, size, titled, zones.length > 1 && (mode === "free" || !!n.focus));
-    drawArrows(pen, n, things, model.links, names.words, ways, apart.whole, apart.alone);
-    if ((moving() || dirty) && !asked) asked = requestAnimationFrame(frame);
+      n.focus ??
+      (zones.length === 1 ? zones[0] : mode === "free" && zones.length && middle().open > 0.6 ? middle() : null);
+    const back = zones.length > 1 && (mode === "free" || !!n.focus);
+    const { links } = model;
+    const words = () => {
+      names.draw(n, things, links, say, size, titled, back, lot!.words);
+      drawArrows(pen, n, things, links, names.words, ways, apart.whole, apart.alone);
+    };
+    if (whole) instantly(words);
+    else words();
+    if (moving() || dirty) loop.ask();
   }
   const off = (h: Thread) => Math.hypot(h.x - view.x, h.z - view.z);
 
@@ -146,7 +153,19 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const u = ground.material.uniforms;
     u.e.value.copy(eye.cam.position);
     u.r.value = eye.far;
-    const n: Now = { eye, view, goal, all, focus, hovered, P, R: ROUTE[dark ? "dark" : "light"], fog: far, dark };
+    const n: Now = {
+      eye,
+      view,
+      goal,
+      all,
+      focus,
+      hovered,
+      P,
+      R: ROUTE[dark ? "dark" : "light"],
+      fog: far,
+      dark,
+      doing: say.doing,
+    };
     things.step(n);
     return n;
   }
@@ -161,8 +180,11 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 
   // -------------------------------------------------------------------------------------------------- the camera
 
-  const room = (zone: Model["zones"][number], route: Thread["plot"]["route"], open = false) =>
-    names.room(zone, route, say, size.w, size.h, model!.zones.length > 1, open);
+  const room = (zone: Model["zones"][number], route: Thread["plot"]["route"]) => {
+    const { zones, links } = model!;
+    const because = names.why(zone.id, route, (id) => zones.find((z) => z.id === id)?.name, links, say);
+    return names.room(zone, route, because, say, size.w, size.h, zones.length > 1);
+  };
   /** The views that show each thread, and all of them; then goes on to the one wanted. */
   function refit() {
     const zones = live();
@@ -170,21 +192,14 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     for (const h of zones) {
       const { k, x, z } = h.to;
       const { plan } = h.plot;
-      // (a list opened by the boss covers nothing of the map either)
-      const { top, low } = names.opened(h.id) ? room(h.zone, h.plot.route, true) : edges.get(h.id)!;
+      const { top, low } = edges.get(h.id)!;
       // (a low panel shows from what there is to do now to the goal)
       const d = plan.low ? plan.front + plan.d / 2 : plan.d;
       const at = { x, z: z + ((d - plan.d) / 2) * k, w: plan.w * k, d: d * k };
       h.fit = fit(probe, [at], size, Math.log(LARGEST / k), [MARGIN, top, MARGIN, low]);
     }
-    all = zones.length === 1 ? zones[0].fit : whole(zones.map((h) => h.to));
+    all = zones.length === 1 ? zones[0].fit : lot?.view;
     aim();
-  }
-  /** The view of all of them, with room for the names in front of the nearest ones. */
-  function whole(places: { x: number; z: number; w: number; d: number }[]) {
-    const [side, low] = [Math.min(46, size.w * 0.09), size.h < 420];
-    const edge: Box = [side, low ? 10 : 28, side, (low ? 40 : 76) * names.k];
-    return fit(probe, places, size, CLOSE, edge);
   }
   function aim() {
     const to = mode === "free" ? undefined : (focused()?.fit ?? all);
@@ -194,22 +209,21 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   function go(id: number | null) {
     want = id;
     mode = "follow";
-    if (names.less()) refit();
-    else aim();
+    aim();
   }
   function back() {
     if (mode !== "free" && !focused()) return;
     mode = "out";
-    if (names.less()) refit();
-    else aim();
+    aim();
   }
-  function keep() {
-    const zones = live().map((h) => h.to);
-    const edge = (k: "x" | "z", r: "w" | "d", side: number) =>
-      (side > 0 ? Math.max : Math.min)(...zones.map((p) => p[k] + (side * p[r]) / 2));
-    goal.x = clamp(goal.x, edge("x", "w", -1), edge("x", "w", 1));
-    goal.z = clamp(goal.z, edge("z", "d", -1), edge("z", "d", 1));
-  }
+  /** The nearest place the view may stay at: where everything is in sight, there is no other. */
+  const near = (v: View, seen: number) => (whole() ? all! : within(v, spots(), size, seen));
+  const whole = () => mode !== "free" && (!focused() || live().length === 1);
+  const spots = () => live().map((h) => h.to);
+  const keep = (seen: number) => {
+    const { x, z } = near(goal, seen);
+    Object.assign(goal, { x, z });
+  };
   function zoom(by: number, x: number, y: number) {
     if (!all) return;
     const s = clamp(goal.s + by, all.s - 0.12, CLOSEST);
@@ -226,7 +240,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     }
     goal.s = s;
     mode = "free";
-    keep();
+    keep(PASSING);
     wake();
   }
 
@@ -236,7 +250,9 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const n = { eye, view } as Now;
     const inside = ([x0, y0, x1, y1]: number[], up = 0) => x > x0 && x < x1 && y > y0 - up && y < y1;
     const front = <T extends { z: number }>(list: T[]) => list.sort((a, b) => b.z - a.z)[0] as T | undefined;
-    const people = [...things.people.values()].filter((o) => o.live && o.at && o.h.open > 0.5 && inside(headBox(o, n)));
+    const people = [...things.people.values()].filter(
+      (o) => o.live && o.at && (o.h.open > 0.5 || named(o)) && inside(headBox(o, n)),
+    );
     if (people.length) return people.sort((a, b) => b.at![2] - a.at![2])[0];
     const over = [...things.steps()].filter((o) => {
       if (o.h.open < 0.5) return false;
@@ -322,24 +338,38 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     if (!grab?.p) return;
     if (!moved) {
       if (Math.hypot(x - grab.x, y - grab.y) < 5) return;
+      if (!all) return;
       take(e.pointerId);
-      goal.s = view.s;
+      if (!whole()) {
+        mode = "free";
+        goal.s = view.s;
+      }
     }
     probe.look(view);
     const p = probe.floor(x, y);
     if (!p) return;
-    goal.x = view.x + grab.p.x - p.x;
-    goal.z = view.z + grab.p.z - p.z;
-    mode = "free";
-    keep();
-    put(view, "x", goal.x);
-    put(view, "z", goal.z);
+    const [x1, z1] = [view.x + grab.p.x - p.x, view.z + grab.p.z - p.z];
+    const end = near({ x: x1, z: z1, s: view.s }, PASSING);
+    const scale = Math.exp(view.s);
+    const [dx, dz] = give(x1 - end.x, z1 - end.z, GIVE / scale);
+    Object.assign(goal, { x: end.x + dx, z: end.z + dz });
+    // (the hand holds it; what is further than the hand went, over a wide gap to the next thread, it glides)
+    const step = Math.hypot(x - before[0][0], y - before[0][1]);
+    if (Math.hypot(goal.x - view.x, goal.z - view.z) * scale < 2 * step + 12) {
+      put(view, "x", goal.x);
+      put(view, "z", goal.z);
+    }
     wake();
   });
   const drop = (e: PointerEvent) => {
     fingers.delete(e.pointerId);
     grab = null;
-    if (!fingers.size) delete host.dataset.grabbing;
+    if (fingers.size) return;
+    delete host.dataset.grabbing;
+    if (!moved || !all) return;
+    // (let go, it glides back to where it may stay)
+    keep(RESTING);
+    wake();
   };
   on("pointerup", drop);
   on("pointercancel", drop);
@@ -354,17 +384,14 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       }
       const target = e.target as Element;
       if (names.home(target)) {
-        names.less();
         mode = "out";
         want = null;
-        refit();
+        aim();
         return calls.onThread(null);
       }
-      if (names.more(target)) return refit();
-      const word = names.of(target);
+      const word = names.leads(target) ?? names.of(target);
       const x = word ?? under(...spot(e));
       if (x) choose(x, e, !!word);
-      else if (names.less()) refit();
     },
     { capture: true },
   );
@@ -382,52 +409,30 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 
   // ------------------------------------------------------------------------------------------------ size and light
 
-  /** Places for all of them: as large as they get in this panel with room for their names. */
-  function settleDown(shapes: Shape[], links: Model["links"]) {
-    const [tall, wide] = size.h < 420 ? [36, 116] : [64, size.w < SLIM ? 110 : 140];
-    let air: Air = { gap: 330, name: 300, deep: 2.5 };
-    let best = -1;
-    for (let i = 0; i < 7; i++) {
-      const memory: Memory = { at: new Map(), air };
-      const { s, fill } = whole([...arrange(shapes, links, memory, size).values()]);
-      const px = Math.exp(s);
-      const [gap, name] = [tall / (px * 0.5), wide / (px * 0.9)];
-      const good = px * Math.min(1, air.gap / gap) * Math.min(1, air.name / name);
-      if (good > best) {
-        best = good;
-        kept = memory;
-      }
-      air = {
-        gap: clamp((air.gap + gap) / 2, 60, 1100),
-        name: clamp((air.name + name) / 2, 160, 900),
-        deep: clamp(air.deep * (fill < 0.8 ? 1.3 : 0.9), 0.8, 9),
-      };
-    }
-  }
   /** The map of each thread for this panel; one that was there is only changed where it has to be. */
   function mapped({ zones }: Model): Maps {
     return new Map(
       zones.map((zone) => {
-        const { id, steps, goal } = zone;
-        const route = routeOf(steps, goal !== null, unfolded.has(id));
-        // (one line less below is no reason to move everything)
-        const [edge, was] = [room(zone, route), edges.get(id)];
-        if (was && was.low > edge.low && was.low - edge.low < size.h / 5) edge.low = was.low;
+        const { id, steps, goal, people } = zone;
+        const route = routeOf(steps, goal !== null, unfolded.has(id), held.get(id));
+        route.met = route.goal && people.some(({ at }) => at === null || !route.steps.has(at));
+        const edge = room(zone, route);
         edges.set(id, edge);
-        const at = lay(route, names.needs(route, say), { ...size, ...edge, text: names.k }, maps.get(id)?.at);
+        const at = lay(route, names.needs(id, route, say), { ...size, ...edge, text: names.k }, maps.get(id)?.at);
         return [id, { route, at }];
       }),
     );
   }
   function put3d(first: boolean) {
-    if (!model || !size.w) return;
+    if (!model || !loop.shown) return;
     maps = mapped(model);
-    const shapes = model.zones.map(({ id, goal, steps }): Shape => {
-      const { w, d } = maps.get(id)!.at.plan;
-      return { id, w, d, work: steps.length > 0, loose: goal === null };
+    const shapes = model.zones.map((zone): Shape => {
+      const { route, at } = maps.get(zone.id)!;
+      const lines = (w: number) => names.told(zone, route, w, 4, "", say).lines;
+      return { id: zone.id, w: at.plan.w, d: at.plan.d, s: at.s, people: zone.front.length, lines };
     });
-    if (!kept.at.size && shapes.length > 1) settleDown(shapes, model.links);
-    const places = arrange(shapes, model.links, kept, size);
+    lot = arrange(shapes, model.links, kept, size, names.k, probe);
+    const { places } = lot;
     things.set(model, places, maps);
     if (hovered && (hovered.kind === "job" ? hovered.out : !hovered.live)) hovered = null;
     const is = JSON.stringify([...places]);
@@ -440,7 +445,14 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   }
   function resize() {
     const [w, h] = [host.clientWidth, host.clientHeight];
-    if (!w || !h) return;
+    if (!w || !h) {
+      // (`size` stays: a panel that comes back as it was keeps its arrangement)
+      loop.hide();
+      hovered = null;
+      return;
+    }
+    const back = !loop.shown;
+    loop.show();
     const turn = aspect ? w / h / aspect : 1;
     // (the list below gets a line more or less just when something moves here: that goes on)
     const same = !!size.w && w === size.w;
@@ -458,13 +470,18 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     // a panel of another shape gets its own arrangement
     if (other) {
       edges = new Map();
-      kept = { at: new Map() };
+      kept = fresh();
       maps = new Map();
+      held.clear();
     }
     shape = "";
-    put3d(other || !same);
+    // (what happened while nobody saw it is not played now: everything is where it belongs)
+    if (back) {
+      held.clear();
+      instantly(() => put3d(true));
+    } else put3d(other || !same);
     // (a canvas that changes its size is empty: it is filled before anybody sees it)
-    draw(0);
+    draw(0, back);
   }
   function light() {
     const P = PALETTE[dark ? "dark" : "light"];
@@ -473,7 +490,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     ground.material.uniforms.n.value.set(P.near);
     sun.intensity = P.sun;
     sky.intensity = P.sky;
-    host.style.setProperty("--space-air", P.far);
+    host.style.setProperty("--space-air", P.far.getStyle());
     wake();
   }
   light();
@@ -485,6 +502,11 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     set(next) {
       const first = !model?.zones.length;
       model = next;
+      if (!loop.shown) return;
+      for (const zone of next.zones) {
+        const map = maps.get(zone.id);
+        if (map && things.glad(zone).length) held.set(zone.id, map.route);
+      }
       put3d(first);
     },
     say(next) {
@@ -498,6 +520,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       go(id);
     },
     act(act) {
+      if (!loop.shown) return;
       for (const to of act.to) things.hand(act.who, to);
       wake();
     },
@@ -509,7 +532,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     stop() {
       over.abort();
       watch.disconnect();
-      cancelAnimationFrame(asked);
+      loop.hide();
       things.dispose();
       ground.material.dispose();
       env.dispose();

@@ -86,6 +86,8 @@ export interface Shares {
 export interface ThreadWork {
   /** What is to come out of it; "" until the owner or the boss says so. */
   goal: string;
+  /** The same in one sentence, as the goal says it; null when it does not, absent from an older daemon. */
+  outcome?: string | null;
   /** The member who answers for it (the thread's `is_lead` member). */
   owner: string;
   state: ThreadState;
@@ -240,6 +242,13 @@ export interface Card {
   body: string;
   /** A done card of a group's list comes without its body (`light`): `body` is empty, `card()` has it. */
   body_left_out?: boolean;
+  /** What people have when it is done, in one sentence, and what they can see come true on the way: read out of
+   *  the body, also when that is left out. Null / empty when it says none; absent from an older daemon. */
+  outcome?: string | null;
+  checkpoints?: { text: string; done: boolean; at: string | null }[];
+  /** What came of it: the first line of the message that handed it in, plain. Null until then, and once it is
+   *  sent back, taken up again or dropped. */
+  result?: { text: string; message: number; by: string; at: string } | null;
   status: CardStatus;
   flags: CardFlag[];
   assignee: string | null;

@@ -57,6 +57,7 @@ export function DiffPage({
   title,
   sub,
   commits,
+  oneFile = false,
   more = [],
 }: {
   back: string;
@@ -67,6 +68,8 @@ export function DiffPage({
   sub: string;
   /** The commits it is made of, when there are several. */
   commits?: Commit[];
+  /** The title is the file's name; else each file is named over its lines. */
+  oneFile?: boolean;
   /** What else can be done with it, in the menu under the views. */
   more?: Action[];
 }) {
@@ -125,7 +128,7 @@ export function DiffPage({
       {error ? (
         <PaneState text={t("linesFailed")} error={error} onRetry={detail.retry} />
       ) : parsed ? (
-        <Diff parsed={parsed} view={isOneSided(parsed) ? "join" : view} />
+        <Diff parsed={parsed} view={isOneSided(parsed) ? "join" : view} names={!oneFile} />
       ) : (
         <PaneState loading text={t("linesLoading")} />
       )}
@@ -157,6 +160,7 @@ export function DiffReader({
       title={open.title()}
       sub={open.sub()}
       commits={open.commits}
+      oneFile={open.oneFile}
       more={
         // a paired computer's folders are not on this one
         open.reveal && inTauri && !isRemote(groupId)

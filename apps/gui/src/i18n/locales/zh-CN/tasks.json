@@ -8,7 +8,10 @@
   "facts": {
     "created": "创建",
     "updated": "更新",
-    "finished": "完成"
+    "finished": "完成",
+    "outcome": "预期结果",
+    "checkpoints": "检查点",
+    "result": "结果"
   },
   "noBody": "还没有说明",
   "whyDropped": "放弃的原因",

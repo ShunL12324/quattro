@@ -21,8 +21,10 @@ import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { MarkdownBody } from "../chat/Markdown";
 import { DetailPage } from "../panel/DetailPage";
+import { SHOW_TASK_FACTS, stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { relatedText } from "./stage";
+import { TaskCheckpoints, TaskOutcome, TaskResult } from "./TaskFacts";
 import { CardLinks } from "./TaskLinks";
 import { TaskRow } from "./TaskRow";
 import { usePart } from "./usePart";
@@ -280,8 +282,17 @@ export function TaskDetail({ card }: { card: Card }) {
 
   const failedTurn = findFailedTurn(card, messages);
 
+  const shownResult = SHOW_TASK_FACTS.result && card.result?.text?.trim() ? card.result : null;
+  const shownOutcome = SHOW_TASK_FACTS.outcome && card.outcome?.trim() ? card.outcome.trim() : null;
+  const shownCheckpoints = SHOW_TASK_FACTS.checkpoints && card.checkpoints?.length ? card.checkpoints : undefined;
+  const hasFacts = !!(shownResult || shownOutcome || shownCheckpoints);
+  const displayBody = useMemo(
+    () => stripShownFacts(card.body, { outcome: shownOutcome, checkpoints: shownCheckpoints }),
+    [card.body, shownOutcome, shownCheckpoints],
+  );
+
   const hasHolds = !!(askHold || openHold || failedTurn || waiting.length > 0);
-  const hasOtherContent = hasHolds || kids.length > 0 || !!(card.dropped && dropped) || done;
+  const hasOtherContent = hasHolds || hasFacts || kids.length > 0 || !!(card.dropped && dropped) || done;
 
   const handOverChildren: Action[] = members.map((m) => ({
     id: `assign-${m.name}`,
@@ -564,12 +575,21 @@ export function TaskDetail({ card }: { card: Card }) {
           </section>
         )}
 
-        {!edit && (card.body.trim() || bodyMissing || !hasOtherContent) && (
+        {!edit && hasFacts && (
+          <div className="task-facts">
+            {done && <TaskResult result={shownResult} onOpenMessage={jumpToMessage} />}
+            <TaskOutcome outcome={shownOutcome} />
+            <TaskCheckpoints checkpoints={shownCheckpoints} names={names} />
+            {!done && <TaskResult result={shownResult} onOpenMessage={jumpToMessage} />}
+          </div>
+        )}
+
+        {!edit && (displayBody.trim() || bodyMissing || !hasOtherContent) && (
           <div className="task-summary">
-            {card.body.trim() ? (
+            {displayBody.trim() ? (
               <Fold>
                 <div className="md">
-                  <MarkdownBody text={card.body} names={names} />
+                  <MarkdownBody text={displayBody} names={names} />
                 </div>
               </Fold>
             ) : bodyMissing ? (
