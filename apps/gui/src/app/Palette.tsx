@@ -220,7 +220,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       label: shownName(m.name),
       detail: m.title || (m.is_lead ? undefined : m.role),
       badge: m.is_lead ? t("common:role.lead") : kind.member,
-      showBadge: !!m.is_lead,
+      showBadge: m.is_lead,
       run: () => actions.openMember(m.name),
     }));
     const tasks: Item[] = cards.map((c) => ({

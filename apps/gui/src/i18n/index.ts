@@ -26,7 +26,7 @@ export type Locale = (typeof LOCALES)[number]["code"];
 export type LocalePref = Locale | "system";
 
 /** Areas of the app, one text file each. */
-export const NAMESPACES = [
+const NAMESPACES = [
   "common",
   "app",
   "settings",
@@ -41,7 +41,6 @@ export const NAMESPACES = [
   "notices",
   "errors",
 ] as const;
-export type Namespace = (typeof NAMESPACES)[number];
 
 /** Used for anything a locale lacks (the check keeps that from happening in a release). */
 const FALLBACK: Locale = "en";

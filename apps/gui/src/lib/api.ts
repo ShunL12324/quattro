@@ -69,8 +69,23 @@ export const RUNS_PAGE = 20;
 
 /** An error's text, in the language in use (keep the error, call this when rendering). A request
  * that never reached the daemon reads as such, not as the browser's "Failed to fetch". */
-export const errorText = (e: unknown): string =>
-  unreachable(e) ? unreachableError().message : e instanceof Error ? e.message : String(e ?? "");
+export const errorText = (e: unknown): string => {
+  if (unreachable(e)) return unreachableError().message;
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  if (typeof e === "number" || typeof e === "boolean") return String(e);
+  if (e && typeof e === "object") {
+    const rec = e as Record<string, unknown>;
+    if (typeof rec.message === "string") return rec.message;
+    if (typeof rec.error === "string") return rec.error;
+    try {
+      return JSON.stringify(e);
+    } catch {
+      return "";
+    }
+  }
+  return "";
+};
 
 /**
  * Whether a request failed because the daemon could not be reached (it is restarting, handing over
@@ -80,7 +95,7 @@ export const errorText = (e: unknown): string =>
 export const unreachable = (e: unknown): boolean => e instanceof TypeError;
 
 /** A change the daemon could not take because it was unreachable, said in the app's language. */
-export const unreachableError = () =>
+const unreachableError = () =>
   new ApiError("daemon_unreachable", {}, "Can't reach the daemon; it is reconnecting. Try again in a moment.");
 
 /** How soon a lost event stream is opened again, at the daemon's current address. */
@@ -120,8 +135,20 @@ export class ApiError extends Error {
   /** From an error body: `{ error, code?, params? }` as JSON, or plain text. */
   static from(body: string, status?: number): ApiError {
     try {
-      const v = JSON.parse(body);
-      if (v && typeof v === "object") return new ApiError(v.code ?? null, v.params ?? {}, v.error ?? body, status);
+      const v: unknown = JSON.parse(body);
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        const rec = v as Record<string, unknown>;
+        const params =
+          rec.params && typeof rec.params === "object" && !Array.isArray(rec.params)
+            ? (rec.params as Record<string, unknown>)
+            : {};
+        return new ApiError(
+          typeof rec.code === "string" ? rec.code : null,
+          params,
+          typeof rec.error === "string" ? rec.error : body,
+          status,
+        );
+      }
     } catch {
       // plain text
     }
@@ -154,7 +181,8 @@ export async function connect(): Promise<Daemon> {
   const port = q.get("daemon");
   const token = q.get("token");
   if (port && /^\d+$/.test(port)) return { url: `http://127.0.0.1:${port}`, token };
-  return { url: import.meta.env.VITE_QUATTRO_URL ?? "http://127.0.0.1:47821", token };
+  const envUrl: unknown = import.meta.env.VITE_QUATTRO_URL;
+  return { url: typeof envUrl === "string" ? envUrl : "http://127.0.0.1:47821", token };
 }
 
 export class Api {
@@ -203,9 +231,11 @@ export class Api {
   /** Sends a read again until the daemon answers: after a short pause, then less often, at the
    * daemon's current address (a new daemon may listen elsewhere); gives up after a while. */
   private async whenBack(send: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
+    const abortError = (): Error =>
+      signal?.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError");
     const until = Date.now() + WAIT_FOR_DAEMON_MS;
     for (let pause = 300; ; pause = Math.min(pause * 2, 3000)) {
-      if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
+      if (signal?.aborted) throw abortError();
       await new Promise<void>((done, reject) => {
         const timer = setTimeout(() => {
           signal?.removeEventListener("abort", onAbort);
@@ -213,12 +243,12 @@ export class Api {
         }, pause);
         const onAbort = () => {
           clearTimeout(timer);
-          reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+          reject(abortError());
         };
         signal?.addEventListener("abort", onAbort, { once: true });
       });
       await this.locate();
-      if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
+      if (signal?.aborted) throw abortError();
       try {
         return await send();
       } catch (e) {
@@ -607,9 +637,9 @@ export class Api {
         retry = setTimeout(() => void reconnect(), RECONNECT_MS);
       };
       source.onmessage = (m) => {
-        if (!m.data) return;
+        if (typeof m.data !== "string" || !m.data) return;
         try {
-          onEvent(JSON.parse(m.data));
+          onEvent(JSON.parse(m.data) as DaemonEvent);
         } catch {
           /* ignore malformed SSE frame */
         }

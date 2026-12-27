@@ -39,7 +39,13 @@ export const updateState = () => state;
 export const useUpdate = () => useSyncExternalStore(subscribe, updateState);
 export const useAutoUpdate = () => useSyncExternalStore(subscribe, () => auto);
 
-const message = (e: unknown) => String((e as Error)?.message ?? e);
+const message = (e: unknown): string => {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  if (e && typeof e === "object" && "message" in e && typeof e.message === "string") return e.message;
+  if (typeof e === "number" || typeof e === "boolean") return String(e);
+  return "";
+};
 
 const look = async () => (await import("@tauri-apps/plugin-updater")).check();
 const found = (update: Update | null): UpdateState =>

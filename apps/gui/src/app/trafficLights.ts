@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { inTauri } from "../lib/api";
-import { isMac } from "./platform";
+import { isMac } from "../lib/platform";
 
 /** Where the traffic lights end (px from the window's left edge; 0 when hidden, as in full
  *  screen), as the shell reports it; null until known. */

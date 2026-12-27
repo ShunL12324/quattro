@@ -116,7 +116,7 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
 
 /** The parts of the list, from the top: what waits for the boss, the other open threads, the closed ones. */
 export const PARTS = ["needs", "open", "closed"] as const;
-export type Part = (typeof PARTS)[number];
+type Part = (typeof PARTS)[number];
 export interface Placed {
   id: number;
   part: Part;

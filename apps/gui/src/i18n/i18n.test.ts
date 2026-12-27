@@ -5,7 +5,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // the OS answers slowly, as tauri-plugin-os can (inTauri is read when the module loads)
 let osLocale = "zh-CN";
 vi.mock("@tauri-apps/plugin-os", () => ({
-  locale: () => new Promise<string>((done) => setTimeout(() => done(osLocale), 40)),
+  locale: () =>
+    new Promise<string>((done) => {
+      setTimeout(() => done(osLocale), 40);
+    }),
 }));
 (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
 
@@ -37,7 +40,9 @@ describe("setLocalePref", () => {
     const system = setLocalePref("system");
     await setLocalePref("en");
     await system;
-    await new Promise((done) => setTimeout(done, 80));
+    await new Promise<void>((done) => {
+      setTimeout(done, 80);
+    });
     expect(i18n.language).toBe("en");
   });
 
