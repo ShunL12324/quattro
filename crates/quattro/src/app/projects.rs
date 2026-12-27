@@ -340,7 +340,7 @@ impl App {
         Ok(g)
     }
 
-    /// Opens a closed thread again, as it was: what waited there goes on.
+    /// Opens a closed thread again, as it was: with its result, and what waited there goes on.
     pub fn reopen_thread(&self, id: i64, by: &str) -> Result<Group> {
         if by != BOSS {
             bail!("only the boss reopens a thread");
@@ -348,7 +348,6 @@ impl App {
         let g = {
             let db = self.db();
             db.set_nudged(id, false)?;
-            db.set_reached(id, None)?;
             db.reopen_thread(id)?
         };
         self.emit(Event::Group { group: g.clone() });

@@ -71,7 +71,8 @@ impl App {
 #[cfg(test)]
 mod tests {
     use crate::model::{BOSS, Said, SaidKind};
-    use crate::store::MessageExtra;
+    use crate::store::{CardPatch, MessageExtra};
+    use crate::tasks::CardStatus;
     use crate::work::To;
     use crate::work::tests::demo;
 
@@ -121,10 +122,19 @@ mod tests {
         assert_eq!((look().contains(&"kai".to_string()), d.work().state.as_str()), (false, "idle"));
         assert!(waits(next(vec![d.thread])).is_empty(), "opened later: it is there already");
 
-        // the boss wants more: it can stand still again, and who has started goes on
-        d.say(BOSS, "and the header");
+        // more work comes: it can stand still again, and who has started goes on
+        let finish = |card: i64| {
+            // (a time of its own: they are kept to the millisecond)
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            let done = CardPatch { status: Some(CardStatus::Done), ..CardPatch::default() };
+            d.app.db().update_card(d.thread, card, &done).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        let header = task();
+        assert_eq!(result(), None);
+        finish(header);
         d.quiet();
-        assert_eq!((result(), waits(first)), (None, vec![]));
+        assert_eq!((result(), waits(first)), (None, vec![]), "finished, and nobody has said what came of it");
         let late = next(vec![d.thread]);
         assert_eq!(waits(late), [d.thread]);
         assert!(look().contains(&"kai".to_string()));
@@ -132,10 +142,13 @@ mod tests {
         state("The header too.").unwrap();
         assert_eq!((d.since(), d.work().state.as_str()), (vec!["mira".to_string()], "idle"), "only the late one");
 
-        // a new task, or another goal
-        task();
+        // a task opened again, or another goal
+        let again = CardPatch { status: Some(CardStatus::Doing), ..CardPatch::default() };
+        d.app.db().update_card(d.thread, header, &again).unwrap();
         assert_eq!(result(), None);
-        d.app.db().sql("UPDATE cards SET status = 'done'");
+        finish(header);
+        assert_eq!(result(), None);
+        state("The header is blue.").unwrap();
         assert!(result().is_some());
         d.app.db().set_goal(d.thread, "It is blue.").unwrap();
         assert_eq!(result(), None);
@@ -145,8 +158,51 @@ mod tests {
         d.quiet();
         let closed = d.app.close_thread(d.thread, BOSS, "", true).unwrap();
         assert_eq!((closed.result.as_deref(), d.woken()), (Some("It is blue."), vec![]));
+    }
+
+    /// Neither a word that asks for nothing nor opening the thread again takes its result away, and nobody is
+    /// reminded; without a result, and where the owner went down, it stands still as any other.
+    #[tokio::test]
+    async fn a_result_stays_until_work_goes_on() {
+        let d = demo("thanks");
+        let result = || d.work().reached.map(|r| r.text);
+        let look = || {
+            d.quiet();
+            d.work();
+            d.app.wake_owners(chrono::Utc::now() + chrono::Duration::minutes(1)).unwrap();
+            (d.since().contains(&"kai".to_string()), d.work().state)
+        };
+        let rests = || (false, "idle".to_string());
+        let reopen = || {
+            d.app.close_thread(d.thread, BOSS, "", true).unwrap();
+            d.app.reopen_thread(d.thread, BOSS).unwrap();
+        };
+        d.step("kai", "The footer is right.", SaidKind::Finished, None, None).unwrap();
+        d.say(BOSS, "thanks");
+        assert_eq!(look(), rests(), "also when the owner says nothing to it");
+        d.say("kai", "You're welcome");
+        assert_eq!(look(), rests());
+        assert_eq!((result().as_deref(), d.work().to_boss.is_none()), (Some("The footer is right."), true));
+        reopen();
+        assert_eq!(look(), rests());
+        assert_eq!((result().as_deref(), d.work().to_boss.is_none()), (Some("The footer is right."), true));
+
+        // the owner failed over a word of the boss's: that shows
+        let status = |s: &str| d.app.db().sql(&format!("UPDATE members SET status = '{s}' WHERE name = 'kai'"));
+        status("error");
+        assert_eq!((result(), d.work().state.as_str()), (None, "stopped"));
+        status("idle");
+        assert!(result().is_some());
+
+        // closed with other words: those are its result
+        d.app.close_thread(d.thread, "kai", "The footer is blue.", true).unwrap();
         d.app.reopen_thread(d.thread, BOSS).unwrap();
-        assert_eq!(result(), None);
+        assert_eq!((look(), result().as_deref()), (rests(), Some("The footer is blue.")));
+
+        // closed and opened again without any result: it stands still
+        d.app.db().set_goal(d.thread, "It is green.").unwrap();
+        reopen();
+        assert_eq!((look(), result()), ((true, "stopped".to_string()), None));
     }
 
     #[tokio::test]
