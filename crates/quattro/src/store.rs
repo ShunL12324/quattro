@@ -13,6 +13,7 @@ pub mod figures;
 mod groups;
 mod im;
 mod inbox;
+mod kept;
 mod leftovers;
 mod members;
 mod messages;

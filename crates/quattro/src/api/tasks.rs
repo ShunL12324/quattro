@@ -170,3 +170,36 @@ pub(super) async fn card_worktree(
         .await??;
     ok(made)
 }
+
+#[derive(Deserialize)]
+pub(super) struct Keep {
+    by: Option<String>,
+    card: Option<i64>,
+    text: String,
+}
+
+/// A member's note for itself on a task (crate::kept).
+pub(super) async fn keep_note(State(app): AppState, Path(key): Path<String>, Json(b): Json<Keep>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(crate::kept::keep(&app.db(), g.id, b.by.as_deref().unwrap_or(BOSS), b.card, &b.text)?)
+}
+
+#[derive(Deserialize)]
+pub(super) struct KeptQuery {
+    member: String,
+}
+
+/// What a member's hook prints after a shortening.
+pub(super) async fn kept_notes(State(app): AppState, Path(key): Path<String>, Query(q): Query<KeptQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let db = app.db();
+    let member = db.member_by_name(g.id, &q.member)?;
+    ok(json!({ "text": crate::kept::after_shortening(&db, &member)? }))
+}
+
+pub(super) async fn card_note(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let db = app.db();
+    db.card(g.id, id)?;
+    ok(db.kept(id)?)
+}
