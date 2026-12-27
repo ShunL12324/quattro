@@ -182,7 +182,7 @@
     }
   },
   "decision": {
-    "label": "A decision waiting on you",
+    "label": "A decision waiting for you",
     "waiting": "Waiting for you",
     "options": "Options",
     "recommended": "Recommended",
