@@ -150,7 +150,7 @@ mod tests {
         // the same files, but one of them changes now and then
         let edits = |c: &mut Count, i: usize| {
             again(c, i);
-            if i % 4 == 0 {
+            if i.is_multiple_of(4) {
                 c.changed();
             }
         };
