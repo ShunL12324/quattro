@@ -134,6 +134,7 @@ export function TaskDetail({ card }: { card: Card }) {
   const [saving, setSaving] = useState(false);
   const titleInputId = useId();
   const bodyInputId = useId();
+  const titleRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const isEditing = !!edit;
 
@@ -198,6 +199,7 @@ export function TaskDetail({ card }: { card: Card }) {
     const trimmed = edit.title.trim();
     if (!trimmed) {
       setTitleErr(t("titleRequired"));
+      titleRef.current?.focus();
       return;
     }
     const patch: { title?: string; body?: string } = {};
@@ -440,6 +442,7 @@ export function TaskDetail({ card }: { card: Card }) {
           >
             <div className="task-edit-head">
               <input
+                ref={titleRef}
                 id={titleInputId}
                 aria-label={t("titleLabel")}
                 autoFocus
@@ -451,7 +454,7 @@ export function TaskDetail({ card }: { card: Card }) {
                 placeholder={t("titlePlaceholder")}
                 onChange={(e) => {
                   write({ title: e.target.value });
-                  if (titleErr) setTitleErr(null);
+                  if (titleErr && e.target.value.trim()) setTitleErr(null);
                 }}
               />
               {titleErr && (
@@ -476,7 +479,7 @@ export function TaskDetail({ card }: { card: Card }) {
               <button type="button" className="btn ghost mini" disabled={saving} onClick={stopEdit}>
                 {t("common:action.cancel")}
               </button>
-              <button type="submit" className="btn primary mini" disabled={saving}>
+              <button type="submit" className="btn primary mini" disabled={saving || !!titleErr}>
                 {t("common:action.save")}
               </button>
             </div>
