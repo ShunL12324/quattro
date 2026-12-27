@@ -446,6 +446,30 @@ export function modelReader(project: number, forms: Record<string, string>, here
   };
 }
 
+/** Reads who is held up in these threads, and why, by the same rule as the space; "" when nobody wrote it down. The keys
+ *  are `personKey`s; the same object while nothing in it changes. */
+export function stuckReader(threads: number[]) {
+  let of: Read | undefined;
+  let last: Record<string, string> = {};
+  return (s: Read): Record<string, string> => {
+    if (of && PARTS.every((k) => of![k] === s[k])) return last;
+    const { groups, members, cards, liveRuns, asks, seen } = s;
+    of = { groups, members, cards, liveRuns, asks, seen };
+    const stuck: Record<string, string> = {};
+    for (const g of groups.filter((g) => threads.includes(g.id))) {
+      const { people, steps } = zoneOf(g, of, {});
+      for (const { one, at } of people)
+        if (one.does === "stuck") {
+          const m = members[g.id].find((x) => x.name === one.name)!;
+          const own = m.status === "error" ? line(m.activity) : steps.find((x) => x.id === at)?.says;
+          stuck[personKey(g.id, one.name)] = own ?? "";
+        }
+    }
+    if (JSON.stringify(stuck) !== JSON.stringify(last)) last = stuck;
+    return last;
+  };
+}
+
 /** What somebody does right now, in a few words. */
 export interface Now {
   /** Null while they wait, or when their turn broke off. */
