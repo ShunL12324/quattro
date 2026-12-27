@@ -33,7 +33,9 @@ export interface LibraryRead extends LibraryDoc {
 export type LibraryOp = { op: "move"; from: string; to: string } | { op: "remove"; name: string };
 /** A batch's undo as the daemon returns it (its own ops, e.g. `recover` with a version, `move` with
  *  `expected`): posted back unchanged. */
-export type LibraryUndo = { ops: Record<string, unknown>[] };
+export interface LibraryUndo {
+  ops: Record<string, unknown>[];
+}
 /** An earlier version of a document, kept on every change. */
 export interface LibraryVersion {
   id: string;
@@ -77,7 +79,7 @@ export interface ChangeRoot {
   shared?: { path: string; threads: number[] }[];
 }
 /** A check a member ran: passed with `code` 0. */
-export interface Pass {
+interface Pass {
   member: string;
   /** The command in a few words. */
   what: string;
@@ -133,7 +135,7 @@ export interface GraphWorktree {
   head: string;
   pushed?: boolean;
 }
-export interface GraphRootOption {
+interface GraphRootOption {
   path: string;
   name: string;
   kind: "repo" | "nested" | "submodule" | "worktree";

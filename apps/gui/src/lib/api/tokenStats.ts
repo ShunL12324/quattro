@@ -25,7 +25,7 @@ export interface ModelStats {
   total: Usage;
 }
 
-export interface ThreadEngineStats {
+interface ThreadEngineStats {
   engine: string;
   total: Usage;
 }

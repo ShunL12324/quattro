@@ -82,7 +82,7 @@ export interface RemoteRequest {
   at: string;
 }
 /** A device paired with this computer. */
-export interface RemoteDevice {
+interface RemoteDevice {
   id: number;
   name: string;
   os: string;
@@ -101,7 +101,7 @@ export interface RemoteHostStatus {
   requests: RemoteRequest[];
   devices: RemoteDevice[];
 }
-export type RemoteState = "connecting" | "waiting_approval" | "online" | "offline" | "failed";
+type RemoteState = "connecting" | "waiting_approval" | "online" | "offline" | "failed";
 /** Another computer whose groups this one uses (GET /api/remote/hosts). */
 export interface RemoteHost {
   id: number;
@@ -114,7 +114,7 @@ export interface RemoteHost {
 }
 
 /** A step of logging in to an IM channel. */
-export type ImLoginStep = { state: "qr"; svg: string } | { state: "scanned" } | { state: "need_code" };
+type ImLoginStep = { state: "qr"; svg: string } | { state: "scanned" } | { state: "need_code" };
 
 /** An IM channel as the daemon reports it (crates/quattro/src/im/mod.rs, Status). */
 export interface ImStatus {
