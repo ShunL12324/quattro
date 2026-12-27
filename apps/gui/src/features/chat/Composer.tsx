@@ -16,6 +16,8 @@ import { actions, type Draft, type Teammate, type Upload, useStore } from "../..
 import { KindIcon } from "../../ui/KindIcon";
 import { leavesAsCopy } from "../../ui/leaveMenu";
 import { tip } from "../../ui/tooltip";
+import { codeParts } from "./tokenize";
+
 type MenuItem = { key: string; word: string; node: ReactNode };
 
 const NO_FILES: Upload[] = [];
@@ -155,10 +157,9 @@ export function Composer({
   }, [text]);
 
   const mirror =
-    text
-      .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
-      .map((part, i) => {
-        if (i % 2) return esc(part);
+    codeParts(text)
+      .map(({ text: part, code }) => {
+        if (code) return esc(part);
         const tokenRe = /(^|[^\w/])@([a-zA-Z][\w-]*)|(^|[^\w&/#])#(?:card-)?(\d+)\b/g;
         let out = "",
           last = 0,
@@ -352,7 +353,8 @@ export function Composer({
   // who it wakes, as the daemon routes it: the @ in the text and the member replied to, else the lead
   const draft = text.trim().length > 0 || files.length > 0;
   const mentioned = new Set(
-    [...text.replace(/```[\s\S]*?```|`[^`\n]*`/g, " ").matchAll(/(^|[^\w/])@([a-zA-Z][\w-]*)/g)]
+    codeParts(text)
+      .flatMap((p) => (p.code ? [] : [...p.text.matchAll(/(^|[^\w/])@([a-zA-Z][\w-]*)/g)]))
       .map((x) => canonicalName(x[2]))
       .filter((n): n is string => n !== undefined),
   );

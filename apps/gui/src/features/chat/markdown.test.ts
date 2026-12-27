@@ -72,6 +72,22 @@ describe("mentions", () => {
     );
   });
 
+  // the same texts as the daemon's test (model.rs, mentions_inside_code_do_not_count)
+  it.each([
+    ["write `@fe` or ``a ` @all``", []],
+    ['so:\n```sh\nsay "@fe"\n\n@all\n```\ndone', []],
+    ["- so:\n  ~~~\n  @fe\n  ~~~", []],
+    ["@be2 run `say @fe`, @ops too", ["be2", "ops"]],
+    ["```\n@fe\n```\n@be2 ok", ["be2"]],
+    ["a ` stays, @fe", ["fe"]],
+    ["```\n@fe never closed", []],
+    ["```\n```\n@fe", ["fe"]],
+  ])("marks no mention inside code: %j", (text, marked) => {
+    const out = renderToStaticMarkup(createElement(MarkdownBody, { text, names: new Set(["fe", "be2", "ops"]) }));
+    expect([...out.matchAll(/class="mention[^>]*>@(\w+)/g)].map((m) => m[1])).toEqual(marked);
+    expect(out).not.toContain("mention:");
+  });
+
   it("renders capitalized @mentions as mention chips", () => {
     const out = renderToStaticMarkup(
       createElement(MarkdownBody, { text: "@Mei check with @Boss", names: new Set(["mei"]) }),
