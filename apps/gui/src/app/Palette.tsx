@@ -9,6 +9,7 @@ import { useForms } from "../design/helpers";
 import type { LibraryDoc, LibrarySearchHit, Message } from "../lib/api";
 import { goTo } from "../lib/focus";
 import { plain, shortWhen, shownName } from "../lib/format";
+import { isSearchableMessage } from "../lib/model/messages";
 import { actions, EMPTY, getState, groupChanges, threadToOpen, useStore } from "../lib/store";
 import { mainOf, projectOf, several, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { DialogLayer } from "../ui/Dialog";
@@ -290,7 +291,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       const many = several(groups, active);
       for (let i = pool.length - 1; i >= 0 && said.length < (term ? FOUND : RECENT); i--) {
         const { chat, m } = pool[i];
-        if (m.kind === "system" || m.kind === "aside") continue;
+        if (!isSearchableMessage(m)) continue;
         const label = plain(m.text).replace(/\s+/g, " ").trim();
         if (!label) continue;
         if (term && !label.toLowerCase().includes(term) && !m.sender.toLowerCase().includes(term)) continue;

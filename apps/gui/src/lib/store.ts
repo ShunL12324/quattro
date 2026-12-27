@@ -30,6 +30,7 @@ import { batched } from "./batch";
 import { cardIndex, stageCards } from "./cards";
 import { pruneDecisionDrafts } from "./decisionDrafts";
 import { followAppLanguage, syncImLang } from "./im";
+import { alertsBoss, countsAsUnread, updatesLastAt, updatesLastLine } from "./model/messages";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { renamed } from "./rename";
 import { chatName, draftThread, mainOf, projectOf, threadsOf } from "./threads";
@@ -379,7 +380,7 @@ async function countUnread(api: Api, groups: Group[], seq: number) {
       if ((g.last_message_id ?? 0) <= seen) return [];
       if (g.unread_ids) return g.unread_ids;
       const list = await api.messages(g.id, { after: seen, limit: UNREAD_CAP }).catch(() => undefined);
-      return list?.filter((m) => m.sender !== "boss" && m.kind !== "aside").map((m) => m.id);
+      return list?.filter(countsAsUnread).map((m) => m.id);
     }),
   );
   if (api !== state.api || seq !== reloadSeq) return;
@@ -395,7 +396,7 @@ async function countUnread(api: Api, groups: Group[], seq: number) {
     const after = Math.max(seen, g.last_message_id ?? 0);
     for (let j = list.length - 1; j >= 0 && list[j].id > after; j--) {
       const m = list[j];
-      if (m.sender !== "boss" && m.kind !== "aside") pending.add(m.id);
+      if (countsAsUnread(m)) pending.add(m.id);
     }
     unread[g.id] = Math.min(UNREAD_CAP, pending.size);
   });
@@ -1184,7 +1185,7 @@ export const actions = {
 /** The list's last line and its time after `m` (words said while working do not count as a message). */
 const lineOf = (m: Message, g: Group): Partial<Group> => ({
   last_line: { who: m.sender, text: m.text },
-  last_at: m.kind === "aside" ? g.last_at : m.created_at,
+  last_at: updatesLastAt(m) ? m.created_at : g.last_at,
 });
 const withName = (list: string[] = [], name: string, on: boolean) =>
   list.includes(name) === on ? list : on ? [...list, name] : list.filter((n) => n !== name);
@@ -1291,7 +1292,7 @@ function applyEvent(e: DaemonEvent) {
     case "message": {
       const m = e.message;
       // an @boss (asks carry one too) draws the boss's eye; only asks wait for a decision
-      const toBoss = m.kind !== "system" && m.mentions.includes("boss") && m.sender !== "boss";
+      const toBoss = alertsBoss(m) && m.mentions.includes("boss");
       set((s) => {
         // one sent from here, whose answer is still on its way
         const mine = m.sender === "boss" ? s.sending[e.group_id]?.find((x) => x.text === m.text) : undefined;
@@ -1299,11 +1300,11 @@ function applyEvent(e: DaemonEvent) {
         return {
           ...arrived(s, e.group_id, m, mine),
           unread:
-            fresh && m.sender !== "boss"
+            fresh && countsAsUnread(m)
               ? { ...s.unread, [e.group_id]: Math.min((s.unread[e.group_id] ?? 0) + 1, UNREAD_CAP) }
               : s.unread,
           // Rail: newest id for unread, newest @boss for the "@" badge, open asks for the count.
-          groups: listed(s.groups, e.group_id, (g) => (fresh && m.kind !== "system" ? lineOf(m, g) : {})).map((g) =>
+          groups: listed(s.groups, e.group_id, (g) => (fresh && updatesLastLine(m) ? lineOf(m, g) : {})).map((g) =>
             g.id !== e.group_id || m.id <= (g.last_message_id ?? 0)
               ? g
               : {

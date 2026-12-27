@@ -14,6 +14,7 @@ import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
 import { besideName, dayLabel, hhmm } from "../../lib/format";
+import { alertsBoss, callsBoss, canGroupAsFollowup, showsRunSummary } from "../../lib/model/messages";
 import { isPaused } from "../../lib/pause";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
@@ -188,8 +189,7 @@ export function ChatView({ groupId }: { groupId: number }) {
           foldedToAsk.set(m.id, askId);
         }
       }
-      if (m.run_id && m.sender !== "boss" && m.kind !== "system" && m.kind !== "aside" && !foldsAway(m, names))
-        runs.set(m.run_id, m.id);
+      if (m.run_id && showsRunSummary(m) && !foldsAway(m, names)) runs.set(m.run_id, m.id);
     }
     const shown = folded.size ? messages.filter((m) => !folded.has(m.id)) : messages;
     return { choices, replies, lastOfRun: new Set(runs.values()), shown, foldedToAsk };
@@ -846,9 +846,9 @@ export function ChatView({ groupId }: { groupId: number }) {
     let mentioned = false;
     for (let i = shown.length - 1; i >= 0 && shown[i].id > prev; i--) {
       const m = shown[i];
-      if (m.kind === "system" || m.kind === "aside" || m.sender === "boss") continue;
+      if (!alertsBoss(m)) continue;
       added += 1;
-      if (m.mentions.includes("boss") || m.kind === "ask") mentioned = true;
+      if (callsBoss(m)) mentioned = true;
     }
     if (added > 0) {
       awayUnreadRef.current += added;
@@ -981,10 +981,8 @@ export function ChatView({ groupId }: { groupId: number }) {
             const continued =
               r.kind === "message" &&
               prev?.kind === "message" &&
-              r.m.kind !== "system" &&
-              prev.m.kind !== "system" &&
-              r.m.kind !== "ask" &&
-              prev.m.kind !== "ask" &&
+              canGroupAsFollowup(r.m) &&
+              canGroupAsFollowup(prev.m) &&
               r.m.sender === prev.m.sender &&
               !prev.m.meta?.from &&
               !r.m.meta?.from &&
