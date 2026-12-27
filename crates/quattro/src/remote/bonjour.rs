@@ -291,9 +291,12 @@ extern "C" fn on_resolve(
     // SAFETY: not null (above); mDNSResponder's string is valid during this call.
     let host: CString = unsafe { CStr::from_ptr(host) }.into();
     let port = u16::from_be(port);
-    // SAFETY: not null; mDNSResponder passes the record's length with it, valid during this call.
-    let txt =
-        if txt.is_null() { vec![] } else { unsafe { std::slice::from_raw_parts(txt, txt_len as usize) }.to_vec() };
+    let txt = if txt.is_null() {
+        vec![]
+    } else {
+        // SAFETY: mDNSResponder passes the record's length with it; both are valid during this call.
+        unsafe { std::slice::from_raw_parts(txt, txt_len as usize) }.to_vec()
+    };
     if !out.iter().any(|r| r.0 == host && r.1 == port) {
         out.push((host, port, txt));
     }
