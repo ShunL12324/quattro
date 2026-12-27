@@ -64,6 +64,8 @@ struct Left {
     prompt: i64,
     /// Its text, until the agent takes its first step on it: agy may lose it until then.
     given: Option<String>,
+    /// The messages in it that came on the way (without their text): taken with that step.
+    on_the_way: Vec<super::Mail>,
     /// What came up to this line is done with: shown, counted and said.
     after: i64,
     /// Tool calls that had started and not finished by then.
@@ -503,6 +505,19 @@ impl Turn {
         self.send(a, ctx, text)
     }
 
+    /// The same with messages that came on the way.
+    fn hand_over(&mut self, a: &Agent, ctx: &TurnCtx<'_>, mail: Vec<super::Mail>) -> Result<oneshot::Receiver<Answer>> {
+        let text = mail.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
+        log(ctx.log, &format!("--- live input ---\n{text}"));
+        self.left.on_the_way.extend(mail.into_iter().map(|m| super::Mail { text: String::new(), ..m }));
+        self.prompt(a, ctx, &text)
+    }
+
+    /// The agent works on what it was given, or is done with it.
+    fn taken(&mut self, ctx: &TurnCtx<'_>) {
+        self.left.on_the_way.drain(..).for_each(|m| (ctx.taken)(&m));
+    }
+
     /// Gives the agent the message it lost to a summary, once.
     fn again(&mut self, a: &Agent, ctx: &TurnCtx<'_>, text: &str) -> Result<oneshot::Receiver<Answer>> {
         log(ctx.log, "--- agy: it summarised as it took the message; given again ---");
@@ -553,6 +568,7 @@ impl Turn {
                 self.text.clear();
                 (self.left.worked, done) = (true, true);
                 self.left.given = None;
+                self.taken(ctx);
             }
             // how full the context is (agy reports no token counts)
             Some("usage_update") => {
@@ -631,10 +647,9 @@ impl Turn {
                     a.cancel(&self.left.session);
                 }
                 // (once it is being stopped, what comes waits for the next turn)
-                Some(msg) = incoming, if !stopping => {
-                    log(ctx.log, &format!("--- live input ---\n{msg}"));
+                Some(mail) = incoming, if !stopping => {
                     progress.saw();
-                    answer = self.prompt(a, ctx, &msg)?;
+                    answer = self.hand_over(a, ctx, vec![mail])?;
                 }
                 Some((n, v)) = updates.recv() => {
                     progress.saw();
@@ -655,11 +670,9 @@ impl Turn {
                     // a newer prompt may have arrived just now: it carries the turn on
                     if let Some(rx) = ctx.live.as_mut() {
                         rx.close();
-                        let queued: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+                        let queued: Vec<super::Mail> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
                         if !queued.is_empty() && !stopping {
-                            let msg = queued.join("\n\n");
-                            log(ctx.log, &format!("--- live input ---\n{msg}"));
-                            answer = self.prompt(a, ctx, &msg)?;
+                            answer = self.hand_over(a, ctx, queued)?;
                             continue;
                         }
                     }
@@ -673,7 +686,10 @@ impl Turn {
                     }
                     match r {
                         Ok(Ok(v)) => match str_at(&v, "/stopReason") {
-                            Some("end_turn") => out.ok = true,
+                            Some("end_turn") => {
+                                out.ok = true;
+                                self.taken(ctx);
+                            }
                             Some("cancelled") => out.stopped = true,
                             other => out.error = Some(format!("the turn ended: {}", other.unwrap_or("unknown"))),
                         },
@@ -926,6 +942,47 @@ mod tests {
             let lines = std::iter::from_fn(|| requests.try_recv().ok());
             let prompts = lines.filter(|o| matches!(o, Out::Line(l) if l.contains("session/prompt"))).count();
             assert_eq!(prompts, 1);
+        })
+        .await;
+    }
+
+    /// A message is taken with the agent's first step on it, or with the turn's good end; what the
+    /// next daemon must still know of until then is in the handoff.
+    #[tokio::test]
+    async fn a_message_is_taken_when_the_agent_works_on_it() {
+        crate::asides::tests::replay("agy", async |ctx| {
+            let (out, _requests) = mpsc::unbounded_channel();
+            let a = by_hand(out);
+            let (say, mut live) = mpsc::unbounded_channel();
+            let (tx, mut updates) = mpsc::unbounded_channel();
+            let (taken, left) = (Mutex::new(vec![]), Mutex::new(Value::Null));
+            let took = |m: &super::super::Mail| taken.lock().unwrap().extend(m.ids.clone());
+            let keep = |state: Value| *left.lock().unwrap() = state;
+            let mail = |id: i64| super::super::Mail { text: format!("message {id}"), ids: vec![id], upto: id };
+            let mut ctx = TurnCtx { live: Some(&mut live), taken: &took, handoff: &keep, ..ctx };
+            let mut turn = Turn::new(Left { session: "s".into(), ..Default::default() });
+            let asked = turn.prompt(&a, &ctx, "go").unwrap();
+            let pause = || tokio::time::sleep(Duration::from_millis(50));
+            let agent = async {
+                say.send(mail(1)).unwrap();
+                pause().await;
+                assert!(taken.lock().unwrap().is_empty());
+                assert_eq!(super::super::carries(&left.lock().unwrap()), [1]);
+                tx.send((1, update(&tool("t1")))).unwrap();
+                tx.send((2, update(&done("t1")))).unwrap();
+                pause().await;
+                assert_eq!(*taken.lock().unwrap(), [1]);
+                assert!(super::super::carries(&left.lock().unwrap()).is_empty());
+                say.send(mail(2)).unwrap();
+                pause().await;
+                assert_eq!(*taken.lock().unwrap(), [1]);
+                let last = a.answers.lock().unwrap().drain().max_by_key(|(id, _)| *id).unwrap().1;
+                last.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap();
+            };
+            let both = async { tokio::join!(turn.follow(&a, &mut ctx, asked, &mut updates), agent) };
+            let (out, ()) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();
+            assert!(out.unwrap().ok);
+            assert_eq!(*taken.lock().unwrap(), [1, 2], "each once");
         })
         .await;
     }

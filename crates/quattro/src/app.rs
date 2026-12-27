@@ -42,11 +42,11 @@ pub struct RunHandle {
     /// was in memory before.
     pub begun: Option<Instant>,
     /// Messages for the turn while it runs; `None` when its engine takes input only at the start.
-    pub input: Option<mpsc::UnboundedSender<String>>,
+    pub input: Option<mpsc::UnboundedSender<crate::engine::Mail>>,
     /// The engine's reports about the turn (engine::reports_turns), passed on to it.
     pub hooks: Option<mpsc::UnboundedSender<serde_json::Value>>,
-    /// For an engine that reports when it takes a message: the read cursor to set then (the newest
-    /// message handed to the turn; 0 when none waits). Others are read when handed over.
+    /// The read cursor to set at the next prompt the session takes, for a turn left by a daemon from
+    /// before engines reported each message they took ([`App::taken`]); else 0.
     pub read_upto: Arc<std::sync::atomic::AtomicI64>,
     /// What another daemon needs to follow the turn on, as its engine last reported it (`None`
     /// until the engine has the turn).
@@ -913,8 +913,8 @@ impl App {
     }
 
     /// Hands routed messages to members whose running turn takes input, so they see them now
-    /// rather than next turn: claimed by that run (settled with it) and marked read. A turn that
-    /// has just ended refuses them, and they stay pending for the next one.
+    /// rather than next turn: claimed by that run, and read once its engine has taken them
+    /// ([`Self::taken`]). A turn that has just ended refuses them, and they stay pending for the next one.
     pub fn deliver_live(&self, group_id: i64, member_ids: &[i64]) {
         // about to leave: what arrives now waits for the next daemon, which hands it to the turns it
         // follows on (a message in flight to a turn left behind would be lost)
@@ -929,42 +929,50 @@ impl App {
         for &id in member_ids {
             let target = {
                 let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-                running
-                    .get(&id)
-                    .and_then(|h| Some((h.run_id, h.input.clone()?, h.hooks.is_some(), h.read_upto.clone())))
+                running.get(&id).and_then(|h| Some((h.run_id, h.input.clone()?)))
             };
-            let Some((run_id, tx, reports, read_upto)) = target else { continue };
-            let result = (|| -> Result<Option<Member>> {
+            let Some((run_id, tx)) = target else { continue };
+            let result = (|| -> Result<()> {
                 let db = self.db();
                 let messages = db.pending(id)?;
                 if messages.is_empty() || !self.handover.delivers() {
-                    return Ok(None);
+                    return Ok(());
                 }
                 let ids: Vec<i64> = messages.iter().map(|m| m.id).collect();
-                db.claim_ids(id, run_id, &ids)?;
-                if tx.send(crate::prompts::live(&messages)).is_err() {
-                    db.unclaim_ids(run_id, &ids)?;
-                    return Ok(None);
-                }
                 let upto = db.max_message_id(group_id)?;
-                if reports {
-                    // read once the member takes it in (its next prompt), not when it reaches the inbox
-                    read_upto.fetch_max(upto, std::sync::atomic::Ordering::SeqCst);
-                    return Ok(None);
+                db.claim_ids(id, run_id, &ids)?;
+                let mail = crate::engine::Mail { text: crate::prompts::live(&messages), ids: ids.clone(), upto };
+                if tx.send(mail).is_err() {
+                    db.unclaim_ids(run_id, &ids)?;
                 }
-                db.advance_cursor(id, upto)?;
-                Ok(Some(db.member(id)?))
+                Ok(())
             })();
-            match result {
-                Ok(Some(member)) => self.emit_member(&member),
-                Ok(None) => {}
-                Err(e) => eprintln!("quattro: delivering to a running turn: {e:#}"),
+            if let Err(e) = result {
+                eprintln!("quattro: delivering to a running turn: {e:#}");
             }
         }
     }
 
+    /// The engine of a member's running turn has taken messages that came on the way: they are the
+    /// turn's now, and read.
+    pub fn taken(&self, member_id: i64, run_id: i64, mail: &crate::engine::Mail) {
+        if mail.ids.is_empty() {
+            return;
+        }
+        let member = (|| -> Result<Member> {
+            let db = self.db();
+            db.taken(run_id, &mail.ids)?;
+            db.advance_cursor(member_id, mail.upto)?;
+            db.member(member_id)
+        })();
+        match member {
+            Ok(m) => self.emit_member(&m),
+            Err(e) => eprintln!("quattro: marking a message taken: {e:#}"),
+        }
+    }
+
     /// A report from a member's Claude Code session (its hooks): passed on to the member's running
-    /// turn; a prompt the session takes marks what was handed to it as read.
+    /// turn.
     pub fn claude_hook(&self, member_id: i64, event: serde_json::Value) {
         let Some((tx, read_upto)) = self
             .running
@@ -2087,7 +2095,7 @@ mod tests {
         v.into_iter().map(|m| m.name.as_str()).collect()
     }
 
-    fn handle(run_id: i64, input: Option<mpsc::UnboundedSender<String>>) -> RunHandle {
+    fn handle(run_id: i64, input: Option<mpsc::UnboundedSender<crate::engine::Mail>>) -> RunHandle {
         RunHandle {
             stop: Arc::default(),
             run_id,

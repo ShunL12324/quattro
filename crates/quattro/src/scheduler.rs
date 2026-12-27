@@ -216,7 +216,7 @@ pub(crate) struct Turn {
     pub(crate) prompt: String,
     stop: Arc<Notify>,
     /// Messages that arrive while the turn runs, for engines that take them mid-turn.
-    live: Option<mpsc::UnboundedReceiver<String>>,
+    live: Option<mpsc::UnboundedReceiver<engine::Mail>>,
     /// The engine's reports about the turn, for engines that send them (engine::reports_turns).
     hooks: Option<mpsc::UnboundedReceiver<serde_json::Value>>,
     /// A turn a previous daemon left: what its engine needs to follow it on.
@@ -579,13 +579,19 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         let kept = engine::outlives_a_crash(&t.member.engine);
         let handoff = |state: serde_json::Value| {
             if kept {
-                // (its messages are marked read as they are given to it: no `read_upto`)
+                // (it reports each message it took: no `read_upto`)
                 let kept = app.db().set_handoff(run_id, &serde_json::json!({ "engine": state }));
                 if let Err(e) = kept {
                     eprintln!("quattro: keeping how to follow run {run_id} on: {e:#}");
                 }
             }
             *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
+        };
+        let taken = |mail: &engine::Mail| {
+            // (dismissed: the turn ends without a word, and what it took goes back)
+            if !t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
+                app.taken(member_id, run_id, mail);
+            }
         };
         let ctx = engine::TurnCtx {
             member: &t.member,
@@ -600,6 +606,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             env: &env,
             stop: &t.stop,
             live: t.live.as_mut(),
+            taken: &taken,
             hooks: t.hooks.as_mut(),
             activity: &report,
             said: &said,
@@ -1652,7 +1659,9 @@ mod tests {
 
         // a message while both work goes to its own side's turn
         say(t, "@kai more for the thread");
-        assert!(b.live.as_mut().unwrap().try_recv().unwrap().contains("more for the thread"));
+        let more = b.live.as_mut().unwrap().try_recv().unwrap();
+        assert!(more.text.contains("more for the thread"));
+        app.taken(b.member.id, b.run.id, &more);
         assert!(a.live.as_mut().unwrap().try_recv().is_err());
 
         // one ends: its conversation and state, not the other's

@@ -30,7 +30,7 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
 
-use super::{Activity, Outcome, Progress, TurnCtx, command_running, log, one_line, parse_json, str_at};
+use super::{Activity, Mail, Outcome, Progress, TurnCtx, command_running, log, one_line, parse_json, str_at};
 use crate::model::{ContextUse, TokenReport, Usage};
 
 /// How long the server may take to answer a request.
@@ -514,6 +514,18 @@ async fn start_thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
     Ok(id)
 }
 
+/// How the next daemon follows the turn on (the server outlives this one), and the messages the server
+/// has not answered for: it may have them or not.
+fn leave(ctx: &TurnCtx, thread: &str, turn: &str, on_the_way: &[Mail]) {
+    (ctx.handoff)(json!({ "thread": thread, "turn": turn, "on_the_way": on_the_way }));
+}
+
+/// The item is this message, as the agent got it.
+fn shows(item: &Value, mail: &Mail) -> bool {
+    let content = item["content"].as_array().map(Vec::as_slice).unwrap_or_default();
+    str_at(item, "/type") == Some("userMessage") && content.iter().any(|c| str_at(c, "/text") == Some(&mail.text))
+}
+
 async fn start_turn(srv: &Server, ctx: &TurnCtx<'_>, thread: &str, text: &str) -> Result<String> {
     let mut p = json!({ "threadId": thread, "input": text_input(text) });
     if let Some(m) = &ctx.member.model {
@@ -528,8 +540,7 @@ async fn start_turn(srv: &Server, ctx: &TurnCtx<'_>, thread: &str, text: &str) -
     if let Some(m) = str_at(&r, "/turn/model").or(ctx.member.model.as_deref()) {
         srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.to_string(), Some(m.to_string()));
     }
-    // the next daemon follows the turn on from here (the server outlives this daemon)
-    (ctx.handoff)(json!({ "thread": thread, "turn": turn }));
+    leave(ctx, thread, &turn, &[]);
     Ok(turn)
 }
 
@@ -556,7 +567,7 @@ async fn turn(srv: &Server, ctx: &mut TurnCtx<'_>) -> Result<Outcome> {
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
     let (tx, mut events) = mpsc::unbounded_channel();
     srv.threads.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.clone(), tx);
-    let out = follow(srv, ctx, &thread, &mut events, None).await;
+    let out = follow(srv, ctx, &thread, &mut events, None, vec![]).await;
     srv.threads.lock().unwrap_or_else(|e| e.into_inner()).remove(&thread);
     let mut out = out?;
     out.session = Some(thread);
@@ -571,7 +582,7 @@ async fn adopted(srv: &Server, ctx: &mut TurnCtx<'_>, left: &Value) -> Result<Ou
     // listening before rejoining: nothing the turn does from then on is missed
     let (tx, mut events) = mpsc::unbounded_channel();
     srv.threads.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.clone(), tx);
-    let out = rejoin(srv, ctx, &thread, &mut events).await;
+    let out = rejoin(srv, ctx, &thread, &mut events, super::mail_in(left, "on_the_way")).await;
     srv.threads.lock().unwrap_or_else(|e| e.into_inner()).remove(&thread);
     let mut out = out?;
     out.session = Some(thread);
@@ -583,16 +594,23 @@ async fn rejoin(
     ctx: &mut TurnCtx<'_>,
     thread: &str,
     events: &mut mpsc::UnboundedReceiver<Value>,
+    mut on_the_way: Vec<Mail>,
 ) -> Result<Outcome> {
     let response = srv.call("thread/resume", json!({ "threadId": thread, "excludeTurns": true })).await?;
     srv.loaded_thread(thread, &response);
     // the thread's latest turn: the one left running (or the one late messages started)
-    let r = srv.call("thread/turns/list", json!({ "threadId": thread, "limit": 1 })).await?;
+    let mut p = json!({ "threadId": thread, "limit": 1 });
+    if !on_the_way.is_empty() {
+        p["itemsView"] = "full".into();
+    }
+    let r = srv.call("thread/turns/list", p).await?;
     let last = r.pointer("/data/0").context("the thread the previous daemon left has no turn")?;
     let turn = str_at(last, "/id").context("a turn without an id")?.to_string();
+    let items = last["items"].as_array().map(Vec::as_slice).unwrap_or_default();
+    on_the_way.extract_if(.., |m| items.iter().any(|i| shows(i, m))).for_each(|m| (ctx.taken)(&m));
     if str_at(last, "/status") == Some("inProgress") {
-        (ctx.handoff)(json!({ "thread": thread, "turn": turn }));
-        return follow(srv, ctx, thread, events, Some(turn)).await;
+        leave(ctx, thread, &turn, &on_the_way);
+        return follow(srv, ctx, thread, events, Some(turn), on_the_way).await;
     }
     log(ctx.log, &format!("--- the turn ended in between: {last} ---"));
     Ok(ended(last, false, None))
@@ -642,6 +660,8 @@ async fn follow(
     thread: &str,
     events: &mut mpsc::UnboundedReceiver<Value>,
     turn: Option<String>,
+    // messages the server has not answered for: the turn shows them if it has them
+    mut on_the_way: Vec<Mail>,
 ) -> Result<Outcome> {
     let mut out = Outcome::default();
     // a turn followed on from another daemon may be inside a step this one did not see start
@@ -678,14 +698,19 @@ async fn follow(
                 }
             }
             // (once it is being stopped, what comes waits for the next turn)
-            Some(text) = incoming, if !stopping => {
-                log(ctx.log, &format!("--- live input ---\n{text}"));
+            Some(mail) = incoming, if !stopping => {
+                log(ctx.log, &format!("--- live input ---\n{}", mail.text));
                 progress.saw();
-                let steer = json!({ "threadId": thread, "expectedTurnId": turn, "input": text_input(&text) });
+                let steer = json!({ "threadId": thread, "expectedTurnId": turn, "input": text_input(&mail.text) });
+                on_the_way.push(mail.clone());
+                leave(ctx, thread, &turn, &on_the_way);
                 if srv.call("turn/steer", steer).await.is_err() {
                     // the turn ended just now: the message starts the next one, which this run follows
-                    turn = start_turn(srv, ctx, thread, &text).await?;
+                    turn = start_turn(srv, ctx, thread, &mail.text).await?;
                 }
+                on_the_way.pop();
+                leave(ctx, thread, &turn, &on_the_way);
+                (ctx.taken)(&mail);
             }
             ev = events.recv() => {
                 let Some(v) = ev else {
@@ -700,6 +725,11 @@ async fn follow(
                 let p = &v["params"];
                 match method {
                     "item/started" | "item/completed" => {
+                        let came: Vec<Mail> = on_the_way.extract_if(.., |m| shows(&p["item"], m)).collect();
+                        if !came.is_empty() {
+                            leave(ctx, thread, &turn, &on_the_way);
+                            came.iter().for_each(ctx.taken);
+                        }
                         if method == "item/completed" && failed_post(&p["item"]) {
                             posting_failed = true;
                         }
@@ -757,11 +787,20 @@ async fn follow(
                         // over, unless messages arrived just now: then a turn goes on with them
                         if let Some(rx) = ctx.live.as_mut() {
                             rx.close();
-                            let queued: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+                            let queued: Vec<Mail> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
                             if !queued.is_empty() && !stopping {
-                                let text = queued.join("\n\n");
-                                log(ctx.log, &format!("--- live input ---\n{text}"));
-                                turn = start_turn(srv, ctx, thread, &text).await?;
+                                let mail = Mail {
+                                    text: queued.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n"),
+                                    ids: queued.iter().flat_map(|m| m.ids.clone()).collect(),
+                                    upto: queued.iter().map(|m| m.upto).max().unwrap_or(0),
+                                };
+                                log(ctx.log, &format!("--- live input ---\n{}", mail.text));
+                                on_the_way.push(mail.clone());
+                                leave(ctx, thread, &turn, &on_the_way);
+                                turn = start_turn(srv, ctx, thread, &mail.text).await?;
+                                on_the_way.pop();
+                                leave(ctx, thread, &turn, &on_the_way);
+                                (ctx.taken)(&mail);
                                 continue;
                             }
                         }
@@ -942,7 +981,7 @@ mod tests {
             message("m3", "final_answer", "Fixed and reported.");
             let turn = json!({ "id": "t", "status": "completed", "error": null });
             tx.send(json!({ "method": "turn/completed", "params": { "threadId": "th", "turn": turn } })).unwrap();
-            let out = follow(&srv, &mut ctx, "th", &mut rx, Some("t".into())).await.unwrap();
+            let out = follow(&srv, &mut ctx, "th", &mut rx, Some("t".into()), vec![]).await.unwrap();
             assert!(out.ok);
         })
         .await;
@@ -976,7 +1015,7 @@ mod tests {
                     tx.send(complete("retry")).unwrap();
                 };
                 let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
-                    tokio::join!(follow(&srv, &mut ctx, "th", &mut events, Some("t".into())), reply)
+                    tokio::join!(follow(&srv, &mut ctx, "th", &mut events, Some("t".into()), vec![]), reply)
                 }).await.unwrap();
                 assert_eq!(result.unwrap().ok, posted_after);
                 assert!(requests.try_recv().is_err());
@@ -1027,10 +1066,95 @@ mod tests {
                 let over = json!({ "id": "t", "status": "interrupted" });
                 tx.send(json!({ "method": "turn/completed", "params": { "turn": over } })).unwrap();
             };
-            let turn = follow(&srv, &mut ctx, "th", &mut events, Some("t".into()));
+            let turn = follow(&srv, &mut ctx, "th", &mut events, Some("t".into()), vec![]);
             let both = async { tokio::join!(turn, server) };
             let (out, ()) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();
             assert!(out.unwrap().stopped);
+            assert!(requests.try_recv().is_err());
+        })
+        .await;
+    }
+
+    /// The daemon went before the server answered for a message. The next one takes it as the member's
+    /// when the turn shows it, and never sends it again; not shown, it is not taken.
+    #[tokio::test]
+    async fn a_message_unanswered_at_a_switch_is_taken_when_the_turn_shows_it() {
+        let mail = |id: i64| Mail { text: format!("message {id}"), ids: vec![id], upto: id };
+        let item =
+            |id: i64| json!({ "type": "userMessage", "id": id.to_string(), "content": text_input(&mail(id).text) });
+        for status in ["inProgress", "completed"] {
+            crate::asides::tests::replay("codex", async |ctx| {
+                let (srv, mut requests) = by_hand();
+                let (tx, mut events) = mpsc::unbounded_channel();
+                let (taken, left) = (Mutex::new(vec![]), Mutex::new(Value::Null));
+                let took = |m: &Mail| taken.lock().unwrap().extend(m.ids.clone());
+                let keep = |state: Value| *left.lock().unwrap() = state;
+                let mut ctx = TurnCtx { taken: &took, handoff: &keep, ..ctx };
+                let server = async {
+                    assert_eq!(asked(&srv, &mut requests, json!({})).await["method"], "thread/resume");
+                    let last = json!({ "id": "t", "status": status, "items": [item(1)] });
+                    let r = asked(&srv, &mut requests, json!({ "data": [last] })).await;
+                    assert_eq!(r["params"]["itemsView"], "full");
+                    if status == "inProgress" {
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        assert_eq!(*taken.lock().unwrap(), [1]);
+                        assert_eq!(super::super::carries(&left.lock().unwrap()), [2, 3]);
+                        for method in ["item/started", "item/completed"] {
+                            tx.send(json!({ "method": method, "params": { "item": item(2) } })).unwrap();
+                        }
+                        let over = json!({ "id": "t", "status": "completed" });
+                        tx.send(json!({ "method": "turn/completed", "params": { "turn": over } })).unwrap();
+                    }
+                };
+                let turn = rejoin(&srv, &mut ctx, "th", &mut events, vec![mail(1), mail(2), mail(3)]);
+                let both = async { tokio::join!(turn, server) };
+                let (out, ()) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();
+                assert!(out.unwrap().ok);
+                let shown: &[i64] = if status == "inProgress" { &[1, 2] } else { &[1] };
+                assert_eq!(*taken.lock().unwrap(), shown);
+                assert!(requests.try_recv().is_err(), "sent again");
+            })
+            .await;
+        }
+    }
+
+    /// A message is taken once the server has answered for it, not when it was sent: added to the turn,
+    /// or as the start of the next when the turn ended just then.
+    #[tokio::test]
+    async fn a_message_is_taken_when_the_server_answers() {
+        crate::asides::tests::replay("codex", async |ctx| {
+            let (srv, mut requests) = by_hand();
+            let (say, mut live) = mpsc::unbounded_channel();
+            let (tx, mut events) = mpsc::unbounded_channel();
+            let taken = Mutex::new(vec![]);
+            let took = |m: &Mail| taken.lock().unwrap().extend(m.ids.clone());
+            let mail = |id: i64| Mail { text: format!("message {id}"), ids: vec![id], upto: id };
+            let mut ctx = TurnCtx { live: Some(&mut live), taken: &took, ..ctx };
+            let complete = |id: &str| {
+                let over = json!({ "id": id, "status": "completed" });
+                tx.send(json!({ "method": "turn/completed", "params": { "turn": over } })).unwrap();
+            };
+            let server = async {
+                say.send(mail(1)).unwrap();
+                let r = parse_json(&requests.recv().await.unwrap()).unwrap();
+                assert_eq!(r["method"], "turn/steer");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                assert!(taken.lock().unwrap().is_empty(), "sent, not taken");
+                let answer = srv.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap();
+                answer.send(Err("the turn is over".into())).unwrap();
+                let r = asked(&srv, &mut requests, json!({ "turn": { "id": "next" } })).await;
+                assert_eq!((r["method"].as_str(), taken.lock().unwrap().len()), (Some("turn/start"), 0));
+                say.send(mail(2)).unwrap();
+                assert_eq!(asked(&srv, &mut requests, json!({})).await["method"], "turn/steer");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                assert_eq!(*taken.lock().unwrap(), [1, 2]);
+                complete("next");
+            };
+            let turn = follow(&srv, &mut ctx, "th", &mut events, Some("t".into()), vec![]);
+            let both = async { tokio::join!(turn, server) };
+            let (out, ()) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();
+            assert!(out.unwrap().ok);
+            assert_eq!(*taken.lock().unwrap(), [1, 2], "each once");
             assert!(requests.try_recv().is_err());
         })
         .await;
