@@ -392,7 +392,13 @@ fn same(a: &Path, b: &Path) -> bool {
 
 /// One spelling per directory (canonical, without Windows' `\\?\` prefix), so paths compare reliably.
 fn canon(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).map(|c| PathBuf::from(crate::app::dunce(&c))).unwrap_or_else(|_| p.to_path_buf())
+    match std::fs::canonicalize(p) {
+        Ok(c) => {
+            let plain = PathBuf::from(crate::app::dunce(&c));
+            if plain.exists() { plain } else { c }
+        }
+        Err(_) => PathBuf::from(crate::app::dunce(p)),
+    }
 }
 
 struct Checkout {
@@ -1072,9 +1078,13 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf], old: &RootMemo) -> (Root
     let name = if r.kind == "worktree" {
         branch.clone()
     } else {
-        match r.path.strip_prefix(dir) {
+        match r.path.strip_prefix(canon(dir)).or_else(|_| r.path.strip_prefix(dir)) {
             Ok(rel) if !rel.as_os_str().is_empty() => rel.to_string_lossy().replace('\\', "/"),
-            Ok(_) => dir.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            Ok(_) => dir
+                .file_name()
+                .or_else(|| r.path.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| crate::app::dunce(&r.path)),
             Err(_) => crate::app::dunce(&r.path),
         }
     };
@@ -2288,6 +2298,31 @@ mod tests {
         let err =
             format!("{:#}", graph(&top, Some("/somewhere/else"), None, None, &card_owners, &members).unwrap_err());
         assert_eq!(err, "not one of this project's repositories");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn extended_paths_discover_repositories_and_preserve_unc_shares() {
+        let base = std::env::temp_dir().join(format!("quattro-extended-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let top = base.join("app");
+        let nested = top.join("sub");
+        repo(&top);
+        repo(&nested);
+
+        let extended = std::fs::canonicalize(&top).unwrap();
+        let (found, more) = discover(&extended);
+        assert_eq!(more, 0);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].path, PathBuf::from(crate::app::dunce(&extended)));
+        assert_eq!(found[1].path, PathBuf::from(crate::app::dunce(&std::fs::canonicalize(&nested).unwrap())));
+
+        let g = graph(&extended, None, Some(5), None, &HashMap::new(), &HashSet::new()).unwrap();
+        assert_eq!(g.roots.len(), 2);
+        assert_eq!(g.roots[0].name, "app");
+        assert_eq!(g.roots[1].name, "sub");
+        assert_eq!(crate::app::dunce(Path::new(r"\\?\UNC\server\share\repo")), r"\\server\share\repo");
+
         let _ = std::fs::remove_dir_all(&base);
     }
 }
