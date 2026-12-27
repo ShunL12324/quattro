@@ -15,13 +15,14 @@ import {
   LatheGeometry,
   Shape,
   SphereGeometry,
+  TorusGeometry,
   TubeGeometry,
   Vector2,
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { HOODS, MASK, type Spot, surface } from "./figures-clay";
+import { bare, HOODS, MASK, type Spot, surface } from "./figures-clay";
 
 export const JOINTS = [
   ...["body", "head", "armA", "armB", "handA", "handB", "legA", "legB"],
@@ -33,15 +34,17 @@ export type Joint = (typeof JOINTS)[number];
 
 /** Where the joints are when somebody just stands. */
 export const HIP = 0.12;
-export const NECK = 0.42;
-export const SHOULDER = [0.125, 0.37] as const;
-export const ARM = 0.17;
+export const NECK = 0.4;
+export const SHOULDER = [0.145, 0.345] as const;
+export const ARM = 0.15;
 /** The middle of the head above the neck. */
 export const FACE = 0.27;
+/** How much larger a head is than it was modelled. */
+export const LARGE = 1.08;
 
 // (materials of a picture, not colours of the interface; yellow and red are only for "needs you" and "stuck")
 const INK = "#23262e";
-const GLASS = "#20242e";
+const GLASS = "#252a38";
 const LIT = "#f3faff";
 const WHITE = "#ffffff";
 const PAPER = "#f4f7fb";
@@ -63,18 +66,31 @@ interface Look {
   tall?: number;
 }
 const LOOKS: Record<string, Look> = {
-  lin: { color: "#b4bfd6", light: "#dfe6f2" },
-  dawei: { color: "#94bfe0", light: "#cfe4f4", second: "#5f8fbd", wide: 1.08 },
-  xiaoyu: { color: "#8ddbb2", light: "#cdf2de", tall: 0.95 },
-  hao: { color: "#f3c3a6", light: "#fbe3d5", second: "#74b87c", tall: 1.02 },
-  chen: { color: "#b5a2e2", light: "#dfd5f6", second: "#8571bd", wide: 1.05, tall: 0.97 },
-  yan: { color: "#d9a5dc", light: "#f1d8f2" },
-  mei: { color: "#e9edf5", light: "#c4cfe0" },
-  jun: { color: "#7f89ad", light: "#c9d0e4" },
-  tao: { color: "#8fd5e6", light: "#d2f0f6", second: "#4d9fc0", wide: 1.05 },
-  rui: { color: "#f2b8d8", light: "#fbdfee", tall: 0.95 },
-  bo: { color: "#6f9a97", light: "#b5d0cc", second: "#e6ddd0", wide: 1.1, tall: 1.02 },
-  fang: { color: "#4fb8ab", light: "#b3e4dd", second: "#e3efee" },
+  lin: { color: "#becae0", light: "#e4eaf4" },
+  dawei: { color: "#a2c6e6", light: "#d6e7f6", second: "#628cba", wide: 1.08 },
+  xiaoyu: { color: "#a6dcc4", light: "#d8f1e6", tall: 0.95 },
+  hao: { color: "#f1d0bb", light: "#fbeae0", second: "#83ba8b", tall: 1.02 },
+  chen: { color: "#bab4e2", light: "#e3e1f5", second: "#8a83bd", wide: 1.05, tall: 0.97 },
+  yan: { color: "#d6bee1", light: "#f1e6f5" },
+  mei: { color: "#eef1f7", light: "#c6d1e1" },
+  jun: { color: "#8893b8", light: "#cdd5e7" },
+  tao: { color: "#a4d8e6", light: "#daf0f6", second: "#5fa4bf", wide: 1.05 },
+  rui: { color: "#eec0cd", light: "#fae6ec", tall: 0.95 },
+  bo: { color: "#7da5a3", light: "#bfd7d4", second: "#e8e1d6", wide: 1.1, tall: 1.02 },
+  fang: { color: "#6dc0b5", light: "#c2e6e1", second: "#e8f2f1" },
+  // (only in the space, see looks.ts)
+  bow: { color: "#f1e6d8", light: "#fbf5ec", second: "#d992a6", tall: 0.97 },
+  flower: { color: "#b4cfa6", light: "#dcead4", second: "#f6e4ea" },
+  headphones: { color: "#dcc6b4", light: "#f1e5da", second: "#66789e", wide: 1.05 },
+  cap: { color: "#a9bbe6", light: "#dbe3f7", second: "#5f7dbb", tall: 1.02 },
+  rabbit: { color: "#f2dfe5", light: "#e6b3c3", tall: 0.96 },
+  feelers: { color: "#cbdca6", light: "#e8f0d5", second: "#7f9a66", wide: 1.06, tall: 0.96 },
+  wreath: { color: "#c3b6df", light: "#e6e0f3", second: "#74a583" },
+  goggles: { color: "#cfae95", light: "#ecdccf", second: "#7a6c70", wide: 1.06 },
+  glasses: { color: "#97ceb2", light: "#d2ebdf", second: "#5d8f7c", tall: 1.03 },
+  cook: { color: "#9daccb", light: "#d6ddeb", second: "#f7f4ee", wide: 1.08 },
+  mushroom: { color: "#efe7dc", light: "#fbf7f1", second: "#c48c84", tall: 0.96 },
+  axolotl: { color: "#efbfb2", light: "#fae3dc", second: "#d5848f", wide: 1.04 },
 };
 export const KNOWN = Object.keys(LOOKS);
 
@@ -146,8 +162,11 @@ function slab(w: number, h: number, d: number, r: number) {
 
 // ---- the body
 
-const girth = (y: number) =>
-  y < 0.18 ? 0.185 * Math.sqrt(Math.max(0, 1 - ((0.18 - y) / 0.135) ** 2)) : 0.185 - 0.07 * smooth(0.18, 0.47, y);
+/** Round and full, as wide at the shoulders as a head needs it: a body that runs out thin looks like a tail. */
+const girth = (y: number) => {
+  const k = (y - 0.215) / (y < 0.215 ? 0.17 : 0.25);
+  return 0.215 * Math.pow(Math.max(0, 1 - Math.abs(k) ** 2.3), 1 / 2.3);
+};
 
 function body(m: Made, l: Look) {
   const wide = l.wide ?? 1;
@@ -156,15 +175,15 @@ function body(m: Made, l: Look) {
     return new Vector2(Math.max(0.001, girth(y)), y - HIP);
   });
   const bean = new LatheGeometry(points, 28).scale(wide, 1, wide * 0.92);
-  m.add("body", l.color, bean, "matt", (y) => 0.34 * smooth(0.22, 0.31, y));
+  m.add("body", l.color, bean, "matt", (y) => 0.3 * smooth(0.18, 0.29, y));
   for (const [arm, hand, leg] of [
     ["armA", "handA", "legA"],
     ["armB", "handB", "legB"],
   ] as const) {
-    m.add(arm, l.color, new CapsuleGeometry(0.06, ARM - 0.02, 5, 12).translate(0, 0.01 - ARM / 2, 0));
-    m.add(hand, l.light, ball([0.066, 0.066, 0.066], [0, 0, 0], 18));
-    m.add(leg, l.color, new CapsuleGeometry(0.06, 0.03, 4, 12).translate(0, -0.03, 0));
-    m.add(leg, l.light, ball([0.07, 0.046, 0.095], [0, -HIP + 0.046, 0.026], 14));
+    m.add(arm, l.color, new CapsuleGeometry(0.066, ARM - 0.02, 5, 12).translate(0, 0.01 - ARM / 2, 0));
+    m.add(hand, l.light, ball([0.072, 0.07, 0.072], [0, 0, 0], 18));
+    m.add(leg, l.color, new CapsuleGeometry(0.068, 0.02, 4, 12).translate(0, -0.03, 0));
+    m.add(leg, l.light, ball([0.08, 0.052, 0.1], [0, -HIP + 0.052, 0.026], 14));
   }
 }
 
@@ -176,7 +195,7 @@ const glass = (x: number, y: number) => {
   return MASK.z + rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - ((y - MASK.y) / ry) ** 2));
 };
 /** Where an eye is, from the middle of the head. */
-export const EYE = [0.094, -0.02] as const;
+export const EYE = [0.102, -0.03] as const;
 const bow = (s: number, up: number): Spot[] =>
   [-1, -0.6, 0, 0.6, 1].map((t) => {
     const [x, y] = [s * EYE[0] + t * 0.054, EYE[1] + up * (0.5 - t * t)];
@@ -189,13 +208,102 @@ function shaped(name: string, make: () => BufferGeometry) {
   if (!g) clay.set(name, (g = make()));
   return g.clone().translate(0, FACE, 0);
 }
+/** Smaller things somebody wears, besides what is modelled in clay. */
+const WORN: Record<string, (m: Made, l: Look) => void> = {
+  tao: (m) => m.add("head", WHITE, ball([0.115, 0.11, 0.115], [0, FACE + 0.46, -0.02], 18)),
+  mei: (m, l) => {
+    for (const s of [-1, 1]) m.add("head", l.light, ball([0.08, 0.08, 0.03], [s * 0.253, FACE + 0.275, 0.045], 16));
+  },
+  jun: (m, l) => {
+    for (const s of [-1, 1]) {
+      const [from, to]: Spot[] = [
+        [s * 0.205, FACE + 0.26, 0.085],
+        [s * 0.245, FACE + 0.35, 0.035],
+      ];
+      m.add("head", l.light, cord([from, to], 0.032));
+    }
+  },
+  yan: (m, l) => {
+    for (const s of [-1, 1]) m.add("head", l.light, ball([0.055, 0.13, 0.03], [s * 0.468, FACE - 0.1, 0.104], 16));
+  },
+  flower: (m) => m.add("head", "#e9b98a", ball([0.055, 0.055, 0.055], [-0.182, FACE + 0.342, 0.2])),
+  rabbit: (m, l) =>
+    m.add(
+      "head",
+      l.light,
+      ball([0.045, 0.125, 0.03], [0, 0, 0], 16)
+        .rotateZ(-0.13)
+        .translate(0.155, FACE + 0.43, 0.04),
+    ),
+  wreath: (m) => {
+    for (const a of [-0.62, 0.05, 0.75]) {
+      const at: Spot = [Math.sin(a) * 0.285, FACE + 0.225, Math.cos(a) * 0.255];
+      m.add("head", "#f3e3ea", ball([0.045, 0.045, 0.045], at));
+    }
+  },
+  goggles: (m) => {
+    for (const s of [-1, 1])
+      m.add(
+        "head",
+        "#b9dcf0",
+        ball([0.082, 0.068, 0.05], [0, 0, 0], 18)
+          .rotateX(-0.45)
+          .translate(s * 0.112, FACE + 0.25, 0.262),
+      );
+  },
+  glasses: (m) => {
+    const z = glass(EYE[0], EYE[1]) + 0.03;
+    for (const s of [-1, 1])
+      m.add(
+        "head",
+        "#e9b98a",
+        new TorusGeometry(0.094, 0.014, 8, 28).rotateY(s * 0.2).translate(s * EYE[0], FACE + EYE[1], z),
+      );
+  },
+  // three frills at each side
+  axolotl: (m, l) => {
+    for (const s of [-1, 1])
+      for (const [x0, y0, x1, y1, x2, y2] of [
+        [0.24, 0.17, 0.35, 0.29, 0.42, 0.31],
+        [0.3, 0.04, 0.42, 0.08, 0.5, 0.07],
+        [0.29, -0.09, 0.39, -0.12, 0.45, -0.17],
+      ]) {
+        const points: Spot[] = [
+          [s * x0, FACE + y0, -0.04],
+          [s * x1, FACE + y1, -0.04],
+          [s * x2, FACE + y2, -0.03],
+        ];
+        m.add("head", l.second!, mergeGeometries([tube(points, 0.058, 10), ball([0.059, 0.059, 0.059], points[2])]));
+      }
+  },
+  mushroom: (m, l) => {
+    // (dots on the cap, as far out as it is there)
+    for (const [turn, up, r] of [
+      ...[
+        [0.15, 0.62, 0.088],
+        [-0.95, 0.5, 0.07],
+        [1.05, 0.42, 0.075],
+        [-0.4, 1.12, 0.075],
+        [2.4, 0.8, 0.09],
+      ],
+      ...[
+        [-2.2, 0.6, 0.085],
+        [3.3, 0.45, 0.07],
+      ],
+    ]) {
+      const [x, y, z] = [Math.sin(turn) * Math.cos(up), Math.sin(up), Math.cos(turn) * Math.cos(up)];
+      const dot = ball([r, r, 0.022], [0, 0, 0]).rotateX(-up).rotateY(turn);
+      m.add("head", l.light, dot.translate(x * 0.47, FACE + 0.12 + y * 0.37, z * 0.43 - 0.02));
+    }
+  },
+};
 function head(m: Made, figure: string, l: Look) {
   const { hood, second } = HOODS[figure];
   const seen = (y: number) => 0.2 * smooth(FACE + 0.05, FACE - 0.3, y);
   m.add(
     "head",
     l.color,
-    shaped(figure, () => surface(hood())),
+    shaped(hood ? figure : "bare", () => surface((hood ?? bare)())),
     "matt",
     seen,
   );
@@ -205,23 +313,7 @@ function head(m: Made, figure: string, l: Look) {
       l.second!,
       shaped(`${figure} 2`, () => surface(second())),
     );
-  if (figure === "tao") m.add("head", WHITE, ball([0.115, 0.11, 0.115], [0, FACE + 0.46, -0.02], 18));
-  for (const s of [-1, 1]) {
-    if (figure === "mei") m.add("head", l.light, ball([0.08, 0.08, 0.03], [s * 0.253, FACE + 0.275, 0.045], 16));
-    if (figure === "jun")
-      m.add(
-        "head",
-        l.light,
-        cord(
-          [
-            [s * 0.205, FACE + 0.26, 0.085],
-            [s * 0.245, FACE + 0.35, 0.035],
-          ],
-          0.032,
-        ),
-      );
-    if (figure === "yan") m.add("head", l.light, ball([0.055, 0.13, 0.03], [s * 0.468, FACE - 0.1, 0.104], 16));
-  }
+  WORN[figure]?.(m, l);
 
   const [rx, ry, rz] = MASK.r;
   m.add("head", GLASS, ball([rx, ry, rz], [0, FACE + MASK.y, MASK.z], 34), "glass");
@@ -233,7 +325,7 @@ function head(m: Made, figure: string, l: Look) {
   m.add("head", "#6d7689", cord(shine, 0.011), "lit");
   for (const s of [-1, 1]) {
     const [x, y] = [s * EYE[0], EYE[1]];
-    m.add("eyes", LIT, ball([0.05, 0.072, 0.018], [x, y, glass(x, y)], 18), "lit");
+    m.add("eyes", LIT, ball([0.06, 0.07, 0.018], [x, y, glass(x, y)], 20), "lit");
     m.add("glad", LIT, cord(bow(s, 0.066), 0.0195), "lit");
     m.add("shut", LIT, cord(bow(s, -0.042), 0.0175), "lit");
     // (high towards the middle: worried)
