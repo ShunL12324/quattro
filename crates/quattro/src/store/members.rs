@@ -317,8 +317,8 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::setup;
-    use super::super::{MemberConfig, MessageExtra};
+    use super::MemberConfig;
+    use crate::store::{MessageExtra, tests::setup};
 
     #[test]
     fn a_reload_is_taken_by_the_next_turn_only() {

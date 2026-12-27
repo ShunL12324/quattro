@@ -159,8 +159,7 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::setup;
-    use super::super::MessageExtra;
+    use crate::store::{MessageExtra, tests::setup};
 
     #[test]
     fn claims_survive_failed_runs() {

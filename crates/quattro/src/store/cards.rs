@@ -404,9 +404,9 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::setup;
-    use crate::model::Group;
     use super::*;
+    use crate::model::Group;
+    use crate::store::tests::setup;
 
     #[test]
     fn failed_handoff_rolls_back_the_card_and_message() {

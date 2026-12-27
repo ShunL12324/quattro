@@ -1,34 +1,20 @@
 //! SQLite repository. Methods are small and synchronous; callers hold the
 //! store behind a mutex for the duration of one logical operation.
 
-use std::collections::HashMap;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
-use rusqlite::{Connection, OptionalExtension, Row, params};
-use serde_json::json;
+use anyhow::Result;
+use rusqlite::Connection;
 
-use crate::coded::coded;
-
-use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
-
-pub use channels::{ChannelState, RemoteFocus};
 mod asides;
 mod cards;
 mod channels;
 pub mod figures;
-use groups::{GROUPS, group_row};
-pub use groups::CHAIN_BUDGET;
 mod groups;
 mod im;
 mod inbox;
-pub use leftovers::LeftoverRow;
 mod leftovers;
-use members::{MEMBER_COLS, member_row};
-pub use members::MemberConfig;
 mod members;
-pub use messages::MessageExtra;
-use messages::message_row;
 mod messages;
 mod names;
 mod now;
@@ -36,20 +22,29 @@ mod pause;
 mod plan;
 mod ready;
 mod relay;
-use runs::run_row;
 mod runs;
 mod schema;
 mod threads;
 pub mod tokens;
 mod wakeups;
 mod work;
-pub use cards::{CardHandoff, CardPatch, derived_status};
-use cards::reaches;
-pub use work::MergedFolder;
 
+pub use cards::{CardHandoff, CardPatch, derived_status};
+pub use channels::{ChannelState, RemoteFocus};
+pub use groups::CHAIN_BUDGET;
 pub use im::{Asked, Said, Who};
+pub use leftovers::LeftoverRow;
+pub use members::MemberConfig;
+pub use messages::MessageExtra;
 pub use now::AtWork;
 pub use plan::kept_links;
+pub use work::MergedFolder;
+
+use cards::reaches;
+use groups::{GROUPS, group_row};
+use members::{MEMBER_COLS, member_row};
+use messages::message_row;
+use runs::run_row;
 
 pub struct Store {
     conn: Connection,
@@ -107,6 +102,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{Group, Member};
 
     /// What is saved outlives a daemon that dies at once, and is on the disk after [`to_disk`] (a
     /// power cut keeps no more than that), with the store open and in use.
