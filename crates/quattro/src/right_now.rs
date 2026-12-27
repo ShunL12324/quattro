@@ -54,7 +54,7 @@ impl Page {
 }
 
 /// `45m` · `3h 5m` · `2d`; empty when `t` is no time.
-fn ago(t: &str) -> String {
+pub(crate) fn ago(t: &str) -> String {
     let Ok(t) = chrono::DateTime::parse_from_rfc3339(t) else { return String::new() };
     span((chrono::Utc::now() - t.with_timezone(&chrono::Utc)).num_minutes().max(0))
 }

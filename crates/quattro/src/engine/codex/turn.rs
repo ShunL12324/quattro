@@ -226,6 +226,18 @@ async fn follow(
                             leave(ctx, thread, &turn, &on_the_way);
                             came.iter().for_each(ctx.taken);
                         }
+                        // its memory was shortened: what the member kept goes on with the turn
+                        if method == "item/completed"
+                            && str_at(&p["item"], "/type") == Some("contextCompaction")
+                            && !stopping
+                            && let Some(note) = (ctx.kept)()
+                        {
+                            log(ctx.log, &format!("--- kept note ---\n{note}"));
+                            let input = text_input(&note);
+                            let steer = json!({ "threadId": thread, "expectedTurnId": turn, "input": input });
+                            // (refused: the turn is over, and nothing needs it now)
+                            let _ = srv.call("turn/steer", steer).await;
+                        }
                         if method == "item/completed" && failed_post(&p["item"]) {
                             posting_failed = true;
                         }
@@ -582,6 +594,33 @@ mod tests {
             assert!(out.unwrap().ok);
             assert_eq!(*taken.lock().unwrap(), [1, 2], "each once");
             assert!(requests.try_recv().is_err());
+        })
+        .await;
+    }
+
+    /// Its memory shortened in the middle of a turn, the member gets what it kept, in the same turn.
+    #[tokio::test]
+    async fn a_kept_note_follows_a_shortening() {
+        crate::asides::tests::replay("codex", async |ctx| {
+            let (srv, mut requests) = by_hand();
+            let (tx, mut events) = mpsc::unbounded_channel();
+            let mut ctx = TurnCtx { kept: &|| Some("next: the list".into()), ..ctx };
+            let server = async {
+                for method in ["item/started", "item/completed"] {
+                    let item = json!({ "type": "contextCompaction", "id": "c1" });
+                    tx.send(json!({ "method": method, "params": { "item": item } })).unwrap();
+                }
+                let r = asked(&srv, &mut requests, json!({})).await;
+                assert_eq!((&r["method"], &r["params"]["expectedTurnId"]), (&json!("turn/steer"), &json!("t")));
+                assert_eq!(r["params"]["input"], text_input("next: the list"));
+                let over = json!({ "id": "t", "status": "completed" });
+                tx.send(json!({ "method": "turn/completed", "params": { "turn": over } })).unwrap();
+            };
+            let turn = follow(&srv, &mut ctx, "th", &mut events, Some("t".into()), vec![]);
+            let both = async { tokio::join!(turn, server) };
+            let (out, ()) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();
+            assert!(out.unwrap().ok);
+            assert!(requests.try_recv().is_err(), "once");
         })
         .await;
     }

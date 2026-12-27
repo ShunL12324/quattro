@@ -12,7 +12,7 @@ const LONGEST = 800;
 
 /** Files that were longer when the rule came. A number only goes down; at LONGEST the line goes away. */
 const LONG = {
-  "crates/quattro/src/work.rs": 870,
+  "crates/quattro/src/work.rs": 811,
 };
 
 const engineModules = ["agy", "claude", "codex"];

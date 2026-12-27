@@ -13,6 +13,8 @@
 //! ([`HELD`]): it comes along with the next thing that wakes them, or wakes them itself then. So
 //! nothing said to somebody is lost, whatever it was called.
 
+mod at_hand;
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -22,13 +24,14 @@ use anyhow::{Context, Result, bail};
 use serde_json::json;
 use tokio::sync::Notify;
 
+use self::at_hand::{AtHand, at_hand, only_one};
+pub use self::at_hand::{asked_on, meant, tick};
 use crate::app::App;
 use crate::changes::{Changes, MAX_ROOTS, Placed, Root, Shared};
 use crate::coded::{Notice, coded};
 use crate::model::{
     BOSS, Card, CardOpen, CardResult, Event, Group, Member, Message, Note, Said, SaidKind, Shares, ThreadWork,
 };
-use crate::outcome::Tick;
 use crate::store::{CardPatch, MessageExtra, Store};
 
 /// How long a plain sentence waits for something else to wake its member.
@@ -169,66 +172,6 @@ pub fn plan(
     let line = matches!(said.kind, SaidKind::Note | SaidKind::Finished | SaidKind::Problem);
     let reached = own && said.kind == SaidKind::Finished;
     Ok(Plan { to, card, line, reached, said })
-}
-
-/// The first of their cards like this, and whether it is the only one.
-fn only_one(cards: &[Card], who: &str, like: impl Fn(&Card) -> bool) -> Option<(i64, bool)> {
-    let mut mine = cards.iter().filter(|c| c.assignee.as_deref() == Some(who) && c.children.is_empty() && like(c));
-    mine.next().map(|c| (c.id, mine.next().is_none()))
-}
-
-/// What a member means who names no task.
-enum AtHand {
-    One(i64),
-    Several,
-    Nothing,
-}
-
-/// Of their cards in progress and not handed in: the only one, or the one their turn works on.
-fn at_hand(db: &Store, group: i64, cards: &[Card], who: &str) -> Result<AtHand> {
-    let open = |c: &Card| c.status == "doing" && !c.handed_in();
-    Ok(match only_one(cards, who, open) {
-        None => AtHand::Nothing,
-        Some((id, true)) => AtHand::One(id),
-        Some(_) => {
-            let turn = db.turn_of(group, who)?.and_then(|(_, card)| card);
-            only_one(cards, who, |c| open(c) && Some(c.id) == turn).map_or(AtHand::Several, |(id, _)| AtHand::One(id))
-        }
-    })
-}
-
-/// The card a question to the boss is about: the one named, else the one the asker has at hand.
-pub fn asked_on(db: &Store, group: i64, asker: &str, card: Option<i64>) -> Result<Option<i64>> {
-    let cards = db.cards_light(group)?;
-    match card {
-        Some(id) if !cards.iter().any(|c| c.id == id) => bail!("#card-{id} is not a task of this chat"),
-        Some(id) => Ok(Some(id)),
-        None => Ok(match at_hand(db, group, &cards, asker)? {
-            AtHand::One(id) => Some(id),
-            _ => None,
-        }),
-    }
-}
-
-/// `quattro tick`: the card named, else the one `by` has at hand. A turn works on what it ticks, and
-/// a card of their own with something true in it has begun.
-pub fn tick(db: &Store, group: i64, by: &str, card: Option<i64>, tick: &Tick) -> Result<Card> {
-    let id = match card {
-        Some(id) => id,
-        None => match at_hand(db, group, &db.cards_light(group)?, by)? {
-            AtHand::One(id) => id,
-            AtHand::Several => bail!("you have several tasks in progress: say which with --card N"),
-            AtHand::Nothing => bail!("you have no task in progress: say which one with --card N"),
-        },
-    };
-    let mut card = db.tick(group, id, tick)?;
-    let begun = !tick.off && !tick.points.is_empty() && card.assignee.as_deref() == Some(by);
-    if begun && card.status == "todo" && card.children.is_empty() {
-        let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
-        card = db.update_card(group, id, &doing)?;
-    }
-    db.turn_does(group, by, &card, true)?;
-    Ok(card)
 }
 
 /// How a message begins: its first line with words, as plain text, without whom it is for.
@@ -900,6 +843,7 @@ mod tests {
 
     use super::*;
     use crate::app::Config;
+    use crate::outcome::Tick;
     use crate::store::MemberConfig;
 
     struct Demo {
