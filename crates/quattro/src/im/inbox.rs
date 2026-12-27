@@ -273,10 +273,10 @@ pub(super) async fn fetch(app: &App, ch: &dyn Channel, m: &Inbound, w: Words) ->
 pub(super) fn keep_files(g: &Group, files: Vec<(String, Vec<u8>)>) -> Result<Vec<String>> {
     let mut paths = vec![];
     if !files.is_empty() {
-        let dir = crate::attachments::dir(Path::new(&g.cwd));
+        let dir = crate::files::attachments::dir(Path::new(&g.cwd));
         std::fs::create_dir_all(&dir)?;
         for (name, bytes) in files {
-            let path = dir.join(crate::attachments::stored_name(&name));
+            let path = dir.join(crate::files::attachments::stored_name(&name));
             std::fs::write(&path, bytes)?;
             paths.push(path.to_string_lossy().into_owned());
         }

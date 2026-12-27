@@ -1,6 +1,6 @@
 //! A small process that holds an engine which talks only over its own pipes (`agy acp`), so that it
 //! outlives the daemon: `quattro hold FILE -- PROGRAM ARGS…`, started from `<home>/cli` (a file no
-//! update has to replace while it runs, see crate::cli_copy). It owns the pipes, numbers and keeps
+//! update has to replace while it runs, see crate::daemon::cli_copy). It owns the pipes, numbers and keeps
 //! each line the engine writes until a daemon has taken it in, and gives them to the daemon that
 //! connects, one at a time: an update, or a crash of the daemon, stops no turn.
 //!
@@ -149,12 +149,14 @@ impl Hold {
 /// `quattro hold`: starts the engine and holds it until it ends.
 pub async fn run(file: &Path, engine: &[std::ffi::OsString]) -> Result<()> {
     let (program, args) = engine.split_first().context("no program to hold")?;
-    let mut cmd = crate::start::program(program);
+    let mut cmd = crate::daemon::start::program(program);
     cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         // (the daemon reads it and says so)
-        Err(e) => return crate::auth::write_private(file, json!({ "error": e.to_string() }).to_string().as_bytes()),
+        Err(e) => {
+            return crate::daemon::auth::write_private(file, json!({ "error": e.to_string() }).to_string().as_bytes());
+        }
     };
     let (stdin, stdout) = (child.stdin.take().context("no stdin")?, child.stdout.take().context("no stdout")?);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
@@ -162,7 +164,7 @@ pub async fn run(file: &Path, engine: &[std::ffi::OsString]) -> Result<()> {
     getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("{e}"))?;
     let token: String = crate::text::hex(&bytes);
     let address = json!({ "v": 1, "pid": std::process::id(), "port": listener.local_addr()?.port(), "token": token });
-    crate::auth::write_private(file, address.to_string().as_bytes())?;
+    crate::daemon::auth::write_private(file, address.to_string().as_bytes())?;
     serve(listener, token, stdout, stdin, LIMITS).await;
     // (its stdin is closed: it ends)
     if timeout(LAST_WORDS, child.wait()).await.is_err() {
@@ -245,7 +247,7 @@ async fn daemon(h: &Hold, c: TcpStream, token: &str) -> Result<()> {
     let (from, mut to) = c.into_split();
     let mut from = BufReader::new(from).lines();
     let hello = timeout(HELLO, from.next_line()).await??.and_then(|l| parse_json(&l)).unwrap_or_default();
-    if !crate::auth::same(hello["token"].as_str().unwrap_or("").as_bytes(), token.as_bytes()) {
+    if !crate::daemon::auth::same(hello["token"].as_str().unwrap_or("").as_bytes(), token.as_bytes()) {
         bail!("not the user's daemon");
     }
     let greeting = json!({ "v": 1, "asked": h.kept().asked });
@@ -343,7 +345,7 @@ pub async fn start(home: &Path, dir: &Path, engine: &Command) -> Result<PathBuf>
     let name: String = crate::text::hex(&bytes);
     let file = dir.join(format!("holder-{name}.json"));
     let engine = engine.as_std();
-    let mut cmd = crate::start::program(crate::cli_copy::path(home)?);
+    let mut cmd = crate::daemon::start::program(crate::daemon::cli_copy::path(home)?);
     cmd.arg("hold").arg(&file).arg("--").arg(engine.get_program()).args(engine.get_args());
     for (k, v) in engine.get_envs() {
         match v {
@@ -353,7 +355,7 @@ pub async fn start(home: &Path, dir: &Path, engine: &Command) -> Result<PathBuf>
     }
     cmd.current_dir(engine.get_current_dir().unwrap_or(dir));
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    crate::start::own_group(&mut cmd);
+    crate::daemon::start::own_group(&mut cmd);
     let mut child = cmd.spawn()?;
     let written = async {
         loop {

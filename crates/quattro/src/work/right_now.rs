@@ -183,7 +183,7 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
     }
     if all {
         // (a wake-up has them in a part of their own)
-        p.list("Open threads", threads.iter().map(|(id, t, w)| crate::prompts::format_work(*id, t, w)).collect());
+        p.list("Open threads", threads.iter().map(|(id, t, w)| crate::work::prompts::format_work(*id, t, w)).collect());
     }
     if g.project_id.is_some() {
         others(&mut p, db, g, &at_work)?;
@@ -221,7 +221,7 @@ fn waits_for(p: &mut Page, db: &Store, g: &Group, me: &Member, team: &[Member], 
             "review" if w.card.is_some_and(|c| told.contains(&c)) => {}
             "review" => lead
                 .push((w.since.clone(), format!("{}: {} wrote about it", card(w.card.unwrap_or(0), &w.what), m.name))),
-            _ => rest.push((w.since.clone(), format!("{} for {}", m.name, crate::waiting::describe(w)))),
+            _ => rest.push((w.since.clone(), format!("{} for {}", m.name, crate::work::waiting::describe(w)))),
         }
     }
     let mut boss: Vec<(String, String)> = vec![];
@@ -254,7 +254,7 @@ fn behind(p: &mut Page, cards: &[Card]) {
         return;
     }
     if p.all {
-        let line = |c: &&Card| format!("{}{}", card(c.id, &c.title), crate::prompts::waits(c));
+        let line = |c: &&Card| format!("{}{}", card(c.id, &c.title), crate::work::prompts::waits(c));
         return p.list("Wait on other tasks", waiting.iter().map(line).collect());
     }
     let mut on: HashMap<i64, usize> = HashMap::new();

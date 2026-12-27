@@ -1,5 +1,5 @@
 //! Usage from the user's own script: `<home>/settings.json` names one for an engine, and what it
-//! prints takes the place of the engine's built-in report (crate::quota). For accounts the CLIs
+//! prints takes the place of the engine's built-in report (crate::engine::quota). For accounts the CLIs
 //! say nothing about (a gateway, an API key). The file's form, what a script gets and what it
 //! prints: `prompts/guide-usage.md`, which the members and the app show.
 //!
@@ -23,8 +23,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 use crate::app::App;
 use crate::coded::{Coded, coded};
+use crate::engine::quota::{Quota, Window};
 use crate::model::Event;
-use crate::quota::{Quota, Window};
 
 /// The form of what a script gets and prints.
 const VERSION: i64 = 1;
@@ -121,7 +121,7 @@ pub fn reread(app: &Arc<App>) {
         }
         read.stamp = stamp;
         let text = if stamp.is_some() { std::fs::read(&path).context("reading settings.json") } else { Ok(vec![]) };
-        match text.and_then(|t| settings(&crate::console::text(&t))) {
+        match text.and_then(|t| settings(&crate::runtime::console::text(&t))) {
             Ok(scripts) => {
                 let only = |a: &BTreeMap<String, Script>, b: &BTreeMap<String, Script>| -> Vec<String> {
                     a.keys().filter(|k| !b.contains_key(*k)).cloned().collect()
@@ -141,7 +141,7 @@ pub fn reread(app: &Arc<App>) {
     }
     for engine in lost {
         let app = app.clone();
-        tokio::spawn(async move { crate::quota::ask(&app, &engine).await });
+        tokio::spawn(async move { crate::engine::quota::ask(&app, &engine).await });
     }
     app.emit(Event::UsageSettings { settings: show(app) });
 }
@@ -260,7 +260,7 @@ pub async fn check(app: &Arc<App>, engine: &str) -> Result<Quota> {
     app.quota.of(engine).with_context(|| format!("the script of {engine} was taken out meanwhile"))
 }
 
-/// One run, reported (crate::quota::Store): what it printed, or what went wrong beside the last
+/// One run, reported (crate::engine::quota::Store): what it printed, or what went wrong beside the last
 /// good numbers.
 async fn run(app: &Arc<App>, engine: &str) {
     let Some(script) = app.usage.script(engine) else { return };
@@ -342,16 +342,16 @@ fn invocation(words: &[String], home: &Path, path: &OsStr) -> Result<(PathBuf, V
 /// On Windows, Git's (the `bash` on PATH is often WSL's, which sees other paths).
 fn bash(_path: &OsStr) -> Option<PathBuf> {
     #[cfg(windows)]
-    return crate::user_path::git_bash(_path);
+    return crate::runtime::user_path::git_bash(_path);
     #[cfg(not(windows))]
     None
 }
 
 /// Runs the script with `input` on its stdin and gives what it printed once it ended well.
 async fn print(words: &[String], home: &Path, input: String, limit: Duration) -> Result<Vec<u8>> {
-    let path = crate::user_path::get().await;
+    let path = crate::runtime::user_path::get().await;
     let (program, args) = invocation(words, home, &path)?;
-    let mut cmd = crate::start::program(&program);
+    let mut cmd = crate::daemon::start::program(&program);
     cmd.args(&args)
         .current_dir(home)
         .env("PATH", &*path)
@@ -404,7 +404,7 @@ async fn print(words: &[String], home: &Path, input: String, limit: Duration) ->
     };
     let status = status?;
     if !status.success() {
-        let said = said(&crate::console::text(&err));
+        let said = said(&crate::runtime::console::text(&err));
         // an older Node
         if said.contains("ERR_UNKNOWN_FILE_EXTENSION") {
             return Err(no_runner(words.first().map_or("", String::as_str), "Bun, or Node.js 22.18 or later"));
@@ -463,7 +463,7 @@ fn text_at(v: &Value, key: &str, at: &str) -> Result<Option<String>> {
 
 /// The answer of a script. `models`: what the engine's members use (None: the engine's default).
 fn parse(engine: &str, models: &[Option<String>], out: &[u8]) -> Result<Quota> {
-    let text = crate::console::text(out);
+    let text = crate::runtime::console::text(out);
     let text = text.trim_start_matches('\u{feff}').trim();
     if text.is_empty() {
         return Err(coded("usage_nothing", json!({}), "the script printed nothing"));
@@ -515,7 +515,7 @@ fn window(l: &Value, at: &str) -> Result<Window> {
     let left = left.or_else(|| Some(total? - used?)).map(|n| n.max(0.0));
     let used_pct = match (used, total) {
         // (a hair less than all is not all)
-        (Some(u), Some(t)) if t > 0.0 => Some(crate::quota::percent((u / t * 100.0 + 1e-9).floor())),
+        (Some(u), Some(t)) if t > 0.0 => Some(crate::engine::quota::percent((u / t * 100.0 + 1e-9).floor())),
         _ => None,
     };
     Ok(Window {

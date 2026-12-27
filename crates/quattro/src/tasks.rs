@@ -6,6 +6,14 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize, Serializer};
 
+/// A card id as written anywhere: `12`, `#12`, `card-12`, `#card-12`.
+pub(crate) fn card_id(s: &str) -> Result<i64, String> {
+    let t = s.trim();
+    let t = t.strip_prefix('#').unwrap_or(t);
+    let t = t.strip_prefix("card-").unwrap_or(t);
+    t.parse().map_err(|_| format!("{s:?} is not a card id (e.g. 12 or #card-12)"))
+}
+
 /// A hand-in or an open question is separate from progress.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(from = "String")]

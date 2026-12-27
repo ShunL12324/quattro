@@ -20,7 +20,7 @@ const LEAST: u64 = 100_000;
 pub struct Project {
     /// See [`MEMORY`]; 0 leaves it to the engine.
     memory: Option<u64>,
-    /// Commands that are checks besides those known (crate::passed): `pnpm layout`.
+    /// Commands that are checks besides those known (crate::checks::passed): `pnpm layout`.
     pub checks: Vec<String>,
 }
 

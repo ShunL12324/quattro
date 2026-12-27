@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
-use crate::kept::Own;
 use crate::model::{BOSS, Card, Member, Message};
-use crate::prompts::format_message;
+use crate::work::kept::Own;
+use crate::work::prompts::format_message;
 
 use super::args::SaidArgs;
 use super::client::{Ctx, urlencode};
@@ -250,7 +250,7 @@ fn message_parts(
         String::new() // attachment-only message: do not wait on stdin
     } else {
         let text = text_arg(file, words)?;
-        crate::attachments::caller_links(&text, std::path::Path::new("."))?
+        crate::files::attachments::caller_links(&text, std::path::Path::new("."))?
     };
     Ok((text, upload(ctx, &files)?))
 }

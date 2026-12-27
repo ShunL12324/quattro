@@ -5,15 +5,16 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
-use crate::kept::Kept;
 use crate::model::Card;
-use crate::prompts::{card_head, format_card, not_finished, not_linked, waits};
 use crate::tasks::CardStatus;
+use crate::work::kept::Kept;
+use crate::work::prompts::{card_head, format_card, not_finished, not_linked, waits};
 
-use super::args::{CardCmd, card_id};
+use super::args::CardCmd;
 use super::client::Ctx;
 use super::input::{check_text, piped_input, text_arg};
 use super::threads::say_beside;
+use crate::tasks::card_id;
 
 pub(super) fn board(ctx: &Ctx, all: bool) -> Result<()> {
     let cards: Vec<Card> = ctx.client.json("GET", &ctx.path("/cards"), None)?;
@@ -122,7 +123,7 @@ pub(super) fn worktree(ctx: &Ctx, id: i64, slug: Option<String>, repo: Option<St
 pub(super) fn before_closing(ctx: &Ctx, card: Option<i64>, what: &str, force: bool) -> Result<Vec<String>> {
     let query = card.map(|c| format!("?card={c}")).unwrap_or_default();
     // (not knowing is no reason to stop)
-    let left: crate::facts::Left =
+    let left: crate::checks::facts::Left =
         ctx.client.json("GET", &ctx.path(&format!("/left{query}")), None).unwrap_or_default();
     if left.unfinished && !force {
         bail!(
@@ -178,10 +179,10 @@ fn show_card(ctx: &Ctx, id: i64) -> Result<()> {
     println!("\n{}", card.body);
     let kept: Option<Kept> = ctx.client.json("GET", &ctx.path(&format!("/cards/{id}/kept")), None).unwrap_or_default();
     if let Some(k) = kept {
-        println!("\n{}\n{}", crate::kept::head(&k), k.text);
+        println!("\n{}\n{}", crate::work::kept::head(&k), k.text);
     }
     let facts = ctx.path(&format!("/cards/{id}/facts"));
-    let proofs: Vec<crate::facts::Proof> = ctx.client.json("GET", &facts, None).unwrap_or_default();
+    let proofs: Vec<crate::checks::facts::Proof> = ctx.client.json("GET", &facts, None).unwrap_or_default();
     if let Some(p) = proofs.first() {
         println!("\n{}", p.in_full());
     }

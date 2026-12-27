@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand};
 use serde_json::{Value, json};
 
+use crate::tasks::card_id;
+
 pub(super) const DEFAULT_PORT: u16 = 47821;
 
 #[derive(Parser)]
@@ -186,7 +188,7 @@ pub(crate) enum Cmd {
     /// Progress in one line, shown on the thread. Wakes nobody
     Note {
         #[command(flatten)]
-        own: crate::kept::Own,
+        own: crate::work::kept::Own,
         #[command(flatten)]
         said: SaidArgs,
     },
@@ -217,7 +219,7 @@ pub(crate) enum Cmd {
     Card(CardCmd),
     /// Write the whole way to the goal as linked steps in one text, and change it line by line (thread
     /// owner only). Without a text: the steps as they are now, in the same format
-    #[command(after_help = crate::plan::HELP)]
+    #[command(after_help = crate::work::plan::HELP)]
     Plan {
         /// The text, or `-` for stdin (also read when something is piped in)
         #[arg(long)]
@@ -579,14 +581,6 @@ pub(crate) enum LibCmd {
     Move { from: String, to: String },
     /// Remove a document (it stays restorable in the app)
     Rm { name: String },
-}
-
-/// A card id as written anywhere: `12`, `#12`, `card-12`, `#card-12`.
-pub(crate) fn card_id(s: &str) -> Result<i64, String> {
-    let t = s.trim();
-    let t = t.strip_prefix('#').unwrap_or(t);
-    let t = t.strip_prefix("card-").unwrap_or(t);
-    t.parse().map_err(|_| format!("{s:?} is not a card id (e.g. 12 or #card-12)"))
 }
 
 /// A message or thread number as written anywhere: `12`, `#12`.

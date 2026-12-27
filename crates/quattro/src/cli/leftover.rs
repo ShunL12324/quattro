@@ -3,8 +3,8 @@
 use anyhow::Result;
 use serde_json::{Value, json};
 
-use crate::leftovers::{Leftovers, describe_item, describe_proc};
 use crate::model::{BOSS, Member};
+use crate::runtime::leftovers::{Leftovers, describe_item, describe_proc};
 
 use super::args::LeftoverCmd;
 use super::client::{Ctx, urlencode};
@@ -23,7 +23,7 @@ pub(super) fn leftover(ctx: &Ctx, cmd: Option<LeftoverCmd>, member: Option<Strin
     match cmd {
         Some(LeftoverCmd::Add { what, place, undo, card }) => {
             let body = json!({ "by": ctx.me, "what": what, "where": place, "undo": undo, "card": card });
-            let item: crate::leftovers::Item = c.json("POST", &ctx.path("/leftovers"), Some(body))?;
+            let item: crate::runtime::leftovers::Item = c.json("POST", &ctx.path("/leftovers"), Some(body))?;
             println!("registered {}: {}", item.id, describe_item(&item));
         }
         Some(LeftoverCmd::Keep { id, why }) => act(&id, "keep", &why.join(" "))?,

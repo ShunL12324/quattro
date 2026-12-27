@@ -131,7 +131,7 @@ impl App {
         }
         self.delete_chat(id)?;
         if paused {
-            crate::pause::changed(self)?;
+            crate::daemon::pause::changed(self)?;
         }
         // (those that waited on one that was done were told then)
         if g.closed_at.is_none() {
@@ -157,7 +157,7 @@ impl App {
     // ------------------------------------------------------------ threads
 
     /// A member begins in a thread without its memory of the chat that was split off from.
-    pub fn fork_lost(&self, group_id: i64, member: &Member, why: crate::fork::Why) {
+    pub fn fork_lost(&self, group_id: i64, member: &Member, why: crate::work::fork::Why) {
         self.system_message(group_id, crate::coded::Notice::fork_talk_only(&member.name, why));
         if member.is_lead {
             self.settle_whole(group_id);
@@ -182,7 +182,7 @@ impl App {
     /// that message until the lead gives it one.
     ///
     /// `from`: split off from another chat of the project (the project itself: main), at a message
-    /// or as it is now; what its members bring along: crate::fork.
+    /// or as it is now; what its members bring along: crate::work::fork.
     pub fn begin_thread(
         &self,
         project_id: i64,
@@ -217,7 +217,7 @@ impl App {
             let named = if title.is_empty() { &first } else { title };
             let mut g = db.begin_thread(project_id, named, !title.is_empty(), origin.as_ref())?;
             if let Some(o) = origin
-                && let crate::fork::Memory::Copy(_) = crate::fork::memory(&db, &g, &db.lead(g.id)?)?
+                && let crate::work::fork::Memory::Copy(_) = crate::work::fork::memory(&db, &g, &db.lead(g.id)?)?
             {
                 g = db.set_origin(g.id, &Origin { whole: true, ..o })?;
             }
@@ -271,7 +271,7 @@ impl App {
         self.close_thread_with(id, by, result, force, &[])
     }
 
-    /// `left`: what of its work is not merged or not committed, said with the result (crate::facts).
+    /// `left`: what of its work is not merged or not committed, said with the result (crate::checks::facts).
     pub fn close_thread_with(&self, id: i64, by: &str, result: &str, force: bool, left: &[String]) -> Result<Group> {
         self.require_lead_or_boss(id, by)?;
         let result = Some(result.trim()).filter(|r| !r.is_empty());

@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use crate::model::{BOSS, FormerMember, Member};
-use crate::prompts::{format_team_with, short_count};
+use crate::work::prompts::{format_team_with, short_count};
 
 use super::args::MemberArgs;
 use super::client::{Ctx, urlencode};
@@ -24,7 +24,7 @@ pub(super) fn team(ctx: &Ctx, former: bool) -> Result<()> {
             let by = f.removed_by.as_deref().map(|b| format!(" by {b}")).unwrap_or_default();
             let last = f.last_run_at.as_deref().map(|t| format!(" · last turn {}", short_time(t))).unwrap_or_default();
             let memory = if f.memory { "comes back with its memory" } else { "would start fresh" };
-            println!("- {} ({}{model}): {}{when}{by}{last} · {memory}", crate::prompts::who(m), m.engine, m.role);
+            println!("- {} ({}{model}): {}{when}{by}{last} · {memory}", crate::work::prompts::who(m), m.engine, m.role);
         }
         if !former.is_empty() {
             println!(
@@ -38,7 +38,7 @@ pub(super) fn team(ctx: &Ctx, former: bool) -> Result<()> {
     let team: Vec<Member> = list.iter().map(|v| serde_json::from_value(v.clone())).collect::<Result<_, _>>()?;
     let usage = |m: &Member| list.iter().find(|v| v["id"] == m.id).map(|v| v["usage"].clone()).unwrap_or_default();
     print!("{}", format_team_with(&team, |m| team_usage(&usage(m))));
-    let paused = crate::home().map(|h| crate::pause::paused_in(&h)).unwrap_or_default();
+    let paused = crate::home().map(|h| crate::daemon::pause::paused_in(&h)).unwrap_or_default();
     if team.first().is_some_and(|m| paused.contains(&m.group_id.to_string())) {
         println!("  paused by the boss: nobody is woken; messages and wake-ups wait until the boss goes on");
     }
@@ -67,7 +67,7 @@ pub(super) fn recruit(ctx: &Ctx, name: Option<String>, cfg: MemberArgs) -> Resul
     body["name"] = json!(name.unwrap_or_default());
     body["by"] = json!(ctx.me);
     let m: Member = ctx.client.json("POST", &ctx.path("/members"), Some(body))?;
-    println!("{} joined ({}): {}", crate::prompts::who(&m), m.engine, m.role);
+    println!("{} joined ({}): {}", crate::work::prompts::who(&m), m.engine, m.role);
     name_note(ctx, &m.name);
     if m.title.is_empty() {
         println!("it has no title: `quattro configure {} --title \"ONE OR TWO WORDS\"`", m.name);
@@ -103,7 +103,7 @@ pub(super) fn configure(ctx: &Ctx, name: String, rename: Option<String>, cfg: Me
     if rename.is_some() {
         name_note(ctx, &m.name);
     }
-    println!("{}: {} {} — {}", crate::prompts::who(&m), m.engine, m.model.unwrap_or_default(), m.role);
+    println!("{}: {} {} — {}", crate::work::prompts::who(&m), m.engine, m.model.unwrap_or_default(), m.role);
     Ok(())
 }
 

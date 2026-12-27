@@ -277,7 +277,7 @@ impl Run<'_> {
                     (ctx.usage)(Some(report), context);
                 }
             }
-            "account/rateLimits/updated" => (ctx.quota)(crate::quota::codex(&[&p["rateLimits"]], None)),
+            "account/rateLimits/updated" => (ctx.quota)(crate::engine::quota::codex(&[&p["rateLimits"]], None)),
             "error" if p.get("willRetry").and_then(Value::as_bool) == Some(true) => {
                 (ctx.retried)(&one_line(str_at(p, "/error/message").unwrap_or("API error"), 200));
             }
@@ -460,7 +460,7 @@ mod tests {
     /// Notifications as the app-server sent them (the words changed).
     #[tokio::test]
     async fn what_it_says_between_its_steps_is_kept() {
-        let kept = crate::asides::tests::replay("codex", async |mut ctx| {
+        let kept = crate::engine::asides::tests::replay("codex", async |mut ctx| {
             let (srv, _requests) = by_hand();
             let (tx, mut rx) = mpsc::unbounded_channel();
             let item = |method: &str, item: Value| {
@@ -502,7 +502,7 @@ mod tests {
     #[tokio::test]
     async fn a_failed_post_gets_one_chance_and_only_without_a_receipt() {
         for (posted_before, posted_after) in [(true, true), (false, true), (false, false)] {
-            crate::asides::tests::replay("codex", async |ctx| {
+            crate::engine::asides::tests::replay("codex", async |ctx| {
                 let (srv, mut requests) = by_hand();
                 let posted = AtomicBool::new(posted_before);
                 let mut ctx = TurnCtx { posted: &|| Ok(posted.load(Ordering::SeqCst)), ..ctx };
@@ -533,7 +533,7 @@ mod tests {
     /// A message that comes while the turn is being stopped starts nothing: it waits.
     #[tokio::test]
     async fn a_turn_being_stopped_takes_no_message() {
-        crate::asides::tests::replay("codex", async |ctx| {
+        crate::engine::asides::tests::replay("codex", async |ctx| {
             let (srv, mut requests) = by_hand();
             let (say, mut live) = mpsc::unbounded_channel();
             let (tx, mut events) = mpsc::unbounded_channel();
@@ -566,7 +566,7 @@ mod tests {
         let item =
             |id: i64| json!({ "type": "userMessage", "id": id.to_string(), "content": text_input(&mail(id).text) });
         for status in ["inProgress", "completed"] {
-            crate::asides::tests::replay("codex", async |ctx| {
+            crate::engine::asides::tests::replay("codex", async |ctx| {
                 let (srv, mut requests) = by_hand();
                 let (tx, mut events) = mpsc::unbounded_channel();
                 let (taken, left) = (Mutex::new(vec![]), Mutex::new(Value::Null));
@@ -605,7 +605,7 @@ mod tests {
     /// or as the start of the next when the turn ended just then.
     #[tokio::test]
     async fn a_message_is_taken_when_the_server_answers() {
-        crate::asides::tests::replay("codex", async |ctx| {
+        crate::engine::asides::tests::replay("codex", async |ctx| {
             let (srv, mut requests) = by_hand();
             let (say, mut live) = mpsc::unbounded_channel();
             let (tx, mut events) = mpsc::unbounded_channel();
@@ -645,7 +645,7 @@ mod tests {
     /// Its memory shortened in the middle of a turn, the member gets what it kept, in the same turn.
     #[tokio::test]
     async fn a_kept_note_follows_a_shortening() {
-        crate::asides::tests::replay("codex", async |ctx| {
+        crate::engine::asides::tests::replay("codex", async |ctx| {
             let (srv, mut requests) = by_hand();
             let (tx, mut events) = mpsc::unbounded_channel();
             let mut ctx = TurnCtx { kept: &|| Some("next: the list".into()), ..ctx };
@@ -672,7 +672,7 @@ mod tests {
     /// A new thread is the member's once it has the message, while the turn still runs.
     #[tokio::test]
     async fn a_new_thread_is_reported_with_its_first_turn() {
-        crate::asides::tests::replay("codex", async |ctx| {
+        crate::engine::asides::tests::replay("codex", async |ctx| {
             let (srv, mut requests) = by_hand();
             let reported = Mutex::new(vec![]);
             let started = |id: &str| {

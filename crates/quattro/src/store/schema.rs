@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS members (
     reload INTEGER NOT NULL DEFAULT 0,
     -- when it last looked at the group's library (ms since the epoch): its wake-up lists what changed since
     library_seen INTEGER,
-    -- what it waits on while idle (crate::waiting, JSON)
+    -- what it waits on while idle (work/waiting.rs, JSON)
     waiting TEXT,
     -- what it is doing now (JSON model::Action), next to `activity`'s line
     action TEXT
@@ -284,7 +284,7 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 /// `thread_work.reached`: the result its owner stated last, a CardResult; `thread_deps.met`: what the
 /// thread waited for was there once, whatever goes on in the other since;
 /// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
-/// (`card_facts.facts`: a crate::facts::Proof, one for each time a card was handed in, merged or closed)
+/// (`card_facts.facts`: a crate::checks::facts::Proof, one for each time a card was handed in, merged or closed)
 /// (`cards.ticks`: when each checkpoint was met, a crate::tasks::checkpoints::Ticks; `cards.result`: a CardResult)
 /// (`inbox.not_before`: epoch ms until which a message alone does not wake its member)
 const WORK_SCHEMA: &str = "

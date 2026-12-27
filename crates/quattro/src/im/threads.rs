@@ -1048,7 +1048,7 @@ mod tests {
     #[tokio::test]
     async fn headquarters_gets_what_is_not_plainly_for_a_thread() {
         let (p, main) = Phone::new(true);
-        let read = |m: &Message| crate::prompts::format_message(m, true);
+        let read = |m: &Message| crate::work::prompts::format_message(m, true);
         assert_eq!(p.says("+ Footer").await, "→ work · Footer (new)");
         let footer = p.thread(main);
         p.says("+ Header").await;
@@ -1230,7 +1230,7 @@ mod tests {
             say("a new logo", None).await;
             assert_eq!(ch.sent.lock().unwrap().len(), quiet, "Headquarters: nothing to tell");
             let logo = host.db().last_boss_message(1).unwrap().unwrap();
-            let read = crate::prompts::format_message(&logo, true);
+            let read = crate::work::prompts::format_message(&logo, true);
             let push =
                 format!("[the last push to the boss before this: #{} in g · Main thread @ host: “the report", m.id);
             assert!(logo.text == "a new logo" && read.contains(&push), "{read}");

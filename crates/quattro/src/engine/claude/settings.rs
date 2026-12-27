@@ -34,7 +34,7 @@ fn shell_vars() -> &'static std::sync::Mutex<Vec<(String, String)>> {
 
 pub(super) async fn read_shell_vars() {
     let vars = if crate::engine::launch::get("claude").shell {
-        crate::user_path::shell_vars(&SHELL_VARS).await
+        crate::runtime::user_path::shell_vars(&SHELL_VARS).await
     } else {
         vec![]
     };
@@ -126,7 +126,7 @@ pub(super) fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
     // the session reports its turns to the daemon as they happen (Claude Code http hooks)
     let base = ctx.env.iter().find(|(k, _)| k == "QUATTRO_URL").map_or("", |(_, v)| v.as_str());
     let url = format!("{base}/api/hooks/claude?member={}", ctx.member.id);
-    let token = ctx.env.iter().find(|(k, _)| k == crate::auth::ENV).map_or("", |(_, v)| v.as_str());
+    let token = ctx.env.iter().find(|(k, _)| k == crate::daemon::auth::ENV).map_or("", |(_, v)| v.as_str());
     let auth = json!({ "Authorization": format!("Bearer {token}") });
     let hook = json!([{ "hooks": [{ "type": "http", "url": url, "headers": auth, "timeout": 5 }] }]);
     let mut hooks: serde_json::Map<String, Value> =
@@ -135,7 +135,7 @@ pub(super) fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
             .iter()
             .map(|e| (e.to_string(), hook.clone()))
             .collect();
-    // after a summary, what this prints goes into the conversation at once (crate::kept)
+    // after a summary, what this prints goes into the conversation at once (crate::work::kept)
     let kept = json!({ "type": "command", "command": "quattro note --kept", "timeout": 10 });
     hooks.insert("SessionStart".into(), json!([{ "matcher": "compact", "hooks": [kept] }]));
     let mut settings = json!({
@@ -160,7 +160,7 @@ pub(super) fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
     let text = serde_json::to_string_pretty(&settings)?;
     let changed = std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str());
     if changed {
-        crate::auth::write_private(&file, text.as_bytes())?;
+        crate::daemon::auth::write_private(&file, text.as_bytes())?;
     }
     Ok((file, changed))
 }
@@ -172,7 +172,7 @@ mod tests {
     /// The summary comes at the project's number of tokens, or when Claude Code itself makes one.
     #[tokio::test]
     async fn a_session_is_told_when_to_summarise() {
-        crate::asides::tests::replay("claude", async |ctx| {
+        crate::engine::asides::tests::replay("claude", async |ctx| {
             let window = || {
                 let (file, changed) = write_settings(&ctx).unwrap();
                 (parse_json(&std::fs::read_to_string(file).unwrap()).unwrap()["autoCompactWindow"].as_u64(), changed)

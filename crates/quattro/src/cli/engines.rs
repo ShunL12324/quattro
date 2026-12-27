@@ -36,7 +36,7 @@ pub(super) fn usage(c: &Client, cmd: &UsageCmd) -> Result<()> {
     let settings: Value = c.json("GET", "/api/usage", None)?;
     let file = PathBuf::from(settings["path"].as_str().context("the daemon is older than this command")?);
     let write = |script: Option<&str>| {
-        crate::settings_file::set_usage_script(&file, engine, script)
+        crate::daemon::settings_file::set_usage_script(&file, engine, script)
             .map_err(|e| anyhow::anyhow!("{} was not changed: {e}", file.display()))
     };
     match cmd {
