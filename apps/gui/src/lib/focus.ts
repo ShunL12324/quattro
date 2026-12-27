@@ -64,14 +64,18 @@ const nextFrame = () =>
     typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => resolve()) : setTimeout(resolve, 0),
   );
 
-/** Opens a chat, at a message of it if one is named. */
-export async function goTo(groupId: number, message: number | null = null) {
+/** Opens a chat, at a message of it if one is named. Returns whether the jump completed without being superseded. */
+export async function goTo(groupId: number, message: number | null = null): Promise<boolean> {
   const seq = ++jumpSeq;
   const closed = closeDetailPages();
   const switched = getState().active !== groupId;
   if (switched) await actions.open(groupId);
-  if (seq !== jumpSeq || getState().active !== groupId) return;
-  if (message !== null) await jumpToMessage(groupId, message, closed || switched);
+  if (seq !== jumpSeq || getState().active !== groupId) return false;
+  if (message !== null) {
+    await jumpToMessage(groupId, message, closed || switched);
+    return getState().active === groupId;
+  }
+  return true;
 }
 
 /** Loads the chat back to a message if needed, then brings it to the middle and flashes it. */

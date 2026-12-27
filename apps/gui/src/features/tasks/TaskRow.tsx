@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { type Card, errorText } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
-import { focusComposer } from "../../lib/focus";
+import { focusComposer, goTo } from "../../lib/focus";
 import { shownName } from "../../lib/format";
 import { actions, type Teammate, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -152,7 +152,9 @@ export function TaskRow({
       const sep = d.text && !/\s$/.test(d.text) ? " " : "";
       return { text: `${d.text}${sep}#card-${target.id} ` };
     });
-    requestAnimationFrame(focusComposer);
+    void goTo(target.group_id).then((arrived) => {
+      if (arrived) requestAnimationFrame(focusComposer);
+    });
   };
 
   const menuTarget = menu ? (menu.cardId === card.id ? card : kids.find((k) => k.id === menu.cardId)) : undefined;
