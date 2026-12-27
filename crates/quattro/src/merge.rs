@@ -10,6 +10,7 @@ use crate::app::App;
 use crate::changes::git_output;
 use crate::model::{BOSS, Group};
 use crate::store::{CardPatch, MergedFolder};
+use crate::tasks::CardStatus;
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
     let out = git_output(dir, args)?;
@@ -269,7 +270,7 @@ pub fn worktree_dir(primary: &Path, branch: &str) -> PathBuf {
 /// Returns the folder (with `/`) and the branch.
 pub fn make_worktree(app: &App, group: &Group, id: i64, by: &str, slug: Option<&str>) -> Result<String> {
     let card = app.db().card(group.id, id)?;
-    ensure!(card.status != "done", "#card-{id} is done");
+    ensure!(card.status != CardStatus::Done, "#card-{id} is done");
     ensure!(card.children.is_empty(), "#card-{id} follows its subtasks; make a worktree for each of them");
     ensure!(app.db().member_by_name(group.id, by).is_ok() || by == BOSS, "{by:?} is not in this project");
     let folder = Path::new(&group.cwd);
@@ -384,7 +385,7 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
     let dir = repo.workdir().context("primary repository has no checkout")?;
     let _lock = lock(&repo)?;
     let card = app.db().card(group.id, id)?;
-    let done = card.status == "done";
+    let done = card.status == CardStatus::Done;
     ensure!(card.children.is_empty(), "#card-{id} follows its subtasks; integrate the individual cards");
     let Some(branch) = branch_for(&repo, id, selected)? else {
         if done {
@@ -419,7 +420,7 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
     }
     let merged = format!("Merge: {branch} {} {target} ({tip})", if included { "already in" } else { "merged into" });
     if !done {
-        app.update_card(group.id, by, id, CardPatch { status: Some("done".into()), ..Default::default() })
+        app.update_card(group.id, by, id, CardPatch { status: Some(CardStatus::Done), ..Default::default() })
             .with_context(|| format!("{merged}\nCard: could not close #card-{id}; retry quattro merge {id}"))?;
     }
     let summary = format!("{merged}\nCard: #card-{id} done");
@@ -492,7 +493,7 @@ mod tests {
             run(&self.app, &self.group, self.card, "lead", None)
         }
         fn done(&self) -> bool {
-            self.app.db().card(self.group.id, self.card).unwrap().status == "done"
+            self.app.db().card(self.group.id, self.card).unwrap().status == CardStatus::Done
         }
     }
 
@@ -830,7 +831,7 @@ target/
         let repo = p.dir().to_str().unwrap().to_owned();
         let kept = MergedFolder { card: p.card, repo, branch, tip };
         let set = |status: &str| {
-            let patch = CardPatch { status: Some(status.into()), ..Default::default() };
+            let patch = CardPatch { status: Some(status.to_owned().into()), ..Default::default() };
             p.app.db().update_card(p.group.id, p.card, &patch).unwrap();
         };
         // begun again
