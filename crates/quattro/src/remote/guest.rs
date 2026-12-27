@@ -269,7 +269,22 @@ pub fn add(app: &Arc<App>, code: &str, address: Option<&str>) -> Value {
 
 fn with_port(a: &str) -> String {
     let a = a.trim();
-    if a.parse::<std::net::SocketAddr>().is_ok() { a.to_string() } else { format!("{a}:{DEFAULT_PORT}") }
+    if a.parse::<std::net::SocketAddr>().is_ok() {
+        return a.to_string();
+    }
+    if let Ok(ip) = a.parse::<std::net::Ipv6Addr>() {
+        return std::net::SocketAddr::new(std::net::IpAddr::V6(ip), DEFAULT_PORT).to_string();
+    }
+    if let Some((host, port)) = a.rsplit_once(':')
+        && !host.is_empty()
+        && !host.contains(':')
+        && !port.is_empty()
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && port.parse::<u16>().is_ok()
+    {
+        return a.to_string();
+    }
+    format!("{a}:{DEFAULT_PORT}")
 }
 
 async fn pair(app: &Arc<App>, id: i64, code: &str, address: Option<String>) -> Result<(), &'static str> {
@@ -777,6 +792,13 @@ mod tests {
     fn default_port() {
         assert_eq!(with_port("192.168.1.5"), "192.168.1.5:47822");
         assert_eq!(with_port(" 192.168.1.5:5000 "), "192.168.1.5:5000");
+        assert_eq!(with_port("studio.local"), "studio.local:47822");
+        assert_eq!(with_port("studio.local:5000"), "studio.local:5000");
+        assert_eq!(with_port(" studio.local:5000 "), "studio.local:5000");
+        assert_eq!(with_port("fd00::1"), "[fd00::1]:47822");
+        assert_eq!(with_port("::1"), "[::1]:47822");
+        assert_eq!(with_port("[fd00::1]"), "[fd00::1]:47822");
+        assert_eq!(with_port("[fd00::1]:5000"), "[fd00::1]:5000");
     }
 
     #[tokio::test]
