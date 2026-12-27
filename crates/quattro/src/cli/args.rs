@@ -179,6 +179,8 @@ pub(crate) enum Cmd {
     /// Progress in one line, shown on the thread. Wakes nobody
     Note {
         #[command(flatten)]
+        own: crate::kept::Own,
+        #[command(flatten)]
         said: SaidArgs,
     },
     /// Show messages you have not seen yet

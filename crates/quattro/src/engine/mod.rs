@@ -109,6 +109,9 @@ pub struct TurnCtx<'a> {
     /// Reports the engine account's usage allowance as the engine pushed it during the turn: only
     /// the limits it names (crate::quota).
     pub quota: &'a (dyn Fn(crate::quota::Quota) + Send + Sync),
+    /// What the member kept for itself on its task (crate::kept): given back once the engine has
+    /// shortened its memory. (Claude Code asks for it itself: the hook in its settings.)
+    pub kept: &'a (dyn Fn() -> Option<String> + Send + Sync),
     /// Reports an API error the engine retries by itself (crate::alerts).
     pub retried: &'a (dyn Fn(&str) + Send + Sync),
     /// The engine reports the member's session as soon as that has the turn's message, with its own

@@ -112,6 +112,7 @@ pub(crate) mod tests {
             step: &|_| {},
             usage: &|_, _| {},
             quota: &|_| {},
+            kept: &|| None,
             retried: &|_| {},
             started: &|_| {},
             handoff: &|_| {},
