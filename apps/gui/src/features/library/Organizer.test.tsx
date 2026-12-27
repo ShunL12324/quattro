@@ -1,0 +1,133 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+
+import { initI18n } from "../../i18n";
+import { type LibraryDoc } from "../../lib/api";
+import { Organizer } from "./Organizer";
+
+const { api, actions, state } = vi.hoisted(() => {
+  const api = {
+    libraryBatch: vi.fn(),
+  };
+  const actions = { fail: vi.fn() };
+  return { api, actions, state: {} as Record<string, unknown> };
+});
+
+vi.mock("../../design", () => ({ Icon: () => null }));
+vi.mock("../../lib/store", async (original) => ({
+  ...(await original<object>()),
+  useStore: (pick: (s: unknown) => unknown) => pick(state),
+  actions,
+}));
+
+beforeAll(() => initI18n("en"));
+
+const DOCS: LibraryDoc[] = [
+  { name: "alpha.md", summary: "", by: "lead", updated_at: "2026-12-27T07:00:00Z", size: 10 },
+  { name: "beta.md", summary: "", by: "lead", updated_at: "2026-12-27T07:00:00Z", size: 20 },
+];
+
+let root: Root;
+let host: HTMLElement;
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.clearAllMocks();
+  Object.assign(state, { api });
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  document.body.replaceChildren();
+});
+
+it("ignores a second Undo click while the first undo is still in flight", async () => {
+  let resolveUndo!: () => void;
+  api.libraryBatch
+    .mockResolvedValueOnce({ undo: { ops: [{ op: "restore", name: "alpha.md", version: 1 }] } })
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveUndo = resolve;
+        }),
+    );
+
+  act(() => root.render(<Organizer groupId={2} docs={DOCS} onBack={() => {}} />));
+
+  // Select alpha.md and remove it so the Undo bar appears
+  const candidate = host.querySelector<HTMLButtonElement>('[data-doc="alpha.md"] .candidate')!;
+  act(() => candidate.click());
+  const discard = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!;
+  await act(async () => discard.click());
+  expect(api.libraryBatch).toHaveBeenCalledTimes(1);
+
+  // Double-click Undo before the first request resolves
+  const undo = host.querySelector<HTMLButtonElement>(".batch-undo button")!;
+  act(() => {
+    undo.click();
+    undo.click();
+  });
+  expect(undo.disabled).toBe(true);
+  expect(api.libraryBatch).toHaveBeenCalledTimes(2);
+
+  // Resolve and verify the batch is cleared
+  await act(async () => resolveUndo());
+  expect(host.querySelector(".batch-undo")).toBeNull();
+});
+
+it("disables Undo while a pack operation is running", async () => {
+  let resolveSecondPack!: (res: { undo: { ops: unknown[] } }) => void;
+  api.libraryBatch
+    .mockResolvedValueOnce({ undo: { ops: [{ op: "restore", name: "alpha.md", version: 1 }] } })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSecondPack = resolve;
+        }),
+    );
+
+  act(() => root.render(<Organizer groupId={2} docs={DOCS} onBack={() => {}} />));
+
+  // First pack: remove alpha.md
+  act(() => host.querySelector<HTMLButtonElement>('[data-doc="alpha.md"] .candidate')!.click());
+  const discard = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!;
+  await act(async () => discard.click());
+
+  // Start second pack: remove beta.md
+  act(() => host.querySelector<HTMLButtonElement>('[data-doc="beta.md"] .candidate')!.click());
+  act(() => discard.click());
+
+  const undo = host.querySelector<HTMLButtonElement>(".batch-undo button")!;
+  expect(undo.disabled).toBe(true);
+  act(() => undo.click());
+  expect(api.libraryBatch).toHaveBeenCalledTimes(2);
+
+  await act(async () => resolveSecondPack({ undo: { ops: [] } }));
+  expect(undo.disabled).toBe(false);
+});
+
+it("re-enables Undo after a failed undo so it can be retried", async () => {
+  api.libraryBatch
+    .mockResolvedValueOnce({ undo: { ops: [{ op: "restore", name: "alpha.md", version: 1 }] } })
+    .mockRejectedValueOnce(new Error("boom"))
+    .mockResolvedValueOnce({ undo: { ops: [] } });
+
+  act(() => root.render(<Organizer groupId={2} docs={DOCS} onBack={() => {}} />));
+
+  act(() => host.querySelector<HTMLButtonElement>('[data-doc="alpha.md"] .candidate')!.click());
+  const discard = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!;
+  await act(async () => discard.click());
+
+  const undo = host.querySelector<HTMLButtonElement>(".batch-undo button")!;
+  await act(async () => undo.click());
+  expect(actions.fail).toHaveBeenCalledTimes(1);
+  expect(undo.disabled).toBe(false);
+
+  await act(async () => undo.click());
+  expect(api.libraryBatch).toHaveBeenCalledTimes(3);
+  expect(host.querySelector(".batch-undo")).toBeNull();
+});
