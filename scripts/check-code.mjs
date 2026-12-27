@@ -14,7 +14,6 @@ const LONGEST = 800;
 const LONG = {
   "crates/quattro/src/api.rs": 1760,
   "crates/quattro/src/app.rs": 1988,
-  "crates/quattro/src/changes.rs": 1640,
   "crates/quattro/src/cli.rs": 2040,
   "crates/quattro/src/engine/claude.rs": 1710,
   "crates/quattro/src/engine/codex.rs": 956,
@@ -38,6 +37,11 @@ const BORDERS = [
     in: ["engine/"],
     not: ["axum", "crate::api", "crate::im", "crate::remote"],
     why: "an engine runs turns, wherever the message came from",
+  },
+  {
+    in: ["changes/"],
+    not: ["axum", "crate::api", "crate::store", "crate::scheduler", "crate::engine", "crate::im", "crate::remote"],
+    why: "Git inspection reads repositories on disk, not HTTP, storage or turns",
   },
 ];
 
