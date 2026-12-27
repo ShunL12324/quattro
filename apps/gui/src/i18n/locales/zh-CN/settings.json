@@ -71,7 +71,8 @@
     "available": "可用",
     "missing": "未安装",
     "unavailable": "不可用",
-    "recheck": "重新检查"
+    "recheck": "重新检查",
+    "more": "{{name}} 的更多操作"
   },
   "launch": {
     "title": "启动指令",
