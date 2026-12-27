@@ -3,9 +3,8 @@
 //   node scripts/check.mjs                 everything: before a hand-in
 //   node scripts/check.mjs --quick         while working: without what is slow (Rust tests, macOS code)
 //   node scripts/check.mjs --only rust     one part: rust, frontend or repo
-//   node scripts/check.mjs --waiting       what still breaks the rules marked "allow" in Cargo.toml
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
@@ -14,7 +13,6 @@ const { values: opts } = parseArgs({
   options: {
     quick: { type: "boolean" },
     only: { type: "string" },
-    waiting: { type: "boolean" },
   },
 });
 const parts = ["repo", "rust", "frontend"];
@@ -54,8 +52,6 @@ const mac = {
   AR_aarch64_apple_darwin: `node ${path.join(root, "scripts/cc-stub.mjs")}`,
 };
 
-if (opts.waiting) await waiting();
-
 const gui = path.join(root, "apps/gui");
 const quick = [
   ["repo", "code", "node scripts/check-code.mjs"],
@@ -94,39 +90,4 @@ async function together(checks) {
 
 function seconds(from) {
   return `${((Date.now() - from) / 1000).toFixed(1)}s`;
-}
-
-/** Counts what the rules of the waiting list find, by rule and by file. */
-async function waiting() {
-  const toml = readFileSync(path.join(root, "Cargo.toml"), "utf8");
-  const rules = [];
-  for (const [, tool, body] of toml.matchAll(/^\[workspace\.lints\.(\w+)\]\n([^[]*)/gm))
-    for (const [, name] of body.matchAll(/^(\w+) = "allow"/gm)) rules.push(tool === "rust" ? name : `clippy::${name}`);
-  const warn = `--message-format json -- ${rules.map((x) => `-W ${x}`).join(" ")}`;
-  const runs = [run(`${clippy} ${warn}`)];
-  if (process.platform !== "darwin") runs.push(run(`${clippy} --target ${MAC} ${warn}`, { env: mac }));
-  const results = await Promise.all(runs);
-  for (const r of results.filter((r) => !r.ok)) console.error(r.err);
-  if (!results.every((r) => r.ok)) process.exit(1);
-  const hits = new Map(rules.map((x) => [x, new Set()]));
-  const fixable = new Map(rules.map((x) => [x, new Set()]));
-  for (const line of results.flatMap((r) => r.out.split("\n")).filter((l) => l.startsWith("{"))) {
-    const { message: m } = JSON.parse(line);
-    const at = m?.spans?.find((s) => s.is_primary);
-    if (!at || !hits.has(m.code?.code)) continue;
-    // (a file is checked more than once: with and without its tests, for each system)
-    const place = `${at.file_name.replaceAll("\\", "/")}:${at.line_start}:${at.column_start}`;
-    hits.get(m.code.code).add(place);
-    if (JSON.stringify(m.children).includes("MachineApplicable")) fixable.get(m.code.code).add(place);
-  }
-  let all = 0;
-  for (const [rule, places] of [...hits].sort((a, b) => b[1].size - a[1].size)) {
-    const files = new Set([...places].map((p) => p.split(":")[0]));
-    console.log(
-      `${String(places.size).padStart(4)}  ${rule}  (${files.size} files, ${fixable.get(rule).size} by --fix)`,
-    );
-    all += places.size;
-  }
-  console.log(`${String(all).padStart(4)}  in all`);
-  process.exit(0);
 }
