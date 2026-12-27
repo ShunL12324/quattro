@@ -73,6 +73,16 @@ export interface Paused {
   waiting: { project: number; members: number }[];
 }
 
+export interface RemoteInvite {
+  code: string;
+  expires_at: string;
+}
+
+export interface NearbyHost {
+  name: string;
+  address: string;
+}
+
 /** A device that entered this computer's join code and waits to be allowed. */
 export interface RemoteRequest {
   id: number;
@@ -97,7 +107,7 @@ export interface RemoteHostStatus {
   /** Where the others reach it, best first. */
   addresses: string[];
   name: string;
-  invite: { code: string; expires_at: string } | null;
+  invite: RemoteInvite | null;
   requests: RemoteRequest[];
   devices: RemoteDevice[];
 }
@@ -145,6 +155,17 @@ export interface Daemon {
   token: string | null;
 }
 
+export interface DaemonHealth {
+  ok: boolean;
+  version: string;
+  draining?: boolean;
+  waits_for?: string[];
+}
+
+export interface HandoverReply {
+  ok: boolean;
+}
+
 export interface EngineStatus {
   id: Engine;
   available: boolean;
@@ -179,6 +200,10 @@ export interface LaunchPreview {
   shell: string | null;
   /** Remarks on how the engine starts: a code the app translates, its params, the English text. */
   notes: { code: string; params: Record<string, string>; text: string }[];
+}
+
+export interface LaunchPreviewReply {
+  preview: LaunchPreview;
 }
 
 export interface EngineLaunch {

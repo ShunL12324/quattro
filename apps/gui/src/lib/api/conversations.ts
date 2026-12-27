@@ -3,6 +3,20 @@ import type { Engine } from "./daemon";
 export type CardStatus = "todo" | "doing" | "done";
 export type CardFlag = "blocked" | "needs";
 
+export interface ConversationSnapshot {
+  group: Group;
+  members: Member[];
+  cards: Card[];
+  /** Older daemons return these only through the separate messages and asks endpoints. */
+  messages?: Message[];
+  asks?: Message[];
+}
+
+export interface ThreadMessage {
+  group: Group;
+  message: Message;
+}
+
 export interface Group {
   /** The app's key for the group: the daemon's id, or for another computer's group a key made
    *  from that computer and its id there (see remoteKey). */
@@ -104,6 +118,12 @@ export interface ThreadWork {
 
 /** What a member's message says about the work. All but `note` wake whom they are for. */
 type StepKind = "finished" | "question" | "answer" | "sent_back" | "problem" | "note";
+
+export interface NameSuggestions {
+  suggested: string[];
+  alike: string | null;
+  model: boolean;
+}
 
 export interface Member {
   id: number;
@@ -310,6 +330,12 @@ export interface Run {
   card_id?: number | null;
   /** Its latest steps (5 at most), newest last. */
   recent?: Action[];
+}
+
+export interface RunLogPage {
+  text: string;
+  before: number;
+  end: number;
 }
 
 export interface MemberConfig {

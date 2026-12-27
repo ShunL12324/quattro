@@ -4,44 +4,54 @@ import type {
   Card,
   CardFlag,
   CardStatus,
+  ConversationSnapshot,
   Group,
   Member,
   MemberConfig,
   Message,
+  NameSuggestions,
   Run,
+  RunLogPage,
+  ThreadMessage,
   ThreadWork,
 } from "./api/conversations";
 import type {
   Daemon,
   DaemonError,
+  DaemonHealth,
   Engine,
   EngineLaunch,
   EngineStatus,
+  HandoverReply,
   ImStatus,
   LaunchConfig,
-  LaunchPreview,
+  LaunchPreviewReply,
   ModelInfo,
+  NearbyHost,
   Paused,
   QuotaSnapshot,
   RemoteHost,
   RemoteHostStatus,
+  RemoteInvite,
   UsageSettings,
 } from "./api/daemon";
 import type { DaemonEvent } from "./api/events";
 import { groupRef, relabel, remoteGroup, remoteWork } from "./api/groupKeys";
 import type {
-  ChangeRoot,
   DiffText,
   FilePreview,
   Graph,
+  LibraryBatchReply,
   LibraryDoc,
   LibraryOp,
   LibraryRead,
   LibrarySearchHit,
   LibraryUndo,
   LibraryVersion,
+  ProjectChanges,
   Proof,
   TreeEntry,
+  UploadedAttachment,
 } from "./api/projectFiles";
 import type { StatsRange, TokenStats } from "./api/tokenStats";
 
@@ -282,10 +292,9 @@ export class Api {
     return host === null ? list : list.map((g) => remoteGroup(g, host));
   };
   /** Its version, and whether it is handing over to a newer daemon (after an update). */
-  health = () =>
-    this.call<{ ok: boolean; version: string; draining?: boolean; waits_for?: string[] }>("GET", "/api/health");
+  health = () => this.call<DaemonHealth>("GET", "/api/health");
   /** An update that waits for turns at work: they stop at the next safe point and go on after it. */
-  switchNow = () => this.call<{ ok: boolean }>("POST", "/api/handover/now");
+  switchNow = () => this.call<HandoverReply>("POST", "/api/handover/now");
   paused = () => this.call<Paused>("GET", "/api/pause");
   /** Ends the pause of a project (its main group) or of everything (null). */
   goOn = (project: number | null) =>
@@ -301,16 +310,11 @@ export class Api {
     this.call<EngineLaunch>("PUT", `/api/engines/${engine}/launch`, config);
   /** The command an unsaved config would make (nothing checked, nothing saved). */
   previewLaunch = (engine: Engine, config: LaunchConfig) =>
-    this.call<{ preview: LaunchPreview }>("POST", `/api/engines/${engine}/launch/preview`, config);
+    this.call<LaunchPreviewReply>("POST", `/api/engines/${engine}/launch/preview`, config);
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>
-    this.gcall<{
-      roots: ChangeRoot[];
-      stale?: boolean;
-      roots_hidden?: number;
-      partial?: boolean;
-    }>("GET", id, `/changes${fresh ? "?fresh=true" : ""}`);
+    this.gcall<ProjectChanges>("GET", id, `/changes${fresh ? "?fresh=true" : ""}`);
   diff = (id: number, root: string, what: string, file?: string) =>
     this.gcall<DiffText>("GET", id, `/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`);
   graph = (id: number, opts: { root?: string; limit?: number; before?: string } = {}) => {
@@ -337,9 +341,8 @@ export class Api {
   cards = (id: number) => this.gcall<Card[]>("GET", id, "/cards?light=true");
   members = (id: number) => this.gcall<Member[]>("GET", id, "/members");
   conversation = async (id: number, combined: boolean) => {
-    type Detail = { group: Group; members: Member[]; cards: Card[]; messages?: Message[]; asks?: Message[] };
     const parseDetail = async () => {
-      const result = await this.gcall<Detail>(
+      const result = await this.gcall<ConversationSnapshot>(
         "GET",
         id,
         combined ? "?conversation=true&asides=true&light=true" : "?light=true",
@@ -361,7 +364,7 @@ export class Api {
   /** Begins a thread of a project with the boss's first words there; `from`: split off another chat of it. */
   beginThread = async (project: number, text: string, attachments: string[], from?: Group["origin"]) => {
     const { host } = groupRef(project);
-    const begun = await this.gcall<{ group: Group; message: Message }>("POST", project, "/threads", {
+    const begun = await this.gcall<ThreadMessage>("POST", project, "/threads", {
       text,
       attachments,
       ...(from && { from: { thread: groupRef(from.thread).id, message: from.message } }),
@@ -387,7 +390,7 @@ export class Api {
    *  There its owner is woken; here the message stays with `meta.moved_to`. */
   moveMessage = async (id: number, message: number, to: { thread: number } | { title?: string }) => {
     const { host } = groupRef(id);
-    const moved = await this.gcall<{ group: Group; message: Message }>("POST", id, `/messages/${message}/move`, to);
+    const moved = await this.gcall<ThreadMessage>("POST", id, `/messages/${message}/move`, to);
     return host === null ? moved : { ...moved, group: remoteGroup(moved.group, host) };
   };
   /** Takes such a move back (`id`, `message`: where it was first said): the thread is told to leave it, and
@@ -471,7 +474,7 @@ export class Api {
       res = await send();
     }
     if (res.status < 200 || res.status >= 300) throw ApiError.from(res.responseText || `HTTP ${res.status}`);
-    return JSON.parse(res.responseText) as { path: string; size: number };
+    return JSON.parse(res.responseText) as UploadedAttachment;
   }
 
   recruit = (id: number, name: string, cfg: MemberConfig) =>
@@ -480,11 +483,7 @@ export class Api {
     this.gcall<Member>("PATCH", id, `/members/${encodeURIComponent(name)}`, cfg);
   /** Free names, and what speaks against `like` (`except`: the member being renamed). */
   names = (id: number, like = "", except = "") =>
-    this.gcall<{ suggested: string[]; alike: string | null; model: boolean }>(
-      "GET",
-      id,
-      `/names?${new URLSearchParams({ like, ...(except ? { except } : {}) })}`,
-    );
+    this.gcall<NameSuggestions>("GET", id, `/names?${new URLSearchParams({ like, ...(except ? { except } : {}) })}`);
   memberAction = (id: number, name: string, action: "stop" | "retry" | "reset") =>
     this.gcall<Member>("POST", id, `/members/${encodeURIComponent(name)}/${action}`);
   dismiss = (id: number, name: string) => this.gcall("DELETE", id, `/members/${encodeURIComponent(name)}?by=boss`);
@@ -513,7 +512,7 @@ export class Api {
     );
   /** The lines of a run's log that end where `before` starts (a byte offset): "earlier output". */
   runLogBefore = (groupId: number, runId: number, before: number, lines = 400) =>
-    this.call<{ text: string; before: number; end: number }>(
+    this.call<RunLogPage>(
       "GET",
       `${this.root(groupRef(groupId).host)}/runs/${runId}/log?page=1&lines=${lines}&before=${before}`,
     );
@@ -522,7 +521,7 @@ export class Api {
     this.call<string>("GET", `${this.root(groupRef(groupId).host)}/runs/${runId}/log?lines=${lines}`);
   /** Raw appended bytes decoded as UTF-8, or a bounded text tail from an older daemon. */
   runLogTail = (groupId: number, runId: number, after: number, lines = 400) =>
-    this.call<{ text: string; before: number; end: number } | string>(
+    this.call<RunLogPage | string>(
       "GET",
       `${this.root(groupRef(groupId).host)}/runs/${runId}/log?lines=${lines}&after=${after}`,
     );
@@ -552,7 +551,7 @@ export class Api {
     this.gcall<LibraryDoc>("DELETE", id, `/library/doc?${new URLSearchParams({ name })}`);
   /** Moves, renames or removes documents all at once (all or nothing); posting `undo` back reverses it. */
   libraryBatch = (id: number, batch: { ops: LibraryOp[] } | LibraryUndo) =>
-    this.gcall<{ undo: LibraryUndo }>("POST", id, "/library/batch", batch);
+    this.gcall<LibraryBatchReply>("POST", id, "/library/batch", batch);
   libraryVersions = (id: number, name: string) =>
     this.gcall<LibraryVersion[]>("GET", id, `/library/versions?${new URLSearchParams({ name })}`);
   libraryRestore = (id: number, name: string, version: string) =>
@@ -561,13 +560,13 @@ export class Api {
   /** Remote control, this computer as host: the switch, a join code, requests, paired devices. */
   remoteHost = () => this.call<RemoteHostStatus>("GET", "/api/remote/host");
   setRemoteHost = (enabled: boolean) => this.call<RemoteHostStatus>("PATCH", "/api/remote/host", { enabled });
-  remoteInvite = () => this.call<{ code: string; expires_at: string }>("POST", "/api/remote/host/invite");
+  remoteInvite = () => this.call<RemoteInvite>("POST", "/api/remote/host/invite");
   remoteDecide = (id: number, allow: boolean) =>
     this.call("POST", `/api/remote/host/requests/${id}/${allow ? "allow" : "deny"}`);
   remoteRevoke = (id: number) => this.call("DELETE", `/api/remote/host/devices/${id}`);
   /** Remote control, this computer as guest: the computers it uses, nearby ones, pairing, forgetting. */
   remoteHosts = () => this.call<RemoteHost[]>("GET", "/api/remote/hosts");
-  remoteNearby = () => this.call<{ name: string; address: string }[]>("GET", "/api/remote/nearby");
+  remoteNearby = () => this.call<NearbyHost[]>("GET", "/api/remote/nearby");
   remoteAdd = (code: string, address?: string) =>
     this.call<RemoteHost>("POST", "/api/remote/hosts", { code, ...(address ? { address } : {}) });
   remoteForget = (id: number) => this.call("DELETE", `/api/remote/hosts/${id}`);
