@@ -45,7 +45,7 @@ fn key(member: &Member, kind: &str) -> String {
 
 /// Tells the member's lead, once for this problem (`what` tells one from another). Of who answers
 /// for a thread, the project's lead hears, in the main chat.
-fn tell(app: &App, member: &Member, kind: &str, what: &str, note: String) {
+pub(crate) fn tell(app: &App, member: &Member, kind: &str, what: &str, note: String) {
     let thread = {
         let db = app.db();
         Some(member).filter(|m| m.is_lead).and_then(|m| db.group(m.group_id).ok()).and_then(|g| Some((g.project?, g)))
