@@ -1041,7 +1041,7 @@ mod tests {
 
     /// GitHub #2: a member dismissed while its turn winds down. The turn ends (here as the engine
     /// reported it: its process gone) a moment after the dismissal.
-    fn dismissed_mid_turn(rejoin: bool) {
+    async fn dismissed_mid_turn(rejoin: bool) {
         let home = std::env::temp_dir().join(format!("quattro-dismiss-{rejoin}-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         let cfg = Config { home: home.clone(), port: 0, max_running: 4, bin: PathBuf::new(), token: String::new() };
@@ -1060,7 +1060,7 @@ mod tests {
 
         app.dismiss(g.id, BOSS, "kai").unwrap();
         if rejoin {
-            app.rejoin(g.id, BOSS, kai.id).unwrap();
+            app.rejoin(g.id, BOSS, kai.id).await.unwrap();
         }
         let out = Outcome { error: Some("agy acp stopped during the turn".into()), ..Default::default() };
         settle(&app, &turn, out, 0);
@@ -1091,12 +1091,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_member_dismissed_during_its_turn_stays_gone() {
-        dismissed_mid_turn(false);
+        dismissed_mid_turn(false).await;
     }
 
     #[tokio::test]
     async fn a_member_dismissed_and_back_during_its_turn_keeps_the_rejoin() {
-        dismissed_mid_turn(true);
+        dismissed_mid_turn(true).await;
     }
 
     /// #card-756: a member's failed turn wakes its lead with a note only it sees, told once per problem.
