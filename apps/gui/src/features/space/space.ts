@@ -46,9 +46,29 @@ export interface Space {
   stop(): void;
 }
 
-/** Throws where nothing can be drawn in 3D. */
+/** Throws where nothing can be drawn in 3D, and then leaves nothing behind. */
 export function mountSpace(host: HTMLElement, calls: Calls): Space {
+  const ends: (() => void)[] = [];
+  /** Gives back all that was made, the last first. */
+  const stop = () => {
+    for (const end of ends.splice(0).reverse()) end();
+  };
+  try {
+    return { ...build(host, calls, (end) => ends.push(end)), stop };
+  } catch (e) {
+    stop();
+    throw e;
+  }
+}
+
+/** `later`: how to give back what was just made. */
+function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void): Omit<Space, "stop"> {
   const renderer = new WebGLRenderer({ antialias: true });
+  later(() => {
+    renderer.dispose();
+    renderer.forceContextLoss();
+    host.replaceChildren();
+  });
   const lines = document.createElement("canvas");
   const pen = lines.getContext("2d")!;
   renderer.domElement.className = "space-picture";
@@ -56,14 +76,17 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   host.append(renderer.domElement, lines);
   const names = new Names(host);
   const env = reflections(renderer);
+  later(() => env.dispose());
   const scene = new Scene();
   const [sky, sun] = [new HemisphereLight("#fff", "#777"), new DirectionalLight("#fff")];
   sun.position.set(-420, 900, 260);
   const ground = world();
+  later(() => ground.material.dispose());
   const far = new Color();
   scene.background = far;
   scene.add(sky, sun, sun.target, ground);
-  const things = new Things(scene, env);
+  const things = new Things(scene, env.texture);
+  later(() => things.dispose());
 
   const size = { w: 0, h: 0 };
   const eye = new Eye(size);
@@ -105,6 +128,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 
   let dirty = false;
   const loop = new Loop((seconds) => draw(seconds));
+  later(() => loop.hide());
   function wake() {
     dirty = true;
     loop.ask();
@@ -294,6 +318,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   }
 
   const over = new AbortController();
+  later(() => over.abort());
   const on = <K extends keyof HTMLElementEventMap>(
     kind: K,
     f: (e: HTMLElementEventMap[K]) => void,
@@ -506,6 +531,7 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
   }
   light();
   const watch = new ResizeObserver(resize);
+  later(() => watch.disconnect());
   watch.observe(host);
   resize();
 
@@ -540,16 +566,5 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
       light();
     },
     frames: () => frames,
-    stop() {
-      over.abort();
-      watch.disconnect();
-      loop.hide();
-      things.dispose();
-      ground.material.dispose();
-      env.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      host.replaceChildren();
-    },
   };
 }

@@ -412,7 +412,7 @@ pub struct Card {
     #[serde(default)]
     pub since: Option<String>,
     /// The card this one is a subtask of (one level: a parent has no parent). A parent's status
-    /// follows its children's (store::derived_status).
+    /// follows its children's (store/cards.rs, derived_status).
     #[serde(default)]
     pub parent: Option<i64>,
     /// Its subtasks, by id.
