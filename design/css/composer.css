@@ -46,14 +46,14 @@
   box-shadow: var(--edge-composer-focus);
 }
 
-.composer[data-compose="error"],
-:root .composer[data-compose="error"]:has(textarea:focus) {
+.composer[data-compose="error"] {
   box-shadow: var(--edge-composer-error);
 }
 
-.composer[data-compose="error"]:has(textarea:focus-visible) {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-gap);
+:root .composer[data-compose="error"]:has(textarea:focus),
+:root[data-key-nav] .composer[data-compose="error"]:has(textarea:focus) {
+  box-shadow: var(--edge-composer-error-focus);
+  outline: none;
 }
 
 /* ------------------------------------------------------------------ reply bar */
@@ -434,5 +434,12 @@
 @container (max-width: 610px) {
   .dock {
     padding-bottom: var(--u5);
+  }
+}
+
+@media (forced-colors: active) {
+  .composer[data-compose="error"]:has(textarea:focus-visible) {
+    outline: var(--hair) solid Highlight;
+    outline-offset: var(--focus-gap);
   }
 }
