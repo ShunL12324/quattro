@@ -119,7 +119,10 @@ const SPARE = 2;
 /** How large the floor is seen there. */
 const VIEW: View = { x: 0, z: 0, s: Math.log(0.3) };
 
-type Size = { w: number; h: number };
+interface Size {
+  w: number;
+  h: number;
+}
 interface Grid {
   cols: number;
   rows: number;

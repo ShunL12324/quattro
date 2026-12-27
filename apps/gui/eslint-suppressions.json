@@ -607,11 +607,6 @@
       "count": 1
     }
   },
-  "src/features/space/clicks.test.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
   "src/features/space/figures-clay.ts": {
     "complexity": {
       "count": 1
@@ -626,9 +621,6 @@
     }
   },
   "src/features/space/figures.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     }
@@ -647,9 +639,6 @@
     }
   },
   "src/features/space/layout.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
-    },
     "max-params": {
       "count": 3
     }
@@ -662,18 +651,7 @@
       "count": 1
     }
   },
-  "src/features/space/names.test.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
   "src/features/space/names.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 2
-    },
     "complexity": {
       "count": 4
     },

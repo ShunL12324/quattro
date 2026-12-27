@@ -10,7 +10,7 @@ import type { Calls } from "./space";
 import { SpaceView } from "./SpaceView";
 import type { Things, Thread } from "./things";
 
-const space = vi.hoisted(() => ({ calls: undefined as unknown }));
+const space = vi.hoisted(() => ({ calls: undefined }));
 vi.mock("./space", () => ({
   mountSpace: (_: HTMLElement, calls: unknown) => {
     space.calls = calls;
@@ -55,7 +55,7 @@ it("leads to the thread the mark names, and to all of them only when it speaks o
   const mark = (...asking: Thread[]) => {
     const things = { steps: () => asking.map((h) => ({ h, job: { is: "ask" } })) } as unknown as Things;
     names["edges"]({ focus: here, view: {}, goal: {} } as never, things, say, { w: 400, h: 600 }, 40);
-    return [...host.querySelectorAll("button span")].find((s) => / waits?$/.test(s.textContent!))!;
+    return [...host.querySelectorAll("button span")].find((s) => / waits?$/.test(s.textContent))!;
   };
   const single = mark(here, one, one);
   expect(single.textContent).toBe("t2 waits");
