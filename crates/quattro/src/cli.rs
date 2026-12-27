@@ -187,6 +187,16 @@ pub enum Cmd {
     },
     /// Progress in one line, shown on the thread. Wakes nobody
     Note {
+        /// Not progress but your own note on a task, instead of the one before (known, decided, next
+        /// step). It comes back when your memory is shortened or you start afresh on the task
+        #[arg(long, conflicts_with = "attach")]
+        keep: bool,
+        /// The task a kept note is on. Default: the one you have in progress
+        #[arg(long, value_parser = card_id, requires = "keep")]
+        card: Option<i64>,
+        /// Print the notes kept on your tasks in progress (run by a hook after a shortening)
+        #[arg(long, hide = true, conflicts_with = "keep")]
+        kept: bool,
         #[command(flatten)]
         said: SaidArgs,
     },
@@ -1303,7 +1313,18 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Answer { message, said } => say_step(&ctx, said, json!({ "kind": "answer", "answers": message }))?,
         Cmd::Problem { said, card } => say_step(&ctx, said, json!({ "kind": "problem", "card": card }))?,
         Cmd::Back { card, said } => say_step(&ctx, said, json!({ "kind": "sent_back", "card": card }))?,
-        Cmd::Note { said } => say_step(&ctx, said, json!({ "kind": "note" }))?,
+        Cmd::Note { kept: true, .. } => {
+            let v: Value = c.json("GET", &ctx.path(&format!("/kept?member={}", urlencode(&ctx.me))), None)?;
+            if let Some(text) = v["text"].as_str() {
+                print!("{text}");
+            }
+        }
+        Cmd::Note { said, keep: true, card, .. } => {
+            let body = json!({ "by": ctx.me, "card": card, "text": text_arg(said.file, said.text)? });
+            let card: Card = c.json("POST", &ctx.path("/kept"), Some(body))?;
+            println!("kept on #card-{} {}", card.id, card.title);
+        }
+        Cmd::Note { said, .. } => say_step(&ctx, said, json!({ "kind": "note" }))?,
         Cmd::Read { before: Some(before), limit } => {
             let msgs: Vec<Message> =
                 c.json("GET", &ctx.path(&format!("/messages?before={before}&limit={limit}")), None)?;
@@ -1671,6 +1692,11 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
                 println!("result (#{} from {}): {}", r.message, r.by, r.text);
             }
             println!("\n{}", card.body);
+            let kept = c.json("GET", &ctx.path(&format!("/cards/{id}/kept")), None).unwrap_or_default();
+            if let Some(k) = kept {
+                let k: crate::kept::Kept = k;
+                println!("\n{}\n{}", crate::kept::head(&k), k.text);
+            }
             let facts = ctx.path(&format!("/cards/{id}/facts"));
             let proofs: Vec<crate::facts::Proof> = c.json("GET", &facts, None).unwrap_or_default();
             if let Some(p) = proofs.first() {

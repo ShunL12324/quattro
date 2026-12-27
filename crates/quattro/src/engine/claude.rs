@@ -422,12 +422,15 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
     let token = ctx.env.iter().find(|(k, _)| k == crate::auth::ENV).map_or("", |(_, v)| v.as_str());
     let auth = json!({ "Authorization": format!("Bearer {token}") });
     let hook = json!([{ "hooks": [{ "type": "http", "url": url, "headers": auth, "timeout": 5 }] }]);
-    let hooks: serde_json::Map<String, Value> =
+    let mut hooks: serde_json::Map<String, Value> =
         // (SessionStart is not sent to http hooks; UserPromptSubmit tells when a message is taken)
         ["UserPromptSubmit", "Stop", "StopFailure", "SessionEnd"]
             .iter()
             .map(|e| (e.to_string(), hook.clone()))
             .collect();
+    // after a summary, what this prints goes into the conversation at once (crate::kept)
+    let kept = json!({ "type": "command", "command": "quattro note --kept", "timeout": 10 });
+    hooks.insert("SessionStart".into(), json!([{ "matcher": "compact", "hooks": [kept] }]));
     let mut settings = json!({
         "crossSessionInbound": "accept",
         // a project's own MCP servers (.mcp.json) start without asking: a session started in the
@@ -1891,6 +1894,9 @@ mod tests {
             std::fs::create_dir(ctx.cwd.join(".quattro")).unwrap();
             std::fs::write(ctx.cwd.join(".quattro/settings.json"), r#"{ "memory": 0 }"#).unwrap();
             assert_eq!(window(), (None, true));
+            let file = write_settings(&ctx).unwrap().0;
+            let hook = &parse_json(&std::fs::read_to_string(file).unwrap()).unwrap()["hooks"]["SessionStart"][0];
+            assert_eq!((&hook["matcher"], &hook["hooks"][0]["type"]), (&json!("compact"), &json!("command")));
         })
         .await;
     }

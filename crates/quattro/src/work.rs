@@ -199,17 +199,22 @@ pub fn asked_on(db: &Store, group: i64, asker: &str, card: Option<i64>) -> Resul
     }
 }
 
-/// `quattro tick`: the card named, else the one `by` has at hand. A turn works on what it ticks, and
-/// a card of their own with something true in it has begun.
-pub fn tick(db: &Store, group: i64, by: &str, card: Option<i64>, tick: &Tick) -> Result<Card> {
-    let id = match card {
-        Some(id) => id,
+/// The card a member means: the one named, else the one `by` has at hand.
+pub(crate) fn meant(db: &Store, group: i64, by: &str, card: Option<i64>) -> Result<i64> {
+    match card {
+        Some(id) => Ok(id),
         None => match at_hand(db, group, &db.cards_light(group)?, by)? {
-            AtHand::One(id) => id,
+            AtHand::One(id) => Ok(id),
             AtHand::Several => bail!("you have several tasks in progress: say which with --card N"),
             AtHand::Nothing => bail!("you have no task in progress: say which one with --card N"),
         },
-    };
+    }
+}
+
+/// `quattro tick`: the card named, else the one `by` has at hand. A turn works on what it ticks, and
+/// a card of their own with something true in it has begun.
+pub fn tick(db: &Store, group: i64, by: &str, card: Option<i64>, tick: &Tick) -> Result<Card> {
+    let id = meant(db, group, by, card)?;
     let mut card = db.tick(group, id, tick)?;
     let begun = !tick.off && !tick.points.is_empty() && card.assignee.as_deref() == Some(by);
     if begun && card.status == "todo" && card.children.is_empty() {

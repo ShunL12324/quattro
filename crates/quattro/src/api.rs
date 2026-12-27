@@ -188,6 +188,8 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
         .route(&format!("{g}/tick"), post(tick))
+        .route(&format!("{g}/kept"), get(crate::kept::again).post(crate::kept::write))
+        .route(&format!("{g}/cards/{{id}}/kept"), get(crate::kept::of_card))
         .route(&format!("{g}/cards/{{id}}/facts"), get(card_facts))
         .route(&format!("{g}/facts"), get(all_facts))
         .route(&format!("{g}/left"), get(left))
@@ -247,7 +249,7 @@ async fn thread_open(
     next.run(req).await
 }
 
-fn group(app: &App, key: &str) -> anyhow::Result<Group> {
+pub(crate) fn group(app: &App, key: &str) -> anyhow::Result<Group> {
     app.db().find_group(key)
 }
 

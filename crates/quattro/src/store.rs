@@ -15,6 +15,7 @@ use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group
 mod asides;
 pub mod figures;
 mod im;
+mod kept;
 mod names;
 mod now;
 mod pause;
@@ -200,6 +201,13 @@ CREATE TABLE IF NOT EXISTS cards (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     parent INTEGER REFERENCES cards(id) ON DELETE SET NULL
+);
+-- A member's own note on a card, to be given back to it (store/kept.rs)
+CREATE TABLE IF NOT EXISTS kept (
+    card INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+    by TEXT NOT NULL,
+    text TEXT NOT NULL,
+    at TEXT NOT NULL
 );
 -- What members registered as left behind (things the daemon cannot see), and processes marked
 -- "keep" (pid + start time, so a later process with the same pid is not taken for it)
