@@ -263,13 +263,13 @@ function StatsBody({ data }: { data: TokenStats }) {
         <section className="stats-group" aria-label={t("stats.modelsHeading")}>
           <h3 className="stats-heading">{t("stats.modelsHeading")}</h3>
           <div className="stats-list">
-            {data.models.map((m, idx) => {
+            {data.models.map((m) => {
               const added = newTokens(m.total);
               const ratio = Math.max(added > 0 ? 0.02 : 0, added / maxModelNew);
               const unknown = m.model === null;
               return (
                 <div
-                  key={`${m.engine}:${m.model ?? "unknown"}:${idx}`}
+                  key={m.model === null ? `${m.engine}:unknown` : `${m.engine}:model:${m.model}`}
                   className="stats-bar-row"
                   {...tip(usageTip(m.total, t))}
                 >

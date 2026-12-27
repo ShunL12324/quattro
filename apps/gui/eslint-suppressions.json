@@ -542,14 +542,6 @@
       "count": 1
     }
   },
-  "src/features/office/band/who.test.ts": {
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    }
-  },
   "src/features/panel/DetailPage.tsx": {
     "@eslint-react/no-leaked-conditional-rendering": {
       "count": 4
@@ -748,9 +740,6 @@
     }
   },
   "src/features/stats/StatsSection.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -759,25 +748,11 @@
     "complexity": {
       "count": 1
     },
-    "jsx-a11y-x/no-noninteractive-element-interactions": {
-      "count": 1
-    },
-    "jsx-a11y-x/no-noninteractive-tabindex": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/features/stats/math.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 5
-    }
-  },
   "src/features/stats/mockData.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 3
-    },
     "max-lines-per-function": {
       "count": 1
     }
