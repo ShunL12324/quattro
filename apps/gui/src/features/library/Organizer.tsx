@@ -14,7 +14,7 @@ import { actions, useStore } from "../../lib/store";
 import { KindIcon } from "../../ui/KindIcon";
 import { leavesAsCopy } from "../../ui/leaveMenu";
 import { tip } from "../../ui/tooltip";
-import { Pane } from "../panel/TabPane";
+import { Pane } from "../panel/Pane";
 
 const folderOf = (name: string) => (name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "");
 const into = (folder: string, name: string) => (folder ? `${folder}/${fileName(name)}` : fileName(name));
@@ -67,6 +67,10 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
   }, [inTarget]);
 
   const slot = (name: string) => host.current?.querySelector<HTMLElement>(`[data-doc="${CSS.escape(name)}"]`);
+  const releaseBusy = () => {
+    busyRef.current = false;
+    setBusy(false);
+  };
 
   async function pack(move: boolean) {
     const names = move ? toMove : chosen;
@@ -94,8 +98,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
       // the selection stays, so the boss can change the target or the names and try again
       actions.fail(errorText(e));
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      releaseBusy();
     }
   }
 
@@ -112,8 +115,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
     } catch (e) {
       actions.fail(errorText(e));
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      releaseBusy();
     }
   }
 

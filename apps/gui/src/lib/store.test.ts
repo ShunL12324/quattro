@@ -67,12 +67,35 @@ async function start() {
     remoteHost: async () => null,
     quota: async () => [],
     im: async () => [],
+    imLang: vi.fn(async () => undefined),
   };
   actions.start(api as unknown as Api);
   connect(true);
   await vi.waitFor(() => expect(getState().loaded[1]).toBe(true));
   return { actions, getState, api, lines, emit, connect };
 }
+
+it("syncs channel language once through the current client after a restart", async () => {
+  const { actions, api } = await start();
+  const { initI18n, setLocalePref } = await import("../i18n");
+  await initI18n("en");
+  const replacement = {
+    ...api,
+    im: async () => [
+      { id: "first", lang: "en" },
+      { id: "second", lang: "zh-CN" },
+    ],
+    imLang: vi.fn(async () => undefined),
+  };
+  actions.start(replacement as unknown as Api);
+  await vi.waitFor(() => expect(replacement.imLang).toHaveBeenCalledWith("second", "en"));
+  await setLocalePref("zh-CN");
+  expect(replacement.imLang.mock.calls).toEqual([
+    ["second", "en"],
+    ["first", "zh-CN"],
+  ]);
+  expect(api.imLang).not.toHaveBeenCalled();
+});
 
 it("keeps older history reachable when a live message hides a gap in an inactive chat", async () => {
   const { actions, getState, lines, connect, emit, api } = await start();
