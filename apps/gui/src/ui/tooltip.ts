@@ -4,6 +4,8 @@
 let bubble: HTMLDivElement | null = null;
 let anchor: Element | null = null;
 let timer: number | undefined;
+/** The last key was Esc: a focus that comes now is given back by what it closed, not moved there by hand. */
+let escaped = false;
 
 function hide() {
   clearTimeout(timer);
@@ -86,7 +88,8 @@ export function installTooltip() {
   });
   document.addEventListener("focusin", (e) => {
     const el = tipOf(e.target);
-    if (el && (e.target as Element).matches(":focus-visible")) show(el);
+    // (a tip shown for a focus given back would take the next Esc from the page or dialog under it)
+    if (el && !escaped && (e.target as Element).matches(":focus-visible")) show(el);
   });
   document.addEventListener("focusout", (e) => {
     if (anchor?.contains(e.target as Node)) hide();
@@ -99,6 +102,7 @@ export function installTooltip() {
   document.addEventListener(
     "keydown",
     (e) => {
+      escaped = e.key === "Escape";
       if (!anchor) return;
       // a tip shown for the focused control: Esc closes the tip only, not the dialog or menu under
       // it (its keydown default is the cancel)
