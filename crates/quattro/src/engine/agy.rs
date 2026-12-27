@@ -45,7 +45,7 @@ struct Agent {
     open: Mutex<Option<(String, String)>>,
     /// what the process was started with (folder, environment): a change needs a new process
     started_with: String,
-    /// turns on this process (counted while the process map is held, so parking cannot race one)
+    /// turns on this process (counted while the member slot is held, so parking cannot race one)
     turns: AtomicUsize,
     alive: AtomicBool,
 }
@@ -73,9 +73,18 @@ struct Left {
     worked: bool,
 }
 
-fn agents() -> &'static tokio::sync::Mutex<HashMap<i64, Arc<Agent>>> {
-    static AGENTS: OnceLock<tokio::sync::Mutex<HashMap<i64, Arc<Agent>>>> = OnceLock::new();
-    AGENTS.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()))
+type Slot = tokio::sync::Mutex<Option<Arc<Agent>>>;
+
+/// Init and cleanup serialize for the same member while other members can start independently.
+fn agent_slot(member: i64) -> Arc<Slot> {
+    static SLOTS: OnceLock<Mutex<HashMap<i64, Arc<Slot>>>> = OnceLock::new();
+    let mut slots = SLOTS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(slot) = slots.get(&member) {
+        return slot.clone();
+    }
+    // Drop parked slots only when no caller holds or awaits their lock.
+    slots.retain(|_, s| Arc::strong_count(s) > 1 || s.try_lock().is_ok_and(|a| a.is_some()));
+    slots.entry(member).or_default().clone()
 }
 
 fn hash(parts: &[&str]) -> String {
@@ -136,17 +145,18 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
     let env = quattro_env(ctx.env, memory);
     let env_key: Vec<String> = env.iter().map(|(k, v)| format!("{k}={v}")).collect();
     let started_with = hash(&[&ctx.cwd.to_string_lossy(), &env_key.join("\n")]);
-    let mut all = agents().lock().await;
+    let slot = agent_slot(ctx.member.id);
+    let mut current = slot.lock().await;
     if let Some(a) =
         // (a reload starts a new process: one that runs reads its MCP servers only now and then)
-        all
-            .get(&ctx.member.id)
+        current
+            .as_ref()
             .filter(|a| a.alive.load(Ordering::SeqCst) && a.started_with == started_with && !ctx.reload)
     {
         a.turns.fetch_add(1, Ordering::SeqCst);
         return Ok(a.clone());
     }
-    if let Some(old) = all.remove(&ctx.member.id) {
+    if let Some(old) = current.take() {
         old.end();
     }
     let mut cmd = launch.command("agy", agent_args(launch.engine_args())).await;
@@ -163,7 +173,7 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
         return Err(e.context("agy acp did not initialize"));
     }
     a.turns.fetch_add(1, Ordering::SeqCst);
-    all.insert(ctx.member.id, a.clone());
+    *current = Some(a.clone());
     Ok(a)
 }
 
@@ -425,8 +435,11 @@ async fn choose_model(a: &Agent, ctx: &TurnCtx<'_>, id: &str, opened: &Value) ->
 pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     if let Some(left) = ctx.adopt {
         let left = Left::deserialize(left).context("what the previous daemon left of the turn")?;
+        let slot = agent_slot(ctx.member.id);
+        let mut current = slot.lock().await;
         let (a, answer, updates) = rejoin(&ctx, &left).await?;
-        agents().lock().await.insert(ctx.member.id, a.clone());
+        *current = Some(a.clone());
+        drop(current);
         log(ctx.log, "--- agy: followed on by another daemon ---");
         return finish(&a, &mut ctx, Turn::new(left), answer, updates).await;
     }
@@ -717,9 +730,10 @@ impl Turn {
 
 /// The member is idle: end its process (its session is loaded again next turn).
 pub async fn park(member_id: i64) {
-    let mut all = agents().lock().await;
-    if all.get(&member_id).is_some_and(|a| a.turns.load(Ordering::SeqCst) == 0)
-        && let Some(a) = all.remove(&member_id)
+    let slot = agent_slot(member_id);
+    let mut current = slot.lock().await;
+    if current.as_ref().is_some_and(|a| a.turns.load(Ordering::SeqCst) == 0)
+        && let Some(a) = current.take()
     {
         a.end();
     }
@@ -727,7 +741,7 @@ pub async fn park(member_id: i64) {
 
 /// The member's conversation is over: end its process (a new session starts next time).
 pub async fn forget(member_id: i64) {
-    if let Some(a) = agents().lock().await.remove(&member_id) {
+    if let Some(a) = agent_slot(member_id).lock().await.take() {
         a.end();
     }
 }
@@ -735,6 +749,19 @@ pub async fn forget(member_id: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_starting_member_does_not_block_another_members_cleanup() {
+        let slot = agent_slot(-101);
+        let starting = slot.lock().await;
+        assert!(agent_slot(-101).try_lock().is_err());
+        let other = agent_slot(-102);
+        let (out, _messages) = mpsc::unbounded_channel();
+        *other.lock().await = Some(Arc::new(by_hand(out)));
+        tokio::time::timeout(Duration::from_secs(2), forget(-102)).await.unwrap();
+        assert!(other.lock().await.is_none());
+        drop(starting);
+    }
 
     fn by_hand(out: mpsc::UnboundedSender<Out>) -> Agent {
         Agent {
