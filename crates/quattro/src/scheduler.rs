@@ -1138,7 +1138,9 @@ mod tests {
             let db = app.db();
             let g = db.create_group(name, &home.path().to_string_lossy()).unwrap().id;
             db.create_member(g, "lead", true, &claude).unwrap();
-            members.iter().for_each(|m| drop(db.create_member(g, m, false, &claude).unwrap()));
+            for m in members {
+                db.create_member(g, m, false, &claude).unwrap();
+            }
             g
         };
         let (one, two) = (project("one", &["a", "b", "c", "d", "e", "f"]), project("two", &["a", "b"]));

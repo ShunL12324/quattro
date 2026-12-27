@@ -90,7 +90,9 @@ pub(super) fn tick(ctx: &Ctx, points: Vec<usize>, off: bool, add: Option<String>
     let body = json!({ "by": ctx.me, "card": card, "points": tick.points, "off": off, "add": tick.add });
     let card: Card = ctx.client.json("POST", &ctx.path("/tick"), Some(body))?;
     println!("#card-{} {}", card.id, card.title);
-    crate::tasks::checkpoints::numbered(&card.checkpoints).iter().for_each(|l| println!("  {l}"));
+    for l in crate::tasks::checkpoints::numbered(&card.checkpoints) {
+        println!("  {l}");
+    }
     Ok(())
 }
 

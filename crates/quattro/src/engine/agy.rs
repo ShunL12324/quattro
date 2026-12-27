@@ -854,7 +854,9 @@ mod tests {
             let answer = async {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 let answers: Vec<_> = a.answers.lock().unwrap().drain().collect();
-                answers.into_iter().for_each(|(_, tx)| tx.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap());
+                for (_, tx) in answers {
+                    tx.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap();
+                }
             };
             let mut turn = Turn::new(Left { session: "s".into(), ..Default::default() });
             let asked = turn.prompt(&a, &ctx, "go").unwrap();
@@ -1030,7 +1032,9 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 let answers: Vec<_> = a.answers.lock().unwrap().drain().collect();
                 assert_eq!(answers.len(), 1, "prompted while being stopped");
-                answers.into_iter().for_each(|(_, tx)| tx.send(Ok(json!({ "stopReason": "cancelled" }))).unwrap());
+                for (_, tx) in answers {
+                    tx.send(Ok(json!({ "stopReason": "cancelled" }))).unwrap();
+                }
             };
             let both = async { tokio::join!(turn.follow(&a, &mut ctx, asked, &mut updates), agent) };
             let (out, ()) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();

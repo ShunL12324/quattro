@@ -416,7 +416,9 @@ pub(super) async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
             emit_status(app);
             return Ok(n);
         }
-        msgs.iter().for_each(|m| threads::note(app, ch, Who::Lead, &from, Some(m.id), &text, None));
+        for m in &msgs {
+            threads::note(app, ch, Who::Lead, &from, Some(m.id), &text, None);
+        }
         app.db().outbox_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
     }
     for (f, list) in there {
@@ -435,7 +437,9 @@ pub(super) async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         if !remote::send_remote(app, ch, api.as_ref(), &f, &msgs, text.clone()).await? {
             break;
         }
-        msgs.iter().for_each(|m| threads::note(app, ch, Who::Lead, &from, Some(m.id), &text, None));
+        for m in &msgs {
+            threads::note(app, ch, Who::Lead, &from, Some(m.id), &text, None);
+        }
         app.db().outbox_remote_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
     }
     emit_status(app);
