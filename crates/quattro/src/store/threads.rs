@@ -113,6 +113,7 @@ impl Store {
     }
 
     pub fn reopen_thread(&self, id: i64) -> Result<Group> {
+        self.keep_result(&self.group(id)?)?;
         self.conn.execute("UPDATE groups SET closed_at = NULL, result = NULL WHERE id = ?", [id])?;
         self.group(id)
     }
