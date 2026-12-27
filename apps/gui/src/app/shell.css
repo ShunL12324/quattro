@@ -142,6 +142,10 @@
     box-shadow: var(--edge-field-error);
   }
 
+  .rail .rename[data-state="error"] .rename-field:has(input:focus) {
+    box-shadow: var(--edge-field-error-focus);
+  }
+
   .rail .rename-field input {
     flex: 1;
     width: 0;

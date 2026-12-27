@@ -785,11 +785,13 @@
   --edge-composer-hover: var(--drop-float);
   --edge-composer-focus: var(--field-focus), var(--drop-writing);
   --edge-composer-error: inset 0 0 0 var(--stroke) var(--bad);
+  --edge-composer-error-focus: var(--edge-field-error-focus), var(--drop-writing);
   --edge-composer-off: inset 0 0 0 var(--stroke) var(--seam);
   --edge-field: var(--input-shadow);
   --edge-field-hover: var(--input-hover);
   --edge-field-focus: var(--field-focus);
   --edge-field-error: inset 0 0 0 var(--stroke) var(--bad);
+  --edge-field-error-focus: inset 0 0 0 1.5px var(--bad), 0 0 0 3px color-mix(in srgb, var(--bad) 25%, transparent);
   --edge-field-quiet: none;
   --edge-search: none;
   --edge-switch: none;
