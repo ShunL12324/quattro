@@ -4,6 +4,7 @@
 
 #preview {
   height: 100dvh;
+  container: viewport / size;
 }
 /* The same grid tracks as the desktop window. */
 .columns .side-dock > .panel {

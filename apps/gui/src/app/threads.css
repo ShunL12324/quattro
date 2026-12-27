@@ -570,7 +570,7 @@
 
   /* ---------------------------------------------------------------- no room for the side panel: it lies over
    * the conversation, under the header; its button stays at the edge */
-  @media (max-width: 1180px) {
+  @container viewport (max-width: 1180px) {
     .desktop.threaded .columns {
       grid-template-columns: var(--rail) minmax(0, 1fr);
     }

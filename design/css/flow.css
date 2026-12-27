@@ -59,7 +59,7 @@
   opacity: 0;
   transition: opacity var(--fade);
 }
-@media (min-width: 761px) {
+@container viewport (min-width: 761px) {
   .canvas.inspecting .conversation {
     /* Preserve line wrapping and scroll position while the card spans both columns. */
     margin-right: var(--panel-w);
@@ -100,7 +100,7 @@
     transition: none !important;
   }
 }
-@media (max-width: 760px) {
+@container viewport (max-width: 760px) {
   .collapsed .panel {
     display: flex;
   }

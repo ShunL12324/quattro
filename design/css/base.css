@@ -3,6 +3,13 @@
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
+/* Named viewport container for size breakpoints inside `@layer design`: Blink invalidates active
+ * stylesheets and `@font-face` across the document when a viewport `@media` query toggles in a
+ * `@layer`-bearing stylesheet, whereas `@container` preserves exact layer/source order without
+ * stylesheet rebuilds. Apps with fixed `height: 100%` upgrade this to `size` for height queries. */
+html {
+  container: viewport / inline-size;
+}
 body {
   margin: 0;
   background: var(--surface-window);

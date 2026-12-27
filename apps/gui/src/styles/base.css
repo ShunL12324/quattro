@@ -50,6 +50,9 @@
 
 html {
   background: var(--surface-window);
+
+  /* Match both width and height viewport container queries without touching cascade layers. */
+  container: viewport / size;
 }
 
 /* Unported screens inherit the item role (400 14/20); the design's own components set their role. */

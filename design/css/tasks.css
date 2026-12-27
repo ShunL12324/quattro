@@ -1404,7 +1404,7 @@ button.task-owner-line:active {
 }
 
 /* New task: in a low window the description gives way, so that every field fits above the foot. */
-@media (max-height: 820px) {
+@container viewport (max-height: 820px) {
   .sheet-dialog[data-dialog="new-task"] textarea {
     min-height: 88px;
   }

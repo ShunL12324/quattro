@@ -180,7 +180,7 @@
 .viewer--inline:has(.media-error) {
   grid-template-rows: minmax(0, 1fr);
 }
-@media (width < 640px) {
+@container viewport (width < 640px) {
   .media-volume {
     display: none;
   }

@@ -167,7 +167,7 @@
   margin-left: var(--u3);
 }
 
-@media (max-height: 720px) {
+@container viewport (max-height: 720px) {
   .sheet-dialog[data-dialog="palette"] {
     height: min(var(--palette-h), 88dvh);
     max-height: 88dvh;

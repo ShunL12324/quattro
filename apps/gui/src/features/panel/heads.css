@@ -84,7 +84,7 @@
 }
 
 /* When the panel lies over the conversation under the header, the view switch no longer shares the caption row. */
-@media (max-width: 1180px) {
+@container viewport (max-width: 1180px) {
   .desktop.threaded .side-dock .view-switch {
     height: var(--row-l);
     padding-top: 0;

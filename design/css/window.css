@@ -968,13 +968,13 @@
 }
 
 /* ------------------------------------------------------------------ responsive breakpoints */
-@media (max-width: 1359px) {
+@container viewport (max-width: 1359px) {
   .desktop {
     --rail: 196px;
   }
 }
 
-@media (max-width: 1150px) {
+@container viewport (max-width: 1150px) {
   .desktop {
     --rail: 176px;
     --page-pad: var(--u6);
@@ -985,7 +985,7 @@
   }
 }
 
-@media (max-width: 760px) {
+@container viewport (max-width: 760px) {
   .columns {
     grid-template-columns: var(--rail) minmax(0, 1fr);
   }

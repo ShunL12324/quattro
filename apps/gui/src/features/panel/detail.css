@@ -152,7 +152,7 @@
 
 /* no room for the panel: it lies over the conversation (app/threads.css), and a page lies on it in the same
    place; a wide one takes the window's height */
-@media (max-width: 1180px) {
+@container viewport (max-width: 1180px) {
   .desktop.threaded > .page-host > .detail-page {
     border-radius: var(--r-column);
     box-shadow: var(--depth-over);
