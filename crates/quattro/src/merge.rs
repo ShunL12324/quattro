@@ -408,7 +408,10 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
             "Card: #card-{id} already done\nCleanup: {branch} has commits outside {target}; branch and worktree kept"
         );
     }
-    if !done && let Some(tree) = worktree(dir, &reference)? {
+    if !done
+        && let Some(tree) = worktree(dir, &reference)?
+        && tree.try_exists().context("locating source worktree")?
+    {
         clean(&tree, true).context("checking source worktree")?;
     }
     if !included {
@@ -561,6 +564,28 @@ mod tests {
         std::fs::write(dir.join("file.txt"), body).unwrap();
         git(dir, &["add", "file.txt"]).unwrap();
         git(dir, &["commit", "-qm", body]).unwrap();
+    }
+
+    #[test]
+    fn merge_accepts_a_missing_checkout_but_stops_at_an_unreadable_one() {
+        let p = Project::new("missing-checkout");
+        p.init();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+        std::fs::rename(&tree, p.root.join("moved-aside")).unwrap();
+
+        // Existing contents that Git cannot inspect must still block integration.
+        std::fs::create_dir(&tree).unwrap();
+        std::fs::write(tree.join(".git"), "invalid git file").unwrap();
+        assert!(p.merge().unwrap_err().to_string().contains("checking source worktree"));
+        assert!(!p.done());
+        assert_eq!(std::fs::read_to_string(p.dir().join("file.txt")).unwrap(), "one");
+
+        std::fs::remove_file(tree.join(".git")).unwrap();
+        std::fs::remove_dir(&tree).unwrap();
+        let result = p.merge().unwrap();
+        assert!(p.done() && result.contains("removed refs/heads/"), "{result}");
+        assert_eq!(std::fs::read_to_string(p.dir().join("file.txt")).unwrap(), "delivered");
     }
 
     #[test]
