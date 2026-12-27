@@ -153,6 +153,25 @@ pub async fn reprobe_all() {
 
 /// Probes the engine and stores the result (one probe per engine at a time).
 async fn fetch(engine: &str) -> Result<Vec<ModelInfo>> {
+    fetch_with(engine, async {
+        match timed_probe(engine).await {
+            // Not found: it may have been installed since the PATH was worked out.
+            Err(e) if missing(&format!("{e:#}")) && crate::user_path::renew().await => timed_probe(engine).await,
+            r => r,
+        }
+    })
+    .await
+}
+
+async fn fetch_with(engine: &str, probe: impl Future<Output = Result<Vec<ModelInfo>>>) -> Result<Vec<ModelInfo>> {
+    // A disconnected HTTP client can drop the future at any await.
+    struct Probing<'a>(&'a str);
+    impl Drop for Probing<'_> {
+        fn drop(&mut self) {
+            with(|c| c.probing.retain(|e| e != self.0));
+        }
+    }
+
     let busy = with(|c| {
         let busy = c.probing.iter().any(|e| e == engine);
         if !busy {
@@ -170,13 +189,9 @@ async fn fetch(engine: &str) -> Result<Vec<ModelInfo>> {
         }
         return with(|c| c.entries.get(engine).map(|e| e.models.clone())).context("model probe failed");
     }
-    let result = match timed_probe(engine).await {
-        // not found: it may have been installed since the PATH was worked out
-        Err(e) if missing(&format!("{e:#}")) && crate::user_path::renew().await => timed_probe(engine).await,
-        r => r,
-    };
+    let _probing = Probing(engine);
+    let result = probe.await;
     with(|c| {
-        c.probing.retain(|e| e != engine);
         match &result {
             Ok(_) => {
                 c.failures.remove(engine);
@@ -419,7 +434,24 @@ async fn agy() -> Result<Vec<ModelInfo>> {
 
 #[cfg(test)]
 mod tests {
-    use super::split_level;
+    use super::{fetch_with, split_level};
+
+    #[tokio::test]
+    async fn cancelled_model_probe_releases_only_its_own_slot() {
+        let engine = "test-cancelled-models";
+        let mut first = Box::pin(fetch_with(engine, std::future::pending()));
+        assert!(futures_util::poll!(&mut first).is_pending());
+        for _ in 0..2 {
+            let mut waiting = Box::pin(fetch_with(engine, async { panic!("another probe is running") }));
+            assert!(futures_util::poll!(&mut waiting).is_pending());
+        }
+        drop(first);
+        let mut retry = Box::pin(fetch_with(engine, async { anyhow::bail!("retry ran") }));
+        let std::task::Poll::Ready(result) = futures_util::poll!(&mut retry) else {
+            panic!("retry waited for a cancelled probe");
+        };
+        assert_eq!(result.unwrap_err().to_string(), "retry ran");
+    }
 
     #[test]
     fn levels() {
