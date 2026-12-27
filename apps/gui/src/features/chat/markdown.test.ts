@@ -1,8 +1,9 @@
 // Windows paths in messages keep their backslashes; Markdown's own escapes still work.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
+import { initI18n } from "../../i18n";
 import { MarkdownBody } from "./Markdown";
 import { separateLists, tokenize } from "./tokenize";
 
@@ -94,5 +95,21 @@ describe("mentions", () => {
     );
     expect(out).toContain('class="mention "');
     expect(out).toContain('class="mention mention--boss"');
+  });
+});
+
+describe("library links", () => {
+  beforeAll(() => initI18n("en"));
+
+  it("renders lib: links with stray or invalid percent escapes without throwing", () => {
+    const malformed = html("[notes](lib:100%done.md)");
+    expect(malformed).toContain("notes");
+    expect(malformed).toContain('aria-description="Open 100%done.md in the knowledge base"');
+    const badUtf8 = html("[bad](lib:%FF.md)");
+    expect(badUtf8).toContain("bad");
+    expect(badUtf8).toContain('aria-description="Open %FF.md in the knowledge base"');
+    const valid = html("[encoded](lib:100%25done.md)");
+    expect(valid).toContain("encoded");
+    expect(valid).toContain('aria-description="Open 100%done.md in the knowledge base"');
   });
 });

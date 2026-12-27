@@ -53,6 +53,14 @@ const urlTransform = (url: string, _kind: "link" | "image", defaultUrl: string) 
   /^(mention:[a-z][\w-]*|card:\d+|attachment:[^/\\]+|lib:[^\\]+)$/.test(url) ? url : defaultUrl;
 const extensions = [autolinksExtension()];
 
+function decodeLibraryName(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 // The blocks of a text carry a class, so the space after them is styled by it (chat.css .md-block).
 const BLOCKS = ["ul", "ol", "pre", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"] as const;
 const blocks = Object.fromEntries(
@@ -82,7 +90,7 @@ function render(md: string): ReactNode {
         if (href.startsWith("attachment:")) return <InlineFile name={href.slice(11)}>{children}</InlineFile>;
         // a document of the group's library: opens in the 资料 tab
         if (href.startsWith("lib:")) {
-          const name = decodeURIComponent(href.slice(4));
+          const name = decodeLibraryName(href.slice(4));
           return (
             <button
               type="button"
