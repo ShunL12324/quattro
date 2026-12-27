@@ -16,7 +16,7 @@ pub(crate) use projects::title_line;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use anyhow::Result;
@@ -135,7 +135,7 @@ impl App {
     }
 
     pub fn db(&self) -> MutexGuard<'_, Store> {
-        self.store.lock().unwrap_or_else(|e| e.into_inner())
+        self.store.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
@@ -189,7 +189,7 @@ impl App {
     /// What a member's model used: its running turn (steps, tokens, context; `null` when not
     /// working), and its tokens today and in all (`null` when its engine reported none).
     pub fn member_usage(&self, m: &Member) -> Result<serde_json::Value> {
-        let run_id = self.running.lock().unwrap_or_else(|e| e.into_inner()).get(&m.id).map(|h| h.run_id);
+        let run_id = self.running.lock().unwrap_or_else(PoisonError::into_inner).get(&m.id).map(|h| h.run_id);
         let db = self.db();
         let turn = match run_id {
             Some(id) => {

@@ -743,7 +743,7 @@ pub(crate) fn branch_card_id(branch: &str) -> Option<i64> {
 
 /// The card's id at the start of `606-git-graph` (its branch without `q/`, or its worktree's folder).
 fn card_id(rest: &str) -> Option<i64> {
-    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
     if digits.is_empty() {
         return None;
     }

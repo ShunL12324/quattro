@@ -1,6 +1,7 @@
 //! Create, resume, fork and archive member threads.
 
 use anyhow::{Context, Result};
+use std::sync::PoisonError;
 
 use super::server::{Server, server, slot};
 use super::settings::{back_to_default, save_state, setup_of, state_file, tell_rules, thread_params};
@@ -25,7 +26,7 @@ pub(super) async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
         unload(srv, id).await;
     }
     let id = match mine {
-        Some(id) if srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).contains_key(id) => id.to_string(),
+        Some(id) if srv.loaded.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id) => id.to_string(),
         Some(id) => {
             let mut p = thread_params(ctx);
             p["threadId"] = id.into();
@@ -66,7 +67,7 @@ async fn unload(srv: &Server, id: &str) {
     if srv.call("thread/archive", json!({ "threadId": id })).await.is_ok() {
         let _ = srv.call("thread/unarchive", json!({ "threadId": id })).await;
     }
-    srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+    srv.loaded.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
 }
 
 /// A copy of a thread for the member, up to its last turn begun by then and ended (the server copies
@@ -132,6 +133,6 @@ pub(in crate::engine) async fn forget(thread: &str) {
     let srv = slot().lock().await.clone();
     if let Some(srv) = srv.filter(|s| s.alive.load(Ordering::SeqCst)) {
         let _ = srv.call("thread/archive", json!({ "threadId": thread })).await;
-        srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).remove(thread);
+        srv.loaded.lock().unwrap_or_else(PoisonError::into_inner).remove(thread);
     }
 }

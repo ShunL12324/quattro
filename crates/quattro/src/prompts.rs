@@ -495,7 +495,7 @@ pub fn wake(w: &Wake) -> String {
             && message.sender == crate::model::SYSTEM
             && let Some(ids) = message.meta.as_ref().and_then(|m| m["replayed"].as_array())
         {
-            replayed.extend(ids.iter().filter_map(|id| id.as_i64()));
+            replayed.extend(ids.iter().filter_map(serde_json::Value::as_i64));
         }
     }
     if !replayed.is_empty() {

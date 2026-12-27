@@ -559,7 +559,7 @@ pub fn versions(root: &Path, name: &str) -> Result<Vec<Version>> {
         Ok(entries) => entries
             .flatten()
             .filter_map(|e| {
-                let meta = e.metadata().ok().filter(|m| m.is_file())?;
+                let meta = e.metadata().ok().filter(std::fs::Metadata::is_file)?;
                 Some(Version {
                     id: e.file_name().to_string_lossy().into_owned(),
                     saved_at: modified(&meta).0,

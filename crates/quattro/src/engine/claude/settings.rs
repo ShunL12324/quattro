@@ -7,6 +7,7 @@ use anyhow::Result;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
+use std::sync::PoisonError;
 
 pub(super) fn config_dir() -> PathBuf {
     #[cfg(test)]
@@ -36,14 +37,19 @@ pub(super) async fn read_shell_vars() {
     } else {
         vec![]
     };
-    *shell_vars().lock().unwrap_or_else(|e| e.into_inner()) = vars;
+    *shell_vars().lock().unwrap_or_else(PoisonError::into_inner) = vars;
 }
 
 /// A variable as the sessions get it: the launch setting's, else the login shell's (a session
 /// started through it), else the daemon's. Empty counts as unset.
 pub(super) fn session_var(name: &str) -> Option<String> {
     let shell = || {
-        shell_vars().lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+        shell_vars()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.clone())
     };
     crate::engine::launch::get("claude")
         .env

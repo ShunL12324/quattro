@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::PoisonError;
 
 use anyhow::{Context, Result, anyhow, bail};
 
@@ -83,7 +84,7 @@ impl App {
     /// What a member left that is not kept, without what its running turn has in flight.
     pub(super) fn open_leftovers(&self, group_id: i64, member: &Member) -> Vec<String> {
         let busy_since = {
-            let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
             running.get(&member.id).map(|h| h.run_id)
         }
         .and_then(|run| self.db().run(run).ok())
@@ -147,7 +148,7 @@ impl App {
         }
         let pid = id
             .strip_prefix('p')
-            .map(|p| p.parse::<u32>())
+            .map(str::parse::<u32>)
             .transpose()
             .map_err(|_| anyhow!("{id:?}: a process is p<PID>"))?;
         let found = |pid: u32| -> Result<crate::leftovers::Found> {

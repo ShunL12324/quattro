@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::MutexGuard;
+use std::sync::PoisonError;
 
 use anyhow::{Result, bail};
 use serde_json::json;
@@ -370,7 +371,7 @@ impl App {
     }
 
     fn thread_ids(&self) -> MutexGuard<'_, HashMap<i64, i64>> {
-        self.threads.lock().unwrap_or_else(|e| e.into_inner())
+        self.threads.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -434,7 +435,7 @@ mod tests {
     #[test]
     fn a_thread_without_a_title_is_called_by_its_first_sentence() {
         let title =
-            |text: &str, files: &[&str]| first_words(text, &files.iter().map(|f| f.to_string()).collect::<Vec<_>>());
+            |text: &str, files: &[&str]| first_words(text, &files.iter().map(ToString::to_string).collect::<Vec<_>>());
         assert_eq!(title("@lead  Fix the footer v1.2. Then the rest", &[]), "Fix the footer v1.2");
         assert_eq!(
             title("\n@kai @lead\n\u{6539}\u{9875}\u{811a}\u{3002}\u{8fd8}\u{6709}", &[]),

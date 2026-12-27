@@ -348,7 +348,7 @@ mod tests {
 
     fn sh(script: &str) -> Vec<String> {
         let shell = if cfg!(windows) { ["cmd", "/c"] } else { ["sh", "-c"] };
-        shell.iter().chain([&script]).map(|s| s.to_string()).collect()
+        shell.iter().chain([&script]).map(ToString::to_string).collect()
     }
 
     /// The exit code comes back, the ticket is gone after, and one whose process is gone blocks nobody.

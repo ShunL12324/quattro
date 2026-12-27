@@ -182,7 +182,7 @@ fn is_check(cmd: &[String]) -> bool {
     if !stays_inside(&args) {
         return false;
     }
-    let rest = |from: usize| -> Vec<String> { args[from..].iter().map(|a| a.to_string()).collect() };
+    let rest = |from: usize| -> Vec<String> { args[from..].iter().map(ToString::to_string).collect() };
     let first = args.iter().position(|a| !a.starts_with(['-', '+']));
     let word = first.map_or("", |i| args[i]);
     match program.as_str() {

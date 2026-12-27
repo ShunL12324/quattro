@@ -1,11 +1,11 @@
 //! Locks that outlive a panic.
 
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Takes a lock, also after somebody panicked while holding it: `unwrap` would then fail for everybody,
 /// for as long as the daemon runs.
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]

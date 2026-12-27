@@ -505,7 +505,7 @@ mod tests {
         #[cfg(unix)]
         cmd.args(["-c", "sleep 20 & echo $!; wait"]);
         let mut session = super::Session::spawn(cmd, true).unwrap();
-        let id = timeout(Duration::from_secs(10), session.until(|v| v.as_u64())).await.unwrap().unwrap();
+        let id = timeout(Duration::from_secs(10), session.until(serde_json::Value::as_u64)).await.unwrap().unwrap();
         let pid = Pid::from_u32(u32::try_from(id).unwrap());
         let alive = || {
             let mut system = System::new();

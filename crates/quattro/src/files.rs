@@ -109,7 +109,7 @@ pub fn list(root: &Path, rel: &str) -> Result<Vec<Entry>> {
                     None => (false, None),
                 }
             } else {
-                let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
+                let is_dir = meta.as_ref().is_some_and(std::fs::Metadata::is_dir);
                 (is_dir, if is_dir { None } else { meta.map(|m| m.len()) })
             };
             Entry { name, path, dir: is_dir, size }

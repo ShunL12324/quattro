@@ -9,7 +9,7 @@
 
 use std::ffi::c_void;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::NetworkManagement::Dns::{
@@ -62,13 +62,13 @@ impl<T> Slot<T> {
 
     /// Waits until the request ended or the deadline passed; true when it ended.
     fn wait(&self, until: Instant) -> bool {
-        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         while !s.1 {
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return false;
             }
-            s = self.ended.wait_timeout(s, left).unwrap_or_else(|e| e.into_inner()).0;
+            s = self.ended.wait_timeout(s, left).unwrap_or_else(PoisonError::into_inner).0;
         }
         true
     }
@@ -79,7 +79,7 @@ fn browse_names(service: &str, within: Duration) -> Vec<String> {
     unsafe extern "system" fn found(status: u32, ctx: *const c_void, records: *const DNS_RECORDW) {
         // SAFETY: `ctx` is the Arc<Slot> handed to DnsServiceBrowse, alive until the cancel ends
         let slot = unsafe { &*(ctx as *const Slot<Vec<String>>) };
-        let mut s = slot.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = slot.state.lock().unwrap_or_else(PoisonError::into_inner);
         let mut r = records;
         while !r.is_null() {
             // SAFETY: a record list from the API, walked through its pNext links
@@ -126,7 +126,7 @@ fn browse_names(service: &str, within: Duration) -> Vec<String> {
         // SAFETY: the cancel ended, no callback comes any more
         drop(unsafe { Arc::from_raw(ctx) });
     }
-    std::mem::take(&mut slot.state.lock().unwrap_or_else(|e| e.into_inner()).0)
+    std::mem::take(&mut slot.state.lock().unwrap_or_else(PoisonError::into_inner).0)
 }
 
 /// One instance resolved: its port, addresses and TXT properties.
@@ -134,7 +134,7 @@ fn resolve(instance: &str, until: Instant) -> Option<Found> {
     unsafe extern "system" fn resolved(status: u32, ctx: *const c_void, inst: *const DNS_SERVICE_INSTANCE) {
         // SAFETY: `ctx` is the Arc<Slot> handed to DnsServiceResolve, alive until the request ends
         let slot = unsafe { &*(ctx as *const Slot<Option<Found>>) };
-        let mut s = slot.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = slot.state.lock().unwrap_or_else(PoisonError::into_inner);
         if status == 0 && !inst.is_null() {
             // SAFETY: an instance from the API, freed below
             let i = unsafe { &*inst };
@@ -190,7 +190,7 @@ fn resolve(instance: &str, until: Instant) -> Option<Found> {
         // SAFETY: the request ended, no callback comes any more
         drop(unsafe { Arc::from_raw(ctx) });
     }
-    slot.state.lock().unwrap_or_else(|e| e.into_inner()).0.take()
+    slot.state.lock().unwrap_or_else(PoisonError::into_inner).0.take()
 }
 
 /// The hosts announcing `service` (`_quattro._tcp.local.`) on this network, as found within about

@@ -79,7 +79,7 @@ pub struct Base {
 pub fn base_of(repo: &Repository, branch: &str) -> Result<Base> {
     let tip = repo.find_branch(branch, BranchType::Local)?.get().peel_to_commit()?.id();
     let main = Repository::open(repo.commondir())?;
-    let main = main.head().ok().filter(|h| h.is_branch()).and_then(|h| h.shorthand().ok().map(String::from));
+    let main = main.head().ok().filter(git2::Reference::is_branch).and_then(|h| h.shorthand().ok().map(String::from));
     let mut best: Option<((usize, bool, usize), String, Oid)> = None;
     for other in repo.branches(Some(BranchType::Local))? {
         let (other, _) = other?;

@@ -219,7 +219,7 @@ mod tests {
     fn a_message_knows_whom_it_wakes() {
         let d = demo("whom");
         let whom = |m: Message| d.app.db().wakes_whom(m.id).unwrap();
-        let names = |n: &[&str]| n.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let names = |n: &[&str]| n.iter().map(ToString::to_string).collect::<Vec<_>>();
         assert_eq!(whom(d.say("kai", "@mira please commit")), (names(&["mira"]), vec![]), "the owner's words");
         assert_eq!(whom(d.say("mira", "@june look")), (vec![], names(&["june"])), "held");
         assert_eq!(whom(d.say("kai", "please commit")), (vec![], vec![]));

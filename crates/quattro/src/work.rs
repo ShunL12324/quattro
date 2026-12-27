@@ -20,7 +20,7 @@ mod shares;
 mod threads;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -57,7 +57,7 @@ impl App {
 
     /// The thread may stand differently: looked at soon ([`follow`]).
     pub(crate) fn mark(&self, group: i64) {
-        self.work.marked.lock().unwrap_or_else(|e| e.into_inner()).insert(group);
+        self.work.marked.lock().unwrap_or_else(PoisonError::into_inner).insert(group);
         self.work.changed.notify_one();
     }
 }
@@ -110,13 +110,13 @@ pub async fn follow(app: Arc<App>) {
 }
 
 fn tell(app: &App) {
-    let marked = std::mem::take(&mut *app.work.marked.lock().unwrap_or_else(|e| e.into_inner()));
+    let marked = std::mem::take(&mut *app.work.marked.lock().unwrap_or_else(PoisonError::into_inner));
     for id in marked {
         let work = {
             let db = app.db();
             db.group(id).and_then(|g| db.work(&g))
         };
-        let mut told = app.work.told.lock().unwrap_or_else(|e| e.into_inner());
+        let mut told = app.work.told.lock().unwrap_or_else(PoisonError::into_inner);
         match work {
             Ok(Some(w)) if told.get(&id) != Some(&w) => {
                 told.insert(id, w.clone());
@@ -132,9 +132,9 @@ fn tell(app: &App) {
 
 /// Tells the app which chats of a project change the same files, where that is not as last told.
 fn tell_shares(app: &App) {
-    let compared: Vec<i64> = app.work.shares.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect();
+    let compared: Vec<i64> = app.work.shares.lock().unwrap_or_else(PoisonError::into_inner).keys().copied().collect();
     // (held throughout: two that tell at once would tell in the wrong order)
-    let mut told = app.work.shares_told.lock().unwrap_or_else(|e| e.into_inner());
+    let mut told = app.work.shares_told.lock().unwrap_or_else(PoisonError::into_inner);
     let known: HashSet<i64> = told.keys().copied().chain(compared).collect();
     for project_id in known {
         let Ok(shares) = app.shares(&app.db(), project_id) else { continue };

@@ -723,7 +723,7 @@ mod tests {
     #[test]
     fn every_project_gets_threads_once() {
         let dir = tempfile::tempdir().unwrap();
-        let copies = |at: &Path| std::fs::read_dir(at.join("backups")).map_or(0, |d| d.count());
+        let copies = |at: &Path| std::fs::read_dir(at.join("backups")).map_or(0, Iterator::count);
         // 0.1.79 knows no threads; 0.1.81 had a switch
         for (n, switch) in [false, true].into_iter().enumerate() {
             let home = dir.path().join(n.to_string());
@@ -847,7 +847,7 @@ mod tests {
     fn every_project_gets_headquarters_and_keeps_what_it_has() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("quattro.db");
-        let copies = || std::fs::read_dir(home.path().join("backups")).map_or(0, |d| d.count());
+        let copies = || std::fs::read_dir(home.path().join("backups")).map_or(0, Iterator::count);
         let rows = |s: &Store| -> Vec<String> {
             let of = |table: &str, columns: &str| {
                 let sql = format!(

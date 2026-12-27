@@ -409,8 +409,9 @@ mod tests {
 
     #[test]
     fn a_name_before_the_text_needs_no_at_sign() {
-        let split =
-            |words: &[&str], file| split_name(&["petra", "will"], words.iter().map(|w| w.to_string()).collect(), file);
+        let split = |words: &[&str], file| {
+            split_name(&["petra", "will"], words.iter().map(ToString::to_string).collect(), file)
+        };
         assert_eq!(split(&["petra", "Which colour?"], false), (Some("petra".into()), vec!["Which colour?".into()]));
         assert_eq!(split(&["@petra", "Which colour?"], false).0.as_deref(), Some("petra"));
         assert_eq!(split(&["petra"], true), (Some("petra".into()), vec![]));

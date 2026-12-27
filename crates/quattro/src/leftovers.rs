@@ -698,7 +698,7 @@ mod tests {
 
     #[test]
     fn a_brief_is_the_program_and_its_subcommand() {
-        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
         assert_eq!(brief("cargo", &args(&["build", "--release", "-p", "quattro"])), "cargo build");
         assert_eq!(brief("node", &args(&[r"C:\app\node_modules\vite\bin\vite.js", "--port", "5173"])), "node vite.js");
         assert_eq!(

@@ -12,6 +12,7 @@ mod idle;
 use claim::set_up;
 pub(crate) use idle::Idle;
 use idle::{idle_from_start, park_idle};
+use std::sync::PoisonError;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -114,7 +115,7 @@ pub(crate) fn tick_with(app: &Arc<App>, begin: impl FnMut(&Member) -> Result<()>
     park_idle(app);
     let mut candidates = app.db().members_to_wake()?;
     // one that was dismissed and came back while its turn still stops waits for the end of that
-    candidates.retain(|m| !app.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id));
+    candidates.retain(|m| !app.running.lock().unwrap_or_else(PoisonError::into_inner).contains_key(&m.id));
     places::give(app, candidates, begin)
 }
 
@@ -194,8 +195,8 @@ fn register(
         pausing: Arc::default(),
         dismissed: Arc::default(),
     };
-    let there = app.idle.lock().unwrap_or_else(|e| e.into_inner()).remove(&turn.member.id).is_some_and(|i| i.live);
-    app.running.lock().unwrap_or_else(|e| e.into_inner()).insert(
+    let there = app.idle.lock().unwrap_or_else(PoisonError::into_inner).remove(&turn.member.id).is_some_and(|i| i.live);
+    app.running.lock().unwrap_or_else(PoisonError::into_inner).insert(
         turn.member.id,
         RunHandle {
             stop: turn.stop.clone(),
@@ -276,7 +277,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             }
             if a.action.is_step() {
                 let steps = {
-                    let mut r = recent.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut r = recent.lock().unwrap_or_else(PoisonError::into_inner);
                     r.push(a.action);
                     let over = r.len().saturating_sub(crate::model::RECENT_STEPS);
                     r.drain(..over);
@@ -305,7 +306,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             t.pausing.safe_point(&t.stop);
             circles.changed(&files);
             let (steps, files) = {
-                let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
+                let mut s = stats.lock().unwrap_or_else(PoisonError::into_inner);
                 s.add(files, &cwd, &scratch);
                 (s.steps, s.files.clone())
             };
@@ -351,7 +352,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                     eprintln!("quattro: keeping how to follow run {run_id} on: {e:#}");
                 }
             }
-            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
+            *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(state);
         };
         let taken = |mail: &engine::Mail| {
             // (dismissed: the turn ends without a word, and what it took goes back)
@@ -409,14 +410,14 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     // (looked up before another turn of the member can begin: that one's builds are its own)
     let builds = crate::heavy::builds_of(&app.cfg.home, &t.group.id.to_string(), &t.member.name);
     {
-        let mut running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+        let mut running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
         if running.get(&t.member.id).is_some_and(|h| h.run_id == t.run.id) {
             running.remove(&t.member.id);
         }
     }
     let gone = app.db().active_member(t.member.id).is_err();
     let dismissed = gone || t.dismissed.load(std::sync::atomic::Ordering::SeqCst);
-    app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, Idle::now(&t.member.engine, true));
+    app.idle.lock().unwrap_or_else(PoisonError::into_inner).insert(t.member.id, Idle::now(&t.member.engine, true));
     // the boss paused, or an update came: it goes on later, nothing has failed
     let paused = t.pausing.cut().filter(|_| !out.ok);
     if let Some((since, crate::pause::Cause::Update)) = &paused

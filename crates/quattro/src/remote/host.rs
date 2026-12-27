@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::sync::PoisonError;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -91,11 +92,11 @@ pub struct Conn {
 
 impl Conn {
     fn known(&self) {
-        self.unauth.lock().unwrap_or_else(|e| e.into_inner()).take();
+        self.unauth.lock().unwrap_or_else(PoisonError::into_inner).take();
     }
 
     fn unknown(&self) -> bool {
-        self.unauth.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+        self.unauth.lock().unwrap_or_else(PoisonError::into_inner).is_some()
     }
 }
 
@@ -398,7 +399,7 @@ struct IpSlot(Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, IpAddr);
 
 impl IpSlot {
     fn take(map: &Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, ip: IpAddr, cap: usize) -> Option<Self> {
-        let mut m = map.lock().unwrap_or_else(|e| e.into_inner());
+        let mut m = map.lock().unwrap_or_else(PoisonError::into_inner);
         let n = m.entry(ip).or_default();
         if *n >= cap {
             return None;
@@ -410,7 +411,7 @@ impl IpSlot {
 
 impl Drop for IpSlot {
     fn drop(&mut self) {
-        let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut m = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(n) = m.get_mut(&self.1) {
             *n -= 1;
             if *n == 0 {

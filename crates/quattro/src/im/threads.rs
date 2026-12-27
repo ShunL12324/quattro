@@ -852,7 +852,7 @@ mod tests {
 
         /// A lead pushes; how it stands on the phone.
         async fn pushes(&self, g: i64, text: &str, options: &[&str]) -> String {
-            let options: Vec<String> = options.iter().map(|o| o.to_string()).collect();
+            let options: Vec<String> = options.iter().map(ToString::to_string).collect();
             let extra = MessageExtra { im: true, ask: !options.is_empty(), options, ..Default::default() };
             let m = self.app.post(g, "lead", text, &extra).unwrap();
             push(&self.app, g, &m).await.unwrap();
@@ -1124,7 +1124,7 @@ mod tests {
         let open = || p.app.db().open_asks(footer).unwrap().len();
         let ask = |options: &[&str]| MessageExtra {
             ask: true,
-            options: options.iter().map(|o| o.to_string()).collect(),
+            options: options.iter().map(ToString::to_string).collect(),
             ..Default::default()
         };
 

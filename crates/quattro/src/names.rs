@@ -137,6 +137,6 @@ mod tests {
         assert!(n.suggested.iter().all(|s| s != "kai" && s != "mira"));
         assert!(names("opus", team(), vec![]).model);
         assert_eq!(names("", team(), vec![]).alike, None);
-        assert!(names("", NAMES.iter().map(|s| s.to_string()).collect(), vec![]).suggested.is_empty());
+        assert!(names("", NAMES.iter().map(ToString::to_string).collect(), vec![]).suggested.is_empty());
     }
 }

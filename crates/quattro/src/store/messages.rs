@@ -105,7 +105,7 @@ impl Store {
                 kind,
                 extra.reply_to,
                 serde_json::to_string(&extra.attachments)?,
-                extra.meta.as_ref().map(|m| m.to_string()),
+                extra.meta.as_ref().map(ToString::to_string),
                 now(),
                 extra.run_id,
                 extra.ask_options.as_ref().map(serde_json::to_string).transpose()?,

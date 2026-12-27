@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result, bail};
 use serde_json::json;
+use std::sync::PoisonError;
 
 use super::App;
 use crate::coded::coded;
@@ -89,7 +90,7 @@ impl App {
         // the sender's own turn in progress, if it is a member working now (never an older turn)
         if sender != BOSS && sender != SYSTEM {
             let member = self.db().members(group_id)?.into_iter().find(|m| m.name == sender).map(|m| m.id);
-            let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
             extra.run_id = member.and_then(|id| running.get(&id)).map(|h| h.run_id).filter(|id| *id > 0);
         }
         let mut text = text.trim().to_string();
@@ -406,7 +407,7 @@ impl App {
         }
         for &id in member_ids {
             let target = {
-                let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+                let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
                 running.get(&id).and_then(|h| Some((h.run_id, h.input.clone()?)))
             };
             let Some((run_id, tx)) = target else { continue };
@@ -455,7 +456,7 @@ impl App {
         let Some((tx, read_upto)) = self
             .running
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(PoisonError::into_inner)
             .get(&member_id)
             .and_then(|h| Some((h.hooks.clone()?, h.read_upto.clone())))
         else {
@@ -568,7 +569,7 @@ mod tests {
     #[test]
     fn routing() {
         let team = vec![member("lead", true), member("fe", false), member("be", false)];
-        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let s = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
         assert_eq!(names(route(BOSS, &[], &team)), ["lead"]);
         assert_eq!(names(route(BOSS, &s(&["fe"]), &team)), ["fe"]);
         assert_eq!(names(route("fe", &[], &team)), Vec::<&str>::new());
@@ -584,7 +585,7 @@ mod tests {
         let (app, g, home) = team_app("ask-options");
         let options = |o: &[&str], rec: Option<&str>| MessageExtra {
             ask: true,
-            options: o.iter().map(|s| s.to_string()).collect(),
+            options: o.iter().map(ToString::to_string).collect(),
             recommend: rec.map(String::from),
             ..Default::default()
         };

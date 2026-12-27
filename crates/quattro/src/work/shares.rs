@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::PoisonError;
 
 use anyhow::Result;
 
@@ -19,7 +20,11 @@ impl App {
     pub(super) fn warn_same_files(&self) -> Result<()> {
         let projects: Vec<Group> = self.db().groups()?.into_iter().filter(|g| g.project_id.is_none()).collect();
         let mut shared = HashMap::new();
-        self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).retain(|id, _| projects.iter().any(|p| p.id == *id));
+        self.work
+            .shares
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|id, _| projects.iter().any(|p| p.id == *id));
         for p in projects {
             // the open threads, each with its cards (their branches: `q/<card>-<slug>`)
             let mut threads = vec![];
@@ -37,7 +42,7 @@ impl App {
             }
             let hq = threads.len();
             if hq + usize::from(!own.is_empty()) < 2 {
-                self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).remove(&p.id);
+                self.work.shares.lock().unwrap_or_else(PoisonError::into_inner).remove(&p.id);
                 continue;
             }
             let of = |branch: &str| {
@@ -63,7 +68,7 @@ impl App {
                 .filter(|s| s.files > 0)
                 .collect();
             shares.sort_by_key(|s| s.threads);
-            self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).insert(p.id, shares);
+            self.work.shares.lock().unwrap_or_else(PoisonError::into_inner).insert(p.id, shares);
             let linked = |i: usize, j: usize| {
                 threads[i].2.after.contains(&threads[j].0) || threads[j].2.after.contains(&threads[i].0)
             };
@@ -88,14 +93,14 @@ impl App {
                 self.system_message(first.0, earlier);
             }
         }
-        *self.work.shared.lock().unwrap_or_else(|e| e.into_inner()) = shared;
+        *self.work.shared.lock().unwrap_or_else(PoisonError::into_inner) = shared;
         Ok(())
     }
 
     /// The open chats of a project that change the same files, as last compared. (`db`: its caller
     /// holds the store already.)
     pub fn shares(&self, db: &Store, project_id: i64) -> Result<Vec<Shares>> {
-        let kept = self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).get(&project_id).cloned();
+        let kept = self.work.shares.lock().unwrap_or_else(PoisonError::into_inner).get(&project_id).cloned();
         let mut shares = kept.unwrap_or_default();
         if !shares.is_empty() {
             // (a thread may have been closed since)
@@ -122,7 +127,7 @@ impl App {
             }
             (open, cards)
         };
-        let shared = self.work.shared.lock().unwrap_or_else(|e| e.into_inner());
+        let shared = self.work.shared.lock().unwrap_or_else(PoisonError::into_inner);
         let mut out = vec![];
         for (at, root) in changes.roots.iter().enumerate() {
             let card = root.card().filter(|id| cards.contains_key(id));
