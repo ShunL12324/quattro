@@ -485,6 +485,17 @@ async function refreshChanges(chat: number, fresh = true) {
 /** The project whose changes were read when it was opened. */
 let changesOf: number | null = null;
 const groupReads = new WeakMap<Api, Map<number, Promise<void>>>();
+// A live event after reconnect can advance the tail past a hole in the cached history.
+// Remember the last continuous tail until a fresh page has joined it, even across repeated outages.
+const unjoined = new Map<number, number>();
+function rememberTails(host?: number) {
+  for (const { id, host: source } of state.groups) {
+    const list = state.messages[id];
+    if ((host === undefined || source === host) && list?.length && !unjoined.has(id))
+      unjoined.set(id, list[list.length - 1].id);
+  }
+}
+
 async function loadGroup(id: number, prepare = false) {
   const api = state.api!;
   let reads = groupReads.get(api);
@@ -537,7 +548,7 @@ async function readGroup(api: Api, id: number) {
   const { messages, asks } = detail;
   if (state.api !== api || groupReads.get(api) !== reads || !state.groups.some((g) => g.id === id)) return;
   set((s) => {
-    const merged = joinPage(s.messages[id], messages);
+    const merged = joinPage(id, s.messages[id], messages);
     const lastId = merged[merged.length - 1]?.id ?? 0;
     return {
       members: { ...s.members, [id]: sortMembers(detail.members) },
@@ -567,9 +578,14 @@ const PAGE = 200;
  * cached message may leave out messages between them (more than a page arrived while disconnected):
  * the page then replaces the list, so it stays one continuous run that "older" pages back from.
  */
-function joinPage(current: Message[] = [], page: Message[]) {
-  const last = current[current.length - 1]?.id ?? 0;
-  if (page.length >= PAGE && page[0].id > last) return page;
+function joinPage(id: number, current: Message[] = [], page: Message[]) {
+  const last = unjoined.get(id) ?? current[current.length - 1]?.id ?? 0;
+  unjoined.delete(id);
+  if (page.length >= PAGE && page[0].id > last) {
+    // Drop reads anchored to the old page, but keep events newer than the response.
+    olderInFlight.delete(id);
+    return page.concat(current.filter((m) => m.id > page[page.length - 1].id));
+  }
   return mergeMessages(current, page);
 }
 
@@ -585,6 +601,7 @@ export const actions = {
     set((s) => ({ liveRuns: withRun(s.liveRuns, run) }));
   },
   start(api: Api) {
+    rememberTails();
     set({ api, changes: {}, connected: null, error: null });
     followAppLanguage();
     const refresh = () => {
@@ -622,6 +639,10 @@ export const actions = {
       batched((events) => together(() => events.forEach(applyEvent))),
       (connected) => {
         const reconnect = connected && state.connected === false;
+        if (reconnect) {
+          rememberTails();
+          groupReads.delete(api);
+        }
         set({ connected });
         if (reconnect) refresh();
       },
@@ -1005,10 +1026,16 @@ export const actions = {
     const list = state.messages[id] ?? [];
     const api = state.api;
     if (!list.length || !api) return false;
-    const request = api
+    const request: Promise<boolean> = api
       .messages(id, { before: list[0].id, limit })
       .then((older) => {
-        if (!older.length || state.api !== api || !state.groups.some((g) => g.id === id)) return false;
+        if (
+          !older.length ||
+          state.api !== api ||
+          olderInFlight.get(id) !== request ||
+          !state.groups.some((g) => g.id === id)
+        )
+          return false;
         set((s) => ({ messages: { ...s.messages, [id]: mergeMessages(s.messages[id], older) } }));
         return true;
       })
@@ -1111,6 +1138,7 @@ function applyEvent(e: DaemonEvent) {
       set((s) => ({ groups: listed(s.groups, e.group_id, () => ({ shares: e.shares })) }));
       break;
     case "group_removed": {
+      unjoined.delete(e.group_id);
       const wasActive = state.active === e.group_id;
       const gone = state.groups.find((g) => g.id === e.group_id);
       const next = wasActive
@@ -1283,6 +1311,7 @@ function hostsChanged(hosts: RemoteHost[]) {
   const before = state.hosts;
   set({ hosts });
   const back = hosts.filter((h) => h.state === "online" && before.find((b) => b.id === h.id)?.state !== "online");
+  for (const host of back) rememberTails(host.id);
   const gone = state.groups.filter((g) => g.host !== undefined && !hosts.some((h) => h.id === g.host));
   for (const g of gone) applyEvent({ kind: "group_removed", group_id: g.id });
   if (back.length) void actions.reload().catch((err) => actions.fail(errorText(err)));
