@@ -91,6 +91,7 @@ export function Seg<T extends string>({
       {options.map((o) => (
         <button
           key={o.value}
+          type="button"
           data-v={o.value}
           className={o.value === value ? "on" : ""}
           aria-pressed={o.value === value}
