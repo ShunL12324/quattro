@@ -13,7 +13,6 @@ const LONGEST = 800;
 /** Files that were longer when the rule came. A number only goes down; at LONGEST the line goes away. */
 const LONG = {
   "crates/quattro/src/api.rs": 1760,
-  "crates/quattro/src/app.rs": 1988,
   "crates/quattro/src/engine/claude.rs": 1710,
   "crates/quattro/src/engine/codex.rs": 956,
   "crates/quattro/src/scheduler.rs": 837,
@@ -39,6 +38,11 @@ const BORDERS = [
     in: ["engine/"],
     not: ["axum", "crate::api", "crate::im", "crate::remote"],
     why: "an engine runs turns, wherever the message came from",
+  },
+  {
+    in: ["app/"],
+    not: ["axum", "crate::api", "crate::cli"],
+    why: "app actions stay independent of HTTP and CLI layers",
   },
   {
     in: ["changes/"],
