@@ -106,7 +106,7 @@ async fn start(home: &Path, path: &str) -> Result<Arc<Server>> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| anyhow!("no randomness for the codex token: {e}"))?;
     let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    std::fs::write(token_file(home), &token)?;
+    crate::auth::write_private(&token_file(home), token.as_bytes())?;
     let log = std::fs::File::create(home.join("codex-server.log"))?;
     let launch = super::launch::get("codex");
     let mut cmd = launch
