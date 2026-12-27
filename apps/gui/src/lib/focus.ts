@@ -1,5 +1,4 @@
 import { reduced } from "../design/motion";
-import { closePages } from "../features/panel/pages";
 import { errorText } from "./api";
 import { actions, getState } from "./store";
 
@@ -51,18 +50,28 @@ export async function focusChatMessage(groupId: number, id: number, behavior: Sc
 }
 
 let jumpSeq = 0;
+let closeOpenPages: (() => boolean) | null = null;
+
+/** Registers how open detail pages are closed before jumping to a chat message (wired by App). */
+export function registerPageCloser(close: () => boolean): () => void {
+  closeOpenPages = close;
+  return () => {
+    if (closeOpenPages === close) closeOpenPages = null;
+  };
+}
 
 function closeDetailPages(): boolean {
-  const closedPage = closePages();
+  const closedPage = closeOpenPages?.() ?? false;
   const hadTask = getState().taskDetail !== null;
   if (hadTask) actions.closeTask();
   return closedPage || hadTask;
 }
 
 const nextFrame = () =>
-  new Promise<void>((resolve) =>
-    typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => resolve()) : setTimeout(resolve, 0),
-  );
+  new Promise<void>((resolve) => {
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => resolve());
+    else setTimeout(resolve, 0);
+  });
 
 /** Opens a chat, at a message of it if one is named. Returns whether the jump completed without being superseded. */
 export async function goTo(groupId: number, message: number | null = null): Promise<boolean> {
@@ -88,7 +97,7 @@ export async function jumpToMessage(groupId: number, id: number, wait = false) {
   const target = await focusChatMessage(groupId, id, reduced() ? "instant" : "smooth");
   if (target) {
     target.classList.remove("flash");
-    void target.offsetWidth;
+    target.getBoundingClientRect();
     target.classList.add("flash");
   }
 }

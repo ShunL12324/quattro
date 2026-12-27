@@ -131,7 +131,7 @@ function RenameThread({
   onDone: () => void;
 }) {
   const { t } = useTranslation("app");
-  const [name, setName] = useState(threadTitle(g));
+  const [name, setName] = useState(() => threadTitle(g));
   const left = useRef(false);
   const leave = (save: boolean) => {
     if (left.current) return;
@@ -668,6 +668,7 @@ export function ThreadHeading({
         />
       )}
       {slim && (
+        // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- popover container handles Escape and arrow-key navigation for its child thread buttons
         <div
           ref={pop}
           id="thread-pop"

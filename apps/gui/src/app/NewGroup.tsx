@@ -23,7 +23,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
   const api = useStore((s) => s.api)!;
   const [cwd, setCwd] = useState("");
   const [name, setName] = useState("");
-  const [picked, setLead] = useState<Setup | null>(null);
+  const [picked, setPicked] = useState<Setup | null>(null);
   // until the boss picks, the lead runs on the first engine this machine can run
   const defaultEngine = useDefaultEngine();
   const lead = picked ?? { engine: defaultEngine, model: null, effort: null };
@@ -159,7 +159,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
               <Help label={t("common:role.lead")} text={t("newGroup.leadHint")} />
             </span>
           </h3>
-          <SetupFields value={lead} onChange={setLead} />
+          <SetupFields value={lead} onChange={setPicked} />
         </section>
       </div>
     </Dialog>

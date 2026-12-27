@@ -218,6 +218,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const row = (g: Group, away = false) => {
     if (renamingId === g.id) {
       return (
+        // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- handles Escape bubbling from the inline rename input
         <form
           key={g.id}
           className="rename"

@@ -21,6 +21,7 @@ import { EMPTY, type Teammate } from "./selectors";
 
 export const CACHED_VIEWS = 4;
 /** Inline attachments in a retained chat belong to its group even while another is open. */
+// eslint-disable-next-line @eslint-react/naming-convention-context-name -- exported as ChatGroup across features; renaming touches folders outside this task
 export const ChatGroup = createContext<number | null>(null);
 
 export interface State {

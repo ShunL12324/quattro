@@ -19,7 +19,7 @@ export function Row({
     <div className={`row-setting spread${disabled ? " is-disabled" : ""}`} aria-disabled={disabled || undefined}>
       <div className="fill row-setting-copy">
         <div className="row-setting-title">{title}</div>
-        {help && <small>{help}</small>}
+        {help != null && help !== false && help !== "" ? <small>{help}</small> : null}
       </div>
       {children}
     </div>
