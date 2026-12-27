@@ -27,6 +27,8 @@ export type DaemonEvent =
   | { kind: "im"; channels: ImStatus[] }
   /** A document of a group's library was added, changed, removed or restored. */
   | { kind: "library"; group_id: number }
+  /** A thread's wake-ups or repeating schedules changed (created, fired, run finished, stopped). */
+  | { kind: "wakeups_changed"; group_id: number }
   /** This computer's remote control changed (switch, code, requests, devices). */
   | { kind: "remote_host"; host: RemoteHostStatus }
   /** The computers this one is paired with changed (or how each is). */

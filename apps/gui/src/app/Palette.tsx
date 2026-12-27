@@ -174,6 +174,13 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         })),
       { key: "new", icon: icon("plus"), label: t("newGroup.title"), badge: kind.command, run: onNew },
       {
+        key: "schedules",
+        icon: icon("clock"),
+        label: t("palette.schedules"),
+        badge: kind.command,
+        run: () => actions.openSchedules(),
+      },
+      {
         key: "settings",
         icon: icon("dial"),
         label: t("palette.settings"),
@@ -187,7 +194,10 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               icon: icon("chat"),
               label: t("palette.chat"),
               badge: kind.command,
-              run: () => actions.closeMember(),
+              run: () => {
+                actions.closeSchedules();
+                actions.closeMember();
+              },
             },
             ...visiblePaletteTabs(hasChanges).map((id) => {
               const { palette } = PANEL_TAB_SPECS[id];

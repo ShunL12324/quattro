@@ -20,6 +20,7 @@ import { loadGroup, lookedAt, markSeen, reading, select } from "./conversations"
 import { olderInFlight, rememberTails, unjoined } from "./history";
 import { arrived, lineOf, listed, liveKey, sortMembers, upsert, waitsOn, whole, withName, withRun } from "./merge";
 import { reload, UNREAD_CAP } from "./projects";
+import { refreshSchedules } from "./schedules";
 import { fail, SEEN_KEY, set, state } from "./state";
 import { refreshAsks } from "./tasks";
 
@@ -37,10 +38,17 @@ export function applyEvent(e: DaemonEvent) {
   switch (e.kind) {
     case "group": {
       const hadNone = state.active === null;
-      const { cwd } = state.groups.find((g) => g.id === e.group.id) ?? {};
+      const prev = state.groups.find((g) => g.id === e.group.id);
       set((s) => ({ groups: upsert(s.groups, whole(e.group)) }));
       if (hadNone) void select(e.group.id);
-      if (inProject(e.group.id) && cwd !== e.group.cwd) void refreshChanges(e.group.id);
+      if (inProject(e.group.id) && prev?.cwd !== e.group.cwd) void refreshChanges(e.group.id);
+      if (
+        prev &&
+        (prev.closed_at !== e.group.closed_at || prev.name !== e.group.name || prev.title !== e.group.title) &&
+        state.schedules.some((w) => w.group_id === e.group.id || w.project_id === e.group.id)
+      ) {
+        void refreshSchedules();
+      }
       break;
     }
     case "work":
@@ -100,6 +108,7 @@ export function applyEvent(e: DaemonEvent) {
           drafts,
           loaded,
           seen,
+          schedules: s.schedules.filter((w) => w.group_id !== e.group_id && w.project_id !== e.group_id),
         };
       });
       if (wasActive && next !== null)
@@ -170,12 +179,18 @@ export function applyEvent(e: DaemonEvent) {
       }));
       break;
     case "member_renamed":
-      set((s) => renamed(s, e.group_id, e.from, e.to));
+      set((s) => ({
+        ...renamed(s, e.group_id, e.from, e.to),
+        schedules: s.schedules.map((w) =>
+          w.group_id === e.group_id && w.member === e.from ? { ...w, member: e.to } : w,
+        ),
+      }));
       break;
     case "member_removed": {
       const { [liveKey(e.group_id, e.name)]: _run, ...liveRuns } = state.liveRuns;
       set((s) => ({
         liveRuns,
+        schedules: s.schedules.filter((w) => !(w.group_id === e.group_id && w.member === e.name)),
         members: { ...s.members, [e.group_id]: (s.members[e.group_id] ?? []).filter((m) => m.name !== e.name) },
         groups: listed(s.groups, e.group_id, (g) => ({
           at_work: withName(g.at_work, e.name, false),
@@ -219,6 +234,9 @@ export function applyEvent(e: DaemonEvent) {
     case "library":
       set((s) => ({ librarySeq: { ...s.librarySeq, [e.group_id]: (s.librarySeq[e.group_id] ?? 0) + 1 } }));
       break;
+    case "wakeups_changed":
+      void refreshSchedules();
+      break;
     case "remote_hosts":
       hostsChanged(e.hosts);
       break;
@@ -249,6 +267,20 @@ function hostsChanged(hosts: RemoteHost[]) {
   for (const host of back) rememberTails(host.id);
   const gone = state.groups.filter((g) => g.host !== undefined && !hosts.some((h) => h.id === g.host));
   for (const g of gone) applyEvent({ kind: "group_removed", group_id: g.id });
+  const activeHostIds = new Set(hosts.map((h) => h.id));
+  if (
+    state.schedules.some((w) => {
+      const { host } = groupRef(w.group_id);
+      return host !== null && !activeHostIds.has(host);
+    })
+  ) {
+    set((s) => ({
+      schedules: s.schedules.filter((w) => {
+        const { host } = groupRef(w.group_id);
+        return host === null || activeHostIds.has(host);
+      }),
+    }));
+  }
   if (back.length) {
     const keep = Object.entries(state.liveRuns).filter(
       ([, run]) => !back.some((h) => h.id === groupRef(run.group_id).host),

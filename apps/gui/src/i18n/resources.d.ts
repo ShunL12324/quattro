@@ -74,6 +74,9 @@ export interface Resources {
       "search": "Search";
       "searchKeys": "Search ({{keys}})";
       "inbox": "Decisions";
+      "schedules": "Schedules";
+      "schedulesCount_one": "{{count}} scheduled";
+      "schedulesCount_other": "{{count}} scheduled";
       "groups": "Projects";
       "thisComputer": "This computer";
       "noGroups": "No projects yet";
@@ -108,6 +111,7 @@ export interface Resources {
       "currentGroup": "Current project";
       "settings": "Settings";
       "chat": "Chat";
+      "schedules": "Schedules";
       "tasks": "Tasks";
       "changes": "Changes";
       "commits": "Commits";
@@ -307,6 +311,62 @@ export interface Resources {
       "steps_one": "{{done}} of {{count}} step";
       "steps_other": "{{done}} of {{count}} steps";
       "calls": "“{{thread}}” waits for you";
+    };
+    "schedules": {
+      "title": "Schedules";
+      "loading": "Loading schedules…";
+      "emptyTitle": "No schedules yet";
+      "emptyBody": "Ask an agent in any chat to set one up — for example, “every Monday at 9, summarize open issues”.";
+      "col": {
+        "schedule": "Schedule";
+        "next": "Next";
+        "lastRun": "Last run";
+      };
+      "stop": "Stop";
+      "stopping": "Stopping…";
+      "stopFailed": "Could not stop schedule: {{error}}";
+      "paused": "Paused";
+      "openThread": "Open {{thread}}";
+      "checksHeading": "Condition checks running";
+      "checkIntervalSeconds": "Every {{n}}s";
+      "checkIntervalMinutes": "Every {{n}} min";
+      "checkIntervalHours": "Every {{n}}h";
+      "checkCount_one": "{{count}} check";
+      "checkCount_other": "{{count}} checks";
+      "cadence": {
+        "once": "Once";
+        "daily": "Every day at {{time}}";
+        "weekdays": "Weekdays at {{time}}";
+        "weekends": "Weekends at {{time}}";
+        "weekly": "Every {{days}} at {{time}}";
+        "monthly": "{{day}} of month at {{time}}";
+        "daySeparator": ", ";
+        "days": {
+          "1": "Mon";
+          "2": "Tue";
+          "3": "Wed";
+          "4": "Thu";
+          "5": "Fri";
+          "6": "Sat";
+          "7": "Sun";
+        };
+      };
+      "next": {
+        "today": "Today {{time}}";
+        "tomorrow": "Tomorrow {{time}}";
+        "yesterday": "Yesterday {{time}}";
+        "weekday": "{{day}} {{time}}";
+        "overdue": "Overdue · {{when}}";
+      };
+      "lastRun": {
+        "running": "Running now";
+        "failed": "Failed · {{error}}";
+        "failedPlain": "Failed";
+        "ok": "Succeeded {{when}}";
+        "okPlain": "Succeeded";
+        "never": "Not run yet";
+        "skipped": "Skipped {{when}} while previous run was still going";
+      };
     };
   };
   "changes": {

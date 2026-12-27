@@ -18,7 +18,7 @@ import {
 export function showTab(panelTab: PanelTab) {
   if (PANEL_TAB_SPECS[panelTab].refreshesChanges && state.active !== null) void refreshChanges(state.active);
   showView("project");
-  set({ panelOpen: true, panelTab });
+  set({ panelOpen: true, panelTab, schedulesOpen: false });
 }
 
 /** The changes, from their list. */
@@ -43,7 +43,7 @@ export function showView(view: PanelView) {
 export function openCard(id: number) {
   if (!findCard(state, id)) return;
   showView("tasks");
-  set({ member: null, taskDetail: id });
+  set({ member: null, taskDetail: id, schedulesOpen: false });
 }
 
 /** Leaves a card's page; its row on the board comes into view, briefly marked. */
