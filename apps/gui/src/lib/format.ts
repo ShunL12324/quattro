@@ -5,13 +5,13 @@ import i18n, { currentLocale, tDynamic } from "../i18n";
 
 // Intl formatters are costly to build (one per message made long chats slow to open): one set per
 // locale, built on first use.
-type Formatters = {
+interface Formatters {
   hhmm: Intl.DateTimeFormat;
   full: Intl.DateTimeFormat;
   md: Intl.DateTimeFormat;
   ymd: Intl.DateTimeFormat;
   short: Intl.DateTimeFormat;
-};
+}
 const formatters = new Map<string, Formatters>();
 function fmt(): Formatters {
   const locale = currentLocale();
@@ -252,7 +252,11 @@ export const roleLabel = (m: { role: string; is_lead: boolean }) =>
 /** A member's name as shown: the handle with a capital letter ("Kai"; its `@kai` stays as typed). */
 export const shownName = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 
-type Titled = { title?: string; role: string; is_lead: boolean };
+interface Titled {
+  title?: string;
+  role: string;
+  is_lead: boolean;
+}
 /** What stands beside a member's name: its job title, or its role until it has one. */
 export const besideName = (m: Titled) => {
   const title = m.title || (m.is_lead ? i18n.t("common:role.lead") : "");

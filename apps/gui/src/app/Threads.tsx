@@ -240,7 +240,7 @@ export function ThreadList({
         setFocused(Number.isNaN(id) ? null : id);
       }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(null);
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
       }}
     >
       {PARTS.map((part) => {
