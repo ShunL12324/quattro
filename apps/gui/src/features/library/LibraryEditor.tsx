@@ -117,7 +117,8 @@ export function Editor({
               className="input"
               value={summary}
               placeholder={t("summaryHint")}
-              disabled={!loaded}
+              // (not disabled: the dialog gives it the focus as it opens, before the text is there)
+              readOnly={!loaded}
               onChange={(e) => write({ summary: e.target.value })}
             />
           </label>

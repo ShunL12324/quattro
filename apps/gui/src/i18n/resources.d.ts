@@ -209,38 +209,34 @@ export interface Resources {
     };
     "threads": {
       "list": "Threads of {{project}}";
+      "open": "Open";
       "needs": "Waiting for you";
-      "busy": "In progress";
       "still": "Resting";
-      "done": "Finished";
-      "more_one": "Show {{count}} more";
-      "more_other": "Show {{count}} more";
+      "lastAt": "Last message {{at}}\n{{state}} since {{since}}";
       "you": "You";
       "line": "{{who}}: {{text}}";
-      "closed": "Done";
+      "closed": "Closed";
       "draft": "Draft";
       "split": "Split off “{{thread}}”";
       "splitAt": "Split off “{{thread}}”; open the message it started from";
       "fork": "Split off a copy";
       "atWork": "{{names}} at work";
-      "waitedFor": "{{names}} waiting";
       "new": "New thread";
       "begin": "New thread";
       "first": "Give each matter a thread of its own, with its own chat and tasks.";
-      "beginIn": "New thread in {{project}}";
       "notBegun": "Not begun";
       "actions": "Thread actions";
       "rename": "Rename";
       "name": "Thread name";
-      "close": "Mark as done";
+      "close": "Close thread";
       "reopen": "Reopen";
       "unfinished": {
         "title": "“{{thread}}” is not finished";
         "asks": "Waiting for your answer: {{list}}";
         "cards": "Open tasks: {{list}}";
         "atWork": "At work: {{list}}";
-        "then": "Marked as done now, its questions are withdrawn and those at work stop; the tasks stay as they are.";
-        "close": "Mark as done anyway";
+        "then": "Closed now, its questions are withdrawn and those at work stop; the tasks stay as they are.";
+        "close": "Close anyway";
       };
       "about": "About this thread";
       "goal": "Goal";
@@ -256,9 +252,9 @@ export interface Resources {
         "waits": "Waiting";
         "asks": "Waiting for you";
         "stopped": "Stopped";
-        "done": "Done";
+        "done": "Closed";
       };
-      "frontDesk": "Headquarters";
+      "frontDesk": "Main thread";
       "stopped": "Stopped";
       "waits": "Waiting";
       "failed": "Failed";
@@ -266,9 +262,9 @@ export interface Resources {
       "toOrigin": "Back to where it began";
       "places": "The project's pages";
       "finished": {
-        "title": "Finished threads";
-        "find": "Find a finished thread";
-        "none": "No finished thread matches.";
+        "title": "Closed threads";
+        "find": "Find a closed thread";
+        "none": "No closed thread matches.";
       };
     };
     "office": {
@@ -633,10 +629,10 @@ export interface Resources {
       "begin": "It begins with your first words; leave before that and nothing is kept.";
       "ask": "What do you want done?";
       "how": "Write it below. The lead finds somebody for it, and the work begins.";
-      "fromHeadquarters": "It brings what was said around that message, so there is no need to repeat it. Nothing else from Headquarters comes along.";
+      "fromHeadquarters": "It brings what was said around that message, so there is no need to repeat it. Nothing else from the main thread comes along.";
     };
     "closedThread": {
-      "text": "This thread is done. Reopen it to go on.";
+      "text": "This thread is closed. Reopen it to go on.";
       "empty": "Nothing was said in this thread.";
       "back": "Back to “{{thread}}”";
       "reopen": "Reopen";
@@ -785,10 +781,10 @@ export interface Resources {
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
     "card_done_unmerged": "#card-{{card}} has work on {{branch}} that is not merged: @{{lead}} merges it, and that closes it.";
     "card_done_lead_only": "#card-{{card}} is closed by its assignee or by @{{lead}}.";
-    "thread_closed": "This thread is done. Reopen it to go on.";
+    "thread_closed": "This thread is closed. Reopen it to go on.";
     "already_moved": "This message was moved already.";
     "thread_unfinished": "Something in this thread is not finished yet.";
-    "main_stays": "The main thread cannot be marked as done.";
+    "main_stays": "The main thread cannot be closed.";
     "settings_json": "settings.json is not valid JSON: {{error}}";
     "settings_field": "settings.json: {{at}} must be {{need}}";
     "usage_no_script": "No usage script is set for {{engine}}";
@@ -1067,14 +1063,14 @@ export interface Resources {
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";
     "member_left": "{{by}} dismissed {{member}}";
     "member_renamed": "{{by}} renamed {{from}} to {{to}}";
-    "thread_closed": "{{by}} marked the thread “{{title}}” as done";
+    "thread_closed": "{{by}} closed the thread “{{title}}”";
     "thread_started": "{{by}} opened the thread “{{title}}”";
-    "thread_closed_result": "{{by}} marked the thread “{{title}}” as done: {{result}}";
+    "thread_closed_result": "{{by}} closed the thread “{{title}}”: {{result}}";
     "thread_opened": "{{by}} opened this thread for {{owner}}: {{goal}}";
     "thread_owner": "{{member}} answers for this thread now (before: {{before}})";
     "thread_goal": "Goal: {{goal}}";
-    "thread_ready": "The thread “{{title}}” is done, so this one can go on";
-    "thread_gone": "The thread “{{title}}”, which this one waited for, was deleted before it was done";
+    "thread_ready": "The thread “{{title}}” is closed, so this one can go on";
+    "thread_gone": "The thread “{{title}}”, which this one waited for, was deleted before it was closed";
     "thread_still": "Nothing goes on here and there is no result yet: {{owner}} takes a look";
     "same_files_one": "The thread “{{title}}” changes the same file";
     "same_files_other": "The thread “{{title}}” changes {{count}} of the same files";
@@ -1146,7 +1142,7 @@ export interface Resources {
       "member_joined": "Member joined";
       "member_left": "Member left";
       "member_renamed": "Member renamed";
-      "thread_closed": "Thread done";
+      "thread_closed": "Thread closed";
       "thread_started": "Thread opened";
       "thread_opened": "Opened";
       "thread_owner": "New owner";
@@ -1208,11 +1204,11 @@ export interface Resources {
       "cwdHint": "Members start here and can also read and write other folders on this computer.";
       "deleteTitle": "Delete the project {{name}}?";
       "deleteBody": "All its threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
-      "deleteBodyThreads_one": "Headquarters, {{count}} other thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
-      "deleteBodyThreads_other": "Headquarters, {{count}} other threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "deleteBodyThreads_one": "The main thread, {{count}} other thread, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
+      "deleteBodyThreads_other": "The main thread, {{count}} other threads, members, messages and tasks are deleted with it; the files in its working folder are not touched.";
       "delete": "Delete this project";
       "im": "Message channel";
-      "imHint": "The lead can push messages to your phone. What you write there goes to its Headquarters.";
+      "imHint": "The lead can push messages to your phone. What you write there goes to its main thread.";
       "imNone": "None";
       "imLoggedOut": "logged out";
       "cwdRemote": "Change it on the computer the project runs on.";
@@ -1414,7 +1410,7 @@ export interface Resources {
     };
     "im": {
       "title": "Message channels";
-      "help": "Chat with your projects from your phone: the lead pushes what needs you; what you write goes to the project's Headquarters.";
+      "help": "Chat with your projects from your phone: the lead pushes what needs you; what you write goes to the project's main thread.";
       "empty": "No message channels available.";
       "login": "Log in with a QR code";
       "loggedOut": "Not logged in";
@@ -1534,7 +1530,7 @@ export interface Resources {
       "modelNotKept": "Model not kept";
       "modelsSince": "Models are counted since {{date}}.";
       "claudeSubagents": "Claude's subagents are not counted.";
-      "headquarters": "Headquarters";
+      "headquarters": "Main thread";
       "emptyNeverTitle": "No usage recorded yet";
       "emptyNeverCopy": "Token counts will appear here after your agents finish their first turns.";
       "emptyRangeTitle": "No usage in this range";
