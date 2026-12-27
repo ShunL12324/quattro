@@ -1,5 +1,6 @@
 //! Shared data types: what the daemon stores and what the API returns.
 
+use pulldown_cmark::{CodeBlockKind, Event as MdEvent, Parser, Tag};
 use serde::{Deserialize, Serialize};
 
 /// Reserved sender name of the human boss.
@@ -702,10 +703,21 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 /// Extracts `@name` mentions (lowercased, deduplicated, in order). An `@`
-/// preceded by a letter or digit (an email address) is not a mention.
+/// preceded by a letter or digit (an email address) is not a mention, nor is one inside inline code
+/// or a fenced code block (the app marks mentions by the same rule: `codeParts`, tokenize.ts).
 pub fn parse_mentions(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let chars: Vec<char> = text.chars().collect();
+    let mut said = String::new();
+    let mut end = 0;
+    for (event, span) in Parser::new(text).into_offset_iter() {
+        if matches!(event, MdEvent::Code(_) | MdEvent::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_)))) {
+            said.push_str(&text[end..span.start]);
+            said.push(' ');
+            end = span.end;
+        }
+    }
+    said.push_str(&text[end..]);
+    let chars: Vec<char> = said.chars().collect();
     let mut i = 0;
     while i < chars.len() {
         if chars[i] == '@' && (i == 0 || !chars[i - 1].is_ascii_alphanumeric()) {
@@ -742,6 +754,20 @@ mod tests {
         assert_eq!(parse_mentions("@Lead @lead"), vec!["lead"]);
         assert_eq!(parse_mentions("你好@fe，谢谢"), vec!["fe"]);
         assert_eq!(parse_mentions("@dev_ ok"), vec!["dev_"]);
+    }
+
+    #[test]
+    fn mentions_inside_code_do_not_count() {
+        assert_eq!(parse_mentions("write `@fe` or ``a ` @all``"), Vec::<String>::new());
+        assert_eq!(parse_mentions("so:\n```sh\nsay \"@fe\"\n\n@all\n```\ndone"), Vec::<String>::new());
+        assert_eq!(parse_mentions("- so:\n  ~~~\n  @fe\n  ~~~"), Vec::<String>::new());
+        // beside code, and after a lone backtick
+        assert_eq!(parse_mentions("@be2 run `say @fe`, @ops too"), vec!["be2", "ops"]);
+        assert_eq!(parse_mentions("```\n@fe\n```\n@be2 看一下"), vec!["be2"]);
+        assert_eq!(parse_mentions("a ` stays, @fe"), vec!["fe"]);
+        assert_eq!(parse_mentions("```\n@fe never closed"), Vec::<String>::new());
+        assert_eq!(parse_mentions("```a``` @fe"), vec!["fe"]);
+        assert_eq!(parse_mentions("```\n```\n@fe"), vec!["fe"]);
     }
 
     #[test]
