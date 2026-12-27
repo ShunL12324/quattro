@@ -1,7 +1,7 @@
 import { type Card, groupRef, type Member } from "../api";
 import { cardIndex, stageCards } from "../cards";
-import type { State } from "../store";
 import { mainOf } from "../threads";
+import type { State } from "./state";
 
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
