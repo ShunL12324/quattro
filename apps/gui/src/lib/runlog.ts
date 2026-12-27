@@ -7,12 +7,51 @@ import i18n from "../i18n";
 import { activityLabel, toolKind } from "./format";
 
 export interface RunStep {
+  /** Stable identity within the run (engine tool/item id when present, else byte offset in the log). */
+  key: string;
   kind: "cmd" | "edit" | "read" | "say" | "text" | "error" | "done" | "raw" | "input";
   title: string;
   detail?: string;
   failed?: boolean;
   /** The file an edit step changed. */
   path?: string;
+}
+
+type RunStepDraft = Omit<RunStep, "key">;
+
+const utf8 = new TextEncoder();
+
+/** Splits `log` into lines paired with each line's UTF-8 byte offset from `startOffset`. */
+function linesWithOffset(log: string, startOffset: number): { line: string; offset: number }[] {
+  const out: { line: string; offset: number }[] = [];
+  let pos = 0;
+  let byteOffset = startOffset;
+  while (pos <= log.length) {
+    const nl = log.indexOf("\n", pos);
+    const end = nl === -1 ? log.length : nl;
+    const raw = log.slice(pos, end);
+    out.push({ line: raw.endsWith("\r") ? raw.slice(0, -1) : raw, offset: byteOffset });
+    if (nl === -1) break;
+    byteOffset += utf8.encode(log.slice(pos, nl + 1)).length;
+    pos = nl + 1;
+  }
+  return out;
+}
+
+/** Collects parsed steps, giving each a unique stable key across prepends and appends. */
+function stepRecorder() {
+  const steps: RunStep[] = [];
+  const seen = new Set<string>();
+  const add = (step: RunStepDraft, offset: number, preferred?: string, sub = 0): RunStep => {
+    const base = preferred && !seen.has(preferred) ? preferred : `at:${offset}:${sub}`;
+    let key = base;
+    for (let n = 1; seen.has(key); n++) key = `${base}#${n}`;
+    seen.add(key);
+    const full: RunStep = { key, ...step };
+    steps.push(full);
+    return full;
+  };
+  return { steps, add };
 }
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "\n…" : s);
@@ -28,7 +67,7 @@ function resultText(content: unknown): string {
 }
 
 /** A step for a tool call, from its name and arguments (Claude Code and Antigravity name them differently). */
-function toolStep(name: string, input: Obj): RunStep {
+function toolStep(name: string, input: Obj): RunStepDraft {
   const arg = str(
     Object.entries(input).find(
       ([k, v]) =>
@@ -53,22 +92,21 @@ function toolStep(name: string, input: Obj): RunStep {
 
 /** A Codex command as written, without the shell it runs in (`"…pwsh.exe" -Command '…'`): its
  *  parsed actions leave that out. */
-function codexCommand(item: Obj): RunStep {
+function codexCommand(item: Obj): RunStepDraft {
   const actions = Array.isArray(item.commandActions) ? item.commandActions.map((a) => str(obj(a).command)) : [];
   const command = actions.filter(Boolean).join(" && ") || str(item.command);
   return { kind: /quattro(\.exe)?\s+say\b/.test(command) ? "say" : "cmd", title: command };
 }
 
-export function readableRun(log: string): RunStep[] {
-  const steps: RunStep[] = [];
+export function readableRun(log: string, startOffset = 0): RunStep[] {
+  const { steps, add } = stepRecorder();
   const pending = new Map<string, RunStep>(); // tool call id -> its step, to attach the result
   let input: RunStep | null = null; // a message that arrived mid-turn, its lines being collected
   let said: RunStep | null = null; // Antigravity's message, arriving in chunks
-  for (const line of log.split(/\r?\n/)) {
+  for (const { line, offset } of linesWithOffset(log, startOffset)) {
     const t = line.trim();
     if (t === "--- live input ---") {
-      input = { kind: "input", title: "" };
-      steps.push(input);
+      input = add({ kind: "input", title: "" }, offset);
       continue;
     }
     if (!t.startsWith("{")) {
@@ -77,7 +115,7 @@ export function readableRun(log: string): RunStep[] {
         continue;
       }
       // the daemon's own markers stay out of the steps; anything else is kept as is
-      if (t && !t.startsWith("---")) steps.push({ kind: "raw", title: clip(t, 400) });
+      if (t && !t.startsWith("---")) add({ kind: "raw", title: clip(t, 400) }, offset);
       continue;
     }
     input = null;
@@ -85,7 +123,7 @@ export function readableRun(log: string): RunStep[] {
     try {
       o = obj(JSON.parse(t));
     } catch {
-      steps.push({ kind: "raw", title: clip(t, 400) });
+      add({ kind: "raw", title: clip(t, 400) }, offset);
       continue;
     }
     const type = str(o.type);
@@ -96,13 +134,14 @@ export function readableRun(log: string): RunStep[] {
     if (type === "assistant" || type === "user") {
       const content = obj(o.message).content;
       if (!Array.isArray(content)) continue; // the prompt itself: shown above the steps
-      for (const part of content.map(obj)) {
+      for (let pi = 0; pi < content.length; pi++) {
+        const part = obj(content[pi]);
         if (part.type === "text" && type === "assistant" && str(part.text).trim())
-          steps.push({ kind: "text", title: str(part.text).trim() });
+          add({ kind: "text", title: str(part.text).trim() }, offset, undefined, pi);
         if (part.type === "tool_use") {
-          const step = toolStep(str(part.name), obj(part.input));
-          steps.push(step);
-          pending.set(str(part.id), step);
+          const id = str(part.id);
+          const step = add(toolStep(str(part.name), obj(part.input)), offset, id ? `claude:${id}` : undefined, pi);
+          pending.set(id, step);
         }
         if (part.type === "tool_result") {
           const step = pending.get(str(part.tool_use_id));
@@ -117,54 +156,61 @@ export function readableRun(log: string): RunStep[] {
     // ---- Codex (app-server notifications)
     // a command shows from when it starts; its output joins it when it completes
     if (method === "item/started" && str(obj(params.item).type) === "commandExecution") {
-      const step = codexCommand(obj(params.item));
-      steps.push(step);
-      pending.set(str(obj(params.item).id), step);
+      const id = str(obj(params.item).id);
+      const step = add(codexCommand(obj(params.item)), offset, id ? `codex:${id}` : undefined);
+      pending.set(id, step);
       continue;
     }
     if (method === "item/completed") {
       const item = obj(params.item);
       const it = str(item.type);
+      const id = str(item.id);
       if (it === "commandExecution") {
         const code = item.exitCode;
-        let step = pending.get(str(item.id));
-        if (!step) steps.push((step = codexCommand(item)));
+        const step = pending.get(id) ?? add(codexCommand(item), offset, id ? `codex:${id}` : undefined);
         step.detail = clip(str(item.aggregatedOutput).trim(), 2000) || undefined;
         step.failed = typeof code === "number" && code !== 0;
       } else if (it === "fileChange") {
-        for (const c of (item.changes as unknown[] | undefined) ?? []) {
+        const changes = (item.changes as unknown[] | undefined) ?? [];
+        for (let ci = 0; ci < changes.length; ci++) {
+          const c = changes[ci];
           const kind = str(obj(obj(c).kind).type);
-          steps.push({
-            kind: "edit",
-            path: str(obj(c).path),
-            title: i18n.t(
-              kind === "add"
-                ? "activity:log.added"
-                : kind === "delete"
-                  ? "activity:log.deleted"
-                  : "activity:log.changed",
-              { path: str(obj(c).path) },
-            ),
-          });
+          add(
+            {
+              kind: "edit",
+              path: str(obj(c).path),
+              title: i18n.t(
+                kind === "add"
+                  ? "activity:log.added"
+                  : kind === "delete"
+                    ? "activity:log.deleted"
+                    : "activity:log.changed",
+                { path: str(obj(c).path) },
+              ),
+            },
+            offset,
+            id ? `codex:${id}:${ci}` : undefined,
+            ci,
+          );
         }
       } else if (it === "agentMessage" && str(item.text).trim()) {
-        steps.push({ kind: "text", title: str(item.text).trim() });
+        add({ kind: "text", title: str(item.text).trim() }, offset, id ? `codex:${id}` : undefined);
       }
       continue;
     }
     if (method === "turn/completed") {
       const turn = obj(params.turn);
       const status = str(turn.status);
-      if (status === "completed") steps.push({ kind: "done", title: i18n.t("activity:log.turnDone") });
+      if (status === "completed") add({ kind: "done", title: i18n.t("activity:log.turnDone") }, offset);
       else if (status === "failed")
-        steps.push({
-          kind: "error",
-          title: i18n.t("activity:log.turnFailed", { error: str(obj(turn.error).message) }),
-        });
+        add(
+          { kind: "error", title: i18n.t("activity:log.turnFailed", { error: str(obj(turn.error).message) }) },
+          offset,
+        );
       continue;
     }
     if (method === "error" && params.willRetry !== true) {
-      steps.push({ kind: "error", title: str(obj(params.error).message) });
+      add({ kind: "error", title: str(obj(params.error).message) }, offset);
       continue;
     }
 
@@ -173,19 +219,20 @@ export function readableRun(log: string): RunStep[] {
       const u = obj(params.update);
       const kind = str(u.sessionUpdate);
       if (kind === "tool_call") {
-        const step = toolStep(str(u.name ?? u.title), obj(u.args ?? u.rawInput));
-        steps.push(step);
-        pending.set(str(u.toolCallId), step);
+        const id = str(u.toolCallId);
+        const step = add(
+          toolStep(str(u.name ?? u.title), obj(u.args ?? u.rawInput)),
+          offset,
+          id ? `agy:${id}` : undefined,
+        );
+        pending.set(id, step);
         said = null;
       } else if (kind === "tool_call_update" && u.status === "failed") {
         const step = pending.get(str(u.toolCallId));
         if (step) step.failed = true;
       } else if (kind === "agent_message_chunk") {
         const text = str(obj(u.content).text);
-        if (!said) {
-          said = { kind: "text", title: "" };
-          steps.push(said);
-        }
+        if (!said) said = add({ kind: "text", title: "" }, offset);
         said.title += text;
       }
       continue;

@@ -6,7 +6,7 @@ import { Icon } from "../../design";
 import type { Run } from "../../lib/api";
 import { fileNames } from "../../lib/format";
 import { tip } from "../../ui/tooltip";
-import { amount, contextShown, exact, tokenSum, useDuration, useRunSeconds } from "../runs/format";
+import { amount, contextShown, exact, recentSteps, tokenSum, useDuration, useRunSeconds } from "../runs/format";
 import { ActionLine, Roll } from "../runs/RunParts";
 import { useNow } from "./runs";
 
@@ -55,7 +55,7 @@ export function Steps({ run }: { run: Run }) {
   const seconds = useRunSeconds(run, now);
   const elapsed = duration(seconds);
   const total = run.tokens ? tokenSum(run.tokens) : 0;
-  const recent = run.recent ?? [];
+  const recent = recentSteps(run.steps, run.recent);
   const sep = t("common:listSeparator");
   return (
     <details className="steps" onToggle={(e) => reveal(e.currentTarget)}>
@@ -103,8 +103,8 @@ export function Steps({ run }: { run: Run }) {
         )}
         {recent.length > 0 && (
           <div className="steps-trace">
-            {recent.map((a, i) => (
-              <ActionLine key={i} action={a} />
+            {recent.map((s) => (
+              <ActionLine key={s.seq} action={s.action} />
             ))}
           </div>
         )}

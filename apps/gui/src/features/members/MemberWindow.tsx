@@ -242,6 +242,7 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
                   {rLogText !== null ? (
                     <RunLog
                       text={rLogText}
+                      offset={rEarliest ?? 0}
                       earlier={rEarliest ? { load: () => void loadEarlier(), busy: loadingEarlier } : undefined}
                     />
                   ) : err ? (

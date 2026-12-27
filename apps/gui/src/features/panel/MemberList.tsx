@@ -28,7 +28,7 @@ import { useNow } from "../chat/runs";
 import { useAsked } from "../members/asked";
 import { floorThreads } from "../office/band/who";
 import { useEngineLimited } from "../quota/limits";
-import { amount, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
+import { amount, currentAction, recentSteps, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 import { personKey, stuckReader } from "../space/model";
 import { projectRows, threadRows } from "./rows";
@@ -385,6 +385,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form, stuck }: RowProps)
           anchor={main}
           current={currentAction(m)}
           recent={recent}
+          steps={run?.steps ?? 0}
           counts={counts}
         />
       )}
@@ -414,6 +415,7 @@ function MemberPeek({
   anchor,
   current,
   recent,
+  steps,
   counts,
 }: {
   id: string;
@@ -421,6 +423,7 @@ function MemberPeek({
   anchor: RefObject<HTMLButtonElement | null>;
   current: RunAction | null;
   recent: RunAction[] | null;
+  steps: number;
   counts: ReactNode;
 }) {
   const { t } = useTranslation("members");
@@ -441,7 +444,7 @@ function MemberPeek({
     el.style.top = `${Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, r.top + r.height / 2 - el.offsetHeight / 2))}px`;
   }, [open, anchor, current, recent, counts]);
   // the steps before the current one, newest first
-  const earlier = (recent ?? []).slice(0, -1).slice(-3).reverse();
+  const earlier = recentSteps(steps, recent).slice(0, -1).slice(-3).reverse();
   return (
     <div ref={pop} id={id} className="member-peek" popover="manual" role="tooltip">
       <div className="member-peek-now">
@@ -457,8 +460,8 @@ function MemberPeek({
       {earlier.length > 0 && (
         <div className="member-peek-steps">
           <small>{t("row.recent")}</small>
-          {earlier.map((a, i) => (
-            <ActionLine key={i} action={a} />
+          {earlier.map((s) => (
+            <ActionLine key={s.seq} action={s.action} />
           ))}
         </div>
       )}

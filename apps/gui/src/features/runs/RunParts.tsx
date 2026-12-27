@@ -10,7 +10,7 @@ import { arrive, reveal, roll } from "../../design/motion";
 import { type Action, type Run } from "../../lib/api";
 import { fileNames } from "../../lib/format";
 import { tip } from "../../ui/tooltip";
-import { amount, brief, contextShown, exact, tokenSum, useDuration, useRunSeconds } from "./format";
+import { amount, brief, contextShown, exact, recentSteps, tokenSum, useDuration, useRunSeconds } from "./format";
 
 /** The icon of each kind of step. */
 const ACTION_ICON: Record<Action["kind"], string> = {
@@ -140,7 +140,7 @@ export function Usage({ run, recent }: { run: Run; recent: Action[] | null }) {
   const { t } = useTranslation("chat");
   const tokens = run.tokens;
   const ctx = run.context;
-  const first = Math.max(1, run.steps - (recent?.length ?? 0) + 1);
+  const steps = recentSteps(run.steps, recent);
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     // steps rendered from now on are new ones (children's effects run before this one)
@@ -173,11 +173,11 @@ export function Usage({ run, recent }: { run: Run; recent: Action[] | null }) {
           </span>
         </div>
       )}
-      {recent && recent.length > 0 && (
+      {steps.length > 0 && (
         <>
           <b className="usage-steps">{t("run.usage.recent")}</b>
-          {recent.map((a, j) => (
-            <Step key={first + j} seq={first + j} action={a} />
+          {steps.map((s) => (
+            <Step key={s.seq} seq={s.seq} action={s.action} />
           ))}
         </>
       )}
