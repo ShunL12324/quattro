@@ -27,9 +27,10 @@ SetFont "Microsoft YaHei UI" 9
 !macroend
 
 ; A file still in use after that (PowerShell missing or blocked, a process that would not stop) is
-; renamed out of the way, which Windows allows for a running program, so the new one can be
-; written and the install never stops on it. The old file is deleted on the next install or
-; uninstall, once nothing runs it.
+; renamed into a Quattro-owned staging folder, which Windows allows for a running program, so the
+; new one can be written and the install never stops on it. Only files in that folder are deleted
+; on the next install or uninstall, once nothing runs them, so another program's *.old files in a
+; shared install folder are never touched.
 !macro QUATTRO_MOVE_ASIDE_IF_LOCKED NAME
   Push $0
   Push $1
@@ -37,7 +38,8 @@ SetFont "Microsoft YaHei UI" 9
     ClearErrors
     FileOpen $0 "$INSTDIR\${NAME}" a
     ${If} ${Errors}
-      GetTempFileName $1 "$INSTDIR"
+      CreateDirectory "$INSTDIR\.quattro-old"
+      GetTempFileName $1 "$INSTDIR\.quattro-old"
       Delete $1
       Rename "$INSTDIR\${NAME}" "$1.old"
     ${Else}
@@ -49,7 +51,10 @@ SetFont "Microsoft YaHei UI" 9
 !macroend
 
 !macro QUATTRO_CLEAR_OLD
-  Delete "$INSTDIR\*.old"
+  ${If} ${FileExists} "$INSTDIR\.quattro-old\*.*"
+    Delete "$INSTDIR\.quattro-old\*.old"
+    RMDir "$INSTDIR\.quattro-old"
+  ${EndIf}
 !macroend
 
 ; Started by hand over an older Quattro, the setup updates it without questions: it gives itself the
