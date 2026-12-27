@@ -11,7 +11,13 @@ import { reshapeFrom } from "./motion";
 /** Raw SVG markup inside a box that does not affect layout. (Part of the render, not put in by a ref: a
  *  chat prepared out of sight has no refs yet, and has its drawings only this way, #card-1074.) */
 function Svg({ html, className = "" }: { html: string; className?: string }) {
-  return <span className={`svgbox ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
+  return (
+    <span
+      className={`svgbox ${className}`}
+      // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- renders trusted SVG markup from the bundled design/js kit
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
 }
 
 export function Icon({ name, size = 16 }: { name: string; size?: number }) {
@@ -30,7 +36,6 @@ export function GroupMark({ id }: { id: number | string }) {
   return <span className="group-icon" style={style as CSSProperties} />;
 }
 
-export type EngineId = "claude" | "codex" | "agy";
 export function EngineMark({ id, size = 14, color = false }: { id: string; size?: number; color?: boolean }) {
   const html = useMemo(
     () =>
@@ -81,6 +86,7 @@ export function Avatar({
       className={`av ${SIZES[size]} ${working ? "is-working" : ""}`}
       // a portrait with a title stands for that member; one beside the name is decoration
       {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}
+      // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- renders bundled avatar assets or trusted portrait SVG from design/js
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
@@ -103,18 +109,20 @@ export function Pips({
   labels?: string[];
 }) {
   useTranslation();
-  const names = labels ?? STAGES.map((_, i) => stageName(i));
+  const slots = labels
+    ? labels.map((label, i) => ({ id: `${label}:${i}`, label }))
+    : STAGES.map((id, i) => ({ id, label: stageName(i) }));
   return (
     <span className={`track ${lg ? "track--lg" : ""} ${bare ? "bare" : ""} ${stage >= DONE ? "done" : ""}`}>
       <span className="pips">
-        {names.map((n, i) =>
+        {slots.map(({ id, label }, i) =>
           lg ? (
-            <span className="slot" key={i}>
+            <span className="slot" key={id}>
               <i className={pip(stage, i, true)} />
-              <span className={`lbl ${pip(stage, i, true)}`}>{n}</span>
+              <span className={`lbl ${pip(stage, i, true)}`}>{label}</span>
             </span>
           ) : (
-            <i key={i} className={pip(stage, i)} />
+            <i key={id} className={pip(stage, i)} />
           ),
         )}
       </span>
@@ -128,52 +136,12 @@ export function Pips({
   );
 }
 
-const FLAGS = {
-  blocked: ["flag--blocked", "stage-blocked"],
-  needs: ["flag--needs", "at"],
-} as const;
-export function Flag({ kind }: { kind: string }) {
-  const { t } = useTranslation();
-  if (!(kind in FLAGS)) return null;
-  const [cls, icon] = FLAGS[kind as keyof typeof FLAGS];
-  return (
-    <span className={`flag ${cls}`}>
-      <Icon name={icon} size={12} />
-      {t(`flag.${kind as keyof typeof FLAGS}`)}
-    </span>
-  );
-}
-
-export function WorkDot() {
-  const { t } = useTranslation();
-  return <span className="work-dot" aria-label={t("status.working")} />;
-}
-
-/** Working, on an avatar's top-right corner: a yellow disc with an alarm clock in it,
- * its hand sweeping round and the clock giving a little ring-shake now and then.
- * Still frame (reduced motion): the clock at rest, hands at 12 and 3. */
-export function BusyBadge() {
-  const { t } = useTranslation();
-  return (
-    <span className="busy-badge" role="img" aria-label={t("status.working")}>
-      <svg viewBox="0 0 18 18" aria-hidden>
-        <g className="busy-clock">
-          <path className="busy-bell" d="M2.9 6.3a2.5 2.5 0 0 1 3.4-3.4Z" />
-          <path className="busy-bell" d="M15.1 6.3a2.5 2.5 0 0 0-3.4-3.4Z" />
-          <circle className="busy-face" cx="9" cy="9.9" r="4.7" />
-          <path className="busy-hour" d="M9 9.9h2" />
-          <path className="busy-min" d="M9 9.9V7.1" />
-        </g>
-      </svg>
-    </span>
-  );
-}
-
 /**
  * Plays motion.ts reshapeFrom() on `target` whenever `shape` changes: read in the commit before React
  * changes the DOM (only a class has that moment), played once it has. Nothing on the first render, so
  * a list that mounts (a group switch) just shows its rows. Draws nothing itself.
  */
+// eslint-disable-next-line @eslint-react/no-class-component -- React only provides getSnapshotBeforeUpdate on class components
 export class Reshape extends Component<{ shape: string; target: RefObject<HTMLElement | null> }> {
   getSnapshotBeforeUpdate(prev: Readonly<{ shape: string }>) {
     return prev.shape === this.props.shape ? null : (reshapeFrom(this.props.target.current) ?? null);
