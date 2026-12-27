@@ -1,7 +1,7 @@
 // The composer (design/js/pages/main.js composer(), picker(), fileChip()): staged files on top, the
 // draft (@ mentions and # task refs highlighted in place through a mirror layer), attach / mention,
 // who it goes to, send. A reply bar says what this answers; @ and # open a picker above it.
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon, Pips } from "../../design";
@@ -11,18 +11,17 @@ import { type Card, errorText, inTauri, type RemoteHost } from "../../lib/api";
 import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
-import { besideName, fileSize, previewText, shownName, titleMatches } from "../../lib/format";
+import { besideName, previewText, shownName, titleMatches } from "../../lib/format";
 import { actions, type Draft, type Teammate, type Upload, useStore } from "../../lib/store";
-import { KindIcon } from "../../ui/KindIcon";
 import { leavesAsCopy } from "../../ui/leaveMenu";
 import { tip } from "../../ui/tooltip";
+import { uploadDraftFiles } from "./composerUploads";
+import { StagedFiles } from "./StagedFiles";
 import { codeParts } from "./tokenize";
 
 type MenuItem = { key: string; word: string; node: ReactNode };
 
 const NO_FILES: Upload[] = [];
-/** Upload ids, unique across groups and remounts (a draft outlives its composer). */
-let nextUpload = 0;
 
 const esc = (t: string) => t.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 
@@ -276,31 +275,7 @@ export function Composer({
   };
 
   // ------------------------------------------------------------ attachments
-  const addFiles = (list: FileList | File[]) => {
-    for (const f of Array.from(list)) {
-      const id = ++nextUpload;
-      const controller = new AbortController();
-      const u: Upload = {
-        id,
-        cancel: () => controller.abort(),
-        progress: 0,
-        name: f.name || t("composer.pastedImage"),
-        size: f.size,
-        image: f.type.startsWith("image/"),
-        preview: f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined,
-      };
-      setFiles((fs) => [...fs, u]);
-      const update = (patch: Partial<Upload>) => {
-        if (!controller.signal.aborted) actions.upload(id, patch);
-      };
-      api
-        .upload(groupId, f, (progress) => update({ progress }), controller.signal)
-        .then(
-          (r) => update({ path: r.path, cancel: undefined }),
-          (e: Error) => update({ error: e.message, cancel: undefined }),
-        );
-    }
-  };
+  const addFiles = (list: FileList | File[]) => uploadDraftFiles(api, groupId, list, t("composer.pastedImage"));
 
   // ------------------------------------------------------------ send
   const ready = !sending && !offline && (text.trim().length > 0 || files.length > 0) && files.every((f) => f.path);
@@ -422,61 +397,7 @@ export function Composer({
               </div>
             </div>
           )}
-          {files.length > 0 && (
-            <div className="staged">
-              {files.map((f) => (
-                <span
-                  className={`file-chip ${f.error ? "error" : f.path ? "" : "uploading"}`}
-                  key={f.id}
-                  {...tip(f.error || f.path)}
-                  style={{ "--progress": `${f.progress ?? 0}%` } as CSSProperties}
-                >
-                  {f.preview ? (
-                    <button
-                      type="button"
-                      className="chip-thumb"
-                      aria-label={t("composer.viewImage", { name: f.name })}
-                      onClick={() => actions.viewImages([{ src: f.preview!, name: f.name }])}
-                    >
-                      <img src={f.preview} alt="" />
-                    </button>
-                  ) : (
-                    <span className="chip-icon">
-                      <KindIcon name={f.name} size={18} />
-                    </span>
-                  )}
-                  <span className="file-chip-meta">
-                    <span className="file-chip-name clip">{f.name}</span>
-                    {f.error ? (
-                      <small className="clip">{t("composer.uploadFailed", { error: f.error })}</small>
-                    ) : f.path ? (
-                      <small className="clip">{fileSize(f.size)}</small>
-                    ) : (
-                      <span
-                        className="chip-progress"
-                        role="progressbar"
-                        aria-valuenow={f.progress ?? 0}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-label={t("composer.uploading", { percent: f.progress ?? 0 })}
-                      >
-                        <span className="chip-progress-fill" />
-                      </span>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    className="tool mini"
-                    {...tip(t("composer.remove"))}
-                    aria-label={t("composer.remove")}
-                    onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}
-                  >
-                    <Icon name="close" size={14} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
+          <StagedFiles files={files} onRemove={(id) => setFiles((fs) => fs.filter((x) => x.id !== id))} />
           <div className="composer-edit">
             <div
               ref={mirrorLayer}
