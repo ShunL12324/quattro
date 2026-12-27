@@ -7,7 +7,6 @@
 
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
@@ -262,13 +261,8 @@ fn stays_inside(args: &[&str]) -> bool {
 }
 
 fn git(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Result<String> {
-    let mut cmd = Command::new("git");
+    let mut cmd = crate::start::blocking("git");
     cmd.current_dir(dir).envs(env.iter().copied()).args(args);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     let out = cmd.output()?;
     ensure!(out.status.success(), "git {}: {}", args[0], String::from_utf8_lossy(&out.stderr));
     Ok(String::from_utf8(out.stdout)?.trim_end().to_string())

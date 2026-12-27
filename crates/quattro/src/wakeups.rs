@@ -307,7 +307,7 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
         bail!("its folder {cwd} is gone");
     }
     let path = crate::user_path::get().await;
-    let mut c = tokio::process::Command::new(program_for(program, &path));
+    let mut c = crate::start::program(program_for(program, &path));
     c.args(args)
         .current_dir(cwd)
         .env("PATH", &*path)
@@ -315,8 +315,6 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    #[cfg(windows)]
-    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     #[cfg(unix)]
     c.process_group(0); // its children can be stopped with it
     let mut child = c.spawn().map_err(|e| anyhow::anyhow!("{program}: {e}"))?;
@@ -408,13 +406,13 @@ pub(crate) fn program_on_path(name: &str) -> std::path::PathBuf {
 pub(crate) async fn kill_tree(pid: u32) {
     #[cfg(windows)]
     let mut c = {
-        let mut c = tokio::process::Command::new("taskkill");
-        c.args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(0x0800_0000);
+        let mut c = crate::start::program("taskkill");
+        c.args(["/PID", &pid.to_string(), "/T", "/F"]);
         c
     };
     #[cfg(unix)]
     let mut c = {
-        let mut c = tokio::process::Command::new("kill");
+        let mut c = crate::start::program("kill");
         c.args(["-KILL", &format!("-{pid}")]);
         c
     };

@@ -8,7 +8,6 @@
 //! looks at the queue next removes it.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -248,7 +247,8 @@ impl Drop for Leave {
 }
 
 fn start(dir: &Path, program: &str, args: &[String], started: impl FnOnce(u32) -> Result<()>) -> Result<i32> {
-    let mut child = Command::new(crate::wakeups::program_on_path(program))
+    #[expect(clippy::disallowed_methods, reason = "it runs in the caller's own terminal, and is seen there")]
+    let mut child = std::process::Command::new(crate::wakeups::program_on_path(program))
         .args(args)
         .current_dir(dir)
         .env(INSIDE, "1")
@@ -369,8 +369,9 @@ mod tests {
     #[test]
     fn a_check_that_passed_is_not_run_again() {
         let (home, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let git =
-            |args: &[&str]| assert!(Command::new("git").current_dir(dir.path()).args(args).status().unwrap().success());
+        let git = |args: &[&str]| {
+            assert!(crate::start::blocking("git").current_dir(dir.path()).args(args).status().unwrap().success())
+        };
         git(&["init", "-q"]);
         std::fs::create_dir(dir.path().join(".quattro")).unwrap();
         // a check of the project's own that counts its runs where git does not look, and fails on "bad"
@@ -421,7 +422,7 @@ mod tests {
         std::fs::create_dir_all(home.path().join("heavy")).unwrap();
         let wait = sh(if cfg!(windows) { "ping -n 60 127.0.0.1 >nul" } else { "sleep 60" });
         let start = |n: u64, member: &str| {
-            let child = Command::new(&wait[0]).args(&wait[1..]).spawn().unwrap();
+            let child = crate::start::blocking(&wait[0]).args(&wait[1..]).spawn().unwrap();
             let t = Ticket { member: member.into(), processes: alive(&[child.id()]), ..ticket(n, Some(now())) };
             save(home.path(), &t).unwrap();
             child

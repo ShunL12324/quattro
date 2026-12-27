@@ -51,7 +51,7 @@ mem_forget = "warn"                    # what is forgotten is never closed
 rc_mutex = "warn"                      # an Rc never needs a lock
 undocumented_unsafe_blocks = "allow"   # each says in a SAFETY note why it is sound
 case_sensitive_file_extension_comparisons = "allow" # PICTURE.PNG is a picture too
-disallowed_methods = "allow"           # clippy.toml names them, with the reason
+disallowed_methods = "warn"            # clippy.toml names them, with the reason
 unnecessary_wraps = "allow"            # a Result that never fails makes every caller handle nothing
 unused_async = "allow"                 # async without an await holds up its thread and does not say so
 # Exceptions

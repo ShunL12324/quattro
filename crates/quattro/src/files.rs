@@ -171,9 +171,7 @@ mod tests {
                 Ok(()) => {}
                 // Unprivileged Windows without Developer Mode: fall back to a directory junction.
                 Err(e) if e.raw_os_error() == Some(1314) => {
-                    use std::os::windows::process::CommandExt;
-                    let out = std::process::Command::new("cmd")
-                        .creation_flags(0x0800_0000)
+                    let out = crate::start::blocking("cmd")
                         .args(["/c", "mklink", "/J", link.to_str().unwrap(), target.to_str().unwrap()])
                         .output()
                         .unwrap();

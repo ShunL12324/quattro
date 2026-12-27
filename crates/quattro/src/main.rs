@@ -42,6 +42,7 @@ mod right_now;
 mod scheduler;
 mod served;
 mod settings_file;
+mod start;
 mod store;
 mod tasks;
 mod text;

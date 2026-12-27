@@ -206,6 +206,7 @@ fn spawn_daemon(home: &Path, port: u16) -> Result<std::process::Child, String> {
         .append(true)
         .open(home.join("daemon.log"))
         .map_err(|e| e.to_string())?;
+    #[expect(clippy::disallowed_methods, reason = "the only program the app starts itself, with the flag below")]
     let mut cmd = Command::new(bin);
     cmd.args(["daemon", "--port", &port.to_string()])
         .stdin(Stdio::null())
@@ -489,6 +490,7 @@ pub fn run() {
 }
 
 #[cfg(test)]
+#[expect(clippy::disallowed_methods, reason = "the console a test runs in is there already")]
 mod tests {
     use super::*;
 

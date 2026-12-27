@@ -9,7 +9,6 @@ mod diff;
 mod graph;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -164,13 +163,8 @@ pub fn touched(dir: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<(String,
 }
 
 pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Output> {
-    let mut cmd = Command::new("git");
+    let mut cmd = crate::start::blocking("git");
     cmd.arg("-C").arg(dir).args(args);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     cmd.output().context("running git (is it installed?)")
 }
 
@@ -770,7 +764,7 @@ mod tests {
     use super::*;
 
     pub(super) fn run(dir: &Path, args: &[&str]) {
-        let ok = Command::new("git").arg("-C").arg(dir).args(args).output().unwrap().status.success();
+        let ok = crate::start::blocking("git").arg("-C").arg(dir).args(args).output().unwrap().status.success();
         assert!(ok, "git {args:?}");
     }
 
