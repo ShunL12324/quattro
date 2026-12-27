@@ -942,9 +942,12 @@ impl Store {
     }
 
     pub fn create_group(&self, name: &str, cwd: &str) -> Result<Group> {
+        // Older versions could leave pauses for deleted projects. Do not give their IDs to new projects.
         // given here: a database made before keeps the old column defaults
         self.conn.execute(
-            "INSERT INTO groups (name, cwd, chain_budget, created_at, threads, thread_tasks) VALUES (?, ?, ?, ?, 1, 1)",
+            "INSERT INTO groups (id, name, cwd, chain_budget, created_at, threads, thread_tasks)
+             VALUES (MAX((SELECT COALESCE(MAX(id), 0) FROM groups),
+                         (SELECT COALESCE(MAX(project), 0) FROM pauses)) + 1, ?, ?, ?, ?, 1, 1)",
             params![name, cwd, CHAIN_BUDGET, now()],
         )?;
         self.group(self.conn.last_insert_rowid())
@@ -1142,8 +1145,10 @@ impl Store {
     }
 
     pub fn delete_group(&self, id: i64) -> Result<()> {
-        self.conn.execute("DELETE FROM groups WHERE id = ?", [id])?;
-        Ok(())
+        self.atomic(|| {
+            self.conn.execute("DELETE FROM groups WHERE id = ?", [id])?;
+            self.unpause(id)
+        })
     }
 
     /// The boss spoke: members waking each other are counted anew.
