@@ -52,11 +52,6 @@
       "count": 2
     }
   },
-  "src/features/changes/Diff.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 8
-    }
-  },
   "src/features/changes/DiffReader.tsx": {
     "complexity": {
       "count": 1
@@ -112,16 +107,6 @@
       "count": 1
     }
   },
-  "src/features/chat/Relay.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 1
-    }
-  },
-  "src/features/chat/Steps.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 1
-    }
-  },
   "src/features/chat/chatFind.ts": {
     "complexity": {
       "count": 1
@@ -133,9 +118,6 @@
     }
   },
   "src/features/engines/LaunchEditor.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     },
@@ -144,9 +126,6 @@
     }
   },
   "src/features/files/FilesTab.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -155,9 +134,6 @@
     }
   },
   "src/features/graph/GraphTab.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 5
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -203,29 +179,11 @@
       "count": 1
     }
   },
-  "src/features/members/RunLog.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 2
-    }
-  },
   "src/features/panel/MemberList.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/quota/Quota.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 1
-    }
-  },
-  "src/features/runs/RunParts.tsx": {
-    "@eslint-react/no-array-index-key": {
       "count": 1
     }
   },
@@ -333,11 +291,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/tasks/TaskFacts.tsx": {
-    "@eslint-react/no-array-index-key": {
       "count": 1
     }
   },
