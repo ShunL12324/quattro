@@ -111,13 +111,13 @@ export function Decision({
         <span className="decision-done-icon">
           <Icon name="done" size={16} />
         </span>
-        {summaryQuestion && answerText ? (
+        {summaryQuestion ? (
           <span className="decision-done-copy">
             <span className="decision-done-q clip">{summaryQuestion}</span>
             <span className="decision-done-sep" aria-hidden="true">
               ·
             </span>
-            <span className="decision-done-a clip">{answerText}</span>
+            <span className="decision-done-a clip">{answerText || t("decision.answered")}</span>
           </span>
         ) : (
           <span className="clip">

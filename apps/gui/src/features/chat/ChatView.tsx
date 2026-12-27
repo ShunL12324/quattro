@@ -91,6 +91,57 @@ function seatsOf(members: Member[]) {
   return json;
 }
 
+/**
+ * Links boss answers to decisions the same way the daemon closes them (`store::open_asks`):
+ * an option pick (`m.answer`), an explicit reply (`reply_to`), or a plain boss message that
+ * reaches the asker (no `@`, `@all`, or `@asker`) for that asker's latest open question.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function linkDecisionAnswers(
+  messages: readonly Message[],
+  byId: { get(id: number): Message | undefined },
+): { choices: Map<number, string>; replies: Map<number, string> } {
+  const choices = new Map<number, string>();
+  const replies = new Map<number, string>();
+  const openByAsker = new Map<string, number>();
+  const closeIfLatest = (askId: number) => {
+    const asker = byId.get(askId)?.sender;
+    if (asker && openByAsker.get(asker) === askId) {
+      openByAsker.delete(asker);
+      return;
+    }
+    for (const [sender, id] of openByAsker) {
+      if (id === askId) {
+        openByAsker.delete(sender);
+        break;
+      }
+    }
+  };
+  for (const m of messages) {
+    if (m.kind === "ask") {
+      openByAsker.set(m.sender, m.id);
+      continue;
+    }
+    if (m.answer) {
+      choices.set(m.answer.ask, m.answer.choice);
+      closeIfLatest(m.answer.ask);
+    } else if (m.sender === "boss" && m.reply_to && byId.get(m.reply_to)?.kind === "ask") {
+      if (m.text.trim() && !replies.has(m.reply_to) && !choices.has(m.reply_to)) replies.set(m.reply_to, m.text);
+      closeIfLatest(m.reply_to);
+    } else if (m.sender === "boss" && !m.reply_to && m.kind !== "system" && openByAsker.size) {
+      const mentions = m.mentions ?? [];
+      const toAll = mentions.length === 0 || mentions.includes("all");
+      for (const [asker, askId] of [...openByAsker]) {
+        if (toAll || mentions.includes(asker)) {
+          if (m.text.trim() && !replies.has(askId) && !choices.has(askId)) replies.set(askId, m.text);
+          openByAsker.delete(asker);
+        }
+      }
+    }
+  }
+  return { choices, replies };
+}
+
 export function ChatView({ groupId }: { groupId: number }) {
   const { t } = useTranslation("chat");
   const { uiSize, chatSize } = usePrefs();
@@ -120,25 +171,22 @@ export function ChatView({ groupId }: { groupId: number }) {
   const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);
   // a quoted message or a decision may be further back than the part
   const byId = useMemo(() => ({ get: (id: number) => messageOf(taken, id) }), [taken]);
-  // decisions answered with an option (the answer's `choice`) or in words (the boss's first reply to it),
-  // and the last message of each turn (its summary goes under that one). An answer that only says the
-  // option ("B: label", as the daemon words a bare pick) shows in place on its decision, not again as a bubble.
+  // decisions answered with an option (the answer's `choice`) or in words (the boss's reply or plain
+  // message reaching the asker, as the daemon closes them), and the last message of each turn (its
+  // summary goes under that one). An answer that only says the option ("B: label", as the daemon words
+  // a bare pick) shows in place on its decision, not again as a bubble.
   const { choices, replies, lastOfRun, shown, foldedToAsk } = useMemo(() => {
-    const choices = new Map<number, string>();
-    const replies = new Map<number, string>();
+    const { choices, replies } = linkDecisionAnswers(messages, byId);
     const runs = new Map<number, number>();
     const folded = new Set<number>();
     const foldedToAsk = new Map<number, number>();
     for (const m of messages) {
       if (m.answer) {
-        choices.set(m.answer.ask, m.answer.choice);
         const askId = foldedAskId(m, byId);
         if (askId !== null) {
           folded.add(m.id);
           foldedToAsk.set(m.id, askId);
         }
-      } else if (m.sender === "boss" && m.reply_to && m.text && byId.get(m.reply_to)?.kind === "ask") {
-        if (!replies.has(m.reply_to)) replies.set(m.reply_to, m.text);
       }
       if (m.run_id && m.sender !== "boss" && m.kind !== "system" && m.kind !== "aside" && !foldsAway(m, names))
         runs.set(m.run_id, m.id);
