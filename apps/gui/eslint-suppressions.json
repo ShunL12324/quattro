@@ -463,9 +463,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    },
-    "quattro/no-import-cycle": {
-      "count": 1
     }
   },
   "src/features/library/Organizer.tsx": {
@@ -479,9 +476,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    },
-    "quattro/no-import-cycle": {
       "count": 1
     }
   },
@@ -612,11 +606,6 @@
       "count": 1
     },
     "jsx-a11y-x/no-noninteractive-tabindex": {
-      "count": 1
-    }
-  },
-  "src/features/panel/TabPane.tsx": {
-    "quattro/no-import-cycle": {
       "count": 1
     }
   },
@@ -892,9 +881,6 @@
     }
   },
   "src/lib/api.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 2
-    },
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
@@ -908,12 +894,6 @@
       "count": 3
     },
     "@typescript-eslint/prefer-promise-reject-errors": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "quattro/layer-borders": {
       "count": 1
     }
   },
@@ -946,11 +926,6 @@
   "src/lib/format.ts": {
     "@typescript-eslint/consistent-type-definitions": {
       "count": 2
-    }
-  },
-  "src/lib/im.ts": {
-    "quattro/no-import-cycle": {
-      "count": 1
     }
   },
   "src/lib/runlog.ts": {
@@ -993,9 +968,6 @@
       "count": 1
     },
     "quattro/layer-borders": {
-      "count": 1
-    },
-    "quattro/no-import-cycle": {
       "count": 1
     }
   },
