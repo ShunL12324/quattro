@@ -29,6 +29,23 @@ pub struct Kept {
     pub at: String,
 }
 
+/// What `quattro note` takes for it.
+// (not in `Cmd` itself: clap builds that in one function, whose variables in an unoptimised build
+// nearly fill the 1 MB stack a program has on Windows)
+#[derive(clap::Args)]
+pub struct Own {
+    /// Not progress but your own note on a task, instead of the one before (known, decided, next
+    /// step). It comes back when your memory is shortened or you start afresh on the task
+    #[arg(long, conflicts_with = "attach")]
+    pub keep: bool,
+    /// The task a kept note is on. Default: the one you have in progress
+    #[arg(long, value_parser = crate::cli::card_id, requires = "keep")]
+    pub card: Option<i64>,
+    /// Print the notes kept on your tasks (run by a hook after a shortening)
+    #[arg(long, hide = true, conflicts_with = "keep")]
+    pub kept: bool,
+}
+
 /// Keeps the note on the card named, else on the one `by` has at hand.
 pub fn keep(db: &Store, group: i64, by: &str, card: Option<i64>, text: &str) -> Result<Card> {
     let text = text.trim();
@@ -46,11 +63,12 @@ pub fn keep(db: &Store, group: i64, by: &str, card: Option<i64>, text: &str) -> 
     Ok(card)
 }
 
-/// The notes on the tasks a member has in progress, each with the task's checkpoints. Afresh: only
+/// The notes on a member's tasks until it hands them in (also on one still listed as to do: whoever
+/// keeps a note has begun), each with the task's checkpoints. Afresh: only
 /// those it does not know, all of them in a new conversation, else what somebody else left.
 fn notes(db: &Store, member: &Member, afresh: bool) -> Result<Option<String>> {
     let cards = db.cards(member.group_id)?;
-    let mine = |c: &&Card| c.assignee.as_deref() == Some(&member.name) && c.status == "doing" && !c.handed_in();
+    let mine = |c: &&Card| c.assignee.as_deref() == Some(&member.name) && c.status != "done" && !c.handed_in();
     let mut s = String::new();
     for c in cards.iter().filter(mine) {
         let Some(k) = db.kept(c.id)? else { continue };
@@ -129,13 +147,15 @@ mod tests {
     fn a_note_comes_back_after_a_shortening_and_at_a_fresh_start() {
         let db = Store::memory();
         let g = db.create_group("demo", "/p").unwrap().id;
-        let kai = db.create_member(g, "kai", false, &MemberConfig::default()).unwrap();
-        let mira = db.create_member(g, "mira", false, &MemberConfig::default()).unwrap();
+        let on = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        let [kai, mira] = ["kai", "mira"].map(|name| db.create_member(g, name, false, &on).unwrap());
         let card = db.create_card(g, "Links", "- [ ] a\n- [ ] b", Some("kai"), "boss", None, &[]).unwrap().0.id;
         let to = |patch: CardPatch| db.update_card(g, card, &patch).unwrap();
         assert!(keep(&db, g, "kai", None, "x").is_err(), "no task in progress");
+        // named, a task can have one before it is moved to doing, and it comes back all the same
+        keep(&db, g, "kai", Some(card), "early").unwrap();
+        assert!(after_shortening(&db, &kai).unwrap().unwrap().contains("early"));
         to(CardPatch { status: Some("doing".into()), ..Default::default() });
-        assert_eq!(after_shortening(&db, &kai).unwrap(), None);
 
         keep(&db, g, "kai", None, "old").unwrap();
         keep(&db, g, "kai", None, " next: the list ").unwrap();

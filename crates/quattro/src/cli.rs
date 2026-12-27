@@ -10,6 +10,7 @@ use clap::{Args, Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::kept::Own;
 use crate::model::{BOSS, CARD_STATUSES, Card, FormerMember, Group, Member, Message};
 use crate::prompts::{
     card_head, format_card, format_message, format_team_with, not_finished, not_linked, short_count, waits,
@@ -187,16 +188,8 @@ pub enum Cmd {
     },
     /// Progress in one line, shown on the thread. Wakes nobody
     Note {
-        /// Not progress but your own note on a task, instead of the one before (known, decided, next
-        /// step). It comes back when your memory is shortened or you start afresh on the task
-        #[arg(long, conflicts_with = "attach")]
-        keep: bool,
-        /// The task a kept note is on. Default: the one you have in progress
-        #[arg(long, value_parser = card_id, requires = "keep")]
-        card: Option<i64>,
-        /// Print the notes kept on your tasks in progress (run by a hook after a shortening)
-        #[arg(long, hide = true, conflicts_with = "keep")]
-        kept: bool,
+        #[command(flatten)]
+        own: Own,
         #[command(flatten)]
         said: SaidArgs,
     },
@@ -1313,13 +1306,13 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Answer { message, said } => say_step(&ctx, said, json!({ "kind": "answer", "answers": message }))?,
         Cmd::Problem { said, card } => say_step(&ctx, said, json!({ "kind": "problem", "card": card }))?,
         Cmd::Back { card, said } => say_step(&ctx, said, json!({ "kind": "sent_back", "card": card }))?,
-        Cmd::Note { kept: true, .. } => {
+        Cmd::Note { own: Own { kept: true, .. }, .. } => {
             let v: Value = c.json("GET", &ctx.path(&format!("/kept?member={}", urlencode(&ctx.me))), None)?;
             if let Some(text) = v["text"].as_str() {
                 print!("{text}");
             }
         }
-        Cmd::Note { said, keep: true, card, .. } => {
+        Cmd::Note { said, own: Own { keep: true, card, .. } } => {
             let body = json!({ "by": ctx.me, "card": card, "text": text_arg(said.file, said.text)? });
             let card: Card = c.json("POST", &ctx.path("/kept"), Some(body))?;
             println!("kept on #card-{} {}", card.id, card.title);
