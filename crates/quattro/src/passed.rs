@@ -5,6 +5,7 @@
 //! The content is every file git would commit now, changed and new ones included, as one tree. What git
 //! ignores (installed packages, build output) and the tools themselves are not in it: `--again` is for those.
 
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -70,26 +71,44 @@ impl Check {
     }
 
     pub fn remember(&self, pass: &Pass) -> Result<()> {
-        self.keep(&self.file, Pass { tree: self.tree.clone(), branch: self.branch.clone(), ..pass.clone() })
+        self.keep(Pass { tree: self.tree.clone(), branch: self.branch.clone(), ..pass.clone() })
     }
 
     /// It failed: a pass on this content before was luck. `known`: the files are still the same.
     pub fn failed(&self, run: &Pass, known: bool) -> Result<()> {
-        let _ = std::fs::remove_file(&self.file);
         let tree = if known { self.tree.clone() } else { String::new() };
-        self.keep(&self.file.with_extension("failed"), Pass { tree, branch: self.branch.clone(), ..run.clone() })
+        self.keep(Pass { tree, branch: self.branch.clone(), ..run.clone() })
     }
 
-    fn keep(&self, file: &Path, run: Pass) -> Result<()> {
+    fn keep(&self, run: Pass) -> Result<()> {
         let dir = self.file.parent().context("no folder")?;
         std::fs::create_dir_all(dir)?;
+        let heavy = dir.parent().context("no heavy folder")?;
+        let lock =
+            std::fs::File::options().create(true).truncate(false).write(true).open(heavy.join("results.lock"))?;
+        lock.lock()?;
         for old in std::fs::read_dir(dir)?.flatten() {
             let age = old.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
             if age.is_some_and(|a| a.as_secs() > KEPT) {
                 let _ = std::fs::remove_file(old.path());
             }
         }
-        Ok(std::fs::write(file, serde_json::to_string(&run)?)?)
+        let mut tmp = tempfile::NamedTempFile::new_in(heavy)?;
+        tmp.write_all(&serde_json::to_vec(&run)?)?;
+        let failure = self.file.with_extension("failed");
+        let remove = |path: &Path| match std::fs::remove_file(path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+            result => result,
+        };
+        if run.code == 0 {
+            tmp.persist(&self.file)?;
+            remove(&failure)?;
+        } else {
+            // Invalidate the cached pass even if recording the failure is interrupted.
+            remove(&self.file)?;
+            tmp.persist(failure)?;
+        }
+        Ok(())
     }
 
     /// The same check on the same content.
@@ -107,6 +126,11 @@ pub fn all(home: &Path) -> Vec<Pass> {
     let since = chrono::Utc::now().timestamp() - KEPT as i64;
     let files = std::fs::read_dir(runs(home)).into_iter().flatten().flatten();
     let mut all: Vec<Pass> = files
+        // Older versions left a stale failure beside a later pass for the exact same cache key.
+        .filter(|f| {
+            let path = f.path();
+            path.extension().is_none_or(|ext| ext != "failed") || !path.with_extension("").is_file()
+        })
         .filter_map(|f| serde_json::from_str(&std::fs::read_to_string(f.path()).ok()?).ok())
         .filter(|p: &Pass| p.at > since)
         .collect();
@@ -397,6 +421,13 @@ mod tests {
         assert_eq!((kept.len(), kept[0].code), (1, 101), "the failure is kept, the pass is not");
         assert_eq!(Some(&kept[0].tree), tree(dir.path()).as_ref());
         assert!(!kept[0].branch.is_empty());
+        let c = check("cargo test");
+        let legacy = std::fs::read(c.file.with_extension("failed")).unwrap();
+        c.remember(&pass(now + 2)).unwrap();
+        assert!(!c.file.with_extension("failed").exists());
+        std::fs::write(c.file.with_extension("failed"), legacy).unwrap();
+        let kept = all(home.path());
+        assert_eq!((kept.len(), kept[0].code), (1, 0), "a later pass supersedes even a legacy failure");
         check("cargo test").remember(&pass(now - KEPT as i64 - 1)).unwrap();
         assert!(check("cargo test").passed().is_none(), "too old");
         // the project's own checks, from one of its worktrees too
