@@ -874,7 +874,15 @@ async fn library_write(
     let body = if yes(&q.keep) {
         None
     } else {
-        Some(crate::uploads::stage_body(&app.library_dir(g.id), body, Some(crate::library::MAX_WRITE)).await?.0)
+        Some(
+            crate::uploads::stage_body(
+                &app.library_dir(g.id),
+                body.into_data_stream(),
+                Some(crate::library::MAX_WRITE),
+            )
+            .await?
+            .0,
+        )
     };
     let doc =
         tokio::task::spawn_blocking(move || app.library_write(g.id, &q.name, body, q.summary.as_deref(), &by, mode))
@@ -1112,7 +1120,7 @@ async fn upload_attachment(
 ) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = crate::attachments::dir(std::path::Path::new(&g.cwd));
-    let (path, size) = crate::uploads::save_upload(&dir, &q.name, body).await?;
+    let (path, size) = crate::uploads::save_upload(&dir, &q.name, body.into_data_stream()).await?;
     ok(json!({ "path": path.to_string_lossy().replace('\\', "/"), "size": size }))
 }
 
