@@ -41,11 +41,11 @@ tokio-util = { version = "0.7.20", features = ["io"] }
 tower-http = { version = "0.7.1", features = ["cors"] }
 ureq = { version = "3.5.2", default-features = false, features = ["json"] }
 
-# user_path.rs: the login shell is started in its own session (setsid)
 # macOS announces and looks through the system's Bonjour (remote/bonjour.rs)
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 mdns-sd = "0.22.1"
 
+# user_path.rs: the login shell is started in its own session (setsid)
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
