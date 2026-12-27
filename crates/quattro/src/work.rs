@@ -341,7 +341,7 @@ impl App {
         self.mark(thread);
         let db = self.db();
         let g = db.group(thread)?;
-        db.work(&g)?.context("only a thread has a goal and an owner: this is Headquarters")
+        db.work(&g)?.context("only a thread has a goal and an owner of its own: this is the Main thread")
     }
 
     fn give_thread(&self, thread: i64, to: &Member) -> Result<()> {

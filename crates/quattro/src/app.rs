@@ -539,7 +539,7 @@ impl App {
             let db = self.db();
             let g = db.group(id)?;
             let Some(project) = g.project else {
-                return Err(coded("main_stays", json!({}), "the main chat cannot be closed"));
+                return Err(coded("main_stays", json!({}), "the Main thread cannot be closed"));
             };
             if g.closed_at.is_some() {
                 return Ok(g);
@@ -1163,12 +1163,28 @@ impl App {
         self.emit(Event::Library { group_id: self.main_of(group_id) });
     }
 
+    /// Indexes a group's library under `library_edit`, paired with a timestamp taken before walking
+    /// the directory so concurrent edits are never swallowed by a post-index cursor.
+    pub fn library_index_snapshot(&self, group_id: i64) -> Result<(i64, Vec<crate::library::Doc>)> {
+        let root = self.library_dir(group_id);
+        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
+        let before = chrono::Utc::now().timestamp_millis();
+        let docs = crate::library::index(&root)?;
+        Ok((before, docs))
+    }
+
     /// The library lines a member's wake-up carries: the whole index when its session is new (or it
-    /// has never looked), else the documents changed since it last looked; marks it looked now.
+    /// has never looked), else the documents changed since it last looked; marks it looked at the
+    /// snapshot boundary taken before indexing.
     pub fn library_for_wake(&self, m: &Member) -> Option<String> {
+        self.library_for_wake_with(m, || {})
+    }
+
+    fn library_for_wake_with(&self, m: &Member, between: impl FnOnce()) -> Option<String> {
         let seen = self.db().library_seen(m.id).ok().flatten();
-        let docs = crate::library::index(&self.library_dir(m.group_id)).ok()?;
-        self.library_looked(m.id);
+        let (before, docs) = self.library_index_snapshot(m.group_id).ok()?;
+        between();
+        self.library_looked_at(m.id, library_cursor(&docs, before));
         let fresh = m.session_id.is_none() || seen.is_none();
         let shown: Vec<String> = docs
             .iter()
@@ -1183,9 +1199,9 @@ impl App {
     }
 
     /// A member looked at the library (its wake-up, or `quattro lib`): what its next wake-up lists
-    /// as changed starts from now.
-    pub fn library_looked(&self, member_id: i64) {
-        if let Err(e) = self.db().set_library_seen(member_id, chrono::Utc::now().timestamp_millis()) {
+    /// as changed starts from `at_ms`.
+    pub fn library_looked_at(&self, member_id: i64, at_ms: i64) {
+        if let Err(e) = self.db().set_library_seen(member_id, at_ms) {
             eprintln!("quattro: marking the library seen: {e:#}");
         }
     }
@@ -1299,16 +1315,28 @@ impl App {
     /// Brings a dismissed member back as it was: same id, role, setup and conversation (when its
     /// engine still has it; else it starts a fresh one, and the notice says so). Lead or boss.
     /// `id`: its row in the project's main chat (Self::former).
-    pub fn rejoin(&self, group_id: i64, by: &str, id: i64) -> Result<Member> {
+    pub async fn rejoin(&self, group_id: i64, by: &str, id: i64) -> Result<Member> {
+        self.rejoin_with(group_id, by, id, |places| crate::engine::missing_conversations(&places)).await
+    }
+
+    async fn rejoin_with<F>(&self, group_id: i64, by: &str, id: i64, find_missing: F) -> Result<Member>
+    where
+        F: FnOnce(Vec<Member>) -> Vec<(i64, String)> + Send + 'static,
+    {
         self.require_lead_or_boss(group_id, by)?;
+        let main = self.main_of(group_id);
+        let candidates = {
+            let db = self.db();
+            db.check_restore_member(main, id)?;
+            db.person_rows(id)?
+        };
+        let missing = tokio::task::spawn_blocking(move || find_missing(candidates)).await?;
         let places = {
             let db = self.db();
-            db.restore_member(self.main_of(group_id), id)?;
+            db.restore_member(main, id)?;
             db.place_everywhere(id)?;
-            for m in db.places(id)? {
-                if m.session_id.is_some() && !crate::engine::has_conversation(&m) {
-                    db.set_session(m.id, None)?;
-                }
+            for (mid, expected) in &missing {
+                db.clear_session_if(*mid, expected)?;
             }
             db.places(id)?
         };
@@ -1323,50 +1351,67 @@ impl App {
 
     /// Gives a member another name (lead or boss). Its conversation, cards and turns go on: they are
     /// its row's, and what is written under the old name is rewritten (Store::rename_member).
+    #[cfg(test)]
     pub fn rename(&self, group_id: i64, by: &str, name: &str, to: &str) -> Result<Member> {
-        self.require_lead_or_boss(group_id, by)?;
-        let m = self.member(group_id, name)?;
-        if m.name == to {
-            return Ok(m);
-        }
-        // (every member's rules say to bring things to @lead)
-        let main = self.main_of(group_id);
-        if self.db().places(m.id)?.iter().any(|m| m.is_lead && m.group_id == main) {
-            return Err(coded("lead_not_renamable", json!({}), "the lead keeps its name; give it a title instead"));
-        }
-        check_name(to)?;
-        let places = {
-            let db = self.db();
-            if db.has_member(main, to)? {
-                return Err(name_taken(to));
-            }
-            let person = db.member_by_name(main, &m.name)?.id;
-            db.rename_member(person, to)?;
-            db.places(person)?
-        };
-        for p in &places {
-            self.emit(Event::MemberRenamed { group_id: p.group_id, from: m.name.clone(), to: to.to_string() });
-            self.emit_member(p);
-        }
-        self.team_notice(group_id, || crate::coded::Notice::member_renamed(by, &m.name, to));
-        self.member(group_id, to)
+        self.edit_member(group_id, by, name, Some(to), MemberConfig::default())
     }
 
-    pub fn configure(&self, group_id: i64, name: &str, mut cfg: MemberConfig) -> Result<Member> {
+    #[cfg(test)]
+    pub fn configure(&self, group_id: i64, name: &str, cfg: MemberConfig) -> Result<Member> {
+        self.edit_member(group_id, BOSS, name, None, cfg)
+    }
+
+    /// Renames (when `to` is `Some`) and updates a member across main and every thread together.
+    /// Every field is checked before anything is written or broadcast.
+    pub fn edit_member(
+        &self,
+        group_id: i64,
+        by: &str,
+        name: &str,
+        to: Option<&str>,
+        mut cfg: MemberConfig,
+    ) -> Result<Member> {
+        if to.is_some() {
+            self.require_lead_or_boss(group_id, by)?;
+        }
         cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
         check_figure(cfg.figure.as_deref())?;
         if cfg.engine.is_some() {
             check_engine(cfg.engine.as_deref())?;
         }
-        let m = self.member(group_id, name)?;
-        let places = {
+        let main = self.main_of(group_id);
+        let (old_name, renamed_to, places) = {
             let db = self.db();
-            db.places(m.id)?.iter().map(|p| db.configure_member(p.id, &cfg)).collect::<Result<Vec<_>>>()?
+            let m = db.member_by_name(group_id, name)?;
+            let new_name = to.filter(|n| *n != m.name);
+            let existing = db.places(m.id)?;
+            if let Some(new_name) = new_name {
+                // (every member's rules say to bring things to @lead)
+                if existing.iter().any(|p| p.is_lead && p.group_id == main) {
+                    return Err(coded(
+                        "lead_not_renamable",
+                        json!({}),
+                        "the lead keeps its name; give it a title instead",
+                    ));
+                }
+                check_name(new_name)?;
+                if db.has_member(main, new_name)? {
+                    return Err(name_taken(new_name));
+                }
+            }
+            let person = db.member_by_name(main, &m.name)?.id;
+            (m.name, new_name.map(str::to_string), db.edit_member(person, new_name, &cfg)?)
         };
-        for m in &places {
-            self.emit_member(m);
+        for p in &places {
+            if let Some(new_name) = &renamed_to {
+                self.emit(Event::MemberRenamed { group_id: p.group_id, from: old_name.clone(), to: new_name.clone() });
+            }
+            self.emit_member(p);
         }
-        self.member(group_id, name)
+        if let Some(new_name) = &renamed_to {
+            self.team_notice(group_id, || crate::coded::Notice::member_renamed(by, &old_name, new_name));
+        }
+        places.into_iter().find(|p| p.group_id == group_id).context("the member is not in this project")
     }
 
     /// Forgets the member's conversation; its next turn starts fresh.
@@ -1917,6 +1962,13 @@ pub fn project_dir(input: &str) -> Result<String> {
     }
 }
 
+/// The "last seen" boundary for a library snapshot: the newest document included in `docs`, capped
+/// at `before` (recorded before indexing began) so edits made during or after the walk are not
+/// swallowed.
+pub(crate) fn library_cursor(docs: &[crate::library::Doc], before: i64) -> i64 {
+    docs.iter().map(|d| d.updated_ms).max().unwrap_or(0).min(before)
+}
+
 /// A canonical path without Windows' `\\?\` prefix (`\\?\UNC\h\s` becomes `\\h\s`).
 pub fn dunce(p: &std::path::Path) -> String {
     let s = p.to_string_lossy();
@@ -2397,8 +2449,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(home);
     }
 
-    #[test]
-    fn bringing_back_says_whether_the_member_remembers() {
+    #[tokio::test]
+    async fn bringing_back_says_whether_the_member_remembers() {
         let home = std::env::temp_dir().join(format!("quattro-rejoin-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
@@ -2418,10 +2470,10 @@ mod tests {
         let memory = |n: &str| former.iter().find(|f| f.member.name == n).unwrap().memory;
         assert!(memory("cx") && !memory("cl"));
 
-        assert!(app.rejoin(g.id, "cx", cl.id).is_err(), "only the lead or the boss");
-        let back = app.rejoin(g.id, "lead", cx.id).unwrap();
+        assert!(app.rejoin(g.id, "cx", cl.id).await.is_err(), "only the lead or the boss");
+        let back = app.rejoin(g.id, "lead", cx.id).await.unwrap();
         assert_eq!(back.session_id.as_deref(), Some("thread-1"));
-        let back = app.rejoin(g.id, BOSS, cl.id).unwrap();
+        let back = app.rejoin(g.id, BOSS, cl.id).await.unwrap();
         assert_eq!(back.session_id, None, "a conversation that is gone: a fresh one");
         let notices: Vec<serde_json::Value> = app
             .db()
@@ -2436,6 +2488,60 @@ mod tests {
         assert_eq!(notices[1]["params"]["memory"], false);
         assert!(app.member(g.id, "cl").is_ok());
         let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn rejoin_scans_outside_db_lock_and_preserves_changed_sessions() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() };
+        let app = Arc::new(App::new(cfg, Store::memory()));
+        let g = app.create_group("demo", &home.path().to_string_lossy(), MemberConfig::default()).unwrap();
+        let cl = app
+            .recruit(g.id, BOSS, "cl", MemberConfig { engine: Some("claude".into()), ..Default::default() })
+            .unwrap();
+        let thread = app.begin_thread(g.id, "T", None, "", &MessageExtra::default()).unwrap().0.id;
+        let thread_cl = app.member(thread, "cl").unwrap();
+        app.db().set_session(cl.id, Some("s-main-gone")).unwrap();
+        app.db().set_session(thread_cl.id, Some("s-thread-old")).unwrap();
+        app.dismiss(g.id, "lead", "cl").unwrap();
+
+        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let app_for_rejoin = app.clone();
+        let task = tokio::spawn(async move {
+            app_for_rejoin
+                .rejoin_with(g.id, "lead", cl.id, move |places| {
+                    let _ = entered_tx.send(places.len());
+                    let _ = release_rx.recv();
+                    places.into_iter().filter_map(|m| m.session_id.map(|s| (m.id, s))).collect()
+                })
+                .await
+        });
+
+        let scanned = tokio::time::timeout(std::time::Duration::from_secs(5), entered_rx).await.unwrap().unwrap();
+        assert_eq!(scanned, 2);
+
+        // Database must stay unlocked while the filesystem scan is blocked.
+        let members = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            let app = app.clone();
+            tokio::task::spawn_blocking(move || app.db().members(g.id).unwrap()).await.unwrap()
+        })
+        .await
+        .expect("rejoin must not hold the database lock while scanning transcripts");
+        assert!(!members.is_empty());
+
+        // Simulate a session changing before the scan results are applied.
+        app.db().set_session(thread_cl.id, Some("s-thread-new")).unwrap();
+        release_tx.send(()).unwrap();
+
+        let back = task.await.unwrap().unwrap();
+        assert_eq!(back.session_id, None, "unchanged missing session is cleared");
+        assert_eq!(
+            app.member(thread, "cl").unwrap().session_id.as_deref(),
+            Some("s-thread-new"),
+            "changed session must not be overwritten by stale scan result"
+        );
     }
     /// A member's wake-up lists the whole library once (new session), then only what changed since
     /// it last looked; every change is told in the chat, and only the group's own people make them.
@@ -2551,6 +2657,78 @@ mod tests {
         app.delete_group(g.id).unwrap();
         assert!(!app.library_dir(g.id).exists());
         let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[tokio::test]
+    async fn a_library_edit_during_wake_indexing_appears_next_wake() {
+        use crate::library::Mode;
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, otto) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            let otto = db.create_member(g.id, "otto", false, &claude).unwrap();
+            db.set_session(otto.id, Some("s1")).unwrap();
+            (g, db.member(otto.id).unwrap())
+        };
+        app.library_write(
+            g.id,
+            "rules/taste",
+            Some(crate::library::test_body(&app.library_dir(g.id), b"v1")),
+            Some("taste"),
+            "lead",
+            Mode::Add,
+        )
+        .unwrap();
+        assert!(app.library_for_wake(&otto).is_some());
+        assert_eq!(app.library_for_wake(&otto), None);
+
+        // An edit landing after index read and before cursor write is not in this wake, so it must
+        // appear in the next wake rather than being swallowed by a post-index timestamp.
+        let during = app.library_for_wake_with(&otto, || {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            app.library_write(
+                g.id,
+                "rules/taste",
+                Some(crate::library::test_body(&app.library_dir(g.id), b"v2")),
+                None,
+                "lead",
+                Mode::Update,
+            )
+            .unwrap();
+        });
+        assert_eq!(during, None);
+
+        let next = app.library_for_wake(&otto).expect("edit made during wake indexing must appear in the next wake");
+        assert!(next.contains("rules/taste.md"), "{next}");
+        assert_eq!(app.library_for_wake(&otto), None, "already delivered edit must not repeat");
+
+        // Cursor is also capped at the pre-index boundary even if a later-read doc was newer.
+        let docs = vec![
+            crate::library::Doc {
+                name: "a.md".into(),
+                summary: String::new(),
+                by: None,
+                updated_at: String::new(),
+                updated_ms: 1000,
+                size: 1,
+            },
+            crate::library::Doc {
+                name: "b.md".into(),
+                summary: String::new(),
+                by: None,
+                updated_at: String::new(),
+                updated_ms: 1010,
+                size: 1,
+            },
+        ];
+        assert_eq!(library_cursor(&docs, 1005), 1005);
+        assert_eq!(library_cursor(&docs[..1], 1005), 1000);
+        assert_eq!(library_cursor(&[], 1005), 0);
     }
     /// Registered leftovers: kept with a reason or cleared; a card done while its assignee still has
     /// one wakes the assignee; a dismissed member's go to the lead.
@@ -2680,7 +2858,7 @@ mod tests {
         let c = begin("C");
         let former = app.former(a).unwrap();
         assert_eq!((former.len(), former[0].member.group_id), (1, main));
-        assert_eq!(app.rejoin(a, BOSS, former[0].member.id).unwrap().group_id, a);
+        assert_eq!(app.rejoin(a, BOSS, former[0].member.id).await.unwrap().group_id, a);
         assert_eq!((everywhere("kai"), app.member(c, "kai").is_ok()), (3, true));
         assert!(app.former(main).unwrap().is_empty());
 
