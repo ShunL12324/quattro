@@ -29,12 +29,14 @@ async function picture(w) {
 /** Where a tab stands: a project without changes has no Changes and no Commits. */
 const place = async (w, name) =>
   TABS.indexOf(name) - TABS.length + (await w.page.locator(".panel-tabs:visible [role=tab]").count());
-async function open(w, name) {
+async function panel(w) {
   const toggle = at(w, ".dock-toggle");
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
-    await w.click(toggle);
-    await w.run(0.6);
-  }
+  if ((await toggle.getAttribute("aria-expanded")) === "true") return;
+  await w.click(toggle);
+  await w.run(0.6);
+}
+async function open(w, name) {
+  await panel(w);
   // by place, not by word: the scenes run in Chinese too
   await w.click(w.page.locator(".panel-tabs:visible [role=tab]").nth(await place(w, name)));
   await w.run(0.6);
@@ -349,6 +351,7 @@ export const FILES_SCREENS = [
   }),
   screen("changes list failed", { "/changes": "fail" }, async (w) => {
     await elsewhere(w);
+    await panel(w);
     await w.click(w.page.locator(".panel-tabs:visible [role=tab]").first());
   }),
   screen("changes no git", { "/changes": "none" }, async (w) => {
