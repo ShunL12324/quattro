@@ -1426,7 +1426,7 @@ export const SCENARIOS = [
       for (const name of cut) out.push({ check: "settings", detail: `in English the section "${name}" is cut` });
       // the hints of the remote join fields fit, in English, at the default and the largest UI font
       const hints = async (size) => {
-        await page.locator(".settings-nav [role=tab]").nth(3).click();
+        await page.locator('.settings-nav [role=tab][data-section="remote"]').click();
         await page.locator(".remote-join-fields input").first().waitFor();
         await page.waitForTimeout(300);
         const cutHints = await page.$$eval(".remote-join-fields input", (fields) => {
@@ -1446,7 +1446,7 @@ export const SCENARIOS = [
         const lines = await page.$$eval(".remote-join-fields > *", (es) => new Set(es.map((e) => e.offsetTop)).size);
         if (size === "13 px" && lines > 1)
           out.push({ check: "settings", detail: "at UI 13 px the join fields take two lines" });
-        await page.locator(".settings-nav [role=tab]").first().click();
+        await page.locator('.settings-nav [role=tab][data-section="appearance"]').click();
         await page.waitForTimeout(200);
       };
       await hints("13 px");

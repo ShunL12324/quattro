@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PANEL_TAB_SPECS, PANEL_TABS, visiblePaletteTabs, visiblePanelTabs } from "./navigation";
+import { PANEL_TAB_SPECS, PANEL_TABS, SETTINGS_SECTIONS, visiblePaletteTabs, visiblePanelTabs } from "./navigation";
 
 describe("project tab definitions", () => {
   it("keeps the exact tab order and maps every tab in PANEL_TAB_SPECS", () => {
@@ -47,5 +47,20 @@ describe("project tab definitions", () => {
       { id: "settings", key: "set", icon: "dial", labelKey: "palette.groupSettings", badgeKind: "settings" },
     ]);
     expect(PANEL_TABS.filter((id) => PANEL_TAB_SPECS[id].refreshesChanges)).toEqual(["changes", "graph"]);
+  });
+});
+
+describe("app settings section definitions", () => {
+  it("keeps the exact settings section order", () => {
+    expect(SETTINGS_SECTIONS).toEqual([
+      "appearance",
+      "notifications",
+      "channels",
+      "remote",
+      "engines",
+      "statistics",
+      "updates",
+      "about",
+    ]);
   });
 });

@@ -2,14 +2,15 @@
 // settings dialog (design/css/settings.css): section navigation on the left, active section on the
 // right (appearance & language, notifications, message channels, paired computers, engines, updates,
 // about). Group settings stay in the group's side panel.
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { reloadEngines } from "../features/members/models";
 import { StatsSection } from "../features/stats/StatsSection";
 import { type EngineStatus, inTauri } from "../lib/api";
-import { actions, type SettingsSection, useStore } from "../lib/store";
+import { SETTINGS_SECTIONS, type SettingsSection } from "../lib/model/navigation";
+import { actions, useStore } from "../lib/store";
 import { DialogLayer } from "../ui/Dialog";
 import { tip } from "../ui/tooltip";
 import { RemoteView } from "./Remote";
@@ -20,21 +21,38 @@ import { EnginesSection } from "./settings/EnginesSection";
 import { NotificationsSection } from "./settings/NotificationsSection";
 import { UpdateSection } from "./settings/UpdateSection";
 
-const SECTIONS: { id: SettingsSection; icon: string }[] = [
-  { id: "appearance", icon: "theme" },
-  { id: "notifications", icon: "bell" },
-  { id: "channels", icon: "chat" },
-  { id: "remote", icon: "remote" },
-  { id: "engines", icon: "terminal" },
-  { id: "statistics", icon: "activity" },
-  { id: "updates", icon: "update" },
-  { id: "about", icon: "info" },
-];
+interface SettingsSectionContext {
+  version: string | null;
+  daemon: string | null;
+  base: string | undefined;
+  engines: EngineStatus[] | null;
+  onRecheckEngines: () => void;
+  onEnginesChanged: () => void;
+}
+
+const SECTION_VIEWS: Record<SettingsSection, { icon: string; render: (ctx: SettingsSectionContext) => ReactNode }> = {
+  appearance: { icon: "theme", render: () => <AppearanceSection /> },
+  notifications: { icon: "bell", render: () => <NotificationsSection /> },
+  channels: { icon: "chat", render: () => <ChannelsSection /> },
+  remote: { icon: "remote", render: () => <RemoteView /> },
+  engines: {
+    icon: "terminal",
+    render: ({ engines, onRecheckEngines, onEnginesChanged }) => (
+      <EnginesSection engines={engines} onRecheck={onRecheckEngines} onChanged={onEnginesChanged} />
+    ),
+  },
+  statistics: { icon: "activity", render: () => <StatsSection /> },
+  updates: { icon: "update", render: ({ version }) => <UpdateSection version={version} /> },
+  about: {
+    icon: "info",
+    render: ({ version, daemon, base }) => <AboutSection version={version} daemon={daemon} base={base} />,
+  },
+};
 
 export function Settings() {
   const { t } = useTranslation(["settings", "common"]);
   const api = useStore((s) => s.api);
-  const section = useStore((s) => s.appSettings) ?? "appearance";
+  const section = useStore((s) => s.appSettings) ?? SETTINGS_SECTIONS[0];
   const [version, setVersion] = useState<string | null>(null);
   const [daemon, setDaemon] = useState<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
@@ -85,29 +103,30 @@ export function Settings() {
               aria-orientation="vertical"
               onKeyDown={(e) => {
                 if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
-                const from = SECTIONS.findIndex((s) => s.id === section);
+                const from = SETTINGS_SECTIONS.indexOf(section);
                 const i =
                   e.key === "Home"
                     ? 0
                     : e.key === "End"
-                      ? SECTIONS.length - 1
-                      : (from + (e.key === "ArrowDown" ? 1 : -1) + SECTIONS.length) % SECTIONS.length;
+                      ? SETTINGS_SECTIONS.length - 1
+                      : (from + (e.key === "ArrowDown" ? 1 : -1) + SETTINGS_SECTIONS.length) % SETTINGS_SECTIONS.length;
                 e.preventDefault();
                 e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[i]?.focus();
-                actions.appSettings(SECTIONS[i].id);
+                actions.appSettings(SETTINGS_SECTIONS[i]);
               }}
             >
-              {SECTIONS.map((s) => (
+              {SETTINGS_SECTIONS.map((id) => (
                 <button
-                  key={s.id}
+                  key={id}
                   type="button"
                   role="tab"
-                  aria-selected={section === s.id}
-                  tabIndex={section === s.id ? 0 : -1}
-                  onClick={() => actions.appSettings(s.id)}
+                  data-section={id}
+                  aria-selected={section === id}
+                  tabIndex={section === id ? 0 : -1}
+                  onClick={() => actions.appSettings(id)}
                 >
-                  <Icon name={s.icon} size={17} />
-                  <span>{t(`sections.${s.id}`)}</span>
+                  <Icon name={SECTION_VIEWS[id].icon} size={17} />
+                  <span>{t(`sections.${id}`)}</span>
                 </button>
               ))}
             </div>
@@ -126,16 +145,14 @@ export function Settings() {
               </button>
             </div>
             <div key={section} className="settings-content">
-              {section === "appearance" && <AppearanceSection />}
-              {section === "notifications" && <NotificationsSection />}
-              {section === "channels" && <ChannelsSection />}
-              {section === "remote" && <RemoteView />}
-              {section === "updates" && <UpdateSection version={version} />}
-              {section === "about" && <AboutSection version={version} daemon={daemon} base={api?.base} />}
-              {section === "engines" && (
-                <EnginesSection engines={engines} onRecheck={checkEngines} onChanged={enginesChanged} />
-              )}
-              {section === "statistics" && <StatsSection />}
+              {SECTION_VIEWS[section].render({
+                version,
+                daemon,
+                base: api?.base,
+                engines,
+                onRecheckEngines: checkEngines,
+                onEnginesChanged: enginesChanged,
+              })}
             </div>
           </section>
         </div>
