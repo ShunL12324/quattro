@@ -526,7 +526,7 @@ pub fn wake(w: &Wake) -> String {
             s.push_str(&format!("- {}\n", format_card(c, w.cards)));
             // (as `quattro tick` counts them, on what can be worked on now)
             if c.waiting_on.is_empty() && !c.handed_in() {
-                crate::outcome::numbered(&c.checkpoints).iter().for_each(|p| s.push_str(&format!("  {p}\n")));
+                crate::tasks::checkpoints::numbered(&c.checkpoints).iter().for_each(|p| s.push_str(&format!("  {p}\n")));
                 if c.checkpoints.iter().any(|p| !p.done) {
                     s.push_str("  (`quattro tick N` as soon as one is true, before you begin the next)\n");
                 }

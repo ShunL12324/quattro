@@ -28,7 +28,6 @@ mod memory;
 mod merge;
 mod model;
 mod names;
-mod outcome;
 mod passed;
 mod pause;
 mod places;

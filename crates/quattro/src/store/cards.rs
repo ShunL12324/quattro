@@ -27,8 +27,8 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         id: r.get("id")?,
         group_id: r.get("group_id")?,
         title: r.get("title")?,
-        outcome: crate::outcome::outcome(&body),
-        checkpoints: crate::outcome::checkpoints(&body, &ticks),
+        outcome: crate::tasks::checkpoints::outcome(&body),
+        checkpoints: crate::tasks::checkpoints::checkpoints(&body, &ticks),
         result: r.get::<_, Option<String>>("result")?.and_then(|o| serde_json::from_str(&o).ok()),
         body,
         body_left_out: false,
@@ -227,14 +227,14 @@ impl Store {
 
     /// Keeps when the checkpoints of a card's text were met (`before`: as they were until now).
     fn set_ticks(&self, id: i64, before: &[crate::model::Checkpoint], body: &str) -> Result<()> {
-        let ticks = crate::outcome::ticks(before, body, &now());
+        let ticks = crate::tasks::checkpoints::ticks(before, body, &now());
         let ticks = (!ticks.is_empty()).then(|| serde_json::to_string(&ticks)).transpose()?;
         self.conn.execute("UPDATE cards SET ticks = ? WHERE id = ?", params![ticks, id])?;
         Ok(())
     }
 
     /// Ticks checkpoints of a card, or adds one, in the text as it is at this moment.
-    pub fn tick(&self, group_id: i64, id: i64, tick: &crate::outcome::Tick) -> Result<Card> {
+    pub fn tick(&self, group_id: i64, id: i64, tick: &crate::tasks::checkpoints::Tick) -> Result<Card> {
         let card = self.card(group_id, id)?;
         let body = tick.apply(&card)?;
         if body != card.body {
@@ -326,7 +326,7 @@ impl Store {
         if p.status.as_ref().is_some_and(|s| *s != CardStatus::Done && *s != card.status) {
             self.set_card_result(id, None)?;
         }
-        let body = p.body.as_deref().map(|b| crate::outcome::keep(&card.checkpoints, b));
+        let body = p.body.as_deref().map(|b| crate::tasks::checkpoints::keep(&card.checkpoints, b));
         if let Some(b) = &body {
             self.set_ticks(id, &card.checkpoints, b)?;
         }

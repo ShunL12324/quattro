@@ -73,7 +73,7 @@ pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             not_finished(card, &cards).iter().for_each(|l| println!("{l}"));
             list("waited on by", &card.unblocks);
             if !card.checkpoints.is_empty() {
-                println!("checkpoints:\n  {}", crate::outcome::numbered(&card.checkpoints).join("\n  "));
+                println!("checkpoints:\n  {}", crate::tasks::checkpoints::numbered(&card.checkpoints).join("\n  "));
             }
             if let Some(r) = &card.result {
                 println!("result (#{} from {}): {}", r.message, r.by, r.text);
