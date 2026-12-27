@@ -13,13 +13,10 @@ const LONGEST = 800;
 /** Files that were longer when the rule came. A number only goes down; at LONGEST the line goes away. */
 const LONG = {
   "crates/quattro/src/api.rs": 1760,
-  "crates/quattro/src/changes.rs": 1640,
   "crates/quattro/src/cli.rs": 2040,
   "crates/quattro/src/engine/claude.rs": 1710,
   "crates/quattro/src/engine/codex.rs": 956,
-  "crates/quattro/src/im/mod.rs": 1487,
   "crates/quattro/src/scheduler.rs": 837,
-  "crates/quattro/src/store.rs": 2577,
   "crates/quattro/src/work.rs": 870,
 };
 
@@ -34,6 +31,11 @@ const BORDERS = [
     why: "stored data does not know who asks for it or who runs next",
   },
   {
+    in: ["store/schema.rs"],
+    not: ["crate::engine", "crate::cli", "crate::prompts", "crate::remote"],
+    why: "opening and upgrading a database must work independently of engines, commands and paired computers",
+  },
+  {
     in: ["engine/"],
     not: ["axum", "crate::api", "crate::im", "crate::remote"],
     why: "an engine runs turns, wherever the message came from",
@@ -42,6 +44,11 @@ const BORDERS = [
     in: ["app/"],
     not: ["axum", "crate::api", "crate::cli"],
     why: "app actions stay independent of HTTP and CLI layers",
+  },
+  {
+    in: ["changes/"],
+    not: ["axum", "crate::api", "crate::store", "crate::scheduler", "crate::engine", "crate::im", "crate::remote"],
+    why: "Git inspection reads repositories on disk, not HTTP, storage or turns",
   },
 ];
 
