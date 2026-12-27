@@ -605,6 +605,19 @@ impl Store {
         all.map(|f| Ok(serde_json::from_str(&f?)?)).collect()
     }
 
+    /// A deleted destination can have both its chat and message IDs reused.
+    pub fn moved_copy(&self, from: i64, id: i64, thread: i64, copy: i64) -> Result<Option<Group>> {
+        let sql = "SELECT 1 FROM messages m JOIN groups g ON g.id = m.group_id JOIN groups src ON src.id = ?1
+                   WHERE m.id = ?4 AND g.id = ?3 AND g.id != src.id AND m.sender = 'boss'
+                     AND COALESCE(g.project, g.id) = COALESCE(src.project, src.id)
+                     AND json_extract(m.meta, '$.moved_from.thread') = ?1
+                     AND json_extract(m.meta, '$.moved_from.message') = ?2";
+        if self.conn.prepare(sql)?.exists([from, id, thread, copy])? {
+            return Ok(Some(self.group(thread)?));
+        }
+        Ok(None)
+    }
+
     /// Sets (`Some`) or takes away one value of a message's `meta`.
     pub fn set_message_meta(
         &self,
