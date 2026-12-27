@@ -1,7 +1,7 @@
 // Where each thread stands while all of them are in view: in a cell of its own, all of one size on the screen, with its
 // words beside its map or under it. So every one has its name and how far it is, and no two are in each other's way.
 // What is in a zone is its map (plan.ts).
-import { type Box, boxOf, clamp, type Eye, type View } from "./camera";
+import { type Box, boxOf, clamp, type Eye, overlap, type View } from "./camera";
 import type { Link, One } from "./model";
 import type { Is } from "./plan";
 
@@ -14,6 +14,8 @@ export interface Place {
   k: number;
   /** There is no room for a map: people stand side by side on its ground. */
   row?: Row;
+  /** People stand on their steps: on which side of each step their names are. */
+  tags?: Map<string, Side>;
 }
 /** `n` people at most, around this point of the thread, so far apart and so high, in units of the floor. */
 export interface Row {
@@ -32,6 +34,18 @@ export interface Memory {
   at: Map<number, number>;
   cols: number;
   rows: number;
+  /** People stand on their steps. */
+  maps?: boolean;
+}
+/** Somebody on a map: at which step (null: on the floor), where and how large that is, and how wide their name is. */
+export interface Folk {
+  /** The step, or who it is on the floor. */
+  at: string;
+  step: number | null;
+  x: number;
+  z: number;
+  k: number;
+  name: number;
 }
 /** How large the map of a thread is by itself. */
 export interface Shape {
@@ -42,6 +56,8 @@ export interface Shape {
   s: number;
   /** Who is seen there while all threads are, and how many lines the words have at most in this width. */
   people: number;
+  /** Everybody who is there. */
+  folk: Folk[];
   lines(w: number): number;
 }
 /** The words of a thread: beside its map or under it, how wide they are and how many lines there are for them. */
@@ -75,6 +91,8 @@ const [LEAST, ONE] = [84, 44];
 const [LOW, SMALLEST, SIDE] = [420, 15000, 60];
 /** People without a map: how many at most, how high at least and at most, and how far apart for their height. */
 const [MANY, SMALL, TALL, APART] = [3, 28, 40, 1.02];
+/** Smaller than this, several columns are better. */
+const LITTLE = 22;
 /** What they hold reaches this far over their places, for their height, on the left and on the right; and the least room for the words there. */
 const [SIGN, HOLDS, SHORT] = [0.36, 0.2, 104];
 /** People beside their map: how high, with what is over their heads, with their names; and how far apart. */
@@ -82,12 +100,22 @@ const [CROWD, OVER, NAMED] = [32, 7, 17];
 const [CLOSE, WIDE, LONE] = [44, 58, 84];
 /** A map without people on it can be read from this size on. */
 const BARE = 56;
+/** So far down it gives way to what holds a thread up. */
+const BAREST = 46;
 /** Between that and a map of this height it still shows its branches, beside people whose words have this much room. */
 const [TINY, TOLD] = [48, 186];
 /** So far to the side for each pixel of its height a map may lean there. */
 const LEANS = 0.7;
-/** Seen nearly as large as when it is alone, a map has room for its people and their names. */
-const WHOLE = 0.86;
+/** Somebody at a step of the usual size, how high at least on the screen, and how far apart two of them stand. */
+export const [FIGURE, SEEN, PAIR] = [108, 30, 62];
+/** Half of the plate of a step, and how deep half of the goal is. */
+export const [PLATE, DEEP, GOAL_DEEP] = [53, 30, 52];
+/** The plate of whoever stands on it is at least so wide for their height. */
+const STANDS = 0.36;
+/** How deep a name under somebody is. */
+export const TAG = 16;
+/** People go to their steps when there are so many pixels to spare, and stay there as long as they fit. */
+const SPARE = 2;
 /** How large the floor is seen there. */
 const VIEW: View = { x: 0, z: 0, s: Math.log(0.3) };
 
@@ -101,7 +129,9 @@ interface Grid {
   words: Words;
   places: Place[];
   good: number;
-  /** All maps are as large as they are alone. */
+  /** With fewer lines than this, the question of a thread would be left out. */
+  least?: number;
+  /** Everybody has room at their step. */
   whole?: boolean;
 }
 
@@ -143,8 +173,96 @@ function placed({ w, d }: Shape, [x0, y0, x1, y1]: Box, most: number, probe: Eye
   return Object.assign(place, { w: wide, d: deep });
 }
 
+/**
+ * On which side of each step the names of those at it have room, when everybody on this map can stand at theirs: no face,
+ * name or step with somebody on it is covered, and nobody reaches out of this box. Undefined where that is not so.
+ */
+function stand(
+  { folk }: Shape,
+  { x, z, k }: Place,
+  [left, top, right, low]: Box,
+  text: number,
+  probe: Eye,
+  spare: number,
+): Place["tags"] {
+  const to = (a: number, b: number) => probe.at(x + k * a, 0, z + k * b);
+  const all = folk.map((f) => {
+    const [mx, my] = to(f.x, f.z);
+    const tall = Math.max(SEEN, FIGURE * f.k ** 0.8 * k * Math.exp(VIEW.s));
+    const body: Box = [mx - 0.3 * tall, my - tall, mx + 0.3 * tall, my];
+    const face: Box = [mx - 0.28 * tall - spare, my - tall - spare, mx + 0.28 * tall + spare, my - 0.45 * tall];
+    return { ...f, my, tall, body, face };
+  });
+  const steps = [...new Set(all.map(({ at }) => at))].map((at) => {
+    const here = all.filter((f) => f.at === at);
+    const { k: size, z: mid, step } = here[0];
+    const middle = here.reduce((a, f) => a + f.x, 0) / here.length;
+    const deep = step === null ? 0 : step ? DEEP : GOAL_DEEP;
+    const plate: Box = [
+      ...to(middle - PLATE * size, mid - deep * size),
+      ...to(middle + PLATE * size, mid + deep * size),
+    ];
+    // (names at one step stand in one line)
+    const wide = here.reduce((a, f) => a + f.name, 0) + (here.length - 1) * 7 * text;
+    return { at, here, plate, wide };
+  });
+  const clear = steps.every(({ here, plate }) => {
+    const area = (plate[2] - plate[0]) * (plate[3] - plate[1]);
+    return (
+      here.every(
+        (a) =>
+          a.body[1] >= top + spare &&
+          a.body[0] >= left + spare &&
+          a.body[2] <= right - spare &&
+          // (their step is seen under them)
+          plate[2] - plate[0] >= STANDS * a.tall + spare / 2 &&
+          all.every((b) => b === a || b.my < a.my || !overlap(a.face, b.body)),
+      ) && all.every((b) => here.includes(b) || overlap(plate, b.body) <= 0.25 * area)
+    );
+  });
+  if (!clear) return;
+  const tags: NonNullable<Place["tags"]> = new Map();
+  const taken: Box[] = [];
+  // (the nearest first: they are the ones at work)
+  for (const { at, here, plate, wide } of steps.sort((a, b) => b.here[0].my - a.here[0].my)) {
+    const others = [
+      ...taken,
+      ...all.filter((b) => !here.includes(b)).map((b) => b.body),
+      ...steps.filter((o) => o.at !== at).map((o) => o.plate),
+    ];
+    const side = (["under", "right", "left"] as const).find((side) => {
+      const box = tagged(side, plate, boxOf(here.flatMap(({ body: [a, b, c, d] }) => [[a, b], [c, d]])), wide, text); // prettier-ignore
+      const wider: Box = [box[0] - spare, box[1], box[2] + spare, box[3] + spare];
+      if (wider[0] < left || wider[2] > right || wider[3] > low || others.some((o) => overlap(o, wider))) return false;
+      taken.push(box);
+      return true;
+    });
+    if (!side) return;
+    tags.set(at, side);
+  }
+  return tags;
+}
+export type Side = "under" | "right" | "left";
+/** Where the names of those at a step are: before its plate, or beside whoever stands there. */
+export function tagged(side: Side, plate: Box, body: Box, wide: number, text: number): Box {
+  const [x, y] = [(plate[0] + plate[2]) / 2 - wide / 2, plate[3]];
+  if (side === "under") return [x, y, x + wide, y + TAG * text];
+  const from = side === "right" ? Math.max(plate[2], body[2]) + 3 : Math.min(plate[0], body[0]) - 3 - wide;
+  const mid = (body[1] + 2 * body[3]) / 3;
+  return [from, mid - (TAG * text) / 2, from + wide, mid + (TAG * text) / 2];
+}
+
 /** The cells of so many columns and rows, with the words where they leave the map more room. */
-function grid(cols: number, rows: number, size: Size, text: number, shapes: Shape[], at: number[], probe: Eye): Grid {
+function grid(
+  cols: number,
+  rows: number,
+  size: Size,
+  text: number,
+  shapes: Shape[],
+  at: number[],
+  probe: Eye,
+  spare = 0,
+): Grid {
   const cell: [number, number] = [(size.w - 2 * EDGE) / cols, (size.h - 2 * EDGE) / rows];
   const [w, h] = cell;
   const line = LINE * text;
@@ -175,7 +293,15 @@ function grid(cols: number, rows: number, size: Size, text: number, shapes: Shap
       // (what has no room at all lies over its neighbours)
       (Math.max(0, ONE - map[0]) + Math.max(0, ONE - map[1])) * 20;
     const good = (300 * sizes.reduce((a, k) => a + Math.min(k, most), 0)) / sizes.length - missing;
-    const whole = sizes.every((k, i) => Math.min(k, most) >= WHOLE * shapes[i].s);
+    const need = Math.max(...shapes.map((s) => s.lines(words.w)));
+    const tags = places.map((p, i) => {
+      const [x, y] = [EDGE + (at[i] % cols) * w, EDGE + Math.floor(at[i] / cols) * h];
+      const right = words.beside ? probe.at(p.x + p.w / 2, 0, p.z)[0] + 4 : x + w;
+      const low = words.beside ? y + h : y + h - need * line;
+      return stand(shapes[i], p, [x, y, right, low], text, probe, spare);
+    });
+    const whole = words.lines >= need && words.w >= NARROW * text && tags.every((t) => t);
+    if (whole) places = places.map((p, i) => ({ ...p, tags: tags[i] }));
     return { cols, rows, cell, map: [mw, mh], words, places, good, whole };
   };
   const side = clamp(w * 0.5, NARROW * text, BROAD * text);
@@ -184,8 +310,9 @@ function grid(cols: number, rows: number, size: Size, text: number, shapes: Shap
     w - GAP,
     h - 4 * line - GAP - HEAD,
   ]);
-  return beside.good > under.good ? beside : under;
+  return better(under, beside);
 }
+const better = (a: Grid, b: Grid) => ((!a.whole === !b.whole ? b.good > a.good : b.whole) ? b : a);
 
 /**
  * The same cells for maps too small for people, who are never tiny: they stand side by side under the words of their
@@ -201,7 +328,7 @@ function crowd(cols: number, rows: number, size: Size, text: number, shapes: Sha
     const big = clamp(Math.min(h / 210, wide / (crew * CLOSE * text)), 1, 1.5);
     const tall = big * CROWD * text;
     const folk = tall + (OVER + NAMED) * text;
-    const room = Math.floor((h - GAP - folk - (beside ? 0 : BARE)) / line);
+    const room = Math.floor((h - GAP - folk - (beside ? 0 : BAREST)) / line);
     const lines = clamp(room, 1, need);
     const under = lines * line + folk;
     const [mw, mh] = [beside ? w - wide - 2 * GAP : w - GAP, h - GAP - (beside ? 0 : under)];
@@ -230,13 +357,23 @@ function crowd(cols: number, rows: number, size: Size, text: number, shapes: Sha
     const most = 1.3 * [...sizes].sort((a, b) => a - b)[sizes.length >> 1];
     places = places.map((p, i) => (sizes[i] > most ? put(shapes[i], i, most) : p));
     const missing =
-      Math.max(0, need - lines) * 14 +
+      // (the map gives way before the question of a thread)
+      Math.max(0, need - lines) * 40 +
       Math.max(0, READ * text - wide) * 0.6 +
       Math.max(0, NARROW * text - wide) * 3 +
       (Math.max(0, BARE - mw) + Math.max(0, BARE - mh)) * 4 +
       Math.max(0, 2 - room) * 60;
     const good = (300 * sizes.reduce((a, k) => a + Math.min(k, most), 0)) / sizes.length - missing;
-    return { cols, rows, cell: [w, h], map: [mw, mh], words: { beside, w: wide, lines }, places, good };
+    return {
+      cols,
+      rows,
+      cell: [w, h],
+      map: [mw, mh],
+      words: { beside, w: wide, lines },
+      places,
+      good,
+      least: Math.min(need, 3),
+    };
   };
   const beside = make(true, clamp(w * 0.5, NARROW * text, BROAD * text));
   const under = make(false, Math.min(BROAD * text, w - GAP));
@@ -244,11 +381,14 @@ function crowd(cols: number, rows: number, size: Size, text: number, shapes: Sha
 }
 
 const FIRST: One["does"][] = ["ask", "stuck", "work", "wait", "free"];
-/** Who is seen where not all have room: who waits for the boss, who is stuck, who works. Whoever stands at a task that
+/** Who is seen where not all have room: who waits for the boss, who is stuck, who works at a step, and last who
+ *  is at none. Whoever stands at a task that
  *  asks or is blocked counts like the task, whatever they do. Their order stays as it is. */
-export function seenOf(people: { does: One["does"]; is?: Is }[], room: number) {
-  const rank = ({ does, is }: (typeof people)[number]) =>
-    is === "ask" ? 0 : Math.min(is === "bad" ? 1 : FIRST.length, FIRST.indexOf(does));
+export function seenOf(people: { does: One["does"]; on: boolean; is?: Is }[], room: number) {
+  const rank = ({ does, on, is }: (typeof people)[number]) => {
+    const own = is === "ask" ? 0 : Math.min(is === "bad" ? 1 : FIRST.length, FIRST.indexOf(does));
+    return on || own < 2 ? own : own + FIRST.length;
+  };
   return people
     .map((p, i) => ({ i, rank: rank(p) }))
     .sort((a, b) => a.rank - b.rank)
@@ -308,7 +448,10 @@ function rows(cols: number, rows: number, size: Size, text: number, shapes: Shap
     0.3 * Math.min(BROAD * text, side) -
     8 * Math.max(0, 3 - words.lines) -
     60 * Math.max(0, 2 - words.lines) -
-    3 * Math.max(0, least - side);
+    3 * Math.max(0, least - side) -
+    // (a name and how it stands are read whole in one column rather than cut in two)
+    0.6 * Math.max(0, READ * text - side) -
+    12 * Math.max(0, LITTLE - tall);
   return { cols, rows, cell: [w, h], map: [strip, h - GAP], words, places, good };
 }
 
@@ -334,35 +477,39 @@ export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size
   if (!n) return { places: new Map(), view: VIEW, words: { beside: false, w: BROAD * text, lines: 4 } };
   const order = ordered(shapes, links);
   const first = shapes.map(({ id }) => order.indexOf(id));
-  const search = (of: typeof grid) =>
-    Array.from({ length: Math.min(n, 8) }, (_, i) =>
-      of(i + 1, Math.ceil(n / (i + 1)), size, text, shapes, first, probe),
-    ).reduce((a, b) => (b.good > a.good ? b : a));
-  let [make, best] = [grid, search(grid)];
-  if (n > 1 && !best.whole) {
-    const [w, h] = best.map;
-    const low = size.h < LOW && (w * h < SMALLEST || Math.min(w, h) < SIDE);
-    [make, best] = [crowd, search(crowd)];
-    if (low || Math.min(...best.map) < BARE || best.words.lines < 2) [make, best] = [rows, search(rows)];
-  }
   const here = new Set(shapes.map((s) => s.id));
   const old = [...kept.at].filter(([id]) => here.has(id)).sort((a, b) => a[1] - b[1]);
-  // (another grid only where it is much better: whoever looks for a thread finds it where it was)
-  const same =
-    kept.cols && kept.cols * kept.rows >= n ? make(kept.cols, kept.rows, size, text, shapes, first, probe) : undefined;
-  if (same && same.good > best.good - 0.2 * Math.abs(best.good)) best = same;
-  const cells = new Map<number, number>(best === same ? old : old.map(([id], i) => [id, i]));
-  const taken = new Set(cells.values());
-  let free = 0;
-  for (const id of order) {
-    if (cells.has(id)) continue;
-    while (taken.has(free)) free++;
-    taken.add(free);
-    cells.set(id, free);
+  const settle = (make: typeof grid, spare = 0) => {
+    let best = Array.from({ length: Math.min(n, 8) }, (_, i) =>
+      make(i + 1, Math.ceil(n / (i + 1)), size, text, shapes, first, probe, spare),
+    ).reduce(better);
+    // (another grid only where it is much better: whoever looks for a thread finds it where it was)
+    const same =
+      kept.cols && kept.cols * kept.rows >= n
+        ? make(kept.cols, kept.rows, size, text, shapes, first, probe, spare)
+        : undefined;
+    if (same && !same.whole === !best.whole && same.good > best.good - 0.2 * Math.abs(best.good)) best = same;
+    const cells = new Map<number, number>(best === same ? old : old.map(([id], i) => [id, i]));
+    const taken = new Set(cells.values());
+    let free = 0;
+    for (const id of order) {
+      if (cells.has(id)) continue;
+      while (taken.has(free)) free++;
+      taken.add(free);
+      cells.set(id, free);
+    }
+    const at = shapes.map(({ id }) => cells.get(id)!);
+    return { cells, ...make(best.cols, best.rows, size, text, shapes, at, probe, spare) };
+  };
+  let lot = settle(grid, kept.maps ? 0 : SPARE);
+  const maps = n === 1 || !!lot.whole;
+  if (!maps) {
+    const [w, h] = lot.map;
+    const low = size.h < LOW && (w * h < SMALLEST || Math.min(w, h) < SIDE);
+    lot = settle(crowd);
+    if (low || Math.min(...lot.map) < BAREST || lot.words.lines < lot.least!) lot = settle(rows);
   }
-  Object.assign(kept, { at: cells, cols: best.cols, rows: best.rows });
-
-  const at = shapes.map(({ id }) => cells.get(id)!);
-  const { places, words } = make(best.cols, best.rows, size, text, shapes, at, probe);
+  const { cells, cols, rows: deep, places, words } = lot;
+  Object.assign(kept, { at: cells, cols, rows: deep, maps });
   return { places: new Map(shapes.map(({ id }, i) => [id, places[i]])), view: VIEW, words };
 }

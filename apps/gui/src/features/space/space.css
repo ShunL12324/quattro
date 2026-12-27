@@ -91,6 +91,16 @@
   white-space: normal;
 }
 
+/* (a name before a step lies on its path, which gives way) */
+.space-tag.is-named span {
+  overflow: visible;
+  text-shadow:
+    0 0 2px var(--space-air),
+    0 0 3px var(--space-air),
+    0 0 4px var(--space-air),
+    0 0 5px var(--space-air);
+}
+
 :is(.space-tag, .space-zone, .space-step) [data-is="ask"] {
   font-weight: var(--weight-medium);
   color: var(--warn);
