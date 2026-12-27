@@ -7,58 +7,11 @@
       "count": 1
     }
   },
-  "src/app/ImageViewer.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/app/Palette.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "src/app/Rail.tsx": {
     "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/app/Remote.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/app/Threads.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/changes/ChangesList.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/features/changes/DiffReader.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/features/changes/parse.ts": {
-    "complexity": {
       "count": 1
     }
   },
@@ -71,50 +24,6 @@
     },
     "max-lines-per-function": {
       "count": 2
-    }
-  },
-  "src/features/chat/Composer.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/Decision.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/Failure.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/Files.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/MessageRow.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/chatFind.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/features/chat/chatKeys.ts": {
-    "complexity": {
-      "count": 1
     }
   },
   "src/features/space/arrows.ts": {
