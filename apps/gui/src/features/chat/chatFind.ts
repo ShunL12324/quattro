@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 
 import { errorText, type Message } from "../../lib/api";
 import { chatMessageId } from "../../lib/focus";
+import { isSearchableMessage } from "../../lib/model/messages";
 import { actions, getState } from "../../lib/store";
 
 const SEARCH_PAGE = 500;
@@ -211,7 +212,7 @@ export function filterSearchHits(
 
   const byRow = new Map<number, Message>();
   for (const m of messages) {
-    if (m.kind === "system" || m.kind === "aside") continue;
+    if (!isSearchableMessage(m)) continue;
     if (sender && m.sender !== sender) continue;
     if (lower && !m.text.toLowerCase().includes(lower) && !m.sender.toLowerCase().includes(lower)) continue;
     const rowId = foldedAskId(m, known) ?? m.id;
