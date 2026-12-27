@@ -1218,8 +1218,8 @@ async fn engine_models(Path(engine): Path<String>, Query(q): Query<ModelsQuery>)
 /// An engine's launch setting (a secret's value left out) and the command it gives now
 /// (crate::engine::launch).
 async fn engine_launch(State(app): AppState, Path(engine): Path<String>) -> ApiResult {
-    known_engine(&engine)?;
-    ok(crate::engine::launch::show(&app, &engine).await)
+    let engine = known_engine(&engine)?;
+    ok(crate::engine::launch::show(&app, engine).await)
 }
 
 /// Changes an engine's launch setting once `<executable> --version` answers with it.
@@ -1228,8 +1228,8 @@ async fn engine_launch_change(
     Path(engine): Path<String>,
     Json(change): Json<crate::engine::launch::Change>,
 ) -> ApiResult {
-    known_engine(&engine)?;
-    ok(crate::engine::launch::change(&app, &engine, change).await?)
+    let engine = known_engine(&engine)?;
+    ok(crate::engine::launch::change(&app, engine, change).await?)
 }
 
 /// The command an unsaved setting would give (the app follows the fields as they are typed).
@@ -1238,15 +1238,12 @@ async fn engine_launch_preview(
     Path(engine): Path<String>,
     Json(change): Json<crate::engine::launch::Change>,
 ) -> ApiResult {
-    known_engine(&engine)?;
-    ok(crate::engine::launch::try_change(&app, &engine, change).await?)
+    let engine = known_engine(&engine)?;
+    ok(crate::engine::launch::try_change(&app, engine, change).await?)
 }
 
-fn known_engine(engine: &str) -> anyhow::Result<()> {
-    if !crate::model::ENGINES.contains(&engine) {
-        anyhow::bail!("unknown engine {engine}");
-    }
-    Ok(())
+fn known_engine(engine: &str) -> anyhow::Result<crate::engine::Engine> {
+    crate::engine::Engine::parse(engine).ok_or_else(|| anyhow::anyhow!("unknown engine {engine}"))
 }
 
 #[derive(Deserialize)]
@@ -1758,6 +1755,11 @@ async fn cancel_wakeup(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unknown_engine_in_a_launch_request_keeps_its_error() {
+        assert_eq!(super::known_engine("other").unwrap_err().to_string(), "unknown engine other");
+    }
+
     use super::*;
 
     /// A reader that fell behind is ended (the app then reconnects and loads again), not left

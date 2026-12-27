@@ -13,6 +13,7 @@
 //! One snapshot per engine, sent to the app as `Event::Quota` when it changes and served at
 //! `GET /api/quota`.
 
+use crate::engine::Engine;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -330,10 +331,10 @@ pub(crate) async fn ask(app: &Arc<App>, engine: &str) {
     if app.usage.script(engine).is_some() {
         return;
     }
-    match engine {
-        "codex" => ask_once(app, engine, ask_codex()).await,
-        "agy" => ask_once(app, engine, ask_agy()).await,
-        _ => {}
+    match Engine::parse(engine) {
+        Some(Engine::Codex) => ask_once(app, engine, ask_codex()).await,
+        Some(Engine::Agy) => ask_once(app, engine, ask_agy()).await,
+        Some(Engine::Claude) | None => {}
     }
 }
 
@@ -358,19 +359,23 @@ async fn ask_once(app: &App, engine: &str, query: impl Future<Output = Result<Qu
 /// Asks every engine with a quota that a member uses and runs the user's scripts, and waits for
 /// the answers.
 pub async fn refresh(app: &Arc<App>) {
-    let scripts = crate::model::ENGINES.iter().filter(|e| app.usage.script(e).is_some());
+    let scripts = Engine::names().filter(|e| app.usage.script(e).is_some());
     let scripts = futures_util::future::join_all(scripts.map(|e| crate::usage::check(app, e)));
     tokio::join!(scripts, ask_all(app));
 }
 
 async fn ask_all(app: &Arc<App>) {
     let used = engines_in_use(app);
-    for engine in ["codex", "agy"].into_iter().filter(|e| used.iter().any(|u| u == e)) {
-        if engine == "agy" {
-            // noted as asked now (the pace of the asks after turns counts from here)
-            app.quota.agy_asked_within(Duration::ZERO);
+    for kind in Engine::all().filter(|kind| used.iter().any(|u| u == kind.name())) {
+        match kind {
+            Engine::Claude => continue,
+            Engine::Codex => {}
+            Engine::Agy => {
+                // noted as asked now (the pace of the asks after turns counts from here)
+                app.quota.agy_asked_within(Duration::ZERO);
+            }
         }
-        ask(app, engine).await;
+        ask(app, kind.name()).await;
     }
 }
 

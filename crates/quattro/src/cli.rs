@@ -1115,8 +1115,8 @@ fn urlencode(s: &str) -> String {
 
 fn usage(c: &Client, cmd: &UsageCmd) -> Result<()> {
     let (UsageCmd::Set { engine, .. } | UsageCmd::Check { engine } | UsageCmd::Unset { engine }) = cmd;
-    if !crate::model::ENGINES.contains(&engine.as_str()) {
-        bail!("unknown engine {engine} (use {})", crate::model::ENGINES.join(", "));
+    if crate::engine::Engine::parse(engine).is_none() {
+        bail!("unknown engine {engine} (use {})", crate::engine::Engine::choices());
     }
     let settings: Value = c.json("GET", "/api/usage", None)?;
     let file = PathBuf::from(settings["path"].as_str().context("the daemon is older than this command")?);
