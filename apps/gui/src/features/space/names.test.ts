@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import i18n from "i18next";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 
 import { initI18n, type Locale } from "../../i18n";
+import type { Standing } from "../../lib/threads";
 import { Eye, type View } from "./camera";
 import { arrange, type Memory } from "./layout";
 import { modelOf } from "./model";
@@ -12,6 +13,8 @@ import { arrange as lay, routeOf } from "./plan";
 import { many, type Scene, shop } from "./scenes";
 import type { Now, Thread } from "./things";
 
+// (a window laid out in a hundred sizes takes seconds, and more than the usual five on a busy computer)
+vi.setConfig({ testTimeout: 20_000 });
 beforeAll(async () => {
   await initI18n("en");
   await i18n.loadLanguages("zh-CN");
@@ -145,3 +148,29 @@ it("in a large window people stand on their steps, all of them or nobody, and th
   expect([turns(down), turns(up)], `${down.map(Number).join("")} ${up.map(Number).join("")}`).toEqual([1, 1]);
   expect(down.filter(Boolean).length).toBeGreaterThan(up.filter(Boolean).length);
 });
+
+it.each(["ask", "failed", "stopped", "waits", "bad"] as const)(
+  "a thread without a goal says once that it is: %s",
+  (is) => {
+    const { zones } = modelOf(shop.read, shop.project, shop.forms, null);
+    const names = new Names(document.createElement("div"));
+    names["width"] = (text, px) => 0.53 * px * text.length;
+    const says = {
+      ...say,
+      held: (is: string) => is,
+      state: (standing: string) => (standing === "asks" ? "ask" : standing),
+    };
+    const standing: Standing = is === "ask" ? "asks" : is === "bad" ? "working" : is;
+    const read = (reason: string, who: string) => {
+      const held = { is, says: reason, who: "", at: null, since: "", more: 0 };
+      const zone = { ...zones[0], steps: [], goal: null, standing, held };
+      const told = names.told(zone, routeOf([], false, false, undefined), 300, 4, who, says as unknown as Say);
+      return told.bits.slice(1).map(([, text]) => text);
+    };
+    // (a task somebody reported is news beside the thread's own state)
+    const own = is === "bad" ? ["working"] : [];
+    expect(read("", "")).toEqual([...own, is]);
+    expect(read("Out of room", "")).toEqual([...own, `${is}: Out of room`]);
+    expect(read("", "Mei")).toEqual([is === "bad" ? "working · Mei" : "Mei", is]);
+  },
+);
