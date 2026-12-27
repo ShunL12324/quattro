@@ -10,7 +10,7 @@ import { useForms } from "../../design/helpers";
 import { reduced } from "../../design/motion";
 import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
-import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
+import { focusComposer, goTo } from "../../lib/focus";
 import { askPrompt, fullTime, nameAndTitle, plain, runError, shortWhen, shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
@@ -246,8 +246,9 @@ export function TaskDetail({ card }: { card: Card }) {
       const sep = d.text && !/\s$/.test(d.text) ? " " : "";
       return { text: `${d.text}${sep}#card-${card.id} ` };
     });
-    actions.closeTask();
-    requestAnimationFrame(focusComposer);
+    void goTo(card.group_id).then((arrived) => {
+      if (arrived) requestAnimationFrame(focusComposer);
+    });
   };
 
   const copyId = () => {
@@ -256,9 +257,7 @@ export function TaskDetail({ card }: { card: Card }) {
   };
 
   const jumpToMessage = (messageId: number) => {
-    actions.closeTask();
-    const mounted = document.getElementById(chatMessageId(card.group_id, messageId));
-    void focusChatMessage(card.group_id, messageId, mounted && !reduced() ? "smooth" : "instant");
+    void goTo(card.group_id, messageId);
   };
 
   // Why the task stands still: open boss question, open report (problem / question / sent back / finished),
@@ -732,9 +731,7 @@ function Related({ card, messages, forms }: { card: Card; messages: Message[]; f
             type="button"
             className="task-msg"
             onClick={() => {
-              actions.closeTask();
-              const mounted = document.getElementById(chatMessageId(card.group_id, m.id));
-              void focusChatMessage(card.group_id, m.id, mounted && !reduced() ? "smooth" : "instant");
+              void goTo(card.group_id, m.id);
             }}
           >
             {m.kind !== "system" && <Avatar form={forms[m.sender]} seed={`${card.group_id}:${m.sender}`} size="sm" />}

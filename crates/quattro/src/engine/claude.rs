@@ -209,16 +209,9 @@ fn trust(cwd: &Path) -> Result<()> {
 /// (symbolic links resolved: macOS `/tmp` is `/private/tmp`), Unicode in NFC, `/` on Windows.
 fn trust_keys(cwd: &Path) -> Vec<String> {
     use unicode_normalization::UnicodeNormalization;
-    let real = std::fs::canonicalize(cwd).ok().map(|p| {
-        // Windows: `\\?\C:\x` is `C:\x` to Claude Code (a share `\\?\UNC\h\s` is `\\h\s`)
-        let s = p.to_string_lossy().into_owned();
-        match s.strip_prefix(r"\\?\UNC\") {
-            Some(share) => format!(r"\\{share}"),
-            None => s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s),
-        }
-    });
+    let real = std::fs::canonicalize(cwd).ok().map(|p| crate::app::dunce(&p));
     let mut keys: Vec<String> = Vec::new();
-    for spelling in std::iter::once(cwd.to_string_lossy().into_owned()).chain(real) {
+    for spelling in std::iter::once(crate::app::dunce(cwd)).chain(real) {
         let mut key: String = spelling.nfc().collect();
         if cfg!(windows) {
             key = key.replace('\\', "/");
@@ -250,7 +243,7 @@ fn trust_in(file: &Path, keys: &[String]) -> Result<()> {
     let cfg = if new && !file.exists() { Some(first) } else { with_trust(read_config(file)?, keys)? };
     let Some(cfg) = cfg else { return Ok(()) };
     let tmp = beside(file, ".quattro-tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(&cfg)?)?;
+    crate::auth::write_private(&tmp, &serde_json::to_vec_pretty(&cfg)?)?;
     // (Windows refuses the rename while Claude Code has the file open)
     patiently(|| std::fs::rename(&tmp, file))?;
     Ok(())
@@ -423,7 +416,7 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
     let text = serde_json::to_string_pretty(&settings)?;
     let changed = std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str());
     if changed {
-        std::fs::write(&file, text)?;
+        crate::auth::write_private(&file, text.as_bytes())?;
     }
     Ok((file, changed))
 }
@@ -1460,6 +1453,9 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
             }
             if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
                 seen.error = text_of(&v).map(|t| t.trim().to_string());
+            } else if str_at(&v, "/type") == Some("assistant") && str_at(&v, "/message/model") != Some("<synthetic>") {
+                // the model goes on: the error is behind it
+                seen.error = None;
             }
         }
     }
@@ -1773,7 +1769,10 @@ mod tests {
                 let all: Vec<String> = lines[..n].iter().map(Value::to_string).collect();
                 std::fs::write(&path, all.join("\n") + "\n").unwrap();
                 assert!(catch_up(&ctx, &Some(path.clone()), &mut offset, &mut out, &mut seen));
+                // the error counts until the model goes on
+                assert_eq!(seen.error.is_some(), n == 6);
             }
+            assert_eq!(ending(&seen, SETTLE, false, || true), Some(None), "it ended well");
         })
         .await;
         assert_eq!(kept, ["I look at the parser first.\nThen its tests.", "The last line is dropped."]);

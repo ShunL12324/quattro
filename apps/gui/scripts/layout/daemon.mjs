@@ -63,71 +63,137 @@ export function freePort() {
   });
 }
 
+/** Builds the PowerShell command that stops processes referencing `tag`, excluding itself ($PID). */
+export function windowsCleanupCommand(tag) {
+  return (
+    `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains('${tag}') } | ` +
+    "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+  );
+}
+
+/** Builds an isolated environment for a throwaway daemon without any inherited QUATTRO_* variables. */
+export function daemonEnv(home, port, baseEnv = process.env) {
+  const env = Object.fromEntries(Object.entries(baseEnv).filter(([k]) => !/^QUATTRO_/i.test(k)));
+  env.QUATTRO_HOME = home;
+  env.QUATTRO_PORT = String(port);
+  return env;
+}
+
+/** Removes `home` with retries for brief Windows file locks, reporting if it still cannot be removed. */
+export function removeHome(
+  home,
+  {
+    attempts = 20,
+    delayMs = 150,
+    rm = (p) => fs.rmSync(p, { recursive: true, force: true }),
+    wait = (ms) => execFileSync(process.execPath, ["-e", `setTimeout(()=>{},${ms})`]),
+    report = (msg) => console.error(msg),
+  } = {},
+) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      rm(home);
+      return true;
+    } catch (e) {
+      lastErr = e;
+      if (i + 1 < attempts) wait(delayMs);
+    }
+  }
+  report(`failed to remove temporary daemon home ${home}: ${lastErr?.code ?? lastErr?.message ?? String(lastErr)}`);
+  return false;
+}
+
 /** Ends every process whose command line names `home` (the engine sessions its daemon started: their
  *  settings, temp and work folders are all in it). Not this script: its command line does not. */
 function endSessions(home) {
   const tag = path.basename(home);
   if (process.platform === "win32") {
-    const ps =
-      `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${tag}') } | ` +
-      "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
-    spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { stdio: "ignore", timeout: 30000 });
+    spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", windowsCleanupCommand(tag)], {
+      stdio: "ignore",
+      timeout: 30000,
+    });
   } else {
     spawnSync("pkill", ["-f", tag], { stdio: "ignore", timeout: 30000 });
   }
 }
 
-export async function startDaemon(bin) {
+function readLogTail(logPath) {
+  try {
+    const text = fs.readFileSync(logPath, "utf8").trim();
+    return text ? `\n${text.slice(-500)}` : "";
+  } catch {
+    return "";
+  }
+}
+
+export async function startDaemon(bin, { timeoutMs = 10_000 } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "quattro-layout-"));
-  const port = await freePort();
-  // a copy of the binary, so the installed one can still be replaced by an update meanwhile
-  const copy = path.join(home, exe);
-  fs.copyFileSync(bin, copy);
-  const env = { ...process.env, QUATTRO_HOME: home, QUATTRO_PORT: String(port) };
-  for (const k of ["QUATTRO_URL", "QUATTRO_TOKEN", "QUATTRO_GROUP", "QUATTRO_MEMBER"]) delete env[k];
-  const log = fs.openSync(path.join(home, "daemon.out"), "w");
-  const child = spawn(copy, ["daemon", "--port", String(port), "--max-running", "0"], {
-    env,
-    stdio: ["ignore", log, log],
-  });
-  const url = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`${url}/api/health`)).ok) break;
-    } catch {
-      /* not up yet */
-    }
-    if (child.exitCode !== null) throw new Error(`daemon exited: see ${home}/daemon.out`);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  const tokenFile = path.join(home, "token");
-  if (!fs.existsSync(tokenFile)) {
-    child.kill();
-    throw new Error(`${bin} wrote no token: too old for this app? (see ${home}/daemon.out)`);
-  }
-  const token = fs.readFileSync(tokenFile, "utf8").trim();
-  /** Runs the CLI against this daemon as `member` ("boss" for the boss). */
-  const cli = (member, args) =>
-    execFileSync(copy, args, { env: { ...env, QUATTRO_MEMBER: member }, encoding: "utf8" }).trim();
+  const logPath = path.join(home, "daemon.out");
+  let child;
   let stopped = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
     process.off("exit", stop);
-    child.kill();
+    try {
+      child?.kill();
+    } catch {
+      /* already exited */
+    }
     endSessions(home);
     // the daemon may hold its files a moment after it exits (Windows)
-    for (let i = 0; i < 20; i++) {
-      try {
-        fs.rmSync(home, { recursive: true, force: true });
-        return;
-      } catch {
-        execFileSync(process.execPath, ["-e", "setTimeout(()=>{},150)"]);
-      }
-    }
+    removeHome(home);
   };
-  // stopped however this script ends: an uncaught error and Ctrl+C end it through `exit`
-  process.on("exit", stop);
-  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => process.exit(130));
-  return { home, port, url, token, cli, stop };
+  try {
+    const port = await freePort();
+    // a copy of the binary, so the installed one can still be replaced by an update meanwhile
+    const copy = path.join(home, exe);
+    fs.copyFileSync(bin, copy);
+    const env = daemonEnv(home, port);
+    const log = fs.openSync(logPath, "w");
+    try {
+      child = spawn(copy, ["daemon", "--port", String(port), "--max-running", "0"], {
+        env,
+        stdio: ["ignore", log, log],
+      });
+    } finally {
+      fs.closeSync(log);
+    }
+    let spawnErr;
+    child.on("error", (err) => {
+      spawnErr = err;
+    });
+    const url = `http://127.0.0.1:${port}`;
+    const deadline = Date.now() + timeoutMs;
+    let healthy = false;
+    while (Date.now() < deadline) {
+      if (spawnErr) throw new Error(`daemon failed to spawn: ${spawnErr.message}`);
+      try {
+        if ((await fetch(`${url}/api/health`)).ok) {
+          healthy = true;
+          break;
+        }
+      } catch {
+        /* not up yet */
+      }
+      if (child.exitCode !== null) throw new Error(`daemon exited (${child.exitCode})${readLogTail(logPath)}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (!healthy) throw new Error(`daemon did not become healthy on :${port}${readLogTail(logPath)}`);
+    const tokenFile = path.join(home, "token");
+    if (!fs.existsSync(tokenFile))
+      throw new Error(`${bin} wrote no token: too old for this app?${readLogTail(logPath)}`);
+    const token = fs.readFileSync(tokenFile, "utf8").trim();
+    /** Runs the CLI against this daemon as `member` ("boss" for the boss). */
+    const cli = (member, args) =>
+      execFileSync(copy, args, { env: { ...env, QUATTRO_MEMBER: member }, encoding: "utf8" }).trim();
+    // stopped however this script ends: an uncaught error and Ctrl+C end it through `exit`
+    process.on("exit", stop);
+    for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => process.exit(130));
+    return { home, port, url, token, cli, stop };
+  } catch (err) {
+    stop();
+    throw err;
+  }
 }

@@ -392,7 +392,13 @@ fn same(a: &Path, b: &Path) -> bool {
 
 /// One spelling per directory (canonical, without Windows' `\\?\` prefix), so paths compare reliably.
 fn canon(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).map(|c| PathBuf::from(crate::app::dunce(&c))).unwrap_or_else(|_| p.to_path_buf())
+    match std::fs::canonicalize(p) {
+        Ok(c) => {
+            let plain = PathBuf::from(crate::app::dunce(&c));
+            if plain.exists() { plain } else { c }
+        }
+        Err(_) => PathBuf::from(crate::app::dunce(p)),
+    }
 }
 
 struct Checkout {
@@ -1072,9 +1078,13 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf], old: &RootMemo) -> (Root
     let name = if r.kind == "worktree" {
         branch.clone()
     } else {
-        match r.path.strip_prefix(dir) {
+        match r.path.strip_prefix(canon(dir)).or_else(|_| r.path.strip_prefix(dir)) {
             Ok(rel) if !rel.as_os_str().is_empty() => rel.to_string_lossy().replace('\\', "/"),
-            Ok(_) => dir.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            Ok(_) => dir
+                .file_name()
+                .or_else(|| r.path.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| crate::app::dunce(&r.path)),
             Err(_) => crate::app::dunce(&r.path),
         }
     };
@@ -1233,21 +1243,24 @@ pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<Di
         let repo = git2::Repository::open(&repo)?;
         base(&repo, &branch(&repo)?, main)
     };
+    let read_diff = |args: &[&str]| {
+        if file.is_some() { git(&repo, &[&["--literal-pathspecs"][..], args].concat()) } else { git(&repo, args) }
+    };
     let text = match what {
         "working" | "changed" => {
             let from = if what == "changed" { compared()?.1.to_string() } else { "HEAD".into() };
             let untracked = match file {
                 Some(f) => {
-                    !git(&repo, &["status", "--porcelain", "--untracked-files=all", "--", f])?.trim().is_empty()
-                        && git(&repo, &["ls-files", "--error-unmatch", "--", f]).is_err()
+                    !read_diff(&["status", "--porcelain", "--untracked-files=all", "--", f])?.trim().is_empty()
+                        && read_diff(&["ls-files", "--error-unmatch", "--", f]).is_err()
                 }
                 None => false,
             };
             match (file, untracked) {
-                (Some(f), true) => git(&repo, &["diff", "--no-color", "--no-index", "--", null_path(), f])?,
-                (Some(f), false) => git(&repo, &["diff", "--no-color", &from, "--", f])
-                    .or_else(|_| git(&repo, &["diff", "--no-color", "--cached", "--", f]))?,
-                (None, _) => git(&repo, &["diff", "--no-color", &from])?,
+                (Some(f), true) => read_diff(&["diff", "--no-color", "--no-index", "--", null_path(), f])?,
+                (Some(f), false) => read_diff(&["diff", "--no-color", &from, "--", f])
+                    .or_else(|_| read_diff(&["diff", "--no-color", "--cached", "--", f]))?,
+                (None, _) => read_diff(&["diff", "--no-color", &from])?,
             }
         }
         "ahead" => {
@@ -1257,14 +1270,14 @@ pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<Di
             if let Some(f) = file {
                 args.extend(["--", f]);
             }
-            git(&repo, &args)?
+            read_diff(&args)?
         }
         sha if sha.len() >= 4 && sha.len() <= 40 && sha.chars().all(|c| c.is_ascii_hexdigit()) => {
             let mut args = vec!["show", "--no-color", "--format=%h %s%n%an · %cr%n", sha];
             if let Some(f) = file {
                 args.extend(["--", f]);
             }
-            git(&repo, &args)?
+            read_diff(&args)?
         }
         _ => bail!("unknown diff {what:?}"),
     };
@@ -1641,6 +1654,39 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "one\n").unwrap();
         run(dir, &["add", "."]);
         run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
+    }
+
+    #[test]
+    fn diffs_use_the_exact_filename() {
+        let home = tempfile::tempdir().unwrap();
+        let main = home.path().join("project");
+        let work = home.path().join("feature");
+        repo(&main);
+        run(&main, &["worktree", "add", "-qb", "work", work.to_str().unwrap()]);
+        let root = crate::app::dunce(&work);
+        let file = "[id].txt";
+        let write = |name, body| std::fs::write(work.join(name), body).unwrap();
+        let commit = || {
+            run(&work, &["add", "."]);
+            run(&work, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "change"]);
+        };
+        write("i.txt", "other\n");
+        commit();
+        write("i.txt", "unrelated\n");
+        write(file, "selected\n");
+        let check = |what, added| {
+            let output = diff(&main, &root, what, Some(file)).unwrap().text;
+            assert!(output.contains(added) && !output.contains("unrelated"), "{output}");
+        };
+        check("working", "+selected");
+        commit();
+        let head = git(&work, &["rev-parse", "HEAD"]).unwrap();
+        check(head.trim(), "+selected");
+        check("ahead", "+selected");
+        write(file, "updated\n");
+        write("i.txt", "unrelated again\n");
+        check("working", "+updated");
+        check("changed", "+updated");
     }
 
     #[test]
@@ -2252,6 +2298,31 @@ mod tests {
         let err =
             format!("{:#}", graph(&top, Some("/somewhere/else"), None, None, &card_owners, &members).unwrap_err());
         assert_eq!(err, "not one of this project's repositories");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn extended_paths_discover_repositories_and_preserve_unc_shares() {
+        let base = std::env::temp_dir().join(format!("quattro-extended-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let top = base.join("app");
+        let nested = top.join("sub");
+        repo(&top);
+        repo(&nested);
+
+        let extended = std::fs::canonicalize(&top).unwrap();
+        let (found, more) = discover(&extended);
+        assert_eq!(more, 0);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].path, PathBuf::from(crate::app::dunce(&extended)));
+        assert_eq!(found[1].path, PathBuf::from(crate::app::dunce(&std::fs::canonicalize(&nested).unwrap())));
+
+        let g = graph(&extended, None, Some(5), None, &HashMap::new(), &HashSet::new()).unwrap();
+        assert_eq!(g.roots.len(), 2);
+        assert_eq!(g.roots[0].name, "app");
+        assert_eq!(g.roots[1].name, "sub");
+        assert_eq!(crate::app::dunce(Path::new(r"\\?\UNC\server\share\repo")), r"\\server\share\repo");
+
         let _ = std::fs::remove_dir_all(&base);
     }
 }

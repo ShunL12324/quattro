@@ -63,6 +63,10 @@
   flex-direction: column;
 }
 
+.tree-note > .pane-state {
+  padding-inline: 0 var(--row-pad);
+}
+
 /* the rows (a folder, a file, a changed file, a commit), the tree and a file's kind: the kit's .file,
  * .tree-row and .kind (design/css/files.css) */
 

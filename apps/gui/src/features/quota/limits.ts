@@ -5,13 +5,18 @@ import { type Engine } from "../../lib/api";
 import { hhmm } from "../../lib/format";
 import { useStore } from "../../lib/store";
 
-/** When a window resets: "22:30" today, "周一 08:00" within a week, "12/22 08:00" after that. */
-export function resetText(iso: string, now = Date.now()) {
+/** When a window resets: "22:30" today, "周一 08:00" within a week, "12/22 08:00" after that; null once passed. */
+export function resetText(iso: string, now = Date.now()): string | null {
   const at = new Date(iso);
+  const ms = at.getTime() - now;
+  if (!Number.isFinite(ms) || ms <= 0) return null;
   const locale = currentLocale();
   const time = hhmm(iso);
-  const days = (at.getTime() - now) / 86_400_000;
-  if (days < 1 && at.getDate() === new Date(now).getDate()) return time;
+  const days = ms / 86_400_000;
+  const today = new Date(now);
+  const sameDay =
+    at.getFullYear() === today.getFullYear() && at.getMonth() === today.getMonth() && at.getDate() === today.getDate();
+  if (sameDay) return time;
   if (days < 6) return `${at.toLocaleDateString(locale, { weekday: "short" })} ${time}`;
   return `${at.toLocaleDateString(locale, { month: "numeric", day: "numeric" })} ${time}`;
 }
