@@ -8,7 +8,7 @@ import { type LocalePref, setLocalePref } from "../i18n";
 import { alertsBoss, callsBoss, type MessageKind } from "./model/messages";
 
 export type ThemePref = "dark" | "paper" | "system";
-export type MotionPref = "full" | "reduce";
+type MotionPref = "full" | "reduce";
 export type NotifyPref = "all" | "mentions" | "mute";
 
 export const UI_SIZE_MIN = 12;
