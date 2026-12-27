@@ -123,6 +123,7 @@ export const SCREENS = [
     name: "finished tasks",
     async go(w) {
       await w.click(at(w, HEADQUARTERS));
+      await panel(w);
       await w.click(at(w, ".tasks-view .quiet-line"));
     },
   },
@@ -508,7 +509,7 @@ export const MOMENTS = [
     name: "A tab is chosen",
     seconds: 4,
     async go(w) {
-      for (const name of ["Changes", "Knowledge", "Tasks"]) {
+      for (const name of ["Files", "Knowledge", "Changes"]) {
         await w.click(tab(w, name));
         await w.run(0.7);
       }
