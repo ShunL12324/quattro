@@ -17,7 +17,7 @@ import {
   Vector3,
 } from "three";
 
-import { ARM, EYE, FACE, HIP, type Joint, JOINTS, KNOWN, NECK, shapeOf, SHOULDER, sizeOf } from "./figures-made";
+import { ARM, EYE, FACE, HIP, type Joint, JOINTS, KNOWN, LARGE, NECK, shapeOf, SHOULDER, sizeOf } from "./figures-made";
 
 /**
  * What somebody does. `ask` waits for the boss, `stuck` cannot go on, `wait` waits for somebody else, `hand` has handed
@@ -146,7 +146,7 @@ const DOING: Record<Act, Doing> = {
     },
   },
   ask: {
-    pose: { turn: 0, tilt: -0.07, ax: 0.38, ay: 0.4, az: 0.06, bx: -0.4, by: 0.17, bz: 0.17, sign: 1 },
+    pose: { turn: 0, tilt: -0.07, ax: 0.42, ay: 0.4, az: 0.06, bx: -0.4, by: 0.17, bz: 0.17, sign: 1 },
     face: "glad",
     lasts: WAVE,
     move(p, t) {
@@ -180,12 +180,12 @@ const DOING: Record<Act, Doing> = {
       look: 0.3,
       nod: 0.1,
       tilt: -0.1,
-      ax: 0.07,
-      ay: 0.06,
-      az: 0.18,
-      bx: -0.07,
-      by: 0.06,
-      bz: 0.18,
+      ax: 0.15,
+      ay: 0.14,
+      az: 0.19,
+      bx: -0.15,
+      by: 0.14,
+      bz: 0.19,
       ex: 0.02,
       ey: -0.02,
       glass: 1,
@@ -197,7 +197,7 @@ const DOING: Record<Act, Doing> = {
     face: "glad",
   },
   cheer: {
-    pose: { turn: 0, nod: -0.1, ax: 0.36, ay: 0.43, az: 0.03, bx: -0.36, by: 0.43, bz: 0.03 },
+    pose: { turn: 0, nod: -0.1, ax: 0.41, ay: 0.42, az: 0.03, bx: -0.41, by: 0.42, bz: 0.03 },
     face: "glad",
     lasts: CHEER,
     move(p, t) {
@@ -285,6 +285,7 @@ class Figure {
     j.head.add(j.eyes, j.glad, j.shut, j.brows);
     for (const k of JOINTS) if (!j[k].parent) this.mesh.add(j[k]);
     j.head.position.y = NECK - HIP;
+    j.head.scale.setScalar(LARGE);
     for (const k of ["eyes", "glad", "shut", "brows"] as const) j[k].position.y = FACE;
     j.armA.position.set(SHOULDER[0], SHOULDER[1] - HIP, 0);
     j.armB.position.set(-SHOULDER[0], SHOULDER[1] - HIP, 0);
@@ -456,11 +457,23 @@ function cloth(air: { value: number }, fog: { value: Color }) {
         "#include <roughnessmap_fragment>",
         "float roughnessFactor = vLook.a > 0.25 && vLook.a < 0.75 ? 0.22 : roughness;",
       )
-      // light goes a little way into cloth: the edges stay bright instead of falling dark
+      // Cloth has a light of its own: the lights of the map together are brighter than white, and a colour that is cut
+      // off there turns garish. Here a colour is at most itself; away from the light it gets deeper, not grey. The edge
+      // stands out from the ground: brighter on a dark one, darker on a bright one.
       .replace(
         "#include <opaque_fragment>",
         `float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
-        outgoingLight += diffuseColor.rgb * (0.04 + 0.32 * edge * edge * edge);
+        edge *= edge * edge;
+        if (vLook.a < 0.25) {
+          vec3 own = diffuseColor.rgb;
+          float key = saturate(dot(normal, directionalLights[0].direction) * 0.62 + 0.38);
+          float sky = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) * 0.5 + 0.5;
+          float lit = key * 0.62 + sky * 0.38;
+          vec3 deep = own * mix(vec3(0.34, 0.36, 0.46), own, 0.3);
+          outgoingLight = mix(deep, own, smoothstep(0.1, 0.94, lit));
+          outgoingLight = mix(outgoingLight, vec3(1.0), 0.14 * smoothstep(0.76, 1.0, lit));
+          outgoingLight *= 1.0 + edge * mix(0.4, -0.2, smoothstep(0.1, 0.7, uFog.g));
+        } else outgoingLight += diffuseColor.rgb * (0.04 + 0.32 * edge);
         if (vLook.a > 0.75) outgoingLight = vLook.rgb;
         outgoingLight = mix(outgoingLight, uFog, uAir);
         #include <opaque_fragment>`,

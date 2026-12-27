@@ -33,15 +33,17 @@ export type Joint = (typeof JOINTS)[number];
 
 /** Where the joints are when somebody just stands. */
 export const HIP = 0.12;
-export const NECK = 0.42;
-export const SHOULDER = [0.125, 0.37] as const;
-export const ARM = 0.17;
+export const NECK = 0.4;
+export const SHOULDER = [0.145, 0.345] as const;
+export const ARM = 0.15;
 /** The middle of the head above the neck. */
 export const FACE = 0.27;
+/** How much larger a head is than it was modelled. */
+export const LARGE = 1.08;
 
 // (materials of a picture, not colours of the interface; yellow and red are only for "needs you" and "stuck")
 const INK = "#23262e";
-const GLASS = "#20242e";
+const GLASS = "#252a38";
 const LIT = "#f3faff";
 const WHITE = "#ffffff";
 const PAPER = "#f4f7fb";
@@ -63,18 +65,18 @@ interface Look {
   tall?: number;
 }
 const LOOKS: Record<string, Look> = {
-  lin: { color: "#b4bfd6", light: "#dfe6f2" },
-  dawei: { color: "#94bfe0", light: "#cfe4f4", second: "#5f8fbd", wide: 1.08 },
-  xiaoyu: { color: "#8ddbb2", light: "#cdf2de", tall: 0.95 },
-  hao: { color: "#f3c3a6", light: "#fbe3d5", second: "#74b87c", tall: 1.02 },
-  chen: { color: "#b5a2e2", light: "#dfd5f6", second: "#8571bd", wide: 1.05, tall: 0.97 },
-  yan: { color: "#d9a5dc", light: "#f1d8f2" },
-  mei: { color: "#e9edf5", light: "#c4cfe0" },
-  jun: { color: "#7f89ad", light: "#c9d0e4" },
-  tao: { color: "#8fd5e6", light: "#d2f0f6", second: "#4d9fc0", wide: 1.05 },
-  rui: { color: "#f2b8d8", light: "#fbdfee", tall: 0.95 },
-  bo: { color: "#6f9a97", light: "#b5d0cc", second: "#e6ddd0", wide: 1.1, tall: 1.02 },
-  fang: { color: "#4fb8ab", light: "#b3e4dd", second: "#e3efee" },
+  lin: { color: "#becae0", light: "#e4eaf4" },
+  dawei: { color: "#a2c6e6", light: "#d6e7f6", second: "#628cba", wide: 1.08 },
+  xiaoyu: { color: "#a6dcc4", light: "#d8f1e6", tall: 0.95 },
+  hao: { color: "#f1d0bb", light: "#fbeae0", second: "#83ba8b", tall: 1.02 },
+  chen: { color: "#bab4e2", light: "#e3e1f5", second: "#8a83bd", wide: 1.05, tall: 0.97 },
+  yan: { color: "#d6bee1", light: "#f1e6f5" },
+  mei: { color: "#eef1f7", light: "#c6d1e1" },
+  jun: { color: "#8893b8", light: "#cdd5e7" },
+  tao: { color: "#a4d8e6", light: "#daf0f6", second: "#5fa4bf", wide: 1.05 },
+  rui: { color: "#eec0cd", light: "#fae6ec", tall: 0.95 },
+  bo: { color: "#7da5a3", light: "#bfd7d4", second: "#e8e1d6", wide: 1.1, tall: 1.02 },
+  fang: { color: "#6dc0b5", light: "#c2e6e1", second: "#e8f2f1" },
 };
 export const KNOWN = Object.keys(LOOKS);
 
@@ -146,8 +148,11 @@ function slab(w: number, h: number, d: number, r: number) {
 
 // ---- the body
 
-const girth = (y: number) =>
-  y < 0.18 ? 0.185 * Math.sqrt(Math.max(0, 1 - ((0.18 - y) / 0.135) ** 2)) : 0.185 - 0.07 * smooth(0.18, 0.47, y);
+/** Round and full, as wide at the shoulders as a head needs it: a body that runs out thin looks like a tail. */
+const girth = (y: number) => {
+  const k = (y - 0.215) / (y < 0.215 ? 0.17 : 0.25);
+  return 0.215 * Math.pow(Math.max(0, 1 - Math.abs(k) ** 2.3), 1 / 2.3);
+};
 
 function body(m: Made, l: Look) {
   const wide = l.wide ?? 1;
@@ -156,15 +161,15 @@ function body(m: Made, l: Look) {
     return new Vector2(Math.max(0.001, girth(y)), y - HIP);
   });
   const bean = new LatheGeometry(points, 28).scale(wide, 1, wide * 0.92);
-  m.add("body", l.color, bean, "matt", (y) => 0.34 * smooth(0.22, 0.31, y));
+  m.add("body", l.color, bean, "matt", (y) => 0.3 * smooth(0.18, 0.29, y));
   for (const [arm, hand, leg] of [
     ["armA", "handA", "legA"],
     ["armB", "handB", "legB"],
   ] as const) {
-    m.add(arm, l.color, new CapsuleGeometry(0.06, ARM - 0.02, 5, 12).translate(0, 0.01 - ARM / 2, 0));
-    m.add(hand, l.light, ball([0.066, 0.066, 0.066], [0, 0, 0], 18));
-    m.add(leg, l.color, new CapsuleGeometry(0.06, 0.03, 4, 12).translate(0, -0.03, 0));
-    m.add(leg, l.light, ball([0.07, 0.046, 0.095], [0, -HIP + 0.046, 0.026], 14));
+    m.add(arm, l.color, new CapsuleGeometry(0.066, ARM - 0.02, 5, 12).translate(0, 0.01 - ARM / 2, 0));
+    m.add(hand, l.light, ball([0.072, 0.07, 0.072], [0, 0, 0], 18));
+    m.add(leg, l.color, new CapsuleGeometry(0.068, 0.02, 4, 12).translate(0, -0.03, 0));
+    m.add(leg, l.light, ball([0.08, 0.052, 0.1], [0, -HIP + 0.052, 0.026], 14));
   }
 }
 
@@ -176,7 +181,7 @@ const glass = (x: number, y: number) => {
   return MASK.z + rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - ((y - MASK.y) / ry) ** 2));
 };
 /** Where an eye is, from the middle of the head. */
-export const EYE = [0.094, -0.02] as const;
+export const EYE = [0.102, -0.03] as const;
 const bow = (s: number, up: number): Spot[] =>
   [-1, -0.6, 0, 0.6, 1].map((t) => {
     const [x, y] = [s * EYE[0] + t * 0.054, EYE[1] + up * (0.5 - t * t)];
@@ -233,7 +238,7 @@ function head(m: Made, figure: string, l: Look) {
   m.add("head", "#6d7689", cord(shine, 0.011), "lit");
   for (const s of [-1, 1]) {
     const [x, y] = [s * EYE[0], EYE[1]];
-    m.add("eyes", LIT, ball([0.05, 0.072, 0.018], [x, y, glass(x, y)], 18), "lit");
+    m.add("eyes", LIT, ball([0.06, 0.07, 0.018], [x, y, glass(x, y)], 20), "lit");
     m.add("glad", LIT, cord(bow(s, 0.066), 0.0195), "lit");
     m.add("shut", LIT, cord(bow(s, -0.042), 0.0175), "lit");
     // (high towards the middle: worried)
