@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
-use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, parse_json, str_at};
+use super::{Activity, Mail, Outcome, Progress, TurnCtx, command_running, edited_files, log, parse_json, str_at};
 use crate::model::{ContextUse, TokenReport, Usage};
 
 /// How often the session's status and transcript are read while a turn runs.
@@ -1068,20 +1068,17 @@ async fn wake_within(ctx: &TurnCtx<'_>, session: &str, text: &str, waits: [Durat
 async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: bool, left: Option<&Value>) -> Outcome {
     let mut out = Outcome::default();
     let started = Instant::now();
+    let mail = |key: &str| left.map(|a| super::mail_in(a, key)).unwrap_or_default();
     let left = |key: &str| left.and_then(|a| a.get(key));
-    let texts = |key: &str| -> Vec<String> {
-        let all = left(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-        all.iter().filter_map(Value::as_str).map(String::from).collect()
-    };
     let mut seen = Seen {
         working,
         ended: left("ended").and_then(Value::as_bool) == Some(true),
         starting: left("starting").and_then(Value::as_bool) == Some(true),
-        on_the_way: texts("on_the_way"),
+        on_the_way: mail("on_the_way"),
         ..Seen::default()
     };
     // messages that found no process to take them
-    let mut held = texts("held");
+    let mut held = mail("held");
     // the session's process, and whether it went away during the turn
     let mut process = left("pid").and_then(Value::as_u64).or_else(|| live(session).map(|l| l.pid));
     let mut broke = left("broke").and_then(Value::as_bool) == Some(true);
@@ -1090,7 +1087,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
     // what the next daemon needs to follow on, reported whenever it changes
     let handoff = ctx.handoff;
     let mut last_handoff = None;
-    let mut report = |offset: u64, seen: &Seen, pid: Option<u64>, broke: bool, held: &[String]| {
+    let mut report = |offset: u64, seen: &Seen, pid: Option<u64>, broke: bool, held: &[Mail]| {
         let state = json!({
             "session": session, "offset": offset, "working": seen.working, "ended": seen.ended,
             "pid": pid, "broke": broke, "held": held, "on_the_way": seen.on_the_way,
@@ -1129,15 +1126,15 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                 out.stopped = true;
                 return out;
             }
-            Some(text) = incoming => {
-                log(ctx.log, &format!("--- live input ---\n{text}"));
+            Some(mail) = incoming => {
+                log(ctx.log, &format!("--- live input ---\n{}", mail.text));
                 // the message belongs to this run now: the session gets it, once it is there again
                 // (after those that wait already)
-                if !seen.starting && held.is_empty() && hand_over(session, &text).await {
-                    seen.on_the_way.push(text);
+                if !seen.starting && held.is_empty() && hand_over(session, &mail.text).await {
+                    seen.on_the_way.push(mail);
                 } else {
                     log(ctx.log, "--- the session cannot take it yet: the message waits ---");
-                    held.push(text);
+                    held.push(mail);
                 }
                 report(offset, &seen, process, broke, &held);
                 idle_since = None;
@@ -1245,8 +1242,8 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                         seen.working = true;
                         idle_since = None;
                         // back at work: it takes what was held for it on the way
-                        while let Some(text) = held.first().filter(|_| !seen.starting) {
-                            if !hand_over(session, text).await {
+                        while let Some(mail) = held.first().filter(|_| !seen.starting) {
+                            if !hand_over(session, &mail.text).await {
                                 break;
                             }
                             seen.on_the_way.push(held.remove(0));
@@ -1291,7 +1288,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                 // handed to a session that was going down (stopped just before): wake it with the message
                 if !seen.working && !rewoken && started.elapsed() > REWAKE && process.is_none() {
                     rewoken = true;
-                    held.retain(|text| text != ctx.prompt);
+                    held.retain(|mail| mail.text != ctx.prompt);
                     log(ctx.log, "--- the session went away before taking the message; waking it ---");
                     if let Err(e) = wake(ctx, session, ctx.prompt).await {
                         out.error = Some(format!("{e:#}"));
@@ -1336,7 +1333,7 @@ struct Seen {
     /// It said its last: nothing after it is left to do.
     ended: bool,
     /// Messages written to its inbox that its conversation does not show yet.
-    on_the_way: Vec<String>,
+    on_the_way: Vec<Mail>,
     /// The last API error the transcript showed.
     error: Option<String>,
     /// Tool calls started and not answered yet (by id).
@@ -1444,7 +1441,7 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
             seen.ended = ends(&v, seen.ended);
             if let Some(message) = message_of(&v) {
                 seen.starting = false;
-                seen.on_the_way.retain(|text| !holds(&message, text));
+                seen.on_the_way.extract_if(.., |mail| holds(&message, &mail.text)).for_each(|mail| (ctx.taken)(&mail));
             }
             for (name, input) in tool_calls(&v) {
                 (ctx.step)(edited_files(name, input));
@@ -1479,16 +1476,17 @@ async fn hand_over(session: &str, text: &str) -> bool {
 
 /// The turn is ending with messages held for a process that was gone: the session goes on with them
 /// (true), woken when it is not there.
-async fn give_held(ctx: &TurnCtx<'_>, session: &str, held: &mut Vec<String>, seen: &mut Seen) -> Result<bool> {
+async fn give_held(ctx: &TurnCtx<'_>, session: &str, held: &mut Vec<Mail>, seen: &mut Seen) -> Result<bool> {
     if held.is_empty() {
         return Ok(false);
     }
-    let text = held.join("\n\n");
+    let text = held.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
     if hand_over(session, &text).await {
         seen.on_the_way.append(held);
     } else {
+        // (it starts with them: they may be in a file its conversation only names)
         wake(ctx, session, &text).await?;
-        held.clear();
+        held.drain(..).for_each(|mail| (ctx.taken)(&mail));
     }
     seen.ended = false;
     Ok(true)
@@ -1499,20 +1497,20 @@ async fn give_held(ctx: &TurnCtx<'_>, session: &str, held: &mut Vec<String>, see
 async fn take_late(
     ctx: &TurnCtx<'_>,
     session: &str,
-    live_rx: &mut Option<&mut tokio::sync::mpsc::UnboundedReceiver<String>>,
-    held: &mut Vec<String>,
+    live_rx: &mut Option<&mut tokio::sync::mpsc::UnboundedReceiver<Mail>>,
+    held: &mut Vec<Mail>,
     seen: &mut Seen,
 ) -> bool {
     let Some(rx) = live_rx.as_mut() else { return false };
     rx.close();
     let mut more = false;
-    while let Ok(text) = rx.try_recv() {
-        log(ctx.log, &format!("--- live input ---\n{text}"));
-        if held.is_empty() && hand_over(session, &text).await {
-            seen.on_the_way.push(text);
+    while let Ok(mail) = rx.try_recv() {
+        log(ctx.log, &format!("--- live input ---\n{}", mail.text));
+        if held.is_empty() && hand_over(session, &mail.text).await {
+            seen.on_the_way.push(mail);
             more = true;
         } else {
-            held.push(text);
+            held.push(mail);
         }
     }
     more
@@ -2144,6 +2142,35 @@ mod tests {
         }
     }
 
+    /// One the session never takes keeps the turn from ending only so long, and is not reported taken:
+    /// it goes to the next turn. One it took is, once.
+    #[tokio::test]
+    async fn only_what_the_conversation_shows_is_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let (sessions, projects) = (dir.path().join("sessions"), dir.path().join("projects").join("p"));
+        std::fs::create_dir_all(&sessions).unwrap();
+        std::fs::create_dir_all(&projects).unwrap();
+        MADE_UP.set(Some(dir.path().into()));
+        let status = json!({"sessionId":"s-1","pid":std::process::id(),"status":"idle","messagingSocketPath":"x"});
+        std::fs::write(sessions.join("7.json"), status.to_string()).unwrap();
+        let shown = json!({"type":"user","message":{"content":"this one"}});
+        let said = json!({"type":"assistant","message":{"content":[],"stop_reason":"end_turn"}});
+        std::fs::write(projects.join("s-1.jsonl"), format!("{shown}\n{said}\n")).unwrap();
+        let mail = |text: &str, id: i64| Mail { text: text.into(), ids: vec![id], upto: id };
+        let left = json!({ "on_the_way": [mail("this one", 1), mail("never shown", 2)] });
+        let taken = std::sync::Mutex::new(vec![]);
+        crate::asides::tests::replay("claude", async |ctx| {
+            let took = |m: &Mail| taken.lock().unwrap().extend(m.ids.clone());
+            let mut ctx = TurnCtx { taken: &took, ..ctx };
+            let turn = follow(&mut ctx, "s-1", 0, true, Some(&left));
+            let out = tokio::time::timeout(TAKES + Duration::from_secs(10), turn).await.expect("the turn ends");
+            assert!(out.ok);
+        })
+        .await;
+        assert_eq!(*taken.lock().unwrap(), [1]);
+        MADE_UP.set(None);
+    }
+
     /// What comes while the session is starting waits until it has taken what it was started with, and
     /// the turn is over only when both are done. Told by the hooks, and by the transcript alone.
     #[tokio::test]
@@ -2181,8 +2208,8 @@ mod tests {
             let session = async {
                 // its inbox is open, and it already looks busy
                 status("busy");
-                say.send("the second".to_string()).unwrap();
-                say.send("the third".to_string()).unwrap();
+                say.send("the second".into()).unwrap();
+                say.send("the third".into()).unwrap();
                 tokio::time::sleep(4 * POLL).await;
                 assert_eq!(given(), Vec::<String>::new(), "hooks: {hooks}: before what it was started with");
                 report("UserPromptSubmit");

@@ -2023,7 +2023,9 @@ note: the boss is away on IM and sees only pushes; this was not pushed. if it is
     }
     match v["pushed"].as_str() {
         Some("sent") => " (pushed to the boss on IM)",
-        Some("held") => " (held: the boss's IM takes pushes again once the boss writes there; it goes out then)",
+        Some("held") => {
+            " (held: the boss's IM takes pushes again once the boss writes there, or logs in again if the login expired; it goes out then)"
+        }
         Some("no_channel") => " (this group is on no IM channel: shown in the app only)",
         Some("logged_out") => " (the IM channel is logged out: shown in the app only)",
         Some("relayed") => " (sent to the paired computer the boss uses IM on; it pushes it to the boss)",

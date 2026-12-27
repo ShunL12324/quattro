@@ -102,10 +102,12 @@ export function DialogLayer({
       if (open.popover === "auto") open.hidePopover();
     dialog.show();
     dialog.showPopover();
-    // the first place a modal dialog would focus: the first focusable in tree order, tabindex -1
-    // included (the palette's field, a settings sheet); show() skips those (a ring on a section)
+    // the first place a modal dialog would focus: an explicit [data-autofocus] target, else a form
+    // field in .stack, else the first focusable in tree order, tabindex -1 included (the palette's
+    // field, a settings sheet); show() skips those (a ring on a section)
     const field = focusFirst.current
-      ? (dialog.querySelector<HTMLElement>(".sheet-dialog > .stack :is(input, textarea)") ??
+      ? (dialog.querySelector<HTMLElement>("[data-autofocus]:not(:disabled)") ??
+        dialog.querySelector<HTMLElement>(".sheet-dialog > .stack :is(input, textarea)") ??
         dialog.querySelector<HTMLElement>(`${FOCUSABLE}, [tabindex]`))
       : null;
     (field ?? dialog).focus({ preventScroll: true });

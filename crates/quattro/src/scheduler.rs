@@ -65,7 +65,7 @@ pub async fn run(app: Arc<App>) {
 /// Takes over the turns a daemon handing over left to this one: each is followed on to its end and
 /// settled here, with the messages it claimed (nobody is woken twice). Messages that arrived in
 /// between go to the turn now, as they would have. Returns the turns taken: engine and what it left.
-fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
+pub fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
     let left = app.db().take_handoffs()?;
     let mut followed = vec![];
     for (run, handoff) in left {
@@ -82,6 +82,8 @@ fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
         };
         let read_upto = handoff.get("read_upto").and_then(serde_json::Value::as_i64).unwrap_or(0);
         let state = handoff.get("engine").cloned().unwrap_or_default();
+        // what the previous daemon had claimed for the turn and its engine never got: given again below
+        app.db().release_untaken(run.id, &engine::carries(&state))?;
         eprintln!("quattro: following on the turn of {} (run {})", member.name, run.id);
         followed.push((run.engine.clone(), state.clone()));
         let turn = begin(app, member, group, run, String::new(), String::new(), Some(state), read_upto);
@@ -216,7 +218,7 @@ pub(crate) struct Turn {
     pub(crate) prompt: String,
     stop: Arc<Notify>,
     /// Messages that arrive while the turn runs, for engines that take them mid-turn.
-    live: Option<mpsc::UnboundedReceiver<String>>,
+    live: Option<mpsc::UnboundedReceiver<engine::Mail>>,
     /// The engine's reports about the turn, for engines that send them (engine::reports_turns).
     hooks: Option<mpsc::UnboundedReceiver<serde_json::Value>>,
     /// A turn a previous daemon left: what its engine needs to follow it on.
@@ -226,7 +228,7 @@ pub(crate) struct Turn {
     /// The member's engine reloads its setup before this turn (App::reload).
     reload: bool,
     /// Where the engine's handoff reports go (RunHandle::handoff).
-    handoff: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
+    pub handoff: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
     /// The boss pauses during the turn (RunHandle::pausing).
     pausing: Arc<crate::pause::Pausing>,
     /// Set when the member is dismissed during the turn (RunHandle::dismissed).
@@ -579,13 +581,19 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         let kept = engine::outlives_a_crash(&t.member.engine);
         let handoff = |state: serde_json::Value| {
             if kept {
-                // (its messages are marked read as they are given to it: no `read_upto`)
+                // (it reports each message it took: no `read_upto`)
                 let kept = app.db().set_handoff(run_id, &serde_json::json!({ "engine": state }));
                 if let Err(e) = kept {
                     eprintln!("quattro: keeping how to follow run {run_id} on: {e:#}");
                 }
             }
             *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
+        };
+        let taken = |mail: &engine::Mail| {
+            // (dismissed: the turn ends without a word, and what it took goes back)
+            if !t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
+                app.taken(member_id, run_id, mail);
+            }
         };
         let ctx = engine::TurnCtx {
             member: &t.member,
@@ -600,6 +608,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             env: &env,
             stop: &t.stop,
             live: t.live.as_mut(),
+            taken: &taken,
             hooks: t.hooks.as_mut(),
             activity: &report,
             said: &said,
@@ -689,9 +698,11 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             if app.db().take_reload_wake(t.member.id).unwrap_or(false) && out.ok {
                 app.notify(t.group.id, crate::coded::Notice::reloaded(&t.member.name), &[&t.member.name]);
             }
-            if let Some((since, crate::pause::Cause::Boss)) = &paused {
-                crate::pause::settled(app, &m, since);
-            }
+            let interrupted = match &paused {
+                Some((since, crate::pause::Cause::Boss)) => Some(since.as_str()),
+                _ => None,
+            };
+            crate::pause::settled(app, &m, interrupted);
             if !out.ok && !out.stopped && paused.is_none() {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
                 let card = run.card_id.and_then(|id| app.db().card(t.group.id, id).ok());
@@ -1652,7 +1663,9 @@ mod tests {
 
         // a message while both work goes to its own side's turn
         say(t, "@kai more for the thread");
-        assert!(b.live.as_mut().unwrap().try_recv().unwrap().contains("more for the thread"));
+        let more = b.live.as_mut().unwrap().try_recv().unwrap();
+        assert!(more.text.contains("more for the thread"));
+        app.taken(b.member.id, b.run.id, &more);
         assert!(a.live.as_mut().unwrap().try_recv().is_err());
 
         // one ends: its conversation and state, not the other's
