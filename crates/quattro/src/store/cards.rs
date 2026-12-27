@@ -444,7 +444,7 @@ mod tests {
             .update_card(
                 g.id,
                 c.id,
-                &CardPatch { status: Some(CardStatus::Doing), assignee: Some("".into()), ..Default::default() },
+                &CardPatch { status: Some(CardStatus::Doing), assignee: Some(String::new()), ..Default::default() },
             )
             .unwrap();
         assert_eq!(c.status, CardStatus::Doing);
