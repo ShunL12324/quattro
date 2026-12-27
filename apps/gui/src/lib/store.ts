@@ -28,7 +28,6 @@ import { groupReads, loadGroup, lookedAt, markSeen, prepareGroup, reading, selec
 import { loadOlder, loadThrough, olderInFlight, rememberTails, unjoined } from "./store/history";
 import {
   arrived,
-  keepBodies,
   lineOf,
   listed,
   liveKey,
@@ -62,6 +61,7 @@ import {
   type ViewerImage,
   VIEWS_KEY,
 } from "./store/state";
+import { loadAsks, loadCardBody, loadClosedCards, loadProjectCards, refreshAsks } from "./store/tasks";
 import { chatName, draftThread, mainOf, projectOf, threadsOf } from "./threads";
 
 export { liveKey } from "./store/merge";
@@ -96,47 +96,12 @@ export {
 
 const NO_DRAFT: Draft = { text: "", files: [] };
 
-/** Re-reads a group's open decisions (after a decision or a boss message lands). */
-async function refreshAsks(id: number) {
-  const api = state.api;
-  if (!api) return;
-  const asks = await api.asks(id);
-  if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
-  pruneDecisionDrafts(
-    id,
-    asks.map((m) => m.id),
-  );
-  set((s) => ({
-    asks: { ...s.asks, [id]: asks },
-    groups: s.groups.map((g) => (g.id === id ? { ...g, waiting: asks.length } : g)),
-  }));
-}
-
 /** The thread each project was left on: opening the project goes back to it. */
 const lastThread = new Map<number, number>();
 /** What a project opens on: the thread it was left on, else main. */
 export function threadToOpen(project: number) {
   const last = lastThread.get(project);
   return threadsOf(state.groups, project).some((g) => g.id === last) ? last! : project;
-}
-
-async function loadCards(ids: number[]) {
-  const { api, cards: before } = state;
-  if (!api || !ids.length) return;
-  try {
-    const read = await Promise.all(ids.map(api.cards));
-    if (state.api !== api) return;
-    set((s) => ({
-      cards: {
-        ...s.cards,
-        ...Object.fromEntries(
-          ids.map((id, i) => [id, s.cards[id] === before[id] ? keepBodies(s.cards[id], read[i]) : s.cards[id]]),
-        ),
-      },
-    }));
-  } catch (e) {
-    fail(errorText(e));
-  }
 }
 
 /** A running turn read from the daemon (the member list opening before any run event came). */
@@ -346,28 +311,6 @@ async function loadOffice(project: number) {
   }));
 }
 
-/** Reads the tasks of a project and of all its open threads. What changed while that was read is newer and stays. */
-async function loadProjectCards(project: number) {
-  await loadCards(
-    state.groups
-      .filter((g) => g.id === project || (g.project === project && !g.closed_at && !g.draft))
-      .map((g) => g.id),
-  );
-}
-
-/** Reads the open questions to the boss of these chats. */
-async function loadAsks(ids: number[]) {
-  // (one that cannot be read is without its words; it is answered in its thread)
-  await Promise.allSettled(ids.map(refreshAsks));
-}
-
-/** The tasks of the project's closed threads, once: nothing changes there. */
-async function loadClosedCards(project: number) {
-  await loadCards(
-    state.groups.filter((g) => g.project === project && g.closed_at && !state.cards[g.id]).map((g) => g.id),
-  );
-}
-
 /** A tab of the side panel, shown. */
 function showTab(panelTab: PanelTab) {
   if ((panelTab === "changes" || panelTab === "graph") && state.active !== null) void refreshChanges(state.active);
@@ -432,20 +375,6 @@ function setStageOpen(status: OpenStage, open: boolean) {
 
 function showMoreCards(status: OpenStage) {
   set((s) => ({ stageShown: { ...s.stageShown, [status]: s.stageShown[status] + STAGE_PAGE[status] } }));
-}
-
-/** Reads the body the group's list left out of a done card. */
-async function loadCardBody(groupId: number, id: number) {
-  const card = await state.api!.card(groupId, id);
-  set((s) => ({
-    cards: {
-      ...s.cards,
-      // (a card that changed meanwhile came whole with its event)
-      [groupId]: (s.cards[groupId] ?? []).map((c) =>
-        c.id === id && c.body_left_out ? { ...c, body: card.body, body_left_out: false } : c,
-      ),
-    },
-  }));
 }
 
 function openSettings() {
