@@ -45,7 +45,7 @@ export interface Thread {
   stuck?: number;
   hot?: number;
   clear?: number;
-  pool: Flat;
+  pool: ReturnType<typeof pool>;
   plot: Plot;
 }
 type Spot = [x: number, y: number, z: number];
@@ -530,7 +530,7 @@ export class Things {
 /** A line of light from a to b, coming and going with e. */
 function stretch(tail: Flat, n: Now, [x0, z0]: Point, [x1, z1]: Point, e: number) {
   tail.visible = true;
-  (tail.material.uniforms.c.value as Color).set(n.P.trail);
+  tail.material.uniforms.c.value.set(n.P.trail);
   tail.position.set((x0 + x1) / 2, 22, (z0 + z1) / 2);
   tail.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
   lay(tail, Math.max(8, Math.hypot(x1 - x0, z1 - z0)), 5, 7, 0.75 * Math.min(1, e * 6, (1 - e) * 6));

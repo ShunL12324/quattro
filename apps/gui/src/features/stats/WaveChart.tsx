@@ -138,7 +138,7 @@ export function WaveChart({ data }: { data: TokenStats }) {
     ids.forEach((id, idx) => {
       tops[id] = sampled[idx];
     });
-    return { rawLayers, curves, peak, yMax, frame: { ids, tops } as FrameState };
+    return { rawLayers, curves, peak, yMax, frame: { ids, tops } };
   }, [data.buckets.length, reportedEngines]);
 
   // Interruptible direct-DOM rAF morph between previous and target wave frames.
@@ -381,9 +381,11 @@ export function WaveChart({ data }: { data: TokenStats }) {
 
   return (
     <div className="stats-wave">
+      {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- chart stage supports pointer and arrow-key bucket inspection */}
       <div
         ref={stageRef}
         className="stats-wave-stage"
+        // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- focusable chart stage for keyboard bucket inspection
         tabIndex={hasWave ? 0 : -1}
         role="img"
         aria-label={t("stats.waveAria")}

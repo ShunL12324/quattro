@@ -95,9 +95,9 @@ function buildMuch(range: StatsRange): TokenStats {
   const n = buckets.length;
 
   // Build organic, varied hourly/daily/weekly waves per engine
-  const claudeSeries: Usage[] = new Array(n);
-  const codexSeries: Usage[] = new Array(n);
-  const agySeries: Usage[] = new Array(n);
+  const claudeSeries = new Array<Usage>(n);
+  const codexSeries = new Array<Usage>(n);
+  const agySeries = new Array<Usage>(n);
 
   for (let i = 0; i < n; i++) {
     let claudeAmt: number;
@@ -414,11 +414,4 @@ export function getMockStats(range: StatsRange, preset: StatsPreset = "much"): T
   if (preset === "little") return buildLittle(range);
   if (preset === "empty") return buildEmpty(range);
   return buildMuch(range);
-}
-
-/** Optional test/capture override (no UI controls; defaults to "much"). */
-export function currentMockPreset(): StatsPreset {
-  if (typeof window === "undefined") return "much";
-  const w = window as unknown as { __quattroStatsPreset?: StatsPreset };
-  return w.__quattroStatsPreset ?? "much";
 }
