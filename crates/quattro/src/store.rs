@@ -614,6 +614,13 @@ fn migrate(conn: &Connection) -> Result<()> {
         )?;
         tx.commit()?;
     }
+    // version 5: nobody shares a figure from the time when there were twelve
+    if version < 5 {
+        let tx = conn.unchecked_transaction()?;
+        figures::part(&tx)?;
+        tx.execute_batch("PRAGMA user_version = 5;")?;
+        tx.commit()?;
+    }
     // leads once got a default role written in (the app's "负责人", or the daemon's English
     // description); a lead's role is now empty unless someone gave it one, and the app names it
     conn.execute(
