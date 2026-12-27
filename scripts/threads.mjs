@@ -64,7 +64,10 @@ git("config", "user.email", "test@example.invalid");
 git("add", "gate.mjs", "mark.mjs");
 git("commit", "-qm", "start");
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) =>
+  new Promise((r) => {
+    setTimeout(r, ms);
+  });
 async function until(what, f, ms = WAIT) {
   const end = Date.now() + ms;
   for (;;) {
@@ -88,6 +91,7 @@ Object.assign(env, { QUATTRO_HOME: home });
 
 let limits = []; // more arguments for the daemon
 async function start(bin) {
+  // eslint-disable-next-line require-atomic-updates -- start() runs sequentially; port is allocated once on first launch
   port ??= await new Promise((ok) => {
     const s = net.createServer().listen(0, "127.0.0.1", () => {
       const p = s.address().port;
@@ -636,6 +640,7 @@ async function longForks() {
   await part("split off from a long session, in the middle", async () => {
     await read(3, "READ-A");
     const cut = await learn("one");
+    // eslint-disable-next-line no-unmodified-loop-condition -- read() increments file on every iteration
     while (used(from).at(-1) < 140_000 && file < 12) await read(1, `READ-B${file}`);
     const late = await learn("two");
     console.log(`  the context there: ${used(from).join(", ")}`);
@@ -652,6 +657,7 @@ async function longForks() {
 
   await part("split off from a compacted session", async () => {
     const before = said("GOT-TWO")[0].id;
+    // eslint-disable-next-line no-unmodified-loop-condition -- read() increments file on every iteration
     while (!compacted() && file < 76) await read(4, `READ-C${file}`);
     console.log(`  the context there: ${used(from).join(", ")}`);
     check("the session was compacted", compacted());

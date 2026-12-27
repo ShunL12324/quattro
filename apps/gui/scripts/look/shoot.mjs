@@ -305,6 +305,7 @@ async function film(browser, url) {
     const track = [];
     try {
       await m.before?.(w);
+      // eslint-disable-next-line require-atomic-updates -- w is owned by this moment; before() completes before recording starts
       w.onFrame = async () => {
         if (track.length >= m.seconds * FPS) return;
         const file = path.join(m.dir, `${String(track.length).padStart(4, "0")}.jpg`);

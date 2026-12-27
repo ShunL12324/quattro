@@ -4,7 +4,7 @@
 import { shownName } from "../../lib/format";
 import type { Standing } from "../../lib/threads";
 import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
-import { type Card, Hud, TINY } from "./hud";
+import { type Card, Hud, make, TINY } from "./hud";
 import { DEEP, type Folk, GOAL_DEEP, LINE as ROW, PAIR, PLATE, tagged, type Words as Lot } from "./layout";
 import { type Held, type Link, type Now as Doing, personKey, type Zone } from "./model";
 import { ease } from "./motion";
@@ -74,15 +74,10 @@ const POINTS = 7;
 const MOST = 4000;
 const ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l5 5-5 5"/></svg>';
 
-export const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, parent: HTMLElement) => {
-  const el = document.createElement(tag);
-  el.className = name;
-  if (el instanceof HTMLButtonElement) el.type = "button";
-  parent.append(el);
-  return el;
-};
-
-type Size = { w: number; h: number };
+interface Size {
+  w: number;
+  h: number;
+}
 
 export class Names {
   private labels = new Map<string, Label>();
@@ -770,7 +765,7 @@ export class Names {
 }
 
 /** What the boss has to know of now: it is in words at the edge of the picture. */
-export const NOW: Is[] = ["ask", "bad", "run", "handed"];
+const NOW: Is[] = ["ask", "bad", "run", "handed"];
 /** What is said of a step under its name: who does what there, or what it needs. */
 function saidOf(s: Step, thread: number, say: Say): Bit[] {
   if (!NOW.includes(s.is)) return s.who && s.id !== PAST ? [["span", shownName(s.who)]] : [];
@@ -784,7 +779,12 @@ function saidOf(s: Step, thread: number, say: Say): Bit[] {
   return [["span", who ? `${who} · ${call}` : call, s.is], ...why];
 }
 /** What holds a thread up: in a word, and with its reason. */
-type Call = { word: string; says: string; text: string; is: Is | "" };
+interface Call {
+  word: string;
+  says: string;
+  text: string;
+  is: Is | "";
+}
 function heldOf({ is, says }: Held, say: Say): Call {
   const word = say.held(is);
   return {

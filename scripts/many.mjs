@@ -19,7 +19,10 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 const SELF = path.resolve(import.meta.filename);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) =>
+  new Promise((r) => {
+    setTimeout(r, ms);
+  });
 
 /** Single pass/fail verdict shared between the summary line and the process exit code. */
 export function manyPassed({ lost, failed, leftOpen }) {
@@ -98,6 +101,7 @@ async function main() {
       await this.report("UserPromptSubmit");
       this.line("user", text);
       const steps = 5 + Math.floor(Math.random() * 8);
+      // eslint-disable-next-line no-unmodified-loop-condition -- ending is set by main() while turn() awaits sleep()
       for (let i = 0; i < steps && !ending; i++) {
         await sleep(1000 + Math.random() * 2000);
         const tool = randomUUID();

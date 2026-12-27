@@ -554,7 +554,7 @@ export class People {
 
   /** The shade under their feet: its colour, and how strong it is. */
   shadeOf(color: string, a: number) {
-    const m = this.shade.material as MeshBasicMaterial;
+    const m = this.shade.material;
     m.color = new Color(color);
     m.opacity = a;
   }
@@ -562,7 +562,7 @@ export class People {
   dispose() {
     for (const f of this.all.values()) f.dispose();
     this.all.clear();
-    const m = this.shade.material as MeshBasicMaterial;
+    const m = this.shade.material;
     m.map!.dispose();
     m.dispose();
     this.shade.geometry.dispose();
