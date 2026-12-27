@@ -960,7 +960,7 @@ mod tests {
         p.app.close_thread(footer, BOSS, "", true).unwrap();
         let done = p.quotes(&one, "one more thing").await;
         assert!(
-            done.starts_with("work · Footer is done.\nNot sent yet") && !done.contains(" work · Footer\n"),
+            done.starts_with("work · Footer is closed.\nNot sent yet") && !done.contains(" work · Footer\n"),
             "{done}"
         );
 
@@ -1093,13 +1093,13 @@ mod tests {
         assert_eq!(p.quotes("something else", "why?").await, "");
         assert!(read(&p.last(main)).contains("[quotes, from no open thread: “something else”]"));
         p.app.close_thread(footer, BOSS, "", true).unwrap();
-        assert_eq!(p.quotes(&blue, "one more").await, "work · Footer is done.");
+        assert_eq!(p.quotes(&blue, "one more").await, "work · Footer is closed.");
         assert_eq!(p.last(main).text, "one more");
         assert!(read(&p.last(main)).contains("It is blue. Shall I go on?"));
 
         // Headquarters' own push says so, and is answered there without a line
         let report = p.pushes(main, "All done", &[]).await;
-        assert!(report.starts_with("[#1 work · Headquarters · lead]"), "{report}");
+        assert!(report.starts_with("[#1 work · Main thread · lead]"), "{report}");
         assert_eq!(p.quotes(&report, "thanks").await, "");
         assert!(p.last(main).reply_to.is_some());
 
@@ -1107,12 +1107,9 @@ mod tests {
         let shop = p.project("shop", true);
         assert_eq!(p.says(&format!("/{shop} open up")).await, "");
         assert_eq!(p.last(shop).text, "open up");
-        assert_eq!(p.quotes(&report, "well done").await, "→ work · Headquarters");
+        assert_eq!(p.quotes(&report, "well done").await, "→ work · Main thread");
         let help = p.says("/help").await;
-        assert!(
-            help.contains("goes to the current project's Headquarters") && !help.contains("conversation"),
-            "{help}"
-        );
+        assert!(help.contains("goes to the current project's main thread") && !help.contains("conversation"), "{help}");
     }
 
     /// A yes is no answer to a question the phone has not shown: one asked in the app only, or held.
@@ -1210,7 +1207,7 @@ mod tests {
             let logo = host.db().last_boss_message(1).unwrap().unwrap();
             let read = crate::prompts::format_message(&logo, true);
             let push =
-                format!("[the last push to the boss before this: #{} in g · Headquarters @ host: “the report", m.id);
+                format!("[the last push to the boss before this: #{} in g · Main thread @ host: “the report", m.id);
             assert!(logo.text == "a new logo" && read.contains(&push), "{read}");
             // passed on there: told here
             let to = crate::work::To { thread: Some(t), ..Default::default() };
