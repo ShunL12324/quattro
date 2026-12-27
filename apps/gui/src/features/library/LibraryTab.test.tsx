@@ -21,7 +21,8 @@ const { api, actions, state } = vi.hoisted(() => {
     libraryOpened: vi.fn(),
     viewImages: vi.fn(),
   };
-  return { api, actions, state: {} as Record<string, unknown> };
+  const state: Record<string, unknown> = {};
+  return { api, actions, state };
 });
 
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
@@ -101,13 +102,14 @@ it("keeps Summary, Body and Save disabled until an edited document finishes load
   const summary = dialog.querySelector<HTMLInputElement>("input")!;
   const body = dialog.querySelector<HTMLTextAreaElement>("textarea")!;
   const save = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Save")!;
-  expect(summary.disabled).toBe(true);
+  expect(summary.readOnly).toBe(true);
+  expect(document.activeElement).toBe(summary);
   expect(body.disabled).toBe(true);
   expect(save.disabled).toBe(true);
 
   await act(async () => resolveEdit(READ));
 
-  expect(summary.disabled).toBe(false);
+  expect(summary.readOnly).toBe(false);
   expect(body.disabled).toBe(false);
   expect(save.disabled).toBe(false);
   expect(summary.value).toBe("Saved summary");
@@ -130,7 +132,7 @@ it("offers Retry when loading a document to edit fails, and recovers on retry", 
 
   const summary = dialog.querySelector<HTMLInputElement>("input")!;
   const body = dialog.querySelector<HTMLTextAreaElement>("textarea")!;
-  expect(summary.disabled).toBe(false);
+  expect(summary.readOnly).toBe(false);
   expect(body.disabled).toBe(false);
   expect(summary.value).toBe("Saved summary");
   expect(body.value).toBe("Saved body");

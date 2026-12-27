@@ -644,7 +644,7 @@ export default function App() {
       )}
       {head && member && (
         <MachineContext.Provider value={groupRef(member.group).host}>
-          <MemberWindow key={memberKey!} groupId={member.group} name={member.name} />
+          <MemberWindow key={memberKey} groupId={member.group} name={member.name} />
         </MachineContext.Provider>
       )}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}

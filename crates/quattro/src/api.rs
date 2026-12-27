@@ -658,9 +658,9 @@ struct EnginesQuery {
 /// `refresh` probes them all first (Settings → 重新检查).
 async fn engines(Query(q): Query<EnginesQuery>) -> ApiResult {
     if yes(&q.refresh) {
-        crate::models::reprobe_all().await;
+        crate::engine::catalog::reprobe_all().await;
     }
-    ok(crate::models::status())
+    ok(crate::engine::catalog::status())
 }
 
 #[derive(Deserialize)]
@@ -828,13 +828,14 @@ fn yes(v: &Option<String>) -> bool {
 /// what changed after this).
 async fn library_index(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
     let g = group(&app, &key)?;
-    // (the lookup's lock ends before library_looked takes it again)
+    let app_for_index = Arc::clone(&app);
+    let (before, docs) = tokio::task::spawn_blocking(move || app_for_index.library_index_snapshot(g.id)).await??;
+    // (the lookup's lock ends before library_looked_at takes it again)
     let member = q.by.as_deref().filter(|b| *b != BOSS).and_then(|by| app.db().member_by_name(g.id, by).ok());
     if let Some(m) = member {
-        app.library_looked(m.id);
+        app.library_looked_at(m.id, crate::app::library_cursor(&docs, before));
     }
-    let root = app.library_dir(g.id);
-    ok(tokio::task::spawn_blocking(move || crate::library::index(&root)).await??)
+    ok(docs)
 }
 
 /// A document with its body (`text: null` when not text or too large), or with `raw=1` its bytes.
@@ -1212,14 +1213,14 @@ struct ModelsQuery {
 
 /// Models and reasoning efforts an engine offers, as its own CLI reports them (cached).
 async fn engine_models(Path(engine): Path<String>, Query(q): Query<ModelsQuery>) -> ApiResult {
-    ok(crate::models::list(&engine, q.refresh).await?)
+    ok(crate::engine::catalog::list(&engine, q.refresh).await?)
 }
 
 /// An engine's launch setting (a secret's value left out) and the command it gives now
 /// (crate::engine::launch).
 async fn engine_launch(State(app): AppState, Path(engine): Path<String>) -> ApiResult {
-    known_engine(&engine)?;
-    ok(crate::engine::launch::show(&app, &engine).await)
+    let engine = known_engine(&engine)?;
+    ok(crate::engine::launch::show(&app, engine).await)
 }
 
 /// Changes an engine's launch setting once `<executable> --version` answers with it.
@@ -1228,8 +1229,8 @@ async fn engine_launch_change(
     Path(engine): Path<String>,
     Json(change): Json<crate::engine::launch::Change>,
 ) -> ApiResult {
-    known_engine(&engine)?;
-    ok(crate::engine::launch::change(&app, &engine, change).await?)
+    let engine = known_engine(&engine)?;
+    ok(crate::engine::launch::change(&app, engine, change).await?)
 }
 
 /// The command an unsaved setting would give (the app follows the fields as they are typed).
@@ -1238,15 +1239,12 @@ async fn engine_launch_preview(
     Path(engine): Path<String>,
     Json(change): Json<crate::engine::launch::Change>,
 ) -> ApiResult {
-    known_engine(&engine)?;
-    ok(crate::engine::launch::try_change(&app, &engine, change).await?)
+    let engine = known_engine(&engine)?;
+    ok(crate::engine::launch::try_change(&app, engine, change).await?)
 }
 
-fn known_engine(engine: &str) -> anyhow::Result<()> {
-    if !crate::model::ENGINES.contains(&engine) {
-        anyhow::bail!("unknown engine {engine}");
-    }
-    Ok(())
+fn known_engine(engine: &str) -> anyhow::Result<crate::engine::Engine> {
+    crate::engine::Engine::parse(engine).ok_or_else(|| anyhow::anyhow!("unknown engine {engine}"))
 }
 
 #[derive(Deserialize)]
@@ -1310,11 +1308,7 @@ async fn configure(
     Json(b): Json<Configure>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    let name = match b.name {
-        Some(to) => app.rename(g.id, b.by.as_deref().unwrap_or(BOSS), &name, &to)?.name,
-        None => name,
-    };
-    ok(app.configure(g.id, &name, b.cfg)?)
+    ok(app.edit_member(g.id, b.by.as_deref().unwrap_or(BOSS), &name, b.name.as_deref(), b.cfg)?)
 }
 
 #[derive(Deserialize)]
@@ -1340,7 +1334,7 @@ async fn list_former(State(app): AppState, Path(key): Path<String>) -> ApiResult
 /// Brings a dismissed member back (lead or boss).
 async fn rejoin(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<By>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.rejoin(g.id, b.by.as_deref().unwrap_or(BOSS), id)?)
+    ok(app.rejoin(g.id, b.by.as_deref().unwrap_or(BOSS), id).await?)
 }
 
 async fn dismiss(State(app): AppState, Path((key, name)): Path<(String, String)>, Query(q): Query<By>) -> ApiResult {
@@ -1758,6 +1752,11 @@ async fn cancel_wakeup(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unknown_engine_in_a_launch_request_keeps_its_error() {
+        assert_eq!(known_engine("other").unwrap_err().to_string(), "unknown engine other");
+    }
+
     use super::*;
 
     /// A reader that fell behind is ended (the app then reconnects and loads again), not left
@@ -1805,6 +1804,93 @@ mod upload_tests {
         let error = save_upload(dir.path(), "interrupted.mp4", Body::from_stream(stream)).await.unwrap_err();
         assert!(format!("{error:#}").contains("cut off"));
         assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    }
+
+    /// A combined rename and configuration request checks every field before saving or telling
+    /// anybody: an invalid title, figure, engine or name leaves the member untouched.
+    #[tokio::test]
+    async fn combined_rename_and_configure_is_atomic() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg = crate::app::Config {
+            home: home.path().into(),
+            port: 0,
+            max_running: 1,
+            bin: std::path::PathBuf::new(),
+            token: "local".into(),
+        };
+        let app = App::new(cfg, crate::store::Store::memory());
+        let g = app
+            .create_group(
+                "demo",
+                &home.path().to_string_lossy(),
+                MemberConfig { engine: Some("claude".into()), ..Default::default() },
+            )
+            .unwrap();
+        app.recruit(g.id, BOSS, "kai", MemberConfig { engine: Some("codex".into()), ..Default::default() }).unwrap();
+        let thread = app.begin_thread(g.id, "T", None, "", &MessageExtra::default()).unwrap().0.id;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/api/groups/demo/members", listener.local_addr().unwrap());
+        let server = tokio::spawn(axum::serve(listener, router(app.clone())).into_future());
+        let client = reqwest::Client::new();
+        let patch = |name: &str, body: Value| {
+            let url = format!("{base}/{name}");
+            let client = client.clone();
+            async move {
+                let res = client.patch(url).bearer_auth("local").json(&body).send().await.unwrap();
+                (res.status().as_u16(), res.json::<Value>().await.unwrap_or_default())
+            }
+        };
+
+        let mut events = app.subscribe();
+        // Combined CLI payload: valid rename with an invalid title, figure or engine must change nothing.
+        for bad in [
+            json!({ "by": "lead", "name": "noa", "title": "everything that has to do with tests" }),
+            json!({ "by": "lead", "name": "noa", "figure": "nobody" }),
+            json!({ "by": "lead", "name": "noa", "engine": "unknown-engine" }),
+        ] {
+            let (status, _) = patch("kai", bad).await;
+            assert_ne!(status, 200);
+            assert!(app.member(g.id, "kai").is_ok() && app.member(thread, "kai").is_ok());
+            assert!(app.member(g.id, "noa").is_err());
+        }
+        // Invalid rename with a valid config must also leave config untouched.
+        let (status, _) = patch("kai", json!({ "by": "lead", "name": "lead", "title": "QA" })).await;
+        assert_ne!(status, 200);
+        assert_eq!(app.member(g.id, "kai").unwrap().title, "");
+
+        let seen: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+        assert!(seen.is_empty(), "failed edits must emit no events: {seen:?}");
+        let rename_notices = |gid: i64| {
+            app.db()
+                .messages(gid, 0, None, 50)
+                .unwrap()
+                .into_iter()
+                .filter(|m| m.meta.as_ref().is_some_and(|v| v["code"] == "member_renamed"))
+                .count()
+        };
+        assert_eq!((rename_notices(g.id), rename_notices(thread)), (0, 0));
+
+        // Now a valid combined rename + configure commits both together and broadcasts once.
+        let (status, body) =
+            patch("kai", json!({ "by": "lead", "name": "noa", "title": "QA", "effort": "high" })).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!((&body["name"], &body["title"], &body["effort"]), (&json!("noa"), &json!("QA"), &json!("high")));
+        for gid in [g.id, thread] {
+            let m = app.member(gid, "noa").unwrap();
+            assert_eq!((m.name.as_str(), m.title.as_str(), m.effort.as_deref()), ("noa", "QA", Some("high")));
+        }
+        let seen: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+        assert!(
+            seen.iter().any(|e| matches!(e, Event::MemberRenamed { from, to, .. } if from == "kai" && to == "noa"))
+        );
+        assert!(
+            seen.iter()
+                .any(|e| matches!(e, Event::Member { member, .. } if member.name == "noa" && member.title == "QA"))
+        );
+        assert_eq!(rename_notices(g.id), 1);
+
+        server.abort();
     }
 }
 

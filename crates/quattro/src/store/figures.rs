@@ -2,7 +2,8 @@
 //! project, so that nobody's face changes when it is renamed or others come and go. A thread's rows have
 //! their person's.
 
-use super::*;
+use anyhow::Result;
+use rusqlite::{Connection, params};
 
 const LEAD: &str = "lin";
 /// The others' figures, in the order the app has them (apps/gui/src/design/figures.ts).
@@ -84,7 +85,11 @@ pub(super) fn upgrade(conn: &Connection, version: i64) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
+    use crate::store::schema::migrate;
+    use crate::store::{MemberConfig, Store};
 
     fn cfg() -> MemberConfig {
         MemberConfig { engine: Some("claude".into()), ..Default::default() }
