@@ -276,7 +276,6 @@ export class Names {
     this.under.clear();
     this.words = [];
     this.missing = false;
-    this.edges(n, things, say, { w: W, h: H }, top);
 
     const threads = [...things.threads.values()].filter((h) => h.live);
     const rank = (o: Block) => (NOW.indexOf(o.job.is) + 9) % 9;
@@ -306,6 +305,8 @@ export class Names {
     this.tags(things, n);
     this.asking.clear();
     this.names(threads, n, say, titled, { w: W, h: H, top }, heads, lot);
+    // (after the names: what a thread asks in its own words needs no mark)
+    this.edges(n, things, say, { w: W, h: H }, top);
 
     this.hud.point(this.card(n, why, say), W, H);
 
