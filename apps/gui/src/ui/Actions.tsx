@@ -61,7 +61,6 @@ export function Actions({
 
   const triggerProps = {
     ref: trigger,
-    type: "button" as const,
     "aria-label": label,
     "aria-haspopup": "menu" as const,
     "aria-expanded": open,
@@ -79,15 +78,15 @@ export function Actions({
   return (
     <>
       {bar ? (
-        <button className="ib" {...triggerProps}>
+        <button type="button" className="ib" {...triggerProps}>
           <Icon name={icon} size={18} />
         </button>
       ) : compact ? (
-        <button className="tool mini" {...triggerProps}>
+        <button type="button" className="tool mini" {...triggerProps}>
           <Icon name={icon} size={15} />
         </button>
       ) : (
-        <button className="btn mini ghost" {...triggerProps}>
+        <button type="button" className="btn mini ghost" {...triggerProps}>
           <Icon name={icon} size={14} />
           {t("action.actions")}
         </button>
@@ -305,6 +304,7 @@ function ActionMenuPop({
 
   return (
     <>
+      {/* eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA menu container handles keydown bubbling from focused role="menuitem" buttons */}
       <div
         ref={menu}
         className="menu action-pop"
@@ -378,7 +378,8 @@ function ActionMenuPop({
           );
         })}
       </div>
-      {subOpen && activeParent?.children?.length && (
+      {subOpen && activeParent?.children && activeParent.children.length > 0 && (
+        // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA submenu container handles keydown bubbling from focused role="menuitem" buttons
         <div
           key={subId}
           ref={subRef}

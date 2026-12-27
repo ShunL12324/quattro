@@ -55,7 +55,7 @@ export function ConfirmHost() {
         </>
       }
     >
-      {req.body && <p className="confirm-body">{req.body}</p>}
+      {Boolean(req.body) && <p className="confirm-body">{req.body}</p>}
     </Dialog>
   );
 }
