@@ -3,10 +3,10 @@ import { useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../design";
-import { useForms } from "../../design/helpers";
 import { errorText } from "../../lib/api";
 import { shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
+import { useForms } from "../../lib/useForms";
 import { Dialog } from "../../ui/Dialog";
 import { DialogFoot, Field } from "../../ui/Form";
 import { useKept } from "../../ui/kept";

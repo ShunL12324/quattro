@@ -4,13 +4,13 @@ import { type RefObject, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { useForms } from "../../design/helpers";
 import { errorText, type Message } from "../../lib/api";
 import { chatMessageId } from "../../lib/focus";
 import { fullTime, hhmm, runError, shownName } from "../../lib/format";
 import { noticeOf, type NoticeParams } from "../../lib/notice";
 import { actions, getState, useStore, useTeam } from "../../lib/store";
 import { projectOf, threadTasks, threadTitle } from "../../lib/threads";
+import { useForms } from "../../lib/useForms";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";

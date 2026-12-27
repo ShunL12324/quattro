@@ -9,7 +9,7 @@ import { GraphTab } from "./GraphTab";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../../design", () => ({ Avatar: () => null, Icon: () => null }));
-vi.mock("../../design/helpers", () => ({ useForms: () => ({}) }));
+vi.mock("../../lib/useForms", () => ({ useForms: () => ({}) }));
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
     getTotalSize: () => count * 44,

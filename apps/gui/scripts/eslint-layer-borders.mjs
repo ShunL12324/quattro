@@ -1,23 +1,25 @@
 // ESLint rule `quattro/layer-borders`: keeps the frontend dependency layers one-way under
 // `apps/gui/src/`: i18n / design -> lib -> ui -> features -> app, with `main.tsx` as the sole
-// entry point (and the only TS file importing `@design/*` runtime scripts). Production files may
-// not import test files or reach outside `apps/gui/src/`.
-//
-// Starts with the layer borders that are already true (except a small shrink-only baseline in
-// eslint-suppressions.json). After the structural split (#1379), tighten `design -> lib/store`
-// and add per-feature public boundaries here.
+// entry point (and the only TS file importing `@design/*` runtime scripts). `design/` cannot
+// import `lib/store` or `lib/api`. Production files may not import test files or reach outside
+// `apps/gui/src/`.
 import { dirname, posix, relative, resolve, sep } from "node:path";
 
 const toPosix = (p) => p.split(sep).join("/");
 
 // For each top-level folder under `src/`, the layers it is forbidden to import from.
-// `design` still imports `lib/store` via `design/helpers.ts` until `useForms` moves (#1379).
 const FORBIDDEN = {
   i18n: new Set(["design", "lib", "ui", "features", "app"]),
   design: new Set(["ui", "features", "app"]),
   lib: new Set(["ui", "features", "app"]),
   ui: new Set(["features", "app"]),
   features: new Set(["app"]),
+};
+
+// Subtree borders within allowed layers (e.g. `design/` may use small pure `lib/` helpers like
+// `lib/away`, but must never depend on application state or daemon API modules).
+const FORBIDDEN_SUBTREES = {
+  design: ["lib/store", "lib/api"],
 };
 
 const TEST_FILE_RE = /\.test(\.[cm]?[jt]sx?)?$/;
@@ -68,6 +70,20 @@ function checkSpecifier(context, node, raw, info) {
       messageId: "forbiddenLayer",
       data: { fromLayer: info.layer, toLayer: targetLayer, specifier: raw },
     });
+    return;
+  }
+
+  const forbiddenSubtrees = FORBIDDEN_SUBTREES[info.layer];
+  if (forbiddenSubtrees) {
+    const cleanTarget = relTarget.replace(/\.[cm]?[jt]sx?$/, "");
+    const match = forbiddenSubtrees.find((prefix) => cleanTarget === prefix || cleanTarget.startsWith(`${prefix}/`));
+    if (match) {
+      context.report({
+        node,
+        messageId: "forbiddenLayer",
+        data: { fromLayer: info.layer, toLayer: match, specifier: raw },
+      });
+    }
   }
 }
 

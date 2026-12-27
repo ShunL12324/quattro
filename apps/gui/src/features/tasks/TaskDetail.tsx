@@ -6,12 +6,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../design";
-import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
 import { focusComposer, goTo } from "../../lib/focus";
 import { nameAndTitle, shownName } from "../../lib/format";
 import { actions, EMPTY, type Teammate, useStore, useTeam } from "../../lib/store";
+import { useForms } from "../../lib/useForms";
 import { type Action, Actions } from "../../ui/Actions";
 import { useKept } from "../../ui/kept";
 import { QuietLine } from "../../ui/QuietLine";

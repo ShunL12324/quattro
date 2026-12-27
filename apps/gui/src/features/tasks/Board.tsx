@@ -4,12 +4,12 @@ import { Fragment, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { useForms } from "../../design/helpers";
 import { animate, reduced, roll } from "../../design/motion";
 import { type Card } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
 import { actions, type OpenStage, STAGE_PAGE, useStore, useTeam } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
+import { useForms } from "../../lib/useForms";
 import { ShowMore } from "../../ui/ShowMore";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";

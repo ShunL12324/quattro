@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { useForms } from "../../design/helpers";
 import { errorText, type Member, type Waiting } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
 import { shownName } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
+import { useForms } from "../../lib/useForms";
 import { confirmAction } from "../../ui/confirmAction";
 import { Dialog } from "../../ui/Dialog";
 import { tip } from "../../ui/tooltip";

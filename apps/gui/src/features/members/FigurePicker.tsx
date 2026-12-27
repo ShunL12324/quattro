@@ -4,10 +4,10 @@ import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FIGURES, headOf } from "../../design/figures";
-import { useForms } from "../../design/helpers";
 import { type Member } from "../../lib/api";
 import { shownName } from "../../lib/format";
 import { useStore } from "../../lib/store";
+import { useForms } from "../../lib/useForms";
 import { tip } from "../../ui/tooltip";
 
 const EMPTY: Member[] = [];

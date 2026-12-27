@@ -11,11 +11,11 @@ import { memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../design";
-import { useForms } from "../../design/helpers";
 import { type Member } from "../../lib/api";
 import { focusComposer } from "../../lib/focus";
 import { nameAndTitle, roleLabel, shownName } from "../../lib/format";
 import { actions, getState, useStore, useTeam } from "../../lib/store";
+import { useForms } from "../../lib/useForms";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { QuietLine } from "../../ui/QuietLine";
