@@ -412,23 +412,26 @@ async fn headquarters(
 ) -> Result<()> {
     let open = chats(app, project).await?;
     let asks: Vec<(&Chat, &Message)> = open.iter().flat_map(|c| c.asks.iter().map(move |a| (c, a))).collect();
-    let push = { app.db().im_said(ch.id())?.into_iter().find(|s| s.who == Who::Lead) };
+    let pushes: Vec<Said> = { app.db().im_said(ch.id())?.into_iter().filter(|s| s.who == Who::Lead).collect() };
+    let push = pushes.first();
     if let ([(c, a)], [m]) = (&asks[..], &mut items[..])
         && m.media.is_empty()
         && !is_quote(m)
-        && let Some(answer) = answers(a, c.at.place().0, push.as_ref(), &m.text)
+        && let Some(answer) = answers(a, c.at.place(), &pushes, &m.text)
     {
         m.text = answer;
         return go(app, ch, &c.at, items, Some(a.id), None, notes, w).await;
     }
     let quote = items.iter().rev().find(|m| is_quote(m)).cloned();
-    let facts = facts(app, ch, project, &asks, push.as_ref(), quote.as_ref()).await;
+    let facts = facts(app, ch, project, &asks, push, quote.as_ref()).await;
     go(app, ch, project, items, None, Some(&facts), notes, w).await
 }
 
 /// The text as the answer to the only question that waits, when it is plainly one: an option (by its
 /// letter or its words), or a yes or no while no lead has pushed something else since the question.
-fn answers(ask: &Message, host: i64, push: Option<&Said>, text: &str) -> Option<String> {
+/// A yes or no, also as an option's words, only answers a question the boss was shown on the channel:
+/// said about anything else, it would answer one they never saw. `pushes`: the newest first.
+fn answers(ask: &Message, (host, _, group): (i64, i64, i64), pushes: &[Said], text: &str) -> Option<String> {
     let bare =
         |t: &str| t.trim().trim_end_matches(|c: char| c.is_whitespace() || "。.!！~,，".contains(c)).to_lowercase();
     let text = text.trim();
@@ -439,9 +442,6 @@ fn answers(ask: &Message, host: i64, push: Option<&Said>, text: &str) -> Option<
         && (rest.is_empty() || !text[1..].starts_with(char::is_whitespace) || !rest.starts_with(|c: char| c.is_ascii_alphabetic()))
     {
         return Some(text.into());
-    }
-    if let Some(o) = options.iter().find(|o| bare(&o.label) == bare(text)) {
-        return Some(o.id.clone());
     }
     const PLAIN: &[&str] = &[
         "yes",
@@ -477,8 +477,18 @@ fn answers(ask: &Message, host: i64, push: Option<&Said>, text: &str) -> Option<
         "不是",
         "不可以",
     ];
-    let since = push.is_some_and(|p| p.host != host || p.message.is_none_or(|m| m > ask.id));
-    (!since && PLAIN.contains(&bare(text).as_str())).then(|| text.into())
+    let plain = PLAIN.contains(&bare(text).as_str());
+    let shown = pushes.iter().find(|p| p.host == host && p.group == group && p.message == Some(ask.id));
+    if let Some(o) = options.iter().find(|o| bare(&o.label) == bare(text))
+        && (!plain || shown.is_some())
+    {
+        return Some(o.id.clone());
+    }
+    // (several can be shown in one text: then the newest of them decides)
+    let last = shown.zip(pushes.first()).is_some_and(|(shown, last)| {
+        last.host == host && last.text == shown.text && last.message.is_some_and(|m| m <= ask.id)
+    });
+    (plain && last).then(|| text.into())
 }
 
 /// What the lead at Headquarters has to know to place a text (kept with it as `meta.im_facts`): the
@@ -1103,6 +1113,39 @@ mod tests {
             help.contains("goes to the current project's Headquarters") && !help.contains("conversation"),
             "{help}"
         );
+    }
+
+    /// A yes is no answer to a question the phone has not shown: one asked in the app only, or held.
+    #[tokio::test]
+    async fn a_yes_answers_only_a_question_shown_there() {
+        let (p, main) = Phone::new(true);
+        p.says("+ Footer").await;
+        let footer = p.thread(main);
+        let open = || p.app.db().open_asks(footer).unwrap().len();
+        let ask = |options: &[&str]| MessageExtra {
+            ask: true,
+            options: options.iter().map(|o| o.to_string()).collect(),
+            ..Default::default()
+        };
+
+        // nothing was pushed at all, then an older push of something else
+        p.app.post(footer, "lead", "Delete it?", &ask(&["OK", "No"])).unwrap();
+        assert_eq!(p.says("ok").await, "");
+        assert_eq!((p.last(main).text.as_str(), open()), ("ok", 1));
+        let app_only = p.app.db().open_asks(footer).unwrap()[0].id;
+        let reply = MessageExtra { reply_to: Some(app_only), ..Default::default() };
+        p.app.post(footer, BOSS, "no", &reply).unwrap();
+        p.pushes(footer, "The footer is ready. Good?", &[]).await;
+        let asked = p.app.post(footer, "lead", "Delete that too?", &ask(&["Now", "Later"])).unwrap();
+        assert_eq!(p.says("ok").await, "");
+        assert_eq!((p.last(main).text.as_str(), open()), ("ok", 1));
+
+        // held: the yes comes before it is shown, and answers it only after
+        p.app.db().outbox_add("wechat", footer, asked.id).unwrap();
+        assert!(p.says("yes").await.contains("Delete that too?"));
+        assert_eq!((p.last(main).text.as_str(), open()), ("yes", 1));
+        assert_eq!(p.says("yes").await, "→ work · Footer");
+        assert_eq!(open(), 0);
     }
 
     fn state(app: &App) -> ChannelState {
