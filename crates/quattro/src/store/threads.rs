@@ -89,6 +89,9 @@ impl Store {
     /// each stays in the chat as a plain message, `meta.withdrawn`.
     pub fn close_thread(&self, id: i64, result: Option<&str>) -> Result<(Group, Vec<Message>)> {
         let tx = self.conn.unchecked_transaction()?;
+        // (closed without a word: with what its owner stated)
+        let stated = if result.is_none() { self.last_stated(id)?.map(|r| r.text) } else { None };
+        let result = result.or(stated.as_deref());
         let asks: Vec<i64> = self.open_asks(id)?.iter().map(|a| a.id).collect();
         for ask in &asks {
             tx.execute(

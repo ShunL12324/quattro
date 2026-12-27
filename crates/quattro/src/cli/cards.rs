@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
+use crate::kept::Kept;
 use crate::model::Card;
 use crate::prompts::{card_head, format_card, not_finished, not_linked, waits};
 use crate::tasks::CardStatus;
@@ -79,6 +80,10 @@ pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
                 println!("result (#{} from {}): {}", r.message, r.by, r.text);
             }
             println!("\n{}", card.body);
+            let kept: Option<Kept> = c.json("GET", &ctx.path(&format!("/cards/{id}/kept")), None).unwrap_or_default();
+            if let Some(k) = kept {
+                println!("\n{}\n{}", crate::kept::head(&k), k.text);
+            }
             let facts = ctx.path(&format!("/cards/{id}/facts"));
             let proofs: Vec<crate::facts::Proof> = c.json("GET", &facts, None).unwrap_or_default();
             if let Some(p) = proofs.first() {

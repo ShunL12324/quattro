@@ -1070,7 +1070,7 @@ export interface Resources {
     "thread_opened": "{{by}} opened this thread for {{owner}}: {{goal}}";
     "thread_owner": "{{member}} answers for this thread now (before: {{before}})";
     "thread_goal": "Goal: {{goal}}";
-    "thread_ready": "The thread “{{title}}” is closed, so this one can go on";
+    "thread_ready": "The thread “{{title}}” is done, so this one can go on";
     "thread_gone": "The thread “{{title}}”, which this one waited for, was deleted before it was closed";
     "thread_still": "Nothing goes on here and there is no result yet: {{owner}} takes a look";
     "same_files_one": "The thread “{{title}}” changes the same file";

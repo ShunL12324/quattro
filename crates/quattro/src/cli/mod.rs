@@ -75,7 +75,7 @@ pub(crate) fn run(cli: Cli) -> Result<()> {
         Cmd::Answer { message, said } => chat::answer(&ctx, message, said),
         Cmd::Problem { said, card } => chat::problem(&ctx, said, card),
         Cmd::Back { card, said } => chat::back(&ctx, card, said),
-        Cmd::Note { said } => chat::note(&ctx, said),
+        Cmd::Note { own, said } => chat::note(&ctx, own, said),
         Cmd::Read { before, limit } => chat::read(&ctx, before, limit),
         Cmd::Groups => chat::groups(&ctx),
         Cmd::Team { former } => team::team(&ctx, former),

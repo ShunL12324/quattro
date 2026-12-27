@@ -104,6 +104,10 @@ pub struct ThreadWork {
     /// reported it, else the task's title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked: Option<String>,
+    /// While it is open: the result its owner stated, until something new comes up there (a word of the
+    /// boss's, a task, another goal). The thread is at rest then, and the boss closes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reached: Option<CardResult>,
 }
 
 /// Two open chats of a project (Headquarters is one too) whose tasks change the same files.
@@ -363,7 +367,7 @@ pub struct Checkpoint {
     pub at: Option<String>,
 }
 
-/// What came of a task: how the message begins with which it was handed in.
+/// What came of a task or a whole thread: how the message begins with which it was handed in or stated.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CardResult {
     pub text: String,

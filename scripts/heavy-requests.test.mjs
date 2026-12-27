@@ -5,24 +5,16 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { gone } from "./gone.mjs";
 import { stopChildren } from "./heavy.mjs";
 import { measure } from "./requests.mjs";
 
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-test("stopChildren terminates live sleeper processes and ignores already-exited ones", () => {
+test("stopChildren terminates live sleeper processes and ignores already-exited ones", async () => {
   const sleeper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
   const dead = spawn(process.execPath, ["-e", "process.exit(0)"], { stdio: "ignore" });
   assert.ok(sleeper.pid);
   stopChildren([sleeper, dead, null]);
-  assert.equal(isAlive(sleeper.pid), false, "sleeper should be terminated");
+  assert.ok(await gone(sleeper.pid), "sleeper should be terminated");
 });
 
 test("measure handles async spawn errors cleanly without hanging or leaking temp home", async () => {

@@ -119,7 +119,8 @@ pub(crate) enum Cmd {
         text: Vec<String>,
     },
     /// Your task is finished. Wakes the thread's owner (in the Main thread: the lead), who closes it or
-    /// sends it back
+    /// sends it back. From the owner: the result of the whole thread, for the boss; threads that wait
+    /// for it can start, and it stays open until the boss closes it
     Done {
         #[command(flatten)]
         said: SaidArgs,
@@ -177,6 +178,8 @@ pub(crate) enum Cmd {
     },
     /// Progress in one line, shown on the thread. Wakes nobody
     Note {
+        #[command(flatten)]
+        own: crate::kept::Own,
         #[command(flatten)]
         said: SaidArgs,
     },
@@ -474,8 +477,8 @@ pub(crate) enum ThreadCmd {
         #[arg(long, value_parser = message_id)]
         thread: Option<i64>,
     },
-    /// Close the thread you are in with what came of it, in one line (lead only): nothing goes on in
-    /// it until the boss reopens it. Refused while the boss has an open question there
+    /// Close the thread you are in with what came of it, in one line (lead only), when the boss says so:
+    /// nothing goes on in it until the boss reopens it. A result alone: `quattro done`. Refused while the boss has an open question there
     Close {
         #[arg(required = true)]
         result: Vec<String>,
