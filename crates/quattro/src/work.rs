@@ -326,17 +326,12 @@ impl App {
         self.may_steer(thread, by)?;
         let lead = self.db().lead(thread)?;
         let new = owner.map(|o| self.member(thread, o)).transpose()?.filter(|m| m.id != lead.id);
-        {
-            let db = self.db();
-            if let Some(goal) = goal {
-                db.set_goal(thread, goal)?;
-            }
-            if let Some(after) = after {
-                db.set_after(thread, after)?;
-            }
-        }
+        self.db().set_work(thread, goal, after, new.as_ref().map(|m| m.id))?;
         if let Some(new) = &new {
-            self.give_thread(thread, new)?;
+            let members = self.db().members(thread)?;
+            for m in &members {
+                self.emit_member(m);
+            }
             self.notify(thread, Notice::thread_owner(by, &new.name, &lead.name), &[&new.name]);
         } else if by == BOSS
             && let Some(goal) = goal.map(str::trim).filter(|g| !g.is_empty())
@@ -352,7 +347,7 @@ impl App {
     fn give_thread(&self, thread: i64, to: &Member) -> Result<()> {
         let members = {
             let db = self.db();
-            db.set_owner(thread, to.id)?;
+            db.set_work(thread, None, None, Some(to.id))?;
             db.members(thread)?
         };
         for m in &members {
@@ -526,8 +521,7 @@ impl App {
         let ready = (|| -> Result<()> {
             {
                 let db = self.db();
-                db.set_goal(g.id, &to.goal)?;
-                db.set_after(g.id, &to.after)?;
+                db.set_work(g.id, Some(&to.goal), Some(&to.after), None)?;
             }
             if let Some(o) = &owner {
                 let there = self.member(g.id, &o.name)?;
@@ -1413,6 +1407,20 @@ mod tests {
         d.quiet();
     }
 
+    #[test]
+    fn a_refused_thread_edit_changes_nothing() {
+        let d = demo("refused-edit");
+        let before = d.work();
+        let change = d.app.update_work(d.thread, BOSS, Some("New goal"), Some("june"), Some(&[d.thread]));
+        assert!(change.unwrap_err().to_string().contains("cannot wait"));
+        assert_eq!(d.work(), before);
+        assert!(d.woken().is_empty());
+        // A late failure assigning the owner must also roll back valid earlier fields.
+        let other = d.app.db().begin_thread(d.main, "Other", true, None).unwrap();
+        assert!(d.app.db().set_work(d.thread, Some("New goal"), Some(&[other.id]), Some(-1)).is_err());
+        assert_eq!(d.work(), before);
+    }
+
     #[tokio::test]
     async fn a_question_moves_with_its_task_and_can_be_answered_from_either_chat() {
         for from_old in [false, true] {
@@ -1745,7 +1753,7 @@ mod tests {
                 _ => {
                     let to = To { title: "Next".into(), goal: "g".into(), owner: Some("june".into()), ..To::default() };
                     let other = d.app.open_thread(d.main, "lead", &to).unwrap().id;
-                    d.app.db().set_after(d.thread, &[other]).unwrap();
+                    d.app.db().set_work(d.thread, None, Some(&[other]), None).unwrap();
                     d.quiet();
                 }
             }

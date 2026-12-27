@@ -105,8 +105,27 @@ impl Store {
         Ok(())
     }
 
+    /// A rejected update must leave the goal, dependencies and owner as they were.
+    pub fn set_work(&self, thread: i64, goal: Option<&str>, after: Option<&[i64]>, owner: Option<i64>) -> Result<()> {
+        self.atomic(|| {
+            if self.group(thread)?.project.is_none() {
+                bail!("only a thread has a goal and an owner: this is Headquarters");
+            }
+            if let Some(goal) = goal {
+                self.set_goal(thread, goal)?;
+            }
+            if let Some(after) = after {
+                self.set_after(thread, after)?;
+            }
+            if let Some(member) = owner {
+                self.set_owner(thread, member)?;
+            }
+            Ok(())
+        })
+    }
+
     /// The threads it waits on from now on (all of them), in the same project and without a loop.
-    pub fn set_after(&self, thread: i64, after: &[i64]) -> Result<()> {
+    fn set_after(&self, thread: i64, after: &[i64]) -> Result<()> {
         let project = self.group(thread)?.project;
         let mut st = self.conn.prepare("SELECT thread, after_id FROM thread_deps WHERE thread != ?")?;
         let edges: Vec<(i64, i64)> =
@@ -120,12 +139,10 @@ impl Store {
                 bail!("thread {thread} cannot wait on thread {a}: that one waits on it");
             }
         }
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute("DELETE FROM thread_deps WHERE thread = ?", [thread])?;
+        self.conn.execute("DELETE FROM thread_deps WHERE thread = ?", [thread])?;
         for a in after {
-            tx.execute("INSERT OR IGNORE INTO thread_deps (thread, after_id) VALUES (?, ?)", [thread, *a])?;
+            self.conn.execute("INSERT OR IGNORE INTO thread_deps (thread, after_id) VALUES (?, ?)", [thread, *a])?;
         }
-        tx.commit()?;
         Ok(())
     }
 
@@ -156,20 +173,15 @@ impl Store {
     }
 
     /// Makes one of a thread's members the one who answers for it.
-    pub fn set_owner(&self, thread: i64, member: i64) -> Result<()> {
-        if self.group(thread)?.project.is_none() {
-            bail!("the main chat keeps the project's lead");
-        }
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute("UPDATE members SET is_lead = 0 WHERE group_id = ?", [thread])?;
-        let set = tx.execute(
+    fn set_owner(&self, thread: i64, member: i64) -> Result<()> {
+        self.conn.execute("UPDATE members SET is_lead = 0 WHERE group_id = ?", [thread])?;
+        let set = self.conn.execute(
             "UPDATE members SET is_lead = 1 WHERE group_id = ? AND id = ? AND removed = 0",
             params![thread, member],
         )?;
         if set != 1 {
             bail!("that member is not in this thread");
         }
-        tx.commit()?;
         Ok(())
     }
 
