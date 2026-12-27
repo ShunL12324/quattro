@@ -16,6 +16,7 @@
 //! turn notifications name their `threadId`, which is how they reach the turn that waits for them.
 
 mod server;
+mod settings;
 mod threads;
 mod turn;
 
