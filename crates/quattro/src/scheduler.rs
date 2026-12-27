@@ -65,7 +65,7 @@ pub async fn run(app: Arc<App>) {
 /// Takes over the turns a daemon handing over left to this one: each is followed on to its end and
 /// settled here, with the messages it claimed (nobody is woken twice). Messages that arrived in
 /// between go to the turn now, as they would have. Returns the turns taken: engine and what it left.
-fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
+pub fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
     let left = app.db().take_handoffs()?;
     let mut followed = vec![];
     for (run, handoff) in left {
@@ -82,6 +82,8 @@ fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
         };
         let read_upto = handoff.get("read_upto").and_then(serde_json::Value::as_i64).unwrap_or(0);
         let state = handoff.get("engine").cloned().unwrap_or_default();
+        // what the previous daemon had claimed for the turn and its engine never got: given again below
+        app.db().release_untaken(run.id, &engine::carries(&state))?;
         eprintln!("quattro: following on the turn of {} (run {})", member.name, run.id);
         followed.push((run.engine.clone(), state.clone()));
         let turn = begin(app, member, group, run, String::new(), String::new(), Some(state), read_upto);
@@ -226,7 +228,7 @@ pub(crate) struct Turn {
     /// The member's engine reloads its setup before this turn (App::reload).
     reload: bool,
     /// Where the engine's handoff reports go (RunHandle::handoff).
-    handoff: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
+    pub handoff: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
     /// The boss pauses during the turn (RunHandle::pausing).
     pausing: Arc<crate::pause::Pausing>,
     /// Set when the member is dismissed during the turn (RunHandle::dismissed).

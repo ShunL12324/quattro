@@ -279,6 +279,30 @@ mod tests {
         drop(mira);
     }
 
+    /// Of the messages claimed for a turn at the switch, the next daemon's engine goes on with those the
+    /// handoff carries; one that never got as far is given to the turn again.
+    #[tokio::test]
+    async fn a_message_the_switch_caught_is_given_again() {
+        let (d, mira) = desk();
+        d.say("are you there?");
+        let turn = d.begin().pop().unwrap();
+        settle(&d.app, &mira, crate::engine::Outcome { ok: true, ..Default::default() }, 0);
+        let pending = || d.app.db().pending(d.lead.id).unwrap().into_iter().map(|m| m.id).collect::<Vec<_>>();
+        let newest = d.app.db().max_message_id(d.group).unwrap();
+        d.app.handover.draining.store(false, Ordering::SeqCst);
+        d.say("one");
+        d.say("two");
+        assert!(pending().is_empty());
+        d.app.hand_over();
+        let one = crate::engine::Mail { ids: vec![newest + 1], ..Default::default() };
+        *turn.handoff.lock().unwrap() = Some(json!({ "on_the_way": [one] }));
+        d.app.handover.inner().delivered = None;
+        assert!(d.app.leave_for_successor().unwrap());
+        // (this daemon stands in for the next: as it is leaving, what it would give again stays pending)
+        crate::scheduler::adopt(&d.app).unwrap();
+        assert_eq!(pending(), [newest + 2]);
+    }
+
     /// After a while the turn that holds it up ends at a safe point, without a failure, and its
     /// member goes on with the next daemon: same session, same messages, a note.
     #[tokio::test]
