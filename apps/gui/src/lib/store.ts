@@ -12,7 +12,6 @@ import {
   remoteEvent,
   type RemoteHost,
   type RemoteHostStatus,
-  UNSENT,
 } from "./api";
 import { atWindow, requestAttention, whenBack } from "./attention";
 import { batched } from "./batch";
@@ -21,6 +20,7 @@ import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { renamed } from "./rename";
 import { inProject, readChanges, refreshChanges } from "./store/changes";
+import { draftOf, lastSent, NO_DRAFT, reply, send, updateDraft, upload } from "./store/composer";
 import { groupReads, loadGroup, lookedAt, markSeen, prepareGroup, reading, select } from "./store/conversations";
 import { loadOlder, loadThrough, olderInFlight, rememberTails, unjoined } from "./store/history";
 import { closeMember, liveRun, loadOffice, openMember, runShown, showMemberLog } from "./store/members";
@@ -34,11 +34,10 @@ import {
   waitsOn,
   whole,
   withName,
-  without,
   withRun,
 } from "./store/merge";
 import { reload, UNREAD_CAP } from "./store/projects";
-import { type Draft, fail, getState, SEEN_KEY, set, state, together, type Upload } from "./store/state";
+import { type Draft, fail, getState, SEEN_KEY, set, state, together } from "./store/state";
 import { loadAsks, loadCardBody, loadClosedCards, loadProjectCards, refreshAsks } from "./store/tasks";
 import {
   appSettings,
@@ -89,8 +88,6 @@ export {
   useTeam,
   type ViewerImage,
 } from "./store/state";
-
-const NO_DRAFT: Draft = { text: "", files: [] };
 
 /** The thread each project was left on: opening the project goes back to it. */
 const lastThread = new Map<number, number>();
@@ -186,56 +183,6 @@ function fork(groupId: number, message: number | null = null) {
   newThread(mainOf(state.groups, groupId), { thread: groupId, message });
 }
 
-/**
- * Sends what the boss wrote: the conversation shows it and the composer is free at once. Messages of a
- * group go one after another. One that fails goes back into the composer, before what was typed since.
- */
-async function send(id: number, text: string, mentions: string[]) {
-  const api = state.api!;
-  const { files } = draftOf(id);
-  const reply_to = state.replyTo[id] ?? null;
-  const attachments = files.flatMap((f) => f.path ?? []);
-  const m: Message = {
-    id: nextUnsent++,
-    group_id: id,
-    sender: "boss",
-    kind: "chat",
-    text,
-    mentions,
-    reply_to,
-    attachments,
-    created_at: new Date().toISOString(),
-  };
-  set((s) => ({
-    sending: { ...s.sending, [id]: [...(s.sending[id] ?? []), m] },
-    // (not updateDraft: the files' thumbnails are let go once they are sent)
-    drafts: { ...s.drafts, [id]: NO_DRAFT },
-    replyTo: { ...s.replyTo, [id]: null },
-  }));
-  const request = (lastSent.get(id) ?? Promise.resolve())
-    .catch(() => {})
-    .then(() => api.post(id, text, { reply_to, attachments }));
-  lastSent.set(id, request);
-  try {
-    const sent = await request;
-    set((s) => arrived(s, id, sent, m));
-    for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview);
-  } catch (e) {
-    set((s) => {
-      const since = s.drafts[id] ?? NO_DRAFT;
-      return {
-        sending: { ...s.sending, [id]: without(s.sending[id], m) },
-        drafts: {
-          ...s.drafts,
-          [id]: { text: [text, since.text].filter(Boolean).join("\n"), files: [...files, ...since.files] },
-        },
-        replyTo: { ...s.replyTo, [id]: s.replyTo[id] ?? reply_to },
-      };
-    });
-    throw e;
-  }
-}
-
 /** The boss's first words in a new thread: it begins with them. What `left` keeps of the draft goes along. */
 async function beginThread(draft: Group, text: string, attachments: string[], left: (d: Draft) => Draft) {
   const { group, message } = await state.api!.beginThread(draft.project!, text, attachments, draft.origin);
@@ -260,29 +207,6 @@ async function beginThread(draft: Group, text: string, attachments: string[], le
 async function loadUsageSettings() {
   const usageSettings = await state.api?.usageSettings().catch(() => null);
   if (usageSettings) set({ usageSettings });
-}
-
-function reply(groupId: number, messageId: number | null) {
-  set((s) => ({ replyTo: { ...s.replyTo, [groupId]: messageId } }));
-}
-
-/** Changes a group's composer draft; thumbnails of files that leave it are released. */
-function updateDraft(groupId: number, patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) {
-  const before = draftOf(groupId);
-  const next = { ...before, ...(typeof patch === "function" ? patch(before) : patch) };
-  // a file still there as an updated copy (uploaded, failed) keeps its thumbnail
-  for (const f of before.files) {
-    if (f.cancel && !next.files.some((k) => k.id === f.id)) f.cancel();
-    if (f.preview && !next.files.some((k) => k.preview === f.preview)) URL.revokeObjectURL(f.preview);
-  }
-  set((s) => ({ drafts: { ...s.drafts, [groupId]: next } }));
-}
-
-/** How far an attachment's upload is, in whichever draft holds it by now. */
-function upload(id: number, patch: Partial<Upload>) {
-  for (const [groupId, d] of Object.entries(state.drafts))
-    if (d.files.some((f) => f.id === id))
-      updateDraft(Number(groupId), { files: d.files.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
 }
 
 /** This computer's remote control as the daemon just answered (its event follows). */
@@ -352,12 +276,6 @@ export const actions = {
   viewImages,
   viewChatMedia,
 };
-
-let nextUnsent = UNSENT;
-/** The newest message on its way, by group: the next one waits for it, so they arrive in order. */
-const lastSent = new Map<number, Promise<unknown>>();
-
-const draftOf = (groupId: number): Draft => state.drafts[groupId] ?? NO_DRAFT;
 
 function applyEvent(e: DaemonEvent) {
   tellRoom(e, state.members);
