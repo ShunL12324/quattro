@@ -11,7 +11,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{file, normalize, version_path, versions_dir};
+use super::{clean, exact_path, is_markdown, normalize, resolve_existing, resolve_history, version_path, versions_dir};
 
 #[derive(Deserialize, Serialize)]
 pub struct Batch {
@@ -153,12 +153,13 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
     for op in batch.ops {
         match op {
             Op::Move { from, to, expected } => {
-                let (from, to) = (normalize(&from)?, normalize(&to)?);
+                let (from, src) = resolve_existing(root, &from)?;
+                let to = if is_markdown(&from) { normalize(&to)? } else { clean(&to)? };
                 ensure!(
                     from != to,
                     coded("library_same_name", json!({ "name": to }), format!("document already has that name: {to}"))
                 );
-                let (src, dst) = (file(root, &from)?, file(root, &to)?);
+                let dst = exact_path(root, &to)?;
                 checked_path(root, &src)?;
                 let key = revision(&src, &from, expected.as_deref())?;
                 checked_path(root, &dst)?;
@@ -184,8 +185,7 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
                 undo.push(Op::Move { from: to, to: from, expected: Some(key) });
             }
             Op::Remove { name, expected } => {
-                let name = normalize(&name)?;
-                let src = file(root, &name)?;
+                let (name, src) = resolve_existing(root, &name)?;
                 checked_path(root, &src)?;
                 revision(&src, &name, expected.as_deref())?;
                 checked_path(root, &versions_dir(root, &name))?;
@@ -195,7 +195,7 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
                 undo.push(Op::Recover { name, version });
             }
             Op::Recover { name, version } => {
-                let name = normalize(&name)?;
+                let name = resolve_history(root, &name)?;
                 ensure!(
                     !version.is_empty()
                         && !version.starts_with('.')
@@ -214,7 +214,7 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
                     )
                 );
                 let key = revision(&archived, &name, None)?;
-                renames.push(Rename { from: archived, to: file(root, &name)? });
+                renames.push(Rename { from: archived, to: exact_path(root, &name)? });
                 undo.push(Op::Remove { name, expected: Some(key) });
             }
         }
@@ -326,5 +326,27 @@ mod tests {
         assert!(apply(root, undo).is_err());
         assert_eq!(fs::read(root.join("b.md")).unwrap(), b"new file");
         assert_eq!(super::super::versions(root, "b").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn batch_move_and_remove_keep_extensionless_files_apart_from_markdown_siblings() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        fs::write(root.join("LICENSE"), b"MIT").unwrap();
+        fs::write(root.join("LICENSE.md"), b"# Notes").unwrap();
+
+        let undo = apply(root, batch(json!([{"op":"move","from":"LICENSE","to":"legal/LICENSE"}]))).unwrap();
+        assert!(!root.join("LICENSE").exists());
+        assert_eq!(fs::read(root.join("legal/LICENSE")).unwrap(), b"MIT");
+        assert_eq!(fs::read(root.join("LICENSE.md")).unwrap(), b"# Notes");
+        apply(root, undo).unwrap();
+        assert_eq!(fs::read(root.join("LICENSE")).unwrap(), b"MIT");
+
+        let undo = apply(root, batch(json!([{"op":"remove","name":"LICENSE"}]))).unwrap();
+        assert!(!root.join("LICENSE").exists());
+        assert_eq!(fs::read(root.join("LICENSE.md")).unwrap(), b"# Notes");
+        apply(root, undo).unwrap();
+        assert_eq!(fs::read(root.join("LICENSE")).unwrap(), b"MIT");
+        assert_eq!(fs::read(root.join("LICENSE.md")).unwrap(), b"# Notes");
     }
 }

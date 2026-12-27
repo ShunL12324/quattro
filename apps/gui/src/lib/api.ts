@@ -1096,24 +1096,36 @@ export class Api {
   };
   /** Closes a thread or opens it again. With something unfinished in it closing is refused
    *  (`thread_unfinished`, with what) unless `force`. */
-  closeThread = (id: number, closed: boolean, force = false) =>
-    this.gcall<Group>("POST", id, "/closed", { closed, force });
+  closeThread = async (id: number, closed: boolean, force = false) => {
+    const { host } = groupRef(id);
+    const group = await this.gcall<Group>("POST", id, "/closed", { closed, force });
+    return host === null ? group : remoteGroup(group, host);
+  };
   /** Switches a project to threads that are tasks, or back: nothing is lost either way. */
   /** A thread's goal, its owner (a member's name; they are told), or the threads it waits on (all of
    *  them, ids as the daemon has them). */
-  updateWork = (thread: number, patch: { goal?: string; owner?: string; after?: number[] }) =>
-    this.gcall<ThreadWork>("PATCH", thread, "/work", patch);
+  updateWork = async (thread: number, patch: { goal?: string; owner?: string; after?: number[] }) => {
+    const { host } = groupRef(thread);
+    const work = await this.gcall<ThreadWork>("PATCH", thread, "/work", patch);
+    return host === null ? work : remoteWork(work, host);
+  };
   /** Moves a message of the boss's to another thread of the project (`to`), or into a new one it begins.
    *  There its owner is woken; here the message stays with `meta.moved_to`. */
-  moveMessage = (id: number, message: number, to: { thread: number } | { title?: string }) =>
-    this.gcall<{ group: Group; message: Message }>("POST", id, `/messages/${message}/move`, to);
+  moveMessage = async (id: number, message: number, to: { thread: number } | { title?: string }) => {
+    const { host } = groupRef(id);
+    const moved = await this.gcall<{ group: Group; message: Message }>("POST", id, `/messages/${message}/move`, to);
+    return host === null ? moved : { ...moved, group: remoteGroup(moved.group, host) };
+  };
   /** Takes such a move back (`id`, `message`: where it was first said): the thread is told to leave it, and
    *  one that began with it and has nothing else is closed. */
   undoMove = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/move`);
   /** The message is for the front desk itself (`meta.where`): it is woken with it again. */
   stayHere = (id: number, message: number) => this.gcall<Message>("DELETE", id, `/messages/${message}/where`);
-  updateGroup = (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "im_channel">>) =>
-    this.gcall<Group>("PATCH", id, "", patch);
+  updateGroup = async (id: number, patch: Partial<Pick<Group, "title" | "name" | "cwd" | "im_channel">>) => {
+    const { host } = groupRef(id);
+    const group = await this.gcall<Group>("PATCH", id, "", patch);
+    return host === null ? group : remoteGroup(group, host);
+  };
 
   /** IM channels: their state, logging in and out, the language they speak in. */
   im = () => this.call<ImStatus[]>("GET", "/api/im");

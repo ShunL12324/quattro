@@ -137,9 +137,8 @@ fn not_found(name: &str) -> anyhow::Error {
     )
 }
 
-/// A name as written by people (`rules/taste`, `\rules\taste.md`) made the stored one
-/// (`rules/taste.md`): relative, plain segments only, `.md` when it has no extension.
-pub fn normalize(name: &str) -> Result<String> {
+/// Validates a library name (relative, plain segments only) without adding `.md`.
+fn clean(name: &str) -> Result<String> {
     let t = name.trim().replace('\\', "/");
     let t = t.trim_matches('/');
     let segments: Vec<&str> = t.split('/').filter(|s| !s.is_empty()).collect();
@@ -152,21 +151,61 @@ pub fn normalize(name: &str) -> Result<String> {
     if !ok {
         return Err(bad_name(name));
     }
-    let mut out = segments.join("/");
-    if !segments.last().is_some_and(|s| s.contains('.')) {
-        out.push_str(".md");
-    }
-    Ok(out)
+    Ok(segments.join("/"))
 }
 
-/// The file of a stored name (checked again: nothing reaches outside the library).
-fn file(root: &Path, name: &str) -> Result<PathBuf> {
-    let name = normalize(name)?;
-    let rel = Path::new(&name);
+fn with_md(name: &str) -> Option<String> {
+    (!name.rsplit('/').next().is_some_and(|s| s.contains('.'))).then(|| format!("{name}.md"))
+}
+
+/// A name as written by people (`rules/taste`, `\rules\taste.md`) made the stored one
+/// (`rules/taste.md`): relative, plain segments only, `.md` when it has no extension.
+pub fn normalize(name: &str) -> Result<String> {
+    let name = clean(name)?;
+    Ok(with_md(&name).unwrap_or(name))
+}
+
+/// The file of an already-cleaned name (checked again: nothing reaches outside the library).
+fn exact_path(root: &Path, clean_name: &str) -> Result<PathBuf> {
+    let rel = Path::new(clean_name);
     if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
-        return Err(bad_name(&name));
+        return Err(bad_name(clean_name));
     }
     Ok(root.join(rel))
+}
+
+/// Resolves an existing document by exact name first, using the `.md` shorthand only when no
+/// exact file exists.
+fn resolve_existing(root: &Path, name: &str) -> Result<(String, PathBuf)> {
+    let exact = clean(name)?;
+    let path = exact_path(root, &exact)?;
+    if path.is_file() {
+        return Ok((exact, path));
+    }
+    if let Some(md) = with_md(&exact) {
+        let md_path = exact_path(root, &md)?;
+        if md_path.is_file() {
+            return Ok((md, md_path));
+        }
+    }
+    Err(not_found(name))
+}
+
+/// Whether `name` itself has saved version files (ignoring child folders of documents under `name/`).
+fn has_versions(root: &Path, name: &str) -> bool {
+    std::fs::read_dir(versions_dir(root, name))
+        .ok()
+        .is_some_and(|entries| entries.flatten().any(|e| e.metadata().ok().is_some_and(|m| m.is_file())))
+}
+
+/// Resolves a document for version history: exact name when the file or its own saved versions
+/// exist, otherwise the `.md` shorthand.
+fn resolve_history(root: &Path, name: &str) -> Result<String> {
+    let exact = clean(name)?;
+    if exact_path(root, &exact)?.is_file() || has_versions(root, &exact) {
+        return Ok(exact);
+    }
+    Ok(with_md(&exact).unwrap_or(exact))
 }
 
 fn is_markdown(name: &str) -> bool {
@@ -276,10 +315,7 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<Doc>) -> Result<()> {
 
 /// A document with its body.
 pub fn read(root: &Path, name: &str) -> Result<Read> {
-    let path = file(root, name)?;
-    if !path.is_file() {
-        return Err(not_found(name));
-    }
+    let (_, path) = resolve_existing(root, name)?;
     let d = doc(root, &path)?;
     let text = (d.size <= MAX_TEXT)
         .then(|| std::fs::read(&path).ok().and_then(|b| String::from_utf8(b).ok()))
@@ -292,11 +328,7 @@ pub fn read(root: &Path, name: &str) -> Result<Read> {
 
 /// A document's file as stored (header included), for downloads.
 pub fn path(root: &Path, name: &str) -> Result<PathBuf> {
-    let path = file(root, name)?;
-    if !path.is_file() {
-        return Err(not_found(name));
-    }
-    Ok(path)
+    Ok(resolve_existing(root, name)?.1)
 }
 
 /// The folder a document's earlier versions are kept in.
@@ -331,7 +363,7 @@ fn keep(root: &Path, name: &str, path: &Path, take: bool) -> Result<()> {
 
 /// Marks a document as written just now, its text as it is.
 pub fn touch(root: &Path, name: &str) -> Result<Doc> {
-    let path = file(root, &normalize(name)?)?;
+    let (_, path) = resolve_existing(root, name)?;
     std::fs::File::options().append(true).open(&path)?.set_modified(SystemTime::now())?;
     doc(root, &path)
 }
@@ -347,8 +379,20 @@ pub fn write(
     by: &str,
     mode: Mode,
 ) -> Result<(Doc, Change)> {
-    let name = normalize(name)?;
-    let path = file(root, &name)?;
+    let exact = clean(name)?;
+    let resolved = if exact_path(root, &exact)?.is_file() { exact } else { with_md(&exact).unwrap_or(exact) };
+    write_resolved(root, &resolved, body, summary, by, mode)
+}
+
+fn write_resolved(
+    root: &Path,
+    name: &str,
+    body: Option<tempfile::TempPath>,
+    summary: Option<&str>,
+    by: &str,
+    mode: Mode,
+) -> Result<(Doc, Change)> {
+    let path = exact_path(root, name)?;
     let exists = path.is_file();
     match mode {
         Mode::Add if exists => {
@@ -358,15 +402,15 @@ pub fn write(
                 format!("{name} is already in the library: read it, then `quattro lib update` it"),
             ));
         }
-        Mode::Update if !exists => return Err(not_found(&name)),
+        Mode::Update if !exists => return Err(not_found(name)),
         _ => {}
     }
     if path.is_dir() {
-        return Err(bad_name(&name));
+        return Err(bad_name(name));
     }
     let parent = path.parent().context("missing document folder")?;
     std::fs::create_dir_all(parent)?;
-    let staged = if is_markdown(&name) {
+    let staged = if is_markdown(name) {
         let mut current = if exists { Some(BufReader::new(std::fs::File::open(&path)?)) } else { None };
         let fields = match &mut current {
             Some(r) => read_header(r)?,
@@ -400,7 +444,7 @@ pub fn write(
         if same_file(&path, &staged)? {
             return Ok((doc(root, &path)?, Change::Same));
         }
-        keep(root, &name, &path, false)?;
+        keep(root, name, &path, false)?;
     }
     staged.persist(&path)?;
     Ok((doc(root, &path)?, if exists { Change::Updated } else { Change::Added }))
@@ -493,11 +537,7 @@ fn same_file(a: &Path, b: &Path) -> Result<bool> {
 
 /// Removes a document; it stays restorable among its versions.
 pub fn remove(root: &Path, name: &str) -> Result<Doc> {
-    let name = normalize(name)?;
-    let path = file(root, &name)?;
-    if !path.is_file() {
-        return Err(not_found(&name));
-    }
+    let (name, path) = resolve_existing(root, name)?;
     let d = doc(root, &path)?;
     keep(root, &name, &path, true)?;
     // folders left empty go too
@@ -513,7 +553,7 @@ pub fn remove(root: &Path, name: &str) -> Result<Doc> {
 
 /// A document's earlier versions, newest first.
 pub fn versions(root: &Path, name: &str) -> Result<Vec<Version>> {
-    let name = normalize(name)?;
+    let name = resolve_history(root, name)?;
     let dir = versions_dir(root, &name);
     let mut out: Vec<Version> = match std::fs::read_dir(&dir) {
         Ok(entries) => entries
@@ -535,7 +575,7 @@ pub fn versions(root: &Path, name: &str) -> Result<Vec<Version>> {
 
 /// Puts an earlier version back (the current one, if any, is kept as a version first).
 pub fn restore(root: &Path, name: &str, version: &str, by: &str) -> Result<(Doc, Change)> {
-    let name = normalize(name)?;
+    let name = resolve_history(root, name)?;
     if version.is_empty() || version.contains(['/', '\\']) || version.starts_with('.') {
         return Err(anyhow::anyhow!("not a version of {name}"));
     }
@@ -562,7 +602,7 @@ pub fn restore(root: &Path, name: &str, version: &str, by: &str) -> Result<(Doc,
     if std::io::copy(&mut src.take(MAX_WRITE + 1), &mut tmp)? > MAX_WRITE {
         return Err(too_large());
     }
-    write(root, &name, Some(tmp.into_temp_path()), summary.as_deref(), by, Mode::Put)
+    write_resolved(root, &name, Some(tmp.into_temp_path()), summary.as_deref(), by, Mode::Put)
 }
 
 /// Documents that mention all of `words` (any case), in their name, summary or text.
@@ -749,5 +789,81 @@ mod tests {
         let stored = std::fs::read_to_string(r.join("machines/mac.md")).unwrap();
         assert_eq!(stored, "---\nsummary: the Mac\nby: kai\ntags: infra\n---\nssh mac -p 2222\n");
         let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn extensionless_files_are_searched_and_kept_apart_from_markdown_siblings() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = dir.path();
+
+        // A lone extensionless file dropped into the library must be searchable and readable.
+        std::fs::write(r.join("LICENSE"), "MIT License\nPermission is hereby granted\n").unwrap();
+        let hits = search(r, "granted").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].doc.name, "LICENSE");
+        assert_eq!(hits[0].lines, vec![(2, "Permission is hereby granted".into())]);
+        assert_eq!(read(r, "LICENSE").unwrap().text.as_deref(), Some("MIT License\nPermission is hereby granted\n"));
+        assert_eq!(path(r, "LICENSE").unwrap(), r.join("LICENSE"));
+        assert_eq!(touch(r, "LICENSE").unwrap().name, "LICENSE");
+
+        // With both LICENSE and LICENSE.md present, each is searched, read, updated, versioned,
+        // removed and restored under its own name without affecting the other.
+        write(
+            r,
+            "LICENSE.md",
+            Some(b"Notes on licensing\nGranted for internal use\n"),
+            Some("license notes"),
+            "kai",
+            Mode::Add,
+        )
+        .unwrap();
+        let hits = search(r, "granted").unwrap();
+        let names: Vec<&str> = hits.iter().map(|h| h.doc.name.as_str()).collect();
+        assert_eq!(names, ["LICENSE", "LICENSE.md"]);
+        assert_eq!(read(r, "LICENSE").unwrap().doc.name, "LICENSE");
+        assert_eq!(read(r, "LICENSE").unwrap().text.as_deref(), Some("MIT License\nPermission is hereby granted\n"));
+        assert_eq!(read(r, "LICENSE.md").unwrap().doc.name, "LICENSE.md");
+        assert_eq!(
+            read(r, "LICENSE.md").unwrap().text.as_deref(),
+            Some("Notes on licensing\nGranted for internal use\n")
+        );
+        assert_eq!(path(r, "LICENSE").unwrap(), r.join("LICENSE"));
+        assert_eq!(path(r, "LICENSE.md").unwrap(), r.join("LICENSE.md"));
+
+        write(r, "LICENSE", Some(b"Apache 2.0\n"), None, "boss", Mode::Update).unwrap();
+        assert_eq!(read(r, "LICENSE").unwrap().text.as_deref(), Some("Apache 2.0\n"));
+        assert_eq!(
+            read(r, "LICENSE.md").unwrap().text.as_deref(),
+            Some("Notes on licensing\nGranted for internal use\n")
+        );
+        assert_eq!(versions(r, "LICENSE").unwrap().len(), 1);
+        assert_eq!(versions(r, "LICENSE.md").unwrap().len(), 0);
+
+        let removed = remove(r, "LICENSE").unwrap();
+        assert_eq!(removed.name, "LICENSE");
+        assert!(!r.join("LICENSE").exists());
+        assert!(r.join("LICENSE.md").is_file(), "removing LICENSE must keep LICENSE.md");
+        let archived = versions(r, "LICENSE").unwrap();
+        assert_eq!(archived.len(), 2, "removed LICENSE keeps its own history even while LICENSE.md exists");
+        let original = &archived[1].id;
+        let (restored, _) = restore(r, "LICENSE", original, "boss").unwrap();
+        assert_eq!(restored.name, "LICENSE");
+        assert_eq!(read(r, "LICENSE").unwrap().text.as_deref(), Some("MIT License\nPermission is hereby granted\n"));
+        assert_eq!(
+            read(r, "LICENSE.md").unwrap().text.as_deref(),
+            Some("Notes on licensing\nGranted for internal use\n")
+        );
+
+        // Once neither LICENSE nor its version files exist, the .md shorthand still resolves to LICENSE.md.
+        remove(r, "LICENSE").unwrap();
+        std::fs::remove_dir_all(versions_dir(r, "LICENSE")).unwrap();
+        assert_eq!(read(r, "LICENSE").unwrap().doc.name, "LICENSE.md");
+
+        // A child folder in .versions/ (e.g. .versions/rules/taste.md) must not shadow rules.md history.
+        write(r, "rules/taste.md", Some(b"v1\n"), Some("taste"), "kai", Mode::Add).unwrap();
+        remove(r, "rules/taste.md").unwrap();
+        write(r, "rules.md", Some(b"root v1\n"), Some("rules"), "kai", Mode::Add).unwrap();
+        write(r, "rules.md", Some(b"root v2\n"), None, "kai", Mode::Update).unwrap();
+        assert_eq!(versions(r, "rules").unwrap().len(), 1);
     }
 }
