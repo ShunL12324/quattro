@@ -632,17 +632,18 @@ impl App {
 
     /// Posts a message and routes it to whoever it wakes.
     pub fn post(&self, group_id: i64, sender: &str, text: &str, extra: &MessageExtra) -> Result<Message> {
-        self.post_waking(group_id, sender, text, extra, &[])
+        self.post_waking(group_id, sender, text, extra, &[], None)
     }
 
     /// Posts a message; a system notice wakes the members in `notify` (others wake no one).
-    fn post_waking(
+    pub(crate) fn post_waking(
         &self,
         group_id: i64,
         sender: &str,
         text: &str,
         extra: &MessageExtra,
         notify: &[&str],
+        original: Option<&Message>,
     ) -> Result<Message> {
         let mut extra = extra.clone();
         // the sender's own turn in progress, if it is a member working now (never an older turn)
@@ -691,7 +692,7 @@ impl App {
         if text.is_empty() && extra.attachments.is_empty() {
             return Err(coded("message_empty", json!({}), "empty message"));
         }
-        let (msg, woken, group, routed, step, asked) = {
+        let (msg, woken, group, routed, step, asked, moved) = {
             let db = self.db();
             // (a notice still lands: a wake-up that fires waits there with the rest)
             if sender != SYSTEM {
@@ -799,6 +800,8 @@ impl App {
             };
             // (a question to the boss, or the boss's answer, changes the card it is about)
             let asked = (extra.ask || sender == BOSS).then(|| db.asked_cards(group_id)).transpose()?;
+            // Commit the copy, both directions of the move and its deliveries before waking anyone.
+            let moving = original.map(|source| db.begin_move(source, &here)).transpose()?;
             let msg = db.insert_message(group_id, sender, text, &mentions, kind, extra)?;
             let asked = asked.map(|a| db.asked_since(group_id, &a)).transpose()?.unwrap_or_default();
 
@@ -855,8 +858,18 @@ impl App {
                     routed.push(m.id);
                 }
             }
-            (msg, woken, group, routed, step, asked)
+            let moved = if let Some((tx, source)) = moving {
+                let left = crate::work::link_move(&db, source, &msg)?;
+                tx.commit()?;
+                Some(left)
+            } else {
+                None
+            };
+            (msg, woken, group, routed, step, asked, moved)
         };
+        if let Some(message) = moved {
+            self.emit(Event::Message { group_id: message.group_id, message });
+        }
         // a note is for its members only: the app never shows it (crate::alerts)
         if !extra.note {
             self.emit(Event::Message { group_id, message: msg.clone() });
@@ -1007,7 +1020,7 @@ impl App {
             Err(_) => return,
         };
         let extra = MessageExtra { note: true, ..MessageExtra::default() };
-        if let Err(e) = self.post_waking(group_id, SYSTEM, text, &extra, &[&lead]) {
+        if let Err(e) = self.post_waking(group_id, SYSTEM, text, &extra, &[&lead], None) {
             eprintln!("quattro: a note to the lead failed: {e:#}");
         }
     }
@@ -1030,7 +1043,7 @@ impl App {
 
     pub(crate) fn post_notice(&self, group_id: i64, notice: crate::coded::Notice, to: &[&str]) -> Result<Message> {
         let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
-        self.post_waking(group_id, SYSTEM, &notice.text, &extra, to)
+        self.post_waking(group_id, SYSTEM, &notice.text, &extra, to, None)
     }
 
     /// What a member has not seen yet (the newest from others, within [`READ_BYTES`] of text); marks

@@ -288,6 +288,23 @@ pub struct To {
 /// What a message's `meta` says about its place while it is in no other thread.
 const ABOUT_PLACE: &[&str] = &["moved_back", "where", "stays"];
 
+pub(crate) fn check_unmoved(m: &Message) -> Result<()> {
+    if m.meta.as_ref().is_some_and(|v| v.get("moved_to").is_some()) {
+        let id = m.id;
+        return Err(coded("already_moved", json!({ "id": id }), format!("#{id} was moved already")));
+    }
+    Ok(())
+}
+
+pub(crate) fn link_move(db: &Store, source: &Message, copy: &Message) -> Result<Message> {
+    db.unroute(source.id)?;
+    for gone in ABOUT_PLACE {
+        db.set_message_meta(source.group_id, source.id, gone, None)?;
+    }
+    let to = json!({ "thread": copy.group_id, "message": copy.id });
+    db.set_message_meta(source.group_id, source.id, "moved_to", Some(to))
+}
+
 impl App {
     /// Changes what a thread is for, who answers for it (they are told) or what it waits on.
     pub fn update_work(
@@ -388,9 +405,7 @@ impl App {
         if m.sender != BOSS {
             bail!("#{id} is not from the boss: only what the boss said moves, and only that opens a thread");
         }
-        if m.meta.as_ref().is_some_and(|v| v.get("moved_to").is_some()) {
-            return Err(coded("already_moved", json!({ "id": id }), format!("#{id} was moved already")));
-        }
+        check_unmoved(&m)?;
         // the new thread the lead had in mind when it asked (Self::ask_where)
         let asked = m.meta.as_ref().and_then(|v| v.get("where")).cloned();
         let meant = asked.as_ref().filter(|_| to.thread.is_none() && to.title.is_empty() && to.goal.is_empty());
@@ -418,7 +433,7 @@ impl App {
         }
         meta["moved_from"] = json!({ "thread": from, "message": id });
         let extra = MessageExtra { attachments: m.attachments.clone(), meta: Some(meta), ..Default::default() };
-        let said = match self.post(there.id, BOSS, &m.text, &extra) {
+        let said = match self.post_waking(there.id, BOSS, &m.text, &extra, &[], Some(&m)) {
             Ok(s) => s,
             Err(e) => {
                 // nothing is kept of a thread that never began (its tasks go back where they were)
@@ -429,16 +444,7 @@ impl App {
                 return Err(e);
             }
         };
-        let (left, taken) = {
-            let db = self.db();
-            db.unroute(id)?;
-            for gone in ABOUT_PLACE {
-                db.set_message_meta(from, id, gone, None)?;
-            }
-            let to = json!({ "thread": there.id, "message": said.id });
-            (db.set_message_meta(from, id, "moved_to", Some(to))?, db.taken_by(id)?)
-        };
-        self.emit(Event::Message { group_id: from, message: left });
+        let taken = self.db().taken_by(id)?;
         // whoever is at work on it here leaves it to the thread
         // (who asked where it belongs is done with it)
         let desk = if asked.is_some() { self.db().lead(from)?.name } else { by.to_string() };
@@ -1397,6 +1403,26 @@ mod tests {
         d.step("mira", "@all who has the port?", SaidKind::Question, None, None).unwrap();
         assert_eq!(d.woken().len(), 3);
         d.quiet();
+    }
+
+    #[tokio::test]
+    async fn competing_moves_route_only_the_winning_copy() {
+        let d = demo("competing-moves");
+        let extra = MessageExtra::default();
+        let other = d.app.begin_thread(d.main, "Other", None, "", &extra).unwrap().0;
+        let m = d.app.post(d.main, BOSS, "move once", &extra).unwrap();
+        // Both requests read the same original before either gets to post.
+        let to = To { thread: Some(d.thread), ..To::default() };
+        let (_, copy) = d.app.move_message(d.main, m.id, BOSS, &to).unwrap();
+        let stale = MessageExtra {
+            meta: Some(json!({ "moved_from": { "thread": d.main, "message": m.id } })),
+            ..Default::default()
+        };
+        assert!(d.app.post_waking(other.id, BOSS, &m.text, &stale, &[], Some(&m)).is_err());
+        let db = d.app.db();
+        assert_eq!(db.message(d.main, m.id).unwrap().meta.unwrap()["moved_to"]["message"], copy.id);
+        assert_eq!(db.max_message_id(other.id).unwrap(), 0);
+        assert!(db.pending(db.lead(other.id).unwrap().id).unwrap().is_empty());
     }
 
     #[tokio::test]
