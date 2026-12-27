@@ -302,7 +302,7 @@ impl App {
                 db.set_message_meta(from, id, "moved_to", None)?;
                 let back = db.set_message_meta(from, id, "moved_back", Some(json!(true)))?;
                 // A moment later: it may only be on its way to yet another thread.
-                let soon = chrono::Utc::now().timestamp_millis() + BACK.as_millis() as i64;
+                let soon = (chrono::Utc::now() + BACK).timestamp_millis();
                 let lead = db.lead(from)?;
                 Ok((back, lead.name, db.route_again(lead.id, id, soon)?, destination))
             })?

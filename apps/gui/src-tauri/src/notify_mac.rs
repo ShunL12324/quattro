@@ -49,7 +49,9 @@ fn center() -> Option<Retained<NSUserNotificationCenter>> {
 pub fn install(app: &AppHandle) {
     let Some(center) = center() else { return };
     let this = Delegate::alloc().set_ivars(app.clone());
+    // SAFETY: NSObject's `init` takes nothing and returns the object; the ivars are set.
     let delegate: Retained<Delegate> = unsafe { msg_send![super(this), init] };
+    // SAFETY: the centre does not hold its delegate; this one is never freed (below).
     unsafe { center.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
     #[expect(clippy::mem_forget, reason = "the centre does not hold its delegate; this one stays as long as the app")]
     std::mem::forget(delegate);
@@ -67,6 +69,7 @@ pub fn show(app: &AppHandle, notice: &Notice) -> Result<(), String> {
             notification.setSoundName(Some(ns_string!("Ping")));
         }
         let info = NSDictionary::from_slices(&[ns_string!("place")], &[&*NSString::from_str(&place)]);
+        // SAFETY: a dictionary of strings, which is what a notification can keep.
         unsafe { notification.setUserInfo(Some(info.cast_unchecked())) };
         center.deliverNotification(&notification);
     })

@@ -31,7 +31,7 @@ impl Store {
                     keep: r.get(8)?,
                     created_at: r.get(9)?,
                 },
-                process: r.get::<_, Option<u32>>(6)?.zip(r.get::<_, Option<i64>>(7)?.map(|s| s.max(0) as u64)),
+                process: r.get::<_, Option<u32>>(6)?.zip(r.get::<_, Option<i64>>(7)?.map(crate::model::unix)),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -66,7 +66,7 @@ impl Store {
         self.conn.execute("DELETE FROM leftovers WHERE group_id = ? AND pid = ?", params![group_id, pid])?;
         self.conn.execute(
             "INSERT INTO leftovers (group_id, member, what, pid, started, keep, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            params![group_id, member, what, pid, started as i64, why, now()],
+            params![group_id, member, what, pid, i64::try_from(started)?, why, now()],
         )?;
         Ok(())
     }

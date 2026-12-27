@@ -10,8 +10,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::channel::{Auth, LoginStep};
 use super::inbox::spawn_poller;
-use super::lock;
 use super::outbox::{can_push, flush};
+use super::{lock, ms};
 use crate::app::App;
 use crate::model::{Event, Group};
 
@@ -59,7 +59,7 @@ pub fn status(app: &App) -> Result<Vec<Status>> {
         };
         let caps = ch.caps();
         let ends = match (st.last_inbound_at, caps.reply_window) {
-            (Some(at), Some(w)) => Some(at + w.as_millis() as i64),
+            (Some(at), Some(w)) => Some(at + ms(w)),
             _ => None,
         };
         let login = lock(&hub.logins)

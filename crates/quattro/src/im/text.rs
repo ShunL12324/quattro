@@ -353,13 +353,13 @@ impl Words {
     }
 }
 
-static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)```[^\n]*\n(.*?)```").expect("fence"));
-static IMAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"!\[([^\]]*)\]\(([^)]*)\)").expect("image"));
-static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\]]+)\]\(([^)]*)\)").expect("link"));
-static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s{0,3}#{1,6}\s+").expect("heading"));
-static EMPHASIS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\*\*|__|`").expect("emphasis"));
-static RULE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\|?\s*:?-{3,}").expect("rule"));
-static CARD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"#card-(\d+)").expect("card"));
+static FENCE: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"(?s)```[^\n]*\n(.*?)```"));
+static IMAGE: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"!\[([^\]]*)\]\(([^)]*)\)"));
+static LINK: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"\[([^\]]+)\]\(([^)]*)\)"));
+static HEADING: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"(?m)^\s{0,3}#{1,6}\s+"));
+static EMPHASIS: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"\*\*|__|`"));
+static RULE: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"^\|?\s*:?-{3,}"));
+static CARD: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"#card-(\d+)"));
 
 /// Markdown as plain text for a channel that shows text as is: short code kept indented, long
 /// code cut, tables as lines, links with their address, files and images by name; capped.

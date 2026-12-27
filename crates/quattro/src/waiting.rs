@@ -161,9 +161,9 @@ fn from_processes(procs: &[Found]) -> Option<Waiting> {
 }
 
 fn since_epoch(secs: u64) -> String {
-    Local
-        .timestamp_opt(secs as i64, 0)
-        .single()
+    i64::try_from(secs)
+        .ok()
+        .and_then(|secs| Local.timestamp_opt(secs, 0).single())
         .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, false))
         .unwrap_or_default()
 }
@@ -277,7 +277,7 @@ fn scan(app: &App, group_id: i64) -> HashMap<String, Vec<Found>> {
     let procs = crate::leftovers::processes(&app.cfg.home);
     let kept: Vec<(u32, u64)> =
         app.db().leftover_rows(group_id, None).unwrap_or_default().into_iter().filter_map(|r| r.process).collect();
-    let now = chrono::Utc::now().timestamp().max(0) as u64;
+    let now = crate::model::unix_now();
     app.by_current_name(group_id, waited_processes(&procs, group_id, now, &kept))
 }
 
@@ -301,8 +301,8 @@ pub async fn run(app: Arc<App>) {
                 .flat_map(|g| db.members(g.id).unwrap_or_default())
                 .filter_map(|m| {
                     let w = m.waiting.as_ref().filter(|w| w.kind == "process")?;
-                    let start = chrono::DateTime::parse_from_rfc3339(&w.since).ok()?.timestamp().max(0) as u64;
-                    Some((m.group_id, w.pid?, start))
+                    let start = chrono::DateTime::parse_from_rfc3339(&w.since).ok()?.timestamp();
+                    Some((m.group_id, w.pid?, crate::model::unix(start)))
                 })
                 .collect()
         };

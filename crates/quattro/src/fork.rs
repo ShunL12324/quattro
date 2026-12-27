@@ -16,6 +16,7 @@ use chrono::{DateTime, FixedOffset};
 use crate::model::{Group, Member, Message, Origin};
 use crate::prompts::{format_card, format_message};
 use crate::store::Store;
+use crate::text::cut;
 
 /// A session with more than this in its context (tokens) is not copied: it is read again with
 /// every step. One close to its engine's own limit is: the engine compacts the copy when it wakes,
@@ -136,8 +137,8 @@ pub fn told(db: &Store, thread: &Group, copied: bool) -> Result<Option<String>> 
         s.push_str("\n### Said there (oldest first)\n");
         for m in &talk {
             let mut m = m.clone();
-            if let Some((cut, _)) = m.text.char_indices().nth(ONE) {
-                m.text = format!("{} […]", &m.text[..cut]);
+            if let Some(start) = cut(&m.text, ONE) {
+                m.text = format!("{start} […]");
             }
             s.push_str(&format_message(&m, Some(m.id) == o.message));
             s.push('\n');
@@ -173,7 +174,7 @@ fn place(g: &Group) -> String {
 /// `#card-N` in a text, not the start of a longer number.
 pub fn names_card(text: &str, id: i64) -> bool {
     let name = format!("#card-{id}");
-    text.match_indices(&name).any(|(i, _)| !text[i + name.len()..].starts_with(|c: char| c.is_ascii_digit()))
+    text.split(&name).skip(1).any(|after| !after.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// The messages around the point a thread was split off at (notices left out), oldest first: at
