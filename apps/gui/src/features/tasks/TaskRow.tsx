@@ -424,6 +424,7 @@ export function TaskFlags({
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const sep = t("common:listSeparator");
+  const blocked = card.flags.includes("blocked");
   const fullWait = (id: number) => {
     const target = cards?.find((c) => c.id === id);
     return target ? `#${id} ${target.title}` : `#${id}`;
@@ -435,9 +436,9 @@ export function TaskFlags({
   };
   return (
     <>
-      {card.flags.includes("blocked") && <small className="task-flag bad">{t("common:flag.blocked")}</small>}
+      {blocked && <small className="task-flag bad">{t("common:flag.blocked")}</small>}
       {card.flags.includes("needs") && <small className="task-flag warn">{t("common:flag.needs")}</small>}
-      {card.open && card.status !== "done" && (
+      {card.open && card.status !== "done" && !(blocked && card.open.kind === "problem") && (
         <small
           className={`task-flag ${card.open.kind === "problem" ? "bad" : card.open.kind === "question" ? "warn" : "dim"}`}
         >

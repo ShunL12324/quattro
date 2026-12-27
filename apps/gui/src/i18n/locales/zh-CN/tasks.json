@@ -79,7 +79,7 @@
   "open": {
     "finished": "做完待验收",
     "question": "有问题要问",
-    "problem": "遇到问题",
+    "problem": "受阻",
     "sent_back": "退回再改"
   },
   "finished": {
