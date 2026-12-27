@@ -11,6 +11,7 @@ import {
   type DaemonEvent,
   errorText,
   type Group,
+  groupRef,
   type ImStatus,
   inTauri,
   type Member,
@@ -640,7 +641,7 @@ export const actions = {
   },
   start(api: Api) {
     rememberTails();
-    set({ api, changes: {}, connected: null, error: null });
+    set({ api, changes: {}, connected: null, error: null, liveRuns: {} });
     followAppLanguage();
     const refresh = () => {
       void actions.reload().catch((e) => actions.fail(errorText(e)));
@@ -681,7 +682,8 @@ export const actions = {
           rememberTails();
           groupReads.delete(api);
         }
-        set({ connected });
+        // A final run event may have been missed. Open logs must read the latest status again.
+        set({ connected, ...(reconnect && { liveRuns: {}, runSeq: state.runSeq + 1 }) });
         if (reconnect) refresh();
       },
     );
@@ -1285,15 +1287,20 @@ function applyEvent(e: DaemonEvent) {
     case "member_renamed":
       set((s) => renamed(s, e.group_id, e.from, e.to));
       break;
-    case "member_removed":
+    case "member_removed": {
+      const { [liveKey(e.group_id, e.name)]: _run, ...liveRuns } = state.liveRuns;
       set((s) => ({
+        liveRuns,
         members: { ...s.members, [e.group_id]: (s.members[e.group_id] ?? []).filter((m) => m.name !== e.name) },
         groups: listed(s.groups, e.group_id, (g) => ({
+          at_work: withName(g.at_work, e.name, false),
+          waited_for: withName(g.waited_for, e.name, false),
           failed: withName(g.failed, e.name, false),
           stopped: withName(g.stopped, e.name, false),
         })),
       }));
       break;
+    }
     case "card":
       set((s) => ({
         cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], { ...e.card, body_left_out: false }) },
@@ -1354,7 +1361,13 @@ function hostsChanged(hosts: RemoteHost[]) {
   for (const host of back) rememberTails(host.id);
   const gone = state.groups.filter((g) => g.host !== undefined && !hosts.some((h) => h.id === g.host));
   for (const g of gone) applyEvent({ kind: "group_removed", group_id: g.id });
-  if (back.length) void actions.reload().catch((err) => actions.fail(errorText(err)));
+  if (back.length) {
+    const keep = Object.entries(state.liveRuns).filter(
+      ([, run]) => !back.some((h) => h.id === groupRef(run.group_id).host),
+    );
+    set({ liveRuns: Object.fromEntries(keep), runSeq: state.runSeq + 1 });
+    void actions.reload().catch((err) => actions.fail(errorText(err)));
+  }
 }
 
 // the window comes up on a group: what waited there is seen
