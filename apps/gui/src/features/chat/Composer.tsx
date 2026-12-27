@@ -4,22 +4,19 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon, Pips } from "../../design";
-import { STATUS_STAGE } from "../../design/helpers";
+import { Icon } from "../../design";
 import { animate } from "../../design/motion";
 import { type Card, errorText, inTauri, type RemoteHost } from "../../lib/api";
 import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
-import { besideName, previewText, shownName, titleMatches } from "../../lib/format";
+import { previewText, shownName } from "../../lib/format";
 import { actions, type Draft, type Teammate, type Upload, useStore } from "../../lib/store";
-import { leavesAsCopy } from "../../ui/leaveMenu";
 import { tip } from "../../ui/tooltip";
+import { ComposerPicker, type PickerMenu, usePickerItems } from "./ComposerPicker";
 import { draftMentions, mentionBackspaceStart, renderDraftMirror, tokenBeforeCaret } from "./composerTokens";
 import { uploadDraftFiles } from "./composerUploads";
 import { StagedFiles } from "./StagedFiles";
-
-type MenuItem = { key: string; word: string; node: ReactNode };
 
 const NO_FILES: Upload[] = [];
 
@@ -60,7 +57,7 @@ export function Composer({
   // a group on this computer: files pasted from Explorer / Finder go in as their paths
   const local = useStore((s) => s.groups.find((g) => g.id === groupId)?.host === undefined);
   const setFiles = (change: (fs: Upload[]) => Upload[]) => actions.draft(groupId, (d) => ({ files: change(d.files) }));
-  const [menu, setMenu] = useState<{ kind: "@" | "#"; q: string; start: number; sel: number } | null>(null);
+  const [menu, setMenu] = useState<PickerMenu | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const [drop, setDrop] = useState(false);
@@ -73,7 +70,6 @@ export function Composer({
   const input = useRef<HTMLTextAreaElement>(null);
   const mirrorLayer = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const sendBtn = useRef<HTMLButtonElement>(null);
   const replyBar = useRef<HTMLDivElement>(null);
 
@@ -83,7 +79,6 @@ export function Composer({
     return low === "all" ? "all" : namesByLower.get(low);
   };
   const ids = new Set(cards.map((c) => c.id));
-  const [pickerMoreBelow, setPickerMoreBelow] = useState(false);
   // entering a group puts the caret here (a dialog that is still open keeps it)
   useEffect(() => {
     const frame = requestAnimationFrame(focusComposer);
@@ -161,73 +156,12 @@ export function Composer({
     if (!el || el !== document.activeElement || el.selectionStart !== el.selectionEnd) return null;
     return tokenBeforeCaret(el.value, el.selectionStart);
   };
-  const byCardId = menu?.kind === "#" && /^(?:card-?)?\d*$/.test(menu.q);
-  const items: MenuItem[] = !menu
-    ? []
-    : menu.kind === "@"
-      ? [...members, { name: "all", role: t("composer.everyone"), id: -1 } as unknown as Teammate]
-          // (a title finds everyone who has it; what goes into the text is the member's own name)
-          .filter((m) => m.name.toLowerCase().includes(menu.q) || titleMatches(m, menu.q))
-          .sort(
-            (a, b) => Number(b.name.toLowerCase().startsWith(menu.q)) - Number(a.name.toLowerCase().startsWith(menu.q)),
-          )
-          .map((m) => ({
-            key: m.name,
-            word: m.name,
-            node: (
-              <>
-                {m.id > 0 ? (
-                  <Avatar form={forms[m.name]} seed={`${groupId}:${m.name}`} size="sm" />
-                ) : (
-                  <span className="av av--sm av--all">
-                    <Icon name="team" size={14} />
-                  </span>
-                )}
-                <b>{shownName(m.name)}</b>
-                <small className="clip">{besideName(m)}</small>
-                {m.status === "working" && <small className="picker-right picker-busy">{t("composer.busy")}</small>}
-              </>
-            ),
-          }))
-      : cards
-          .filter(
-            (c) =>
-              c.status !== "done" &&
-              ((byCardId && String(c.id).startsWith(menu.q.replace(/^card-?/, ""))) ||
-                c.title.toLowerCase().includes(menu.q)),
-          )
-          .map((c) => ({
-            key: String(c.id),
-            word: String(c.id),
-            node: (
-              <>
-                <small className="picker-id">#{c.id}</small>
-                <b className="clip">{c.title}</b>
-                <span className="picker-right">
-                  <Pips stage={STATUS_STAGE[c.status]} bare />
-                </span>
-              </>
-            ),
-          }));
+  const items = usePickerItems(menu, members, cards, forms, groupId);
   const refreshMenu = () => {
     const t = tokenBefore();
     setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind && old.q === t.q ? old.sel : 0 } : null));
   };
   const menuSel = menu ? Math.min(menu.sel, items.length - 1) : -1;
-  // the selected row stays in view while the arrows move through a long list; a menu that just
-  // opened shows its first row already, and scrolling it into view then forced a layout (#card-498)
-  const shownSel = useRef(-1);
-  const syncPickerFade = () => {
-    const el = list.current;
-    const more = !!el && el.scrollHeight - el.clientHeight - el.scrollTop > 2;
-    setPickerMoreBelow((prev) => (prev === more ? prev : more));
-  };
-  useLayoutEffect(() => {
-    const opened = shownSel.current < 0;
-    shownSel.current = menuSel;
-    if (!opened) list.current?.children[menuSel]?.scrollIntoView({ block: "nearest" });
-    syncPickerFade();
-  }, [menuSel, items.length]);
   const pick = (i: number) => {
     const it = items[Math.min(i, items.length - 1)];
     if (!it || !menu) return;
@@ -537,36 +471,13 @@ export function Composer({
           </div>
         </div>
         {menu && items.length > 0 && (
-          <div className="picker" ref={leavesAsCopy}>
-            <div className="picker-head" aria-hidden>
-              {menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
-            </div>
-            <div
-              className="picker-list"
-              role="listbox"
-              aria-label={menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
-              data-more-below={pickerMoreBelow || undefined}
-              onScroll={syncPickerFade}
-              ref={list}
-            >
-              {items.map((it, i) => (
-                <div
-                  key={it.key}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={i === menuSel}
-                  className={`picker-item ${i === menuSel ? "on" : ""}`}
-                  onMouseEnter={() => setMenu({ ...menu, sel: i })}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    pick(i);
-                  }}
-                >
-                  {it.node}
-                </div>
-              ))}
-            </div>
-          </div>
+          <ComposerPicker
+            kind={menu.kind}
+            items={items}
+            sel={menuSel}
+            onHover={(i) => setMenu({ ...menu, sel: i })}
+            onPick={pick}
+          />
         )}
       </div>
     </div>
