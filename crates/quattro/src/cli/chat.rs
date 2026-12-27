@@ -265,6 +265,11 @@ fn post_step(ctx: &Ctx, said: SaidArgs, step: Value, not_tried: Option<String>, 
     let body =
         json!({ "sender": ctx.me, "text": text, "attachments": attachments, "step": step, "not_tried": not_tried });
     let v: Value = ctx.client.json("POST", &ctx.path("/messages"), Some(body))?;
+    let done = &v["meta"]["step"];
+    if done["kind"] == "finished" && done["card"].is_null() && v["wakes"].as_array().is_some_and(Vec::is_empty) {
+        println!("posted #{}: the result of this thread, for the boss, who decides when it is closed", v["id"]);
+        return Ok(());
+    }
     let card = v["meta"]["step"]["card"].as_i64().map(|c| format!(" on #card-{c}")).unwrap_or_default();
     println!("posted #{}{card}{}", v["id"], if note { String::new() } else { reached(&v) });
     print!("{}{}{}", could_ask(&v), known(&v), not_ticked(&v));
