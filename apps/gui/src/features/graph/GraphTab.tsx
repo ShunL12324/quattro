@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { type Graph, type GraphCommit, type Member } from "../../lib/api";
+import { type Graph, type GraphCommit, type GraphWorktree, type Member } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { commitWebUrl, webHostName } from "../../lib/gitWeb";
 import { openExternalUrl } from "../../lib/reveal";
@@ -117,7 +117,9 @@ export function GraphTab({ groupId }: { groupId: number }) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [err, setErr] = useState<unknown>(null);
+  const [moreErr, setMoreErr] = useState<unknown>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const pageGen = useRef(0);
 
   // Open commit diff in the main-area reader (reusing D7's DiffView).
   // the commit clicked (marked at once) and the one shown with its diff (#card-632)
@@ -161,8 +163,11 @@ export function GraphTab({ groupId }: { groupId: number }) {
 
   // Load page 1 whenever group, selected repo root, or live commit tips change.
   useEffect(() => {
+    const gen = ++pageGen.current;
     let live = true;
     setErr(null);
+    setMoreErr(null);
+    setLoadingMore(false);
     api.graph(groupId, { root: selectedRoot, limit: PAGE_SIZE }).then(
       (res) => {
         if (!live) return;
@@ -180,16 +185,20 @@ export function GraphTab({ groupId }: { groupId: number }) {
     );
     return () => {
       live = false;
+      if (pageGen.current === gen) pageGen.current += 1;
     };
   }, [api, groupId, selectedRoot, tipKey, changesSeq, refreshTick]);
 
   const loadMore = useCallback(() => {
     if (!hasMore || !nextBefore || loadingMore || !graph) return;
+    const gen = pageGen.current;
+    setMoreErr(null);
     setLoadingMore(true);
     api
       .graph(groupId, { root: graph.root, limit: PAGE_SIZE, before: nextBefore })
       .then(
         (res) => {
+          if (pageGen.current !== gen) return;
           setCommits((prev) => {
             const seen = new Set(prev.map((c) => c.sha));
             const fresh = res.commits.filter((c) => !seen.has(c.sha));
@@ -198,9 +207,14 @@ export function GraphTab({ groupId }: { groupId: number }) {
           setHasMore(res.has_more);
           setNextBefore(res.next_before);
         },
-        (e) => setErr(e),
+        (e) => {
+          if (pageGen.current !== gen) return;
+          setMoreErr(e);
+        },
       )
-      .finally(() => setLoadingMore(false));
+      .finally(() => {
+        if (pageGen.current === gen) setLoadingMore(false);
+      });
   }, [api, groupId, graph, hasMore, loadingMore, nextBefore]);
 
   const layout = useMemo(() => layoutGraph(commits), [commits]);
@@ -220,10 +234,10 @@ export function GraphTab({ groupId }: { groupId: number }) {
 
   // Auto-page when scrolling near the end of loaded commits.
   useEffect(() => {
-    if (lastIndex >= commits.length - 12 && hasMore && !loadingMore && commits.length > 0) {
+    if (lastIndex >= commits.length - 12 && hasMore && !loadingMore && !moreErr && !err && commits.length > 0) {
       loadMore();
     }
-  }, [lastIndex, commits.length, hasMore, loadingMore, loadMore]);
+  }, [lastIndex, commits.length, hasMore, loadingMore, moreErr, err, loadMore]);
 
   const openMenu = (e: MouseEvent, commit: GraphCommit) => {
     e.preventDefault();
@@ -287,12 +301,24 @@ export function GraphTab({ groupId }: { groupId: number }) {
           next: openAt < commits.length - 1 ? () => goTo(openAt + 1) : undefined,
         };
 
-  const jumpToWorktree = (headSha: string) => {
-    const idx = commits.findIndex((c) => c.sha === headSha);
+  const jumpToWorktree = (wt: GraphWorktree) => {
+    const idx = commits.findIndex((c) => c.sha === wt.head);
     if (idx >= 0) {
       virtualizer.scrollToIndex(idx, { align: "center" });
       setOpen(commits[idx]);
+      return;
     }
+    if (!wt.head) return;
+    const short = wt.head.slice(0, 7);
+    setOpen({
+      sha: wt.head,
+      short,
+      parents: [],
+      subject: wt.branch || short,
+      author: wt.owner ?? "",
+      committed_at: "",
+      refs: [],
+    });
   };
 
   const linkedWorktrees = useMemo(() => {
@@ -312,7 +338,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
       label: wt.branch,
       icon: "branch",
       meta: wt.owner ?? undefined,
-      onSelect: () => jumpToWorktree(wt.head),
+      onSelect: () => jumpToWorktree(wt),
     })),
     {
       id: "refresh",
@@ -336,6 +362,11 @@ export function GraphTab({ groupId }: { groupId: number }) {
                     value={graph.root}
                     onChange={(path) => {
                       setOpen(null);
+                      setCommits([]);
+                      setHasMore(false);
+                      setNextBefore(null);
+                      setMoreErr(null);
+                      setLoading(true);
                       setSelectedRoot(path);
                     }}
                     items={graph.roots.map((r) => ({ id: r.path, label: r.name }))}
@@ -351,7 +382,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
           </div>
         )}
 
-        {err ? (
+        {err && commits.length === 0 ? (
           <PaneState text={t("graph.failed")} error={err} onRetry={refresh} />
         ) : loading && commits.length === 0 ? (
           <PaneState loading text={t("graph.loading")} />
@@ -418,12 +449,23 @@ export function GraphTab({ groupId }: { groupId: number }) {
           </div>
         )}
 
-        {hasMore && (
+        {moreErr ? (
           <div className="graph-foot">
-            <button type="button" className="btn mini ghost" disabled={loadingMore} onClick={loadMore}>
-              {loadingMore ? t("graph.loadingMore") : t("graph.loadMore")}
-            </button>
+            <PaneState text={t("graph.failed")} error={moreErr} onRetry={loadMore} />
           </div>
+        ) : err && commits.length > 0 ? (
+          <div className="graph-foot">
+            <PaneState text={t("graph.failed")} error={err} onRetry={refresh} />
+          </div>
+        ) : (
+          !err &&
+          hasMore && (
+            <div className="graph-foot">
+              <button type="button" className="btn mini ghost" disabled={loadingMore} onClick={loadMore}>
+                {loadingMore ? t("graph.loadingMore") : t("graph.loadMore")}
+              </button>
+            </div>
+          )
         )}
       </div>
 

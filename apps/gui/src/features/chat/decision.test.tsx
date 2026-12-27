@@ -5,13 +5,17 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { initI18n } from "../../i18n";
 import type { Message } from "../../lib/api";
+import { clearDecisionDraft, pruneDecisionDrafts } from "../../lib/decisionDrafts";
 import { linkDecisionAnswers } from "./ChatView";
 import { Decision } from "./Decision";
 
+const postMock = vi.fn();
+const failMock = vi.fn();
+
 vi.mock("../../design", () => ({ Icon: () => null }));
 vi.mock("../../lib/store", () => ({
-  useStore: (pick: (s: unknown) => unknown) => pick({ api: null }),
-  actions: { fail: vi.fn() },
+  useStore: (pick: (s: unknown) => unknown) => pick({ api: { post: postMock } }),
+  actions: { fail: (...args: unknown[]) => failMock(...args) },
 }));
 
 const msg = (partial: Partial<Message> & Pick<Message, "id" | "sender">): Message => ({
@@ -152,5 +156,141 @@ describe("Decision folded row", () => {
     const summary = host.querySelector("summary")!;
     expect(summary.querySelector(".decision-done-q")?.textContent).toBe("Which version should we publish?");
     expect(summary.querySelector(".decision-done-a")?.textContent).toBe("Answered");
+  });
+});
+
+function setTextareaValue(el: HTMLTextAreaElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  setter.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+describe("Decision drafts", () => {
+  let root: Root;
+  let host: HTMLElement;
+
+  beforeAll(() => initI18n("en"));
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    postMock.mockReset();
+    failMock.mockReset();
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    pruneDecisionDrafts(1, []);
+    pruneDecisionDrafts(2, []);
+  });
+
+  it("keeps typed reply and picked option across unmount and remount", () => {
+    const m = askMsg(101, "lead");
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+
+    // Pick option B, unmount (e.g. scrolled out of virtual window), and remount.
+    act(() => {
+      host.querySelectorAll<HTMLButtonElement>(".choice")[1].click();
+    });
+    expect(host.querySelectorAll(".choice")[1].getAttribute("aria-checked")).toBe("true");
+
+    act(() => root.render(null));
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+    expect(host.querySelectorAll(".choice")[1].getAttribute("aria-checked")).toBe("true");
+
+    // Type a custom reply (clears option pick), unmount (e.g. Inbox closes), and remount.
+    act(() => {
+      setTextareaValue(host.querySelector<HTMLTextAreaElement>(".decision-reply")!, "Hold until Monday");
+    });
+    expect(host.querySelectorAll(".choice")[1].getAttribute("aria-checked")).toBe("false");
+
+    act(() => root.render(null));
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+    expect(host.querySelector<HTMLTextAreaElement>(".decision-reply")!.value).toBe("Hold until Monday");
+  });
+
+  it("shares live draft state between simultaneous views of the same decision", () => {
+    const m = askMsg(102, "lead");
+    const other = askMsg(102, "lead");
+    act(() =>
+      root.render(
+        <div>
+          <div data-view="chat">
+            <Decision m={m} groupId={1} waiting names={new Set(["lead"])} />
+          </div>
+          <div data-view="inbox">
+            <Decision m={other} groupId={1} waiting names={new Set(["lead"])} heading="h2" />
+          </div>
+          <div data-view="other-group">
+            <Decision m={m} groupId={2} waiting names={new Set(["lead"])} />
+          </div>
+        </div>,
+      ),
+    );
+
+    const chatBox = host.querySelector('[data-view="chat"]')!;
+    const inboxBox = host.querySelector('[data-view="inbox"]')!;
+    const otherGroupBox = host.querySelector('[data-view="other-group"]')!;
+
+    act(() => {
+      inboxBox.querySelectorAll<HTMLButtonElement>(".choice")[0].click();
+    });
+    expect(chatBox.querySelectorAll(".choice")[0].getAttribute("aria-checked")).toBe("true");
+    expect(otherGroupBox.querySelectorAll(".choice")[0].getAttribute("aria-checked")).toBe("false");
+
+    act(() => {
+      setTextareaValue(chatBox.querySelector<HTMLTextAreaElement>(".decision-reply")!, "Ship with note");
+    });
+    expect(inboxBox.querySelector<HTMLTextAreaElement>(".decision-reply")!.value).toBe("Ship with note");
+    expect(inboxBox.querySelectorAll(".choice")[0].getAttribute("aria-checked")).toBe("false");
+    expect(otherGroupBox.querySelector<HTMLTextAreaElement>(".decision-reply")!.value).toBe("");
+  });
+
+  it("keeps the draft on failed send and clears it once answered", async () => {
+    const m = askMsg(103, "lead");
+    postMock.mockRejectedValueOnce(new Error("offline"));
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+
+    act(() => {
+      setTextareaValue(host.querySelector<HTMLTextAreaElement>(".decision-reply")!, "Keep this draft");
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(".decision-foot .btn.primary")!.click();
+    });
+    expect(failMock).toHaveBeenCalledTimes(1);
+    expect(host.querySelector<HTMLTextAreaElement>(".decision-reply")!.value).toBe("Keep this draft");
+
+    // Remounting after a failed send still restores the draft.
+    act(() => root.render(null));
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+    expect(host.querySelector<HTMLTextAreaElement>(".decision-reply")!.value).toBe("Keep this draft");
+
+    // Succeeding clears the draft.
+    postMock.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(".decision-foot .btn.primary")!.click();
+    });
+    act(() => root.render(null));
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+    expect(host.querySelector<HTMLTextAreaElement>(".decision-reply")!.value).toBe("");
+
+    // Answering from elsewhere (waiting -> false or pruning while unmounted) also clears the draft.
+    act(() => {
+      host.querySelectorAll<HTMLButtonElement>(".choice")[0].click();
+    });
+    act(() => root.render(<Decision m={m} groupId={1} waiting={false} names={new Set(["lead"])} />));
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+    expect(host.querySelectorAll(".choice")[0].getAttribute("aria-checked")).toBe("false");
+
+    act(() => {
+      setTextareaValue(host.querySelector<HTMLTextAreaElement>(".decision-reply")!, "Stale while scrolled away");
+    });
+    act(() => root.render(null));
+    pruneDecisionDrafts(1, []);
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+    expect(host.querySelector<HTMLTextAreaElement>(".decision-reply")!.value).toBe("");
+    clearDecisionDraft(1, 103);
   });
 });
