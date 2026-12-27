@@ -63,9 +63,11 @@ const NOTEPAD: &str = "notepad.exe";
 fn program_for(extension: &str) -> Option<String> {
     use windows_sys::Win32::UI::Shell::{ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, AssocQueryStringW};
     let extension: Vec<u16> = extension.encode_utf16().chain([0]).collect();
-    let mut path = [0u16; 1024];
-    let mut len = path.len() as u32;
+    const LONGEST: u32 = 1024;
+    let mut path = [0u16; LONGEST as usize];
+    let mut len = LONGEST;
     // (without the flag, an unknown extension answers with the program that asks)
+    // SAFETY: `extension` ends with a zero, `len` is the length of `path`; both live through the call.
     let result = unsafe {
         AssocQueryStringW(
             ASSOCF_INIT_IGNOREUNKNOWN,

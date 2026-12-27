@@ -441,7 +441,7 @@ fn answers(ask: &Message, (host, _, group): (i64, i64, i64), pushes: &[Said], te
     if let Some((letter, rest)) = option_letter(text)
         && options.iter().any(|o| o.id.eq_ignore_ascii_case(letter))
         // ("A new logo, please" is none)
-        && (rest.is_empty() || !text[1..].starts_with(char::is_whitespace) || !rest.starts_with(|c: char| c.is_ascii_alphabetic()))
+        && (rest.is_empty() || text.chars().nth(1).is_none_or(|c| !c.is_whitespace()) || !rest.starts_with(|c: char| c.is_ascii_alphabetic()))
     {
         return Some(text.into());
     }

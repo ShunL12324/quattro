@@ -10,6 +10,7 @@ use crate::app::App;
 use crate::model::{BOSS, Card, CardOpen, CardResult, Group, Member, Message, Note, Said, SaidKind};
 use crate::store::{CardPatch, Store};
 use crate::tasks::CardStatus;
+use crate::text::cut;
 
 /// How long a plain sentence waits for something else to wake its member.
 pub const HELD: Duration = Duration::from_secs(600);
@@ -141,8 +142,8 @@ fn opening(text: &str, most: usize) -> String {
     let mark = |c: char| c.is_whitespace() || "▍│•-*+>".contains(c);
     let mut lines = text.lines().map(|l| crate::app::title_line(l.trim_start_matches(mark)));
     let line = lines.find(|l| !l.is_empty()).unwrap_or_default();
-    match line.char_indices().nth(most) {
-        Some((cut, _)) => format!("{}…", line[..cut].trim_end()),
+    match cut(&line, most) {
+        Some(start) => format!("{}…", start.trim_end()),
         None => line,
     }
 }
@@ -197,14 +198,13 @@ pub fn holds(db: &Store, group: &Group, members: &[Member], sender: &str) -> Res
 impl App {
     /// Whether a member's plain message names the boss in an open thread that member answers for, where
     /// it could be a decision to click (`quattro ask`).
-    pub fn could_ask(&self, g: &Group, m: &Message) -> Result<bool> {
+    pub fn could_ask(&self, g: &Group, m: &Message) -> bool {
         let task = g.project.is_some() && g.closed_at.is_none();
         let step = m.meta.as_ref().is_some_and(|v| v["step"].is_object());
-        Ok(task
-            && !step
+        task && !step
             && m.kind == "chat"
             && m.mentions.iter().any(|n| n == BOSS)
-            && self.db().lead(g.id).is_ok_and(|l| l.name == m.sender))
+            && self.db().lead(g.id).is_ok_and(|l| l.name == m.sender)
     }
 }
 
@@ -480,7 +480,7 @@ mod tests {
         // the receipt of a plain message says so to the one who could have asked
         let could = |m: &Message| {
             let g = d.app.db().group(m.group_id).unwrap();
-            d.app.could_ask(&g, m).unwrap()
+            d.app.could_ask(&g, m)
         };
         assert!(could(&d.say("kai", "@boss which one?")));
         assert!(!could(&d.say("mira", "@boss which one?")));

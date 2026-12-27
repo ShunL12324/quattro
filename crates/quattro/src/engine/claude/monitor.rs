@@ -529,9 +529,9 @@ fn read_new(path: &Path, offset: &mut u64) -> Vec<String> {
     if f.read_to_string(&mut buf).is_err() {
         return vec![];
     }
-    let Some(end) = buf.rfind('\n') else { return vec![] };
-    *offset += end as u64 + 1;
-    buf[..end].lines().filter(|l| !l.trim().is_empty()).map(String::from).collect()
+    let Some((complete, _)) = buf.rsplit_once('\n') else { return vec![] };
+    *offset += complete.len() as u64 + 1;
+    complete.lines().filter(|l| !l.trim().is_empty()).map(String::from).collect()
 }
 
 /// What an assistant transcript entry shows the agent doing.

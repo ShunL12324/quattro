@@ -149,10 +149,8 @@ impl Hold {
 /// `quattro hold`: starts the engine and holds it until it ends.
 pub async fn run(file: &Path, engine: &[std::ffi::OsString]) -> Result<()> {
     let (program, args) = engine.split_first().context("no program to hold")?;
-    let mut cmd = Command::new(program);
+    let mut cmd = crate::start::program(program);
     cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         // (the daemon reads it and says so)
@@ -345,7 +343,7 @@ pub async fn start(home: &Path, dir: &Path, engine: &Command) -> Result<PathBuf>
     let name: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
     let file = dir.join(format!("holder-{name}.json"));
     let engine = engine.as_std();
-    let mut cmd = Command::new(crate::cli_copy::path(home)?);
+    let mut cmd = crate::start::program(crate::cli_copy::path(home)?);
     cmd.arg("hold").arg(&file).arg("--").arg(engine.get_program()).args(engine.get_args());
     for (k, v) in engine.get_envs() {
         match v {
@@ -355,10 +353,7 @@ pub async fn start(home: &Path, dir: &Path, engine: &Command) -> Result<PathBuf>
     }
     cmd.current_dir(engine.get_current_dir().unwrap_or(dir));
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
-    #[cfg(unix)]
-    cmd.process_group(0);
+    crate::start::own_group(&mut cmd);
     let mut child = cmd.spawn()?;
     let written = async {
         loop {

@@ -492,17 +492,17 @@ mod tests {
     #[test]
     #[ignore = "started by left_running"]
     fn an_engine_runs_a_command() {
-        let _ = std::process::Command::new(SHELL.0).args(SHELL.1).status();
+        let _ = crate::start::blocking(SHELL.0).args(SHELL.1).status();
     }
 
     /// A command a member's tool shell left running, with this environment.
     fn left_running(env: &[(String, String)]) -> std::process::Child {
         let mut c = if cfg!(target_os = "macos") {
-            let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+            let mut c = crate::start::blocking(std::env::current_exe().unwrap());
             c.args(["--exact", "pause::tests::an_engine_runs_a_command", "--ignored"]);
             c
         } else {
-            let mut c = std::process::Command::new(SHELL.0);
+            let mut c = crate::start::blocking(SHELL.0);
             c.args(SHELL.1);
             c
         };
