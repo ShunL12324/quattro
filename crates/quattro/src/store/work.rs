@@ -70,6 +70,7 @@ pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("cards", "ticks", "TEXT"),
     ("cards", "result", "TEXT"),
     ("inbox", "not_before", "INTEGER"),
+    ("inbox", "on_the_way", "INTEGER"),
     ("thread_work", "nudged", "INTEGER"),
     ("im_channels", "unsent", "TEXT NOT NULL DEFAULT '[]'"),
 ];
