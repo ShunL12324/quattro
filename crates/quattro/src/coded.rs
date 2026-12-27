@@ -467,7 +467,7 @@ impl Notice {
         }
     }
 
-    /// The last thread this one waited on is done.
+    /// The last thread this one waited on is closed or has its result.
     pub fn thread_ready(owner: &str, title: &str, result: Option<&str>) -> Self {
         let what = result.map(|r| format!(": {r}")).unwrap_or_default();
         Self {
@@ -496,7 +496,7 @@ impl Notice {
             params: json!({ "owner": owner }),
             text: format!(
                 "@{owner} this thread stands still: nobody works in it, nothing is awaited, and it has no result. Its \
-                 goal: {goal}\nReached: `quattro thread close \"RESULT\"`. Not reached: go on. Waiting: say on what, with \
+                 goal: {goal}\nReached: `quattro done \"RESULT\"`; it stays open for the boss. Not reached: go on. Waiting: say on what, with \
                  `quattro ask` (the boss), `quattro thread after` (another thread) or `quattro wake` (a time, a program). \
                  Left as it is, the boss sees it as stopped; you are not woken for this again."
             ),

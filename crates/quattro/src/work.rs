@@ -7,7 +7,7 @@
 //! - by what a member says about the work (`quattro done | question | answer | problem | back`,
 //!   [`Said`]): whom it is for ([`plan`]);
 //! - by the owner's plain words to a member: the owner hands out the work;
-//! - by a card given, freed or finished, a wake-up, a thread waited on that is done.
+//! - by a card given, freed or finished, a wake-up, a thread waited on that has its result.
 //!
 //! Progress (`quattro note`) wakes nobody. Any other plain sentence to a member is held back
 //! ([`HELD`]): it comes along with the next thing that wakes them, or wakes them itself then. So
@@ -56,6 +56,8 @@ pub struct Plan {
     card: Option<(i64, Option<SaidKind>)>,
     /// The thread's line from now on.
     line: bool,
+    /// They state what came of the whole thread.
+    pub reached: bool,
     pub said: Said,
 }
 
@@ -80,13 +82,21 @@ pub fn plan(
     let (to, open) = match said.kind {
         SaidKind::Note => (vec![], None),
         SaidKind::Finished => {
-            if own {
-                bail!(
-                    "you answer for the work here yourself: close a task with `quattro card move N done` (or `quattro \
-                     merge N`), and the thread with `quattro thread close \"RESULT\"`"
-                );
+            if own && (group.project.is_none() || said.card.is_some()) {
+                bail!("you close tasks here yourself: `quattro card move N done` (or `quattro merge N`)");
             }
-            if said.card.is_none() {
+            if own {
+                let cards = db.cards_light(group.id)?;
+                let open: Vec<_> =
+                    cards.iter().filter(|c| c.status != "done").map(|c| format!("#card-{}", c.id)).collect();
+                if !open.is_empty() {
+                    bail!(
+                        "your `done` states the result of the whole thread, and these tasks are open: {}. Finish or \
+                         drop them first; you close a task with `quattro card move N done` (or `quattro merge N`)",
+                        open.join(", ")
+                    );
+                }
+            } else if said.card.is_none() {
                 // the task at hand, else the one handed in (this says more of it), else the one not begun,
                 // when that is clear
                 let cards = db.cards_light(group.id)?;
@@ -109,7 +119,7 @@ pub fn plan(
                     bail!("#card-{id} is done already");
                 }
             }
-            (vec![owner], Some(SaidKind::Finished))
+            (if own { vec![] } else { vec![owner] }, Some(SaidKind::Finished))
         }
         SaidKind::Question if named.is_empty() && own => {
             bail!("name whom you ask: `quattro question NAME \"…\"`; {to_boss}")
@@ -157,7 +167,8 @@ pub fn plan(
         }
     };
     let line = matches!(said.kind, SaidKind::Note | SaidKind::Finished | SaidKind::Problem);
-    Ok(Plan { to, card, line, said })
+    let reached = own && said.kind == SaidKind::Finished;
+    Ok(Plan { to, card, line, reached, said })
 }
 
 /// The first of their cards like this, and whether it is the only one.
@@ -240,6 +251,15 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
         let text = line.trim().chars().take(LINE).collect();
         db.set_note(message.group_id, &Note { who: message.sender.clone(), text, at: message.created_at.clone() })?;
     }
+    let result = || CardResult {
+        text: opening(&message.text, RESULT),
+        message: message.id,
+        by: message.sender.clone(),
+        at: message.created_at.clone(),
+    };
+    if plan.reached {
+        db.set_reached(message.group_id, Some(&result()))?;
+    }
     let Some((id, open)) = plan.card else { return Ok(None) };
     if matches!(open, Some(SaidKind::Finished | SaidKind::SentBack)) {
         let c = db.card(message.group_id, id)?;
@@ -247,12 +267,7 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
             let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
             db.update_card(message.group_id, id, &doing)?;
         }
-        let result = (open == Some(SaidKind::Finished)).then(|| CardResult {
-            text: opening(&message.text, RESULT),
-            message: message.id,
-            by: message.sender.clone(),
-            at: message.created_at.clone(),
-        });
+        let result = (open == Some(SaidKind::Finished)).then(result);
         // (a message without words says nothing)
         db.set_card_result(id, result.as_ref().filter(|r| !r.text.is_empty()))?;
     }
@@ -589,18 +604,28 @@ impl App {
         Ok(back)
     }
 
-    /// Threads that waited only on this one, now closed, can go on: their owners are woken.
-    pub(crate) fn thread_done(&self, closed: &Group) {
-        let free = {
+    /// Threads that waited only on this one, now closed or with its result stated, can go on: their
+    /// owners are woken, once for both.
+    pub(crate) fn thread_done(&self, thread: i64) {
+        let looked = || -> Result<_> {
             let db = self.db();
-            db.waiters(closed.id).and_then(|w| db.freed(w)).unwrap_or_default()
+            let (g, waited) = (db.group(thread)?, db.waiters(thread)?);
+            let result = match &g.closed_at {
+                Some(_) => g.result.clone(),
+                None => {
+                    db.meet(thread)?;
+                    db.work(&g)?.and_then(|w| w.reached).map(|r| r.text)
+                }
+            };
+            Ok((g, db.freed(waited)?, result))
         };
+        let Ok((done, free, result)) = looked() else { return };
         for g in free {
             let Ok(owner) = self.db().lead(g.id).map(|m| m.name) else { continue };
-            let title = closed.title.as_deref().unwrap_or_default();
-            self.notify(g.id, Notice::thread_ready(&owner, title, closed.result.as_deref()), &[&owner]);
+            let title = done.title.as_deref().unwrap_or_default();
+            self.notify(g.id, Notice::thread_ready(&owner, title, result.as_deref()), &[&owner]);
         }
-        self.mark_project(closed);
+        self.mark_project(&done);
     }
 
     /// Threads that waited on one that was deleted before it was done: the owners of those that wait
@@ -771,7 +796,9 @@ impl App {
     /// it could be a decision to click (`quattro ask`).
     pub fn could_ask(&self, g: &Group, m: &Message) -> Result<bool> {
         let task = g.project.is_some() && g.closed_at.is_none();
+        let step = m.meta.as_ref().is_some_and(|v| v["step"].is_object());
         Ok(task
+            && !step
             && m.kind == "chat"
             && m.mentions.iter().any(|n| n == BOSS)
             && self.db().lead(g.id).is_ok_and(|l| l.name == m.sender))
@@ -1810,6 +1837,80 @@ mod tests {
         d.app.close_thread(d.thread, "kai", "done", true).unwrap();
         look(1);
         assert_eq!(d.woken(), Vec::<String>::new());
+    }
+
+    /// A result stated leaves the thread open and at rest, starts what waited for it, once, and counts
+    /// until something new comes up.
+    #[tokio::test]
+    async fn an_owner_states_the_result_and_the_thread_stays_open() {
+        let d = demo("reached");
+        let state = |text: &str| d.step("kai", text, SaidKind::Finished, None, None);
+        let result = || d.work().reached.map(|r| r.text);
+        let look = || {
+            d.work();
+            d.app.wake_owners(chrono::Utc::now() + chrono::Duration::minutes(1)).unwrap();
+            d.since()
+        };
+        let next = |after| {
+            let to = To { title: "Next".into(), goal: "g".into(), owner: Some("mira".into()), after, ..To::default() };
+            let id = d.app.open_thread(d.main, "lead", &to).unwrap().id;
+            d.quiet();
+            id
+        };
+        let waits = |id: i64| {
+            let db = d.app.db();
+            db.work(&db.group(id).unwrap()).unwrap().unwrap().waiting_on
+        };
+        let first = next(vec![d.thread]);
+        assert_eq!(waits(first), [d.thread]);
+
+        // not over an open task, nor in the Main thread, where nothing ends
+        let task = || d.app.create_card(d.thread, "kai", "Links", "", Some("june"), None, &[]).unwrap().id;
+        let card = task();
+        assert!(state("All of it.").unwrap_err().to_string().contains(&format!("#card-{card}")));
+        d.app.db().sql("UPDATE cards SET status = 'done'");
+        let said = MessageExtra {
+            step: Some(Said { kind: SaidKind::Finished, card: None, answers: None }),
+            ..Default::default()
+        };
+        assert!(d.app.post(d.main, "lead", "All of it.", &said).is_err());
+        assert!(d.app.post(d.thread, "kai", "", &said).is_err());
+        d.quiet();
+
+        let done = state("**The footer is right.**\n\nmore").unwrap();
+        assert_eq!(d.since(), ["mira"], "who waited can start");
+        assert_eq!((waits(first), result().as_deref()), (vec![], Some("The footer is right.")));
+        assert_eq!(d.work().to_boss.map(|b| b.message), Some(done.id), "it is for the boss to read");
+        assert!(d.app.db().group(d.thread).unwrap().closed_at.is_none());
+        assert_eq!((look().contains(&"kai".to_string()), d.work().state.as_str()), (false, "idle"));
+        assert!(waits(next(vec![d.thread])).is_empty(), "opened later: it is there already");
+
+        // the boss wants more: it can stand still again, and who has started goes on
+        d.say(BOSS, "and the header");
+        d.quiet();
+        assert_eq!((result(), waits(first)), (None, vec![]));
+        let late = next(vec![d.thread]);
+        assert_eq!(waits(late), [d.thread]);
+        assert!(look().contains(&"kai".to_string()));
+        assert_eq!(d.work().state, "stopped");
+        state("The header too.").unwrap();
+        assert_eq!((d.since(), d.work().state.as_str()), (vec!["mira".to_string()], "idle"), "only the late one");
+
+        // a new task, or another goal
+        task();
+        assert_eq!(result(), None);
+        d.app.db().sql("UPDATE cards SET status = 'done'");
+        assert!(result().is_some());
+        d.app.db().set_goal(d.thread, "It is blue.").unwrap();
+        assert_eq!(result(), None);
+
+        // the boss closes it: with the result stated, and nobody is woken again
+        state("It is blue.").unwrap();
+        d.quiet();
+        let closed = d.app.close_thread(d.thread, BOSS, "", true).unwrap();
+        assert_eq!((closed.result.as_deref(), d.woken()), (Some("It is blue."), vec![]));
+        d.app.reopen_thread(d.thread, BOSS).unwrap();
+        assert_eq!(result(), None);
     }
 
     #[tokio::test]
