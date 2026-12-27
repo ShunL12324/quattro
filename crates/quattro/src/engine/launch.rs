@@ -153,20 +153,23 @@ pub fn get(engine: &str) -> Launch {
     store().read().unwrap_or_else(|e| e.into_inner()).all.get(engine).cloned().unwrap_or_default()
 }
 
-/// Keeps the setting (an empty one removes it).
-fn save(engine: &str, launch: Launch) -> Result<()> {
-    let mut s = store().write().unwrap_or_else(|e| e.into_inner());
-    if launch == Launch::default() {
-        s.all.remove(engine);
-    } else {
-        s.all.insert(engine.to_string(), launch);
+impl Settings {
+    /// Publish the new settings only after the complete file has been replaced.
+    fn save(&mut self, engine: &str, launch: Launch) -> Result<()> {
+        let mut next = self.all.clone();
+        if launch == Launch::default() {
+            next.remove(engine);
+        } else {
+            next.insert(engine.to_string(), launch);
+        }
+        if let Some(home) = &self.home {
+            let partial = home.join("engines.json.partial");
+            std::fs::write(&partial, serde_json::to_string_pretty(&next)?)?;
+            std::fs::rename(&partial, file(home))?;
+        }
+        self.all = next;
+        Ok(())
     }
-    if let Some(home) = s.home.clone() {
-        let partial = home.join("engines.json.partial");
-        std::fs::write(&partial, serde_json::to_string_pretty(&s.all)?)?;
-        std::fs::rename(&partial, file(&home))?;
-    }
-    Ok(())
 }
 
 /// The flags Quattro gives the engine itself (shown as required in a preview).
@@ -471,7 +474,7 @@ async fn check(engine: &str, launch: &Launch) -> Result<Option<String>> {
 pub async fn change(app: &crate::app::App, engine: &str, change: Change) -> Result<serde_json::Value> {
     let launch = validate(engine, change)?;
     let version = check(engine, &launch).await?;
-    save(engine, launch)?;
+    store().write().unwrap_or_else(|e| e.into_inner()).save(engine, launch)?;
     let probe = crate::models::reprobe(engine).await;
     let mut v = show(app, engine).await;
     v["version"] = version.into();
@@ -686,6 +689,19 @@ async fn preview(app: &crate::app::App, engine: &str, launch: &Launch) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_save_keeps_the_previous_launch_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = Settings { home: Some(dir.path().into()), ..Default::default() };
+        let saved = Launch { program: Some("wrapper".into()), ..Default::default() };
+        settings.save("agy", saved.clone()).unwrap();
+        let before = std::fs::read(file(dir.path())).unwrap();
+        std::fs::create_dir(dir.path().join("engines.json.partial")).unwrap();
+        assert!(settings.save("agy", Launch::default()).is_err());
+        assert_eq!(settings.all.get("agy"), Some(&saved));
+        assert_eq!(std::fs::read(file(dir.path())).unwrap(), before);
+    }
 
     #[test]
     fn arguments_split_as_typed() {
