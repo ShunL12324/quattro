@@ -52,12 +52,19 @@ export function openPage(page: Page) {
 
 export const closePage = (el: HTMLElement | null) => pages.find((p) => p.el === el)?.close();
 
+/** Closes every open detail page (task, file, diff, document) so the chat underneath is visible. */
+export function closePages(): boolean {
+  if (!pages.length) return false;
+  for (const p of [...pages].reverse()) p.close();
+  return true;
+}
+
 /** A page this big leaves without its copy: copying it would take longer than the motion. */
 const COPY_MAX = 2000;
 
 /** A closing page fades out as a copy over the panel, which is back at once and in use. */
 export function leave(el: HTMLElement) {
-  if (reduced() || el.getElementsByTagName("*").length > COPY_MAX) return;
+  if (reduced() || el.hidden || el.hasAttribute("data-under") || el.getElementsByTagName("*").length > COPY_MAX) return;
   const copy = el.cloneNode(true) as HTMLElement;
   copy.classList.add("leaving");
   copy.inert = true;
