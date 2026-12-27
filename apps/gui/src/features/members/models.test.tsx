@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Api, EngineStatus, RemoteHost } from "../../lib/api";
 
-type MiniState = { api: Api | null; hosts: RemoteHost[] };
+interface MiniState {
+  api: Api | null;
+  hosts: RemoteHost[];
+}
 
 const storeListeners = new Set<() => void>();
 let miniState: MiniState = { api: null, hosts: [] };
@@ -80,9 +83,9 @@ describe("paired host engine status (E9)", () => {
 
     await act(async () => {
       root.render(
-        <MachineContext.Provider value={2}>
+        <MachineContext value={2}>
           <Probe />
-        </MachineContext.Provider>,
+        </MachineContext>,
       );
     });
     // Initial request failed; only one request sent (deduped across useEngineStatus + useDefaultEngine).
@@ -127,9 +130,9 @@ describe("paired host engine status (E9)", () => {
     const mount = () =>
       act(async () => {
         root.render(
-          <MachineContext.Provider value={3}>
+          <MachineContext value={3}>
             <Probe />
-          </MachineContext.Provider>,
+          </MachineContext>,
         );
       });
 

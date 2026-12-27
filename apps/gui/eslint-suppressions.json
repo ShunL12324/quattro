@@ -1,0 +1,1106 @@
+{
+  "scripts/check-i18n.mjs": {
+    "no-irregular-whitespace": {
+      "count": 1
+    }
+  },
+  "scripts/layout/daemon.mjs": {
+    "no-promise-executor-return": {
+      "count": 1
+    }
+  },
+  "scripts/layout/scenarios.mjs": {
+    "no-promise-executor-return": {
+      "count": 4
+    }
+  },
+  "scripts/look/shoot.mjs": {
+    "require-atomic-updates": {
+      "count": 1
+    }
+  },
+  "src/app/App.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 4
+    },
+    "@eslint-react/jsx-no-useless-fragment": {
+      "count": 1
+    },
+    "@eslint-react/no-context-provider": {
+      "count": 2
+    },
+    "@eslint-react/no-unstable-context-value": {
+      "count": 2
+    },
+    "complexity": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-tabindex": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/GroupHeader.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/app/ImageViewer.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/Inbox.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "src/app/Launch.tsx": {
+    "jsx-a11y-x/no-noninteractive-tabindex": {
+      "count": 1
+    }
+  },
+  "src/app/NewGroup.tsx": {
+    "@eslint-react/use-state": {
+      "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/app/Palette.tsx": {
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 3
+    },
+    "@typescript-eslint/no-meaningless-void-operator": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-conversion": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "src/app/PauseRow.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/app/Rail.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/app/Rail.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/Remote.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/Settings.tsx": {
+    "@eslint-react/dom-no-dangerously-set-innerhtml": {
+      "count": 1
+    },
+    "jsx-a11y-x/interactive-supports-focus": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/SettingsRow.tsx": {
+    "@eslint-react/no-leaked-conditional-rendering": {
+      "count": 1
+    }
+  },
+  "src/app/Threads.tsx": {
+    "@eslint-react/use-state": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-static-element-interactions": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/TitleBar.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 5
+    }
+  },
+  "src/design/helpers.ts": {
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/design/index.tsx": {
+    "@eslint-react/dom-no-dangerously-set-innerhtml": {
+      "count": 2
+    },
+    "@eslint-react/no-array-index-key": {
+      "count": 2
+    },
+    "@eslint-react/no-class-component": {
+      "count": 1
+    }
+  },
+  "src/design/motion.ts": {
+    "no-promise-executor-return": {
+      "count": 1
+    }
+  },
+  "src/features/changes/ChangesList.test.tsx": {
+    "no-promise-executor-return": {
+      "count": 1
+    }
+  },
+  "src/features/changes/ChangesList.tsx": {
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/features/changes/Diff.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 8
+    }
+  },
+  "src/features/changes/DiffReader.tsx": {
+    "@eslint-react/no-unstable-default-props": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/features/changes/parse.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Asides.tsx": {
+    "@eslint-react/dom-no-flush-sync": {
+      "count": 1
+    }
+  },
+  "src/features/chat/ChatFindBar.tsx": {
+    "jsx-a11y-x/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/features/chat/ChatView.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 2
+    },
+    "@eslint-react/dom-no-flush-sync": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unnecessary-type-conversion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-tabindex": {
+      "count": 2
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Composer.tsx": {
+    "@eslint-react/dom-no-dangerously-set-innerhtml": {
+      "count": 1
+    },
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-conversion": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Decision.tsx": {
+    "@eslint-react/no-class-component": {
+      "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Failure.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Failure.tsx": {
+    "jsx-a11y-x/no-static-element-interactions": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Files.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Markdown.tsx": {
+    "@eslint-react/no-children-to-array": {
+      "count": 1
+    }
+  },
+  "src/features/chat/MessageRow.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "@eslint-react/no-leaked-conditional-rendering": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-conversion": {
+      "count": 2
+    },
+    "complexity": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
+      "count": 3
+    },
+    "jsx-a11y-x/no-static-element-interactions": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Moved.tsx": {
+    "@eslint-react/naming-convention-id-name": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Relay.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Steps.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/features/chat/Talk.tsx": {
+    "@eslint-react/dom-no-flush-sync": {
+      "count": 1
+    }
+  },
+  "src/features/chat/chatFind.ts": {
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "require-atomic-updates": {
+      "count": 1
+    }
+  },
+  "src/features/chat/chatKeys.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/features/chat/fileMenu.ts": {
+    "@typescript-eslint/no-unnecessary-type-conversion": {
+      "count": 1
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/features/engines/LaunchEditor.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 3
+    },
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/files/FilesTab.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-conversion": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "jsx-a11y-x/role-has-required-aria-props": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/features/graph/GraphTab.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 5
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/graph/layout.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/features/library/LibraryTab.tsx": {
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "quattro/no-import-cycle": {
+      "count": 1
+    }
+  },
+  "src/features/library/Organizer.tsx": {
+    "@eslint-react/use-state": {
+      "count": 1
+    },
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-static-element-interactions": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "quattro/no-import-cycle": {
+      "count": 1
+    }
+  },
+  "src/features/media/VideoPlayer.tsx": {
+    "complexity": {
+      "count": 2
+    },
+    "jsx-a11y-x/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-static-element-interactions": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/media/chatMedia.ts": {
+    "@eslint-react/naming-convention-context-name": {
+      "count": 1
+    },
+    "max-depth": {
+      "count": 1
+    }
+  },
+  "src/features/members/FigurePicker.tsx": {
+    "@eslint-react/naming-convention-id-name": {
+      "count": 1
+    }
+  },
+  "src/features/members/MemberConfig.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/features/members/MemberWindow.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/features/members/MemberWindow.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/members/Recruit.tsx": {
+    "@eslint-react/use-state": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/members/RunLog.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "@eslint-react/no-array-index-key": {
+      "count": 2
+    }
+  },
+  "src/features/members/models.ts": {
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "src/features/office/band/who.test.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "src/features/office/band/who.ts": {
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 1
+    }
+  },
+  "src/features/panel/DetailPage.tsx": {
+    "@eslint-react/no-leaked-conditional-rendering": {
+      "count": 4
+    }
+  },
+  "src/features/panel/GroupSettings.test.tsx": {
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "src/features/panel/GroupSettings.tsx": {
+    "@eslint-react/jsx-no-useless-fragment": {
+      "count": 1
+    }
+  },
+  "src/features/panel/MemberList.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/features/panel/MemberList.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/panel/PanelSplit.tsx": {
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-tabindex": {
+      "count": 1
+    }
+  },
+  "src/features/panel/TabPane.tsx": {
+    "quattro/no-import-cycle": {
+      "count": 1
+    }
+  },
+  "src/features/quota/Quota.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/features/quota/limits.ts": {
+    "@typescript-eslint/no-redundant-type-constituents": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-conversion": {
+      "count": 1
+    }
+  },
+  "src/features/runs/RunParts.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 2
+    },
+    "jsx-a11y-x/no-noninteractive-tabindex": {
+      "count": 2
+    }
+  },
+  "src/features/space/arrows.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/features/space/clicks.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/features/space/figures-clay.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-depth": {
+      "count": 2
+    }
+  },
+  "src/features/space/figures-made.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/features/space/figures.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/features/space/hud.ts": {
+    "max-params": {
+      "count": 2
+    },
+    "quattro/no-import-cycle": {
+      "count": 1
+    }
+  },
+  "src/features/space/layout.test.ts": {
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 3
+    }
+  },
+  "src/features/space/layout.ts": {
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 3
+    }
+  },
+  "src/features/space/model.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/space/names.test.ts": {
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/features/space/names.ts": {
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 2
+    },
+    "complexity": {
+      "count": 4
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 4
+    },
+    "quattro/no-import-cycle": {
+      "count": 1
+    }
+  },
+  "src/features/space/plan.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    },
+    "no-unmodified-loop-condition": {
+      "count": 2
+    }
+  },
+  "src/features/space/route.ts": {
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    }
+  },
+  "src/features/space/space.ts": {
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/space/text.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "src/features/space/things.ts": {
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 5
+    },
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/features/stats/StatsSection.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/stats/WaveChart.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-tabindex": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/stats/math.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 5
+    }
+  },
+  "src/features/stats/mockData.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/NewTaskDialog.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/TaskDetail.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "complexity": {
+      "count": 1
+    },
+    "jsx-a11y-x/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-static-element-interactions": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/TaskFacts.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/TaskLinks.tsx": {
+    "@eslint-react/no-unstable-default-props": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/TaskRow.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/facts.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/tasks.test.tsx": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 9
+    },
+    "require-atomic-updates": {
+      "count": 2
+    }
+  },
+  "src/i18n/i18n.test.ts": {
+    "no-promise-executor-return": {
+      "count": 2
+    }
+  },
+  "src/i18n/resources.d.ts": {
+    "max-lines": {
+      "count": 1
+    }
+  },
+  "src/lib/api.ts": {
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 2
+    },
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    },
+    "@typescript-eslint/prefer-promise-reject-errors": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/lib/batch.ts": {
+    "@typescript-eslint/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "src/lib/clicked.ts": {
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/lib/fileKind.ts": {
+    "@typescript-eslint/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "src/lib/focus.ts": {
+    "@typescript-eslint/no-meaningless-void-operator": {
+      "count": 1
+    },
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/lib/format.ts": {
+    "@typescript-eslint/consistent-type-definitions": {
+      "count": 2
+    }
+  },
+  "src/lib/im.ts": {
+    "quattro/no-import-cycle": {
+      "count": 1
+    }
+  },
+  "src/lib/runlog.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/store.ts": {
+    "@eslint-react/naming-convention-context-name": {
+      "count": 1
+    },
+    "@typescript-eslint/await-thenable": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 3
+    },
+    "@typescript-eslint/switch-exhaustiveness-check": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    },
+    "quattro/no-import-cycle": {
+      "count": 1
+    }
+  },
+  "src/lib/updater.test.ts": {
+    "no-promise-executor-return": {
+      "count": 2
+    }
+  },
+  "src/lib/updater.ts": {
+    "@typescript-eslint/no-unnecessary-type-conversion": {
+      "count": 1
+    }
+  },
+  "src/ui/Actions.tsx": {
+    "@eslint-react/dom-no-missing-button-type": {
+      "count": 3
+    },
+    "@eslint-react/no-leaked-conditional-rendering": {
+      "count": 1
+    },
+    "jsx-a11y-x/interactive-supports-focus": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/Confirm.tsx": {
+    "@eslint-react/no-leaked-conditional-rendering": {
+      "count": 1
+    }
+  },
+  "src/ui/Dialog.test.tsx": {
+    "@eslint-react/dom-no-missing-button-type": {
+      "count": 4
+    }
+  },
+  "src/ui/Dialog.tsx": {
+    "@eslint-react/dom-no-missing-button-type": {
+      "count": 1
+    },
+    "@eslint-react/no-leaked-conditional-rendering": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/ui/Field.tsx": {
+    "@typescript-eslint/no-invalid-void-type": {
+      "count": 1
+    }
+  },
+  "src/ui/Form.tsx": {
+    "@eslint-react/no-leaked-conditional-rendering": {
+      "count": 2
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/ui/Key.tsx": {
+    "@eslint-react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/ui/Seg.tsx": {
+    "@eslint-react/dom-no-missing-button-type": {
+      "count": 1
+    },
+    "jsx-a11y-x/interactive-supports-focus": {
+      "count": 1
+    }
+  },
+  "src/ui/Select.tsx": {
+    "@eslint-react/no-leaked-conditional-rendering": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "jsx-a11y-x/interactive-supports-focus": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/Since.test.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 2
+    }
+  },
+  "src/ui/confirmAction.ts": {
+    "no-promise-executor-return": {
+      "count": 1
+    }
+  },
+  "src/ui/tooltip.test.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    }
+  }
+}

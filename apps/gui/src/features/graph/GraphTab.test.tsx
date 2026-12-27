@@ -118,7 +118,11 @@ describe("GraphTab pagination and errors (G10)", () => {
 
     graphSpy
       .mockResolvedValueOnce(makeGraph("/repo-a", "repo-a", repoACommits, { has_more: true, next_before: "20" }))
-      .mockReturnValueOnce(new Promise<Graph>((r) => (resolvePage2 = r)))
+      .mockReturnValueOnce(
+        new Promise<Graph>((r) => {
+          resolvePage2 = r;
+        }),
+      )
       .mockResolvedValueOnce(makeGraph("/repo-b", "repo-b", repoBCommits, { has_more: false, next_before: null }));
 
     await act(async () => {
