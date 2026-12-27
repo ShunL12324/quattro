@@ -376,12 +376,10 @@ pub(super) async fn deliver(
 /// `A`, `b`, `A：…`, `A …`: an option's letter and what follows it.
 pub(super) fn option_letter(text: &str) -> Option<(&str, &str)> {
     let t = text.trim();
-    if !t.chars().next()?.is_ascii_alphabetic() {
-        return None;
-    }
-    let rest = &t[1..];
+    let rest = t.strip_prefix(|c: char| c.is_ascii_alphabetic())?;
+    let letter = t.strip_suffix(rest)?;
     let separated = rest.chars().next().is_none_or(|n| n.is_whitespace() || "：:、.,，)）".contains(n));
-    separated.then(|| (&t[..1], rest.trim_start_matches(|n: char| n.is_whitespace() || "：:、.,，)）".contains(n))))
+    separated.then(|| (letter, rest.trim_start_matches(|n: char| n.is_whitespace() || "：:、.,，)）".contains(n))))
 }
 
 /// A message's start, to tell the boss which one is meant.

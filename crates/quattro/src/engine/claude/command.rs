@@ -98,7 +98,7 @@ pub(super) async fn inline(ctx: &TurnCtx<'_>, text: &str) -> Result<String> {
     if text.len() <= MAX_INLINE_PROMPT && !one_line {
         return Ok(text.to_string());
     }
-    let file = ctx.run_dir.join(format!("message-{}.md", &hex(&Sha256::digest(text.as_bytes()))[..12]));
+    let file = ctx.run_dir.join(format!("message-{}.md", hex(&Sha256::digest(text.as_bytes())[..6])));
     std::fs::write(&file, text)?;
     Ok(format!(
         "[quattro] This turn's message is in a file. Read all of {} first (in parts if needed), then act on it.",

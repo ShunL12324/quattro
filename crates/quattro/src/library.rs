@@ -223,7 +223,7 @@ fn split(text: &str) -> (Vec<(String, String)>, &str) {
         at += line.len();
         let l = line.trim_end();
         if l == "---" {
-            return (fields, &rest[at..]);
+            return (fields, rest.split_at(at).1);
         }
         match l.split_once(':') {
             Some((k, v)) => fields.push((k.trim().to_string(), v.trim().to_string())),
