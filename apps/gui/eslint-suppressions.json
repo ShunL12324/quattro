@@ -931,15 +931,28 @@
       "count": 1
     }
   },
-  "src/lib/store.ts": {
-    "@eslint-react/naming-convention-context-name": {
+  "src/lib/store/events.ts": {
+    "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 1
     },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/lib/store/projects.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+    }
+  },
+  "src/lib/store/state.ts": {
+    "@eslint-react/naming-convention-context-name": {
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -949,21 +962,6 @@
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 3
-    },
-    "@typescript-eslint/switch-exhaustiveness-check": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "quattro/layer-borders": {
-      "count": 1
     }
   },
   "src/lib/updater.test.ts": {
