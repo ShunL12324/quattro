@@ -1,6 +1,5 @@
 [
   "dep:package.json:motion",
-  "export:scripts/layout/overlay.mjs:runningRun",
   "export:src/i18n/index.ts:NAMESPACES",
   "export:src/lib/api.ts:unreachableError",
   "export:src/lib/format.ts:INTERRUPTED",
