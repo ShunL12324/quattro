@@ -482,19 +482,20 @@ function place(
   };
   let best = Infinity;
   let found = grid;
-  for (let turn = 0; !was && turn < 30; turn++) {
-    const down = turn % 2 === 0;
-    for (const r of down ? grid : [...grid].reverse()) {
-      for (const n of r) {
-        const by = down ? n.down : n.up;
-        n.want = by.length ? mean(by, "i") : n.i;
+  if (!was)
+    for (let turn = 0; turn < 30; turn++) {
+      const down = turn % 2 === 0;
+      for (const r of down ? grid : [...grid].reverse()) {
+        for (const n of r) {
+          const by = down ? n.down : n.up;
+          n.want = by.length ? mean(by, "i") : n.i;
+        }
+        r.sort((a, b) => a.want - b.want);
+        r.forEach((n, i) => (n.i = i - (r.length - 1) / 2));
       }
-      r.sort((a, b) => a.want - b.want);
-      r.forEach((n, i) => (n.i = i - (r.length - 1) / 2));
+      const c = crossings();
+      if (c < best) [best, found] = [c, grid.map((r) => [...r])];
     }
-    const c = crossings();
-    if (c < best) [best, found] = [c, grid.map((r) => [...r])];
-  }
   found.forEach((r, i) => (grid[i] = r));
   // (and that way takes the lanes that suit it best)
   const number = (r: Node[]) => r.forEach((n, i) => (n.i = i - (r.length - 1) / 2));
@@ -528,16 +529,17 @@ function place(
       r[i].x = Math.min(r[i].x, i < r.length - 1 ? r[i + 1].x - gap(r[i], r[i + 1]) : half - r[i].r);
   };
   if (was) grid.forEach(spread);
-  for (let turn = 0; !was && turn < 60; turn++)
-    for (const r of turn % 2 ? [...grid].reverse() : grid) {
-      for (const n of r) {
-        const by = turn > 44 ? [...n.up, ...n.down] : turn % 2 ? n.up : n.down;
-        // (a long path is to be straight before anything else)
-        const straight = n.lane ? by.filter((o) => o.lane) : [];
-        n.want = by.length ? mean(straight.length ? straight : by, "x") : n.x;
+  if (!was)
+    for (let turn = 0; turn < 60; turn++)
+      for (const r of turn % 2 ? [...grid].reverse() : grid) {
+        for (const n of r) {
+          const by = turn > 44 ? [...n.up, ...n.down] : turn % 2 ? n.up : n.down;
+          // (a long path is to be straight before anything else)
+          const straight = n.lane ? by.filter((o) => o.lane) : [];
+          n.want = by.length ? mean(straight.length ? straight : by, "x") : n.x;
+        }
+        spread(r);
       }
-      spread(r);
-    }
   // a lane over several rows is one straight line wherever all its rows have room for it
   const seen = new Set<Node>();
   for (const e of edges) {

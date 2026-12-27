@@ -4,7 +4,7 @@
 import { shownName } from "../../lib/format";
 import type { Standing } from "../../lib/threads";
 import { type Box, boxOf, clamp, overlap, rim, smooth } from "./camera";
-import { type Card, Hud, TINY } from "./hud";
+import { type Card, Hud, make, TINY } from "./hud";
 import { DEEP, type Folk, GOAL_DEEP, LINE as ROW, PAIR, PLATE, tagged, type Words as Lot } from "./layout";
 import { type Held, type Link, type Now as Doing, personKey, type Zone } from "./model";
 import { ease } from "./motion";
@@ -73,14 +73,6 @@ const DOES = { w: 132, n: 2 };
 const POINTS = 7;
 const MOST = 4000;
 const ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l5 5-5 5"/></svg>';
-
-export const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, parent: HTMLElement) => {
-  const el = document.createElement(tag);
-  el.className = name;
-  if (el instanceof HTMLButtonElement) el.type = "button";
-  parent.append(el);
-  return el;
-};
 
 interface Size {
   w: number;
