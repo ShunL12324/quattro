@@ -12,7 +12,7 @@ use super::channel::{Channel, Inbound, MediaKind, PollError};
 use super::login::{bind, emit_status};
 use super::outbox::{flush, say};
 use super::text::Words;
-use super::{Target, auth_of, lock, now_ms, remote, threads};
+use super::{Target, auth_of, lock, ms, now_ms, remote, threads};
 use crate::app::App;
 use crate::model::{BOSS, Group, Message};
 use crate::store::{MessageExtra, Who};
@@ -376,12 +376,10 @@ pub(super) async fn deliver(
 /// `A`, `b`, `A：…`, `A …`: an option's letter and what follows it.
 pub(super) fn option_letter(text: &str) -> Option<(&str, &str)> {
     let t = text.trim();
-    if !t.chars().next()?.is_ascii_alphabetic() {
-        return None;
-    }
-    let rest = &t[1..];
+    let rest = t.strip_prefix(|c: char| c.is_ascii_alphabetic())?;
+    let letter = t.strip_suffix(rest)?;
     let separated = rest.chars().next().is_none_or(|n| n.is_whitespace() || "：:、.,，)）".contains(n));
-    separated.then(|| (&t[..1], rest.trim_start_matches(|n: char| n.is_whitespace() || "：:、.,，)）".contains(n))))
+    separated.then(|| (letter, rest.trim_start_matches(|n: char| n.is_whitespace() || "：:、.,，)）".contains(n))))
 }
 
 /// A message's start, to tell the boss which one is meant.
@@ -531,8 +529,8 @@ async fn list_text(app: &App, id: &str, w: Words) -> Result<String> {
         if let Some(n) = working {
             line.push_str(&format!(" · {}", if n > 0 { w.working(n) } else { w.idle() }));
         }
-        if waiting > 0 {
-            line.push_str(&format!(" · {}", w.waiting(waiting as usize)));
+        if let Ok(waiting @ 1..) = usize::try_from(waiting) {
+            line.push_str(&format!(" · {}", w.waiting(waiting)));
         }
         line
     };
@@ -605,7 +603,7 @@ fn pushes_line(app: &App, ch: &dyn Channel, w: Words) -> Result<Option<String>> 
     let st = app.db().channel_state(ch.id())?;
     Ok(match (ch.caps().pushes_per_inbound, ch.caps().reply_window, st.last_inbound_at) {
         (Some(b), Some(win), Some(at)) => {
-            let hours = ((at + win.as_millis() as i64 - now_ms()) / 3_600_000).max(0);
+            let hours = ((at + ms(win) - now_ms()) / 3_600_000).max(0);
             Some(w.pushes(st.sent, i64::from(b), hours))
         }
         _ => None,
@@ -735,7 +733,7 @@ mod tests {
         let sent = ch.sent.lock().unwrap().clone();
         let last = sent.last().unwrap();
         assert!(last.contains("1 message") && last.contains("“an old request from …”"), "{last}");
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// On IM, a letter answers the decision a plain message answers, when it has that option;
@@ -791,6 +789,6 @@ mod tests {
         let answer = last(&app);
         assert_eq!(answer.answer, Some(crate::model::Answer { ask: asked.id, choice: "B".into() }));
         assert_eq!((answer.text.as_str(), answer.reply_to), ("先不发", Some(asked.id)));
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

@@ -47,7 +47,10 @@ impl Code {
             v = v << 5 | d;
             n += 1;
         }
-        (n == 12).then_some(Self { secret: (v >> BITS) as u32, check: v as u32 & MASK })
+        if n != 12 {
+            return None;
+        }
+        Some(Self { secret: u32::try_from(v >> BITS).ok()?, check: u32::try_from(v & u64::from(MASK)).ok()? })
     }
 }
 

@@ -13,7 +13,7 @@ impl App {
     /// computer (a scan: tens to hundreds of milliseconds), registered items, temp files.
     pub fn leftovers(&self, group_id: i64, member: Option<&str>) -> Result<Vec<crate::leftovers::Leftovers>> {
         use crate::leftovers::{Leftovers, found, processes, temp, temp_dir};
-        let now = chrono::Utc::now().timestamp().max(0) as u64;
+        let now = crate::model::unix_now();
         let procs = processes(&self.cfg.home);
         let mut by_member = self.by_current_name(group_id, found(&procs, group_id, now));
         let (rows, members) = {
@@ -73,7 +73,7 @@ impl App {
         }
         .and_then(|run| self.db().run(run).ok())
         .and_then(|r| chrono::DateTime::parse_from_rfc3339(&r.started_at).ok())
-        .map(|t| t.timestamp().max(0) as u64);
+        .map(|t| crate::model::unix(t.timestamp()));
         match self.leftovers(group_id, Some(&member.name)) {
             Ok(list) => list
                 .into_iter()
@@ -221,7 +221,7 @@ mod tests {
 
         // the card is done: otto is woken with what is not kept
         let card = app.create_card(g.id, "lead", "t", "", Some("otto"), None, &[]).unwrap();
-        let done = CardPatch { status: Some("done".into()), ..Default::default() };
+        let done = CardPatch { status: Some(crate::tasks::CardStatus::Done), ..Default::default() };
         app.update_card(g.id, BOSS, card.id, done).unwrap();
         let notice = async {
             loop {

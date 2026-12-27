@@ -83,14 +83,14 @@ pub(super) fn done(ctx: &Ctx, said: SaidArgs, card: Option<i64>, not_tried: Opti
 }
 
 pub(super) fn tick(ctx: &Ctx, points: Vec<usize>, off: bool, add: Option<String>, card: Option<i64>) -> Result<()> {
-    let tick = crate::outcome::Tick { points, off, add };
+    let tick = crate::tasks::checkpoints::Tick { points, off, add };
     if tick.is_empty() {
         bail!("which checkpoint is true now? `quattro tick 2`, or `--add \"…\"` for one more");
     }
     let body = json!({ "by": ctx.me, "card": card, "points": tick.points, "off": off, "add": tick.add });
     let card: Card = ctx.client.json("POST", &ctx.path("/tick"), Some(body))?;
     println!("#card-{} {}", card.id, card.title);
-    crate::outcome::numbered(&card.checkpoints).iter().for_each(|l| println!("  {l}"));
+    crate::tasks::checkpoints::numbered(&card.checkpoints).iter().for_each(|l| println!("  {l}"));
     Ok(())
 }
 

@@ -12,7 +12,7 @@ use serde_json::json;
 use super::channel::{Channel, Outbound, SendError};
 use super::login::emit_status;
 use super::text::{self, Words};
-use super::{Target, auth_of, boss_device, from_device, key, label, now_ms, remote, threads};
+use super::{Target, auth_of, boss_device, from_device, key, label, ms, now_ms, remote, threads};
 use crate::app::App;
 use crate::model::{Event, Group, Message};
 use crate::store::{ChannelState, RemoteFocus, Who};
@@ -25,7 +25,7 @@ pub(super) const MAX_MEDIA: usize = 2;
 pub(super) fn can_push(st: &ChannelState, ch: &dyn Channel) -> bool {
     let caps = ch.caps();
     let in_window = match (st.last_inbound_at, caps.reply_window) {
-        (Some(at), Some(w)) => now_ms() - at < w.as_millis() as i64,
+        (Some(at), Some(w)) => now_ms() - at < ms(w),
         (None, Some(_)) => false,
         (_, None) => true,
     };
@@ -130,7 +130,7 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
     let w = Words::new(&st.lang);
     let files = media_of(&g, std::slice::from_ref(message));
     let from = Target::Here(g);
-    let text = compose(app, &from, message, ch.as_ref(), &st, w)?;
+    let text = compose(app, &from, message, ch.as_ref(), &st, w);
     let sent = send_with_media(app, ch.as_ref(), files, 0, text.clone()).await?;
     if sent {
         threads::note(app, ch.as_ref(), Who::Lead, &from, Some(message.id), &text, None);
@@ -144,14 +144,7 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
 /// The push's text: who and where it comes from, the message as plain text when the channel needs
 /// it, how to answer when it is not the focused group, and a note when pushes run low.
 /// `from` is the chat it is from (`/key text` writes to its project).
-pub(super) fn compose(
-    app: &App,
-    from: &Target,
-    m: &Message,
-    ch: &dyn Channel,
-    st: &ChannelState,
-    w: Words,
-) -> Result<String> {
+pub(super) fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, st: &ChannelState, w: Words) -> String {
     let (key, several) = match from {
         Target::Here(g) => (key(g), g.split || g.project.is_some()),
         Target::There(f) => (remote::key(f), f.split || f.project.is_some()),
@@ -187,7 +180,7 @@ pub(super) fn compose(
     {
         out.push_str(&format!("\n{}", w.quota_low()));
     }
-    Ok(out)
+    out
 }
 
 /// Sends the text, then up to two of `files` while the budget allows; the text says how many are
@@ -214,7 +207,7 @@ pub(super) async fn send_with_media(
         let mut sent = 0;
         let mut refused = false;
         // a push is kept back for the boss's next message (see `compose`), the text takes one
-        let room = ch.caps().pushes_per_inbound.map(|b| (i64::from(b) - st.sent - 2).max(0) as usize);
+        let room = ch.caps().pushes_per_inbound.map(|b| usize::try_from(i64::from(b) - st.sent - 2).unwrap_or(0));
         let (media, left) = media_to_send(files, ch.caps().max_file_bytes, room);
         let left = left + missing;
         if left > 0 {
@@ -413,7 +406,7 @@ pub(super) async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         }
         let from = Target::Here(g.clone());
         for (_, m) in &list {
-            parts.push(compose(app, &from, m, ch, &st, w)?);
+            parts.push(compose(app, &from, m, ch, &st, w));
         }
         let msgs: Vec<Message> = list.iter().map(|(_, m)| m.clone()).collect();
         // each message is cut to one push already; together they can be longer
@@ -434,7 +427,7 @@ pub(super) async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         }
         let from = Target::There(f.clone());
         for (_, m) in &list {
-            parts.push(compose(app, &from, m, ch, &st, w)?);
+            parts.push(compose(app, &from, m, ch, &st, w));
         }
         let msgs: Vec<Message> = list.iter().map(|(_, m)| m.clone()).collect();
         let api = remote::api(app, f.host);
@@ -500,7 +493,7 @@ mod tests {
         assert!(sent[0].contains("news from alpha"));
         let held: Vec<i64> = app.db().outbox("wechat").unwrap().into_iter().map(|(_, g, _)| g).collect();
         assert_eq!(held.len(), 2, "bravo's and charlie's stay held: {held:?}");
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// A file that fails after its text went out: the text is not sent again, what is held after it
@@ -576,7 +569,7 @@ mod tests {
         assert_eq!(media_to_send(vec![a.clone()], 10, Some(0)), (vec![], 1));
         assert!(Words::new("zh-CN").files_not_sent(3).contains("3 个文件"));
         assert_eq!(Words::new("en").files_not_sent(1), "1 more file was not sent here; see it in the Quattro app.");
-        std::fs::remove_dir_all(&dir).ok();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Held pushes from a paired computer go out with the rest, labelled with where they come from.

@@ -10,6 +10,7 @@ use serde_json::json;
 use super::{Store, reaches};
 use crate::desk::{Kept, Taken};
 use crate::model::{BOSS, CardOpen, CardResult, ContextUse, Group, Message, Note, Steps, ThreadWork, ToBoss, now};
+use crate::tasks::CardStatus;
 
 /// A merged task's checkout, still to be removed.
 #[derive(Debug, Clone)]
@@ -55,14 +56,34 @@ impl Store {
         Ok(kept.flatten().and_then(|r| serde_json::from_str(&r).ok()))
     }
 
-    /// The result stated, while it holds: no task is open and nothing new came up since.
+    /// The result stated, while it holds: no task is open or was after it. A word of the boss's alone ("thanks")
+    /// leaves it, unless the owner went down over it: then nobody answers them.
     fn reached(&self, thread: i64) -> Result<Option<CardResult>> {
         let Some(result) = self.last_stated(thread)? else { return Ok(None) };
-        let open = self
+        // (a finished task's `since` is when it was finished)
+        let worked = self
             .conn
-            .prepare_cached("SELECT 1 FROM cards WHERE group_id = ? AND status != 'done'")?
-            .exists([thread])?;
-        Ok(if !open && self.nothing_new(thread, result.message)? { Some(result) } else { None })
+            .prepare_cached(
+                "SELECT 1 FROM cards WHERE group_id = ? AND (status != 'done' OR julianday(since) > julianday(?))",
+            )?
+            .exists(params![thread, result.at])?;
+        let down = "SELECT 1 FROM members WHERE group_id = ? AND is_lead = 1 AND removed = 0
+                    AND status IN ('error', 'stopped')";
+        let holds = !worked
+            && (!self.conn.prepare_cached(down)?.exists([thread])? || self.nothing_new(thread, result.message)?);
+        Ok(holds.then_some(result))
+    }
+
+    /// A closed thread is opened again: what it was closed with is its result, also when nobody stated it before.
+    pub(super) fn keep_result(&self, g: &Group) -> Result<()> {
+        let (Some(at), Some(text)) = (&g.closed_at, &g.result) else { return Ok(()) };
+        if self.last_stated(g.id)?.is_some_and(|r| r.text == *text) {
+            return Ok(());
+        }
+        let last = "SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?";
+        let message = self.conn.query_row(last, [g.id], |r| r.get(0))?;
+        let by = self.lead(g.id)?.name;
+        self.set_reached(g.id, Some(&CardResult { text: text.clone(), message, by, at: at.clone() }))
     }
 
     pub fn set_note(&self, thread: i64, note: &Note) -> Result<()> {
@@ -245,7 +266,7 @@ impl Store {
         )?;
         let holders = held.query_map([g.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(Some(ThreadWork {
-            outcome: crate::outcome::of_goal(&goal),
+            outcome: crate::tasks::checkpoints::of_goal(&goal),
             goal,
             owner: owner.map(|m| m.name.clone()).unwrap_or_default(),
             state: state.into(),
@@ -557,7 +578,7 @@ impl Store {
             bail!("these belong together with {}: take them along too, or unlink them first", list.join(", "));
         }
         let working: Vec<_> = self.members(from)?.into_iter().filter(|m| m.status == "working").collect();
-        for c in all.iter().filter(|c| goes(c.id) && c.status == "doing") {
+        for c in all.iter().filter(|c| goes(c.id) && c.status == CardStatus::Doing) {
             if let Some(m) = working.iter().find(|m| c.assignee.as_ref() == Some(&m.name)) {
                 bail!("{} is at work on #card-{} right now: take it along when that turn is over", m.name, c.id);
             }

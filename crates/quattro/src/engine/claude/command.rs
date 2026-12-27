@@ -29,8 +29,6 @@ pub(super) async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
     }
     let mut cmd = crate::engine::launch::get("claude").command("claude", args.iter().cloned()).await;
     cmd.current_dir(cwd).stdin(std::process::Stdio::null()).kill_on_drop(true);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let out = tokio::time::timeout(COMMAND, cmd.output())
         .await
         .with_context(|| format!("claude did not answer within {} minutes", COMMAND.as_secs() / 60))?
@@ -98,7 +96,7 @@ pub(super) async fn inline(ctx: &TurnCtx<'_>, text: &str) -> Result<String> {
     if text.len() <= MAX_INLINE_PROMPT && !one_line {
         return Ok(text.to_string());
     }
-    let file = ctx.run_dir.join(format!("message-{}.md", &hex(&Sha256::digest(text.as_bytes()))[..12]));
+    let file = ctx.run_dir.join(format!("message-{}.md", hex(&Sha256::digest(text.as_bytes())[..6])));
     std::fs::write(&file, text)?;
     Ok(format!(
         "[quattro] This turn's message is in a file. Read all of {} first (in parts if needed), then act on it.",
