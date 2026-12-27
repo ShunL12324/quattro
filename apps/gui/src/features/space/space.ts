@@ -14,6 +14,7 @@ import { headBox, named, Names, type Say } from "./names";
 import { arrange as lay, crewed, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
 import { ROUTE } from "./route";
 import { world } from "./shaders";
+import { Surface } from "./surface";
 import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
 
 const CLOSEST = Math.log(4);
@@ -484,45 +485,83 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
     if (first) settle();
     else wake();
   }
-  function resize() {
-    const [w, h] = [host.clientWidth, host.clientHeight];
+  const surface = new Surface(renderer, lines, pen);
+  later(() => surface.cancel());
+
+  function refitFast() {
+    const zones = live();
+    if (!zones.length || !size.w) return;
+    const target = focused() ?? (zones.length === 1 ? zones[0] : null);
+    if (target) {
+      const { k, x, z } = target.to;
+      const { plan } = target.plot;
+      const edge = edges.get(target.id);
+      if (edge) {
+        const d = plan.low ? plan.front + plan.d / 2 : plan.d;
+        const at = { x, z: z + ((d - plan.d) / 2) * k, w: plan.w * k, d: d * k };
+        target.fit = fit(probe, [at], size, Math.log(LARGEST / k), [MARGIN, edge.top, MARGIN, edge.low]);
+      }
+      if (zones.length === 1) all = target.fit;
+    }
+    const to = mode === "free" ? undefined : (focused()?.fit ?? all);
+    if (to) {
+      Object.assign(goal, to);
+      Object.assign(view, to);
+    }
+  }
+  function layoutForSize(w: number, h: number, back: boolean) {
+    names.measure();
+    if (!model) {
+      Object.assign(surface.settled, { w, h });
+      return;
+    }
+    const turn = aspect ? w / h / aspect : 1;
+    const same = !!surface.settled.w && w === surface.settled.w;
+    const other = !surface.settled.w || surface.settled.w < SLIM !== w < SLIM || turn > 1.6 || turn < 1 / 1.6;
+    if (other) {
+      aspect = w / h;
+      edges = new Map();
+      kept = fresh();
+      maps = new Map();
+      held.clear();
+    }
+    Object.assign(surface.settled, { w, h });
+    shape = "";
+    if (back) {
+      held.clear();
+      instantly(() => put3d(true));
+    } else put3d(other || !same);
+    draw(0, back);
+  }
+  function finishResize() {
+    if (!loop.shown || !size.w || !size.h) return;
+    surface.fit(size.w, size.h, Math.min(2, devicePixelRatio), () => draw(0, false));
+    layoutForSize(size.w, size.h, false);
+  }
+  function resize(rw?: number, rh?: number) {
+    const [w, h] = rw !== undefined && rh !== undefined ? [rw, rh] : [host.clientWidth, host.clientHeight];
     if (!w || !h) {
+      surface.cancel();
       // (`size` stays: a panel that comes back as it was keeps its arrangement)
       loop.hide();
       hovered = null;
       return;
     }
     const back = !loop.shown;
-    loop.show();
-    const turn = aspect ? w / h / aspect : 1;
-    // (the list below gets a line more or less just when something moves here: that goes on)
-    const same = !!size.w && w === size.w;
-    const other = !size.w || size.w < SLIM !== w < SLIM || turn > 1.6 || turn < 1 / 1.6;
-    if (other) aspect = w / h;
-    Object.assign(size, { w, h });
-    names.measure();
     const ratio = Math.min(2, devicePixelRatio);
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(w, h);
-    lines.width = w * ratio;
-    lines.height = h * ratio;
-    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-    if (!model) return;
-    // a panel of another shape gets its own arrangement
-    if (other) {
-      edges = new Map();
-      kept = fresh();
-      maps = new Map();
-      held.clear();
+    if (!back && surface.exact && w === size.w && h === size.h && surface.matches(w, h, ratio)) return;
+    loop.show();
+    Object.assign(size, { w, h });
+    if (model && lot && !back && surface.settled.w) {
+      surface.fit(w, h, ratio);
+      refitFast();
+      draw(0, false);
+      surface.schedule(finishResize);
+      return;
     }
-    shape = "";
-    // (what happened while nobody saw it is not played now: everything is where it belongs)
-    if (back) {
-      held.clear();
-      instantly(() => put3d(true));
-    } else put3d(other || !same);
-    // (a canvas that changes its size is empty: it is filled before anybody sees it)
-    draw(0, back);
+    surface.cancel();
+    surface.fit(w, h, ratio, () => draw(0, false));
+    layoutForSize(w, h, back);
   }
   function light() {
     const P = PALETTE[dark ? "dark" : "light"];
@@ -535,7 +574,10 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
     wake();
   }
   light();
-  const watch = new ResizeObserver(resize);
+  const watch = new ResizeObserver((entries) => {
+    const box = entries[entries.length - 1]?.contentRect;
+    resize(box ? Math.round(box.width) : undefined, box ? Math.round(box.height) : undefined);
+  });
   later(() => watch.disconnect());
   watch.observe(host);
   resize();

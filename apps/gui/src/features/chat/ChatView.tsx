@@ -510,15 +510,16 @@ export function ChatView({ groupId }: { groupId: number }) {
       resizing.current = null;
       clearTimers();
     };
-    const sync = () => {
+    const sync = (exact = false) => {
       raf = 0;
       const state = resizing.current;
       if (!state) return;
       if (state.mode === "end") {
         atEnd.current = true;
-        el.style.overflowAnchor = "none";
-        const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
-        if (gap > 0.5 || !virtualizer.isAtEnd(1)) virtualizer.scrollToEnd();
+        if (el.style.overflowAnchor !== "none") el.style.overflowAnchor = "none";
+        const vGap =
+          virtualizer.getTotalSize() - (virtualizer.scrollRect?.height ?? 0) - (virtualizer.scrollOffset ?? 0);
+        if (vGap > 1 || (exact && el.scrollHeight - el.clientHeight - el.scrollTop > 0.5)) virtualizer.scrollToEnd();
         return;
       }
       const stream = el.firstElementChild;
@@ -543,7 +544,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       }
     };
     const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(sync);
+      if (!raf) raf = requestAnimationFrame(() => sync(false));
     };
     const onUserInput = () => {
       revealGen.current += 1;
@@ -569,15 +570,17 @@ export function ChatView({ groupId }: { groupId: number }) {
         atEnd.current = end;
         scheduleCommit();
       }
-      el.style.overflowAnchor = end ? "none" : "auto";
+      const anchorMode = end ? "none" : "auto";
+      if (el.style.overflowAnchor !== anchorMode) el.style.overflowAnchor = anchorMode;
       if (!end && !resizing.current) recordAnchor();
       syncLatest();
     };
     // before the list's own scroll handler, which draws the rows coming into view at once: a reader who leaves
     // the end is held by the anchoring from the first step, also when such a row is not as tall as guessed
     const leaving = () => {
-      if (atEnd.current && !resizing.current && el.scrollTop < lastEnd.current - AT_END_THRESHOLD_PX)
-        el.style.overflowAnchor = "auto";
+      if (atEnd.current && !resizing.current && el.scrollTop < lastEnd.current - AT_END_THRESHOLD_PX) {
+        if (el.style.overflowAnchor !== "auto") el.style.overflowAnchor = "auto";
+      }
     };
     const ro = new ResizeObserver((entries) => {
       const box = entries[entries.length - 1]?.contentRect;
@@ -594,7 +597,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         if (base.atEnd) {
           resizing.current = { mode: "end" };
           atEnd.current = true;
-          el.style.overflowAnchor = "none";
+          if (el.style.overflowAnchor !== "none") el.style.overflowAnchor = "none";
         } else if (widthChanged) {
           const saved = base.anchor;
           if (saved) {
@@ -614,7 +617,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         settle = 0;
         const done = resizing.current;
         if (!done) return;
-        sync();
+        sync(true);
         resizing.current = null;
         if (done.mode === "end") {
           committed.current = { atEnd: true, anchor: null };

@@ -99,6 +99,7 @@ export function TitleBar({
   useEffect(() => {
     if (!inTauri || isMac) return;
     let active = true;
+    let timer = 0;
     const sync = async () => {
       try {
         const value = await (await win()).isMaximized();
@@ -108,12 +109,14 @@ export function TitleBar({
       }
     };
     const onResize = () => {
-      void sync();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void sync(), 120);
     };
-    onResize();
+    void sync();
     window.addEventListener("resize", onResize);
     return () => {
       active = false;
+      window.clearTimeout(timer);
       window.removeEventListener("resize", onResize);
     };
   }, []);

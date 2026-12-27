@@ -11,6 +11,7 @@
 
   /* (a focused word must not scroll the picture away) */
   overflow: clip;
+  contain: strict;
   cursor: grab;
   user-select: none;
   touch-action: none;
@@ -253,7 +254,7 @@
 
 /* (a very low panel: one line, and the rest is the map's, whose picture runs out below and is not cut) */
 .space[data-tiny] canvas {
-  mask-image: linear-gradient(#000 calc(100% - var(--lg)), transparent);
+  mask-image: linear-gradient(#000 calc(var(--space-h, 100%) - var(--lg)), transparent);
 }
 
 .space[data-tiny] .space-head {

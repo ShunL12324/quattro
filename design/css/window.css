@@ -61,12 +61,25 @@
   --dock: clamp(252px, var(--dock-size), min(600px, calc(100vw - var(--rail-compact) - 494px)));
 }
 
+/* Non-inherited live dock width used during .dock-resize drags so resizing the right dock only
+ * restyles the 3 layout elements instead of invalidating inherited custom properties on every
+ * descendant of .desktop. Committed back to --dock-size on pointerup. */
+@property --dock-live {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 .columns {
   height: 100%;
   display: grid;
   grid-template-columns: var(--rail) minmax(0, 1fr) var(--dock);
   grid-template-rows: minmax(0, 1fr);
   padding: var(--top-inset) var(--frame-inset) var(--frame-inset) 0;
+}
+
+.columns[style*="--dock-live"] {
+  grid-template-columns: var(--rail) minmax(0, 1fr) var(--dock-live);
 }
 
 .desktop.no-panel .columns,
@@ -77,6 +90,11 @@
 .desktop.compact .columns,
 .desktop.rail-flying .columns {
   grid-template-columns: var(--rail-compact) minmax(0, 1fr) var(--dock);
+}
+
+.desktop.compact .columns[style*="--dock-live"],
+.desktop.rail-flying .columns[style*="--dock-live"] {
+  grid-template-columns: var(--rail-compact) minmax(0, 1fr) var(--dock-live);
 }
 
 .desktop.compact.no-panel .columns,
@@ -221,6 +239,10 @@
   width: var(--hit);
   height: var(--hit);
   color: var(--muted);
+}
+
+.desktop > .dock-toggle[style*="--dock-live"] {
+  right: calc(var(--frame-inset) + var(--dock-live) + var(--u5));
 }
 
 .desktop.no-panel > .dock-toggle {
@@ -917,6 +939,10 @@
   touch-action: none;
   z-index: 6;
   outline: none;
+}
+
+.dock-resize[style*="--dock-live"] {
+  right: calc(var(--frame-inset) + var(--dock-live) - 5px);
 }
 
 .dock-resize::after {

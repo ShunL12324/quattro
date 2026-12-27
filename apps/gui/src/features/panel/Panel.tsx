@@ -4,7 +4,7 @@
 // Every tab stays rendered (React's Activity hides the others and pauses their effects), so a switch
 // only shows what is already there: the same folder, scroll and open detail as when it was left;
 // a tab's data is read again in the background when it shows.
-import { Activity, memo, type ReactNode, useState } from "react";
+import { Activity, memo, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { visiblePanelTabs } from "../../lib/model/navigation";
@@ -21,8 +21,9 @@ import { TabPane } from "./TabPane";
 
 /** `tasks`: the open thread's (App keeps those of the last threads). */
 export function Panel({ project, active, tasks }: { project: number; active: number; tasks: ReactNode }) {
+  const panelRef = useRef<HTMLElement>(null);
   const views = useStore((s) => s.panelViews);
-  usePanelShares();
+  usePanelShares(panelRef, views);
   const on = PANEL_VIEWS.filter((v) => views[v]);
   // the divider over a view that is on, from the one above it
   const split = (v: PanelView) => {
@@ -30,7 +31,7 @@ export function Panel({ project, active, tasks }: { project: number; active: num
     return i > 0 && <PanelSplit above={on[i - 1]} below={v} />;
   };
   return (
-    <aside className="panel" data-tauri-drag-region>
+    <aside ref={panelRef} className="panel" data-tauri-drag-region>
       <ViewSwitch />
       {/* (gone when it is off, and the floor with it) */}
       {views.members && (

@@ -1,5 +1,5 @@
 // How the views of the side panel divide its height: a share for each, kept on this computer.
-import { useLayoutEffect } from "react";
+import { type RefObject, useLayoutEffect } from "react";
 
 import { PANEL_VIEWS, type PanelView } from "../../lib/store";
 
@@ -16,17 +16,25 @@ export function saved(): Shares {
   }
 }
 
-export function apply(shares: Shares) {
-  for (const v of PANEL_VIEWS) document.documentElement.style.setProperty(`--share-${v}`, String(shares[v]));
+/** Sizes the panel's views directly on each `.panel-view` instead of mutating inherited custom
+ *  properties on `:root`, so dragging a panel divider never restyles the rest of the app. */
+export function apply(shares: Shares, panel?: ParentNode | null) {
+  const root = panel ?? document.querySelector(".panel");
+  if (!root) return;
+  for (const v of PANEL_VIEWS) {
+    const view = root.querySelector<HTMLElement>(`:scope > .panel-view[data-view="${v}"]`);
+    if (view) view.style.flexGrow = String(shares[v]);
+  }
 }
 
-export function keep(shares: Shares) {
-  apply(shares);
+export function keep(shares: Shares, panel?: ParentNode | null) {
+  apply(shares, panel);
   if (shares === DEFAULT) localStorage.removeItem(KEY);
   else localStorage.setItem(KEY, JSON.stringify(shares));
 }
 
-/** Puts the kept heights in place, once the panel is there. */
-export function usePanelShares() {
-  useLayoutEffect(() => apply(saved()), []);
+/** Puts the kept heights in place, once the panel is there or a view turns back on. */
+export function usePanelShares(panel: RefObject<HTMLElement | null>, views: Record<PanelView, boolean>) {
+  const { members, tasks, project } = views;
+  useLayoutEffect(() => apply(saved(), panel.current), [panel, members, tasks, project]);
 }

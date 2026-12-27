@@ -46,13 +46,22 @@ export function SpaceView({ project, active }: { project: number; active: number
   const box = useRef<HTMLElement>(null);
   const [flat, setFlat] = useState(noSpace);
   const [low, setLow] = useState(false);
+  const [drawnEver, setDrawnEver] = useState(false);
   useLayoutEffect(() => {
     const view = box.current!.closest(".team-surface")!;
-    const watch = new ResizeObserver(() => view.clientHeight && setLow(view.clientHeight < LOW));
+    const check = () => {
+      if (!view.clientHeight) return;
+      const next = view.clientHeight < LOW;
+      setLow(next);
+      if (!next) setDrawnEver(true);
+    };
+    check();
+    const watch = new ResizeObserver(check);
     watch.observe(view);
     return () => watch.disconnect();
   }, []);
   const rows = flat || low;
+  const keepDrawn = !flat && (!low || drawnEver);
   const connected = useStore((s) => s.connected);
   const threads = useStore((s) =>
     floorThreads(s.groups, project, null)
@@ -99,11 +108,11 @@ export function SpaceView({ project, active }: { project: number; active: number
   const shown = { project, here: active === project ? null : active, known, asked: asking, onAsk };
   return (
     <section ref={box} className={rows ? "band is-flat" : "band"} aria-label={t("space.title")}>
-      {rows ? (
-        <Flat {...shown} answered={answered} />
-      ) : (
+      {rows && <Flat {...shown} answered={answered} />}
+      {keepDrawn && (
         <Drawn
           {...shown}
+          hidden={low}
           onFail={() => {
             noSpace = true;
             setFlat(true);
@@ -129,7 +138,7 @@ export function SpaceView({ project, active }: { project: number; active: number
 
 const dark = () => document.documentElement.dataset.theme !== "paper";
 
-function Drawn({ project, here, known, onAsk, onFail }: Shown & { onFail: () => void }) {
+function Drawn({ project, here, known, onAsk, onFail, hidden }: Shown & { onFail: () => void; hidden: boolean }) {
   const { t } = useTranslation("app");
   const host = useRef<HTMLDivElement>(null);
   const [space, setSpace] = useState<Space | null>(null);
@@ -199,8 +208,8 @@ function Drawn({ project, here, known, onAsk, onFail }: Shown & { onFail: () => 
 
   return (
     <>
-      <div ref={host} className="space" />
-      {known && !model.zones.length && <p className="space-empty">{t("office.allFree")}</p>}
+      <div ref={host} className="space" hidden={hidden} />
+      {!hidden && known && !model.zones.length && <p className="space-empty">{t("office.allFree")}</p>}
     </>
   );
 }

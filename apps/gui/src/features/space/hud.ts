@@ -79,8 +79,8 @@ export class Hud {
   draw(h: Thread | null, back: boolean, because: string, say: Say, W: number, H: number) {
     const head = h ? this.heading(h.zone, h.plot.route, because, say, W, H, back) : undefined;
     this.top = head?.height ?? (back ? 36 : 0);
-    const says = JSON.stringify([say.back, back, head, because, W, H]);
     const tiny = H < TINY;
+    const says = JSON.stringify([say.back, back, head, because, tiny]);
     if (says === this.said) return;
     this.said = says;
     this.host.toggleAttribute("data-head", back || !!h);

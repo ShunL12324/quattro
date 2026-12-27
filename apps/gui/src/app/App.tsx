@@ -37,6 +37,7 @@ import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
 import { NO_THREAD_COLUMN, PANEL_LIES_OVER, useMediaQuery } from "../ui/useMediaQuery";
 import { followClicks } from "./clicked";
+import { beginDockResize, DOCK_MAX, DOCK_MIN, loadDockWidth, persistDockWidth } from "./dockResize";
 import { GroupHeader, PanelToggle } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
 import { Inbox } from "./Inbox";
@@ -54,15 +55,7 @@ import { useTrafficLightInset } from "./trafficLights";
 const CachedChat = memo(ChatView);
 const CachedTasks = memo(Tasks);
 
-const DOCK_KEY = "quattro.dockWidth";
 const RAIL_KEY = "quattro.railCompact";
-const DOCK_MIN = 252;
-const DOCK_MAX = 600;
-
-function loadDockWidth(): number | null {
-  const raw = Number(localStorage.getItem(DOCK_KEY));
-  return Number.isFinite(raw) && raw >= DOCK_MIN && raw <= DOCK_MAX ? raw : null;
-}
 
 function loadRailCompact(): boolean {
   return localStorage.getItem(RAIL_KEY) === "1";
@@ -434,37 +427,15 @@ export default function App() {
     });
   }, [narrow, rail.snapshot]); // eslint-disable-line react-hooks/exhaustive-deps -- rail.snapshot is memoized with useCallback; depending on the rail object would churn on every render
 
-  // Resizable right dock (252–560 px), saved to localStorage.
+  // Resizable right dock (252–600 px), saved to localStorage.
   const [dockWidth, setDockWidth] = useState<number | null>(loadDockWidth);
   const saveDock = useCallback((w: number | null) => {
     setDockWidth(w);
-    if (w === null) localStorage.removeItem(DOCK_KEY);
-    else localStorage.setItem(DOCK_KEY, String(Math.round(w)));
+    persistDockWidth(w);
   }, []);
 
-  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const el = e.currentTarget;
-    el.setPointerCapture(e.pointerId);
-    const app = appRef.current;
-    const dockEl = app?.querySelector<HTMLElement>(".side-dock");
-    const startX = e.clientX;
-    const startW = dockEl ? dockEl.getBoundingClientRect().width : (dockWidth ?? 320);
-    let current = startW;
-    const onMove = (ev: PointerEvent) => {
-      current = Math.max(DOCK_MIN, Math.min(DOCK_MAX, Math.round(startW + (startX - ev.clientX))));
-      app?.style.setProperty("--dock-size", `${current}px`);
-    };
-    const onUp = () => {
-      el.removeEventListener("pointermove", onMove);
-      el.removeEventListener("pointerup", onUp);
-      el.removeEventListener("pointercancel", onUp);
-      saveDock(current);
-    };
-    el.addEventListener("pointermove", onMove);
-    el.addEventListener("pointerup", onUp);
-    el.addEventListener("pointercancel", onUp);
-  };
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) =>
+    beginDockResize(e, appRef.current, railCompact, dockWidth, saveDock);
 
   const onResizeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const dockEl = appRef.current?.querySelector<HTMLElement>(".side-dock");

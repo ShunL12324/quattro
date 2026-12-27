@@ -33,16 +33,38 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
     if (e.button !== 0) return;
     e.preventDefault();
     const el = e.currentTarget;
+    const panel = el.parentElement;
     const moved = mover(el);
     el.setPointerCapture(e.pointerId);
     const startY = e.clientY;
     let current: Shares | null = null;
-    const onMove = (ev: PointerEvent) => apply((current = moved(ev.clientY - startY)));
+    let pendingY: number | null = null;
+    let raf = 0;
+    const onMove = (ev: PointerEvent) => {
+      pendingY = ev.clientY;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (pendingY !== null) {
+          const y = pendingY;
+          pendingY = null;
+          apply((current = moved(y - startY)), panel);
+        }
+      });
+    };
     const onUp = () => {
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onUp);
-      if (current) keep(current);
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      if (pendingY !== null) {
+        current = moved(pendingY - startY);
+        pendingY = null;
+      }
+      if (current) keep(current, panel);
     };
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
@@ -53,7 +75,8 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
     const dir = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
     if (!dir && e.key !== "Home") return;
     e.preventDefault();
-    keep(dir ? mover(e.currentTarget)(dir * STEP) : DEFAULT);
+    const el = e.currentTarget;
+    keep(dir ? mover(el)(dir * STEP) : DEFAULT, el.parentElement);
   };
 
   return (
@@ -67,7 +90,7 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
       tabIndex={0}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
-      onDoubleClick={() => keep(DEFAULT)}
+      onDoubleClick={(e) => keep(DEFAULT, e.currentTarget.parentElement)}
     />
   );
 }

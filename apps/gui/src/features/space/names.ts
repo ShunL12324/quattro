@@ -116,11 +116,14 @@ export class Names {
   private laid = new Map<string, Words>();
   /** The app's letters, as they are now. */
   measure() {
+    const style = getComputedStyle(this.hud.title);
+    const font = style.fontFamily || "sans-serif";
+    const k = (parseFloat(style.fontSize) || 13) / 13;
+    if (font === this.font && k === this.k) return;
+    this.font = font;
+    this.k = k;
     this.fitted.clear();
     this.laid.clear();
-    const style = getComputedStyle(this.hud.title);
-    this.font = style.fontFamily || "sans-serif";
-    this.k = (parseFloat(style.fontSize) || 13) / 13;
     this.hud.measure(this.font, this.k);
     this.wide = new WeakMap();
   }

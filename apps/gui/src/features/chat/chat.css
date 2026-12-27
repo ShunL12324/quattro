@@ -34,6 +34,7 @@
   flex-direction: column;
   margin-bottom: calc(-1 * var(--under-dock));
   overflow: hidden auto;
+  contain: content;
   scroll-padding-block: var(--under-head) var(--under-dock);
   mask-image: linear-gradient(transparent, black var(--lg), black calc(100% - var(--lg)), transparent);
 }
