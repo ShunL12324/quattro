@@ -229,7 +229,7 @@ async function engines(w, { list = [], quotas = [], usage = USAGE } = {}) {
     await w.page.evaluate((s) => window.look.send({ kind: "quota", snapshot: s }), snapshot);
   await w.click(at(w, ".rail-settings-btn"));
   await w.run(0.5);
-  await w.click(at(w, ".settings-nav button:has(.ic-terminal)"));
+  await w.click(at(w, '.settings-nav [role=tab][data-section="engines"]'));
   await w.run(0.5);
 }
 /** Opens an engine's launch command or usage script from the menu of its row. */
@@ -473,7 +473,7 @@ export const MEMBER_SCREENS = [
       await give(w, { "/engines": "never" });
       await w.click(at(w, ".rail-settings-btn"));
       await w.run(0.5);
-      await w.click(at(w, ".settings-nav button:has(.ic-terminal)"));
+      await w.click(at(w, '.settings-nav [role=tab][data-section="engines"]'));
     },
   },
   {

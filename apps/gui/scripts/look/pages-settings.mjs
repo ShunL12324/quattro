@@ -11,11 +11,13 @@ async function openPanel(w) {
   }
 }
 
-async function openSettings(w, index = 0) {
+const settingsTab = (w, section) => w.page.locator(`.settings-nav [role=tab][data-section="${section}"]`);
+
+async function openSettings(w, section = "appearance") {
   await w.page.keyboard.press("Control+,");
   await w.run(0.5);
-  if (index > 0) {
-    await w.click(w.page.locator(".settings-nav button").nth(index));
+  if (section !== "appearance") {
+    await w.click(settingsTab(w, section));
     await w.run(0.4);
   }
 }
@@ -326,19 +328,19 @@ export const SETTINGS_SCREENS = [
   {
     name: "st-appearance",
     async go(w) {
-      await openSettings(w, 0);
+      await openSettings(w, "appearance");
     },
   },
   {
     name: "st-notifications",
     async go(w) {
-      await openSettings(w, 1);
+      await openSettings(w, "notifications");
     },
   },
   {
     name: "st-channels-empty",
     async go(w) {
-      await openSettings(w, 2);
+      await openSettings(w, "channels");
     },
   },
   {
@@ -363,7 +365,7 @@ export const SETTINGS_SCREENS = [
           },
         ],
       });
-      await openSettings(w, 2);
+      await openSettings(w, "channels");
     },
   },
   {
@@ -403,13 +405,13 @@ export const SETTINGS_SCREENS = [
           },
         ],
       });
-      await openSettings(w, 2);
+      await openSettings(w, "channels");
     },
   },
   {
     name: "st-remote-off",
     async go(w) {
-      await openSettings(w, 3);
+      await openSettings(w, "remote");
     },
   },
   {
@@ -420,7 +422,7 @@ export const SETTINGS_SCREENS = [
         "/api/remote/hosts": [],
         "/api/remote/nearby": [],
       });
-      await openSettings(w, 3);
+      await openSettings(w, "remote");
       await w.run(0.6);
     },
   },
@@ -432,7 +434,7 @@ export const SETTINGS_SCREENS = [
         "/api/remote/hosts": REMOTE_HOSTS_LIST,
         "/api/remote/nearby": REMOTE_NEARBY,
       });
-      await openSettings(w, 3);
+      await openSettings(w, "remote");
     },
   },
   {
@@ -443,7 +445,7 @@ export const SETTINGS_SCREENS = [
         "/api/remote/hosts": REMOTE_HOSTS_LIST,
         "/api/remote/nearby": REMOTE_NEARBY,
       });
-      await openSettings(w, 3);
+      await openSettings(w, "remote");
       await w.page.locator(".settings-content").evaluate((el) => {
         el.scrollTop = 260;
       });
@@ -458,7 +460,7 @@ export const SETTINGS_SCREENS = [
         "/api/remote/hosts": [],
         "/api/remote/nearby": [],
       });
-      await openSettings(w, 3);
+      await openSettings(w, "remote");
       await w.click(w.page.locator(".remote-item .btn").first());
       await w.run(0.4);
     },
@@ -478,7 +480,7 @@ export const SETTINGS_SCREENS = [
     name: "st-statistics",
     async go(w) {
       await reloadWith(w, patchFetch, { "/api/stats/tokens": STATS_7D });
-      await openSettings(w, 5);
+      await openSettings(w, "statistics");
       await w.run(0.6);
     },
   },
@@ -486,7 +488,7 @@ export const SETTINGS_SCREENS = [
     name: "st-statistics-hover",
     async go(w) {
       await reloadWith(w, patchFetch, { "/api/stats/tokens": STATS_7D });
-      await openSettings(w, 5);
+      await openSettings(w, "statistics");
       await w.run(0.6);
       await w.page.locator(".settings-content").evaluate((el) => {
         const stage = el.querySelector(".stats-wave-stage");
@@ -507,7 +509,7 @@ export const SETTINGS_SCREENS = [
   {
     name: "st-updates",
     async go(w) {
-      await openSettings(w, 6);
+      await openSettings(w, "updates");
     },
   },
   {
@@ -533,7 +535,7 @@ export const SETTINGS_SCREENS = [
           transformCallback: () => 1,
         };
       });
-      await openSettings(w, 6);
+      await openSettings(w, "updates");
       await w.run(0.6);
     },
   },
@@ -553,7 +555,7 @@ export const SETTINGS_SCREENS = [
           transformCallback: () => 1,
         };
       });
-      await openSettings(w, 6);
+      await openSettings(w, "updates");
       await w.click(at(w, ".settings-body .row-setting .btn.mini"));
       await w.run(0.6);
     },
@@ -561,7 +563,7 @@ export const SETTINGS_SCREENS = [
   {
     name: "st-about",
     async go(w) {
-      await openSettings(w, 7);
+      await openSettings(w, "about");
     },
   },
   {
@@ -570,7 +572,7 @@ export const SETTINGS_SCREENS = [
       await openPanel(w);
       await w.click(w.page.locator(".view-switch-buttons:visible button").nth(0));
       await w.click(w.page.locator(".view-switch-buttons:visible button").nth(1));
-      await w.click(w.page.locator(".panel-tabs:visible [role=tab]").last());
+      await w.click(w.page.locator('.panel-tabs:visible [role=tab][data-v="settings"]'));
       await w.run(0.4);
     },
   },
@@ -578,7 +580,7 @@ export const SETTINGS_SCREENS = [
     name: "st-project-delete",
     async go(w) {
       await openPanel(w);
-      await w.click(w.page.locator(".panel-tabs:visible [role=tab]").last());
+      await w.click(w.page.locator('.panel-tabs:visible [role=tab][data-v="settings"]'));
       await w.run(0.4);
       await w.click(at(w, ".danger-zone .btn.danger"));
       await w.run(0.4);
@@ -644,7 +646,7 @@ export const SETTINGS_SCREENS = [
       await w.click(w.page.locator(".rail .group-row", { hasText: "Payments API" }));
       await w.run(0.5);
       await openPanel(w);
-      await w.click(w.page.locator(".panel-tabs:visible [role=tab]").last());
+      await w.click(w.page.locator('.panel-tabs:visible [role=tab][data-v="settings"]'));
       await w.run(0.4);
     },
   },
@@ -812,9 +814,9 @@ export const SETTINGS_MOMENTS = [
       await w.page.keyboard.press("Control+,");
       await w.run(0.45);
       // section switch interrupted halfway
-      await w.click(w.page.locator(".settings-nav button").nth(3));
+      await w.click(settingsTab(w, "remote"));
       await w.run(0.06);
-      await w.page.locator(".settings-nav button").nth(1).click();
+      await settingsTab(w, "notifications").click();
       await w.run(0.4);
       // radio option interrupted halfway + toggle switch
       await w.click(w.page.locator(".settings-content .radio-option").nth(1));
@@ -823,7 +825,7 @@ export const SETTINGS_MOMENTS = [
       await w.run(0.35);
       await w.click(w.page.locator(".settings-content [role=switch]").first());
       await w.run(0.35);
-      await w.click(w.page.locator(".settings-nav button").nth(0));
+      await w.click(settingsTab(w, "appearance"));
       await w.run(0.35);
       // theme card switch + language menu open & close
       await w.click(w.page.locator(".appearance button").nth(1));
