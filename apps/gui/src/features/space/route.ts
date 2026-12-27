@@ -259,6 +259,18 @@ const SHAPE: Record<State, { high: number; size: number }> = {
 /** How high the glass is made; each state stretches it to its own. */
 const HIGH = 24;
 
+// The three step shapes and the goal never change size in geometry space.
+// Share their vertex buffers, while keeping each stone's material and movement independent.
+type Form = "whole" | "broken" | "round";
+const stones = new Map<Form, [BufferGeometry, BufferGeometry]>();
+let goal: BufferGeometry[] | undefined;
+
+/** Drop the GPU buffers with the renderer. Keep the fixed shapes for the next room. */
+export function releasePlates() {
+  for (const pair of stones.values()) for (const geometry of pair) geometry.dispose();
+  for (const geometry of goal ?? []) geometry.dispose();
+}
+
 export interface StepLook {
   x: number;
   z: number;
@@ -286,11 +298,10 @@ export class Step {
   private inner!: Mesh<BufferGeometry, ReturnType<typeof core>>;
   private body!: Mesh<BufferGeometry, MeshPhysicalMaterial>;
   private edge!: Edge;
-  constructor(
-    env: Texture,
-    readonly w = 106,
-    readonly d = 68,
-  ) {
+  readonly w = 106;
+  readonly d = 68;
+  constructor(env: Texture) {
+    const { w, d } = this;
     const m = glass(env);
     this.edge = clearing(m);
     this.inner = new Mesh(new BufferGeometry(), core(w - 4, HIGH, d - 4));
@@ -300,7 +311,7 @@ export class Step {
     this.g.add(this.shade, this.spill, this.inner, this.body);
   }
   /** Whole, in two pieces that have come apart, or a round stone. */
-  private shape(form: "whole" | "broken" | "round") {
+  private shape(form: Form) {
     if (form === this.form) return;
     this.form = form;
     const { w, d } = this;
@@ -317,10 +328,9 @@ export class Step {
           .translate(w / 2 - k / 2 + 6, 0, -5),
       ]);
     };
-    this.inner.geometry.dispose();
-    this.body.geometry.dispose();
-    this.inner.geometry = make(4, HIGH - 3, 30, 8);
-    this.body.geometry = make(0, HIGH, 32, 10);
+    let pair = stones.get(form);
+    if (!pair) stones.set(form, (pair = [make(4, HIGH - 3, 30, 8), make(0, HIGH, 32, 10)]));
+    [this.inner.geometry, this.body.geometry] = pair;
   }
   draw(s: StepLook, P: Palette, R: RoutePalette, fog: Color) {
     const { g } = this;
@@ -408,7 +418,6 @@ export class Step {
     );
   }
   dispose() {
-    for (const m of [this.inner, this.body]) m.geometry.dispose();
     for (const m of [this.inner, this.body, this.shade, this.spill]) m.material.dispose();
     this.g.removeFromParent();
   }
@@ -430,10 +439,9 @@ export class Goal {
   private stone: Mesh<BufferGeometry, MeshPhysicalMaterial>;
   private lamp: Mesh<BufferGeometry, ReturnType<typeof core>>;
   private edges: Edge[];
-  constructor(
-    env: Texture,
-    readonly r = 52,
-  ) {
+  readonly r = 52;
+  constructor(env: Texture) {
+    const { r } = this;
     this.ring = new Path(
       Array.from({ length: 129 }, (_, i): Point => {
         const t = 0.08 + (i / 128) * (2 * Math.PI - 0.16);
@@ -445,9 +453,14 @@ export class Goal {
     const [wide, inner] = [2 * (r + 17), 2 * (r - 17)];
     const [a, b] = [glass(env), glass(env)];
     this.edges = [clearing(a), clearing(b)];
-    this.stage = new Mesh(plate(wide, wide, STAGE, wide / 2, 5), a);
-    this.stone = new Mesh(plate(inner, inner, 6, inner / 2, 2.8), b);
-    this.lamp = new Mesh(plate(inner - 3, inner - 3, 5, inner / 2, 2), core(inner, 5, inner));
+    goal ??= [
+      plate(wide, wide, STAGE, wide / 2, 5),
+      plate(inner, inner, 6, inner / 2, 2.8),
+      plate(inner - 3, inner - 3, 5, inner / 2, 2),
+    ];
+    this.stage = new Mesh(goal[0], a);
+    this.stone = new Mesh(goal[1], b);
+    this.lamp = new Mesh(goal[2], core(inner, 5, inner));
     this.lamp.position.y = this.stone.position.y = STAGE;
     [this.stage, this.ring.mesh, this.lamp, this.stone].forEach((m, i) => (m.renderOrder = 1 + i * 0.1));
     this.shade.position.set(6, 0.3, -2);
@@ -485,7 +498,6 @@ export class Goal {
   }
   dispose() {
     this.ring.dispose();
-    for (const m of [this.stage, this.stone, this.lamp]) m.geometry.dispose();
     for (const m of [this.stage, this.stone, this.lamp, this.shade, this.light]) m.material.dispose();
     this.g.removeFromParent();
   }

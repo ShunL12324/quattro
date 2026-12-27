@@ -438,15 +438,15 @@ function linksOf(threads: Group[], zones: Zone[], main: Group | undefined): Link
 const PARTS = ["groups", "members", "cards", "liveRuns", "asks", "seen"] as const;
 
 /** Reads the space from the store: the same object while nothing in it changes. */
-export function modelReader(project: number, forms: Record<string, string>, here: number | null) {
-  let last: { of: Read; text: string; model: Model } | undefined;
-  return (s: Read): Model => {
-    if (last && PARTS.every((k) => last!.of[k] === s[k])) return last.model;
+export function modelReader(project: number, forms: Record<string, string>) {
+  let last: { of: Read; here: number | null; text: string; model: Model } | undefined;
+  return (s: Read, here: number | null = null): Model => {
+    if (last?.here === here && PARTS.every((k) => last!.of[k] === s[k])) return last.model;
     const { groups, members, cards, liveRuns, asks, seen } = s;
     const of = { groups, members, cards, liveRuns, asks, seen };
     const model = modelOf(of, project, forms, here);
     const text = JSON.stringify(model);
-    last = { of, text, model: last?.text === text ? last.model : model };
+    last = { of, here, text, model: last?.text === text ? last.model : model };
     return last.model;
   };
 }

@@ -17,6 +17,25 @@ const plan = () => [
 const spots = ({ plan }: Before) =>
   new Map([...plan.nodes].filter(([id]) => id !== PAST).map(([id, n]) => [id, [n.x, n.z]]));
 
+test("rooms with the same shape keep their own steps and paths on a return visit", () => {
+  const first = lay(plan());
+  const other = plan().map((s) => ({ ...s, id: s.id + 10, after: s.after.map((id) => id + 10) }));
+  const next = lay(other);
+  expect(next.plan.nodes.has(2)).toBe(false);
+  expect(next.plan.nodes.get(12)?.x).toBe(first.plan.nodes.get(2)?.x);
+  expect(next.plan.ways.get("12>13")).toEqual(first.plan.ways.get("2>3"));
+  expect(spots(lay(plan()))).toEqual(spots(first));
+});
+
+test("longer labels can change the fit even if they measure the same at full width", () => {
+  const measure = (h: number) => (_: number, width: number) => ({ w: 100, h: width < 230 ? h : 22 });
+  const steps = routeOf(plan(), true);
+  const short = arrange(steps, measure(22), panel);
+  const tall = arrange(steps, measure(90), panel);
+  expect(spots(tall)).not.toEqual(spots(short));
+  expect(spots(arrange(steps, measure(22), panel))).toEqual(spots(short));
+});
+
 test("a path goes to every step that waits, and from the last ones to the goal", () => {
   const { ways } = routeOf(plan(), true);
   expect(ways.map((w) => w.key).sort()).toEqual(["1>2", "1>4", "2>3", "3>6", "4>5", "5>6", "6>0"]);
@@ -30,6 +49,13 @@ test("a link that others already say is no path of its own, and a circle is none
   const { ways, steps: round } = routeOf([job(1, "", 2), job(2, "", 1)], true);
   expect(ways).toHaveLength(2);
   expect(round.get(1)!.rank).not.toBe(round.get(2)!.rank);
+});
+
+test("a finished last step does not become its own prerequisite after an earlier step reopens", () => {
+  const jobs = [job(1, ""), job(2, "bad", 1), job(3, "done", 2)];
+  expect(routeOf(jobs, true).steps.get(1)?.waits).toEqual([]);
+  const { nodes } = lay(jobs).plan;
+  expect(nodes.get(3)!.z).toBeLessThan(nodes.get(1)!.z);
 });
 
 test("what waited for a dropped step waits for what that one waited for", () => {
