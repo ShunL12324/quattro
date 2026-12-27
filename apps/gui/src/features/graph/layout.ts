@@ -5,7 +5,7 @@ import type { GraphCommit } from "../../lib/api";
 
 export const LANE_COLORS = 6;
 
-export interface GraphSegment {
+interface GraphSegment {
   /** pass: full top→bottom vertical; in: top→mid into commit; out: mid→bottom from commit. */
   kind: "pass" | "in" | "out";
   fromCol: number;
