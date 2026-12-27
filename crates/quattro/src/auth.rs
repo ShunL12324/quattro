@@ -122,9 +122,8 @@ fn allowed_origin(origin: &[u8]) -> bool {
         return true;
     }
     let Some(rest) = o.strip_prefix("http://") else { return false };
-    let name = rest.split(':').next().unwrap_or("");
-    let port_ok =
-        rest[name.len()..].strip_prefix(':').is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    let (name, port) = rest.split_once(':').map_or((rest, None), |(name, port)| (name, Some(port)));
+    let port_ok = port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
     matches!(name, "localhost" | "127.0.0.1") && port_ok
 }
 

@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail};
 use super::at_hand::{AtHand, at_hand, only_one};
 use super::ending::nothing_open;
 use crate::app::App;
-use crate::model::{BOSS, Card, CardOpen, CardResult, Group, Member, Message, Note, Said, SaidKind};
+use crate::model::{BOSS, Card, CardOpen, CardResult, Group, Member, Message, Note, Said, SaidKind, cut};
 use crate::store::{CardPatch, Store};
 use crate::tasks::CardStatus;
 
@@ -141,8 +141,8 @@ fn opening(text: &str, most: usize) -> String {
     let mark = |c: char| c.is_whitespace() || "▍│•-*+>".contains(c);
     let mut lines = text.lines().map(|l| crate::app::title_line(l.trim_start_matches(mark)));
     let line = lines.find(|l| !l.is_empty()).unwrap_or_default();
-    match line.char_indices().nth(most) {
-        Some((cut, _)) => format!("{}…", line[..cut].trim_end()),
+    match cut(&line, most) {
+        Some(start) => format!("{}…", start.trim_end()),
         None => line,
     }
 }

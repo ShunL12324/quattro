@@ -755,7 +755,7 @@ fn card_id(rest: &str) -> Option<i64> {
     if digits.is_empty() {
         return None;
     }
-    let after = &rest[digits.len()..];
+    let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
     if !after.is_empty() && !after.starts_with('-') && !after.starts_with('/') {
         return None;
     }

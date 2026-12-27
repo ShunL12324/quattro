@@ -90,6 +90,7 @@ fn inline_links(text: &str) -> impl Iterator<Item = (Range<usize>, CowStr<'_>)> 
     })
 }
 
+#[expect(clippy::string_slice, reason = "the spans are the parser's, one after the other")]
 pub(crate) fn rewrite_links(text: &str, mut replace: impl FnMut(&str) -> Result<Option<String>>) -> Result<String> {
     if !text.contains("](") {
         return Ok(text.to_owned());
@@ -109,12 +110,12 @@ pub(crate) fn rewrite_links(text: &str, mut replace: impl FnMut(&str) -> Result<
 
 /// A link target that names a local file: not a URL (a one-letter "scheme" is a Windows drive).
 fn local_file(target: &str, cwd: &Path) -> Option<PathBuf> {
-    let scheme = target.split_once(':').map(|(s, _)| s).filter(|s| {
+    let scheme = target.split_once(':').filter(|(s, _)| {
         s.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
             && s.starts_with(|c: char| c.is_ascii_alphabetic())
     });
     if target.is_empty()
-        || scheme.is_some_and(|s| !cfg!(windows) || s.len() > 1 || target[s.len() + 1..].starts_with("//"))
+        || scheme.is_some_and(|(s, rest)| !cfg!(windows) || s.len() > 1 || rest.starts_with("//"))
         || target.starts_with('#')
         || not_network(target).is_err()
     {

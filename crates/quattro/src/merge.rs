@@ -253,7 +253,7 @@ pub fn branch_name(id: i64, title: &str) -> String {
         if !slug.is_empty() {
             slug.push('-');
         }
-        slug.push_str(&w[..w.len().min(40)]);
+        slug.extend(w.chars().take(40));
     }
     format!("q/{id}-{}", if slug.is_empty() { "card" } else { &slug })
 }

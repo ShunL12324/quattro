@@ -175,17 +175,12 @@ pub struct DiffText {
 }
 
 impl DiffText {
-    fn new(text: String) -> Self {
+    fn new(mut text: String) -> Self {
         let (added, removed) = count_lines(&text).unzip();
-        let text = if text.len() > MAX_DIFF {
-            let mut cut = MAX_DIFF;
-            while !text.is_char_boundary(cut) {
-                cut -= 1;
-            }
-            format!("{}\n… (diff truncated)", &text[..cut])
-        } else {
-            text
-        };
+        if text.len() > MAX_DIFF {
+            text.truncate(text.floor_char_boundary(MAX_DIFF));
+            text.push_str("\n… (diff truncated)");
+        }
         Self { text, added, removed }
     }
 }
