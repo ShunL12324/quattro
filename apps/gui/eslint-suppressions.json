@@ -401,10 +401,7 @@
   },
   "src/features/runs/RunParts.tsx": {
     "@eslint-react/no-array-index-key": {
-      "count": 2
-    },
-    "jsx-a11y-x/no-noninteractive-tabindex": {
-      "count": 2
+      "count": 1
     }
   },
   "src/features/space/arrows.ts": {
