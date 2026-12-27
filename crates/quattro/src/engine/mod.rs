@@ -276,6 +276,21 @@ pub fn has_conversation(member: &Member) -> bool {
     }
 }
 
+/// Which of `members`' conversations can no longer be resumed (`(member_id, session_id)`), checking
+/// Claude transcripts in a single pass over disk.
+pub fn missing_conversations(members: &[Member]) -> Vec<(i64, String)> {
+    let claude_sessions: Vec<(i64, &str)> = members
+        .iter()
+        .filter(|m| m.engine == "claude")
+        .filter_map(|m| m.session_id.as_deref().map(|s| (m.id, s)))
+        .collect();
+    if claude_sessions.is_empty() {
+        return Vec::new();
+    }
+    let present = claude::existing_transcripts(claude_sessions.iter().map(|(_, s)| *s));
+    claude_sessions.into_iter().filter(|(_, s)| !present.contains(*s)).map(|(id, s)| (id, s.to_string())).collect()
+}
+
 /// The member goes on without this conversation: free what the engine keeps, but not the files the
 /// member made.
 pub async fn replace(home: &Path, member: &Member) {
