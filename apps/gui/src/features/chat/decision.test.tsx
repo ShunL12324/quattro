@@ -6,8 +6,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { initI18n } from "../../i18n";
 import type { Message } from "../../lib/api";
 import { clearDecisionDraft, pruneDecisionDrafts } from "../../lib/decisionDrafts";
-import { linkDecisionAnswers } from "./ChatView";
 import { Decision } from "./Decision";
+import { linkDecisionAnswers } from "./decisionLinks";
 
 const postMock = vi.fn();
 const failMock = vi.fn();
