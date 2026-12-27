@@ -5,8 +5,6 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 
-use super::pause::PAUSE_SCHEMA;
-use super::work::{WORK_COLUMNS, WORK_SCHEMA};
 use super::{CHAIN_BUDGET, Store, figures};
 
 const SCHEMA: &str = r#"
@@ -274,6 +272,82 @@ CREATE TABLE IF NOT EXISTS relay_peers (
     PRIMARY KEY (device_id, group_name)
 );
 "#;
+
+/// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
+/// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
+/// (`card_facts.facts`: a crate::facts::Proof, one for each time a card was handed in, merged or closed)
+/// (`cards.ticks`: when each checkpoint was met, a crate::outcome::Ticks; `cards.result`: a CardResult)
+/// (`inbox.not_before`: epoch ms until which a message alone does not wake its member)
+pub(super) const WORK_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS thread_work (
+    thread INTEGER PRIMARY KEY REFERENCES groups(id) ON DELETE CASCADE,
+    goal TEXT NOT NULL DEFAULT '',
+    note TEXT,
+    state TEXT NOT NULL DEFAULT '',
+    since TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS card_nudges (
+    card INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+    owner INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    revision TEXT NOT NULL,
+    notice INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    reported INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS merged_folders (
+    card INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+    repo TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    tip TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS thread_deps (
+    thread INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    after_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    PRIMARY KEY (thread, after_id)
+);
+CREATE TABLE IF NOT EXISTS thread_same_files (
+    first INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    second INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    PRIMARY KEY (first, second)
+);
+CREATE TABLE IF NOT EXISTS front_desk (
+    member INTEGER PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
+    asked INTEGER,
+    times INTEGER NOT NULL DEFAULT 0,
+    since TEXT,
+    session TEXT,
+    engine TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS card_facts (
+    id INTEGER PRIMARY KEY,
+    card INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    facts TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS card_facts_card ON card_facts(card);";
+
+pub(super) const WORK_COLUMNS: &[(&str, &str, &str)] = &[
+    ("groups", "thread_tasks", "INTEGER NOT NULL DEFAULT 0"),
+    ("cards", "open", "TEXT"),
+    ("cards", "since", "TEXT"),
+    ("cards", "dropped", "TEXT"),
+    ("cards", "ticks", "TEXT"),
+    ("cards", "result", "TEXT"),
+    ("inbox", "not_before", "INTEGER"),
+    ("inbox", "on_the_way", "INTEGER"),
+    ("thread_work", "nudged", "INTEGER"),
+    ("im_channels", "unsent", "TEXT NOT NULL DEFAULT '[]'"),
+];
+
+/// `pauses.project` 0: everything on this computer.
+pub(super) const PAUSE_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS pauses (
+    project INTEGER PRIMARY KEY,
+    since TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pause_cut (
+    member INTEGER PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
+    since TEXT NOT NULL,
+    commands TEXT NOT NULL DEFAULT '[]'
+);";
 
 /// Copies the database to `backups` beside it, once each: before every project in it gets threads
 /// (version 2 of [`migrate`]; not where they all had them already), before a thread has a goal and an
