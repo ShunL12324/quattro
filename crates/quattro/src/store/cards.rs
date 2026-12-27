@@ -420,6 +420,37 @@ mod tests {
     }
 
     #[test]
+    fn stored_states_keep_their_spelling_and_selection_rules() {
+        let (s, g, lead) = setup();
+        let create = |title, after: &[i64]| s.create_card(g.id, title, "text", None, "lead", None, after).unwrap().0;
+        let first = create("first", &[]);
+        let next = create("next", &[first.id]);
+        let run = s.create_run(&lead, "log").unwrap();
+        s.conn.execute("UPDATE runs SET card_id = ? WHERE id = ?", params![first.id, run.id]).unwrap();
+        for word in ["todo", "doing", "done", "review", "unknown", "Done", ""] {
+            s.conn.execute("UPDATE cards SET status = ? WHERE id = ?", params![word, first.id]).unwrap();
+            let card = s.card(g.id, first.id).unwrap();
+            let wire = serde_json::to_value(&card).unwrap();
+            assert_eq!(wire["status"], word);
+            assert_eq!(serde_json::from_value::<Card>(wire).unwrap().status.as_str(), word);
+            assert_eq!(s.is_done(first.id).unwrap(), word == "done");
+            assert_eq!(s.card(g.id, next.id).unwrap().waiting_on.is_empty(), word == "done");
+            let spent = s.spent(g.id).unwrap();
+            assert_eq!(spent.len(), usize::from(matches!(word, "doing" | "done")));
+            if let Some(row) = spent.first() {
+                assert_eq!((row.card, row.done), (first.id, word == "done"));
+            }
+            let patch: CardPatch = serde_json::from_value(json!({ "status": word })).unwrap();
+            let result = s.update_card(g.id, next.id, &patch);
+            if matches!(word, "todo" | "doing" | "done") {
+                assert_eq!(result.unwrap().status.as_str(), word);
+            } else {
+                assert_eq!(result.unwrap_err().to_string(), format!("unknown status {word:?} (use todo, doing, done)"));
+            }
+        }
+    }
+
+    #[test]
     fn card_patch() {
         let (s, g, _) = setup();
         let (c, _) = s.create_card(g.id, "t", "", Some("lead"), "lead", None, &[]).unwrap();

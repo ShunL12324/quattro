@@ -605,6 +605,20 @@ mod tests {
     use super::*;
     use crate::store::{MemberConfig, tests::setup};
 
+    #[test]
+    fn review_becomes_doing_only_when_upgrading_a_database_without_flags() {
+        let (s, g, _) = setup();
+        let card = s.create_card(g.id, "old", "", None, "lead", None, &[]).unwrap().0;
+        let state = || s.card(g.id, card.id).unwrap().status;
+        s.sql("UPDATE cards SET status = 'review', flags = 'review,needs'");
+        migrate(&s.conn).unwrap();
+        assert_eq!(state().as_str(), "review");
+        assert_eq!(s.card(g.id, card.id).unwrap().flags, ["needs"]);
+        s.sql("ALTER TABLE cards DROP COLUMN flags");
+        migrate(&s.conn).unwrap();
+        assert_eq!(state().as_str(), "doing");
+    }
+
     /// The light list leaves out only the bodies of done cards; the sums and searches every window
     /// repeats find their rows by an index.
     #[test]
