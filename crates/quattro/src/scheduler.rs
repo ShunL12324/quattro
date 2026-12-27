@@ -6,7 +6,13 @@
 //! by the next daemon (its engine has said how), they are left to it and this daemon exits. The next
 //! daemon takes them first thing ([`adopt`]) and settles them as if it had started them.
 
-use std::collections::HashMap;
+mod claim;
+mod idle;
+
+use claim::set_up;
+pub(crate) use idle::Idle;
+use idle::{idle_from_start, park_idle};
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -16,12 +22,8 @@ use tokio::sync::{Notify, mpsc};
 
 use crate::app::{App, RunHandle};
 use crate::engine::{self, Outcome};
-use crate::model::{BOSS, Card, Event, Group, Member, Message, Run, SYSTEM};
+use crate::model::{Event, Group, Member, Run};
 use crate::places;
-use crate::prompts::{self, Vars, Wake};
-
-/// Unrouted chat shown as context in a wake prompt.
-const AMBIENT_LIMIT: i64 = 30;
 
 pub async fn run(app: Arc<App>) {
     match adopt(&app) {
@@ -95,67 +97,6 @@ pub fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
     Ok(followed)
 }
 
-/// A member not working whose engine still holds it in memory: since when, and on which engine
-/// (the one whose process it is, should the member's engine change meanwhile).
-pub struct Idle {
-    pub engine: String,
-    pub since: Instant,
-    /// Its engine has just worked, so it surely is in memory (unknown for one of a previous daemon).
-    pub live: bool,
-}
-
-impl Idle {
-    pub fn now(engine: &str, live: bool) -> Self {
-        Self { engine: engine.to_string(), since: Instant::now(), live }
-    }
-}
-
-/// Members not working when the daemon starts count as idle from now: sessions a previous daemon
-/// left live are put away after a while too.
-fn idle_from_start(app: &Arc<App>) {
-    let members: Vec<Member> = {
-        let db = app.db();
-        let groups = db.groups().unwrap_or_default();
-        groups.iter().flat_map(|g| db.members(g.id).unwrap_or_default()).collect()
-    };
-    let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
-    let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
-    for m in members.into_iter().filter(|m| !running.contains_key(&m.id)) {
-        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine, false));
-    }
-}
-
-/// The idle members whose engine process is put away now: idle for their engine's
-/// [`engine::park_after`] (its conversation is kept; the next message brings it back). A shared
-/// process counts from its most recently idle member, so one member idle for long does not take
-/// it from another that just finished. While memory is `short` they all go sooner,
-/// `paused` members at once (a shared process once nobody else needs it).
-fn due_to_park(
-    idle: &HashMap<i64, Idle>,
-    running: impl Fn(i64) -> bool,
-    paused: impl Fn(i64) -> bool,
-    now: Instant,
-    short: bool,
-) -> Vec<i64> {
-    let after = |engine: &str| if short { places::PARK_SHORT } else { engine::park_after(engine) };
-    let mut latest: HashMap<&str, Instant> = HashMap::new();
-    for (_, i) in idle.iter().filter(|(id, i)| engine::shared_process(&i.engine) && !paused(**id)) {
-        let at = latest.entry(i.engine.as_str()).or_insert(i.since);
-        *at = (*at).max(i.since);
-    }
-    idle.iter()
-        .filter(|(id, i)| {
-            let shared = latest.get(i.engine.as_str()).copied();
-            if running(**id) || (paused(**id) && shared.is_none()) {
-                return !running(**id);
-            }
-            let since = shared.unwrap_or(i.since);
-            now.saturating_duration_since(since) >= after(&i.engine)
-        })
-        .map(|(id, _)| *id)
-        .collect()
-}
-
 /// Starts a turn for every member that needs one and has a place (crate::places); puts away the
 /// engine processes of members idle for a while.
 fn tick(app: &Arc<App>) -> Result<()> {
@@ -175,41 +116,6 @@ pub(crate) fn tick_with(app: &Arc<App>, begin: impl FnMut(&Member) -> Result<()>
     // one that was dismissed and came back while its turn still stops waits for the end of that
     candidates.retain(|m| !app.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id));
     places::give(app, candidates, begin)
-}
-
-fn park_idle(app: &Arc<App>) {
-    let short = places::short(app);
-    let paused = app.db().paused_members().unwrap_or_default();
-    let due: Vec<i64> = {
-        let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
-        let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
-        let due = due_to_park(&idle, |id| running.contains_key(&id), |id| paused.contains(&id), Instant::now(), short);
-        for id in &due {
-            idle.remove(id);
-        }
-        due
-    };
-    for id in due {
-        // the member may have left meanwhile
-        if let Ok(m) = app.db().member(id) {
-            let app = app.clone();
-            tokio::spawn(async move {
-                if !engine::park(&m).await {
-                    still_there(&app, &m);
-                }
-            });
-        }
-    }
-}
-
-/// An idle member's engine could not be put away yet: it is looked at again after a while, unless a
-/// turn has begun meanwhile (its end counts then).
-fn still_there(app: &App, m: &Member) {
-    let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
-    if !running.contains_key(&m.id) {
-        let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
-        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine, true));
-    }
 }
 
 /// A claimed turn, ready to run.
@@ -247,201 +153,6 @@ impl Turn {
     pub(crate) fn was_cut(&self) -> bool {
         self.pausing.cut().is_some()
     }
-}
-
-/// How many times members have woken each other since the boss last spoke, when one of them wakes
-/// this one now (what the boss or the system wakes for does not count).
-fn woken_by_member(db: &crate::store::Store, group: &Group, pending: &[Message]) -> Result<Option<i64>> {
-    // a member's name has no `@`: `lead@<group>` is another group's lead (crate::remote::relay)
-    let by_member = |x: &Message| x.sender != SYSTEM && !x.sender.contains('@');
-    if pending.iter().any(|x| x.sender == BOSS) || !pending.iter().any(by_member) {
-        return Ok(None);
-    }
-    db.charge_chain(group.id).map(Some)
-}
-
-/// The member's card that what woke it is about: given, free now, answered, sent back. Of several the
-/// first that can be worked on.
-fn woken_for(pending: &[Message], mine: &[Card]) -> Option<i64> {
-    let about = |x: &Message| {
-        let meta = x.meta.as_ref()?;
-        let id = meta["params"]["card"].as_i64().or(meta["step"]["card"].as_i64())?;
-        mine.iter().find(|c| c.id == id && c.children.is_empty())
-    };
-    let cards: Vec<&Card> = pending.iter().filter_map(about).collect();
-    cards.iter().find(|c| c.waiting_on.is_empty()).or(cards.first()).map(|c| c.id)
-}
-
-/// Claims the member's pending messages for a new run and builds its prompt. When that fails after the
-/// run was made, the run ends as failed here: its messages are given back and the reason is told.
-pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
-    let mut claimed = None;
-    let ready = set_up(app, m, &mut claimed);
-    match (ready, claimed) {
-        (Ok(()), Some(turn)) => Ok(turn),
-        (Ok(()), None) => anyhow::bail!("no turn was made"),
-        (Err(e), None) => Err(e),
-        (Err(e), Some(mut turn)) => {
-            // (nobody takes what arrived meanwhile: it waits for the next turn)
-            turn.live = None;
-            settle(app, &turn, Outcome { error: Some(format!("{e:#}")), ..Default::default() }, 0);
-            Err(e)
-        }
-    }
-}
-
-/// [`prepare`]'s work; `claimed` is the turn from the moment its run exists.
-fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> Result<()> {
-    let db = app.db();
-    // it was chosen a moment ago: its thread may be closed since, or it has left
-    db.check_open(m.group_id)?;
-    db.active_member(m.id)?;
-    let group = db.group(m.group_id)?;
-    let pending = db.pending(m.id)?;
-    let woken = woken_by_member(&db, &group, &pending)?;
-
-    let had = m;
-    let (now, start) = crate::desk::begin(app, &db, &group, m, &pending);
-    let m = &now;
-    let run = db.create_run(m, "")?;
-    // registered with the store still held: from the claim on it can be stopped
-    let turn = claimed.insert(register(app, m.clone(), group.clone(), run.clone(), None, 0));
-    db.claim(m.id, run.id)?;
-    // everything posted so far is now read by this member (the "working" event carries it: 已读)
-    let read_to = db.max_message_id(m.group_id)?;
-    db.advance_cursor(m.id, read_to)?;
-    let member = db.set_status(m.id, "working", "starting")?;
-    turn.member = member.clone();
-
-    let cards = db.cards(m.group_id)?;
-    let my_cards: Vec<_> =
-        cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done").cloned().collect();
-    // the turn works on the card it was woken for, else on the member's one card in progress, if it
-    // has exactly one (not a parent, not handed in). Known from the start: a turn can fail before it begins the card
-    let doing: Vec<_> =
-        my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty() && !c.handed_in()).collect();
-    let only = if let [one] = doing[..] { Some(one.id) } else { None };
-    if let Some(card) = woken_for(&pending, &my_cards).or(only) {
-        db.set_run_card(run.id, Some(card))?;
-    }
-
-    // Routed messages always; recent unrouted chat as context, capped.
-    let ambient = db.unseen(m.group_id, m.cursor, &m.name, AMBIENT_LIMIT, usize::MAX)?;
-    // unseen messages left out are all older than the window (routed ones older still are shown)
-    let window = ambient.first().map_or(0, |x| x.id);
-    let mut messages: Vec<(Message, bool)> = pending.into_iter().map(|x| (x, true)).collect();
-    for x in ambient {
-        if !messages.iter().any(|(y, _)| y.id == x.id) {
-            messages.push((x, false));
-        }
-    }
-    messages.sort_by_key(|(x, _)| x.id);
-    let shown = messages.iter().filter(|(x, _)| x.id > m.cursor && x.sender != m.name).count() as i64;
-    let omitted = (db.count_unseen(m.group_id, m.cursor, &m.name)? - shown).max(0);
-
-    let team = db.members(m.group_id)?;
-    let came = came_from(&db, &group, &member);
-    let shown: Vec<i64> = messages.iter().map(|(x, _)| x.id).collect();
-    let work = db.work_told(&group, member.is_lead)?;
-    let beside = if member.is_lead { db.opened_with(&group)? } else { vec![] };
-    let right_now = member.is_lead.then(|| crate::right_now::text(&db, &group, &member, false)).transpose()?;
-    // (after the claim: this wake-up is one of them)
-    let told = match woken.filter(|n| n % crate::right_now::TELL_EVERY == 0) {
-        Some(n) => Some(crate::right_now::woke_each_other(n, &db.woken_by(group.id)?)),
-        None => None,
-    };
-    drop(db);
-    if let Some(text) = told {
-        app.note_to_lead(group.id, &text);
-    }
-    if start == crate::desk::Start::Ask {
-        app.ask_desk_notes(&group, had)?;
-    }
-    let memory = crate::desk::told(app, &group, &member, &shown)?;
-
-    let scratch_dir = app.scratch_dir(member.id);
-    std::fs::create_dir_all(&scratch_dir)?;
-    let scratch = scratch_dir.to_string_lossy().replace('\\', "/");
-    let vars = Vars { member: &member, group: &group, scratch: &scratch };
-    let system = prompts::system(&vars);
-    // the lead of a group on an IM channel is told where the boss is
-    let im = if member.is_lead { crate::im::prompt_block(app, &group) } else { None };
-    let mut wake = Wake {
-        group: &group,
-        for_lead: member.is_lead,
-        origin: None,
-        team: &team,
-        messages: &messages,
-        omitted,
-        omitted_before: window,
-        my_cards: &my_cards,
-        cards: &cards,
-        im,
-        boss_on: boss_device(app, group.id),
-        library: app.library_for_wake(&member),
-        right_now,
-        work,
-        beside,
-        memory,
-    };
-    wake.origin = came.told.as_deref();
-    let prompt = prompts::wake(&wake);
-    let fork = match &came.copy {
-        Some((from, without)) => {
-            wake.origin = without.as_deref();
-            Some((from.clone(), prompts::wake(&wake)))
-        }
-        None => None,
-    };
-    // (last: a turn that cannot start leaves it to the next one)
-    turn.reload = app.db().take_reload(member.id)?;
-    turn.system = system;
-    turn.prompt = prompt;
-    turn.fork = fork;
-    announce(app, turn);
-    if let Some(why) = came.lost {
-        app.fork_lost(group.id, &member, why);
-    }
-    Ok(())
-}
-
-/// What a member woken in a thread is told of where that was split off from.
-#[derive(Default)]
-struct Came {
-    told: Option<String>,
-    /// Its memory of it, to be copied, and what it is told instead when that fails.
-    copy: Option<(crate::fork::Source, Option<String>)>,
-    lost: Option<crate::fork::Why>,
-}
-
-/// In full while it has no conversation here, one line after that. (A chat the thread came from
-/// that is gone leaves nothing to tell.)
-fn came_from(db: &crate::store::Store, group: &Group, member: &Member) -> Came {
-    use crate::fork::{Memory, line, memory, told};
-    if group.origin.is_none() {
-        return Came::default();
-    }
-    if member.session_id.is_some() {
-        return Came { told: line(db, group), ..Came::default() };
-    }
-    let talk = told(db, group, false).unwrap_or_default();
-    // (one whose conversation here was reset starts without the memory too)
-    if db.has_worked(member.id).unwrap_or(true) {
-        return Came { told: talk, ..Came::default() };
-    }
-    match memory(db, group, member).unwrap_or(Memory::None) {
-        Memory::Copy(from) => {
-            Came { told: told(db, group, true).unwrap_or_default(), copy: Some((from, talk)), lost: None }
-        }
-        Memory::Lost(why) => Came { told: talk, lost: Some(why), copy: None },
-        Memory::None => Came { told: talk, ..Came::default() },
-    }
-}
-
-/// The paired computer the boss's latest message in the group came from (remote control).
-fn boss_device(app: &App, group_id: i64) -> Option<String> {
-    let m = app.db().last_boss_message(group_id).ok()??;
-    m.meta.as_ref()?.get("device")?.as_str().map(String::from)
 }
 
 /// Registers a turn as running (its handle: stop, live input, hook reports, handoff). The store may
@@ -508,6 +219,24 @@ fn announce(app: &Arc<App>, turn: &Turn) {
     crate::pause::ask(app, turn.member.id, turn.group.id);
     app.emit_member(&turn.member);
     app.emit(Event::Run { group_id: turn.group.id, run: turn.run.clone() });
+}
+
+/// Claims the member's pending messages for a new run and builds its prompt. When that fails after the
+/// run was made, the run ends as failed here: its messages are given back and the reason is told.
+pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
+    let mut claimed = None;
+    let ready = set_up(app, m, &mut claimed);
+    match (ready, claimed) {
+        (Ok(()), Some(turn)) => Ok(turn),
+        (Ok(()), None) => anyhow::bail!("no turn was made"),
+        (Err(e), None) => Err(e),
+        (Err(e), Some(mut turn)) => {
+            // (nobody takes what arrived meanwhile: it waits for the next turn)
+            turn.live = None;
+            settle(app, &turn, Outcome { error: Some(format!("{e:#}")), ..Default::default() }, 0);
+            Err(e)
+        }
+    }
 }
 
 async fn execute(app: Arc<App>, mut t: Turn) {
@@ -840,62 +569,9 @@ fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
 mod tests {
     use super::*;
     use crate::app::Config;
-    use crate::model::{Said, SaidKind};
+    use crate::model::{BOSS, Message, Said, SaidKind};
+    use crate::prompts;
     use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
-
-    fn idle_for(now: Instant, engine: &str, minutes: u64) -> Idle {
-        Idle { engine: engine.into(), since: now.checked_sub(Duration::from_secs(minutes * 60)).unwrap(), live: true }
-    }
-
-    fn sorted(mut ids: Vec<i64>) -> Vec<i64> {
-        ids.sort();
-        ids
-    }
-
-    #[test]
-    fn each_engine_is_put_away_after_its_own_idle_time() {
-        let now = Instant::now();
-        let idle: HashMap<i64, Idle> = [
-            (1, idle_for(now, "agy", 1)),
-            (2, idle_for(now, "agy", 2)),
-            (3, idle_for(now, "claude", 2)),
-            (4, idle_for(now, "claude", 3)),
-            (5, idle_for(now, "codex", 9)),
-            (6, idle_for(now, "other", 10)),
-        ]
-        .into();
-        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now, false)), vec![2, 4, 6]);
-        // a member working again is not put away
-        assert_eq!(sorted(due_to_park(&idle, |id| id == 4, |_| false, now, false)), vec![2, 6]);
-        // while memory is short they go after seconds, whatever their engine
-        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now, true)), vec![1, 2, 3, 4, 5, 6]);
-        let just = HashMap::from([(1, idle_for(now, "claude", 0))]);
-        assert!(due_to_park(&just, |_| false, |_| false, now, true).is_empty());
-    }
-
-    #[test]
-    fn a_shared_process_waits_for_its_most_recently_idle_member() {
-        let now = Instant::now();
-        // codex member 1 idle for long, member 2 finished a minute ago: the app-server stays
-        let mut idle: HashMap<i64, Idle> =
-            [(1, idle_for(now, "codex", 30)), (2, idle_for(now, "codex", 1)), (3, idle_for(now, "claude", 5))].into();
-        assert_eq!(due_to_park(&idle, |_| false, |_| false, now, false), vec![3]);
-        // all of them idle long enough: put away together
-        idle.insert(2, idle_for(now, "codex", 10));
-        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now, false)), vec![1, 2, 3]);
-    }
-
-    #[test]
-    fn paused_members_are_put_away_at_once() {
-        let now = Instant::now();
-        let mut idle: HashMap<i64, Idle> =
-            [(1, idle_for(now, "claude", 0)), (2, idle_for(now, "codex", 0)), (3, idle_for(now, "codex", 0))].into();
-        // codex member 3 of another project has just worked: the process they share stays
-        assert_eq!(due_to_park(&idle, |_| false, |id| id < 3, now, false), vec![1]);
-        idle.remove(&3);
-        assert_eq!(sorted(due_to_park(&idle, |_| false, |id| id < 3, now, false)), vec![1, 2]);
-        assert!(due_to_park(&idle, |_| true, |_| true, now, false).is_empty(), "a turn at work ends first");
-    }
 
     #[test]
     fn steps_and_the_files_they_change() {
