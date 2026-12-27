@@ -131,14 +131,22 @@ pub fn plan(
         }
         SaidKind::Answer => {
             let id = said.answers.context("which message do you answer?")?;
-            let asked = db.message(group.id, id)?;
-            if asked.sender == sender || !members.iter().any(|m| m.name == asked.sender) {
+            // An open question stays in the original transcript when its card moves.
+            let on = db.cards_light(group.id)?.into_iter().find(|c| c.open.as_ref().is_some_and(|o| o.message == id));
+            let asker = match on.as_ref().and_then(|c| c.open.as_ref()).filter(|o| o.kind == SaidKind::Question) {
+                Some(o) => db.member_by_name(group.id, &o.by)?.name,
+                None => db.message(group.id, id)?.sender,
+            };
+            if asker == sender || !members.iter().any(|m| m.name == asker) {
                 bail!("#{id} is not a member's question");
             }
-            // the task it was asked on is free of it
-            let on = db.cards_light(group.id)?.into_iter().find(|c| c.open.as_ref().is_some_and(|o| o.message == id));
-            said.card = said.card.or(on.map(|c| c.id));
-            (vec![asked.sender], None)
+            if let Some(c) = on {
+                if said.card.is_some_and(|card| card != c.id) {
+                    bail!("#{id} belongs to #card-{}", c.id);
+                }
+                said.card = Some(c.id);
+            }
+            (vec![asker], None)
         }
     };
     let card = match (said.card, said.kind) {
@@ -288,6 +296,23 @@ pub struct To {
 /// What a message's `meta` says about its place while it is in no other thread.
 const ABOUT_PLACE: &[&str] = &["moved_back", "where", "stays"];
 
+pub(crate) fn check_unmoved(m: &Message) -> Result<()> {
+    if m.meta.as_ref().is_some_and(|v| v.get("moved_to").is_some()) {
+        let id = m.id;
+        return Err(coded("already_moved", json!({ "id": id }), format!("#{id} was moved already")));
+    }
+    Ok(())
+}
+
+pub(crate) fn link_move(db: &Store, source: &Message, copy: &Message) -> Result<Message> {
+    db.unroute(source.id)?;
+    for gone in ABOUT_PLACE {
+        db.set_message_meta(source.group_id, source.id, gone, None)?;
+    }
+    let to = json!({ "thread": copy.group_id, "message": copy.id });
+    db.set_message_meta(source.group_id, source.id, "moved_to", Some(to))
+}
+
 impl App {
     /// Changes what a thread is for, who answers for it (they are told) or what it waits on.
     pub fn update_work(
@@ -301,17 +326,12 @@ impl App {
         self.may_steer(thread, by)?;
         let lead = self.db().lead(thread)?;
         let new = owner.map(|o| self.member(thread, o)).transpose()?.filter(|m| m.id != lead.id);
-        {
-            let db = self.db();
-            if let Some(goal) = goal {
-                db.set_goal(thread, goal)?;
-            }
-            if let Some(after) = after {
-                db.set_after(thread, after)?;
-            }
-        }
+        self.db().set_work(thread, goal, after, new.as_ref().map(|m| m.id))?;
         if let Some(new) = &new {
-            self.give_thread(thread, new)?;
+            let members = self.db().members(thread)?;
+            for m in &members {
+                self.emit_member(m);
+            }
             self.notify(thread, Notice::thread_owner(by, &new.name, &lead.name), &[&new.name]);
         } else if by == BOSS
             && let Some(goal) = goal.map(str::trim).filter(|g| !g.is_empty())
@@ -327,7 +347,7 @@ impl App {
     fn give_thread(&self, thread: i64, to: &Member) -> Result<()> {
         let members = {
             let db = self.db();
-            db.set_owner(thread, to.id)?;
+            db.set_work(thread, None, None, Some(to.id))?;
             db.members(thread)?
         };
         for m in &members {
@@ -388,9 +408,7 @@ impl App {
         if m.sender != BOSS {
             bail!("#{id} is not from the boss: only what the boss said moves, and only that opens a thread");
         }
-        if m.meta.as_ref().is_some_and(|v| v.get("moved_to").is_some()) {
-            return Err(coded("already_moved", json!({ "id": id }), format!("#{id} was moved already")));
-        }
+        check_unmoved(&m)?;
         // the new thread the lead had in mind when it asked (Self::ask_where)
         let asked = m.meta.as_ref().and_then(|v| v.get("where")).cloned();
         let meant = asked.as_ref().filter(|_| to.thread.is_none() && to.title.is_empty() && to.goal.is_empty());
@@ -418,7 +436,7 @@ impl App {
         }
         meta["moved_from"] = json!({ "thread": from, "message": id });
         let extra = MessageExtra { attachments: m.attachments.clone(), meta: Some(meta), ..Default::default() };
-        let said = match self.post(there.id, BOSS, &m.text, &extra) {
+        let said = match self.post_waking(there.id, BOSS, &m.text, &extra, &[], Some(&m)) {
             Ok(s) => s,
             Err(e) => {
                 // nothing is kept of a thread that never began (its tasks go back where they were)
@@ -429,16 +447,7 @@ impl App {
                 return Err(e);
             }
         };
-        let (left, taken) = {
-            let db = self.db();
-            db.unroute(id)?;
-            for gone in ABOUT_PLACE {
-                db.set_message_meta(from, id, gone, None)?;
-            }
-            let to = json!({ "thread": there.id, "message": said.id });
-            (db.set_message_meta(from, id, "moved_to", Some(to))?, db.taken_by(id)?)
-        };
-        self.emit(Event::Message { group_id: from, message: left });
+        let taken = self.db().taken_by(id)?;
         // whoever is at work on it here leaves it to the thread
         // (who asked where it belongs is done with it)
         let desk = if asked.is_some() { self.db().lead(from)?.name } else { by.to_string() };
@@ -512,8 +521,7 @@ impl App {
         let ready = (|| -> Result<()> {
             {
                 let db = self.db();
-                db.set_goal(g.id, &to.goal)?;
-                db.set_after(g.id, &to.after)?;
+                db.set_work(g.id, Some(&to.goal), Some(&to.after), None)?;
             }
             if let Some(o) = &owner {
                 let there = self.member(g.id, &o.name)?;
@@ -538,21 +546,32 @@ impl App {
     /// Takes a move back. The message counts where it was first said again; the thread it went to is
     /// told, and closed when it began with this message and has nothing else.
     pub fn undo_move(&self, from: i64, id: i64) -> Result<Message> {
-        let (m, there, copy) = {
+        let (back, lead, routed, destination) = {
             let db = self.db();
-            let m = db.message(from, id)?;
-            let to = m.meta.as_ref().and_then(|v| v.get("moved_to")).cloned().context("that message was not moved")?;
-            let thread = to["thread"].as_i64().context("moved to nowhere")?;
-            (m, db.group(thread).ok(), to["message"].as_i64().unwrap_or_default())
+            db.atomic(|| {
+                let m = db.message(from, id)?;
+                let to = m.meta.as_ref().and_then(|v| v.get("moved_to")).context("that message was not moved")?;
+                let thread = to["thread"].as_i64().context("moved to nowhere")?;
+                let copy = to["message"].as_i64().context("missing copy id")?;
+                let destination = if let Some(there) = db.moved_copy(from, id, thread, copy)? {
+                    let withdrawn = db.set_message_meta(thread, copy, "withdrawn", Some(json!(true)))?;
+                    db.unroute(copy)?;
+                    let began = there.origin.as_ref().is_some_and(|o| o.thread == from && o.message == Some(id));
+                    let empty = began && db.cards_light(thread)?.is_empty() && db.boss_said_only(thread, copy)?;
+                    Some((there, withdrawn, empty))
+                } else {
+                    None
+                };
+                db.set_message_meta(from, id, "moved_to", None)?;
+                let back = db.set_message_meta(from, id, "moved_back", Some(json!(true)))?;
+                // A moment later: it may only be on its way to yet another thread.
+                let soon = chrono::Utc::now().timestamp_millis() + BACK.as_millis() as i64;
+                let lead = db.lead(from)?;
+                Ok((back, lead.name, db.route_again(lead.id, id, soon)?, destination))
+            })?
         };
-        if let Some(there) = there {
-            let (withdrawn, empty) = {
-                let db = self.db();
-                let w = db.set_message_meta(there.id, copy, "withdrawn", Some(json!(true)))?;
-                db.unroute(copy)?;
-                let began = there.origin.as_ref().is_some_and(|o| o.thread == from && o.message == Some(id));
-                (w, began && db.cards_light(there.id)?.is_empty() && db.boss_said_only(there.id, copy)?)
-            };
+        if let Some((there, withdrawn, empty)) = destination {
+            let copy = withdrawn.id;
             self.emit(Event::Message { group_id: there.id, message: withdrawn });
             if there.closed_at.is_some() {
             } else if empty {
@@ -562,18 +581,9 @@ impl App {
                 self.notify(there.id, Notice::message_taken_back(&owner, copy), &[&owner]);
             }
         }
-        let (back, lead, routed) = {
-            let db = self.db();
-            db.set_message_meta(from, m.id, "moved_to", None)?;
-            let back = db.set_message_meta(from, m.id, "moved_back", Some(json!(true)))?;
-            // (a moment later: it may only be on its way to yet another thread)
-            let soon = chrono::Utc::now().timestamp_millis() + BACK.as_millis() as i64;
-            let lead = db.lead(from)?;
-            (back, lead.name, db.route_again(lead.id, m.id, soon)?)
-        };
         self.emit(Event::Message { group_id: from, message: back.clone() });
         if !routed {
-            self.notify(from, Notice::message_moved_back(&lead, m.id), &[&lead]);
+            self.notify(from, Notice::message_moved_back(&lead, id), &[&lead]);
         }
         self.waiting_changed(from);
         Ok(back)
@@ -1397,6 +1407,130 @@ mod tests {
         d.quiet();
     }
 
+    #[test]
+    fn a_refused_thread_edit_changes_nothing() {
+        let d = demo("refused-edit");
+        let before = d.work();
+        let change = d.app.update_work(d.thread, BOSS, Some("New goal"), Some("june"), Some(&[d.thread]));
+        assert!(change.unwrap_err().to_string().contains("cannot wait"));
+        assert_eq!(d.work(), before);
+        assert!(d.woken().is_empty());
+        // A late failure assigning the owner must also roll back valid earlier fields.
+        let other = d.app.db().begin_thread(d.main, "Other", true, None).unwrap();
+        assert!(d.app.db().set_work(d.thread, Some("New goal"), Some(&[other.id]), Some(-1)).is_err());
+        assert_eq!(d.work(), before);
+    }
+
+    #[tokio::test]
+    async fn a_question_moves_with_its_task_and_can_be_answered_from_either_chat() {
+        for from_old in [false, true] {
+            let d = demo("move-question");
+            let id = d.app.create_card(d.thread, "kai", "Paint", "", Some("mira"), None, &[]).unwrap().id;
+            let q = d.step("mira", "@june which colour?", SaidKind::Question, Some(id), None).unwrap();
+            d.quiet();
+            let to = To { title: "Paint".into(), goal: "Done".into(), cards: vec![id], ..To::default() };
+            let new = d.app.open_thread(d.thread, "kai", &to).unwrap().id;
+            d.quiet();
+            {
+                let db = d.app.db();
+                let mira = db.member_by_name(new, "mira").unwrap();
+                let run = db.create_run(&mira, "").unwrap();
+                db.finish_run(run.id, "ok", None).unwrap();
+                assert!(db.remind_ready(&mira, run.id, &db.cards(new).unwrap()).unwrap());
+                assert_eq!(db.members_to_wake().unwrap()[0].name, "june");
+            }
+            d.quiet();
+            let step = Said { kind: SaidKind::Answer, card: None, answers: Some(q.id) };
+            let extra = MessageExtra { step: Some(step), ..Default::default() };
+            let chat = if from_old { d.thread } else { new };
+            let answer = d.app.post(chat, "june", "blue", &extra).unwrap();
+            assert_eq!(answer.group_id, new);
+            let db = d.app.db();
+            assert!(db.card(new, id).unwrap().open.is_none());
+            assert_eq!(db.message(d.thread, q.id).unwrap().text, q.text);
+            let wakes = db.members_to_wake().unwrap();
+            assert_eq!(wakes.len(), 1);
+            assert_eq!((wakes[0].group_id, wakes[0].name.as_str()), (new, "mira"));
+        }
+    }
+
+    #[tokio::test]
+    async fn competing_moves_route_only_the_winning_copy() {
+        let d = demo("competing-moves");
+        let extra = MessageExtra::default();
+        let other = d.app.begin_thread(d.main, "Other", None, "", &extra).unwrap().0;
+        let m = d.app.post(d.main, BOSS, "move once", &extra).unwrap();
+        // Both requests read the same original before either gets to post.
+        let to = To { thread: Some(d.thread), ..To::default() };
+        let (_, copy) = d.app.move_message(d.main, m.id, BOSS, &to).unwrap();
+        let stale = MessageExtra {
+            meta: Some(json!({ "moved_from": { "thread": d.main, "message": m.id } })),
+            ..Default::default()
+        };
+        assert!(d.app.post_waking(other.id, BOSS, &m.text, &stale, &[], Some(&m)).is_err());
+        let db = d.app.db();
+        assert_eq!(db.message(d.main, m.id).unwrap().meta.unwrap()["moved_to"]["message"], copy.id);
+        assert_eq!(db.max_message_id(other.id).unwrap(), 0);
+        assert!(db.pending(db.lead(other.id).unwrap().id).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_deleted_project_cannot_pause_its_replacement() {
+        let d = demo("delete-paused");
+        let gone = d.app.db().create_group("gone", "/gone").unwrap().id;
+        d.app.db().pause(gone).unwrap();
+        crate::pause::changed(&d.app).unwrap();
+        d.app.delete_group(gone).unwrap();
+        assert!(crate::pause::paused_in(&d.home).is_empty());
+        let db = d.app.db();
+        let new = db.begin_thread(d.main, "new", true, None).unwrap();
+        assert_eq!(new.id, gone);
+        assert!(db.pauses().unwrap().is_empty());
+        // Simulate a pause left by an older daemon. Only the project or global pause applies.
+        db.pause(gone).unwrap();
+        assert!(db.paused_since(new.id).unwrap().is_none());
+        assert!(db.pauses().unwrap().is_empty());
+        let lead = db.lead(new.id).unwrap();
+        drop(db);
+        d.app.post(new.id, BOSS, "ready", &MessageExtra::default()).unwrap();
+        let db = d.app.db();
+        assert_eq!(db.members_to_wake().unwrap()[0].id, lead.id);
+        for project in [d.main, 0] {
+            db.pause(project).unwrap();
+            assert!(db.paused_groups().unwrap().contains(&new.id));
+            assert!(db.members_to_wake().unwrap().is_empty());
+            db.unpause(project).unwrap();
+            assert_eq!(db.members_to_wake().unwrap()[0].id, lead.id);
+        }
+    }
+
+    #[tokio::test]
+    async fn undo_after_a_thread_is_deleted_leaves_reused_ids_alone() {
+        for reuse_message in [false, true] {
+            let d = demo("undo-deleted");
+            let extra = MessageExtra::default();
+            let m = d.app.post(d.main, BOSS, "move this", &extra).unwrap();
+            let (gone, copy) = d.app.move_message(d.main, m.id, BOSS, &To::default()).unwrap();
+            d.app.delete_group(gone.id).unwrap();
+            let (new, _) = d.app.begin_thread(d.main, "Other", None, "", &extra).unwrap();
+            assert_eq!(new.id, gone.id);
+            if reuse_message {
+                let fresh = d.app.post(new.id, BOSS, "unrelated", &extra).unwrap();
+                assert_eq!(fresh.id, copy.id);
+            }
+            let back = d.app.undo_move(d.main, m.id).unwrap();
+            assert_eq!(back.meta.unwrap()["moved_back"], true);
+            let db = d.app.db();
+            assert!(db.group(new.id).unwrap().closed_at.is_none());
+            let pending = db.pending(db.lead(new.id).unwrap().id).unwrap();
+            assert_eq!(pending.len(), usize::from(reuse_message));
+            if reuse_message {
+                assert_eq!(pending[0].text, "unrelated");
+                assert!(db.message(new.id, copy.id).unwrap().meta.is_none());
+            }
+        }
+    }
+
     #[tokio::test]
     async fn a_message_of_the_boss_goes_to_a_thread_and_back() {
         let d = demo("move");
@@ -1619,7 +1753,7 @@ mod tests {
                 _ => {
                     let to = To { title: "Next".into(), goal: "g".into(), owner: Some("june".into()), ..To::default() };
                     let other = d.app.open_thread(d.main, "lead", &to).unwrap().id;
-                    d.app.db().set_after(d.thread, &[other]).unwrap();
+                    d.app.db().set_work(d.thread, None, Some(&[other]), None).unwrap();
                     d.quiet();
                 }
             }
