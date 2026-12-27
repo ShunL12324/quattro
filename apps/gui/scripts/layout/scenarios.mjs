@@ -6,7 +6,7 @@
 // (a scroll anchor, a press) for a regression.
 
 import { THREAD_IDS } from "./overlay.mjs";
-import { atRest, drawing } from "./still.mjs";
+import { atRest, atSlowRest, drawing } from "./still.mjs";
 
 // every scenario also sweeps its buttons for ink that touches the button's edge (lib button-padding)
 const all = (root) => [
@@ -235,7 +235,10 @@ const spaceNames = async ({ page, snap }) => {
   return out;
 };
 
-/** People are at work, but nothing changes: nothing is drawn. With motion reduced a change is there at once. */
+/**
+ * With visible sleepers, only the 3D canvas draws at the slow sleeper pace. With motion reduced, or in rooms with no
+ * sleepers (working figures after their 5 s step beat, or idle/waiting figures), nothing is drawn at all.
+ */
 const spaceAtRest = async ({ page, working }) => {
   const out = [];
   const root = ".team-surface";
@@ -244,6 +247,10 @@ const spaceAtRest = async ({ page, working }) => {
     out.push({ check: "at rest", detail, box });
   };
   const motion = (value) => page.evaluate((value) => (document.documentElement.dataset.motion = value), value);
+  const dispatch = (events) =>
+    page.evaluate((list) => {
+      for (const e of list) window.__layoutEvent(e);
+    }, events);
   // (the check runs with motion reduced: what moves without end moves only without that)
   await motion("full");
   await view(page, "members");
@@ -252,26 +259,70 @@ const spaceAtRest = async ({ page, working }) => {
     .locator(`${root}:visible ${rows ? ".band-title" : "canvas"}`)
     .first()
     .waitFor();
-  for (const line of await atRest(page, root)) await fail(line);
-  if (rows) return out;
+  if (rows) {
+    for (const line of await atRest(page, root)) await fail(line);
+    return out;
+  }
 
-  await motion("reduce");
-  await page.waitForTimeout(1000);
-  const members = await page.evaluate(async () => {
+  // 1. Default fixture has visible sleepers (kai is idle on a doing card / thread owner) beside working figures
+  //    (iris, mira). Once the working figures' 5 s beat ends, only the 3D canvas keeps drawing at the slow pace.
+  for (const line of await atSlowRest(page, root, {
+    canvas: "div.space > canvas.space-picture",
+    min: 8,
+    max: 48,
+  }))
+    await fail(`with visible sleepers, ${line}`);
+
+  const { homeId, members } = await page.evaluate(async () => {
     const [params, home] = [new URLSearchParams(location.search), document.querySelector(".rail .group-row.selected")];
     const headers = { authorization: `Bearer ${params.get("token")}` };
-    const url = `http://127.0.0.1:${params.get("daemon")}/api/groups/${home.dataset.group}/office`;
-    return (await fetch(url, { headers })).json();
+    const homeId = Number(home.dataset.group);
+    const url = `http://127.0.0.1:${params.get("daemon")}/api/groups/${homeId}/office`;
+    return { homeId, members: await (await fetch(url, { headers })).json() };
   });
+  const memberIn = (groupId, name) => members.find((m) => m.group_id === groupId && m.name === name);
+
+  // 2. Reduced motion stops visible sleepers completely, and draws a state change at once without animating.
+  await motion("reduce");
+  for (const line of await atRest(page, root, 1000)) await fail(`with motion reduced, ${line}`);
   // (`working` is at work in the main thread too, and would stay there)
   const one = members.find((m) => m.group_id === THREAD_IDS.busy && m.status === "working" && m.name !== working);
   const leaves = { kind: "member", group_id: one.group_id, member: { ...one, status: "idle", action: null } };
-  const now = await drawing(page, root, 1500, () => page.evaluate((e) => window.__layoutEvent(e), leaves));
+  const now = await drawing(page, root, 1500, () => dispatch([leaves]));
   if (!now.pictures.length) await fail(`${one.name} stops working and nothing is drawn`);
   // (a change can come in a few steps: the data, then the words measured for it)
   for (const p of now.pictures)
     if (p.n > 4) await fail(`with motion reduced, ${p.what} was drawn ${p.n} times for one change`);
   for (const a of now.animations) await fail(`with motion reduced, ${a} runs after a change`);
+
+  // 3. Working figures with no sleepers: move kai and iris to working in the busy thread while motion is reduced
+  //    (no walk), then restore full motion and verify the 5 s step beat settles to zero drawing.
+  const action = { kind: "run", target: "pnpm check" };
+  const kai = memberIn(THREAD_IDS.busy, "kai");
+  const iris = memberIn(THREAD_IDS.busy, one.name);
+  await dispatch([
+    { kind: "member", group_id: THREAD_IDS.busy, member: { ...kai, status: "working", waiting: null, action } },
+    { kind: "member", group_id: THREAD_IDS.busy, member: { ...iris, status: "working", waiting: null, action } },
+  ]);
+  await page.waitForTimeout(150);
+  await motion("full");
+  for (const line of await atRest(page, root, 5500))
+    await fail(`with working figures after their step and no sleepers, ${line}`);
+
+  // 4. Idle / no-sleeper room: nobody working and nobody sleeping (waiting/asking figures only) draws nothing.
+  const waiting = { kind: "review", card: null, since: new Date().toISOString() };
+  const miraBusy = memberIn(THREAD_IDS.busy, working);
+  const miraHome = memberIn(homeId, working);
+  await dispatch([
+    { kind: "member", group_id: THREAD_IDS.busy, member: { ...kai, status: "idle", waiting, action: null } },
+    { kind: "member", group_id: THREAD_IDS.busy, member: { ...iris, status: "idle", waiting, action: null } },
+    { kind: "member", group_id: THREAD_IDS.busy, member: { ...miraBusy, status: "idle", waiting, action: null } },
+    ...(miraHome
+      ? [{ kind: "member", group_id: homeId, member: { ...miraHome, status: "idle", waiting: null, action: null } }]
+      : []),
+  ]);
+  for (const line of await atRest(page, root, 3000)) await fail(`with idle/waiting figures and no sleepers, ${line}`);
+
   return out;
 };
 
@@ -1498,6 +1549,32 @@ export const SCENARIOS = [
       const out = await snap(await checks(page, all(".sheet-dialog[data-dialog='inbox']")));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
+      return out;
+    },
+  },
+  {
+    name: "schedules",
+    run: async ({ page, snap }) => {
+      const out = [];
+      await page.locator(".rail .rail-schedules:visible").click();
+      await page.locator(".schedules-pane:visible").waitFor();
+      await page.waitForTimeout(300);
+      out.push(...(await snap(await checks(page, all(".schedules-pane")))));
+
+      const checksToggle = page.locator(".schedules-pane .sched-checks .quiet-line");
+      if (await checksToggle.count()) {
+        await checksToggle.click();
+        await page.waitForTimeout(300);
+        const text = await page.locator(".schedules-pane").innerText();
+        if (text.includes("RAW_LAYOUT_CHECK_OUT") || text.includes("/tmp/nightly.done"))
+          out.push({ check: "schedules", detail: "raw --when command or output leaked into UI" });
+        out.push(...(await snap(await checks(page, all(".schedules-pane")))));
+      }
+
+      await page.locator(".schedules-pane .sched-open").first().click();
+      await page.waitForTimeout(300);
+      if (await page.locator(".schedules-pane:visible").count())
+        out.push({ check: "schedules", detail: "clicking a schedule row did not return to the project thread" });
       return out;
     },
   },

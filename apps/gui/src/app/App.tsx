@@ -1,18 +1,7 @@
 // Desktop application shell (Silver 40926a7, slice D1 #card-567):
 // TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, resizable right Dock). Every
 // detail (task, member, file, diff, document, project overview) opens as a page in the place of the chat (#card-1095).
-import {
-  Activity,
-  type ComponentType,
-  type CSSProperties,
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
@@ -24,6 +13,7 @@ import { MachineContext, prefetchModels } from "../features/members/models";
 import { tellRoom } from "../features/office/live/acts";
 import { closePages } from "../features/panel/pages";
 import { Panel } from "../features/panel/Panel";
+import { SchedulesView } from "../features/schedules/SchedulesView";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Tasks } from "../features/tasks/Tasks";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
@@ -31,7 +21,7 @@ import { showWaiting } from "../lib/attention";
 import { registerPageCloser } from "../lib/focus";
 import { isMac } from "../lib/platform";
 import { memberWindowKey } from "../lib/rename";
-import { actions, CACHED_VIEWS, ChatGroup, findCard, getState, observeEvents, useStore } from "../lib/store";
+import { actions, ChatGroup, findCard, getState, observeEvents, useStore } from "../lib/store";
 import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -39,6 +29,7 @@ import { NO_THREAD_COLUMN, PANEL_LIES_OVER, useMediaQuery } from "../ui/useMedia
 import { followClicks } from "./clicked";
 import { beginDockResize, DOCK_MAX, DOCK_MIN, loadDockWidth, persistDockWidth } from "./dockResize";
 import { GroupHeader, PanelToggle } from "./GroupHeader";
+import { GroupViews } from "./GroupViews";
 import { ImageViewer } from "./ImageViewer";
 import { Inbox } from "./Inbox";
 import { BootFailure, FirstGroup, LoadingGroups } from "./Launch";
@@ -368,6 +359,7 @@ export default function App() {
   const error = useStore((s) => s.error);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const hasGroups = useStore((s) => s.groups.length > 0);
+  const schedulesOpen = useStore((s) => s.schedulesOpen);
   const creating = useStore((s) => s.creating);
   const appSettings = useStore((s) => s.appSettings);
   const toastRef = useRef<HTMLDivElement>(null);
@@ -507,6 +499,8 @@ export default function App() {
   }, [error]);
 
   const head = groupsLoaded && active !== null;
+  const showSchedules = !boot && groupsLoaded && schedulesOpen;
+  const showChat = head && !showSchedules;
   // every detail is a page: a task's here; a file's, a diff's, a document's and the project overview
   // from their tab. A member's is a window over whatever is shown
   const taskCard = useStore((s) => findCard(s, s.taskDetail));
@@ -524,9 +518,9 @@ export default function App() {
         railCompact ? "compact" : "",
         threaded ? "threaded" : "",
         rail.flying ? "rail-flying" : "",
-        !head || !dock.laid ? "no-panel" : "",
-        !head || !dock.shown ? "panel-off" : "",
-        head && dock.shown && !dock.laid ? "dock-flying" : "",
+        !showChat || !dock.laid ? "no-panel" : "",
+        !showChat || !dock.shown ? "panel-off" : "",
+        showChat && dock.shown && !dock.laid ? "dock-flying" : "",
         hasCaption ? "has-caption" : "",
         inTauri && isMac ? "is-mac" : "",
         inTauri && isMac && lights === 0 ? "is-fullscreen" : "",
@@ -539,12 +533,14 @@ export default function App() {
       data-tauri-drag-region
     >
       <TitleBar railCompact={railCompact} onToggleRail={toggleRail} lights={lights} />
-      {head && <PanelToggle />}
+      {showChat && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext value={activeHostId}>
-        <div className={`columns ${head ? "" : "single"}`} data-tauri-drag-region>
+        <div className={`columns ${showChat ? "" : "single"}`} data-tauri-drag-region>
           <Rail onOpenInbox={handleOpenInbox} />
-          {!head ? (
+          {showSchedules ? (
+            <SchedulesView />
+          ) : !head ? (
             <div className="main-card blank-card plane" data-tauri-drag-region>
               <section className="main-body" data-tauri-drag-region>
                 {boot ? (
@@ -571,7 +567,7 @@ export default function App() {
               </section>
             </section>
           )}
-          {head && (
+          {showChat && (
             <>
               <div className="panel-col side-dock" inert={!panelOpen} data-tauri-drag-region>
                 <Panel
@@ -616,12 +612,12 @@ export default function App() {
       {inboxOpen && <Inbox onClose={() => setInboxOpen(false)} />}
       {/* the open detail pages */}
       <div className="page-host" />
-      {head && taskCard && (
+      {showChat && taskCard && (
         <ChatGroup value={taskCard.group_id}>
           <TaskDetail key={taskCard.id} card={taskCard} />
         </ChatGroup>
       )}
-      {head && member && (
+      {showChat && member && (
         <MachineContext value={memberHostId}>
           <MemberWindow key={memberKey} groupId={member.group} name={member.name} />
         </MachineContext>
@@ -636,27 +632,4 @@ export default function App() {
       <PaintWarmup />
     </div>
   );
-}
-
-/** Retain recently visited views on this computer across switches. Activity disconnects hidden views' effects. */
-function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentType<{ groupId: number }> }) {
-  const [recent, setRecent] = useState([groupId]);
-  if (recent[0] !== groupId) {
-    setRecent([groupId, ...recent.filter((id) => id !== groupId)].slice(0, CACHED_VIEWS));
-  }
-  const groups = useStore((s) => s.groups);
-  const prepared = useStore((s) => s.preparedChats);
-  // the one being pointed at has its own place: it is there however many were visited
-  const views = [...new Set([groupId, ...prepared.slice(0, 1), ...recent, ...prepared])];
-  return views
-    .filter((id) => groupRef(id).host === groupRef(groupId).host && groups.some((g) => g.id === id))
-    .slice(0, CACHED_VIEWS + 1)
-    .sort((a, b) => a - b)
-    .map((id) => (
-      <Activity key={id} mode={id === groupId ? "visible" : "hidden"}>
-        <ChatGroup value={id}>
-          <View groupId={id} />
-        </ChatGroup>
-      </Activity>
-    ));
 }

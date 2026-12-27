@@ -14,6 +14,7 @@ import type {
   RemoteHost,
   RemoteHostStatus,
   Run,
+  Schedule,
   UsageSettings,
 } from "../api";
 import type { PanelTab, SettingsSection } from "../model/navigation";
@@ -109,6 +110,12 @@ export interface State {
   libraryOpen: string | null;
   /** The media open in the built-in viewer (seq: a fresh viewer each time). */
   viewer: ViewerState | null;
+  /** Scheduled wake-ups and repeating schedules across all open projects and threads. */
+  schedules: Schedule[];
+  /** Whether the initial schedules list has finished loading. */
+  schedulesLoaded: boolean;
+  /** The left-rail all-projects Schedules view is open in the main pane. */
+  schedulesOpen: boolean;
 }
 
 /** A file attached in the composer: uploading, uploaded (path) or failed (error). */
@@ -248,6 +255,9 @@ export let state: State = {
   librarySeq: {},
   libraryOpen: null,
   viewer: null,
+  schedules: [],
+  schedulesLoaded: false,
+  schedulesOpen: false,
 };
 const listeners = new Set<() => void>();
 let waits = false;

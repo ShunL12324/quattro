@@ -30,6 +30,8 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const groups = useStore((s) => s.groups);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const active = useStore((s) => s.active);
+  const schedulesOpen = useStore((s) => s.schedulesOpen);
+  const timedSchedules = useStore((s) => s.schedules.filter((w) => w.due_at !== null).length);
   const seen = useStore((s) => s.seen);
   const unreadCounts = useStore((s) => s.unread);
   const hosts = useStore((s) => s.hosts);
@@ -72,7 +74,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         e.preventDefault();
         setPalette(true);
       }
-      if (mod && e.key === "\\" && getState().active !== null) {
+      if (mod && e.key === "\\" && getState().active !== null && !getState().schedulesOpen) {
         e.preventDefault();
         actions.togglePanel();
       }
@@ -83,7 +85,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
 
   // Switching projects: the selection's surface slides from the old row to the new one.
   // Track the project's root id (not the open thread id) so the rail glides even when a thread is open.
-  const activeProject = active === null ? null : mainOf(groups, active);
+  const activeProject = schedulesOpen || active === null ? null : mainOf(groups, active);
   useLayoutEffect(() => {
     const before = shown.current;
     shown.current = activeProject;
@@ -157,7 +159,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const menuGroup = groupMenu ? groups.find((g) => g.id === groupMenu.groupId) : undefined;
   const groupMenuItems: Action[] = [];
   if (menuGroup && groupMenu) {
-    const inside = groups.some((g) => g.id === active && projectOf(g) === menuGroup.id);
+    const inside = !schedulesOpen && groups.some((g) => g.id === active && projectOf(g) === menuGroup.id);
     if (!inside) {
       groupMenuItems.push({
         id: "open",
@@ -278,7 +280,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
     // a project stands for all its threads; while one of them is open, the others show in their own list
     const threads = threadsOf(groups, g.id);
     const all = [g, ...threads];
-    const here = all.some((x) => x.id === active);
+    const here = !schedulesOpen && all.some((x) => x.id === active);
     // (a finished thread is folded away in that list: what was left unread there calls nobody)
     const open = all.filter((x) => !x.closed_at);
     const unread = here ? 0 : open.reduce((sum, x) => sum + (unreadCounts[x.id] ?? 0), 0);
@@ -384,6 +386,22 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         <Icon name="inbox" size={18} />
         <span className="wide clip fill">{t("rail.inbox")}</span>
         {totalWaiting > 0 && <span className="counter pending">{totalWaiting > 99 ? "99+" : totalWaiting}</span>}
+      </button>
+
+      <button
+        type="button"
+        className={`nav-row rail-schedules ${schedulesOpen ? "selected chosen" : ""}`}
+        aria-current={schedulesOpen ? "page" : undefined}
+        {...tip(
+          timedSchedules > 0
+            ? `${t("rail.schedules")} · ${t("rail.schedulesCount", { count: timedSchedules })}`
+            : t("rail.schedules"),
+        )}
+        onClick={() => actions.openSchedules()}
+      >
+        <Icon name="clock" size={18} />
+        <span className="wide clip fill">{t("rail.schedules")}</span>
+        {timedSchedules > 0 && <span className="counter">{timedSchedules > 99 ? "99+" : timedSchedules}</span>}
       </button>
 
       <nav className="rail-content machine-list" aria-label={t("rail.machineList")} ref={list}>

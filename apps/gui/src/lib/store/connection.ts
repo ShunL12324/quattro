@@ -5,14 +5,16 @@ import { groupReads } from "./conversations";
 import { applyEvent } from "./events";
 import { rememberTails } from "./history";
 import { reload } from "./projects";
+import { refreshSchedules } from "./schedules";
 import { fail, getState, set, state, together } from "./state";
 
 export function start(api: Api) {
   rememberTails();
-  set({ api, changes: {}, connected: null, error: null, liveRuns: {} });
+  set({ api, changes: {}, connected: null, error: null, liveRuns: {}, schedules: [], schedulesLoaded: false });
   followAppLanguage(getState);
   const refresh = () => {
     void reload().catch((e) => fail(errorText(e)));
+    void refreshSchedules();
     // a daemon that started handing over before this connection (the app asked it at launch)
     void api.health().then(
       (h) => api === state.api && set({ draining: !!h.draining, waitsFor: h.waits_for ?? [] }),

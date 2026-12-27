@@ -55,6 +55,8 @@
     "search": "搜索",
     "searchKeys": "搜索（{{keys}}）",
     "inbox": "待我决定",
+    "schedules": "定时任务",
+    "schedulesCount_other": "{{count}} 个定时任务",
     "groups": "项目",
     "thisComputer": "本机",
     "noGroups": "暂无项目",
@@ -87,6 +89,7 @@
     "currentGroup": "当前项目",
     "settings": "设置",
     "chat": "对话",
+    "schedules": "定时任务",
     "tasks": "任务",
     "changes": "改动",
     "commits": "提交",
@@ -275,5 +278,60 @@
     "far": "{{done}}/{{total}}",
     "steps_other": "{{done}}/{{count}} 步",
     "calls": "「{{thread}}」在等你"
+  },
+  "schedules": {
+    "title": "定时任务",
+    "loading": "正在读取定时任务…",
+    "emptyTitle": "还没有定时任务",
+    "emptyBody": "在任意聊天里跟成员说一句即可创建，例如“每周一 9 点汇总未关闭的任务”。",
+    "col": {
+      "schedule": "计划",
+      "next": "下次运行",
+      "lastRun": "上次结果"
+    },
+    "stop": "停止",
+    "stopping": "停止中…",
+    "stopFailed": "未能停止定时任务：{{error}}",
+    "paused": "已暂停",
+    "openThread": "打开 {{thread}}",
+    "checksHeading": "运行中的条件等待",
+    "checkIntervalSeconds": "每 {{n}} 秒",
+    "checkIntervalMinutes": "每 {{n}} 分钟",
+    "checkIntervalHours": "每 {{n}} 小时",
+    "checkCount_other": "已检查 {{count}} 次",
+    "cadence": {
+      "once": "单次",
+      "daily": "每天 {{time}}",
+      "weekdays": "工作日 {{time}}",
+      "weekends": "周末 {{time}}",
+      "weekly": "每周{{days}} {{time}}",
+      "monthly": "每月 {{day}} 日 {{time}}",
+      "daySeparator": "、",
+      "days": {
+        "1": "一",
+        "2": "二",
+        "3": "三",
+        "4": "四",
+        "5": "五",
+        "6": "六",
+        "7": "日"
+      }
+    },
+    "next": {
+      "today": "今天 {{time}}",
+      "tomorrow": "明天 {{time}}",
+      "yesterday": "昨天 {{time}}",
+      "weekday": "周{{day}} {{time}}",
+      "overdue": "已逾期 · {{when}}"
+    },
+    "lastRun": {
+      "running": "正在运行",
+      "failed": "失败 · {{error}}",
+      "failedPlain": "失败",
+      "ok": "成功 {{when}}",
+      "okPlain": "成功",
+      "never": "尚未运行",
+      "skipped": "上次未结束，已跳过 {{when}}"
+    }
   }
 }
