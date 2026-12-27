@@ -1,6 +1,5 @@
 [
   "dep:package.json:motion",
-  "export:scripts/layout/overlay.mjs:runningRun",
   "export:src/design/helpers.ts:groupMark",
   "export:src/design/index.tsx:BusyBadge",
   "export:src/design/index.tsx:Flag",
