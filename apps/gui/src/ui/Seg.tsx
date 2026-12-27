@@ -68,6 +68,7 @@ export function Seg<T extends string>({
   }, [value]);
 
   return (
+    // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA tablist container handles Arrow/Home/End bubbling from focused role="tab" buttons
     <div
       ref={root}
       className={`seg ${fill ? "" : "fit"} ${small ? "mini" : ""} ${className}`}

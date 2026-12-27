@@ -11,7 +11,13 @@ import { reshapeFrom } from "./motion";
 /** Raw SVG markup inside a box that does not affect layout. (Part of the render, not put in by a ref: a
  *  chat prepared out of sight has no refs yet, and has its drawings only this way, #card-1074.) */
 function Svg({ html, className = "" }: { html: string; className?: string }) {
-  return <span className={`svgbox ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
+  return (
+    <span
+      className={`svgbox ${className}`}
+      // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- renders trusted SVG markup from the bundled design/js kit
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
 }
 
 export function Icon({ name, size = 16 }: { name: string; size?: number }) {
@@ -81,6 +87,7 @@ export function Avatar({
       className={`av ${SIZES[size]} ${working ? "is-working" : ""}`}
       // a portrait with a title stands for that member; one beside the name is decoration
       {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}
+      // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- renders bundled avatar assets or trusted portrait SVG from design/js
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
@@ -103,18 +110,20 @@ export function Pips({
   labels?: string[];
 }) {
   useTranslation();
-  const names = labels ?? STAGES.map((_, i) => stageName(i));
+  const slots = labels
+    ? labels.map((label, i) => ({ id: `${label}:${i}`, label }))
+    : STAGES.map((id, i) => ({ id, label: stageName(i) }));
   return (
     <span className={`track ${lg ? "track--lg" : ""} ${bare ? "bare" : ""} ${stage >= DONE ? "done" : ""}`}>
       <span className="pips">
-        {names.map((n, i) =>
+        {slots.map(({ id, label }, i) =>
           lg ? (
-            <span className="slot" key={i}>
+            <span className="slot" key={id}>
               <i className={pip(stage, i, true)} />
-              <span className={`lbl ${pip(stage, i, true)}`}>{n}</span>
+              <span className={`lbl ${pip(stage, i, true)}`}>{label}</span>
             </span>
           ) : (
-            <i key={i} className={pip(stage, i)} />
+            <i key={id} className={pip(stage, i)} />
           ),
         )}
       </span>
@@ -174,6 +183,7 @@ export function BusyBadge() {
  * changes the DOM (only a class has that moment), played once it has. Nothing on the first render, so
  * a list that mounts (a group switch) just shows its rows. Draws nothing itself.
  */
+// eslint-disable-next-line @eslint-react/no-class-component -- React only provides getSnapshotBeforeUpdate on class components
 export class Reshape extends Component<{ shape: string; target: RefObject<HTMLElement | null> }> {
   getSnapshotBeforeUpdate(prev: Readonly<{ shape: string }>) {
     return prev.shape === this.props.shape ? null : (reshapeFrom(this.props.target.current) ?? null);

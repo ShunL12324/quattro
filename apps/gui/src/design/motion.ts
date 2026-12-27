@@ -58,7 +58,9 @@ export function animate(
 
 /** A pause inside a choreography; no wait under reduced motion. */
 export const delay = (duration: Duration) =>
-  new Promise<void>((done) => setTimeout(done, reduced() ? 0 : ms(duration)));
+  new Promise<void>((done) => {
+    setTimeout(done, reduced() ? 0 : ms(duration));
+  });
 
 /**
  * Arrives into place: fades in from a small offset. No blur: an animated filter keeps the whole
