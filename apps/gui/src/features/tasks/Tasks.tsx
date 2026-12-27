@@ -9,7 +9,7 @@ import { takesWork } from "../../lib/threads";
 import { PaneState } from "../../ui/PaneState";
 import { QuietLine } from "../../ui/QuietLine";
 import { TasksHead } from "../panel/heads";
-import { Pane } from "../panel/TabPane";
+import { Pane } from "../panel/Pane";
 import { Board } from "./Board";
 import { Dropped } from "./Dropped";
 import { Finished } from "./Finished";

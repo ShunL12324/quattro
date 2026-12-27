@@ -3,7 +3,7 @@ import { act, Activity } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 
-import { Pane } from "./TabPane";
+import { Pane } from "./Pane";
 
 it("restores both axes after a hidden tab returns and resets them for a new Changes request", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
