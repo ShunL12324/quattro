@@ -251,6 +251,21 @@ export interface Plan {
   air: number;
   /** What the next one keeps. */
   kept: Kept;
+  /** How those on a floor without a map stand, when it has the panel to itself. */
+  crew?: Crew;
+}
+/** People in lines, all of them whole and beside each other, in units of the floor. */
+interface Crew {
+  /** How many stand in one line. */
+  cols: number;
+  /** How far apart they and their lines are, and where the first line is. */
+  gap: number;
+  line: number;
+  first: number;
+  /** How high they are. */
+  size: number;
+  /** The lines of words there is room for under each: none, their name, or also what they do. */
+  words: 0 | 1 | 3;
 }
 interface Kept {
   x: Map<string, number>;
@@ -669,6 +684,43 @@ function place(
     kept,
     air,
     front: Math.max(z0 + 80, front - cz),
+  };
+}
+
+/** How wide somebody is for their height, with what they hold, and what the far lines need more than the near ones. */
+const [WIDE, AWAY] = [1.15, 1.1];
+/** How high a figure is at most, how high at least with so many lines of words under it, and how wide a name is at least. */
+const TALL = 108 * LARGEST;
+const LEAST = { 3: 60, 1: 34, 0: 0 };
+const [NAME, UNDER] = [40, { 3: 54, 1: 20, 0: 0 }];
+
+/** A floor without a map that has the panel to itself: its `n` people are as large as all of them have room for. */
+export function crewed(plan: Plan, n: number, size: Panel): Plan {
+  const text = size.text ?? 1;
+  const [w, h] = [(size.w - 2 * MARGIN) / 1.04, (size.h - size.top - size.low) / 1.08];
+  const ways = ([3, 1, 0] as const).map((words) => {
+    const under = UNDER[words] * text;
+    const all = Array.from({ length: n }, (_, i) => {
+      const lines = Math.ceil(n / (i + 1));
+      const gap = Math.min(150 * LARGEST, w / (i + 1));
+      const tall = Math.min(TALL, gap / WIDE, (h / lines - under) / AWAY);
+      return { words, cols: i + 1, lines, gap, tall, line: tall * AWAY + under };
+    }).filter(({ gap }) => !words || gap >= NAME * text);
+    // (as few lines as they are that large in)
+    return all.sort((a, b) => b.tall - a.tall || a.lines - b.lines)[0];
+  });
+  const best = ways.find((way) => way && way.tall >= LEAST[way.words])!;
+  const deep = LARGEST * SEEN;
+  const [line, d] = [best.line / deep, (best.lines * best.line) / deep];
+  return {
+    ...plan,
+    w: Math.max(Math.min(FLOOR, w / LARGEST), (best.cols * best.gap) / LARGEST),
+    d,
+    front: d / 2,
+    crew: {
+      ...{ cols: best.cols, words: best.words, gap: best.gap / LARGEST, size: best.tall / LARGEST },
+      ...{ line, first: (best.tall * AWAY) / deep - d / 2 },
+    },
   };
 }
 
