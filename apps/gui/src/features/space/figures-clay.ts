@@ -142,8 +142,18 @@ const hood = (more: Clay | null, k = 0.05): Clay => {
 };
 const pair = (x: number, y: number, z: number, r: Spot) => both(egg([x, y, z], r));
 
-/** What each figure wears on the head: the hood, and what is of a second colour. */
-export const HOODS: Record<string, { hood: () => Clay; second?: () => Clay }> = {
+/** Everything under a height, to cut a hat off flat. */
+const under =
+  (y0: number): Clay =>
+  (_x, y) =>
+    y - y0;
+/** A soft bump of wool or a petal. */
+const puff = (x: number, y: number, z: number, r: number) => egg([x, y, z], [r, r * 0.95, r]);
+
+/** The hood of whoever has nothing modelled onto it. */
+export const bare = () => hood(null);
+/** What each figure wears on the head: a hood of its own shape, and what is of a second colour. */
+export const HOODS: Record<string, { hood?: () => Clay; second?: () => Clay }> = {
   // a tip that curls over
   lin: {
     hood: () =>
@@ -160,7 +170,6 @@ export const HOODS: Record<string, { hood: () => Clay; second?: () => Clay }> = 
   },
   // a beret, worn to one side
   dawei: {
-    hood: () => hood(null),
     second: () =>
       join(
         0.05,
@@ -173,7 +182,6 @@ export const HOODS: Record<string, { hood: () => Clay; second?: () => Clay }> = 
   xiaoyu: { hood: () => hood(egg([0, 0.4, -0.02], [0.145, 0.135, 0.14]), 0.03) },
   // two leaves on a stem
   hao: {
-    hood: () => hood(null),
     second: () =>
       join(
         0.03,
@@ -184,10 +192,19 @@ export const HOODS: Record<string, { hood: () => Clay; second?: () => Clay }> = 
         lock([-0.11, 0.45, -0.02], [-0.21, 0.46, -0.02], 0.066, 0.018),
       ),
   },
-  // a hat with a wide brim
+  // a bucket hat
   chen: {
-    hood: () => hood(null),
-    second: () => join(0.06, egg([0, 0.17, -0.02], [0.5, 0.058, 0.46]), egg([0, 0.24, -0.03], [0.27, 0.2, 0.26])),
+    second: () => {
+      const crown = cut(egg([0, 0.2, -0.02], [0.315, 0.25, 0.305]), under(0.13), 0.03);
+      const brim: Clay = (x, y, z) => {
+        const [r, h] = [Math.hypot(x, z + 0.02) - 0.3, y - 0.2];
+        const t = Math.min(1, Math.max(0, (r * 0.105 - h * 0.095) / 0.02005));
+        return Math.hypot(r - t * 0.105, h + t * 0.095) - 0.036;
+      };
+      const hat = join(0.03, crown, brim);
+      // (higher in front, or the face is in its shadow)
+      return (x, y, z) => hat(x, y - 0.24 * z - 0.02, z);
+    },
   },
   // two long ears that hang down
   yan: {
@@ -210,7 +227,6 @@ export const HOODS: Record<string, { hood: () => Clay; second?: () => Clay }> = 
   jun: { hood: () => hood(both(lock([0.18, 0.2, -0.02], [0.27, 0.42, -0.03], 0.13, 0.035)), 0.04) },
   // a knitted hat with a bobble
   tao: {
-    hood: () => hood(null),
     second: () =>
       join(
         0.02,
@@ -225,10 +241,9 @@ export const HOODS: Record<string, { hood: () => Clay; second?: () => Clay }> = 
   // a bun at each side
   rui: { hood: () => hood(pair(0.31, 0.24, -0.03, [0.14, 0.135, 0.135]), 0.025) },
   // two short horns
-  bo: { hood: () => hood(null), second: () => both(lock([0.17, 0.2, -0.01], [0.3, 0.4, -0.01], 0.088, 0.05)) },
+  bo: { second: () => both(lock([0.17, 0.2, -0.01], [0.3, 0.4, -0.01], 0.088, 0.05)) },
   // wool all over
   fang: {
-    hood: () => hood(null),
     second: () => {
       const wool: Clay[] = [];
       for (let i = 0; i < 26; i++) {
@@ -242,4 +257,135 @@ export const HOODS: Record<string, { hood: () => Clay; second?: () => Clay }> = 
       return join(0.02, ...wool);
     },
   },
+
+  // ---- looks of the space alone (looks.ts)
+  // a big soft bow
+  bow: {
+    second: () =>
+      join(
+        0.025,
+        egg([0, 0.345, 0.06], [0.062, 0.07, 0.065]),
+        both(
+          join(
+            0.05,
+            lock([0.05, 0.345, 0.05], [0.19, 0.42, 0.04], 0.04, 0.088),
+            lock([0.05, 0.345, 0.05], [0.2, 0.33, 0.04], 0.04, 0.08),
+          ),
+        ),
+      ),
+  },
+  // a large flower at one side
+  flower: {
+    second: () => {
+      const [u, w] = [
+        [0.86, 0.5, 0.05],
+        [-0.31, 0.6, -0.74],
+      ];
+      const petals = Array.from({ length: 5 }, (_, i): Clay => {
+        const a = (i / 5) * Math.PI * 2 + 0.3;
+        const [x, y, z] = [0, 1, 2].map((c) => 0.105 * (Math.cos(a) * u[c] + Math.sin(a) * w[c]));
+        return puff(x - 0.15, y + 0.3, z + 0.14, 0.081);
+      });
+      return join(0.015, ...petals, puff(-0.15, 0.3, 0.15, 0.07));
+    },
+  },
+  headphones: {
+    second: () =>
+      join(
+        0.03,
+        (x, y, z) => Math.max(Math.hypot(Math.hypot(x, y) - 0.35, z + 0.02) - 0.04, -y),
+        both(egg([0.365, -0.01, -0.01], [0.085, 0.135, 0.135])),
+      ),
+  },
+  // a cap, its visor turned a little to one side
+  cap: {
+    second: () =>
+      join(
+        0.02,
+        cut(egg([0, 0.09, -0.015], [0.372, 0.33, 0.34]), under(0.165), 0.04),
+        (x, y, z) => egg([0.05, 0.2, 0.27], [0.24, 0.05, 0.22])(x, y + 0.12 * (z - 0.27), z),
+        egg([0, 0.425, -0.015], [0.045, 0.035, 0.045]),
+      ),
+  },
+  // two tall ears, one with a fold (not the one beside the "!")
+  rabbit: {
+    hood: () =>
+      hood(
+        join(
+          0.02,
+          lock([0.12, 0.22, -0.02], [0.15, 0.4, -0.03], 0.07, 0.088),
+          lock([0.15, 0.4, -0.03], [0.17, 0.55, -0.03], 0.088, 0.055),
+          lock([-0.12, 0.22, -0.02], [-0.16, 0.42, -0.03], 0.07, 0.085),
+          lock([-0.16, 0.42, -0.03], [-0.25, 0.49, 0], 0.085, 0.075),
+          lock([-0.25, 0.49, 0], [-0.36, 0.37, 0.05], 0.075, 0.055),
+        ),
+        0.03,
+      ),
+  },
+  // two feelers with a ball each
+  feelers: {
+    second: () =>
+      both(
+        join(
+          0.02,
+          lock([0.09, 0.25, 0], [0.13, 0.4, 0.01], 0.032, 0.028),
+          lock([0.13, 0.4, 0.01], [0.2, 0.5, 0.02], 0.028, 0.028),
+          puff(0.23, 0.54, 0.02, 0.08),
+        ),
+      ),
+  },
+  // a wreath of leaves
+  wreath: {
+    second: () =>
+      join(
+        0.012,
+        ...Array.from({ length: 13 }, (_, i): Clay => {
+          const a = (i / 13) * Math.PI * 2 + 0.2;
+          const [x, z] = [Math.sin(a), Math.cos(a)];
+          const up = i % 2 ? 0.34 : 0.27;
+          return join(
+            0.03,
+            lock([x * 0.27, 0.19, z * 0.24], [x * 0.33, (0.19 + up) / 2 + 0.01, z * 0.29], 0.036, 0.058),
+            lock([x * 0.33, (0.19 + up) / 2 + 0.01, z * 0.29], [x * 0.37, up + 0.03, z * 0.33], 0.058, 0.018),
+          );
+        }),
+      ),
+  },
+  // goggles pushed up
+  goggles: {
+    second: () => {
+      const near = egg([0, 0.01, 0], HEAD);
+      const strap: Clay = (x, y, z) => Math.hypot(near(x, y, z), 0.75 * (y - 0.19 - 0.12 * z)) - 0.045;
+      return join(0.02, strap, pair(0.112, 0.235, 0.205, [0.115, 0.1, 0.085]));
+    },
+  },
+  // some hair, and glasses
+  glasses: {
+    second: () =>
+      join(
+        0.03,
+        lock([0, 0.28, 0.02], [-0.03, 0.4, 0.02], 0.06, 0.05),
+        lock([-0.03, 0.4, 0.02], [0.05, 0.49, 0.02], 0.05, 0.02),
+        lock([0.03, 0.28, 0.02], [0.12, 0.36, 0.02], 0.055, 0.045),
+        lock([0.12, 0.36, 0.02], [0.21, 0.4, 0.02], 0.045, 0.018),
+        lock([-0.04, 0.28, 0.02], [-0.14, 0.36, 0.02], 0.055, 0.045),
+        lock([-0.14, 0.36, 0.02], [-0.2, 0.43, 0.02], 0.045, 0.018),
+      ),
+  },
+  // a cook's hat
+  cook: {
+    second: () => {
+      const top = Array.from({ length: 7 }, (_, i): Clay => {
+        const a = (i / 7) * Math.PI * 2 + 0.2;
+        return puff(Math.cos(a) * 0.185, 0.43, Math.sin(a) * 0.17 - 0.03, 0.12);
+      });
+      const band: Clay = (x, y, z) => Math.max(Math.hypot(x, z + 0.03) - 0.24, Math.abs(y - 0.28) - 0.11);
+      return join(0.025, band, egg([0, 0.46, -0.03], [0.2, 0.12, 0.19]), ...top);
+    },
+  },
+  // the cap of a mushroom
+  mushroom: {
+    second: () => cut(egg([0, 0.12, -0.02], [0.47, 0.37, 0.43]), under(0.17), 0.08),
+  },
+  axolotl: {},
 };

@@ -15,13 +15,14 @@ import {
   LatheGeometry,
   Shape,
   SphereGeometry,
+  TorusGeometry,
   TubeGeometry,
   Vector2,
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { HOODS, MASK, type Spot, surface } from "./figures-clay";
+import { bare, HOODS, MASK, type Spot, surface } from "./figures-clay";
 
 export const JOINTS = [
   ...["body", "head", "armA", "armB", "handA", "handB", "legA", "legB"],
@@ -77,6 +78,19 @@ const LOOKS: Record<string, Look> = {
   rui: { color: "#eec0cd", light: "#fae6ec", tall: 0.95 },
   bo: { color: "#7da5a3", light: "#bfd7d4", second: "#e8e1d6", wide: 1.1, tall: 1.02 },
   fang: { color: "#6dc0b5", light: "#c2e6e1", second: "#e8f2f1" },
+  // (only in the space, see looks.ts)
+  bow: { color: "#f1e6d8", light: "#fbf5ec", second: "#d992a6", tall: 0.97 },
+  flower: { color: "#b4cfa6", light: "#dcead4", second: "#f6e4ea" },
+  headphones: { color: "#dcc6b4", light: "#f1e5da", second: "#66789e", wide: 1.05 },
+  cap: { color: "#a9bbe6", light: "#dbe3f7", second: "#5f7dbb", tall: 1.02 },
+  rabbit: { color: "#f2dfe5", light: "#e6b3c3", tall: 0.96 },
+  feelers: { color: "#cbdca6", light: "#e8f0d5", second: "#7f9a66", wide: 1.06, tall: 0.96 },
+  wreath: { color: "#c3b6df", light: "#e6e0f3", second: "#74a583" },
+  goggles: { color: "#cfae95", light: "#ecdccf", second: "#7a6c70", wide: 1.06 },
+  glasses: { color: "#97ceb2", light: "#d2ebdf", second: "#5d8f7c", tall: 1.03 },
+  cook: { color: "#9daccb", light: "#d6ddeb", second: "#f7f4ee", wide: 1.08 },
+  mushroom: { color: "#efe7dc", light: "#fbf7f1", second: "#c48c84", tall: 0.96 },
+  axolotl: { color: "#efbfb2", light: "#fae3dc", second: "#d5848f", wide: 1.04 },
 };
 export const KNOWN = Object.keys(LOOKS);
 
@@ -194,13 +208,102 @@ function shaped(name: string, make: () => BufferGeometry) {
   if (!g) clay.set(name, (g = make()));
   return g.clone().translate(0, FACE, 0);
 }
+/** Smaller things somebody wears, besides what is modelled in clay. */
+const WORN: Record<string, (m: Made, l: Look) => void> = {
+  tao: (m) => m.add("head", WHITE, ball([0.115, 0.11, 0.115], [0, FACE + 0.46, -0.02], 18)),
+  mei: (m, l) => {
+    for (const s of [-1, 1]) m.add("head", l.light, ball([0.08, 0.08, 0.03], [s * 0.253, FACE + 0.275, 0.045], 16));
+  },
+  jun: (m, l) => {
+    for (const s of [-1, 1]) {
+      const [from, to]: Spot[] = [
+        [s * 0.205, FACE + 0.26, 0.085],
+        [s * 0.245, FACE + 0.35, 0.035],
+      ];
+      m.add("head", l.light, cord([from, to], 0.032));
+    }
+  },
+  yan: (m, l) => {
+    for (const s of [-1, 1]) m.add("head", l.light, ball([0.055, 0.13, 0.03], [s * 0.468, FACE - 0.1, 0.104], 16));
+  },
+  flower: (m) => m.add("head", "#e9b98a", ball([0.055, 0.055, 0.055], [-0.182, FACE + 0.342, 0.2])),
+  rabbit: (m, l) =>
+    m.add(
+      "head",
+      l.light,
+      ball([0.045, 0.125, 0.03], [0, 0, 0], 16)
+        .rotateZ(-0.13)
+        .translate(0.155, FACE + 0.43, 0.04),
+    ),
+  wreath: (m) => {
+    for (const a of [-0.62, 0.05, 0.75]) {
+      const at: Spot = [Math.sin(a) * 0.285, FACE + 0.225, Math.cos(a) * 0.255];
+      m.add("head", "#f3e3ea", ball([0.045, 0.045, 0.045], at));
+    }
+  },
+  goggles: (m) => {
+    for (const s of [-1, 1])
+      m.add(
+        "head",
+        "#b9dcf0",
+        ball([0.082, 0.068, 0.05], [0, 0, 0], 18)
+          .rotateX(-0.45)
+          .translate(s * 0.112, FACE + 0.25, 0.262),
+      );
+  },
+  glasses: (m) => {
+    const z = glass(EYE[0], EYE[1]) + 0.03;
+    for (const s of [-1, 1])
+      m.add(
+        "head",
+        "#e9b98a",
+        new TorusGeometry(0.094, 0.014, 8, 28).rotateY(s * 0.2).translate(s * EYE[0], FACE + EYE[1], z),
+      );
+  },
+  // three frills at each side
+  axolotl: (m, l) => {
+    for (const s of [-1, 1])
+      for (const [x0, y0, x1, y1, x2, y2] of [
+        [0.24, 0.17, 0.35, 0.29, 0.42, 0.31],
+        [0.3, 0.04, 0.42, 0.08, 0.5, 0.07],
+        [0.29, -0.09, 0.39, -0.12, 0.45, -0.17],
+      ]) {
+        const points: Spot[] = [
+          [s * x0, FACE + y0, -0.04],
+          [s * x1, FACE + y1, -0.04],
+          [s * x2, FACE + y2, -0.03],
+        ];
+        m.add("head", l.second!, mergeGeometries([tube(points, 0.058, 10), ball([0.059, 0.059, 0.059], points[2])]));
+      }
+  },
+  mushroom: (m, l) => {
+    // (dots on the cap, as far out as it is there)
+    for (const [turn, up, r] of [
+      ...[
+        [0.15, 0.62, 0.088],
+        [-0.95, 0.5, 0.07],
+        [1.05, 0.42, 0.075],
+        [-0.4, 1.12, 0.075],
+        [2.4, 0.8, 0.09],
+      ],
+      ...[
+        [-2.2, 0.6, 0.085],
+        [3.3, 0.45, 0.07],
+      ],
+    ]) {
+      const [x, y, z] = [Math.sin(turn) * Math.cos(up), Math.sin(up), Math.cos(turn) * Math.cos(up)];
+      const dot = ball([r, r, 0.022], [0, 0, 0]).rotateX(-up).rotateY(turn);
+      m.add("head", l.light, dot.translate(x * 0.47, FACE + 0.12 + y * 0.37, z * 0.43 - 0.02));
+    }
+  },
+};
 function head(m: Made, figure: string, l: Look) {
   const { hood, second } = HOODS[figure];
   const seen = (y: number) => 0.2 * smooth(FACE + 0.05, FACE - 0.3, y);
   m.add(
     "head",
     l.color,
-    shaped(figure, () => surface(hood())),
+    shaped(hood ? figure : "bare", () => surface((hood ?? bare)())),
     "matt",
     seen,
   );
@@ -210,23 +313,7 @@ function head(m: Made, figure: string, l: Look) {
       l.second!,
       shaped(`${figure} 2`, () => surface(second())),
     );
-  if (figure === "tao") m.add("head", WHITE, ball([0.115, 0.11, 0.115], [0, FACE + 0.46, -0.02], 18));
-  for (const s of [-1, 1]) {
-    if (figure === "mei") m.add("head", l.light, ball([0.08, 0.08, 0.03], [s * 0.253, FACE + 0.275, 0.045], 16));
-    if (figure === "jun")
-      m.add(
-        "head",
-        l.light,
-        cord(
-          [
-            [s * 0.205, FACE + 0.26, 0.085],
-            [s * 0.245, FACE + 0.35, 0.035],
-          ],
-          0.032,
-        ),
-      );
-    if (figure === "yan") m.add("head", l.light, ball([0.055, 0.13, 0.03], [s * 0.468, FACE - 0.1, 0.104], 16));
-  }
+  WORN[figure]?.(m, l);
 
   const [rx, ry, rz] = MASK.r;
   m.add("head", GLASS, ball([rx, ry, rz], [0, FACE + MASK.y, MASK.z], 34), "glass");
