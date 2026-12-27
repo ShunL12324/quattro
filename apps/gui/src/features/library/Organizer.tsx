@@ -67,6 +67,10 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
   }, [inTarget]);
 
   const slot = (name: string) => host.current?.querySelector<HTMLElement>(`[data-doc="${CSS.escape(name)}"]`);
+  const releaseBusy = () => {
+    busyRef.current = false;
+    setBusy(false);
+  };
 
   async function pack(move: boolean) {
     const names = move ? toMove : chosen;
@@ -94,8 +98,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
       // the selection stays, so the boss can change the target or the names and try again
       actions.fail(errorText(e));
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      releaseBusy();
     }
   }
 
@@ -112,8 +115,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
     } catch (e) {
       actions.fail(errorText(e));
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      releaseBusy();
     }
   }
 

@@ -97,7 +97,7 @@ export function FilesTab({ groupId }: { groupId: number }) {
           setEntries((e) => (JSON.stringify(e[d]) === JSON.stringify(list) ? e : { ...e, [d]: list })),
           clearError(d)
         ),
-        (e) => setErrors((prev) => ({ ...prev, [d]: e })),
+        (e: unknown) => setErrors((prev) => ({ ...prev, [d]: e })),
       ),
     [api, groupId, clearError],
   );

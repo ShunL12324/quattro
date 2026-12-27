@@ -449,24 +449,15 @@ export function GraphTab({ groupId }: { groupId: number }) {
           </div>
         )}
 
-        {moreErr ? (
-          <div className="graph-foot">
-            <PaneState text={t("graph.failed")} error={moreErr} onRetry={loadMore} />
-          </div>
-        ) : err && commits.length > 0 ? (
-          <div className="graph-foot">
-            <PaneState text={t("graph.failed")} error={err} onRetry={refresh} />
-          </div>
-        ) : (
-          !err &&
-          hasMore && (
-            <div className="graph-foot">
-              <button type="button" className="btn mini ghost" disabled={loadingMore} onClick={loadMore}>
-                {loadingMore ? t("graph.loadingMore") : t("graph.loadMore")}
-              </button>
-            </div>
-          )
-        )}
+        <GraphFoot
+          err={err}
+          moreErr={moreErr}
+          hasCommits={commits.length > 0}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          onRefresh={refresh}
+          onLoadMore={loadMore}
+        />
       </div>
 
       {menu && (
@@ -487,4 +478,48 @@ export function GraphTab({ groupId }: { groupId: number }) {
       )}
     </>
   );
+}
+
+function GraphFoot({
+  err,
+  moreErr,
+  hasCommits,
+  hasMore,
+  loadingMore,
+  onRefresh,
+  onLoadMore,
+}: {
+  err: unknown;
+  moreErr: unknown;
+  hasCommits: boolean;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onRefresh: () => void;
+  onLoadMore: () => void;
+}) {
+  const { t } = useTranslation(["changes"]);
+  if (moreErr) {
+    return (
+      <div className="graph-foot">
+        <PaneState text={t("graph.failed")} error={moreErr} onRetry={onLoadMore} />
+      </div>
+    );
+  }
+  if (err && hasCommits) {
+    return (
+      <div className="graph-foot">
+        <PaneState text={t("graph.failed")} error={err} onRetry={onRefresh} />
+      </div>
+    );
+  }
+  if (!err && hasMore) {
+    return (
+      <div className="graph-foot">
+        <button type="button" className="btn mini ghost" disabled={loadingMore} onClick={onLoadMore}>
+          {loadingMore ? t("graph.loadingMore") : t("graph.loadMore")}
+        </button>
+      </div>
+    );
+  }
+  return null;
 }
