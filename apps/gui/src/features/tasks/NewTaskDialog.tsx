@@ -100,6 +100,7 @@ export function NewTaskDialog({
 
   return (
     <Dialog
+      name="new-task"
       title={defaultParent ? t("newSubtask") : t("newTask")}
       onClose={onClose}
       foot={
