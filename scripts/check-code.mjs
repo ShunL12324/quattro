@@ -13,37 +13,111 @@ const LONGEST = 800;
 /** Files that were longer when the rule came. A number only goes down; at LONGEST the line goes away. */
 const LONG = {
   "crates/quattro/src/api.rs": 1760,
-  "crates/quattro/src/app.rs": 1988,
-  "crates/quattro/src/changes.rs": 1640,
-  "crates/quattro/src/cli.rs": 2040,
-  "crates/quattro/src/engine/claude.rs": 1710,
-  "crates/quattro/src/engine/codex.rs": 956,
-  "crates/quattro/src/im/mod.rs": 1487,
-  "crates/quattro/src/scheduler.rs": 837,
-  "crates/quattro/src/store.rs": 2577,
   "crates/quattro/src/work.rs": 870,
 };
+
+const engineModules = ["agy", "claude", "codex"];
 
 /**
  * Who may not use what, tests aside. `in` is the start of a path under crates/quattro/src, `not` a
  * name as the code writes it. New ones come with the split of the large files.
  */
 const BORDERS = [
+  ...engineModules.map((engine) => ({
+    in: [`engine/${engine}.rs`, `engine/${engine}/`],
+    peers: engineModules.filter((name) => name !== engine),
+    why: "engine implementations share the engine interface and do not call one another",
+  })),
   {
     in: ["store", "model.rs"],
     not: ["axum", "crate::api", "crate::app", "crate::scheduler"],
     why: "stored data does not know who asks for it or who runs next",
   },
   {
+    in: ["store/schema.rs"],
+    not: ["crate::engine", "crate::cli", "crate::prompts", "crate::remote"],
+    why: "opening and upgrading a database must work independently of engines, commands and paired computers",
+  },
+  {
     in: ["engine/"],
     not: ["axum", "crate::api", "crate::im", "crate::remote"],
     why: "an engine runs turns, wherever the message came from",
   },
+  {
+    in: ["app/"],
+    not: ["axum", "crate::api", "crate::cli"],
+    why: "app actions stay independent of HTTP and CLI layers",
+  },
+  {
+    in: ["changes/"],
+    not: [
+      "axum",
+      "crate::api",
+      "crate::store",
+      "crate::scheduler",
+      "crate::engine",
+      "crate::im",
+      "crate::remote",
+    ],
+    why: "Git inspection reads repositories on disk, not HTTP, storage or turns",
+  },
+  {
+    in: ["cli/"],
+    not: [
+      "axum",
+      "crate::api",
+      "crate::app",
+      "crate::store",
+      "crate::scheduler",
+      "crate::im",
+      "crate::remote",
+    ],
+    // (`crate::engine` is allowed for the names of the engines)
+    why: "the command line talks to the daemon over HTTP and builds no daemon state",
+  },
 ];
+
+// A use tree can name a peer directly, through an alias, or inside nested groups.
+function* enginePeers(code, peers) {
+  const source = code.replace(
+    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^\\'\n])'|\b(?:br|r)(#*)"[\s\S]*?"\1|"(?:\\[\s\S]|[^"\\])*"/g,
+    (literal) => literal.replace(/[^\n]/g, " "),
+  );
+  for (const match of source.matchAll(
+    /\buse\s+([^;]+);|\b(?:super|engine)\s*::\s*(?=(\w+))/g,
+  )) {
+    if (match[2]) {
+      if (peers.includes(match[2]))
+        yield { name: match[2], index: match.index };
+      continue;
+    }
+    const groups = [];
+    let path = [];
+    for (const token of match[1].matchAll(/\w+|[{},]/g)) {
+      const name = token[0];
+      if (name === "{") groups.push(path);
+      else if (name === "}") path = groups.pop() ?? [];
+      else if (name === ",") path = groups.at(-1) ?? [];
+      else {
+        if (peers.includes(name) && ["super", "engine"].includes(path.at(-1))) {
+          yield {
+            name,
+            index: match.index + match[0].indexOf(match[1]) + token.index,
+          };
+        }
+        path = [...path, name];
+      }
+    }
+  }
+}
 
 const problems = [];
 const longNow = new Set();
-const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "*.rs"], { cwd: root })
+const files = execFileSync(
+  "git",
+  ["ls-files", "--cached", "--others", "--exclude-standard", "*.rs"],
+  { cwd: root },
+)
   .toString()
   .split("\n")
   .filter(Boolean);
@@ -55,26 +129,50 @@ for (const file of files) {
   } catch {
     continue; // deleted, not committed yet
   }
-  const code = text.split(/^#\[cfg\(test\)\]\n(?:pub(?:\(\w+\))? )?mod \w+ \{/m)[0];
+  const code = text.split(
+    /^#\[cfg\(test\)\]\n(?:pub(?:\(\w+\))? )?mod \w+ \{/m,
+  )[0];
 
   const lines = code.trimEnd().split("\n").length;
   const most = LONG[file] ?? LONGEST;
-  if (lines > most) problems.push(`${file}: ${lines} lines without its tests, at most ${most}: split it by subject`);
+  if (lines > most)
+    problems.push(
+      `${file}: ${lines} lines without its tests, at most ${most}: split it by subject`,
+    );
   if (file in LONG) {
     longNow.add(file);
     // (a little air, so that not every deleted line asks for a new number)
-    if (lines <= LONGEST) problems.push(`${file}: no longer too long; take it out of LONG in scripts/check-code.mjs`);
+    if (lines <= LONGEST)
+      problems.push(
+        `${file}: no longer too long; take it out of LONG in scripts/check-code.mjs`,
+      );
     else if (lines < most - 50)
-      problems.push(`${file}: now ${lines} lines; lower its number in scripts/check-code.mjs`);
+      problems.push(
+        `${file}: now ${lines} lines; lower its number in scripts/check-code.mjs`,
+      );
   }
 
-  if (!text.startsWith("//!")) problems.push(`${file}: begin with a \`//!\` line that says what it is about`);
+  if (!text.startsWith("//!"))
+    problems.push(
+      `${file}: begin with a \`//!\` line that says what it is about`,
+    );
 
   if (!file.startsWith(daemon)) continue;
-  for (const border of BORDERS.filter((b) => b.in.some((p) => file.slice(daemon.length).startsWith(p)))) {
+  for (const border of BORDERS.filter((b) =>
+    b.in.some((p) => file.slice(daemon.length).startsWith(p)),
+  )) {
+    if (border.peers) {
+      for (const { name, index } of enginePeers(code, border.peers)) {
+        const line = code.slice(0, index).split("\n").length;
+        problems.push(`${file}:${line}: uses ${name}: ${border.why}`);
+      }
+      continue;
+    }
     const used = code.replace(/\/\/.*/g, "");
     // `crate::app`, and `app` in `use crate::{app::App, store}`
-    for (const m of used.matchAll(/(?<![\w:])(axum|crate::(?:\w+|\{[^;]*\}))/g)) {
+    for (const m of used.matchAll(
+      /(?<![\w:])(axum|crate::(?:\w+|\{[^;]*\}))/g,
+    )) {
       const names = m[1].startsWith("crate::{")
         ? [...m[1].matchAll(/[{,]\s*(\w+)/g)].map((x) => `crate::${x[1]}`)
         : [m[1]];
