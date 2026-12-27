@@ -27,14 +27,25 @@ import {
 } from "./api";
 import { atWindow, requestAttention, whenBack } from "./attention";
 import { batched } from "./batch";
-import { cardIndex, stageCards } from "./cards";
+import { stageCards } from "./cards";
 import { pruneDecisionDrafts } from "./decisionDrafts";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { renamed } from "./rename";
+import { EMPTY, findCard, groupChanges, projectCards, type Teammate } from "./store/selectors";
 import { chatName, draftThread, mainOf, projectOf, threadsOf } from "./threads";
-/** Shared empty list for selectors (a stable reference keeps memoized values stable). */
-export const EMPTY: never[] = [];
+
+export {
+  EMPTY,
+  findCard,
+  finishedCards,
+  groupChanges,
+  projectCards,
+  type Teammate,
+  teamOf,
+  workingMembers,
+} from "./store/selectors";
+
 export const CACHED_VIEWS = 4;
 /** Inline attachments in a retained chat belong to its group even while another is open. */
 export const ChatGroup = createContext<number | null>(null);
@@ -454,58 +465,6 @@ function listed(groups: Group[], id: number, patch: (g: Group) => Partial<Group>
   return (Object.keys(next) as (keyof Group)[]).every((k) => next[k] === g[k])
     ? groups
     : groups.map((x) => (x === g ? next : x));
-}
-
-/** The members of a project's chat, or while only a thread of it was opened, the same people as there. */
-export const teamOf = (s: State, project: number): Member[] =>
-  s.members[project] ??
-  (s.active !== null && mainOf(s.groups, s.active) === project ? s.members[s.active] : undefined) ??
-  EMPTY;
-
-/** What changed in the group's folder: its project's, the same for all its threads. */
-export function groupChanges(s: State, chat: number | null) {
-  if (chat === null) return undefined;
-  const id = mainOf(s.groups, chat);
-  const cached = s.changes[id];
-  return cached && s.groups.find((g) => g.id === id)?.cwd === cached.cwd ? cached : undefined;
-}
-
-/** The tasks of a thread; in Headquarters those of the whole project, its open threads' too. */
-export const projectCards = (s: Pick<State, "groups" | "cards">, id: number): Card[] =>
-  s.groups
-    .filter((g) => g.id === id || (g.project === id && !g.closed_at && !g.draft))
-    .flatMap((g) => s.cards[g.id] ?? []);
-
-/** The finished tasks of a chat, the newest first; in Headquarters those of all the project's threads, closed ones too. */
-export const finishedCards = (s: Pick<State, "groups" | "cards">, id: number): Card[] =>
-  stageCards(
-    s.groups.filter((g) => g.id === id || (g.project === id && !g.draft)).flatMap((g) => s.cards[g.id] ?? []),
-    "done",
-  );
-
-/** A card by its number, in whichever thread of the group's project it is (defaults to the open project). */
-export function findCard(
-  s: Pick<State, "groups" | "cards" | "active">,
-  id: number | null,
-  inGroup: number | null = s.active,
-): Card | undefined {
-  if (id === null || inGroup === null) return undefined;
-  const direct = s.cards[inGroup];
-  if (direct) {
-    const hit = cardIndex(direct).get(id);
-    if (hit) return hit;
-  }
-  const project = mainOf(s.groups, inGroup);
-  const host = groupRef(project).host;
-  for (const g of s.groups) {
-    if (g.id === inGroup) continue;
-    if (groupRef(g.id).host !== host) continue;
-    if (g.id !== project && g.project !== project) continue;
-    const cards = s.cards[g.id];
-    const hit = cards ? cardIndex(cards).get(id) : undefined;
-    if (hit) return hit;
-  }
-  return undefined;
 }
 
 async function loadCards(ids: number[]) {
@@ -1461,10 +1420,6 @@ async function notify(groupId: number, m: Message, sound: boolean) {
   await invoke("notify", { notice }).catch(() => undefined);
 }
 
-// ------------------------------------------------------------------ derived
-
-/** A member without what it does at the moment. */
-export type Teammate = Omit<Member, "action" | "activity">;
 const teams = new Map<number, Teammate[]>();
 const sameMate = (a: Teammate, b: Teammate) =>
   a === b ||
@@ -1491,9 +1446,4 @@ export function useHostEpoch(groupId: number): string {
     const host = s.groups.find((g) => g.id === groupId)?.host;
     return host === undefined ? "" : (s.hosts.find((h) => h.id === host)?.since ?? "");
   });
-}
-
-/** Members at work right now, the lead first (the typing row shows them and their current step). */
-export function workingMembers<M extends Teammate>(members: M[]): M[] {
-  return members.filter((m) => m.status === "working").sort((a, b) => Number(b.is_lead) - Number(a.is_lead));
 }
