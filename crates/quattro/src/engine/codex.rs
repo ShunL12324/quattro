@@ -982,18 +982,7 @@ mod tests {
     #[tokio::test]
     async fn what_it_says_between_its_steps_is_kept() {
         let kept = crate::asides::tests::replay("codex", async |mut ctx| {
-            let (out, _requests) = mpsc::unbounded_channel();
-            let srv = Server {
-                out,
-                process: ServerProcess::default(),
-                home: PathBuf::new(),
-                next: AtomicI64::new(1),
-                answers: Mutex::default(),
-                threads: Mutex::default(),
-                loaded: Mutex::default(),
-                turns: AtomicUsize::new(1),
-                alive: AtomicBool::new(true),
-            };
+            let (srv, _requests) = by_hand();
             let (tx, mut rx) = mpsc::unbounded_channel();
             let item = |method: &str, item: Value| {
                 let params = json!({ "threadId": "th", "turnId": "t", "item": item });
@@ -1035,11 +1024,7 @@ mod tests {
     async fn a_failed_post_gets_one_chance_and_only_without_a_receipt() {
         for (posted_before, posted_after) in [(true, true), (false, true), (false, false)] {
             crate::asides::tests::replay("codex", async |ctx| {
-                let (out, mut requests) = mpsc::unbounded_channel::<String>();
-                let srv = Server {
-                    out, process: ServerProcess::default(), home: PathBuf::new(), next: AtomicI64::new(1), answers: Mutex::default(),
-                    threads: Mutex::default(), loaded: Mutex::default(), turns: AtomicUsize::new(1), alive: AtomicBool::new(true),
-                };
+                let (srv, mut requests) = by_hand();
                 let posted = AtomicBool::new(posted_before);
                 let mut ctx = TurnCtx { posted: &|| Ok(posted.load(Ordering::SeqCst)), ..ctx };
                 let (tx, mut events) = mpsc::unbounded_channel();
@@ -1054,7 +1039,7 @@ mod tests {
                     assert_eq!(r["method"], "turn/start");
                     assert!(r["params"]["input"][0]["text"].as_str().unwrap().contains("no message"));
                     posted.store(posted_after, Ordering::SeqCst);
-                    srv.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap().send(Ok(json!({"turn":{"id":"retry"}}))).unwrap();
+                    answer_request(&srv, &r, Ok(json!({"turn":{"id":"retry"}})));
                     tx.send(complete("retry")).unwrap();
                 };
                 let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
@@ -1082,11 +1067,15 @@ mod tests {
         (srv, requests)
     }
 
+    fn answer_request(srv: &Server, request: &Value, result: Result<Value, String>) {
+        let id = request["id"].as_i64().unwrap();
+        srv.answers.lock().unwrap().remove(&id).unwrap().send(result).unwrap();
+    }
+
     /// The next request the server gets, and its answer.
     async fn asked(srv: &Server, requests: &mut mpsc::UnboundedReceiver<String>, answer: Value) -> Value {
         let r = parse_json(&requests.recv().await.unwrap()).unwrap();
-        let tx = srv.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap();
-        tx.send(Ok(answer)).unwrap();
+        answer_request(srv, &r, Ok(answer));
         r
     }
 
@@ -1183,8 +1172,7 @@ mod tests {
                 assert_eq!(r["method"], "turn/steer");
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 assert!(taken.lock().unwrap().is_empty(), "sent, not taken");
-                let answer = srv.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap();
-                answer.send(Err("the turn is over".into())).unwrap();
+                answer_request(&srv, &r, Err("the turn is over".into()));
                 let r = asked(&srv, &mut requests, json!({ "turn": { "id": "next" } })).await;
                 assert_eq!((r["method"].as_str(), taken.lock().unwrap().len()), (Some("turn/start"), 0));
                 say.send(mail(2)).unwrap();
@@ -1207,18 +1195,7 @@ mod tests {
     #[tokio::test]
     async fn a_new_thread_is_reported_with_its_first_turn() {
         crate::asides::tests::replay("codex", async |ctx| {
-            let (out, mut requests) = mpsc::unbounded_channel::<String>();
-            let srv = Server {
-                out,
-                process: ServerProcess::default(),
-                home: PathBuf::new(),
-                next: AtomicI64::new(1),
-                answers: Mutex::default(),
-                threads: Mutex::default(),
-                loaded: Mutex::default(),
-                turns: AtomicUsize::new(1),
-                alive: AtomicBool::new(true),
-            };
+            let (srv, mut requests) = by_hand();
             let reported = Mutex::new(vec![]);
             let started = |id: &str| {
                 let state = std::fs::read_to_string(ctx.home.join("members/1/codex.json")).unwrap();
@@ -1242,8 +1219,7 @@ mod tests {
                         _ => json!({}),
                     };
                     assert!(reported.lock().unwrap().is_empty(), "before it has the message");
-                    let tx = srv.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap();
-                    tx.send(Ok(answer)).unwrap();
+                    answer_request(&srv, &r, Ok(answer));
                     if method == "turn/start" {
                         break;
                     }
