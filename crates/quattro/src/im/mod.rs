@@ -37,8 +37,10 @@ use tokio_util::sync::CancellationToken;
 use self::channel::{Auth, Channel, Inbound};
 use self::login::Login;
 pub use self::login::{begin_login, bind, cancel_login, logout, set_lang, start, status, submit_code};
+#[cfg(test)]
+pub use self::outbox::Pushed;
 use self::outbox::can_push;
-pub use self::outbox::{Pushed, passed_on, push, settle};
+pub use self::outbox::{passed_on, push, settle};
 pub use self::threads::facts_text;
 use crate::app::App;
 use crate::model::{Group, Message};
