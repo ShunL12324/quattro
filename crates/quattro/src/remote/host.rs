@@ -1,7 +1,7 @@
 //! Host side: the LAN listener, the join code and the "allow?" step, the paired devices and what
 //! they may do.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -41,6 +41,8 @@ pub struct Runtime {
     next_request: i64,
     /// device id -> its open connections (by connection id)
     conns: HashMap<i64, HashMap<u64, CancellationToken>>,
+    /// device ids already removed whose relay DB cleanup failed and can be retried
+    pending_forget: HashSet<i64>,
 }
 
 struct On {
@@ -547,20 +549,49 @@ pub fn decide(app: &App, id: i64, allow: bool) -> Result<()> {
 
 /// `DELETE /api/remote/host/devices/{id}`: its token stops working and its connections close now.
 pub fn revoke(app: &App, id: i64) -> Result<()> {
-    let found = app.remote.update(|s| {
-        let n = s.devices.len();
-        s.devices.retain(|d| d.id != id);
-        n != s.devices.len()
-    })?;
-    if !found {
+    let found = app
+        .remote
+        .update_if(|s| {
+            let n = s.devices.len();
+            s.devices.retain(|d| d.id != id);
+            (n != s.devices.len()).then_some(())
+        })?
+        .is_some();
+    let (retry, conns) = {
+        let mut rt = app.remote.host_rt();
+        let conns = rt.conns.remove(&id);
+        let retry = rt.pending_forget.contains(&id);
+        if found {
+            rt.pending_forget.insert(id);
+        }
+        (retry, conns)
+    };
+    if let Some(conns) = conns {
+        conns.values().for_each(CancellationToken::cancel);
+    }
+    if found {
+        changed(app);
+    } else if !retry {
         bail!("no such device");
     }
     app.db().relay_forget(id)?;
-    if let Some(conns) = app.remote.host_rt().conns.remove(&id) {
-        conns.values().for_each(CancellationToken::cancel);
-    }
-    changed(app);
+    app.remote.host_rt().pending_forget.remove(&id);
     Ok(())
+}
+
+/// Checks a device token and registers the connection under one `saved` -> `host_rt` lock
+/// sequence so `revoke` cannot miss a connection that is just opening.
+fn admit_device(remote: &Remote, hashed: &str, conn: &Conn) -> Option<(i64, String, bool)> {
+    let saved = remote.saved();
+    let d = saved.devices.iter().find(|d| d.token_hash == hashed)?;
+    let mut rt = remote.host_rt();
+    if conn.token.is_cancelled() {
+        return None;
+    }
+    let conns = rt.conns.entry(d.id).or_default();
+    let first = conns.is_empty();
+    conns.insert(conn.id, conn.token.clone());
+    Some((d.id, d.name.clone(), first))
 }
 
 // ---------------------------------------------------------------- what a device may do
@@ -579,31 +610,25 @@ async fn require_device(
         .and_then(|v| v.strip_prefix("Bearer "))
         .unwrap_or("");
     let hashed = super::hash(token);
-    let found = app.remote.saved().devices.iter().find(|d| d.token_hash == hashed).map(|d| (d.id, d.name.clone()));
-    let Some((device, name)) = found else {
-        return closing(refuse(
-            StatusCode::UNAUTHORIZED,
-            "unauthorized",
-            "this computer is not paired (or was removed)",
-        ));
+    let unauth =
+        || closing(refuse(StatusCode::UNAUTHORIZED, "unauthorized", "this computer is not paired (or was removed)"));
+    let Some((device, name, first)) = admit_device(&app.remote, &hashed, &conn) else {
+        return unauth();
     };
     conn.known();
-    let first = {
-        let mut rt = app.remote.host_rt();
-        let conns = rt.conns.entry(device).or_default();
-        let first = conns.is_empty();
-        conns.insert(conn.id, conn.token.clone());
-        first
-    };
     if first {
         changed(&app);
     }
     let mut req = req;
     req.extensions_mut().insert(FromDevice { id: device, name });
-    match as_boss(req).await {
-        Ok(req) => next.run(req).await,
-        Err(resp) => resp,
+    let req = match as_boss(req).await {
+        Ok(req) => req,
+        Err(resp) => return resp,
+    };
+    if conn.token.is_cancelled() {
+        return unauth();
     }
+    next.run(req).await
 }
 
 /// What a paired computer may do: (method, route) of the daemon's API. Everything else is refused,
@@ -1159,5 +1184,108 @@ soft, flat"
         for (m, r) in [(&get, "/api/groups"), (&patch, "/api/groups/{g}"), (&post, "/api/groups/{g}/messages")] {
             assert!(allowed(m, r), "{m} {r}");
         }
+    }
+
+    #[test]
+    fn revoke_closes_live_stream_even_if_relay_cleanup_fails_and_allows_retry() {
+        with_pair(async |pair| {
+            let item = json!({"from_group": "g", "to_group": "g", "lead": "lead", "text": "held"});
+            pair.host.db().relay_hold(1, &item).unwrap();
+            assert!(pair.host.remote.device_online(1));
+
+            // Simulate a database failure during relay_forget.
+            let db = rusqlite::Connection::open(pair.host.cfg.home.join("db")).unwrap();
+            db.execute(
+                "CREATE TRIGGER fail_relay_delete BEFORE DELETE ON relay_out \
+                 BEGIN SELECT RAISE(ABORT, 'simulated db failure'); END",
+                [],
+            )
+            .unwrap();
+
+            let err = revoke(&pair.host, 1).unwrap_err();
+            assert!(format!("{err:#}").contains("simulated db failure"), "{err:#}");
+
+            // Despite the cleanup error, the active event stream is closed right away.
+            assert!(!pair.host.remote.device_online(1));
+            tokio::time::timeout(Duration::from_secs(10), async {
+                loop {
+                    let hosts = super::super::guest::list(&pair.guest);
+                    if hosts[0]["state"] == "failed" && hosts[0]["error"] == "revoked" {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            })
+            .await
+            .unwrap();
+            assert!(!pair.host.db().relay_held(1).unwrap().is_empty());
+
+            // Clearing the DB error allows retrying revoke to finish relay cleanup.
+            db.execute("DROP TRIGGER fail_relay_delete", []).unwrap();
+            revoke(&pair.host, 1).unwrap();
+            assert!(pair.host.db().relay_held(1).unwrap().is_empty());
+            assert!(revoke(&pair.host, 1).is_err());
+        });
+    }
+
+    #[test]
+    fn revoke_cancels_connection_being_admitted_concurrently() {
+        use crate::app::Config;
+        use crate::store::Store;
+
+        let home = tempfile::tempdir().unwrap();
+        let cfg = Config {
+            home: home.path().to_path_buf(),
+            port: 0,
+            max_running: 1,
+            bin: Default::default(),
+            token: "local".into(),
+        };
+        let app = App::new(cfg, Store::memory());
+        let hashed = super::super::hash("tok");
+        app.remote
+            .update(|s| {
+                s.devices.push(Device {
+                    id: 1,
+                    name: "pc".into(),
+                    os: "windows".into(),
+                    token_hash: hashed.clone(),
+                    paired_at: now(),
+                    last_seen: None,
+                })
+            })
+            .unwrap();
+
+        let conn = Conn {
+            id: 42,
+            addr: "127.0.0.1:12345".parse().unwrap(),
+            token: CancellationToken::new(),
+            unauth: Arc::default(),
+        };
+
+        // Hold host_rt while a connection is mid-admission; revoke must wait and cancel it.
+        let hold_rt = app.remote.host_rt();
+        std::thread::scope(|s| {
+            let app_a = app.clone();
+            let hashed_a = hashed.clone();
+            let conn_a = conn.clone();
+            let admit = s.spawn(move || admit_device(&app_a.remote, &hashed_a, &conn_a));
+
+            while app.remote.saved.try_lock().is_ok() {
+                std::thread::yield_now();
+            }
+
+            let app_b = app.clone();
+            let rev = s.spawn(move || revoke(&app_b, 1));
+            std::thread::sleep(Duration::from_millis(15));
+            drop(hold_rt);
+
+            assert!(admit.join().unwrap().is_some());
+            rev.join().unwrap().unwrap();
+        });
+
+        assert!(conn.token.is_cancelled());
+        assert!(!app.remote.device_online(1));
+        assert!(admit_device(&app.remote, &hashed, &conn).is_none());
     }
 }
