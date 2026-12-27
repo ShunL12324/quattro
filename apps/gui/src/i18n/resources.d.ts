@@ -691,7 +691,7 @@ export interface Resources {
       "none": "Off";
       "minimal": "Min";
       "low": "Low";
-      "medium": "Med";
+      "medium": "Medium";
       "high": "High";
       "xhigh": "X-High";
       "max": "Max";
@@ -1287,9 +1287,9 @@ export interface Resources {
       "dark": "Dark";
       "light": "Light";
       "uiSize": "UI font size";
-      "uiSizeHelp": "Scale sidebar, panels and controls ({{min}}–{{max}} px, default {{def}} px)";
+      "uiSizeHelp": "Scale sidebar, panels and controls ({{min}}–⁠{{max}} px, default {{def}} px)";
       "chatSize": "Chat message font size";
-      "chatSizeHelp": "Scale message bodies, markdown and code in chat ({{min}}–{{max}} px, default {{def}} px)";
+      "chatSizeHelp": "Scale message bodies, markdown and code in chat ({{min}}–⁠{{max}} px, default {{def}} px)";
       "decreaseSize": "Decrease {{label}}";
       "increaseSize": "Increase {{label}}";
       "resetSize": "Reset {{label}} to default ({{px}} px)";

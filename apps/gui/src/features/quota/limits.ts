@@ -2,13 +2,14 @@
 // member's engine is used up.
 import { currentLocale } from "../../i18n";
 import { type Engine } from "../../lib/api";
+import { hhmm } from "../../lib/format";
 import { useStore } from "../../lib/store";
 
 /** When a window resets: "22:30" today, "周一 08:00" within a week, "12/22 08:00" after that. */
 export function resetText(iso: string, now = Date.now()) {
   const at = new Date(iso);
   const locale = currentLocale();
-  const time = at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  const time = hhmm(iso);
   const days = (at.getTime() - now) / 86_400_000;
   if (days < 1 && at.getDate() === new Date(now).getDate()) return time;
   if (days < 6) return `${at.toLocaleDateString(locale, { weekday: "short" })} ${time}`;

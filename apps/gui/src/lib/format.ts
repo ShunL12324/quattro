@@ -19,7 +19,7 @@ function fmt(): Formatters {
   if (!f) {
     f = {
       hhmm: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hour12: false }),
-      full: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
+      full: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hour12: false }),
       md: new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }),
       ymd: new Intl.DateTimeFormat(locale, { year: "numeric", month: "long", day: "numeric" }),
       short: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" }),
