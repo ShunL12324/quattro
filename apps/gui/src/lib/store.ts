@@ -28,7 +28,6 @@ import {
   viewImages,
 } from "./store/views";
 
-export type { PanelTab, SettingsSection } from "./model/navigation";
 export { liveKey } from "./store/merge";
 export { threadToOpen } from "./store/navigation";
 export {
