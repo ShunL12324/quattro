@@ -227,7 +227,7 @@ export function filterSearchHits(
 export function findTextRanges(row: HTMLElement, lowerTerm: string): Range[] {
   if (!lowerTerm) return [];
   const ranges: Range[] = [];
-  for (const el of row.querySelectorAll(".by b, .text, .decision")) {
+  for (const el of row.querySelectorAll(".by b, .rp-title b, .text, .decision")) {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = (node.nodeValue ?? "").toLowerCase();
@@ -258,7 +258,7 @@ export function applyFindHighlights(
   }
   const allRanges: Range[] = [];
   const activeRanges: Range[] = [];
-  for (const row of stream.querySelectorAll<HTMLElement>(".message[id]")) {
+  for (const row of stream.querySelectorAll<HTMLElement>(".message[id], .rp-between[id]")) {
     const prefix = `g${groupId}-m`;
     if (!row.id.startsWith(prefix)) continue;
     const id = Number(row.id.slice(prefix.length));
