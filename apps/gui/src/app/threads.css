@@ -77,7 +77,7 @@
     margin-bottom: var(--u1);
   }
 
-  .thread-list [data-part="done"] .quiet-line + .thread-row {
+  .thread-list [data-part="closed"] .quiet-line + .thread-row {
     margin-top: var(--u2);
   }
 
@@ -125,11 +125,6 @@
     }
   }
 
-  .thread-row.inset {
-    width: calc(100% - var(--u6));
-    margin-left: var(--u6);
-  }
-
   .thread-top,
   .thread-last {
     display: flex;
@@ -163,9 +158,27 @@
     color: var(--muted);
   }
 
-  .thread-row .thread-last[data-need="ask"],
+  /* what holds a thread up: its state in its colour, then the words */
+  .thread-state-word {
+    flex: none;
+  }
+
+  .thread-last[data-need] > .clip {
+    color: var(--muted);
+  }
+
+  .thread-last[data-need="ask"] > .thread-state-word,
   .thread-call {
     color: var(--warn);
+  }
+
+  .thread-last[data-need="failed"] > .thread-state-word {
+    color: var(--bad);
+  }
+
+  /* nobody goes on with it: its name steps back */
+  .thread-row.at-rest:not(.unread, .selected, :hover) .thread-title {
+    color: var(--muted);
   }
 
   .thread-call,
