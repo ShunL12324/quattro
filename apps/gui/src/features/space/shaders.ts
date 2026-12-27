@@ -33,7 +33,7 @@ interface SoftUniforms {
 }
 export type Flat<U extends { [K in keyof U]: IUniform } = SoftUniforms> = Mesh<PlaneGeometry, UniformShader<U>>;
 /** Shared by all that lies flat; never disposed with one of them. */
-export const flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
 const OUT = "\n#include <colorspace_fragment>\n";
 // (a little noise, or a large soft gradient shows its steps)

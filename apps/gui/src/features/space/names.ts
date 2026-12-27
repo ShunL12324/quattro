@@ -765,7 +765,7 @@ export class Names {
 }
 
 /** What the boss has to know of now: it is in words at the edge of the picture. */
-export const NOW: Is[] = ["ask", "bad", "run", "handed"];
+const NOW: Is[] = ["ask", "bad", "run", "handed"];
 /** What is said of a step under its name: who does what there, or what it needs. */
 function saidOf(s: Step, thread: number, say: Say): Bit[] {
   if (!NOW.includes(s.is)) return s.who && s.id !== PAST ? [["span", shownName(s.who)]] : [];

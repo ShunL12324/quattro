@@ -189,7 +189,7 @@ export const ASIDE = 12;
 /** Free beside the map, in pixels. */
 export const MARGIN = 14;
 /** How much of a length into the depth is seen. */
-export const SEEN = Math.sin(PITCH);
+const SEEN = Math.sin(PITCH);
 
 /** How far up the floor somebody at a place of full size reaches, as the eye sees it. `row`: 0 the nearest, 1 the farthest, seen flatter. */
 const tallAt = (row: number) => 180 / Math.tan(PITCH + 0.32 * (0.5 - row));

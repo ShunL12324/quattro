@@ -11,7 +11,7 @@ export interface Scene {
 }
 
 /** The time in the scenes: Friday, ten in the morning. */
-export const NOW = Date.parse("2026-01-09T10:00:00Z");
+const NOW = Date.parse("2026-01-09T10:00:00Z");
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 type Step = Partial<Card> & Pick<Card, "id" | "title">;
