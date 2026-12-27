@@ -1,4 +1,4 @@
-// `pnpm check:dead` (part of `pnpm check:full`): runs Knip to catch unused files, dependencies,
+// `pnpm check:dead` (part of `pnpm check`): runs Knip to catch unused files, dependencies,
 // exports and exported types, enforced through a shrink-only baseline (`knip-baseline.json`).
 // Any new unused item fails; any baselined item that has been cleared also fails until removed
 // (`node scripts/check-knip.mjs --prune`), so the baseline can only shrink.

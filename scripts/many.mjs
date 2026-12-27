@@ -59,6 +59,7 @@ async function main() {
 
   // -------------------------------------------------------------- the sessions
   let api;
+  let say;
   let ending = false;
   const sessions = new Map();
   const heard = []; // [member id, text], every message a session was given
@@ -133,7 +134,7 @@ async function main() {
   let db;
   const stop = new AbortController();
   let windows = [];
-  let ok = false;
+  let ok;
 
   try {
     servers = [
@@ -207,13 +208,13 @@ async function main() {
     const groups = [];
     const sent = []; // [message id, marker]
     let marker = 0;
-    async function say(group, sender) {
+    say = async (group, sender) => {
       const g = groups.find((x) => x.id === Number(group));
       const to = g.names.filter((n) => n !== sender)[Math.floor(Math.random() * (g.names.length - 1))];
       const mark = `mark-${++marker}-`;
       const m = await api("POST", `/groups/${g.id}/messages`, { sender, text: `@${to} ${mark} ${"some words about the work ".repeat(8)}` }, sender ? "a member posts" : "the boss posts");
       sent.push([m.id, mark]);
-    }
+    };
     const claude = { engine: "claude" };
     for (let left = MEMBERS; left > 0; left -= 10) {
       const g = await api("POST", "/groups", { name: `p${groups.length}`, cwd: repo, lead: claude });

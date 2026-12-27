@@ -1,7 +1,7 @@
 {
   "scripts/heavy.mjs": {
     "no-promise-executor-return": {
-      "count": 2
+      "count": 1
     }
   },
   "scripts/many.mjs": {
@@ -9,9 +9,6 @@
       "count": 1
     },
     "no-unmodified-loop-condition": {
-      "count": 1
-    },
-    "prefer-const": {
       "count": 1
     }
   },
