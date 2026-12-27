@@ -1,6 +1,6 @@
 //! Changes one line of the settings file people edit by hand (`<home>/settings.json`): which script
 //! reports an engine's usage. For `quattro usage set` and the desktop app, which has this same file
-//! as a module (apps/gui/src-tauri/src/settings.rs); the daemon only reads it (crate::usage).
+//! as a module (apps/gui/src-tauri/src/settings.rs); the daemon only reads it (crate::engine::usage).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

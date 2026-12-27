@@ -69,7 +69,7 @@ pub(super) fn process_alive(pid: u64) -> bool {
     }
     #[cfg(not(windows))]
     {
-        crate::start::blocking("kill").args(["-0", &pid.to_string()]).status().is_ok_and(|s| s.success())
+        crate::daemon::start::blocking("kill").args(["-0", &pid.to_string()]).status().is_ok_and(|s| s.success())
     }
 }
 

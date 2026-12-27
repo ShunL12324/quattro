@@ -107,7 +107,7 @@ fn format_thread(t: &Value) -> String {
 pub(super) fn say_beside(c: &Client, path: &str) {
     let beside: Vec<String> = c.json("GET", path, None).unwrap_or_default();
     if !beside.is_empty() {
-        println!("{}\n{}", crate::prompts::BESIDE, beside.join("\n"));
+        println!("{}\n{}", crate::work::prompts::BESIDE, beside.join("\n"));
     }
 }
 

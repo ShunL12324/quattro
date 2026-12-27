@@ -90,14 +90,14 @@ async fn start(home: &Path, path: &str) -> Result<Arc<Server>> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| anyhow!("no randomness for the codex token: {e}"))?;
     let token: String = crate::text::hex(&bytes);
-    crate::auth::write_private(&token_file(home), token.as_bytes())?;
+    crate::daemon::auth::write_private(&token_file(home), token.as_bytes())?;
     let log = std::fs::File::create(home.join("codex-server.log"))?;
     let launch = crate::engine::launch::get("codex");
     let mut cmd = launch
         .command("codex", server_args(&format!("ws://127.0.0.1:{port}"), &token_file(home), launch.engine_args()))
         .await;
     cmd.env("PATH", path).stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
-    crate::start::own_group(&mut cmd);
+    crate::daemon::start::own_group(&mut cmd);
     let mut child = cmd.spawn().context("starting codex app-server (is Codex installed and on PATH?)")?;
     let pid = child.id().context("codex app-server exited at once")?;
     let process = ServerProcess { pid, started: process_start(pid) };
@@ -244,13 +244,13 @@ async fn end_process(process: ServerProcess) {
     let pid = process.pid;
     #[cfg(windows)]
     let mut cmd = {
-        let mut c = crate::start::program("taskkill");
+        let mut c = crate::daemon::start::program("taskkill");
         c.args(["/PID", &pid.to_string(), "/T", "/F"]);
         c
     };
     #[cfg(not(windows))]
     let mut cmd = {
-        let mut c = crate::start::program("kill");
+        let mut c = crate::daemon::start::program("kill");
         c.arg(pid.to_string());
         c
     };
@@ -278,7 +278,7 @@ impl Server {
                 let _ = self.out.send(answer.to_string());
             }
             // the account's usage allowance (pushed after each model response, with no thread):
-            // to every turn followed, which reports it (crate::quota)
+            // to every turn followed, which reports it (crate::engine::quota)
             (None, Some("account/rateLimits/updated")) => {
                 for tx in self.threads.lock().unwrap_or_else(PoisonError::into_inner).values() {
                     let _ = tx.send(v.clone());

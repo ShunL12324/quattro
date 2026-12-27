@@ -195,7 +195,7 @@ impl Remote {
         }
         let bytes = serde_json::to_vec_pretty(&next)?;
         std::fs::create_dir_all(&self.dir)?;
-        crate::auth::write_private(&self.dir.join("state.json"), &bytes)?;
+        crate::daemon::auth::write_private(&self.dir.join("state.json"), &bytes)?;
         st.saved = next;
         Ok(out)
     }
@@ -256,7 +256,7 @@ pub fn machine_name() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
         let from_cmd = |cmd: &str, args: &[&str]| {
-            crate::start::blocking(cmd)
+            crate::daemon::start::blocking(cmd)
                 .args(args)
                 .output()
                 .ok()

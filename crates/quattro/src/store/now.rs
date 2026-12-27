@@ -1,4 +1,4 @@
-//! What "Right now" (crate::right_now) reads: who is at work on what, how long tasks took, and who
+//! What "Right now" (crate::work::right_now) reads: who is at work on what, how long tasks took, and who
 //! woke whom.
 
 use anyhow::Result;

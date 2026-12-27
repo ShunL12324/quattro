@@ -31,7 +31,7 @@ use tokio_stream::wrappers::BroadcastStream;
 
 use crate::app::App;
 use crate::model::{Event, Group};
-use crate::prompts::{self, Vars};
+use crate::work::prompts::{self, Vars};
 
 pub(super) type AppState = State<Arc<App>>;
 pub(crate) type ApiResult<T = Json<Value>> = Result<T, ApiError>;
@@ -64,7 +64,7 @@ impl IntoResponse for ApiError {
 /// Hands this daemon over to a newer version (the desktop app asks when it finds an older daemon
 /// running after an update): the running turns are left to the new daemon, which follows them on
 /// (Claude Code and Codex run outside the daemon; an Antigravity turn has to end here first:
-/// crate::handover), then this daemon exits and the app starts the new one. Sessions are kept by
+/// crate::daemon::handover), then this daemon exits and the app starts the new one. Sessions are kept by
 /// id, so conversations carry on there; what arrives meanwhile waits in the database for it.
 async fn handover(State(app): AppState) -> ApiResult {
     let running = app.hand_over();
@@ -91,7 +91,7 @@ async fn health(State(app): AppState) -> Json<Value> {
     Json(json!({
         "ok": true,
         "version": env!("CARGO_PKG_VERSION"),
-        "home": crate::leftovers::owner(&app.cfg.home),
+        "home": crate::runtime::leftovers::owner(&app.cfg.home),
         "draining": app.draining(),
         "waits_for": app.handover.waits_for(),
     }))
@@ -113,7 +113,7 @@ pub(super) fn ok<T: serde::Serialize>(v: T) -> ApiResult {
 pub const MESSAGE_LIMIT: usize = 2 << 20;
 
 pub(crate) fn message_too_large() -> Response {
-    crate::auth::refuse(
+    crate::daemon::auth::refuse(
         StatusCode::PAYLOAD_TOO_LARGE,
         "message_too_large",
         "Message exceeds 2 MiB. Send the content as an attachment.",
@@ -128,8 +128,8 @@ async fn message_limit_response(res: Response) -> Response {
 pub fn router(app: Arc<App>) -> Router {
     routes(&app)
         // the token check runs inside CORS: a preflight is answered without it
-        .layer(axum::middleware::from_fn_with_state(app.clone(), crate::auth::require))
-        .layer(crate::auth::cors())
+        .layer(axum::middleware::from_fn_with_state(app.clone(), crate::daemon::auth::require))
+        .layer(crate::daemon::auth::cors())
         .with_state(app)
 }
 
@@ -145,8 +145,11 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/health", get(health))
         .route("/api/events", get(events))
         .route("/api/handover", post(handover))
-        .route("/api/handover/now", post(crate::handover::now))
-        .route("/api/pause", get(crate::pause::show).post(crate::pause::begin).delete(crate::pause::end))
+        .route("/api/handover/now", post(crate::daemon::handover::now))
+        .route(
+            "/api/pause",
+            get(crate::daemon::pause::show).post(crate::daemon::pause::begin).delete(crate::daemon::pause::end),
+        )
         .route("/api/hooks/claude", post(claude_hook))
         .route("/api/im", get(im_status))
         .route("/api/im/{id}", axum::routing::patch(im_patch))
@@ -362,7 +365,7 @@ async fn guide(
     };
     let topics: Vec<&str> = prompts::GUIDES.iter().map(|(t, _)| *t).collect();
     if topic == "usage" {
-        return Ok(prompts::usage_guide(&crate::usage::file(&app.cfg.home)));
+        return Ok(prompts::usage_guide(&crate::engine::usage::file(&app.cfg.home)));
     }
     let scratch = app.scratch_dir(member.id).to_string_lossy().replace('\\', "/");
     prompts::guide(&Vars { member: &member, group: &g, scratch: &scratch }, &topic)

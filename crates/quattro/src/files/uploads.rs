@@ -15,7 +15,7 @@ where
 {
     let (mut temp, size) = stage_body(dir, stream, None).await?;
     loop {
-        let path = dir.join(crate::attachments::stored_name(name));
+        let path = dir.join(crate::files::attachments::stored_name(name));
         match temp.persist_noclobber(&path) {
             Ok(()) => return Ok((path, size)),
             Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {

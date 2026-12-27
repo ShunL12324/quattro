@@ -24,7 +24,7 @@ use super::code::Code;
 use super::tls::{self, Identity};
 use super::{Device, Remote, SERVICE, lan, machine_name, port};
 use crate::app::App;
-use crate::auth::refuse;
+use crate::daemon::auth::refuse;
 use crate::model::{BOSS, Event, now};
 
 /// How long a join code works, how often a wrong one may be tried, how long the boss has to allow.
@@ -940,7 +940,7 @@ pub(crate) mod tests {
             use crate::remote::relay;
             let (guest, host) = (&pair.guest, &pair.host);
             let group = guest.db().find_group("g").unwrap();
-            let dir = crate::attachments::dir(std::path::Path::new(&group.cwd));
+            let dir = crate::files::attachments::dir(std::path::Path::new(&group.cwd));
             std::fs::create_dir_all(&dir).unwrap();
             let path = dir.join("20260101-000000000-large.mp4");
             use std::io::{Seek, Write};

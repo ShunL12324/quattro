@@ -84,7 +84,7 @@ fn failed_recently(c: &Cache, engine: &str) -> Option<String> {
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
 fn with<T>(f: impl FnOnce(&mut Cache) -> T) -> T {
-    f(crate::lock::lock(&CACHE).get_or_insert_with(Cache::default))
+    f(crate::daemon::lock::lock(&CACHE).get_or_insert_with(Cache::default))
 }
 
 /// Loads the saved lists and keeps every engine's list fresh for the daemon's lifetime.
@@ -154,7 +154,9 @@ async fn fetch(engine: Engine) -> Result<Vec<ModelInfo>> {
     fetch_with(engine.name(), async {
         match timed_probe(engine).await {
             // Not found: it may have been installed since the PATH was worked out.
-            Err(e) if missing(&format!("{e:#}")) && crate::user_path::renew().await => timed_probe(engine).await,
+            Err(e) if missing(&format!("{e:#}")) && crate::runtime::user_path::renew().await => {
+                timed_probe(engine).await
+            }
             r => r,
         }
     })
@@ -490,7 +492,7 @@ mod tests {
 
     #[tokio::test]
     async fn timing_out_usage_stops_the_wrapped_child() {
-        use crate::start;
+        use crate::daemon::start;
         use std::time::Duration;
         use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
         use tokio::time::{sleep, timeout};

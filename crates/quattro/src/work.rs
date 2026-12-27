@@ -13,6 +13,15 @@
 //! ([`HELD`]): it comes along with the next thing that wakes them, or wakes them itself then. So
 //! nothing said to somebody is lost, whatever it was called.
 
+pub(crate) mod alerts;
+pub(crate) mod desk;
+pub(crate) mod fork;
+pub(crate) mod kept;
+pub(crate) mod plan;
+pub(crate) mod prompts;
+pub(crate) mod right_now;
+pub(crate) mod waiting;
+
 mod at_hand;
 mod ending;
 mod routing;
@@ -248,7 +257,7 @@ mod tests {
             (who, run, db.lead(d.main).unwrap())
         };
         for _ in 0..2 {
-            crate::waiting::after_turn(&d.app, d.thread, Some((who.id, run.id)));
+            crate::work::waiting::after_turn(&d.app, d.thread, Some((who.id, run.id)));
             let db = d.app.db();
             let hq_notes = db.pending(hq.id).unwrap();
             assert_eq!(hq_notes.len(), 1);
@@ -269,7 +278,7 @@ mod tests {
                 db.finish_run(run.id, "ok", None).unwrap();
                 (m.id, run.id)
             };
-            crate::waiting::after_turn(&self.app, self.thread, Some(ended));
+            crate::work::waiting::after_turn(&self.app, self.thread, Some(ended));
         }
 
         fn begun(&self, who: &str) -> i64 {

@@ -819,7 +819,7 @@ target/
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("kept.txt"), "kept").unwrap();
         let link = tree.join("node_modules").join("linked");
-        let made = crate::start::blocking("cmd")
+        let made = crate::daemon::start::blocking("cmd")
             .args(["/c", "mklink", "/J", link.to_str().unwrap(), outside.to_str().unwrap()])
             .output()
             .unwrap();
@@ -857,7 +857,7 @@ target/
         p.init();
         let tree = p.tree();
         commit(&tree, "delivered");
-        let mut shell = crate::start::blocking("cmd")
+        let mut shell = crate::daemon::start::blocking("cmd")
             .args(["/c", "pause"])
             .current_dir(&tree)
             .stdin(std::process::Stdio::piped())

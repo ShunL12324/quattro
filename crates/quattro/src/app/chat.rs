@@ -138,7 +138,7 @@ impl App {
         // paused: it waits like everything else
         let paused = self.db().paused_since(group_id).is_ok_and(|p| p.is_some());
         if paused {
-            return crate::pause::said(self);
+            return crate::daemon::pause::said(self);
         }
         for &id in member_ids {
             let target = {
@@ -155,7 +155,7 @@ impl App {
                 let ids: Vec<i64> = messages.iter().map(|m| m.id).collect();
                 let upto = db.max_message_id(group_id)?;
                 db.claim_ids(id, run_id, &ids)?;
-                let mail = crate::engine::Mail { text: crate::prompts::live(&messages), ids: ids.clone(), upto };
+                let mail = crate::engine::Mail { text: crate::work::prompts::live(&messages), ids: ids.clone(), upto };
                 if tx.send(mail).is_err() {
                     db.unclaim_ids(run_id, &ids)?;
                 }
@@ -219,7 +219,7 @@ impl App {
         self.notify(group_id, notice, &[]);
     }
 
-    /// A note for the group's lead only, which wakes it (crate::alerts).
+    /// A note for the group's lead only, which wakes it (crate::work::alerts).
     pub fn note_to_lead(&self, group_id: i64, text: &str) {
         let lead = match self.db().lead(group_id) {
             Ok(l) => l.name,
@@ -285,7 +285,7 @@ impl App {
         // copies, before a decision's prompt is taken from it (the app renders the prompt)
         if !extra.remote {
             let cwd = self.db().group(group_id)?.cwd;
-            text = crate::attachments::embed(&text, std::path::Path::new(&cwd))?;
+            text = crate::files::attachments::embed(&text, std::path::Path::new(&cwd))?;
         }
         // a decision with options: the lead's text is the prompt, the options are added for apps
         // and channels that show only the text
@@ -402,7 +402,7 @@ impl App {
         if let Some(message) = outcome.moved {
             self.emit(Event::Message { group_id: message.group_id, message });
         }
-        // a note is for its members only: the app never shows it (crate::alerts)
+        // a note is for its members only: the app never shows it (crate::work::alerts)
         if !note {
             self.emit(Event::Message { group_id, message: outcome.msg.clone() });
         }
@@ -467,7 +467,7 @@ fn check_post_access(db: &Store, group_id: i64, sender: &str, extra: &MessageExt
     // a paired computer's message names only files it already sent here
     if extra.remote {
         let cwd = db.group(group_id)?.cwd;
-        crate::attachments::check_own(&extra.attachments, std::path::Path::new(&cwd))?;
+        crate::files::attachments::check_own(&extra.attachments, std::path::Path::new(&cwd))?;
     }
     let members = db.members(group_id)?;
     if sender != BOSS && sender != SYSTEM && !members.iter().any(|m| m.name == sender) {

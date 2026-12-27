@@ -1,6 +1,6 @@
 //! Checks that passed, by the exact content they passed on: `quattro heavy` says so instead of running
 //! the same check on the same files again, whoever asks and in whichever worktree. Failures are kept
-//! beside them, for whoever looks at the work (crate::facts).
+//! beside them, for whoever looks at the work (crate::checks::facts).
 //!
 //! The content is every file git would commit now, changed and new ones included, as one tree. What git
 //! ignores (installed packages, build output) and the tools themselves are not in it: `--again` is for those.
@@ -20,7 +20,7 @@ const KEPT: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Pass {
     pub member: String,
-    /// The command in a few words (crate::leftovers::brief).
+    /// The command in a few words (crate::runtime::leftovers::brief).
     pub what: String,
     /// When it ended, and how long it took (seconds).
     pub at: i64,
@@ -46,7 +46,8 @@ impl Check {
     /// `None` for a command that is no check, or outside a git repository.
     pub fn of(home: &Path, dir: &Path, cmd: &[String]) -> Option<Self> {
         // (a worktree has no settings of its own: the project's)
-        let named = || is_named(cmd, &crate::project::Project::of(&main_folder(dir).unwrap_or_default()).checks);
+        let named =
+            || is_named(cmd, &crate::checks::project::Project::of(&main_folder(dir).unwrap_or_default()).checks);
         if !is_check(cmd) && !named() {
             return None;
         }
@@ -148,9 +149,9 @@ pub fn tree(dir: &Path) -> Option<String> {
     content(dir).map(|(tree, _)| tree)
 }
 
-/// A command in a few words (crate::leftovers::brief); of checks in a shell, the checks.
+/// A command in a few words (crate::runtime::leftovers::brief); of checks in a shell, the checks.
 pub fn brief(program: &str, args: &[String]) -> String {
-    let words = |cmd: &[String]| crate::leftovers::brief(&cmd[0], &cmd[1..]);
+    let words = |cmd: &[String]| crate::runtime::leftovers::brief(&cmd[0], &cmd[1..]);
     let cmd: Vec<String> = std::iter::once(program.to_string()).chain(args.iter().cloned()).collect();
     match args.last() {
         Some(script) if script.contains(' ') && is_check(&cmd) => {
@@ -261,7 +262,7 @@ fn stays_inside(args: &[&str]) -> bool {
 }
 
 fn git(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Result<String> {
-    let mut cmd = crate::start::blocking("git");
+    let mut cmd = crate::daemon::start::blocking("git");
     cmd.current_dir(dir).envs(env.iter().copied()).args(args);
     let out = cmd.output()?;
     ensure!(out.status.success(), "git {}: {}", args[0], String::from_utf8_lossy(&out.stderr));

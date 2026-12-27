@@ -52,7 +52,7 @@ pub struct Waiting {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cause {
     Boss,
-    /// It holds up the switch to a newer daemon (crate::handover).
+    /// It holds up the switch to a newer daemon (crate::daemon::handover).
     Update,
 }
 
@@ -289,7 +289,7 @@ fn sweep(app: &App, pending: &mut Vec<Member>) {
 fn end_started(app: &App, members: &[Member]) -> Vec<(Member, Vec<String>)> {
     let mut out: Vec<(Member, Vec<String>)> = members
         .iter()
-        .map(|m| (m.clone(), crate::heavy::end_of(&app.cfg.home, &m.group_id.to_string(), &m.name)))
+        .map(|m| (m.clone(), crate::runtime::heavy::end_of(&app.cfg.home, &m.group_id.to_string(), &m.name)))
         .collect();
     let procs = app.processes();
     for (m, ended) in &mut out {
@@ -301,12 +301,12 @@ fn end_started(app: &App, members: &[Member]) -> Vec<(Member, Vec<String>)> {
             .filter(|r| r.item.keep.is_some())
             .filter_map(|r| r.process)
             .collect();
-        let found = crate::leftovers::to_end(&procs, m.group_id, &kept);
+        let found = crate::runtime::leftovers::to_end(&procs, m.group_id, &kept);
         let mut found = app.by_current_name(m.group_id, found);
         let theirs = found.remove(&m.name).unwrap_or_default();
         let pids: Vec<_> = theirs.iter().map(|f| (f.pid, f.start)).collect();
         if !pids.is_empty() {
-            crate::leftovers::end_trees(&procs, &pids);
+            crate::runtime::leftovers::end_trees(&procs, &pids);
             ended.extend(theirs.into_iter().map(|f| f.brief));
         }
     }
@@ -499,21 +499,21 @@ mod tests {
     #[test]
     #[ignore = "started by left_running"]
     fn an_engine_runs_a_command() {
-        let _ = crate::start::blocking(SHELL.0).args(SHELL.1).status();
+        let _ = crate::daemon::start::blocking(SHELL.0).args(SHELL.1).status();
     }
 
     /// A command a member's tool shell left running, with this environment.
     fn left_running(env: &[(String, String)]) -> std::process::Child {
         let mut c = if cfg!(target_os = "macos") {
-            let mut c = crate::start::blocking(std::env::current_exe().unwrap());
+            let mut c = crate::daemon::start::blocking(std::env::current_exe().unwrap());
             c.args(["--exact", "pause::tests::an_engine_runs_a_command", "--ignored"]);
             c
         } else {
-            let mut c = crate::start::blocking(SHELL.0);
+            let mut c = crate::daemon::start::blocking(SHELL.0);
             c.args(SHELL.1);
             c
         };
-        for k in ["QUATTRO_GROUP", "QUATTRO_MEMBER", "QUATTRO_HOME", crate::leftovers::ENV] {
+        for k in ["QUATTRO_GROUP", "QUATTRO_MEMBER", "QUATTRO_HOME", crate::runtime::leftovers::ENV] {
             c.env_remove(k);
         }
         c.envs(env.iter().cloned()).stdout(std::process::Stdio::null()).spawn().unwrap()
@@ -521,7 +521,7 @@ mod tests {
 
     #[tokio::test]
     async fn finishing_during_grace_stops_background_work_without_replaying_the_turn() {
-        use crate::leftovers::to_end;
+        use crate::runtime::leftovers::to_end;
         let d = desk();
         say(&d, "@kai go");
         let turn = crate::scheduler::prepare(&d.app, &d.kai).unwrap();
@@ -553,7 +553,7 @@ mod tests {
     // the command under each shell, once it runs
     fn under(home: &Path, shell: u32) -> u32 {
         for _ in 0..100 {
-            let procs = crate::leftovers::processes(home);
+            let procs = crate::runtime::leftovers::processes(home);
             let below = |pid: u32| procs.iter().find(|p| p.parent == Some(pid) && p.name != "conhost");
             // (on a Mac the shell is one further down, and `sh` turns into `bash` there)
             match below(shell) {
@@ -571,9 +571,9 @@ mod tests {
     }
 
     fn end_shells(home: &Path, shells: &[u32]) {
-        let procs = crate::leftovers::processes(home);
+        let procs = crate::runtime::leftovers::processes(home);
         let roots: Vec<_> = procs.iter().filter(|p| shells.contains(&p.pid)).map(|p| (p.pid, p.start)).collect();
-        crate::leftovers::end_trees(&procs, &roots);
+        crate::runtime::leftovers::end_trees(&procs, &roots);
     }
 
     #[tokio::test]
@@ -600,13 +600,13 @@ mod tests {
     /// `leftover stop` in one end nothing of the other, nor what cannot be told whose it is.
     #[tokio::test]
     async fn what_another_quattro_runs_is_left_alone() {
-        use crate::leftovers::{stop, to_end};
+        use crate::runtime::leftovers::{stop, to_end};
         let (a, b) = (desk(), desk());
         assert_eq!((a.group, &a.kai.name), (b.group, &b.kai.name));
         let env_a = crate::scheduler::member_env(&a.app, a.group, &a.kai).await;
         let env_b = crate::scheduler::member_env(&b.app, b.group, &b.kai).await;
         let nobodys: Vec<_> =
-            env_a.iter().filter(|(k, _)| k != crate::leftovers::ENV && k != "QUATTRO_HOME").cloned().collect();
+            env_a.iter().filter(|(k, _)| k != crate::runtime::leftovers::ENV && k != "QUATTRO_HOME").cloned().collect();
         let mut others = [left_running(&env_b), left_running(&nobodys)];
         let mut own: Vec<_> = (0..3).map(|_| left_running(&env_a)).collect();
         let theirs = under(b.home.path(), others[0].id());

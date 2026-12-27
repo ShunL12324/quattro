@@ -38,15 +38,15 @@ fn given_or_moved(given: String, published: Option<u16>, daemon_at: impl Fn(&str
 pub(super) struct Client {
     base: String,
     agent: ureq::Agent,
-    /// `Bearer <token>` (crate::auth): $QUATTRO_TOKEN (agents), else the daemon's token file
+    /// `Bearer <token>` (crate::daemon::auth): $QUATTRO_TOKEN (agents), else the daemon's token file
     auth: String,
 }
 
 impl Client {
     pub(super) fn new() -> Self {
         // members are given the address; else the port asked for, the one the daemon wrote
-        // (it may not have had the usual one: crate::address), the usual one
-        let published = || crate::home().ok().and_then(|h| crate::address::published(&h));
+        // (it may not have had the usual one: crate::daemon::address), the usual one
+        let published = || crate::home().ok().and_then(|h| crate::daemon::address::published(&h));
         let base = match std::env::var("QUATTRO_URL") {
             Ok(url) => given_or_moved(url, published(), daemon_at),
             Err(_) => {
@@ -64,10 +64,10 @@ impl Client {
             .timeout_per_write(stuck)
             .build()
             .into();
-        let token = std::env::var(crate::auth::ENV)
+        let token = std::env::var(crate::daemon::auth::ENV)
             .ok()
             .filter(|t| !t.is_empty())
-            .or_else(|| crate::home().ok().and_then(|h| crate::auth::read(&h)))
+            .or_else(|| crate::home().ok().and_then(|h| crate::daemon::auth::read(&h)))
             .unwrap_or_default();
         Self { base, agent, auth: format!("Bearer {token}") }
     }

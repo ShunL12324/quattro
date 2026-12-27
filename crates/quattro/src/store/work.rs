@@ -8,9 +8,9 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
 use super::{Store, reaches};
-use crate::desk::{Kept, Taken};
 use crate::model::{BOSS, CardOpen, CardResult, ContextUse, Group, Message, Note, Steps, ThreadWork, ToBoss, now};
 use crate::tasks::CardStatus;
+use crate::work::desk::{Kept, Taken};
 
 /// A merged task's checkout, still to be removed.
 #[derive(Debug, Clone)]
@@ -446,13 +446,13 @@ impl Store {
         for id in ids {
             let t = self.group(id)?;
             if let Some(w) = self.work(&t)? {
-                told.push(crate::prompts::format_beside(&t, &w));
+                told.push(crate::work::prompts::format_beside(&t, &w));
             }
         }
         Ok(told)
     }
 
-    // ------------------------------------------------------------ Headquarters (crate::desk)
+    // ------------------------------------------------------------ Headquarters (crate::work::desk)
 
     pub fn desk(&self, member: i64) -> Result<Option<Kept>> {
         Ok(self
@@ -631,7 +631,7 @@ impl Store {
         Ok(())
     }
 
-    pub fn add_proof(&self, p: &crate::facts::Proof) -> Result<()> {
+    pub fn add_proof(&self, p: &crate::checks::facts::Proof) -> Result<()> {
         let facts = serde_json::to_string(p)?;
         self.conn.execute("INSERT INTO card_facts (card, facts) VALUES (?, ?)", params![p.card, facts])?;
         Ok(())
@@ -639,7 +639,7 @@ impl Store {
 
     /// What was known at each hand-in and end of a card, the newest first; without a card, of every
     /// card of the chat, each one's newest only.
-    pub fn proofs(&self, group_id: i64, card: Option<i64>) -> Result<Vec<crate::facts::Proof>> {
+    pub fn proofs(&self, group_id: i64, card: Option<i64>) -> Result<Vec<crate::checks::facts::Proof>> {
         let mut st = self.conn.prepare(
             "SELECT f.facts FROM card_facts f JOIN cards c ON c.id = f.card
              WHERE c.group_id = ?1 AND (c.id = ?2 OR (?2 IS NULL AND f.id =

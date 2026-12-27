@@ -75,7 +75,7 @@ pub(super) fn give_back(session: &str) -> Result<()> {
 
 /// Where the temporary files of a session go that the member does not go on with.
 fn left_dir(home: &Path, member: i64, session: &str) -> PathBuf {
-    crate::leftovers::temp_dir(home, member).join(format!("session-{}", short_id(session)))
+    crate::runtime::leftovers::temp_dir(home, member).join(format!("session-{}", short_id(session)))
 }
 
 /// What a member's new session is told of the files its last one left.

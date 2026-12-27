@@ -381,8 +381,8 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
     if !Path::new(cwd).is_dir() {
         bail!("its folder {cwd} is gone");
     }
-    let path = crate::user_path::get().await;
-    let mut c = crate::start::program(program_for(program, &path));
+    let path = crate::runtime::user_path::get().await;
+    let mut c = crate::daemon::start::program(program_for(program, &path));
     c.args(args)
         .current_dir(cwd)
         .env("PATH", &*path)
@@ -435,7 +435,7 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
         }
     }
     let bytes = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let text = crate::console::text(&bytes);
+    let text = crate::runtime::console::text(&bytes);
     let lines: Vec<&str> = text.lines().collect();
     let mut tail = lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n");
     if stopped {
@@ -444,11 +444,11 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
     Ok((code, tail.trim().to_string()))
 }
 
-/// The program a check names: on Windows a bare `bash` or `sh` is Git Bash's (crate::user_path::git_bash).
+/// The program a check names: on Windows a bare `bash` or `sh` is Git Bash's (crate::runtime::user_path::git_bash).
 fn program_for(name: &str, path: &std::ffi::OsStr) -> std::path::PathBuf {
     #[cfg(windows)]
     if matches!(name.to_ascii_lowercase().as_str(), "bash" | "bash.exe" | "sh" | "sh.exe")
-        && let Some(bash) = crate::user_path::git_bash(path)
+        && let Some(bash) = crate::runtime::user_path::git_bash(path)
     {
         return bash;
     }
@@ -481,13 +481,13 @@ pub(crate) fn program_on_path(name: &str) -> std::path::PathBuf {
 pub(crate) async fn kill_tree(pid: u32) {
     #[cfg(windows)]
     let mut c = {
-        let mut c = crate::start::program("taskkill");
+        let mut c = crate::daemon::start::program("taskkill");
         c.args(["/PID", &pid.to_string(), "/T", "/F"]);
         c
     };
     #[cfg(unix)]
     let mut c = {
-        let mut c = crate::start::program("kill");
+        let mut c = crate::daemon::start::program("kill");
         c.args(["-KILL", &format!("-{pid}")]);
         c
     };
@@ -836,7 +836,7 @@ mod tests {
         let g = app.db().create_group("g", home.path().to_str().unwrap()).unwrap();
         let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
         let otto = app.db().create_member(g.id, "otto", true, &claude).unwrap();
-        crate::pause::pause(&app, None).unwrap();
+        crate::daemon::pause::pause(&app, None).unwrap();
         let due = (Local::now() - chrono::Duration::minutes(5)).to_rfc3339();
         let new = Create {
             member: "otto".into(),
@@ -852,7 +852,7 @@ mod tests {
         create(&app, &g, new).unwrap();
         tick(&app).unwrap();
         assert!(app.db().pending(otto.id).unwrap().is_empty());
-        crate::pause::go_on(&app, None).unwrap();
+        crate::daemon::pause::go_on(&app, None).unwrap();
         tick(&app).unwrap();
         let told = app.db().pending(otto.id).unwrap();
         assert!(told.len() == 1 && told[0].text.contains("the boss had paused"), "{told:?}");

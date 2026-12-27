@@ -703,7 +703,7 @@ mod tests {
     /// Transcript entries as Claude Code wrote them (the words changed): one block each.
     #[tokio::test]
     async fn what_it_says_between_its_steps_is_kept() {
-        let kept = crate::asides::tests::replay("claude", async |ctx| {
+        let kept = crate::engine::asides::tests::replay("claude", async |ctx| {
             let entry = |stop: &str, block: Value| {
                 json!({ "type": "assistant", "isSidechain": false, "message": { "id": "msg_1", "role": "assistant",
                     "content": [block], "stop_reason": stop } })
@@ -853,7 +853,7 @@ mod tests {
                 stop();
             };
             let left = json!({ "on_the_way": ["and one more"] });
-            let said = crate::asides::tests::replay("claude", async |mut ctx| {
+            let said = crate::engine::asides::tests::replay("claude", async |mut ctx| {
                 ctx.hooks = Some(&mut rx);
                 let turn = follow(&mut ctx, "s-1", 0, true, Some(&left));
                 let (out, ()) = tokio::time::timeout(Duration::from_secs(20), async { tokio::join!(turn, session) })
@@ -884,7 +884,7 @@ mod tests {
         let mail = |text: &str, id: i64| Mail { text: text.into(), ids: vec![id], upto: id };
         let left = json!({ "on_the_way": [mail("this one", 1), mail("never shown", 2)] });
         let taken = std::sync::Mutex::new(vec![]);
-        crate::asides::tests::replay("claude", async |ctx| {
+        crate::engine::asides::tests::replay("claude", async |ctx| {
             let took = |m: &Mail| taken.lock().unwrap().extend(m.ids.clone());
             let mut ctx = TurnCtx { taken: &took, ..ctx };
             let turn = follow(&mut ctx, "s-1", 0, true, Some(&left));

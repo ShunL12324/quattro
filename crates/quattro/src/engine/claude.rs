@@ -184,7 +184,7 @@ mod tests {
         let id = "2a5a5728-0000-4000-8000-000000000000";
         let v = json!({"sessionId":id,"pid":std::process::id(),"status":"busy","messagingSocketPath":"x"});
         std::fs::write(dir.path().join("sessions").join("9.json"), v.to_string()).unwrap();
-        crate::asides::tests::replay("claude", async |ctx| {
+        crate::engine::asides::tests::replay("claude", async |ctx| {
             let reported = std::sync::Mutex::new(vec![]);
             let started = |id: &str| {
                 let state = std::fs::read_to_string(ctx.home.join("members/1/claude.json")).unwrap();
@@ -280,7 +280,7 @@ mod tests {
                 report("Stop");
             };
             let before = json!({ "starting": true });
-            crate::asides::tests::replay("claude", async |mut ctx| {
+            crate::engine::asides::tests::replay("claude", async |mut ctx| {
                 (ctx.hooks, ctx.live) = (Some(&mut hooks_rx), Some(&mut live_rx));
                 let turn = async {
                     let out = follow(&mut ctx, "s-1", 0, false, Some(&before)).await;

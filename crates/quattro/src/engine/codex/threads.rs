@@ -72,7 +72,7 @@ async fn unload(srv: &Server, id: &str) {
 
 /// A copy of a thread for the member, up to its last turn begun by then and ended (the server copies
 /// whole turns).
-pub(in crate::engine) async fn fork(ctx: &TurnCtx<'_>, from: &crate::fork::Source) -> Result<String> {
+pub(in crate::engine) async fn fork(ctx: &TurnCtx<'_>, from: &crate::work::fork::Source) -> Result<String> {
     let path = ctx.env.iter().find(|(k, _)| k == "PATH").map(|(_, v)| v.clone()).unwrap_or_default();
     let srv = server(ctx.home, &path).await?;
     let id = copy_thread(&srv, ctx, from).await;
@@ -80,7 +80,7 @@ pub(in crate::engine) async fn fork(ctx: &TurnCtx<'_>, from: &crate::fork::Sourc
     id
 }
 
-async fn copy_thread(srv: &Server, ctx: &TurnCtx<'_>, from: &crate::fork::Source) -> Result<String> {
+async fn copy_thread(srv: &Server, ctx: &TurnCtx<'_>, from: &crate::work::fork::Source) -> Result<String> {
     let mut cursor = Value::Null;
     let last = loop {
         // newest first

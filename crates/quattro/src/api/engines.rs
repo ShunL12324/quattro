@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{ApiResult, AppState, ok, yes};
-use crate::prompts;
+use crate::work::prompts;
 
 #[derive(Deserialize)]
 pub(super) struct EnginesQuery {
@@ -27,27 +27,27 @@ pub(super) struct QuotaQuery {
     refresh: Option<String>,
 }
 
-/// The engines' usage allowances as last reported; `refresh` asks the engines first (crate::quota).
+/// The engines' usage allowances as last reported; `refresh` asks the engines first (crate::engine::quota).
 pub(super) async fn quota(State(app): AppState, Query(q): Query<QuotaQuery>) -> ApiResult {
     if yes(&q.refresh) {
-        crate::quota::refresh(&app).await;
+        crate::engine::quota::refresh(&app).await;
     }
     ok(app.quota.list())
 }
 
-/// The settings file as it stands, and how to write a usage script (crate::usage). Nothing here
+/// The settings file as it stands, and how to write a usage script (crate::engine::usage). Nothing here
 /// changes the file or names a script to run.
 pub(super) async fn usage(State(app): AppState) -> ApiResult {
-    crate::usage::reread(&app);
-    let mut v = crate::usage::show(&app);
-    v["guide"] = json!(prompts::usage_guide(&crate::usage::file(&app.cfg.home)));
+    crate::engine::usage::reread(&app);
+    let mut v = crate::engine::usage::show(&app);
+    v["guide"] = json!(prompts::usage_guide(&crate::engine::usage::file(&app.cfg.home)));
     ok(v)
 }
 
 /// Runs the engine's script now: its usage, with what went wrong if it did.
 pub(super) async fn usage_check(State(app): AppState, Path(engine): Path<String>) -> ApiResult {
     known_engine(&engine)?;
-    ok(crate::usage::check(&app, &engine).await?)
+    ok(crate::engine::usage::check(&app, &engine).await?)
 }
 
 #[derive(Deserialize)]

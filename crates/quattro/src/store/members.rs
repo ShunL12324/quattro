@@ -275,7 +275,7 @@ impl Store {
         self.member(id)
     }
 
-    /// What an idle member waits on (crate::waiting); the member when it changed. A member that
+    /// What an idle member waits on (crate::work::waiting); the member when it changed. A member that
     /// is not idle (any more) is left as it is.
     pub fn set_waiting(&self, id: i64, waiting: Option<&crate::model::Waiting>) -> Result<Option<Member>> {
         let w = waiting.map(serde_json::to_string).transpose()?;

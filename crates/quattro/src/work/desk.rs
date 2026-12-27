@@ -24,8 +24,8 @@ use anyhow::Result;
 
 use crate::app::App;
 use crate::model::{BOSS, Group, Member, Message, now};
-use crate::prompts::format_message;
 use crate::store::Store;
+use crate::work::prompts::format_message;
 
 /// Tokens in a conversation that are still small. (A new one holds about 40,000 after its first turn.)
 const SMALL: i64 = 60_000;

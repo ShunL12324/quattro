@@ -312,7 +312,7 @@ pub(super) async fn close_thread(State(app): AppState, Path(key): Path<String>, 
     if !b.closed {
         return ok(app.reopen_thread(g.id, &by)?);
     }
-    let close = move || crate::facts::close_thread(&app, &g, &by, &b.result, b.force);
+    let close = move || crate::checks::facts::close_thread(&app, &g, &by, &b.result, b.force);
     ok(tokio::task::spawn_blocking(close).await??)
 }
 

@@ -99,7 +99,7 @@ pub(super) async fn group_tree(State(app): AppState, Path(key): Path<String>, Qu
 }
 
 /// A file of the group's directory: for preview (`text: null` when it is too large or not text),
-/// or with `raw=1` its bytes (crate::served).
+/// or with `raw=1` its bytes (crate::files::served).
 pub(super) async fn group_file(
     State(app): AppState,
     Path(key): Path<String>,
@@ -110,7 +110,7 @@ pub(super) async fn group_file(
     let dir = std::path::PathBuf::from(&g.cwd);
     if matches!(q.raw.as_deref(), Some("1" | "true")) {
         let path = tokio::task::spawn_blocking(move || crate::files::inside(&dir, &q.path)).await??;
-        return Ok(crate::served::file(&path, &headers).await?);
+        return Ok(crate::files::served::file(&path, &headers).await?);
     }
     Ok(ok(tokio::task::spawn_blocking(move || crate::files::read(&dir, &q.path)).await??)?.into_response())
 }
@@ -129,8 +129,8 @@ pub(super) async fn upload_attachment(
     body: axum::body::Body,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    let dir = crate::attachments::dir(std::path::Path::new(&g.cwd));
-    let (path, size) = crate::uploads::save_upload(&dir, &q.name, body.into_data_stream()).await?;
+    let dir = crate::files::attachments::dir(std::path::Path::new(&g.cwd));
+    let (path, size) = crate::files::uploads::save_upload(&dir, &q.name, body.into_data_stream()).await?;
     ok(json!({ "path": path.to_string_lossy().replace('\\', "/"), "size": size }))
 }
 
@@ -153,10 +153,10 @@ pub(super) async fn attachment(
     let g = group(&app, &key)?;
     let cwd = std::path::Path::new(&g.cwd);
     let path = match (q.name, q.path) {
-        (Some(name), _) => crate::attachments::named(cwd, &name)?,
+        (Some(name), _) => crate::files::attachments::named(cwd, &name)?,
         (None, Some(path)) => {
-            crate::attachments::not_network(&path)?;
-            let dir = crate::attachments::dir(cwd).canonicalize()?;
+            crate::files::attachments::not_network(&path)?;
+            let dir = crate::files::attachments::dir(cwd).canonicalize()?;
             let path = std::path::Path::new(&path).canonicalize().context("no such attachment")?;
             if !path.starts_with(&dir) {
                 return Err(anyhow::anyhow!("not an attachment of this project").into());
@@ -165,5 +165,5 @@ pub(super) async fn attachment(
         }
         (None, None) => return Err(anyhow::anyhow!("name or path").into()),
     };
-    Ok(crate::served::file(&path, &headers).await?)
+    Ok(crate::files::served::file(&path, &headers).await?)
 }

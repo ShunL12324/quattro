@@ -12,10 +12,10 @@ use git2::{BranchType, ErrorClass, ErrorCode, Repository};
 use serde::{Deserialize, Serialize};
 
 use crate::app::App;
-use crate::branch::{Commit, File, Since};
 use crate::changes::git;
+use crate::checks::branch::{Commit, File, Since};
+use crate::checks::passed::Pass;
 use crate::model::{BOSS, Card, Group, Message, SaidKind, now};
-use crate::passed::Pass;
 use crate::store::{CardPatch, MessageExtra};
 use crate::tasks::CardStatus;
 
@@ -100,7 +100,7 @@ impl Facts {
         // (a branch checked out nowhere has nothing uncommitted)
         let dir = match &f.branch {
             Some(b) => {
-                let mut since = crate::branch::since_base(&repo, b)?;
+                let mut since = crate::checks::branch::since_base(&repo, b)?;
                 f.commits = since.commits.len();
                 f.files = since.files.len();
                 f.added = since.files.iter().filter_map(|f| f.added).sum();
@@ -117,10 +117,10 @@ impl Facts {
             f.uncommitted_files = f.uncommitted.len();
             f.uncommitted.truncate(LISTED);
         }
-        let ran = crate::passed::all(home);
+        let ran = crate::checks::passed::all(home);
         if !ran.is_empty() {
             let tree = match (&dir, &f.branch) {
-                (Some(dir), _) => crate::passed::tree(dir),
+                (Some(dir), _) => crate::checks::passed::tree(dir),
                 (None, Some(b)) => Some(repo.find_branch(b, BranchType::Local)?.get().peel_to_tree()?.id().to_string()),
                 _ => None,
             };
@@ -455,7 +455,7 @@ pub fn unmerged(cwd: &Path, card: i64) -> Result<Option<String>> {
     for dir in crate::merge::project_repos(cwd) {
         let Ok(repo) = Repository::open(&dir) else { continue };
         for branch in of_card(&repo, card)? {
-            let committed = !crate::branch::since_base(&repo, &branch)?.commits.is_empty();
+            let committed = !crate::checks::branch::since_base(&repo, &branch)?.commits.is_empty();
             if committed || checkout(&dir, &branch)?.is_some_and(|wt| uncommitted(&wt).is_ok_and(|f| !f.is_empty())) {
                 return Ok(Some(branch));
             }
@@ -524,7 +524,7 @@ mod tests {
 
     use super::*;
     use crate::app::Config;
-    use crate::branch::tests::{commit, repo};
+    use crate::checks::branch::tests::{commit, repo};
     use crate::model::Said;
     use crate::store::{MemberConfig, Store};
 
@@ -569,7 +569,7 @@ mod tests {
         /// A check of the member's ended with `code`, on the files as they are.
         fn ran(&self, cmd: &str, code: i32) {
             let words: Vec<String> = cmd.split(' ').map(String::from).collect();
-            let check = crate::passed::Check::of(self.home.path(), &self.tree, &words).unwrap();
+            let check = crate::checks::passed::Check::of(self.home.path(), &self.tree, &words).unwrap();
             let at = chrono::Utc::now().timestamp();
             let run = Pass { member: "kai".into(), what: cmd.into(), at, took: 1, code, ..Pass::default() };
             if code == 0 { check.remember(&run) } else { check.failed(&run, true) }.unwrap();
@@ -646,7 +646,7 @@ mod tests {
         let said = Said { kind: SaidKind::Finished, card: None, answers: None };
         let extra = MessageExtra { step: Some(said), not_tried: Some(" Safari ".into()), ..Default::default() };
         let m = post(&w.app, &w.thread, "kai", "The links work.", &extra).unwrap();
-        let read = crate::prompts::format_message(&m, true);
+        let read = crate::work::prompts::format_message(&m, true);
         assert!(read.contains("What Quattro knows:") && read.contains("not merged into main"), "{read}");
         assert!(read.contains("not tried: Safari"), "{read}");
         let kept = w.proofs();
@@ -677,7 +677,7 @@ mod tests {
         commit(&w.tree, &[("a.txt", "one\n2\n")], "links");
         let back = CardPatch { assignee: Some("lead".into()), ..Default::default() };
         change(&w.app, &w.thread, "kai", w.card, back).unwrap();
-        let read = crate::prompts::format_message(&w.last(&w.thread), true);
+        let read = crate::work::prompts::format_message(&w.last(&w.thread), true);
         assert!(read.contains("1 commit, 1 file +1 -1"), "{read}");
         assert!(read.contains("not tried: nothing said"), "said, not refused: {read}");
         assert_eq!(w.proofs()[0].moment, Moment::HandedIn);
@@ -756,7 +756,7 @@ mod tests {
         commit(&w.tree, &[("a.txt", "one\n2\n")], "links");
         std::fs::write(w.tree.join("n.txt"), "x").unwrap();
         close_thread(&w.app, &w.thread, "lead", "The links work", true).unwrap();
-        let read = crate::prompts::format_message(&w.last(&w.main), true);
+        let read = crate::work::prompts::format_message(&w.last(&w.main), true);
         assert!(read.contains("not merged into main") && read.contains("NOT COMMITTED: 1 file (n.txt)"), "{read}");
     }
 

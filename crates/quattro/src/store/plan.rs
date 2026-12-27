@@ -1,4 +1,4 @@
-//! The steps of a thread changed as one (crate::plan), and cards given up.
+//! The steps of a thread changed as one (crate::work::plan), and cards given up.
 
 use std::collections::{HashMap, HashSet};
 
@@ -7,8 +7,8 @@ use rusqlite::params;
 
 use super::{CardPatch, Store, reaches};
 use crate::model::{Card, now};
-use crate::plan::{Key, Line, Step, What};
 use crate::tasks::CardStatus;
+use crate::work::plan::{Key, Line, Step, What};
 
 /// What became of a plan's lines.
 #[derive(Default)]
@@ -195,7 +195,7 @@ impl Store {
                 }
             }
         }
-        crate::plan::refuse(wrong)?;
+        crate::work::plan::refuse(wrong)?;
         Ok(out.into_iter().map(|(_, r)| r).collect())
     }
 

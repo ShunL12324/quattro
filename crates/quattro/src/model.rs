@@ -221,7 +221,7 @@ pub struct Member {
     /// Id of the newest message the member has seen.
     pub cursor: i64,
     pub created_at: String,
-    /// What an idle member waits on (crate::waiting); `None` while it works, or when nothing.
+    /// What an idle member waits on (crate::work::waiting); `None` while it works, or when nothing.
     #[serde(default)]
     pub waiting: Option<Waiting>,
     /// The tokens of all its finished turns, as the app shows the member (App::with_tokens); the app
@@ -234,11 +234,11 @@ pub struct Member {
     pub last_turn_at: Option<String>,
 }
 
-/// What a member between turns waits on, from what the daemon knows (crate::waiting).
+/// What a member between turns waits on, from what the daemon knows (crate::work::waiting).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Waiting {
     /// wakeup · card · process · review · boss; memory · place: its turn waits for one
-    /// (crate::places)
+    /// (crate::runtime::places)
     pub kind: String,
     /// One line: the wake-up's note; the title of the card waited on; the program and its
     /// subcommand (`cargo build`).
@@ -610,13 +610,13 @@ pub enum Event {
         group_id: i64,
     },
     /// The daemon is handing over to a newer version; `waits_for`: the members whose turns it waits
-    /// for (crate::handover).
+    /// for (crate::daemon::handover).
     Draining {
         waits_for: Vec<String>,
     },
-    /// What the boss paused, or who waits for its end, changed (crate::pause).
+    /// What the boss paused, or who waits for its end, changed (crate::daemon::pause).
     Pause {
-        pause: crate::pause::Paused,
+        pause: crate::daemon::pause::Paused,
     },
     /// The IM channels changed (login, window, pushes, groups on them): crate::im::Status, each.
     Im {
@@ -637,11 +637,11 @@ pub enum Event {
         id: i64,
         item: serde_json::Value,
     },
-    /// An engine's usage allowance changed (crate::quota).
+    /// An engine's usage allowance changed (crate::engine::quota).
     Quota {
-        snapshot: crate::quota::Quota,
+        snapshot: crate::engine::quota::Quota,
     },
-    /// The settings file changed, or has a mistake now (crate::usage::show).
+    /// The settings file changed, or has a mistake now (crate::engine::usage::show).
     UsageSettings {
         settings: serde_json::Value,
     },

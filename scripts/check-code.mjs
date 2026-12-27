@@ -13,6 +13,17 @@ const LONGEST = 800;
 /** Files that were longer when the rule came. A number only goes down; at LONGEST the line goes away. */
 const LONG = {};
 
+const fileStateDependencies = [
+  "crate::api",
+  "crate::app",
+  "crate::store",
+  "crate::scheduler",
+  "crate::engine",
+  "crate::im",
+  "crate::remote",
+  "crate::cli",
+];
+
 const engineModules = ["agy", "claude", "codex"];
 
 /**
@@ -51,7 +62,7 @@ const BORDERS = [
   },
   {
     in: ["store/schema.rs"],
-    not: ["crate::engine", "crate::cli", "crate::prompts", "crate::remote"],
+    not: ["crate::engine", "crate::cli", "crate::work", "crate::remote"],
     why: "opening and upgrading a database must work independently of engines, commands and paired computers",
   },
   {
@@ -92,19 +103,14 @@ const BORDERS = [
     why: "the command line talks to the daemon over HTTP and builds no daemon state",
   },
   {
-    in: ["uploads.rs", "attachments.rs", "files.rs"],
-    not: [
-      "axum",
-      "crate::api",
-      "crate::app",
-      "crate::store",
-      "crate::scheduler",
-      "crate::engine",
-      "crate::im",
-      "crate::remote",
-      "crate::cli",
-    ],
+    in: ["files.rs", "files/attachments.rs", "files/uploads.rs"],
+    not: ["axum", ...fileStateDependencies],
     why: "file and upload storage work on streams and paths, not HTTP routes or daemon state",
+  },
+  {
+    in: ["files/served.rs"],
+    not: fileStateDependencies,
+    why: "file responses use HTTP types and paths without calling routes or daemon services",
   },
   {
     in: ["api.rs", "api/"],

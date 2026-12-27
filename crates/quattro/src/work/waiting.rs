@@ -9,11 +9,11 @@
 //!    one in `todo` when it has no other card it could start;
 //! 4. `review`: a card of its own in `doing` it handed back: its last message names the card and
 //!    mentions the lead (since that message);
-//! 5. `process`: a process it started that still runs (crate::leftovers, ones marked "keep" aside):
+//! 5. `process`: a process it started that still runs (crate::runtime::leftovers, ones marked "keep" aside):
 //!    the newest of those not started by another of them (`cargo build`, not each `rustc` under it).
 //!
 //! Before all of these comes a member with messages whose turn waits for a place (`memory`, `place`:
-//! crate::places).
+//! crate::runtime::places).
 //!
 //! Worked out for a group's idle members when a turn ends, when wake-ups or cards change, at start,
 //! and when a process waited on ends (looked up by pid every [`WATCH_EVERY`]); kept on the member
@@ -27,8 +27,8 @@ use anyhow::Result;
 use chrono::{Local, TimeZone};
 
 use crate::app::App;
-use crate::leftovers::{Found, Proc};
 use crate::model::{Card, Member, Message, Waiting};
+use crate::runtime::leftovers::{Found, Proc};
 use crate::tasks::CardStatus;
 use crate::wakeups::Wakeup;
 
@@ -109,7 +109,7 @@ fn from_review(member: &Member, k: &Known, last_said: Option<&Message>) -> Optio
     let said = last_said.filter(|m| !member.is_lead && m.mentions.iter().any(|n| n == k.lead))?;
     let card = own_cards(member, k.cards)
         .into_iter()
-        .find(|c| c.status == CardStatus::Doing && crate::fork::names_card(&said.text, c.id))?;
+        .find(|c| c.status == CardStatus::Doing && crate::work::fork::names_card(&said.text, c.id))?;
     Some(on_card("review", card, &said.created_at))
 }
 
@@ -204,7 +204,7 @@ pub fn waited_processes(
     kept: &[(u32, u64)],
 ) -> HashMap<String, Vec<Found>> {
     let parent: HashMap<u32, Option<u32>> = procs.iter().map(|p| (p.pid, p.parent)).collect();
-    let mut found = crate::leftovers::found_older(procs, group_id, before);
+    let mut found = crate::runtime::leftovers::found_older(procs, group_id, before);
     for list in found.values_mut() {
         let pids: HashSet<u32> = list.iter().map(|f| f.pid).collect();
         list.retain(|f| {

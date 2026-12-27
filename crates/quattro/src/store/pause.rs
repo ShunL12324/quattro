@@ -1,4 +1,4 @@
-//! What the boss paused (crate::pause), and whom that cut short: kept, so that a restart or an update
+//! What the boss paused (crate::daemon::pause), and whom that cut short: kept, so that a restart or an update
 //! does not end a pause.
 
 use anyhow::Result;

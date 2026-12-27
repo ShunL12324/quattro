@@ -1,5 +1,5 @@
 //! The settings file people edit by hand, `<home>/settings.json`. The daemon only reads it and has
-//! no route that writes it (crates/quattro/src/usage.rs); the app writes it here, as
+//! no route that writes it (crates/quattro/src/engine/usage.rs); the app writes it here, as
 //! `quattro usage set` does.
 
 use std::io::Write;
@@ -10,7 +10,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::{coded, home};
 
-#[path = "../../../../crates/quattro/src/settings_file.rs"]
+#[path = "../../../../crates/quattro/src/daemon/settings_file.rs"]
 mod settings_file;
 
 const FILE: &str = "settings.json";
