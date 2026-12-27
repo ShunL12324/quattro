@@ -82,7 +82,10 @@ export const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string
   return el;
 };
 
-type Size = { w: number; h: number };
+interface Size {
+  w: number;
+  h: number;
+}
 
 export class Names {
   private labels = new Map<string, Label>();
@@ -784,7 +787,12 @@ function saidOf(s: Step, thread: number, say: Say): Bit[] {
   return [["span", who ? `${who} · ${call}` : call, s.is], ...why];
 }
 /** What holds a thread up: in a word, and with its reason. */
-type Call = { word: string; says: string; text: string; is: Is | "" };
+interface Call {
+  word: string;
+  says: string;
+  text: string;
+  is: Is | "";
+}
 function heldOf({ is, says }: Held, say: Say): Call {
   const word = say.held(is);
   return {
