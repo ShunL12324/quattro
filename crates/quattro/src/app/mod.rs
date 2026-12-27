@@ -101,7 +101,7 @@ pub struct App {
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
 /// background session).
-pub(super) fn forget_session(m: &Member) {
+fn forget_session(m: &Member) {
     let m = m.clone();
     tokio::spawn(async move { crate::engine::forget(&m).await });
 }
@@ -226,7 +226,7 @@ impl App {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+mod tests {
     use super::*;
     use crate::model::{BOSS, Group};
     use crate::store::{MemberConfig, MessageExtra};
