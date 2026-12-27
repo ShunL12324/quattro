@@ -1295,16 +1295,28 @@ impl App {
     /// Brings a dismissed member back as it was: same id, role, setup and conversation (when its
     /// engine still has it; else it starts a fresh one, and the notice says so). Lead or boss.
     /// `id`: its row in the project's main chat (Self::former).
-    pub fn rejoin(&self, group_id: i64, by: &str, id: i64) -> Result<Member> {
+    pub async fn rejoin(&self, group_id: i64, by: &str, id: i64) -> Result<Member> {
+        self.rejoin_with(group_id, by, id, |places| crate::engine::missing_conversations(&places)).await
+    }
+
+    async fn rejoin_with<F>(&self, group_id: i64, by: &str, id: i64, find_missing: F) -> Result<Member>
+    where
+        F: FnOnce(Vec<Member>) -> Vec<(i64, String)> + Send + 'static,
+    {
         self.require_lead_or_boss(group_id, by)?;
+        let main = self.main_of(group_id);
+        let candidates = {
+            let db = self.db();
+            db.check_restore_member(main, id)?;
+            db.person_rows(id)?
+        };
+        let missing = tokio::task::spawn_blocking(move || find_missing(candidates)).await?;
         let places = {
             let db = self.db();
-            db.restore_member(self.main_of(group_id), id)?;
+            db.restore_member(main, id)?;
             db.place_everywhere(id)?;
-            for m in db.places(id)? {
-                if m.session_id.is_some() && !crate::engine::has_conversation(&m) {
-                    db.set_session(m.id, None)?;
-                }
+            for (mid, expected) in &missing {
+                db.clear_session_if(*mid, expected)?;
             }
             db.places(id)?
         };
@@ -2376,8 +2388,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(home);
     }
 
-    #[test]
-    fn bringing_back_says_whether_the_member_remembers() {
+    #[tokio::test]
+    async fn bringing_back_says_whether_the_member_remembers() {
         let home = std::env::temp_dir().join(format!("quattro-rejoin-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
@@ -2397,10 +2409,10 @@ mod tests {
         let memory = |n: &str| former.iter().find(|f| f.member.name == n).unwrap().memory;
         assert!(memory("cx") && !memory("cl"));
 
-        assert!(app.rejoin(g.id, "cx", cl.id).is_err(), "only the lead or the boss");
-        let back = app.rejoin(g.id, "lead", cx.id).unwrap();
+        assert!(app.rejoin(g.id, "cx", cl.id).await.is_err(), "only the lead or the boss");
+        let back = app.rejoin(g.id, "lead", cx.id).await.unwrap();
         assert_eq!(back.session_id.as_deref(), Some("thread-1"));
-        let back = app.rejoin(g.id, BOSS, cl.id).unwrap();
+        let back = app.rejoin(g.id, BOSS, cl.id).await.unwrap();
         assert_eq!(back.session_id, None, "a conversation that is gone: a fresh one");
         let notices: Vec<serde_json::Value> = app
             .db()
@@ -2415,6 +2427,60 @@ mod tests {
         assert_eq!(notices[1]["params"]["memory"], false);
         assert!(app.member(g.id, "cl").is_ok());
         let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn rejoin_scans_outside_db_lock_and_preserves_changed_sessions() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() };
+        let app = Arc::new(App::new(cfg, Store::memory()));
+        let g = app.create_group("demo", &home.path().to_string_lossy(), MemberConfig::default()).unwrap();
+        let cl = app
+            .recruit(g.id, BOSS, "cl", MemberConfig { engine: Some("claude".into()), ..Default::default() })
+            .unwrap();
+        let thread = app.begin_thread(g.id, "T", None, "", &MessageExtra::default()).unwrap().0.id;
+        let thread_cl = app.member(thread, "cl").unwrap();
+        app.db().set_session(cl.id, Some("s-main-gone")).unwrap();
+        app.db().set_session(thread_cl.id, Some("s-thread-old")).unwrap();
+        app.dismiss(g.id, "lead", "cl").unwrap();
+
+        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let app_for_rejoin = app.clone();
+        let task = tokio::spawn(async move {
+            app_for_rejoin
+                .rejoin_with(g.id, "lead", cl.id, move |places| {
+                    let _ = entered_tx.send(places.len());
+                    let _ = release_rx.recv();
+                    places.into_iter().filter_map(|m| m.session_id.map(|s| (m.id, s))).collect()
+                })
+                .await
+        });
+
+        let scanned = tokio::time::timeout(std::time::Duration::from_secs(5), entered_rx).await.unwrap().unwrap();
+        assert_eq!(scanned, 2);
+
+        // Database must stay unlocked while the filesystem scan is blocked.
+        let members = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            let app = app.clone();
+            tokio::task::spawn_blocking(move || app.db().members(g.id).unwrap()).await.unwrap()
+        })
+        .await
+        .expect("rejoin must not hold the database lock while scanning transcripts");
+        assert!(!members.is_empty());
+
+        // Simulate a session changing before the scan results are applied.
+        app.db().set_session(thread_cl.id, Some("s-thread-new")).unwrap();
+        release_tx.send(()).unwrap();
+
+        let back = task.await.unwrap().unwrap();
+        assert_eq!(back.session_id, None, "unchanged missing session is cleared");
+        assert_eq!(
+            app.member(thread, "cl").unwrap().session_id.as_deref(),
+            Some("s-thread-new"),
+            "changed session must not be overwritten by stale scan result"
+        );
     }
     /// A member's wake-up lists the whole library once (new session), then only what changed since
     /// it last looked; every change is told in the chat, and only the group's own people make them.
@@ -2659,7 +2725,7 @@ mod tests {
         let c = begin("C");
         let former = app.former(a).unwrap();
         assert_eq!((former.len(), former[0].member.group_id), (1, main));
-        assert_eq!(app.rejoin(a, BOSS, former[0].member.id).unwrap().group_id, a);
+        assert_eq!(app.rejoin(a, BOSS, former[0].member.id).await.unwrap().group_id, a);
         assert_eq!((everywhere("kai"), app.member(c, "kai").is_ok()), (3, true));
         assert!(app.former(main).unwrap().is_empty());
 

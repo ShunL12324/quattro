@@ -1336,7 +1336,7 @@ async fn list_former(State(app): AppState, Path(key): Path<String>) -> ApiResult
 /// Brings a dismissed member back (lead or boss).
 async fn rejoin(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<By>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.rejoin(g.id, b.by.as_deref().unwrap_or(BOSS), id)?)
+    ok(app.rejoin(g.id, b.by.as_deref().unwrap_or(BOSS), id).await?)
 }
 
 async fn dismiss(State(app): AppState, Path((key, name)): Path<(String, String)>, Query(q): Query<By>) -> ApiResult {

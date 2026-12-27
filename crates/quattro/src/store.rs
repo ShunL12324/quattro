@@ -1337,9 +1337,8 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Brings a dismissed member back as it was (same id, setup and conversation), idle, having
-    /// seen the chat so far. Refused while an active member has its name.
-    pub fn restore_member(&self, group_id: i64, id: i64) -> Result<Member> {
+    /// Checks that `id` is a dismissed member in `group_id` whose name is free to restore.
+    pub fn check_restore_member(&self, group_id: i64, id: i64) -> Result<Member> {
         let m = self
             .former_members(group_id)?
             .into_iter()
@@ -1353,6 +1352,13 @@ impl Store {
                 format!("there already is a member named {}: dismiss or rename it first", m.name),
             ));
         }
+        Ok(m)
+    }
+
+    /// Brings a dismissed member back as it was (same id, setup and conversation), idle, having
+    /// seen the chat so far. Refused while an active member has its name.
+    pub fn restore_member(&self, group_id: i64, id: i64) -> Result<Member> {
+        self.check_restore_member(group_id, id)?;
         let seen = self.max_message_id(group_id)?;
         self.conn.execute(
             "UPDATE members SET removed = 0, removed_at = NULL, removed_by = NULL, status = 'idle', activity = '',
@@ -1419,6 +1425,14 @@ impl Store {
     pub fn set_session(&self, id: i64, session: Option<&str>) -> Result<()> {
         self.conn.execute("UPDATE members SET session_id = ? WHERE id = ?", params![session, id])?;
         Ok(())
+    }
+
+    /// Clears a member's session only while it still equals `expected`.
+    pub fn clear_session_if(&self, id: i64, expected: &str) -> Result<bool> {
+        Ok(self
+            .conn
+            .execute("UPDATE members SET session_id = NULL WHERE id = ? AND session_id = ?", params![id, expected])?
+            > 0)
     }
 
     pub fn library_seen(&self, id: i64) -> Result<Option<i64>> {
