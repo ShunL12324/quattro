@@ -23,7 +23,12 @@ const into = (folder: string, name: string) => (folder ? `${folder}/${fileName(n
 const TARGET = (groupId: number) => `quattro.library.target.${groupId}`;
 
 /** A done batch: its rows (folded) and its undo. */
-type Batch = { id: number; names: string[]; moved: boolean; undo: LibraryUndo };
+interface Batch {
+  id: number;
+  names: string[];
+  moved: boolean;
+  undo: LibraryUndo;
+}
 
 export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: LibraryDoc[]; onBack: () => void }) {
   const { t } = useTranslation("library");

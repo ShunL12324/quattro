@@ -177,10 +177,10 @@ export function registerChatScroll(groupId: number, controller: ChatScrollContro
 
 // ------------------------------------------------------------------ highlight helpers
 
-type HighlightRegistryLike = {
+interface HighlightRegistryLike {
   set(name: string, highlight: unknown): void;
   delete(name: string): void;
-};
+}
 type HighlightCtor = new (...ranges: AbstractRange[]) => unknown;
 
 function highlights(): HighlightRegistryLike | undefined {

@@ -6,7 +6,11 @@ import { createContext, useContext, useEffect, useSyncExternalStore } from "reac
 
 import { type Api, type Engine, ENGINES, type EngineStatus, errorText, type ModelInfo } from "../../lib/api";
 import { useStore } from "../../lib/store";
-type ModelState = { models: ModelInfo[]; loading: boolean; error: string };
+interface ModelState {
+  models: ModelInfo[];
+  loading: boolean;
+  error: string;
+}
 const REFRESH_MS = 30 * 60 * 1000;
 /** The computer the members being set up run on: null = this one, else a paired one's id. */
 export const MachineContext = createContext<number | null>(null);

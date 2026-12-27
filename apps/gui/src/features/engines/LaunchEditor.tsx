@@ -21,7 +21,11 @@ import { Seg } from "../../ui/Seg";
 import { tip } from "../../ui/tooltip";
 import { shellWord } from "./launchArgs";
 
-type EnvRow = { key: string; value: string | null; secret?: boolean };
+interface EnvRow {
+  key: string;
+  value: string | null;
+  secret?: boolean;
+}
 
 export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: () => void }) {
   const { t } = useTranslation("settings");
