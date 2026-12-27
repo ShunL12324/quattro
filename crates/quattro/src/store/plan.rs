@@ -102,11 +102,12 @@ impl Store {
     fn resolve<'a>(&self, group: i64, cards: &[Card], lines: &'a [Line]) -> Result<Vec<Resolved<'a>>> {
         let mut wrong: Vec<(usize, String)> = vec![];
         let mut keys: HashMap<Key, i64> = HashMap::new();
-        for (i, line) in lines.iter().enumerate() {
+        // (a step without a card yet: a number below 0)
+        for (line, new) in lines.iter().zip((i64::MIN..0).rev()) {
             let key = line.key();
             let id = match &key {
                 Key::Card(id) => *id,
-                Key::New(_) => -1 - i as i64,
+                Key::New(_) => new,
             };
             if keys.contains_key(&key) {
                 wrong.push((line.no, format!("{key} has a line of its own already")));

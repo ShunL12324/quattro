@@ -45,7 +45,7 @@ pub(super) fn process_alive(pid: u64) -> bool {
     #[cfg(windows)]
     {
         use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-        let pid = Pid::from(pid as usize);
+        let Ok(pid) = usize::try_from(pid).map(Pid::from) else { return false };
         let mut sys = System::new();
         sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing());
         sys.process(pid).is_some()

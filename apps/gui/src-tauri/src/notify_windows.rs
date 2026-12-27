@@ -82,13 +82,15 @@ fn take_clicks(app: &AppHandle, name: &str, exe: &Path) -> Result<()> {
             return Ok(());
         }
         let command: Vec<u16> = format!("\"{}\"", exe.display()).encode_utf16().chain([0]).collect();
+        #[expect(clippy::cast_possible_truncation, reason = "a path is not that long")]
+        let size = size_of_val(command.as_slice()) as u32;
         RegSetKeyValueW(
             HKEY_CURRENT_USER,
             &HSTRING::from(format!(r"Software\Classes\CLSID\{{{ACTIVATOR:?}}}\LocalServer32")),
             w!(""),
             REG_SZ.0,
             Some(command.as_ptr().cast()),
-            (command.len() * 2) as u32,
+            size,
         )
         .ok()?;
         let factory: IClassFactory = Factory(app.clone()).into();

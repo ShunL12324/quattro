@@ -750,6 +750,15 @@ pub fn parse_mentions(text: &str) -> Vec<String> {
     out
 }
 
+/// Unix seconds, as the starts of processes are counted (0 for a time before 1970).
+pub fn unix(secs: i64) -> u64 {
+    u64::try_from(secs).unwrap_or(0)
+}
+
+pub fn unix_now() -> u64 {
+    unix(chrono::Utc::now().timestamp())
+}
+
 pub fn now() -> String {
     chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false)
 }

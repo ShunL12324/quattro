@@ -8,13 +8,14 @@
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 /// A pass is forgotten after so many days.
-const KEPT: u64 = 14 * 24 * 60 * 60;
+const KEPT: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 
 /// A check that ran: it passed, or failed with `code`.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -67,7 +68,7 @@ impl Check {
 
     pub fn passed(&self) -> Option<Pass> {
         let pass: Pass = serde_json::from_str(&std::fs::read_to_string(&self.file).ok()?).ok()?;
-        (chrono::Utc::now().timestamp() - pass.at < KEPT as i64).then_some(pass)
+        (pass.at > since()).then_some(pass)
     }
 
     pub fn remember(&self, pass: &Pass) -> Result<()> {
@@ -89,7 +90,7 @@ impl Check {
         lock.lock()?;
         for old in std::fs::read_dir(dir)?.flatten() {
             let age = old.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
-            if age.is_some_and(|a| a.as_secs() > KEPT) {
+            if age.is_some_and(|a| a.as_secs() > KEPT.as_secs()) {
                 let _ = std::fs::remove_file(old.path());
             }
         }
@@ -117,13 +118,18 @@ impl Check {
     }
 }
 
+/// A pass from before is forgotten.
+fn since() -> i64 {
+    (chrono::Utc::now() - KEPT).timestamp()
+}
+
 fn runs(home: &Path) -> PathBuf {
     home.join("heavy").join("passed")
 }
 
 /// Every check still remembered, passed or failed, the newest first.
 pub fn all(home: &Path) -> Vec<Pass> {
-    let since = chrono::Utc::now().timestamp() - KEPT as i64;
+    let since = since();
     let files = std::fs::read_dir(runs(home)).into_iter().flatten().flatten();
     let mut all: Vec<Pass> = files
         // Older versions left a stale failure beside a later pass for the exact same cache key.
@@ -428,7 +434,7 @@ mod tests {
         std::fs::write(c.file.with_extension("failed"), legacy).unwrap();
         let kept = all(home.path());
         assert_eq!((kept.len(), kept[0].code), (1, 0), "a later pass supersedes even a legacy failure");
-        check("cargo test").remember(&pass(now - KEPT as i64 - 1)).unwrap();
+        check("cargo test").remember(&pass(since() - 1)).unwrap();
         assert!(check("cargo test").passed().is_none(), "too old");
         // the project's own checks, from one of its worktrees too
         assert!(Check::of(home.path(), dir.path(), &words("pnpm layout")).is_none());

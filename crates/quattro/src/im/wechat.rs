@@ -536,7 +536,8 @@ fn aes_encrypt(plain: &[u8], key: &[u8; 16]) -> Vec<u8> {
     let cipher = Aes128::new(&Array::from(*key));
     let pad = 16 - plain.len() % 16;
     let mut data = plain.to_vec();
-    data.extend(std::iter::repeat_n(pad as u8, pad));
+    #[expect(clippy::cast_possible_truncation, reason = "from 1 to 16")]
+    data.resize(plain.len() + pad, pad as u8);
     for block in data.as_chunks_mut::<16>().0 {
         let mut b = Array::from(*block);
         cipher.encrypt_block(&mut b);
@@ -571,8 +572,8 @@ mod tests {
     #[test]
     fn aes_round_trips_and_keys_parse_both_ways() {
         let key = [7u8; 16];
-        for len in [0, 1, 15, 16, 17, 100] {
-            let plain: Vec<u8> = (0..len).map(|i| i as u8).collect();
+        for len in [0u8, 1, 15, 16, 17, 100] {
+            let plain: Vec<u8> = (0..len).collect();
             let c = aes_encrypt(&plain, &key);
             assert_eq!(c.len() % 16, 0);
             assert_eq!(aes_decrypt(&c, &key).unwrap(), plain);

@@ -282,7 +282,7 @@ mod tests {
         let mut received = 0;
         while let Some(chunk) = chunks.next().await {
             let chunk = chunk.unwrap();
-            assert!(chunk.len() < len as usize);
+            assert!((chunk.len() as u64) < len);
             received += chunk.len() as u64;
             if received == len {
                 assert_eq!(chunk.last(), Some(&255));
