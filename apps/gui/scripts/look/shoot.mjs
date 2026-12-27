@@ -48,11 +48,12 @@ const picked = (list) => list.filter((s) => !scene || scene.split(",").some((wor
 
 const started = Date.now();
 const log = (text) => console.log(`${((Date.now() - started) / 1000).toFixed(0)}s ${text}`);
+const failures = [];
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "quattro-look-"));
 process.on("exit", () => fs.rmSync(temp, { recursive: true, force: true }));
 
 /** One window of the app, with a clock that only `run` moves. */
-async function open(browser, url, { theme, size: [width, height], scale }) {
+async function open(browser, url, { theme, size: [width, height], scale, label }) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, locale: "en-US" });
   await context.clock.install({ time: new Date("2026-01-15T10:00:00") });
   await context.addInitScript(
@@ -69,7 +70,11 @@ async function open(browser, url, { theme, size: [width, height], scale }) {
   await context.addInitScript(holdAnimations);
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
-  page.on("pageerror", (e) => log(`ERROR in the page: ${e.message}`));
+  page.on("pageerror", (e) => {
+    const msg = `ERROR in the page${label ? ` (${label})` : ""}: ${e.message}`;
+    log(msg);
+    failures.push(msg);
+  });
   await page.route(
     (u) => u.port !== new URL(url).port,
     (route) =>
@@ -256,20 +261,26 @@ async function pictures(browser, url) {
   const themes = arg("--theme") ? [arg("--theme")] : ["dark", "paper"];
   const jobs = SIZES.flatMap((size) => themes.flatMap((theme) => picked(SCREENS).map((s) => ({ s, size, theme }))));
   const one = async ({ s, size, theme }) => {
-    const w = await open(browser, url, { theme, size, scale: 2 });
+    const label = `${s.name} (${theme === "dark" ? "dark" : "light"} ${size[0]})`;
+    const w = await open(browser, url, { theme, size, scale: 2, label });
     try {
-      await s.go(w);
-      await w.run(1);
-    } catch (e) {
-      log(`"${s.name}" FAILED: ${e.message.split("\n")[0]}`);
+      try {
+        await s.go(w);
+        await w.run(1);
+      } catch (e) {
+        const msg = `"${label}" FAILED: ${e.message.split("\n")[0]}`;
+        log(msg);
+        failures.push(msg);
+      }
+      const name = `${s.name}-${theme === "dark" ? "dark" : "light"}-${size[0]}`.replaceAll(" ", "-");
+      await w.page.screenshot({ path: path.join(out, `${name}.png`) });
+      if (process.argv.includes("--edges"))
+        fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify(await w.page.evaluate(inkBoxes)));
+      if (process.argv.includes("--controls"))
+        fs.writeFileSync(path.join(out, `${name}.controls.json`), JSON.stringify(await w.page.evaluate(controls)));
+    } finally {
+      await w.page.context().close();
     }
-    const name = `${s.name}-${theme === "dark" ? "dark" : "light"}-${size[0]}`.replaceAll(" ", "-");
-    await w.page.screenshot({ path: path.join(out, `${name}.png`) });
-    if (process.argv.includes("--edges"))
-      fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify(await w.page.evaluate(inkBoxes)));
-    if (process.argv.includes("--controls"))
-      fs.writeFileSync(path.join(out, `${name}.controls.json`), JSON.stringify(await w.page.evaluate(controls)));
-    await w.page.context().close();
   };
   await Promise.all(
     Array.from({ length: 4 }, async () => {
@@ -288,20 +299,23 @@ async function film(browser, url) {
   const parts = queue.map((m) => path.join(m.dir, "part.mp4"));
   const one = async (m) => {
     fs.mkdirSync(m.dir);
-    const w = await open(browser, url, { theme, size: SIZES[0], scale: 1 });
-    await m.before?.(w);
+    const w = await open(browser, url, { theme, size: SIZES[0], scale: 1, label: m.name });
     const track = [];
-    w.onFrame = async () => {
-      if (track.length >= m.seconds * FPS) return;
-      const file = path.join(m.dir, `${String(track.length).padStart(4, "0")}.jpg`);
-      track.push({ ...w.pointer });
-      await w.page.screenshot({ path: file, type: "jpeg", quality: 95 });
-    };
-    await m.go(w);
-    const spare = m.seconds - track.length / FPS;
-    if (spare < 0.2) log(`"${m.name}" needs more than its ${m.seconds} s`);
-    await w.run(Math.max(0, spare));
-    await w.page.context().close();
+    try {
+      await m.before?.(w);
+      w.onFrame = async () => {
+        if (track.length >= m.seconds * FPS) return;
+        const file = path.join(m.dir, `${String(track.length).padStart(4, "0")}.jpg`);
+        track.push({ ...w.pointer });
+        await w.page.screenshot({ path: file, type: "jpeg", quality: 95 });
+      };
+      await m.go(w);
+      const spare = m.seconds - track.length / FPS;
+      if (spare < 0.2) log(`"${m.name}" needs more than its ${m.seconds} s`);
+      await w.run(Math.max(0, spare));
+    } finally {
+      await w.page.context().close();
+    }
     // the pointer is laid over the pictures: in the page it would be under menus and dialogs
     const moves = track.map(
       (p, i) => `${(i / FPS).toFixed(4)} overlay x ${p.x.toFixed(1)}, overlay y ${p.y.toFixed(1)};`,
@@ -363,7 +377,7 @@ const server = await preview({
   build: { outDir: path.join(temp, "dist") },
   preview: { port: await freePort(), host: "127.0.0.1", strictPort: true },
 });
-const browser = await launchBrowser({ channel: "chrome", headless: true, args: ["--disable-smooth-scrolling"] });
+const browser = await launchBrowser({ headless: true, args: ["--disable-smooth-scrolling"] });
 try {
   fs.mkdirSync(out, { recursive: true });
   const url = server.resolvedUrls.local[0];
@@ -372,4 +386,8 @@ try {
 } finally {
   await browser.close();
   await server.close();
+}
+if (failures.length) {
+  console.error(`\n${failures.length} failure(s):\n${failures.map((f) => `  - ${f}`).join("\n")}`);
+  process.exit(1);
 }

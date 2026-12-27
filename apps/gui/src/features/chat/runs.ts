@@ -3,8 +3,8 @@
 // events), and is read again once it has ended.
 import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
 
-import type { Run } from "../../lib/api";
-import { getState, liveKey, useStore } from "../../lib/store";
+import { type Api, ApiError, groupRef, type Run } from "../../lib/api";
+import { liveKey, useStore } from "../../lib/store";
 
 /** Per `group:run`: the run, or null when the daemon has none to give (an older daemon, a removed run). */
 const cache = new Map<string, Run | null>();
@@ -15,25 +15,41 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-function load(groupId: number, runId: number) {
+/** Only 404/410 means the run truly does not exist (removed or older daemon); anything else may be transient. */
+const isGone = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 410);
+
+function load(api: Api, groupId: number, runId: number) {
   const key = `${groupId}:${runId}`;
-  const api = getState().api;
-  if (!api || pending.has(key)) return;
+  if (pending.has(key)) return;
   pending.add(key);
   api
     .run(groupId, runId)
     .then(
-      (run) => cache.set(key, run),
-      () => cache.set(key, null),
+      (run) => {
+        cache.set(key, run);
+        listeners.forEach((l) => l());
+      },
+      (e) => {
+        if (!isGone(e)) return;
+        cache.set(key, null);
+        listeners.forEach((l) => l());
+      },
     )
     .finally(() => {
       pending.delete(key);
-      listeners.forEach((l) => l());
     });
 }
 
 /** A message's turn: live while it runs, read lazily (once `near`) otherwise; null until known. */
 export function useRun(groupId: number, runId: number | null | undefined, member: string, near: boolean) {
+  const api = useStore((s) => s.api);
+  const online = useStore((s) => {
+    if (s.connected === false) return false;
+    const { host } = groupRef(groupId);
+    if (host === null) return true;
+    const state = s.hosts.find((h) => h.id === host)?.state;
+    return state === undefined || state === "online";
+  });
   const live = useStore((s) => {
     const run = s.liveRuns[liveKey(groupId, member)];
     return runId && run?.id === runId ? run : undefined;
@@ -43,8 +59,8 @@ export function useRun(groupId: number, runId: number | null | undefined, member
   // a turn read while it ran and no longer live has ended since: read it again
   const stale = !live && (cached === undefined || cached?.status === "running");
   useEffect(() => {
-    if (runId && near && stale) load(groupId, runId);
-  }, [groupId, runId, near, stale]);
+    if (api && online && runId && near && stale) load(api, groupId, runId);
+  }, [api, online, groupId, runId, near, stale]);
   return live ?? cached ?? null;
 }
 

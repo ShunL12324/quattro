@@ -601,6 +601,9 @@ mod tests {
         assert!(has(&lines, "no check known for these files"), "{lines:?}");
         assert!(has(&lines, "failed on earlier files, not run since: "), "{lines:?}");
 
+        // Files managed by Quattro are excluded from the hand-in.
+        std::fs::create_dir_all(w.tree.join(".quattro")).unwrap();
+        std::fs::write(w.tree.join(".quattro/local.txt"), "local").unwrap();
         // changed and new files count, each once and by its new name
         std::fs::write(w.tree.join("a.txt"), "x").unwrap();
         std::fs::write(w.tree.join("n.txt"), "x").unwrap();

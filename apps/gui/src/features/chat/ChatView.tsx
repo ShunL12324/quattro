@@ -815,12 +815,18 @@ export function ChatView({ groupId }: { groupId: number }) {
     };
   }, [groupId, ready, top, part, taken]);
 
-  // Keep CSS.highlights in sync as virtual rows mount/unmount or the current match changes.
+  // Keep CSS.highlights in sync as virtual rows mount/unmount, the current match changes, or a Talk stretch opens.
+  const syncFindHighlights = useRef<() => void>(() => {});
+  syncFindHighlights.current = () => {
+    if (!findHere) return;
+    applyFindHighlights(streamRef.current, groupId, findHitIds, findCurrentId, findTerm);
+  };
   useLayoutEffect(() => {
     if (!findHere) return;
     applyFindHighlights(streamRef.current, groupId, findHitIds, findCurrentId, findTerm);
     return () => clearFindHighlights();
   }, [findHere, groupId, findHitIds, findCurrentId, findTerm, renderedKeys]);
+  const onTalkToggle = useCallback(() => syncFindHighlights.current(), []);
 
   // Count incoming chat messages that arrive while the reader is scrolled away from the newest end.
   // Visiting history or loading older pages never manufactures an unread count.
@@ -927,7 +933,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     ) : r.kind === "message" ? (
       one(r.m)
     ) : r.kind === "talk" ? (
-      <Talk groupId={groupId} items={r.items} names={names} forms={forms} hold={holdRow}>
+      <Talk groupId={groupId} items={r.items} names={names} forms={forms} hold={holdRow} onToggle={onTalkToggle}>
         {one}
       </Talk>
     ) : r.kind === "asides" ? (

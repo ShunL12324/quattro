@@ -86,7 +86,8 @@ pub fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
         app.db().release_untaken(run.id, &engine::carries(&state))?;
         eprintln!("quattro: following on the turn of {} (run {})", member.name, run.id);
         followed.push((run.engine.clone(), state.clone()));
-        let turn = begin(app, member, group, run, String::new(), String::new(), Some(state), read_upto);
+        let turn = register(app, member, group, run, Some(state), read_upto);
+        announce(app, &turn);
         let (group_id, member_id) = (turn.group.id, turn.member.id);
         tokio::spawn(execute(app.clone(), turn));
         app.deliver_live(group_id, &[member_id]);
@@ -170,7 +171,9 @@ pub(crate) fn tick_with(app: &Arc<App>, begin: impl FnMut(&Member) -> Result<()>
         return Ok(());
     }
     park_idle(app);
-    let candidates = app.db().members_to_wake()?;
+    let mut candidates = app.db().members_to_wake()?;
+    // one that was dismissed and came back while its turn still stops waits for the end of that
+    candidates.retain(|m| !app.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id));
     places::give(app, candidates, begin)
 }
 
@@ -269,9 +272,30 @@ fn woken_for(pending: &[Message], mine: &[Card]) -> Option<i64> {
     cards.iter().find(|c| c.waiting_on.is_empty()).or(cards.first()).map(|c| c.id)
 }
 
-/// Claims the member's pending messages for a new run and builds its prompt.
+/// Claims the member's pending messages for a new run and builds its prompt. When that fails after the
+/// run was made, the run ends as failed here: its messages are given back and the reason is told.
 pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
+    let mut claimed = None;
+    let ready = set_up(app, m, &mut claimed);
+    match (ready, claimed) {
+        (Ok(()), Some(turn)) => Ok(turn),
+        (Ok(()), None) => anyhow::bail!("no turn was made"),
+        (Err(e), None) => Err(e),
+        (Err(e), Some(mut turn)) => {
+            // (nobody takes what arrived meanwhile: it waits for the next turn)
+            turn.live = None;
+            settle(app, &turn, Outcome { error: Some(format!("{e:#}")), ..Default::default() }, 0);
+            Err(e)
+        }
+    }
+}
+
+/// [`prepare`]'s work; `claimed` is the turn from the moment its run exists.
+fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> Result<()> {
     let db = app.db();
+    // it was chosen a moment ago: its thread may be closed since, or it has left
+    db.check_open(m.group_id)?;
+    db.active_member(m.id)?;
     let group = db.group(m.group_id)?;
     let pending = db.pending(m.id)?;
     let woken = woken_by_member(&db, &group, &pending)?;
@@ -280,12 +304,14 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     let (now, start) = crate::desk::begin(app, &db, &group, m, &pending);
     let m = &now;
     let run = db.create_run(m, "")?;
+    // registered with the store still held: from the claim on it can be stopped
+    let turn = claimed.insert(register(app, m.clone(), group.clone(), run.clone(), None, 0));
     db.claim(m.id, run.id)?;
     // everything posted so far is now read by this member (the "working" event carries it: 已读)
     let read_to = db.max_message_id(m.group_id)?;
     db.advance_cursor(m.id, read_to)?;
     let member = db.set_status(m.id, "working", "starting")?;
-    let reload = db.take_reload(m.id)?;
+    turn.member = member.clone();
 
     let cards = db.cards(m.group_id)?;
     let my_cards: Vec<_> =
@@ -367,14 +393,16 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
         }
         None => None,
     };
-    let group_id = group.id;
-    let mut turn = begin(app, member, group, run, system, prompt, None, 0);
-    turn.reload = reload;
+    // (last: a turn that cannot start leaves it to the next one)
+    turn.reload = app.db().take_reload(member.id)?;
+    turn.system = system;
+    turn.prompt = prompt;
     turn.fork = fork;
+    announce(app, turn);
     if let Some(why) = came.lost {
-        app.fork_lost(group_id, &turn.member, why);
+        app.fork_lost(group.id, &member, why);
     }
-    Ok(turn)
+    Ok(())
 }
 
 /// What a member woken in a thread is told of where that was split off from.
@@ -416,16 +444,13 @@ fn boss_device(app: &App, group_id: i64) -> Option<String> {
     m.meta.as_ref()?.get("device")?.as_str().map(String::from)
 }
 
-/// Registers a turn as running (its handle: stop, live input, hook reports, handoff) and tells
-/// the app.
-#[allow(clippy::too_many_arguments)]
-fn begin(
+/// Registers a turn as running (its handle: stop, live input, hook reports, handoff). The store may
+/// be held meanwhile.
+fn register(
     app: &Arc<App>,
     member: Member,
     group: Group,
     run: Run,
-    system: String,
-    prompt: String,
     adopt: Option<serde_json::Value>,
     read_upto: i64,
 ) -> Turn {
@@ -446,8 +471,8 @@ fn begin(
         member,
         group,
         run,
-        system,
-        prompt,
+        system: String::new(),
+        prompt: String::new(),
         stop: Arc::new(Notify::new()),
         live,
         hooks,
@@ -475,10 +500,14 @@ fn begin(
             dismissed: turn.dismissed.clone(),
         },
     );
+    turn
+}
+
+/// Tells the app of a turn that begins, and the turn of a pause that came just before.
+fn announce(app: &Arc<App>, turn: &Turn) {
     crate::pause::ask(app, turn.member.id, turn.group.id);
     app.emit_member(&turn.member);
     app.emit(Event::Run { group_id: turn.group.id, run: turn.run.clone() });
-    turn
 }
 
 async fn execute(app: Arc<App>, mut t: Turn) {
@@ -641,9 +670,16 @@ async fn execute(app: Arc<App>, mut t: Turn) {
 
 /// Records the run's end and returns the member to the right state.
 pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
-    app.running.lock().unwrap_or_else(|e| e.into_inner()).remove(&t.member.id);
-    let dismissed =
-        t.dismissed.load(std::sync::atomic::Ordering::SeqCst) || app.db().active_member(t.member.id).is_err();
+    // (looked up before another turn of the member can begin: that one's builds are its own)
+    let builds = crate::heavy::builds_of(&app.cfg.home, &t.group.id.to_string(), &t.member.name);
+    {
+        let mut running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+        if running.get(&t.member.id).is_some_and(|h| h.run_id == t.run.id) {
+            running.remove(&t.member.id);
+        }
+    }
+    let gone = app.db().active_member(t.member.id).is_err();
+    let dismissed = gone || t.dismissed.load(std::sync::atomic::Ordering::SeqCst);
     app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, Idle::now(&t.member.engine, true));
     // the boss paused, or an update came: it goes on later, nothing has failed
     let paused = t.pausing.cut().filter(|_| !out.ok);
@@ -659,7 +695,8 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     }
     let settled = (|| -> Result<(Run, Option<Member>)> {
         let db = app.db();
-        if out.session.is_some() {
+        // (dismissed and back already: it came back with the session it has now)
+        if out.session.is_some() && (gone || !dismissed) {
             db.set_session(t.member.id, out.session.as_deref())?;
         }
         let (run_status, member_status) = match (out.ok, out.stopped) {
@@ -720,8 +757,8 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     }
     // its builds do not go on without it
     if (out.stopped && paused.is_none()) || dismissed {
-        let (home, group, name) = (app.cfg.home.clone(), t.group.id.to_string(), t.member.name.clone());
-        tokio::task::spawn_blocking(move || crate::heavy::end_of(&home, &group, &name));
+        let home = app.cfg.home.clone();
+        tokio::task::spawn_blocking(move || crate::heavy::end(&home, &builds));
     }
     // whoever stood in a merged task's folder may be out of it now
     if !app.db().merged_folders().unwrap_or_default().is_empty() {
@@ -1087,6 +1124,92 @@ mod tests {
         assert!(!notices.iter().any(|t| t.contains("turn failed")), "{notices:?}");
         assert!(app.running.lock().unwrap().get(&kai.id).is_none());
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// A thread closed, or a member dismissed, between the choice of who begins and the claim: no turn,
+    /// and the message stays. Closed after the claim, the turn is asked to stop.
+    #[tokio::test]
+    async fn a_thread_closed_in_between_starts_no_turn() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 4, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap();
+            let agy = MemberConfig { engine: Some("agy".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &agy).unwrap();
+            db.create_member(g.id, "kai", false, &agy).unwrap();
+            db.create_member(g.id, "mira", false, &agy).unwrap();
+            g.id
+        };
+        let thread = |title: &str| {
+            let t = app.db().begin_thread(g, title, true, None).unwrap().id;
+            app.post(t, BOSS, "@kai go", &MessageExtra::default()).unwrap();
+            t
+        };
+        let runs = |g: i64| app.db().runs(g, Some("kai"), None, 5).unwrap().len();
+
+        let before = thread("closed before the claim");
+        let kai = app.member(before, "kai").unwrap();
+        tick_with(&app, |m| {
+            if m.id == kai.id {
+                app.close_thread(before, BOSS, "", true).unwrap();
+            }
+            prepare(&app, m).map(drop)
+        })
+        .unwrap();
+        assert_eq!((runs(before), app.db().pending(kai.id).unwrap().len()), (0, 1));
+        assert!(!app.running.lock().unwrap().contains_key(&kai.id));
+
+        let after = thread("closed after it");
+        let turn = prepare(&app, &app.member(after, "kai").unwrap()).unwrap();
+        app.close_thread(after, BOSS, "", true).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), turn.stop.notified()).await.expect("asked to stop");
+
+        app.post(g, BOSS, "@mira go", &MessageExtra::default()).unwrap();
+        let mira = app.member(g, "mira").unwrap();
+        app.dismiss(g, BOSS, "mira").unwrap();
+        assert!(prepare(&app, &mira).is_err());
+    }
+
+    /// Dismissed, back and woken while the old turn still stops: the next one begins when that has
+    /// ended, and an old turn's end touches neither the handle nor the session of a newer one.
+    #[tokio::test]
+    async fn a_turn_after_a_rejoin_waits_for_the_old_one() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 4, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap();
+            let agy = MemberConfig { engine: Some("agy".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &agy).unwrap();
+            (g.id, db.create_member(g.id, "kai", false, &agy).unwrap())
+        };
+        let due = || {
+            let mut turns = vec![];
+            tick_with(&app, |m| {
+                turns.push(prepare(&app, m)?);
+                Ok(())
+            })
+            .unwrap();
+            turns
+        };
+        app.post(g, BOSS, "@kai go", &MessageExtra::default()).unwrap();
+        let old = due().remove(0);
+        app.dismiss(g, BOSS, "kai").unwrap();
+        app.rejoin(g, BOSS, kai.id).unwrap();
+        app.post(g, BOSS, "@kai again", &MessageExtra::default()).unwrap();
+        assert!(due().is_empty(), "the old turn still stops");
+        let ended = || Outcome { stopped: true, session: Some("old".into()), ..Default::default() };
+        settle(&app, &old, ended(), 0);
+        assert_eq!(app.db().member(kai.id).unwrap().session_id, None, "it came back without one");
+        let new = due().remove(0);
+        assert!(new.prompt.contains("@kai again"), "{}", new.prompt);
+        settle(&app, &old, ended(), 0);
+        assert_eq!(app.running.lock().unwrap().get(&kai.id).map(|h| h.run_id), Some(new.run.id));
     }
 
     #[tokio::test]
