@@ -255,7 +255,22 @@ const listeners = new Set<() => void>();
 let waits = false;
 
 function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
+  const before = state.members;
   state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
+  // A draft has no daemon ID or events of its own. Mirror every project roster update,
+  // including office snapshots, with everyone at rest in the unstarted thread.
+  if (state.members !== before) {
+    for (const { id, project, draft } of state.groups) {
+      if (!draft || project === undefined || state.members[project] === before[project]) continue;
+      state.members[id] = (state.members[project] ?? []).map((m) => ({
+        ...m,
+        status: "idle",
+        activity: "",
+        action: null,
+        waiting: null,
+      }));
+    }
+  }
   if (!waits) listeners.forEach((l) => l());
 }
 
@@ -313,6 +328,18 @@ function keepBodies(before: Card[] = [], read: Card[]) {
 }
 
 const sortMembers = (list: Member[]) => [...list].sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || a.id - b.id);
+
+/** Keep recruitments, edits and dismissals that arrived while the roster was being read. */
+function readMembers(read: Member[], before: Member[] = [], now: Member[] = []) {
+  const was = new Map(before.map((m) => [m.id, m]));
+  const result = new Map(read.map((m) => [m.id, m]));
+  for (const m of now) {
+    if (m !== was.get(m.id)) result.set(m.id, m);
+    was.delete(m.id);
+  }
+  for (const id of was.keys()) result.delete(id);
+  return sortMembers([...result.values()]);
+}
 
 /** Unread counts at most this far back (the rail shows 99+ beyond it). */
 const UNREAD_CAP = 100;
@@ -570,27 +597,18 @@ async function loadGroup(id: number, prepare = false) {
 
 async function readGroup(api: Api, id: number) {
   const reads = groupReads.get(api);
-  const combined = !!state.groups.find((g) => g.id === id)?.conversation_snapshot;
-  const detail = await api.conversation(id, combined);
-  if (state.groups.find((g) => g.id === id)?.draft) {
-    // not begun: the project's team, at rest here
-    const members = detail.members.map((m) => ({
-      ...m,
-      status: "idle" as const,
-      activity: "",
-      action: null,
-      waiting: null,
-    }));
-    detail.members = members;
-    detail.cards = detail.messages = detail.asks = [];
-  }
+  const group = state.groups.find((g) => g.id === id);
+  const roster = group?.draft ? projectOf(group) : id;
+  const before = state.members[roster];
+  const detail = await api.conversation(id, !!group?.conversation_snapshot);
+  if (group?.draft) detail.cards = detail.messages = detail.asks = [];
   const { messages, asks } = detail;
   if (state.api !== api || groupReads.get(api) !== reads || !state.groups.some((g) => g.id === id)) return;
   set((s) => {
     const merged = joinPage(id, s.messages[id], messages);
     const lastId = merged[merged.length - 1]?.id ?? 0;
     return {
-      members: { ...s.members, [id]: sortMembers(detail.members) },
+      members: { ...s.members, [roster]: readMembers(detail.members, before, s.members[roster]) },
       cards: { ...s.cards, [id]: keepBodies(s.cards[id], detail.cards) },
       messages: { ...s.messages, [id]: merged },
       asks: { ...s.asks, [id]: asks },
@@ -865,6 +883,7 @@ export const actions = {
     const { group, message } = await state.api!.beginThread(draft.project!, text, attachments, draft.origin);
     actions.draft(draft.id, left);
     const { [draft.id]: rest = NO_DRAFT, ...drafts } = state.drafts;
+    const { [draft.id]: team, ...members } = state.members;
     const here = state.active === draft.id;
     set((s) => ({
       drafts: { ...drafts, [group.id]: rest },
@@ -873,7 +892,7 @@ export const actions = {
         // (its row shows them at once, whichever comes first: this answer or the message's event)
         { ...lineOf(message, group), ...s.groups.find((g) => g.id === group.id), ...group },
       ),
-      members: { ...s.members, [group.id]: s.members[group.id] ?? s.members[draft.id] },
+      members: { ...members, [group.id]: members[group.id] ?? team },
       messages: { ...s.messages, [group.id]: upsert(s.messages[group.id], message) },
     }));
     if (here) await actions.open(group.id);
@@ -914,10 +933,9 @@ export const actions = {
               .filter((m) => m.group_id === id)
               .map((m) => {
                 const known = is.find((x) => x.id === m.id);
-                if (known && known !== was.find((x) => x.id === m.id)) return known;
                 return known ? { ...known, ...m, tokens_total: m.tokens_total ?? known.tokens_total } : m;
               });
-            return [id, list.length ? sortMembers(list) : is];
+            return [id, list.length ? readMembers(list, was, is) : is];
           }),
         ),
       },
