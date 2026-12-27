@@ -49,7 +49,7 @@ cast_sign_loss = "warn"                # -1 becomes four billion
 unused_result_ok = "warn"              # `.ok();` hides a failure; `let _ =` says that it is meant
 mem_forget = "warn"                    # what is forgotten is never closed
 rc_mutex = "warn"                      # an Rc never needs a lock
-undocumented_unsafe_blocks = "allow"   # each says in a SAFETY note why it is sound
+undocumented_unsafe_blocks = "warn"    # each says in a SAFETY note why it is sound
 case_sensitive_file_extension_comparisons = "allow" # PICTURE.PNG is a picture too
 disallowed_methods = "warn"            # clippy.toml names them, with the reason
 unnecessary_wraps = "allow"            # a Result that never fails makes every caller handle nothing
