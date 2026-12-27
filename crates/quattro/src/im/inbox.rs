@@ -616,7 +616,7 @@ mod tests {
     use crate::app::Config;
     use crate::im::channel;
     use crate::im::tests::Fake;
-    use crate::store::{MessageExtra, Store};
+    use crate::store::Store;
 
     /// "." counts what goes out, not a question answered meanwhile; with nothing else held, it says so.
     #[tokio::test]
