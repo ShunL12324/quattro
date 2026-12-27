@@ -828,13 +828,14 @@ fn yes(v: &Option<String>) -> bool {
 /// what changed after this).
 async fn library_index(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
     let g = group(&app, &key)?;
-    // (the lookup's lock ends before library_looked takes it again)
+    let app_for_index = Arc::clone(&app);
+    let (before, docs) = tokio::task::spawn_blocking(move || app_for_index.library_index_snapshot(g.id)).await??;
+    // (the lookup's lock ends before library_looked_at takes it again)
     let member = q.by.as_deref().filter(|b| *b != BOSS).and_then(|by| app.db().member_by_name(g.id, by).ok());
     if let Some(m) = member {
-        app.library_looked(m.id);
+        app.library_looked_at(m.id, crate::app::library_cursor(&docs, before));
     }
-    let root = app.library_dir(g.id);
-    ok(tokio::task::spawn_blocking(move || crate::library::index(&root)).await??)
+    ok(docs)
 }
 
 /// A document with its body (`text: null` when not text or too large), or with `raw=1` its bytes.
