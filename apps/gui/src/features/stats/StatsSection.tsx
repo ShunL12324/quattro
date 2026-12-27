@@ -1,5 +1,5 @@
 // Settings → Statistics: token usage across all projects on this computer.
-// Top to bottom: range switcher, hero numbers (new vs cached kept strictly apart),
+// Top to bottom: range switcher, the total with its four parts under it,
 // stacked monotone wave, engines, models, threads (top 8 + ShowMore).
 import "./stats.css";
 
@@ -14,7 +14,7 @@ import { useStore } from "../../lib/store";
 import { Seg, type SegOption } from "../../ui/Seg";
 import { ShowMore } from "../../ui/ShowMore";
 import { tip } from "../../ui/tooltip";
-import { cacheRead, engineColorVar, formatCompact, formatExact, isAllUnreported, newTokens } from "./math";
+import { engineColorVar, formatCompact, formatExact, isAllUnreported, totalTokens, USAGE_PARTS } from "./math";
 import { type StatsState } from "./types";
 import { WaveChart } from "./WaveChart";
 
@@ -122,13 +122,8 @@ function useTokenStats(range: StatsRange): { state: StatsState; retry: () => voi
 
 function usageTip(u: Usage, t: ReturnType<typeof useTranslation<"settings">>["t"], extra?: string): string {
   const parts: string[] = [
-    t("stats.tipNew", { amount: formatExact(newTokens(u)) }),
-    t("stats.tipBreakdown", {
-      input: formatExact(u.input),
-      write: formatExact(u.cache_write),
-      output: formatExact(u.output),
-    }),
-    t("stats.tipCache", { amount: formatExact(cacheRead(u)) }),
+    t("stats.tipLine", { label: t("stats.allTokens"), amount: formatExact(totalTokens(u)) }),
+    ...USAGE_PARTS.map((part) => t("stats.tipLine", { label: t(part.label), amount: formatExact(u[part.key]) })),
   ];
   if (extra) parts.push(extra);
   return parts.join("\n");
@@ -142,8 +137,6 @@ function StatsBody({ data }: { data: TokenStats }) {
   });
   const shownThreads = expanded.range === data.range ? expanded.count : THREADS_PAGE;
 
-  const totalNew = newTokens(data.total);
-  const totalCache = cacheRead(data.total);
   const allRangeUnreported = isAllUnreported(data);
 
   // Empty state when no turns were recorded in this window (or ever).
@@ -163,8 +156,8 @@ function StatsBody({ data }: { data: TokenStats }) {
     );
   }
 
-  const maxEngineNew = Math.max(1, ...data.engines.map((e) => newTokens(e.total)));
-  const maxModelNew = Math.max(1, ...data.models.map((m) => newTokens(m.total)));
+  const maxEngine = Math.max(1, ...data.engines.map((e) => totalTokens(e.total)));
+  const maxModel = Math.max(1, ...data.models.map((m) => totalTokens(m.total)));
   const hasUnknownModel = data.models.some((m) => m.model === null);
   const showModelsSince =
     data.models_since !== null && (hasUnknownModel || Date.parse(data.models_since) > Date.parse(data.from));
@@ -173,26 +166,27 @@ function StatsBody({ data }: { data: TokenStats }) {
 
   return (
     <>
-      {/* Hero numbers: New tokens big, Read from cache smaller and strictly apart; never 0 if all unreported */}
+      {/* The total, and under it the four parts it is made of; never 0 if all unreported */}
       {allRangeUnreported ? (
         <div className="stats-hero">
           <div className="stats-metric">
-            <span className="stats-metric-label">{t("stats.newTokens")}</span>
+            <span className="stats-metric-label">{t("stats.allTokens")}</span>
             <span className="stats-metric-big is-unreported">{t("stats.notReported")}</span>
           </div>
         </div>
       ) : (
-        <div className="stats-hero">
-          <div className="stats-metric" {...tip(usageTip(data.total, t))}>
-            <span className="stats-metric-label">{t("stats.newTokens")}</span>
-            <RollingNumber value={formatCompact(totalNew)} className="stats-metric-big" />
+        <div className="stats-hero" {...tip(usageTip(data.total, t))}>
+          <div className="stats-metric">
+            <span className="stats-metric-label">{t("stats.allTokens")}</span>
+            <RollingNumber value={formatCompact(totalTokens(data.total))} className="stats-metric-big" />
           </div>
-          <div
-            className="stats-metric stats-metric--cache"
-            {...tip(t("stats.tipCache", { amount: formatExact(totalCache) }))}
-          >
-            <span className="stats-metric-label">{t("stats.cacheRead")}</span>
-            <RollingNumber value={formatCompact(totalCache)} className="stats-metric-sub" />
+          <div className="stats-parts">
+            {USAGE_PARTS.map((part) => (
+              <div key={part.key} className="stats-metric">
+                <span className="stats-metric-label">{t(part.label)}</span>
+                <RollingNumber value={formatCompact(data.total[part.key])} className="stats-metric-sub" />
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -215,8 +209,8 @@ function StatsBody({ data }: { data: TokenStats }) {
           <div className="stats-list">
             {data.engines.map((e) => {
               const allUnreported = e.turns > 0 && e.unreported === e.turns;
-              const added = newTokens(e.total);
-              const ratio = allUnreported ? 0 : Math.max(added > 0 ? 0.02 : 0, added / maxEngineNew);
+              const used = totalTokens(e.total);
+              const ratio = allUnreported ? 0 : Math.max(used > 0 ? 0.02 : 0, used / maxEngine);
               const detail = allUnreported
                 ? t("stats.notReportedTip", { count: e.turns })
                 : usageTip(
@@ -245,7 +239,7 @@ function StatsBody({ data }: { data: TokenStats }) {
                           }}
                         />
                       </span>
-                      <span className="stats-value">{formatCompact(added)}</span>
+                      <span className="stats-value">{formatCompact(used)}</span>
                     </>
                   )}
                 </div>
@@ -264,8 +258,8 @@ function StatsBody({ data }: { data: TokenStats }) {
           <h3 className="stats-heading">{t("stats.modelsHeading")}</h3>
           <div className="stats-list">
             {data.models.map((m) => {
-              const added = newTokens(m.total);
-              const ratio = Math.max(added > 0 ? 0.02 : 0, added / maxModelNew);
+              const used = totalTokens(m.total);
+              const ratio = Math.max(used > 0 ? 0.02 : 0, used / maxModel);
               const unknown = m.model === null;
               return (
                 <div
@@ -286,7 +280,7 @@ function StatsBody({ data }: { data: TokenStats }) {
                       }}
                     />
                   </span>
-                  <span className="stats-value">{formatCompact(added)}</span>
+                  <span className="stats-value">{formatCompact(used)}</span>
                 </div>
               );
             })}
@@ -303,10 +297,10 @@ function StatsBody({ data }: { data: TokenStats }) {
           <h3 className="stats-heading">{t("stats.threadsHeading")}</h3>
           <div className="stats-list">
             {visibleThreads.map((th) => {
-              const added = newTokens(th.total);
-              const allUnreported = added === 0 && cacheRead(th.total) === 0 && th.unreported > 0;
+              const used = totalTokens(th.total);
+              const allUnreported = used === 0 && th.unreported > 0;
               const engineSplit = th.engines
-                .map((e) => `${engineLabel(e.engine)} ${formatCompact(newTokens(e.total))}`)
+                .map((e) => `${engineLabel(e.engine)} ${formatCompact(totalTokens(e.total))}`)
                 .join(" · ");
               const detail = allUnreported
                 ? t("stats.notReportedTip", { count: th.unreported })
@@ -320,7 +314,7 @@ function StatsBody({ data }: { data: TokenStats }) {
                   {allUnreported ? (
                     <span className="stats-unreported">{t("stats.notReported")}</span>
                   ) : (
-                    <span className="stats-value">{formatCompact(added)}</span>
+                    <span className="stats-value">{formatCompact(used)}</span>
                   )}
                 </div>
               );

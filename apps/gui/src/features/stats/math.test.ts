@@ -5,23 +5,23 @@ import {
   addUsage,
   buildAxisTicks,
   buildStackedWave,
-  cacheRead,
   easeStandard,
   estimateTickWidth,
   evalCurveAt,
   formatCompact,
   isAllUnreported,
-  newTokens,
   sampleStackedWave,
+  totalTokens,
+  USAGE_PARTS,
   zeroUsage,
 } from "./math";
 import { getMockStats } from "./mockData";
 
 describe("stats math", () => {
-  it("keeps new tokens and cache_read strictly separate", () => {
+  it("counts everything, and the four parts shown add up to it", () => {
     const u = { input: 1000, cache_read: 90_000, cache_write: 500, output: 250 };
-    expect(newTokens(u)).toBe(1750);
-    expect(cacheRead(u)).toBe(90_000);
+    expect(totalTokens(u)).toBe(91_750);
+    expect(USAGE_PARTS.reduce((sum, part) => sum + u[part.key], 0)).toBe(91_750);
   });
 
   it("formats compact token numbers across scales", () => {

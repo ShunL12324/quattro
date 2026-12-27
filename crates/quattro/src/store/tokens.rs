@@ -217,10 +217,6 @@ pub fn read(path: &Path, range: Range) -> Result<Statistics> {
     summarize(&tx, range, Local::now())
 }
 
-fn new_tokens(u: Usage) -> i64 {
-    u.input + u.cache_write + u.output
-}
-
 fn summarize(conn: &Connection, range: Range, now: DateTime<Local>) -> Result<Statistics> {
     let earliest = |sql| -> Result<Option<DateTime<Local>>> {
         let t: Option<i64> = conn.query_row(sql, [], |r| r.get(0))?;
@@ -327,12 +323,12 @@ fn summarize(conn: &Connection, range: Range, now: DateTime<Local>) -> Result<St
     let turns = engines.iter().map(|e| e.turns).sum();
     let unreported = engines.iter().map(|e| e.unreported).sum();
     for t in &mut threads {
-        t.engines.sort_by_key(|e| (-new_tokens(e.total), e.engine.clone()));
+        t.engines.sort_by_key(|e| (-e.total.total(), e.engine.clone()));
     }
-    threads.sort_by_key(|t| (-new_tokens(t.total), t.group_id));
-    engines.sort_by_key(|e| -new_tokens(e.total));
+    threads.sort_by_key(|t| (-t.total.total(), t.group_id));
+    engines.sort_by_key(|e| -e.total.total());
     models.sort_by(|a, b| {
-        new_tokens(b.total).cmp(&new_tokens(a.total)).then_with(|| (&a.engine, &a.model).cmp(&(&b.engine, &b.model)))
+        b.total.total().cmp(&a.total.total()).then_with(|| (&a.engine, &a.model).cmp(&(&b.engine, &b.model)))
     });
     Ok(Statistics {
         range,
@@ -434,23 +430,26 @@ mod tests {
         // 1 Codex call + its growth of 4 input, 30 more output from A, 1 call to B.
         assert_eq!(day.total, Usage { input: 26, cache_read: 8500, cache_write: 10, output: 37 });
         assert_eq!((day.turns, day.unreported, day.models.len()), (4, 1, 3));
-        assert_eq!((day.engines[0].engine.as_str(), day.engines[0].turns), ("claude", 2));
-        assert_eq!(day.engines[0].series[1], Usage { output: 30, ..Default::default() });
-        assert_eq!(day.engines[0].series[3], Usage::default());
-        assert_eq!(day.engines[0].series[4], a);
+        assert_eq!((day.engines[1].engine.as_str(), day.engines[1].turns), ("claude", 2));
+        assert_eq!(day.engines[1].series[1], Usage { output: 30, ..Default::default() });
+        assert_eq!(day.engines[1].series[3], Usage::default());
+        assert_eq!(day.engines[1].series[4], a);
         assert_eq!((day.engines[2].engine.as_str(), day.engines[2].unreported), ("agy", 1));
-        assert_eq!(day.threads[0].title.as_deref(), Some("work"));
-        assert!(day.threads[0].closed);
-        assert_eq!(day.threads[0].project, "first");
-        assert!(day.threads[1].title.is_none());
+        // Sorted by everything used: Codex read far more from the cache.
+        assert_eq!(day.engines[0].engine, "codex");
+        assert!(day.threads[0].title.is_none());
+        assert_eq!(day.threads[1].title.as_deref(), Some("work"));
+        assert!(day.threads[1].closed);
+        assert_eq!(day.threads[1].project, "first");
         assert_eq!(day.threads[2].unreported, 1);
         for range in [Range::Seven, Range::Thirty, Range::All] {
             let stats = summarize(&s.conn, range, at(11, 8))?;
             reconciles(&stats);
             assert_eq!(stats.turns, 4);
             assert_eq!(stats.total, sum([day.total, a].into_iter()));
-            assert_eq!(stats.models[0].model.as_deref(), Some("A"));
-            assert_eq!(stats.models[0].total, grown);
+            assert_eq!(stats.models[0].model.as_deref(), Some("C"));
+            assert_eq!(stats.models[1].model.as_deref(), Some("A"));
+            assert_eq!(stats.models[1].total, grown);
             assert_eq!(stats.first, Some(at(10, 23)));
             assert_eq!(stats.models_since, Some(at(10, 23).with_minute(0).unwrap()));
         }
