@@ -56,7 +56,7 @@ impl Why {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Source {
     pub session: String,
-    /// The copy ends here: what the session did later is not in it.
+    /// The split time. Engines that copy whole turns may include the rest of the turn in progress then.
     pub at: DateTime<FixedOffset>,
 }
 

@@ -3,7 +3,7 @@
 // the recommended one marked, a sunken 其他想法 reply entry in the card (typing there and picking
 // an option exclude each other: one answer) and primary 确认. Once answered it folds into one line
 // in place with the settle animation; expanding it shows the question, its options and the answer.
-import { Component, type RefObject, useRef, useState } from "react";
+import { Component, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
@@ -11,6 +11,7 @@ import { Icon } from "../../design";
 import { iconMotion } from "../../design/helpers";
 import { animate, reveal } from "../../design/motion";
 import { errorText, type Message } from "../../lib/api";
+import { clearDecisionDraft, useDecisionDraft } from "../../lib/decisionDrafts";
 import { sizesItself } from "../../lib/fieldSizing";
 import { askPrompt, plain } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
@@ -91,8 +92,7 @@ export function Decision({
 }) {
   const { t } = useTranslation("chat");
   const api = useStore((s) => s.api);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [text, setText] = useState("");
+  const [{ picked, text }, setDraft] = useDecisionDraft(groupId, m.id);
   const [busy, setBusy] = useState(false);
   const [showContext, setShowContext] = useState(false);
   const card = useRef<HTMLElement & HTMLDetailsElement>(null);
@@ -100,6 +100,23 @@ export function Decision({
   const ask = m.ask;
   const answered = !waiting || choice !== undefined;
   const Heading = heading;
+
+  useEffect(() => {
+    if (answered) clearDecisionDraft(groupId, m.id);
+  }, [answered, groupId, m.id]);
+
+  // Keep textarea height in sync with restored or shared text where field-sizing is not supported.
+  useLayoutEffect(() => {
+    if (answered || sizesItself) return;
+    const el = entry.current;
+    if (!el) return;
+    if (!text) {
+      el.style.removeProperty("height");
+      return;
+    }
+    el.style.height = "";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [answered, text]);
 
   if (answered) {
     const answer = ask?.options.find((o) => o.id === choice)?.label ?? reply?.trim();
@@ -175,6 +192,7 @@ export function Decision({
       await (words
         ? api.post(groupId, words, { reply_to: m.id })
         : api.post(groupId, "", { reply_to: m.id, choice: picked! }));
+      clearDecisionDraft(groupId, m.id);
       onAnswered?.(words ? undefined : (picked ?? undefined), words || undefined);
     } catch (e) {
       actions.fail(errorText(e));
@@ -192,14 +210,8 @@ export function Decision({
           placeholder={t(ask ? "decision.otherReply" : "decision.reply")}
           aria-label={t(ask ? "decision.otherReply" : "decision.reply")}
           onChange={(e) => {
-            setText(e.target.value);
-            if (e.target.value) setPicked(null);
-            // grows with what is typed, up to four lines (then it scrolls); by script only where
-            // field-sizing is not supported
-            if (sizesItself) return;
-            const el = e.target;
-            el.style.height = "";
-            el.style.height = `${el.scrollHeight}px`;
+            const nextText = e.target.value;
+            setDraft({ text: nextText, picked: nextText ? null : picked });
           }}
           onKeyDown={(e) => {
             // a decision cannot be taken back: Enter is a new line, Ctrl/⌘+Enter confirms (never
@@ -268,8 +280,7 @@ export function Decision({
                     className="choice"
                     aria-checked={picked === o.id}
                     onClick={() => {
-                      setPicked(o.id);
-                      setText("");
+                      setDraft({ picked: o.id, text: "" });
                       entry.current?.style.removeProperty("height");
                     }}
                   >
