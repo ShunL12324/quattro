@@ -469,6 +469,30 @@ fn copy_before(conn: &Connection, path: &Path) -> Result<()> {
     Ok(())
 }
 
+fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
+    Ok(conn.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?.exists([table, column])?)
+}
+
+/// Applies each missing column in one transaction, checking columns individually so a database left
+/// half-upgraded by an earlier version recovers and new upgrades never stop halfway.
+fn add_columns(conn: &Connection, cols: &[(&str, &str, &str)]) -> Result<()> {
+    let mut missing = Vec::new();
+    for &(table, column, kind) in cols {
+        if !has_column(conn, table, column)? {
+            missing.push((table, column, kind));
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let tx = conn.unchecked_transaction()?;
+    for (table, column, kind) in missing {
+        tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind};"))?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 fn migrate(conn: &Connection) -> Result<()> {
     // version 1: the relay budget counts only members waking members, so the old default (30)
     // moves to the new one; a group set to anything else keeps it
@@ -492,14 +516,10 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !has_effort {
         conn.execute_batch("ALTER TABLE members ADD COLUMN effort TEXT;")?;
     }
-    let has_attachments =
-        conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'attachments'")?.exists([])?;
-    if !has_attachments {
-        conn.execute_batch(
-            "ALTER TABLE messages ADD COLUMN reply_to INTEGER;
-             ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]';",
-        )?;
-    }
+    add_columns(
+        conn,
+        &[("messages", "reply_to", "INTEGER"), ("messages", "attachments", "TEXT NOT NULL DEFAULT '[]'")],
+    )?;
     let has_im = conn.prepare("SELECT 1 FROM pragma_table_info('groups') WHERE name = 'im_channel'")?.exists([])?;
     if !has_im {
         conn.execute_batch("ALTER TABLE groups ADD COLUMN im_channel TEXT;")?;
@@ -512,21 +532,11 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !has_parent {
         conn.execute_batch("ALTER TABLE cards ADD COLUMN parent INTEGER REFERENCES cards(id) ON DELETE SET NULL;")?;
     }
-    let has_removed_at =
-        conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'removed_at'")?.exists([])?;
-    if !has_removed_at {
-        conn.execute_batch(
-            "ALTER TABLE members ADD COLUMN removed_at TEXT;
-             ALTER TABLE members ADD COLUMN removed_by TEXT;",
-        )?;
-    }
-    let has_steps = conn.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'steps'")?.exists([])?;
-    if !has_steps {
-        conn.execute_batch(
-            "ALTER TABLE runs ADD COLUMN steps INTEGER NOT NULL DEFAULT 0;
-             ALTER TABLE runs ADD COLUMN files TEXT NOT NULL DEFAULT '[]';",
-        )?;
-    }
+    add_columns(conn, &[("members", "removed_at", "TEXT"), ("members", "removed_by", "TEXT")])?;
+    add_columns(
+        conn,
+        &[("runs", "steps", "INTEGER NOT NULL DEFAULT 0"), ("runs", "files", "TEXT NOT NULL DEFAULT '[]'")],
+    )?;
     let has_reload = conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'reload'")?.exists([])?;
     if !has_reload {
         conn.execute_batch("ALTER TABLE members ADD COLUMN reload INTEGER NOT NULL DEFAULT 0;")?;
@@ -536,25 +546,22 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !has_library_seen {
         conn.execute_batch("ALTER TABLE members ADD COLUMN library_seen INTEGER;")?;
     }
-    let has_tokens = conn.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'tokens'")?.exists([])?;
-    if !has_tokens {
-        conn.execute_batch("ALTER TABLE runs ADD COLUMN tokens TEXT; ALTER TABLE runs ADD COLUMN context TEXT;")?;
-    }
+    add_columns(conn, &[("runs", "tokens", "TEXT"), ("runs", "context", "TEXT")])?;
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
     if !has_meta {
         conn.execute_batch("ALTER TABLE messages ADD COLUMN meta TEXT;")?;
     }
-    let has_run_id = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'run_id'")?.exists([])?;
-    if !has_run_id {
-        conn.execute_batch(
-            "ALTER TABLE messages ADD COLUMN run_id INTEGER;
-             ALTER TABLE messages ADD COLUMN ask TEXT;
-             ALTER TABLE messages ADD COLUMN answer TEXT;
-             ALTER TABLE runs ADD COLUMN card_id INTEGER;
-             ALTER TABLE runs ADD COLUMN recent TEXT NOT NULL DEFAULT '[]';
-             ALTER TABLE members ADD COLUMN action TEXT;",
-        )?;
-    }
+    add_columns(
+        conn,
+        &[
+            ("messages", "run_id", "INTEGER"),
+            ("messages", "ask", "TEXT"),
+            ("messages", "answer", "TEXT"),
+            ("runs", "card_id", "INTEGER"),
+            ("runs", "recent", "TEXT NOT NULL DEFAULT '[]'"),
+            ("members", "action", "TEXT"),
+        ],
+    )?;
     let has_focus_remote =
         conn.prepare("SELECT 1 FROM pragma_table_info('im_channels') WHERE name = 'focus_remote'")?.exists([])?;
     if !has_focus_remote {
@@ -628,10 +635,12 @@ fn migrate(conn: &Connection) -> Result<()> {
         ["负责人", "Team lead: triages the boss's requests, plans, assigns and integrates work"],
     )?;
     if !has_flags {
-        conn.execute_batch(
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
             "ALTER TABLE cards ADD COLUMN flags TEXT NOT NULL DEFAULT '';
              UPDATE cards SET status = 'doing' WHERE status = 'review';",
         )?;
+        tx.commit()?;
     }
     // the review flag is gone: a card waiting for the lead is simply `doing`
     conn.execute(
@@ -2038,17 +2047,19 @@ impl Store {
     /// Gives every pending routed message of the member to a run.
     pub fn claim(&self, member_id: i64, run_id: i64) -> Result<()> {
         self.conn.execute(
-            "UPDATE inbox SET run_id = ? WHERE member_id = ? AND acked = 0 AND run_id IS NULL",
+            "UPDATE inbox SET run_id = ?, on_the_way = NULL WHERE member_id = ? AND acked = 0 AND run_id IS NULL",
             params![run_id, member_id],
         )?;
         Ok(())
     }
 
-    /// Gives these pending routed messages of the member to a running run (delivered mid-turn).
+    /// Gives these pending routed messages of the member to a running run (delivered mid-turn): on the
+    /// way to its engine until that has taken them ([`Self::taken`]).
     pub fn claim_ids(&self, member_id: i64, run_id: i64, message_ids: &[i64]) -> Result<()> {
         for id in message_ids {
             self.conn.execute(
-                "UPDATE inbox SET run_id = ? WHERE member_id = ? AND message_id = ? AND acked = 0 AND run_id IS NULL",
+                "UPDATE inbox SET run_id = ?, on_the_way = 1
+                 WHERE member_id = ? AND message_id = ? AND acked = 0 AND run_id IS NULL",
                 params![run_id, member_id, id],
             )?;
         }
@@ -2066,9 +2077,32 @@ impl Store {
         Ok(())
     }
 
-    /// The run succeeded: what it claimed is done.
+    /// The engine of a running run has taken these messages.
+    pub fn taken(&self, run_id: i64, message_ids: &[i64]) -> Result<()> {
+        for id in message_ids {
+            self.conn.execute(
+                "UPDATE inbox SET on_the_way = NULL WHERE run_id = ? AND message_id = ?",
+                params![run_id, id],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The run succeeded: what it claimed is done, but for what its engine never took, which becomes
+    /// pending again.
     pub fn ack_run(&self, run_id: i64) -> Result<()> {
+        self.release_untaken(run_id, &[])?;
         self.conn.execute("UPDATE inbox SET acked = 1 WHERE run_id = ?", [run_id])?;
+        Ok(())
+    }
+
+    /// What is on the way to a run's engine becomes pending again, but for these messages.
+    pub fn release_untaken(&self, run_id: i64, but: &[i64]) -> Result<()> {
+        self.conn.execute(
+            "UPDATE inbox SET run_id = NULL WHERE run_id = ? AND acked = 0 AND on_the_way = 1
+             AND message_id NOT IN (SELECT value FROM json_each(?))",
+            params![run_id, json!(but).to_string()],
+        )?;
         Ok(())
     }
 
@@ -2080,8 +2114,12 @@ impl Store {
 
     /// The member read messages up to `upto` itself. Read during a turn, they are that turn's, like
     /// those it started with: done when it succeeds, pending again when it does not. Read outside a
-    /// turn, they are done. What a turn has claimed already stays as it is.
+    /// turn, they are done. What a turn has claimed already stays as it is, no longer on the way.
     pub fn read_upto(&self, member_id: i64, upto: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE inbox SET on_the_way = NULL WHERE member_id = ?1 AND acked = 0 AND message_id <= ?2",
+            params![member_id, upto],
+        )?;
         self.conn.execute(
             "WITH turn AS (SELECT MAX(id) AS id FROM runs WHERE member_id = ?1 AND status = 'running')
              UPDATE inbox SET run_id = (SELECT id FROM turn), acked = (SELECT id FROM turn) IS NULL
@@ -2894,6 +2932,68 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_column_upgrades_recover_and_are_atomic() {
+        // Each partial state leaves the first column of a multi-column upgrade batch in place
+        // while dropping the rest, as an interrupted upgrade from today's code could leave behind.
+        type UpgradeCase<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
+        let cases: &[UpgradeCase<'_>] = &[
+            (
+                "reply_to without attachments",
+                "ALTER TABLE messages DROP COLUMN attachments;",
+                &[("messages", "reply_to"), ("messages", "attachments")],
+            ),
+            (
+                "removed_at without removed_by",
+                "ALTER TABLE members DROP COLUMN removed_by;",
+                &[("members", "removed_at"), ("members", "removed_by")],
+            ),
+            ("steps without files", "ALTER TABLE runs DROP COLUMN files;", &[("runs", "steps"), ("runs", "files")]),
+            (
+                "tokens without context",
+                "ALTER TABLE runs DROP COLUMN context;",
+                &[("runs", "tokens"), ("runs", "context")],
+            ),
+            (
+                "run_id without the rest of its batch",
+                "ALTER TABLE messages DROP COLUMN ask;
+                 ALTER TABLE messages DROP COLUMN answer;
+                 ALTER TABLE runs DROP COLUMN card_id;
+                 ALTER TABLE runs DROP COLUMN recent;
+                 ALTER TABLE members DROP COLUMN action;",
+                &[
+                    ("messages", "run_id"),
+                    ("messages", "ask"),
+                    ("messages", "answer"),
+                    ("runs", "card_id"),
+                    ("runs", "recent"),
+                    ("members", "action"),
+                ],
+            ),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        for (idx, &(label, drop_sql, expected)) in cases.iter().enumerate() {
+            let path = dir.path().join(format!("partial-{idx}.db"));
+            {
+                let conn = Connection::open(&path).unwrap();
+                conn.execute_batch(SCHEMA).unwrap();
+                conn.execute_batch(drop_sql).unwrap();
+            }
+            let s = Store::open(&path).unwrap_or_else(|e| panic!("{label}: Store::open failed: {e:#}"));
+            for &(table, col) in expected {
+                assert!(has_column(&s.conn, table, col).unwrap(), "{label}: missing {table}.{col}");
+            }
+        }
+
+        // A failing multi-column batch rolls back its earlier ALTERs instead of leaving partial columns.
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.execute_batch("ALTER TABLE runs DROP COLUMN tokens; ALTER TABLE runs DROP COLUMN context;").unwrap();
+        let err = add_columns(&conn, &[("runs", "tokens", "TEXT"), ("no_such_table", "context", "TEXT")]);
+        assert!(err.is_err());
+        assert!(!has_column(&conn, "runs", "tokens").unwrap(), "failed batch must roll back earlier ALTER");
+    }
+
+    #[test]
     fn legacy_lead_roles_are_cleared_and_custom_ones_kept() {
         let (s, g, lead) = setup();
         let cfg = MemberConfig { engine: Some("codex".into()), ..Default::default() };
@@ -3039,6 +3139,36 @@ mod tests {
         s.claim(lead.id, run.id).unwrap();
         s.ack_run(run.id).unwrap();
         assert!(s.pending(lead.id).unwrap().is_empty());
+    }
+
+    /// A good end settles what the turn began with and what its engine took on the way, no more.
+    #[test]
+    fn what_the_engine_never_took_is_pending_after_a_good_end() {
+        let (s, g, lead) = setup();
+        let say = || {
+            let msg = s.insert_message(g.id, "boss", "hi", &[], "chat", &MessageExtra::default()).unwrap();
+            s.route(lead.id, msg.id).unwrap();
+            msg.id
+        };
+        let pending = || s.pending(lead.id).unwrap().iter().map(|m| m.id).collect::<Vec<_>>();
+        say();
+        let run = s.create_run(&lead, "").unwrap();
+        s.claim(lead.id, run.id).unwrap();
+        let [taken, lost, read] = [say(), say(), say()];
+        s.claim_ids(lead.id, run.id, &[taken, lost]).unwrap();
+        assert_eq!(pending(), [read]);
+        s.taken(run.id, &[taken]).unwrap();
+        s.ack_run(run.id).unwrap();
+        assert_eq!(pending(), [lost, read]);
+
+        // the next turn begins with one; the other comes on the way, and the member reads it itself
+        let run = s.create_run(&lead, "").unwrap();
+        s.claim(lead.id, run.id).unwrap();
+        let late = say();
+        s.claim_ids(lead.id, run.id, &[late]).unwrap();
+        s.read_upto(lead.id, late).unwrap();
+        s.ack_run(run.id).unwrap();
+        assert!(pending().is_empty());
     }
 
     #[test]
