@@ -619,7 +619,7 @@ fn mark(engine: Engine, parts: &Parts, user: &Launch) -> Vec<Arg> {
         }
     };
     let users = |argv: &mut Vec<Arg>| {
-        argv.extend(user.args.iter().map(|a| Arg { value: a.clone(), from: "user", required: false }))
+        argv.extend(user.args.iter().map(|a| Arg { value: a.clone(), from: "user", required: false }));
     };
     let mut argv = Vec::new();
     if let Some((program, rest)) = parts.before.split_first() {

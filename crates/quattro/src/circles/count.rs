@@ -158,7 +158,7 @@ mod tests {
         // files looked at many times within one round
         assert_eq!(
             rounds(20, |c, i| if i == 1 {
-                (0..30).for_each(|_| again(c, 0))
+                (0..30).for_each(|_| again(c, 0));
             }),
             None
         );

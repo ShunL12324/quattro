@@ -37,7 +37,7 @@ pub(super) fn lib(ctx: &Ctx, cmd: Option<LibCmd>) -> Result<()> {
                 match v["text"].as_str() {
                     Some(t) => println!("{}", t.trim_end()),
                     None if v["too_large"] == true => {
-                        println!("(too large to print here: read the file at its path, in parts)")
+                        println!("(too large to print here: read the file at its path, in parts)");
                     }
                     None => println!("(not text: open the file at its path)"),
                 }

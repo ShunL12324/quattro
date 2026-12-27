@@ -980,7 +980,7 @@ pub(crate) mod tests {
                     }
                 })
                 .await
-                .unwrap()
+                .unwrap();
             };
             wait_for(true).await;
             std::fs::rename(source, &missing).unwrap();
@@ -1067,7 +1067,7 @@ pub(crate) mod tests {
                     token_hash: super::super::hash("devtok"),
                     paired_at: now(),
                     last_seen: None,
-                })
+                });
             })
             .unwrap();
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -1258,7 +1258,7 @@ soft, flat"
                     token_hash: hashed.clone(),
                     paired_at: now(),
                     last_seen: None,
-                })
+                });
             })
             .unwrap();
 

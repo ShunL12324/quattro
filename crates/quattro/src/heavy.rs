@@ -370,7 +370,7 @@ mod tests {
     fn a_check_that_passed_is_not_run_again() {
         let (home, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let git = |args: &[&str]| {
-            assert!(crate::start::blocking("git").current_dir(dir.path()).args(args).status().unwrap().success())
+            assert!(crate::start::blocking("git").current_dir(dir.path()).args(args).status().unwrap().success());
         };
         git(&["init", "-q"]);
         std::fs::create_dir(dir.path().join(".quattro")).unwrap();
