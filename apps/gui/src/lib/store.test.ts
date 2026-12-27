@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from "vitest";
 
-import type { Api, DaemonEvent, Group, Message, RemoteHost } from "./api";
+import type { Api, DaemonEvent, Group, Message, RemoteHost, Run } from "./api";
 
 const group = (id: number): Group => ({ id, name: String(id), cwd: "", created_at: "" });
 const message = (id: number, group_id = 2): Message => ({
@@ -128,4 +128,40 @@ it("ignores an older reload finishing after a newer one", async () => {
   slow.resolve([group(1)]);
   await first;
   expect(getState().groups.map((g) => g.id)).toEqual([1, 2]);
+});
+
+const run: Run = {
+  id: 3,
+  group_id: 2,
+  member_id: 7,
+  member: "lee",
+  status: "running",
+  engine: "claude",
+  started_at: "",
+  ended_at: null,
+  steps: 0,
+  files: [],
+  log_path: "",
+  error: null,
+};
+
+it("forgets live runs and refreshes open histories after an end event was missed", async () => {
+  const { getState, emit, connect } = await start();
+  emit({ kind: "run", group_id: 2, run });
+  expect(getState().liveRuns["2:lee"]).toEqual(run);
+  const seq = getState().runSeq;
+  connect(false);
+  connect(true);
+  expect(getState().liveRuns).toEqual({});
+  expect(getState().runSeq).toBeGreaterThan(seq);
+});
+
+it("removes the dismissed member's work, wait and run while keeping other members", async () => {
+  const { getState, emit } = await start();
+  emit({ kind: "group", group: { ...group(2), at_work: ["lee", "jo"], waited_for: ["sam", "kim"] } });
+  emit({ kind: "run", group_id: 2, run });
+  emit({ kind: "member_removed", group_id: 2, name: "lee" });
+  emit({ kind: "member_removed", group_id: 2, name: "sam" });
+  expect(getState().groups[1]).toMatchObject({ at_work: ["jo"], waited_for: ["kim"] });
+  expect(getState().liveRuns).toEqual({});
 });

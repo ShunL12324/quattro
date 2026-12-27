@@ -123,7 +123,8 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
       setLoadingRuns(false);
     }
   };
-  const openRunStatus = liveRun?.id === openRun ? liveRun.status : runs.find((run) => run.id === openRun)?.status;
+  // A finished row is final even if we missed its last event while offline.
+  const openRunStatus = runs.find((run) => run.id === openRun)?.status;
   useEffect(() => {
     if (openRun === null) return;
     let active = true;
@@ -232,7 +233,11 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
             const err = logError && logError.run === r.id ? logError.err : null;
             return (
               <div key={r.id} className="turn">
-                <RunRow run={liveRun?.id === r.id ? liveRun : r} open={isOpen} onToggle={() => toggleLog(r.id)} />
+                <RunRow
+                  run={r.status === "running" && liveRun?.id === r.id ? liveRun : r}
+                  open={isOpen}
+                  onToggle={() => toggleLog(r.id)}
+                />
                 <Unfold open={isOpen}>
                   {rLogText !== null ? (
                     <RunLog
