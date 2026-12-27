@@ -10,7 +10,11 @@ use super::{ApiResult, AppState, group, ok};
 use crate::model::BOSS;
 use crate::store::CardPatch;
 
-pub(super) async fn list_cards(State(app): AppState, Path(key): Path<String>, Query(q): Query<GroupQuery>) -> ApiResult {
+pub(super) async fn list_cards(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<GroupQuery>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let cards = { if q.light { app.db().cards_light(g.id)? } else { app.db().cards(g.id)? } };
     ok(cards)
@@ -22,7 +26,11 @@ pub(super) struct MergeCard {
     branch: Option<String>,
 }
 
-pub(super) async fn merge_card(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<MergeCard>) -> ApiResult {
+pub(super) async fn merge_card(
+    State(app): AppState,
+    Path((key, id)): Path<(String, i64)>,
+    Json(b): Json<MergeCard>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let report =
         tokio::task::spawn_blocking(move || crate::facts::merge(&app, &g, id, &b.by, b.branch.as_deref())).await??;
