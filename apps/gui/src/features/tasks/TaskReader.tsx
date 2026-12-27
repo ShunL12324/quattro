@@ -52,109 +52,18 @@ export function TaskReader({
   onJumpToMessage: (messageId: number) => void;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
-  const {
-    dropped,
-    waiting,
-    askHold,
-    shownResult,
-    resultFirst,
-    openHold,
-    failedTurn,
-    shownOutcome,
-    shownCheckpoints,
-    hasFacts,
-    hasHolds,
-  } = presentation;
-  // a card under the title says its state only when the line above the title says another one
-  const holdLabel = (label: string) => label !== state && <span className="task-hold-label">{label}</span>;
+  const { dropped, shownResult, resultFirst, shownOutcome, shownCheckpoints, hasFacts, hasHolds } = presentation;
 
   return (
     <>
       {hasHolds && (
-        <div className="task-holds">
-          {askHold && (
-            <div className="task-hold warn">
-              <div className="task-hold-head">
-                <Icon name="chat" size={14} />
-                {holdLabel(t("common:flag.needs"))}
-                <span className="task-hold-meta">
-                  {shownName(askHold.sender)}
-                  {" · "}
-                  <time dateTime={askHold.created_at} {...tip(fullTime(askHold.created_at))}>
-                    {shortWhen(askHold.created_at)}
-                  </time>
-                </span>
-                <button type="button" className="btn mini" onClick={() => onJumpToMessage(askHold.id)}>
-                  {t("answer")}
-                </button>
-              </div>
-              <p className="task-hold-text">{plain(askPrompt(askHold), true)}</p>
-            </div>
-          )}
-
-          {openHold && (
-            <div
-              className={`task-hold ${openHold.kind === "problem" ? "bad" : openHold.kind === "question" ? "warn" : ""}`}
-            >
-              <div className="task-hold-head">
-                <Icon name={OPEN_ICON[openHold.kind]} size={14} />
-                {holdLabel(t(`open.${openHold.kind}`))}
-                <span className="task-hold-meta">
-                  {shownName(openHold.by)}
-                  {" · "}
-                  <time dateTime={openHold.at} {...tip(fullTime(openHold.at))}>
-                    {shortWhen(openHold.at)}
-                  </time>
-                </span>
-                <button type="button" className="btn mini" onClick={() => onJumpToMessage(openHold.message)}>
-                  {t("openInChat")}
-                </button>
-              </div>
-              {openHold.text && <p className="task-hold-text">{openHold.text}</p>}
-            </div>
-          )}
-
-          {failedTurn && (
-            <div className="task-hold bad">
-              <div className="task-hold-head">
-                <Icon name="warning" size={14} />
-                {holdLabel(t("common:flag.blocked"))}
-                <span className="task-hold-meta">
-                  {failedTurn.member ? `${shownName(failedTurn.member)} · ` : ""}
-                  <time dateTime={failedTurn.at} {...tip(fullTime(failedTurn.at))}>
-                    {shortWhen(failedTurn.at)}
-                  </time>
-                </span>
-                {failedTurn.member && failedTurn.run !== undefined && (
-                  <button
-                    type="button"
-                    className="btn mini"
-                    onClick={() => actions.showMemberLog(failedTurn.member, failedTurn.run, card.group_id)}
-                  >
-                    {t("openLog")}
-                  </button>
-                )}
-              </div>
-              {failedTurn.error && <p className="task-hold-text">{failedTurn.error}</p>}
-            </div>
-          )}
-
-          {waiting.length > 0 && (
-            <div className="task-waits">
-              {waiting.map((wid) => {
-                const target = cards.find((c) => c.id === wid);
-                return (
-                  <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid)}>
-                    <Icon name="clock" size={14} />
-                    <span className="waiting-label">{t("waitsFor")}</span>
-                    <span className="waiting-title clip">{target ? target.title : `#${wid}`}</span>
-                    {target && <span className="task-id">#{wid}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <TaskHolds
+          card={card}
+          cards={cards}
+          presentation={presentation}
+          state={state}
+          onJumpToMessage={onJumpToMessage}
+        />
       )}
 
       {card.dropped && dropped && (
@@ -193,6 +102,113 @@ export function TaskReader({
         </div>
       )}
     </>
+  );
+}
+
+/** Active reasons why a task stands still: open boss ask, open report, failed turn, or unmet prerequisites. */
+function TaskHolds({
+  card,
+  cards,
+  presentation,
+  state,
+  onJumpToMessage,
+}: {
+  card: Card;
+  cards: Card[];
+  presentation: TaskPresentation;
+  state: string;
+  onJumpToMessage: (messageId: number) => void;
+}) {
+  const { t } = useTranslation(["tasks", "common"]);
+  const { waiting, askHold, openHold, failedTurn } = presentation;
+  // a card under the title says its state only when the line above the title says another one
+  const holdLabel = (label: string) => label !== state && <span className="task-hold-label">{label}</span>;
+
+  return (
+    <div className="task-holds">
+      {askHold && (
+        <div className="task-hold warn">
+          <div className="task-hold-head">
+            <Icon name="chat" size={14} />
+            {holdLabel(t("common:flag.needs"))}
+            <span className="task-hold-meta">
+              {shownName(askHold.sender)}
+              {" · "}
+              <time dateTime={askHold.created_at} {...tip(fullTime(askHold.created_at))}>
+                {shortWhen(askHold.created_at)}
+              </time>
+            </span>
+            <button type="button" className="btn mini" onClick={() => onJumpToMessage(askHold.id)}>
+              {t("answer")}
+            </button>
+          </div>
+          <p className="task-hold-text">{plain(askPrompt(askHold), true)}</p>
+        </div>
+      )}
+
+      {openHold && (
+        <div
+          className={`task-hold ${openHold.kind === "problem" ? "bad" : openHold.kind === "question" ? "warn" : ""}`}
+        >
+          <div className="task-hold-head">
+            <Icon name={OPEN_ICON[openHold.kind]} size={14} />
+            {holdLabel(t(`open.${openHold.kind}`))}
+            <span className="task-hold-meta">
+              {shownName(openHold.by)}
+              {" · "}
+              <time dateTime={openHold.at} {...tip(fullTime(openHold.at))}>
+                {shortWhen(openHold.at)}
+              </time>
+            </span>
+            <button type="button" className="btn mini" onClick={() => onJumpToMessage(openHold.message)}>
+              {t("openInChat")}
+            </button>
+          </div>
+          {openHold.text && <p className="task-hold-text">{openHold.text}</p>}
+        </div>
+      )}
+
+      {failedTurn && (
+        <div className="task-hold bad">
+          <div className="task-hold-head">
+            <Icon name="warning" size={14} />
+            {holdLabel(t("common:flag.blocked"))}
+            <span className="task-hold-meta">
+              {failedTurn.member ? `${shownName(failedTurn.member)} · ` : ""}
+              <time dateTime={failedTurn.at} {...tip(fullTime(failedTurn.at))}>
+                {shortWhen(failedTurn.at)}
+              </time>
+            </span>
+            {failedTurn.member && failedTurn.run !== undefined && (
+              <button
+                type="button"
+                className="btn mini"
+                onClick={() => actions.showMemberLog(failedTurn.member, failedTurn.run, card.group_id)}
+              >
+                {t("openLog")}
+              </button>
+            )}
+          </div>
+          {failedTurn.error && <p className="task-hold-text">{failedTurn.error}</p>}
+        </div>
+      )}
+
+      {waiting.length > 0 && (
+        <div className="task-waits">
+          {waiting.map((wid) => {
+            const target = cards.find((c) => c.id === wid);
+            return (
+              <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid)}>
+                <Icon name="clock" size={14} />
+                <span className="waiting-label">{t("waitsFor")}</span>
+                <span className="waiting-title clip">{target ? target.title : `#${wid}`}</span>
+                {target && <span className="task-id">#{wid}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 

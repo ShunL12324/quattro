@@ -267,7 +267,7 @@ it("steps through folder-ordered documents, loads earlier versions with retry, a
   expect(docButtons.map((b) => b.querySelector(".doc-title")?.textContent)).toEqual(["start.md", "notes.md"]);
 
   // Open first doc (guides/start.md), verify frontmatter stripped, step next to notes.md
-  await act(async () => docButtons[0]!.click());
+  await act(async () => docButtons[0].click());
   expect(document.querySelector(".doc-text")?.textContent).toBe("Hello guide");
   const nextBtn = document.querySelector<HTMLButtonElement>(
     '.detail-page:not(.leaving) .detail-pager button[aria-label="Next"]',

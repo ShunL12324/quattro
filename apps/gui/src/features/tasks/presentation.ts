@@ -50,6 +50,51 @@ function findFailedTurn(card: Card, messages: Message[]): FailedTurn | undefined
   return undefined;
 }
 
+function findAskHold(card: Card, messages: Message[], asks: Message[]): Message | undefined {
+  if (card.status === "done") return undefined;
+  if (card.asks != null) {
+    return asks.find((m) => m.id === card.asks) ?? messages.find((m) => m.id === card.asks);
+  }
+  if (card.flags.includes("needs")) {
+    return asks.find((m) => m.sender === card.assignee) ?? (asks.length === 1 ? asks[0] : undefined);
+  }
+  return undefined;
+}
+
+function findOpenHold(
+  card: Card,
+  messages: Message[],
+  askHold: Message | undefined,
+  shownResult: TaskResultFact | null,
+): OpenHold | undefined {
+  if (card.status === "done" || !card.open) return undefined;
+  if (askHold && card.open.message === askHold.id) return undefined;
+  // (what was handed in stands under Result)
+  if (shownResult && card.open.message === shownResult.message) return undefined;
+  const msg = messages.find((m) => m.id === card.open!.message);
+  const text = card.open.text || (msg ? relatedText(msg) : "");
+  return { ...card.open, text };
+}
+
+function taskFlag(card: Card, done: boolean): "blocked" | "needs" | undefined {
+  if (done) return undefined;
+  if (card.flags.includes("blocked")) return "blocked";
+  return card.flags.includes("needs") ? "needs" : undefined;
+}
+
+function taskTone(
+  card: Card,
+  done: boolean,
+  dropped: boolean,
+  flag: "blocked" | "needs" | undefined,
+  openKind: NonNullable<Card["open"]>["kind"] | undefined,
+): TaskPresentation["tone"] {
+  if (flag === "blocked" || openKind === "problem") return "bad";
+  if (flag === "needs" || openKind === "question") return "warn";
+  if (done && !dropped) return "good";
+  return !openKind && card.status === "doing" ? "doing" : "";
+}
+
 export function taskPresentation(card: Card, messages: Message[], asks: Message[]): TaskPresentation {
   const done = card.status === "done";
   const dropped = stageOf(card) === "dropped";
@@ -57,32 +102,11 @@ export function taskPresentation(card: Card, messages: Message[], asks: Message[
 
   // Why the task stands still: open boss question, open report (problem / question / sent back / finished),
   // or a failed turn that left it blocked.
-  let askHold: Message | undefined;
-  if (!done) {
-    if (card.asks != null) {
-      askHold = asks.find((m) => m.id === card.asks) ?? messages.find((m) => m.id === card.asks);
-    } else if (card.flags.includes("needs")) {
-      askHold = asks.find((m) => m.sender === card.assignee) ?? (asks.length === 1 ? asks[0] : undefined);
-    }
-  }
-
+  const askHold = findAskHold(card, messages, asks);
   const shownResult = SHOW_TASK_FACTS.result && card.result?.text?.trim() ? card.result : null;
   // what came of it is read first once there is nothing left to do but to check it
   const resultFirst = done || card.open?.kind === "finished";
-
-  let openHold: OpenHold | undefined;
-  if (
-    !done &&
-    card.open &&
-    !(askHold && card.open.message === askHold.id) &&
-    // (what was handed in stands under Result)
-    !(shownResult && card.open.message === shownResult.message)
-  ) {
-    const msg = messages.find((m) => m.id === card.open!.message);
-    const text = card.open.text || (msg ? relatedText(msg) : "");
-    openHold = { ...card.open, text };
-  }
-
+  const openHold = findOpenHold(card, messages, askHold, shownResult);
   const failedTurn = findFailedTurn(card, messages);
 
   const shownOutcome = SHOW_TASK_FACTS.outcome && card.outcome?.trim() ? card.outcome.trim() : null;
@@ -91,24 +115,9 @@ export function taskPresentation(card: Card, messages: Message[], asks: Message[
   const hasHolds = !!(askHold || openHold || failedTurn || waiting.length > 0);
 
   // one word for how it stands, matching the board row
-  const flag = done
-    ? undefined
-    : card.flags.includes("blocked")
-      ? "blocked"
-      : card.flags.includes("needs")
-        ? "needs"
-        : undefined;
+  const flag = taskFlag(card, done);
   const openKind = !done && !flag ? card.open?.kind : undefined;
-  const tone =
-    flag === "blocked" || openKind === "problem"
-      ? "bad"
-      : flag === "needs" || openKind === "question"
-        ? "warn"
-        : done && !dropped
-          ? "good"
-          : !openKind && card.status === "doing"
-            ? "doing"
-            : "";
+  const tone = taskTone(card, done, dropped, flag, openKind);
 
   return {
     done,
