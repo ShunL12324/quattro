@@ -1,5 +1,5 @@
 Q.sections.motion = (el) => {
-  const { $, all, i, token, head, part, member, btn, animate } = Q;
+  const { $, all, i, token, head, part, member, btn } = Q;
   const frame = (label, description, layout, initial, steps) => ({ label, description, layout, initial, steps });
   const source = () =>
     Q.message(
@@ -60,14 +60,14 @@ Q.sections.motion = (el) => {
     ),
     frame(
       "任务完成",
-      "点最后一项的圆环。勾选后子任务收拢，进度和两个分组的计数就地更新。",
+      "点最后一项的圆环。勾选后任务从列表退出，其他行补位。进度和两个分组的计数就地更新。",
       "tasks",
       () => Q.board(),
       [[400, (s) => $(".subtasks [data-act=complete]", s)?.click()]],
     ),
     frame(
       "提交答复",
-      "从可选到选中，确认按钮在原位变成提交状态。成功后等 300 ms，再将整张卡收成一行答复。",
+      "从可选到选中，确认按钮在原位变成提交状态。答复后收成一行，问题和答案一起保留。",
       "question",
       () => Q.decision(),
       [
@@ -77,10 +77,10 @@ Q.sections.motion = (el) => {
     ),
     frame(
       "消息到达",
-      "发言者先出现，按词组逐段显现正文。引用占据最终宽度，步骤最后出现。回看历史时不改变阅读位置。",
+      "新回复整行上移 4 px，同时显现。回看历史时不重复播放。",
       "reply",
       source,
-      [[0, (s) => Q.streamText($(".message", s))]],
+      [[0, (s) => Q.arrive($(".message", s))]],
     ),
     frame(
       "附件存入资料",
@@ -116,26 +116,17 @@ Q.sections.motion = (el) => {
         [2480, (s) => $(".member-summary", s).click()],
       ],
     ),
-    frame("发送消息", "箭头向上，消息从输入框上方落位。回执跟在气泡后出现。", "compose", () => Q.composer("typing"), [
+    frame("发送消息", "新消息整行上移 12 px，同时显现。之前的消息保持原位。", "compose", () => Q.composer("typing"), [
       [160, (s) => Q.iconMotion($(".ic-send", s), true)],
       [
         340,
         (s) => {
           s.innerHTML = Q.message("boss", "@mira 远程打开也试一下。", "刚刚") + Q.composer();
-          animate(
-            $(".text", s),
-            [
-              { opacity: 0, translate: "0 10px" },
-              { opacity: 1, translate: "none" },
-            ],
-            "step",
-            "settle",
-          );
-          animate($(".receipt", s), [{ opacity: 0 }, { opacity: 1 }], "fade", "ease", parseFloat(token("beat")));
+          Q.arrive($(".message", s), 0, 12);
         },
       ],
     ]),
-    frame("切换页签", "下划线在 200 ms 内滑到新页签，宽度随文字调整。连续切换时从当前位置接着走，始终只显示一条线。减少动效时直接切换。", "tabs", tab, [
+    frame("切换页签", "选中底色滑到新页签，覆盖整个按钮。文字不动。连续切换时从当前位置接着走。", "tabs", tab, [
       [
         420,
         (s) => {
@@ -150,7 +141,7 @@ Q.sections.motion = (el) => {
     head("动效", "动作从触发处开始，结束在结果出现的地方。右上角可以减少动效，保留相同的操作和结果。") +
     part(
       "连续演示",
-      "在工作中的群聊里，从存入附件走到答复决定。点按或滚动可以接管演示。",
+      "在工作中的对话里，从存入附件走到答复决定。点按或滚动可以接管演示。",
       `<div>${btn("播放完整过程", "tour", "play", "primary")}</div>`,
     ) +
     scenes
@@ -168,8 +159,17 @@ Q.sections.motion = (el) => {
       .join("") +
     part(
       "时间与曲线",
-      "淡入淡出 140 ms，位移 200 ms，开合 260 ms。分段选中块、开关与展开内容在终点平稳停住。减少动效时直接显示结果。",
-      `<div class="plate stack">${["touch", "fade", "step", "shift", "beat", "ease", "flow", "settle"].map((key, j) => `<div class="spread"><b>${["触碰", "淡入淡出", "操作", "布局调整", "跟随间隔", "到位", "开合", "平稳停止"][j]}</b><code>${key}　${token(key)}</code></div>`).join("")}</div>`,
+      "菜单从触发处移入，收回时更快。弹窗底板立即出现，只有内容上移。折叠可随时反向。减少动效时直接显示结果。",
+      `<div class="plate stack">${[
+        ["touch", "按下与浮层退出"],
+        ["fade", "淡入与颜色变化"],
+        ["step", "选择、转向与新消息"],
+        ["shift", "开合与布局变化"],
+        ["spin", "进度转一圈"],
+        ["ease", "到位"],
+        ["flow", "往返"],
+        ["exit", "退出"],
+      ].map(([key, label]) => `<div class="spread"><b>${label}</b><code>--${key}　${token(key)}</code></div>`).join("")}</div>`,
     );
   all(".scene", el).forEach((stage, j) => {
     const button = $("[data-act=replay]", stage);
