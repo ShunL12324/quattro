@@ -1,5 +1,7 @@
 //! Integrate a reviewed card in the primary checkout. Git and the card status hold all retry state.
 
+mod repos;
+
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 
@@ -7,10 +9,14 @@ use anyhow::{Context, Result, bail, ensure};
 use git2::{BranchType, Oid, Repository, RepositoryState};
 
 use crate::app::App;
-use crate::changes::git_output;
+use crate::changes::{canon, git_output};
 use crate::model::{BOSS, Group};
 use crate::store::{CardPatch, MergedFolder};
 use crate::tasks::CardStatus;
+
+pub(crate) use repos::{project_repos, repo_for_card};
+
+use repos::{FoundRepo, choose_repo_for_merge, choose_repo_for_worktree, matching_branches, other_unmerged_repos};
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
     let out = git_output(dir, args)?;
@@ -26,18 +32,7 @@ fn primary(dir: &Path) -> Result<Repository> {
 }
 
 fn branch_for(repo: &Repository, id: i64, selected: Option<&str>) -> Result<Option<String>> {
-    if let Some(name) = selected {
-        ensure!(git2::Reference::is_valid_name(&format!("refs/heads/{name}")), "invalid local branch {name:?}");
-        return match repo.find_branch(name, BranchType::Local) {
-            Ok(_) => Ok(Some(name.to_owned())),
-            Err(e) if e.code() == git2::ErrorCode::NotFound => Ok(None),
-            Err(e) => Err(e.into()),
-        };
-    }
-    let mut names = repo
-        .references_glob(&format!("refs/heads/q/{id}-*"))?
-        .map(|r| Ok(r?.shorthand()?.to_owned()))
-        .collect::<Result<Vec<_>>>()?;
+    let mut names = matching_branches(repo, id, selected)?;
     ensure!(names.len() <= 1, "multiple branches for #card-{id}: {}. Choose one with --branch NAME", names.join(", "));
     Ok(names.pop())
 }
@@ -269,15 +264,22 @@ pub fn worktree_dir(primary: &Path, branch: &str) -> PathBuf {
 /// The card's worktree (`quattro worktree CARD`): its branch's checkout, made when missing, from
 /// the primary checkout's branch. The same names `run` looks for, so a merge finds and cleans it.
 /// Returns the folder (with `/`) and the branch.
-pub fn make_worktree(app: &App, group: &Group, id: i64, by: &str, slug: Option<&str>) -> Result<String> {
+pub fn make_worktree(
+    app: &App,
+    group: &Group,
+    id: i64,
+    by: &str,
+    slug: Option<&str>,
+    selected_repo: Option<&str>,
+) -> Result<String> {
     let card = app.db().card(group.id, id)?;
     ensure!(card.status != CardStatus::Done, "#card-{id} is done");
     ensure!(card.children.is_empty(), "#card-{id} follows its subtasks; make a worktree for each of them");
     ensure!(app.db().member_by_name(group.id, by).is_ok() || by == BOSS, "{by:?} is not in this project");
     let folder = Path::new(&group.cwd);
-    ensure!(folder.join(".git").try_exists()?, "no Git checkout at {}", folder.display());
-    let repo = primary(folder)?;
-    let dir = repo.workdir().context("primary repository has no checkout")?.to_path_buf();
+    let chosen = choose_repo_for_worktree(folder, id, selected_repo)?;
+    let repo = primary(&chosen.path)?;
+    let dir = canon(repo.workdir().context("primary repository has no checkout")?);
     let branch = match branch_for(&repo, id, None)? {
         Some(b) => b,
         None => {
@@ -377,13 +379,25 @@ fn tidy_one(app: &App, f: &MergedFolder) -> Result<bool> {
     Ok(true)
 }
 
-pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) -> Result<String> {
+pub fn run(
+    app: &App,
+    group: &Group,
+    id: i64,
+    by: &str,
+    selected: Option<&str>,
+    selected_repo: Option<&str>,
+) -> Result<String> {
     ensure!(by == BOSS || app.db().lead(group.id)?.name == by, "only the lead or boss can integrate a card");
+    let card = app.db().card(group.id, id)?;
+    let done = card.status == CardStatus::Done;
+    ensure!(card.children.is_empty(), "#card-{id} follows its subtasks; integrate the individual cards");
     let folder = Path::new(&group.cwd);
     let manual = format!("inspect the files in {}, then run quattro card move {id} done", folder.display());
-    ensure!(folder.join(".git").try_exists()?, "no Git checkout at {}; {manual}", folder.display());
-    let repo = primary(folder)?;
-    let dir = repo.workdir().context("primary repository has no checkout")?;
+    let Some(chosen) = choose_repo_for_merge(folder, id, selected, selected_repo, done, &manual)? else {
+        return Ok(format!("Merge: skipped\nCard: #card-{id} already done\nCleanup: no matching branch"));
+    };
+    let repo = primary(&chosen.path)?;
+    let dir = canon(repo.workdir().context("primary repository has no checkout")?);
     let _lock = lock(&repo)?;
     let card = app.db().card(group.id, id)?;
     let done = card.status == CardStatus::Done;
@@ -392,7 +406,15 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
         if done {
             return Ok(format!("Merge: skipped\nCard: #card-{id} already done\nCleanup: no matching branch"));
         }
-        bail!("no matching local branch for #card-{id}; use --branch NAME for a reviewed branch, or {manual}");
+        if chosen.name == "." {
+            bail!("no matching local branch for #card-{id}; use --branch NAME for a reviewed branch, or {manual}");
+        }
+        bail!(
+            "no matching local branch for #card-{id} in {}; use --repo {} --branch NAME for a reviewed branch, or \
+             {manual}",
+            chosen.name,
+            chosen.name
+        );
     };
     let reference = format!("refs/heads/{branch}");
     let head = repo.head().context("primary checkout needs a committed target branch")?;
@@ -411,34 +433,86 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
         );
     }
     if !done
-        && let Some(tree) = worktree(dir, &reference)?
+        && let Some(tree) = worktree(&dir, &reference)?
         && tree.try_exists().context("locating source worktree")?
     {
         clean(&tree, true).context("checking source worktree")?;
     }
     if !included {
-        integrate(&repo, dir, tip).with_context(|| format!("merging {branch} into {target}"))?;
+        integrate(&repo, &dir, tip).with_context(|| format!("merging {branch} into {target}"))?;
     }
-    let merged = format!("Merge: {branch} {} {target} ({tip})", if included { "already in" } else { "merged into" });
-    if !done {
+    let where_in = if chosen.name == "." { String::new() } else { format!(" in {}", chosen.name) };
+    let merged =
+        format!("Merge: {branch} {} {target} ({tip}){where_in}", if included { "already in" } else { "merged into" });
+    let integrated = Integrated { chosen: &chosen, repo: &repo, dir: &dir, branch, reference: &reference, target, tip };
+    finish_merge(app, group, id, by, done, integrated, &merged)
+}
+
+struct Integrated<'a> {
+    chosen: &'a FoundRepo,
+    repo: &'a Repository,
+    dir: &'a Path,
+    branch: String,
+    reference: &'a str,
+    target: &'a str,
+    tip: Oid,
+}
+
+fn finish_merge(
+    app: &App,
+    group: &Group,
+    id: i64,
+    by: &str,
+    done: bool,
+    it: Integrated<'_>,
+    merged: &str,
+) -> Result<String> {
+    let folder = Path::new(&group.cwd);
+    let remaining = if !done && it.chosen.name != "." { other_unmerged_repos(folder, it.dir, id) } else { vec![] };
+    let closed = if done {
+        true
+    } else if remaining.is_empty() {
         app.update_card(group.id, by, id, CardPatch { status: Some(CardStatus::Done), ..Default::default() })
             .with_context(|| format!("{merged}\nCard: could not close #card-{id}; retry quattro merge {id}"))?;
-    }
-    let summary = format!("{merged}\nCard: #card-{id} done");
-    match cleanup(&repo, dir, &reference, target, tip) {
+        true
+    } else {
+        false
+    };
+    let card_line = if closed {
+        format!("Card: #card-{id} done")
+    } else {
+        let others = remaining.iter().map(|(r, bs)| format!("{r} ({})", bs.join(", "))).collect::<Vec<_>>().join(", ");
+        format!(
+            "Card: #card-{id} kept open (unmerged branch in {others}; run quattro merge {id} --repo {})",
+            remaining[0].0
+        )
+    };
+    let summary = format!("{merged}\n{card_line}");
+    match cleanup(it.repo, it.dir, it.reference, it.target, it.tip) {
         Ok(cleaned) => {
-            app.db().forget_merged_folder(id)?;
+            if closed {
+                app.db().forget_merged_folder(id)?;
+            }
             Ok(format!("{summary}\nCleanup: {cleaned}"))
         }
         Err(e) if e.is::<InUse>() => {
-            let repo = dir.to_str().context("repository path is not UTF-8")?.to_owned();
-            app.db().keep_merged_folder(&MergedFolder { card: id, repo, branch, tip: tip.to_string() })?;
-            eprintln!("quattro: the folder of #card-{id} stays for now: {e:#}");
             let why = crate::engine::one_line(&e.root_cause().to_string(), 300);
-            Ok(format!(
-                "{summary}\nCleanup: its folder is still in use; Quattro removes it after a turn, once nobody is in \
-                 it ({why})"
-            ))
+            if closed {
+                let repo = it.dir.to_str().context("repository path is not UTF-8")?.to_owned();
+                let folder = MergedFolder { card: id, repo, branch: it.branch, tip: it.tip.to_string() };
+                app.db().keep_merged_folder(&folder)?;
+                eprintln!("quattro: the folder of #card-{id} stays for now: {e:#}");
+                Ok(format!(
+                    "{summary}\nCleanup: its folder is still in use; Quattro removes it after a turn, once nobody is \
+                     in it ({why})"
+                ))
+            } else {
+                Ok(format!(
+                    "{summary}\nCleanup: its folder is still in use; retry quattro merge {id} --repo {} once nobody \
+                     is in it ({why})",
+                    it.chosen.name
+                ))
+            }
         }
         Err(e) => Err(e.context(format!("{summary}\nCleanup: incomplete; retry the same command"))),
     }
@@ -491,7 +565,7 @@ mod tests {
         }
 
         fn merge(&self) -> Result<String> {
-            run(&self.app, &self.group, self.card, "lead", None)
+            run(&self.app, &self.group, self.card, "lead", None, None)
         }
         fn done(&self) -> bool {
             self.app.db().card(self.group.id, self.card).unwrap().status == CardStatus::Done
@@ -537,7 +611,7 @@ mod tests {
     fn a_card_worktree_is_made_once_where_merge_finds_and_cleans_it() {
         let p = Project::new("worktree");
         p.init();
-        let made = make_worktree(&p.app, &p.group, p.card, "lead", None).unwrap();
+        let made = make_worktree(&p.app, &p.group, p.card, "lead", None, None).unwrap();
         let (path, note) = made.split_once('\n').unwrap();
         assert!(path.ends_with(&format!("project.worktrees/{}-reviewed-work", p.card)), "{made}");
         assert!(!path.contains('\\'), "{path}");
@@ -545,7 +619,7 @@ mod tests {
         let tree = PathBuf::from(path);
         assert!(tree.join("file.txt").is_file());
         // again: the same folder, nothing new
-        let again = make_worktree(&p.app, &p.group, p.card, "lead", Some("other")).unwrap();
+        let again = make_worktree(&p.app, &p.group, p.card, "lead", Some("other"), None).unwrap();
         assert!(again.starts_with(path) && again.ends_with("(already there)"), "{again}");
         // work there, then merge: merged, card done, worktree and branch gone
         commit(&tree, "two");
@@ -557,7 +631,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(p.dir().join("file.txt")).unwrap(), "two");
         // someone outside the group may not
         let other = p.app.create_card(p.group.id, "lead", "next", "", None, None, &[]).unwrap().id;
-        let err = format!("{:#}", make_worktree(&p.app, &p.group, other, "stranger", None).unwrap_err());
+        let err = format!("{:#}", make_worktree(&p.app, &p.group, other, "stranger", None, None).unwrap_err());
         assert_eq!(err, "\"stranger\" is not in this project");
         let _ = std::fs::remove_dir_all(p.root.join("project.worktrees"));
     }
@@ -596,14 +670,14 @@ mod tests {
         assert!(p.merge().unwrap_err().to_string().contains("inspect the files"));
         p.init();
         assert!(p.merge().unwrap_err().to_string().contains("no matching local branch"));
-        assert!(run(&p.app, &p.group, p.card, "member", None).is_err());
+        assert!(run(&p.app, &p.group, p.card, "member", None, None).is_err());
         for slug in ["first", "second"] {
             git(p.dir(), &["branch", &format!("q/{}-{slug}", p.card)]).unwrap();
         }
         assert!(p.merge().unwrap_err().to_string().contains("multiple branches"));
         assert!(!p.done());
         let name = format!("q/{}-first", p.card);
-        let result = run(&p.app, &p.group, p.card, BOSS, Some(&name)).unwrap();
+        let result = run(&p.app, &p.group, p.card, BOSS, Some(&name), None).unwrap();
         assert!(result.contains("no worktree to remove") && p.done());
     }
 
@@ -813,7 +887,7 @@ target/
         commit(&tree, "delivered");
         let half = stage_removal(p.dir(), &tree).unwrap();
         std::fs::remove_file(half.join("file.txt")).unwrap();
-        let said = make_worktree(&p.app, &p.group, p.card, BOSS, None).unwrap();
+        let said = make_worktree(&p.app, &p.group, p.card, BOSS, None, None).unwrap();
         assert!(said.contains("(new)") && !said.contains(".quattro-cleanup-"), "{said}");
         let fresh = PathBuf::from(said.lines().next().unwrap());
         assert_eq!(std::fs::read_to_string(fresh.join("file.txt")).unwrap(), "delivered");
@@ -846,5 +920,200 @@ target/
         p.app.db().keep_merged_folder(&kept).unwrap();
         tidy(&p.app).unwrap();
         assert!(tree.exists() && p.app.db().merged_folders().unwrap().is_empty());
+    }
+
+    fn init_repo(dir: &Path) {
+        std::fs::create_dir_all(dir).unwrap();
+        git(dir, &["init", "-q", "-b", "main"]).unwrap();
+        git(dir, &["config", "user.name", "Test"]).unwrap();
+        git(dir, &["config", "user.email", "test@example.invalid"]).unwrap();
+        commit(dir, "one");
+    }
+
+    #[test]
+    fn single_repo_keeps_existing_behavior_and_rejects_wrong_repo_flag() {
+        let p = Project::new("single-repo-flag");
+        p.init();
+        let err = format!("{:#}", make_worktree(&p.app, &p.group, p.card, "lead", None, Some("other")).unwrap_err());
+        assert!(err.contains("no Git repository at \"other\""), "{err}");
+
+        let made = make_worktree(&p.app, &p.group, p.card, "lead", None, Some(".")).unwrap();
+        let tree = PathBuf::from(made.lines().next().unwrap());
+        commit(&tree, "two");
+        let head_before = git(p.dir(), &["rev-parse", "HEAD"]).unwrap();
+
+        let err = format!("{:#}", run(&p.app, &p.group, p.card, "lead", None, Some("other")).unwrap_err());
+        assert!(err.contains("no Git repository at \"other\""), "{err}");
+        assert_eq!(git(p.dir(), &["rev-parse", "HEAD"]).unwrap(), head_before);
+        assert!(!p.done());
+
+        let out = run(&p.app, &p.group, p.card, "lead", None, Some(".")).unwrap();
+        assert!(p.done() && !tree.exists(), "{out}");
+        assert_eq!(std::fs::read_to_string(p.dir().join("file.txt")).unwrap(), "two");
+    }
+
+    #[test]
+    fn single_nested_repo_works_without_repo_flag() {
+        let p = Project::new("single-nested");
+        let repo_a = p.dir().join("backend");
+        init_repo(&repo_a);
+
+        let made = make_worktree(&p.app, &p.group, p.card, "lead", None, None).unwrap();
+        let tree = PathBuf::from(made.lines().next().unwrap());
+        assert!(made.contains("backend.worktrees/"), "{made}");
+        commit(&tree, "from-nested");
+
+        let out = p.merge().unwrap();
+        assert!(p.done() && out.contains("in backend") && !tree.exists(), "{out}");
+        assert_eq!(std::fs::read_to_string(repo_a.join("file.txt")).unwrap(), "from-nested");
+    }
+
+    #[test]
+    fn multi_repo_names_choices_and_never_touches_wrong_repo() {
+        let p = Project::new("multi-choices");
+        let repo_a = p.dir().join("repo-a");
+        let repo_b = p.dir().join("services").join("repo-b");
+        init_repo(&repo_a);
+        init_repo(&repo_b);
+
+        let err = format!("{:#}", make_worktree(&p.app, &p.group, p.card, "lead", None, None).unwrap_err());
+        assert!(err.contains("repo-a") && err.contains("services/repo-b") && err.contains("--repo"), "{err}");
+        assert!(git(&repo_a, &["branch", "--list", "q/*"]).unwrap().is_empty());
+        assert!(git(&repo_b, &["branch", "--list", "q/*"]).unwrap().is_empty());
+
+        let made = make_worktree(&p.app, &p.group, p.card, "lead", None, Some("repo-a")).unwrap();
+        let tree_a = PathBuf::from(made.lines().next().unwrap());
+        assert!(made.contains("repo-a.worktrees/") && made.contains("(new)"), "{made}");
+        assert!(git(&repo_b, &["branch", "--list", "q/*"]).unwrap().is_empty());
+
+        // Now only repo-a has the card's branch, so omitting --repo finds it unambiguously.
+        let again = make_worktree(&p.app, &p.group, p.card, "lead", None, None).unwrap();
+        assert!(again.contains("repo-a.worktrees/") && again.ends_with("(already there)"), "{again}");
+
+        commit(&tree_a, "from-a");
+        let head_a = git(&repo_a, &["rev-parse", "HEAD"]).unwrap();
+        let head_b = git(&repo_b, &["rev-parse", "HEAD"]).unwrap();
+        std::fs::write(repo_b.join("file.txt"), "dirty-b").unwrap();
+
+        // Explicitly choosing repo-b must fail and never touch repo-a or repo-b.
+        let wrong = format!("{:#}", run(&p.app, &p.group, p.card, "lead", None, Some("services/repo-b")).unwrap_err());
+        assert!(wrong.contains("no matching local branch") && wrong.contains("services/repo-b"), "{wrong}");
+        assert_eq!(git(&repo_a, &["rev-parse", "HEAD"]).unwrap(), head_a);
+        assert_eq!(git(&repo_b, &["rev-parse", "HEAD"]).unwrap(), head_b);
+        assert_eq!(std::fs::read_to_string(repo_b.join("file.txt")).unwrap(), "dirty-b");
+        assert!(tree_a.is_dir() && !p.done());
+
+        // Omitting --repo now unambiguously merges repo-a and leaves repo-b untouched.
+        let out = p.merge().unwrap();
+        assert!(p.done() && out.contains("in repo-a") && !tree_a.exists(), "{out}");
+        assert_eq!(std::fs::read_to_string(repo_a.join("file.txt")).unwrap(), "from-a");
+        assert_eq!(git(&repo_b, &["rev-parse", "HEAD"]).unwrap(), head_b);
+        assert_eq!(std::fs::read_to_string(repo_b.join("file.txt")).unwrap(), "dirty-b");
+
+        // Retry after done skips cleanly.
+        let retry = p.merge().unwrap();
+        assert!(retry.contains("already done") && retry.contains("no matching branch"), "{retry}");
+    }
+
+    #[test]
+    fn multi_repo_refuses_ambiguous_merge_and_keeps_card_open_until_last_repo_merges() {
+        let p = Project::new("multi-both");
+        let repo_a = p.dir().join("repo-a");
+        let repo_b = p.dir().join("repo-b");
+        init_repo(&repo_a);
+        init_repo(&repo_b);
+
+        let tree_a = PathBuf::from(
+            make_worktree(&p.app, &p.group, p.card, "lead", Some("a"), Some("repo-a")).unwrap().lines().next().unwrap(),
+        );
+        let tree_b = PathBuf::from(
+            make_worktree(&p.app, &p.group, p.card, "lead", Some("b"), Some("repo-b")).unwrap().lines().next().unwrap(),
+        );
+        commit(&tree_a, "from-a");
+        commit(&tree_b, "from-b");
+
+        let head_a = git(&repo_a, &["rev-parse", "HEAD"]).unwrap();
+        let head_b = git(&repo_b, &["rev-parse", "HEAD"]).unwrap();
+
+        // Ambiguous worktree without --repo lists both repos and branches.
+        let wt_err = format!("{:#}", make_worktree(&p.app, &p.group, p.card, "lead", None, None).unwrap_err());
+        assert!(wt_err.contains("repo-a") && wt_err.contains("repo-b") && wt_err.contains("--repo"), "{wt_err}");
+
+        // Ambiguous merge without --repo refuses and touches neither repo.
+        let err = format!("{:#}", p.merge().unwrap_err());
+        assert!(err.contains("repo-a") && err.contains("repo-b") && err.contains("--repo"), "{err}");
+        assert_eq!(git(&repo_a, &["rev-parse", "HEAD"]).unwrap(), head_a);
+        assert_eq!(git(&repo_b, &["rev-parse", "HEAD"]).unwrap(), head_b);
+        assert!(tree_a.is_dir() && tree_b.is_dir() && !p.done());
+
+        // Ambiguous explicit --branch present in both repos refuses without touching either.
+        git(&repo_a, &["branch", "shared-branch"]).unwrap();
+        git(&repo_b, &["branch", "shared-branch"]).unwrap();
+        let shared_err =
+            format!("{:#}", run(&p.app, &p.group, p.card, "lead", Some("shared-branch"), None).unwrap_err());
+        assert!(
+            shared_err.contains("repo-a") && shared_err.contains("repo-b") && shared_err.contains("--repo"),
+            "{shared_err}"
+        );
+        assert_eq!(git(&repo_a, &["rev-parse", "HEAD"]).unwrap(), head_a);
+        assert_eq!(git(&repo_b, &["rev-parse", "HEAD"]).unwrap(), head_b);
+
+        // Merging repo-a touches only repo-a and keeps the card open naming repo-b.
+        let first = run(&p.app, &p.group, p.card, "lead", None, Some("repo-a")).unwrap();
+        assert!(first.contains("kept open") && first.contains("repo-b") && first.contains("--repo repo-b"), "{first}");
+        assert!(!p.done() && !tree_a.exists() && tree_b.is_dir());
+        assert_eq!(std::fs::read_to_string(repo_a.join("file.txt")).unwrap(), "from-a");
+        assert_eq!(git(&repo_b, &["rev-parse", "HEAD"]).unwrap(), head_b);
+
+        // Now only repo-b has an unmerged branch for the card; merging closes the card.
+        let second = p.merge().unwrap();
+        assert!(p.done() && second.contains("in repo-b") && !tree_b.exists(), "{second}");
+        assert_eq!(std::fs::read_to_string(repo_b.join("file.txt")).unwrap(), "from-b");
+    }
+
+    #[test]
+    fn multi_repo_rejects_outside_missing_non_repo_and_worktree_paths() {
+        let p = Project::new("multi-safety");
+        let repo_a = p.dir().join("repo-a");
+        let repo_b = p.dir().join("repo-b");
+        let outside = p.root.join("outside");
+        init_repo(&repo_a);
+        init_repo(&repo_b);
+        init_repo(&outside);
+        std::fs::create_dir_all(p.dir().join("docs")).unwrap();
+        std::fs::create_dir_all(repo_a.join("sub")).unwrap();
+
+        // Give the outside repo a matching card branch to prove it is never touched.
+        git(&outside, &["checkout", "-qb", &format!("q/{}-outside", p.card)]).unwrap();
+        commit(&outside, "outside-work");
+        git(&outside, &["checkout", "-q", "main"]).unwrap();
+        let outside_head = git(&outside, &["rev-parse", "HEAD"]).unwrap();
+
+        for bad in ["../outside", outside.to_str().unwrap()] {
+            let wt_err = format!("{:#}", make_worktree(&p.app, &p.group, p.card, "lead", None, Some(bad)).unwrap_err());
+            assert!(wt_err.contains("outside the project folder"), "{bad}: {wt_err}");
+            let m_err = format!("{:#}", run(&p.app, &p.group, p.card, "lead", None, Some(bad)).unwrap_err());
+            assert!(m_err.contains("outside the project folder"), "{bad}: {m_err}");
+        }
+        assert_eq!(git(&outside, &["rev-parse", "HEAD"]).unwrap(), outside_head);
+
+        for missing in ["missing", "docs", "repo-a/sub"] {
+            let err =
+                format!("{:#}", make_worktree(&p.app, &p.group, p.card, "lead", None, Some(missing)).unwrap_err());
+            assert!(
+                err.contains("no Git repository") && err.contains("repo-a") && err.contains("repo-b"),
+                "{missing}: {err}"
+            );
+        }
+
+        // Passing a worktree path inside the project folder suggests the primary repository.
+        let made = make_worktree(&p.app, &p.group, p.card, "lead", None, Some("repo-a")).unwrap();
+        let wt_rel = PathBuf::from(made.lines().next().unwrap())
+            .strip_prefix(canon(p.dir()))
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let err = format!("{:#}", run(&p.app, &p.group, p.card, "lead", None, Some(&wt_rel)).unwrap_err());
+        assert!(err.contains("worktree") && err.contains("--repo repo-a"), "{err}");
     }
 }

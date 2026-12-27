@@ -170,23 +170,23 @@ pub(super) fn plan(ctx: &Ctx, file: Option<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn merge(ctx: &Ctx, id: i64, branch: Option<String>) -> Result<()> {
+pub(super) fn merge(ctx: &Ctx, id: i64, branch: Option<String>, repo: Option<String>) -> Result<()> {
     let report: String = ctx.client.json(
         "POST",
         &ctx.path(&format!("/cards/{id}/merge")),
         Some(json!({
-            "by": ctx.me, "branch": branch
+            "by": ctx.me, "branch": branch, "repo": repo
         })),
     )?;
     println!("{report}");
     Ok(())
 }
 
-pub(super) fn worktree(ctx: &Ctx, id: i64, slug: Option<String>) -> Result<()> {
+pub(super) fn worktree(ctx: &Ctx, id: i64, slug: Option<String>, repo: Option<String>) -> Result<()> {
     let made: String = ctx.client.json(
         "POST",
         &ctx.path(&format!("/cards/{id}/worktree")),
-        Some(json!({ "by": ctx.me, "slug": slug })),
+        Some(json!({ "by": ctx.me, "slug": slug, "repo": repo })),
     )?;
     println!("{made}");
     Ok(())

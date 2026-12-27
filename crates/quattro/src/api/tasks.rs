@@ -24,6 +24,7 @@ pub(super) async fn list_cards(
 pub(super) struct MergeCard {
     by: String,
     branch: Option<String>,
+    repo: Option<String>,
 }
 
 pub(super) async fn merge_card(
@@ -32,8 +33,10 @@ pub(super) async fn merge_card(
     Json(b): Json<MergeCard>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    let report =
-        tokio::task::spawn_blocking(move || crate::facts::merge(&app, &g, id, &b.by, b.branch.as_deref())).await??;
+    let report = tokio::task::spawn_blocking(move || {
+        crate::facts::merge(&app, &g, id, &b.by, b.branch.as_deref(), b.repo.as_deref())
+    })
+    .await??;
     ok(report)
 }
 
@@ -157,6 +160,8 @@ pub(super) struct CardWorktree {
     by: String,
     /// The branch and folder name after `<card>-` (default: from the title).
     slug: Option<String>,
+    /// Repository path inside the project folder (for folders with several repositories).
+    repo: Option<String>,
 }
 
 /// The card's worktree and branch, made when missing (crate::merge::make_worktree).
@@ -166,8 +171,10 @@ pub(super) async fn card_worktree(
     Json(b): Json<CardWorktree>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    let made = tokio::task::spawn_blocking(move || crate::merge::make_worktree(&app, &g, id, &b.by, b.slug.as_deref()))
-        .await??;
+    let made = tokio::task::spawn_blocking(move || {
+        crate::merge::make_worktree(&app, &g, id, &b.by, b.slug.as_deref(), b.repo.as_deref())
+    })
+    .await??;
     ok(made)
 }
 
