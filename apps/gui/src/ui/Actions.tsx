@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { leaveMenu } from "./leaveMenu";
+import { tip } from "./tooltip";
 
 export interface Action {
   id: string;
@@ -65,7 +66,7 @@ export function Actions({
     "aria-haspopup": "menu" as const,
     "aria-expanded": open,
     "aria-keyshortcuts": "Shift+F10",
-    title: label,
+    ...tip(label),
     onClick: () => setOpen((was) => !was),
     onKeyDown: (e: React.KeyboardEvent) => {
       if (e.shiftKey && e.key === "F10") {

@@ -62,3 +62,12 @@ export function renamed(s: Named, id: number, from: string, to: string): Partial
     member: s.member?.group === id ? { ...s.member, name: now(s.member.name) } : s.member,
   };
 }
+
+/** Stable React key for MemberWindow: follows a member across renames by id, distinct per group and person. */
+export function memberWindowKey(
+  member: { name: string; group: number },
+  members?: Pick<Member, "id" | "name">[],
+): string {
+  const id = members?.find((m) => m.name === member.name)?.id;
+  return id !== undefined ? `${member.group}:id:${id}` : `${member.group}:name:${member.name}`;
+}
