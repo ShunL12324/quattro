@@ -33,229 +33,217 @@ export function observeEvents(observer: EventObserver): () => void {
   return () => eventObservers.delete(observer);
 }
 
+function applyGroup(e: Extract<DaemonEvent, { kind: "group" }>) {
+  const hadNone = state.active === null;
+  const prev = state.groups.find((g) => g.id === e.group.id);
+  set((s) => ({ groups: upsert(s.groups, whole(e.group)) }));
+  if (hadNone) void select(e.group.id);
+  if (inProject(e.group.id) && prev?.cwd !== e.group.cwd) void refreshChanges(e.group.id);
+  if (
+    prev &&
+    (prev.closed_at !== e.group.closed_at || prev.name !== e.group.name || prev.title !== e.group.title) &&
+    state.schedules.some((w) => w.group_id === e.group.id || w.project_id === e.group.id)
+  ) {
+    void refreshSchedules();
+  }
+}
+
+function nextActiveAfterRemoval(groupId: number): number | null {
+  const gone = state.groups.find((g) => g.id === groupId);
+  const fallback =
+    state.groups.find((g) => g.id === gone?.project) ??
+    state.groups.find((g) => g.id !== groupId && g.project !== groupId);
+  return fallback?.id ?? null;
+}
+
+function applyGroupRemoved(groupId: number) {
+  unjoined.delete(groupId);
+  olderInFlight.delete(groupId);
+  lastSent.delete(groupId);
+  pruneDecisionDrafts(groupId, []);
+  const wasActive = state.active === groupId;
+  const next = wasActive ? nextActiveAfterRemoval(groupId) : state.active;
+  set((s) => {
+    const { [groupId]: _m, ...messages } = s.messages;
+    const { [groupId]: _mem, ...members } = s.members;
+    const { [groupId]: _c, ...cards } = s.cards;
+    const { [groupId]: _r, ...replyTo } = s.replyTo;
+    const { [groupId]: left, ...drafts } = s.drafts;
+    for (const f of left?.files ?? []) {
+      f.cancel?.();
+      if (f.preview) URL.revokeObjectURL(f.preview);
+    }
+    const { [groupId]: _chg, ...changes } = s.changes;
+    const { [groupId]: _l, ...loaded } = s.loaded;
+    const { [groupId]: _s, ...seen } = s.seen;
+    const { [groupId]: _attention, ...attention } = s.attention;
+    const { [groupId]: _unread, ...unread } = s.unread;
+    const { [groupId]: _asks, ...asks } = s.asks;
+    const { [groupId]: _sending, ...sending } = s.sending;
+    const { [groupId]: _library, ...librarySeq } = s.librarySeq;
+    localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+    return {
+      attention,
+      unread,
+      asks,
+      sending,
+      librarySeq,
+      preparedChats: s.preparedChats.filter((id) => id !== groupId),
+      liveRuns: Object.fromEntries(Object.entries(s.liveRuns).filter(([, run]) => run.group_id !== groupId)),
+      groups: s.groups.filter((g) => g.id !== groupId),
+      active: next,
+      member: wasActive || s.member?.group === groupId ? null : s.member,
+      changes,
+      messages,
+      members,
+      cards,
+      replyTo,
+      drafts,
+      loaded,
+      seen,
+      schedules: s.schedules.filter((w) => w.group_id !== groupId && w.project_id !== groupId),
+    };
+  });
+  if (wasActive && next !== null) {
+    void loadGroup(next).catch((err) => {
+      if (state.active === next) fail(errorText(err));
+    });
+  }
+}
+
+function alertForMessage(groupId: number, m: Message) {
+  const { notify: notifyMode, notifySound } = initialPrefs();
+  if (!shouldNotifyMessage(m, notifyMode)) return;
+  if (document.hidden || !reading(groupId)) void notify(groupId, m, notifySound);
+  const unfocused = !atWindow();
+  if (unfocused || !reading(groupId)) {
+    set((s) => ({ attention: { ...s.attention, [groupId]: (s.attention[groupId] ?? 0) + 1 } }));
+  }
+  if (unfocused) void requestAttention();
+}
+
+function applyMessage(groupId: number, m: Message) {
+  // an @boss (asks carry one too) draws the boss's eye; only asks wait for a decision
+  const toBoss = alertsBoss(m) && m.mentions.includes("boss");
+  set((s) => {
+    // one sent from here, whose answer is still on its way
+    const mine = m.sender === "boss" ? s.sending[groupId]?.find((x) => x.text === m.text) : undefined;
+    const fresh = m.id > (s.groups.find((g) => g.id === groupId)?.last_message_id ?? 0);
+    return {
+      ...arrived(s, groupId, m, mine),
+      unread:
+        fresh && countsAsUnread(m)
+          ? { ...s.unread, [groupId]: Math.min((s.unread[groupId] ?? 0) + 1, UNREAD_CAP) }
+          : s.unread,
+      // Rail: newest id for unread, newest @boss for the "@" badge, open asks for the count.
+      groups: listed(s.groups, groupId, (g) => (fresh && updatesLastLine(m) ? lineOf(m, g) : {})).map((g) =>
+        g.id !== groupId || m.id <= (g.last_message_id ?? 0)
+          ? g
+          : {
+              ...g,
+              last_message_id: m.id,
+              last_mention_id: toBoss ? m.id : g.last_mention_id,
+            },
+      ),
+    };
+  });
+  // a new decision, or the boss speaking (which may answer some), changes what is open
+  // (a question is withdrawn when its thread is closed: a plain message from then on)
+  if (m.kind === "ask" || m.sender === "boss" || m.meta?.withdrawn) void refreshAsks(groupId).catch(() => {});
+  if (reading(groupId) && !document.hidden) markSeen(groupId);
+  alertForMessage(groupId, m);
+}
+
+function applyMember(groupId: number, member: Member) {
+  set((s) => ({
+    members: { ...s.members, [groupId]: sortMembers(upsert(s.members[groupId], member)) },
+    groups: listed(s.groups, groupId, (g) => ({
+      at_work: withName(g.at_work, member.name, member.status === "working"),
+      waited_for: withName(g.waited_for, member.name, waitsOn(member)),
+      failed: withName(g.failed, member.name, member.status === "error"),
+      stopped: withName(g.stopped, member.name, member.status === "stopped"),
+    })),
+  }));
+}
+
+function applyMemberRemoved(groupId: number, name: string) {
+  const { [liveKey(groupId, name)]: _run, ...liveRuns } = state.liveRuns;
+  set((s) => ({
+    liveRuns,
+    schedules: s.schedules.filter((w) => !(w.group_id === groupId && w.member === name)),
+    members: { ...s.members, [groupId]: (s.members[groupId] ?? []).filter((m) => m.name !== name) },
+    groups: listed(s.groups, groupId, (g) => ({
+      at_work: withName(g.at_work, name, false),
+      waited_for: withName(g.waited_for, name, false),
+      failed: withName(g.failed, name, false),
+      stopped: withName(g.stopped, name, false),
+    })),
+  }));
+}
+
+function applyRun(e: Extract<DaemonEvent, { kind: "run" }>) {
+  if (e.run.ended_at && inProject(mainOf(state.groups, e.group_id))) void refreshChanges(e.group_id);
+  set((s) => {
+    const goesOn = e.run.status === "running" && s.liveRuns[liveKey(e.group_id, e.run.member)]?.id === e.run.id;
+    return { runSeq: goesOn ? s.runSeq : s.runSeq + 1, liveRuns: withRun(s.liveRuns, e.run) };
+  });
+}
+
+function applyRemoteEvent(e: Extract<DaemonEvent, { kind: "remote_event" }>) {
+  const inner = e.event;
+  // a paired computer's own handing over, pause, IM and remote control are none of this app's business
+  if (inner.kind !== "draining" && inner.kind !== "pause" && inner.kind !== "im" && !inner.kind.startsWith("remote")) {
+    applyEvent(remoteEvent(inner, e.host));
+  }
+}
+
+type EventDispatch = { [K in DaemonEvent["kind"]]: (e: Extract<DaemonEvent, { kind: K }>) => void };
+
+const EVENT_DISPATCH: EventDispatch = {
+  group: applyGroup,
+  work: (e) => set((s) => ({ groups: listed(s.groups, e.group_id, () => ({ work: e.work })) })),
+  shares: (e) => set((s) => ({ groups: listed(s.groups, e.group_id, () => ({ shares: e.shares })) })),
+  group_removed: (e) => applyGroupRemoved(e.group_id),
+  message: (e) => applyMessage(e.group_id, e.message),
+  // nothing new to read: only a conversation already loaded takes it
+  aside: (e) =>
+    set((s) => ({
+      messages: s.messages[e.group_id]
+        ? { ...s.messages, [e.group_id]: upsert(s.messages[e.group_id], e.message) }
+        : s.messages,
+      groups: listed(s.groups, e.group_id, (g) => lineOf(e.message, g)),
+    })),
+  member: (e) => applyMember(e.group_id, e.member),
+  member_renamed: (e) =>
+    set((s) => ({
+      ...renamed(s, e.group_id, e.from, e.to),
+      schedules: s.schedules.map((w) =>
+        w.group_id === e.group_id && w.member === e.from ? { ...w, member: e.to } : w,
+      ),
+    })),
+  member_removed: (e) => applyMemberRemoved(e.group_id, e.name),
+  card: (e) =>
+    set((s) => ({
+      cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], { ...e.card, body_left_out: false }) },
+    })),
+  run: applyRun,
+  draining: (e) => set({ draining: true, waitsFor: e.waits_for ?? [] }),
+  pause: (e) => set({ pause: e.pause }),
+  im: (e) => set({ im: e.channels }),
+  quota: (e) => set((s) => ({ quota: { ...s.quota, [e.snapshot.engine]: e.snapshot } })),
+  usage_settings: (e) => set({ usageSettings: e.settings }),
+  remote_host: (e) => set({ remoteHost: e.host }),
+  library: (e) => set((s) => ({ librarySeq: { ...s.librarySeq, [e.group_id]: (s.librarySeq[e.group_id] ?? 0) + 1 } })),
+  wakeups_changed: () => void refreshSchedules(),
+  remote_hosts: (e) => hostsChanged(e.hosts),
+  // Animated in the 3D space via event observers; no store state changes.
+  handed_back: () => {},
+  remote_event: applyRemoteEvent,
+};
+
 export function applyEvent(e: DaemonEvent) {
   for (const observe of eventObservers) observe(e, state.members);
-  switch (e.kind) {
-    case "group": {
-      const hadNone = state.active === null;
-      const prev = state.groups.find((g) => g.id === e.group.id);
-      set((s) => ({ groups: upsert(s.groups, whole(e.group)) }));
-      if (hadNone) void select(e.group.id);
-      if (inProject(e.group.id) && prev?.cwd !== e.group.cwd) void refreshChanges(e.group.id);
-      if (
-        prev &&
-        (prev.closed_at !== e.group.closed_at || prev.name !== e.group.name || prev.title !== e.group.title) &&
-        state.schedules.some((w) => w.group_id === e.group.id || w.project_id === e.group.id)
-      ) {
-        void refreshSchedules();
-      }
-      break;
-    }
-    case "work":
-      set((s) => ({ groups: listed(s.groups, e.group_id, () => ({ work: e.work })) }));
-      break;
-    case "shares":
-      set((s) => ({ groups: listed(s.groups, e.group_id, () => ({ shares: e.shares })) }));
-      break;
-    case "group_removed": {
-      unjoined.delete(e.group_id);
-      olderInFlight.delete(e.group_id);
-      lastSent.delete(e.group_id);
-      pruneDecisionDrafts(e.group_id, []);
-      const wasActive = state.active === e.group_id;
-      const gone = state.groups.find((g) => g.id === e.group_id);
-      const next = wasActive
-        ? ((
-            state.groups.find((g) => g.id === gone?.project) ??
-            state.groups.find((g) => g.id !== e.group_id && g.project !== e.group_id)
-          )?.id ?? null)
-        : state.active;
-      set((s) => {
-        const { [e.group_id]: _m, ...messages } = s.messages;
-        const { [e.group_id]: _mem, ...members } = s.members;
-        const { [e.group_id]: _c, ...cards } = s.cards;
-        const { [e.group_id]: _r, ...replyTo } = s.replyTo;
-        const { [e.group_id]: left, ...drafts } = s.drafts;
-        for (const f of left?.files ?? []) {
-          f.cancel?.();
-          if (f.preview) URL.revokeObjectURL(f.preview);
-        }
-        const { [e.group_id]: _chg, ...changes } = s.changes;
-        const { [e.group_id]: _l, ...loaded } = s.loaded;
-        const { [e.group_id]: _s, ...seen } = s.seen;
-        const { [e.group_id]: _attention, ...attention } = s.attention;
-        const { [e.group_id]: _unread, ...unread } = s.unread;
-        const { [e.group_id]: _asks, ...asks } = s.asks;
-        const { [e.group_id]: _sending, ...sending } = s.sending;
-        const { [e.group_id]: _library, ...librarySeq } = s.librarySeq;
-        localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
-        return {
-          attention,
-          unread,
-          asks,
-          sending,
-          librarySeq,
-          preparedChats: s.preparedChats.filter((id) => id !== e.group_id),
-          liveRuns: Object.fromEntries(Object.entries(s.liveRuns).filter(([, run]) => run.group_id !== e.group_id)),
-          groups: s.groups.filter((g) => g.id !== e.group_id),
-          active: next,
-          member: wasActive || s.member?.group === e.group_id ? null : s.member,
-          changes,
-          messages,
-          members,
-          cards,
-          replyTo,
-          drafts,
-          loaded,
-          seen,
-          schedules: s.schedules.filter((w) => w.group_id !== e.group_id && w.project_id !== e.group_id),
-        };
-      });
-      if (wasActive && next !== null)
-        void loadGroup(next).catch((err) => {
-          if (state.active === next) fail(errorText(err));
-        });
-      break;
-    }
-    case "message": {
-      const m = e.message;
-      // an @boss (asks carry one too) draws the boss's eye; only asks wait for a decision
-      const toBoss = alertsBoss(m) && m.mentions.includes("boss");
-      set((s) => {
-        // one sent from here, whose answer is still on its way
-        const mine = m.sender === "boss" ? s.sending[e.group_id]?.find((x) => x.text === m.text) : undefined;
-        const fresh = m.id > (s.groups.find((g) => g.id === e.group_id)?.last_message_id ?? 0);
-        return {
-          ...arrived(s, e.group_id, m, mine),
-          unread:
-            fresh && countsAsUnread(m)
-              ? { ...s.unread, [e.group_id]: Math.min((s.unread[e.group_id] ?? 0) + 1, UNREAD_CAP) }
-              : s.unread,
-          // Rail: newest id for unread, newest @boss for the "@" badge, open asks for the count.
-          groups: listed(s.groups, e.group_id, (g) => (fresh && updatesLastLine(m) ? lineOf(m, g) : {})).map((g) =>
-            g.id !== e.group_id || m.id <= (g.last_message_id ?? 0)
-              ? g
-              : {
-                  ...g,
-                  last_message_id: m.id,
-                  last_mention_id: toBoss ? m.id : g.last_mention_id,
-                },
-          ),
-        };
-      });
-      // a new decision, or the boss speaking (which may answer some), changes what is open
-      // (a question is withdrawn when its thread is closed: a plain message from then on)
-      if (m.kind === "ask" || m.sender === "boss" || m.meta?.withdrawn) void refreshAsks(e.group_id).catch(() => {});
-      if (reading(e.group_id) && !document.hidden) markSeen(e.group_id);
-      const { notify: notifyMode, notifySound } = initialPrefs();
-      if (shouldNotifyMessage(m, notifyMode)) {
-        if (document.hidden || !reading(e.group_id)) void notify(e.group_id, m, notifySound);
-        const unfocused = !atWindow();
-        if (unfocused || !reading(e.group_id)) {
-          set((s) => ({ attention: { ...s.attention, [e.group_id]: (s.attention[e.group_id] ?? 0) + 1 } }));
-        }
-        if (unfocused) void requestAttention();
-      }
-      break;
-    }
-    // nothing new to read: only a conversation already loaded takes it
-    case "aside":
-      set((s) => ({
-        messages: s.messages[e.group_id]
-          ? { ...s.messages, [e.group_id]: upsert(s.messages[e.group_id], e.message) }
-          : s.messages,
-        groups: listed(s.groups, e.group_id, (g) => lineOf(e.message, g)),
-      }));
-      break;
-    case "member":
-      set((s) => ({
-        members: { ...s.members, [e.group_id]: sortMembers(upsert(s.members[e.group_id], e.member)) },
-        groups: listed(s.groups, e.group_id, (g) => ({
-          at_work: withName(g.at_work, e.member.name, e.member.status === "working"),
-          waited_for: withName(g.waited_for, e.member.name, waitsOn(e.member)),
-          failed: withName(g.failed, e.member.name, e.member.status === "error"),
-          stopped: withName(g.stopped, e.member.name, e.member.status === "stopped"),
-        })),
-      }));
-      break;
-    case "member_renamed":
-      set((s) => ({
-        ...renamed(s, e.group_id, e.from, e.to),
-        schedules: s.schedules.map((w) =>
-          w.group_id === e.group_id && w.member === e.from ? { ...w, member: e.to } : w,
-        ),
-      }));
-      break;
-    case "member_removed": {
-      const { [liveKey(e.group_id, e.name)]: _run, ...liveRuns } = state.liveRuns;
-      set((s) => ({
-        liveRuns,
-        schedules: s.schedules.filter((w) => !(w.group_id === e.group_id && w.member === e.name)),
-        members: { ...s.members, [e.group_id]: (s.members[e.group_id] ?? []).filter((m) => m.name !== e.name) },
-        groups: listed(s.groups, e.group_id, (g) => ({
-          at_work: withName(g.at_work, e.name, false),
-          waited_for: withName(g.waited_for, e.name, false),
-          failed: withName(g.failed, e.name, false),
-          stopped: withName(g.stopped, e.name, false),
-        })),
-      }));
-      break;
-    }
-    case "card":
-      set((s) => ({
-        cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], { ...e.card, body_left_out: false }) },
-      }));
-      break;
-    case "run":
-      if (e.run.ended_at && inProject(mainOf(state.groups, e.group_id))) void refreshChanges(e.group_id);
-      set((s) => {
-        const goesOn = e.run.status === "running" && s.liveRuns[liveKey(e.group_id, e.run.member)]?.id === e.run.id;
-        return { runSeq: goesOn ? s.runSeq : s.runSeq + 1, liveRuns: withRun(s.liveRuns, e.run) };
-      });
-      break;
-    case "draining":
-      set({ draining: true, waitsFor: e.waits_for ?? [] });
-      break;
-    case "pause":
-      set({ pause: e.pause });
-      break;
-    case "im":
-      set({ im: e.channels });
-      break;
-    case "quota":
-      set((s) => ({ quota: { ...s.quota, [e.snapshot.engine]: e.snapshot } }));
-      break;
-    case "usage_settings":
-      set({ usageSettings: e.settings });
-      break;
-    case "remote_host":
-      set({ remoteHost: e.host });
-      break;
-    case "library":
-      set((s) => ({ librarySeq: { ...s.librarySeq, [e.group_id]: (s.librarySeq[e.group_id] ?? 0) + 1 } }));
-      break;
-    case "wakeups_changed":
-      void refreshSchedules();
-      break;
-    case "remote_hosts":
-      hostsChanged(e.hosts);
-      break;
-    case "handed_back":
-      // Animated in the 3D space via event observers; no store state changes.
-      break;
-    case "remote_event": {
-      const inner = e.event;
-      // a paired computer's own handing over, pause, IM and remote control are none of this app's business
-      if (
-        inner.kind !== "draining" &&
-        inner.kind !== "pause" &&
-        inner.kind !== "im" &&
-        !inner.kind.startsWith("remote")
-      )
-        applyEvent(remoteEvent(inner, e.host));
-      break;
-    }
-  }
+  (EVENT_DISPATCH[e.kind] as (event: DaemonEvent) => void)(e);
 }
 
 /** The paired computers changed: one that came online is read again (it may have changed while

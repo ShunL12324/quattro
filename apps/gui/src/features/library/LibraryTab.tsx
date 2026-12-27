@@ -3,11 +3,12 @@
 // document opens as a page: who wrote it, when and its size under the name; its earlier versions unfold in
 // place, each restorable. Writing and deleting are dialogs. It lives on the computer that runs the project, so
 // a paired computer's project works the same way.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type TFunction } from "i18next";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { errorText, type LibraryDoc } from "../../lib/api";
+import { type Api, errorText, type LibraryDoc } from "../../lib/api";
 import { fileName, timeAgo } from "../../lib/format";
 import { addToLibrary } from "../../lib/library";
 import { openDownload } from "../../lib/reveal";
@@ -27,6 +28,12 @@ import { Organizer } from "./Organizer";
 /** Which dialog is open over the tab. */
 type Sheet = { kind: "new" } | { kind: "edit"; name: string } | { kind: "more"; name: string };
 
+interface DocMenuState {
+  doc: LibraryDoc;
+  pos: { x: number; y: number };
+  returnEl: HTMLButtonElement | null;
+}
+
 export function LibraryTab({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["library", "common"]);
   const api = useStore((s) => s.api)!;
@@ -39,11 +46,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   const [organizing, setOrganizing] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [filter, setFilter] = useState("");
-  const [docMenu, setDocMenu] = useState<{
-    doc: LibraryDoc;
-    pos: { x: number; y: number };
-    returnEl: HTMLButtonElement | null;
-  } | null>(null);
+  const [docMenu, setDocMenu] = useState<DocMenuState | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // read again whenever the library changes (anyone's edit shows at once); if the open doc was
@@ -82,38 +85,28 @@ export function LibraryTab({ groupId }: { groupId: number }) {
     }
   };
 
-  const dialogs = sheet && (
-    <>
-      {sheet.kind === "new" && (
-        <Editor groupId={groupId} name={null} onDone={(name) => (close(), name && setOpen(name))} />
-      )}
-      {sheet.kind === "edit" && <Editor groupId={groupId} name={sheet.name} onDone={close} />}
-      {sheet.kind === "more" && (
-        <More
-          groupId={groupId}
-          name={sheet.name}
-          onClose={close}
-          onRemoved={() => (close(), back())}
-          onMoved={(to) => (close(), setOpen(to))}
-        />
-      )}
-    </>
-  );
+  const removeDoc = async (name: string) => {
+    if (
+      !(await confirmAction({
+        title: t("removeTitle", { name }),
+        body: t("removeBody"),
+        action: t("common:action.delete"),
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await api.libraryRemove(groupId, name);
+      if (open === name) setOpen(null);
+    } catch (e) {
+      actions.fail(errorText(e));
+    }
+  };
 
   if (organizing && docs) return <Organizer groupId={groupId} docs={docs} onBack={() => setOrganizing(false)} />;
 
   const all = docs ?? EMPTY;
-  // the field above narrows the list by name, summary or who changed it
-  const words = filter.trim().toLowerCase();
-  const list = words
-    ? all.filter((d) => [d.name, d.summary, d.by ?? ""].some((v) => v.toLowerCase().includes(words)))
-    : all;
-  const folders = new Map<string, LibraryDoc[]>();
-  for (const d of list) folders.set(folderOf(d.name), [...(folders.get(folderOf(d.name)) ?? []), d]);
-  // folders first (by name), then the documents at the top level
-  const named = [...folders.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b));
-  // the documents in the list's order, for ← → in the open one
-  const order = [...named.flatMap((f) => folders.get(f) ?? []), ...(folders.get("") ?? [])].map((d) => d.name);
+  const { list, folders, named, order } = groupDocsByFolder(all, filter);
   const at = open ? order.indexOf(open) : -1;
   const step =
     at < 0
@@ -134,58 +127,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       onMore={() => setSheet({ kind: "more", name: open })}
     />
   );
-  const removeDoc = async (name: string) => {
-    if (
-      !(await confirmAction({
-        title: t("removeTitle", { name }),
-        body: t("removeBody"),
-        action: t("common:action.delete"),
-        danger: true,
-      }))
-    )
-      return;
-    try {
-      await api.libraryRemove(groupId, name);
-      if (open === name) setOpen(null);
-    } catch (e) {
-      actions.fail(errorText(e));
-    }
-  };
-
-  // a row: the name and when it changed, then what it holds (who wrote it, where nobody said); the tip holds the
-  // whole path and summary
-  const row = (d: LibraryDoc) => (
-    <button
-      key={d.name}
-      type="button"
-      className="document"
-      aria-current={open === d.name || undefined}
-      {...tip([d.name, d.summary].filter(Boolean).join("\n"))}
-      onClick={() => setOpen(d.name)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        setDocMenu({ doc: d, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
-      }}
-      onKeyDown={(e) => {
-        if (!isContextMenuKey(e)) return;
-        e.preventDefault();
-        setDocMenu({ doc: d, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
-      }}
-    >
-      {isImage(d.name) ? (
-        <span className="doc-preview">
-          <img src={api.libraryRawUrl(groupId, d.name)} alt="" loading="lazy" />
-        </span>
-      ) : (
-        <KindIcon name={d.name} />
-      )}
-      <span className="doc-heading line">
-        <b className="doc-title clip">{fileName(d.name)}</b>
-        <small className="doc-when">{timeAgo(d.updated_at)}</small>
-      </span>
-      <span className="doc-summary clip">{d.summary || d.by || changedText(d)}</span>
-    </button>
-  );
+  const dialogs = <LibraryDialogs groupId={groupId} sheet={sheet} onClose={close} onOpen={setOpen} onBack={back} />;
   const create = () => setSheet({ kind: "new" });
   const pickFile = () => fileInput.current?.click();
   const picker = (
@@ -201,7 +143,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
     />
   );
 
-  if (err)
+  if (err) {
     return (
       <>
         <PaneState text={t("readFailed")} error={err} onRetry={() => (setErr(null), setTries((n) => n + 1))} />
@@ -209,7 +151,8 @@ export function LibraryTab({ groupId }: { groupId: number }) {
         {dialogs}
       </>
     );
-  if (docs === null)
+  }
+  if (docs === null) {
     return (
       <>
         <PaneState loading text={t("loading")} />
@@ -217,28 +160,86 @@ export function LibraryTab({ groupId }: { groupId: number }) {
         {dialogs}
       </>
     );
-  if (!all.length)
-    return (
-      <div className="library-empty stack">
-        <Icon name="library" size={24} />
-        <h3>{t("emptyTitle")}</h3>
-        <div className="line wrap">
-          <button type="button" className="btn mini" onClick={create}>
-            <Icon name="plus" size={14} />
-            {t("newShort")}
-          </button>
-          <button type="button" className="btn mini ghost" onClick={pickFile}>
-            <Icon name="attach" size={14} />
-            {t("addFile")}
-          </button>
-        </div>
-        {picker}
-        {reader}
-        {dialogs}
-      </div>
-    );
+  }
+  if (!all.length) {
+    return <LibraryEmpty onCreate={create} onPickFile={pickFile} picker={picker} reader={reader} dialogs={dialogs} />;
+  }
+
   return (
-    <div className="library-list listing stack" role="group" aria-label={t("listLabel", { count: all.length })}>
+    <LibraryList
+      groupId={groupId}
+      api={api}
+      allCount={all.length}
+      list={list}
+      folders={folders}
+      named={named}
+      filter={filter}
+      open={open}
+      docMenu={docMenu}
+      picker={picker}
+      reader={reader}
+      dialogs={dialogs}
+      onFilterChange={setFilter}
+      onCreate={create}
+      onOrganize={() => setOrganizing(true)}
+      onPickFile={pickFile}
+      onOpen={setOpen}
+      onMenu={setDocMenu}
+      onEdit={(name) => setSheet({ kind: "edit", name })}
+      onMove={(name) => setSheet({ kind: "more", name })}
+      onRemove={(name) => void removeDoc(name)}
+    />
+  );
+}
+
+function LibraryList({
+  groupId,
+  api,
+  allCount,
+  list,
+  folders,
+  named,
+  filter,
+  open,
+  docMenu,
+  picker,
+  reader,
+  dialogs,
+  onFilterChange,
+  onCreate,
+  onOrganize,
+  onPickFile,
+  onOpen,
+  onMenu,
+  onEdit,
+  onMove,
+  onRemove,
+}: {
+  groupId: number;
+  api: Api;
+  allCount: number;
+  list: readonly LibraryDoc[];
+  folders: ReadonlyMap<string, LibraryDoc[]>;
+  named: readonly string[];
+  filter: string;
+  open: string | null;
+  docMenu: DocMenuState | null;
+  picker: ReactNode;
+  reader: ReactNode;
+  dialogs: ReactNode;
+  onFilterChange: (value: string) => void;
+  onCreate: () => void;
+  onOrganize: () => void;
+  onPickFile: () => void;
+  onOpen: (name: string) => void;
+  onMenu: (menu: DocMenuState | null) => void;
+  onEdit: (name: string) => void;
+  onMove: (name: string) => void;
+  onRemove: (name: string) => void;
+}) {
+  const { t } = useTranslation(["library", "common"]);
+  return (
+    <div className="library-list listing stack" role="group" aria-label={t("listLabel", { count: allCount })}>
       <div className="library-actions line">
         <label className="library-filter line fill">
           <Icon name="search" size={14} />
@@ -247,11 +248,13 @@ export function LibraryTab({ groupId }: { groupId: number }) {
             value={filter}
             placeholder={t("filter")}
             aria-label={t("filter")}
-            onChange={(e) => setFilter(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && filter && (e.preventDefault(), e.stopPropagation(), setFilter(""))}
+            onChange={(e) => onFilterChange(e.target.value)}
+            onKeyDown={(e) =>
+              e.key === "Escape" && filter && (e.preventDefault(), e.stopPropagation(), onFilterChange(""))
+            }
           />
         </label>
-        <button type="button" className="btn mini ghost" onClick={create}>
+        <button type="button" className="btn mini ghost" onClick={onCreate}>
           <Icon name="plus" size={14} />
           {t("newShort")}
         </button>
@@ -259,8 +262,8 @@ export function LibraryTab({ groupId }: { groupId: number }) {
           compact
           label={t("listActions")}
           items={[
-            { id: "organize", label: t("organize"), icon: "folder", key: "O", onSelect: () => setOrganizing(true) },
-            { id: "add", label: t("addFile"), icon: "attach", key: "A", onSelect: pickFile },
+            { id: "organize", label: t("organize"), icon: "folder", key: "O", onSelect: onOrganize },
+            { id: "add", label: t("addFile"), icon: "attach", key: "A", onSelect: onPickFile },
           ]}
         />
         {picker}
@@ -275,68 +278,231 @@ export function LibraryTab({ groupId }: { groupId: number }) {
             <span className="fill" />
             <Icon name="chevron-right" size={14} />
           </summary>
-          <div className="stack listing">{folders.get(folder)!.map(row)}</div>
+          <div className="stack listing">
+            {folders.get(folder)!.map((d) => (
+              <LibraryRow
+                key={d.name}
+                groupId={groupId}
+                doc={d}
+                api={api}
+                open={open}
+                onOpen={onOpen}
+                onMenu={onMenu}
+              />
+            ))}
+          </div>
         </details>
       ))}
-      {(folders.get("") ?? []).map(row)}
-      {docMenu &&
-        (() => {
-          const d = docMenu.doc;
-          const items: Action[] = [
-            { id: "open", label: t("open"), icon: "book", onSelect: () => setOpen(d.name) },
-            ...(isMarkdown(d.name)
-              ? [
-                  {
-                    id: "edit",
-                    label: t("edit"),
-                    icon: "edit",
-                    onSelect: () => setSheet({ kind: "edit", name: d.name }),
-                  },
-                ]
-              : []),
-            {
-              id: "external",
-              label: t("openExternal"),
-              icon: "external",
-              onSelect: () => void openDownload(api.libraryRawUrl(groupId, d.name), fileName(d.name)),
-            },
-            {
-              id: "copy-link",
-              label: t("copyLink"),
-              icon: "link",
-              onSelect: () =>
-                void navigator.clipboard.writeText(`lib:${d.name}`).catch((e) => actions.fail(errorText(e))),
-            },
-            {
-              id: "move",
-              label: t("moveOrRename"),
-              icon: "folder",
-              separatorBefore: true,
-              onSelect: () => setSheet({ kind: "more", name: d.name }),
-            },
-            {
-              id: "delete",
-              label: t("common:action.delete"),
-              icon: "trash",
-              destructive: true,
-              onSelect: () => void removeDoc(d.name),
-            },
-          ];
-          return (
-            <ContextMenu
-              label={t("docActions")}
-              items={items}
-              pos={docMenu.pos}
-              onClose={(refocus) => {
-                const targetEl = docMenu.returnEl;
-                setDocMenu(null);
-                if (refocus) targetEl?.focus({ preventScroll: true });
-              }}
-            />
-          );
-        })()}
+      {(folders.get("") ?? []).map((d) => (
+        <LibraryRow key={d.name} groupId={groupId} doc={d} api={api} open={open} onOpen={onOpen} onMenu={onMenu} />
+      ))}
+      {docMenu && (
+        <ContextMenu
+          label={t("docActions")}
+          items={buildDocMenu({
+            doc: docMenu.doc,
+            groupId,
+            api,
+            t,
+            onOpen,
+            onEdit,
+            onMove,
+            onRemove,
+          })}
+          pos={docMenu.pos}
+          onClose={(refocus) => {
+            const targetEl = docMenu.returnEl;
+            onMenu(null);
+            if (refocus) targetEl?.focus({ preventScroll: true });
+          }}
+        />
+      )}
       {reader}
       {dialogs}
     </div>
   );
+}
+
+function groupDocsByFolder(all: readonly LibraryDoc[], filter: string) {
+  // the field above narrows the list by name, summary or who changed it
+  const words = filter.trim().toLowerCase();
+  const list = words
+    ? all.filter((d) => [d.name, d.summary, d.by ?? ""].some((v) => v.toLowerCase().includes(words)))
+    : all;
+  const folders = new Map<string, LibraryDoc[]>();
+  for (const d of list) folders.set(folderOf(d.name), [...(folders.get(folderOf(d.name)) ?? []), d]);
+  // folders first (by name), then the documents at the top level
+  const named = [...folders.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  // the documents in the list's order, for ← → in the open one
+  const order = [...named.flatMap((f) => folders.get(f) ?? []), ...(folders.get("") ?? [])].map((d) => d.name);
+  return { list, folders, named, order };
+}
+
+function LibraryDialogs({
+  groupId,
+  sheet,
+  onClose,
+  onOpen,
+  onBack,
+}: {
+  groupId: number;
+  sheet: Sheet | null;
+  onClose: () => void;
+  onOpen: (name: string) => void;
+  onBack: () => void;
+}) {
+  if (!sheet) return null;
+  return (
+    <>
+      {sheet.kind === "new" && (
+        <Editor groupId={groupId} name={null} onDone={(name) => (onClose(), name && onOpen(name))} />
+      )}
+      {sheet.kind === "edit" && <Editor groupId={groupId} name={sheet.name} onDone={onClose} />}
+      {sheet.kind === "more" && (
+        <More
+          groupId={groupId}
+          name={sheet.name}
+          onClose={onClose}
+          onRemoved={() => (onClose(), onBack())}
+          onMoved={(to) => (onClose(), onOpen(to))}
+        />
+      )}
+    </>
+  );
+}
+
+function LibraryEmpty({
+  onCreate,
+  onPickFile,
+  picker,
+  reader,
+  dialogs,
+}: {
+  onCreate: () => void;
+  onPickFile: () => void;
+  picker: ReactNode;
+  reader: ReactNode;
+  dialogs: ReactNode;
+}) {
+  const { t } = useTranslation("library");
+  return (
+    <div className="library-empty stack">
+      <Icon name="library" size={24} />
+      <h3>{t("emptyTitle")}</h3>
+      <div className="line wrap">
+        <button type="button" className="btn mini" onClick={onCreate}>
+          <Icon name="plus" size={14} />
+          {t("newShort")}
+        </button>
+        <button type="button" className="btn mini ghost" onClick={onPickFile}>
+          <Icon name="attach" size={14} />
+          {t("addFile")}
+        </button>
+      </div>
+      {picker}
+      {reader}
+      {dialogs}
+    </div>
+  );
+}
+
+/** A row: the name and when it changed, then what it holds (who wrote it, where nobody said); the tip holds the
+ *  whole path and summary. */
+function LibraryRow({
+  groupId,
+  doc,
+  api,
+  open,
+  onOpen,
+  onMenu,
+}: {
+  groupId: number;
+  doc: LibraryDoc;
+  api: Api;
+  open: string | null;
+  onOpen: (name: string) => void;
+  onMenu: (menu: DocMenuState) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="document"
+      aria-current={open === doc.name || undefined}
+      {...tip([doc.name, doc.summary].filter(Boolean).join("\n"))}
+      onClick={() => onOpen(doc.name)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu({ doc, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
+      }}
+      onKeyDown={(e) => {
+        if (!isContextMenuKey(e)) return;
+        e.preventDefault();
+        onMenu({ doc, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
+      }}
+    >
+      {isImage(doc.name) ? (
+        <span className="doc-preview">
+          <img src={api.libraryRawUrl(groupId, doc.name)} alt="" loading="lazy" />
+        </span>
+      ) : (
+        <KindIcon name={doc.name} />
+      )}
+      <span className="doc-heading line">
+        <b className="doc-title clip">{fileName(doc.name)}</b>
+        <small className="doc-when">{timeAgo(doc.updated_at)}</small>
+      </span>
+      <span className="doc-summary clip">{doc.summary || doc.by || changedText(doc)}</span>
+    </button>
+  );
+}
+
+function buildDocMenu({
+  doc,
+  groupId,
+  api,
+  t,
+  onOpen,
+  onEdit,
+  onMove,
+  onRemove,
+}: {
+  doc: LibraryDoc;
+  groupId: number;
+  api: Api;
+  t: TFunction<["library", "common"]>;
+  onOpen: (name: string) => void;
+  onEdit: (name: string) => void;
+  onMove: (name: string) => void;
+  onRemove: (name: string) => void;
+}): Action[] {
+  return [
+    { id: "open", label: t("open"), icon: "book", onSelect: () => onOpen(doc.name) },
+    ...(isMarkdown(doc.name) ? [{ id: "edit", label: t("edit"), icon: "edit", onSelect: () => onEdit(doc.name) }] : []),
+    {
+      id: "external",
+      label: t("openExternal"),
+      icon: "external",
+      onSelect: () => void openDownload(api.libraryRawUrl(groupId, doc.name), fileName(doc.name)),
+    },
+    {
+      id: "copy-link",
+      label: t("copyLink"),
+      icon: "link",
+      onSelect: () => void navigator.clipboard.writeText(`lib:${doc.name}`).catch((e) => actions.fail(errorText(e))),
+    },
+    {
+      id: "move",
+      label: t("moveOrRename"),
+      icon: "folder",
+      separatorBefore: true,
+      onSelect: () => onMove(doc.name),
+    },
+    {
+      id: "delete",
+      label: t("common:action.delete"),
+      icon: "trash",
+      destructive: true,
+      onSelect: () => onRemove(doc.name),
+    },
+  ];
 }

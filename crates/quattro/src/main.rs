@@ -1,55 +1,25 @@
 //! The `quattro` program: the daemon (`quattro daemon`), and the CLI that talks to it.
 
-mod address;
-mod alerts;
 mod api;
 mod app;
-mod asides;
-mod attachments;
-mod auth;
-mod branch;
 mod changes;
-mod circles;
+mod checks;
 mod cli;
-mod cli_copy;
 mod coded;
-mod console;
-mod desk;
+mod daemon;
 mod engine;
-mod facts;
 mod files;
-mod fork;
-mod handover;
-mod heavy;
 mod im;
-mod kept;
-mod leftovers;
 mod library;
-mod lock;
-mod memory;
 mod merge;
 mod model;
 mod names;
-mod passed;
-mod pause;
-mod places;
-mod plan;
-mod project;
-mod prompts;
-mod quota;
 mod remote;
-mod right_now;
+mod runtime;
 mod scheduler;
-mod served;
-mod settings_file;
-mod start;
 mod store;
 mod tasks;
 mod text;
-mod uploads;
-mod usage;
-mod user_path;
-mod waiting;
 mod wakeups;
 mod work;
 
@@ -90,8 +60,8 @@ async fn hold(file: &std::path::Path, engine: &[std::ffi::OsString]) -> Result<(
 async fn daemon(port: u16, max_running: usize) -> Result<()> {
     let home = home()?;
     std::fs::create_dir_all(&home)?;
-    // before anything of the home is touched: a second daemon stops here (crate::address)
-    let _lock = address::lock(&home)?;
+    // before anything of the home is touched: a second daemon stops here (crate::daemon::address)
+    let _lock = daemon::address::lock(&home)?;
     // how the engines' CLIs are started (before any turn starts one)
     engine::launch::load(&home);
     let store = store::Store::open(&home.join("quattro.db"))?;
@@ -103,9 +73,9 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
         store.clear_handoff(run.id)?;
     }
     store.recover_interrupted()?;
-    // what members run as `quattro`: a copy in a folder every version shares (crate::cli_copy)
+    // what members run as `quattro`: a copy in a folder every version shares (crate::daemon::cli_copy)
     let exe = std::env::current_exe()?;
-    let bin = cli_copy::install(&home, &exe).unwrap_or_else(|e| {
+    let bin = daemon::cli_copy::install(&home, &exe).unwrap_or_else(|e| {
         eprintln!("quattro: copying the binary for members: {e:#}");
         exe
     });
@@ -113,25 +83,25 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     let old = home.join("snapshots");
     tokio::task::spawn_blocking(move || std::fs::remove_dir_all(old));
     // before the port opens: an answering daemon has its token in place for the app and the CLI
-    let token = auth::load_or_create(&home)?;
+    let token = daemon::auth::load_or_create(&home)?;
     // the usual port, else the last daemon's, else a free one, written where the app and the CLI find it
-    let listener = address::listen(port, address::published(&home)).await?;
+    let listener = daemon::address::listen(port, daemon::address::published(&home)).await?;
     let port = listener.local_addr()?.port();
-    address::publish(&home, port)?;
+    daemon::address::publish(&home, port)?;
     let app = app::App::new(app::Config { home: home.clone(), port, max_running, bin, token }, store);
     eprintln!("quattro daemon on http://127.0.0.1:{port}, data in {}", home.display());
-    pause::changed(&app)?;
+    daemon::pause::changed(&app)?;
     tokio::spawn(scheduler::run(app.clone()));
     tokio::spawn(wakeups::run(app.clone()));
-    tokio::spawn(waiting::run(app.clone()));
+    tokio::spawn(work::waiting::run(app.clone()));
     tokio::spawn(work::follow(app.clone()));
     im::start(&app);
     remote::start(&app);
     engine::catalog::start(&home);
     // (the settings are read before the engines are asked)
-    usage::reread(&app);
-    quota::start(&app);
-    usage::start(&app);
+    engine::usage::reread(&app);
+    engine::quota::start(&app);
+    engine::usage::start(&app);
     axum::serve(listener, api::router(app)).await?;
     Ok(())
 }

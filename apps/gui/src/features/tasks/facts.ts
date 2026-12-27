@@ -15,6 +15,32 @@ const FENCE_OPEN = /^\s*(`{3,}|~{3,})/;
 const OUTCOME_LINE = /^\s*outcome\s*:\s*(.+?)\s*$/i;
 const CHECKPOINT_LINE = /^\s*[-*+] \[([ xX])\][ \t]+(.+?)\s*$/;
 
+function isFenceClose(line: string, fenceChar: string, fenceLen: number): boolean {
+  const trimmed = line.trim();
+  return trimmed.length >= fenceLen && [...trimmed].every((ch) => ch === fenceChar);
+}
+
+function buildCheckCounts(checkpoints: readonly TaskCheckpoint[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const cp of checkpoints) {
+    const key = `${cp.done ? "1" : "0"}:${cp.text.trim()}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function consumeCheckpoint(line: string, checkCounts: Map<string, number>): boolean {
+  if (checkCounts.size === 0) return false;
+  const cm = CHECKPOINT_LINE.exec(line);
+  if (!cm) return false;
+  const done = cm[1] === "x" || cm[1] === "X";
+  const key = `${done ? "1" : "0"}:${cm[2].trim()}`;
+  const n = checkCounts.get(key) ?? 0;
+  if (n <= 0) return false;
+  checkCounts.set(key, n - 1);
+  return true;
+}
+
 /**
  * Hides an `Outcome:` line or `- [ ]` / `- [x]` lines from the displayed description ONLY when the exact
  * same text is already shown in the structured facts above. Fenced code blocks are never touched.
@@ -28,12 +54,7 @@ export function stripShownFacts(
   const checkpoints = shown.checkpoints ?? [];
   if (!body || (!outcome && checkpoints.length === 0)) return body;
 
-  const checkCounts = new Map<string, number>();
-  for (const cp of checkpoints) {
-    const key = `${cp.done ? "1" : "0"}:${cp.text.trim()}`;
-    checkCounts.set(key, (checkCounts.get(key) ?? 0) + 1);
-  }
-
+  const checkCounts = buildCheckCounts(checkpoints);
   const lines = body.split(/\r?\n/);
   const kept: string[] = [];
   let fenceChar = "";
@@ -44,8 +65,7 @@ export function stripShownFacts(
   for (const line of lines) {
     if (fenceChar) {
       kept.push(line);
-      const trimmed = line.trim();
-      if (trimmed.length >= fenceLen && [...trimmed].every((ch) => ch === fenceChar)) {
+      if (isFenceClose(line, fenceChar, fenceLen)) {
         fenceChar = "";
         fenceLen = 0;
       }
@@ -71,18 +91,9 @@ export function stripShownFacts(
       }
     }
 
-    if (checkCounts.size > 0) {
-      const cm = CHECKPOINT_LINE.exec(line);
-      if (cm) {
-        const done = cm[1] === "x" || cm[1] === "X";
-        const key = `${done ? "1" : "0"}:${cm[2].trim()}`;
-        const n = checkCounts.get(key) ?? 0;
-        if (n > 0) {
-          checkCounts.set(key, n - 1);
-          stripped = true;
-          continue;
-        }
-      }
+    if (consumeCheckpoint(line, checkCounts)) {
+      stripped = true;
+      continue;
     }
 
     kept.push(line);

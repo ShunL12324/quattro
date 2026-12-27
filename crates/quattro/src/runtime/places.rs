@@ -3,12 +3,12 @@
 //!
 //! - the boss writes to a lead, of a project or of a thread: it never waits;
 //! - up to [`ALWAYS`] turns run whatever else fills the computer;
-//! - beyond that a turn begins while memory for it is free with a reserve left ([`crate::memory`]).
+//! - beyond that a turn begins while memory for it is free with a reserve left ([`crate::runtime::memory`]).
 //!   One begun a moment ago takes its share only bit by bit, so what it will still take is counted;
 //! - `--max-running` is the most there ever are (0: nobody is woken, for tests).
 //!
 //! Who waits longest is not always next: first those the boss wrote to, then the project, and in
-//! it the thread, with the fewest at work. A member that waits says so ([`Held`], crate::waiting), and
+//! it the thread, with the fewest at work. A member that waits says so ([`Held`], crate::work::waiting), and
 //! members at rest are put away sooner meanwhile ([`PARK_SHORT`]). A turn that runs is never stopped.
 
 use std::collections::{HashMap, HashSet};
@@ -18,8 +18,8 @@ use std::time::Duration;
 use anyhow::Result;
 
 use crate::app::App;
-use crate::memory::Free;
 use crate::model::{Member, Waiting, now};
+use crate::runtime::memory::Free;
 
 /// Turns that run however little memory is free: the team is never stopped for good by what else
 /// runs on the computer.
@@ -71,9 +71,9 @@ impl Places {
 
 fn free(_app: &App) -> Free {
     #[cfg(test)]
-    return _app.places.free.lock().unwrap().unwrap_or_else(crate::memory::unknown);
+    return _app.places.free.lock().unwrap().unwrap_or_else(crate::runtime::memory::unknown);
     #[cfg(not(test))]
-    crate::memory::free()
+    crate::runtime::memory::free()
 }
 
 /// What runs now.
@@ -211,7 +211,7 @@ fn first_of(next: &[Next], load: &Load) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::memory::GB;
+    use crate::runtime::memory::GB;
 
     fn load(free_gb: u64, turns: usize, growing: f64) -> Load {
         let free = Free { ram: free_gb * GB, promised: 60 * GB, total: 32 * GB };

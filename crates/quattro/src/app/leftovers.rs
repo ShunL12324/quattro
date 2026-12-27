@@ -11,7 +11,7 @@ use crate::model::{BOSS, Member};
 
 impl App {
     /// Every process on this computer, with whose it is (a scan).
-    pub fn processes(&self) -> Vec<crate::leftovers::Proc> {
+    pub fn processes(&self) -> Vec<crate::runtime::leftovers::Proc> {
         let sessions: Vec<_> = {
             let db = self.db();
             let groups = db.groups().unwrap_or_default();
@@ -27,8 +27,8 @@ impl App {
 
     /// What the group's members (or one of them) left behind: processes still running on this
     /// computer (a scan: tens to hundreds of milliseconds), registered items, temp files.
-    pub fn leftovers(&self, group_id: i64, member: Option<&str>) -> Result<Vec<crate::leftovers::Leftovers>> {
-        use crate::leftovers::{Leftovers, found, temp, temp_dir};
+    pub fn leftovers(&self, group_id: i64, member: Option<&str>) -> Result<Vec<crate::runtime::leftovers::Leftovers>> {
+        use crate::runtime::leftovers::{Leftovers, found, temp, temp_dir};
         let now = crate::model::unix_now();
         let procs = self.processes();
         let mut by_member = self.by_current_name(group_id, found(&procs, group_id, now));
@@ -109,8 +109,8 @@ impl App {
     pub fn by_current_name(
         &self,
         group_id: i64,
-        found: HashMap<String, Vec<crate::leftovers::Found>>,
-    ) -> HashMap<String, Vec<crate::leftovers::Found>> {
+        found: HashMap<String, Vec<crate::runtime::leftovers::Found>>,
+    ) -> HashMap<String, Vec<crate::runtime::leftovers::Found>> {
         let db = self.db();
         let mut out: HashMap<String, Vec<_>> = HashMap::new();
         for (name, list) in found {
@@ -129,7 +129,7 @@ impl App {
         place: &str,
         undo: &str,
         card: Option<i64>,
-    ) -> Result<crate::leftovers::Item> {
+    ) -> Result<crate::runtime::leftovers::Item> {
         if by != BOSS {
             self.member(group_id, by)?;
         }
@@ -151,7 +151,7 @@ impl App {
             .map(str::parse::<u32>)
             .transpose()
             .map_err(|_| anyhow!("{id:?}: a process is p<PID>"))?;
-        let found = |pid: u32| -> Result<crate::leftovers::Found> {
+        let found = |pid: u32| -> Result<crate::runtime::leftovers::Found> {
             self.leftovers(group_id, None)?.into_iter().flat_map(|l| l.processes).find(|f| f.pid == pid).ok_or_else(
                 || anyhow!("no process {pid} left by this project's members (`quattro leftover` lists them)"),
             )
@@ -161,7 +161,7 @@ impl App {
             ("keep", Some(pid)) => {
                 let f = found(pid)?;
                 self.db().keep_process(group_id, &f.member, f.pid, f.start, &f.name, why.trim())?;
-                Ok(format!("kept {}: {}", crate::leftovers::describe_proc(&f), why.trim()))
+                Ok(format!("kept {}: {}", crate::runtime::leftovers::describe_proc(&f), why.trim()))
             }
             ("keep", None) => {
                 self.db().keep_leftover(group_id, item_id(id)?, why.trim())?;
@@ -174,8 +174,11 @@ impl App {
             ("clear", Some(_)) => bail!("a running process is not cleared: `stop` it, or `keep` it with a reason"),
             ("stop", Some(pid)) => {
                 let f = found(pid)?;
-                let n = crate::leftovers::stop(&self.processes(), group_id, f.pid)?;
-                Ok(format!("stopped {} ({n} processes with what it started)", crate::leftovers::describe_proc(&f)))
+                let n = crate::runtime::leftovers::stop(&self.processes(), group_id, f.pid)?;
+                Ok(format!(
+                    "stopped {} ({n} processes with what it started)",
+                    crate::runtime::leftovers::describe_proc(&f)
+                ))
             }
             ("stop", None) => bail!("only a process is stopped (p<PID>); a registered item is `clear`ed once removed"),
             (other, _) => bail!("unknown action {other:?} (keep, clear, stop)"),
@@ -262,7 +265,7 @@ mod tests {
         app.leftover_action(g.id, "otto", &a.id.to_string(), "clear", "").unwrap();
         app.leftover_action(g.id, "otto", &b.id.to_string(), "keep", "").unwrap_err();
         app.add_leftover(g.id, "otto", "a login item", "this PC", "remove it in Settings", None).unwrap();
-        let tmp = crate::leftovers::temp_dir(&home, app.member(g.id, "otto").unwrap().id);
+        let tmp = crate::runtime::leftovers::temp_dir(&home, app.member(g.id, "otto").unwrap().id);
         std::fs::create_dir_all(&tmp).unwrap();
         std::fs::write(tmp.join("x"), "1").unwrap();
         app.dismiss(g.id, "lead", "otto").unwrap();

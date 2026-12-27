@@ -1,6 +1,10 @@
 //! The group's folder as the side panel's file tree: one level at a time (a folder's entries are
 //! read when it is opened) and a file's text for preview. Read-only, and only inside the folder.
 
+pub(crate) mod attachments;
+pub(crate) mod served;
+pub(crate) mod uploads;
+
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -171,7 +175,7 @@ mod tests {
                 Ok(()) => {}
                 // Unprivileged Windows without Developer Mode: fall back to a directory junction.
                 Err(e) if e.raw_os_error() == Some(1314) => {
-                    let out = crate::start::blocking("cmd")
+                    let out = crate::daemon::start::blocking("cmd")
                         .args(["/c", "mklink", "/J", link.to_str().unwrap(), target.to_str().unwrap()])
                         .output()
                         .unwrap();

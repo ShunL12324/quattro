@@ -163,7 +163,7 @@ pub fn touched(dir: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<(String,
 }
 
 pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Output> {
-    let mut cmd = crate::start::blocking("git");
+    let mut cmd = crate::daemon::start::blocking("git");
     cmd.arg("-C").arg(dir).args(args);
     cmd.output().context("running git (is it installed?)")
 }
@@ -669,10 +669,10 @@ fn status(
 }
 
 /// What the work checked out on `branch` is compared with, and the commit where it left that: a card's
-/// branch with the one it was begun from ([`crate::branch::base_of`]), others with the main checkout's.
+/// branch with the one it was begun from ([`crate::checks::branch::base_of`]), others with the main checkout's.
 fn base(repo: &git2::Repository, branch: &str, main: &str) -> Result<(String, git2::Oid)> {
     if branch_card_id(branch).is_some()
-        && let Ok(base) = crate::branch::base_of(repo, branch)
+        && let Ok(base) = crate::checks::branch::base_of(repo, branch)
     {
         return Ok((base.name, base.left_at));
     }
@@ -763,7 +763,7 @@ mod tests {
     use super::*;
 
     pub(super) fn run(dir: &Path, args: &[&str]) {
-        let ok = crate::start::blocking("git").arg("-C").arg(dir).args(args).output().unwrap().status.success();
+        let ok = crate::daemon::start::blocking("git").arg("-C").arg(dir).args(args).output().unwrap().status.success();
         assert!(ok, "git {args:?}");
     }
 

@@ -14,6 +14,7 @@ import {
   RGBAFormat,
   Skeleton,
   SkinnedMesh,
+  Sphere,
   Vector3,
 } from "three";
 
@@ -318,6 +319,9 @@ class Figure {
     this.mesh.bind(skeleton, new Matrix4());
     // (its size is known: nobody has to go through all its points to see whether it is in the picture)
     this.mesh.frustumCulled = false;
+    // Three also uses the centre to sort meshes. Avoid skinning every vertex
+    // on first draw just to locate the middle of a one-unit figure.
+    this.mesh.boundingSphere = new Sphere(new Vector3(0, 0.5, 0), 2);
     this.mesh.castShadow = true;
   }
 
@@ -325,6 +329,38 @@ class Figure {
   draw(now: number, still: boolean): Pace {
     const { act, beat, dim = 1 } = this.who;
     this.air.value = (1 - dim) * 0.85;
+    this.syncAct(act, beat, now, still);
+    const doing = DOING[act];
+    const t = Math.max(0, now - this.since);
+    const works = act === "write" || act === "read" || act === "run";
+    const over = this.isOver(doing, works, now, t);
+    const quietCheer = act === "cheer" && (over || still);
+    const p: Pose = { ...REST, ...(quietCheer ? {} : doing.pose) };
+    if (this.who.turn) p.turn = this.who.turn;
+    if (!still) this.animatePose(p, act, t, now, over);
+    const k = still ? 1 : soft(Math.min(1, (now - this.turned) / TURN));
+    if (k < 1) this.blendFrom(p, k);
+    this.now = p;
+    this.updateSnooze(act, t, still, p.zed);
+    const cheerTime = act === "cheer" && !still && !over ? t : -1;
+    const wheel = works ? this.wheel(act, now, still || over) : 0;
+    this.put(p, cheerTime, wheel, this.zPhase);
+    this.updateEyes(p, k, t, works && !still && !over, quietCheer ? "eyes" : doing.face);
+    return this.paceFor(doing, k, over, still);
+  }
+
+  private isOver(doing: (typeof DOING)[Act], works: boolean, now: number, t: number): boolean {
+    return works ? now - this.stepped >= BEAT : doing.lasts !== undefined && t >= doing.lasts;
+  }
+
+  private paceFor(doing: (typeof DOING)[Act], k: number, over: boolean, still: boolean): Pace {
+    if (still) return false;
+    if (k < 1) return "fast";
+    if (!doing.move || over) return false;
+    return doing.slow ? "slow" : "fast";
+  }
+
+  private syncAct(act: Act, beat: string | undefined, now: number, still: boolean) {
     if (act !== this.act) {
       Object.assign(this.from, this.now);
       this.act = act;
@@ -336,61 +372,64 @@ class Figure {
       this.stepped = now;
     }
     this.born = false;
+  }
+
+  private animatePose(p: Pose, act: Act, t: number, now: number, over: boolean) {
     const doing = DOING[act];
-    const t = Math.max(0, now - this.since);
-    const works = act === "write" || act === "read" || act === "run";
-    const over = works ? now - this.stepped >= BEAT : doing.lasts !== undefined && t >= doing.lasts;
-    const rate = 0.92 + this.odd * 0.16;
-    const p: Pose = { ...REST, ...(act === "cheer" && (over || still) ? {} : doing.pose) };
-    if (this.who.turn) p.turn = this.who.turn;
-    if (doing.move && !still) {
-      if (works) {
+    if (doing.move) {
+      if (act === "write" || act === "read" || act === "run") {
         // (the hands come to rest softly, and begin so)
         const rest = { ...p };
         const s = now - this.stepped;
         const k = over ? 0 : soft(Math.min(1, s * 3, (BEAT - s) * 2));
         doing.move(p, t);
         for (const i of PARTS) p[i] = rest[i] + (p[i] - rest[i]) * k;
-      } else if (!over)
-        doing.move(p, act === "walk" ? (this.who.hops ?? 0) : act === "sleep" ? t * rate + this.odd * BREATH : t);
+      } else if (!over) {
+        const phase =
+          act === "walk"
+            ? (this.who.hops ?? 0)
+            : act === "sleep"
+              ? t * (0.92 + this.odd * 0.16) + this.odd * BREATH
+              : t;
+        doing.move(p, phase);
+      }
     }
     // (the end of cheering goes softly back to standing)
-    if (act === "cheer" && !still && !over) {
+    if (act === "cheer" && !over) {
       const back = soft(Math.min(1, Math.max(0, (t - CHEER + 0.4) / 0.4)));
-      for (const k of PARTS) p[k] += (REST[k] - p[k]) * back;
+      for (const part of PARTS) p[part] += (REST[part] - p[part]) * back;
     }
-    const k = still ? 1 : soft(Math.min(1, (now - this.turned) / TURN));
-    if (k < 1) {
-      // (what they held is put away before the next thing comes out: two never go through each other)
-      const [away, out] = [soft(Math.min(1, k / 0.45)), soft(Math.max(0, (k - 0.45) / 0.55))];
-      for (const i of PARTS) {
-        const [a, b] = [this.from[i], p[i]];
-        p[i] = !HELD.has(i) || a === b ? a + (b - a) * k : a * (1 - away) + b * out;
-      }
-      p.flat += 0.06 * Math.sin(Math.PI * k);
+  }
+
+  private blendFrom(p: Pose, k: number) {
+    // (what they held is put away before the next thing comes out: two never go through each other)
+    const away = soft(Math.min(1, k / 0.45));
+    const out = soft(Math.max(0, (k - 0.45) / 0.55));
+    for (const i of PARTS) {
+      const a = this.from[i];
+      const b = p[i];
+      p[i] = !HELD.has(i) || a === b ? a + (b - a) * k : a * (1 - away) + b * out;
     }
-    this.now = p;
-    if (act === "sleep" && !still) this.zPhase = (t * rate) / DRIFT + this.odd;
-    else if (still || p.zed <= 0.001) this.zPhase = -1;
-    this.put(
-      p,
-      act === "cheer" && !still && !over ? t : -1,
-      works ? this.wheel(act, now, still || over) : 0,
-      this.zPhase,
-    );
-    const cheered = act === "cheer" && (over || still);
-    this.face(k < 0.5 ? undefined : cheered ? "eyes" : doing.face);
+    p.flat += 0.06 * Math.sin(Math.PI * k);
+  }
+
+  private updateSnooze(act: Act, t: number, still: boolean, zed: number) {
+    if (act === "sleep" && !still) this.zPhase = (t * (0.92 + this.odd * 0.16)) / DRIFT + this.odd;
+    else if (still || zed <= 0.001) this.zPhase = -1;
+  }
+
+  private updateEyes(p: Pose, k: number, t: number, active: boolean, look: Face) {
+    this.face(k < 0.5 ? undefined : look);
     // a blink now and then, and only at work: whoever is still stays still
     // (and one between two poses: behind it the look changes)
-    const blinks = works && !still && !over && (t + this.odd * 4.3) % 4.3 < 0.14;
+    const blinks = active && (t + this.odd * 4.3) % 4.3 < 0.14;
     const lid = blinks ? 0.12 : k < 1 ? Math.min(1, 0.12 + Math.abs(k - 0.5) * 5) : 1;
+    const closed = Math.max(lid, k < 1 ? 0.12 : 1);
     const { eyes, glad, shut } = this.joints;
-    for (const e of [eyes, glad, shut])
-      if (e.scale.x === 1) e.scale.y = e === eyes ? lid : Math.max(lid, k < 1 ? 0.12 : 1);
+    if (eyes.scale.x === 1) eyes.scale.y = lid;
+    if (glad.scale.x === 1) glad.scale.y = closed;
+    if (shut.scale.x === 1) shut.scale.y = closed;
     eyes.position.set(p.ex, FACE + p.ey + EYE[1] * (1 - lid), 0);
-    if (still) return false;
-    if (k < 1) return "fast";
-    return doing.move && !over ? (doing.slow ? "slow" : "fast") : false;
   }
 
   /** How far the wheel has turned: it stops where it is. */

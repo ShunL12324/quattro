@@ -1,11 +1,11 @@
-//! The note a member keeps on a task for itself (crate::kept): one per card, the newest only.
+//! The note a member keeps on a task for itself (crate::work::kept): one per card, the newest only.
 
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 
 use super::Store;
-use crate::kept::Kept;
 use crate::model::now;
+use crate::work::kept::Kept;
 
 impl Store {
     /// Puts the note in the place of the one before.

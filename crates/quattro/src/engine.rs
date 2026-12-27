@@ -23,12 +23,16 @@ use tokio::sync::{Notify, mpsc};
 use crate::model::{Member, Usage};
 
 pub mod agy;
+pub(crate) mod asides;
 pub mod catalog;
+pub(crate) mod circles;
 pub mod claude;
 pub mod codex;
 pub mod holder;
 mod kind;
 pub mod launch;
+pub(crate) mod quota;
+pub(crate) mod usage;
 
 pub(crate) use kind::Engine;
 
@@ -96,7 +100,7 @@ pub struct TurnCtx<'a> {
     /// Reports what the agent is doing now (one line, and as an action).
     pub activity: &'a (dyn Fn(Activity) + Send + Sync),
     /// Reports what the model wrote, each piece whole and once, before the step that follows it
-    /// (crate::asides). Not its thinking.
+    /// (crate::engine::asides). Not its thinking.
     pub said: &'a (dyn Fn(&str) + Send + Sync),
     /// Whether the daemon received a chat message or decision from this run.
     pub posted: &'a (dyn Fn() -> Result<bool> + Send + Sync),
@@ -107,12 +111,12 @@ pub struct TurnCtx<'a> {
     /// context is now when the engine says. Only what the engine itself reports: no estimates.
     pub usage: &'a (dyn Fn(Option<crate::model::TokenReport<'_>>, Option<crate::model::ContextUse>) + Send + Sync),
     /// Reports the engine account's usage allowance as the engine pushed it during the turn: only
-    /// the limits it names (crate::quota).
-    pub quota: &'a (dyn Fn(crate::quota::Quota) + Send + Sync),
-    /// What the member kept for itself on its task (crate::kept): given back once the engine has
+    /// the limits it names (crate::engine::quota).
+    pub quota: &'a (dyn Fn(quota::Quota) + Send + Sync),
+    /// What the member kept for itself on its task (crate::work::kept): given back once the engine has
     /// shortened its memory. (Claude Code asks for it itself: the hook in its settings.)
     pub kept: &'a (dyn Fn() -> Option<String> + Send + Sync),
-    /// Reports an API error the engine retries by itself (crate::alerts).
+    /// Reports an API error the engine retries by itself (crate::work::alerts).
     pub retried: &'a (dyn Fn(&str) + Send + Sync),
     /// The engine reports the member's session as soon as that has the turn's message, with its own
     /// state of it written: a turn cut short from then on (the daemon, the PC) is gone on with there,
@@ -131,10 +135,10 @@ pub struct TurnCtx<'a> {
     pub fork: Option<Fork<'a>>,
 }
 
-/// A member's first turn in a thread split off from another (crate::fork): it begins in a copy of
+/// A member's first turn in a thread split off from another (crate::work::fork): it begins in a copy of
 /// the session it has there. That session is left as it is, and may be at work meanwhile.
 pub struct Fork<'a> {
-    pub from: &'a crate::fork::Source,
+    pub from: &'a crate::work::fork::Source,
     /// The turn's message when the session could not be copied, which `failed` is told.
     pub without: &'a str,
     pub failed: &'a (dyn Fn() + Send + Sync),
@@ -149,11 +153,11 @@ pub fn cuts_sessions(engine: &str) -> bool {
 }
 
 impl TurnCtx<'_> {
-    /// At how many tokens the engine makes a summary of the member's conversation (crate::project);
+    /// At how many tokens the engine makes a summary of the member's conversation (crate::checks::project);
     /// `None` leaves it to the engine. It does so between two steps, in a long turn too: none of them
     /// offers it only between turns.
     fn memory(&self) -> Option<u64> {
-        crate::project::Project::of(self.cwd).memory()
+        crate::checks::project::Project::of(self.cwd).memory()
     }
 }
 
@@ -524,19 +528,19 @@ impl Progress {
 }
 
 /// Every process, with whose it is. `sessions`: the Claude sessions of members, for what macOS
-/// hides ([`crate::leftovers::adopt`]).
-pub(crate) fn processes(home: &Path, sessions: &[(String, (i64, String))]) -> Vec<crate::leftovers::Proc> {
-    let mut procs = crate::leftovers::processes(home);
+/// hides ([`crate::runtime::leftovers::adopt`]).
+pub(crate) fn processes(home: &Path, sessions: &[(String, (i64, String))]) -> Vec<crate::runtime::leftovers::Proc> {
+    let mut procs = crate::runtime::leftovers::processes(home);
     if cfg!(target_os = "macos") {
         let ids: Vec<String> = sessions.iter().map(|(id, _)| id.clone()).collect();
         let running: Vec<_> = claude::running(&ids)
             .into_iter()
             .filter_map(|(id, pid, start)| {
                 let tag = sessions.iter().find(|s| s.0 == id)?.1.clone();
-                Some(crate::leftovers::Session { pid, start, tag })
+                Some(crate::runtime::leftovers::Session { pid, start, tag })
             })
             .collect();
-        crate::leftovers::adopt(&mut procs, &running);
+        crate::runtime::leftovers::adopt(&mut procs, &running);
     }
     procs
 }
@@ -550,7 +554,7 @@ pub(crate) async fn command_running(home: &Path, member: &Member, session: Optio
     let sessions: Vec<_> = session.map(|s| (s.to_string(), (group_id, name.clone()))).into_iter().collect();
     tokio::task::spawn_blocking(move || {
         let procs = processes(&home, &sessions);
-        crate::leftovers::found_older(&procs, group_id, u64::MAX).contains_key(&name)
+        crate::runtime::leftovers::found_older(&procs, group_id, u64::MAX).contains_key(&name)
     })
     .await
     .unwrap_or(false)

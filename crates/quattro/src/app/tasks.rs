@@ -74,7 +74,7 @@ impl App {
         if member_closing && before.status != CardStatus::Done {
             check_owner(&before)?;
             let cwd = self.db().group(group_id)?.cwd;
-            if let Some(branch) = crate::facts::unmerged(std::path::Path::new(&cwd), id)? {
+            if let Some(branch) = crate::checks::facts::unmerged(std::path::Path::new(&cwd), id)? {
                 return Err(coded(
                     "card_done_unmerged",
                     json!({ "card": id, "branch": branch, "lead": lead }),
@@ -102,7 +102,7 @@ impl App {
             && to != by
             && card.status != CardStatus::Done
         {
-            let unfinished = crate::prompts::not_finished(&card, &self.db().cards(group_id)?);
+            let unfinished = crate::work::prompts::not_finished(&card, &self.db().cards(group_id)?);
             let mut notice = crate::coded::Notice::card_assigned_early(card.id, &card.title, to, unfinished);
             if !patch.facts.is_empty() {
                 notice.params["facts"] = json!(patch.facts);
@@ -316,7 +316,7 @@ mod tests {
         app.update_card(g.id, "lead", later.id, assign("kai")).unwrap();
         assert_eq!(told(&kai), told_kai + 1);
         let last = app.db().pending(kai.id).unwrap().pop().unwrap();
-        let read = crate::prompts::format_message(&last, true);
+        let read = crate::work::prompts::format_message(&last, true);
         assert!(read.contains(&format!("not finished yet: #card-{} [todo] first (unassigned)", first.id)), "{read}");
         app.update_card(g.id, "lead", first.id, status("done")).unwrap();
         let ready = app.db().pending(kai.id).unwrap();

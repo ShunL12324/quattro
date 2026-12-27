@@ -10,7 +10,7 @@ use serde_json::Value;
 /// A copy of a session up to a moment, for the member: its transcript so far under a new id, which
 /// `wake` then starts like any session without a job. (`--resume-session-at` cuts only with `-p`;
 /// `--bg` ignores it and copies everything: Claude Code 2.1.355.)
-pub(in crate::engine) async fn fork(ctx: &TurnCtx<'_>, from: &crate::fork::Source) -> Result<String> {
+pub(in crate::engine) async fn fork(ctx: &TurnCtx<'_>, from: &crate::work::fork::Source) -> Result<String> {
     read_shell_vars().await;
     let source = transcript(&from.session).context("its transcript is gone")?;
     let text = tokio::fs::read_to_string(&source).await?;

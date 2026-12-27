@@ -34,6 +34,8 @@ export function Pane({
   // Activity hides inactive tabs with display:none (which resets scrollTop to 0 in Chromium) and
   // disconnects/reconnects layout effects on hide/show, so restore the saved scroll here (#561).
   // The folded panel is display:none too: the same as it opens, in the commit that shows it.
+  // Use the offsets saved by onScroll. Reading the outgoing pane during Activity cleanup
+  // would force layout midway through changing the chat.
   useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
@@ -44,11 +46,6 @@ export function Pane({
     el.scrollTop = scroll.current.top;
     el.scrollLeft = scroll.current.left;
     edges();
-    return () => {
-      if (el.clientHeight > 0 || el.clientWidth > 0) {
-        scroll.current = { top: el.scrollTop, left: el.scrollLeft };
-      }
-    };
   }, [seq, panelOpen]);
   // (runs again each time the tab shows: Activity pauses effects while it is hidden)
   useEffect(() => {

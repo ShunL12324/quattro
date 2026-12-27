@@ -101,7 +101,7 @@ pub(super) async fn member_action(
 ) -> ApiResult {
     let g = group(&app, &key)?;
     let m: Member = match action.as_str() {
-        "stop" => crate::circles::stop(&app, g.id, q.by.as_deref().unwrap_or(BOSS), &name)?,
+        "stop" => crate::engine::circles::stop(&app, g.id, q.by.as_deref().unwrap_or(BOSS), &name)?,
         "retry" => app.retry(g.id, &name)?,
         "reset" => app.reset_session(g.id, &name)?,
         other => return Err(anyhow::anyhow!("unknown action {other:?} (stop, retry, reset)").into()),

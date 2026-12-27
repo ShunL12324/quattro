@@ -20,7 +20,7 @@ use serde_json::json;
 use crate::model::{BOSS, Group};
 
 use args::GroupCmd;
-pub(crate) use args::{Cli, Cmd, card_id};
+pub(crate) use args::{Cli, Cmd};
 use client::{Client, Ctx, urlencode};
 
 pub(crate) fn run(cli: Cli) -> Result<()> {
@@ -45,11 +45,17 @@ pub(crate) fn run(cli: Cli) -> Result<()> {
     if let Cmd::Heavy { cmd, again } = &cli.cmd {
         let home = crate::home()?;
         if cmd.is_empty() {
-            println!("{}", crate::heavy::show(&home)?);
+            println!("{}", crate::runtime::heavy::show(&home)?);
             return Ok(());
         }
         let var = |name: &str| std::env::var(name).unwrap_or_default();
-        std::process::exit(crate::heavy::run(&home, &var("QUATTRO_GROUP"), &var("QUATTRO_MEMBER"), cmd, *again)?);
+        std::process::exit(crate::runtime::heavy::run(
+            &home,
+            &var("QUATTRO_GROUP"),
+            &var("QUATTRO_MEMBER"),
+            cmd,
+            *again,
+        )?);
     }
 
     // Model lists belong to an engine, not a group.

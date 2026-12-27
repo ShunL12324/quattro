@@ -36,8 +36,11 @@ export function tick(seconds: number) {
 export function instantly(f: () => void) {
   const was = cut;
   cut = true;
-  f();
-  cut = was;
+  try {
+    f();
+  } finally {
+    cut = was;
+  }
 }
 
 type Keys<T> = { [K in keyof T]-?: T[K] extends number | undefined ? K : never }[keyof T] & string;

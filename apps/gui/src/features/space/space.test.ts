@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, type Mock, vi } from "vitest";
 
 import { type Calls, mountSpace } from "./space";
 
-const drawer = vi.hoisted(() => ({ dispose: vi.fn(), forceContextLoss: vi.fn() }));
+const drawer = vi.hoisted(() => ({ dispose: vi.fn(), forceContextLoss: vi.fn(), setSize: vi.fn() }));
 const light = vi.hoisted(() => ({ dispose: vi.fn(), fromScene: vi.fn() }));
 // (there is no graphics card here: what draws is a stand-in, what is given back is real)
 vi.mock("three", async (original) => ({
@@ -15,8 +15,15 @@ vi.mock("three", async (original) => ({
     domElement = document.createElement("canvas");
     dispose = drawer.dispose;
     forceContextLoss = drawer.forceContextLoss;
+    renderLists = { dispose: vi.fn() };
+    getContext() {
+      return { isContextLost: () => false };
+    }
     setPixelRatio() {}
-    setSize() {}
+    getPixelRatio() {
+      return devicePixelRatio;
+    }
+    setSize = drawer.setSize;
   },
   PMREMGenerator: class {
     dispose = light.dispose;
@@ -55,6 +62,56 @@ it("gives back the light it reflects, and the room that light was made from", ()
   space.stop();
   expect(gone).toHaveBeenCalledTimes(1);
   nothingLeft();
+});
+
+it("hands the renderer to a replacement panel and releases it if no replacement comes", () => {
+  vi.useFakeTimers();
+  try {
+    const first = mountSpace(host, calls);
+    const canvas = host.querySelector(".space-picture");
+    expect(canvas).not.toBeNull();
+    first.stop(true);
+    expect(host.childElementCount).toBe(0);
+    const next = mountSpace(host, { ...calls, home: 2 });
+    vi.runAllTimers();
+    expect(host.querySelector(".space-picture")).toBe(canvas);
+    expect(light.fromScene).toHaveBeenCalledTimes(1);
+    expect(gone).not.toHaveBeenCalled();
+    next.stop(true);
+    vi.runAllTimers();
+    expect(gone).toHaveBeenCalledTimes(1);
+    nothingLeft();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("does not clear the new room when the observer reports the size used on mount", () => {
+  let notify!: () => void;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(onSize: () => void) {
+        notify = onSize;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const width = vi.spyOn(host, "clientWidth", "get").mockReturnValue(432);
+    vi.spyOn(host, "clientHeight", "get").mockReturnValue(736);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ setTransform: vi.fn() } as never);
+    const space = mountSpace(host, calls);
+    notify();
+    expect(drawer.setSize).toHaveBeenCalledTimes(1);
+    width.mockReturnValue(480);
+    notify();
+    expect(drawer.setSize).toHaveBeenLastCalledWith(480, 736);
+    space.stop();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("leaves nothing behind when the light cannot be made", () => {

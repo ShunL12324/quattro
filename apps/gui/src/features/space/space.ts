@@ -12,7 +12,7 @@ import type { Model } from "./model";
 import { drifting, ease, instantly, moving, put, still, tick } from "./motion";
 import { headBox, named, Names, type Say } from "./names";
 import { arrange as lay, crewed, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
-import { ROUTE } from "./route";
+import { releasePlates, ROUTE } from "./route";
 import { world } from "./shaders";
 import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
 
@@ -35,7 +35,7 @@ export interface Calls {
   onAsk(thread: number, at: { x: number; y: number }): void;
 }
 export interface Space {
-  set(model: Model): void;
+  set(model: Model, known?: boolean): void;
   say(say: Say): void;
   /** Goes to a thread, or with null back to all. */
   focus(id: number | null): void;
@@ -43,18 +43,66 @@ export interface Space {
   theme(dark: boolean): void;
   /** How many pictures were drawn. */
   frames(): number;
-  stop(): void;
+  stop(switching?: boolean): void;
+}
+
+// A change of project replaces the panel in the same React commit. Keep just
+// the drawing surface and its lighting available for the incoming room.
+interface Surface {
+  renderer: WebGLRenderer;
+  env: ReturnType<typeof reflections>;
+}
+let spare: Surface | undefined;
+function dispose({ renderer, env }: Surface) {
+  env.dispose();
+  releasePlates();
+  renderer.dispose();
+  renderer.forceContextLoss();
+}
+function takeSurface(): Surface {
+  const saved = spare;
+  spare = undefined;
+  if (saved) {
+    if (!saved.renderer.getContext().isContextLost()) return saved;
+    dispose(saved);
+  }
+  const renderer = new WebGLRenderer({ antialias: true });
+  try {
+    return { renderer, env: reflections(renderer) };
+  } catch (e) {
+    renderer.dispose();
+    renderer.forceContextLoss();
+    throw e;
+  }
 }
 
 /** Throws where nothing can be drawn in 3D, and then leaves nothing behind. */
 export function mountSpace(host: HTMLElement, calls: Calls): Space {
   const ends: (() => void)[] = [];
+  const meshes: (() => void)[] = [];
+  const surface = takeSurface();
   /** Gives back all that was made, the last first. */
-  const stop = () => {
+  const stop = (switching = false) => {
+    if (!ends.length) return;
     for (const end of ends.splice(0).reverse()) end();
+    host.replaceChildren();
+    const release = () => meshes.forEach((end) => end());
+    if (!switching || spare) {
+      release();
+      return dispose(surface);
+    }
+    spare = surface;
+    // Let a synchronous replacement reuse the shader programs before the
+    // outgoing meshes give up their references to them.
+    setTimeout(() => {
+      release();
+      if (spare !== surface) return;
+      spare = undefined;
+      dispose(surface);
+    }, 0);
   };
   try {
-    return { ...build(host, calls, (end) => ends.push(end)), stop };
+    return { ...build(host, calls, surface, (end, mesh) => (mesh ? meshes : ends).push(end)), stop };
   } catch (e) {
     stop();
     throw e;
@@ -62,31 +110,29 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 }
 
 /** `later`: how to give back what was just made. */
-function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void): Omit<Space, "stop"> {
-  const renderer = new WebGLRenderer({ antialias: true });
-  later(() => {
-    renderer.dispose();
-    renderer.forceContextLoss();
-    host.replaceChildren();
-  });
+function build(
+  host: HTMLElement,
+  calls: Calls,
+  { renderer, env }: Surface,
+  later: (end: () => void, mesh?: boolean) => void,
+): Omit<Space, "stop"> {
+  later(() => renderer.renderLists.dispose());
   const lines = document.createElement("canvas");
   const pen = lines.getContext("2d")!;
   renderer.domElement.className = "space-picture";
   lines.className = "space-lines";
   host.append(renderer.domElement, lines);
   const names = new Names(host);
-  const env = reflections(renderer);
-  later(() => env.dispose());
   const scene = new Scene();
   const [sky, sun] = [new HemisphereLight("#fff", "#777"), new DirectionalLight("#fff")];
   sun.position.set(-420, 900, 260);
   const ground = world();
-  later(() => ground.material.dispose());
+  later(() => ground.material.dispose(), true);
   const far = new Color();
   scene.background = far;
   scene.add(sky, sun, sun.target, ground);
   const things = new Things(scene, env.texture);
-  later(() => things.dispose());
+  later(() => things.dispose(), true);
 
   const size = { w: 0, h: 0 };
   const eye = new Eye(size);
@@ -96,6 +142,7 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   const apart = { whole: 1, alone: 0 };
   let { dark, say } = calls;
   let model: Model | null = null;
+  let preview = false;
   let maps: Maps = new Map();
   /** What the words at the edges take from the map of each thread. */
   let edges = new Map<number, { top: number; low: number }>();
@@ -117,6 +164,7 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   let mode: "follow" | "out" | "free" = "follow";
   let hovered: Thing | null = null;
   let frames = 0;
+  let primed = false;
 
   const live = () => [...things.threads.values()].filter((h) => h.live);
   const focused = (): Thread | null => {
@@ -161,6 +209,15 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
     renderer.render(scene, eye.cam);
     pen.clearRect(0, 0, size.w, size.h);
     const zones = live();
+    // The overview hides the tasks. Start compiling their shared shaders
+    // while it is on screen, before the first flight into a thread.
+    if (!primed) {
+      const plot = zones.find((h) => h.plot.steps.size)?.plot;
+      if (plot) {
+        primed = true;
+        if (!plot.g.visible) renderer.compile(plot.g, eye.cam, scene);
+      }
+    }
     const middle = () => zones.reduce((a, b) => (off(b) < off(a) ? b : a));
     const titled =
       n.focus ??
@@ -512,6 +569,10 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
       return;
     }
     const back = !loop.shown;
+    const ratio = Math.min(2, devicePixelRatio);
+    // The observer's initial notification follows the first synchronous draw.
+    // Resizing the canvas to itself clears it and repeats the whole layout.
+    if (!back && w === size.w && h === size.h && ratio === renderer.getPixelRatio()) return;
     loop.show();
     const turn = aspect ? w / h / aspect : 1;
     // (the list below gets a line more or less just when something moves here: that goes on)
@@ -520,7 +581,6 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
     if (other) aspect = w / h;
     Object.assign(size, { w, h });
     names.measure();
-    const ratio = Math.min(2, devicePixelRatio);
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h);
     lines.width = w * ratio;
@@ -571,15 +631,26 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   resize();
 
   return {
-    set(next) {
-      const first = !model?.zones.length;
-      model = next;
+    set(next, known = true) {
+      // On a cold switch the thread names and goals are already available.
+      // Show them once, without guessing who is at work, until both reads finish.
+      if (model === next || (!known && (model || !next.zones.length))) return;
+      const first = !model?.zones.length || preview;
+      if (preview) {
+        // The completed office gets the same layout as a warm visit.
+        kept = fresh();
+        maps.clear();
+        shape = "";
+      }
+      preview = !known;
+      model = known ? next : { ...next, zones: next.zones.map((z) => ({ ...z, people: [], front: [] })) };
       if (!loop.shown) return;
       for (const zone of next.zones) {
         const map = maps.get(zone.id);
         if (map && things.glad(zone).length) held.set(zone.id, map.route);
       }
       put3d(first);
+      if (first) draw(0, true);
     },
     say(next) {
       say = next;

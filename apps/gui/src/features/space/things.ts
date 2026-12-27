@@ -301,7 +301,6 @@ export class Things {
   }
 
   private zone(h: Thread, n: Now, whole: boolean) {
-    const { P, fog } = n;
     ease(h, "a", h.live ? 1 : 0, 0.2);
     if (!h.live && h.a < 0.01) {
       h.pool.material.dispose();
@@ -311,6 +310,23 @@ export class Things {
       return;
     }
     for (const k of ["x", "z", "w", "d", "k"] as const) ease(h, k, h.to[k], 0.24);
+    this.zoneOpen(h, n, whole);
+    const clear = ease(h, "clear", n.focus && h !== n.focus ? 0 : 1, 0.2);
+    const hot = ease(h, "hot", n.hovered === h ? 1 : 0);
+    const stuck = ease(h, "stuck", zoneHeld(h) ? 1 : 0);
+    const eye = n.eye.cam.position;
+    // (without a map all are equally near)
+    const seen = 1 - 0.35 * (1 - h.flat!) * air(Math.hypot(h.x - eye.x, eye.y, h.z - eye.z) / n.eye.far);
+    h.dim = seen * clear * h.a;
+
+    h.plot.g.position.set(h.x, 0, h.z);
+    h.plot.g.scale.setScalar(h.k);
+    const bare = h.to.row && !h.to.row.words ? 1 - (h.flat ?? 0) : 1;
+    const lamps = h.plot.draw(h.dim * bare, 1 / (Math.exp(n.view.s) * h.k), n.hovered, n.P, n.R, n.fog);
+    this.drawZonePool(h, n, lamps, stuck, hot);
+  }
+
+  private zoneOpen(h: Thread, n: Now, whole: boolean) {
     if (h.fit) {
       const ref = ease(h, "ref", h === n.focus ? Math.min(h.fit.s, n.goal.s) : h.fit.s, 0.2);
       h.open = smooth(0.55, 0.9, Math.exp(n.view.s - ref));
@@ -336,20 +352,10 @@ export class Things {
     h.open = Math.min(h.open, 1 - flat);
     // (until then everybody has their name at their step)
     h.called = n.all && !h.to.row ? 1 - smooth(0.2, 0.6, h.open) : 0;
-    const clear = ease(h, "clear", n.focus && h !== n.focus ? 0 : 1, 0.2);
-    const hot = ease(h, "hot", n.hovered === h ? 1 : 0);
-    const steps = [...h.plot.route.steps.values()];
-    const held = steps.some((s) => s.is === "bad") && !steps.some((s) => s.is === "run");
-    const stuck = ease(h, "stuck", held ? 1 : 0);
-    const eye = n.eye.cam.position;
-    // (without a map all are equally near)
-    const seen = 1 - 0.35 * (1 - h.flat!) * air(Math.hypot(h.x - eye.x, eye.y, h.z - eye.z) / n.eye.far);
-    h.dim = seen * clear * h.a;
+  }
 
-    h.plot.g.position.set(h.x, 0, h.z);
-    h.plot.g.scale.setScalar(h.k);
-    const bare = h.to.row && !h.to.row.words ? 1 - (h.flat ?? 0) : 1;
-    const lamps = h.plot.draw(h.dim * bare, 1 / (Math.exp(n.view.s) * h.k), n.hovered, P, n.R, fog);
+  private drawZonePool(h: Thread, n: Now, lamps: ReturnType<Plot["draw"]>, stuck: number, hot: number) {
+    const { P } = n;
     const u = h.pool.material.uniforms;
     h.pool.visible = h.dim > 0.02;
     h.pool.position.set(h.x, 0.1, h.z);
@@ -395,6 +401,26 @@ export class Things {
     return { at: world(off * this.apart(h), 0, 8), k: 1 };
   }
 
+  private blendFlat(o: Person, at: Spot, flat: number) {
+    const { h } = o;
+    const { row } = h.to;
+    if (!row || !flat) return;
+    const tx = h.x + (h.rx ?? row.x) + (o.off ?? 0) * row.gap;
+    const tz = h.z + (h.rz ?? row.z);
+    at[0] = mix(at[0], tx, flat);
+    at[1] = mix(at[1], 0, flat);
+    at[2] = mix(at[2], tz, flat);
+  }
+
+  private personSize(o: Person, n: Now, k: number, flat: number): number {
+    const { h } = o;
+    // (from far they are smaller, but never too small to be seen)
+    if (k) ease(o, "size", FIGURE * k ** 0.8 * h.k, 0.2);
+    const least = Math.max(o.size, SEEN / Math.exp(n.view.s));
+    const { row } = h.to;
+    return (o.tall = flat && row ? mix(least, row.size, flat) : least);
+  }
+
   private walk(o: Person, n: Now, off: number): Someone | undefined {
     const { h } = o;
     const glad = before(o.glad);
@@ -407,91 +433,105 @@ export class Things {
       return;
     }
     const { at, k } = o.live || !o.at ? this.spot(o, off) : { at: o.at, k: 0 };
-    const { row } = h.to;
-    const flat = row && k ? (h.flat ?? 0) : 0;
-    if (row && flat) {
-      const to = [h.x + (h.rx ?? row.x) + (o.off ?? 0) * row.gap, 0, h.z + (h.rz ?? row.z)];
-      at.forEach((x, i) => (at[i] = mix(x, to[i], flat)));
-    }
-    // (from far they are smaller, but never too small to be seen)
-    if (k) ease(o, "size", FIGURE * k ** 0.8 * h.k, 0.2);
-    const least = Math.max(o.size, SEEN / Math.exp(n.view.s));
-    const size = (o.tall = flat && row ? mix(least, row.size, flat) : least);
-    const { was } = o;
-    if (o.live && (was?.h !== h || was.step !== o.step)) {
-      // another step, or another thread: they go there, in sight, along the path when there is one
-      o.was = { h, step: o.step };
-      const from = was && o.at && !still() ? o.at : undefined;
-      const way = from ? Math.hypot(from[0] - at[0], from[2] - at[2]) : 0;
-      if (from && way > 8) {
-        const [a, b] = [was!.step, o.step];
-        const path =
-          !flat && was!.h === h && a !== null && b !== null
-            ? (h.plot.between(a, b) ?? (h.plot.route.old.has(a) ? h.plot.between(PAST, b) : undefined))
-            : undefined;
-        const lasts = 0.9 + Math.min(1.5, way / 500);
-        // (along a path in small hops, never more than the eye can follow; elsewhere in one leap)
-        const hops = path ? Math.max(2, Math.min(Math.round(lasts * 3.2), Math.round(way / (size * 0.5)))) : 1;
-        o.trip = {
-          from: [...from],
-          since: Math.max(time() + 0.25, glad ? o.glad : 0),
-          lasts,
-          hops,
-          hop: 0,
-          way,
-          e: 0,
-          path,
-          home: a !== null && a !== GOAL && b === GOAL,
-        };
-        o.born = 0;
-      }
-    }
-    const t = o.trip;
-    if (t) {
-      const u = (time() - t.since) / t.lasts;
-      if (u >= 1 || still()) {
-        o.trip = undefined;
-        // (the last task is done and its work is here: everybody at the goal is glad)
-        const { done, total } = h.plot.route;
-        if (t.home && done === total && !still())
-          for (const p of this.people.values())
-            if (p.live && p.h === h && p.step === GOAL && !p.trip) p.glad = time() + CHEER;
-        stir();
-      } else {
-        stir();
-        // (they push off, fly and land: hardly any way is made while the feet are down)
-        const hop = (t.hop = Math.max(0, mix(u, smooth(0, 1, u), 0.4)) * t.hops);
-        t.e = (hop - (0.8 * Math.sin(2 * Math.PI * hop)) / (2 * Math.PI)) / t.hops;
-        const [x0, z0] = o.at ? [o.at[0], o.at[2]] : [t.from[0], t.from[2]];
-        const [a, b, c] = t.from;
-        if (t.path) {
-          const [x, z] = t.path(t.e);
-          const [i, j] = [smooth(0, 0.2, t.e), smooth(0.8, 1, t.e)];
-          const go = (from: number, on: number, to: number) => mix(mix(from, on, i), to, j);
-          o.at = [go(a, h.x + h.k * x, at[0]), go(b, 0, at[1]), go(c, h.z + h.k * z, at[2])];
-        } else {
-          const lift = Math.sin(Math.PI * t.e) * Math.min(120, 24 + t.way * 0.12);
-          o.at = [mix(a, at[0], t.e), mix(b, at[1], t.e) + lift, mix(c, at[2], t.e)];
-        }
-        // (they look where they go, but never quite away)
-        const [dx, dz] = [o.at[0] - x0, o.at[2] - z0];
-        const on = Math.hypot(dx, dz);
-        ease(o, "turn", on > 0.01 ? (0.9 * dx) / on : o.turn, 0.12);
-      }
-    }
-    if (!o.trip) o.at = at;
+    const flat = h.to.row && k ? (h.flat ?? 0) : 0;
+    this.blendFlat(o, at, flat);
+    const size = this.personSize(o, n, k, flat);
+    this.beginTrip(o, at, size, flat, glad);
+    if (o.trip) this.advanceTrip(o, at);
+    else o.at = at;
     if (!o.at) return;
     const dim = o.trip ? Math.max(h.dim, n.focus ? 0 : 0.6) : h.dim;
+    this.updateTail(o, n, at, dim);
+    return this.figureOf(o, n, size, dim, glad);
+  }
+
+  private beginTrip(o: Person, at: Spot, size: number, flat: number, glad: boolean) {
+    const { h, was } = o;
+    if (!o.live || (was?.h === h && was.step === o.step)) return;
+    // another step, or another thread: they go there, in sight, along the path when there is one
+    o.was = { h, step: o.step };
+    const from = was && o.at && !still() ? o.at : undefined;
+    const way = from ? Math.hypot(from[0] - at[0], from[2] - at[2]) : 0;
+    if (!from || way <= 8) return;
+    const [a, b] = [was!.step, o.step];
+    const path =
+      !flat && was!.h === h && a !== null && b !== null
+        ? (h.plot.between(a, b) ?? (h.plot.route.old.has(a) ? h.plot.between(PAST, b) : undefined))
+        : undefined;
+    const lasts = 0.9 + Math.min(1.5, way / 500);
+    // (along a path in small hops, never more than the eye can follow; elsewhere in one leap)
+    const hops = path ? Math.max(2, Math.min(Math.round(lasts * 3.2), Math.round(way / (size * 0.5)))) : 1;
+    o.trip = {
+      from: [...from],
+      since: Math.max(time() + 0.25, glad ? o.glad : 0),
+      lasts,
+      hops,
+      hop: 0,
+      way,
+      e: 0,
+      path,
+      home: a !== null && a !== GOAL && b === GOAL,
+    };
+    o.born = 0;
+  }
+
+  private advanceTrip(o: Person, at: Spot) {
+    const t = o.trip!;
+    const { h } = o;
+    const u = (time() - t.since) / t.lasts;
+    if (u >= 1 || still()) {
+      o.trip = undefined;
+      // (the last task is done and its work is here: everybody at the goal is glad)
+      const { done, total } = h.plot.route;
+      if (t.home && done === total && !still())
+        for (const p of this.people.values())
+          if (p.live && p.h === h && p.step === GOAL && !p.trip) p.glad = time() + CHEER;
+      stir();
+      return;
+    }
+    stir();
+    // (they push off, fly and land: hardly any way is made while the feet are down)
+    const hop = (t.hop = Math.max(0, mix(u, smooth(0, 1, u), 0.4)) * t.hops);
+    t.e = (hop - (0.8 * Math.sin(2 * Math.PI * hop)) / (2 * Math.PI)) / t.hops;
+    const [x0, z0] = o.at ? [o.at[0], o.at[2]] : [t.from[0], t.from[2]];
+    const [a, b, c] = t.from;
+    if (t.path) {
+      const [x, z] = t.path(t.e);
+      const [i, j] = [smooth(0, 0.2, t.e), smooth(0.8, 1, t.e)];
+      o.at = [
+        mix(mix(a, h.x + h.k * x, i), at[0], j),
+        mix(mix(b, 0, i), at[1], j),
+        mix(mix(c, h.z + h.k * z, i), at[2], j),
+      ];
+    } else {
+      const lift = Math.sin(Math.PI * t.e) * Math.min(120, 24 + t.way * 0.12);
+      o.at = [mix(a, at[0], t.e), mix(b, at[1], t.e) + lift, mix(c, at[2], t.e)];
+    }
+    // (they look where they go, but never quite away)
+    const [dx, dz] = [o.at[0] - x0, o.at[2] - z0];
+    const on = Math.hypot(dx, dz);
+    ease(o, "turn", on > 0.01 ? (0.9 * dx) / on : o.turn, 0.12);
+  }
+
+  private updateTail(o: Person, n: Now, at: Spot, dim: number) {
     // a trail of light on the floor shows from where to where
     if (o.trip && !o.trip.path && dim > 0.1) {
       const { since, lasts, from, e } = o.trip;
       const e0 = smooth(0, 1, (time() - since) / lasts - 0.3);
-      const point = (e: number): Point => [mix(from[0], at[0], e), mix(from[2], at[2], e)];
       o.tail ??= this.tail(n.dark);
-      stretch(o.tail, n, point(e0), point(e), e);
+      stretch(
+        o.tail,
+        n,
+        [mix(from[0], at[0], e0), mix(from[2], at[2], e0)],
+        [mix(from[0], at[0], e), mix(from[2], at[2], e)],
+        e,
+      );
     } else if (o.tail) o.tail.visible = false;
+  }
+
+  private figureOf(o: Person, n: Now, size: number, dim: number, glad: boolean): Someone | undefined {
     const shown = o.a * (o.shown ?? 1);
-    if (dim <= 0.1 || shown <= 0.05) return;
+    if (dim <= 0.1 || shown <= 0.05 || !o.at) return;
     const [x, y, z] = o.at;
     const goes = !!o.trip && time() >= o.trip.since;
     const now = n.doing[o.key];
@@ -534,6 +574,16 @@ export class Things {
     for (const s of this.sparks) s.tail.material.dispose();
     this.folk.dispose();
   }
+}
+
+/** True when a thread has a blocked step and no running step. */
+function zoneHeld(h: Thread) {
+  let bad = false;
+  for (const s of h.plot.route.steps.values()) {
+    if (s.is === "run") return false;
+    if (s.is === "bad") bad = true;
+  }
+  return bad;
 }
 
 /** A line of light from a to b, coming and going with e. */

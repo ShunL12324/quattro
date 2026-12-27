@@ -8,7 +8,7 @@
 //!           once but does not exit (observed with 1.5.30), so it is ended once it has answered.
 //! Claude Code reports nothing usable while it runs on a gateway or an API key (#card-660).
 //!
-//! A script of the user's takes the place of an engine's report (crate::usage).
+//! A script of the user's takes the place of an engine's report (crate::engine::usage).
 //!
 //! One snapshot per engine, sent to the app as `Event::Quota` when it changes and served at
 //! `GET /api/quota`.
@@ -169,10 +169,10 @@ impl Store {
             (changed, was_limited)
         };
         let (changed, was_limited) = changed;
-        // leads with members on an engine that ran out are told (crate::alerts)
+        // leads with members on an engine that ran out are told (crate::work::alerts)
         if q.limited || was_limited {
             let until = q.limited_until.map(|t| t.to_rfc3339());
-            crate::alerts::engine_limited(app, &q.engine, q.limited, until.as_deref());
+            crate::work::alerts::engine_limited(app, &q.engine, q.limited, until.as_deref());
         }
         if changed {
             app.emit(Event::Quota { snapshot: q });
@@ -365,7 +365,7 @@ async fn ask_once(app: &App, engine: &str, query: impl Future<Output = Result<Qu
 /// the answers.
 pub async fn refresh(app: &Arc<App>) {
     let scripts = Engine::names().filter(|e| app.usage.script(e).is_some());
-    let scripts = futures_util::future::join_all(scripts.map(|e| crate::usage::check(app, e)));
+    let scripts = futures_util::future::join_all(scripts.map(|e| crate::engine::usage::check(app, e)));
     tokio::join!(scripts, ask_all(app));
 }
 

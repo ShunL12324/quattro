@@ -176,6 +176,20 @@ function placed({ w, d }: Shape, [x0, y0, x1, y1]: Box, most: number, probe: Eye
   return Object.assign(place, { w: wide, d: deep });
 }
 
+interface GridLayout {
+  cols: number;
+  rows: number;
+  at: number[];
+}
+
+interface GridEnv {
+  size: Size;
+  text: number;
+  shapes: Shape[];
+  probe: Eye;
+  spare: number;
+}
+
 /**
  * On which side of each step the names of those at it have room, when everybody on this map can stand at theirs: no face,
  * name or step with somebody on it is covered, and nobody reaches out of this box. Undefined where that is not so.
@@ -184,9 +198,7 @@ function stand(
   { folk }: Shape,
   { x, z, k }: Place,
   [left, top, right, low]: Box,
-  text: number,
-  probe: Eye,
-  spare: number,
+  { text, probe, spare }: Pick<GridEnv, "text" | "probe" | "spare">,
 ): Place["tags"] {
   const to = (a: number, b: number) => probe.at(x + k * a, 0, z + k * b);
   const all = folk.map((f) => {
@@ -256,16 +268,7 @@ export function tagged(side: Side, plate: Box, body: Box, wide: number, text: nu
 }
 
 /** The cells of so many columns and rows, with the words where they leave the map more room. */
-function grid(
-  cols: number,
-  rows: number,
-  size: Size,
-  text: number,
-  shapes: Shape[],
-  at: number[],
-  probe: Eye,
-  spare = 0,
-): Grid {
+function grid({ cols, rows, at }: GridLayout, { size, text, shapes, probe, spare }: GridEnv): Grid {
   const cell: [number, number] = [(size.w - 2 * EDGE) / cols, (size.h - 2 * EDGE) / rows];
   const [w, h] = cell;
   const line = LINE * text;
@@ -301,7 +304,7 @@ function grid(
       const [x, y] = [EDGE + (at[i] % cols) * w, EDGE + Math.floor(at[i] / cols) * h];
       const right = words.beside ? probe.at(p.x + p.w / 2, 0, p.z)[0] + 4 : x + w;
       const low = words.beside ? y + h : y + h - need * line;
-      return stand(shapes[i], p, [x, y, right, low], text, probe, spare);
+      return stand(shapes[i], p, [x, y, right, low], { text, probe, spare });
     });
     const whole = words.lines >= need && words.w >= NARROW * text && tags.every((t) => t);
     if (whole) places = places.map((p, i) => ({ ...p, tags: tags[i] }));
@@ -321,7 +324,7 @@ const better = (a: Grid, b: Grid) => ((!a.whole === !b.whole ? b.good > a.good :
  * The same cells for maps too small for people, who are never tiny: they stand side by side under the words of their
  * thread, each with their name, and the map is only its paths and steps.
  */
-function crowd(cols: number, rows: number, size: Size, text: number, shapes: Shape[], at: number[], probe: Eye): Grid {
+function crowd({ cols, rows, at }: GridLayout, { size, text, shapes, probe }: GridEnv): Grid {
   const [w, h] = [(size.w - 2 * EDGE) / cols, (size.h - 2 * EDGE) / rows];
   const line = LINE * text;
   const crew = Math.max(...shapes.map((s) => s.people), 1);
@@ -401,7 +404,7 @@ export function seenOf(people: { does: One["does"]; on: boolean; is?: Is }[], ro
 }
 
 /** The same cells without maps: people side by side, and the words right of them. */
-function rows(cols: number, rows: number, size: Size, text: number, shapes: Shape[], at: number[], probe: Eye): Grid {
+function rows({ cols, rows, at }: GridLayout, { size, text, shapes, probe }: GridEnv): Grid {
   const [w, h] = [(size.w - 2 * EDGE) / cols, (size.h - 2 * EDGE) / rows];
   // (a small map is left of them where the words keep their room)
   // (not at the side of a wide and low panel: it is seen there from its side, lies flat and reaches under the people)
@@ -483,14 +486,13 @@ export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size
   const here = new Set(shapes.map((s) => s.id));
   const old = [...kept.at].filter(([id]) => here.has(id)).sort((a, b) => a[1] - b[1]);
   const settle = (make: typeof grid, spare = 0) => {
+    const env: GridEnv = { size, text, shapes, probe, spare };
     let best = Array.from({ length: Math.min(n, 8) }, (_, i) =>
-      make(i + 1, Math.ceil(n / (i + 1)), size, text, shapes, first, probe, spare),
+      make({ cols: i + 1, rows: Math.ceil(n / (i + 1)), at: first }, env),
     ).reduce(better);
     // (another grid only where it is much better: whoever looks for a thread finds it where it was)
     const same =
-      kept.cols && kept.cols * kept.rows >= n
-        ? make(kept.cols, kept.rows, size, text, shapes, first, probe, spare)
-        : undefined;
+      kept.cols && kept.cols * kept.rows >= n ? make({ cols: kept.cols, rows: kept.rows, at: first }, env) : undefined;
     if (same && !same.whole === !best.whole && same.good > best.good - 0.2 * Math.abs(best.good)) best = same;
     const cells = new Map<number, number>(best === same ? old : old.map(([id], i) => [id, i]));
     const taken = new Set(cells.values());
@@ -502,7 +504,7 @@ export function arrange(shapes: Shape[], links: Link[], kept: Memory, size: Size
       cells.set(id, free);
     }
     const at = shapes.map(({ id }) => cells.get(id)!);
-    return { cells, ...make(best.cols, best.rows, size, text, shapes, at, probe, spare) };
+    return { cells, ...make({ cols: best.cols, rows: best.rows, at }, env) };
   };
   let lot = settle(grid, kept.maps ? 0 : SPARE);
   const maps = n === 1 || !!lot.whole;

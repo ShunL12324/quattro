@@ -146,7 +146,6 @@ fn history_files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-#[expect(clippy::too_many_lines, reason = "review validation, changes and rollback together for a single batch")]
 pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
     ensure!(!batch.ops.is_empty(), coded("library_selection_empty", json!({}), "no documents selected"));
     let mut renames = Vec::new();
@@ -154,75 +153,107 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
     for op in batch.ops {
         match op {
             Op::Move { from, to, expected } => {
-                let (from, src) = resolve_existing(root, &from)?;
-                let to = if is_markdown(&from) { normalize(&to)? } else { clean(&to)? };
-                ensure!(
-                    from != to,
-                    coded("library_same_name", json!({ "name": to }), format!("document already has that name: {to}"))
-                );
-                let dst = exact_path(root, &to)?;
-                checked_path(root, &src)?;
-                let key = revision(&src, &from, expected.as_deref())?;
-                checked_path(root, &dst)?;
-                ensure!(!dst.try_exists()? || case_only_rename(&src, &dst), destination_exists(&to));
-                let (old, new) = (versions_dir(root, &from), versions_dir(root, &to));
-                checked_path(root, &old)?;
-                checked_path(root, &new)?;
-                if !case_only_rename(&old, &new) {
-                    ensure!(
-                        history_files(&new)?.is_empty(),
-                        coded(
-                            "library_history_exists",
-                            json!({ "name": to }),
-                            format!("the name already has version history: {to}")
-                        )
-                    );
-                    for src in history_files(&old)? {
-                        let dst = new.join(src.file_name().context("missing version name")?);
-                        renames.push(Rename { from: src, to: dst });
-                    }
-                }
-                renames.push(Rename { from: src, to: dst });
-                undo.push(Op::Move { from: to, to: from, expected: Some(key) });
+                plan_move(root, &from, &to, expected.as_deref(), &mut renames, &mut undo)?;
             }
             Op::Remove { name, expected } => {
-                let (name, src) = resolve_existing(root, &name)?;
-                checked_path(root, &src)?;
-                revision(&src, &name, expected.as_deref())?;
-                checked_path(root, &versions_dir(root, &name))?;
-                let archived = version_path(root, &name);
-                let version = archived.file_name().context("missing version name")?.to_string_lossy().into_owned();
-                renames.push(Rename { from: src, to: archived });
-                undo.push(Op::Recover { name, version });
+                plan_remove(root, &name, expected.as_deref(), &mut renames, &mut undo)?;
             }
             Op::Recover { name, version } => {
-                let name = resolve_history(root, &name)?;
-                ensure!(
-                    !version.is_empty()
-                        && !version.starts_with('.')
-                        && !version.contains(['/', '\\', ':'])
-                        && Path::new(&version).file_name() == Some(version.as_ref()),
-                    coded("library_invalid_version", json!({ "name": name }), format!("invalid version for {name}"))
-                );
-                let archived = versions_dir(root, &name).join(version);
-                checked_path(root, &archived)?;
-                ensure!(
-                    archived.try_exists()?,
-                    coded(
-                        "library_version_missing",
-                        json!({ "name": name }),
-                        format!("the saved version of {name} is missing")
-                    )
-                );
-                let key = revision(&archived, &name, None)?;
-                renames.push(Rename { from: archived, to: exact_path(root, &name)? });
-                undo.push(Op::Remove { name, expected: Some(key) });
+                plan_recover(root, &name, &version, &mut renames, &mut undo)?;
             }
         }
     }
+    verify_renames(root, &renames)?;
+    execute_renames(root, &renames)?;
+    prune_empty_parents(root, &renames);
+    undo.reverse();
+    Ok(Batch { ops: undo })
+}
+
+fn plan_move(
+    root: &Path,
+    from: &str,
+    to: &str,
+    expected: Option<&str>,
+    renames: &mut Vec<Rename>,
+    undo: &mut Vec<Op>,
+) -> Result<()> {
+    let (from, src) = resolve_existing(root, from)?;
+    let to = if is_markdown(&from) { normalize(to)? } else { clean(to)? };
+    ensure!(
+        from != to,
+        coded("library_same_name", json!({ "name": to }), format!("document already has that name: {to}"))
+    );
+    let dst = exact_path(root, &to)?;
+    checked_path(root, &src)?;
+    let key = revision(&src, &from, expected)?;
+    checked_path(root, &dst)?;
+    ensure!(!dst.try_exists()? || case_only_rename(&src, &dst), destination_exists(&to));
+    let (old, new) = (versions_dir(root, &from), versions_dir(root, &to));
+    checked_path(root, &old)?;
+    checked_path(root, &new)?;
+    if !case_only_rename(&old, &new) {
+        ensure!(
+            history_files(&new)?.is_empty(),
+            coded(
+                "library_history_exists",
+                json!({ "name": to }),
+                format!("the name already has version history: {to}")
+            )
+        );
+        for src in history_files(&old)? {
+            let dst = new.join(src.file_name().context("missing version name")?);
+            renames.push(Rename { from: src, to: dst });
+        }
+    }
+    renames.push(Rename { from: src, to: dst });
+    undo.push(Op::Move { from: to, to: from, expected: Some(key) });
+    Ok(())
+}
+
+fn plan_remove(
+    root: &Path,
+    name: &str,
+    expected: Option<&str>,
+    renames: &mut Vec<Rename>,
+    undo: &mut Vec<Op>,
+) -> Result<()> {
+    let (name, src) = resolve_existing(root, name)?;
+    checked_path(root, &src)?;
+    revision(&src, &name, expected)?;
+    checked_path(root, &versions_dir(root, &name))?;
+    let archived = version_path(root, &name);
+    let version = archived.file_name().context("missing version name")?.to_string_lossy().into_owned();
+    renames.push(Rename { from: src, to: archived });
+    undo.push(Op::Recover { name, version });
+    Ok(())
+}
+
+fn plan_recover(root: &Path, name: &str, version: &str, renames: &mut Vec<Rename>, undo: &mut Vec<Op>) -> Result<()> {
+    let name = resolve_history(root, name)?;
+    ensure!(
+        !version.is_empty()
+            && !version.starts_with('.')
+            && !version.contains(['/', '\\', ':'])
+            && Path::new(version).file_name() == Some(version.as_ref()),
+        coded("library_invalid_version", json!({ "name": name }), format!("invalid version for {name}"))
+    );
+    let archived = versions_dir(root, &name).join(version);
+    checked_path(root, &archived)?;
+    ensure!(
+        archived.try_exists()?,
+        coded("library_version_missing", json!({ "name": name }), format!("the saved version of {name} is missing"))
+    );
+    let key = revision(&archived, &name, None)?;
+    renames.push(Rename { from: archived, to: exact_path(root, &name)? });
+    undo.push(Op::Remove { name, expected: Some(key) });
+    Ok(())
+}
+
+fn verify_renames(root: &Path, renames: &[Rename]) -> Result<()> {
     let mut sources = HashSet::new();
     let mut targets = HashSet::new();
-    for r in &renames {
+    for r in renames {
         checked_path(root, &r.from)?;
         checked_path(root, &r.to)?;
         ensure!(r.from.is_file(), super::not_found(&label(root, &r.from)));
@@ -232,6 +263,10 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
         );
         ensure!(!r.to.try_exists()? || case_only_rename(&r.from, &r.to), destination_exists(&label(root, &r.to)));
     }
+    Ok(())
+}
+
+fn execute_renames(root: &Path, renames: &[Rename]) -> Result<()> {
     for (i, r) in renames.iter().enumerate() {
         let dest = r.to.parent().context("missing destination directory")?;
         if let Err(e) = fs::create_dir_all(dest).map_err(anyhow::Error::from).and_then(|()| rename(&r.from, &r.to)) {
@@ -250,7 +285,11 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
             return Err(e.context(format!("moving {}", r.from.display())));
         }
     }
-    for r in &renames {
+    Ok(())
+}
+
+fn prune_empty_parents(root: &Path, renames: &[Rename]) {
+    for r in renames {
         let mut parent = r.from.parent();
         while let Some(dir) = parent.filter(|p| *p != root) {
             if fs::remove_dir(dir).is_err() {
@@ -259,8 +298,6 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
             parent = dir.parent();
         }
     }
-    undo.reverse();
-    Ok(Batch { ops: undo })
 }
 
 #[cfg(test)]

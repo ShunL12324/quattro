@@ -5,15 +5,16 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
-use crate::kept::Kept;
 use crate::model::Card;
-use crate::prompts::{card_head, format_card, not_finished, not_linked, waits};
 use crate::tasks::CardStatus;
+use crate::work::kept::Kept;
+use crate::work::prompts::{card_head, format_card, not_finished, not_linked, waits};
 
-use super::args::{CardCmd, card_id};
+use super::args::CardCmd;
 use super::client::Ctx;
 use super::input::{check_text, piped_input, text_arg};
 use super::threads::say_beside;
+use crate::tasks::card_id;
 
 pub(super) fn board(ctx: &Ctx, all: bool) -> Result<()> {
     let cards: Vec<Card> = ctx.client.json("GET", &ctx.path("/cards"), None)?;
@@ -39,115 +40,40 @@ pub(super) fn board(ctx: &Ctx, all: bool) -> Result<()> {
     Ok(())
 }
 
-#[expect(clippy::too_many_lines, reason = "one exhaustive match maps each card subcommand to its request and output")]
 pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
-    let c = &ctx.client;
-    let patch = |id: i64, mut body: Value| -> Result<Card> {
-        body["by"] = json!(ctx.me);
-        c.json("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body))
-    };
-    let all = || -> Result<Vec<Card>> { c.json("GET", &ctx.path("/cards"), None) };
     let added = matches!(cmd, CardCmd::Add { .. });
-    let card: Card = match cmd {
-        CardCmd::Add { title, to, body, parent, after } => c.json(
+    let card = match cmd {
+        CardCmd::Add { title, to, body, parent, after } => ctx.client.json(
             "POST",
             &ctx.path("/cards"),
             Some(
                 json!({ "by": ctx.me, "title": title, "body": body, "assignee": to, "parent": parent, "after": after }),
             ),
         )?,
-        CardCmd::Show { id } => {
-            let cards = all()?;
-            let card = cards.iter().find(|x| x.id == id).with_context(|| format!("no card #{id}"))?;
-            println!("{}\ncreated by {} · updated {}", format_card(card, &cards), card.created_by, card.updated_at);
-            // the cards around it, each in one line
-            let list = |label: &str, ids: &[i64]| {
-                if !ids.is_empty() {
-                    println!("{label}:");
-                    for x in cards.iter().filter(|x| ids.contains(&x.id)) {
-                        println!("  - {}{}", card_head(x), waits(x));
-                    }
-                }
-            };
-            list("subtask of", &card.parent.into_iter().collect::<Vec<_>>());
-            list("subtasks", &card.children);
-            list("waits on", &card.after);
-            for l in not_finished(card, &cards) {
-                println!("{l}");
-            }
-            list("waited on by", &card.unblocks);
-            if !card.checkpoints.is_empty() {
-                println!("checkpoints:\n  {}", crate::tasks::checkpoints::numbered(&card.checkpoints).join("\n  "));
-            }
-            if let Some(r) = &card.result {
-                println!("result (#{} from {}): {}", r.message, r.by, r.text);
-            }
-            println!("\n{}", card.body);
-            let kept: Option<Kept> = c.json("GET", &ctx.path(&format!("/cards/{id}/kept")), None).unwrap_or_default();
-            if let Some(k) = kept {
-                println!("\n{}\n{}", crate::kept::head(&k), k.text);
-            }
-            let facts = ctx.path(&format!("/cards/{id}/facts"));
-            let proofs: Vec<crate::facts::Proof> = c.json("GET", &facts, None).unwrap_or_default();
-            if let Some(p) = proofs.first() {
-                println!("\n{}", p.in_full());
-            }
-            return Ok(());
-        }
-        CardCmd::Move { id, status, force } => {
-            let status = CardStatus::from(status);
-            let left = match status {
-                CardStatus::Done => before_closing(ctx, Some(id), &format!("#card-{id}"), force)?,
-                _ => vec![],
-            };
-            let card = patch(id, json!({ "status": status }))?;
-            say_left(&left);
-            if card.status == CardStatus::Done && card.assignee.as_deref() == Some(&ctx.me) && card.created_by != ctx.me
-            {
-                println!("{} gave you this card and is not told that it is closed", card.created_by);
-            }
-            if card.status == CardStatus::Doing {
-                for l in not_finished(&card, &all()?) {
-                    println!("{l}");
-                }
-            }
-            card
-        }
+        CardCmd::Show { id } => return show_card(ctx, id),
+        CardCmd::Move { id, status, force } => move_card(ctx, id, CardStatus::from(status), force)?,
         CardCmd::Drop { id, reason } => {
             let left = before_closing(ctx, Some(id), &format!("#card-{id}"), true)?;
-            let card = patch(id, json!({ "dropped": reason.join(" ") }))?;
+            let card = patch_card(ctx, id, json!({ "dropped": reason.join(" ") }))?;
             say_left(&left);
             card
         }
-        CardCmd::Flag { id, flag, off } => {
-            let card: Card = c.json("GET", &ctx.path(&format!("/cards/{id}")), None)?;
-            let mut flags: Vec<String> = card.flags.into_iter().filter(|f| *f != flag).collect();
-            if !off {
-                flags.push(flag);
-            }
-            patch(id, json!({ "flags": flags }))?
+        CardCmd::Flag { id, flag, off } => flag_card(ctx, id, flag, off)?,
+        CardCmd::Assign { id, name, not_tried } => {
+            patch_card(ctx, id, json!({ "assignee": name, "not_tried": not_tried }))?
         }
-        CardCmd::Assign { id, name, not_tried } => patch(id, json!({ "assignee": name, "not_tried": not_tried }))?,
-        CardCmd::Edit { id, title, body, parent } => {
-            if title.is_none() && body.is_none() && parent.is_none() {
-                bail!("nothing to change: pass --title, --body and/or --parent");
-            }
-            // "" (no parent) is 0 to the daemon
-            let parent = parent.map(|p| if p.trim().is_empty() { Ok(0) } else { card_id(&p) }).transpose();
-            let parent = parent.map_err(|e| anyhow::anyhow!(e))?;
-            patch(id, json!({ "title": title, "body": body, "parent": parent }))?
-        }
-        CardCmd::Link { id, after } => patch(id, json!({ "link": after }))?,
-        CardCmd::Unlink { id, after } => patch(id, json!({ "unlink": after }))?,
+        CardCmd::Edit { id, title, body, parent } => edit_card(ctx, id, title, body, parent)?,
+        CardCmd::Link { id, after } => patch_card(ctx, id, json!({ "link": after }))?,
+        CardCmd::Unlink { id, after } => patch_card(ctx, id, json!({ "unlink": after }))?,
     };
-    let all = all()?;
+    let all = all_cards(ctx)?;
     println!("{}", format_card(&card, &all));
     if added {
         // (the thread's own list has it with its links)
         if let Some(hint) = all.iter().find(|x| x.id == card.id).and_then(|x| not_linked(x, &all)) {
             println!("{hint}");
         }
-        say_beside(c, &ctx.path("/beside"));
+        say_beside(&ctx.client, &ctx.path("/beside"));
     }
     Ok(())
 }
@@ -197,7 +123,7 @@ pub(super) fn worktree(ctx: &Ctx, id: i64, slug: Option<String>, repo: Option<St
 pub(super) fn before_closing(ctx: &Ctx, card: Option<i64>, what: &str, force: bool) -> Result<Vec<String>> {
     let query = card.map(|c| format!("?card={c}")).unwrap_or_default();
     // (not knowing is no reason to stop)
-    let left: crate::facts::Left =
+    let left: crate::checks::facts::Left =
         ctx.client.json("GET", &ctx.path(&format!("/left{query}")), None).unwrap_or_default();
     if left.unfinished && !force {
         bail!(
@@ -213,4 +139,89 @@ pub(super) fn say_left(lines: &[String]) {
     for l in lines {
         println!("left as it is: {l}");
     }
+}
+
+fn all_cards(ctx: &Ctx) -> Result<Vec<Card>> {
+    ctx.client.json("GET", &ctx.path("/cards"), None)
+}
+
+fn patch_card(ctx: &Ctx, id: i64, mut body: Value) -> Result<Card> {
+    body["by"] = json!(ctx.me);
+    ctx.client.json("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body))
+}
+
+fn show_card(ctx: &Ctx, id: i64) -> Result<()> {
+    let cards = all_cards(ctx)?;
+    let card = cards.iter().find(|x| x.id == id).with_context(|| format!("no card #{id}"))?;
+    println!("{}\ncreated by {} · updated {}", format_card(card, &cards), card.created_by, card.updated_at);
+    // the cards around it, each in one line
+    let list = |label: &str, ids: &[i64]| {
+        if !ids.is_empty() {
+            println!("{label}:");
+            for x in cards.iter().filter(|x| ids.contains(&x.id)) {
+                println!("  - {}{}", card_head(x), waits(x));
+            }
+        }
+    };
+    list("subtask of", &card.parent.into_iter().collect::<Vec<_>>());
+    list("subtasks", &card.children);
+    list("waits on", &card.after);
+    for l in not_finished(card, &cards) {
+        println!("{l}");
+    }
+    list("waited on by", &card.unblocks);
+    if !card.checkpoints.is_empty() {
+        println!("checkpoints:\n  {}", crate::tasks::checkpoints::numbered(&card.checkpoints).join("\n  "));
+    }
+    if let Some(r) = &card.result {
+        println!("result (#{} from {}): {}", r.message, r.by, r.text);
+    }
+    println!("\n{}", card.body);
+    let kept: Option<Kept> = ctx.client.json("GET", &ctx.path(&format!("/cards/{id}/kept")), None).unwrap_or_default();
+    if let Some(k) = kept {
+        println!("\n{}\n{}", crate::work::kept::head(&k), k.text);
+    }
+    let facts = ctx.path(&format!("/cards/{id}/facts"));
+    let proofs: Vec<crate::checks::facts::Proof> = ctx.client.json("GET", &facts, None).unwrap_or_default();
+    if let Some(p) = proofs.first() {
+        println!("\n{}", p.in_full());
+    }
+    Ok(())
+}
+
+fn move_card(ctx: &Ctx, id: i64, status: CardStatus, force: bool) -> Result<Card> {
+    let left = match status {
+        CardStatus::Done => before_closing(ctx, Some(id), &format!("#card-{id}"), force)?,
+        _ => vec![],
+    };
+    let card = patch_card(ctx, id, json!({ "status": status }))?;
+    say_left(&left);
+    if card.status == CardStatus::Done && card.assignee.as_deref() == Some(&ctx.me) && card.created_by != ctx.me {
+        println!("{} gave you this card and is not told that it is closed", card.created_by);
+    }
+    if card.status == CardStatus::Doing {
+        for l in not_finished(&card, &all_cards(ctx)?) {
+            println!("{l}");
+        }
+    }
+    Ok(card)
+}
+
+fn flag_card(ctx: &Ctx, id: i64, flag: String, off: bool) -> Result<Card> {
+    let card: Card = ctx.client.json("GET", &ctx.path(&format!("/cards/{id}")), None)?;
+    let mut flags: Vec<String> = card.flags.into_iter().filter(|f| *f != flag).collect();
+    if !off {
+        flags.push(flag);
+    }
+    patch_card(ctx, id, json!({ "flags": flags }))
+}
+
+fn edit_card(ctx: &Ctx, id: i64, title: Option<String>, body: Option<String>, parent: Option<String>) -> Result<Card> {
+    if title.is_none() && body.is_none() && parent.is_none() {
+        bail!("nothing to change: pass --title, --body and/or --parent");
+    }
+    // "" (no parent) is 0 to the daemon
+    let parent = parent.map(|p| if p.trim().is_empty() { Ok(0) } else { card_id(&p) }).transpose();
+    let parent = parent.map_err(|e| anyhow::anyhow!(e))?;
+    patch_card(ctx, id, json!({ "title": title, "body": body, "parent": parent }))
 }

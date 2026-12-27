@@ -1588,7 +1588,7 @@ export interface Resources {
       "turnsTip_one": "{{count}} turn";
       "turnsTip_other": "{{count}} turns";
       "turnsPartialTip": "{{turns}} turns ({{unreported}} not reported)";
-      "modelNotKept": "Earlier turns, model unknown";
+      "modelNotKept": "{{engine}} · model unknown";
       "modelsSince": "Quattro has stored the model of each turn since {{date}}. Tokens from earlier turns are counted, but which model used them is not known.";
       "claudeSubagents": "Claude's subagents are not counted.";
       "headquarters": "Main thread";

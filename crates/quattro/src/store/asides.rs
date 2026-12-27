@@ -1,4 +1,4 @@
-//! What members say while they work (crate::asides): lines of the chat that are no messages. They
+//! What members say while they work (crate::engine::asides): lines of the chat that are no messages. They
 //! have a table of their own, so nothing that reads messages (inboxes, unread marks, search, the IM
 //! channels, `quattro read`) can meet one; only who asks for them gets them. Their ids come from the
 //! same sequence as the messages' (Store::insert_message), so the two sort together.

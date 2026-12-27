@@ -202,6 +202,37 @@ fn remove_tree(dir: &Path, tree: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Finds ignored regular `.env` or `.env.*` files in a worktree so cleanup never silently deletes
+/// hand-made local secrets while still removing ignored build folders like `target/`.
+fn ignored_env_files(tree: &Path) -> Result<Vec<String>> {
+    let raw = git(tree, &["status", "--porcelain", "-z", "--ignored=matching"])?;
+    let mut found = Vec::new();
+    let mut entries = raw.split('\0');
+    while let Some(entry) = entries.next() {
+        if entry.is_empty() {
+            continue;
+        }
+        // Porcelain -z writes a second NUL-terminated path for renames and copies.
+        if entry.as_bytes().get(..2).is_some_and(|xy| xy.contains(&b'R') || xy.contains(&b'C')) {
+            let _ = entries.next();
+            continue;
+        }
+        let Some(rel) = entry.strip_prefix("!! ") else {
+            continue;
+        };
+        if rel.ends_with('/') {
+            continue;
+        }
+        let full = tree.join(rel);
+        let is_env =
+            full.file_name().and_then(|n| n.to_str()).is_some_and(|name| name == ".env" || name.starts_with(".env."));
+        if is_env && std::fs::symlink_metadata(&full).is_ok_and(|m| m.file_type().is_file()) {
+            found.push(rel.to_owned());
+        }
+    }
+    Ok(found)
+}
+
 fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oid) -> Result<String> {
     ensure!(repo.head()?.name()? == target && contains(repo, tip)?, "target checkout changed; branch kept");
     ensure!(repo.refname_to_id(reference)? == tip, "source branch has new commits; branch kept");
@@ -218,6 +249,13 @@ fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oi
             ensure!(!attached.path().join("locked").try_exists()?, "worktree is locked; kept {}", tree.display());
             drop(attached);
             clean(&tree, true)?;
+            let env_files = ignored_env_files(&tree)?;
+            ensure!(
+                env_files.is_empty(),
+                "ignored env file(s) in {}: {}; move or remove them before cleanup",
+                tree.display(),
+                env_files.join(", ")
+            );
         }
         let original = tree.display().to_string();
         #[cfg(windows)]
@@ -781,7 +819,7 @@ target/
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("kept.txt"), "kept").unwrap();
         let link = tree.join("node_modules").join("linked");
-        let made = crate::start::blocking("cmd")
+        let made = crate::daemon::start::blocking("cmd")
             .args(["/c", "mklink", "/J", link.to_str().unwrap(), outside.to_str().unwrap()])
             .output()
             .unwrap();
@@ -819,7 +857,7 @@ target/
         p.init();
         let tree = p.tree();
         commit(&tree, "delivered");
-        let mut shell = crate::start::blocking("cmd")
+        let mut shell = crate::daemon::start::blocking("cmd")
             .args(["/c", "pause"])
             .current_dir(&tree)
             .stdin(std::process::Stdio::piped())
@@ -1115,5 +1153,54 @@ target/
             .replace('\\', "/");
         let err = format!("{:#}", run(&p.app, &p.group, p.card, "lead", None, Some(&wt_rel)).unwrap_err());
         assert!(err.contains("worktree") && err.contains("--repo repo-a"), "{err}");
+    }
+
+    #[test]
+    fn cleanup_removes_ignored_build_directory() {
+        let p = Project::new("ignored-build");
+        p.init();
+        std::fs::write(p.dir().join(".gitignore"), "target/\n.env*\n").unwrap();
+        git(p.dir(), &["add", ".gitignore"]).unwrap();
+        git(p.dir(), &["commit", "-qm", "ignore build and env"]).unwrap();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+
+        std::fs::create_dir_all(tree.join("target")).unwrap();
+        std::fs::write(tree.join("target").join("out.bin"), b"compiled").unwrap();
+        // An ignored directory whose name starts with `.env.` is not a regular file.
+        std::fs::create_dir_all(tree.join(".env.cache")).unwrap();
+        std::fs::write(tree.join(".env.cache").join("tmp"), b"cache").unwrap();
+
+        let out = p.merge().unwrap();
+        assert!(p.done() && out.contains("Cleanup: removed"), "{out}");
+        assert!(!tree.exists(), "worktree with only ignored build folders should be removed");
+    }
+
+    #[test]
+    fn cleanup_refuses_to_delete_ignored_env_file_and_keeps_it_intact() {
+        let p = Project::new("ignored-env");
+        p.init();
+        std::fs::write(p.dir().join(".gitignore"), "target/\n.env\n.env.*\n").unwrap();
+        git(p.dir(), &["add", ".gitignore"]).unwrap();
+        git(p.dir(), &["commit", "-qm", "ignore env"]).unwrap();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+
+        let env_local = tree.join(".env.local");
+        std::fs::write(&env_local, "SECRET_TOKEN=keep-me\n").unwrap();
+        std::fs::create_dir_all(tree.join("target")).unwrap();
+        std::fs::write(tree.join("target").join("out.bin"), b"compiled").unwrap();
+
+        let err = format!("{:#}", p.merge().unwrap_err());
+        assert!(err.contains("Cleanup: incomplete") && err.contains(".env.local"), "{err}");
+        assert!(p.done(), "merge and card completion still succeeded");
+        assert!(tree.is_dir(), "worktree must stay intact");
+        assert_eq!(std::fs::read_to_string(&env_local).unwrap(), "SECRET_TOKEN=keep-me\n");
+
+        // Once the env file is moved away, retrying cleanup removes the worktree and branch.
+        std::fs::remove_file(&env_local).unwrap();
+        let retry = p.merge().unwrap();
+        assert!(retry.contains("Cleanup: removed"), "{retry}");
+        assert!(!tree.exists());
     }
 }

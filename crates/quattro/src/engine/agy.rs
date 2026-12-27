@@ -365,7 +365,7 @@ fn save_state(ctx: &TurnCtx, session: &str) -> Result<()> {
 
 /// A copy of a session as it is now, for the member. (Its process then loads it like any session of
 /// its own, with the member's rules.)
-pub async fn fork(ctx: &TurnCtx<'_>, from: &crate::fork::Source) -> Result<String> {
+pub async fn fork(ctx: &TurnCtx<'_>, from: &crate::work::fork::Source) -> Result<String> {
     let a = agent(ctx).await?;
     let cwd = ctx.cwd.to_string_lossy().into_owned();
     let copied =
@@ -501,7 +501,7 @@ struct Turn {
     thinking: bool,
     /// The fullest the context was since the newest prompt, or since the summary after it.
     peak: i64,
-    /// It summarised in the middle of its work: what the member kept is due (crate::kept).
+    /// It summarised in the middle of its work: what the member kept is due (crate::work::kept).
     shortened: bool,
 }
 
@@ -826,7 +826,7 @@ mod tests {
     /// after a thought and for a prompt that took the turn over.
     #[tokio::test]
     async fn what_it_says_between_its_steps_is_kept() {
-        let kept = crate::asides::tests::replay("agy", async |mut ctx| {
+        let kept = crate::engine::asides::tests::replay("agy", async |mut ctx| {
             let (out, _requests) = mpsc::unbounded_channel();
             let a = by_hand(out);
             let (tx, mut rx) = mpsc::unbounded_channel();
@@ -881,7 +881,7 @@ mod tests {
     #[tokio::test]
     async fn a_message_lost_to_a_summary_is_given_again_once() {
         let size = |used: i64| update(&json!({ "sessionUpdate": "usage_update", "used": used, "size": 1_000_000 }));
-        let kept = crate::asides::tests::replay("agy", async |mut ctx| {
+        let kept = crate::engine::asides::tests::replay("agy", async |mut ctx| {
             let (out, mut requests) = mpsc::unbounded_channel();
             let a = by_hand(out);
             let (tx, mut rx) = mpsc::unbounded_channel();
@@ -927,7 +927,7 @@ mod tests {
     #[tokio::test]
     async fn a_kept_note_follows_a_summary() {
         let size = |used: i64| update(&json!({ "sessionUpdate": "usage_update", "used": used, "size": 1_000_000 }));
-        crate::asides::tests::replay("agy", async |ctx| {
+        crate::engine::asides::tests::replay("agy", async |ctx| {
             let (out, mut requests) = mpsc::unbounded_channel();
             let a = by_hand(out);
             let (tx, mut rx) = mpsc::unbounded_channel();
@@ -969,7 +969,7 @@ mod tests {
     /// A new session is the member's once it has the message, while the turn still runs.
     #[tokio::test]
     async fn a_new_session_is_reported_with_its_first_prompt() {
-        crate::asides::tests::replay("agy", async |ctx| {
+        crate::engine::asides::tests::replay("agy", async |ctx| {
             let (out, mut requests) = mpsc::unbounded_channel();
             let a = by_hand(out);
             let reported = Mutex::new(vec![]);
@@ -1016,7 +1016,7 @@ mod tests {
     /// A message that comes while the turn is being stopped is no new prompt: it waits.
     #[tokio::test]
     async fn a_turn_being_stopped_takes_no_message() {
-        crate::asides::tests::replay("agy", async |ctx| {
+        crate::engine::asides::tests::replay("agy", async |ctx| {
             let (out, mut requests) = mpsc::unbounded_channel();
             let a = by_hand(out);
             let (say, mut live) = mpsc::unbounded_channel();
@@ -1050,7 +1050,7 @@ mod tests {
     /// next daemon must still know of until then is in the handoff.
     #[tokio::test]
     async fn a_message_is_taken_when_the_agent_works_on_it() {
-        crate::asides::tests::replay("agy", async |ctx| {
+        crate::engine::asides::tests::replay("agy", async |ctx| {
             let (out, _requests) = mpsc::unbounded_channel();
             let a = by_hand(out);
             let (say, mut live) = mpsc::unbounded_channel();
@@ -1100,7 +1100,7 @@ mod tests {
             steps.fetch_add(1, Ordering::SeqCst);
         };
 
-        let said = crate::asides::tests::replay("agy", async |ctx| {
+        let said = crate::engine::asides::tests::replay("agy", async |ctx| {
             let mut ctx = TurnCtx { handoff: &keep, step: &step, ..ctx };
             let link = holder::connect(&file, 0).await.unwrap();
             let (a, out) = Agent::new(file.clone(), "as before".into(), &link);
@@ -1138,7 +1138,7 @@ mod tests {
 
         let left = left.lock().unwrap().clone();
         assert!(goes_on(&left).await);
-        let said = crate::asides::tests::replay("agy", async |ctx| {
+        let said = crate::engine::asides::tests::replay("agy", async |ctx| {
             let mut ctx = TurnCtx { step: &step, adopt: Some(&left), ..ctx };
             let from = Left::deserialize(&left).unwrap();
             let (a, answer, updates) = rejoin(&ctx, &from).await.unwrap();

@@ -1,0 +1,269 @@
+// Builds command palette sections across groups, threads, members, tasks, messages, and library docs.
+import type { TFunction } from "i18next";
+import type { ReactNode } from "react";
+
+import { Avatar, GroupMark, Icon } from "../design";
+import type { Card, Group, LibraryDoc, LibrarySearchHit, Member, Message } from "../lib/api";
+import { goTo } from "../lib/focus";
+import { plain, shortWhen, shownName } from "../lib/format";
+import { isSearchableMessage } from "../lib/model/messages";
+import { PANEL_TAB_SPECS, type PanelTab, visiblePaletteTabs } from "../lib/model/navigation";
+import { actions, EMPTY, threadToOpen } from "../lib/store";
+import { projectOf, several, threadsOn, threadTitle } from "../lib/threads";
+import { KindIcon } from "../ui/KindIcon";
+
+export type Category = "all" | "groups" | "members" | "tasks" | "messages" | "library";
+
+interface PaletteItem {
+  key: string;
+  icon: ReactNode;
+  label: string;
+  detail?: string;
+  badge: string;
+  showBadge?: boolean;
+  run: () => void;
+}
+
+/** A message and the chat it is in (the open group, or another thread of its project). */
+export interface Said {
+  chat: number;
+  m: Message;
+}
+
+export interface PaletteSection {
+  key: Exclude<Category, "all">;
+  title: string;
+  items: PaletteItem[];
+}
+
+export interface PaletteSectionInput {
+  term: string;
+  cat: Category;
+  groups: Group[];
+  members: Member[];
+  forms: Record<string, string>;
+  cards: Card[];
+  messages: Message[];
+  found: { term: string; group: number; list: Said[] } | null;
+  libDocs: { group: number; list: LibraryDoc[] } | null;
+  libFound: { term: string; group: number; list: LibrarySearchHit[] } | null;
+  active: number | null;
+  hasChanges: boolean;
+  onNew: () => void;
+  t: TFunction<["app", "common"]>;
+}
+
+const PANEL_TAB_ACTIONS: Record<PanelTab, () => void> = {
+  changes: () => actions.showChanges(),
+  graph: () => actions.showTab("graph"),
+  files: () => actions.showTab("files"),
+  library: () => actions.showTab("library"),
+  settings: () => actions.openSettings(),
+};
+
+/** Messages listed before anything is typed, and at most while searching. */
+const RECENT = 20;
+export const FOUND = 50;
+
+const icon = (name: string) => <Icon name={name} size={18} />;
+
+function buildGoItems(opts: {
+  groups: Group[];
+  active: number | null;
+  hasChanges: boolean;
+  onNew: () => void;
+  kind: Record<"group" | "panel" | "settings" | "command", string>;
+  t: TFunction<["app", "common"]>;
+}): PaletteItem[] {
+  const { groups, active, hasChanges, onNew, kind, t } = opts;
+  return [
+    ...groups
+      .filter((g) => g.project === undefined)
+      .map((g) => ({
+        key: `g${g.id}`,
+        icon: <GroupMark id={g.id} />,
+        label: g.name,
+        detail: groups.some((x) => x.id === active && projectOf(x) === g.id) ? t("palette.currentGroup") : undefined,
+        badge: kind.group,
+        run: () => actions.open(threadToOpen(g.id)),
+      })),
+    { key: "new", icon: icon("plus"), label: t("newGroup.title"), badge: kind.command, run: onNew },
+    {
+      key: "schedules",
+      icon: icon("clock"),
+      label: t("palette.schedules"),
+      badge: kind.command,
+      run: () => actions.openSchedules(),
+    },
+    {
+      key: "settings",
+      icon: icon("dial"),
+      label: t("palette.settings"),
+      badge: kind.settings,
+      run: () => actions.appSettings(true),
+    },
+    ...(active !== null
+      ? [
+          {
+            key: "chat",
+            icon: icon("chat"),
+            label: t("palette.chat"),
+            badge: kind.command,
+            run: () => {
+              actions.closeSchedules();
+              actions.closeMember();
+            },
+          },
+          ...visiblePaletteTabs(hasChanges).map((id) => {
+            const { palette } = PANEL_TAB_SPECS[id];
+            return {
+              key: palette.key,
+              icon: icon(palette.icon),
+              label: t(palette.labelKey),
+              badge: kind[palette.badgeKind],
+              run: PANEL_TAB_ACTIONS[id],
+            };
+          }),
+        ]
+      : []),
+  ];
+}
+
+function buildLibraryItems(
+  input: Pick<PaletteSectionInput, "active" | "term" | "libFound" | "libDocs">,
+  badge: string,
+) {
+  const { active, term, libFound, libDocs } = input;
+  if (active === null) return [];
+  const docs: PaletteItem[] = [];
+  const docLimit = term ? FOUND : RECENT;
+  if (term && libFound?.term === term && libFound.group === active) {
+    for (const h of libFound.list) {
+      if (docs.length >= docLimit) break;
+      docs.push({
+        key: `l:${h.doc.name}`,
+        icon: <KindIcon name={h.doc.name} size={18} />,
+        label: h.doc.name,
+        detail: h.lines[0]?.[1] || h.doc.summary || undefined,
+        badge,
+        showBadge: false,
+        run: () => actions.openLibrary(h.doc.name),
+      });
+    }
+    return docs;
+  }
+  if (libDocs?.group === active) {
+    for (const d of libDocs.list) {
+      if (docs.length >= docLimit) break;
+      if (term && !d.name.toLowerCase().includes(term) && !d.summary.toLowerCase().includes(term)) continue;
+      docs.push({
+        key: `l:${d.name}`,
+        icon: <KindIcon name={d.name} size={18} />,
+        label: d.name,
+        detail: d.summary || undefined,
+        badge,
+        showBadge: false,
+        run: () => actions.openLibrary(d.name),
+      });
+    }
+  }
+  return docs;
+}
+
+function buildMessageItems(
+  input: Pick<PaletteSectionInput, "active" | "term" | "groups" | "messages" | "found" | "t">,
+) {
+  const { active, term, groups, messages, found, t } = input;
+  if (active === null) return [];
+  const said: PaletteItem[] = [];
+  const titleOf = (chat: number) => {
+    const g = groups.find((x) => x.id === chat);
+    return g && threadTitle(g);
+  };
+  // newest first: what the chat has loaded, and while searching what the daemon found further back
+  const far = term && found?.term === term && found.group === active ? found.list : EMPTY;
+  const here = messages.map((m) => ({ chat: active, m }));
+  const pool = far.length ? [...new Map([...far, ...here].map((x) => [x.m.id, x])).values()] : here;
+  if (far.length) pool.sort((a, b) => a.m.id - b.m.id);
+  const many = several(groups, active);
+  const limit = term ? FOUND : RECENT;
+  for (let i = pool.length - 1; i >= 0 && said.length < limit; i--) {
+    const { chat, m } = pool[i];
+    if (!isSearchableMessage(m)) continue;
+    const label = plain(m.text).replace(/\s+/g, " ").trim();
+    if (!label) continue;
+    if (term && !label.toLowerCase().includes(term) && !m.sender.toLowerCase().includes(term)) continue;
+    said.push({
+      key: `t${m.id}`,
+      icon: icon("chat"),
+      label,
+      detail: [m.sender === "boss" ? t("common:role.you") : m.sender, shortWhen(m.created_at), many && titleOf(chat)]
+        .filter(Boolean)
+        .join(" · "),
+      badge: t("palette.section.messages"),
+      showBadge: false,
+      run: () => {
+        actions.closeMember();
+        void goTo(chat, m.id);
+      },
+    });
+  }
+  return said;
+}
+
+export function buildPaletteSections(input: PaletteSectionInput): PaletteSection[] {
+  const { term, cat, groups, members, forms, cards, active, hasChanges, onNew, t } = input;
+  const kind = {
+    group: t("palette.kind.group"),
+    member: t("palette.kind.member"),
+    library: t("palette.kind.library"),
+    panel: t("palette.kind.panel"),
+    settings: t("palette.kind.settings"),
+    command: t("palette.kind.command"),
+  };
+  const go = buildGoItems({ groups, active, hasChanges, onNew, kind, t });
+  // threads by their title, once there are words to find them by (they have a column of their own)
+  const threads: PaletteItem[] = groups
+    .filter((g) => term && !g.draft && g.project !== undefined && threadsOn(groups, g.id))
+    .filter((g) => threadTitle(g).toLowerCase().includes(term))
+    .map((g) => ({
+      key: `g${g.id}`,
+      icon: <GroupMark id={projectOf(g)} />,
+      label: threadTitle(g),
+      detail: groups.find((x) => x.id === g.project)?.name,
+      badge: t("palette.kind.thread"),
+      run: () => actions.open(g.id),
+    }));
+  const people: PaletteItem[] = members.map((m) => ({
+    key: `m${m.id}`,
+    icon: <Avatar form={forms[m.name]} seed={m.name} size="sm" />,
+    label: shownName(m.name),
+    detail: m.title || (m.is_lead ? undefined : m.role),
+    badge: m.is_lead ? t("common:role.lead") : kind.member,
+    showBadge: m.is_lead,
+    run: () => actions.openMember(m.name),
+  }));
+  const tasks: PaletteItem[] = cards.map((c) => ({
+    key: `c${c.id}`,
+    icon: icon("tasks"),
+    label: `#${c.id} ${c.title}`,
+    detail: c.assignee || undefined,
+    badge: t(`common:stage.${c.status}`),
+    run: () => actions.openCard(c.id),
+  }));
+  const docs = buildLibraryItems(input, kind.library);
+  const said = buildMessageItems(input);
+  const hit = (i: PaletteItem) =>
+    !term ||
+    i.label.toLowerCase().includes(term) ||
+    (i.detail?.toLowerCase().includes(term) ?? false) ||
+    i.badge.toLowerCase().includes(term);
+  const allSections: PaletteSection[] = [
+    { key: "groups", title: t("palette.section.go"), items: [...threads, ...go.filter(hit)] },
+    { key: "members", title: t("palette.section.members"), items: people.filter(hit) },
+    { key: "tasks", title: t("palette.section.tasks"), items: tasks.filter(hit) },
+    { key: "messages", title: t("palette.section.messages"), items: said },
+    { key: "library", title: t("palette.section.library"), items: docs },
+  ];
+  return allSections.filter((s) => (cat === "all" || s.key === cat) && s.items.length);
+}

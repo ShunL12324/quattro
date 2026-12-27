@@ -8,7 +8,7 @@ use crate::model::now;
 
 /// A `leftovers` row: a registered item, or (with `process`: pid, start time) a process marked "keep".
 pub struct LeftoverRow {
-    pub item: crate::leftovers::Item,
+    pub item: crate::runtime::leftovers::Item,
     pub process: Option<(u32, u64)>,
 }
 
@@ -21,7 +21,7 @@ impl Store {
         )?;
         let rows = st.query_map(params![group_id, member], |r| {
             Ok(LeftoverRow {
-                item: crate::leftovers::Item {
+                item: crate::runtime::leftovers::Item {
                     id: r.get(0)?,
                     member: r.get(1)?,
                     what: r.get(2)?,

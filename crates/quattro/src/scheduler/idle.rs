@@ -6,8 +6,9 @@ use std::sync::PoisonError;
 use std::time::Instant;
 
 use crate::app::App;
+use crate::engine;
 use crate::model::Member;
-use crate::{engine, places};
+use crate::runtime::places;
 
 /// A member not working whose engine still holds it in memory: since when, and on which engine
 /// (the one whose process it is, should the member's engine change meanwhile).

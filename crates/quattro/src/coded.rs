@@ -244,7 +244,7 @@ impl Notice {
         }
     }
 
-    /// The same for a card that still waits: on what (`unfinished`: crate::prompts::not_finished).
+    /// The same for a card that still waits: on what (`unfinished`: crate::work::prompts::not_finished).
     pub fn card_assigned_early(card: i64, title: &str, member: &str, mut unfinished: Vec<String>) -> Self {
         let mut notice = Self::card_assigned(card, title, member);
         if !unfinished.is_empty() {
@@ -382,7 +382,7 @@ impl Notice {
         }
     }
 
-    /// A card is done while its assignee still has things running or registered (crate::leftovers).
+    /// A card is done while its assignee still has things running or registered (crate::runtime::leftovers).
     pub fn leftovers_on_done(card: i64, member: &str, items: &[String]) -> Self {
         Self {
             code: "leftovers_on_done",
@@ -408,9 +408,9 @@ impl Notice {
     }
 
     /// A member first woken in a thread split off from another does not bring its memory of it
-    /// (crate::fork::Why): it begins with what was said there around that point.
-    pub fn fork_talk_only(member: &str, why: crate::fork::Why) -> Self {
-        use crate::fork::Why;
+    /// (crate::work::fork::Why): it begins with what was said there around that point.
+    pub fn fork_talk_only(member: &str, why: crate::work::fork::Why) -> Self {
+        use crate::work::fork::Why;
         let reason = match why {
             Why::Long => "is too long to copy",
             Why::Cut => "cannot be copied up to that point",

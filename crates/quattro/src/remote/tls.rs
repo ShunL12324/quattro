@@ -32,7 +32,7 @@ impl Identity {
                     .context("making the remote-control certificate")?;
                 let (c, k) = (made.cert.der().to_vec(), made.signing_key.serialize_der());
                 std::fs::create_dir_all(dir)?;
-                crate::auth::write_private(&key_file, &k)?;
+                crate::daemon::auth::write_private(&key_file, &k)?;
                 std::fs::write(&cert_file, &c)?;
                 (c, k)
             }

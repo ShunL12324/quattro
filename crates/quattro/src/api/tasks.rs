@@ -34,7 +34,7 @@ pub(super) async fn merge_card(
 ) -> ApiResult {
     let g = group(&app, &key)?;
     let report = tokio::task::spawn_blocking(move || {
-        crate::facts::merge(&app, &g, id, &b.by, b.branch.as_deref(), b.repo.as_deref())
+        crate::checks::facts::merge(&app, &g, id, &b.by, b.branch.as_deref(), b.repo.as_deref())
     })
     .await??;
     ok(report)
@@ -49,15 +49,15 @@ pub(super) struct NowFor {
 pub(super) async fn right_now(State(app): AppState, Path(key): Path<String>, Query(q): Query<NowFor>) -> ApiResult {
     let g = group(&app, &key)?;
     let me = app.member(g.id, &q.member)?;
-    let text = crate::right_now::text(&app.db(), &g, &me, true)?;
+    let text = crate::work::right_now::text(&app.db(), &g, &me, true)?;
     ok(json!({ "text": text }))
 }
 
-/// The steps of a thread as `quattro plan` prints them (crate::plan).
+/// The steps of a thread as `quattro plan` prints them (crate::work::plan).
 pub(super) async fn show_plan(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let g = group(&app, &key)?;
     let cards = app.db().cards_light(g.id)?;
-    ok(json!({ "text": crate::plan::show(&cards, g.project_id.is_some()) }))
+    ok(json!({ "text": crate::work::plan::show(&cards, g.project_id.is_some()) }))
 }
 
 #[derive(Deserialize)]
@@ -70,7 +70,7 @@ pub(super) struct PlanText {
 pub(super) async fn write_plan(State(app): AppState, Path(key): Path<String>, Json(b): Json<PlanText>) -> ApiResult {
     let g = group(&app, &key)?;
     let by = b.by.as_deref().unwrap_or(BOSS);
-    ok(json!({ "text": crate::plan::write(&app, &g, by, &b.text)? }))
+    ok(json!({ "text": crate::work::plan::write(&app, &g, by, &b.text)? }))
 }
 
 pub(super) async fn show_card(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {
@@ -113,7 +113,7 @@ pub(super) async fn update_card(
 ) -> ApiResult {
     let g = group(&app, &key)?;
     let by = b.by.unwrap_or(BOSS.into());
-    ok(tokio::task::spawn_blocking(move || crate::facts::change(&app, &g, &by, id, b.patch)).await??)
+    ok(tokio::task::spawn_blocking(move || crate::checks::facts::change(&app, &g, &by, id, b.patch)).await??)
 }
 
 #[derive(Deserialize)]
@@ -131,7 +131,7 @@ pub(super) async fn tick(State(app): AppState, Path(key): Path<String>, Json(b):
 }
 
 /// What Quattro knew each time the card was handed in, merged or closed, the newest first
-/// (crate::facts::Proof). It stays as it was: afterwards the branch may be gone.
+/// (crate::checks::facts::Proof). It stays as it was: afterwards the branch may be gone.
 pub(super) async fn card_facts(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {
     let g = group(&app, &key)?;
     app.db().card(g.id, id)?;
@@ -152,7 +152,7 @@ pub(super) struct LeftQuery {
 /// What of a card (or of all of the chat) is not merged or not committed now, before it is closed.
 pub(super) async fn left(State(app): AppState, Path(key): Path<String>, Query(q): Query<LeftQuery>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(tokio::task::spawn_blocking(move || crate::facts::left(&app, &g, q.card)).await??)
+    ok(tokio::task::spawn_blocking(move || crate::checks::facts::left(&app, &g, q.card)).await??)
 }
 
 #[derive(Deserialize)]
@@ -185,10 +185,10 @@ pub(super) struct Keep {
     text: String,
 }
 
-/// A member's note for itself on a task (crate::kept).
+/// A member's note for itself on a task (crate::work::kept).
 pub(super) async fn keep_note(State(app): AppState, Path(key): Path<String>, Json(b): Json<Keep>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(crate::kept::keep(&app.db(), g.id, b.by.as_deref().unwrap_or(BOSS), b.card, &b.text)?)
+    ok(crate::work::kept::keep(&app.db(), g.id, b.by.as_deref().unwrap_or(BOSS), b.card, &b.text)?)
 }
 
 #[derive(Deserialize)]
@@ -201,7 +201,7 @@ pub(super) async fn kept_notes(State(app): AppState, Path(key): Path<String>, Qu
     let g = group(&app, &key)?;
     let db = app.db();
     let member = db.member_by_name(g.id, &q.member)?;
-    ok(json!({ "text": crate::kept::after_shortening(&db, &member)? }))
+    ok(json!({ "text": crate::work::kept::after_shortening(&db, &member)? }))
 }
 
 pub(super) async fn card_note(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {

@@ -73,7 +73,7 @@ fn trust_in(file: &Path, keys: &[String]) -> Result<()> {
     let cfg = if new && !file.exists() { Some(first) } else { with_trust(read_config(file)?, keys)? };
     let Some(cfg) = cfg else { return Ok(()) };
     let tmp = beside(file, ".quattro-tmp");
-    crate::auth::write_private(&tmp, &serde_json::to_vec_pretty(&cfg)?)?;
+    crate::daemon::auth::write_private(&tmp, &serde_json::to_vec_pretty(&cfg)?)?;
     // (Windows refuses the rename while Claude Code has the file open)
     patiently(|| std::fs::rename(&tmp, file))?;
     Ok(())

@@ -32,6 +32,36 @@ export function chatKeys(scroller: RefObject<HTMLElement | null>, after: RefObje
     });
     if (inView.length) go(list, inView[inView.length - 1]);
   };
+
+  const tabStep = (e: KeyboardEvent<HTMLElement>, list: HTMLElement, at: HTMLElement, on: HTMLElement | null) => {
+    const stops = [...(on?.querySelectorAll<HTMLElement>(CONTROL) ?? [])].filter(
+      (x) => x.tabIndex >= 0 && !x.matches(":disabled") && shown(x),
+    );
+    if (!e.shiftKey) {
+      if (!stops.length || at === stops[stops.length - 1]) pass(after.current);
+    } else if (at === on) {
+      pass(list);
+    } else if (on && at === stops[0]) {
+      e.preventDefault();
+      go(list, on);
+    }
+  };
+
+  const arrowStep = (e: KeyboardEvent<HTMLElement>, list: HTMLElement, at: HTMLElement, on: HTMLElement) => {
+    if (at.closest("input, textarea, select")) return;
+    const up = e.key === "ArrowUp";
+    const view = list.getBoundingClientRect();
+    const box = on.getBoundingClientRect();
+    // the rest of a tall message first
+    if (up ? box.top < view.top - 1 : box.bottom > view.bottom + 1) return;
+    const all = messages(list);
+    const next = all[all.indexOf(on) + (up ? -1 : 1)];
+    if (!next) return;
+    e.preventDefault();
+    go(list, next);
+    next.scrollIntoView({ block: next.offsetHeight > list.clientHeight ? (up ? "end" : "start") : "nearest" });
+  };
+
   return {
     onFocus(e: FocusEvent<HTMLElement>) {
       const list = e.currentTarget;
@@ -48,31 +78,10 @@ export function chatKeys(scroller: RefObject<HTMLElement | null>, after: RefObje
       if (at.closest("[popover], [role=menu]")) return;
       const on = at.closest<HTMLElement>(MESSAGE);
       if (e.key === "Tab") {
-        const stops = [...(on?.querySelectorAll<HTMLElement>(CONTROL) ?? [])].filter(
-          (x) => x.tabIndex >= 0 && !x.matches(":disabled") && shown(x),
-        );
-        if (!e.shiftKey) {
-          if (!stops.length || at === stops[stops.length - 1]) pass(after.current);
-        } else if (at === on) pass(list);
-        else if (on && at === stops[0]) {
-          e.preventDefault();
-          go(list, on);
-        }
+        tabStep(e, list, at, on);
         return;
       }
-      if (!on || e.shiftKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-      if (at.closest("input, textarea, select")) return;
-      const up = e.key === "ArrowUp";
-      const view = list.getBoundingClientRect();
-      const box = on.getBoundingClientRect();
-      // the rest of a tall message first
-      if (up ? box.top < view.top - 1 : box.bottom > view.bottom + 1) return;
-      const all = messages(list);
-      const next = all[all.indexOf(on) + (up ? -1 : 1)];
-      if (!next) return;
-      e.preventDefault();
-      go(list, next);
-      next.scrollIntoView({ block: next.offsetHeight > list.clientHeight ? (up ? "end" : "start") : "nearest" });
+      if (on && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) arrowStep(e, list, at, on);
     },
     /** The stop behind the list, reached backwards from the message box. */
     onAfterFocus() {

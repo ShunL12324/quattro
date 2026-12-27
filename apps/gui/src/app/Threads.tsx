@@ -1,174 +1,43 @@
 // A project's threads: the column beside the conversation that lists them, and the title of the open one
 // (where the window has no room for the column, the title opens the same list).
-import type { TFunction } from "i18next";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { animate } from "../design/motion";
 import { chatFind } from "../features/chat/chatFind";
-import { useLastRun } from "../features/runs/format";
-import { ApiError, errorText, type Group } from "../lib/api";
-import { goTo } from "../lib/focus";
-import { fullTime, plain, runError, shortWhen, shownName } from "../lib/format";
+import { type Group } from "../lib/api";
+import { plain } from "../lib/format";
 import { isMac } from "../lib/platform";
-import { prepares } from "../lib/prepare";
-import { actions, getState, useStore, useTeam } from "../lib/store";
-import {
-  arrange,
-  failedOf,
-  PARTS,
-  type Placed,
-  projectOf,
-  sameThreads,
-  standingOf,
-  stateOf,
-  threadsOf,
-  threadsOn,
-  threadTitle,
-  toBossOf,
-} from "../lib/threads";
+import { actions, useStore, useTeam } from "../lib/store";
+import { arrange, PARTS, type Placed, projectOf, sameThreads, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
-import { confirmAction } from "../ui/confirmAction";
-import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { leaveMenu } from "../ui/leaveMenu";
 import { QuietLine } from "../ui/QuietLine";
-import { Since } from "../ui/Since";
 import { tip } from "../ui/tooltip";
 import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 import { FinishedThreads } from "./FinishedThreads";
 import { folderActions } from "./folderActions";
 import { HeadquartersCard } from "./Headquarters";
+import { useThreadActions } from "./threadActions";
+import { RenameThread, ThreadRow } from "./ThreadRow";
 
-/** What `thread_unfinished` says is still open in a thread. */
-interface Unfinished {
-  asks?: { text: string }[];
-  cards?: { id: number; title: string }[];
-  at_work?: string[];
-}
-
-/** Marks a thread as done, after asking when something in it is not. */
-async function closeThread(g: Group, t: TFunction<["app", "common"]>) {
-  const api = getState().api;
-  try {
-    await api?.closeThread(g.id, true);
-  } catch (e) {
-    if (!(e instanceof ApiError) || e.code !== "thread_unfinished") throw e;
-    const { asks = [], cards = [], at_work = [] } = e.params as Unfinished;
-    const list = (items: string[]) => items.join(t("common:listSeparator"));
-    const lines = [
-      asks.length > 0 && t("threads.unfinished.asks", { list: list(asks.map((a) => plain(a.text))) }),
-      cards.length > 0 && t("threads.unfinished.cards", { list: list(cards.map((c) => `#${c.id} ${c.title}`)) }),
-      at_work.length > 0 && t("threads.unfinished.atWork", { list: list(at_work) }),
-      t("threads.unfinished.then"),
-    ].filter((line) => line !== false);
-    const sure = await confirmAction({
-      title: t("threads.unfinished.title", { thread: threadTitle(g) }),
-      body: lines.map((line) => (
-        <span key={line} className="confirm-line">
-          {line}
-        </span>
-      )),
-      action: t("threads.unfinished.close"),
-    });
-    if (sure) await api?.closeThread(g.id, true, true);
-  }
-}
-
-/** What can be done with a thread (main has none of it: it stays, and is called main). */
-function useThreadActions(g: Group | undefined, rename: () => void): Action[] {
-  const { t } = useTranslation(["app", "common"]);
-  const from = useStore((s) => s.groups.find((x) => x.id === g?.origin?.thread)?.id);
-  if (!g || g.project === undefined || g.draft) return [];
-  const run = (what: Promise<unknown> | undefined) => void what?.catch((e: unknown) => actions.fail(errorText(e)));
-  const fork: Action = {
-    id: "fork",
-    label: t("threads.fork"),
-    icon: "branch",
-    key: "B",
-    onSelect: () => actions.fork(g.id),
-  };
-  const origin: Action[] =
-    from !== undefined
-      ? [
-          {
-            id: "origin",
-            label: t("threads.toOrigin"),
-            icon: "arrow-right",
-            onSelect: () => void goTo(from, g.origin!.message),
-          },
-        ]
-      : [];
-  if (g.closed_at)
-    return [
-      ...origin,
-      fork,
-      {
-        id: "reopen",
-        label: t("threads.reopen"),
-        icon: "restore",
-        onSelect: () => run(getState().api?.closeThread(g.id, false)),
-      },
-    ];
-  return [
-    ...origin,
-    fork,
-    { id: "rename", label: t("threads.rename"), icon: "edit", key: "F2", onSelect: rename },
-    { id: "close", label: t("threads.close"), icon: "done", onSelect: () => run(closeThread(g, t)) },
-  ];
-}
-
-/** `line`: the row's second line, kept under the name while it is changed in the list. */
-function RenameThread({
-  g,
-  line,
-  className,
-  onDone,
-}: {
-  g: Group;
-  line?: string;
-  className?: string;
-  onDone: () => void;
-}) {
-  const { t } = useTranslation("app");
-  const [name, setName] = useState(() => threadTitle(g));
-  const left = useRef(false);
-  const leave = (save: boolean) => {
-    if (left.current) return;
-    left.current = true;
-    const title = name.trim();
-    if (save && title && title !== threadTitle(g))
-      void getState()
-        .api?.updateGroup(g.id, { title })
-        .catch((e: unknown) => actions.fail(errorText(e)));
-    onDone();
-  };
-  return (
-    <form
-      className={className ? `rename ${className}` : "rename"}
-      onSubmit={(e) => {
-        e.preventDefault();
-        leave(true);
-      }}
-    >
-      <input
-        aria-label={t("threads.name")}
-        autoFocus
-        maxLength={80}
-        value={name}
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={() => leave(true)}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
-          e.preventDefault();
-          e.stopPropagation();
-          leave(false);
-        }}
-      />
-      {line !== undefined && <span className="clip thread-last">{line}</span>}
-    </form>
-  );
+/** Animates thread rows and section headings when their order changes. */
+function useRowGlide(list: RefObject<HTMLDivElement | null>, rows: Placed[]) {
+  const places = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const next = new Map<string, number>();
+    for (const row of list.current?.querySelectorAll<HTMLElement>(".thread-row, .line-head, .quiet-line") ?? []) {
+      const part = row.closest<HTMLElement>("section")?.dataset.part;
+      const key = row.dataset.group ?? `head:${part}`;
+      const top = row.offsetTop;
+      const was = places.current.get(key);
+      next.set(key, top);
+      if (was !== undefined && was !== top)
+        animate(row, [{ translate: `0 ${was - top}px` }, { translate: "0" }], "shift", "flow");
+    }
+    places.current = next;
+  }, [list, rows]);
 }
 
 export function ThreadList({
@@ -201,21 +70,7 @@ export function ThreadList({
   if (!hold && held !== wanted) setHeld(wanted);
   const rows = hold ? held : wanted;
 
-  // rows glide to a new place, and the headings of their parts with them
-  const places = useRef(new Map<string, number>());
-  useLayoutEffect(() => {
-    const next = new Map<string, number>();
-    for (const row of list.current?.querySelectorAll<HTMLElement>(".thread-row, .line-head, .quiet-line") ?? []) {
-      const part = row.closest<HTMLElement>("section")?.dataset.part;
-      const key = row.dataset.group ?? `head:${part}`;
-      const top = row.offsetTop;
-      const was = places.current.get(key);
-      next.set(key, top);
-      if (was !== undefined && was !== top)
-        animate(row, [{ translate: `0 ${was - top}px` }, { translate: "0" }], "shift", "flow");
-    }
-    places.current = next;
-  }, [rows]);
+  useRowGlide(list, rows);
 
   const byId = new Map(threads.map((g) => [g.id, g]));
   // what the boss does to a thread here shows at once: it lets go of the held order
@@ -322,188 +177,6 @@ export function ThreadList({
   );
 }
 
-/** Moves the focus to the row above or below in the same list, or to its first or last (±Infinity). */
-function stepRow(row: HTMLElement, by: number) {
-  const pane = row.closest(".thread-pane, .thread-pop");
-  const rows = Array.from(pane?.querySelectorAll<HTMLElement>(".thread-row") ?? []);
-  const next = Number.isFinite(by) ? rows[rows.indexOf(row) + by] : by < 0 ? rows[0] : rows[rows.length - 1];
-  next?.focus();
-}
-
-function ThreadRow({
-  g,
-  here,
-  tabStop,
-  menuOpen,
-  lead,
-  onOpen,
-  onMenu,
-  onRename,
-}: {
-  g: Group;
-  here: boolean;
-  /** the list's one Tab stop */
-  tabStop: boolean;
-  /** its menu is open: the row shows which one the menu is for */
-  menuOpen: boolean;
-  lead?: string;
-  onOpen: () => void;
-  onMenu: (pos: { x: number; y: number }, row: HTMLElement) => void;
-  onRename: () => void;
-}) {
-  const { t } = useTranslation(["app", "common"]);
-  const unread = useStore((s) => (here ? 0 : (s.unread[g.id] ?? 0)));
-  const draft = useStore((s) => (here ? "" : (s.drafts[g.id]?.text ?? "").trim()));
-  // Keep the source of a split in the preview tooltip.
-  const from = useStore((s) => s.groups.find((x) => x.id === g.origin?.thread));
-  const last = g.last_line;
-  const count = g.closed_at ? 0 : (g.waiting ?? 0);
-  const question = useStore((s) => {
-    const asks = count ? s.asks[g.id] : undefined;
-    return asks?.[asks.length - 1]?.text;
-  });
-  const preview =
-    count && question
-      ? plain(question)
-      : last &&
-        (count || last.who === lead
-          ? plain(last.text)
-          : t("threads.line", { who: last.who === "boss" ? t("threads.you") : last.who, text: plain(last.text) }));
-  const at = g.closed_at ?? g.last_at;
-  // where it stands, in its owner's words
-  const work = g.closed_at || g.draft ? undefined : g.work;
-  const state = work && stateOf(g);
-  const note = count ? undefined : work?.note;
-  const seen = useStore((s) => s.seen);
-  const toBoss = toBossOf(g, seen);
-  const standing = work ? standingOf(g, seen) : undefined;
-  const down = standing === "failed" || standing === "stopped" ? standing : undefined;
-  const blocked = standing === "blocked" ? t("common:flag.blocked") : undefined;
-  const failed = failedOf(g) ?? "";
-  const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
-  const error = standing === "failed" && run?.error ? runError(run.error).split("\n")[0] : "";
-  // (a helper is named, the owner is who a thread's line is about)
-  const why = error && failed !== work?.owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
-  // what holds the thread up is said in front of its line
-  const call = draft
-    ? undefined
-    : count || toBoss
-      ? t("threads.needs")
-      : (blocked ??
-        (standing === "failed" ? t("threads.failed") : standing === "stopped" ? t("threads.stopped") : undefined));
-  const stateWord = blocked ?? (state && t(`threads.state.${toBoss ? "asks" : state}`));
-  const waitsOn = useStore((s) =>
-    state === "waits"
-      ? work!.waiting_on
-          .flatMap((id) => s.groups.find((x) => x.id === id) ?? [])
-          .map((x) => threadTitle(x))
-          .join(t("common:listSeparator"))
-      : "",
-  );
-  return (
-    <button
-      type="button"
-      data-group={g.id}
-      tabIndex={tabStop ? 0 : -1}
-      className={`nav-row group-row thread-row${here ? " selected chosen" : ""}${unread ? " unread" : ""}${standing === "idle" ? " at-rest" : ""}${menuOpen ? " menu-open" : ""}`}
-      aria-current={here ? "page" : undefined}
-      {...prepares(() => g.id)}
-      onClick={onOpen}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        onMenu({ x: e.clientX, y: e.clientY }, e.currentTarget);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "F2") {
-          e.preventDefault();
-          onRename();
-        } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
-          e.preventDefault();
-          stepRow(
-            e.currentTarget,
-            e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : e.key === "Home" ? -Infinity : Infinity,
-          );
-        } else if (isContextMenuKey(e)) {
-          e.preventDefault();
-          onMenu(anchorFromElement(e.currentTarget), e.currentTarget);
-        }
-      }}
-    >
-      <span className="thread-top">
-        {g.closed_at && (
-          <span className="thread-done-mark" aria-hidden="true">
-            <Icon name="check" size={14} />
-          </span>
-        )}
-        <span className="clip fill thread-title" {...tip(threadTitle(g), { clipped: true })}>
-          {threadTitle(g)}
-        </span>
-        {standing === "working" && <span className="work-dot" aria-label={t("threads.state.working")} role="img" />}
-        {/* the time the list is ordered by */}
-        {at && !g.closed_at && !g.draft ? (
-          <Since
-            at={at}
-            hint={
-              work && stateWord && state === work.state
-                ? t("threads.lastAt", { at: fullTime(at), state: stateWord, since: fullTime(work.since) })
-                : fullTime(at)
-            }
-          />
-        ) : (
-          at && <time>{shortWhen(at)}</time>
-        )}
-      </span>
-      <span
-        className="thread-last"
-        data-need={
-          draft
-            ? undefined
-            : down === "failed" || blocked
-              ? "failed"
-              : count || toBoss || down || state === "stopped"
-                ? "ask"
-                : undefined
-        }
-        aria-description={count ? t("rail.waiting", { count }) : undefined}
-      >
-        {call && <span className="thread-state-word">{call}</span>}
-        <span
-          className="clip fill"
-          {...(from?.project !== undefined ? tip(t("threads.split", { thread: threadTitle(from) })) : {})}
-        >
-          {draft
-            ? t("threads.line", { who: t("threads.draft"), text: draft })
-            : g.closed_at
-              ? g.result || t("threads.closed")
-              : g.draft
-                ? t("threads.notBegun")
-                : toBoss
-                  ? toBoss.who === work?.owner
-                    ? plain(toBoss.text)
-                    : t("threads.line", { who: shownName(toBoss.who), text: plain(toBoss.text) })
-                  : blocked
-                    ? plain(work!.blocked!)
-                    : down || state === "stopped"
-                      ? why || t("threads.stoppedLine")
-                      : waitsOn
-                        ? t("threads.waitsOn", { threads: waitsOn })
-                        : (note && plain(note.text)) || preview || ""}
-        </span>
-        {(count > 1 || (count > 0 && draft)) && (
-          <span className="thread-call" {...tip(t("rail.waiting", { count }))}>
-            {count > 1 ? count : t("rail.decide")}
-          </span>
-        )}
-        {unread > 0 && (
-          <span className="thread-new" {...tip(t("rail.unread", { count: unread }))}>
-            {unread > 99 ? "99+" : unread}
-          </span>
-        )}
-      </span>
-    </button>
-  );
-}
-
 function NewThreadButton({ project, onBeforeOpen }: { project: number; onBeforeOpen?: () => void }) {
   const { t } = useTranslation("app");
   return (
@@ -576,6 +249,83 @@ export function ChatMenu({ group, onRename }: { group: Group; onRename: () => vo
     <span className="head-more">
       <Actions bar label={t("header.more")} items={items} />
     </span>
+  );
+}
+
+/** Narrow-window thread switcher popover anchored under the conversation heading. */
+function ThreadPopover({
+  pop,
+  button,
+  open,
+  project,
+  name,
+  threaded,
+  onToggle,
+  onPick,
+  onFinished,
+}: {
+  pop: RefObject<HTMLDivElement | null>;
+  button: RefObject<HTMLButtonElement | null>;
+  open: boolean;
+  project: number;
+  name: string;
+  threaded: boolean;
+  onToggle: (open: boolean) => void;
+  onPick: () => void;
+  onFinished: () => void;
+}) {
+  const { t } = useTranslation("app");
+  return (
+    // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- popover container handles Escape and arrow-key navigation for its child thread buttons
+    <div
+      ref={pop}
+      id="thread-pop"
+      popover="auto"
+      tabIndex={-1}
+      className="thread-pop"
+      aria-label={t("threads.list", { project: name })}
+      onBeforeToggle={(e) => {
+        if (e.newState === "closed") leaveMenu(e.currentTarget);
+      }}
+      onToggle={(e) => onToggle(e.newState === "open")}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onPick();
+          button.current?.focus({ preventScroll: true });
+          return;
+        }
+        if (
+          e.target === pop.current &&
+          (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End")
+        ) {
+          const rows = Array.from(pop.current?.querySelectorAll<HTMLElement>(".hq-card, .thread-row") ?? []);
+          if (!rows.length) return;
+          e.preventDefault();
+          const target = e.key === "ArrowUp" || e.key === "End" ? rows[rows.length - 1] : rows[0];
+          target?.focus();
+        }
+      }}
+    >
+      {open && (
+        <>
+          <div className="thread-pop-head">
+            <span className="clip fill">{name}</span>
+            {threaded && <NewThreadButton project={project} onBeforeOpen={onPick} />}
+          </div>
+          <HeadquartersCard project={project} onPick={onPick} />
+          <ThreadList
+            project={project}
+            onPick={onPick}
+            onFinished={() => {
+              // (a window closes the list it was opened from)
+              onPick();
+              onFinished();
+            }}
+          />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -668,56 +418,17 @@ export function ThreadHeading({
         />
       )}
       {slim && (
-        // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- popover container handles Escape and arrow-key navigation for its child thread buttons
-        <div
-          ref={pop}
-          id="thread-pop"
-          popover="auto"
-          tabIndex={-1}
-          className="thread-pop"
-          aria-label={t("threads.list", { project: name })}
-          onBeforeToggle={(e) => {
-            if (e.newState === "closed") leaveMenu(e.currentTarget);
-          }}
-          onToggle={(e) => setOpen(e.newState === "open")}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              pick();
-              button.current?.focus({ preventScroll: true });
-              return;
-            }
-            if (
-              e.target === pop.current &&
-              (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End")
-            ) {
-              const rows = Array.from(pop.current?.querySelectorAll<HTMLElement>(".hq-card, .thread-row") ?? []);
-              if (!rows.length) return;
-              e.preventDefault();
-              const target = e.key === "ArrowUp" || e.key === "End" ? rows[rows.length - 1] : rows[0];
-              target?.focus();
-            }
-          }}
-        >
-          {open && (
-            <>
-              <div className="thread-pop-head">
-                <span className="clip fill">{name}</span>
-                {threaded && <NewThreadButton project={project} onBeforeOpen={pick} />}
-              </div>
-              <HeadquartersCard project={project} onPick={pick} />
-              <ThreadList
-                project={project}
-                onPick={pick}
-                onFinished={() => {
-                  // (a window closes the list it was opened from)
-                  pick();
-                  setLooking(true);
-                }}
-              />
-            </>
-          )}
-        </div>
+        <ThreadPopover
+          pop={pop}
+          button={button}
+          open={open}
+          project={project}
+          name={name}
+          threaded={threaded}
+          onToggle={setOpen}
+          onPick={pick}
+          onFinished={() => setLooking(true)}
+        />
       )}
       {looking && <FinishedThreads project={project} onClose={() => setLooking(false)} />}
     </>

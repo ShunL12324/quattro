@@ -24,7 +24,7 @@ use tokio::sync::{Notify, mpsc};
 use crate::app::{App, RunHandle};
 use crate::engine::{self, Outcome};
 use crate::model::{Event, Group, Member, Run};
-use crate::places;
+use crate::runtime::places;
 
 pub async fn run(app: Arc<App>) {
     match adopt(&app) {
@@ -42,7 +42,7 @@ pub async fn run(app: Arc<App>) {
         // handing over to a newer daemon: leave once every running turn can go on there (and
         // pushes to the boss going out now have gone)
         if app.draining() {
-            crate::handover::look(&app);
+            crate::daemon::handover::look(&app);
             crate::im::settle(&app, Duration::from_secs(2)).await;
             match app.leave_for_successor() {
                 Ok(true) => {
@@ -98,7 +98,7 @@ pub fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
     Ok(followed)
 }
 
-/// Starts a turn for every member that needs one and has a place (crate::places); puts away the
+/// Starts a turn for every member that needs one and has a place (crate::runtime::places); puts away the
 /// engine processes of members idle for a while.
 fn tick(app: &Arc<App>) -> Result<()> {
     tick_with(app, |m| {
@@ -133,14 +133,14 @@ pub(crate) struct Turn {
     hooks: Option<mpsc::UnboundedReceiver<serde_json::Value>>,
     /// A turn a previous daemon left: what its engine needs to follow it on.
     adopt: Option<serde_json::Value>,
-    /// The session it begins in a copy of, and its prompt when that fails (crate::fork).
-    fork: Option<(crate::fork::Source, String)>,
+    /// The session it begins in a copy of, and its prompt when that fails (crate::work::fork).
+    fork: Option<(crate::work::fork::Source, String)>,
     /// The member's engine reloads its setup before this turn (App::reload).
     reload: bool,
     /// Where the engine's handoff reports go (RunHandle::handoff).
     pub handoff: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
     /// The boss pauses during the turn (RunHandle::pausing).
-    pausing: Arc<crate::pause::Pausing>,
+    pausing: Arc<crate::daemon::pause::Pausing>,
     /// Set when the member is dismissed during the turn (RunHandle::dismissed).
     dismissed: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -217,7 +217,7 @@ fn register(
 
 /// Tells the app of a turn that begins, and the turn of a pause that came just before.
 fn announce(app: &Arc<App>, turn: &Turn) {
-    crate::pause::ask(app, turn.member.id, turn.group.id);
+    crate::daemon::pause::ask(app, turn.member.id, turn.group.id);
     app.emit_member(&turn.member);
     app.emit(Event::Run { group_id: turn.group.id, run: turn.run.clone() });
 }
@@ -240,165 +240,18 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "the order of starting, stopping and closing a turn determines when its member is free"
-)]
 async fn execute(app: Arc<App>, mut t: Turn) {
-    let run_dir = app.runs_dir().join(t.run.id.to_string());
-    let log_path = run_dir.join("output.log");
-    let (home, cwd) = (app.cfg.home.clone(), PathBuf::from(&t.group.cwd));
-    // Antigravity's allowance is asked while its members work and after each turn (crate::quota)
+    // Antigravity's allowance is asked while its members work and after each turn (crate::engine::quota)
     let agy = engine::Engine::parse(&t.member.engine) == Some(engine::Engine::Agy);
     if agy {
         app.quota.agy_turn(true);
     }
-    // API errors the engine retried this turn (crate::alerts)
+    // API errors the engine retried this turn (crate::work::alerts)
     let retries = std::sync::atomic::AtomicU32::new(0);
-    let result = async {
-        std::fs::create_dir_all(&run_dir)?;
-        app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
-        std::fs::create_dir_all(crate::leftovers::temp_dir(&app.cfg.home, t.member.id))?;
-        let env = member_env(&app, t.group.id, &t.member).await;
-        let (run_id, group_id, member_id) = (t.run.id, t.group.id, t.member.id);
-        // the turn's latest steps (a turn followed on goes on from those it had)
-        let recent = std::sync::Mutex::new(t.run.recent.clone());
-        let asides = crate::asides::Asides::new(&app, t.group.id, &t.member.name, t.run.id);
-        let circles = crate::circles::Circles::new(&app, &t.member, &t.run, &cwd);
-        let report = |a: engine::Activity| {
-            if t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
-                return;
-            }
-            asides.next(&a);
-            circles.next(&a.action);
-            if !a.action.is_step() {
-                t.pausing.safe_point(&t.stop);
-            }
-            // the store is let go before the event (App::emit_member reads it again)
-            let set = app.db().set_activity(member_id, &a.line, Some(&a.action));
-            if let Ok(m) = set {
-                app.emit_member(&m);
-            }
-            if a.action.is_step() {
-                let steps = {
-                    let mut r = recent.lock().unwrap_or_else(PoisonError::into_inner);
-                    r.push(a.action);
-                    let over = r.len().saturating_sub(crate::model::RECENT_STEPS);
-                    r.drain(..over);
-                    r.clone()
-                };
-                if let Ok(run) = app.db().set_run_recent(t.run.id, &steps) {
-                    app.emit(Event::Run { group_id: t.group.id, run });
-                }
-            }
-        };
-        // the turn's steps and changed files, on the run (a turn followed on goes on from its counts)
-        let stats = std::sync::Mutex::new(Stats { steps: t.run.steps, files: t.run.files.clone() });
-        let scratch = app.scratch_dir(member_id);
-        let upgrade = t.adopt.is_some() && t.run.tokens.is_some() && app.db().needs_counters(run_id).unwrap_or(false);
-        if let Some(tokens) = t.run.tokens.filter(|_| upgrade) {
-            let (path, engine) = (log_path.clone(), t.run.engine.clone());
-            let old = tokio::task::spawn_blocking(move || engine::old_counters(&path, &engine, tokens)).await;
-            if let Ok(Some(counters)) = old
-                && let Err(e) = app.db().restore_counters(run_id, counters)
-            {
-                eprintln!("quattro: restoring token counters for run {run_id}: {e:#}");
-            }
-        }
-        let step = |files: Vec<String>| {
-            // (the step before is done, this one has hardly begun)
-            t.pausing.safe_point(&t.stop);
-            circles.changed(&files);
-            let (steps, files) = {
-                let mut s = stats.lock().unwrap_or_else(PoisonError::into_inner);
-                s.add(files, &cwd, &scratch);
-                (s.steps, s.files.clone())
-            };
-            if let Ok(run) = app.db().set_run_stats(run_id, steps, &files) {
-                app.emit(Event::Run { group_id, run });
-            }
-        };
-        let usage = |report: Option<crate::model::TokenReport<'_>>, context: Option<crate::model::ContextUse>| {
-            if let Some(c) = context
-                && let Some(size) = c.size
-            {
-                crate::alerts::context(&app, &t.member, c.used, size);
-            }
-            let saved = app.db().record_usage(run_id, report, context);
-            match saved {
-                Ok(run) => app.emit(Event::Run { group_id, run }),
-                Err(e) => eprintln!("quattro: recording usage for run {run_id}: {e:#}"),
-            }
-        };
-        let quota = |q: crate::quota::Quota| app.quota.report(&app, q, true);
-        let retried = |error: &str| {
-            let n = retries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-            crate::alerts::retried(&app, &t.member, n, error);
-        };
-        let kept_note = || {
-            crate::kept::after_shortening(&app.db(), &t.member).unwrap_or_else(|e| {
-                eprintln!("quattro: the note {} kept: {e:#}", t.member.name);
-                None
-            })
-        };
-        let failed = || app.fork_lost(group_id, &t.member, crate::fork::Why::Failed);
-        let started = |session: &str| {
-            if let Err(e) = app.db().set_session(member_id, Some(session)) {
-                eprintln!("quattro: keeping the session of {}: {e:#}", t.member.name);
-            }
-        };
-        let slot = t.handoff.clone();
-        let kept = engine::outlives_a_crash(&t.member.engine);
-        let handoff = |state: serde_json::Value| {
-            if kept {
-                // (it reports each message it took: no `read_upto`)
-                if let Err(e) = app.db().set_handoff(run_id, &serde_json::json!({ "engine": state })) {
-                    eprintln!("quattro: keeping how to follow run {run_id} on: {e:#}");
-                }
-            }
-            *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(state);
-        };
-        let taken = |mail: &engine::Mail| {
-            // (dismissed: the turn ends without a word, and what it took goes back)
-            if !t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
-                app.taken(member_id, run_id, mail);
-            }
-        };
-        let ctx = engine::TurnCtx {
-            member: &t.member,
-            group_name: &t.group.name,
-            cwd: &cwd,
-            home: &home,
-            system: &t.system,
-            prompt: &t.prompt,
-            session: t.member.session_id.as_deref(),
-            run_dir: &run_dir,
-            log: &log_path,
-            env: &env,
-            stop: &t.stop,
-            live: t.live.as_mut(),
-            taken: &taken,
-            hooks: t.hooks.as_mut(),
-            activity: &report,
-            said: &|text: &str| asides.said(text),
-            posted: &|| app.db().run_posted(group_id, run_id),
-            step: &step,
-            usage: &usage,
-            quota: &quota,
-            kept: &kept_note,
-            retried: &retried,
-            started: &started,
-            handoff: &handoff,
-            reload: t.reload,
-            adopt: t.adopt.as_ref(),
-            fork: t.fork.as_ref().map(|(from, without)| engine::Fork { from, without, failed: &failed }),
-        };
-        engine::run_turn(&t.member.engine, ctx).await
-    }
-    .await;
+    let result = run_engine(&app, &mut t, &retries).await;
     if agy {
         app.quota.agy_turn(false);
-        crate::quota::after_agy_turn(&app);
+        engine::quota::after_agy_turn(&app);
     }
     let out = result.unwrap_or_else(|e| Outcome { error: Some(format!("{e:#}")), ..Default::default() });
     // the turn is over: messages from now on wait for the next one
@@ -409,10 +262,182 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     settle(&app, &t, out, retried);
 }
 
+async fn run_engine(app: &Arc<App>, t: &mut Turn, retries: &std::sync::atomic::AtomicU32) -> Result<Outcome> {
+    let run_dir = app.runs_dir().join(t.run.id.to_string());
+    let log_path = run_dir.join("output.log");
+    let (home, cwd) = (app.cfg.home.clone(), PathBuf::from(&t.group.cwd));
+    std::fs::create_dir_all(&run_dir)?;
+    app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
+    std::fs::create_dir_all(crate::runtime::leftovers::temp_dir(&app.cfg.home, t.member.id))?;
+    let env = member_env(app, t.group.id, &t.member).await;
+    let (run_id, group_id, member_id) = (t.run.id, t.group.id, t.member.id);
+    // the turn's latest steps (a turn followed on goes on from those it had)
+    let recent = std::sync::Mutex::new(t.run.recent.clone());
+    let asides = engine::asides::Asides::new(app, t.group.id, &t.member.name, t.run.id);
+    let circles = engine::circles::Circles::new(app, &t.member, &t.run, &cwd);
+    // the turn's steps and changed files, on the run (a turn followed on goes on from its counts)
+    let stats = std::sync::Mutex::new(Stats { steps: t.run.steps, files: t.run.files.clone() });
+    let scratch = app.scratch_dir(member_id);
+    let updates = RunUpdates { app, member: &t.member, run_id, group_id, recent, stats };
+    let report = |a: engine::Activity| {
+        if t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        asides.next(&a);
+        circles.next(&a.action);
+        if !a.action.is_step() {
+            t.pausing.safe_point(&t.stop);
+        }
+        updates.activity(a);
+    };
+    restore_counters(app, t, &log_path).await;
+    let step = |files: Vec<String>| {
+        // (the step before is done, this one has hardly begun)
+        t.pausing.safe_point(&t.stop);
+        circles.changed(&files);
+        updates.step(files, &cwd, &scratch);
+    };
+    let quota = |q: engine::quota::Quota| app.quota.report(app, q, true);
+    let retried = |error: &str| {
+        let n = retries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        crate::work::alerts::retried(app, &t.member, n, error);
+    };
+    let kept_note = || {
+        crate::work::kept::after_shortening(&app.db(), &t.member).unwrap_or_else(|e| {
+            eprintln!("quattro: the note {} kept: {e:#}", t.member.name);
+            None
+        })
+    };
+    let failed = || app.fork_lost(group_id, &t.member, crate::work::fork::Why::Failed);
+    let started = |session: &str| {
+        if let Err(e) = app.db().set_session(member_id, Some(session)) {
+            eprintln!("quattro: keeping the session of {}: {e:#}", t.member.name);
+        }
+    };
+    let slot = t.handoff.clone();
+    let kept = engine::outlives_a_crash(&t.member.engine);
+    let handoff = |state: serde_json::Value| {
+        if kept {
+            // (it reports each message it took: no `read_upto`)
+            if let Err(e) = app.db().set_handoff(run_id, &serde_json::json!({ "engine": state })) {
+                eprintln!("quattro: keeping how to follow run {run_id} on: {e:#}");
+            }
+        }
+        *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(state);
+    };
+    let taken = |mail: &engine::Mail| {
+        // (dismissed: the turn ends without a word, and what it took goes back)
+        if !t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
+            app.taken(member_id, run_id, mail);
+        }
+    };
+    let ctx = engine::TurnCtx {
+        member: &t.member,
+        group_name: &t.group.name,
+        cwd: &cwd,
+        home: &home,
+        system: &t.system,
+        prompt: &t.prompt,
+        session: t.member.session_id.as_deref(),
+        run_dir: &run_dir,
+        log: &log_path,
+        env: &env,
+        stop: &t.stop,
+        live: t.live.as_mut(),
+        taken: &taken,
+        hooks: t.hooks.as_mut(),
+        activity: &report,
+        said: &|text: &str| asides.said(text),
+        posted: &|| app.db().run_posted(group_id, run_id),
+        step: &step,
+        usage: &|report, context| updates.usage(report, context),
+        quota: &quota,
+        kept: &kept_note,
+        retried: &retried,
+        started: &started,
+        handoff: &handoff,
+        reload: t.reload,
+        adopt: t.adopt.as_ref(),
+        fork: t.fork.as_ref().map(|(from, without)| engine::Fork { from, without, failed: &failed }),
+    };
+    engine::run_turn(&t.member.engine, ctx).await
+}
+
+async fn restore_counters(app: &App, t: &Turn, log_path: &Path) {
+    let run_id = t.run.id;
+    let upgrade = t.adopt.is_some() && t.run.tokens.is_some() && app.db().needs_counters(run_id).unwrap_or(false);
+    if let Some(tokens) = t.run.tokens.filter(|_| upgrade) {
+        let (path, engine) = (log_path.to_owned(), t.run.engine.clone());
+        let old = tokio::task::spawn_blocking(move || engine::old_counters(&path, &engine, tokens)).await;
+        if let Ok(Some(counters)) = old
+            && let Err(e) = app.db().restore_counters(run_id, counters)
+        {
+            eprintln!("quattro: restoring token counters for run {run_id}: {e:#}");
+        }
+    }
+}
+
+struct RunUpdates<'a> {
+    app: &'a App,
+    member: &'a Member,
+    run_id: i64,
+    group_id: i64,
+    recent: std::sync::Mutex<Vec<crate::model::Action>>,
+    stats: std::sync::Mutex<Stats>,
+}
+
+impl RunUpdates<'_> {
+    fn activity(&self, a: engine::Activity) {
+        // the store is let go before the event (App::emit_member reads it again)
+        let set = self.app.db().set_activity(self.member.id, &a.line, Some(&a.action));
+        if let Ok(m) = set {
+            self.app.emit_member(&m);
+        }
+        if a.action.is_step() {
+            let steps = {
+                let mut r = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
+                r.push(a.action);
+                let over = r.len().saturating_sub(crate::model::RECENT_STEPS);
+                r.drain(..over);
+                r.clone()
+            };
+            if let Ok(run) = self.app.db().set_run_recent(self.run_id, &steps) {
+                self.app.emit(Event::Run { group_id: self.group_id, run });
+            }
+        }
+    }
+
+    fn step(&self, files: Vec<String>, cwd: &Path, scratch: &Path) {
+        let group_id = self.group_id;
+        let (steps, files) = {
+            let mut s = self.stats.lock().unwrap_or_else(PoisonError::into_inner);
+            s.add(files, cwd, scratch);
+            (s.steps, s.files.clone())
+        };
+        if let Ok(run) = self.app.db().set_run_stats(self.run_id, steps, &files) {
+            self.app.emit(Event::Run { group_id, run });
+        }
+    }
+
+    fn usage(&self, report: Option<crate::model::TokenReport<'_>>, context: Option<crate::model::ContextUse>) {
+        let (app, group_id, run_id) = (self.app, self.group_id, self.run_id);
+        if let Some(c) = context
+            && let Some(size) = c.size
+        {
+            crate::work::alerts::context(app, self.member, c.used, size);
+        }
+        let saved = app.db().record_usage(run_id, report, context);
+        match saved {
+            Ok(run) => app.emit(Event::Run { group_id, run }),
+            Err(e) => eprintln!("quattro: recording usage for run {run_id}: {e:#}"),
+        }
+    }
+}
+
 /// Records the run's end and returns the member to the right state.
 pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     // (looked up before another turn of the member can begin: that one's builds are its own)
-    let builds = crate::heavy::builds_of(&app.cfg.home, &t.group.id.to_string(), &t.member.name);
+    let builds = crate::runtime::heavy::builds_of(&app.cfg.home, &t.group.id.to_string(), &t.member.name);
     {
         let mut running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
         if running.get(&t.member.id).is_some_and(|h| h.run_id == t.run.id) {
@@ -424,7 +449,7 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     app.idle.lock().unwrap_or_else(PoisonError::into_inner).insert(t.member.id, Idle::now(&t.member.engine, true));
     // the boss paused, or an update came: it goes on later, nothing has failed
     let paused = t.pausing.cut().filter(|_| !out.ok);
-    if let Some((since, crate::pause::Cause::Update)) = &paused
+    if let Some((since, crate::daemon::pause::Cause::Update)) = &paused
         && !dismissed
     {
         // (before the run ends: this daemon may leave right then)
@@ -475,10 +500,10 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
                 app.notify(t.group.id, crate::coded::Notice::reloaded(&t.member.name), &[&t.member.name]);
             }
             let interrupted = match &paused {
-                Some((since, crate::pause::Cause::Boss)) => Some(since.as_str()),
+                Some((since, crate::daemon::pause::Cause::Boss)) => Some(since.as_str()),
                 _ => None,
             };
-            crate::pause::settled(app, &m, interrupted);
+            crate::daemon::pause::settled(app, &m, interrupted);
             if !out.ok && !out.stopped && paused.is_none() {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
                 let card = run.card_id.and_then(|id| app.db().card(t.group.id, id).ok());
@@ -486,10 +511,10 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
                 app.system_message(t.group.id, crate::coded::Notice::turn_failed(&t.member.name, &why, &run, card));
                 // and its lead hears of it, woken (only it sees this)
                 let log = app.runs_dir().join(t.run.id.to_string()).join("output.log");
-                crate::alerts::failed(app, &m, &why, &log.to_string_lossy());
+                crate::work::alerts::failed(app, &m, &why, &log.to_string_lossy());
             }
             if out.ok {
-                crate::alerts::turn_ok(app, &m, retried);
+                crate::work::alerts::turn_ok(app, &m, retried);
             }
         }
         Err(e) => eprintln!("quattro: settling run {}: {e:#}", t.run.id),
@@ -497,7 +522,7 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     // its builds do not go on without it
     if (out.stopped && paused.is_none()) || dismissed {
         let home = app.cfg.home.clone();
-        tokio::task::spawn_blocking(move || crate::heavy::end(&home, &builds));
+        tokio::task::spawn_blocking(move || crate::runtime::heavy::end(&home, &builds));
     }
     // whoever stood in a merged task's folder may be out of it now
     if !app.db().merged_folders().unwrap_or_default().is_empty() {
@@ -509,7 +534,7 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
         });
     }
     // between turns: what it waits on (a wake-up it set, a build it started …)
-    crate::waiting::after_turn(app, t.group.id, (out.ok && !dismissed).then_some((t.member.id, t.run.id)));
+    crate::work::waiting::after_turn(app, t.group.id, (out.ok && !dismissed).then_some((t.member.id, t.run.id)));
     app.wake.notify_one();
 }
 
@@ -546,17 +571,17 @@ impl Stats {
 /// What Quattro puts in a member's engine environment: who it is, where the daemon is, its own
 /// temp folder, and PATH with `quattro` first.
 pub(crate) async fn member_env(app: &App, group_id: i64, member: &Member) -> Vec<(String, String)> {
-    let temp = crate::leftovers::temp_dir(&app.cfg.home, member.id).to_string_lossy().into_owned();
+    let temp = crate::runtime::leftovers::temp_dir(&app.cfg.home, member.id).to_string_lossy().into_owned();
     vec![
         ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
         ("QUATTRO_GROUP".to_string(), group_id.to_string()),
         ("QUATTRO_MEMBER".to_string(), member.name.clone()),
-        // where the CLI finds the daemon should it move to another port (crate::address)
+        // where the CLI finds the daemon should it move to another port (crate::daemon::address)
         ("QUATTRO_HOME".to_string(), app.cfg.home.to_string_lossy().into_owned()),
         // which Quattro its processes belong to
-        (crate::leftovers::ENV.to_string(), crate::leftovers::owner(&app.cfg.home)),
-        (crate::auth::ENV.to_string(), app.cfg.token.clone()),
-        // files its tools put in "the temp folder" land in a folder of its own (crate::leftovers)
+        (crate::runtime::leftovers::ENV.to_string(), crate::runtime::leftovers::owner(&app.cfg.home)),
+        (crate::daemon::auth::ENV.to_string(), app.cfg.token.clone()),
+        // files its tools put in "the temp folder" land in a folder of its own (crate::runtime::leftovers)
         ("TEMP".to_string(), temp.clone()),
         ("TMP".to_string(), temp.clone()),
         ("TMPDIR".to_string(), temp),
@@ -566,7 +591,7 @@ pub(crate) async fn member_env(app: &App, group_id: i64, member: &Member) -> Vec
 
 /// The PATH engines run with: the user's, with the folder of `quattro` first.
 pub(crate) async fn engine_path(app: &App) -> String {
-    path_with_bin(&app.cfg.bin, &crate::user_path::get().await).to_string_lossy().into_owned()
+    path_with_bin(&app.cfg.bin, &crate::runtime::user_path::get().await).to_string_lossy().into_owned()
 }
 
 fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
@@ -581,8 +606,8 @@ mod tests {
     use super::*;
     use crate::app::Config;
     use crate::model::{BOSS, Message, Said, SaidKind};
-    use crate::prompts;
     use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
+    use crate::work::prompts;
 
     #[test]
     fn steps_and_the_files_they_change() {
@@ -752,7 +777,7 @@ mod tests {
         };
         app.post(g, BOSS, "@kai go", &MessageExtra::default()).unwrap();
         let turn = prepare(&app, &kai).unwrap();
-        crate::pause::pause(&app, Some(g)).unwrap();
+        crate::daemon::pause::pause(&app, Some(g)).unwrap();
         turn.pausing.safe_point(&turn.stop);
         let out = Outcome { error: Some("gone".into()), session: Some("s1".into()), ..Default::default() };
         settle(&app, &turn, out, 0);
@@ -761,7 +786,7 @@ mod tests {
         let run = app.db().run(turn.run.id).unwrap();
         assert_eq!((run.status.as_str(), run.error), ("stopped", None));
         assert!(app.db().members_to_wake().unwrap().is_empty());
-        crate::pause::go_on(&app, Some(g)).unwrap();
+        crate::daemon::pause::go_on(&app, Some(g)).unwrap();
         let kai = app.db().members_to_wake().unwrap()[0].clone();
         let again = prepare(&app, &kai).unwrap();
         assert!(again.prompt.contains("@kai go") && again.prompt.contains("pause"), "{}", again.prompt);
@@ -1131,9 +1156,10 @@ mod tests {
         let cfg =
             Config { home: home.path().into(), port: 0, max_running: 20, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
-        let gb = |n: u64| n * crate::memory::GB;
+        let gb = |n: u64| n * crate::runtime::memory::GB;
         let memory = |ram: u64| {
-            *app.places.free.lock().unwrap() = Some(crate::memory::Free { ram, promised: gb(99), total: gb(32) });
+            *app.places.free.lock().unwrap() =
+                Some(crate::runtime::memory::Free { ram, promised: gb(99), total: gb(32) });
         };
         let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
         let project = |name: &str, members: &[&str]| {
@@ -1164,7 +1190,7 @@ mod tests {
         assert_eq!(waits(one, "f"), None, "nobody wrote to it");
         assert_eq!(app.db().waited_for(one).unwrap(), ["c", "d", "e"]);
         let since = member(one, "c").waiting.unwrap().since;
-        let line = crate::waiting::describe(&member(one, "c").waiting.unwrap());
+        let line = crate::work::waiting::describe(&member(one, "c").waiting.unwrap());
         assert_eq!(line, "a free place: this computer is short of memory");
 
         // what a member waits on is worked out again (a turn elsewhere ended): still the place
@@ -1319,7 +1345,7 @@ mod tests {
         let c = app.begin_thread(g, "", Some((a.id, None)), "@kai go", &none).unwrap().0;
         assert_eq!(turn(c.id, "kai").fork.unwrap().0.session, "a-kai");
         assert!(codes(c.id).is_empty());
-        app.fork_lost(c.id, &app.member(c.id, "lead").unwrap(), crate::fork::Why::Failed);
+        app.fork_lost(c.id, &app.member(c.id, "lead").unwrap(), crate::work::fork::Why::Failed);
         assert!(!app.db().group(c.id).unwrap().origin.unwrap().whole);
 
         // a chat of another project is not one to split off from

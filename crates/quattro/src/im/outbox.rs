@@ -225,7 +225,7 @@ pub(super) async fn send_with_media(
         if !refused {
             let mut closed = false;
             for path in media {
-                let name = crate::attachments::display_name(&path);
+                let name = crate::files::attachments::display_name(&path);
                 let Some(bytes) = std::fs::read(&path).ok().filter(|_| !closed) else {
                     unsent.push(name);
                     continue;
@@ -323,12 +323,12 @@ fn media_of(g: &Group, ms: &[Message]) -> Vec<PathBuf> {
     let cwd = Path::new(&g.cwd);
     let mut out: Vec<PathBuf> = vec![];
     for m in ms {
-        let linked = crate::attachments::linked_names(&m.text);
+        let linked = crate::files::attachments::linked_names(&m.text);
         let files = m
             .attachments
             .iter()
             .map(PathBuf::from)
-            .chain(linked.iter().filter_map(|name| crate::attachments::named(cwd, name).ok()));
+            .chain(linked.iter().filter_map(|name| crate::files::attachments::named(cwd, name).ok()));
         for p in files {
             if !out.contains(&p) {
                 out.push(p);

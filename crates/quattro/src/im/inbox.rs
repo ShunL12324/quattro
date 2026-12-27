@@ -273,10 +273,10 @@ pub(super) async fn fetch(app: &App, ch: &dyn Channel, m: &Inbound, w: Words) ->
 pub(super) fn keep_files(g: &Group, files: Vec<(String, Vec<u8>)>) -> Result<Vec<String>> {
     let mut paths = vec![];
     if !files.is_empty() {
-        let dir = crate::attachments::dir(Path::new(&g.cwd));
+        let dir = crate::files::attachments::dir(Path::new(&g.cwd));
         std::fs::create_dir_all(&dir)?;
         for (name, bytes) in files {
-            let path = dir.join(crate::attachments::stored_name(&name));
+            let path = dir.join(crate::files::attachments::stored_name(&name));
             std::fs::write(&path, bytes)?;
             paths.push(path.to_string_lossy().into_owned());
         }
@@ -411,11 +411,6 @@ async fn find_target(app: &App, key: &str) -> Result<Option<(Target, bool)>, Str
 }
 
 /// A command (the text after `/`).
-#[expect(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    reason = "keep command precedence and the delivery order of pending messages visible together"
-)]
 async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Words) -> Result<()> {
     let id = ch.id();
     let channel = w.channel(id, ch.name());
@@ -429,54 +424,7 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
         } else {
             rest.split_once(char::is_whitespace).map_or((rest, ""), |(k, t)| (k, t.trim()))
         };
-        let (g, outdated) = match find_target(app, key).await {
-            Ok(Some(g)) => g,
-            Ok(None) => return say(app, ch, &w.no_such_group(key)).await,
-            Err(computer) => return say(app, ch, &w.offline(&computer)).await,
-        };
-        focus(app, id, &g)?;
-        // what was written before a group was chosen goes first, in order; too old, the boss is told
-        let held = lock(&app.im.stash).remove(id).unwrap_or_default();
-        let (fresh, stale): (Vec<_>, Vec<_>) =
-            held.into_iter().partition(|(at, _)| at.elapsed().unwrap_or_default() < STASH_FOR);
-        let sent_any = !fresh.is_empty() || !text.is_empty();
-        if g.split() {
-            let own = (!text.is_empty()).then(|| Inbound { text: text.into(), ..m.clone() });
-            let items: Vec<Inbound> = fresh.into_iter().map(|(_, m)| m).chain(own).collect();
-            let stale: Vec<String> = stale.iter().map(|(_, s)| preview(s, w)).collect();
-            let notes: Vec<String> =
-                (!stale.is_empty()).then(|| w.stash_expired(&stale, STASH_FOR.as_secs() / 60)).into_iter().collect();
-            if sent_any {
-                return match threads::place(app, ch, &g, items, notes, w).await {
-                    Ok(()) => Ok(()),
-                    Err(e) => say(app, ch, &w.not_delivered(&g.label(), &format!("{e:#}"))).await,
-                };
-            }
-            let head = notes.into_iter().chain([w.switched(&g.label())]).collect::<Vec<_>>().join("\n");
-            return threads::overview(app, ch, &g, Some(head), w).await;
-        }
-        for (_, held) in fresh {
-            deliver(app, ch, &g, held.text.trim(), &held, None, None, w).await?;
-        }
-        if !text.is_empty() {
-            deliver(app, ch, &g, text, m, None, None, w).await?;
-        }
-        let stale: Vec<String> = stale.iter().map(|(_, s)| preview(s, w)).collect();
-        let note = (!stale.is_empty()).then(|| w.stash_expired(&stale, STASH_FOR.as_secs() / 60));
-        return match (sent_any, note) {
-            (true, None) => Ok(()),
-            (true, Some(note)) => say(app, ch, &note).await,
-            (false, note) => {
-                let mut reply = format!("{}\n{}", w.switched(&g.label()), group_status(app, &g, ch, w).await?);
-                if let Some(note) = note {
-                    reply = format!("{note}\n\n{reply}");
-                }
-                if let (true, Target::There(f)) = (outdated, &g) {
-                    reply = format!("{reply}\n\n{}", w.outdated(&f.computer));
-                }
-                say(app, ch, &reply).await
-            }
-        };
+        return switch_group(app, ch, id, key, text, m, w).await;
     }
     match verb.as_str() {
         "list" | "ls" | "l" | "g" | "群" => say(app, ch, &list_text(app, id, w).await?).await,
@@ -518,6 +466,65 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
                 help = format!("{help}\n\n{}", if g.split() { w.help_threads() } else { w.help_begin() });
             }
             say(app, ch, &help).await
+        }
+    }
+}
+
+async fn switch_group(
+    app: &Arc<App>,
+    ch: &dyn Channel,
+    id: &str,
+    key: &str,
+    text: &str,
+    m: &Inbound,
+    w: Words,
+) -> Result<()> {
+    let (g, outdated) = match find_target(app, key).await {
+        Ok(Some(g)) => g,
+        Ok(None) => return say(app, ch, &w.no_such_group(key)).await,
+        Err(computer) => return say(app, ch, &w.offline(&computer)).await,
+    };
+    focus(app, id, &g)?;
+    // what was written before a group was chosen goes first, in order; too old, the boss is told
+    let held = lock(&app.im.stash).remove(id).unwrap_or_default();
+    let (fresh, stale): (Vec<_>, Vec<_>) =
+        held.into_iter().partition(|(at, _)| at.elapsed().unwrap_or_default() < STASH_FOR);
+    let sent_any = !fresh.is_empty() || !text.is_empty();
+    if g.split() {
+        let own = (!text.is_empty()).then(|| Inbound { text: text.into(), ..m.clone() });
+        let items: Vec<Inbound> = fresh.into_iter().map(|(_, m)| m).chain(own).collect();
+        let stale: Vec<String> = stale.iter().map(|(_, s)| preview(s, w)).collect();
+        let notes: Vec<String> =
+            (!stale.is_empty()).then(|| w.stash_expired(&stale, STASH_FOR.as_secs() / 60)).into_iter().collect();
+        if sent_any {
+            return match threads::place(app, ch, &g, items, notes, w).await {
+                Ok(()) => Ok(()),
+                Err(e) => say(app, ch, &w.not_delivered(&g.label(), &format!("{e:#}"))).await,
+            };
+        }
+        let head = notes.into_iter().chain([w.switched(&g.label())]).collect::<Vec<_>>().join("\n");
+        return threads::overview(app, ch, &g, Some(head), w).await;
+    }
+    for (_, held) in fresh {
+        deliver(app, ch, &g, held.text.trim(), &held, None, None, w).await?;
+    }
+    if !text.is_empty() {
+        deliver(app, ch, &g, text, m, None, None, w).await?;
+    }
+    let stale: Vec<String> = stale.iter().map(|(_, s)| preview(s, w)).collect();
+    let note = (!stale.is_empty()).then(|| w.stash_expired(&stale, STASH_FOR.as_secs() / 60));
+    match (sent_any, note) {
+        (true, None) => Ok(()),
+        (true, Some(note)) => say(app, ch, &note).await,
+        (false, note) => {
+            let mut reply = format!("{}\n{}", w.switched(&g.label()), group_status(app, &g, ch, w).await?);
+            if let Some(note) = note {
+                reply = format!("{note}\n\n{reply}");
+            }
+            if let (true, Target::There(f)) = (outdated, &g) {
+                reply = format!("{reply}\n\n{}", w.outdated(&f.computer));
+            }
+            say(app, ch, &reply).await
         }
     }
 }

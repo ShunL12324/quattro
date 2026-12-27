@@ -149,13 +149,25 @@ fn failed_post(item: &Value) -> bool {
             || (cmd.contains("<<") && (output.contains("parsererror") || output.contains("redirection operator"))))
 }
 
+/// A failed steer or a late message can start another turn in the same run.
+#[derive(Default)]
+struct Run<'a> {
+    thread: &'a str,
+    turn: String,
+    on_the_way: Vec<Mail>,
+    // A turn adopted mid-step may have no corresponding item/started event.
+    unseen_step: bool,
+    open_steps: HashSet<String>,
+    stopping: bool,
+    posting_failed: bool,
+    reminded: bool,
+    last_error: Option<String>,
+    rerouted: Option<(String, String)>,
+    out: Outcome,
+}
+
 /// Follows a turn on the thread to its end: `turn` when it runs already, else one started with
 /// the prompt.
-#[expect(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    reason = "all server events for one turn share the same completion and cancellation state"
-)]
 async fn follow(
     srv: &Server,
     ctx: &mut TurnCtx<'_>,
@@ -163,12 +175,11 @@ async fn follow(
     events: &mut mpsc::UnboundedReceiver<Value>,
     turn: Option<String>,
     // messages the server has not answered for: the turn shows them if it has them
-    mut on_the_way: Vec<Mail>,
+    on_the_way: Vec<Mail>,
 ) -> Result<Outcome> {
-    let mut out = Outcome::default();
     // a turn followed on from another daemon may be inside a step this one did not see start
-    let mut unseen_step = turn.is_some();
-    let mut turn = match turn {
+    let unseen_step = turn.is_some();
+    let turn = match turn {
         Some(t) => t,
         None => {
             let turn = start_turn(srv, ctx, thread, ctx.prompt).await?;
@@ -177,13 +188,7 @@ async fn follow(
         }
     };
     let mut progress = Progress::new();
-    // steps started and not completed yet (by item id): a command may run quietly for long
-    let mut open_steps: HashSet<String> = HashSet::new();
-    let mut stopping = false;
-    let mut posting_failed = false;
-    let mut reminded = false;
-    let mut last_error: Option<String> = None;
-    let mut rerouted = None;
+    let mut run = Run { thread, turn, unseen_step, on_the_way, ..Run::default() };
     loop {
         let incoming = async {
             match ctx.live.as_mut() {
@@ -192,149 +197,182 @@ async fn follow(
             }
         };
         tokio::select! {
-            () = ctx.stop.notified(), if !stopping => {
-                stopping = true;
-                if srv.call("turn/interrupt", json!({ "threadId": thread, "turnId": turn })).await.is_err() {
-                    out.stopped = true;
-                    return Ok(out);
+            () = ctx.stop.notified(), if !run.stopping => {
+                run.stopping = true;
+                if srv.call("turn/interrupt", json!({ "threadId": thread, "turnId": run.turn })).await.is_err() {
+                    run.out.stopped = true;
+                    return Ok(run.out);
                 }
             }
             // (once it is being stopped, what comes waits for the next turn)
-            Some(mail) = incoming, if !stopping => {
+            Some(mail) = incoming, if !run.stopping => {
                 log(ctx.log, &format!("--- live input ---\n{}", mail.text));
                 progress.saw();
-                let steer = json!({ "threadId": thread, "expectedTurnId": turn, "input": text_input(&mail.text) });
-                on_the_way.push(mail.clone());
-                leave(ctx, thread, &turn, &on_the_way);
-                if srv.call("turn/steer", steer).await.is_err() {
-                    // the turn ended just now: the message starts the next one, which this run follows
-                    turn = start_turn(srv, ctx, thread, &mail.text).await?;
-                }
-                on_the_way.pop();
-                leave(ctx, thread, &turn, &on_the_way);
-                (ctx.taken)(&mail);
+                run.steer(srv, ctx, mail).await?;
             }
             ev = events.recv() => {
                 let Some(v) = ev else {
-                    if stopping || crate::engine::stop_asked(ctx.stop) {
+                    if run.stopping || crate::engine::stop_asked(ctx.stop) {
                         return Ok(Outcome { stopped: true, session: Some(thread.to_string()), ..Default::default() });
                     }
                     bail!("codex app-server stopped during the turn")
                 };
                 log(ctx.log, &v.to_string());
                 progress.saw();
-                let method = str_at(&v, "/method").unwrap_or("");
-                let p = &v["params"];
-                match method {
-                    "item/started" | "item/completed" => {
-                        let came: Vec<Mail> = on_the_way.extract_if(.., |m| shows(&p["item"], m)).collect();
-                        if !came.is_empty() {
-                            leave(ctx, thread, &turn, &on_the_way);
-                            came.iter().for_each(ctx.taken);
-                        }
-                        // its memory was shortened: what the member kept goes on with the turn
-                        if method == "item/completed"
-                            && str_at(&p["item"], "/type") == Some("contextCompaction")
-                            && !stopping
-                            && let Some(note) = (ctx.kept)()
-                        {
-                            log(ctx.log, &format!("--- kept note ---\n{note}"));
-                            let input = text_input(&note);
-                            let steer = json!({ "threadId": thread, "expectedTurnId": turn, "input": input });
-                            // (refused: the turn is over, and nothing needs it now)
-                            let _ = srv.call("turn/steer", steer).await;
-                        }
-                        if method == "item/completed" && failed_post(&p["item"]) {
-                            posting_failed = true;
-                        }
-                        if let Some(id) = str_at(&p["item"], "/id") {
-                            if method == "item/completed" {
-                                unseen_step = false;
-                                open_steps.remove(id);
-                            } else if step(&p["item"]).is_some() {
-                                open_steps.insert(id.to_string());
-                            }
-                        }
-                        if method == "item/started"
-                            && let Some(files) = step(&p["item"])
-                        {
-                            (ctx.step)(files);
-                        }
-                        if let Some(text) = said(&p["item"], method == "item/completed") {
-                            (ctx.said)(text);
-                        }
-                        if let Some(a) = activity(&p["item"], method == "item/completed") {
-                            out.did_work = true;
-                            (ctx.activity)(a);
-                        }
-                    }
-                    "model/rerouted" if str_at(p, "/turnId").is_none_or(|t| t == turn) => {
-                        rerouted = str_at(p, "/toModel").map(|model| (turn.clone(), model.to_owned()));
-                    }
-                    "thread/tokenUsage/updated" if str_at(p, "/threadId").is_none_or(|t| t == thread)
-                        && str_at(p, "/turnId").is_none_or(|t| t == turn) => {
-                        if let Some((total, last, context)) = token_usage(&p["tokenUsage"]) {
-                            let model = rerouted.as_ref().filter(|(id, _)| *id == turn).map(|(_, m)| m.clone())
-                                .or_else(|| srv.loaded.lock().unwrap_or_else(PoisonError::into_inner).get(thread).cloned().flatten());
-                            let report = TokenReport { counter: thread, total, first: last, model: model.as_deref() };
-                            (ctx.usage)(Some(report), context);
-                        }
-                    }
-                    "account/rateLimits/updated" => (ctx.quota)(crate::quota::codex(&[&p["rateLimits"]], None)),
-                    "error" if p.get("willRetry").and_then(Value::as_bool) == Some(true) => {
-                        (ctx.retried)(&one_line(str_at(p, "/error/message").unwrap_or("API error"), 200));
-                    }
-                    "error" => {
-                        last_error = str_at(p, "/error/message").map(|m| one_line(m, 300));
-                    }
-                    "turn/completed" if str_at(p, "/turn/id") == Some(turn.as_str()) => {
-                        if posting_failed && !stopping && last_error.is_none() && str_at(&p["turn"], "/status") == Some("completed") && !(ctx.posted)()? {
-                            if !reminded {
-                                reminded = true;
-                                let note = "Your posting command failed. Quattro received no message from this run. Send just the missing message using the UTF-8 file and --file PATH from your instructions.";
-                                log(ctx.log, note);
-                                turn = start_turn(srv, ctx, thread, note).await?;
-                                continue;
-                            }
-                            last_error = Some("The posting command failed and no message reached the chat.".into());
-                        }
-                        // over, unless messages arrived just now: then a turn goes on with them
-                        if let Some(rx) = ctx.live.as_mut() {
-                            rx.close();
-                            let queued: Vec<Mail> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
-                            if !queued.is_empty() && !stopping {
-                                let mail = Mail {
-                                    text: queued.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n"),
-                                    ids: queued.iter().flat_map(|m| m.ids.clone()).collect(),
-                                    upto: queued.iter().map(|m| m.upto).max().unwrap_or(0),
-                                };
-                                log(ctx.log, &format!("--- live input ---\n{}", mail.text));
-                                on_the_way.push(mail.clone());
-                                leave(ctx, thread, &turn, &on_the_way);
-                                turn = start_turn(srv, ctx, thread, &mail.text).await?;
-                                on_the_way.pop();
-                                leave(ctx, thread, &turn, &on_the_way);
-                                (ctx.taken)(&mail);
-                                continue;
-                            }
-                        }
-                        let end = ended(&p["turn"], stopping, last_error);
-                        return Ok(Outcome { did_work: out.did_work, ..end });
-                    }
-                    _ => {}
+                if let Some(end) = run.event(srv, ctx, &v).await? {
+                    return Ok(end);
                 }
             }
             () = tokio::time::sleep_until(progress.deadline()) => {
                 // quiet, but a step still runs a command of the member: it goes on
-                if (unseen_step || !open_steps.is_empty()) && command_running(ctx.home, ctx.member, None).await {
+                if (run.unseen_step || !run.open_steps.is_empty()) && command_running(ctx.home, ctx.member, None).await {
                     progress.saw();
                     continue;
                 }
-                let _ = srv.call("turn/interrupt", json!({ "threadId": thread, "turnId": turn })).await;
-                out.error = Some(Progress::error());
-                return Ok(out);
+                let _ = srv.call("turn/interrupt", json!({ "threadId": thread, "turnId": run.turn })).await;
+                run.out.error = Some(Progress::error());
+                return Ok(run.out);
             }
         }
+    }
+}
+
+impl Run<'_> {
+    async fn steer(&mut self, srv: &Server, ctx: &TurnCtx<'_>, mail: Mail) -> Result<()> {
+        let thread = self.thread;
+        let steer = json!({ "threadId": thread, "expectedTurnId": self.turn, "input": text_input(&mail.text) });
+        self.on_the_way.push(mail.clone());
+        leave(ctx, thread, &self.turn, &self.on_the_way);
+        if srv.call("turn/steer", steer).await.is_err() {
+            // the turn ended just now: the message starts the next one, which this run follows
+            self.turn = start_turn(srv, ctx, thread, &mail.text).await?;
+        }
+        self.on_the_way.pop();
+        leave(ctx, thread, &self.turn, &self.on_the_way);
+        (ctx.taken)(&mail);
+        Ok(())
+    }
+
+    async fn event(&mut self, srv: &Server, ctx: &mut TurnCtx<'_>, v: &Value) -> Result<Option<Outcome>> {
+        let thread = self.thread;
+        let method = str_at(v, "/method").unwrap_or("");
+        let p = &v["params"];
+        match method {
+            "item/started" | "item/completed" => {
+                self.item(srv, ctx, &p["item"], method == "item/completed").await;
+            }
+            "model/rerouted" if str_at(p, "/turnId").is_none_or(|t| t == self.turn) => {
+                self.rerouted = str_at(p, "/toModel").map(|model| (self.turn.clone(), model.to_owned()));
+            }
+            "thread/tokenUsage/updated"
+                if str_at(p, "/threadId").is_none_or(|t| t == thread)
+                    && str_at(p, "/turnId").is_none_or(|t| t == self.turn) =>
+            {
+                if let Some((total, last, context)) = token_usage(&p["tokenUsage"]) {
+                    let model =
+                        self.rerouted.as_ref().filter(|(id, _)| *id == self.turn).map(|(_, m)| m.clone()).or_else(
+                            || srv.loaded.lock().unwrap_or_else(PoisonError::into_inner).get(thread).cloned().flatten(),
+                        );
+                    let report = TokenReport { counter: thread, total, first: last, model: model.as_deref() };
+                    (ctx.usage)(Some(report), context);
+                }
+            }
+            "account/rateLimits/updated" => (ctx.quota)(crate::engine::quota::codex(&[&p["rateLimits"]], None)),
+            "error" if p.get("willRetry").and_then(Value::as_bool) == Some(true) => {
+                (ctx.retried)(&one_line(str_at(p, "/error/message").unwrap_or("API error"), 200));
+            }
+            "error" => {
+                self.last_error = str_at(p, "/error/message").map(|m| one_line(m, 300));
+            }
+            "turn/completed" if str_at(p, "/turn/id") == Some(self.turn.as_str()) => {
+                return self.complete(srv, ctx, &p["turn"]).await;
+            }
+            _ => {}
+        }
+        Ok(None)
+    }
+
+    async fn item(&mut self, srv: &Server, ctx: &TurnCtx<'_>, item: &Value, completed: bool) {
+        let thread = self.thread;
+        let came: Vec<Mail> = self.on_the_way.extract_if(.., |m| shows(item, m)).collect();
+        if !came.is_empty() {
+            leave(ctx, thread, &self.turn, &self.on_the_way);
+            came.iter().for_each(ctx.taken);
+        }
+        // its memory was shortened: what the member kept goes on with the turn
+        if completed
+            && str_at(item, "/type") == Some("contextCompaction")
+            && !self.stopping
+            && let Some(note) = (ctx.kept)()
+        {
+            log(ctx.log, &format!("--- kept note ---\n{note}"));
+            let input = text_input(&note);
+            let steer = json!({ "threadId": thread, "expectedTurnId": self.turn, "input": input });
+            // (refused: the turn is over, and nothing needs it now)
+            let _ = srv.call("turn/steer", steer).await;
+        }
+        if completed && failed_post(item) {
+            self.posting_failed = true;
+        }
+        if let Some(id) = str_at(item, "/id") {
+            if completed {
+                self.unseen_step = false;
+                self.open_steps.remove(id);
+            } else if step(item).is_some() {
+                self.open_steps.insert(id.to_string());
+            }
+        }
+        if !completed && let Some(files) = step(item) {
+            (ctx.step)(files);
+        }
+        if let Some(text) = said(item, completed) {
+            (ctx.said)(text);
+        }
+        if let Some(a) = activity(item, completed) {
+            self.out.did_work = true;
+            (ctx.activity)(a);
+        }
+    }
+
+    async fn complete(&mut self, srv: &Server, ctx: &mut TurnCtx<'_>, finished: &Value) -> Result<Option<Outcome>> {
+        let thread = self.thread;
+        if self.posting_failed
+            && !self.stopping
+            && self.last_error.is_none()
+            && str_at(finished, "/status") == Some("completed")
+            && !(ctx.posted)()?
+        {
+            if !self.reminded {
+                self.reminded = true;
+                let note = "Your posting command failed. Quattro received no message from this run. Send just the missing message using the UTF-8 file and --file PATH from your instructions.";
+                log(ctx.log, note);
+                self.turn = start_turn(srv, ctx, thread, note).await?;
+                return Ok(None);
+            }
+            self.last_error = Some("The posting command failed and no message reached the chat.".into());
+        }
+        // over, unless messages arrived just now: then a turn goes on with them
+        if let Some(rx) = ctx.live.as_mut() {
+            rx.close();
+            let queued: Vec<Mail> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+            if !queued.is_empty() && !self.stopping {
+                let mail = Mail {
+                    text: queued.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n"),
+                    ids: queued.iter().flat_map(|m| m.ids.clone()).collect(),
+                    upto: queued.iter().map(|m| m.upto).max().unwrap_or(0),
+                };
+                log(ctx.log, &format!("--- live input ---\n{}", mail.text));
+                self.on_the_way.push(mail.clone());
+                leave(ctx, thread, &self.turn, &self.on_the_way);
+                self.turn = start_turn(srv, ctx, thread, &mail.text).await?;
+                self.on_the_way.pop();
+                leave(ctx, thread, &self.turn, &self.on_the_way);
+                (ctx.taken)(&mail);
+                return Ok(None);
+            }
+        }
+        let end = ended(finished, self.stopping, self.last_error.take());
+        Ok(Some(Outcome { did_work: self.out.did_work, ..end }))
     }
 }
 
@@ -422,7 +460,7 @@ mod tests {
     /// Notifications as the app-server sent them (the words changed).
     #[tokio::test]
     async fn what_it_says_between_its_steps_is_kept() {
-        let kept = crate::asides::tests::replay("codex", async |mut ctx| {
+        let kept = crate::engine::asides::tests::replay("codex", async |mut ctx| {
             let (srv, _requests) = by_hand();
             let (tx, mut rx) = mpsc::unbounded_channel();
             let item = |method: &str, item: Value| {
@@ -464,7 +502,7 @@ mod tests {
     #[tokio::test]
     async fn a_failed_post_gets_one_chance_and_only_without_a_receipt() {
         for (posted_before, posted_after) in [(true, true), (false, true), (false, false)] {
-            crate::asides::tests::replay("codex", async |ctx| {
+            crate::engine::asides::tests::replay("codex", async |ctx| {
                 let (srv, mut requests) = by_hand();
                 let posted = AtomicBool::new(posted_before);
                 let mut ctx = TurnCtx { posted: &|| Ok(posted.load(Ordering::SeqCst)), ..ctx };
@@ -495,7 +533,7 @@ mod tests {
     /// A message that comes while the turn is being stopped starts nothing: it waits.
     #[tokio::test]
     async fn a_turn_being_stopped_takes_no_message() {
-        crate::asides::tests::replay("codex", async |ctx| {
+        crate::engine::asides::tests::replay("codex", async |ctx| {
             let (srv, mut requests) = by_hand();
             let (say, mut live) = mpsc::unbounded_channel();
             let (tx, mut events) = mpsc::unbounded_channel();
@@ -528,7 +566,7 @@ mod tests {
         let item =
             |id: i64| json!({ "type": "userMessage", "id": id.to_string(), "content": text_input(&mail(id).text) });
         for status in ["inProgress", "completed"] {
-            crate::asides::tests::replay("codex", async |ctx| {
+            crate::engine::asides::tests::replay("codex", async |ctx| {
                 let (srv, mut requests) = by_hand();
                 let (tx, mut events) = mpsc::unbounded_channel();
                 let (taken, left) = (Mutex::new(vec![]), Mutex::new(Value::Null));
@@ -567,7 +605,7 @@ mod tests {
     /// or as the start of the next when the turn ended just then.
     #[tokio::test]
     async fn a_message_is_taken_when_the_server_answers() {
-        crate::asides::tests::replay("codex", async |ctx| {
+        crate::engine::asides::tests::replay("codex", async |ctx| {
             let (srv, mut requests) = by_hand();
             let (say, mut live) = mpsc::unbounded_channel();
             let (tx, mut events) = mpsc::unbounded_channel();
@@ -607,7 +645,7 @@ mod tests {
     /// Its memory shortened in the middle of a turn, the member gets what it kept, in the same turn.
     #[tokio::test]
     async fn a_kept_note_follows_a_shortening() {
-        crate::asides::tests::replay("codex", async |ctx| {
+        crate::engine::asides::tests::replay("codex", async |ctx| {
             let (srv, mut requests) = by_hand();
             let (tx, mut events) = mpsc::unbounded_channel();
             let mut ctx = TurnCtx { kept: &|| Some("next: the list".into()), ..ctx };
@@ -634,7 +672,7 @@ mod tests {
     /// A new thread is the member's once it has the message, while the turn still runs.
     #[tokio::test]
     async fn a_new_thread_is_reported_with_its_first_turn() {
-        crate::asides::tests::replay("codex", async |ctx| {
+        crate::engine::asides::tests::replay("codex", async |ctx| {
             let (srv, mut requests) = by_hand();
             let reported = Mutex::new(vec![]);
             let started = |id: &str| {
