@@ -248,13 +248,10 @@ impl WeChat {
             if let Some(c) = &code {
                 endpoint.push_str(&format!("&verify_code={}", urlencode(c)));
             }
-            let st = match self.call(&base, &endpoint, None, None, Duration::from_secs(35)).await {
-                Ok(v) => v,
-                // long-poll timeouts and gateway errors are routine: keep waiting
-                Err(_) => {
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                    continue;
-                }
+            let Ok(st) = self.call(&base, &endpoint, None, None, Duration::from_secs(35)).await else {
+                // Long-poll timeouts and gateway errors are routine, so keep waiting.
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                continue;
             };
             match st["status"].as_str().unwrap_or("") {
                 "scaned" => {

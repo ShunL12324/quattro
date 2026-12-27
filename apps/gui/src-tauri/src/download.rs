@@ -20,9 +20,9 @@ async fn save(daemon: &super::Daemon, resource: &str, name: &str, dir: &Path) ->
     let base = reqwest::Url::parse(&daemon.url).map_err(|e| e.to_string())?;
     let url = base.join(resource).map_err(|e| e.to_string())?;
     let segments: Vec<_> = url.path().split('/').collect();
-    let route = match segments.as_slice() {
-        ["", "api", "r", _, "groups", _, tail @ ..] | ["", "api", "groups", _, tail @ ..] => tail,
-        _ => return Err("Invalid download path".into()),
+    let (["", "api", "r", _, "groups", _, route @ ..] | ["", "api", "groups", _, route @ ..]) = segments.as_slice()
+    else {
+        return Err("Invalid download path".into());
     };
     if url.origin() != base.origin() || !matches!(route, ["file" | "attachments"] | ["library", "doc"]) {
         return Err("Invalid download path".into());
