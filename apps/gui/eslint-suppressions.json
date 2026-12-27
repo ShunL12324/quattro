@@ -1,24 +1,4 @@
 {
-  "scripts/check-i18n.mjs": {
-    "no-irregular-whitespace": {
-      "count": 1
-    }
-  },
-  "scripts/layout/daemon.mjs": {
-    "no-promise-executor-return": {
-      "count": 1
-    }
-  },
-  "scripts/layout/scenarios.mjs": {
-    "no-promise-executor-return": {
-      "count": 4
-    }
-  },
-  "scripts/look/shoot.mjs": {
-    "require-atomic-updates": {
-      "count": 1
-    }
-  },
   "src/app/App.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 4
