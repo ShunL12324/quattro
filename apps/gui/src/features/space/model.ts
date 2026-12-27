@@ -8,7 +8,6 @@ import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../
 import { floorThreads } from "../office/band/who";
 import { doing } from "../office/seats";
 import { currentAction, subject, waitingText } from "../runs/format";
-import { looksOf } from "./looks";
 
 export interface Job {
   id: number;
@@ -34,7 +33,7 @@ export interface Job {
 }
 export interface One {
   name: string;
-  /** Their look (looks.ts). */
+  /** Who they look like (design/figures.ts). */
   figure: string;
   does: "work" | "wait" | "stuck" | "ask" | "free";
   /** Since when; "" when nobody knows. */
@@ -111,9 +110,8 @@ const bare = (g: Group): Standing =>
 const strength = ({ does }: One) => (does === "free" ? 0 : does === "wait" ? 1 : 2);
 
 export function modelOf(s: Read, project: number, forms: Record<string, string>, here: number | null): Model {
-  const looks = looksOf(forms);
   const threads = floorThreads(s.groups, project, here);
-  let zones = threads.map((g) => zoneOf(g, s, looks));
+  let zones = threads.map((g) => zoneOf(g, s, forms));
   // everybody is where they do something; only who does nothing anywhere rests at their task
   const most = new Map<string, number>();
   for (const z of zones)
@@ -133,7 +131,7 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
   for (const z of zones) {
     const owner = threads.find((g) => g.id === z.id)?.work?.owner;
     if (!owner || !z.goal || zones.some((o) => o.people.some((p) => p.one.name === owner))) continue;
-    z.people.push({ one: { name: owner, figure: looks[owner] ?? owner, does: "free", since: "" }, at: null });
+    z.people.push({ one: { name: owner, figure: forms[owner] ?? owner, does: "free", since: "" }, at: null });
   }
   for (const z of zones) {
     const top = Math.max(...z.people.map(({ one }) => strength(one)));
@@ -159,7 +157,7 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
   };
 }
 
-function zoneOf(g: Group, s: Read, looks: Record<string, string>): Zone {
+function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
   const home = g.project === undefined;
   const members = s.members[g.id] ?? [];
   const asks = s.asks[g.id] ?? [];
@@ -177,7 +175,7 @@ function zoneOf(g: Group, s: Read, looks: Record<string, string>): Zone {
       .sort((a, b) => Number(isHanded(a)) - Number(isHanded(b)) || b.updated_at.localeCompare(a.updated_at));
     const person = (does: One["does"], at: number | null | undefined, since?: string | null) =>
       people.push({
-        one: { name: m.name, figure: looks[m.name] ?? m.name, does, since: since ?? "" },
+        one: { name: m.name, figure: forms[m.name] ?? m.name, does, since: since ?? "" },
         at: at ?? null,
       });
     const leaf = (id: number | null | undefined) => leaves.find((c) => c.id === id && c.status !== "done")?.id;

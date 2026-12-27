@@ -594,7 +594,6 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'figure'")?.exists([])? {
         conn.execute_batch("ALTER TABLE members ADD COLUMN figure TEXT NOT NULL DEFAULT '';")?;
     }
-    figures::fill(conn)?;
     // version 2: every project has threads. Only an older version still reads the column
     if version < 2 {
         conn.execute_batch("UPDATE groups SET threads = 1 WHERE project IS NULL; PRAGMA user_version = 2;")?;
@@ -621,6 +620,7 @@ fn migrate(conn: &Connection) -> Result<()> {
         )?;
         tx.commit()?;
     }
+    figures::upgrade(conn, version)?; // version 5
     // leads once got a default role written in (the app's "负责人", or the daemon's English
     // description); a lead's role is now empty unless someone gave it one, and the app names it
     conn.execute(
@@ -733,6 +733,9 @@ pub struct MessageExtra {
     /// A system notice's code and values (set by the daemon only, never read from a request).
     #[serde(skip)]
     pub meta: Option<serde_json::Value>,
+    /// The scheduled wake this notice consumes along with its inbox delivery.
+    #[serde(skip)]
+    pub wakeup: Option<i64>,
     /// A note for the members it names only (crate::alerts): kind `note`, never shown in the app.
     #[serde(skip)]
     pub note: bool,
@@ -1698,6 +1701,13 @@ impl Store {
         let sql = format!("SELECT * FROM wakeups WHERE group_id NOT IN ({}) ORDER BY id", threads::ASLEEP);
         let mut st = self.conn.prepare(&sql)?;
         Ok(st.query_map([], crate::wakeups::row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Claim the wake until its notice and deliveries commit. A posting error restores it.
+    pub(crate) fn begin_wakeup(&self, id: i64) -> Result<rusqlite::Transaction<'_>> {
+        let tx = self.conn.unchecked_transaction()?;
+        anyhow::ensure!(self.delete_wakeup(id)?, "wake-up #{id} already fired or cancelled");
+        Ok(tx)
     }
 
     pub fn delete_wakeup(&self, id: i64) -> Result<bool> {

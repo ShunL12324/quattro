@@ -13,7 +13,7 @@ describe("who has which figure", () => {
   // (the daemon's own test, store/figures.rs, has this list too: it took over these faces)
   it("chooses them as the daemon does, for a daemon that keeps none", () => {
     expect(Object.values(formsFor(team())).join(" ")).toBe(
-      "lin dawei fang tao jun xiaoyu mei bo rui chen hao yan rui tao",
+      "lin dawei fang tao jun xiaoyu mei bo rui chen hao yan axolotl flower",
     );
   });
 

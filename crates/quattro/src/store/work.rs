@@ -111,7 +111,7 @@ impl Store {
     pub fn set_work(&self, thread: i64, goal: Option<&str>, after: Option<&[i64]>, owner: Option<i64>) -> Result<()> {
         self.atomic(|| {
             if self.group(thread)?.project.is_none() {
-                bail!("only a thread has a goal and an owner: this is Headquarters");
+                bail!("only a thread has a goal and an owner of its own: this is the Main thread");
             }
             if let Some(goal) = goal {
                 self.set_goal(thread, goal)?;
