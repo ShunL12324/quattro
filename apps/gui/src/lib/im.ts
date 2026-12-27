@@ -1,13 +1,12 @@
 // IM channels on the app side: the language they speak in follows the app's, so what the channel
 // says itself (command replies, labels) reads like the app.
 import i18n, { currentLocale, tDynamic } from "../i18n";
-import type { Api } from "./api";
-import { getState } from "./store";
+import type { Api, ImStatus } from "./api";
 
 /** Tells every channel the app's language. */
-export function syncImLang(api: Api) {
+export function syncImLang(api: Api, channels: readonly ImStatus[]) {
   const lang = currentLocale();
-  for (const ch of getState().im) {
+  for (const ch of channels) {
     if (ch.lang !== lang) void api.imLang(ch.id, lang).catch(() => undefined);
   }
 }
@@ -15,12 +14,13 @@ export function syncImLang(api: Api) {
 let listening = false;
 
 /** Keeps the channels' language in step with the app's (once per app run). */
-export function followAppLanguage() {
+export function followAppLanguage(read: () => { api: Api | null; im: ImStatus[] }) {
   if (listening) return;
   listening = true;
   i18n.on("languageChanged", () => {
-    const api = getState().api;
-    if (api) syncImLang(api);
+    // A restart can replace both the client and the channels after this listener is installed.
+    const { api, im } = read();
+    if (api) syncImLang(api, im);
   });
 }
 
