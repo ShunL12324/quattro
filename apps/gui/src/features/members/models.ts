@@ -68,22 +68,59 @@ function listOf(host: number | null, engine: Engine) {
 // which engines can run on each computer; an engine that is not installed is neither fetched nor
 // offered as if it were
 const status = new Map<number | null, EngineStatus[]>();
-const statusAsked = new Set<number | null>();
+const statusLoaded = new Map<number | null, string>();
+const statusPending = new Map<number | null, { key: string; seq: number; req: Promise<void> }>();
+const statusSeq = new Map<number | null, number>();
 const statusListeners = new Set<() => void>();
+const apiIds = new WeakMap<Api, number>();
+let nextApiId = 1;
+const apiId = (api: Api) => {
+  let id = apiIds.get(api);
+  if (!id) apiIds.set(api, (id = nextApiId++));
+  return id;
+};
 const NO_STATUS: EngineStatus[] = [];
-async function loadStatus(api: Api, host: number | null = null) {
-  statusAsked.add(host);
-  const list = await api.engines(host).catch(() => status.get(host) ?? NO_STATUS);
-  status.set(host, list);
-  statusListeners.forEach((l) => l());
+
+async function loadStatus(api: Api, host: number | null = null, key?: string) {
+  if (key !== undefined) {
+    const pending = statusPending.get(host);
+    if (pending?.key === key) return pending.req;
+  }
+  const seq = (statusSeq.get(host) ?? 0) + 1;
+  statusSeq.set(host, seq);
+  const req = (async () => {
+    try {
+      const list = await api.engines(host);
+      if (statusSeq.get(host) !== seq) return;
+      status.set(host, list);
+      if (key !== undefined) statusLoaded.set(host, key);
+      statusListeners.forEach((l) => l());
+    } catch {
+      // Leave statusLoaded unset so a later mount or host reconnect retries.
+    } finally {
+      if (statusPending.get(host)?.seq === seq) statusPending.delete(host);
+    }
+  })();
+  if (key !== undefined) statusPending.set(host, { key, seq, req });
+  return req;
 }
+
 export function useEngineStatus(): EngineStatus[] {
   const host = useContext(MachineContext);
   const api = useStore((s) => s.api);
+  const hostState = useStore((s) => (host === null ? "online" : (s.hosts.find((h) => h.id === host)?.state ?? null)));
+  const hostSince = useStore((s) => (host === null ? "" : (s.hosts.find((h) => h.id === host)?.since ?? "")));
   useEffect(() => {
-    // this computer's is loaded at launch (prefetchModels); a paired one's when first needed
-    if (api && host !== null && !statusAsked.has(host)) void loadStatus(api, host);
-  }, [api, host]);
+    // this computer's is loaded at launch (prefetchModels); a paired one's when first needed,
+    // and again after a failed attempt or when that computer comes back online
+    if (!api || host === null) return;
+    if (hostState !== null && hostState !== "online") {
+      statusLoaded.delete(host);
+      return;
+    }
+    const key = `${apiId(api)}:${hostState ?? ""}:${hostSince}`;
+    if (statusLoaded.get(host) !== key) void loadStatus(api, host, key);
+  }, [api, host, hostState, hostSince]);
   return useSyncExternalStore(
     (l) => {
       statusListeners.add(l);
