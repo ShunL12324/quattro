@@ -75,7 +75,7 @@ describe("showWaiting on Windows", () => {
 
   it("orders overlay writes and skips superseded intermediate counts", async () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-    const firstWrite = deferred<void>();
+    const firstWrite = deferred<undefined>();
     setOverlayIcon.mockReturnValueOnce(firstWrite.promise).mockResolvedValue(undefined);
 
     const { showWaiting } = await import("./attention");
@@ -89,7 +89,7 @@ describe("showWaiting on Windows", () => {
     await Promise.resolve();
     expect(setOverlayIcon).toHaveBeenCalledTimes(1);
 
-    firstWrite.resolve();
+    firstWrite.resolve(undefined);
     await Promise.all([p1, p2, p3]);
 
     // Count 2 was skipped; final write is the clear (undefined).

@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Api, ApiError, type RemoteHost, remoteKey, type Run } from "../../lib/api";
 import { useRun } from "./runs";
 
-type MockState = {
+interface MockState {
   api: Api | null;
   connected: boolean | null;
   hosts: RemoteHost[];
   liveRuns: Record<string, Run>;
-};
+}
 
 const { getMockState, setMockState, subscribeMock } = vi.hoisted(() => {
   let state: MockState = { api: null, connected: true, hosts: [], liveRuns: {} };

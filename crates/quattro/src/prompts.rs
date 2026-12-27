@@ -584,7 +584,7 @@ mod tests {
     fn daemon_strings_are_english() {
         // (file, text on the line, why)
         const ALLOWED: &[(&str, &str, &str)] = &[
-            ("store.rs", "\u{8d1f}\u{8d23}\u{4eba}", "migration: clears an old default lead role"),
+            ("store/schema.rs", "\u{8d1f}\u{8d23}\u{4eba}", "migration: clears an old default lead role"),
             ("asides.rs", "\u{5b8c}\u{6210}", "words read, not said: a member's bare 'done'"),
         ];
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

@@ -18,10 +18,13 @@ use std::time::Duration;
 use anyhow::Result;
 use serde_json::{Value, json};
 
+use super::Target;
 use super::channel::Channel;
+use super::inbox::{Sent, option_letter, picks};
+use super::login::emit_status;
+use super::outbox::{MAX_MEDIA, Pushed, can_push, compose, send_with_media};
 use super::text::Words;
 use super::threads::{note, went_on};
-use super::{Pushed, Sent, Target, can_push, compose, emit_status, send_with_media};
 use crate::app::App;
 use crate::model::{Member, Message};
 use crate::remote::guest::{self, HostApi};
@@ -160,8 +163,8 @@ pub(super) async fn deliver(
     }
     let mut choice = None;
     if about.is_none()
-        && super::option_letter(text).is_some()
-        && let Some((ask, letter, rest)) = super::picks(&open_asks(api, f.group).await?, reply, text)
+        && option_letter(text).is_some()
+        && let Some((ask, letter, rest)) = picks(&open_asks(api, f.group).await?, reply, text)
     {
         body["reply_to"] = json!(ask);
         body["choice"] = json!(letter);
@@ -332,7 +335,7 @@ fn refs(m: &Message) -> Vec<(String, String)> {
     out
 }
 
-/// The messages' files fetched into a folder of their own (up to [`super::MAX_MEDIA`] that fit the
+/// The messages' files fetched into a folder of their own (up to [`MAX_MEDIA`] that fit the
 /// channel): the files, how many were left out, and the folder to remove after.
 async fn fetch_media(
     app: &App,
@@ -348,7 +351,7 @@ async fn fetch_media(
     let dir = app.cfg.home.join("im-media").join(format!("{}-{}", f.host, super::now_ms()));
     let mut files = vec![];
     for (i, (query, name)) in all.iter().enumerate() {
-        if files.len() == super::MAX_MEDIA {
+        if files.len() == MAX_MEDIA {
             break;
         }
         let Ok(Some(bytes)) = api.bytes(&format!("/groups/{}/attachments?{query}", f.group), max).await else {
