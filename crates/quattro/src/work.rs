@@ -30,6 +30,7 @@ use crate::model::{
 };
 use crate::outcome::Tick;
 use crate::store::{CardPatch, MessageExtra, Store};
+use crate::tasks::CardStatus;
 
 /// How long a plain sentence waits for something else to wake its member.
 pub const HELD: Duration = Duration::from_secs(600);
@@ -94,8 +95,8 @@ pub fn plan(
                     AtHand::One(id) => Some(id),
                     AtHand::Several => None,
                     AtHand::Nothing => {
-                        let handed_in = only_one(&cards, sender, |c| c.status == "doing");
-                        let first = handed_in.or_else(|| only_one(&cards, sender, |c| c.status == "todo"));
+                        let handed_in = only_one(&cards, sender, |c| c.status == CardStatus::Doing);
+                        let first = handed_in.or_else(|| only_one(&cards, sender, |c| c.status == CardStatus::Todo));
                         first.filter(|(_, only)| *only).map(|(id, _)| id)
                     }
                 };
@@ -105,7 +106,7 @@ pub fn plan(
                 if c.assignee.as_deref() != Some(sender) {
                     bail!("#card-{id} is not yours: {}", c.assignee.as_deref().unwrap_or("nobody has it"));
                 }
-                if c.status == "done" {
+                if c.status == CardStatus::Done {
                     bail!("#card-{id} is done already");
                 }
             }
@@ -175,7 +176,7 @@ enum AtHand {
 
 /// Of their cards in progress and not handed in: the only one, or the one their turn works on.
 fn at_hand(db: &Store, group: i64, cards: &[Card], who: &str) -> Result<AtHand> {
-    let open = |c: &Card| c.status == "doing" && !c.handed_in();
+    let open = |c: &Card| c.status == CardStatus::Doing && !c.handed_in();
     Ok(match only_one(cards, who, open) {
         None => AtHand::Nothing,
         Some((id, true)) => AtHand::One(id),
@@ -212,8 +213,8 @@ pub fn tick(db: &Store, group: i64, by: &str, card: Option<i64>, tick: &Tick) ->
     };
     let mut card = db.tick(group, id, tick)?;
     let begun = !tick.off && !tick.points.is_empty() && card.assignee.as_deref() == Some(by);
-    if begun && card.status == "todo" && card.children.is_empty() {
-        let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+    if begun && card.status == CardStatus::Todo && card.children.is_empty() {
+        let doing = CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
         card = db.update_card(group, id, &doing)?;
     }
     db.turn_does(group, by, &card, true)?;
@@ -243,8 +244,8 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
     let Some((id, open)) = plan.card else { return Ok(None) };
     if matches!(open, Some(SaidKind::Finished | SaidKind::SentBack)) {
         let c = db.card(message.group_id, id)?;
-        if c.status != "doing" && c.children.is_empty() {
-            let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+        if c.status != CardStatus::Doing && c.children.is_empty() {
+            let doing = CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
             db.update_card(message.group_id, id, &doing)?;
         }
         let result = (open == Some(SaidKind::Finished)).then(|| CardResult {
@@ -640,7 +641,7 @@ impl App {
             let own: HashSet<i64>;
             {
                 let db = self.db();
-                own = db.cards_light(p.id)?.iter().filter(|c| c.status != "done").map(|c| c.id).collect();
+                own = db.cards_light(p.id)?.iter().filter(|c| c.status != CardStatus::Done).map(|c| c.id).collect();
                 for (id, title, w) in db.work_told(&p, true)? {
                     let cards: HashSet<i64> = db.cards_light(id)?.iter().map(|c| c.id).collect();
                     if !cards.is_empty() {
@@ -1016,7 +1017,7 @@ mod tests {
         let id = d.app.create_card(d.thread, "kai", "Links", "", Some("mira"), None, &[]).unwrap().id;
         let result = || d.app.db().card(d.thread, id).unwrap().result;
         let moved = |status: &str| {
-            let to = CardPatch { status: Some(status.into()), ..Default::default() };
+            let to = CardPatch { status: Some(status.to_owned().into()), ..Default::default() };
             d.app.update_card(d.thread, "kai", id, to).unwrap();
         };
         let line = format!("The links work{}.", ", also the long ones".repeat(9));
@@ -1045,7 +1046,7 @@ mod tests {
         let d = demo("tick");
         let add = |title: &str, body: &str| {
             let id = d.app.create_card(d.thread, "kai", title, body, Some("mira"), None, &[]).unwrap().id;
-            let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+            let doing = CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
             d.app.update_card(d.thread, "kai", id, doing).unwrap();
             id
         };
@@ -1112,7 +1113,7 @@ mod tests {
         d.quiet();
         let tick = |by: &str, card: Option<i64>, points: &[usize], off: bool, add: Option<&str>| {
             let t = Tick { points: points.to_vec(), off, add: add.map(Into::into) };
-            d.app.tick(d.thread, by, card, &t).map(|c| c.status)
+            d.app.tick(d.thread, by, card, &t).map(|c| c.status.to_string())
         };
         assert!(tick("mira", None, &[1], false, None).is_err(), "not begun: which one is not guessed");
         assert_eq!(tick("kai", Some(id), &[1], false, None).unwrap(), "todo", "somebody else");
@@ -1122,7 +1123,7 @@ mod tests {
         assert!(d.since().is_empty(), "wakes nobody");
         assert_eq!(tick("mira", None, &[2], false, None).unwrap(), "doing");
         // one that is done stays done
-        let done = CardPatch { status: Some("done".into()), ..Default::default() };
+        let done = CardPatch { status: Some(CardStatus::Done), ..Default::default() };
         d.app.update_card(d.thread, "kai", id, done).unwrap();
         assert_eq!(tick("mira", Some(id), &[3], false, None).unwrap(), "done");
     }
@@ -1184,7 +1185,7 @@ mod tests {
 
         // without a card named: the asker's one in progress
         let own = give(d.thread, "kai", "kai");
-        let doing = || CardPatch { status: Some("doing".into()), ..Default::default() };
+        let doing = || CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
         d.app.update_card(d.thread, "kai", own, doing()).unwrap();
         told();
         let q = ask(None).unwrap().id;
@@ -1218,7 +1219,11 @@ mod tests {
 
         d.step("mira", "done, in q/1", Finished, None, None).unwrap();
         assert_eq!((d.since(), open(card)), (vec!["kai".to_string()], Some(Finished)), "her one step");
-        assert_eq!(d.app.db().card(d.thread, card).unwrap().status, "doing", "the owner says when it is done");
+        assert_eq!(
+            d.app.db().card(d.thread, card).unwrap().status,
+            CardStatus::Doing,
+            "the owner says when it is done"
+        );
         assert!(d.step("june", "hm", SentBack, Some(card), None).is_err(), "only the owner");
         d.step("kai", "the last link is wrong", SentBack, Some(card), None).unwrap();
         assert_eq!((d.since(), open(card)), (vec!["mira".to_string()], Some(SentBack)));
@@ -1254,7 +1259,7 @@ mod tests {
                 let extra = MessageExtra { step: Some(said), ..Default::default() };
                 d.app.post(chat, by, "it is done", &extra).unwrap();
                 assert_eq!(d.since(), [answers], "who answers for the chat it is in");
-                let done = CardPatch { status: Some("done".into()), ..Default::default() };
+                let done = CardPatch { status: Some(CardStatus::Done), ..Default::default() };
                 d.app.update_card(chat, answers, id, done).unwrap();
                 d.quiet();
             }
@@ -1672,7 +1677,7 @@ mod tests {
 
         fn begun(&self, who: &str) -> i64 {
             let id = self.app.create_card(self.thread, "kai", "Links", "", Some(who), None, &[]).unwrap().id;
-            let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+            let doing = CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
             self.app.update_card(self.thread, who, id, doing).unwrap();
             self.quiet();
             id

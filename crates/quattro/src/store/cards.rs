@@ -9,6 +9,7 @@ use serde_json::json;
 use super::{MessageExtra, Store};
 use crate::coded::coded;
 use crate::model::{Card, CardUsage, Member, Message, Usage, now};
+use crate::tasks::CardStatus;
 
 /// A committed handoff to broadcast and, when the assignee is running, deliver live.
 pub struct CardHandoff {
@@ -21,6 +22,7 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
     let body: String = r.get("body")?;
     let ticks: Option<String> = r.get("ticks")?;
     let ticks = ticks.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let status = CardStatus::from(r.get::<_, String>("status")?);
     Ok(Card {
         id: r.get("id")?,
         group_id: r.get("group_id")?,
@@ -30,11 +32,11 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         result: r.get::<_, Option<String>>("result")?.and_then(|o| serde_json::from_str(&o).ok()),
         body,
         body_left_out: false,
-        status: r.get("status")?,
         flags: r.get::<_, String>("flags")?.split(',').filter(|f| !f.is_empty()).map(String::from).collect(),
         open: r.get::<_, Option<String>>("open")?.and_then(|o| serde_json::from_str(&o).ok()),
         // (an earlier version of Quattro takes a card up again without clearing it)
-        dropped: r.get::<_, Option<String>>("dropped")?.filter(|_| r.get("status").is_ok_and(|s: String| s == "done")),
+        dropped: r.get::<_, Option<String>>("dropped")?.filter(|_| status == CardStatus::Done),
+        status,
         asks: None,
         assignee: r.get("assignee")?,
         created_by: r.get("created_by")?,
@@ -56,7 +58,7 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
 pub struct CardPatch {
     pub title: Option<String>,
     pub body: Option<String>,
-    pub status: Option<String>,
+    pub status: Option<CardStatus>,
     /// Replaces the whole flag set.
     pub flags: Option<Vec<String>>,
     /// `Some("")` unassigns.
@@ -74,22 +76,6 @@ pub struct CardPatch {
     /// … and what Quattro knows about the work, in a few lines (crate::facts).
     #[serde(skip)]
     pub facts: Vec<String>,
-}
-
-/// A parent's status, from its children's: all done → done; any started (doing or done) → doing;
-/// otherwise todo.
-fn derived_status<'a>(children: impl IntoIterator<Item = &'a str>) -> &'static str {
-    let (mut n, mut done, mut started) = (0, 0, false);
-    for s in children {
-        n += 1;
-        done += usize::from(s == "done");
-        started |= s != "todo";
-    }
-    match () {
-        _ if n > 0 && done == n => "done",
-        _ if started => "doing",
-        _ => "todo",
-    }
 }
 
 /// Whether `to` can be reached from `from` along `edges` (a → b: a waits on b, or a is the
@@ -126,19 +112,20 @@ impl Store {
              FROM cards WHERE group_id = ? ORDER BY id",
         )?;
         let mut cards: Vec<Card> = st.query_map([group_id], card_row)?.collect::<rusqlite::Result<_>>()?;
-        for c in cards.iter_mut().filter(|c| light && c.status == "done") {
+        for c in cards.iter_mut().filter(|c| light && c.status == CardStatus::Done) {
             c.body.clear();
             c.body_left_out = true;
         }
         let asks = self.asked_cards(group_id)?;
         let deps = self.deps(group_id)?;
-        let status: HashMap<i64, String> = cards.iter().map(|c| (c.id, c.status.clone())).collect();
+        let status: HashMap<i64, CardStatus> = cards.iter().map(|c| (c.id, c.status.clone())).collect();
         let parents: Vec<(i64, i64)> = cards.iter().filter_map(|c| Some((c.parent?, c.id))).collect();
         for c in &mut cards {
             c.asks = asks.get(&c.id).copied();
             c.children = parents.iter().filter(|(p, _)| *p == c.id).map(|(_, k)| *k).collect();
             c.after = deps.iter().filter(|(x, _)| *x == c.id).map(|(_, a)| *a).collect();
-            c.waiting_on = c.after.iter().copied().filter(|a| status.get(a).is_some_and(|s| s != "done")).collect();
+            c.waiting_on =
+                c.after.iter().copied().filter(|a| status.get(a).is_some_and(|s| *s != CardStatus::Done)).collect();
             c.unblocks = deps.iter().filter(|(_, a)| *a == c.id).map(|(x, _)| *x).collect();
         }
         // what the turns on each card used; a parent's adds its subtasks'
@@ -274,10 +261,9 @@ impl Store {
             self.drop_card(&cards, card, reason)?;
             return self.derive_parents(group_id);
         }
-        if let Some(s) = &p.status
-            && !crate::model::CARD_STATUSES.contains(&s.as_str())
-        {
-            bail!("unknown status {s:?} (use {})", crate::model::CARD_STATUSES.join(", "));
+        if let Some(CardStatus::Unknown(s)) = &p.status {
+            let stages = CardStatus::ALL.each_ref().map(CardStatus::as_str).join(", ");
+            bail!("unknown status {s:?} (use {stages})");
         }
         if let Some(fs) = &p.flags
             && let Some(bad) = fs.iter().find(|f| !crate::model::CARD_FLAGS.contains(&f.as_str()))
@@ -324,7 +310,7 @@ impl Store {
         }
 
         // Finishing a card settles everything that was pending on it.
-        let flags = if p.status.as_deref() == Some("done") {
+        let flags = if p.status == Some(CardStatus::Done) {
             Some(String::new())
         } else {
             p.flags.as_ref().map(|fs| fs.join(","))
@@ -332,12 +318,12 @@ impl Store {
         if let Some(f) = flags {
             self.conn.execute("UPDATE cards SET flags = ? WHERE id = ?", params![f, id])?;
         }
-        if p.status.as_deref() == Some("done") {
+        if p.status == Some(CardStatus::Done) {
             self.conn.execute("UPDATE cards SET open = NULL WHERE id = ?", [id])?;
         } else if p.status.is_some() {
             self.conn.execute("UPDATE cards SET dropped = NULL WHERE id = ?", [id])?;
         }
-        if p.status.as_deref().is_some_and(|s| s != "done" && s != card.status) {
+        if p.status.as_ref().is_some_and(|s| *s != CardStatus::Done && *s != card.status) {
             self.set_card_result(id, None)?;
         }
         let body = p.body.as_deref().map(|b| crate::outcome::keep(&card.checkpoints, b));
@@ -347,7 +333,7 @@ impl Store {
         let fields: [(&str, Option<Option<&str>>); 4] = [
             ("title", p.title.as_deref().map(Some)),
             ("body", body.as_deref().map(Some)),
-            ("status", p.status.as_deref().map(Some)),
+            ("status", p.status.as_ref().map(|s| Some(s.as_str()))),
             ("assignee", p.assignee.as_deref().map(|a| Some(a).filter(|a| !a.is_empty()))),
         ];
         for (col, value) in fields {
@@ -379,18 +365,18 @@ impl Store {
         let cards = self.cards(group_id)?;
         for c in cards.iter().filter(|c| !c.children.is_empty()) {
             let children: Vec<&Card> = cards.iter().filter(|k| k.parent == Some(c.id)).collect();
-            let status = derived_status(children.iter().map(|k| k.status.as_str()));
+            let status = CardStatus::parent_of(children.iter().map(|k| &k.status));
             // given up, not finished, when all of them were, or when it was dropped itself
             let all = children[0].dropped.as_ref().filter(|_| children.iter().all(|k| k.dropped.is_some()));
-            let dropped = all.or(c.dropped.as_ref()).filter(|_| status == "done");
+            let dropped = all.or(c.dropped.as_ref()).filter(|_| status == CardStatus::Done);
             if status != c.status || dropped.is_some() != c.dropped.is_some() {
                 // a finished parent settles its flags too, as any finished card
-                let flags = if status == "done" { String::new() } else { c.flags.join(",") };
+                let flags = if status == CardStatus::Done { String::new() } else { c.flags.join(",") };
                 self.conn.execute(
                     "UPDATE cards SET status = ?1, flags = ?2, updated_at = ?3, since = ?3, dropped = ?5 WHERE id = ?4",
-                    params![status, flags, now(), c.id, dropped],
+                    params![status.as_str(), flags, now(), c.id, dropped],
                 )?;
-                if c.status == "done" && status != "done" {
+                if c.status == CardStatus::Done && status != CardStatus::Done {
                     self.set_card_result(c.id, None)?;
                 }
                 if dropped.is_some() {
@@ -458,13 +444,19 @@ mod tests {
             .update_card(
                 g.id,
                 c.id,
-                &CardPatch { status: Some("doing".into()), assignee: Some("".into()), ..Default::default() },
+                &CardPatch { status: Some(CardStatus::Doing), assignee: Some("".into()), ..Default::default() },
             )
             .unwrap();
-        assert_eq!(c.status, "doing");
+        assert_eq!(c.status, CardStatus::Doing);
         assert_eq!(c.assignee, None);
-        assert!(s.update_card(g.id, c.id, &CardPatch { status: Some("nope".into()), ..Default::default() }).is_err());
-        assert!(s.update_card(g.id, c.id, &CardPatch { status: Some("review".into()), ..Default::default() }).is_err());
+        assert!(
+            s.update_card(g.id, c.id, &CardPatch { status: Some("nope".to_owned().into()), ..Default::default() })
+                .is_err()
+        );
+        assert!(
+            s.update_card(g.id, c.id, &CardPatch { status: Some("review".to_owned().into()), ..Default::default() })
+                .is_err()
+        );
         let c = s
             .update_card(
                 g.id,
@@ -476,7 +468,7 @@ mod tests {
         assert!(
             s.update_card(g.id, c.id, &CardPatch { flags: Some(vec!["late".into()]), ..Default::default() }).is_err()
         );
-        let c = s.update_card(g.id, c.id, &CardPatch { status: Some("done".into()), ..Default::default() }).unwrap();
+        let c = s.update_card(g.id, c.id, &CardPatch { status: Some(CardStatus::Done), ..Default::default() }).unwrap();
         assert!(c.flags.is_empty());
     }
 
@@ -485,7 +477,7 @@ mod tests {
     }
 
     fn mv(s: &Store, g: &Group, id: i64, status: &str) -> Result<Card> {
-        s.update_card(g.id, id, &CardPatch { status: Some(status.into()), ..Default::default() })
+        s.update_card(g.id, id, &CardPatch { status: Some(status.to_owned().into()), ..Default::default() })
     }
 
     #[test]
@@ -497,22 +489,22 @@ mod tests {
         let card = |id| s.card(g.id, id).unwrap();
         assert_eq!(card(p.id).children, [a.id, b.id]);
         assert_eq!(card(a.id).parent, Some(p.id));
-        assert_eq!(card(p.id).status, "todo");
+        assert_eq!(card(p.id).status, CardStatus::Todo);
         mv(&s, &g, a.id, "doing").unwrap();
-        assert_eq!(card(p.id).status, "doing");
+        assert_eq!(card(p.id).status, CardStatus::Doing);
         mv(&s, &g, a.id, "done").unwrap();
-        assert_eq!(card(p.id).status, "doing", "one of two done: started");
+        assert_eq!(card(p.id).status, CardStatus::Doing, "one of two done: started");
         mv(&s, &g, b.id, "done").unwrap();
-        assert_eq!(card(p.id).status, "done");
+        assert_eq!(card(p.id).status, CardStatus::Done);
         mv(&s, &g, b.id, "doing").unwrap();
-        assert_eq!(card(p.id).status, "doing", "a subtask reopened reopens its parent");
+        assert_eq!(card(p.id).status, CardStatus::Doing, "a subtask reopened reopens its parent");
         // never by hand
         assert_eq!(code(mv(&s, &g, p.id, "done").unwrap_err()), Some("card_parent_derived"));
         // a subtask taken out: the parent follows the ones left
         let none = CardPatch { parent: Some(0), ..Default::default() };
         assert_eq!(s.update_card(g.id, b.id, &none).unwrap().parent, None);
-        assert_eq!(card(p.id).status, "done");
-        assert_eq!(derived_status(["todo", "todo"]), "todo");
+        assert_eq!(card(p.id).status, CardStatus::Done);
+        assert_eq!(CardStatus::parent_of([&CardStatus::Todo, &CardStatus::Todo]), CardStatus::Todo);
     }
 
     #[test]
@@ -563,7 +555,7 @@ mod tests {
         assert!(lines[0].starts_with(&start), "{lines:?}");
         // only a new stage or another assignee counts for `since`
         s.conn.execute("UPDATE cards SET since = 'then'", []).unwrap();
-        let renamed = CardPatch { title: Some("a2".into()), status: Some("todo".into()), ..Default::default() };
+        let renamed = CardPatch { title: Some("a2".into()), status: Some(CardStatus::Todo), ..Default::default() };
         assert_eq!(s.update_card(g.id, a.id, &renamed).unwrap().since.as_deref(), Some("then"));
         assert_ne!(mv(&s, &g, a.id, "done").unwrap().since.as_deref(), Some("then"));
         assert!(s.card(g.id, b.id).unwrap().waiting_on.is_empty());

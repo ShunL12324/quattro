@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use crate::model::{BOSS, Card, Group, Member, Message, Said, SaidKind, ThreadWork};
+use crate::tasks::CardStatus;
 
 const PLAYBOOK: &str = include_str!("../prompts/playbook.md");
 /// What an owner and the lead share: about the boss, other projects, IM channels and the board.
@@ -260,12 +261,12 @@ pub fn open_as(kind: SaidKind) -> &'static str {
 /// How many of a card's subtasks are finished, and of how many (those dropped are in neither).
 pub fn subtasks(c: &Card, all: &[Card]) -> (usize, usize) {
     let of: Vec<&Card> = all.iter().filter(|k| c.children.contains(&k.id) && k.dropped.is_none()).collect();
-    (of.iter().filter(|k| k.status == "done").count(), of.len())
+    (of.iter().filter(|k| k.status == CardStatus::Done).count(), of.len())
 }
 
 /// The stage a card is in, as it is shown: one given up is not done.
 pub fn stage(c: &Card) -> &str {
-    if c.dropped.is_some() { "dropped" } else { &c.status }
+    if c.dropped.is_some() { "dropped" } else { c.status.as_str() }
 }
 
 /// `#card-N [status +flags] title (assignee)`.
@@ -313,7 +314,9 @@ pub fn not_linked(c: &Card, all: &[Card]) -> Option<String> {
     let linked = [reach(|x| &x.after), reach(|x| &x.unblocks)].concat();
     let named: Vec<&Card> = all
         .iter()
-        .filter(|x| x.status != "done" && !linked.contains(&x.id) && c.parent != Some(x.id) && x.parent != Some(c.id))
+        .filter(|x| {
+            x.status != CardStatus::Done && !linked.contains(&x.id) && c.parent != Some(x.id) && x.parent != Some(c.id)
+        })
         .filter(|x| [&c.title, &c.body].iter().any(|t| crate::fork::names_card(t, x.id)))
         .collect();
     if named.is_empty() {

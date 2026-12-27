@@ -7,6 +7,7 @@ use super::App;
 use crate::coded::coded;
 use crate::model::{BOSS, Card, Event};
 use crate::store::{CardPatch, Store};
+use crate::tasks::CardStatus;
 
 impl App {
     #[allow(clippy::too_many_arguments)]
@@ -55,7 +56,7 @@ impl App {
             self.require_planner(group_id, by)?;
         }
         let before = self.db().card(group_id, id)?;
-        let member_closing = patch.status.as_deref() == Some("done") && by != BOSS && by != lead;
+        let member_closing = patch.status == Some(CardStatus::Done) && by != BOSS && by != lead;
         let check_owner = |card: &Card| -> Result<()> {
             if card.assignee.as_deref() != Some(by) {
                 return Err(coded(
@@ -66,7 +67,7 @@ impl App {
             }
             Ok(())
         };
-        if member_closing && before.status != "done" {
+        if member_closing && before.status != CardStatus::Done {
             check_owner(&before)?;
             let cwd = self.db().group(group_id)?.cwd;
             if let Some(branch) = crate::facts::unmerged(std::path::Path::new(&cwd), id)? {
@@ -82,9 +83,9 @@ impl App {
         }
         let (before, card) = self.change_cards(group_id, by, |db| {
             let current = db.card(group_id, id)?;
-            if member_closing && current.status != "done" {
+            if member_closing && current.status != CardStatus::Done {
                 check_owner(&current)?;
-                if before.status == "done" {
+                if before.status == CardStatus::Done {
                     bail!("#card-{id} was reopened; try closing it again");
                 }
             }
@@ -95,7 +96,7 @@ impl App {
             && patch.assignee.is_some()
             && before.assignee.as_deref() != Some(to)
             && to != by
-            && card.status != "done"
+            && card.status != CardStatus::Done
         {
             let unfinished = crate::prompts::not_finished(&card, &self.db().cards(group_id)?);
             let mut notice = crate::coded::Notice::card_assigned_early(card.id, &card.title, to, unfinished);
@@ -104,8 +105,8 @@ impl App {
             }
             self.notify(group_id, notice, &[to]);
         } else if let Some(to) = card.assignee.as_deref()
-            && before.status == "done"
-            && card.status != "done"
+            && before.status == CardStatus::Done
+            && card.status != CardStatus::Done
             && to != by
         {
             self.notify(group_id, crate::coded::Notice::card_reopened(card.id, &card.title, to, by), &[to]);
@@ -113,12 +114,12 @@ impl App {
         if by != lead
             && before.assignee.as_deref() == Some(by)
             && card.assignee.as_deref() == Some(lead.as_str())
-            && card.status != "done"
+            && card.status != CardStatus::Done
         {
             self.emit(Event::HandedBack { group_id, card: card.id, member: by.into() });
         }
         // started while its assignee works: that turn works on it (its tokens count for the card)
-        if patch.status.as_deref() == Some("doing")
+        if patch.status == Some(CardStatus::Doing)
             && card.children.is_empty()
             && let Some(owner) = card.assignee.as_deref()
         {
@@ -160,8 +161,10 @@ impl App {
                 self.emit(Event::Card { group_id, card: c.clone() });
             }
         }
-        let finished: Vec<&Card> =
-            after.iter().filter(|c| c.status == "done" && old(c.id).is_some_and(|o| o.status != "done")).collect();
+        let finished: Vec<&Card> = after
+            .iter()
+            .filter(|c| c.status == CardStatus::Done && old(c.id).is_some_and(|o| o.status != CardStatus::Done))
+            .collect();
         // what the assignee still has running or registered (a card's own work, not its subtasks')
         if let (Some(app), Ok(_)) = (self.me.upgrade(), tokio::runtime::Handle::try_current()) {
             for done in finished.iter().filter(|c| c.children.is_empty()) {
@@ -172,7 +175,7 @@ impl App {
             }
         }
         for done in &finished {
-            let begun = old(done.id).is_some_and(|o| o.status == "doing");
+            let begun = old(done.id).is_some_and(|o| o.status == CardStatus::Doing);
             if let Some(reason) = &done.dropped {
                 if let Some(who) = done.assignee.as_deref().filter(|w| begun && done.children.is_empty() && *w != by) {
                     let notice = crate::coded::Notice::card_dropped(done.id, &done.title, who, by, reason);
@@ -187,11 +190,11 @@ impl App {
         for done in &finished {
             for c in after.iter().filter(|c| done.unblocks.contains(&c.id)) {
                 let was_waiting = old(c.id).is_some_and(|o| !o.waiting_on.is_empty());
-                if c.status == "done" || !c.waiting_on.is_empty() || !was_waiting || !freed.insert(c.id) {
+                if c.status == CardStatus::Done || !c.waiting_on.is_empty() || !was_waiting || !freed.insert(c.id) {
                     continue;
                 }
                 let who = c.assignee.as_deref();
-                if let Some(who) = who.filter(|_| c.status == "doing") {
+                if let Some(who) = who.filter(|_| c.status == CardStatus::Doing) {
                     // At work, or handed in: news. (A turn that ends with the card still open is
                     // reminded of it: Store::remind_ready.)
                     let busy = c.open.is_some()
@@ -237,7 +240,7 @@ mod tests {
             (g, kai, mira)
         };
         let card = |title: &str, after: &[i64]| app.create_card(g.id, "lead", title, "", None, None, after).unwrap();
-        let status = |s: &str| CardPatch { status: Some(s.into()), ..Default::default() };
+        let status = |s: &str| CardPatch { status: Some(s.to_owned().into()), ..Default::default() };
         let assign = |to: &str| CardPatch { assignee: Some(to.into()), ..Default::default() };
         let told = |m: &Member| {
             app.db()
@@ -253,7 +256,7 @@ mod tests {
         app.update_card(g.id, "kai", a.id, status("doing")).unwrap();
         let refused = app.update_card(g.id, "kai", a.id, status("done")).unwrap_err();
         assert!(format!("{refused:#}").contains("is not yours"), "{refused:#}");
-        assert_eq!(app.db().card(g.id, a.id).unwrap().status, "doing");
+        assert_eq!(app.db().card(g.id, a.id).unwrap().status, CardStatus::Doing);
         app.update_card(g.id, "lead", a.id, status("done")).unwrap();
         let b = card("b", &[]);
         app.update_card(g.id, BOSS, b.id, status("done")).unwrap();
@@ -261,7 +264,7 @@ mod tests {
         let parent = card("parent", &[]);
         let child = app.create_card(g.id, "lead", "child", "", None, Some(parent.id), &[]).unwrap();
         app.update_card(g.id, "lead", child.id, status("done")).unwrap();
-        assert_eq!(app.db().card(g.id, parent.id).unwrap().status, "done");
+        assert_eq!(app.db().card(g.id, parent.id).unwrap().status, CardStatus::Done);
 
         // reassigned: the new assignee is woken, once
         let c = card("c", &[]);
@@ -327,7 +330,11 @@ mod tests {
         };
         let c = app.create_card(g.id, "lead", "links", "", Some("kai"), None, &[]).unwrap();
         let change = |by: &str, status: &str, to: Option<&str>| {
-            let patch = CardPatch { status: Some(status.into()), assignee: to.map(Into::into), ..Default::default() };
+            let patch = CardPatch {
+                status: Some(status.to_owned().into()),
+                assignee: to.map(Into::into),
+                ..Default::default()
+            };
             app.update_card(g.id, by, c.id, patch).unwrap();
         };
         let told = |m: &Member, code: &str| {
@@ -364,7 +371,8 @@ mod tests {
     }
 
     fn set_status(app: &App, g: &Group, id: i64, status: &str) {
-        app.update_card(g.id, BOSS, id, CardPatch { status: Some(status.into()), ..Default::default() }).unwrap();
+        app.update_card(g.id, BOSS, id, CardPatch { status: Some(status.to_owned().into()), ..Default::default() })
+            .unwrap();
     }
 
     #[test]
@@ -446,7 +454,7 @@ mod tests {
         );
         assert!(woken_by(&app, &g, "lead").is_empty());
         set_status(&app, &g, k2.id, "done");
-        assert_eq!(app.db().card(g.id, p.id).unwrap().status, "done");
+        assert_eq!(app.db().card(g.id, p.id).unwrap().status, CardStatus::Done);
         assert_eq!(woken_by(&app, &g, "lead"), ["card_children_done"]);
         assert_eq!(woken_by(&app, &g, "kai")[3..], ["card_ready", "card_ready"], "then `next`");
         assert!(app.db().card(g.id, next.id).unwrap().waiting_on.is_empty());

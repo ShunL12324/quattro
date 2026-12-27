@@ -10,6 +10,7 @@ use crate::app::App;
 use crate::coded::Notice;
 use crate::model::{BOSS, Card, Group};
 use crate::store::kept_links;
+use crate::tasks::CardStatus;
 
 pub const HELP: &str = "\
 One line for each step, what is to be done indented below it:
@@ -204,7 +205,7 @@ fn read_line(head: &str, below: &str) -> Result<What, String> {
 /// The steps as they are, each a line that can be sent back. (`all`: also those closed, which
 /// Headquarters has by the hundred.)
 pub fn show(cards: &[Card], all: bool) -> String {
-    let steps = cards.iter().filter(|c| c.parent.is_none() && (all || c.status != "done"));
+    let steps = cards.iter().filter(|c| c.parent.is_none() && (all || c.status != CardStatus::Done));
     let text: String = steps.map(|c| line_of(c, cards) + "\n").collect();
     if text.is_empty() {
         "There are no steps yet. `quattro plan --help` shows how to write them.\n".into()
@@ -220,7 +221,7 @@ fn line_of(c: &Card, cards: &[Card]) -> String {
     let who = c.assignee.as_ref().map(|a| format!(" @{a}")).unwrap_or_default();
     let after = numbers(&kept_links(c, cards));
     let after = if after.is_empty() { after } else { format!(" after {after}") };
-    let mut state = vec![c.status.clone()];
+    let mut state = vec![c.status.to_string()];
     state.extend(c.flags.iter().cloned());
     state.extend(c.open.as_ref().map(|o| crate::prompts::open_as(o.kind).to_string()));
     if !c.children.is_empty() {
@@ -260,13 +261,13 @@ pub fn write(app: &Arc<App>, group: &Group, by: &str, text: &str) -> Result<Stri
     let now = |id: i64| after.iter().find(|c| c.id == id);
     let dropped: Vec<i64> = after
         .iter()
-        .filter(|c| c.dropped.is_some() && old(c.id).is_some_and(|o| o.status != "done"))
+        .filter(|c| c.dropped.is_some() && old(c.id).is_some_and(|o| o.status != CardStatus::Done))
         .map(|c| c.id)
         .collect();
 
     let mut woken = vec![];
     let mut freed = vec![];
-    for c in after.iter().filter(|c| c.status != "done" && c.children.is_empty()) {
+    for c in after.iter().filter(|c| c.status != CardStatus::Done && c.children.is_empty()) {
         let free = c.waiting_on.is_empty() && old(c.id).is_some_and(|o| !o.waiting_on.is_empty());
         if free {
             freed.push(c.id);
@@ -278,7 +279,7 @@ pub fn write(app: &Arc<App>, group: &Group, by: &str, text: &str) -> Result<Stri
             continue;
         }
         let given = old(c.id).is_none_or(|o| o.assignee != c.assignee);
-        let can_start = c.waiting_on.is_empty() && (given || (free && c.status == "todo"));
+        let can_start = c.waiting_on.is_empty() && (given || (free && c.status == CardStatus::Todo));
         if can_start || applied.early.contains(&c.id) {
             let unfinished = crate::prompts::not_finished(c, &after);
             // (woken while it still waits: only by `early`)
@@ -292,7 +293,7 @@ pub fn write(app: &Arc<App>, group: &Group, by: &str, text: &str) -> Result<Stri
         match who.filter(|_| woken.contains(&c.id)) {
             Some(who) => format!("@{who} is told"),
             None if !c.waiting_on.is_empty() => format!("waits for {}", numbers(&c.waiting_on)),
-            None if c.status != "todo" => c.status.clone(),
+            None if c.status != CardStatus::Todo => c.status.to_string(),
             None => format!("can start now{}", if who.is_none() { ", nobody has it yet" } else { "" }),
         }
     };
@@ -386,7 +387,7 @@ mod tests {
         }
 
         fn status(&self, title: &str, status: &str) {
-            let p = CardPatch { status: Some(status.into()), ..Default::default() };
+            let p = CardPatch { status: Some(status.to_owned().into()), ..Default::default() };
             self.app.update_card(self.g.id, "kai", self.card(title).id, p).unwrap();
         }
 

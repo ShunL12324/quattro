@@ -10,6 +10,7 @@ use serde_json::json;
 use super::{Store, reaches};
 use crate::desk::{Kept, Taken};
 use crate::model::{BOSS, CardOpen, CardResult, ContextUse, Group, Message, Note, Steps, ThreadWork, ToBoss, now};
+use crate::tasks::CardStatus;
 
 /// A merged task's checkout, still to be removed.
 #[derive(Debug, Clone)]
@@ -507,7 +508,7 @@ impl Store {
             bail!("these belong together with {}: take them along too, or unlink them first", list.join(", "));
         }
         let working: Vec<_> = self.members(from)?.into_iter().filter(|m| m.status == "working").collect();
-        for c in all.iter().filter(|c| goes(c.id) && c.status == "doing") {
+        for c in all.iter().filter(|c| goes(c.id) && c.status == CardStatus::Doing) {
             if let Some(m) = working.iter().find(|m| c.assignee.as_ref() == Some(&m.name)) {
                 bail!("{} is at work on #card-{} right now: take it along when that turn is over", m.name, c.id);
             }

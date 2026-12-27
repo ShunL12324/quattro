@@ -41,6 +41,7 @@ mod scheduler;
 mod served;
 mod settings_file;
 mod store;
+mod tasks;
 mod uploads;
 mod usage;
 mod user_path;
