@@ -5,7 +5,16 @@
 // opens a submenu, ArrowLeft or Esc closes only the submenu before closing the root menu; Tab
 // closes and returns focus to the trigger. Shift+F10 on the trigger opens it. Destructive items
 // still confirm through ui/Confirm.
-import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
@@ -67,7 +76,7 @@ export function Actions({
     "aria-keyshortcuts": "Shift+F10",
     ...tip(label),
     onClick: () => setOpen((was) => !was),
-    onKeyDown: (e: React.KeyboardEvent) => {
+    onKeyDown: (e: KeyboardEvent) => {
       if (e.shiftKey && e.key === "F10") {
         e.preventDefault();
         setOpen(true);
@@ -143,13 +152,62 @@ function renderTrailing(a: Action) {
       </kbd>
     );
   }
-  if (a.meta)
+  if (a.meta) {
     return (
       <span className="menu-meta">
         <span className="menu-note">{a.meta}</span>
       </span>
     );
+  }
   return <span aria-hidden="true" />;
+}
+
+function placeRootMenu(
+  pop: HTMLDivElement,
+  posX: number | undefined,
+  posY: number | undefined,
+  box: HTMLButtonElement | null,
+) {
+  const w = pop.offsetWidth;
+  const h = pop.offsetHeight;
+  if (posX !== undefined && posY !== undefined) {
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, posX)) + "px";
+    pop.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, posY)) + "px";
+    pop.toggleAttribute("data-above", posY > pop.offsetTop + h / 2);
+    return;
+  }
+  if (!box) return;
+  const r = box.getBoundingClientRect();
+  const panel = box.closest(".panel")?.getBoundingClientRect();
+  const x =
+    box.closest(".folder-actions")?.getBoundingClientRect().left ?? Math.max(panel ? panel.left + 8 : 8, r.right - w);
+  const y = r.bottom + h + 12 <= window.innerHeight ? r.bottom + 4 : r.top - h - 4;
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x)) + "px";
+  pop.style.top = Math.max(8, y) + "px";
+  pop.toggleAttribute("data-above", y < r.top);
+}
+
+function placeSubMenu(sub: HTMLDivElement, parentBtn: HTMLButtonElement, rootMenu: HTMLDivElement | null) {
+  const pr = parentBtn.getBoundingClientRect();
+  const mr = rootMenu?.getBoundingClientRect() ?? pr;
+  const w = sub.offsetWidth;
+  const h = sub.offsetHeight;
+  const gap = 8;
+  const fitsRight = mr.right + gap + w <= window.innerWidth - 8;
+  const reverse = !fitsRight && mr.left - gap - w >= 8;
+  sub.classList.toggle("reverse", reverse);
+  const left = reverse
+    ? Math.max(8, mr.left - gap - w)
+    : Math.max(8, Math.min(window.innerWidth - w - 8, mr.right + gap));
+  const top = Math.max(8, Math.min(window.innerHeight - h - 8, pr.top - 4));
+  sub.style.left = left + "px";
+  sub.style.top = top + "px";
+  const originY = Math.max(8, Math.min(h - 8, pr.top + pr.height / 2 - top));
+  sub.style.setProperty("--sub-origin", `${originY}px`);
+}
+
+function enabledMenuRows(container: HTMLDivElement | null): HTMLButtonElement[] {
+  return [...(container?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
 }
 
 function ActionMenuPop({
@@ -189,18 +247,15 @@ function ActionMenuPop({
     setSubId(null);
     onCloseRef.current(refocus);
   };
-
   const closeSub = (refocusParent = true) => {
     const parentId = subId;
     setSubId(null);
     if (refocusParent && parentId) itemRefs.current.get(parentId)?.focus({ preventScroll: true });
   };
-
   const openSub = (id: string, focusFirst: boolean) => {
     subFocusFirst.current = focusFirst;
     setSubId(id);
   };
-
   const run = (a: Action, viaKeyboard = false) => {
     if (a.disabled) return;
     if (a.children?.length) {
@@ -211,91 +266,17 @@ function ActionMenuPop({
     a.onSelect?.();
   };
 
-  const posX = pos?.x;
-  const posY = pos?.y;
+  useRootPopover({
+    menuRef: menu,
+    subMenuRef: subMenu,
+    triggerRef,
+    posX: pos?.x,
+    posY: pos?.y,
+    onDismiss: () => closeAll(false),
+  });
+  useSubPopover({ subOpen, subId, subMenuRef: subMenu, menuRef: menu, itemRefs, subFocusFirstRef: subFocusFirst });
 
-  // Position and open the root menu popover.
-  // Depend only on primitive anchor coordinates so parent re-renders with fresh callbacks or
-  // `items` arrays never re-run cleanup and hide the open menu under the user.
-  useLayoutEffect(() => {
-    const pop = menu.current;
-    if (!pop) return;
-    const box = triggerRef?.current;
-    if (posX === undefined && !box) return;
-    pop.showPopover();
-    const w = pop.offsetWidth;
-    const h = pop.offsetHeight;
-    if (posX !== undefined && posY !== undefined) {
-      pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, posX)) + "px";
-      pop.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, posY)) + "px";
-      pop.toggleAttribute("data-above", posY > pop.offsetTop + h / 2);
-    } else if (box) {
-      const r = box.getBoundingClientRect();
-      const panel = box.closest(".panel")?.getBoundingClientRect();
-      const x =
-        box.closest(".folder-actions")?.getBoundingClientRect().left ??
-        Math.max(panel ? panel.left + 8 : 8, r.right - w);
-      const y = r.bottom + h + 12 <= window.innerHeight ? r.bottom + 4 : r.top - h - 4;
-      pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x)) + "px";
-      pop.style.top = Math.max(8, y) + "px";
-      pop.toggleAttribute("data-above", y < r.top);
-    }
-    pop.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
-    const dismiss = () => {
-      setSubId(null);
-      onCloseRef.current(false);
-    };
-    window.addEventListener("resize", dismiss);
-    const scroll = (e: Event) => {
-      const target = e.target as Node;
-      if (menu.current?.contains(target) || subMenu.current?.contains(target)) return;
-      if (!box || target.contains?.(box)) dismiss();
-    };
-    document.addEventListener("scroll", scroll, true);
-    return () => {
-      window.removeEventListener("resize", dismiss);
-      document.removeEventListener("scroll", scroll, true);
-      if (pop.matches(":popover-open")) {
-        leaveMenu(pop);
-        pop.hidePopover();
-      }
-    };
-  }, [posX, posY, triggerRef]);
-
-  // Position and open the cascading submenu popover next to its parent item.
-  // Depend only on primitive [subOpen, subId] so parent re-renders with fresh `items` arrays
-  // never re-run cleanup and hide the open submenu under the user's keyboard.
-  useLayoutEffect(() => {
-    const sub = subMenu.current;
-    const parentBtn = subId ? itemRefs.current.get(subId) : null;
-    if (!subOpen || !sub || !parentBtn) return;
-    sub.showPopover();
-    const pr = parentBtn.getBoundingClientRect();
-    const mr = menu.current?.getBoundingClientRect() ?? pr;
-    const w = sub.offsetWidth;
-    const h = sub.offsetHeight;
-    const gap = 8;
-    const fitsRight = mr.right + gap + w <= window.innerWidth - 8;
-    const reverse = !fitsRight && mr.left - gap - w >= 8;
-    sub.classList.toggle("reverse", reverse);
-    const left = reverse
-      ? Math.max(8, mr.left - gap - w)
-      : Math.max(8, Math.min(window.innerWidth - w - 8, mr.right + gap));
-    const top = Math.max(8, Math.min(window.innerHeight - h - 8, pr.top - 4));
-    sub.style.left = left + "px";
-    sub.style.top = top + "px";
-    const originY = Math.max(8, Math.min(h - 8, pr.top + pr.height / 2 - top));
-    sub.style.setProperty("--sub-origin", `${originY}px`);
-    if (subFocusFirst.current) {
-      subFocusFirst.current = false;
-      sub.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
-    }
-    return () => {
-      if (sub.matches(":popover-open")) sub.hidePopover();
-    };
-  }, [subOpen, subId]);
-
-  const handleMenuBlur = (e: React.FocusEvent) => {
+  const onMenuBlur = (e: FocusEvent) => {
     const next = e.relatedTarget as Node | null;
     if (!next || (!menu.current?.contains(next) && !subMenu.current?.contains(next) && next !== triggerRef?.current)) {
       closeAll(false);
@@ -312,38 +293,18 @@ function ActionMenuPop({
         role="menu"
         aria-label={label}
         onContextMenu={(e) => e.preventDefault()}
-        onBlur={handleMenuBlur}
-        onKeyDown={(e) => {
-          const rows = [...(menu.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
-          const at = rows.indexOf(document.activeElement as HTMLButtonElement);
-          if (e.key === "Tab" || e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            closeAll(true);
-            return;
-          }
-          if (e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing) return;
-          const currentId = rows[at]?.dataset.actionId;
-          const currentItem = items.find((a) => a.id === currentId);
-          if (e.key === "ArrowRight" && currentItem?.children?.length && !currentItem.disabled) {
-            e.preventDefault();
-            openSub(currentItem.id, true);
-            return;
-          }
-          const byKey = items.find((a) => !a.disabled && a.key && a.key.toUpperCase() === e.key.toUpperCase());
-          if (byKey) run(byKey, true);
-          else if (e.key === "Home") {
-            setSubId(null);
-            rows[0]?.focus();
-          } else if (e.key === "End") {
-            setSubId(null);
-            rows[rows.length - 1]?.focus();
-          } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            setSubId(null);
-            rows[(at + rows.length + (e.key === "ArrowDown" ? 1 : -1)) % rows.length]?.focus();
-          } else return;
-          e.preventDefault();
-        }}
+        onBlur={onMenuBlur}
+        onKeyDown={(e) =>
+          onRootMenuKeyDown({
+            e,
+            menuEl: menu.current,
+            items,
+            openSub,
+            run,
+            closeAll,
+            clearSub: () => setSubId(null),
+          })
+        }
       >
         {items.map((a) => {
           const hasSub = !!a.children?.length;
@@ -379,66 +340,226 @@ function ActionMenuPop({
         })}
       </div>
       {subOpen && activeParent?.children && activeParent.children.length > 0 && (
-        // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA submenu container handles keydown bubbling from focused role="menuitem" buttons
-        <div
+        <ActionSubMenu
           key={subId}
-          ref={subRef}
-          className="menu action-pop is-submenu"
-          popover="manual"
-          role="menu"
-          aria-label={activeParent.label}
-          onBlur={handleMenuBlur}
-          onKeyDown={(e) => {
-            const rows = [
-              ...(subMenu.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? []),
-            ];
-            const at = rows.indexOf(document.activeElement as HTMLButtonElement);
-            if (e.key === "Tab") {
-              e.preventDefault();
-              closeAll(true);
-              return;
-            }
-            if (e.key === "Escape" || e.key === "ArrowLeft") {
-              e.preventDefault();
-              e.stopPropagation();
-              closeSub(true);
-              return;
-            }
-            if (e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing) return;
-            const byKey = activeParent.children?.find(
-              (c) => !c.disabled && c.key && c.key.toUpperCase() === e.key.toUpperCase(),
-            );
-            if (byKey) run(byKey, true);
-            else if (e.key === "Home") rows[0]?.focus();
-            else if (e.key === "End") rows[rows.length - 1]?.focus();
-            else if (e.key === "ArrowDown" || e.key === "ArrowUp")
-              rows[(at + rows.length + (e.key === "ArrowDown" ? 1 : -1)) % rows.length]?.focus();
-            else return;
-            e.preventDefault();
-          }}
-        >
-          {activeParent.children.map((c) => (
-            <Fragment key={c.id}>
-              {c.separatorBefore && <hr className="menu-sep" />}
-              <button
-                type="button"
-                role="menuitem"
-                data-action-id={c.id}
-                tabIndex={-1}
-                disabled={c.disabled}
-                aria-keyshortcuts={c.key ? c.key.toUpperCase() : undefined}
-                aria-current={c.selected ? "true" : undefined}
-                className={`menu-item ${c.destructive ? "destructive" : ""}`}
-                onClick={() => run(c, false)}
-              >
-                {renderLeading(c)}
-                <span className="nm">{c.label}</span>
-                {renderTrailing(c)}
-              </button>
-            </Fragment>
-          ))}
-        </div>
+          subRef={subRef}
+          subMenu={subMenu}
+          parentLabel={activeParent.label}
+          childrenItems={activeParent.children}
+          onBlur={onMenuBlur}
+          onRun={run}
+          onCloseSub={() => closeSub(true)}
+          onCloseAll={() => closeAll(true)}
+        />
       )}
     </>
+  );
+}
+
+function onRootMenuKeyDown({
+  e,
+  menuEl,
+  items,
+  openSub,
+  run,
+  closeAll,
+  clearSub,
+}: {
+  e: KeyboardEvent;
+  menuEl: HTMLDivElement | null;
+  items: Action[];
+  openSub: (id: string, focusFirst: boolean) => void;
+  run: (a: Action, viaKeyboard?: boolean) => void;
+  closeAll: (refocus: boolean) => void;
+  clearSub: () => void;
+}) {
+  const rows = enabledMenuRows(menuEl);
+  const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === "Tab" || e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    closeAll(true);
+    return;
+  }
+  if (e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing) return;
+  const currentItem = items.find((a) => a.id === rows[at]?.dataset.actionId);
+  if (e.key === "ArrowRight" && currentItem?.children?.length && !currentItem.disabled) {
+    e.preventDefault();
+    openSub(currentItem.id, true);
+    return;
+  }
+  const byKey = items.find((a) => !a.disabled && a.key && a.key.toUpperCase() === e.key.toUpperCase());
+  if (byKey) run(byKey, true);
+  else if (e.key === "Home") {
+    clearSub();
+    rows[0]?.focus();
+  } else if (e.key === "End") {
+    clearSub();
+    rows[rows.length - 1]?.focus();
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    clearSub();
+    rows[(at + rows.length + (e.key === "ArrowDown" ? 1 : -1)) % rows.length]?.focus();
+  } else return;
+  e.preventDefault();
+}
+
+/** Position and open the root menu popover. Depend only on primitive anchor coordinates so parent
+ *  re-renders with fresh callbacks or `items` arrays never re-run cleanup and hide the open menu. */
+function useRootPopover({
+  menuRef,
+  subMenuRef,
+  triggerRef,
+  posX,
+  posY,
+  onDismiss,
+}: {
+  menuRef: RefObject<HTMLDivElement | null>;
+  subMenuRef: RefObject<HTMLDivElement | null>;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  posX?: number;
+  posY?: number;
+  onDismiss: () => void;
+}) {
+  const dismissRef = useRef(onDismiss);
+  useLayoutEffect(() => {
+    dismissRef.current = onDismiss;
+  });
+
+  useLayoutEffect(() => {
+    const pop = menuRef.current;
+    if (!pop) return;
+    const box = triggerRef?.current ?? null;
+    if (posX === undefined && !box) return;
+    pop.showPopover();
+    placeRootMenu(pop, posX, posY, box);
+    pop.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
+    const dismiss = () => dismissRef.current();
+    window.addEventListener("resize", dismiss);
+    const scroll = (e: Event) => {
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target) || subMenuRef.current?.contains(target)) return;
+      if (!box || target.contains?.(box)) dismiss();
+    };
+    document.addEventListener("scroll", scroll, true);
+    return () => {
+      window.removeEventListener("resize", dismiss);
+      document.removeEventListener("scroll", scroll, true);
+      if (pop.matches(":popover-open")) {
+        leaveMenu(pop);
+        pop.hidePopover();
+      }
+    };
+  }, [menuRef, subMenuRef, posX, posY, triggerRef]);
+}
+
+/** Position and open the cascading submenu popover next to its parent item. Depend only on
+ *  primitive [subOpen, subId] so parent re-renders never hide the open submenu under the user. */
+function useSubPopover({
+  subOpen,
+  subId,
+  subMenuRef,
+  menuRef,
+  itemRefs,
+  subFocusFirstRef,
+}: {
+  subOpen: boolean;
+  subId: string | null;
+  subMenuRef: RefObject<HTMLDivElement | null>;
+  menuRef: RefObject<HTMLDivElement | null>;
+  itemRefs: RefObject<Map<string, HTMLButtonElement>>;
+  subFocusFirstRef: RefObject<boolean>;
+}) {
+  useLayoutEffect(() => {
+    const sub = subMenuRef.current;
+    const parentBtn = subId ? itemRefs.current.get(subId) : null;
+    if (!subOpen || !sub || !parentBtn) return;
+    sub.showPopover();
+    placeSubMenu(sub, parentBtn, menuRef.current);
+    if (subFocusFirstRef.current) {
+      subFocusFirstRef.current = false;
+      sub.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
+    }
+    return () => {
+      if (sub.matches(":popover-open")) sub.hidePopover();
+    };
+  }, [subOpen, subId, subMenuRef, menuRef, itemRefs, subFocusFirstRef]);
+}
+
+function ActionSubMenu({
+  subRef,
+  subMenu,
+  parentLabel,
+  childrenItems,
+  onBlur,
+  onRun,
+  onCloseSub,
+  onCloseAll,
+}: {
+  subRef: (el: HTMLDivElement | null) => () => void;
+  subMenu: RefObject<HTMLDivElement | null>;
+  parentLabel: string;
+  childrenItems: Action[];
+  onBlur: (e: FocusEvent) => void;
+  onRun: (a: Action, viaKeyboard?: boolean) => void;
+  onCloseSub: () => void;
+  onCloseAll: () => void;
+}) {
+  const onKeyDown = (e: KeyboardEvent) => {
+    const rows = enabledMenuRows(subMenu.current);
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "Tab") {
+      e.preventDefault();
+      onCloseAll();
+      return;
+    }
+    if (e.key === "Escape" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      e.stopPropagation();
+      onCloseSub();
+      return;
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing) return;
+    const byKey = childrenItems.find((c) => !c.disabled && c.key && c.key.toUpperCase() === e.key.toUpperCase());
+    if (byKey) onRun(byKey, true);
+    else if (e.key === "Home") rows[0]?.focus();
+    else if (e.key === "End") rows[rows.length - 1]?.focus();
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      rows[(at + rows.length + (e.key === "ArrowDown" ? 1 : -1)) % rows.length]?.focus();
+    } else return;
+    e.preventDefault();
+  };
+
+  return (
+    // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA submenu container handles keydown bubbling from focused role="menuitem" buttons
+    <div
+      ref={subRef}
+      className="menu action-pop is-submenu"
+      popover="manual"
+      role="menu"
+      aria-label={parentLabel}
+      onBlur={onBlur}
+      onKeyDown={onKeyDown}
+    >
+      {childrenItems.map((c) => (
+        <Fragment key={c.id}>
+          {c.separatorBefore && <hr className="menu-sep" />}
+          <button
+            type="button"
+            role="menuitem"
+            data-action-id={c.id}
+            tabIndex={-1}
+            disabled={c.disabled}
+            aria-keyshortcuts={c.key ? c.key.toUpperCase() : undefined}
+            aria-current={c.selected ? "true" : undefined}
+            className={`menu-item ${c.destructive ? "destructive" : ""}`}
+            onClick={() => onRun(c, false)}
+          >
+            {renderLeading(c)}
+            <span className="nm">{c.label}</span>
+            {renderTrailing(c)}
+          </button>
+        </Fragment>
+      ))}
+    </div>
   );
 }

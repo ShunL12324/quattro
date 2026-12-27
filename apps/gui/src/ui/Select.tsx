@@ -1,7 +1,16 @@
 // Select (design/js/choices.js): a combobox trigger and a listbox in the top layer. aria-selected is
 // the committed value only; the keyboard/pointer highlight is separate (.active and
 // aria-activedescendant), and the value changes on Enter or click, never by moving the highlight.
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
@@ -87,11 +96,91 @@ export function Select({
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
 
-  // place the list under the trigger, or above it when there is more room there
+  useSelectPopover(open, active, list, trigger);
+
+  return (
+    <div
+      ref={root}
+      className="select"
+      onBlur={(e) => {
+        if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        className="select-trigger"
+        role="combobox"
+        {...tip(title)}
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
+        disabled={disabled}
+        onClick={() => (open ? close() : openMenu())}
+        onKeyDown={(e) =>
+          onSelectKeyDown({
+            e,
+            open,
+            active,
+            enabled,
+            openMenu,
+            close,
+            step,
+            setActive,
+            commit,
+            setOpen,
+          })
+        }
+      >
+        <span className="select-value">
+          {current ? (
+            <>
+              {current.icon}
+              <span className="clip">{current.label}</span>
+            </>
+          ) : (
+            <span className="clip t4">{placeholder ?? t("select.none")}</span>
+          )}
+        </span>
+        {current?.tag && <span className="select-tag">{current.tag}</span>}
+        <span className="select-chev">
+          <Icon name="chevron-down" size={16} />
+        </span>
+      </button>
+      {open && (
+        <SelectListbox
+          id={id}
+          label={label}
+          listRef={list}
+          items={items}
+          limit={limit}
+          value={value}
+          active={active}
+          empty={empty}
+          foot={foot}
+          onMore={() => setDrawn(2 * limit)}
+          onHover={setActive}
+          onCommit={commit}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Place the list under the trigger (or above it when there is more room) and keep the highlighted
+ *  row scrolled into view. */
+function useSelectPopover(
+  open: boolean,
+  active: number,
+  listRef: RefObject<HTMLDivElement | null>,
+  triggerRef: RefObject<HTMLButtonElement | null>,
+) {
   useLayoutEffect(() => {
-    const rows = list.current;
+    const rows = listRef.current;
     const pop = rows?.closest<HTMLElement>("[popover]");
-    const box = trigger.current;
+    const box = triggerRef.current;
     if (!open || !rows || !pop || !box) return;
     pop.showPopover();
     const place = () => {
@@ -123,131 +212,144 @@ export function Select({
       document.removeEventListener("scroll", scrolled, true);
       if (pop.matches(":popover-open")) pop.hidePopover();
     };
-  }, [open]);
+  }, [open, listRef, triggerRef]);
 
-  // keep the highlighted row in view
   useLayoutEffect(() => {
-    const row = open ? list.current?.querySelectorAll<HTMLElement>("[role=option]")[active] : undefined;
-    const menu = list.current;
+    const row = open ? listRef.current?.querySelectorAll<HTMLElement>("[role=option]")[active] : undefined;
+    const menu = listRef.current;
     if (!row || !menu) return;
     if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > menu.scrollTop + menu.clientHeight)
+    else if (row.offsetTop + row.offsetHeight > menu.scrollTop + menu.clientHeight) {
       menu.scrollTop = row.offsetTop + row.offsetHeight - menu.clientHeight;
-  }, [active, open]);
+    }
+  }, [active, open, listRef]);
+}
 
+function onSelectKeyDown({
+  e,
+  open,
+  active,
+  enabled,
+  openMenu,
+  close,
+  step,
+  setActive,
+  commit,
+  setOpen,
+}: {
+  e: KeyboardEvent;
+  open: boolean;
+  active: number;
+  enabled: number[];
+  openMenu: () => void;
+  close: (refocus?: boolean) => void;
+  step: (delta: number) => void;
+  setActive: (index: number) => void;
+  commit: (index: number) => void;
+  setOpen: (open: boolean) => void;
+}) {
+  if (e.nativeEvent.isComposing) return;
+  if (!open) {
+    if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
+      e.preventDefault();
+      openMenu();
+    }
+    return;
+  }
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  } else if (e.key === "Tab") {
+    setOpen(false);
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    step(e.key === "ArrowDown" ? 1 : -1);
+  } else if (e.key === "Home" || e.key === "End") {
+    e.preventDefault();
+    setActive((e.key === "Home" ? enabled[0] : enabled[enabled.length - 1]) ?? -1);
+  } else if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    // Ctrl/⌘ Enter belongs to the dialog (submit), not to the open list
+    if (!e.ctrlKey && !e.metaKey) commit(active);
+  }
+}
+
+function SelectListbox({
+  id,
+  label,
+  listRef,
+  items,
+  limit,
+  value,
+  active,
+  empty,
+  foot,
+  onMore,
+  onHover,
+  onCommit,
+}: {
+  id: string;
+  label?: string;
+  listRef: RefObject<HTMLDivElement | null>;
+  items: SelectItem[];
+  limit: number;
+  value: string | null;
+  active: number;
+  empty?: ReactNode;
+  foot?: ReactNode;
+  onMore: () => void;
+  onHover: (index: number) => void;
+  onCommit: (index: number) => void;
+}) {
   return (
-    <div
-      ref={root}
-      className="select"
-      onBlur={(e) => {
-        if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
-      }}
-    >
-      <button
-        ref={trigger}
-        type="button"
-        className="select-trigger"
-        role="combobox"
-        {...tip(title)}
-        aria-label={label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
-        disabled={disabled}
-        onClick={() => (open ? close() : openMenu())}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (!open) {
-            if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
-              e.preventDefault();
-              openMenu();
-            }
-            return;
-          }
-          if (e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-          } else if (e.key === "Tab") setOpen(false);
-          else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            step(e.key === "ArrowDown" ? 1 : -1);
-          } else if (e.key === "Home" || e.key === "End") {
-            e.preventDefault();
-            setActive((e.key === "Home" ? enabled[0] : enabled[enabled.length - 1]) ?? -1);
-          } else if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            // Ctrl/⌘ Enter belongs to the dialog (submit), not to the open list
-            if (!e.ctrlKey && !e.metaKey) commit(active);
-          }
-        }}
-      >
-        <span className="select-value">
-          {current ? (
-            <>
-              {current.icon}
-              <span className="clip">{current.label}</span>
-            </>
-          ) : (
-            <span className="clip t4">{placeholder ?? t("select.none")}</span>
-          )}
-        </span>
-        {current?.tag && <span className="select-tag">{current.tag}</span>}
-        <span className="select-chev">
-          <Icon name="chevron-down" size={16} />
-        </span>
-      </button>
-      {open && (
-        <div ref={leavesAsCopy} popover="manual" className="select-pop">
-          <div className="menu select-menu">
+    <div ref={leavesAsCopy} popover="manual" className="select-pop">
+      <div className="menu select-menu">
+        <div
+          className="menu-list"
+          role="listbox"
+          id={id}
+          aria-label={label}
+          ref={listRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (limit < items.length && el.scrollHeight - el.scrollTop < 3 * el.clientHeight) onMore();
+          }}
+        >
+          {items.slice(0, limit).map((it, i) => (
+            // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA combobox listbox uses aria-activedescendant while focus stays on the combobox trigger
             <div
-              className="menu-list"
-              role="listbox"
-              id={id}
-              aria-label={label}
-              ref={list}
-              onScroll={(e) => {
-                const el = e.currentTarget;
-                if (limit < items.length && el.scrollHeight - el.scrollTop < 3 * el.clientHeight) setDrawn(2 * limit);
+              key={it.id}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={it.id === value}
+              aria-disabled={it.disabled || undefined}
+              className={`menu-item ${i === active ? "active" : ""}`}
+              onPointerMove={() => !it.disabled && i !== active && onHover(i)}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onCommit(i);
               }}
             >
-              {items.slice(0, limit).map((it, i) => (
-                // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA combobox listbox uses aria-activedescendant while focus stays on the combobox trigger
-                <div
-                  key={it.id}
-                  id={`${id}-${i}`}
-                  role="option"
-                  aria-selected={it.id === value}
-                  aria-disabled={it.disabled || undefined}
-                  className={`menu-item ${i === active ? "active" : ""}`}
-                  onPointerMove={() => !it.disabled && i !== active && setActive(i)}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    commit(i);
-                  }}
-                >
-                  <div>
-                    <div className="nm">
-                      <span className="select-value">
-                        {it.icon}
-                        <span className="clip">{it.label}</span>
-                      </span>
-                      {it.tag && <span className="select-tag">{it.tag}</span>}
-                    </div>
-                    {it.desc && <div className="desc">{it.desc}</div>}
-                  </div>
-                  <span className="right">
-                    <Icon name="check" size={16} />
+              <div>
+                <div className="nm">
+                  <span className="select-value">
+                    {it.icon}
+                    <span className="clip">{it.label}</span>
                   </span>
+                  {it.tag && <span className="select-tag">{it.tag}</span>}
                 </div>
-              ))}
-              {!items.length && empty}
+                {it.desc && <div className="desc">{it.desc}</div>}
+              </div>
+              <span className="right">
+                <Icon name="check" size={16} />
+              </span>
             </div>
-            {Boolean(foot) && <div className="menu-foot">{foot}</div>}
-          </div>
+          ))}
+          {!items.length && empty}
         </div>
-      )}
+        {Boolean(foot) && <div className="menu-foot">{foot}</div>}
+      </div>
     </div>
   );
 }

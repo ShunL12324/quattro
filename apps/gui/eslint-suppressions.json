@@ -117,76 +117,6 @@
       "count": 1
     }
   },
-  "src/features/engines/LaunchEditor.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/files/FilesTab.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/graph/GraphTab.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/graph/layout.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/features/library/LibraryTab.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/library/Organizer.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/media/VideoPlayer.tsx": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/media/chatMedia.ts": {
-    "max-depth": {
-      "count": 1
-    }
-  },
-  "src/features/members/MemberWindow.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/members/Recruit.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/panel/MemberList.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/features/space/arrows.ts": {
     "max-params": {
       "count": 1
@@ -321,16 +251,6 @@
     "complexity": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/Actions.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/Select.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
