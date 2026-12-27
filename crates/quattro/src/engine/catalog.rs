@@ -84,7 +84,7 @@ fn failed_recently(c: &Cache, engine: &str) -> Option<String> {
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
 fn with<T>(f: impl FnOnce(&mut Cache) -> T) -> T {
-    f(CACHE.lock().unwrap().get_or_insert_with(Cache::default))
+    f(crate::lock::lock(&CACHE).get_or_insert_with(Cache::default))
 }
 
 /// Loads the saved lists and keeps every engine's list fresh for the daemon's lifetime.
@@ -269,8 +269,6 @@ impl Session {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
-        #[cfg(windows)]
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         #[cfg(unix)]
         if tree {
             cmd.process_group(0);
@@ -492,18 +490,18 @@ mod tests {
 
     #[tokio::test]
     async fn timing_out_usage_stops_the_wrapped_child() {
+        use crate::start;
         use std::time::Duration;
         use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-        use tokio::process::Command;
         use tokio::time::{sleep, timeout};
 
         #[cfg(windows)]
-        let mut cmd = Command::new("powershell.exe");
+        let mut cmd = start::program("powershell.exe");
         #[cfg(windows)]
         cmd.args(["-NoProfile", "-NonInteractive", "-Command",
             "$p = Start-Process ping.exe -ArgumentList '-n 20 127.0.0.1' -WindowStyle Hidden -PassThru; $p.Id; $p.WaitForExit()"]);
         #[cfg(unix)]
-        let mut cmd = Command::new("sh");
+        let mut cmd = start::program("sh");
         #[cfg(unix)]
         cmd.args(["-c", "sleep 20 & echo $!; wait"]);
         let mut session = super::Session::spawn(cmd, true).unwrap();

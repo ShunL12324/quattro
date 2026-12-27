@@ -160,7 +160,7 @@ pub fn brief(name: &str, args: &[String]) -> String {
 
 /// `name (pid 1234, running 40 min)`: no command line (it may carry secrets, and this goes to the chat).
 pub fn describe_proc(p: &Found) -> String {
-    let now = chrono::Utc::now().timestamp().max(0) as u64;
+    let now = crate::model::unix_now();
     let mins = now.saturating_sub(p.start) / 60;
     let age = if mins >= 120 { format!("{} h", mins / 60) } else { format!("{mins} min") };
     format!("{} (pid {}, running {age})", p.name, p.pid)
@@ -462,7 +462,7 @@ mod tests {
 
     #[test]
     fn the_warning_names_what_is_not_kept() {
-        let now = chrono::Utc::now().timestamp() as u64;
+        let now = crate::model::unix_now();
         let l = Leftovers {
             member: "otto".into(),
             processes: vec![
@@ -599,7 +599,7 @@ mod tests {
 #[ignore]
 fn leftovers_here() {
     let group = std::env::var("QUATTRO_PROBE_GROUP").ok().and_then(|g| g.parse().ok()).unwrap_or(1);
-    let now = chrono::Utc::now().timestamp() as u64;
+    let now = crate::model::unix_now();
     for (member, list) in found(&processes(&crate::home().unwrap()), group, now) {
         for f in list {
             println!("{member}: {} · {}", describe_proc(&f), f.cmd.chars().take(90).collect::<String>());
