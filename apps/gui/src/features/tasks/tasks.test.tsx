@@ -556,7 +556,7 @@ describe("Silver D6 tasks", () => {
     expect(summary.compareDocumentPosition(subtasksSec) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     // Clicking Answer closes the task page to jump to chat
-    act(() => holds[0]!.querySelector<HTMLButtonElement>("button")!.click());
+    act(() => holds[0].querySelector<HTMLButtonElement>("button")!.click());
     expect(closeTaskSpy).toHaveBeenCalled();
 
     // Clicking the owner opens the member window
@@ -612,7 +612,7 @@ describe("Silver D6 tasks", () => {
     };
     const el = () => document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
     render(<TaskDetail card={handed} />);
-    expect(el().textContent!.split(result.text)).toHaveLength(2);
+    expect(el().textContent.split(result.text)).toHaveLength(2);
     expect(el().querySelector(".task-facts")?.textContent).toContain(result.text);
     expect(el().querySelector(".task-hold")).toBeNull();
 
@@ -785,7 +785,7 @@ describe("Silver D6 tasks", () => {
     const blocks = [...page.querySelectorAll<HTMLElement>(".task-fact-block")];
     expect(resultEl).toBeTruthy();
     expect(blocks).toHaveLength(2);
-    expect(resultEl.compareDocumentPosition(blocks[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(resultEl.compareDocumentPosition(blocks[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(page.querySelectorAll(".task-checkpoint")).toHaveLength(2);
     expect(page.querySelectorAll(".task-check-at")).toHaveLength(1);
     expect(page.querySelector(".task-summary")).toBeNull();
@@ -1025,7 +1025,7 @@ describe("Silver D6 tasks", () => {
     expect(page.textContent).not.toContain("Ignore `#card-10`");
 
     // Unfolding record reveals usage runs/tokens and timestamps
-    const recordToggle = [...page.querySelectorAll<HTMLButtonElement>(".task-history .quiet-line")][0]!;
+    const recordToggle = page.querySelector<HTMLButtonElement>(".task-history .quiet-line")!;
     act(() => recordToggle.click());
     expect(page.querySelector(".task-usage")?.textContent).toContain("2.2k");
     expect(page.querySelector(".task-facts-line")).toBeTruthy();
