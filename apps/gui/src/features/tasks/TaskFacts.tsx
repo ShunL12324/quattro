@@ -64,6 +64,12 @@ export function TaskCheckpoints({
   const { t } = useTranslation("tasks");
   if (!SHOW_TASK_FACTS.checkpoints || !checkpoints || checkpoints.length === 0) return null;
   const doneCount = checkpoints.filter((c) => c.done).length;
+  const seen = new Map<string, number>();
+  const keyed = checkpoints.map((cp) => {
+    const n = seen.get(cp.text) ?? 0;
+    seen.set(cp.text, n + 1);
+    return { key: `${cp.text}\0${n}`, cp };
+  });
 
   return (
     <section className="task-fact-block" aria-label={t("facts.checkpoints")}>
@@ -74,8 +80,8 @@ export function TaskCheckpoints({
         </span>
       </h4>
       <ul className="task-checkpoints">
-        {checkpoints.map((cp, i) => (
-          <li key={`${i}:${cp.text}`} className={`task-checkpoint ${cp.done ? "is-done" : ""}`}>
+        {keyed.map(({ key, cp }) => (
+          <li key={key} className={`task-checkpoint ${cp.done ? "is-done" : ""}`}>
             <span className="task-check-mark" aria-hidden="true">
               {cp.done ? <Icon name="done" size={14} /> : <TaskRing percent={0} size={14} tone="muted" />}
             </span>

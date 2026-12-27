@@ -92,14 +92,17 @@ export function Diff({ parsed, view, names }: { parsed: ParsedDiff; view: View; 
             <div className="diff-lines">
               {(visibleRows as typeof singleLines).map((it, idx) =>
                 it.type === "file" ? (
+                  // eslint-disable-next-line @eslint-react/no-array-index-key -- static parsed diff; Show all only appends at the end and rows hold no state
                   <div key={idx} className="diff-file-head">
                     {it.path}
                   </div>
                 ) : it.type === "hunk" ? (
+                  // eslint-disable-next-line @eslint-react/no-array-index-key -- static parsed diff; Show all only appends at the end and rows hold no state
                   <div key={idx} className="diff-hunk">
                     {place(it.header)}
                   </div>
                 ) : (
+                  // eslint-disable-next-line @eslint-react/no-array-index-key -- static parsed diff; Show all only appends at the end and rows hold no state
                   <div key={idx} className="diff-line">
                     <span>{side === "before" ? (it.line.oldNum ?? "") : (it.line.newNum ?? "")}</span>
                     <i />
@@ -116,15 +119,18 @@ export function Diff({ parsed, view, names }: { parsed: ParsedDiff; view: View; 
             {(visibleRows as typeof splitItems).map((it, idx) =>
               it.type === "file" ? (
                 showFileHeads ? (
+                  // eslint-disable-next-line @eslint-react/no-array-index-key -- static parsed diff; Show all only appends at the end and rows hold no state
                   <div key={idx} className="diff-file-head">
                     {it.path}
                   </div>
                 ) : null
               ) : it.type === "hunk" ? (
+                // eslint-disable-next-line @eslint-react/no-array-index-key -- static parsed diff; Show all only appends at the end and rows hold no state
                 <div key={idx} className="diff-hunk">
                   {place(it.header)}
                 </div>
               ) : (
+                // eslint-disable-next-line @eslint-react/no-array-index-key -- static parsed diff; Show all only appends at the end and rows hold no state
                 <div key={idx} className="diff-split-row">
                   {renderLine(it.left, "left", `l-${idx}`)}
                   {renderLine(it.right, "right", `r-${idx}`)}
@@ -137,11 +143,13 @@ export function Diff({ parsed, view, names }: { parsed: ParsedDiff; view: View; 
             {(visibleRows as typeof parsed.items).map((it, idx) =>
               it.type === "file" ? (
                 showFileHeads ? (
+                  // eslint-disable-next-line @eslint-react/no-array-index-key -- static parsed diff; Show all only appends at the end and rows hold no state
                   <div key={idx} className="diff-file-head">
                     {it.path}
                   </div>
                 ) : null
               ) : it.type === "hunk" ? (
+                // eslint-disable-next-line @eslint-react/no-array-index-key -- static parsed diff; Show all only appends at the end and rows hold no state
                 <div key={idx} className="diff-hunk">
                   {place(it.header)}
                 </div>

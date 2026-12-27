@@ -89,4 +89,42 @@ describe("RunLog", () => {
     expect(details[0].open).toBe(true);
     expect(details[1].open).toBe(false);
   });
+
+  it("keeps step identity and expanded output on the same step when earlier log pages are prepended", () => {
+    const earlierPage =
+      [
+        { type: "assistant", message: { content: [{ type: "text", text: "Earlier note: caf\u00e9 \u2014 check" }] } },
+        {
+          type: "assistant",
+          message: { content: [{ type: "tool_use", id: "0", name: "Bash", input: { command: "git status" } }] },
+        },
+        {
+          type: "user",
+          message: { content: [{ type: "tool_result", tool_use_id: "0", content: "clean", is_error: false }] },
+        },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join("\n") + "\n";
+    const earlierBytes = new TextEncoder().encode(earlierPage).length;
+
+    const el = render(<RunLog text={SAMPLE_LOG} offset={earlierBytes} earlier={{ load: vi.fn(), busy: false }} />);
+    const textRowBefore = el.querySelectorAll("li.runlog-step")[0];
+    const passDetailsBefore = el.querySelectorAll<HTMLDetailsElement>(".runlog-body details")[1];
+    expect(passDetailsBefore.open).toBe(false);
+    passDetailsBefore.open = true;
+
+    act(() => root!.render(<RunLog text={earlierPage + SAMPLE_LOG} offset={0} />));
+
+    const rowsAfter = [...el.querySelectorAll("li.runlog-step")];
+    expect(rowsAfter).toHaveLength(5);
+    // Byte-offset keyed text step and engine-id keyed tool step both kept their DOM nodes.
+    expect(rowsAfter[2]).toBe(textRowBefore);
+
+    const detailsAfter = [...el.querySelectorAll<HTMLDetailsElement>(".runlog-body details")];
+    expect(detailsAfter).toHaveLength(3);
+    expect(detailsAfter[0].open).toBe(false);
+    expect(detailsAfter[1].open).toBe(true);
+    expect(detailsAfter[2]).toBe(passDetailsBefore);
+    expect(detailsAfter[2].open).toBe(true);
+  });
 });
