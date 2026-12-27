@@ -23,16 +23,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const app = path.resolve(here, "../..");
 const repo = path.resolve(app, "../..");
 
-// the dev dependencies this needs; a checkout that has not installed them gets told how
-let launchBrowser, build, preview;
-try {
-  ({ launchBrowser } = await import("../browser.mjs"));
-  ({ build, preview } = await import("vite"));
-} catch (e) {
-  if (e.code !== "ERR_MODULE_NOT_FOUND") throw e;
-  console.error(`pnpm layout: ${e.message.split("\n")[0]}\nRun \`pnpm install\` in ${app} first.`);
-  process.exit(2);
-}
 const arg = (name) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : undefined;
@@ -49,12 +39,31 @@ if (flag("--list") || !scenarios.length) {
   process.exit(flag("--list") ? 0 : 2);
 }
 const tagOf = (cfg) => `${cfg.theme === "paper" ? "light" : "dark"} ${cfg.w}×${cfg.h}`;
-const CONFIGS = [
+const ALL_CONFIGS = [
   { theme: "dark", w: 1440, h: 900 },
   { theme: "paper", w: 1440, h: 900 },
   { theme: "dark", w: 960, h: 600 },
   { theme: "paper", w: 960, h: 600 },
-].filter((cfg) => tagOf(cfg).includes(arg("--in") ?? ""));
+];
+const inFilter = arg("--in");
+const CONFIGS = ALL_CONFIGS.filter((cfg) => tagOf(cfg).includes(inFilter ?? ""));
+if (!CONFIGS.length) {
+  console.error(
+    `no windows match --in ${JSON.stringify(inFilter)}. Valid windows:\n${ALL_CONFIGS.map(tagOf).join("\n")}`,
+  );
+  process.exit(2);
+}
+
+// the dev dependencies this needs; a checkout that has not installed them gets told how
+let launchBrowser, build, preview;
+try {
+  ({ launchBrowser } = await import("../browser.mjs"));
+  ({ build, preview } = await import("vite"));
+} catch (e) {
+  if (e.code !== "ERR_MODULE_NOT_FOUND") throw e;
+  console.error(`pnpm layout: ${e.message.split("\n")[0]}\nRun \`pnpm install\` in ${app} first.`);
+  process.exit(2);
+}
 
 /** How many pages this computer has room for now: each takes about two threads and 700 MB. */
 const room = () => Math.max(1, Math.min(8, Math.floor(os.cpus().length / 2), Math.floor(os.freemem() / 700e6)));
