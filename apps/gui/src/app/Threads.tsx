@@ -12,12 +12,12 @@ import { ApiError, errorText, type Group } from "../lib/api";
 import { goTo } from "../lib/focus";
 import { fullTime, plain, runError, shortWhen, shownName } from "../lib/format";
 import { prepares } from "../lib/prepare";
-import { LONG } from "../lib/span";
 import { actions, getState, useStore, useTeam } from "../lib/store";
 import {
   arrange,
   failedOf,
   projectOf,
+  sameParts,
   standingOf,
   stateOf,
   threadsOf,
@@ -37,16 +37,6 @@ import { FinishedThreads } from "./FinishedThreads";
 import { folderActions } from "./folderActions";
 import { HeadquartersCard } from "./Headquarters";
 import { isMac } from "./platform";
-
-/** What the list is divided into: what needs the boss, and what goes on. What rests is behind a line that unfolds,
- *  what is over behind one that opens its window. */
-const GROUPS = [
-  ["new", ["new"]],
-  ["needs", ["needs", "failed", "blocked", "stopped"]],
-  ["busy", ["busy", "waits"]],
-  ["still", ["still"]],
-  ["done", ["done"]],
-] as const;
 
 /** What `thread_unfinished` says is still open in a thread. */
 interface Unfinished {
@@ -191,26 +181,23 @@ export function ThreadList({
 }) {
   const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
-  const seen = useStore((s) => s.seen);
   const active = useStore((s) => s.active);
   const lead = useTeam(useStore((s) => s.active) ?? project).find((m) => m.is_lead)?.name;
   const list = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
-  const [restOpen, setRestOpen] = useState(false);
   const [renaming, setRenaming] = useState<number | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number }; row: HTMLElement } | null>(null);
 
   const threads = useMemo(() => threadsOf(groups, project), [groups, project]);
-  // the order holds while the pointer is over the list; a thread that came or went changes it at once
-  const wanted = useMemo(() => arrange(threads, seen), [threads, seen]);
+  // the order holds while the pointer is over the list; a thread that came, went, closed or opened changes it at once
+  const wanted = useMemo(() => arrange(threads), [threads]);
   const [held, setHeld] = useState(wanted);
-  const sameSet = held.length === wanted.length && wanted.every((r) => held.some((h) => h.id === r.id));
-  const hold = over && sameSet;
+  const hold = over && sameParts(held, wanted);
   if (!hold && held !== wanted) setHeld(wanted);
   const rows = hold ? held : wanted;
 
-  // rows glide to a new place, and the headings and "more" of their parts with them
+  // rows glide to a new place, and the headings of their parts with them
   const places = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     const next = new Map<string, number>();
@@ -224,7 +211,7 @@ export function ThreadList({
         animate(row, [{ translate: `0 ${was - top}px` }, { translate: "0" }], "shift", "flow");
     }
     places.current = next;
-  }, [rows, restOpen]);
+  }, [rows]);
 
   const byId = new Map(threads.map((g) => [g.id, g]));
   // what the boss does to a thread here shows at once: it lets go of the held order
@@ -252,28 +239,21 @@ export function ThreadList({
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(null);
       }}
     >
-      {GROUPS.map(([part, parts]) => {
-        const here = parts.flatMap((p) => rows.filter((r) => r.part === p));
+      {(["open", "closed"] as const).map((part) => {
+        const here = rows.filter((r) => r.part === part);
         if (!here.length) return null;
-        const folded = part === "done" || (part === "still" && !restOpen);
         // the open one always shows
-        const shown = folded ? here.filter((r) => r.id === active) : here;
+        const shown = part === "closed" ? here.filter((r) => r.id === active) : here;
         return (
           <section key={part} data-part={part}>
-            {part === "done" ? (
+            {part === "closed" ? (
               <QuietLine count={here.length} onClick={onFinished}>
-                {t("threads.done")}
-              </QuietLine>
-            ) : part === "still" ? (
-              <QuietLine open={restOpen} count={here.length} onClick={() => setRestOpen(!restOpen)}>
-                {t("threads.still")}
+                {t("threads.closed")}
               </QuietLine>
             ) : (
-              part !== "new" && (
-                <h3 className="line-head">
-                  {t(`threads.${part}`)} <span className="board-count">{here.length}</span>
-                </h3>
-              )
+              <h3 className="line-head">
+                {t("threads.open")} <span className="board-count">{here.length}</span>
+              </h3>
             )}
             {shown.map((r) => {
               const g = byId.get(r.id)!;
@@ -308,7 +288,6 @@ export function ThreadList({
                   here={r.id === active}
                   tabStop={r.id === stop}
                   menuOpen={menu?.id === r.id}
-                  inset={r.inset}
                   lead={lead}
                   onOpen={() => {
                     onPick?.();
@@ -351,7 +330,6 @@ function ThreadRow({
   here,
   tabStop,
   menuOpen,
-  inset,
   lead,
   onOpen,
   onMenu,
@@ -363,7 +341,6 @@ function ThreadRow({
   tabStop: boolean;
   /** its menu is open: the row shows which one the menu is for */
   menuOpen: boolean;
-  inset: boolean;
   lead?: string;
   onOpen: () => void;
   onMenu: (pos: { x: number; y: number }, row: HTMLElement) => void;
@@ -373,7 +350,7 @@ function ThreadRow({
   const unread = useStore((s) => (here ? 0 : (s.unread[g.id] ?? 0)));
   const draft = useStore((s) => (here ? "" : (s.drafts[g.id]?.text ?? "").trim()));
   // Keep the source of a split in the preview tooltip.
-  const from = useStore((s) => (inset ? undefined : s.groups.find((x) => x.id === g.origin?.thread)));
+  const from = useStore((s) => s.groups.find((x) => x.id === g.origin?.thread));
   const last = g.last_line;
   const count = g.closed_at ? 0 : (g.waiting ?? 0);
   const question = useStore((s) => {
@@ -402,6 +379,14 @@ function ThreadRow({
   const error = standing === "failed" && run?.error ? runError(run.error).split("\n")[0] : "";
   // (a helper is named, the owner is who a thread's line is about)
   const why = error && failed !== work?.owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
+  // the list has no headings for it: what holds the thread up is said in front of its line
+  const call = draft
+    ? undefined
+    : count || toBoss
+      ? t("threads.needs")
+      : (blocked ??
+        (standing === "failed" ? t("threads.failed") : standing === "stopped" ? t("threads.stopped") : undefined));
+  const stateWord = blocked ?? (state && t(`threads.state.${toBoss ? "asks" : state}`));
   const waitsOn = useStore((s) =>
     state === "waits"
       ? work!.waiting_on
@@ -415,7 +400,7 @@ function ThreadRow({
       type="button"
       data-group={g.id}
       tabIndex={tabStop ? 0 : -1}
-      className={`nav-row group-row thread-row${here ? " selected chosen" : ""}${inset ? " inset" : ""}${unread ? " unread" : ""}${menuOpen ? " menu-open" : ""}`}
+      className={`nav-row group-row thread-row${here ? " selected chosen" : ""}${unread ? " unread" : ""}${standing === "idle" ? " at-rest" : ""}${menuOpen ? " menu-open" : ""}`}
       aria-current={here ? "page" : undefined}
       {...prepares(() => g.id)}
       onClick={onOpen}
@@ -448,12 +433,16 @@ function ThreadRow({
         <span className="clip fill thread-title" {...tip(threadTitle(g), { clipped: true })}>
           {threadTitle(g)}
         </span>
-        {/* (a question just asked, before the daemon counts it: the time of day) */}
-        {work && state === work.state ? (
+        {standing === "working" && <span className="work-dot" aria-label={t("threads.state.working")} role="img" />}
+        {/* the time the list is ordered by */}
+        {at && !g.closed_at && !g.draft ? (
           <Since
-            at={work.since}
-            long={state === "asks" || toBoss ? LONG.asks : state === "waits" ? LONG.waits : undefined}
-            hint={`${blocked ?? t(`threads.state.${toBoss ? "asks" : state}`)} · ${fullTime(work.since)}`}
+            at={at}
+            hint={
+              work && stateWord && state === work.state
+                ? t("threads.lastAt", { at: fullTime(at), state: stateWord, since: fullTime(work.since) })
+                : fullTime(at)
+            }
           />
         ) : (
           at && <time>{shortWhen(at)}</time>
@@ -470,8 +459,9 @@ function ThreadRow({
                 ? "ask"
                 : undefined
         }
-        aria-description={count ? t("rail.waiting", { count }) : toBoss ? t("threads.needs") : undefined}
+        aria-description={count ? t("rail.waiting", { count }) : undefined}
       >
+        {call && <span className="thread-state-word">{call}</span>}
         <span
           className="clip fill"
           {...(from?.project !== undefined ? tip(t("threads.split", { thread: threadTitle(from) })) : {})}
@@ -487,12 +477,12 @@ function ThreadRow({
                     ? plain(toBoss.text)
                     : t("threads.line", { who: shownName(toBoss.who), text: plain(toBoss.text) })
                   : blocked
-                    ? t("threads.line", { who: blocked, text: plain(work!.blocked!) })
+                    ? plain(work!.blocked!)
                     : down || state === "stopped"
                       ? why || t("threads.stoppedLine")
                       : waitsOn
                         ? t("threads.waitsOn", { threads: waitsOn })
-                        : (note && plain(note.text)) || preview || (count ? t("rail.decide") : "")}
+                        : (note && plain(note.text)) || preview || ""}
         </span>
         {(count > 1 || (count > 0 && draft)) && (
           <span className="thread-call" {...tip(t("rail.waiting", { count }))}>
