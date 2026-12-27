@@ -1,7 +1,7 @@
 // Every check of the repository, in one command; CI runs the same (.github/workflows/ci.yml).
 //
 //   node scripts/check.mjs                 everything: before a hand-in
-//   node scripts/check.mjs --quick         without the Rust tests and the other system: while working
+//   node scripts/check.mjs --quick         while working: without what is slow (Rust tests, macOS code)
 //   node scripts/check.mjs --only rust     one part: rust, frontend or repo
 //   node scripts/check.mjs --waiting       what still breaks the rules marked "allow" in Cargo.toml
 import { spawn } from "node:child_process";
@@ -62,7 +62,7 @@ const quick = [
   ["repo", "scripts", 'node --test "scripts/*.test.mjs"'],
   ["repo", "format", "cargo fmt --all --check"],
   ["rust", "clippy", `${clippy} -- -D warnings`],
-  ["frontend", "frontend", "pnpm check", { cwd: gui }],
+  ["frontend", "frontend", opts.quick ? "pnpm check --quick" : "pnpm check", { cwd: gui }],
 ];
 // After the others: beside a whole build the frontend's tests run out of time.
 const slow = [["rust", "tests", "cargo test --workspace"]];

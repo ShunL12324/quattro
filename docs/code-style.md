@@ -41,6 +41,16 @@ When something here can be checked by a tool, it moves there.
 - A lock is held for one statement or a small block, never while something is sent or awaited.
 - A poisoned lock is used all the same: one failed turn does not stop the others.
 
+## Frontend
+
+- Colours, surfaces, radii and shared parts come from the design kit (`design/`). A new one goes in
+  there, not as an exception in `apps/gui/src`.
+- What follows from other values is worked out while rendering, not kept in step by an effect. State
+  that only one screen needs stays in that screen; `lib/store.ts` holds what several share.
+- Components and their files are written `LikeThis`, hooks and helpers `likeThis`, and named after what
+  they are in the app (`openProjectSettings`), not how they are made.
+- What can be clicked is a `button`, `a` or `input`; a tip goes through `tip()`, never `title=`.
+
 ## Exceptions to a rule
 
 - They stand at the line, with `reason`, and the reason says why the rule is wrong _here_. "Needed" or
