@@ -1,7 +1,7 @@
 /* Shared motion for direct manipulation. Read in-flight positions before replacing content. */
 (() => {
   const { $, all, animate, reduced } = Q;
-  function arrive(node, dx = 0, dy = 8, delay = 0) {
+  function arrive(node, dx = 0, dy = 4, delay = 0) {
     return animate(
       node,
       [
@@ -17,55 +17,44 @@
     if (reduced()) return;
     nodes.forEach((el, index) => arrive(el, 0, 9, delay + Math.min(index, 6) * 32));
   }
-  // One inert outgoing layer per viewport. The live panel receives clicks throughout.
-  function depart(host, direction) {
-    if (!host || reduced()) return;
+  // A tab changes content in place. Only a detail going Back needs the departing page.
+  function swap(host, html, back = false, scroll = 0) {
     host.outgoing?.remove();
-    const r = host.getBoundingClientRect();
-    const copy = host.cloneNode(true);
-    copy.inert = true;
-    copy.setAttribute("aria-hidden", "true");
-    copy.classList.add("outgoing");
-    copy.style.cssText = `position:fixed;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;margin:0;overflow:hidden;z-index:3`;
-    document.body.append(copy);
-    copy.scrollTop = host.scrollTop;
-    host.outgoing = copy;
-    const run = animate(
-      copy,
-      [
-        { opacity: getComputedStyle(host).opacity, translate: "none" },
-        { opacity: 0, translate: `${-direction * 16}px 0`, filter: "blur(3px)" },
-      ],
-      145,
-      "ease",
-    );
-    run.onfinish = run.oncancel = () => {
-      copy.remove();
-      if (host.outgoing === copy) host.outgoing = null;
-    };
-  }
-  function swap(host, html, direction = 1, scroll = 0) {
-    depart(host, direction);
+    if (back && !reduced()) {
+      const r = host.getBoundingClientRect();
+      const copy = host.cloneNode(true);
+      copy.inert = true;
+      copy.setAttribute("aria-hidden", "true");
+      copy.classList.add("outgoing");
+      copy.style.cssText = `position:fixed;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;margin:0;overflow:hidden;z-index:3`;
+      document.body.append(copy);
+      copy.scrollTop = host.scrollTop;
+      host.outgoing = copy;
+      const run = animate(copy, [{ opacity: getComputedStyle(host).opacity }, { opacity: 0 }], "touch", "exit");
+      run.onfinish = run.oncancel = () => {
+        copy.remove();
+        if (host.outgoing === copy) host.outgoing = null;
+      };
+    }
+    host.arrival?.cancel();
     host.innerHTML = html;
     host.scrollTop = scroll;
     host.refreshEdges?.();
-    host.arrival?.cancel();
-    host.arrival = arrive(host, 20 * direction, 0, 55);
+    if (!back) host.arrival = animate(host, [{ opacity: 0 }, { opacity: 1 }], "fade");
   }
   function select(button) {
     const seg = button?.closest(".seg");
     if (!seg) return;
     const old = $("[aria-pressed=true]", seg);
     if (old === button) return;
-    const anchor = (item) => $(".panel-tab-label", item) || item;
-    const first = ($(".thumb", seg) || anchor(old)).getBoundingClientRect();
+    const first = ($(".thumb", seg) || old).getBoundingClientRect();
     old.setAttribute("aria-pressed", "false");
     button.setAttribute("aria-pressed", "true");
     seg.slide?.cancel();
     $(".thumb", seg)?.remove();
     seg.removeAttribute("data-sliding");
-    if (reduced() || !button.offsetWidth) return;
-    const end = anchor(button).getBoundingClientRect();
+    if (reduced() || !first.width || !button.offsetWidth) return;
+    const end = button.getBoundingClientRect();
     const bounds = seg.getBoundingClientRect();
     const bg = document.createElement("span");
     bg.className = "thumb";
@@ -97,66 +86,17 @@
       const slide = animate(source, [{ translate: `0 ${distance}px` }, { translate: "none" }], "fade", "ease");
       slide.effect.pseudoElement = "::before";
       arrive($(".group-head", app), 0, d > 0 ? -10 : 10);
-      return;
     }
-    const rows = all(".stream > .message", app).slice(-4);
-    cascade(rows, 35);
-    cascade(all(".team-list .member", app), 45);
-    cascade(all(".board-head,.stage[open] .task-card", app).slice(0, 5), 110);
-    all(".dial .earned", app).forEach((c, j) =>
-      animate(
-        c,
-        [{ strokeDasharray: "0 360" }, { strokeDasharray: c.getAttribute("stroke-dasharray") }],
-        "shift",
-        "ease",
-        210 + j * 92,
-      ),
-    );
-    const last = rows.at(-1);
-    if (last?.dataset.name === "kai") Q.streamText(last, 250);
   }
-  // Keep the original conversation, draft, scroll positions and task state alive underneath.
-  function openProfile(app, name, button) {
-    const canvas = $(".canvas", app);
-    if (!$(".conversation", app)) return;
-    dismiss(app);
-    $(".profile.leaving", app)?.remove();
-    if ($(".profile", app)) return;
-    app.origin = button;
-    const row = Q.roster(app.dataset.page).find(([id]) => id === name);
-    const member = button?.closest(".member");
-    const status = member?.dataset.status || row?.[1];
-    const run = member?.liveRun || row?.[2]?.run;
-    $(".main-body", canvas).insertAdjacentHTML("beforeend", Q.profile(name || "mira", status, run));
-    canvas.classList.add("inspecting");
-    all(".conversation,.panel,[data-act=panel]", app).forEach((node) => (node.inert = true));
-    const profile = $(".profile", canvas);
-    cascade(all(".profile-in > *", profile), 55);
-    arrive(profile, 30, 0);
-    $("button", profile).focus({ preventScroll: true });
-  }
-  function closeProfile(app) {
-    const profile = $(".inspecting .profile", app);
-    if (!profile) return false;
-    const canvas = profile.closest(".canvas");
-    canvas.classList.remove("inspecting");
-    $(".conversation", canvas).inert = false;
-    $(".panel", canvas).inert = app.classList.contains("collapsed");
-    $("[data-act=panel]", app).inert = false;
-    app.origin?.focus({ preventScroll: true });
-    app.origin = null;
-    arrive($(".conversation", app), -14, 0, 50);
-    leave(profile, 22);
-    return true;
-  }
-  function leave(el, dx = 0) {
+  function leave(el) {
     if (!el) return;
     el.inert = true;
     el.classList.add("leaving");
     const run = animate(
       el,
-      [{ opacity: getComputedStyle(el).opacity }, { opacity: 0, translate: `${dx}px 0` }],
-      "fade",
+      [{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }],
+      "touch",
+      "exit",
     );
     if (run) run.onfinish = run.oncancel = () => el.remove();
     else el.remove();
@@ -165,15 +105,10 @@
     const shade = $(".shade:not(.leaving)", app);
     if (!shade) return;
     const dialog = $(".sheet-dialog", shade);
-    dialog.stopEdges?.();
-    animate(
-      dialog,
-      [{ transform: getComputedStyle(dialog).transform }, { transform: "translateY(10px) scale(.975)" }],
-      "fade",
-    );
+    dialog?.stopEdges?.();
     leave(shade);
     all(".canvas,.rail,.chrome", app).forEach((el) => (el.inert = false));
-    if ($(".dock-toggle", app)) $(".dock-toggle", app).inert = !!$(".inspecting", app);
+    if ($(".dock-toggle", app)) $(".dock-toggle", app).inert = false;
     app.launcher?.focus({ preventScroll: true });
     app.launcher = null;
   }
@@ -267,7 +202,7 @@
         zIndex: "1",
       });
       el.append(copy);
-      const fade = animate(copy, [{ opacity: 1 }, { opacity: 0 }], "step", "cross");
+      const fade = animate(copy, [{ opacity: 1 }, { opacity: 0 }], "step", "flow");
       if (fade) fade.onfinish = fade.oncancel = () => copy.remove();
       else copy.remove();
     };
@@ -277,5 +212,5 @@
     change();
     play?.();
   }
-  Object.assign(Q, { arrive, cascade, swap, select, enter, openProfile, closeProfile, dismiss, morph, reshape });
+  Object.assign(Q, { arrive, cascade, swap, select, enter, dismiss, morph, reshape });
 })();

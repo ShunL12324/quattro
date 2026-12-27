@@ -458,16 +458,12 @@
    *   --spin  900 ms  one turn of a waiting mark
    *   --ease comes to rest · --flow goes from one place to another · --exit leaves
    * (--snap, --short, --move, --reveal, --settle, --cross are older names of the same values) */
-  --snap: 80ms;
-  --short: 140ms;
-  --move: 200ms;
-  --reveal: 240ms;
+  --touch: 80ms;
+  --fade: 140ms;
+  --step: 200ms;
+  --shift: 240ms;
   --spin: 900ms;
   --orbit: 1150ms;
-  --touch: var(--snap);
-  --fade: var(--short);
-  --step: var(--move);
-  --shift: var(--reveal);
   --beat: 42ms;
   --highlight: 950ms;
   /* one turn of a working mark: the member row's spinner and the arc on a working portrait */
@@ -475,10 +471,16 @@
   /* drawn 60 times a second whatever the screen: at 165 Hz each of its frames redraws the window */
   --live-steps: steps(84);
   --ease: cubic-bezier(0.2, 0.72, 0.2, 1);
-  --cross: cubic-bezier(0.4, 0, 0.2, 1);
+  --flow: cubic-bezier(0.4, 0, 0.2, 1);
   --exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Compatibility for screens that still read the older names. */
+  --snap: var(--touch);
+  --short: var(--fade);
+  --move: var(--step);
+  --reveal: var(--shift);
   --settle: var(--ease);
-  --flow: var(--cross);
+  --cross: var(--flow);
 
   /* Composer geometry (append-only, D4) */
   --composer-staged-max: 118px;
