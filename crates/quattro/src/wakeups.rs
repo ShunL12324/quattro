@@ -290,14 +290,9 @@ fn settle(app: &App, w: &Wakeup, cmd: &[String], result: Result<(Option<i32>, St
 /// Posts the notice that wakes the member; the wake-up is gone after.
 fn fire(app: &App, w: &Wakeup, notice: Notice) {
     failing_in_a_row(w.id, None);
-    // (not in the match itself: the lock would be held while the notice posts)
-    let deleted = app.db().delete_wakeup(w.id);
-    match deleted {
-        Ok(true) => {
-            app.notify(w.group_id, notice, &[&w.member]);
-            app.waiting_changed(w.group_id);
-        }
-        Ok(false) => {} // fired or cancelled meanwhile
+    let extra = crate::store::MessageExtra { meta: Some(notice.meta()), wakeup: Some(w.id), ..Default::default() };
+    match app.post_waking(w.group_id, crate::model::SYSTEM, &notice.text, &extra, &[&w.member], None) {
+        Ok(_) => app.waiting_changed(w.group_id),
         Err(e) => eprintln!("quattro: wake-up #{}: {e:#}", w.id),
     }
 }
@@ -618,7 +613,9 @@ mod tests {
         let home = std::env::temp_dir().join(format!("quattro-wake-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
-        let app = App::new(cfg, Store::memory());
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("wake.db");
+        let app = App::new(cfg, Store::open(&database).unwrap());
         let (g, otto, kai) = {
             let db = app.db();
             let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
@@ -642,6 +639,19 @@ mod tests {
         create(&app, &g, new("otto", at(3600))).await.unwrap();
         create(&app, &g, new("kai", at(3600))).await.unwrap();
         assert!(create(&app, &g, new("boss", at(10))).await.is_err());
+        // A notice already inserted into chat must roll back if its inbox delivery fails.
+        let connection = rusqlite::Connection::open(database).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TRIGGER fail_delivery BEFORE INSERT ON inbox
+            BEGIN SELECT RAISE(ABORT, 'inbox unavailable'); END;",
+            )
+            .unwrap();
+        let before = app.db().max_message_id(g.id).unwrap();
+        tick(&app).unwrap();
+        assert_eq!(app.db().max_message_id(g.id).unwrap(), before);
+        assert_eq!(app.db().wakeups(g.id).unwrap().len(), 3);
+        connection.execute_batch("DROP TRIGGER fail_delivery").unwrap();
         tick(&app).unwrap();
         tick(&app).unwrap();
         let got = app.db().pending(otto.id).unwrap();
