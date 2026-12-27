@@ -181,7 +181,7 @@
   },
   "im": {
     "title": "Message channels",
-    "help": "Chat with your projects from your phone: the lead pushes what needs you; what you write goes to the project's Headquarters.",
+    "help": "Chat with your projects from your phone: the lead pushes what needs you; what you write goes to the project's main thread.",
     "empty": "No message channels available.",
     "login": "Log in with a QR code",
     "loggedOut": "Not logged in",
@@ -301,7 +301,7 @@
     "modelNotKept": "Model not kept",
     "modelsSince": "Models are counted since {{date}}.",
     "claudeSubagents": "Claude's subagents are not counted.",
-    "headquarters": "Headquarters",
+    "headquarters": "Main thread",
     "emptyNeverTitle": "No usage recorded yet",
     "emptyNeverCopy": "Token counts will appear here after your agents finish their first turns.",
     "emptyRangeTitle": "No usage in this range",
