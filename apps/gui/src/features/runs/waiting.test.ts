@@ -20,6 +20,6 @@ describe("what a member waits for", () => {
     expect(waitingText(w("a long note"), true)).toBe("Waits for a condition");
     expect(waitingText({ ...w("cargo build"), kind: "process" }, true)).toBe("Waits for cargo build");
     expect(waitingText({ ...w("Checkout"), kind: "card", card: 42 }, true)).toBe("Waits for Checkout");
-    expect(waitingText({ ...w("Checkout"), kind: "card", card: 42 })).toBe("Waiting on #42 Checkout");
+    expect(waitingText({ ...w("Checkout"), kind: "card", card: 42 })).toBe("Waiting for #42 Checkout");
   });
 });
