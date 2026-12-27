@@ -26,14 +26,12 @@ describe("uploadDraftFiles", () => {
 
     let finish!: (res: { path: string }) => void;
     let onProgress!: (p: number) => void;
-    const upload = vi.fn(
-      (_groupId: number, _file: File, progress: (percent: number) => void, _signal: AbortSignal) => {
-        onProgress = progress;
-        return new Promise<{ path: string }>((resolve) => {
-          finish = resolve;
-        });
-      },
-    );
+    const upload = vi.fn((_groupId: number, _file: File, progress: (percent: number) => void, _signal: AbortSignal) => {
+      onProgress = progress;
+      return new Promise<{ path: string }>((resolve) => {
+        finish = resolve;
+      });
+    });
 
     const img = new File(["png"], "", { type: "image/png" });
     const txt = new File(["hi"], "notes.txt", { type: "text/plain" });
@@ -77,15 +75,13 @@ describe("uploadDraftFiles", () => {
     let capturedSignal!: AbortSignal;
     let finish!: (res: { path: string }) => void;
     let onProgress!: (p: number) => void;
-    const upload = vi.fn(
-      (_groupId: number, _file: File, progress: (percent: number) => void, signal: AbortSignal) => {
-        onProgress = progress;
-        capturedSignal = signal;
-        return new Promise<{ path: string }>((resolve) => {
-          finish = resolve;
-        });
-      },
-    );
+    const upload = vi.fn((_groupId: number, _file: File, progress: (percent: number) => void, signal: AbortSignal) => {
+      onProgress = progress;
+      capturedSignal = signal;
+      return new Promise<{ path: string }>((resolve) => {
+        finish = resolve;
+      });
+    });
 
     uploadDraftFiles({ upload }, 9, [new File(["x"], "a.txt", { type: "text/plain" })], "pasted.png");
     staged[0].cancel?.();

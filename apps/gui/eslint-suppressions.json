@@ -241,13 +241,13 @@
   },
   "src/features/chat/ChatView.tsx": {
     "@eslint-community/eslint-comments/require-description": {
-      "count": 2
+      "count": 1
     },
     "@eslint-react/dom-no-flush-sync": {
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unnecessary-type-conversion": {
       "count": 1
@@ -269,16 +269,10 @@
     },
     "max-lines-per-function": {
       "count": 2
-    },
-    "quattro/layer-borders": {
-      "count": 1
     }
   },
   "src/features/chat/Composer.tsx": {
     "@eslint-react/dom-no-dangerously-set-innerhtml": {
-      "count": 1
-    },
-    "@typescript-eslint/consistent-type-definitions": {
       "count": 1
     },
     "@typescript-eslint/no-floating-promises": {
@@ -291,9 +285,6 @@
       "count": 1
     },
     "complexity": {
-      "count": 1
-    },
-    "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {

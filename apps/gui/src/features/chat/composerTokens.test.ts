@@ -22,7 +22,11 @@ const cardIds = new Set([12, 42]);
 
 describe("composerTokens", () => {
   it("highlights valid @mentions and #card refs outside code and escapes HTML", () => {
-    const html = renderDraftMirror("Hi @Wren & @nobody, check #12, #card-42, #999 and `@wren #12` <tag>\n", canonicalName, cardIds);
+    const html = renderDraftMirror(
+      "Hi @Wren & @nobody, check #12, #card-42, #999 and `@wren #12` <tag>\n",
+      canonicalName,
+      cardIds,
+    );
     expect(html).toBe(
       'Hi <span class="tok-at">@Wren</span> &amp; @nobody, check <span class="tok-task">#12</span>, <span class="tok-task">#card-42</span>, #999 and `@wren #12` &lt;tag&gt;\n ',
     );
