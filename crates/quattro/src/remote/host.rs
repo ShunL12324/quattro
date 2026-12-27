@@ -315,7 +315,7 @@ async fn serve(
     let per_ip: Arc<std::sync::Mutex<HashMap<IpAddr, usize>>> = Arc::default();
     loop {
         let (tcp, addr) = tokio::select! {
-            _ = cancel.cancelled() => return,
+            () = cancel.cancelled() => return,
             r = listener.accept() => match r {
                 Ok(v) => v,
                 Err(_) => {
@@ -342,8 +342,8 @@ async fn serve(
         let watch = conn.clone();
         tokio::spawn(async move {
             tokio::select! {
-                _ = watch.token.cancelled() => {}
-                _ = tokio::time::sleep(UNKNOWN_FOR) => if watch.unknown() {
+                () = watch.token.cancelled() => {}
+                () = tokio::time::sleep(UNKNOWN_FOR) => if watch.unknown() {
                     watch.token.cancel();
                 },
             }
@@ -361,7 +361,7 @@ async fn serve(
                 .serve_connection(hyper_util::rt::TokioIo::new(tls), svc);
             tokio::select! {
                 _ = http => {}
-                _ = conn.token.cancelled() => {}
+                () = conn.token.cancelled() => {}
             }
             conn.token.cancel();
             conn.known(); // its place is free again

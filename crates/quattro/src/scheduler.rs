@@ -58,8 +58,8 @@ pub async fn run(app: Arc<App>) {
         // handing over: look again soon (an engine reports its handoff moments after it starts)
         let pause = if app.draining() { Duration::from_millis(300) } else { Duration::from_secs(5) };
         tokio::select! {
-            _ = app.wake.notified() => {}
-            _ = tokio::time::sleep(pause) => {}
+            () = app.wake.notified() => {}
+            () = tokio::time::sleep(pause) => {}
         }
     }
 }

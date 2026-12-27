@@ -213,7 +213,7 @@ pub async fn send(app: &Arc<App>, group: Group, b: Out) -> Result<Value> {
             Ok(Dest::Host { entry, client, group: g }) => {
                 to_host(&client, &entry, &g, &group, &b.by, &cwd, &text, &linked, &b.attachments)
                     .await
-                    .map(|_| "delivered")
+                    .map(|()| "delivered")
             }
             Ok(Dest::Guest { device, group: g }) => {
                 let item = json!({
@@ -384,7 +384,7 @@ async fn to_host(
                 tokio::select! {
                     res = &mut request => break res?,
                     next = advances.changed(), if sending => sending = next.is_ok(),
-                    _ = tokio::time::sleep(TRANSFER_IDLE) => bail!("upload stalled for {} seconds", TRANSFER_IDLE.as_secs()),
+                    () = tokio::time::sleep(TRANSFER_IDLE) => bail!("upload stalled for {} seconds", TRANSFER_IDLE.as_secs()),
                 }
             };
             let v: Value = tokio::time::timeout(TRANSFER_IDLE, res.error_for_status()?.json()).await??;
@@ -511,8 +511,8 @@ pub(super) fn receive(app: Arc<App>, host: HostEntry, client: reqwest::Client, e
     }
     tokio::spawn(async move {
         tokio::select! {
-            _ = cancel.cancelled() => {}
-            _ = take(&app, &host, &client, id, &ev, &key) => {}
+            () = cancel.cancelled() => {}
+            () = take(&app, &host, &client, id, &ev, &key) => {}
         }
         app.remote.guest_rt().receiving.remove(&key);
     });

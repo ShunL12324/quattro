@@ -232,12 +232,12 @@ impl Store {
                 && (down || nudged.map_or(Ok(false), |n| self.nothing_new(g.id, n))?))
         };
         let state = match () {
-            _ if g.closed_at.is_some() => "done",
-            _ if self.boss_waiting(g.id)? > 0 => "asks",
-            _ if working => "working",
-            _ if !waiting_on.is_empty() || members.iter().any(awaited) => "waits",
-            _ if stands()? => "stopped",
-            _ => "idle",
+            () if g.closed_at.is_some() => "done",
+            () if self.boss_waiting(g.id)? > 0 => "asks",
+            () if working => "working",
+            () if !waiting_on.is_empty() || members.iter().any(awaited) => "waits",
+            () if stands()? => "stopped",
+            () => "idle",
         };
         let rests = matches!(state, "stopped" | "idle");
         let result = reached.as_ref().map(|r| r.message);

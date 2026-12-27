@@ -56,7 +56,7 @@ pub(super) fn spawn_poller(app: &Arc<App>, ch: Arc<dyn Channel>) {
             let Some(auth) = auth_of(&st).filter(|_| !st.stale) else { break };
             let polled = tokio::select! {
                 r = ch.poll(&auth, &st.cursor) => r,
-                _ = token.cancelled() => break,
+                () = token.cancelled() => break,
             };
             match polled {
                 Ok(batch) => {

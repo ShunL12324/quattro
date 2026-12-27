@@ -679,7 +679,7 @@ impl Turn {
                 }
             };
             tokio::select! {
-                _ = ctx.stop.notified(), if !stopping => {
+                () = ctx.stop.notified(), if !stopping => {
                     stopping = true;
                     a.cancel(&self.left.session);
                 }
@@ -738,7 +738,7 @@ impl Turn {
                     }
                     return Ok(out);
                 }
-                _ = tokio::time::sleep_until(progress.deadline()) => {
+                () = tokio::time::sleep_until(progress.deadline()) => {
                     // quiet, but a tool call still runs a command of the member: it goes on
                     if !self.left.tools.is_empty() && command_running(ctx.home, ctx.member, None).await {
                         progress.saw();

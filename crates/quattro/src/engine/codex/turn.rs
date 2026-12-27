@@ -186,7 +186,7 @@ async fn follow(
             }
         };
         tokio::select! {
-            _ = ctx.stop.notified(), if !stopping => {
+            () = ctx.stop.notified(), if !stopping => {
                 stopping = true;
                 if srv.call("turn/interrupt", json!({ "threadId": thread, "turnId": turn })).await.is_err() {
                     out.stopped = true;
@@ -318,7 +318,7 @@ async fn follow(
                     _ => {}
                 }
             }
-            _ = tokio::time::sleep_until(progress.deadline()) => {
+            () = tokio::time::sleep_until(progress.deadline()) => {
                 // quiet, but a step still runs a command of the member: it goes on
                 if (unseen_step || !open_steps.is_empty()) && command_running(ctx.home, ctx.member, None).await {
                     progress.saw();

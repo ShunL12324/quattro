@@ -258,7 +258,7 @@ pub fn add(app: &Arc<App>, code: &str, address: Option<&str>) -> Value {
     let (app2, code, address) = (app.clone(), code.to_string(), address.map(with_port));
     tokio::spawn(async move {
         tokio::select! {
-            _ = cancel.cancelled() => {}
+            () = cancel.cancelled() => {}
             r = pair(&app2, id, &code, address) => if let Err(e) = r {
                 set(&app2, id, "failed", Some(e), |_| {});
             },
@@ -419,8 +419,8 @@ async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
                     // computer, or be restarting), then back off as usual
                     wait = Duration::from_secs(2);
                     tokio::select! {
-                        _ = cancel.cancelled() => return,
-                        _ = tokio::time::sleep(Duration::from_millis(300)) => continue,
+                        () = cancel.cancelled() => return,
+                        () = tokio::time::sleep(Duration::from_millis(300)) => continue,
                     }
                 }
             }
@@ -445,8 +445,8 @@ async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
             continue;
         }
         tokio::select! {
-            _ = cancel.cancelled() => return,
-            _ = tokio::time::sleep(wait) => {}
+            () = cancel.cancelled() => return,
+            () = tokio::time::sleep(wait) => {}
         }
         wait = (wait * 2).min(Duration::from_secs(30));
     }
@@ -462,7 +462,7 @@ async fn events(
     let req =
         client.get(format!("https://{}/api/events?relay_refs=1&threads=1", h.address)).bearer_auth(&h.token).send();
     let mut res = tokio::select! {
-        _ = cancel.cancelled() => return Ok(()),
+        () = cancel.cancelled() => return Ok(()),
         r = tokio::time::timeout(Duration::from_secs(8), req) => match r {
             Ok(Ok(res)) => res,
             _ => return Err(Down::Gone),
@@ -482,7 +482,7 @@ async fn events(
     loop {
         // the host sends a keep-alive every 15 s: silence for longer means the link is gone
         let chunk = tokio::select! {
-            _ = cancel.cancelled() => return Ok(()),
+            () = cancel.cancelled() => return Ok(()),
             c = tokio::time::timeout(Duration::from_secs(40), res.chunk()) => c,
         };
         let Ok(Ok(Some(bytes))) = chunk else { return Err(Down::Gone) };

@@ -119,7 +119,7 @@ pub(super) async fn follow(
             }
         };
         tokio::select! {
-            _ = ctx.stop.notified() => {
+            () = ctx.stop.notified() => {
                 let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
                 out.stopped = true;
                 return out;

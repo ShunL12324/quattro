@@ -233,7 +233,7 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
     }
     for (i, r) in renames.iter().enumerate() {
         let dest = r.to.parent().context("missing destination directory")?;
-        if let Err(e) = fs::create_dir_all(dest).map_err(anyhow::Error::from).and_then(|_| rename(&r.from, &r.to)) {
+        if let Err(e) = fs::create_dir_all(dest).map_err(anyhow::Error::from).and_then(|()| rename(&r.from, &r.to)) {
             for prior in renames[..i].iter().rev() {
                 rename(&prior.to, &prior.from).map_err(|rollback| {
                     coded(
