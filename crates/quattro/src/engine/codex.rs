@@ -677,7 +677,8 @@ async fn follow(
                     return Ok(out);
                 }
             }
-            Some(text) = incoming => {
+            // (once it is being stopped, what comes waits for the next turn)
+            Some(text) = incoming, if !stopping => {
                 log(ctx.log, &format!("--- live input ---\n{text}"));
                 progress.saw();
                 let steer = json!({ "threadId": thread, "expectedTurnId": turn, "input": text_input(&text) });
@@ -981,6 +982,58 @@ mod tests {
                 assert!(requests.try_recv().is_err());
             }).await;
         }
+    }
+
+    fn by_hand() -> (Server, mpsc::UnboundedReceiver<String>) {
+        let (out, requests) = mpsc::unbounded_channel::<String>();
+        let srv = Server {
+            out,
+            pid: 0,
+            home: PathBuf::new(),
+            next: AtomicI64::new(1),
+            answers: Mutex::default(),
+            threads: Mutex::default(),
+            loaded: Mutex::default(),
+            turns: AtomicUsize::new(1),
+            alive: AtomicBool::new(true),
+        };
+        (srv, requests)
+    }
+
+    /// The next request the server gets, and its answer.
+    async fn asked(srv: &Server, requests: &mut mpsc::UnboundedReceiver<String>, answer: Value) -> Value {
+        let r = parse_json(&requests.recv().await.unwrap()).unwrap();
+        let tx = srv.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap();
+        tx.send(Ok(answer)).unwrap();
+        r
+    }
+
+    /// A message that comes while the turn is being stopped starts nothing: it waits.
+    #[tokio::test]
+    async fn a_turn_being_stopped_takes_no_message() {
+        crate::asides::tests::replay("codex", async |ctx| {
+            let (srv, mut requests) = by_hand();
+            let (say, mut live) = mpsc::unbounded_channel();
+            let (tx, mut events) = mpsc::unbounded_channel();
+            let stop = tokio::sync::Notify::new();
+            let mut ctx = TurnCtx { live: Some(&mut live), stop: &stop, ..ctx };
+            stop.notify_one();
+            let server = async {
+                let r = asked(&srv, &mut requests, json!({})).await;
+                assert_eq!(r["method"], "turn/interrupt");
+                say.send("one more".into()).unwrap();
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                assert!(requests.try_recv().is_err(), "given to a turn being stopped");
+                let over = json!({ "id": "t", "status": "interrupted" });
+                tx.send(json!({ "method": "turn/completed", "params": { "turn": over } })).unwrap();
+            };
+            let turn = follow(&srv, &mut ctx, "th", &mut events, Some("t".into()));
+            let both = async { tokio::join!(turn, server) };
+            let (out, ()) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();
+            assert!(out.unwrap().stopped);
+            assert!(requests.try_recv().is_err());
+        })
+        .await;
     }
 
     /// A new thread is the member's once it has the message, while the turn still runs.
