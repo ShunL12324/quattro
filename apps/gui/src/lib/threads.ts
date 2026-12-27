@@ -111,46 +111,28 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
   stopped: [],
 });
 
-/** Where a thread stands: a new one, not begun; waiting for the boss; failed; blocked; stopped; someone at work; waiting for
- *  something else; at rest; closed. */
-export const PARTS = ["new", "needs", "failed", "blocked", "stopped", "busy", "waits", "still", "done"] as const;
-export type Part = (typeof PARTS)[number];
+/** The two parts of the list. How an open thread stands is said by its row, not by its place. */
+export type Part = "open" | "closed";
 export interface Placed {
   id: number;
   part: Part;
-  /** One step in, right under the thread it was split off. */
-  inset: boolean;
 }
 
-function partOf(g: Group, seen: Seen): Part {
-  if (g.draft) return "new";
-  if (g.closed_at) return "done";
-  if (g.waiting) return "needs";
-  // (a computer with an older version says only who is at work)
-  if (!g.work) return g.at_work?.length || g.waited_for?.length ? "busy" : "still";
-  const standing = standingOf(g, seen);
-  if (standing === "quiet") return "needs";
-  if (standing === "working") return "busy";
-  return standing === "failed" || standing === "blocked" || standing === "stopped" || standing === "waits"
-    ? standing
-    : "still";
-}
-
-/** The threads in the list's order: by part, in each the latest message first. One split off another stands
- *  right under it when both are in the same part. */
-export function arrange(threads: Group[], seen: Seen = {}): Placed[] {
+/** The threads in the list's order: the open ones, a new one not begun first, then the closed ones; in each the
+ *  latest message (or the latest closed) first. */
+export function arrange(threads: Group[]): Placed[] {
   const at = (g: Group) => Date.parse(g.closed_at ?? g.last_at ?? g.created_at) || 0;
-  const out: Placed[] = [];
-  for (const part of PARTS) {
-    const here = threads
-      .filter((g) => partOf(g, seen) === part)
-      .sort((a, b) => Number(!!a.draft) - Number(!!b.draft) || at(b) - at(a) || b.id - a.id);
-    const origin = (g: Group) => here.find((o) => o.id !== g.id && o.id === g.origin?.thread);
-    const add = (g: Group, inset: boolean) => {
-      out.push({ id: g.id, part, inset });
-      for (const o of here) if (origin(o) === g) add(o, true);
-    };
-    for (const g of here) if (!origin(g)) add(g, false);
-  }
-  return out;
+  return [...threads]
+    .sort(
+      (a, b) =>
+        Number(!!a.closed_at) - Number(!!b.closed_at) ||
+        Number(!!b.draft) - Number(!!a.draft) ||
+        at(b) - at(a) ||
+        b.id - a.id,
+    )
+    .map((g) => ({ id: g.id, part: g.closed_at ? "closed" : "open" }));
 }
+
+/** Whether two orders hold the same threads, each in the same part. */
+export const sameParts = (a: Placed[], b: Placed[]) =>
+  a.length === b.length && a.every((x) => b.some((y) => y.id === x.id && y.part === x.part));

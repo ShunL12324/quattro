@@ -29,7 +29,7 @@ it.each([
   { w: 1100, h: 700 },
 ])("names every thread while all of them are in the picture of $w x $h, also while the map gives", (size) => {
   const { zones, links } = modelOf(many.read, many.project, many.forms, null);
-  expect(zones.map((z) => z.name)).toContain("Headquarters");
+  expect(zones.map((z) => z.name)).toContain("Main thread");
   const eye = new Eye(size);
   const shapes = zones.map(({ id }) => ({ id, w: 300, d: 240, s: 1, people: 1, folk: [], lines: () => 2 }));
   const lot = arrange(shapes, links, { at: new Map(), cols: 0, rows: 0 }, size, 1, eye);
