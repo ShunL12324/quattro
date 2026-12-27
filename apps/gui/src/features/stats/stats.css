@@ -29,9 +29,14 @@
 /* ------------------------------------------------------------------ Hero summary */
 .stats-hero {
   display: flex;
+  flex-direction: column;
+  gap: var(--u5);
+}
+
+.stats-parts {
+  display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--u5) var(--u8);
+  gap: var(--u4) var(--u8);
 }
 
 .stats-metric {
@@ -235,6 +240,9 @@
 }
 
 .stats-popover-time {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--u5);
   margin-bottom: var(--u2);
   font: var(--meta);
   font-weight: var(--strong);
@@ -251,7 +259,7 @@
 
 .stats-popover-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: baseline;
   gap: var(--u2) var(--u3);
   font: var(--meta);
@@ -270,16 +278,26 @@
   color: var(--floating-meta);
 }
 
-.stats-popover-new {
+.stats-popover-value {
   font-weight: var(--strong);
   color: var(--floating-ink);
   text-align: right;
 }
 
-.stats-popover-cache {
-  color: var(--floating-meta);
-  text-align: right;
-  white-space: nowrap;
+/* The four parts of all engines together: no swatch, so the name starts at the edge. */
+.stats-popover-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  margin-top: var(--u2);
+}
+
+.stats-popover-parts .stats-popover-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.stats-popover-parts .stats-popover-value {
+  font-weight: inherit;
 }
 
 .stats-popover-empty {
@@ -445,7 +463,8 @@
 
 .stats-skel-hero {
   display: flex;
-  gap: var(--u8);
+  flex-direction: column;
+  gap: var(--u5);
 }
 
 .stats-skel-rows {

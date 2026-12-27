@@ -1,14 +1,19 @@
-// Pure math and formatting for token statistics: new vs cached separation,
+// Pure math and formatting for token statistics: the total and its four parts,
 // Fritsch-Carlson monotone stacked Bezier curves (never < 0, never overshoots, never crosses),
 // and normalized resampling for smooth, interruptible range-change morphing.
 import { currentLocale } from "../../i18n";
 import { type StatsBucket, type StatsRange, type TokenStats, type Usage } from "../../lib/api";
 
-/** New tokens billed/generated on a turn (cache reads are kept strictly separate). */
-export const newTokens = (u: Usage): number => u.input + u.cache_write + u.output;
+/** Everything a turn used: the four parts below add up to it. */
+export const totalTokens = (u: Usage): number => u.cache_read + u.cache_write + u.input + u.output;
 
-/** Tokens read again from cache (never summed with newTokens). */
-export const cacheRead = (u: Usage): number => u.cache_read;
+/** The parts of the total with their labels, in the order they are shown. */
+export const USAGE_PARTS = [
+  { key: "cache_read", label: "stats.cacheRead" },
+  { key: "cache_write", label: "stats.cacheWrite" },
+  { key: "input", label: "stats.newInput" },
+  { key: "output", label: "stats.output" },
+] as const satisfies readonly { key: keyof Usage; label: string }[];
 
 /** True when turns occurred in this range, yet none reported token usage. */
 export const isAllUnreported = (data: Pick<TokenStats, "turns" | "unreported">): boolean =>

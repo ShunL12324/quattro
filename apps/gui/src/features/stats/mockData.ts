@@ -9,7 +9,7 @@ import {
   type TokenStats,
   type Usage,
 } from "../../lib/api";
-import { addUsage, newTokens, zeroUsage } from "./math";
+import { addUsage, totalTokens, zeroUsage } from "./math";
 
 export type StatsPreset = "much" | "little" | "empty" | "loading" | "error";
 
@@ -156,7 +156,7 @@ function buildMuch(range: StatsRange): TokenStats {
     { engine: "claude", total: claudeTotal, turns: tc.claude, unreported: tc.claudeUn, series: claudeSeries },
     { engine: "codex", total: codexTotal, turns: tc.codex, unreported: 0, series: codexSeries },
     { engine: "agy", total: agyTotal, turns: tc.agy, unreported: tc.agy, series: agySeries },
-  ].sort((a, b) => newTokens(b.total) - newTokens(a.total));
+  ].sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
 
   const total = engines.reduce((acc, e) => addUsage(acc, e.total), zeroUsage());
   const turns = engines.reduce((acc, e) => acc + e.turns, 0);
@@ -180,7 +180,7 @@ function buildMuch(range: StatsRange): TokenStats {
     { engine: "codex", model: "gpt-5.4", total: codexModelParts[0] },
     { engine: "codex", model: "gpt-5.4-mini", total: codexModelParts[1] },
     ...(hasMissingModels ? [{ engine: "codex", model: null, total: codexModelParts[2] }] : []),
-  ].sort((a, b) => newTokens(b.total) - newTokens(a.total));
+  ].sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
 
   // 11 fictional threads across 4 fictional projects (two Headquarters to show why project name matters)
   const threadDefs: {
@@ -302,9 +302,9 @@ function buildMuch(range: StatsRange): TokenStats {
       const x = codexShares[i];
       const sum = addUsage(c, x);
       const tEngines = [
-        ...(newTokens(c) > 0 ? [{ engine: "claude", total: c }] : []),
-        ...(newTokens(x) > 0 ? [{ engine: "codex", total: x }] : []),
-      ].sort((a, b) => newTokens(b.total) - newTokens(a.total));
+        ...(totalTokens(c) > 0 ? [{ engine: "claude", total: c }] : []),
+        ...(totalTokens(x) > 0 ? [{ engine: "codex", total: x }] : []),
+      ].sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
       return {
         group_id: d.group_id,
         project_id: d.project_id,
@@ -316,7 +316,7 @@ function buildMuch(range: StatsRange): TokenStats {
         unreported: range === "today" ? Math.min(d.unreported, 1) : d.unreported,
       };
     })
-    .sort((a, b) => newTokens(b.total) - newTokens(a.total));
+    .sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
 
   const first = localDate(ANCHOR_Y, ANCHOR_M, ANCHOR_D - 105, 9).toISOString();
 
