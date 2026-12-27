@@ -51,15 +51,33 @@ function keepPathBackslashes(text: string) {
 
 const OPENING = /[(（“‘「『《"']$/;
 
+// A fenced block (to its closing line, or the end) or inline code between equal runs of backticks
+// (within a paragraph); a run that opens nothing matches alone, without group 1 or 3.
+const CODE =
+  /^((?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*(`{3,}(?=[^`\n]*$)|~{3,}).*(?:\n(?![ \t>]*\2[`~]*[ \t]*$).*)*(?:\n.*)?)|((`+)(?!`)(?:[^`\n]|\n(?![ \t]*\n)|(?!\4(?!`))`+(?!`))*\4(?!`))|`+/gm;
+
+/** A text cut at its code: a mention or reference inside code is none, as in the daemon
+ *  (parse_mentions, model.rs). */
+export function codeParts(text: string): { text: string; code: boolean }[] {
+  const parts: { text: string; code: boolean }[] = [];
+  let end = 0;
+  for (const m of text.matchAll(CODE)) {
+    if (m[1] === undefined && m[3] === undefined) continue;
+    parts.push({ text: text.slice(end, m.index), code: false }, { text: m[0], code: true });
+    end = m.index + m[0].length;
+  }
+  parts.push({ text: text.slice(end), code: false });
+  return parts;
+}
+
 /** Turns @name and #N / #card-N into links the renderer draws as tokens (outside code). Every #N
  *  becomes a link: its chip looks the card up when it draws (TaskRef), so the text does not depend on
  *  the board and a card's change redraws its chips only. */
 export function tokenize(text: string, names: Set<string>) {
   const lowerNames = new Set([...names].map((n) => n.toLowerCase()));
-  return text
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
-    .map((part, i) =>
-      i % 2
+  return codeParts(text)
+    .map(({ text: part, code }) =>
+      code
         ? part
         : keepPathBackslashes(part)
             .replace(/(^|[^\w/])@([a-zA-Z][\w-]*)/g, (m, p, n: string) => {
