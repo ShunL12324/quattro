@@ -192,38 +192,34 @@
   },
   "threads": {
     "list": "Threads of {{project}}",
+    "open": "Open",
     "needs": "Waiting for you",
-    "busy": "In progress",
     "still": "Resting",
-    "done": "Finished",
-    "more_one": "Show {{count}} more",
-    "more_other": "Show {{count}} more",
+    "lastAt": "Last message {{at}}\n{{state}} since {{since}}",
     "you": "You",
     "line": "{{who}}: {{text}}",
-    "closed": "Done",
+    "closed": "Closed",
     "draft": "Draft",
     "split": "Split off “{{thread}}”",
     "splitAt": "Split off “{{thread}}”; open the message it started from",
     "fork": "Split off a copy",
     "atWork": "{{names}} at work",
-    "waitedFor": "{{names}} waiting",
     "new": "New thread",
     "begin": "New thread",
     "first": "Give each matter a thread of its own, with its own chat and tasks.",
-    "beginIn": "New thread in {{project}}",
     "notBegun": "Not begun",
     "actions": "Thread actions",
     "rename": "Rename",
     "name": "Thread name",
-    "close": "Mark as done",
+    "close": "Close thread",
     "reopen": "Reopen",
     "unfinished": {
       "title": "“{{thread}}” is not finished",
       "asks": "Waiting for your answer: {{list}}",
       "cards": "Open tasks: {{list}}",
       "atWork": "At work: {{list}}",
-      "then": "Marked as done now, its questions are withdrawn and those at work stop; the tasks stay as they are.",
-      "close": "Mark as done anyway"
+      "then": "Closed now, its questions are withdrawn and those at work stop; the tasks stay as they are.",
+      "close": "Close anyway"
     },
     "about": "About this thread",
     "goal": "Goal",
@@ -239,9 +235,9 @@
       "waits": "Waiting",
       "asks": "Waiting for you",
       "stopped": "Stopped",
-      "done": "Done"
+      "done": "Closed"
     },
-    "frontDesk": "Headquarters",
+    "frontDesk": "Main thread",
     "stopped": "Stopped",
     "waits": "Waiting",
     "failed": "Failed",
@@ -249,9 +245,9 @@
     "toOrigin": "Back to where it began",
     "places": "The project's pages",
     "finished": {
-      "title": "Finished threads",
-      "find": "Find a finished thread",
-      "none": "No finished thread matches."
+      "title": "Closed threads",
+      "find": "Find a closed thread",
+      "none": "No closed thread matches."
     }
   },
   "office": {

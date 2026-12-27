@@ -1,7 +1,7 @@
 
 ## Threads and tasks
 
-A thread is one matter with a goal, a result and one owner who answers for it. It holds several tasks: cards, each with one owner of its own. Headquarters, the main chat, holds tasks too; there the lead is the thread owner.
+A thread is one matter with a goal, a result and one owner who answers for it. It holds several tasks: cards, each with one owner of its own. The Main thread, the project's main chat, holds tasks too; there the lead is the thread owner.
 
 Bring everything to the thread owner, also what only the boss can decide, and also where a guide says `@lead`. A change in the work has its own command, which wakes somebody:
 
