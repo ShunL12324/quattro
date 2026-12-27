@@ -1,18 +1,19 @@
 // What changed: read-only view of every repository and worktree under the project's directory, or only of those
 // made for one thread's cards. First the ones being worked on, a row each that opens to its files (M/A/D/R/U), its
 // unmerged commits and the recent ones; those that only wait to be merged are behind one line. No human git actions.
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import i18n from "../../i18n";
-import { type Card, type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
+import { type Api, type Card, type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { branchWebUrl, webHostName } from "../../lib/gitWeb";
 import { isMac } from "../../lib/platform";
 import { openExternalUrl, reveal } from "../../lib/reveal";
-import { actions, EMPTY, groupChanges, useStore, useTeam } from "../../lib/store";
+import { actions, EMPTY, groupChanges, type Teammate, useStore, useTeam } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { PaneState } from "../../ui/PaneState";
@@ -24,8 +25,124 @@ import { useLoadedDetail } from "../panel/useLoadedDetail";
 import { DiffReader, FileCounts } from "./DiffReader";
 import { aheadCount, joinPath, type OpenDiff, splitPath, statusLetter, statusOf } from "./files";
 
+type ChangeFile = ChangeRoot["files"][number];
+
+interface RowMenuState {
+  items: Action[];
+  pos: { x: number; y: number };
+  returnEl: HTMLButtonElement | null;
+}
+
 /** When a commit was made, in the app's language (git's English when the daemon predates committed_at). */
 const ago = (c: Commit) => (c.committed_at && timeAgo(c.committed_at)) || c.when;
+
+function fileDiffOf(r: ChangeRoot, f: ChangeFile, groupId: number, api: Api): OpenDiff {
+  const { name, dir } = splitPath(f.path);
+  return {
+    key: `${r.path}:file:${f.status}:${f.path}`,
+    oneFile: true,
+    title: () => name,
+    sub: () =>
+      [dir, r.branch || r.name, statusLetter(f.status) === "U" && i18n.t("changes:mergeStatus.conflict")]
+        .concat(i18n.t("changes:notCommitted"))
+        .filter(Boolean)
+        .join(" · "),
+    load: () => api.diff(groupId, r.path, "working", f.path),
+    reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
+  };
+}
+
+function aheadDiffOf(r: ChangeRoot, groupId: number, api: Api): OpenDiff {
+  return {
+    key: `${r.path}:ahead`,
+    title: () => aheadCount(r, "ahead"),
+    sub: () => r.branch || r.name,
+    commits: r.ahead,
+    load: () => api.diff(groupId, r.path, "ahead"),
+  };
+}
+
+function commitDiffOf(r: ChangeRoot, c: Commit, groupId: number, api: Api): OpenDiff {
+  return {
+    key: `${r.path}:commit:${c.sha}`,
+    title: () => c.subject,
+    sub: () => `${r.branch || r.name} · ${ago(c)} · ${c.sha}`,
+    load: () => api.diff(groupId, r.path, c.sha),
+  };
+}
+
+function collectOpeners(roots: ChangeRoot[], groupId: number, api: Api): OpenDiff[] {
+  const openers: OpenDiff[] = [];
+  for (const r of roots) {
+    for (const f of r.files) openers.push(fileDiffOf(r, f, groupId, api));
+    if (r.ahead.length > 0) openers.push(aheadDiffOf(r, groupId, api));
+    for (const c of r.recent) openers.push(commitDiffOf(r, c, groupId, api));
+  }
+  return openers;
+}
+
+function rowMenuHandlers(getItems: () => Action[], onRowMenu: (menu: RowMenuState) => void) {
+  return {
+    onContextMenu: (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      const items = getItems();
+      if (items.length) onRowMenu({ items, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (!isContextMenuKey(e)) return;
+      const items = getItems();
+      if (!items.length) return;
+      e.preventDefault();
+      onRowMenu({ items, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
+    },
+  };
+}
+
+function buildFileMenu(
+  opts: { root: ChangeRoot; file: ChangeFile; groupId: number; openFileDiff: () => void },
+  t: TFunction<["changes", "common"]>,
+): Action[] {
+  const { root, file, groupId, openFileDiff } = opts;
+  return [
+    { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openFileDiff },
+    {
+      id: "copy-path",
+      label: t("copyPath"),
+      icon: "copy",
+      onSelect: () => void navigator.clipboard.writeText(file.path).catch((e) => actions.fail(errorText(e))),
+    },
+    ...(file.status !== "D" && inTauri && !isRemote(groupId)
+      ? [
+          {
+            id: "reveal",
+            label: isMac ? t("common:action.revealMac") : t("common:action.reveal"),
+            icon: "folder",
+            separatorBefore: true,
+            onSelect: () => void reveal(joinPath(root.path, file.path)),
+          },
+        ]
+      : []),
+  ];
+}
+
+function buildCommitMenu(c: Commit, openCommitDiff: () => void, t: TFunction<["changes", "common"]>): Action[] {
+  return [
+    { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openCommitDiff },
+    {
+      id: "copy-sha",
+      label: t("copySha"),
+      icon: "copy",
+      onSelect: () => void navigator.clipboard.writeText(c.sha).catch((e) => actions.fail(errorText(e))),
+    },
+    {
+      id: "copy-msg",
+      label: t("copyCommit"),
+      icon: "quote",
+      onSelect: () =>
+        void navigator.clipboard.writeText(`${c.sha} ${c.subject}`).catch((e) => actions.fail(errorText(e))),
+    },
+  ];
+}
 
 /** Summed +added / -removed across a root's uncommitted files. */
 function RootTotals({ root }: { root: ChangeRoot }) {
@@ -42,6 +159,269 @@ function RootTotals({ root }: { root: ChangeRoot }) {
       {del > 0 && <small className="chg-del">−{del}</small>}
     </span>
   );
+}
+
+function FileChangeRow({
+  root,
+  file,
+  groupId,
+  api,
+  currentKey,
+  onShow,
+  onRowMenu,
+}: {
+  root: ChangeRoot;
+  file: ChangeFile;
+  groupId: number;
+  api: Api;
+  currentKey?: string;
+  onShow: (diff: OpenDiff) => void;
+  onRowMenu: (menu: RowMenuState) => void;
+}) {
+  const { t } = useTranslation(["changes", "common"]);
+  const letter = statusLetter(file.status);
+  const statusKey = statusOf(file.status);
+  const { name, dir } = splitPath(file.path);
+  const fileDiff = fileDiffOf(root, file, groupId, api);
+  const openFileDiff = () => onShow(fileDiff);
+  const menuHandlers = rowMenuHandlers(() => buildFileMenu({ root, file, groupId, openFileDiff }, t), onRowMenu);
+
+  return (
+    <button
+      type="button"
+      className="file change-row"
+      aria-current={currentKey === fileDiff.key ? "page" : undefined}
+      {...tip(file.path)}
+      onClick={openFileDiff}
+      {...menuHandlers}
+    >
+      <span
+        className="change-status"
+        data-kind={letter}
+        {...tip(statusKey ? t(`status.${statusKey}.full`) : file.status)}
+      >
+        {letter}
+      </span>
+      <span className="file-name">{name}</span>
+      <span className="change-dir clip">{dir}</span>
+      <FileCounts status={file.status} added={file.added} removed={file.removed} />
+    </button>
+  );
+}
+
+function AheadChangeRow({
+  root,
+  groupId,
+  api,
+  currentKey,
+  onShow,
+  onRowMenu,
+}: {
+  root: ChangeRoot;
+  groupId: number;
+  api: Api;
+  currentKey?: string;
+  onShow: (diff: OpenDiff) => void;
+  onRowMenu: (menu: RowMenuState) => void;
+}) {
+  const { t } = useTranslation(["changes", "common"]);
+  const aheadDiff = aheadDiffOf(root, groupId, api);
+  const openAheadDiff = () => onShow(aheadDiff);
+  const menuHandlers = rowMenuHandlers(
+    () => [{ id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openAheadDiff }],
+    onRowMenu,
+  );
+
+  return (
+    <button
+      type="button"
+      className="file change-row"
+      aria-current={currentKey === aheadDiff.key ? "page" : undefined}
+      onClick={openAheadDiff}
+      {...menuHandlers}
+    >
+      <Icon name="branch" size={16} />
+      <span className="file-name">{aheadCount(root, "ahead")}</span>
+    </button>
+  );
+}
+
+function CommitChangeRow({
+  root,
+  commit,
+  groupId,
+  api,
+  currentKey,
+  onShow,
+  onRowMenu,
+}: {
+  root: ChangeRoot;
+  commit: Commit;
+  groupId: number;
+  api: Api;
+  currentKey?: string;
+  onShow: (diff: OpenDiff) => void;
+  onRowMenu: (menu: RowMenuState) => void;
+}) {
+  const { t } = useTranslation(["changes", "common"]);
+  const commitDiff = commitDiffOf(root, commit, groupId, api);
+  const openCommitDiff = () => onShow(commitDiff);
+  const menuHandlers = rowMenuHandlers(() => buildCommitMenu(commit, openCommitDiff, t), onRowMenu);
+
+  return (
+    <button
+      type="button"
+      className="file change-row"
+      aria-current={currentKey === commitDiff.key ? "page" : undefined}
+      onClick={openCommitDiff}
+      {...menuHandlers}
+    >
+      <span className="file-name fill">{commit.subject}</span>
+      <span className="change-when">{ago(commit)}</span>
+    </button>
+  );
+}
+
+function ChangeRootSection({
+  root,
+  groupId,
+  api,
+  isExpanded,
+  card,
+  who,
+  forms,
+  currentKey,
+  onToggle,
+  onShow,
+  onRowMenu,
+}: {
+  root: ChangeRoot;
+  groupId: number;
+  api: Api;
+  isExpanded: boolean;
+  card: Card | undefined;
+  who: Teammate | undefined;
+  forms: Record<string, string>;
+  currentKey?: string;
+  onToggle: () => void;
+  onShow: (diff: OpenDiff) => void;
+  onRowMenu: (menu: RowMenuState) => void;
+}) {
+  const { t } = useTranslation(["changes", "common"]);
+  const branchUrl = branchWebUrl(root.web, root.branch, root.pushed);
+  const headMenu: Action[] =
+    branchUrl && root.web
+      ? [
+          {
+            id: "web",
+            label: t("graph.openWeb", { host: webHostName(root.web) }),
+            icon: "external",
+            onSelect: () => void openExternalUrl(branchUrl),
+          },
+        ]
+      : [];
+  const headMenuHandlers = rowMenuHandlers(() => headMenu, onRowMenu);
+
+  return (
+    <section className="change-root">
+      <button
+        type="button"
+        className="task-body change-head"
+        aria-expanded={isExpanded}
+        {...tip(root.branch || root.name)}
+        onClick={onToggle}
+        {...headMenuHandlers}
+      >
+        <Icon name="chevron-right" size={16} />
+        <span className="task-title clip fill">{card?.title ?? (root.branch || root.name)}</span>
+        {root.files.some((f) => statusLetter(f.status) === "U") ? (
+          <span className="task-flag warn">{t("mergeStatus.conflict")}</span>
+        ) : root.files.length ? (
+          <RootTotals root={root} />
+        ) : (
+          <span className="task-count">{aheadCount(root, "commitCount")}</span>
+        )}
+        {who && (
+          <span className="task-owner">
+            <Avatar form={forms[who.name]} title={who.name} />
+          </span>
+        )}
+      </button>
+
+      <Unfold open={isExpanded}>
+        <div className="branch-body">
+          {root.files.map((f) => (
+            <FileChangeRow
+              key={`${root.path}:file:${f.status}:${f.path}`}
+              root={root}
+              file={f}
+              groupId={groupId}
+              api={api}
+              currentKey={currentKey}
+              onShow={onShow}
+              onRowMenu={onRowMenu}
+            />
+          ))}
+
+          {root.ahead.length > 0 && (
+            <AheadChangeRow
+              root={root}
+              groupId={groupId}
+              api={api}
+              currentKey={currentKey}
+              onShow={onShow}
+              onRowMenu={onRowMenu}
+            />
+          )}
+
+          {root.recent.length > 0 && (
+            <>
+              <h4 className="line-head">{t("recentCommits")}</h4>
+              {root.recent.map((c) => (
+                <CommitChangeRow
+                  key={`${root.path}:commit:${c.sha}`}
+                  root={root}
+                  commit={c}
+                  groupId={groupId}
+                  api={api}
+                  currentKey={currentKey}
+                  onShow={onShow}
+                  onRowMenu={onRowMenu}
+                />
+              ))}
+            </>
+          )}
+        </div>
+      </Unfold>
+    </section>
+  );
+}
+
+function ChangesStatus({
+  changes,
+  retrying,
+  hasRows,
+  onRetry,
+}: {
+  changes: ReturnType<typeof groupChanges>;
+  retrying: boolean;
+  hasRows: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation("changes");
+  if (changes?.partial && changes.error && !retrying) {
+    return <PaneState text={t("listFailed")} error={changes.error} onRetry={onRetry} />;
+  }
+  if (!changes || (changes.partial && !hasRows)) {
+    return <PaneState loading text={t("loading")} />;
+  }
+  if (changes.partial) {
+    return <small className="changes-note">{t("loading")}</small>;
+  }
+  if (!hasRows) {
+    return <PaneState text={t("allCommitted")} />;
+  }
+  return null;
 }
 
 export function ChangesList({ groupId }: { groupId: number }) {
@@ -61,11 +441,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
   const cards: Card[] = Object.values(allCards).flat();
   const members = useTeam(useStore((s) => s.active) ?? groupId);
   const forms = useForms(members);
-  const [rowMenu, setRowMenu] = useState<{
-    items: Action[];
-    pos: { x: number; y: number };
-    returnEl: HTMLButtonElement | null;
-  } | null>(null);
+  const [rowMenu, setRowMenu] = useState<RowMenuState | null>(null);
 
   const show = detail.show;
   const retry = async () => {
@@ -74,8 +450,10 @@ export function ChangesList({ groupId }: { groupId: number }) {
     setRetrying(false);
   };
 
-  // every diff the list offers, in its order (filled while the list draws), for ← → in the open one
-  const openers: OpenDiff[] = [];
+  const working = roots.filter((r) => r.files.length > 0);
+  const waiting = roots.filter((r) => !r.files.length && r.ahead.length > 0);
+  // every diff the list offers, in its order, for ← → in the open one
+  const openers = collectOpeners([...working, ...waiting], groupId, api);
   const stepOf = (o: OpenDiff): Step | undefined => {
     const at = openers.findIndex((x) => x.key === o.key);
     if (at < 0) return undefined;
@@ -87,277 +465,47 @@ export function ChangesList({ groupId }: { groupId: number }) {
     };
   };
 
-  const working = roots.filter((r) => r.files.length > 0);
-  const waiting = roots.filter((r) => !r.files.length && r.ahead.length > 0);
-  const section = (r: ChangeRoot) => {
+  const renderSection = (r: ChangeRoot) => {
     // the only place there is starts open: its files are what one came for
     const isExpanded = opened[r.path] ?? (r === working[0] && working.length === 1);
-    const branchUrl = branchWebUrl(r.web, r.branch, r.pushed);
-    const headMenu: Action[] =
-      branchUrl && r.web
-        ? [
-            {
-              id: "web",
-              label: t("graph.openWeb", { host: webHostName(r.web) }),
-              icon: "external",
-              onSelect: () => void openExternalUrl(branchUrl),
-            },
-          ]
-        : [];
     const card = cards.find((c) => c.id === r.card);
     const who = members.find((m) => m.name === card?.assignee);
-
     return (
-      <section className="change-root" key={r.path}>
-        <button
-          type="button"
-          className="task-body change-head"
-          aria-expanded={isExpanded}
-          {...tip(r.branch || r.name)}
-          onClick={() => setOpened((prev) => ({ ...prev, [r.path]: !isExpanded }))}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            if (headMenu.length)
-              setRowMenu({ items: headMenu, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
-          }}
-          onKeyDown={(e) => {
-            if (!isContextMenuKey(e) || !headMenu.length) return;
-            e.preventDefault();
-            setRowMenu({ items: headMenu, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
-          }}
-        >
-          <Icon name="chevron-right" size={16} />
-          <span className="task-title clip fill">{card?.title ?? (r.branch || r.name)}</span>
-          {r.files.some((f) => statusLetter(f.status) === "U") ? (
-            <span className="task-flag warn">{t("mergeStatus.conflict")}</span>
-          ) : r.files.length ? (
-            <RootTotals root={r} />
-          ) : (
-            <span className="task-count">{aheadCount(r, "commitCount")}</span>
-          )}
-          {who && (
-            <span className="task-owner">
-              <Avatar form={forms[who.name]} title={who.name} />
-            </span>
-          )}
-        </button>
-
-        <Unfold open={isExpanded}>
-          <div className="branch-body">
-            {r.files.map((f) => {
-              const letter = statusLetter(f.status);
-              const statusKey = statusOf(f.status);
-              const itemKey = `${r.path}:file:${f.status}:${f.path}`;
-              const { name, dir } = splitPath(f.path);
-              const fileDiff: OpenDiff = {
-                key: itemKey,
-                oneFile: true,
-                title: () => name,
-                sub: () =>
-                  [dir, r.branch || r.name, statusLetter(f.status) === "U" && i18n.t("changes:mergeStatus.conflict")]
-                    .concat(i18n.t("changes:notCommitted"))
-                    .filter(Boolean)
-                    .join(" · "),
-                load: () => api.diff(groupId, r.path, "working", f.path),
-                reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
-              };
-              openers.push(fileDiff);
-              const openFileDiff = () => show(fileDiff);
-              const fileMenu = (): Action[] => [
-                { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openFileDiff },
-                {
-                  id: "copy-path",
-                  label: t("copyPath"),
-                  icon: "copy",
-                  onSelect: () => void navigator.clipboard.writeText(f.path).catch((e) => actions.fail(errorText(e))),
-                },
-                ...(f.status !== "D" && inTauri && !isRemote(groupId)
-                  ? [
-                      {
-                        id: "reveal",
-                        label: isMac ? t("common:action.revealMac") : t("common:action.reveal"),
-                        icon: "folder",
-                        separatorBefore: true,
-                        onSelect: () => void reveal(joinPath(r.path, f.path)),
-                      },
-                    ]
-                  : []),
-              ];
-              return (
-                <button
-                  key={itemKey}
-                  type="button"
-                  className="file change-row"
-                  aria-current={current?.key === itemKey ? "page" : undefined}
-                  {...tip(f.path)}
-                  onClick={openFileDiff}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setRowMenu({
-                      items: fileMenu(),
-                      pos: { x: e.clientX, y: e.clientY },
-                      returnEl: e.currentTarget,
-                    });
-                  }}
-                  onKeyDown={(e) => {
-                    if (!isContextMenuKey(e)) return;
-                    e.preventDefault();
-                    setRowMenu({
-                      items: fileMenu(),
-                      pos: anchorFromElement(e.currentTarget),
-                      returnEl: e.currentTarget,
-                    });
-                  }}
-                >
-                  <span
-                    className="change-status"
-                    data-kind={letter}
-                    {...tip(statusKey ? t(`status.${statusKey}.full`) : f.status)}
-                  >
-                    {letter}
-                  </span>
-                  <span className="file-name">{name}</span>
-                  <span className="change-dir clip">{dir}</span>
-                  <FileCounts status={f.status} added={f.added} removed={f.removed} />
-                </button>
-              );
-            })}
-
-            {r.ahead.length > 0 &&
-              (() => {
-                const aheadDiff: OpenDiff = {
-                  key: `${r.path}:ahead`,
-                  title: () => aheadCount(r, "ahead"),
-                  sub: () => r.branch || r.name,
-                  commits: r.ahead,
-                  load: () => api.diff(groupId, r.path, "ahead"),
-                };
-                openers.push(aheadDiff);
-                const openAheadDiff = () => show(aheadDiff);
-                const aheadMenu = (): Action[] => [
-                  { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openAheadDiff },
-                ];
-                return (
-                  <button
-                    type="button"
-                    className="file change-row"
-                    aria-current={current?.key === `${r.path}:ahead` ? "page" : undefined}
-                    onClick={openAheadDiff}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setRowMenu({
-                        items: aheadMenu(),
-                        pos: { x: e.clientX, y: e.clientY },
-                        returnEl: e.currentTarget,
-                      });
-                    }}
-                    onKeyDown={(e) => {
-                      if (!isContextMenuKey(e)) return;
-                      e.preventDefault();
-                      setRowMenu({
-                        items: aheadMenu(),
-                        pos: anchorFromElement(e.currentTarget),
-                        returnEl: e.currentTarget,
-                      });
-                    }}
-                  >
-                    <Icon name="branch" size={16} />
-                    <span className="file-name">{aheadCount(r, "ahead")}</span>
-                  </button>
-                );
-              })()}
-
-            {r.recent.length > 0 && (
-              <>
-                <h4 className="line-head">{t("recentCommits")}</h4>
-                {r.recent.map((c) => {
-                  const itemKey = `${r.path}:commit:${c.sha}`;
-                  const commitDiff: OpenDiff = {
-                    key: itemKey,
-                    title: () => c.subject,
-                    sub: () => `${r.branch || r.name} · ${ago(c)} · ${c.sha}`,
-                    load: () => api.diff(groupId, r.path, c.sha),
-                  };
-                  openers.push(commitDiff);
-                  const openCommitDiff = () => show(commitDiff);
-                  const commitMenu = (): Action[] => [
-                    { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openCommitDiff },
-                    {
-                      id: "copy-sha",
-                      label: t("copySha"),
-                      icon: "copy",
-                      onSelect: () =>
-                        void navigator.clipboard.writeText(c.sha).catch((e) => actions.fail(errorText(e))),
-                    },
-                    {
-                      id: "copy-msg",
-                      label: t("copyCommit"),
-                      icon: "quote",
-                      onSelect: () =>
-                        void navigator.clipboard
-                          .writeText(`${c.sha} ${c.subject}`)
-                          .catch((e) => actions.fail(errorText(e))),
-                    },
-                  ];
-                  return (
-                    <button
-                      key={itemKey}
-                      type="button"
-                      className="file change-row"
-                      aria-current={current?.key === itemKey ? "page" : undefined}
-                      onClick={openCommitDiff}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setRowMenu({
-                          items: commitMenu(),
-                          pos: { x: e.clientX, y: e.clientY },
-                          returnEl: e.currentTarget,
-                        });
-                      }}
-                      onKeyDown={(e) => {
-                        if (!isContextMenuKey(e)) return;
-                        e.preventDefault();
-                        setRowMenu({
-                          items: commitMenu(),
-                          pos: anchorFromElement(e.currentTarget),
-                          returnEl: e.currentTarget,
-                        });
-                      }}
-                    >
-                      <span className="file-name fill">{c.subject}</span>
-                      <span className="change-when">{ago(c)}</span>
-                    </button>
-                  );
-                })}
-              </>
-            )}
-          </div>
-        </Unfold>
-      </section>
+      <ChangeRootSection
+        key={r.path}
+        root={r}
+        groupId={groupId}
+        api={api}
+        isExpanded={isExpanded}
+        card={card}
+        who={who}
+        forms={forms}
+        currentKey={current?.key}
+        onToggle={() => setOpened((prev) => ({ ...prev, [r.path]: !isExpanded }))}
+        onShow={show}
+        onRowMenu={setRowMenu}
+      />
     );
   };
 
   return (
     <>
       <div className="changes-list">
-        {working.map(section)}
+        {working.map(renderSection)}
         {waiting.length > 0 && (
           <section>
             <QuietLine open={waitingOpen} count={waiting.length} onClick={() => setWaitingOpen(!waitingOpen)}>
               {t("waitingToMerge")}
             </QuietLine>
-            <Unfold open={waitingOpen}>{waiting.map(section)}</Unfold>
+            <Unfold open={waitingOpen}>{waiting.map(renderSection)}</Unfold>
           </section>
         )}
-        {changes?.partial && changes.error && !retrying ? (
-          <PaneState text={t("listFailed")} error={changes.error} onRetry={() => void retry()} />
-        ) : !changes || (changes.partial && !working.length && !waiting.length) ? (
-          <PaneState loading text={t("loading")} />
-        ) : changes.partial ? (
-          <small className="changes-note">{t("loading")}</small>
-        ) : (
-          !working.length && !waiting.length && <PaneState text={t("allCommitted")} />
-        )}
+        <ChangesStatus
+          changes={changes}
+          retrying={retrying}
+          hasRows={working.length > 0 || waiting.length > 0}
+          onRetry={() => void retry()}
+        />
       </div>
 
       {rowMenu && (

@@ -1,4 +1,5 @@
 // An open diff over the place it was opened from, and the marks of a changed file.
+import type { TFunction } from "i18next";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -14,8 +15,7 @@ import { type Step } from "../panel/DetailPage";
 import { type useLoadedDetail } from "../panel/useLoadedDetail";
 import { Diff } from "./Diff";
 import { type OpenDiff, statusOf } from "./files";
-import { isOneSided, type View, VIEWS } from "./parse";
-import { parseDiff } from "./parse";
+import { isOneSided, type ParsedDiff, parseDiff, type View, VIEWS } from "./parse";
 
 /** A file's change counts (`+54 −8`), or the change word when git can't count lines (or deleted/conflict). */
 export function FileCounts({
@@ -49,6 +49,69 @@ export function FileCounts({
 
 const NO_MORE: Action[] = [];
 
+function resolveDiffCounts(
+  value: DiffText | undefined,
+  parsed: ParsedDiff | null,
+): { added: number; removed: number } | null {
+  // (an older daemon does not say how much a cut one changes: then no number, not the part shown)
+  const { added, removed } = value ?? {};
+  if (typeof added === "number" && typeof removed === "number") return { added, removed };
+  return parsed && !parsed.truncated ? parsed : null;
+}
+
+function buildDiffActions(opts: {
+  parsed: ParsedDiff | null;
+  text: string | undefined;
+  view: View;
+  setView: (v: View) => void;
+  copy: () => void;
+  more: Action[];
+  t: TFunction<["changes", "common"]>;
+}): Action[] {
+  const { parsed, text, view, setView, copy, more, t } = opts;
+  const multiSided = parsed !== null && !isOneSided(parsed);
+  return [
+    ...(multiSided
+      ? VIEWS.map((v) => ({ id: v, label: t(`view.${v}`), selected: v === view, onSelect: () => setView(v) }))
+      : []),
+    ...(text ? [{ id: "copy", label: t("copyDiff"), icon: "copy", separatorBefore: multiSided, onSelect: copy }] : []),
+    ...more,
+  ];
+}
+
+function DiffTitle({ title, counts }: { title: string; counts: { added: number; removed: number } | null }) {
+  const showCounts = counts && (counts.added > 0 || counts.removed > 0);
+  return (
+    <>
+      {title}
+      {showCounts && (
+        <>
+          {" "}
+          <span className="change-counts">
+            {counts.added > 0 && <small className="chg-add">+{counts.added}</small>}
+            {counts.removed > 0 && <small className="chg-del">−{counts.removed}</small>}
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
+function CommitLog({ commits }: { commits: Commit[] }) {
+  const { t } = useTranslation("changes");
+  return (
+    <details className="commit-log">
+      <summary>{t("commitsInside")}</summary>
+      {commits.map((c) => (
+        <div key={c.sha} className="commit-row">
+          <span className="commit-subject clip">{c.subject}</span>
+          <code className="commit-sha">{c.sha}</code>
+        </div>
+      ))}
+    </details>
+  );
+}
+
 /** A change or a commit as a page: its name and how much changed, one line about it, then the lines. The name
  *  stands there while the lines are read, and when they cannot be. */
 export function DiffPage({
@@ -79,22 +142,12 @@ export function DiffPage({
   const text = detail.shown?.value?.text;
   const error = detail.shown?.error;
   const parsed = useMemo(() => (text !== undefined ? parseDiff(text) : null), [text]);
-  // (an older daemon does not say how much a cut one changes: then no number, not the part shown)
-  const { added, removed } = detail.shown?.value ?? {};
-  const counts =
-    typeof added === "number" && typeof removed === "number" ? { added, removed } : !parsed?.truncated && parsed;
+  const counts = resolveDiffCounts(detail.shown?.value, parsed);
   // the view chosen stays while the page steps from change to change
   const [view, setView] = useState<View>("join");
   const copy = () => void navigator.clipboard.writeText(text!).catch((e) => actions.fail(errorText(e)));
-  const items: Action[] = [
-    ...(parsed && !isOneSided(parsed)
-      ? VIEWS.map((v) => ({ id: v, label: t(`view.${v}`), selected: v === view, onSelect: () => setView(v) }))
-      : []),
-    ...(text
-      ? [{ id: "copy", label: t("copyDiff"), icon: "copy", separatorBefore: !isOneSided(parsed!), onSelect: copy }]
-      : []),
-    ...more,
-  ];
+  const items = buildDiffActions({ parsed, text, view, setView, copy, more, t });
+
   return (
     <Detail
       back={back}
@@ -103,34 +156,11 @@ export function DiffPage({
       step={step}
       shows={shows}
       className="diff-reader"
-      title={
-        <>
-          {title}
-          {counts && (counts.added > 0 || counts.removed > 0) && (
-            <>
-              {" "}
-              <span className="change-counts">
-                {counts.added > 0 && <small className="chg-add">+{counts.added}</small>}
-                {counts.removed > 0 && <small className="chg-del">−{counts.removed}</small>}
-              </span>
-            </>
-          )}
-        </>
-      }
+      title={<DiffTitle title={title} counts={counts} />}
       sub={sub}
       tools={items.length > 0 && <Actions compact label={t("diffMore")} items={items} />}
     >
-      {commits && commits.length > 1 && (
-        <details className="commit-log">
-          <summary>{t("commitsInside")}</summary>
-          {commits.map((c) => (
-            <div key={c.sha} className="commit-row">
-              <span className="commit-subject clip">{c.subject}</span>
-              <code className="commit-sha">{c.sha}</code>
-            </div>
-          ))}
-        </details>
-      )}
+      {commits && commits.length > 1 && <CommitLog commits={commits} />}
       {error ? (
         <PaneState text={t("linesFailed")} error={error} onRetry={detail.retry} />
       ) : parsed ? (
