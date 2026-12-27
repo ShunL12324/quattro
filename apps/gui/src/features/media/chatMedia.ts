@@ -4,6 +4,7 @@ import { createContext } from "react";
 import { type Api, inTauri, isRemote, type Message } from "../../lib/api";
 import { isImageFile, isVideoFile } from "../../lib/fileKind";
 import { fileName } from "../../lib/format";
+import { collectsChatMedia } from "../../lib/model/messages";
 import { openDownload, openLocal } from "../../lib/reveal";
 import type { ViewerImage } from "../../lib/store";
 
@@ -81,7 +82,7 @@ export function collectGroupMedia(
   };
 
   for (const m of messages) {
-    if (m.kind === "system" || m.kind === "aside") continue;
+    if (!collectsChatMedia(m)) continue;
 
     if (m.text) {
       const parts = m.text.split(CODE_SPLIT);
