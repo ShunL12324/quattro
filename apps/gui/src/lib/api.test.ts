@@ -138,4 +138,50 @@ describe("what a paired computer's thread waits for", () => {
       work: keyed,
     });
   });
+
+  it("maps paired-host replies for closeThread, updateGroup, moveMessage, and updateWork", async () => {
+    const host = 2;
+    const key = remoteKey(host, 3);
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/closed")) {
+        return ok({ id: 3, project: 1, work: { after: [4], waiting_on: [4] } });
+      }
+      if (url.endsWith("/work")) {
+        expect(JSON.parse(init?.body as string)).toEqual({ after: [4, 5] });
+        return ok({ after: [4, 5], waiting_on: [4] });
+      }
+      if (url.endsWith("/messages/19/move")) {
+        return ok({
+          group: { id: 7, project: 1, origin: { thread: 3, message: 19 } },
+          message: { id: 19, group_id: 3 },
+        });
+      }
+      return ok({ id: 3, project: 1, title: "Renamed" });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const api = new Api("http://127.0.0.1:1", "t");
+
+    const closed = await api.closeThread(key, true);
+    expect(closed).toMatchObject({
+      id: key,
+      host,
+      project: remoteKey(host, 1),
+      work: { after: [remoteKey(host, 4)], waiting_on: [remoteKey(host, 4)] },
+    });
+
+    const updated = await api.updateGroup(key, { title: "Renamed" });
+    expect(updated).toMatchObject({ id: key, host, project: remoteKey(host, 1), title: "Renamed" });
+
+    const moved = await api.moveMessage(key, 19, { title: "New thread" });
+    expect(moved.group).toMatchObject({
+      id: remoteKey(host, 7),
+      host,
+      project: remoteKey(host, 1),
+      origin: { thread: key, message: 19 },
+    });
+    expect(moved.message).toMatchObject({ id: 19, group_id: key });
+
+    const nextWork = await api.updateWork(key, { after: [4, 5] });
+    expect(nextWork).toEqual(keyed);
+  });
 });

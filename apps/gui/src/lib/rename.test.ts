@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { initI18n } from "../i18n";
 import type { Card, Group, Member, Message, Run } from "./api";
 import { besideName, nameAndTitle } from "./format";
-import { renamed } from "./rename";
+import { memberWindowKey, renamed } from "./rename";
 
 it("a renamed member keeps its place in its chat, and only there", () => {
   const msg = (id: number, sender: string, mentions: string[]) =>
@@ -37,6 +37,10 @@ it("a renamed member keeps its place in its chat, and only there", () => {
     "noa",
     ["opus"],
   ]);
+  expect(memberWindowKey(now.member!, now.members[1])).toBe(memberWindowKey(s.member, s.members[1]));
+  expect(memberWindowKey({ name: "opus", group: 2 }, now.members[2])).not.toBe(
+    memberWindowKey(now.member!, now.members[1]),
+  );
 });
 
 it("shows the title or a localised lead label, falling back to the role for older members", async () => {

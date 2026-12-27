@@ -4,6 +4,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ConfirmHost } from "./Confirm";
+import { confirmAction } from "./confirmAction";
 import { DialogLayer } from "./Dialog";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
@@ -112,5 +114,47 @@ describe("DialogLayer, Tab", () => {
     expect(shown.has(pinned)).toBe(true);
     list.remove();
     pinned.remove();
+  });
+});
+
+describe("ConfirmHost initial focus", () => {
+  it("focuses the action button on a non-destructive confirmation, never the close button", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root!.render(<ConfirmHost />));
+
+    let result: Promise<boolean>;
+    act(() => {
+      result = confirmAction({ title: "Restore version", action: "Restore" });
+    });
+
+    const focused = document.activeElement as HTMLButtonElement;
+    expect(focused.tagName).toBe("BUTTON");
+    expect(focused.textContent).toBe("Restore");
+    expect(focused.classList.contains("tool")).toBe(false);
+
+    act(() => focused.click());
+    expect(await result!).toBe(true);
+  });
+
+  it("focuses Cancel on a destructive confirmation, never the close or danger button", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root!.render(<ConfirmHost />));
+
+    let result: Promise<boolean>;
+    act(() => {
+      result = confirmAction({ title: "Delete project", action: "Delete", danger: true });
+    });
+
+    const focused = document.activeElement as HTMLButtonElement;
+    expect(focused.tagName).toBe("BUTTON");
+    expect(focused.textContent).toBe("action.cancel");
+    expect(focused.classList.contains("tool")).toBe(false);
+
+    act(() => focused.click());
+    expect(await result!).toBe(false);
   });
 });
