@@ -6,10 +6,10 @@
     ["done", "已完成"],
   ];
   const cards = [
-    [108, "同步远程电脑上的群资料", "otto", 0, "等 #104"],
+    [108, "同步远程电脑上的知识库", "otto", 0, "等 #104"],
     [
       104,
-      "群资料库支持浏览、编辑和恢复版本",
+      "知识库支持浏览、编辑和恢复版本",
       "mira",
       1,
       "",
@@ -19,21 +19,20 @@
         [103, "恢复指定版本", "kai", 1],
       ],
     ],
-    [105, "附件一键存入群资料", "mira", 1],
-    [109, "迁移旧群的附件记录", "kai", 1, "受阻"],
-    [99, "群文档的访问权限", "lead", 2],
+    [105, "附件一键存入知识库", "mira", 1],
+    [109, "迁移旧项目的附件记录", "kai", 1, "受阻"],
+    [99, "项目文档的访问权限", "lead", 2],
     [97, "在消息中引用资料", "otto", 2],
   ];
   const archive = [
-    "远程电脑配对", "群内搜索", "粘贴文件路径", "引用任务卡", "资料版本记录",
+    "远程电脑配对", "项目内搜索", "粘贴文件路径", "引用任务卡", "资料版本记录",
     "保留成员草稿", "恢复聊天位置", "分页加载消息", "合并改动预览", "切换深浅主题",
     "简体中文界面", "下载远程附件", "窗口缩放", "查看工具调用", "用量明细",
-    "任务依赖", "展示引擎状态", "成员头像", "添加成员", "创建第一个群",
+    "任务依赖", "展示引擎状态", "成员头像", "添加成员", "创建第一个项目",
   ].map((title, j) => [96 - j, title, ["mira", "otto", "kai", "iris"][j % 4], 2]);
   const historyCards = [...cards, ...archive];
   const allCards = [...historyCards, ...cards[1][5]];
   const initialDone = () => new Set(allCards.filter((c) => c[3] === 2).map((c) => String(c[0])));
-  const pageSize = 10;
   function card([id, title, name, stage, flag, children], canFinish = false, demo = false) {
     const label = flag === "受阻" ? "bad" : flag === "待你决定" ? "need" : "";
     const done = stage === 2;
@@ -44,11 +43,11 @@
       `<button class="task-state" data-act="complete" title="演示完成 · ${text}" aria-label="演示完成 · ${text}">${html}</button>`;
     return `<article class="task-card ${done ? "done" : ""}" data-task="${id}">
       ${finish && !children ? action(symbol, title) : `<span class="task-state" title="${stages[stage][1]}">${symbol}</span>`}
-      <button class="task-body line" data-act="task" data-id="${id}" ${Q.tip(`#${id}  ${title} · ${name}`)}>
+      <button class="task-body line" data-act="task" data-id="${id}" ${Q.tip(`#${id}  ${title} · ${Q.shownName(name)}`)}>
         <span class="task-title clip fill">${title}</span>
         ${flag ? `<span class="tag ${label}">${i(label === "bad" ? "stage-blocked" : label ? "beacon" : "clock", 13)}${flag}</span>` : ""}
         ${children ? Q.tally(children.length - remaining, "task-count", children.length) : ""}
-        <span class="line task-owner">${av(name, 19)}<small>${name}</small></span>
+        <span class="line task-owner">${av(name, 19)}<small>${Q.shownName(name)}</small></span>
       </button>
       ${
         demo && finish && id === 105
@@ -87,24 +86,40 @@
     const unblocked = id === 108 && resolve(cards[1], finished)[3] === 2;
     return [id, title, owner, done ? 2 : stage === 2 ? 1 : stage, done || unblocked ? "" : flag, kids];
   };
-  function moreButton(n) {
-    return n > 0 ? btn(`再看 ${Math.min(pageSize, n)} 项`, "moreTasks", "", "ghost task-more") : "";
-  }
-  function moreTasks(b) {
-    const app = b.closest(".desktop");
-    const start = b.parentElement.querySelectorAll(".task-card").length;
+  // Same structure and search as ui/Finished.tsx. The sample fits in the first page.
+  function finishedWindow(app) {
     const finished = app.finishedTasks ?? initialDone();
-    const done = historyCards.map((c) => resolve(c, finished)).filter((c) => c[3] === 2);
-    const rows = done.slice(start, start + pageSize);
-    app.doneShown = start + rows.length;
-    const list = b.parentElement;
-    b.outerHTML = rows.map((c) => card(c)).join("") + moreButton(done.length - app.doneShown);
-    const added = all(".task-card", list).slice(start);
-    Q.cascade(added.slice(0, 5));
-    added[0]?.querySelector("button").focus({ preventScroll: true });
+    const done = (app.dataset.page === "historyBoard" ? historyCards : cards)
+      .map((c) => resolve(c, finished)).filter((c) => c[3] === 2);
+    return ["已完成的任务", `<label class="finished-find">${i("search")}
+      <input type="text" placeholder="搜索已完成的任务" aria-label="搜索已完成的任务"><small>${done.length}</small>
+      </label><div class="finished-list">
+      ${done.map(([id, title, name]) => `<button class="finished-row" data-act="task" data-id="${id}" data-owner="${name}">
+        ${i("check")}<span class="clip fill" ${Q.tip(title)}>${title}</span>
+        <span class="finished-who" ${Q.tip(Q.shownName(name))}>${av(name, 20)}</span>
+      </button>`).join("")}
+      <p class="finished-none" hidden>没有匹配的已完成任务</p></div>`];
   }
-  function board(expanded = false, finished = initialDone(), shown = 0) {
-    const items = (shown ? historyCards : cards).map((c) => resolve(c, finished));
+  function bindFinished(dialog) {
+    const list = $(".finished-list", dialog);
+    const rows = all(".finished-row", list);
+    const input = $(".finished-find input", dialog);
+    input.addEventListener("input", () => {
+      if (!list.style.height) list.style.height = list.offsetHeight + "px";
+      const words = input.value.trim().toLowerCase().split(/\s+/);
+      let count = 0;
+      for (const row of rows) {
+        const text = `#${row.dataset.id} ${row.textContent} ${row.dataset.owner}`.toLowerCase();
+        row.hidden = !words.every((word) => text.includes(word));
+        if (!row.hidden) count++;
+      }
+      $(".finished-find small", dialog).textContent = count;
+      $(".finished-none", list).hidden = count > 0;
+      list.scrollTop = 0;
+    });
+  }
+  function board(expanded = false, finished = initialDone(), history = false) {
+    const items = (history ? historyCards : cards).map((c) => resolve(c, finished));
     const n = items.filter((c) => c[3] === 2).length;
     const order = [1, 0, 2];
     const first = order.find((j) => items.some((c) => c[3] === j));
@@ -113,10 +128,11 @@
       ${order
         .map((j) => {
           const list = items.filter((c) => c[3] === j);
-          const visible = j === 2 && shown ? list.slice(0, shown) : list;
+          if (j === 2) return `<button class="quiet-line" data-act="finished" data-stage="2" ${n ? "" : "hidden"}>
+            ${stages[j][1]}${Q.tally(n, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</button>`;
           return `<details class="stage" data-stage="${j}" ${j === 1 || expanded ? "open" : ""} ${list.length ? "" : "hidden"}>
         <summary class="line section-title" ${Q.tip(`总进度 · 已完成 ${n} / ${items.length}`)}><b>${stages[j][1]}</b>${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</summary>
-        <div class="stack">${visible.map((c) => card(c, true, expanded)).join("")}${moreButton(list.length - visible.length)}</div></details>`;
+        <div class="stack">${list.map((c) => card(c, true, expanded)).join("")}</div></details>`;
         })
         .join("")}</section>`;
   }
@@ -170,7 +186,6 @@
       if (finish) finish.onfinish = () => (stage.hidden = true);
       else stage.hidden = true;
     }
-    $('[data-stage="2"]', board).open = true;
   }
   async function complete(button) {
     const board = button.closest(".board");
@@ -195,33 +210,7 @@
     if (item[5]) $(".task-count", row).outerHTML = Q.tally(item[5].length, "task-count", item[5].length);
     await delay(310);
     if (!board.isConnected) return;
-    // Gather the child labels under their parent without clipping the last line.
-    const list = $(".subtasks", row);
-    if (list) {
-      const h = list.offsetHeight;
-      all(":scope > .line", list).forEach((line, j) => {
-        const y = list.getBoundingClientRect().top - line.getBoundingClientRect().top - 16;
-        animate(
-          line,
-          [
-            { transform: "none", opacity: 1 },
-            { opacity: 0, offset: 0.42 },
-            { transform: `translateY(${y}px) scale(.9)`, opacity: 0 },
-          ],
-          "step",
-          "flow",
-          j * 12,
-        );
-      });
-      const fold = animate(list, [{ height: h + "px" }, { height: "0px" }], 284, "flow");
-      if (fold) await fold.finished;
-      list.remove();
-      $(".task-state", row).innerHTML = i("check", 18);
-      $(".task-state", row).classList.add("ok");
-    }
-    if (!row.isConnected) return;
-    // Move the real title to its final slot. Measure adjacent rows before
-    // changing the DOM, then play the position differences back to zero.
+    // The row leaves the open list. Keep the remaining rows in view while the gap closes.
     const progress = dial.closest(".board-head");
     for (const label of all(".stage > summary", board)) label.setAttribute("aria-description", `总进度 · 已完成 ${n + 1} / ${total}`);
     dial.dataset.done = n + 1;
@@ -231,49 +220,26 @@
     next.classList.add("earned");
     animate(next, [{ strokeDasharray: before }, { strokeDasharray: next.getAttribute("stroke-dasharray") }]);
     board.classList.add("moving");
-    const elements = all(".task-card,.stage summary", board).filter((el) => el.offsetHeight);
+    const elements = all(".task-card,.stage summary,.quiet-line", board).filter((el) => el !== row && el.offsetHeight);
     const positions = elements.map((el) => el.getBoundingClientRect().top);
-    const wasOpen = done.open;
-    done.open = true;
+    const restoreFocus = row.contains(document.activeElement);
+    row.remove();
     done.hidden = false;
-    $(".stack", done).prepend(row);
     if (n + 1 !== total && !$(".task-card", current)) {
       current.hidden = true;
       // Keep the total in the first visible section as stages empty out.
-      if (current.contains(progress)) $(".stage:not([hidden]) summary", board).lastElementChild.before(progress);
+      if (current.contains(progress)) $(".stage:not([hidden]) summary, .quiet-line", board).lastElementChild.before(progress);
     }
-    row.className = "task-card done landing";
-    $(".task-state", row).outerHTML = `<span class="task-state">${i("check", 18)}</span>`;
     if (item[5]) $('[data-task="108"] .tag', board)?.remove();
     Q.roll($(".count", done), n + 1);
     Q.roll($(".count", current), all(".task-card", current).length);
-    const bottom = row.getBoundingClientRect().bottom;
+    if (restoreFocus) done.focus({ preventScroll: true });
     for (const [j, el] of elements.entries()) {
       const y = positions[j] - el.getBoundingClientRect().top;
       if (!y) continue;
       animate(el, [{ translate: "0 " + y + "px" }, { translate: "none" }], "step", "ease");
     }
-    if (!wasOpen)
-      for (const el of all(".task-card:not(.landing)", done)) {
-        animate(
-          el,
-          [
-            { opacity: 0, translate: "0 -5px" },
-            { opacity: 1, translate: "none" },
-          ],
-          "step",
-          "ease",
-          160,
-        );
-      }
-    const panel = board.closest(".panel-content");
-    if (panel) {
-      const target = bottom - panel.getBoundingClientRect().top + 26 + panel.scrollTop;
-      if (target > panel.clientHeight + panel.scrollTop)
-        panel.scrollTo({ top: target - panel.clientHeight, behavior: Q.reduced() ? "instant" : "smooth" });
-    }
-    await delay(460);
-    row.classList.remove("landing");
+    await delay(Q.ms("step"));
     board.classList.remove("moving");
     if (!board.isConnected) return;
     if (n + 1 === total) celebrate(board);
@@ -287,15 +253,15 @@
         ["graph", "提交"],
         ["files", "文件"],
         ["library", "知识"],
-        ["group", "群设置"],
+        ["group", "设置"],
       ],
       key,
       "tab",
-      "群面板",
+      "项目面板",
     );
   const taskById = (id, finished) => resolve(allCards.find((c) => c[0] === +id) || cards[1], finished);
   const dependencies = [[104, 108], [102, 103]];
-  function links(num, finished) {
+  function links(num, finished, waiting) {
     const rows = [];
     function link(label, id) {
       const [, title, , stage] = taskById(id, finished);
@@ -305,7 +271,7 @@
     }
     if (cards[1][5].some((c) => c[0] === num)) link("父任务", 104);
     for (const [before, after] of dependencies) {
-      if (num === after) link("前置", before);
+      if (num === after && !waiting.includes(before)) link("前置", before);
       if (num === before) link("后续", after);
     }
     return rows.length ? `<section class="stack task-sec"><h4>关联任务</h4>${rows.join("")}</section>` : "";
@@ -328,7 +294,7 @@
       });
       list.append(row);
     }
-    if (!matches.length) list.innerHTML = "<small>群里还没有提到这张卡</small>";
+    if (!matches.length) list.innerHTML = "<small>项目里还没有提到这张卡</small>";
   }
   function taskUsage(num) {
     const use = {
@@ -348,25 +314,38 @@
     const [num, title, owner, stage, flag, children] = taskById(id, finished);
     const done = stage === 2;
     const usage = taskUsage(num);
+    const waiting = done ? [] : dependencies.filter(([before, after]) =>
+      after === num && taskById(before, finished)[3] !== 2).map(([before]) => before);
+    const reason = flag === "受阻" ? `<div class="task-hold bad">
+      <div class="task-hold-head">${i("stage-blocked", 14)}<span class="task-hold-label">受阻</span></div>
+      <p class="task-hold-text">等待旧项目数据的访问权限。</p></div>` : "";
+    const waits = waiting.map((before) => `<button class="waiting-chip" data-act="task" data-id="${before}">
+      ${i("clock", 14)}<span class="waiting-label">等待</span>
+      <span class="waiting-title clip fill">${taskById(before, finished)[1]}</span><span class="task-id">#${before}</span>
+    </button>`).join("");
     return `<div class="detail stack task-detail">
-      <div class="spread">${btn(i("arrow-right", 14) + "任务", "back", "", "ghost mini back")}<small>#${num}</small></div>
+      <div class="spread">${btn(i("back", 14) + "任务", "back", "", "ghost mini back")}<small>#${num}</small></div>
       <h2>${title}</h2>
-      <div class="line">${av(owner, 24)}${owner}${QEngines.engineMark(Q.team[owner][2], { size: 12 })}<span class="fill"></span>
-        <span class="line ${done ? "ok" : ""}">${i("stage-" + stages[stage][0], 16)}${stages[stage][1]}</span>${flag || ""}</div>
+      <div class="task-meta-line">
+        <span class="state-word ${done ? "good" : stage === 1 ? "doing" : ""}">${stages[stage][1]}</span>
+        <button class="task-owner-line" data-act="profile" data-name="${owner}">
+          ${av(owner, 24)}${Q.shownName(owner)} · ${Q.team[owner][1]}</button>
+      </div>
+      ${reason || waits ? `<div class="task-holds">${reason}${waits ? `<div class="task-waits">${waits}</div>` : ""}</div>` : ""}
       ${
         children
-          ? `<p>从群里的文件夹找到文档。编辑并保存后可以查看历史记录，恢复时保留现有版本。</p>
+          ? `<p>从项目里的文件夹找到文档。编辑并保存后可以查看历史记录，恢复时保留现有版本。</p>
             <section class="stack task-sec"><h4 class="line">子任务${Q.tally(children.filter((c) => c[3] === 2).length, "task-count", children.length)} ${Q.help("子任务", "子任务全部完成后，父任务自动完成。")}</h4>
-            <div class="detail-tasks">${children.map(card).join("")}</div></section>`
-          : `<p>${flag === "受阻" ? "等待旧群数据的访问权限。" : "完成后在群内回报验证结果。"}</p>`
+            <div class="detail-tasks">${children.map((child) => card(child)).join("")}</div></section>`
+          : `<p>${num === 109 ? "将旧项目中的附件迁入知识库，保留原来的文件名和版本。" : "完成后在项目内回报验证结果。"}</p>`
       }
-      ${links(num, finished)}
+      ${links(num, finished, waiting)}
       <details class="extra-info"><summary class="line">${i("chevron-right", 14)}相关消息</summary>
         <div class="task-messages" data-id="${num}"></div></details>
       <details class="extra-info"><summary class="line">${i("chevron-right", 14)}${usage ? "记录与用量" : "任务记录"}</summary>
         <div class="stack">${usage}
-      <dl class="task-facts"><dt>建卡</dt><dd>lead · 10:15</dd>
-        <dt>${done ? "完成" : "更新"}</dt><dd>${done ? "14:26" : "14:25"}</dd></dl></div></details>
+          <small class="task-facts-line">建卡 ${Q.shownName("lead")} 10:15 · ${done ? "完成 14:26" : "更新 14:25"}</small>
+        </div></details>
       <div class="task-actions spread wrap">
         ${btn("引用", "cite", "hash", "", `data-id="${num}"`)}
         ${children ? "" :
@@ -387,5 +366,5 @@
     action.focus({ preventScroll: true });
     Q.iconMotion($("svg", action), true);
   }
-  Object.assign(Q, { stages, cards, card, ring, board, lastSet, celebrate, complete, tabs, taskDetail, related, moreTasks, taskStatus });
+  Object.assign(Q, { stages, cards, card, ring, board, lastSet, celebrate, complete, tabs, taskDetail, related, finishedWindow, bindFinished, taskStatus });
 })();

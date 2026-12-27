@@ -136,6 +136,22 @@
    place while runs load, a log unfolds or the settings open. */
 .sheet-dialog[data-dialog="member"] {
   height: min(720px, 100%);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+/* who it is stays in a band of its own; what scrolls ends clear of the figure (as in Settings) */
+.sheet-dialog[data-dialog="member"] > .modal-title {
+  padding: var(--dialog-pad) var(--dialog-pad) var(--u5);
+}
+.sheet-dialog[data-dialog="member"] > .stack {
+  flex: 1;
+  margin: 0;
+  padding: var(--u2) calc(var(--dialog-pad) - var(--scroll-inset, 0px)) var(--dialog-pad);
+  scroll-padding-block: var(--u5);
+}
+.sheet-dialog[data-dialog="member"] > .stack.scrolled {
+  --fade-top: var(--u4);
 }
 .profile {
   container-type: inline-size;

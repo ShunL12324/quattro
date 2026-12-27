@@ -62,6 +62,7 @@
     popup.showPopover({ source: button });
     const up = below < popup.offsetHeight && above > below;
     popup.style.setProperty("--menu-room", Math.min(320, up ? above : below) + "px");
+    popup.toggleAttribute("data-above", up);
     popup.style.top = (up ? box.top - 4 - popup.offsetHeight : box.bottom + 4) + "px";
     mark($('[aria-selected="true"]:not([aria-disabled])', popup) || $('[role="option"]:not([aria-disabled])', popup));
   }

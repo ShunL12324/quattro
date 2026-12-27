@@ -97,11 +97,11 @@
   const elapsed = (seconds) => seconds < 60 ? "刚刚" : seconds < 3600
     ? `${Math.floor(seconds / 60)} 分钟` : `${Math.floor(seconds / 3600)} 小时`;
   const context = ([used, size]) => (size ? `${Math.round((used / size) * 100)}%` : amount(used));
-  const metrics = (run) => `<span class="metrics">
-    <span><b data-steps>${run.steps}</b> 步</span>
+  const metrics = (run, showSteps = true) => `<span class="metrics">
+    ${showSteps ? `<span><b data-steps>${run.steps}</b> 步</span>` : ""}
     ${
       run.tokens
-        ? `<span title="本轮共 ${fmt(sum(run.tokens))} tokens"><b>${amount(sum(run.tokens))}</b> tokens</span>`
+        ? `<span title="本轮共 ${fmt(sum(run.tokens))} tokens"><b data-tokens>${amount(sum(run.tokens))}</b> tokens</span>`
         : run.context
           ? `<span>上下文 <b>${context(run.context)}</b></span>`
           : ""
@@ -160,13 +160,13 @@
   };
   const waits = {
     process: { icon: "process", label: "等 cargo build", when: "12分钟前" },
-    card: { icon: "clock", label: "等 #104：群资料库支持浏览、编辑和恢复版本", when: "5分钟前" },
+    card: { icon: "clock", label: "等 #104：知识库支持浏览、编辑和恢复版本", when: "5分钟前" },
     wakeup: { icon: "wake", label: "等头像导出", when: "8分钟后" },
     review: { icon: "stage-review", label: "等负责人审核 #105", when: "3分钟前" },
     boss: { icon: "beacon", label: "待你决定 #111", when: "7分钟前" },
   };
   const workDuration = (text) => text === "刚刚" ? "刚开始工作" : `已工作 ${text}`;
-  const liveHint = (name, run) => [name, team[name][1], team[name][3],
+  const liveHint = (name, run) => [Q.shownName(name), team[name][1],
     workDuration(elapsed(run.seconds)), run.recent.at(-1).slice(1).join(" ").trim(), countHint(run)].join(" · ");
   function member(name, status = "idle", { open = false, run = runs[name], waiting, last = lastTurns[name] } = {}) {
     const role = team[name][1],
@@ -177,7 +177,7 @@
     const durationText = wait && wait.when.replace(/前$/, "").replace(/(\d)(分钟|小时|天)/, "$1 $2");
     const scheduled = wait && durationText.endsWith("后");
     const waitHint = wait && (scheduled ? `${durationText}唤醒` : `已等 ${durationText}`);
-    const title = live ? liveHint(name, run) : [name, role, team[name][3], wait?.label, waitHint].filter(Boolean).join(" · ");
+    const title = live ? liveHint(name, run) : [Q.shownName(name), role, wait?.label, waitHint].filter(Boolean).join(" · ");
     const state = wait ? "waiting" : working ? "working" : "";
     const time = live ? `<time class="elapsed" data-seconds="${run.seconds}">${elapsed(run.seconds)}</time>`
       : wait ? `<time>${esc(durationText)}</time>` : `<span class="member-preparing">准备中</span>`;
@@ -192,10 +192,10 @@
     return `<article class="member ${state || status} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">
       <button class="member-summary" data-act="expand" aria-expanded="${open}" ${Q.tip(title)}>
         <span class="portrait" data-keep="portrait">${av(name, 28)}${name === "lead" ? `<span class="crown-mark" title="组长">${i("crown", 10)}</span>` : ""}</span>
-        <span class="member-copy"><span class="member-line"><b class="clip" data-keep="name">${name}</b>
+        <span class="member-copy"><span class="member-line"><b class="clip" data-keep="name">${esc(Q.shownName(name))}</b>
+          <small class="member-role clip">${esc(role)}</small>
           ${live ? `<span class="member-doing">${currentActivity(run.recent.at(-1), true)}</span>`
-            : wait ? `<span class="member-why">${i(wait.icon, 14)}<span class="clip">${esc(wait.label)}</span></span>`
-            : !working && name !== "lead" ? `<small class="member-role clip">${esc(role)}</small>` : ""}
+            : wait ? `<span class="member-why">${i(wait.icon, 14)}<span class="clip">${esc(wait.label)}</span></span>` : ""}
           <span class="fill"></span>${value}</span>
           ${live ? `<span class="member-counts">${runCounts(run, true)}${run.tokens ? " tokens" : ""}</span>` : ""}
         </span>

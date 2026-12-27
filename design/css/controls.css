@@ -28,9 +28,9 @@ button,
 summary,
 a {
   transition:
-    background-color var(--short) var(--ease),
-    color var(--short) var(--ease),
-    box-shadow var(--short) var(--ease);
+    background-color var(--fade) var(--ease),
+    color var(--fade) var(--ease),
+    box-shadow var(--fade) var(--ease);
 }
 button {
   border-radius: var(--r-button);
@@ -45,7 +45,7 @@ summary:hover,
 button:not(:disabled):active,
 summary:active {
   background-color: var(--surface-press);
-  transition-duration: var(--snap);
+  transition-duration: var(--touch);
 }
 :where(:focus-visible) {
   outline: var(--focus-ring);
@@ -101,7 +101,7 @@ summary:active {
 .btn:not(:disabled, .ghost, .primary, .danger, .destructive).pressed {
   background: var(--surface-control-press);
   box-shadow: var(--depth-control-press);
-  transition-duration: var(--snap);
+  transition-duration: var(--touch);
 }
 
 .tool,
@@ -385,8 +385,8 @@ summary:active {
   background: var(--surface-switch);
   box-shadow: var(--edge-switch);
   transition:
-    background-color var(--short) var(--cross),
-    box-shadow var(--short) var(--ease);
+    background-color var(--fade) var(--flow),
+    box-shadow var(--fade) var(--ease);
 }
 /* Expanded vertical touch/click area without altering the visual 36×20 track box. */
 .toggle::before {
@@ -403,8 +403,8 @@ summary:active {
   background: var(--surface-thumb);
   box-shadow: var(--depth-thumb);
   transition:
-    transform var(--move) var(--ease),
-    background-color var(--short) var(--ease);
+    transform var(--step) var(--ease),
+    background-color var(--fade) var(--ease);
 }
 .toggle[aria-checked="true"] {
   background: var(--surface-key-flat);
@@ -444,9 +444,9 @@ summary:active {
   box-shadow: var(--edge-tick);
   color: transparent;
   transition:
-    background-color var(--short) var(--ease),
-    color var(--short) var(--ease),
-    box-shadow var(--short) var(--ease);
+    background-color var(--fade) var(--ease),
+    color var(--fade) var(--ease),
+    box-shadow var(--fade) var(--ease);
 }
 [role="checkbox"]:not(:disabled):hover .tick {
   box-shadow: var(--edge-tick-hover);
@@ -469,8 +469,8 @@ select {
   font: var(--label);
   box-shadow: var(--edge-field);
   transition:
-    background-color var(--short) var(--ease),
-    box-shadow var(--short) var(--ease);
+    background-color var(--fade) var(--ease),
+    box-shadow var(--fade) var(--ease);
 }
 .input-wrap {
   display: flex;
@@ -550,7 +550,7 @@ details[open] > summary .ic-chevron-right {
   rotate: 90deg;
 }
 summary .ic-chevron-right {
-  transition: rotate var(--move) var(--ease);
+  transition: rotate var(--step) var(--ease);
 }
 
 /* Keep the full focus ring inside a dense or clipped target. */
@@ -837,7 +837,7 @@ summary .ic-chevron-right {
   top: calc(-1 * var(--u2));
   left: calc(100% + var(--u4));
   width: 196px;
-  animation: appear var(--short) var(--ease);
+  animation: appear var(--fade) var(--ease);
 }
 .cascade.reverse .submenu {
   left: auto;
@@ -865,8 +865,8 @@ summary .ic-chevron-right {
   background: var(--surface-control);
   box-shadow: var(--depth-control);
   transition:
-    background-color var(--short) var(--ease),
-    box-shadow var(--short) var(--ease);
+    background-color var(--fade) var(--ease),
+    box-shadow var(--fade) var(--ease);
 }
 .select-trigger:not(:disabled):hover {
   background: var(--surface-control-hover);
@@ -875,7 +875,7 @@ summary .ic-chevron-right {
 .select-trigger:not(:disabled):active {
   background: var(--surface-control-press);
   box-shadow: var(--depth-control-press);
-  transition-duration: var(--snap);
+  transition-duration: var(--touch);
 }
 .select-trigger[aria-expanded="true"]:not(:disabled),
 .select-trigger:not(:disabled):focus-visible {
