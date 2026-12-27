@@ -223,16 +223,18 @@ fn spawn_daemon(home: &Path, port: u16) -> Result<std::process::Child, String> {
 }
 
 /// Asks an older daemon to hand over, then starts this version's once it has gone (at once, or
-/// once a turn that cannot be followed on elsewhere has finished). Once per app run.
+/// once a turn that cannot be followed on elsewhere has finished). Transient failures retry with
+/// backoff and reset the in-flight flag if all attempts fail so later `ensure_daemon` calls can
+/// try again; an accepted handover keeps the flag set for this app run.
 fn hand_over(home: PathBuf, port: u16) {
     static ASKED: AtomicBool = AtomicBool::new(false);
-    let tok = token_of(&home);
-    if ASKED.swap(true, Ordering::SeqCst)
-        || request_with_token(port, "POST", "/api/handover", tok.as_deref()).is_none()
-    {
+    if ASKED.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return;
     }
     std::thread::spawn(move || {
+        if !request_handover_with_backoff(&ASKED, &home, port, &[Duration::from_secs(1), Duration::from_secs(3)]) {
+            return;
+        }
         while own_health(&home, port).is_some() {
             std::thread::sleep(Duration::from_millis(500));
         }
@@ -240,6 +242,32 @@ fn hand_over(home: PathBuf, port: u16) {
             eprintln!("quattro: starting the new daemon: {e}");
         }
     });
+}
+
+/// Sends `POST /api/handover`, retrying transient failures across `backoff`. Keeps `active` set
+/// once the handover is accepted; clears `active` and logs if all attempts fail or the older
+/// daemon is no longer there so a later call can retry.
+fn request_handover_with_backoff(active: &AtomicBool, home: &Path, port: u16, backoff: &[Duration]) -> bool {
+    let tok = token_of(home);
+    for attempt in 0..=backoff.len() {
+        if attempt > 0 {
+            std::thread::sleep(backoff[attempt - 1]);
+            let Some(running) = own_health(home, port) else {
+                active.store(false, Ordering::SeqCst);
+                return false;
+            };
+            if running["version"].as_str() == Some(APP_VERSION) {
+                active.store(false, Ordering::SeqCst);
+                return false;
+            }
+        }
+        if request_with_token(port, "POST", "/api/handover", tok.as_deref()).is_some() {
+            return true;
+        }
+        eprintln!("quattro: handover request to daemon on port {port} failed (attempt {})", attempt + 1);
+    }
+    active.store(false, Ordering::SeqCst);
+    false
 }
 
 /// Where the app reaches the daemon: its URL and API token.
@@ -313,7 +341,10 @@ fn wait_for_daemon(
     Err(coded(
         "daemon_timeout",
         json!({ "port": preferred, "seconds": wait.as_secs() }),
-        &format!("the daemon did not come up on port {preferred} within {}s; see ~/.quattro/daemon.log", wait.as_secs()),
+        &format!(
+            "the daemon did not come up on port {preferred} within {}s; see ~/.quattro/daemon.log",
+            wait.as_secs()
+        ),
     ))
 }
 
@@ -603,43 +634,73 @@ mod tests {
         assert_eq!(olds(&bin), 0);
     }
 
-    /// Minimal HTTP/1.1 test server that answers `/api/health` and `/api/groups` until stopped.
+    /// Minimal HTTP/1.1 test server that answers `/api/health`, `/api/groups` and `/api/handover`.
     struct FakeDaemon {
         port: u16,
+        handover_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
         stop: std::sync::Arc<AtomicBool>,
         handle: Option<std::thread::JoinHandle<()>>,
     }
 
     impl FakeDaemon {
         fn start(home_field: Option<String>, token: Option<String>) -> Self {
+            Self::start_with(home_field, token, APP_VERSION, 0)
+        }
+
+        fn start_with(home_field: Option<String>, token: Option<String>, version: &str, fail_handovers: usize) -> Self {
             let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
             let port = listener.local_addr().unwrap().port();
             listener.set_nonblocking(true).unwrap();
             let stop = std::sync::Arc::new(AtomicBool::new(false));
+            let handover_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
             let flag = stop.clone();
+            let calls = handover_calls.clone();
+            let version = version.to_string();
             let handle = std::thread::spawn(move || {
                 while !flag.load(Ordering::SeqCst) {
                     let Ok((mut stream, _)) = listener.accept() else {
                         std::thread::sleep(Duration::from_millis(10));
                         continue;
                     };
+                    // On Windows, accepted sockets inherit non-blocking mode from the listener.
+                    let _ = stream.set_nonblocking(false);
                     stream.set_read_timeout(Some(Duration::from_secs(1))).ok();
                     let mut buf = [0u8; 2048];
-                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let mut n = 0;
+                    while n < buf.len() {
+                        match stream.read(&mut buf[n..]) {
+                            Ok(0) | Err(_) => break,
+                            Ok(k) => {
+                                n += k;
+                                if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+                                    break;
+                                }
+                            }
+                        }
+                    }
                     let req = String::from_utf8_lossy(&buf[..n]);
                     let first = req.lines().next().unwrap_or("");
+                    let auth_ok = match token {
+                        Some(ref t) => req.lines().any(|l| l == format!("Authorization: Bearer {t}")),
+                        None => true,
+                    };
                     let (status, body) = if first.starts_with("GET /api/health ") {
-                        let mut v = json!({ "ok": true, "version": APP_VERSION });
+                        let mut v = json!({ "ok": true, "version": version });
                         if let Some(ref h) = home_field {
                             v["home"] = json!(h);
                         }
                         ("200 OK", v.to_string())
                     } else if first.starts_with("GET /api/groups ") {
-                        let auth_ok = match token {
-                            Some(ref t) => req.lines().any(|l| l == format!("Authorization: Bearer {t}")),
-                            None => true,
-                        };
                         if auth_ok { ("200 OK", "[]".to_string()) } else { ("401 Unauthorized", "{}".to_string()) }
+                    } else if first.starts_with("POST /api/handover ") {
+                        let seen = calls.fetch_add(1, Ordering::SeqCst);
+                        if !auth_ok {
+                            ("401 Unauthorized", "{}".to_string())
+                        } else if seen < fail_handovers {
+                            ("500 Internal Server Error", "{}".to_string())
+                        } else {
+                            ("200 OK", r#"{"ok":true}"#.to_string())
+                        }
                     } else {
                         ("404 Not Found", "{}".to_string())
                     };
@@ -650,7 +711,7 @@ mod tests {
                     );
                 }
             });
-            Self { port, stop, handle: Some(handle) }
+            Self { port, handover_calls, stop, handle: Some(handle) }
         }
     }
 
@@ -717,5 +778,38 @@ mod tests {
         let got = result.unwrap();
         assert_eq!(got.url, format!("http://127.0.0.1:{own_port}"));
         assert_eq!(got.token.as_deref(), Some("tok-b"));
+    }
+
+    #[test]
+    fn failed_handover_resets_flag_and_accepted_handover_stays_set() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join("token"), "tok-h").unwrap();
+        let older = FakeDaemon::start_with(Some(home_id(home.path())), Some("tok-h".into()), "0.0.1", 1);
+        let asked = AtomicBool::new(false);
+
+        // First attempt fails (HTTP 500): flag resets so a later call can retry.
+        assert!(asked.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok());
+        assert!(!request_handover_with_backoff(&asked, home.path(), older.port, &[]));
+        assert!(!asked.load(Ordering::SeqCst));
+        assert_eq!(older.handover_calls.load(Ordering::SeqCst), 1);
+
+        // Second attempt succeeds (HTTP 200): flag stays set, blocking duplicate requests.
+        assert!(asked.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok());
+        assert!(request_handover_with_backoff(&asked, home.path(), older.port, &[]));
+        assert!(asked.load(Ordering::SeqCst));
+        assert_eq!(older.handover_calls.load(Ordering::SeqCst), 2);
+        assert!(asked.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err());
+    }
+
+    #[test]
+    fn transient_handover_failure_retries_with_backoff() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join("token"), "tok-r").unwrap();
+        let older = FakeDaemon::start_with(Some(home_id(home.path())), Some("tok-r".into()), "0.0.1", 1);
+        let asked = AtomicBool::new(true);
+
+        assert!(request_handover_with_backoff(&asked, home.path(), older.port, &[Duration::from_millis(20)]));
+        assert!(asked.load(Ordering::SeqCst));
+        assert_eq!(older.handover_calls.load(Ordering::SeqCst), 2);
     }
 }
