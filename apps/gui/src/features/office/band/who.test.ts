@@ -27,7 +27,7 @@ describe("the office floor", () => {
   it("puts who works at their thread's desks, the Lead and the others at their own", () => {
     const b = band([main, thread(2)], {
       1: [at("lead", busy), at("mira"), at("kai")],
-      2: [at("lead"), at("mira", { ...busy, action: { kind: "read", target: "a.ts" } as Member["action"] }), at("kai")],
+      2: [at("lead"), at("mira", { ...busy, action: { kind: "read", target: "a.ts" } }), at("kai")],
     });
     expect(where(b)).toEqual([
       ["lead", null, "type"],

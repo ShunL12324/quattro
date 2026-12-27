@@ -120,7 +120,11 @@ export const floorThreads = (groups: Group[], project: number, here: number | nu
 
 /** Reads the band from the store, as text: the same one while members only go from step to step. */
 export function bandReader(project: number, forms: Record<string, string>, here: number | null, now: number) {
-  type Read = { groups: Group[]; members: Record<number, Member[]>; seen: Seen };
+  interface Read {
+    groups: Group[];
+    members: Record<number, Member[]>;
+    seen: Seen;
+  }
   let last: (Read & { text: string }) | undefined;
   return (s: Read) => {
     if (last?.groups !== s.groups || last.members !== s.members || last.seen !== s.seen)

@@ -138,7 +138,7 @@ export function WaveChart({ data }: { data: TokenStats }) {
     ids.forEach((id, idx) => {
       tops[id] = sampled[idx];
     });
-    return { rawLayers, curves, peak, yMax, frame: { ids, tops } as FrameState };
+    return { rawLayers, curves, peak, yMax, frame: { ids, tops } };
   }, [data.buckets.length, reportedEngines]);
 
   // Interruptible direct-DOM rAF morph between previous and target wave frames.
