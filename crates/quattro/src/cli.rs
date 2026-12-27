@@ -128,7 +128,7 @@ pub enum Cmd {
         card: Option<i64>,
         text: Vec<String>,
     },
-    /// Your task is finished. Wakes the thread's owner (in Headquarters: the lead), who closes it or
+    /// Your task is finished. Wakes the thread's owner (in the Main thread: the lead), who closes it or
     /// sends it back
     Done {
         #[command(flatten)]

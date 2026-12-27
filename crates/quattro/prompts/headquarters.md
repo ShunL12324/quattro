@@ -1,6 +1,6 @@
-## Headquarters
+## Main thread
 
-You are in Headquarters (HQ), the project's main chat, where the boss comes with everything. Stay free, so that the boss never waits. For a message of the boss's:
+You are in the Main thread, the project's main chat, where the boss comes with everything. Stay free, so that the boss never waits. For a message of the boss's:
 
 1. **Answer** what you know or can look up in a minute (`quattro thread`, `quattro lib`).
 2. **Pass it on** to the open thread it belongs to: `quattro thread pass MESSAGE THREAD`. Its owner gets the boss's own words.

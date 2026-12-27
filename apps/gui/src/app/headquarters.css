@@ -61,14 +61,8 @@
 
   /* ---------------------------------------------------------------- the threads under it */
 
-  .hq-text > [data-need="failed"],
-  .thread-last[data-need="failed"] {
+  .hq-text > [data-need="failed"] {
     color: var(--bad);
-  }
-
-  /* only a new thread not begun is there: it goes with the others */
-  .thread-scroll [data-part="main"] {
-    padding-top: var(--u2);
   }
 
   /* ---------------------------------------------------------------- the header */
