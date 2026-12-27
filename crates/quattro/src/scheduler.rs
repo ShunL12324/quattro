@@ -1078,7 +1078,7 @@ mod tests {
 
     /// GitHub #2: a member dismissed while its turn winds down. The turn ends (here as the engine
     /// reported it: its process gone) a moment after the dismissal.
-    fn dismissed_mid_turn(rejoin: bool) {
+    async fn dismissed_mid_turn(rejoin: bool) {
         let home = std::env::temp_dir().join(format!("quattro-dismiss-{rejoin}-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         let cfg = Config { home: home.clone(), port: 0, max_running: 4, bin: PathBuf::new(), token: String::new() };
@@ -1097,7 +1097,7 @@ mod tests {
 
         app.dismiss(g.id, BOSS, "kai").unwrap();
         if rejoin {
-            app.rejoin(g.id, BOSS, kai.id).unwrap();
+            app.rejoin(g.id, BOSS, kai.id).await.unwrap();
         }
         let out = Outcome { error: Some("agy acp stopped during the turn".into()), ..Default::default() };
         settle(&app, &turn, out, 0);
@@ -1200,7 +1200,7 @@ mod tests {
         app.post(g, BOSS, "@kai go", &MessageExtra::default()).unwrap();
         let old = due().remove(0);
         app.dismiss(g, BOSS, "kai").unwrap();
-        app.rejoin(g, BOSS, kai.id).unwrap();
+        app.rejoin(g, BOSS, kai.id).await.unwrap();
         app.post(g, BOSS, "@kai again", &MessageExtra::default()).unwrap();
         assert!(due().is_empty(), "the old turn still stops");
         let ended = || Outcome { stopped: true, session: Some("old".into()), ..Default::default() };
@@ -1214,12 +1214,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_member_dismissed_during_its_turn_stays_gone() {
-        dismissed_mid_turn(false);
+        dismissed_mid_turn(false).await;
     }
 
     #[tokio::test]
     async fn a_member_dismissed_and_back_during_its_turn_keeps_the_rejoin() {
-        dismissed_mid_turn(true);
+        dismissed_mid_turn(true).await;
     }
 
     /// #card-756: a member's failed turn wakes its lead with a note only it sees, told once per problem.
@@ -1580,7 +1580,7 @@ mod tests {
         say(a.id, "@lead @kai go on");
         let t = turn(a.id, "lead");
         assert!(t.fork.is_none());
-        for part in ["the group's main chat", "You do not remember", "APPLE", "PEAR", "Paint the door"] {
+        for part in ["the group's Main thread", "You do not remember", "APPLE", "PEAR", "Paint the door"] {
             assert!(t.prompt.contains(part), "{part}: {}", t.prompt);
         }
         settle(&app, &t, Outcome { ok: true, session: Some("a-lead".into()), ..Default::default() }, 0);

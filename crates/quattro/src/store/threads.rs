@@ -187,6 +187,14 @@ impl Store {
         Ok(st.query_map([member], member_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// All rows for one of a project's people (main and threads), active or dismissed.
+    pub fn person_rows(&self, person: i64) -> Result<Vec<Member>> {
+        let sql =
+            format!("SELECT {MEMBER_COLS} FROM members WHERE COALESCE(person, id) = ? ORDER BY person IS NOT NULL, id");
+        let mut st = self.conn.prepare(&sql)?;
+        Ok(st.query_map([person], member_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// One of the project's people (their row in main) is in every thread too: back in those they
     /// were dismissed from, new in the others.
     pub fn place_everywhere(&self, person: i64) -> Result<()> {
