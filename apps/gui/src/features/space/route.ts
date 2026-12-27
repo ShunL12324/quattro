@@ -5,16 +5,16 @@ import {
   BufferGeometry,
   Color,
   Group,
+  type IUniform,
   Mesh,
   type MeshPhysicalMaterial,
-  ShaderMaterial,
   type Texture,
   Vector2,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { glass, inks, type Palette, plate } from "./glass";
-import { clearing, core, type Edge, type Flat, lay, soft } from "./shaders";
+import { clearing, core, type Edge, type Flat, lay, soft, UniformShader } from "./shaders";
 
 /** What the route map adds to the app's palette. */
 export const ROUTE = {
@@ -127,16 +127,29 @@ export interface PathLook {
   /** Units of the floor for one pixel there: from afar a path stays wide enough to see. */
   px: number;
 }
+interface PathUniforms {
+  c: IUniform<Color>;
+  o: IUniform<Color>;
+  a: IUniform<number>;
+  h: IUniform<number>;
+  L: IUniform<number>;
+  F: IUniform<number>;
+  W: IUniform<Vector2>;
+  D: IUniform<Vector2>;
+  e: IUniform<number>;
+  s: IUniform<Color>;
+  G: IUniform<number>;
+}
 export class Path {
-  readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
+  readonly mesh: Mesh<BufferGeometry, UniformShader<PathUniforms>>;
   /** Its shadow and light, drawn before every path: they lie on the floor, never on another path. */
-  private under?: Mesh<BufferGeometry, ShaderMaterial>;
+  private under?: Mesh<BufferGeometry, UniformShader<PathUniforms>>;
   private long = 1;
   constructor(
     points: Point[],
     private round = false,
   ) {
-    const m = new ShaderMaterial({
+    const m = new UniformShader<PathUniforms>({
       transparent: true,
       depthWrite: false,
       side: 2,
@@ -207,11 +220,11 @@ void main(){
     // (what holds up the goal lies over the others where they meet, and the finished ones over the open)
     this.mesh.renderOrder = -0.6 + 0.2 * s.fill + 0.4 * s.holds;
     const out = (1 - dim) * 0.85;
-    (u.c.value as Color).set(R.done).lerp(fog, out);
-    to((u.o.value as Color).set(R.open), R.holds, s.holds).lerp(fog, out);
+    u.c.value.set(R.done).lerp(fog, out);
+    to(u.o.value.set(R.open), R.holds, s.holds).lerp(fog, out);
     u.a.value = s.a;
     u.h.value = R.shade * dim * (this.round ? 0 : 1);
-    (u.s.value as Color).set(R.halo).lerp(fog, out);
+    u.s.value.set(R.halo).lerp(fog, out);
     u.G.value = R.glow * dim * (0.4 + 0.6 * s.fill);
     u.L.value = this.long;
     u.F.value = this.long * s.fill;
@@ -270,7 +283,7 @@ export class Step {
   private form?: string;
   private shade = soft("#000");
   private spill: Flat = soft("#fff", true);
-  private inner!: Mesh<BufferGeometry, ShaderMaterial>;
+  private inner!: Mesh<BufferGeometry, ReturnType<typeof core>>;
   private body!: Mesh<BufferGeometry, MeshPhysicalMaterial>;
   private edge!: Edge;
   constructor(
@@ -358,7 +371,7 @@ export class Step {
     if (inside > 0.02) {
       const { c, a, e: line, l, f } = this.inner.material.uniforms;
       // (ready to be looked at: a line along its edge, as strong as the finished part of the ring)
-      (line.value as Color).set(R.ring).lerp(fog, out);
+      line.value.set(R.ring).lerp(fog, out);
       l.value = 0.85 * is("handed");
       const light = (into: Color) => {
         into.set(P.fresh);
@@ -368,14 +381,14 @@ export class Step {
         to(into, P.bad, is("blocked"));
         return to(into, P.gold, is("asks"));
       };
-      light(c.value as Color)
+      light(c.value)
         .multiplyScalar(1 + 0.3 * is("asks") + 0.12 * solid)
         .lerp(fog, out);
       a.value = Math.min(1, s.a * 2);
       f.value = s.level;
       this.inner.position.y = 1;
       this.inner.scale.y = inside;
-      light(this.spill.material.uniforms.c.value as Color);
+      light(this.spill.material.uniforms.c.value);
       lay(
         this.spill,
         this.w + 10,
@@ -396,8 +409,7 @@ export class Step {
   }
   dispose() {
     for (const m of [this.inner, this.body]) m.geometry.dispose();
-    for (const m of [this.inner, this.body, this.shade, this.spill])
-      (m as Mesh<BufferGeometry, ShaderMaterial>).material.dispose();
+    for (const m of [this.inner, this.body, this.shade, this.spill]) m.material.dispose();
     this.g.removeFromParent();
   }
 }
@@ -416,7 +428,7 @@ export class Goal {
   private light = soft("#fff");
   private stage: Mesh<BufferGeometry, MeshPhysicalMaterial>;
   private stone: Mesh<BufferGeometry, MeshPhysicalMaterial>;
-  private lamp: Mesh<BufferGeometry, ShaderMaterial>;
+  private lamp: Mesh<BufferGeometry, ReturnType<typeof core>>;
   private edges: Edge[];
   constructor(
     env: Texture,
@@ -461,21 +473,20 @@ export class Goal {
       this.edges[i].uRim.value = 0.7;
     }
     const { c, a } = this.lamp.material.uniforms;
-    (c.value as Color)
+    c.value
       .set(R.halo)
       .lerp(k2.set(R.full), 0.6 + 0.4 * s.fill)
       .multiplyScalar(0.98 + 0.12 * s.fill)
       .lerp(fog, out);
     a.value = s.a * dim;
-    (this.light.material.uniforms.c.value as Color).set(R.halo);
+    this.light.material.uniforms.c.value.set(R.halo);
     lay(this.light, this.r * 2.2, this.r * 2, this.r * 1.5, R.glow * (2.5 + 0.9 * s.fill) * dim * s.a);
     lay(this.shade, this.r * 2.4, this.r * 2.4, 22, P.shade * 0.8 * dim * s.a);
   }
   dispose() {
     this.ring.dispose();
     for (const m of [this.stage, this.stone, this.lamp]) m.geometry.dispose();
-    for (const m of [this.stage, this.stone, this.lamp, this.shade, this.light])
-      (m as Mesh<BufferGeometry, ShaderMaterial>).material.dispose();
+    for (const m of [this.stage, this.stone, this.lamp, this.shade, this.light]) m.material.dispose();
     this.g.removeFromParent();
   }
 }

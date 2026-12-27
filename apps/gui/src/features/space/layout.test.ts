@@ -111,9 +111,12 @@ test("in the side panel no figure lies over another one or over words, however m
           return [...people, [right, middle - tall, right + words.w - 6, middle + tall]];
         });
         boxes.forEach((a, i) => {
-          expect(a[0] > 0 && a[1] > 0 && a[2] < w && a[3] < h, `${what}: ${a}`).toBe(true);
+          expect(a[0] > 0 && a[1] > 0 && a[2] < w && a[3] < h, `${what}: ${a.join(",")}`).toBe(true);
           for (const b of boxes.slice(i + 1))
-            expect(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], `${what}: ${a} / ${b}`).toBe(true);
+            expect(
+              a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1],
+              `${what}: ${a.join(",")} / ${b.join(",")}`,
+            ).toBe(true);
         });
       }
 });

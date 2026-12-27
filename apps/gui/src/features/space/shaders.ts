@@ -2,17 +2,36 @@
 import {
   AdditiveBlending,
   Color,
+  type IUniform,
   Mesh,
   type MeshPhysicalMaterial,
   NormalBlending,
   PlaneGeometry,
   ShaderMaterial,
+  type ShaderMaterialParameters,
   Vector2,
   Vector3,
   Vector4,
 } from "three";
 
-export type Flat = Mesh<PlaneGeometry, ShaderMaterial>;
+export class UniformShader<U extends { [K in keyof U]: IUniform }> extends ShaderMaterial {
+  declare uniforms: U;
+  constructor(params?: Omit<ShaderMaterialParameters, "uniforms"> & { uniforms: U }) {
+    super(params);
+  }
+}
+
+interface SpotUniforms {
+  l: IUniform<Vector4[]>;
+  R: IUniform<number>;
+}
+interface SoftUniforms {
+  c: IUniform<Color>;
+  a: IUniform<number>;
+  s: IUniform<Vector2>;
+  b: IUniform<number>;
+}
+export type Flat<U extends { [K in keyof U]: IUniform } = SoftUniforms> = Mesh<PlaneGeometry, UniformShader<U>>;
 /** Shared by all that lies flat; never disposed with one of them. */
 export const flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
@@ -34,16 +53,16 @@ export interface Lamp {
   on: number;
   gold: number;
 }
-export function shine({ uniforms }: ShaderMaterial, lamps: Lamp[], sx: number, sz: number, reach: number) {
+export function shine({ uniforms }: { uniforms: SpotUniforms }, lamps: Lamp[], sx: number, sz: number, reach: number) {
   uniforms.R.value = reach;
-  (uniforms.l.value as Vector4[]).forEach((v, i) => {
+  uniforms.l.value.forEach((v, i) => {
     const p = lamps[i];
     if (p) v.set(p.x / sx, p.z / sz, p.on, p.gold);
     else v.set(0, 0, 0, 0);
   });
 }
 
-function lying(material: ShaderMaterial, order: number): Flat {
+function lying<U extends { [K in keyof U]: IUniform }>(material: UniformShader<U>, order: number): Flat<U> {
   const m = new Mesh(flat, material);
   m.renderOrder = order;
   m.frustumCulled = false;
@@ -53,7 +72,7 @@ function lying(material: ShaderMaterial, order: number): Flat {
 /** A soft rectangle on the floor: a contact shadow, or light that falls out of a block. */
 export const soft = (color: string, adds = false) =>
   lying(
-    new ShaderMaterial({
+    new UniformShader({
       transparent: true,
       depthWrite: false,
       blending: adds ? AdditiveBlending : NormalBlending,
@@ -71,7 +90,7 @@ void main(){ vec2 q=abs(p)-s*.5+b; float d=length(max(q,0.))+min(max(q.x,q.y),0.
     -1,
   );
 export function lay({ material: { uniforms } }: Flat, w: number, d: number, blur: number, a: number) {
-  (uniforms.s.value as Vector2).set(w, d);
+  uniforms.s.value.set(w, d);
   uniforms.b.value = blur;
   uniforms.a.value = a;
 }
@@ -79,7 +98,7 @@ export function lay({ material: { uniforms } }: Flat, w: number, d: number, blur
 /** The floor of the whole space: it runs away from the eye until the air takes it. e: the eye, r: how far it looks. */
 export const world = () =>
   lying(
-    new ShaderMaterial({
+    new UniformShader({
       depthWrite: false,
       uniforms: {
         f: { value: new Color() },
@@ -98,7 +117,7 @@ void main(){ gl_FragColor=vec4(mix(n,f,smoothstep(.92,1.97,length(p-e)/r)),1.); 
 /** The ground of a thread: a pool of light on that floor. It is gone at the edge of the picture, which so has none. */
 export const pool = () =>
   lying(
-    new ShaderMaterial({
+    new UniformShader({
       transparent: true,
       depthWrite: false,
       uniforms: {
@@ -119,7 +138,7 @@ void main(){ vec2 q=p/(s*.75+80.); float d=dot(q,q)+.35*q.x*q.x*q.y*q.y; float k
 
 /** Light held inside a block: brightest low in the middle, falling off to the edge. e, l: a line along the edge, and how strong. f: how much of it is lit, from the left. */
 export const core = (w: number, h: number, d: number) =>
-  new ShaderMaterial({
+  new UniformShader({
     transparent: true,
     depthWrite: false,
     uniforms: {

@@ -10,9 +10,9 @@ import type { Calls } from "./space";
 import { SpaceView } from "./SpaceView";
 import type { Things, Thread } from "./things";
 
-const space = vi.hoisted(() => ({ calls: undefined }));
+const space = vi.hoisted((): { calls?: Calls } => ({}));
 vi.mock("./space", () => ({
-  mountSpace: (_: HTMLElement, calls: unknown) => {
+  mountSpace: (_: HTMLElement, calls: Calls) => {
     space.calls = calls;
     return new Proxy({}, { get: () => () => {} });
   },
@@ -74,7 +74,7 @@ it("closes the question when another thread is opened, whichever way", async () 
   const other = groups.find((g) => g.project !== undefined && g.id !== asking)!.id;
   await show(many.project);
   await vi.waitFor(() => expect(space.calls).toBeDefined());
-  await act(async () => (space.calls as Calls).onAsk(asking, { x: 0, y: 0 }));
+  await act(async () => space.calls?.onAsk(asking, { x: 0, y: 0 }));
   expect(question()).toBe(String(asking));
   // (drawn again without going anywhere, it stays)
   await show(many.project);

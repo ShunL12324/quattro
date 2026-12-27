@@ -628,14 +628,6 @@
   "src/features/space/hud.ts": {
     "max-params": {
       "count": 2
-    },
-    "quattro/no-import-cycle": {
-      "count": 1
-    }
-  },
-  "src/features/space/layout.test.ts": {
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 3
     }
   },
   "src/features/space/layout.ts": {
@@ -660,9 +652,6 @@
     },
     "max-params": {
       "count": 4
-    },
-    "quattro/no-import-cycle": {
-      "count": 1
     }
   },
   "src/features/space/plan.ts": {
@@ -677,42 +666,14 @@
     },
     "max-params": {
       "count": 1
-    },
-    "no-unmodified-loop-condition": {
-      "count": 2
-    }
-  },
-  "src/features/space/route.ts": {
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
     }
   },
   "src/features/space/space.ts": {
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/features/space/text.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    }
-  },
   "src/features/space/things.ts": {
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 5
-    },
     "complexity": {
       "count": 2
     }
