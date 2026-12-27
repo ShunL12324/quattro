@@ -38,4 +38,4 @@ pnpm lint:fix       eslint --fix and stylelint --fix
 pnpm format         prettier --write
 ```
 
-Rust (from the repo root): `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D warnings`.
+Everything, with the Rust code: `node scripts/check.mjs` in the repo root.

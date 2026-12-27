@@ -70,7 +70,9 @@ pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("cards", "ticks", "TEXT"),
     ("cards", "result", "TEXT"),
     ("inbox", "not_before", "INTEGER"),
+    ("inbox", "on_the_way", "INTEGER"),
     ("thread_work", "nudged", "INTEGER"),
+    ("im_channels", "unsent", "TEXT NOT NULL DEFAULT '[]'"),
 ];
 
 /// A merged task's checkout, still to be removed.
@@ -105,8 +107,27 @@ impl Store {
         Ok(())
     }
 
+    /// A rejected update must leave the goal, dependencies and owner as they were.
+    pub fn set_work(&self, thread: i64, goal: Option<&str>, after: Option<&[i64]>, owner: Option<i64>) -> Result<()> {
+        self.atomic(|| {
+            if self.group(thread)?.project.is_none() {
+                bail!("only a thread has a goal and an owner: this is Headquarters");
+            }
+            if let Some(goal) = goal {
+                self.set_goal(thread, goal)?;
+            }
+            if let Some(after) = after {
+                self.set_after(thread, after)?;
+            }
+            if let Some(member) = owner {
+                self.set_owner(thread, member)?;
+            }
+            Ok(())
+        })
+    }
+
     /// The threads it waits on from now on (all of them), in the same project and without a loop.
-    pub fn set_after(&self, thread: i64, after: &[i64]) -> Result<()> {
+    fn set_after(&self, thread: i64, after: &[i64]) -> Result<()> {
         let project = self.group(thread)?.project;
         let mut st = self.conn.prepare("SELECT thread, after_id FROM thread_deps WHERE thread != ?")?;
         let edges: Vec<(i64, i64)> =
@@ -120,12 +141,10 @@ impl Store {
                 bail!("thread {thread} cannot wait on thread {a}: that one waits on it");
             }
         }
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute("DELETE FROM thread_deps WHERE thread = ?", [thread])?;
+        self.conn.execute("DELETE FROM thread_deps WHERE thread = ?", [thread])?;
         for a in after {
-            tx.execute("INSERT OR IGNORE INTO thread_deps (thread, after_id) VALUES (?, ?)", [thread, *a])?;
+            self.conn.execute("INSERT OR IGNORE INTO thread_deps (thread, after_id) VALUES (?, ?)", [thread, *a])?;
         }
-        tx.commit()?;
         Ok(())
     }
 
@@ -156,20 +175,15 @@ impl Store {
     }
 
     /// Makes one of a thread's members the one who answers for it.
-    pub fn set_owner(&self, thread: i64, member: i64) -> Result<()> {
-        if self.group(thread)?.project.is_none() {
-            bail!("the main chat keeps the project's lead");
-        }
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute("UPDATE members SET is_lead = 0 WHERE group_id = ?", [thread])?;
-        let set = tx.execute(
+    fn set_owner(&self, thread: i64, member: i64) -> Result<()> {
+        self.conn.execute("UPDATE members SET is_lead = 0 WHERE group_id = ?", [thread])?;
+        let set = self.conn.execute(
             "UPDATE members SET is_lead = 1 WHERE group_id = ? AND id = ? AND removed = 0",
             params![thread, member],
         )?;
         if set != 1 {
             bail!("that member is not in this thread");
         }
-        tx.commit()?;
         Ok(())
     }
 
@@ -497,6 +511,29 @@ impl Store {
 
     // ------------------------------------------------------------ tasks
 
+    /// An answer written where the question was asked follows the task within its project.
+    pub fn answer_thread(&self, chat: i64, question: i64) -> Result<i64> {
+        let sql = "SELECT c.group_id FROM messages m JOIN groups src ON src.id = m.group_id
+                   JOIN cards c ON c.id = json_extract(m.meta, '$.step.card')
+                   JOIN groups dest ON dest.id = c.group_id
+                   WHERE m.group_id = ?1 AND m.id = ?2
+                     AND COALESCE(src.project, src.id) = COALESCE(dest.project, dest.id)
+                     AND json_extract(c.open, '$.kind') = 'question'
+                     AND json_extract(c.open, '$.message') = m.id AND json_extract(c.open, '$.at') = m.created_at";
+        Ok(self.conn.query_row(sql, [chat, question], |r| r.get(0)).optional()?.unwrap_or(chat))
+    }
+
+    /// The original chat may have been deleted or the message ID reused since the move.
+    pub fn question_mentions(&self, chat: i64, open: &CardOpen) -> Result<Vec<String>> {
+        let sql = "SELECT m.mentions FROM messages m JOIN groups src ON src.id = m.group_id
+                   JOIN groups dest ON dest.id = ?1
+                   WHERE m.id = ?2 AND m.created_at = ?3
+                     AND COALESCE(src.project, src.id) = COALESCE(dest.project, dest.id)";
+        let mentions: Option<String> =
+            self.conn.query_row(sql, params![chat, open.message, open.at], |r| r.get(0)).optional()?;
+        Ok(mentions.map(|s| serde_json::from_str(&s)).transpose()?.unwrap_or_default())
+    }
+
     /// What is open on a card from now on; `None`: nothing.
     pub fn set_card_open(&self, group_id: i64, card: i64, open: Option<&CardOpen>) -> Result<()> {
         let open = open.map(serde_json::to_string).transpose()?;
@@ -603,6 +640,34 @@ impl Store {
         )?;
         let all = st.query_map(params![group_id, card], |r| r.get::<_, String>(0))?;
         all.map(|f| Ok(serde_json::from_str(&f?)?)).collect()
+    }
+
+    /// Recheck under the same lock as the copy: preparing a destination can take time.
+    pub fn begin_move<'a>(&self, source: &'a Message, to: &Group) -> Result<(rusqlite::Transaction<'_>, &'a Message)> {
+        let tx = self.conn.unchecked_transaction()?;
+        let from = self.group(source.group_id)?;
+        let current = self.message(from.id, source.id)?;
+        if from.project.unwrap_or(from.id) != to.project.unwrap_or(to.id)
+            || current.created_at != source.created_at
+            || current.sender != BOSS
+        {
+            bail!("the source of the move changed");
+        }
+        crate::work::check_unmoved(&current)?;
+        Ok((tx, source))
+    }
+
+    /// A deleted destination can have both its chat and message IDs reused.
+    pub fn moved_copy(&self, from: i64, id: i64, thread: i64, copy: i64) -> Result<Option<Group>> {
+        let sql = "SELECT 1 FROM messages m JOIN groups g ON g.id = m.group_id JOIN groups src ON src.id = ?1
+                   WHERE m.id = ?4 AND g.id = ?3 AND g.id != src.id AND m.sender = 'boss'
+                     AND COALESCE(g.project, g.id) = COALESCE(src.project, src.id)
+                     AND json_extract(m.meta, '$.moved_from.thread') = ?1
+                     AND json_extract(m.meta, '$.moved_from.message') = ?2";
+        if self.conn.prepare(sql)?.exists([from, id, thread, copy])? {
+            return Ok(Some(self.group(thread)?));
+        }
+        Ok(None)
     }
 
     /// Sets (`Some`) or takes away one value of a message's `meta`.

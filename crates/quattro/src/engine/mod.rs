@@ -28,6 +28,36 @@ pub mod codex;
 pub mod holder;
 pub mod launch;
 
+/// Messages on their way to a turn at work, as its engine gives them to the agent. The engine reports
+/// each it knows to be taken (`TurnCtx::taken`): only those are settled with the turn.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Mail {
+    pub text: String,
+    /// The messages in it (none for a turn's own prompt).
+    pub ids: Vec<i64>,
+    /// The newest message in the chat as it was sent: the member has read up to there once it is taken.
+    pub upto: i64,
+}
+
+impl From<&str> for Mail {
+    fn from(text: &str) -> Self {
+        Self { text: text.into(), ..Self::default() }
+    }
+}
+
+/// The mail a handoff holds under `key` (one of an older version: the texts alone).
+fn mail_in(state: &Value, key: &str) -> Vec<Mail> {
+    let all = state[key].as_array().map(Vec::as_slice).unwrap_or_default();
+    all.iter().filter_map(|m| m.as_str().map(Mail::from).or_else(|| serde::Deserialize::deserialize(m).ok())).collect()
+}
+
+/// The messages the next daemon's engine goes on with, by what this one's left it (`handoff`): given to
+/// the agent, or held for it. Any other on its way to the turn has not reached the engine.
+pub fn carries(state: &Value) -> Vec<i64> {
+    ["held", "on_the_way"].iter().flat_map(|key| mail_in(state, key)).flat_map(|m| m.ids).collect()
+}
+
 /// Everything an engine needs to run one turn of a member.
 pub struct TurnCtx<'a> {
     pub member: &'a Member,
@@ -52,7 +82,10 @@ pub struct TurnCtx<'a> {
     pub stop: &'a Notify,
     /// Messages for the member that arrive while the turn runs (engines that take input
     /// mid-turn). The engine closes it when the turn is over: later messages wait for the next.
-    pub live: Option<&'a mut mpsc::UnboundedReceiver<String>>,
+    pub live: Option<&'a mut mpsc::UnboundedReceiver<Mail>>,
+    /// The engine reports what came through `live` once the agent has really taken it. The rest goes
+    /// to the member's next turn.
+    pub taken: &'a (dyn Fn(&Mail) + Send + Sync),
     /// Events the engine reports about this turn as they happen (Claude Code hooks: the JSON each
     /// hook posts to the daemon), for engines that report them (`reports_turns`).
     pub hooks: Option<&'a mut mpsc::UnboundedReceiver<Value>>,

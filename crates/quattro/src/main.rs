@@ -1,3 +1,5 @@
+//! The `quattro` program: the daemon (`quattro daemon`), and the CLI that talks to it.
+
 mod address;
 mod alerts;
 mod api;

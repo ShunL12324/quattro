@@ -26,8 +26,9 @@ import { Tasks } from "../features/tasks/Tasks";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { followClicks } from "../lib/clicked";
+import { memberWindowKey } from "../lib/rename";
 import { actions, CACHED_VIEWS, ChatGroup, findCard, getState, useStore } from "../lib/store";
-import { projectOf } from "../lib/threads";
+import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
 import { NO_THREAD_COLUMN, PANEL_LIES_OVER, useMediaQuery } from "../ui/useMediaQuery";
@@ -361,6 +362,11 @@ export default function App() {
     activeGroup?.host === undefined ? undefined : s.hosts.find((h) => h.id === activeGroup.host),
   );
   const member = useStore((s) => s.member);
+  const memberKey = useStore((s) => {
+    if (!s.member) return null;
+    const list = s.members[s.member.group];
+    return memberWindowKey(s.member, list?.length ? list : s.members[mainOf(s.groups, s.member.group)]);
+  });
   const panelOpen = useStore((s) => s.panelOpen);
   const error = useStore((s) => s.error);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
@@ -631,10 +637,14 @@ export default function App() {
       {inboxOpen && <Inbox onClose={() => setInboxOpen(false)} />}
       {/* the open detail pages */}
       <div className="page-host" />
-      {head && taskCard && <TaskDetail key={taskCard.id} card={taskCard} />}
+      {head && taskCard && (
+        <ChatGroup value={taskCard.group_id}>
+          <TaskDetail key={taskCard.id} card={taskCard} />
+        </ChatGroup>
+      )}
       {head && member && (
         <MachineContext.Provider value={groupRef(member.group).host}>
-          <MemberWindow key={`${member.group}:${member.name}`} groupId={member.group} name={member.name} />
+          <MemberWindow key={memberKey!} groupId={member.group} name={member.name} />
         </MachineContext.Provider>
       )}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}

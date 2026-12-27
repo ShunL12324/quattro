@@ -169,7 +169,11 @@ pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> R
             let since = before.get(&n.member.id).map_or_else(now, |h| h.since.clone());
             held.insert(n.member.id, Held { group: n.member.group_id, why, since });
         } else {
-            begin(&n.member)?;
+            // (one that cannot start holds up nobody else)
+            if let Err(e) = begin(&n.member) {
+                eprintln!("quattro: starting a turn of {}: {e:#}", n.member.name);
+                continue;
+            }
             load.add(n.member.group_id, n.project, more);
             started.insert(n.member.id);
         }

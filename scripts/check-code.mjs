@@ -1,0 +1,93 @@
+// What no lint covers in the Rust code: how long a file is, what it is about, and which module may
+// use which. Tests are not looked at. Exit code 1 when something is found.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const root = path.join(import.meta.dirname, "..");
+const daemon = "crates/quattro/src/";
+
+/** Lines of a file without its tests. A longer one mostly holds several subjects: split it by subject. */
+const LONGEST = 800;
+
+/** Files that were longer when the rule came. A number only goes down; at LONGEST the line goes away. */
+const LONG = {
+  "crates/quattro/src/api.rs": 1760,
+  "crates/quattro/src/app.rs": 1914,
+  "crates/quattro/src/changes.rs": 1640,
+  "crates/quattro/src/cli.rs": 2040,
+  "crates/quattro/src/engine/claude.rs": 1690,
+  "crates/quattro/src/engine/codex.rs": 956,
+  "crates/quattro/src/im/mod.rs": 1487,
+  "crates/quattro/src/scheduler.rs": 837,
+  "crates/quattro/src/store.rs": 2550,
+  "crates/quattro/src/work.rs": 870,
+};
+
+/**
+ * Who may not use what, tests aside. `in` is the start of a path under crates/quattro/src, `not` a
+ * name as the code writes it. New ones come with the split of the large files.
+ */
+const BORDERS = [
+  {
+    in: ["store", "model.rs"],
+    not: ["axum", "crate::api", "crate::app", "crate::scheduler"],
+    why: "stored data does not know who asks for it or who runs next",
+  },
+  {
+    in: ["engine/"],
+    not: ["axum", "crate::api", "crate::im", "crate::remote"],
+    why: "an engine runs turns, wherever the message came from",
+  },
+];
+
+const problems = [];
+const longNow = new Set();
+const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "*.rs"], { cwd: root })
+  .toString()
+  .split("\n")
+  .filter(Boolean);
+
+for (const file of files) {
+  let text;
+  try {
+    text = readFileSync(path.join(root, file), "utf8").replaceAll("\r\n", "\n");
+  } catch {
+    continue; // deleted, not committed yet
+  }
+  const code = text.split(/^#\[cfg\(test\)\]\n(?:pub(?:\(\w+\))? )?mod \w+ \{/m)[0];
+
+  const lines = code.trimEnd().split("\n").length;
+  const most = LONG[file] ?? LONGEST;
+  if (lines > most) problems.push(`${file}: ${lines} lines without its tests, at most ${most}: split it by subject`);
+  if (file in LONG) {
+    longNow.add(file);
+    // (a little air, so that not every deleted line asks for a new number)
+    if (lines <= LONGEST) problems.push(`${file}: no longer too long; take it out of LONG in scripts/check-code.mjs`);
+    else if (lines < most - 50)
+      problems.push(`${file}: now ${lines} lines; lower its number in scripts/check-code.mjs`);
+  }
+
+  if (!text.startsWith("//!")) problems.push(`${file}: begin with a \`//!\` line that says what it is about`);
+
+  if (!file.startsWith(daemon)) continue;
+  for (const border of BORDERS.filter((b) => b.in.some((p) => file.slice(daemon.length).startsWith(p)))) {
+    const used = code.replace(/\/\/.*/g, "");
+    // `crate::app`, and `app` in `use crate::{app::App, store}`
+    for (const m of used.matchAll(/(?<![\w:])(axum|crate::(?:\w+|\{[^;]*\}))/g)) {
+      const names = m[1].startsWith("crate::{")
+        ? [...m[1].matchAll(/[{,]\s*(\w+)/g)].map((x) => `crate::${x[1]}`)
+        : [m[1]];
+      const line = used.slice(0, m.index).split("\n").length;
+      for (const name of names.filter((n) => border.not.includes(n)))
+        problems.push(`${file}:${line}: uses ${name}: ${border.why}`);
+    }
+  }
+}
+for (const file of Object.keys(LONG).filter((f) => !longNow.has(f)))
+  problems.push(`${file}: is gone; take it out of scripts/check-code.mjs`);
+
+if (problems.length) {
+  console.log(problems.join("\n"));
+  process.exit(1);
+}

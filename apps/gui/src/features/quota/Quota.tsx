@@ -75,14 +75,13 @@ export function QuotaBars({ snapshot }: { snapshot: QuotaSnapshot | undefined })
     (snapshot.windows.length > 0 || !snapshot.error) &&
       t("quota.observed", { ago: agoText(snapshot.observed_at, now) }),
   ].filter(Boolean);
+  const limitedUntil = snapshot.limited_until ? resetText(snapshot.limited_until, now) : null;
   return (
     <div className="quota" data-limited={snapshot.limited || undefined}>
       {snapshot.limited && (
         <div className="quota-limited">
           <Icon name="warning" size={14} />
-          {snapshot.limited_until
-            ? t("quota.limitedUntil", { when: resetText(snapshot.limited_until, now) })
-            : t("quota.limited")}
+          {limitedUntil ? t("quota.limitedUntil", { when: limitedUntil }) : t("quota.limited")}
         </div>
       )}
       {snapshot.error && (
@@ -93,28 +92,29 @@ export function QuotaBars({ snapshot }: { snapshot: QuotaSnapshot | undefined })
       )}
       {snapshot.windows.length > 0 && (
         <div className="quota-list">
-          {snapshot.windows.map((w, i) => (
-            <Fragment key={i}>
-              {/* a model group's windows sit under its name (Antigravity) */}
-              {w.group && w.group !== snapshot.windows[i - 1]?.group && (
-                <span className="quota-group clip">{w.group}</span>
-              )}
-              <div className={`quota-window ${(w.used_pct ?? 0) >= NEAR ? "near" : ""}`}>
-                <span className="quota-label clip">{windowLabel(w)}</span>
-                {w.used_pct == null ? (
-                  <span />
-                ) : (
-                  <span className="meter-bar" aria-hidden="true">
-                    <i style={{ transform: `scaleX(${Math.min(100, w.used_pct) / 100})` }} />
-                  </span>
+          {snapshot.windows.map((w, i) => {
+            const reset = w.resets_at ? resetText(w.resets_at, now) : null;
+            return (
+              <Fragment key={i}>
+                {/* a model group's windows sit under its name (Antigravity) */}
+                {w.group && w.group !== snapshot.windows[i - 1]?.group && (
+                  <span className="quota-group clip">{w.group}</span>
                 )}
-                <span className="quota-used">{usedText(w)}</span>
-                <span className="quota-reset">
-                  {w.resets_at ? t("quota.resets", { when: resetText(w.resets_at, now) }) : ""}
-                </span>
-              </div>
-            </Fragment>
-          ))}
+                <div className={`quota-window ${(w.used_pct ?? 0) >= NEAR ? "near" : ""}`}>
+                  <span className="quota-label clip">{windowLabel(w)}</span>
+                  {w.used_pct == null ? (
+                    <span />
+                  ) : (
+                    <span className="meter-bar" aria-hidden="true">
+                      <i style={{ transform: `scaleX(${Math.min(100, w.used_pct) / 100})` }} />
+                    </span>
+                  )}
+                  <span className="quota-used">{usedText(w)}</span>
+                  <span className="quota-reset">{reset ? t("quota.resets", { when: reset }) : ""}</span>
+                </div>
+              </Fragment>
+            );
+          })}
         </div>
       )}
       {facts.length > 0 && <small className="quota-facts">{facts.join(" · ")}</small>}
@@ -128,12 +128,13 @@ function alertOf(quota: Record<string, QuotaSnapshot>, now: number) {
   const limited = all.find((q) => q.limited);
   if (limited) {
     const engine = engineName(limited.engine);
+    const until = limited.limited_until ? resetText(limited.limited_until, now) : null;
     return {
       engine: limited.engine,
       limited: true,
       short: i18n.t("settings:quota.chipLimited", { engine }),
-      text: limited.limited_until
-        ? i18n.t("settings:quota.chipLimitedUntil", { engine, when: resetText(limited.limited_until, now) })
+      text: until
+        ? i18n.t("settings:quota.chipLimitedUntil", { engine, when: until })
         : i18n.t("settings:quota.chipLimited", { engine }),
     };
   }
@@ -145,12 +146,13 @@ function alertOf(quota: Record<string, QuotaSnapshot>, now: number) {
     }
   if (!top) return null;
   const engine = top.w.group ?? engineName(top.q.engine);
+  const reset = top.w.resets_at ? resetText(top.w.resets_at, now) : null;
   return {
     engine: top.q.engine,
     limited: false,
     short: i18n.t("settings:quota.chipNoReset", { engine, pct: top.pct }),
-    text: top.w.resets_at
-      ? i18n.t("settings:quota.chip", { engine, pct: top.pct, when: resetText(top.w.resets_at, now) })
+    text: reset
+      ? i18n.t("settings:quota.chip", { engine, pct: top.pct, when: reset })
       : i18n.t("settings:quota.chipNoReset", { engine, pct: top.pct }),
   };
 }
