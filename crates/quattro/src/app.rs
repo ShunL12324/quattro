@@ -1319,50 +1319,67 @@ impl App {
 
     /// Gives a member another name (lead or boss). Its conversation, cards and turns go on: they are
     /// its row's, and what is written under the old name is rewritten (Store::rename_member).
+    #[cfg(test)]
     pub fn rename(&self, group_id: i64, by: &str, name: &str, to: &str) -> Result<Member> {
-        self.require_lead_or_boss(group_id, by)?;
-        let m = self.member(group_id, name)?;
-        if m.name == to {
-            return Ok(m);
-        }
-        // (every member's rules say to bring things to @lead)
-        let main = self.main_of(group_id);
-        if self.db().places(m.id)?.iter().any(|m| m.is_lead && m.group_id == main) {
-            return Err(coded("lead_not_renamable", json!({}), "the lead keeps its name; give it a title instead"));
-        }
-        check_name(to)?;
-        let places = {
-            let db = self.db();
-            if db.has_member(main, to)? {
-                return Err(name_taken(to));
-            }
-            let person = db.member_by_name(main, &m.name)?.id;
-            db.rename_member(person, to)?;
-            db.places(person)?
-        };
-        for p in &places {
-            self.emit(Event::MemberRenamed { group_id: p.group_id, from: m.name.clone(), to: to.to_string() });
-            self.emit_member(p);
-        }
-        self.team_notice(group_id, || crate::coded::Notice::member_renamed(by, &m.name, to));
-        self.member(group_id, to)
+        self.edit_member(group_id, by, name, Some(to), MemberConfig::default())
     }
 
-    pub fn configure(&self, group_id: i64, name: &str, mut cfg: MemberConfig) -> Result<Member> {
+    #[cfg(test)]
+    pub fn configure(&self, group_id: i64, name: &str, cfg: MemberConfig) -> Result<Member> {
+        self.edit_member(group_id, BOSS, name, None, cfg)
+    }
+
+    /// Renames (when `to` is `Some`) and updates a member across main and every thread together.
+    /// Every field is checked before anything is written or broadcast.
+    pub fn edit_member(
+        &self,
+        group_id: i64,
+        by: &str,
+        name: &str,
+        to: Option<&str>,
+        mut cfg: MemberConfig,
+    ) -> Result<Member> {
+        if to.is_some() {
+            self.require_lead_or_boss(group_id, by)?;
+        }
         cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
         check_figure(cfg.figure.as_deref())?;
         if cfg.engine.is_some() {
             check_engine(cfg.engine.as_deref())?;
         }
-        let m = self.member(group_id, name)?;
-        let places = {
+        let main = self.main_of(group_id);
+        let (old_name, renamed_to, places) = {
             let db = self.db();
-            db.places(m.id)?.iter().map(|p| db.configure_member(p.id, &cfg)).collect::<Result<Vec<_>>>()?
+            let m = db.member_by_name(group_id, name)?;
+            let new_name = to.filter(|n| *n != m.name);
+            let existing = db.places(m.id)?;
+            if let Some(new_name) = new_name {
+                // (every member's rules say to bring things to @lead)
+                if existing.iter().any(|p| p.is_lead && p.group_id == main) {
+                    return Err(coded(
+                        "lead_not_renamable",
+                        json!({}),
+                        "the lead keeps its name; give it a title instead",
+                    ));
+                }
+                check_name(new_name)?;
+                if db.has_member(main, new_name)? {
+                    return Err(name_taken(new_name));
+                }
+            }
+            let person = db.member_by_name(main, &m.name)?.id;
+            (m.name, new_name.map(str::to_string), db.edit_member(person, new_name, &cfg)?)
         };
-        for m in &places {
-            self.emit_member(m);
+        for p in &places {
+            if let Some(new_name) = &renamed_to {
+                self.emit(Event::MemberRenamed { group_id: p.group_id, from: old_name.clone(), to: new_name.clone() });
+            }
+            self.emit_member(p);
         }
-        self.member(group_id, name)
+        if let Some(new_name) = &renamed_to {
+            self.team_notice(group_id, || crate::coded::Notice::member_renamed(by, &old_name, new_name));
+        }
+        places.into_iter().find(|p| p.group_id == group_id).context("the member is not in this project")
     }
 
     /// Forgets the member's conversation; its next turn starts fresh.
