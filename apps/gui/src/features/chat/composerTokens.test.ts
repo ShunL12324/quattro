@@ -45,7 +45,8 @@ describe("composerTokens", () => {
 
   it("detects @ and # completion tokens before caret while ignoring mid-word prefixes", () => {
     expect(tokenBeforeCaret("hello @wr", 9)).toEqual({ kind: "@", q: "wr", start: 7 });
-    expect(tokenBeforeCaret("@中文", 3)).toEqual({ kind: "@", q: "中文", start: 1 });
+    const cjk = String.fromCodePoint(0x4e2d, 0x6587);
+    expect(tokenBeforeCaret(`@${cjk}`, 3)).toEqual({ kind: "@", q: cjk, start: 1 });
     expect(tokenBeforeCaret("see #card-4", 11)).toEqual({ kind: "#", q: "card-4", start: 5 });
     expect(tokenBeforeCaret("a@wr", 4)).toBeNull();
     expect(tokenBeforeCaret("site/@wr", 8)).toBeNull();

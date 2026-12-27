@@ -24,11 +24,11 @@ describe("uploadDraftFiles", () => {
     });
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview-1");
 
-    let finish!: (res: { path: string }) => void;
+    let finish!: (res: { path: string; size: number }) => void;
     let onProgress!: (p: number) => void;
     const upload = vi.fn((_groupId: number, _file: File, progress: (percent: number) => void, _signal: AbortSignal) => {
       onProgress = progress;
-      return new Promise<{ path: string }>((resolve) => {
+      return new Promise<{ path: string; size: number }>((resolve) => {
         finish = resolve;
       });
     });
@@ -40,7 +40,7 @@ describe("uploadDraftFiles", () => {
     expect(staged[0]).toMatchObject({ name: "pasted.png", image: true, preview: "blob:preview-1", progress: 0 });
 
     onProgress(45);
-    finish({ path: ".quattro/attachments/pasted.png" });
+    finish({ path: ".quattro/attachments/pasted.png", size: 3 });
     await Promise.resolve();
 
     expect(updates).toEqual([
@@ -73,12 +73,12 @@ describe("uploadDraftFiles", () => {
     });
 
     let capturedSignal!: AbortSignal;
-    let finish!: (res: { path: string }) => void;
+    let finish!: (res: { path: string; size: number }) => void;
     let onProgress!: (p: number) => void;
     const upload = vi.fn((_groupId: number, _file: File, progress: (percent: number) => void, signal: AbortSignal) => {
       onProgress = progress;
       capturedSignal = signal;
-      return new Promise<{ path: string }>((resolve) => {
+      return new Promise<{ path: string; size: number }>((resolve) => {
         finish = resolve;
       });
     });
@@ -88,7 +88,7 @@ describe("uploadDraftFiles", () => {
     expect(capturedSignal.aborted).toBe(true);
 
     onProgress(80);
-    finish({ path: ".quattro/attachments/a.txt" });
+    finish({ path: ".quattro/attachments/a.txt", size: 1 });
     await Promise.resolve();
     expect(updates).toEqual([]);
   });

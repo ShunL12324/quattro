@@ -98,7 +98,7 @@ export const countsAsUnread = (m: Pick<Message, "kind" | "sender">): boolean =>
 export const alertsBoss = (m: Pick<Message, "kind" | "sender">): boolean =>
   m.sender !== "boss" && rulesOf(m.kind).alertsBoss;
 
-export const callsBoss = (m: Pick<Message, "kind" | "mentions">): boolean =>
+export const callsBoss = (m: { kind: MessageKind; mentions: readonly string[] }): boolean =>
   rulesOf(m.kind).callsBoss || m.mentions.includes("boss");
 
 export const showsRunSummary = (m: Pick<Message, "kind" | "sender">): boolean =>
