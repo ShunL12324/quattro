@@ -20,6 +20,25 @@ const engineModules = ["agy", "claude", "codex"];
  * name as the code writes it. New ones come with the split of the large files.
  */
 const BORDERS = [
+  {
+    in: ["tasks.rs", "tasks/"],
+    not: [
+      "axum",
+      "rusqlite",
+      "crate::api",
+      "crate::app",
+      "crate::cli",
+      "crate::engine",
+      "crate::scheduler",
+      "crate::store",
+    ],
+    why: "task stages and checkpoint text are independent of storage, requests and scheduling",
+  },
+  {
+    in: ["work.rs", "work/"],
+    not: ["axum", "crate::api", "crate::cli"],
+    why: "message routing and thread reminders work the same for every client",
+  },
   ...engineModules.map((engine) => ({
     in: [`engine/${engine}.rs`, `engine/${engine}/`],
     peers: engineModules.filter((name) => name !== engine),

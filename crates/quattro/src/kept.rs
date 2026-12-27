@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{Card, Member};
 use crate::store::Store;
+use crate::tasks::CardStatus;
 
 /// Every member pays for it each time it comes back.
 const MOST: usize = 2000;
@@ -61,7 +62,8 @@ pub fn keep(db: &Store, group: i64, by: &str, card: Option<i64>, text: &str) -> 
 /// those it does not know, all of them in a new conversation, else what somebody else left.
 fn notes(db: &Store, member: &Member, afresh: bool) -> Result<Option<String>> {
     let cards = db.cards(member.group_id)?;
-    let mine = |c: &&Card| c.assignee.as_deref() == Some(&member.name) && c.status != "done" && !c.handed_in();
+    let mine =
+        |c: &&Card| c.assignee.as_deref() == Some(&member.name) && c.status != CardStatus::Done && !c.handed_in();
     let mut s = String::new();
     for c in cards.iter().filter(mine) {
         let Some(k) = db.kept(c.id)? else { continue };
@@ -69,7 +71,7 @@ fn notes(db: &Store, member: &Member, afresh: bool) -> Result<Option<String>> {
             continue;
         }
         s.push_str(&format!("#card-{} {}\n", c.id, c.title));
-        crate::outcome::numbered(&c.checkpoints).iter().for_each(|p| s.push_str(&format!("  {p}\n")));
+        crate::tasks::checkpoints::numbered(&c.checkpoints).iter().for_each(|p| s.push_str(&format!("  {p}\n")));
         s.push_str(&format!("{}\n{}\n\n", head(&k), k.text));
     }
     Ok((!s.is_empty()).then_some(s))
@@ -99,8 +101,8 @@ pub fn at_start(db: &Store, member: &Member) -> Result<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::outcome::Tick;
     use crate::store::{CardPatch, MemberConfig};
+    use crate::tasks::checkpoints::Tick;
 
     /// One note per task, the newest; it comes back to whoever has the task, until that is handed in.
     #[test]
@@ -115,7 +117,7 @@ mod tests {
         // named, a task can have one before it is moved to doing, and it comes back all the same
         keep(&db, g, "kai", Some(card), "early").unwrap();
         assert!(after_shortening(&db, &kai).unwrap().unwrap().contains("early"));
-        to(CardPatch { status: Some("doing".into()), ..Default::default() });
+        to(CardPatch { status: Some(CardStatus::Doing), ..Default::default() });
 
         keep(&db, g, "kai", None, "old").unwrap();
         keep(&db, g, "kai", None, " next: the list ").unwrap();
@@ -135,7 +137,7 @@ mod tests {
         assert_eq!(after_shortening(&db, &kai).unwrap(), None);
 
         assert!(keep(&db, g, "mira", None, &"x".repeat(MOST + 1)).is_err());
-        to(CardPatch { status: Some("done".into()), ..Default::default() });
+        to(CardPatch { status: Some(CardStatus::Done), ..Default::default() });
         assert_eq!(after_shortening(&db, &mira).unwrap(), None);
     }
 }

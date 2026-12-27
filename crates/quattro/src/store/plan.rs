@@ -8,6 +8,7 @@ use rusqlite::params;
 use super::{CardPatch, Store, reaches};
 use crate::model::{Card, now};
 use crate::plan::{Key, Line, Step, What};
+use crate::tasks::CardStatus;
 
 /// What became of a plan's lines.
 #[derive(Default)]
@@ -60,8 +61,8 @@ impl Store {
             if let Some(c) = old {
                 p.title = Some(step.title.clone()).filter(|t| *t != c.title);
                 // (what was ticked meanwhile is no change of the text)
-                p.body =
-                    Some(crate::outcome::keep(&c.checkpoints, &step.body)).filter(|b| !b.is_empty() && *b != c.body);
+                p.body = Some(crate::tasks::checkpoints::keep(&c.checkpoints, &step.body))
+                    .filter(|b| !b.is_empty() && *b != c.body);
                 p.assignee = Some(who.clone().unwrap_or_default()).filter(|_| *who != c.assignee);
             }
             let changes = p.link.is_some() || p.title.is_some() || p.body.is_some() || p.assignee.is_some();
@@ -124,7 +125,7 @@ impl Store {
             }
             let what = match &line.what {
                 What::Drop { reason, .. } => {
-                    if card.is_some_and(|c| c.status == "done" && c.dropped.is_none()) {
+                    if card.is_some_and(|c| c.status == CardStatus::Done && c.dropped.is_none()) {
                         wrong.push((line.no, format!("#{id} is finished: there is nothing to drop")));
                     }
                     Change::Drop(reason)
@@ -209,10 +210,10 @@ impl Store {
                 .execute("UPDATE cards SET dropped = ?, updated_at = ? WHERE id = ?", params![reason, now(), id])?;
             return Ok(());
         }
-        if card.status == "done" {
+        if card.status == CardStatus::Done {
             bail!("#card-{id} is finished: there is nothing to drop");
         }
-        for c in cards.iter().filter(|c| c.status != "done") {
+        for c in cards.iter().filter(|c| c.status != CardStatus::Done) {
             if c.id == id || c.parent == Some(id) {
                 self.conn.execute(
                     "UPDATE cards SET status = 'done', dropped = ?1, flags = '', open = NULL, result = NULL, updated_at = ?2,
