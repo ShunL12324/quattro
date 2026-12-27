@@ -14,7 +14,6 @@ const LONGEST = 800;
 const LONG = {
   "crates/quattro/src/api.rs": 1760,
   "crates/quattro/src/app.rs": 1988,
-  "crates/quattro/src/cli.rs": 2040,
   "crates/quattro/src/engine/claude.rs": 1710,
   "crates/quattro/src/engine/codex.rs": 956,
   "crates/quattro/src/scheduler.rs": 837,
@@ -43,14 +42,40 @@ const BORDERS = [
   },
   {
     in: ["changes/"],
-    not: ["axum", "crate::api", "crate::store", "crate::scheduler", "crate::engine", "crate::im", "crate::remote"],
+    not: [
+      "axum",
+      "crate::api",
+      "crate::store",
+      "crate::scheduler",
+      "crate::engine",
+      "crate::im",
+      "crate::remote",
+    ],
     why: "Git inspection reads repositories on disk, not HTTP, storage or turns",
+  },
+  {
+    in: ["cli/"],
+    not: [
+      "axum",
+      "crate::api",
+      "crate::app",
+      "crate::store",
+      "crate::scheduler",
+      "crate::im",
+      "crate::remote",
+    ],
+    // (`crate::engine` is allowed for the names of the engines)
+    why: "the command line talks to the daemon over HTTP and builds no daemon state",
   },
 ];
 
 const problems = [];
 const longNow = new Set();
-const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "*.rs"], { cwd: root })
+const files = execFileSync(
+  "git",
+  ["ls-files", "--cached", "--others", "--exclude-standard", "*.rs"],
+  { cwd: root },
+)
   .toString()
   .split("\n")
   .filter(Boolean);
@@ -62,26 +87,43 @@ for (const file of files) {
   } catch {
     continue; // deleted, not committed yet
   }
-  const code = text.split(/^#\[cfg\(test\)\]\n(?:pub(?:\(\w+\))? )?mod \w+ \{/m)[0];
+  const code = text.split(
+    /^#\[cfg\(test\)\]\n(?:pub(?:\(\w+\))? )?mod \w+ \{/m,
+  )[0];
 
   const lines = code.trimEnd().split("\n").length;
   const most = LONG[file] ?? LONGEST;
-  if (lines > most) problems.push(`${file}: ${lines} lines without its tests, at most ${most}: split it by subject`);
+  if (lines > most)
+    problems.push(
+      `${file}: ${lines} lines without its tests, at most ${most}: split it by subject`,
+    );
   if (file in LONG) {
     longNow.add(file);
     // (a little air, so that not every deleted line asks for a new number)
-    if (lines <= LONGEST) problems.push(`${file}: no longer too long; take it out of LONG in scripts/check-code.mjs`);
+    if (lines <= LONGEST)
+      problems.push(
+        `${file}: no longer too long; take it out of LONG in scripts/check-code.mjs`,
+      );
     else if (lines < most - 50)
-      problems.push(`${file}: now ${lines} lines; lower its number in scripts/check-code.mjs`);
+      problems.push(
+        `${file}: now ${lines} lines; lower its number in scripts/check-code.mjs`,
+      );
   }
 
-  if (!text.startsWith("//!")) problems.push(`${file}: begin with a \`//!\` line that says what it is about`);
+  if (!text.startsWith("//!"))
+    problems.push(
+      `${file}: begin with a \`//!\` line that says what it is about`,
+    );
 
   if (!file.startsWith(daemon)) continue;
-  for (const border of BORDERS.filter((b) => b.in.some((p) => file.slice(daemon.length).startsWith(p)))) {
+  for (const border of BORDERS.filter((b) =>
+    b.in.some((p) => file.slice(daemon.length).startsWith(p)),
+  )) {
     const used = code.replace(/\/\/.*/g, "");
     // `crate::app`, and `app` in `use crate::{app::App, store}`
-    for (const m of used.matchAll(/(?<![\w:])(axum|crate::(?:\w+|\{[^;]*\}))/g)) {
+    for (const m of used.matchAll(
+      /(?<![\w:])(axum|crate::(?:\w+|\{[^;]*\}))/g,
+    )) {
       const names = m[1].startsWith("crate::{")
         ? [...m[1].matchAll(/[{,]\s*(\w+)/g)].map((x) => `crate::${x[1]}`)
         : [m[1]];

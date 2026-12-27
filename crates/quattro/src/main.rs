@@ -26,7 +26,6 @@ mod library;
 mod memory;
 mod merge;
 mod model;
-mod models;
 mod names;
 mod outcome;
 mod passed;
@@ -123,7 +122,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     tokio::spawn(work::follow(app.clone()));
     im::start(&app);
     remote::start(&app);
-    models::start(&home);
+    engine::catalog::start(&home);
     // (the settings are read before the engines are asked)
     usage::reread(&app);
     quota::start(&app);

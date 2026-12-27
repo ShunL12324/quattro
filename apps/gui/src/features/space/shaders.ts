@@ -135,24 +135,6 @@ export const core = (w: number, h: number, d: number) =>
 void main(){ vec2 q=abs(p.xz)/(s.xz*.5); float t=1.-smoothstep(.05,1.1,length(pow(q,vec2(1.7)))); float top=smoothstep(.2,.9,n.y); vec3 k=mix(c*.42,c*.92,p.y/s.y); k=mix(k,mix(c*.72,c*1.14,t),top); float u=step(f,.999)*smoothstep(-1.5,1.5,p.x-(f-.5)*s.x); vec2 r=abs(p.xz)-s.xz*.5+20.; float o=length(max(r,0.))+min(max(r.x,r.y),0.)-20.; float b=l*smoothstep(-7.5,-5.5,o); gl_FragColor=vec4(mix(k,e,b),a*(1.-.72*u)*mix(1.,mix(mix(.62,1.,t),1.,b),top)); ${OUT} }`,
   });
 
-/** The inside of a thread from far: dim glass, lit only around the people at work. */
-export const inside = (w: number, h: number, d: number) =>
-  new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: {
-      ...spots(),
-      c: { value: new Color() },
-      g: { value: new Color() },
-      y: { value: new Color() },
-      s: { value: new Vector3(w, h, d) },
-      a: { value: 1 },
-    },
-    vertexShader: SOLID,
-    fragmentShader: `varying vec3 p; varying vec3 n; uniform vec3 c,g,y,s; uniform float a; ${SPOT}
-void main(){ vec2 q=abs(p.xz)/(s.xz*.5); float e=1.-smoothstep(.5,1.05,length(pow(q,vec2(3.)))); vec2 t=spot(p.xz); vec3 k=mix(mix(c,g,t.x*(1.-t.y)),y,t.y*t.y*.6); k*=mix(mix(.5,.8,p.y/s.y),.78+.24*e,smoothstep(.2,.9,n.y)); gl_FragColor=vec4(k,a); ${OUT} ${DITHER} }`,
-  });
-
 /** Cast glass: clear in the middle, bright where it turns away from the eye. */
 export interface Edge {
   uEdge: { value: Color };

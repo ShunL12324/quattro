@@ -10,7 +10,6 @@ pub const SYSTEM: &str = "system";
 /// Mention that addresses every agent member.
 pub const ALL: &str = "all";
 
-pub const ENGINES: &[&str] = &["claude", "codex", "agy"];
 /// Three stages. Review is not a stage: not every card needs one.
 pub const CARD_STATUSES: &[&str] = &["todo", "doing", "done"];
 /// Flags sit beside the stage and can combine: blocked, waiting on the boss.
