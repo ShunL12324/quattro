@@ -1,0 +1,17 @@
+# Thresholds and choices for the rules in Cargo.toml ([workspace.lints]).
+
+# A test may stop at the first thing that is not as expected.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+# A function longer than this does several things.
+too-many-lines-threshold = 100
+
+[[disallowed-methods]]
+path = "std::process::Command::new"
+reason = "without CREATE_NO_WINDOW a console window flashes up on Windows: start it through the one helper"
+
+[[disallowed-methods]]
+path = "tokio::process::Command::new"
+reason = "without CREATE_NO_WINDOW a console window flashes up on Windows: start it through the one helper"
