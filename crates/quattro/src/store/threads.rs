@@ -14,7 +14,7 @@ use crate::model::{Group, Member, Message, Origin, Run, now};
 
 /// The chats nobody works in: closed threads, and what the boss paused (store/pause.rs: PAUSED).
 pub(super) const ASLEEP: &str = "SELECT id FROM groups WHERE closed_at IS NOT NULL
-     UNION SELECT g.id FROM groups g JOIN pauses p ON p.project IN (0, g.id, g.project)";
+     UNION SELECT g.id FROM groups g JOIN pauses p ON p.project IN (0, COALESCE(g.project, g.id))";
 
 impl Store {
     /// A project's threads, oldest first (main is the project itself, not among them).
@@ -167,11 +167,11 @@ impl Store {
     /// Gives one of the project's people a row in a thread: their setup, no conversation yet.
     fn place_member(&self, person: i64, thread: i64) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO members (group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, cursor, created_at, person)
-             SELECT ?1, name, title, figure, role, engine, model, effort, instructions, is_lead,
+            "INSERT INTO members (id, group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, cursor, created_at, person)
+             SELECT ?4, ?1, name, title, figure, role, engine, model, effort, instructions, is_lead,
                     (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?1), ?2, id
              FROM members WHERE id = ?3",
-            params![thread, now(), person],
+            params![thread, now(), person, self.next_member_id()?],
         )?;
         Ok(())
     }
@@ -253,6 +253,20 @@ impl Store {
 mod tests {
     use super::*;
     use crate::store::MemberConfig;
+
+    #[test]
+    fn new_members_and_thread_places_skip_surviving_member_folders() {
+        let home = tempfile::tempdir().unwrap();
+        let s = Store::open(&home.path().join("quattro.db")).unwrap();
+        let p = s.create_group("demo", "/p").unwrap();
+        for old in [1, 3] {
+            std::fs::create_dir_all(home.path().join(format!("members/{old}/scratch"))).unwrap();
+        }
+        let cfg = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        assert_eq!(s.create_member(p.id, "lead", true, &cfg).unwrap().id, 2);
+        let t = s.begin_thread(p.id, "new", true, None).unwrap();
+        assert_eq!(s.lead(t.id).unwrap().id, 4);
+    }
 
     #[test]
     fn a_thread_has_the_projects_people_with_rows_of_their_own() {
