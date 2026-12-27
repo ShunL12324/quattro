@@ -238,6 +238,7 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
           <code className="launch-argv">
             {preview.argv.map((a, i) => (
               <span
+                // eslint-disable-next-line @eslint-react/no-array-index-key -- positional read-only argv tokens; duplicate flags are valid and spans hold no state
                 key={i}
                 className={`launch-word from-${a.from} ${a.required ? "required" : ""}`}
                 {...(a.required ? tip(t("launch.required")) : a.from === "user" ? tip(t("launch.user")) : {})}
@@ -278,8 +279,8 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
           </small>
           {preview.notes.length > 0 && (
             <ul className="launch-notes">
-              {preview.notes.map((n, i) => (
-                <li key={i}>{tDynamic(`settings:launch.notes.${n.code}`, n.params) ?? n.text}</li>
+              {preview.notes.map((n) => (
+                <li key={`${n.code}:${n.text}`}>{tDynamic(`settings:launch.notes.${n.code}`, n.params) ?? n.text}</li>
               ))}
             </ul>
           )}

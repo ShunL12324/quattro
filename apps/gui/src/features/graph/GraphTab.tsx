@@ -47,20 +47,21 @@ const GraphSvg = memo(function GraphSvg({
 
   return (
     <svg className="graph-svg" width={svgWidth} height={ROW_H} viewBox={`0 0 ${svgWidth} ${ROW_H}`} aria-hidden="true">
-      {row.segments.map((seg, i) => {
+      {row.segments.map((seg) => {
+        const segKey = `${seg.kind}:${seg.fromCol}:${seg.toCol}`;
         const x1 = x(seg.fromCol);
         const x2 = x(seg.toCol);
         const stroke = laneStroke(seg.color);
         if (seg.kind === "pass") {
-          return <line key={i} className="graph-rail" x1={x1} y1={0} x2={x1} y2={ROW_H} stroke={stroke} />;
+          return <line key={segKey} className="graph-rail" x1={x1} y1={0} x2={x1} y2={ROW_H} stroke={stroke} />;
         }
         if (seg.kind === "in") {
           if (x1 === x2) {
-            return <line key={i} className="graph-rail" x1={x1} y1={0} x2={x2} y2={MID} stroke={stroke} />;
+            return <line key={segKey} className="graph-rail" x1={x1} y1={0} x2={x2} y2={MID} stroke={stroke} />;
           }
           return (
             <path
-              key={i}
+              key={segKey}
               className="graph-rail"
               d={`M ${x1} 0 C ${x1} ${MID * 0.55}, ${x2} ${MID * 0.45}, ${x2} ${MID}`}
               stroke={stroke}
@@ -68,11 +69,11 @@ const GraphSvg = memo(function GraphSvg({
           );
         }
         if (x1 === x2) {
-          return <line key={i} className="graph-rail" x1={x1} y1={MID} x2={x2} y2={ROW_H} stroke={stroke} />;
+          return <line key={segKey} className="graph-rail" x1={x1} y1={MID} x2={x2} y2={ROW_H} stroke={stroke} />;
         }
         return (
           <path
-            key={i}
+            key={segKey}
             className="graph-rail"
             d={`M ${x1} ${MID} C ${x1} ${MID + MID * 0.55}, ${x2} ${MID + MID * 0.45}, ${x2} ${ROW_H}`}
             stroke={stroke}

@@ -90,6 +90,16 @@ function fromStep(s: RunStep): Action | null {
   return a && a.kind !== "think" ? a : { kind: "run", target: s.title };
 }
 
+/** A turn's latest steps paired with their 1-based step number in the run, so sliding the window keeps identity. */
+export function recentSteps(
+  steps: number,
+  recent: readonly Action[] | null | undefined,
+): { seq: number; action: Action }[] {
+  if (!recent?.length) return [];
+  const first = Math.max(1, steps - recent.length + 1);
+  return recent.map((action, j) => ({ seq: first + j, action }));
+}
+
 /** The target said briefly for one line: a file by its name, a command without a leading
  *  `cd <dir> &&` (or git's `-C <dir>`) and only its first line. */
 export function brief(a: Action): string {

@@ -2,7 +2,59 @@
 // so ANGLE/D3D11/WebGL does not reallocate swapchains on every drag pixel or window resize step,
 // while clipping to exact DPR-crisp viewport coordinates and reclaiming memory only when greatly
 // oversized after a long idle.
-import type { WebGLRenderer } from "three";
+import { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } from "three";
+
+import { type Eye, fit } from "./camera";
+import { reflections } from "./glass";
+import { LARGEST, MARGIN } from "./plan";
+import { releasePlates } from "./route";
+import { world } from "./shaders";
+import type { Thread } from "./things";
+
+// A change of project replaces the panel in the same React commit. Keep just
+// the drawing surface and its lighting available for the incoming room.
+export interface Stage {
+  renderer: WebGLRenderer;
+  env: ReturnType<typeof reflections>;
+}
+let spare: Stage | undefined;
+function disposeStage({ renderer, env }: Stage) {
+  env.dispose();
+  releasePlates();
+  renderer.dispose();
+  renderer.forceContextLoss();
+}
+export function takeStage(): Stage {
+  const saved = spare;
+  spare = undefined;
+  if (saved) {
+    if (!saved.renderer.getContext().isContextLost()) return saved;
+    disposeStage(saved);
+  }
+  const renderer = new WebGLRenderer({ antialias: true });
+  try {
+    return { renderer, env: reflections(renderer) };
+  } catch (e) {
+    renderer.dispose();
+    renderer.forceContextLoss();
+    throw e;
+  }
+}
+export function releaseStage(stage: Stage, switching: boolean, releaseMeshes: () => void) {
+  if (!switching || spare) {
+    releaseMeshes();
+    return disposeStage(stage);
+  }
+  spare = stage;
+  // Let a synchronous replacement reuse the shader programs before the
+  // outgoing meshes give up their references to them.
+  setTimeout(() => {
+    releaseMeshes();
+    if (spare !== stage) return;
+    spare = undefined;
+    disposeStage(stage);
+  }, 0);
+}
 
 const BUF_STEP = 256;
 const HEADROOM = 128;
@@ -11,6 +63,32 @@ const SHRINK_IDLE_MS = 1500;
 const TINY = 260;
 
 const padded = (n: number) => Math.ceil((n + HEADROOM) / BUF_STEP) * BUF_STEP;
+
+export function createScene() {
+  const scene = new Scene();
+  const [sky, sun] = [new HemisphereLight("#fff", "#777"), new DirectionalLight("#fff")];
+  sun.position.set(-420, 900, 260);
+  const ground = world();
+  const far = new Color();
+  scene.background = far;
+  scene.add(sky, sun, sun.target, ground);
+  return { scene, sky, sun, ground, far };
+}
+
+export function fitZone(
+  probe: Eye,
+  h: Thread,
+  edge: { top: number; low: number } | undefined,
+  size: { w: number; h: number },
+) {
+  if (!edge) return;
+  const { k, x, z } = h.to;
+  const { plan } = h.plot;
+  // (a low panel shows from what there is to do now to the goal)
+  const d = plan.low ? plan.front + plan.d / 2 : plan.d;
+  const at = { x, z: z + ((d - plan.d) / 2) * k, w: plan.w * k, d: d * k };
+  h.fit = fit(probe, [at], size, Math.log(LARGEST / k), [MARGIN, edge.top, MARGIN, edge.low]);
+}
 
 export class Surface {
   private buf = { w: 0, h: 0, ratio: 0 };

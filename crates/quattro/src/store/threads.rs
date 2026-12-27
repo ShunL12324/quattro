@@ -106,6 +106,10 @@ impl Store {
                 [ask],
             )?;
         }
+        // Closing a thread ends its recurring work, including notices still in the queue.
+        for wake in self.wakeups(id)?.into_iter().filter(|w| w.repeat.is_some()) {
+            self.cancel_schedule(wake.id)?;
+        }
         tx.execute("UPDATE groups SET closed_at = ?, result = ? WHERE id = ?", params![now(), result, id])?;
         tx.commit()?;
         let asks = asks.into_iter().map(|a| self.message(id, a)).collect::<Result<_>>()?;

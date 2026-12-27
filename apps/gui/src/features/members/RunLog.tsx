@@ -26,17 +26,27 @@ const TOOL_STEPS = new Set<RunStep["kind"]>(["cmd", "edit", "read", "say"]);
 function inlineCode(s: string) {
   const parts = s.split(/(`[^`\n]+`)/g);
   if (parts.length === 1) return s;
-  return parts.map((part, i) => (i % 2 === 1 && part.length > 2 ? <code key={i}>{part.slice(1, -1)}</code> : part));
+  return parts.map((part, i) =>
+    i % 2 === 1 && part.length > 2 ? (
+      // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed regex split of one message string; repeated code spans are valid
+      <code key={i}>{part.slice(1, -1)}</code>
+    ) : (
+      part
+    ),
+  );
 }
 
 export function RunLog({
   text,
+  offset = 0,
   error,
   onRetry,
   earlier,
 }: {
   /** `null` while the log is still being read. */
   text: string | null;
+  /** UTF-8 byte offset of `text` in the run log file so step keys survive prepending earlier pages. */
+  offset?: number;
   /** Why reading the log failed. */
   error?: unknown;
   /** Reads the log again after a failure. */
@@ -46,7 +56,7 @@ export function RunLog({
 }) {
   const { t, i18n } = useTranslation("members");
   // step titles are built in the app's language: parsed again when it changes
-  const steps = useMemo(() => readableRun(text ?? ""), [text, i18n.language]); // eslint-disable-line react-hooks/exhaustive-deps -- readableRun formats step titles in the active locale
+  const steps = useMemo(() => readableRun(text ?? "", offset), [text, offset, i18n.language]); // eslint-disable-line react-hooks/exhaustive-deps -- readableRun formats step titles in the active locale
   const [raw, setRaw] = useState(false);
   if (error !== undefined && error !== null) {
     return (
@@ -89,8 +99,8 @@ export function RunLog({
         <pre className="log">{text}</pre>
       ) : (
         <ol className="runlog-steps">
-          {steps.map((s, i) => (
-            <li key={i} className={`runlog-step runlog-step--${s.kind} ${s.failed ? "is-failed" : ""}`}>
+          {steps.map((s) => (
+            <li key={s.key} className={`runlog-step runlog-step--${s.kind} ${s.failed ? "is-failed" : ""}`}>
               <Icon name={ICON[s.kind]} size={14} />
               <div className="runlog-body">
                 <div className={`runlog-title ${s.kind === "cmd" ? "mono" : ""}`}>

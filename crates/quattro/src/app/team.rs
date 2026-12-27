@@ -101,6 +101,7 @@ impl App {
         self.db().remove_member(m.id, by)?;
         // its wake-ups go with it
         self.db().delete_wakeups_of(m.id)?;
+        self.emit(Event::WakeupsChanged { group_id });
         self.emit(Event::MemberRemoved { group_id, name: m.name.clone() });
         Ok(())
     }

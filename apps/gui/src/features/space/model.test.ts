@@ -142,8 +142,9 @@ test("nothing going on: nobody does anything, nothing is held up", () => {
 
 test("a step of somebody changes their words, and nothing in the model", () => {
   const { read, project, forms } = many;
-  const reader = modelReader(project, forms, null);
+  const reader = modelReader(project, forms);
   const first = reader(read);
+  expect(reader(read, first.zones[0].id)).toBe(first);
   expect(reader({ ...read })).toBe(first);
   const words = nowReader(first, (kind) => kind, "failed");
   expect(words(read)["2:nora"].words).toBe("edit clouds.ts");

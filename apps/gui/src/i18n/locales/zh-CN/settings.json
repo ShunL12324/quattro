@@ -292,7 +292,7 @@
     "notReportedTip_other": "这个引擎未上报 token 用量（{{count}} 轮）。",
     "turnsTip_other": "{{count}} 轮",
     "turnsPartialTip": "共 {{turns}} 轮（{{unreported}} 轮未上报）",
-    "modelNotKept": "较早的轮次，模型未知",
+    "modelNotKept": "{{engine}} · 模型未知",
     "modelsSince": "Quattro 从 {{date}} 起记录每轮所用的模型。更早轮次的 tokens 已计入，只是不知道用的是哪个模型。",
     "claudeSubagents": "未计入 Claude 子代理的用量。",
     "headquarters": "主线",

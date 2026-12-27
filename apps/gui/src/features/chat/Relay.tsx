@@ -103,6 +103,7 @@ export function RelayTo({ m, groupId }: { m: Message; groupId: number }) {
               ? t("relay.failed", { error: x.error ?? "" })
               : t(`relay.${x.state}`);
         return (
+          // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed list of relay targets recorded once when the message was sent; duplicate addresses are possible
           <span key={i} className={`relay-target relay-target--${x.state}`} {...tip(why)}>
             <GroupLink from={groupId} name={name} computer={where ?? null}>
               {pc ? `${name}@${pc}` : name}

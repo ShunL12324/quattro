@@ -582,6 +582,7 @@ function Source({ text }: { text: string }) {
     <div className="file-source">
       <pre className="file-text" style={{ "--digits": String(lines.length).length } as CSSProperties}>
         {lines.map((line, i) => (
+          // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed read-only source lines; line number is the line's identity
           <span key={i} className="file-line">
             {`${line}\n`}
           </span>

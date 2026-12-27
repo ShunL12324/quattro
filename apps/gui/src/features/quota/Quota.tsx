@@ -76,6 +76,13 @@ export function QuotaBars({ snapshot }: { snapshot: QuotaSnapshot | undefined })
       t("quota.observed", { ago: agoText(snapshot.observed_at, now) }),
   ].filter(Boolean);
   const limitedUntil = snapshot.limited_until ? resetText(snapshot.limited_until, now) : null;
+  const seenWindows = new Map<string, number>();
+  const windows = snapshot.windows.map((w, i) => {
+    const base = `${w.group ?? ""}\0${w.window}`;
+    const n = seenWindows.get(base) ?? 0;
+    seenWindows.set(base, n + 1);
+    return { key: `${base}\0${n}`, w, showGroup: !!w.group && w.group !== snapshot.windows[i - 1]?.group };
+  });
   return (
     <div className="quota" data-limited={snapshot.limited || undefined}>
       {snapshot.limited && (
@@ -90,16 +97,14 @@ export function QuotaBars({ snapshot }: { snapshot: QuotaSnapshot | undefined })
           <span>{t("quota.scriptFailed", { error: daemonErrorText(snapshot.error) })}</span>
         </div>
       )}
-      {snapshot.windows.length > 0 && (
+      {windows.length > 0 && (
         <div className="quota-list">
-          {snapshot.windows.map((w, i) => {
+          {windows.map(({ key, w, showGroup }) => {
             const reset = w.resets_at ? resetText(w.resets_at, now) : null;
             return (
-              <Fragment key={i}>
+              <Fragment key={key}>
                 {/* a model group's windows sit under its name (Antigravity) */}
-                {w.group && w.group !== snapshot.windows[i - 1]?.group && (
-                  <span className="quota-group clip">{w.group}</span>
-                )}
+                {showGroup && <span className="quota-group clip">{w.group}</span>}
                 <div className={`quota-window ${(w.used_pct ?? 0) >= NEAR ? "near" : ""}`}>
                   <span className="quota-label clip">{windowLabel(w)}</span>
                   {w.used_pct == null ? (

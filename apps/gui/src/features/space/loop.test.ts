@@ -79,3 +79,48 @@ test("after a rest the first step is as long as any other, and a slow picture is
   screen(60, 1);
   expect(steps).toEqual([1 / 60, 1 / 60, 0.05]);
 });
+
+test("slow pictures wait between draws, carry real elapsed time, yield to ask, and stop on hide", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const steps: number[] = [];
+    const loop = new Loop((seconds) => {
+      steps.push(seconds);
+      loop.slow();
+    });
+    loop.show();
+    loop.ask();
+    screen(60, 1);
+    expect(waiting.size).toBe(0);
+
+    // Waiting 1 second in 60 Hz ticks yields ~10-12 slow frames carrying real time (~0.09-0.1s), not 60
+    const before = steps.length;
+    for (let i = 0; i < 60; i++) {
+      vi.advanceTimersByTime(1000 / 60);
+      screen(60, 1);
+    }
+    const slowSteps = steps.slice(before);
+    expect(slowSteps.length).toBeGreaterThanOrEqual(8);
+    expect(slowSteps.length).toBeLessThanOrEqual(13);
+    const total = slowSteps.reduce((a, b) => a + b, 0);
+    expect(total).toBeGreaterThan(0.85);
+    expect(total).toBeLessThan(1.15);
+
+    // A normal ask() preempts a pending slow timer immediately
+    loop.ask();
+    expect(waiting.size).toBe(1);
+    const countBeforeAsk = steps.length;
+    screen(60, 1);
+    expect(steps.length).toBe(countBeforeAsk + 1);
+
+    // hide() cancels any pending slow timer so nothing fires later
+    const countBeforeHide = steps.length;
+    loop.hide();
+    vi.advanceTimersByTime(500);
+    expect(waiting.size).toBe(0);
+    screen(60, 5);
+    expect(steps.length).toBe(countBeforeHide);
+  } finally {
+    vi.useRealTimers();
+  }
+});

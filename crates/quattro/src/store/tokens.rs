@@ -217,22 +217,38 @@ pub fn read(path: &Path, range: Range) -> Result<Statistics> {
     summarize(&tx, range, Local::now())
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "time buckets, totals and breakdowns must use one snapshot and the same range"
-)]
 fn summarize(conn: &Connection, range: Range, now: DateTime<Local>) -> Result<Statistics> {
-    let earliest = |sql| -> Result<Option<DateTime<Local>>> {
-        let t: Option<i64> = conn.query_row(sql, [], |r| r.get(0))?;
-        Ok(t.and_then(|t| Local.timestamp_opt(t, 0).single()))
-    };
-    let oldest = earliest("SELECT min(unixepoch(started_at)) FROM runs")?;
-    let first = earliest("SELECT min(unixepoch(started_at)) FROM runs WHERE tokens IS NOT NULL")?;
-    let models_since = earliest("SELECT min(hour) FROM token_hours WHERE model != ''")?;
+    let oldest = earliest_timestamp(conn, "SELECT min(unixepoch(started_at)) FROM runs")?;
+    let first = earliest_timestamp(conn, "SELECT min(unixepoch(started_at)) FROM runs WHERE tokens IS NOT NULL")?;
+    let models_since = earliest_timestamp(conn, "SELECT min(hour) FROM token_hours WHERE model != ''")?;
     let (bucket, buckets) = timeline(range, now, oldest)?;
     let from = buckets[0];
-    let mut engines = BTreeMap::<String, Engine>::new();
-    let mut models = Vec::<Model>::new();
+    let mut threads = load_threads(conn)?;
+    let (total, engines, models) = collect_usage(conn, range, from, now, &buckets, &mut threads)?;
+    let (turns, unreported, engines, models, threads) = finalize_breakdowns(engines, models, threads);
+    Ok(Statistics {
+        range,
+        from,
+        to: now,
+        bucket,
+        total,
+        turns,
+        unreported,
+        buckets,
+        engines,
+        models,
+        threads,
+        first,
+        models_since,
+    })
+}
+
+fn earliest_timestamp(conn: &Connection, sql: &str) -> Result<Option<DateTime<Local>>> {
+    let t: Option<i64> = conn.query_row(sql, [], |r| r.get(0))?;
+    Ok(t.and_then(|t| Local.timestamp_opt(t, 0).single()))
+}
+
+fn load_threads(conn: &Connection) -> Result<HashMap<i64, Thread>> {
     let mut threads = HashMap::new();
     let mut groups = conn.prepare(
         "SELECT g.id, p.id, p.name, CASE WHEN g.project IS NOT NULL THEN coalesce(g.title, g.name) END,
@@ -254,7 +270,17 @@ fn summarize(conn: &Connection, range: Range, now: DateTime<Local>) -> Result<St
         let t = row?;
         threads.insert(t.group_id, t);
     }
+    Ok(threads)
+}
 
+fn collect_usage(
+    conn: &Connection,
+    range: Range,
+    from: DateTime<Local>,
+    now: DateTime<Local>,
+    buckets: &[DateTime<Local>],
+    threads: &mut HashMap<i64, Thread>,
+) -> Result<(Usage, BTreeMap<String, Engine>, Vec<Model>)> {
     // Scan the runs_started index for all history, skipping the bulky step
     // and file lists. For shorter windows seek just the runs that started
     // or reported in range. Both orders keep one run's hours together.
@@ -273,6 +299,8 @@ fn summarize(conn: &Connection, range: Range, now: DateTime<Local>) -> Result<St
          WHERE coalesce(h.hour, unixepoch(r.started_at)) BETWEEN ?1 AND ?2 {window}"
     ))?;
     let mut rows = statement.query(params![from.timestamp(), now.timestamp()])?;
+    let mut engines = BTreeMap::<String, Engine>::new();
+    let mut models = Vec::<Model>::new();
     let mut previous = None;
     let mut total = Usage::default();
     let boundaries: Vec<_> = buckets.iter().map(DateTime::timestamp).collect();
@@ -321,7 +349,14 @@ fn summarize(conn: &Connection, range: Range, now: DateTime<Local>) -> Result<St
             models.push(Model { engine: name.to_string(), model: model.map(String::from), total: used });
         }
     }
+    Ok((total, engines, models))
+}
 
+fn finalize_breakdowns(
+    engines: BTreeMap<String, Engine>,
+    mut models: Vec<Model>,
+    threads: HashMap<i64, Thread>,
+) -> (usize, usize, Vec<Engine>, Vec<Model>, Vec<Thread>) {
     let mut threads: Vec<_> = threads.into_values().filter(|t| !t.engines.is_empty()).collect();
     let mut engines: Vec<_> = engines.into_values().collect();
     let turns = engines.iter().map(|e| e.turns).sum();
@@ -334,21 +369,7 @@ fn summarize(conn: &Connection, range: Range, now: DateTime<Local>) -> Result<St
     models.sort_by(|a, b| {
         b.total.total().cmp(&a.total.total()).then_with(|| (&a.engine, &a.model).cmp(&(&b.engine, &b.model)))
     });
-    Ok(Statistics {
-        range,
-        from,
-        to: now,
-        bucket,
-        total,
-        turns,
-        unreported,
-        buckets,
-        engines,
-        models,
-        threads,
-        first,
-        models_since,
-    })
+    (turns, unreported, engines, models, threads)
 }
 
 #[cfg(test)]

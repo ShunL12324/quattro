@@ -90,11 +90,11 @@ pub(crate) fn run(cli: Cli) -> Result<()> {
         Cmd::Board { all } => cards::board(&ctx, all),
         Cmd::Card(cmd) => cards::card(&ctx, cmd),
         Cmd::Plan { file } => cards::plan(&ctx, file),
-        Cmd::Merge { id, branch } => cards::merge(&ctx, id, branch),
-        Cmd::Worktree { id, slug } => cards::worktree(&ctx, id, slug),
+        Cmd::Merge(a) => cards::merge(&ctx, a.id, a.branch, a.repo),
+        Cmd::Worktree(a) => cards::worktree(&ctx, a.id, a.slug, a.repo),
         Cmd::Thread { cmd } => threads::thread(&ctx, cmd),
-        Cmd::Wake { after, at, when, every, card, cancel, note, cmd } => {
-            wake::wake(&ctx, wake::Wake { after, at, when, every, card, cancel, note, cmd })
+        Cmd::Wake { after, at, repeat, target, when, every, card, cancel, note, cmd } => {
+            wake::wake(&ctx, wake::Wake { after, at, repeat, target, when, every, card, cancel, note, cmd })
         }
         Cmd::Leftover { cmd, member } => leftover::leftover(&ctx, cmd, member),
         Cmd::Lib { cmd } => library::lib(&ctx, cmd),

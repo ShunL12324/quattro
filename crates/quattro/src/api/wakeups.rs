@@ -7,9 +7,20 @@ use serde_json::json;
 use super::{ApiResult, AppState, ByQuery, group, ok};
 use crate::model::BOSS;
 
-pub(super) async fn list_wakeups(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+pub(super) async fn all_wakeups(State(app): AppState) -> ApiResult {
+    let rows = app.db().schedules()?;
+    ok(rows)
+}
+
+pub(super) async fn list_wakeups(State(app): AppState, Path(key): Path<String>, Query(q): Query<ByQuery>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.db().wakeups(g.id)?)
+    let mut rows = app.db().wakeups(g.id)?;
+    if let Some(by) = q.by
+        && !crate::wakeups::can_manage(&app, &g, &by)?
+    {
+        rows.retain(|w| w.member == by);
+    }
+    ok(rows)
 }
 
 pub(super) async fn create_wakeup(

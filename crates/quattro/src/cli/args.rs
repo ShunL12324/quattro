@@ -65,18 +65,25 @@ pub(crate) enum Cmd {
         /// a time today (or tomorrow once it has passed): 14:30; or a date: 2026-12-13T09:00
         #[arg(long)]
         at: Option<String>,
+        /// Repeat at local HH:MM every day (daily), weekdays, weekends, mon,wed,fri or monthly:15
+        /// (1..31, last day if shorter). Closing the thread ends the schedule.
+        #[arg(long, requires = "at", conflicts_with_all = ["after", "when"])]
+        repeat: Option<String>,
+        /// Schedule another member (thread owner, project lead or boss)
+        #[arg(long = "for", value_name = "NAME")]
+        target: Option<String>,
         /// when the command after `--` exits with 0 (it runs as given, no shell; ask for one:
         /// `bash -c "…"`), in this folder
         #[arg(long)]
         when: bool,
         /// how often the condition is checked (default 1m)
-        #[arg(long)]
+        #[arg(long, requires = "when")]
         every: Option<String>,
         /// the card it is about (shown with it)
         #[arg(long)]
         card: Option<i64>,
-        /// cancel a wake-up (yours; the lead: anyone's)
-        #[arg(long)]
+        /// cancel a wake-up (yours, or anyone's as lead or thread owner)
+        #[arg(long, conflicts_with_all = ["note","after","at","repeat","target","when","cmd","card"])]
         cancel: Option<i64>,
         /// what you read when woken
         note: Option<String>,
@@ -217,23 +224,11 @@ pub(crate) enum Cmd {
         file: Option<PathBuf>,
     },
     /// Integrate a reviewed card, close it, and clean up its branch and worktree
-    Merge {
-        #[arg(value_parser = card_id)]
-        id: i64,
-        /// Local source branch (default: q/<card>-<slug>)
-        #[arg(long)]
-        branch: Option<String>,
-    },
+    Merge(MergeArgs),
     /// Your card's worktree: its branch `q/<card>-<slug>` checked out in `<repo>.worktrees/<card>-<slug>`
     /// (made when missing, from the primary checkout's branch; the names `quattro merge` cleans up).
     /// Prints the folder
-    Worktree {
-        #[arg(value_parser = card_id)]
-        id: i64,
-        /// The name after `<card>-` (default: from the card's title)
-        #[arg(long)]
-        slug: Option<String>,
-    },
+    Worktree(WorktreeArgs),
     /// Add a member to the team (lead only). Without a name it gets a free one
     Recruit {
         name: Option<String>,
@@ -317,6 +312,30 @@ pub(crate) struct SaidArgs {
     #[arg(long = "attach")]
     pub(super) attach: Vec<PathBuf>,
     pub(super) text: Vec<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct MergeArgs {
+    #[arg(value_parser = card_id)]
+    pub(crate) id: i64,
+    /// Local source branch (default: q/<card>-<slug>)
+    #[arg(long)]
+    pub(crate) branch: Option<String>,
+    /// Repository path inside the project folder (for folders with several repositories)
+    #[arg(long)]
+    pub(crate) repo: Option<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct WorktreeArgs {
+    #[arg(value_parser = card_id)]
+    pub(crate) id: i64,
+    /// The name after `<card>-` (default: from the card's title)
+    #[arg(long)]
+    pub(crate) slug: Option<String>,
+    /// Repository path inside the project folder (for folders with several repositories)
+    #[arg(long)]
+    pub(crate) repo: Option<String>,
 }
 
 #[derive(Subcommand)]

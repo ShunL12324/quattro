@@ -21,7 +21,7 @@ use cache::{CountsKey, HistoryKey, RootMemo, stamp};
 use diff::{files_since, git_tracked_counts, tracked_counts, untracked_lines};
 
 /// Directories never scanned for repositories (dependencies, build output, caches).
-const SKIP: &[&str] = &[
+pub(crate) const SKIP: &[&str] = &[
     "node_modules",
     "target",
     "dist",
@@ -187,7 +187,7 @@ fn same(a: &Path, b: &Path) -> bool {
 }
 
 /// One spelling per directory (canonical, without Windows' `\\?\` prefix), so paths compare reliably.
-fn canon(p: &Path) -> PathBuf {
+pub(crate) fn canon(p: &Path) -> PathBuf {
     match std::fs::canonicalize(p) {
         Ok(c) => {
             let plain = PathBuf::from(crate::app::dunce(&c));
@@ -405,7 +405,7 @@ fn discover(dir: &Path) -> (Vec<Checkout>, usize) {
 
 /// Sorts names as a Windows disk lists them. A Mac lists a folder in no order that means anything, and
 /// the order decides which repositories are left out when there are too many.
-fn in_order(name: &str) -> (String, String) {
+pub(crate) fn in_order(name: &str) -> (String, String) {
     (name.to_uppercase(), name.to_string())
 }
 
@@ -424,7 +424,7 @@ fn scan(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
             }
             continue;
         }
-        if name.starts_with('.') || SKIP.contains(&name.as_ref()) {
+        if name.starts_with('.') || name.ends_with(".worktrees") || SKIP.contains(&name.as_ref()) {
             continue;
         }
         if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
@@ -1051,6 +1051,13 @@ mod tests {
         let d = diff(&base, &api.path, "working", Some("new.txt")).unwrap().text;
         assert!(d.contains("+x"), "{d}");
         assert!(diff(&base, "/somewhere/else", "working", None).is_err());
+
+        // A worktree created beside a nested repo stays classified as a worktree, not a separate nested repo.
+        let wt = base.join("web.worktrees").join("3-fix");
+        run(&base.join("web"), &["worktree", "add", "-q", "-b", "q/3-fix", wt.to_str().unwrap()]);
+        let roots = collect(&base).roots;
+        let found = roots.iter().find(|r| r.branch == "q/3-fix").unwrap();
+        assert_eq!((found.kind, found.base.as_deref(), found.card()), ("worktree", Some("main"), Some(3)));
         let _ = std::fs::remove_dir_all(&base);
     }
 

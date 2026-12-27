@@ -88,8 +88,11 @@ pub struct Left {
 }
 
 impl Facts {
-    fn read(home: &Path, cwd: &Path, card: i64, selected: Option<&str>) -> Result<Self> {
-        let repo = Repository::open(cwd)?;
+    fn read(home: &Path, cwd: &Path, card: i64, selected: Option<&str>, selected_repo: Option<&str>) -> Result<Self> {
+        let dir_owned =
+            crate::merge::repo_for_card(cwd, card, selected, selected_repo).unwrap_or_else(|| cwd.to_path_buf());
+        let repo_dir = dir_owned.as_path();
+        let repo = Repository::open(repo_dir)?;
         let mut branches = of_card(&repo, card)?.into_iter();
         let branch = selected.map(str::to_owned).or_else(|| branches.next());
         let also = branches.filter(|b| Some(b) != branch.as_ref()).collect();
@@ -105,9 +108,9 @@ impl Facts {
                 since.commits.truncate(LISTED);
                 since.files.truncate(LISTED);
                 f.since = Some(since);
-                checkout(cwd, b)?
+                checkout(repo_dir, b)?
             }
-            None => Some(cwd.to_path_buf()),
+            None => Some(repo_dir.to_path_buf()),
         };
         if let Some(dir) = &dir {
             f.uncommitted = uncommitted(dir)?;
@@ -293,8 +296,8 @@ fn uncommitted(dir: &Path) -> Result<Vec<String>> {
 }
 
 /// The facts of a card now; `None` outside a git repository, or when they cannot be read (the log says why).
-fn now_of(app: &App, group: &Group, card: i64, selected: Option<&str>) -> Option<Facts> {
-    match read_within(app, group, card, selected, WAIT) {
+fn now_of(app: &App, group: &Group, card: i64, selected: Option<&str>, selected_repo: Option<&str>) -> Option<Facts> {
+    match read_within(app, group, card, selected, selected_repo, WAIT) {
         Ok(facts) => Some(facts),
         Err(e) => {
             if !no_repository(&e) {
@@ -310,13 +313,21 @@ fn no_repository(e: &anyhow::Error) -> bool {
         .is_some_and(|e| e.class() == ErrorClass::Repository && e.code() == ErrorCode::NotFound)
 }
 
-fn read_within(app: &App, group: &Group, card: i64, selected: Option<&str>, limit: Duration) -> Result<Facts> {
+fn read_within(
+    app: &App,
+    group: &Group,
+    card: i64,
+    selected: Option<&str>,
+    selected_repo: Option<&str>,
+    limit: Duration,
+) -> Result<Facts> {
     let (send, wait) = std::sync::mpsc::channel();
     let (home, cwd) = (app.cfg.home.clone(), PathBuf::from(&group.cwd));
     let selected = selected.map(str::to_owned);
+    let selected_repo = selected_repo.map(str::to_owned);
     std::thread::spawn(move || {
         // nobody listens any more once the wait is over
-        let _ = send.send(Facts::read(&home, &cwd, card, selected.as_deref()));
+        let _ = send.send(Facts::read(&home, &cwd, card, selected.as_deref(), selected_repo.as_deref()));
     });
     let mut facts = match wait.recv_timeout(limit) {
         Ok(read) => read?,
@@ -341,7 +352,7 @@ fn keep(app: &App, card: i64, moment: Moment, by: &str, facts: Facts) {
 /// What a card's hand-in says: the lines, and what is kept once it went through.
 fn hand_in(app: &App, group: &Group, card: i64, not_tried: Option<String>) -> (Vec<String>, Option<Facts>) {
     let not_tried = not_tried.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-    let Some(mut facts) = now_of(app, group, card, None) else {
+    let Some(mut facts) = now_of(app, group, card, None, None) else {
         // (no repository: only what the member says)
         let Some(t) = not_tried else { return (vec![], None) };
         return (vec![format!("not tried: {t}")], Some(Facts { not_tried: Some(t), ..Facts::default() }));
@@ -415,19 +426,19 @@ pub fn closed_later(app: &Arc<App>, group: &Group, by: &str, cards: Vec<i64>) {
 }
 
 fn closed(app: &App, group: &Group, by: &str, id: i64) {
-    if let Some(f) = now_of(app, group, id, None).filter(|f| f.branch.is_some()) {
+    if let Some(f) = now_of(app, group, id, None, None).filter(|f| f.branch.is_some()) {
         keep(app, id, Moment::Closed, by, f);
     }
 }
 
 /// `quattro merge`: what went in is kept, or why it did not.
-pub fn merge(app: &App, group: &Group, id: i64, by: &str, branch: Option<&str>) -> Result<String> {
+pub fn merge(app: &App, group: &Group, id: i64, by: &str, branch: Option<&str>, repo: Option<&str>) -> Result<String> {
     let was_done = app.db().card(group.id, id)?.status == CardStatus::Done;
-    let facts = now_of(app, group, id, branch).filter(|f| f.branch.is_some() && !was_done);
-    let report = crate::merge::run(app, group, id, by, branch);
+    let facts = now_of(app, group, id, branch, repo).filter(|f| f.branch.is_some() && !was_done);
+    let report = crate::merge::run(app, group, id, by, branch, repo);
     let done = app.db().card(group.id, id)?.status == CardStatus::Done;
     if let Some(mut f) = facts {
-        if done {
+        if done || report.is_ok() {
             f.refused = None;
             keep(app, id, Moment::Merged, by, f);
         } else if let Err(e) = &report {
@@ -441,11 +452,13 @@ pub fn merge(app: &App, group: &Group, id: i64, by: &str, branch: Option<&str>) 
 
 /// The card's branch that holds work its base has not, or files not committed; `None`: nothing to merge.
 pub fn unmerged(cwd: &Path, card: i64) -> Result<Option<String>> {
-    let Ok(repo) = Repository::open(cwd) else { return Ok(None) };
-    for branch in of_card(&repo, card)? {
-        let committed = !crate::branch::since_base(&repo, &branch)?.commits.is_empty();
-        if committed || checkout(cwd, &branch)?.is_some_and(|dir| uncommitted(&dir).is_ok_and(|f| !f.is_empty())) {
-            return Ok(Some(branch));
+    for dir in crate::merge::project_repos(cwd) {
+        let Ok(repo) = Repository::open(&dir) else { continue };
+        for branch in of_card(&repo, card)? {
+            let committed = !crate::branch::since_base(&repo, &branch)?.commits.is_empty();
+            if committed || checkout(&dir, &branch)?.is_some_and(|wt| uncommitted(&wt).is_ok_and(|f| !f.is_empty())) {
+                return Ok(Some(branch));
+            }
         }
     }
     Ok(None)
@@ -463,12 +476,12 @@ pub fn left(app: &App, group: &Group, card: Option<i64>) -> Result<Left> {
         let branches = of_card(&repo, id)?;
         if branches.is_empty()
             && card.is_some()
-            && let Some(f) = now_of(app, group, id, None).filter(|f| f.uncommitted_files > 0)
+            && let Some(f) = now_of(app, group, id, None, None).filter(|f| f.uncommitted_files > 0)
         {
             left.lines.extend(f.place(false));
         }
         for branch in branches {
-            if let Some(mut f) = now_of(app, group, id, Some(&branch)).filter(Facts::unfinished) {
+            if let Some(mut f) = now_of(app, group, id, Some(&branch), None).filter(Facts::unfinished) {
                 f.also.clear(); // each unfinished branch has its own entry here
                 left.unfinished = true;
                 left.lines.extend(f.place(false).into_iter().map(|l| format!("#card-{id}: {l}")));
@@ -550,7 +563,7 @@ mod tests {
 
     impl Work {
         fn now(&self) -> Facts {
-            read_within(&self.app, &self.thread, self.card, None, WAIT).unwrap()
+            read_within(&self.app, &self.thread, self.card, None, None, WAIT).unwrap()
         }
 
         /// A check of the member's ended with `code`, on the files as they are.
@@ -578,13 +591,13 @@ mod tests {
     #[test]
     fn facts_that_cannot_be_read_say_why() {
         let w = work();
-        let slow = read_within(&w.app, &w.thread, w.card, None, Duration::ZERO).unwrap_err();
+        let slow = read_within(&w.app, &w.thread, w.card, None, None, Duration::ZERO).unwrap_err();
         assert!(slow.to_string().contains("took longer"), "{slow:#}");
         assert!(!no_repository(&slow));
 
         let elsewhere = tempfile::tempdir().unwrap();
         let group = Group { cwd: elsewhere.path().to_string_lossy().into(), ..w.thread.clone() };
-        assert!(no_repository(&read_within(&w.app, &group, w.card, None, WAIT).unwrap_err()));
+        assert!(no_repository(&read_within(&w.app, &group, w.card, None, None, WAIT).unwrap_err()));
     }
 
     #[test]
@@ -682,7 +695,7 @@ mod tests {
         assert_eq!(refused("kai"), "card_done_unmerged", "not committed");
         commit(&w.tree, &[("a.txt", "one\n2\n")], "links");
         assert_eq!(refused("kai"), "card_done_unmerged", "not merged");
-        merge(&w.app, &w.thread, w.card, "lead", None).unwrap();
+        merge(&w.app, &w.thread, w.card, "lead", None, None).unwrap();
         let again = CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
         change(&w.app, &w.thread, "lead", w.card, again).unwrap();
         assert_eq!(change(&w.app, &w.thread, "kai", w.card, done()).unwrap().status, CardStatus::Done);
@@ -701,7 +714,7 @@ mod tests {
         // A manually named branch is also selectable even though it has no card prefix.
         git(&w.tree, &["branch", "-m", &branch, "manual-review"]).unwrap();
         commit(&w.tree, &[("draft.txt", "ready")], "reviewed");
-        merge(&w.app, &w.thread, w.card, "lead", Some("manual-review")).unwrap();
+        merge(&w.app, &w.thread, w.card, "lead", Some("manual-review"), None).unwrap();
         let proof = &w.proofs()[0];
         assert_eq!(proof.moment, Moment::Merged);
         assert_eq!(proof.facts.branch.as_deref(), Some("manual-review"));
@@ -714,7 +727,7 @@ mod tests {
         let dir = PathBuf::from(&w.thread.cwd);
         commit(&w.tree, &[("a.txt", "one\n2\n")], "links");
         commit(&dir, &[("a.txt", "one\n3\n")], "elsewhere");
-        assert!(merge(&w.app, &w.thread, w.card, "lead", None).is_err());
+        assert!(merge(&w.app, &w.thread, w.card, "lead", None, None).is_err());
         let refused = w.proofs()[0].clone();
         assert_eq!(refused.moment, Moment::MergeRefused);
         assert!(!refused.facts.refused.unwrap().reason.is_empty());
@@ -730,7 +743,7 @@ mod tests {
 
         // it goes in: the proof stays when the branch is gone
         git(&dir, &["reset", "-q", "--hard", "HEAD~1"]).unwrap();
-        merge(&w.app, &w.thread, w.card, "lead", None).unwrap();
+        merge(&w.app, &w.thread, w.card, "lead", None, None).unwrap();
         let kept = &w.proofs()[0];
         assert_eq!((kept.moment, kept.facts.commits, &kept.facts.refused), (Moment::Merged, 1, &None));
         assert!(kept.in_full().contains(", merged into main"), "{}", kept.in_full());
@@ -774,5 +787,45 @@ mod tests {
         assert_eq!((&kept[0]["moment"], &kept[0]["not_tried"]), (&json!("handed_in"), &json!("Safari")));
         assert_eq!(kept[0]["since"]["files"], json!([{ "path": "a.txt", "added": 1, "removed": 1 }]));
         assert_eq!(get("/facts".into()).await, kept);
+    }
+
+    #[test]
+    fn multi_repo_unmerged_check_and_merge_proof() {
+        let home = tempfile::tempdir().unwrap();
+        let workspace = home.path().join("workspace");
+        let repo_a = workspace.join("repo-a");
+        let repo_b = workspace.join("repo-b");
+        for dir in [&repo_a, &repo_b] {
+            std::fs::create_dir_all(dir).unwrap();
+            git(dir, &["init", "-q", "-b", "main"]).unwrap();
+            git(dir, &["config", "user.name", "t"]).unwrap();
+            git(dir, &["config", "user.email", "t@t"]).unwrap();
+            commit(dir, &[("a.txt", "one\n")], "init");
+        }
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 4, bin: PathBuf::new(), token: "local".into() };
+        let app = App::new(cfg, Store::memory());
+        let group = {
+            let db = app.db();
+            let g = db.create_group("multi", &workspace.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            db.create_member(g.id, "kai", false, &claude).unwrap();
+            g
+        };
+        let card = app.create_card(group.id, "lead", "Multi work", "", Some("kai"), None, &[]).unwrap().id;
+        let made = crate::merge::make_worktree(&app, &group, card, "kai", None, Some("repo-a")).unwrap();
+        let tree = PathBuf::from(made.lines().next().unwrap());
+        commit(&tree, &[("a.txt", "two\n")], "change in repo-a");
+
+        assert!(unmerged(&workspace, card).unwrap().is_some());
+        let done = CardPatch { status: Some(CardStatus::Done), ..Default::default() };
+        let err = change(&app, &group, "kai", card, done).unwrap_err();
+        assert_eq!(err.downcast_ref::<crate::coded::Coded>().unwrap().code, "card_done_unmerged");
+
+        merge(&app, &group, card, "lead", None, Some("repo-a")).unwrap();
+        assert!(unmerged(&workspace, card).unwrap().is_none());
+        let proofs = app.db().proofs(group.id, Some(card)).unwrap();
+        assert_eq!((proofs.len(), proofs[0].moment, proofs[0].facts.commits), (1, Moment::Merged, 1));
     }
 }

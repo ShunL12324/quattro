@@ -6,8 +6,8 @@ use std::sync::PoisonError;
 
 use super::App;
 use crate::coded::coded;
-use crate::model::{ALL, BOSS, Event, Member, Message, SYSTEM, parse_mentions};
-use crate::store::MessageExtra;
+use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, SYSTEM, parse_mentions};
+use crate::store::{MessageExtra, Store};
 
 /// Text one `quattro read` returns at most (the CLI reads an answer up to 64 MiB: room for JSON
 /// escaping); older unseen messages are left for `quattro read --before`.
@@ -77,11 +77,6 @@ impl App {
     }
 
     /// Posts a message; a system notice wakes the members in `notify` (others wake no one).
-    #[expect(
-        clippy::cognitive_complexity,
-        clippy::too_many_lines,
-        reason = "the stored text, recipients and wake-ups must come from the same posting decision"
-    )]
     pub(crate) fn post_waking(
         &self,
         group_id: i64,
@@ -91,275 +86,10 @@ impl App {
         notify: &[&str],
         original: Option<&Message>,
     ) -> Result<Message> {
-        let mut extra = extra.clone();
-        // the sender's own turn in progress, if it is a member working now (never an older turn)
-        if sender != BOSS && sender != SYSTEM {
-            let member = self.db().members(group_id)?.into_iter().find(|m| m.name == sender).map(|m| m.id);
-            let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
-            extra.run_id = member.and_then(|id| running.get(&id)).map(|h| h.run_id).filter(|id| *id > 0);
-        }
-        let mut text = text.trim().to_string();
-        // local files the text links to are kept with the group and the links pointed at the
-        // copies, before a decision's prompt is taken from it (the app renders the prompt)
-        if !extra.remote {
-            let cwd = self.db().group(group_id)?.cwd;
-            text = crate::attachments::embed(&text, std::path::Path::new(&cwd))?;
-        }
-        // a decision with options: the lead's text is the prompt, the options are added for apps
-        // and channels that show only the text
-        if !extra.options.is_empty() {
-            if !extra.ask {
-                bail!("options go with a decision request (quattro ask)");
-            }
-            let ask = ask_options(&text, &extra.options, extra.recommend.as_deref())?;
-            text = ask_text(&ask, RECOMMENDED);
-            extra.ask_options = Some(ask);
-        }
-        // the boss picks one of a decision's options
-        if let Some(choice) = extra.choice.as_deref() {
-            if sender != BOSS {
-                bail!("only the boss answers a decision");
-            }
-            let id = extra.reply_to.context("an answer with a choice replies to the decision")?;
-            let asked = self.db().message(group_id, id)?;
-            let ask = asked.ask.as_ref().context("that decision has no options to choose from")?;
-            let picked = ask
-                .options
-                .iter()
-                .find(|o| o.id.eq_ignore_ascii_case(choice.trim()))
-                .with_context(|| format!("decision #{id} has no option {choice:?}"))?;
-            if text.is_empty() {
-                text = format!("{}: {}", picked.id, picked.label);
-            }
-            extra.answer = Some(crate::model::Answer { ask: id, choice: picked.id.clone() });
-        }
-        let text = text.as_str();
-        let extra = &extra;
-        if text.is_empty() && extra.attachments.is_empty() {
-            return Err(coded("message_empty", json!({}), "empty message"));
-        }
-        let reached;
-        let (msg, woken, group, routed, step, asked, moved) = {
-            let db = self.db();
-            let group_id = match &extra.step {
-                Some(s) if s.kind == crate::model::SaidKind::Answer && sender != SYSTEM && sender != BOSS => {
-                    db.answer_thread(group_id, s.answers.context("which message do you answer?")?)?
-                }
-                _ => group_id,
-            };
-            // (a notice still lands: a wake-up that fires waits there with the rest)
-            if sender != SYSTEM {
-                db.check_open(group_id)?;
-            }
-            // a paired computer's message names only files it already sent here
-            if extra.remote {
-                let cwd = db.group(group_id)?.cwd;
-                crate::attachments::check_own(&extra.attachments, std::path::Path::new(&cwd))?;
-            }
-            let members = db.members(group_id)?;
-            if sender != BOSS && sender != SYSTEM && !members.iter().any(|m| m.name == sender) {
-                bail!("{sender:?} is not in this project");
-            }
-            let known = |n: &String| n == BOSS || n == ALL || members.iter().any(|m| &m.name == n);
-            // (who was renamed is still reached by the earlier name)
-            let now = |n: String| {
-                if known(&n) { Some(n) } else { db.member_by_name(group_id, &n).ok().map(|m| m.name) }
-            };
-            // System notices inform; they wake only whom they are for, and never wait on the boss.
-            let named: Vec<String> = if sender == SYSTEM {
-                notify.iter().filter(|n| **n != BOSS).filter_map(|n| now(n.to_string())).collect()
-            } else {
-                parse_mentions(text).into_iter().filter_map(now).collect()
-            };
-            let mut mentions: Vec<String> = vec![];
-            for n in named {
-                if !mentions.contains(&n) {
-                    mentions.push(n);
-                }
-            }
-            // Replying to a message wakes its author, as if they had been mentioned.
-            if let Some(id) = extra.reply_to {
-                let author = db.message(group_id, id)?.sender;
-                if author != sender && members.iter().any(|m| m.name == author) && !mentions.contains(&author) {
-                    mentions.push(author);
-                }
-            }
-            // A decision request waits under 待你决定 until the boss answers; only the lead asks.
-            if extra.ask {
-                let lead = members.iter().find(|m| m.is_lead);
-                if lead.is_none_or(|l| l.name != sender) {
-                    let who = lead.map_or("lead", |l| &l.name);
-                    // (in a thread its owner asks)
-                    let what = if db.group(group_id)?.project_id.is_some() {
-                        "who answers for this thread"
-                    } else {
-                        "the lead"
-                    };
-                    bail!("only {who}, {what}, asks the boss for a decision; bring it to @{who}");
-                }
-                if !mentions.iter().any(|n| n == BOSS) {
-                    mentions.insert(0, BOSS.to_string());
-                }
-            }
-            let about = if extra.ask { crate::work::asked_on(&db, group_id, sender, extra.card)? } else { None };
-            // only the lead reaches the boss on the group's IM channel; the push is marked on the message
-            let mut extra = extra.clone();
-            if extra.im {
-                if !members.iter().any(|m| m.name == sender && m.is_lead) {
-                    bail!("only the lead messages the boss on IM; report to @lead");
-                }
-                // the boss's latest message from a paired computer's IM sends it there; else the
-                // group's channel here; else the paired computer the boss last wrote from
-                // (crate::im::remote, crate::im::push)
-                let last = db.last_boss_word(group_id)?.as_ref().and_then(crate::im::from_device);
-                let to = match (last, db.group(group_id)?.im_channel) {
-                    (Some(d), _) => Some((Some(d.0), d.1)),
-                    (None, Some(c)) => Some((None, c)),
-                    (None, None) => db.boss_im_device_of(group_id)?.map(|(d, c)| (Some(d), c)),
-                };
-                if let Some((device, c)) = to {
-                    let mut meta = json!({ "im": c });
-                    if let Some(d) = device {
-                        meta["im_device"] = json!(d);
-                    }
-                    extra.meta = Some(meta);
-                }
-            }
-            if let Some(card) = about {
-                extra.meta.get_or_insert_with(|| json!({}))["card"] = json!(card);
-            }
-            // what a member says about the work wakes whom it is for (crate::work)
-            let here = db.group(group_id)?;
-            let plan = match &extra.step {
-                Some(said) if sender != BOSS && sender != SYSTEM => {
-                    Some(crate::work::plan(&db, &here, &members, sender, said, &mentions)?)
-                }
-                _ => None,
-            };
-            if plan.as_ref().is_some_and(|p| p.reached) && text.is_empty() {
-                bail!("say in one line what came of it");
-            }
-            if let Some(p) = &plan {
-                let mut meta = extra.meta.take().unwrap_or_else(|| json!({}));
-                meta["step"] = serde_json::to_value(&p.said)?;
-                if !extra.facts.is_empty() {
-                    meta["facts"] = json!(extra.facts);
-                }
-                extra.meta = Some(meta);
-            }
-            let extra = &extra;
-            let kind = if extra.note {
-                "note"
-            } else if sender == SYSTEM {
-                "system"
-            } else if extra.ask {
-                "ask"
-            } else {
-                "chat"
-            };
-            // (a question to the boss, or the boss's answer, changes the card it is about)
-            let asked = (extra.ask || sender == BOSS).then(|| db.asked_cards(group_id)).transpose()?;
-            // Commit the copy, both directions of the move and its deliveries before waking anyone.
-            let moving = original.map(|source| db.begin_move(source, &here)).transpose()?;
-            let waking = extra.wakeup.map(|id| db.begin_wakeup(id)).transpose()?;
-            let msg = db.insert_message(group_id, sender, text, &mentions, kind, extra)?;
-            let asked = asked.map(|a| db.asked_since(group_id, &a)).transpose()?.unwrap_or_default();
-
-            let group = if sender == BOSS {
-                db.reset_chain(group_id)?;
-                Some(db.group(group_id)?)
-            } else {
-                None
-            };
-            let mut woken = vec![];
-            let mut routed = vec![];
-            let mut targets = route(sender, &mentions, &members);
-            // (whom it also names hears of it as of any sentence)
-            let mut named = vec![];
-            if let Some(p) = &plan {
-                (targets, named) = members
-                    .iter()
-                    .filter(|m| p.to.contains(&m.name) || targets.iter().any(|t| t.id == m.id))
-                    .partition(|m| p.to.contains(&m.name));
-            }
-            let stepped = plan.is_some();
-            reached = plan.as_ref().is_some_and(|p| p.reached);
-            let step = plan.map(|p| crate::work::carry_out(&db, &p, &msg)).transpose()?.flatten();
-            let asks_on = about.map(|id| db.card(group_id, id)).transpose()?;
-            for card in step.iter().chain(&asks_on) {
-                db.turn_does(group_id, sender, card, false)?;
-            }
-            // moved here: the thread's owner answers for it, whoever it names
-            if extra.meta.as_ref().is_some_and(|m| m.get("moved_from").is_some())
-                && let Some(lead) = members.iter().find(|m| m.is_lead)
-                && !targets.iter().any(|t| t.id == lead.id)
-            {
-                targets.push(lead);
-            }
-            let held = crate::work::holds(&db, &here, &members, sender)?
-                .then(|| (chrono::Utc::now() + crate::work::HELD).timestamp_millis());
-            // from an IM the boss talks to the lead: a member it names gets it too, the lead always
-            if sender == BOSS
-                && extra.meta.as_ref().is_some_and(|m| m.get("via").is_some())
-                && let Some(lead) = members.iter().find(|m| m.is_lead)
-                && !targets.iter().any(|t| t.id == lead.id)
-            {
-                targets.push(lead);
-            }
-            let at_once = stepped || extra.ask;
-            let each = targets.into_iter().map(|m| (m, held.filter(|_| !at_once)));
-            for (m, held) in each.chain(named.into_iter().map(|m| (m, held))) {
-                if let Some(until) = held {
-                    db.route_held(m.id, msg.id, until)?;
-                }
-                if let Some(member) = db.wake_with(m, msg.id)? {
-                    woken.push(member);
-                }
-                if held.is_none() {
-                    routed.push(m.id);
-                }
-            }
-            let moved = if let Some((tx, source)) = moving {
-                let left = crate::work::link_move(&db, source, &msg)?;
-                tx.commit()?;
-                Some(left)
-            } else {
-                None
-            };
-            if let Some(tx) = waking {
-                tx.commit()?;
-            }
-            (msg, woken, group, routed, step, asked, moved)
-        };
-        let group_id = msg.group_id;
-        if let Some(message) = moved {
-            self.emit(Event::Message { group_id: message.group_id, message });
-        }
-        // a note is for its members only: the app never shows it (crate::alerts)
-        if !extra.note {
-            self.emit(Event::Message { group_id, message: msg.clone() });
-        }
-        for card in asked {
-            self.emit(Event::Card { group_id, card });
-        }
-        if let Some(card) = step {
-            if card.open.as_ref().is_some_and(|o| o.kind == crate::model::SaidKind::Finished) {
-                self.emit(Event::HandedBack { group_id, card: card.id, member: sender.to_string() });
-            }
-            self.emit(Event::Card { group_id, card });
-            self.waiting_changed(group_id);
-        }
-        if reached {
-            self.thread_done(group_id);
-        }
-        self.deliver_live(group_id, &routed);
-        for m in &woken {
-            self.emit_member(m);
-        }
-        if let Some(g) = group {
-            self.emit(Event::Group { group: g });
-        }
-        self.wake.notify_one();
+        let (text, extra) = self.prepare_post(group_id, sender, text, extra)?;
+        let outcome = self.store_post(group_id, sender, &text, &extra, notify, original)?;
+        let msg = outcome.msg.clone();
+        self.broadcast_post(outcome, extra.note);
         Ok(msg)
     }
 
@@ -535,6 +265,343 @@ impl App {
         db.read_upto(m.id, upto)?;
         Ok((msgs.clone(), total - i64::try_from(msgs.len())?))
     }
+
+    fn prepare_post(
+        &self,
+        group_id: i64,
+        sender: &str,
+        text: &str,
+        extra: &MessageExtra,
+    ) -> Result<(String, MessageExtra)> {
+        let mut extra = extra.clone();
+        // the sender's own turn in progress, if it is a member working now (never an older turn)
+        if sender != BOSS && sender != SYSTEM {
+            let member = self.db().members(group_id)?.into_iter().find(|m| m.name == sender).map(|m| m.id);
+            let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+            extra.run_id = member.and_then(|id| running.get(&id)).map(|h| h.run_id).filter(|id| *id > 0);
+        }
+        let mut text = text.trim().to_string();
+        // local files the text links to are kept with the group and the links pointed at the
+        // copies, before a decision's prompt is taken from it (the app renders the prompt)
+        if !extra.remote {
+            let cwd = self.db().group(group_id)?.cwd;
+            text = crate::attachments::embed(&text, std::path::Path::new(&cwd))?;
+        }
+        // a decision with options: the lead's text is the prompt, the options are added for apps
+        // and channels that show only the text
+        if !extra.options.is_empty() {
+            if !extra.ask {
+                bail!("options go with a decision request (quattro ask)");
+            }
+            let ask = ask_options(&text, &extra.options, extra.recommend.as_deref())?;
+            text = ask_text(&ask, RECOMMENDED);
+            extra.ask_options = Some(ask);
+        }
+        // the boss picks one of a decision's options
+        if let Some(choice) = extra.choice.as_deref() {
+            if sender != BOSS {
+                bail!("only the boss answers a decision");
+            }
+            let id = extra.reply_to.context("an answer with a choice replies to the decision")?;
+            let asked = self.db().message(group_id, id)?;
+            let ask = asked.ask.as_ref().context("that decision has no options to choose from")?;
+            let picked = ask
+                .options
+                .iter()
+                .find(|o| o.id.eq_ignore_ascii_case(choice.trim()))
+                .with_context(|| format!("decision #{id} has no option {choice:?}"))?;
+            if text.is_empty() {
+                text = format!("{}: {}", picked.id, picked.label);
+            }
+            extra.answer = Some(crate::model::Answer { ask: id, choice: picked.id.clone() });
+        }
+        if text.is_empty() && extra.attachments.is_empty() {
+            return Err(coded("message_empty", json!({}), "empty message"));
+        }
+        Ok((text, extra))
+    }
+
+    fn store_post(
+        &self,
+        group_id: i64,
+        sender: &str,
+        text: &str,
+        extra: &MessageExtra,
+        notify: &[&str],
+        original: Option<&Message>,
+    ) -> Result<PostOutcome> {
+        let db = self.db();
+        let (group_id, members) = check_post_access(&db, group_id, sender, extra)?;
+        let mentions = resolve_mentions(&db, group_id, sender, text, extra, &members, notify)?;
+        let about = if extra.ask { crate::work::asked_on(&db, group_id, sender, extra.card)? } else { None };
+        let mut extra = extra.clone();
+        apply_im_meta(&db, group_id, sender, &members, &mut extra)?;
+        if let Some(card) = about {
+            extra.meta.get_or_insert_with(|| json!({}))["card"] = json!(card);
+        }
+        // what a member says about the work wakes whom it is for (crate::work)
+        let here = db.group(group_id)?;
+        let plan = match &extra.step {
+            Some(said) if sender != BOSS && sender != SYSTEM => {
+                Some(crate::work::plan(&db, &here, &members, sender, said, &mentions)?)
+            }
+            _ => None,
+        };
+        if plan.as_ref().is_some_and(|p| p.reached) && text.is_empty() {
+            bail!("say in one line what came of it");
+        }
+        if let Some(p) = &plan {
+            let mut meta = extra.meta.take().unwrap_or_else(|| json!({}));
+            meta["step"] = serde_json::to_value(&p.said)?;
+            if !extra.facts.is_empty() {
+                meta["facts"] = json!(extra.facts);
+            }
+            extra.meta = Some(meta);
+        }
+        let kind = message_kind(sender, &extra);
+        // (a question to the boss, or the boss's answer, changes the card it is about)
+        let asked = (extra.ask || sender == BOSS).then(|| db.asked_cards(group_id)).transpose()?;
+        // Commit the copy, both directions of the move and its deliveries before waking anyone.
+        let moving = original.map(|source| db.begin_move(source, &here)).transpose()?;
+        let waking = extra.wakeup.as_deref().map(|w| db.begin_wakeup(w)).transpose()?;
+        let msg = db.insert_message(group_id, sender, text, &mentions, kind, &extra)?;
+        let asked = asked.map(|a| db.asked_since(group_id, &a)).transpose()?.unwrap_or_default();
+        let group = if sender == BOSS {
+            db.reset_chain(group_id)?;
+            Some(db.group(group_id)?)
+        } else {
+            None
+        };
+        let reached = plan.as_ref().is_some_and(|p| p.reached);
+        let step = plan.as_ref().map(|p| crate::work::carry_out(&db, p, &msg)).transpose()?.flatten();
+        let asks_on = about.map(|id| db.card(group_id, id)).transpose()?;
+        for card in step.iter().chain(&asks_on) {
+            db.turn_does(group_id, sender, card, false)?;
+        }
+        let plan_to = plan.as_ref().map(|p| p.to.as_slice());
+        let (woken, routed) = route_deliveries(&db, &here, &members, &msg, &extra, plan_to)?;
+        let moved = match moving {
+            Some((tx, source)) => {
+                let left = crate::work::link_move(&db, source, &msg)?;
+                tx.commit()?;
+                Some(left)
+            }
+            None => None,
+        };
+        if let Some(tx) = waking {
+            if let Some(w) = extra.wakeup.as_deref().filter(|w| w.repeat.is_some()) {
+                db.record_wakeup(w, &msg)?;
+            }
+            tx.commit()?;
+        }
+        Ok(PostOutcome { msg, woken, group, routed, step, asked, moved, reached })
+    }
+
+    fn broadcast_post(&self, outcome: PostOutcome, note: bool) {
+        let group_id = outcome.msg.group_id;
+        if let Some(message) = outcome.moved {
+            self.emit(Event::Message { group_id: message.group_id, message });
+        }
+        // a note is for its members only: the app never shows it (crate::alerts)
+        if !note {
+            self.emit(Event::Message { group_id, message: outcome.msg.clone() });
+        }
+        for card in outcome.asked {
+            self.emit(Event::Card { group_id, card });
+        }
+        if let Some(card) = outcome.step {
+            if card.open.as_ref().is_some_and(|o| o.kind == crate::model::SaidKind::Finished) {
+                self.emit(Event::HandedBack { group_id, card: card.id, member: outcome.msg.sender.clone() });
+            }
+            self.emit(Event::Card { group_id, card });
+            self.waiting_changed(group_id);
+        }
+        if outcome.reached {
+            self.thread_done(group_id);
+        }
+        self.deliver_live(group_id, &outcome.routed);
+        for m in &outcome.woken {
+            self.emit_member(m);
+        }
+        if let Some(g) = outcome.group {
+            self.emit(Event::Group { group: g });
+        }
+        self.wake.notify_one();
+    }
+}
+
+struct PostOutcome {
+    msg: Message,
+    woken: Vec<Member>,
+    group: Option<Group>,
+    routed: Vec<i64>,
+    step: Option<Card>,
+    asked: Vec<Card>,
+    moved: Option<Message>,
+    reached: bool,
+}
+
+fn message_kind(sender: &str, extra: &MessageExtra) -> &'static str {
+    if extra.note {
+        "note"
+    } else if sender == SYSTEM {
+        "system"
+    } else if extra.ask {
+        "ask"
+    } else {
+        "chat"
+    }
+}
+
+fn check_post_access(db: &Store, group_id: i64, sender: &str, extra: &MessageExtra) -> Result<(i64, Vec<Member>)> {
+    let group_id = match &extra.step {
+        Some(s) if s.kind == crate::model::SaidKind::Answer && sender != SYSTEM && sender != BOSS => {
+            db.answer_thread(group_id, s.answers.context("which message do you answer?")?)?
+        }
+        _ => group_id,
+    };
+    // (a notice still lands: a wake-up that fires waits there with the rest)
+    if sender != SYSTEM {
+        db.check_open(group_id)?;
+    }
+    // a paired computer's message names only files it already sent here
+    if extra.remote {
+        let cwd = db.group(group_id)?.cwd;
+        crate::attachments::check_own(&extra.attachments, std::path::Path::new(&cwd))?;
+    }
+    let members = db.members(group_id)?;
+    if sender != BOSS && sender != SYSTEM && !members.iter().any(|m| m.name == sender) {
+        bail!("{sender:?} is not in this project");
+    }
+    Ok((group_id, members))
+}
+
+fn resolve_mentions(
+    db: &Store,
+    group_id: i64,
+    sender: &str,
+    text: &str,
+    extra: &MessageExtra,
+    members: &[Member],
+    notify: &[&str],
+) -> Result<Vec<String>> {
+    let known = |n: &String| n == BOSS || n == ALL || members.iter().any(|m| &m.name == n);
+    // (who was renamed is still reached by the earlier name)
+    let now = |n: String| if known(&n) { Some(n) } else { db.member_by_name(group_id, &n).ok().map(|m| m.name) };
+    // System notices inform; they wake only whom they are for, and never wait on the boss.
+    let named: Vec<String> = if sender == SYSTEM {
+        notify.iter().filter(|n| **n != BOSS).filter_map(|n| now(n.to_string())).collect()
+    } else {
+        parse_mentions(text).into_iter().filter_map(now).collect()
+    };
+    let mut mentions: Vec<String> = vec![];
+    for n in named {
+        if !mentions.contains(&n) {
+            mentions.push(n);
+        }
+    }
+    // Replying to a message wakes its author, as if they had been mentioned.
+    if let Some(id) = extra.reply_to {
+        let author = db.message(group_id, id)?.sender;
+        if author != sender && members.iter().any(|m| m.name == author) && !mentions.contains(&author) {
+            mentions.push(author);
+        }
+    }
+    // A decision request waits under 待你决定 until the boss answers; only the lead asks.
+    if extra.ask {
+        let lead = members.iter().find(|m| m.is_lead);
+        if lead.is_none_or(|l| l.name != sender) {
+            let who = lead.map_or("lead", |l| &l.name);
+            // (in a thread its owner asks)
+            let what =
+                if db.group(group_id)?.project_id.is_some() { "who answers for this thread" } else { "the lead" };
+            bail!("only {who}, {what}, asks the boss for a decision; bring it to @{who}");
+        }
+        if !mentions.iter().any(|n| n == BOSS) {
+            mentions.insert(0, BOSS.to_string());
+        }
+    }
+    Ok(mentions)
+}
+
+fn apply_im_meta(db: &Store, group_id: i64, sender: &str, members: &[Member], extra: &mut MessageExtra) -> Result<()> {
+    if !extra.im {
+        return Ok(());
+    }
+    // only the lead reaches the boss on the group's IM channel; the push is marked on the message
+    if !members.iter().any(|m| m.name == sender && m.is_lead) {
+        bail!("only the lead messages the boss on IM; report to @lead");
+    }
+    // the boss's latest message from a paired computer's IM sends it there; else the
+    // group's channel here; else the paired computer the boss last wrote from
+    // (crate::im::remote, crate::im::push)
+    let last = db.last_boss_word(group_id)?.as_ref().and_then(crate::im::from_device);
+    let to = match (last, db.group(group_id)?.im_channel) {
+        (Some(d), _) => Some((Some(d.0), d.1)),
+        (None, Some(c)) => Some((None, c)),
+        (None, None) => db.boss_im_device_of(group_id)?.map(|(d, c)| (Some(d), c)),
+    };
+    if let Some((device, c)) = to {
+        let mut meta = json!({ "im": c });
+        if let Some(d) = device {
+            meta["im_device"] = json!(d);
+        }
+        extra.meta = Some(meta);
+    }
+    Ok(())
+}
+
+fn route_deliveries(
+    db: &Store,
+    here: &Group,
+    members: &[Member],
+    msg: &Message,
+    extra: &MessageExtra,
+    plan_to: Option<&[String]>,
+) -> Result<(Vec<Member>, Vec<i64>)> {
+    let sender = msg.sender.as_str();
+    let mut woken = vec![];
+    let mut routed = vec![];
+    let mut targets = route(sender, &msg.mentions, members);
+    // (whom it also names hears of it as of any sentence)
+    let mut named = vec![];
+    if let Some(to) = plan_to {
+        (targets, named) = members
+            .iter()
+            .filter(|m| to.contains(&m.name) || targets.iter().any(|t| t.id == m.id))
+            .partition(|m| to.contains(&m.name));
+    }
+    // moved here: the thread's owner answers for it, whoever it names
+    if extra.meta.as_ref().is_some_and(|m| m.get("moved_from").is_some())
+        && let Some(lead) = members.iter().find(|m| m.is_lead)
+        && !targets.iter().any(|t| t.id == lead.id)
+    {
+        targets.push(lead);
+    }
+    let held = crate::work::holds(db, here, members, sender)?
+        .then(|| (chrono::Utc::now() + crate::work::HELD).timestamp_millis());
+    // from an IM the boss talks to the lead: a member it names gets it too, the lead always
+    if sender == BOSS
+        && extra.meta.as_ref().is_some_and(|m| m.get("via").is_some())
+        && let Some(lead) = members.iter().find(|m| m.is_lead)
+        && !targets.iter().any(|t| t.id == lead.id)
+    {
+        targets.push(lead);
+    }
+    let at_once = plan_to.is_some() || extra.ask;
+    let each = targets.into_iter().map(|m| (m, held.filter(|_| !at_once)));
+    for (m, held) in each.chain(named.into_iter().map(|m| (m, held))) {
+        if let Some(until) = held {
+            db.route_held(m.id, msg.id, until)?;
+        }
+        if let Some(member) = db.wake_with(m, msg.id)? {
+            woken.push(member);
+        }
+        if held.is_none() {
+            routed.push(m.id);
+        }
+    }
+    Ok((woken, routed))
 }
 
 #[cfg(test)]

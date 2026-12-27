@@ -141,7 +141,7 @@ impl Store {
 
     /// The member read messages up to `upto` itself. Read during a turn, they are that turn's, like
     /// those it started with: done when it succeeds, pending again when it does not. Read outside a
-    /// turn, they are done. What a turn has claimed already stays as it is, no longer on the way.
+    /// turn, they are done except scheduled work, which still needs a turn. What a turn has claimed already stays as it is, no longer on the way.
     pub fn read_upto(&self, member_id: i64, upto: i64) -> Result<()> {
         self.conn.execute(
             "UPDATE inbox SET on_the_way = NULL WHERE member_id = ?1 AND acked = 0 AND message_id <= ?2",
@@ -150,7 +150,10 @@ impl Store {
         self.conn.execute(
             "WITH turn AS (SELECT MAX(id) AS id FROM runs WHERE member_id = ?1 AND status = 'running')
              UPDATE inbox SET run_id = (SELECT id FROM turn), acked = (SELECT id FROM turn) IS NULL
-             WHERE member_id = ?1 AND acked = 0 AND run_id IS NULL AND message_id <= ?2",
+             WHERE member_id = ?1 AND acked = 0 AND run_id IS NULL AND message_id <= ?2
+               AND ((SELECT id FROM turn) IS NOT NULL OR message_id NOT IN (
+                   SELECT last_msg_id FROM wakeups WHERE member_id = ?1 AND last_run_status = 'running'
+                   AND last_msg_id IS NOT NULL))",
             params![member_id, upto],
         )?;
         Ok(())

@@ -17,6 +17,7 @@ import type {
   UsageSettings,
 } from "../api";
 import type { PanelTab, SettingsSection } from "../model/navigation";
+import { loadSavedChatDrafts, saveChatDrafts } from "../savedDrafts";
 import { EMPTY, type Teammate } from "./selectors";
 
 export const CACHED_VIEWS = 4;
@@ -195,6 +196,13 @@ const loadSeen = (): Record<number, number> => {
   return seen;
 };
 
+const loadDrafts = (): Record<number, Draft> => {
+  const saved = loadSavedChatDrafts();
+  const drafts: Record<number, Draft> = {};
+  for (const [k, text] of Object.entries(saved)) drafts[Number(k)] = { text, files: [] };
+  return drafts;
+};
+
 export let state: State = {
   api: null,
   error: null,
@@ -222,7 +230,7 @@ export let state: State = {
   loaded: {},
   preparedChats: [],
   replyTo: {},
-  drafts: {},
+  drafts: loadDrafts(),
   sending: {},
   seen: loadSeen(),
   unread: {},
@@ -281,6 +289,13 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+let lastDrafts = state.drafts;
+subscribe(() => {
+  if (state.drafts === lastDrafts) return;
+  lastDrafts = state.drafts;
+  saveChatDrafts(state.drafts);
+});
 
 export function useStore<T>(select: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => select(state));

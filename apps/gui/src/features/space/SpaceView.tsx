@@ -14,7 +14,7 @@ import { type Model, modelReader, nowReader } from "./model";
 import type { Say } from "./names";
 import { Question } from "./Question";
 import { Row, Words } from "./Row";
-import type { Space } from "./space";
+import type { mountSpace, Space } from "./space";
 
 /** How long a thread stays as it is after its question was answered here. */
 const ANSWERED = 2000;
@@ -22,6 +22,14 @@ const ANSWERED = 2000;
 const LOW = 280;
 /** This computer cannot draw the space: found out once. */
 let noSpace = false;
+// The first visit loads the 3D code on demand. Later visits can draw before
+// the replacement panel is painted, without an empty frame in between.
+let mount: typeof mountSpace | undefined;
+async function loadSpace() {
+  const mod = await import("./space");
+  mount = mod.mountSpace;
+  return mount;
+}
 
 /** A decision of the boss is open there. */
 const asks = (g: Group, seen: Seen) =>
@@ -143,14 +151,16 @@ function Drawn({ project, here, known, onAsk, onFail, hidden }: Shown & { onFail
   const host = useRef<HTMLDivElement>(null);
   const [space, setSpace] = useState<Space | null>(null);
   const forms = useForms(useTeam(project));
-  const model = useStore(useMemo(() => modelReader(project, forms, here), [project, forms, here]));
+  // Moving the camera to another thread usually leaves the floor exactly as it was.
+  const read = useMemo(() => modelReader(project, forms), [project, forms]);
+  const model = useStore((s) => read(s, here));
   const say = useSay(model);
 
   const latest = useRef({ say, onAsk, onFail });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { say, onAsk, onFail };
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     let made: Space | null = null;
     let live = true;
     const fail = (e: unknown) => {
@@ -158,45 +168,43 @@ function Drawn({ project, here, known, onAsk, onFail, hidden }: Shown & { onFail
       console.error("the space cannot be drawn", e);
       latest.current.onFail();
     };
-    void import("./space")
-      .then(({ mountSpace }) => {
-        if (!live) return;
-        made = mountSpace(host.current!, {
-          dark: dark(),
-          home: project,
-          say: latest.current.say,
-          onThread: (id) => void actions.open(id ?? project),
-          onPerson: (name, thread) => actions.openMember(name, thread),
-          onTask: actions.openCard,
-          onAsk: (thread, at) => latest.current.onAsk(thread, at),
-        });
-        setSpace(made);
-      })
-      .catch(fail);
+    const start = async () => {
+      const create = mount ?? (await loadSpace());
+      if (!live) return;
+      made = create(host.current!, {
+        dark: dark(),
+        home: project,
+        say: latest.current.say,
+        onThread: (id) => void actions.open(id ?? project),
+        onPerson: (name, thread) => actions.openMember(name, thread),
+        onTask: actions.openCard,
+        onAsk: (thread, at) => latest.current.onAsk(thread, at),
+      });
+      setSpace(made);
+    };
+    void start().catch(fail);
     const theme = new MutationObserver(() => made?.theme(dark()));
     theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
     return () => {
       live = false;
       theme.disconnect();
-      made?.stop();
+      made?.stop(true);
       setSpace(null);
     };
   }, [project]);
 
   // (the words first: a picture with new people already knows what they do)
-  useEffect(() => space?.say(say), [space, say]);
-  // (nobody is put anywhere before it is known where they all are)
-  useEffect(() => {
-    if (!known) return;
+  useLayoutEffect(() => space?.say(say), [space, say]);
+  useLayoutEffect(() => space?.focus(here), [space, here]);
+  useLayoutEffect(() => {
     // (an error in the picture costs the picture, not the app: the list is there instead)
     try {
-      space?.set(model);
+      space?.set(model, known);
     } catch (e) {
       console.error("the space cannot be drawn", e);
       latest.current.onFail();
     }
   }, [space, model, known]);
-  useEffect(() => space?.focus(here), [space, here]);
 
   // what really happens in the project and its threads
   const rooms = [...new Set([project, ...model.zones.map((z) => z.id)])].join();

@@ -1,20 +1,17 @@
 // The space: one floor without an end with the threads on it, seen by an eye that flies over it. It is drawn only while
 // something moves; what is in it comes from model.ts, where it stands from layout.ts.
-import { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } from "three";
-
 import type { Act } from "../office/live/acts";
 import { drawArrows, type Ways } from "./arrows";
-import { clamp, Eye, fit, give, PASSING, RESTING, toZone, type View, within } from "./camera";
-import { PALETTE, reflections } from "./glass";
+import { clamp, Eye, give, PASSING, RESTING, toZone, type View, within } from "./camera";
+import { PALETTE } from "./glass";
 import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import { Loop } from "./loop";
 import type { Model } from "./model";
-import { ease, instantly, moving, put, still, tick } from "./motion";
+import { drifting, ease, instantly, moving, put, still, tick } from "./motion";
 import { headBox, named, Names, type Say } from "./names";
-import { arrange as lay, crewed, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
+import { arrange as lay, crewed, PAST, type Route, routeOf } from "./plan";
 import { ROUTE } from "./route";
-import { world } from "./shaders";
-import { Surface } from "./surface";
+import { createScene, fitZone, releaseStage, type Stage, Surface as Backing, takeStage } from "./surface";
 import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
 
 const CLOSEST = Math.log(4);
@@ -36,7 +33,7 @@ export interface Calls {
   onAsk(thread: number, at: { x: number; y: number }): void;
 }
 export interface Space {
-  set(model: Model): void;
+  set(model: Model, known?: boolean): void;
   say(say: Say): void;
   /** Goes to a thread, or with null back to all. */
   focus(id: number | null): void;
@@ -44,18 +41,23 @@ export interface Space {
   theme(dark: boolean): void;
   /** How many pictures were drawn. */
   frames(): number;
-  stop(): void;
+  stop(switching?: boolean): void;
 }
 
 /** Throws where nothing can be drawn in 3D, and then leaves nothing behind. */
 export function mountSpace(host: HTMLElement, calls: Calls): Space {
   const ends: (() => void)[] = [];
+  const meshes: (() => void)[] = [];
+  const stage = takeStage();
   /** Gives back all that was made, the last first. */
-  const stop = () => {
+  const stop = (switching = false) => {
+    if (!ends.length) return;
     for (const end of ends.splice(0).reverse()) end();
+    host.replaceChildren();
+    releaseStage(stage, switching, () => meshes.forEach((end) => end()));
   };
   try {
-    return { ...build(host, calls, (end) => ends.push(end)), stop };
+    return { ...build(host, calls, stage, (end, mesh) => (mesh ? meshes : ends).push(end)), stop };
   } catch (e) {
     stop();
     throw e;
@@ -63,31 +65,23 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
 }
 
 /** `later`: how to give back what was just made. */
-function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void): Omit<Space, "stop"> {
-  const renderer = new WebGLRenderer({ antialias: true });
-  later(() => {
-    renderer.dispose();
-    renderer.forceContextLoss();
-    host.replaceChildren();
-  });
+function build(
+  host: HTMLElement,
+  calls: Calls,
+  { renderer, env }: Stage,
+  later: (end: () => void, mesh?: boolean) => void,
+): Omit<Space, "stop"> {
+  later(() => renderer.renderLists.dispose());
   const lines = document.createElement("canvas");
   const pen = lines.getContext("2d")!;
   renderer.domElement.className = "space-picture";
   lines.className = "space-lines";
   host.append(renderer.domElement, lines);
   const names = new Names(host);
-  const env = reflections(renderer);
-  later(() => env.dispose());
-  const scene = new Scene();
-  const [sky, sun] = [new HemisphereLight("#fff", "#777"), new DirectionalLight("#fff")];
-  sun.position.set(-420, 900, 260);
-  const ground = world();
-  later(() => ground.material.dispose());
-  const far = new Color();
-  scene.background = far;
-  scene.add(sky, sun, sun.target, ground);
+  const { scene, sky, sun, ground, far } = createScene();
+  later(() => ground.material.dispose(), true);
   const things = new Things(scene, env.texture);
-  later(() => things.dispose());
+  later(() => things.dispose(), true);
 
   const size = { w: 0, h: 0 };
   const eye = new Eye(size);
@@ -97,6 +91,7 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   const apart = { whole: 1, alone: 0 };
   let { dark, say } = calls;
   let model: Model | null = null;
+  let preview = false;
   let maps: Maps = new Map();
   /** What the words at the edges take from the map of each thread. */
   let edges = new Map<number, { top: number; low: number }>();
@@ -118,6 +113,7 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   let mode: "follow" | "out" | "free" = "follow";
   let hovered: Thing | null = null;
   let frames = 0;
+  let primed = false;
 
   const live = () => [...things.threads.values()].filter((h) => h.live);
   const focused = (): Thread | null => {
@@ -128,17 +124,39 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   // ------------------------------------------------------------------------------------------------- the picture
 
   let dirty = false;
+  /** Everything besides breathing sleepers has come to rest: only they need to be drawn. */
+  let quiet = false;
   const loop = new Loop((seconds) => draw(seconds));
   later(() => loop.hide());
   function wake() {
     dirty = true;
+    quiet = false;
     loop.ask();
+  }
+  function breatheOnly(seconds: number) {
+    tick(seconds);
+    things.breathe();
+    renderer.render(scene, eye.cam);
+    if (moving() || dirty) {
+      quiet = false;
+      loop.ask();
+    } else if (drifting()) loop.slow();
+    else quiet = false;
+  }
+  function primePlots(zones: Thread[]) {
+    if (primed) return;
+    const plot = zones.find((h) => h.plot.steps.size)?.plot;
+    if (!plot) return;
+    primed = true;
+    if (!plot.g.visible) renderer.compile(plot.g, eye.cam, scene);
   }
   /** `whole`: the words are there at once too. */
   function draw(seconds: number, whole = false) {
     if (!model || !loop.shown) return;
-    dirty = false;
     frames++;
+    if (quiet && !dirty && !whole) return breatheOnly(seconds);
+    dirty = false;
+    quiet = false;
     const done = [...held.keys()].filter((id) => !things.busy(id));
     for (const id of done) held.delete(id);
     if (done.length) put3d(false);
@@ -147,6 +165,9 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
     renderer.render(scene, eye.cam);
     pen.clearRect(0, 0, size.w, size.h);
     const zones = live();
+    // The overview hides the tasks. Start compiling their shared shaders
+    // while it is on screen, before the first flight into a thread.
+    primePlots(zones);
     const middle = () => zones.reduce((a, b) => (off(b) < off(a) ? b : a));
     const titled =
       n.focus ??
@@ -160,6 +181,10 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
     if (whole) instantly(words);
     else words();
     if (moving() || dirty) loop.ask();
+    else if (drifting()) {
+      quiet = true;
+      loop.slow();
+    }
   }
   const off = (h: Thread) => Math.hypot(h.x - view.x, h.z - view.z);
 
@@ -214,15 +239,7 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   function refit() {
     const zones = live();
     if (!zones.length || !size.w) return;
-    for (const h of zones) {
-      const { k, x, z } = h.to;
-      const { plan } = h.plot;
-      const { top, low } = edges.get(h.id)!;
-      // (a low panel shows from what there is to do now to the goal)
-      const d = plan.low ? plan.front + plan.d / 2 : plan.d;
-      const at = { x, z: z + ((d - plan.d) / 2) * k, w: plan.w * k, d: d * k };
-      h.fit = fit(probe, [at], size, Math.log(LARGEST / k), [MARGIN, top, MARGIN, low]);
-    }
+    for (const h of zones) fitZone(probe, h, edges.get(h.id), size);
     all = zones.length === 1 ? zones[0].fit : lot?.view;
     aim();
   }
@@ -485,22 +502,15 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
     if (first) settle();
     else wake();
   }
-  const surface = new Surface(renderer, lines, pen);
-  later(() => surface.cancel());
+  const backing = new Backing(renderer, lines, pen);
+  later(() => backing.cancel());
 
   function refitFast() {
     const zones = live();
     if (!zones.length || !size.w) return;
     const target = focused() ?? (zones.length === 1 ? zones[0] : null);
     if (target) {
-      const { k, x, z } = target.to;
-      const { plan } = target.plot;
-      const edge = edges.get(target.id);
-      if (edge) {
-        const d = plan.low ? plan.front + plan.d / 2 : plan.d;
-        const at = { x, z: z + ((d - plan.d) / 2) * k, w: plan.w * k, d: d * k };
-        target.fit = fit(probe, [at], size, Math.log(LARGEST / k), [MARGIN, edge.top, MARGIN, edge.low]);
-      }
+      fitZone(probe, target, edges.get(target.id), size);
       if (zones.length === 1) all = target.fit;
     }
     const to = mode === "free" ? undefined : (focused()?.fit ?? all);
@@ -512,12 +522,13 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   function layoutForSize(w: number, h: number, back: boolean) {
     names.measure();
     if (!model) {
-      Object.assign(surface.settled, { w, h });
+      Object.assign(backing.settled, { w, h });
       return;
     }
     const turn = aspect ? w / h / aspect : 1;
-    const same = !!surface.settled.w && w === surface.settled.w;
-    const other = !surface.settled.w || surface.settled.w < SLIM !== w < SLIM || turn > 1.6 || turn < 1 / 1.6;
+    // (the list below gets a line more or less just when something moves here: that goes on)
+    const same = !!backing.settled.w && w === backing.settled.w;
+    const other = !backing.settled.w || backing.settled.w < SLIM !== w < SLIM || turn > 1.6 || turn < 1 / 1.6;
     if (other) {
       aspect = w / h;
       edges = new Map();
@@ -525,23 +536,30 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
       maps = new Map();
       held.clear();
     }
-    Object.assign(surface.settled, { w, h });
+    Object.assign(backing.settled, { w, h });
     shape = "";
     if (back) {
       held.clear();
       instantly(() => put3d(true));
     } else put3d(other || !same);
+    dirty = true;
+    quiet = false;
     draw(0, back);
   }
+  const redraw = () => {
+    dirty = true;
+    quiet = false;
+    draw(0, false);
+  };
   function finishResize() {
     if (!loop.shown || !size.w || !size.h) return;
-    surface.fit(size.w, size.h, Math.min(2, devicePixelRatio), () => draw(0, false));
+    backing.fit(size.w, size.h, Math.min(2, devicePixelRatio), redraw);
     layoutForSize(size.w, size.h, false);
   }
   function resize(rw?: number, rh?: number) {
     const [w, h] = rw !== undefined && rh !== undefined ? [rw, rh] : [host.clientWidth, host.clientHeight];
-    if (!w || !h) {
-      surface.cancel();
+    if (!w || !h || document.hidden) {
+      backing.cancel();
       // (`size` stays: a panel that comes back as it was keeps its arrangement)
       loop.hide();
       hovered = null;
@@ -549,18 +567,20 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
     }
     const back = !loop.shown;
     const ratio = Math.min(2, devicePixelRatio);
-    if (!back && surface.exact && w === size.w && h === size.h && surface.matches(w, h, ratio)) return;
+    // The observer's initial notification follows the first synchronous draw.
+    // Resizing the canvas to itself clears it and repeats the whole layout.
+    if (!back && backing.exact && w === size.w && h === size.h && backing.matches(w, h, ratio)) return;
     loop.show();
     Object.assign(size, { w, h });
-    if (model && lot && !back && surface.settled.w) {
-      surface.fit(w, h, ratio);
+    if (model && lot && !back && backing.settled.w) {
+      backing.fit(w, h, ratio);
       refitFast();
-      draw(0, false);
-      surface.schedule(finishResize);
+      redraw();
+      backing.schedule(finishResize);
       return;
     }
-    surface.cancel();
-    surface.fit(w, h, ratio, () => draw(0, false));
+    backing.cancel();
+    backing.fit(w, h, ratio, redraw);
     layoutForSize(w, h, back);
   }
   function light() {
@@ -575,23 +595,45 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   }
   light();
   const watch = new ResizeObserver((entries) => {
-    const box = entries[entries.length - 1]?.contentRect;
+    const box = entries?.[entries.length - 1]?.contentRect;
     resize(box ? Math.round(box.width) : undefined, box ? Math.round(box.height) : undefined);
   });
   later(() => watch.disconnect());
   watch.observe(host);
+  const motion = new MutationObserver(wake);
+  motion.observe(document.documentElement, { attributeFilter: ["data-motion"] });
+  later(() => motion.disconnect());
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) loop.hide();
+      else if (host.clientWidth && host.clientHeight) resize();
+    },
+    { signal: over.signal },
+  );
   resize();
 
   return {
-    set(next) {
-      const first = !model?.zones.length;
-      model = next;
+    set(next, known = true) {
+      // On a cold switch the thread names and goals are already available.
+      // Show them once, without guessing who is at work, until both reads finish.
+      if (model === next || (!known && (model || !next.zones.length))) return;
+      const first = !model?.zones.length || preview;
+      if (preview) {
+        // The completed office gets the same layout as a warm visit.
+        kept = fresh();
+        maps.clear();
+        shape = "";
+      }
+      preview = !known;
+      model = known ? next : { ...next, zones: next.zones.map((z) => ({ ...z, people: [], front: [] })) };
       if (!loop.shown) return;
       for (const zone of next.zones) {
         const map = maps.get(zone.id);
         if (map && things.glad(zone).length) held.set(zone.id, map.route);
       }
       put3d(first);
+      if (first) draw(0, true);
     },
     say(next) {
       say = next;
