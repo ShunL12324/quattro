@@ -88,7 +88,10 @@ export function DetailPage({
         ...document.querySelectorAll<HTMLElement>('.side-dock [aria-current="true"], .side-dock [aria-current="page"]'),
       ].find((el) => el.getClientRects().length > 0);
       const back = under ?? row ?? before;
-      requestAnimationFrame(() => back?.isConnected && back.focus({ preventScroll: true }));
+      requestAnimationFrame(() => {
+        const at = document.activeElement;
+        if (back?.isConnected && (!at || at === document.body)) back.focus({ preventScroll: true });
+      });
     };
   }, [shows]);
   useLayoutEffect(() => {
