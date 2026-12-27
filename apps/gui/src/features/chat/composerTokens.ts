@@ -1,6 +1,20 @@
 // Draft token rules shared across the composer: mirror highlighting, completion triggers,
-// wake-target mentions, and whole-mention backspace deletion.
+// completion matching, wake-target mentions, and whole-mention backspace deletion.
+import type { Card } from "../../lib/api";
+import { titleMatches } from "../../lib/format";
+import type { Teammate } from "../../lib/store";
 import { codeParts } from "./tokenize";
+
+export interface PickerMenu {
+  kind: "@" | "#";
+  q: string;
+  start: number;
+  sel: number;
+}
+
+export type PickerEntry =
+  | { kind: "@"; key: string; word: string; member: Teammate }
+  | { kind: "#"; key: string; word: string; card: Card };
 
 const esc = (t: string) => t.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 
@@ -73,4 +87,30 @@ export function mentionBackspaceStart(
   const m = /(^|[^\w/])@([a-zA-Z][\w-]*) ?$/.exec(before);
   if (!m || !canonicalName(m[2])) return null;
   return before.length - m[0].length + m[1].length;
+}
+
+/** Matches `@mention` members (plus `@all`) or open `#card` items for the completion picker. */
+export function matchPickerEntries(
+  menu: PickerMenu | null,
+  members: Teammate[],
+  cards: Card[],
+  everyoneRole: string,
+): PickerEntry[] {
+  if (!menu) return [];
+  if (menu.kind === "@") {
+    return [...members, { name: "all", role: everyoneRole, id: -1 } as unknown as Teammate]
+      // (a title finds everyone who has it; what goes into the text is the member's own name)
+      .filter((m) => m.name.toLowerCase().includes(menu.q) || titleMatches(m, menu.q))
+      .sort((a, b) => Number(b.name.toLowerCase().startsWith(menu.q)) - Number(a.name.toLowerCase().startsWith(menu.q)))
+      .map((member) => ({ kind: "@" as const, key: member.name, word: member.name, member }));
+  }
+  const byCardId = /^(?:card-?)?\d*$/.test(menu.q);
+  return cards
+    .filter(
+      (c) =>
+        c.status !== "done" &&
+        ((byCardId && String(c.id).startsWith(menu.q.replace(/^card-?/, ""))) ||
+          c.title.toLowerCase().includes(menu.q)),
+    )
+    .map((card) => ({ kind: "#" as const, key: String(card.id), word: String(card.id), card }));
 }
