@@ -1293,24 +1293,25 @@ fn media_of(g: &Group, ms: &[Message]) -> Vec<PathBuf> {
 
 /// Sends what was held back for the channel (decisions already answered are left out), as one
 /// push per group: this computer's groups first, then those on paired computers. Returns how
-/// many messages were held.
+/// many messages there were to send (a line about files that did not come is one too): with none,
+/// the boss heard nothing.
 async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
     let cid = ch.id();
     let _one = app.im.flushing.lock().await;
-    {
+    let told = {
         let _guard = app.im.send_lock.lock().await;
-        if let Err(e) = tell_unsent(app, ch).await {
+        tell_unsent(app, ch).await.unwrap_or_else(|e| {
             eprintln!("quattro: {cid}: {e:#}");
-        }
-    }
+            false
+        })
+    };
     // (a held push leaves the outbox once it went out, or is no longer to send: one the channel
     // refuses again, or a failure on the way, keeps it and every one after it for next time)
     let held = app.db().outbox(cid)?;
     let held_there = app.db().outbox_remote(cid)?;
     if held.is_empty() && held_there.is_empty() {
-        return Ok(0);
+        return Ok(usize::from(told));
     }
-    let n = held.len() + held_there.len();
     let w = Words::new(&app.db().channel_state(cid)?.lang);
     let mut by_group: Vec<(i64, Vec<(i64, Message)>)> = vec![];
     let mut gone = vec![];
@@ -1329,6 +1330,25 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         }
     }
     app.db().outbox_remove(&gone)?;
+    // groups on paired computers: a decision answered there meanwhile is left out (when it can tell)
+    let mut there: Vec<(RemoteFocus, Vec<(i64, Message)>)> = vec![];
+    let mut gone = vec![];
+    for (entry, f, m) in held_there {
+        if m.kind == "ask"
+            && let Some(api) = remote::api(app, f.host)
+            && let Ok(open) = api.get::<Vec<Message>>(&format!("/groups/{}/asks", f.group)).await
+            && !open.iter().any(|a| a.id == m.id)
+        {
+            gone.push(entry);
+            continue;
+        }
+        match there.iter_mut().find(|(g, _)| g.host == f.host && g.group == f.group) {
+            Some((_, list)) => list.push((entry, m)),
+            None => there.push((f, vec![(entry, m)])),
+        }
+    }
+    app.db().outbox_remote_remove(&gone)?;
+    let n = by_group.iter().map(|(_, l)| l.len()).sum::<usize>() + there.iter().map(|(_, l)| l.len()).sum::<usize>();
     let mut first = true;
     for (gid, list) in by_group {
         let g = app.db().group(gid)?;
@@ -1352,24 +1372,6 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         msgs.iter().for_each(|m| threads::note(app, ch, Who::Lead, &from, Some(m.id), &text, None));
         app.db().outbox_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
     }
-    // groups on paired computers: a decision answered there meanwhile is left out (when it can tell)
-    let mut there: Vec<(RemoteFocus, Vec<(i64, Message)>)> = vec![];
-    let mut gone = vec![];
-    for (entry, f, m) in held_there {
-        if m.kind == "ask"
-            && let Some(api) = remote::api(app, f.host)
-            && let Ok(open) = api.get::<Vec<Message>>(&format!("/groups/{}/asks", f.group)).await
-            && !open.iter().any(|a| a.id == m.id)
-        {
-            gone.push(entry);
-            continue;
-        }
-        match there.iter_mut().find(|(g, _)| g.host == f.host && g.group == f.group) {
-            Some((_, list)) => list.push((entry, m)),
-            None => there.push((f, vec![(entry, m)])),
-        }
-    }
-    app.db().outbox_remote_remove(&gone)?;
     for (f, list) in there {
         let st = app.db().channel_state(cid)?;
         let mut parts = vec![];
@@ -1390,7 +1392,7 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         app.db().outbox_remote_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
     }
     emit_status(app);
-    Ok(n)
+    Ok(n.max(usize::from(told)))
 }
 
 // ---------------------------------------------------------------- for the lead's prompt
@@ -1634,6 +1636,53 @@ pub(super) mod tests {
         app.db().save_channel_state(&st).unwrap();
         flush(&app, &ch).await.unwrap();
         assert_eq!(sent(), ["Could not be sent here: charlie.txt. See it in the Quattro app."]);
+    }
+
+    /// "." counts what goes out, not a question answered meanwhile; with nothing else held, it says so.
+    #[tokio::test]
+    async fn a_dot_counts_what_goes_out() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let hold = |g: i64, ask: bool| {
+            let db = app.db();
+            let extra = MessageExtra { ask, ..Default::default() };
+            let kind = if ask { "ask" } else { "chat" };
+            let m = db.insert_message(g, "lead", "held", &[], kind, &extra).unwrap();
+            db.outbox_add("wechat", g, m.id).unwrap();
+            m.id
+        };
+        let g = {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            st.lang = "en".into();
+            db.save_channel_state(&st).unwrap();
+            db.create_group("work", &home.path().to_string_lossy()).unwrap().id
+        };
+        let answered = || {
+            let ask = hold(g, true);
+            app.post(g, BOSS, "yes", &MessageExtra { reply_to: Some(ask), ..Default::default() }).unwrap();
+            assert!(app.db().open_asks(g).unwrap().is_empty());
+        };
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
+        let dot = async |id: &str| {
+            let m = Inbound { id: id.into(), from: "boss".into(), text: ".".into(), ..Default::default() };
+            receive(&app, &ch, m).await.unwrap();
+            std::mem::take(&mut *ch.sent.lock().unwrap())
+        };
+        answered();
+        assert_eq!(dot("1").await, ["Nothing held back."]);
+        answered();
+        hold(g, false);
+        let sent = dot("2").await;
+        assert!(sent.len() == 1 && sent[0].starts_with("📬 1 held message(s)"), "{sent:?}");
+        // files that did not come: that line is the answer
+        app.db().set_im_unsent("wechat", &["a.txt".into()]).unwrap();
+        assert_eq!(dot("3").await, ["Could not be sent here: a.txt. See it in the Quattro app."]);
     }
 
     /// While the login is expired a push waits, and goes out once with the next login; after a
@@ -1917,6 +1966,15 @@ pub(super) mod tests {
             assert!(host.db().open_asks(1).unwrap().is_empty(), "answered");
             let answer = host.db().last_boss_message(1).unwrap().unwrap();
             assert_eq!(answer.answer.map(|a| (a.ask, a.choice)), Some((asked.id, "B".into())));
+
+            // held here, but answered there: nothing to send, and "." says so
+            {
+                let db = guest.db();
+                let f = db.channel_state("wechat").unwrap().focus_remote.unwrap();
+                db.outbox_remote_add("wechat", &f, &asked).unwrap();
+            }
+            say(".").await;
+            assert_eq!(last(), "Nothing held back.");
 
             // the same held push coming twice while the first is on its way is pushed once
             let api = crate::remote::guest::hosts(&guest).into_iter().find_map(|(_, _, a)| a).unwrap();
