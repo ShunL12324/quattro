@@ -129,6 +129,8 @@ fn staged(tree: &Path) -> bool {
 /// keeps the folder registered, so the same command can finish the job.
 #[cfg(windows)]
 fn empty_staged(tree: &Path) -> Result<()> {
+    use std::os::windows::fs::FileTypeExt;
+
     let mut failed = None;
     for attempt in 0..5u32 {
         if attempt > 0 {
@@ -141,7 +143,11 @@ fn empty_staged(tree: &Path) -> Result<()> {
                 continue;
             }
             let path = entry.path();
-            let removed = if entry.file_type()?.is_file() {
+            let kind = entry.file_type()?;
+            let removed = if kind.is_symlink_file() {
+                // Changing permissions through a link would affect its target.
+                std::fs::remove_file(&path)
+            } else if kind.is_file() {
                 std::fs::remove_file(&path).or_else(|e| {
                     // a read-only file: writable first
                     let mut perms = std::fs::metadata(&path)?.permissions();
@@ -491,6 +497,27 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn staged_cleanup_removes_file_links_and_keeps_the_target() {
+        let home = tempfile::tempdir().unwrap();
+        let tree = home.path().join("staged");
+        std::fs::create_dir(&tree).unwrap();
+        let target = home.path().join("outside");
+        std::fs::write(&target, b"keep").unwrap();
+        let link = tree.join("file-link");
+        match std::os::windows::fs::symlink_file(&target, &link) {
+            Err(e) if e.raw_os_error() == Some(1314) => {
+                eprintln!("Skipping symlink creation: this Windows account lacks the privilege");
+                return;
+            }
+            result => result.unwrap(),
+        }
+        empty_staged(&tree).unwrap();
+        assert!(std::fs::read_dir(&tree).unwrap().next().is_none());
+        assert_eq!(std::fs::read(target).unwrap(), b"keep");
     }
 
     #[test]
