@@ -95,7 +95,7 @@ export const errorText = (e: unknown): string => {
 export const unreachable = (e: unknown): boolean => e instanceof TypeError;
 
 /** A change the daemon could not take because it was unreachable, said in the app's language. */
-export const unreachableError = () =>
+const unreachableError = () =>
   new ApiError("daemon_unreachable", {}, "Can't reach the daemon; it is reconnecting. Try again in a moment.");
 
 /** How soon a lost event stream is opened again, at the daemon's current address. */
