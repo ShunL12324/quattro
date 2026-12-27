@@ -16,7 +16,7 @@ pub(super) fn live(session: &str) -> Option<Live> {
     let dir = config_dir().join("sessions");
     for entry in std::fs::read_dir(&dir).ok()?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.ends_with(".json") || !name.trim_end_matches(".json").chars().all(|c| c.is_ascii_digit()) {
+        if !name.strip_suffix(".json").is_some_and(|pid| pid.chars().all(|c| c.is_ascii_digit())) {
             continue;
         }
         let Some(v) = std::fs::read_to_string(entry.path()).ok().and_then(|t| parse_json(&t)) else { continue };
