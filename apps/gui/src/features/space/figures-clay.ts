@@ -50,64 +50,79 @@ const both =
 const CELL = 0.027;
 const LOW = [-0.62, -0.5, -0.5] as const;
 const N = [46, 45, 38] as const;
+const [NX, NY, NZ] = N.map((n) => n + 1);
 const BLOCK = 5;
+const at = (i: number, j: number, k: number) => i + NX * (j + NY * k);
 
-/** The surface of a shape. */
-export function surface(f: Clay): BufferGeometry {
-  const [nx, ny, nz] = N.map((n) => n + 1);
-  const at = (i: number, j: number, k: number) => i + nx * (j + ny * k);
-  const d = new Float32Array(nx * ny * nz).fill(1);
+function sampleBlock(f: Clay, d: Float32Array, [i, j, k]: Spot, reach: number) {
+  const h = BLOCK / 2;
+  const mid = f(LOW[0] + (i + h) * CELL, LOW[1] + (j + h) * CELL, LOW[2] + (k + h) * CELL);
+  const near = Math.abs(mid) < reach;
+  const cEnd = Math.min(NZ, k + BLOCK);
+  const bEnd = Math.min(NY, j + BLOCK);
+  const aEnd = Math.min(NX, i + BLOCK);
+  for (let c = k; c < cEnd; c++)
+    for (let b = j; b < bEnd; b++)
+      for (let a = i; a < aEnd; a++)
+        d[at(a, b, c)] = near ? f(LOW[0] + a * CELL, LOW[1] + b * CELL, LOW[2] + c * CELL) : mid;
+}
+
+function sampleField(f: Clay): Float32Array {
+  const d = new Float32Array(NX * NY * NZ).fill(1);
   // (most of the room is far from it: a block is only looked at closely when the surface can be in it)
   const reach = CELL * BLOCK * 1.6;
-  for (let k = 0; k < nz; k += BLOCK)
-    for (let j = 0; j < ny; j += BLOCK)
-      for (let i = 0; i < nx; i += BLOCK) {
-        const h = BLOCK / 2;
-        const mid = f(LOW[0] + (i + h) * CELL, LOW[1] + (j + h) * CELL, LOW[2] + (k + h) * CELL);
-        const near = Math.abs(mid) < reach;
-        for (let c = k; c < Math.min(nz, k + BLOCK); c++)
-          for (let b = j; b < Math.min(ny, j + BLOCK); b++)
-            for (let a = i; a < Math.min(nx, i + BLOCK); a++)
-              d[at(a, b, c)] = near ? f(LOW[0] + a * CELL, LOW[1] + b * CELL, LOW[2] + c * CELL) : mid;
-      }
+  for (let k = 0; k < NZ; k += BLOCK)
+    for (let j = 0; j < NY; j += BLOCK) for (let i = 0; i < NX; i += BLOCK) sampleBlock(f, d, [i, j, k], reach);
+  return d;
+}
 
+function cellVertex(d: Float32Array, v: Float32Array, [i, j, k]: Spot): Spot | null {
+  let inside = 0;
+  for (let c = 0; c < 8; c++) {
+    v[c] = d[at(i + (c & 1), j + ((c >> 1) & 1), k + (c >> 2))];
+    if (v[c] < 0) inside++;
+  }
+  if (!inside || inside === 8) return null;
+  let [x, y, z, n] = [0, 0, 0, 0];
+  for (let c = 0; c < 8; c++)
+    for (const bit of [1, 2, 4]) {
+      const e = c | bit;
+      if (e === c || v[c] < 0 === v[e] < 0) continue;
+      const t = v[c] / (v[c] - v[e]);
+      x += (c & 1) + (bit === 1 ? t : 0);
+      y += ((c >> 1) & 1) + (bit === 2 ? t : 0);
+      z += (c >> 2) + (bit === 4 ? t : 0);
+      n++;
+    }
+  return [LOW[0] + (i + x / n) * CELL, LOW[1] + (j + y / n) * CELL, LOW[2] + (k + z / n) * CELL];
+}
+
+function sampleVertices(d: Float32Array): { points: number[]; own: Int32Array } {
   // one point in every cell the surface goes through, in the middle of where it cuts the edges
   const points: number[] = [];
-  const own = new Int32Array(nx * ny * nz).fill(-1);
+  const own = new Int32Array(NX * NY * NZ).fill(-1);
   const v = new Float32Array(8);
-  for (let k = 0; k < nz - 1; k++)
-    for (let j = 0; j < ny - 1; j++)
-      for (let i = 0; i < nx - 1; i++) {
-        let inside = 0;
-        for (let c = 0; c < 8; c++) {
-          v[c] = d[at(i + (c & 1), j + ((c >> 1) & 1), k + (c >> 2))];
-          if (v[c] < 0) inside++;
-        }
-        if (!inside || inside === 8) continue;
-        let [x, y, z, n] = [0, 0, 0, 0];
-        for (let c = 0; c < 8; c++)
-          for (const bit of [1, 2, 4]) {
-            const e = c | bit;
-            if (e === c || v[c] < 0 === v[e] < 0) continue;
-            const t = v[c] / (v[c] - v[e]);
-            x += (c & 1) + (bit === 1 ? t : 0);
-            y += ((c >> 1) & 1) + (bit === 2 ? t : 0);
-            z += (c >> 2) + (bit === 4 ? t : 0);
-            n++;
-          }
+  for (let k = 0; k < NZ - 1; k++)
+    for (let j = 0; j < NY - 1; j++)
+      for (let i = 0; i < NX - 1; i++) {
+        const pt = cellVertex(d, v, [i, j, k]);
+        if (!pt) continue;
         own[at(i, j, k)] = points.length / 3;
-        points.push(LOW[0] + (i + x / n) * CELL, LOW[1] + (j + y / n) * CELL, LOW[2] + (k + z / n) * CELL);
+        points.push(pt[0], pt[1], pt[2]);
       }
+  return { points, own };
+}
 
+function emitFaces(d: Float32Array, own: Int32Array): number[] {
   const index: number[] = [];
   const face = (a: number, b: number, c: number, e: number, out: boolean) => {
     if (a < 0 || b < 0 || c < 0 || e < 0) return;
     if (out) index.push(a, b, c, a, c, e);
     else index.push(a, c, b, a, e, c);
   };
-  for (let k = 1; k < nz - 1; k++)
-    for (let j = 1; j < ny - 1; j++)
-      for (let i = 1; i < nx - 1; i++) {
+  for (let k = 1; k < NZ - 1; k++)
+    for (let j = 1; j < NY - 1; j++)
+      for (let i = 1; i < NX - 1; i++) {
         const here = d[at(i, j, k)] < 0;
         if (here !== d[at(i + 1, j, k)] < 0)
           face(own[at(i, j - 1, k - 1)], own[at(i, j, k - 1)], own[at(i, j, k)], own[at(i, j - 1, k)], here);
@@ -116,8 +131,10 @@ export function surface(f: Clay): BufferGeometry {
         if (here !== d[at(i, j, k + 1)] < 0)
           face(own[at(i - 1, j - 1, k)], own[at(i, j - 1, k)], own[at(i, j, k)], own[at(i - 1, j, k)], here);
       }
+  return index;
+}
 
-  const position = new Float32Array(points);
+function computeNormals(f: Clay, points: number[]): Float32Array {
   const normal = new Float32Array(points.length);
   const e = 0.006;
   for (let p = 0; p < points.length; p += 3) {
@@ -126,9 +143,17 @@ export function surface(f: Clay): BufferGeometry {
     const l = Math.hypot(...g) || 1;
     for (let c = 0; c < 3; c++) normal[p + c] = g[c] / l;
   }
+  return normal;
+}
+
+/** The surface of a shape. */
+export function surface(f: Clay): BufferGeometry {
+  const d = sampleField(f);
+  const { points, own } = sampleVertices(d);
+  const index = emitFaces(d, own);
   const g = new BufferGeometry();
-  g.setAttribute("position", new BufferAttribute(position, 3));
-  g.setAttribute("normal", new BufferAttribute(normal, 3));
+  g.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
+  g.setAttribute("normal", new BufferAttribute(computeNormals(f, points), 3));
   return g.setIndex(index);
 }
 
