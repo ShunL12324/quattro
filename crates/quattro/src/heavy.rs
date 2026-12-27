@@ -282,7 +282,7 @@ pub fn end_of(home: &Path, group: &str, member: &str) -> Vec<String> {
         let theirs: Vec<Ticket> = all.into_iter().filter(|t| t.group == group && t.member == member).collect();
         let pids: Vec<u32> = theirs.iter().flat_map(|t| t.processes.iter().map(|p| p.0)).collect();
         if !pids.is_empty() {
-            crate::leftovers::end_trees(&crate::leftovers::processes(), &pids);
+            crate::leftovers::end_trees(&crate::leftovers::processes(home), &pids);
         }
         Ok(theirs.into_iter().map(|t| t.what).collect())
     });

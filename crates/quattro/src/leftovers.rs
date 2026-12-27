@@ -5,7 +5,9 @@
 //! A member's processes are found by the environment every tool command it runs carries
 //! (`QUATTRO_GROUP`, `QUATTRO_MEMBER`, scheduler::execute): children inherit it, also ones that
 //! detach, and it survives sessions that are not the daemon's children (`claude --bg`, a shared
-//! Codex app-server). What the engine itself keeps for the session (its MCP servers, its shells)
+//! Codex app-server). Another Quattro on this computer (a test daemon) may have the same project
+//! number and member names, so they also carry whose they are ([`ENV`]): the scan tags only this
+//! Quattro's. What the engine itself keeps for the session (its MCP servers, its shells)
 //! is not a leftover: a process counts only when a shell stands between it and the session, or
 //! when whatever started it is gone (it was detached).
 //!
@@ -25,6 +27,35 @@ const MIN_AGE_SECS: u64 = 5;
 /// A command line is shown up to this many characters.
 const MAX_CMD: usize = 200;
 
+/// Which Quattro a member's processes belong to: its home. A variable of its own, because a member
+/// sets `QUATTRO_HOME` to another folder for its tests, and what runs then is still the member's.
+pub const ENV: &str = "QUATTRO_OWNER";
+
+/// The value of [`ENV`] for a home: the same however the path is written.
+pub fn owner(home: &Path) -> String {
+    let full = home.canonicalize().or_else(|_| std::path::absolute(home)).unwrap_or_else(|_| home.to_path_buf());
+    full.to_string_lossy().into_owned()
+}
+
+/// Whose an environment is: `(group id, member)` of the Quattro `ours` ([`owner`]). Sessions from
+/// before [`ENV`] outlive an update: of theirs, `QUATTRO_HOME` says it. Where neither is set nobody
+/// knows, and it is not ours: what counts as ours may be ended.
+fn tag_of<'a>(env: impl Iterator<Item = std::borrow::Cow<'a, str>>, ours: &str) -> Option<(i64, String)> {
+    let (mut group, mut member, mut whose, mut home) = (None, None, None, None);
+    for e in env {
+        match e.split_once('=') {
+            Some(("QUATTRO_GROUP", v)) => group = v.parse::<i64>().ok(),
+            Some(("QUATTRO_MEMBER", v)) => member = Some(v.to_string()),
+            Some((ENV, v)) => whose = Some(v.to_string()),
+            Some(("QUATTRO_HOME", v)) => home = Some(v.to_string()),
+            _ => {}
+        }
+    }
+    let tag = group.zip(member)?;
+    let whose = whose.or_else(|| home.map(|h| owner(Path::new(&h))))?;
+    (whose == ours).then_some(tag)
+}
+
 /// A process as the scan sees it.
 #[derive(Clone, Debug)]
 pub struct Proc {
@@ -37,7 +68,7 @@ pub struct Proc {
     pub cmd: String,
     /// The program and its subcommand (`cargo build`): no options, no full paths ([`brief`]).
     pub brief: String,
-    /// `(group id, member)` from its environment.
+    /// `(group id, member)` from its environment; none for another Quattro's.
     pub tag: Option<(i64, String)>,
     /// Its environment could be read. Git Bash's own programs (a forked bash, its `sleep`) keep
     /// theirs where Windows does not show it, and another user's processes show none.
@@ -141,8 +172,9 @@ pub fn describe_item(i: &Item) -> String {
     format!("{}{place}{undo}", i.what)
 }
 
-/// Every process with its tag. Reads each process's environment (same user only; others have none).
-pub fn processes() -> Vec<Proc> {
+/// Every process, those of the members of the Quattro in `home` with their tag. Reads each process's environment (same user only; others have none).
+pub fn processes(home: &Path) -> Vec<Proc> {
+    let ours = owner(home);
     let mut sys = System::new();
     sys.refresh_processes_specifics(
         ProcessesToUpdate::All,
@@ -152,16 +184,6 @@ pub fn processes() -> Vec<Proc> {
     sys.processes()
         .values()
         .map(|p| {
-            let mut group = None;
-            let mut member = None;
-            for e in p.environ() {
-                let e = e.to_string_lossy();
-                if let Some(g) = e.strip_prefix("QUATTRO_GROUP=") {
-                    group = g.parse::<i64>().ok();
-                } else if let Some(m) = e.strip_prefix("QUATTRO_MEMBER=") {
-                    member = Some(m.to_string());
-                }
-            }
             let cmd: Vec<String> = p.cmd().iter().map(|c| c.to_string_lossy().into_owned()).collect();
             let name = base_name(&p.name().to_string_lossy());
             let brief = brief(&name, cmd.get(1..).unwrap_or_default());
@@ -178,7 +200,7 @@ pub fn processes() -> Vec<Proc> {
                 name,
                 cmd,
                 brief,
-                tag: group.zip(member),
+                tag: tag_of(p.environ().iter().map(|e| e.to_string_lossy()), &ours),
                 env_known: !p.environ().is_empty(),
             }
         })
@@ -302,8 +324,8 @@ fn left_behind(p: &Proc, by_pid: &HashMap<u32, &Proc>) -> bool {
 
 /// Ends a process and everything it started (children first). Only a process of this group's
 /// members that started when it was seen: never anything else that took its pid since.
-pub fn stop(group_id: i64, pid: u32) -> anyhow::Result<usize> {
-    let procs = processes();
+pub fn stop(home: &Path, group_id: i64, pid: u32) -> anyhow::Result<usize> {
+    let procs = processes(home);
     let target = procs
         .iter()
         .find(|p| p.pid == pid && p.tag.as_ref().is_some_and(|(g, _)| *g == group_id))
@@ -503,15 +525,24 @@ mod tests {
         assert_eq!(pids("tess"), [70, 71], "a test copy of the app is a leftover");
     }
 
-    /// The scan reads this process's own tag (run with QUATTRO_GROUP/QUATTRO_MEMBER set).
     #[test]
-    fn the_scan_reads_environments() {
-        let me = std::process::id();
-        let procs = processes();
-        let mine = procs.iter().find(|p| p.pid == me).expect("this process is listed");
-        let expected =
-            std::env::var("QUATTRO_GROUP").ok().and_then(|g| g.parse().ok()).zip(std::env::var("QUATTRO_MEMBER").ok());
-        assert_eq!(mine.tag, expected);
+    fn whose_a_process_is() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let ours = owner(a.path());
+        let of = |more: &[(&str, &str)]| {
+            let own = [("QUATTRO_GROUP", "2"), ("QUATTRO_MEMBER", "lead")];
+            let env: Vec<String> = own.iter().chain(more).map(|(k, v)| format!("{k}={v}")).collect();
+            tag_of(env.iter().map(|e| e.as_str().into()), &ours).is_some()
+        };
+        let (home_a, home_b) = (a.path().to_string_lossy(), b.path().to_string_lossy());
+        assert!(of(&[(ENV, &ours)]));
+        assert!(of(&[(ENV, &ours), ("QUATTRO_HOME", &home_b)]), "a member's test in a home of its own");
+        assert!(!of(&[(ENV, &owner(b.path())), ("QUATTRO_HOME", &home_a)]));
+        // from before the variable
+        assert!(of(&[("QUATTRO_HOME", &home_a)]));
+        assert!(of(&[("QUATTRO_HOME", &format!("{home_a}/"))]), "written another way");
+        assert!(!of(&[("QUATTRO_HOME", &home_b)]));
+        assert!(!of(&[]), "nobody knows");
     }
 
     #[test]
@@ -549,7 +580,7 @@ mod tests {
 fn leftovers_here() {
     let group = std::env::var("QUATTRO_PROBE_GROUP").ok().and_then(|g| g.parse().ok()).unwrap_or(1);
     let now = chrono::Utc::now().timestamp() as u64;
-    for (member, list) in found(&processes(), group, now) {
+    for (member, list) in found(&processes(&crate::home().unwrap()), group, now) {
         for f in list {
             println!("{member}: {} · {}", describe_proc(&f), f.cmd.chars().take(90).collect::<String>());
         }

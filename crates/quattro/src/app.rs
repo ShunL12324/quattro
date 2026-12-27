@@ -1413,7 +1413,7 @@ impl App {
     pub fn leftovers(&self, group_id: i64, member: Option<&str>) -> Result<Vec<crate::leftovers::Leftovers>> {
         use crate::leftovers::{Leftovers, found, processes, temp, temp_dir};
         let now = chrono::Utc::now().timestamp().max(0) as u64;
-        let procs = processes();
+        let procs = processes(&self.cfg.home);
         let mut by_member = self.by_current_name(group_id, found(&procs, group_id, now));
         let (rows, members) = {
             let db = self.db();
@@ -1557,7 +1557,7 @@ impl App {
             ("clear", Some(_)) => bail!("a running process is not cleared: `stop` it, or `keep` it with a reason"),
             ("stop", Some(pid)) => {
                 let f = found(pid)?;
-                let n = crate::leftovers::stop(group_id, f.pid)?;
+                let n = crate::leftovers::stop(&self.cfg.home, group_id, f.pid)?;
                 Ok(format!("stopped {} ({n} processes with what it started)", crate::leftovers::describe_proc(&f)))
             }
             ("stop", None) => bail!("only a process is stopped (p<PID>); a registered item is `clear`ed once removed"),
