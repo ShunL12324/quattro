@@ -16,7 +16,7 @@
     "resting": "Resting"
   },
   "waiting": {
-    "card": "Waiting on #{{card}} {{what}}",
+    "card": "Waiting for #{{card}} {{what}}",
     "other": "Waits for {{what}}",
     "wakeup": "Waits for a wake-up",
     "review": "Waiting for lead review",
