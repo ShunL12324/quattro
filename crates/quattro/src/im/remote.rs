@@ -18,12 +18,13 @@ use std::time::Duration;
 use anyhow::Result;
 use serde_json::{Value, json};
 
+use super::Target;
 use super::channel::Channel;
+use super::inbox::{Sent, option_letter, picks};
 use super::login::emit_status;
 use super::outbox::{MAX_MEDIA, Pushed, can_push, compose, send_with_media};
 use super::text::Words;
 use super::threads::{note, went_on};
-use super::{Sent, Target};
 use crate::app::App;
 use crate::model::{Member, Message};
 use crate::remote::guest::{self, HostApi};
@@ -162,8 +163,8 @@ pub(super) async fn deliver(
     }
     let mut choice = None;
     if about.is_none()
-        && super::option_letter(text).is_some()
-        && let Some((ask, letter, rest)) = super::picks(&open_asks(api, f.group).await?, reply, text)
+        && option_letter(text).is_some()
+        && let Some((ask, letter, rest)) = picks(&open_asks(api, f.group).await?, reply, text)
     {
         body["reply_to"] = json!(ask);
         body["choice"] = json!(letter);

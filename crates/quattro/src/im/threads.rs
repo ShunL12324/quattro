@@ -27,9 +27,10 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 use super::channel::{Channel, Inbound};
+use super::inbox::{Sent, deliver, fetch, focus, focused, keep_files, option_letter, preview, via};
 use super::outbox::{can_push, say};
 use super::text::Words;
-use super::{Sent, Target, deliver, focus, now_ms, option_letter, preview, remote};
+use super::{Target, now_ms, remote};
 use crate::app::App;
 use crate::model::{BOSS, Group, Message};
 use crate::store::{Asked, MessageExtra, RemoteFocus, Said, Who};
@@ -609,7 +610,7 @@ async fn go(
         // (why is said already)
         return if notes.is_empty() { Ok(()) } else { say(app, ch, &notes.join("\n")).await };
     }
-    let was = super::focused(app, ch.id())?.map(|p| p.place());
+    let was = focused(app, ch.id())?.map(|p| p.place());
     let project = project_of(app, at).await.unwrap_or_default();
     if let Some(project) = &project {
         focus(app, ch.id(), project)?;
@@ -668,7 +669,7 @@ async fn begin(
     };
     let rest = items.split_off(1);
     let Some(first) = items.first() else { return Ok(()) };
-    let files = super::fetch(app, ch, first, w).await?;
+    let files = fetch(app, ch, first, w).await?;
     let words = first.text.trim();
     if words.is_empty() && files.is_empty() {
         return Ok(()); // (that its files could not be had is said)
@@ -676,8 +677,8 @@ async fn begin(
     let begun: Result<(Target, Option<i64>)> = match project {
         Target::Here(g) => {
             let extra = MessageExtra {
-                attachments: super::keep_files(g, files)?,
-                meta: Some(super::via(ch, first)),
+                attachments: keep_files(g, files)?,
+                meta: Some(via(ch, first)),
                 ..MessageExtra::default()
             };
             app.begin_thread(g.id, "", None, words, &extra).map(|(g, m)| (Target::Here(g), m.map(|m| m.id)))
@@ -771,8 +772,9 @@ pub fn counts(db: &crate::store::Store, g: &Group) -> Result<(usize, i64)> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::inbox::receive;
     use super::super::tests::Fake;
-    use super::super::{TEST_CHANNELS, bind, boss_away, push, receive};
+    use super::super::{TEST_CHANNELS, bind, boss_away, push};
     use super::*;
     use crate::app::Config;
     use crate::store::{ChannelState, MemberConfig, Store};
