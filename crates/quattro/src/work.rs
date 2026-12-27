@@ -14,6 +14,7 @@
 //! nothing said to somebody is lost, whatever it was called.
 
 mod at_hand;
+mod ending;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -26,6 +27,7 @@ use tokio::sync::Notify;
 
 use self::at_hand::{AtHand, at_hand, only_one};
 pub use self::at_hand::{asked_on, meant, tick};
+use self::ending::nothing_open;
 use crate::app::App;
 use crate::changes::{Changes, MAX_ROOTS, Placed, Root, Shared};
 use crate::coded::{Notice, coded};
@@ -89,16 +91,7 @@ pub fn plan(
                 bail!("you close tasks here yourself: `quattro card move N done` (or `quattro merge N`)");
             }
             if own {
-                let cards = db.cards_light(group.id)?;
-                let open: Vec<_> =
-                    cards.iter().filter(|c| c.status != "done").map(|c| format!("#card-{}", c.id)).collect();
-                if !open.is_empty() {
-                    bail!(
-                        "your `done` states the result of the whole thread, and these tasks are open: {}. Finish or \
-                         drop them first; you close a task with `quattro card move N done` (or `quattro merge N`)",
-                        open.join(", ")
-                    );
-                }
+                nothing_open(db, group.id)?;
             } else if said.card.is_none() {
                 // the task at hand, else the one handed in (this says more of it), else the one not begun,
                 // when that is clear
@@ -545,41 +538,6 @@ impl App {
         }
         self.waiting_changed(from);
         Ok(back)
-    }
-
-    /// Threads that waited only on this one, now closed or with its result stated, can go on: their
-    /// owners are woken, once for both.
-    pub(crate) fn thread_done(&self, thread: i64) {
-        let looked = || -> Result<_> {
-            let db = self.db();
-            let (g, waited) = (db.group(thread)?, db.waiters(thread)?);
-            let result = match &g.closed_at {
-                Some(_) => g.result.clone(),
-                None => {
-                    db.meet(thread)?;
-                    db.work(&g)?.and_then(|w| w.reached).map(|r| r.text)
-                }
-            };
-            Ok((g, db.freed(waited)?, result))
-        };
-        let Ok((done, free, result)) = looked() else { return };
-        for g in free {
-            let Ok(owner) = self.db().lead(g.id).map(|m| m.name) else { continue };
-            let title = done.title.as_deref().unwrap_or_default();
-            self.notify(g.id, Notice::thread_ready(&owner, title, result.as_deref()), &[&owner]);
-        }
-        self.mark_project(&done);
-    }
-
-    /// Threads that waited on one that was deleted before it was done: the owners of those that wait
-    /// on nothing else decide how to go on.
-    pub(crate) fn thread_gone(&self, gone: &Group, waited: Vec<i64>) {
-        let free = self.db().freed(waited).unwrap_or_default();
-        for g in free {
-            let Ok(owner) = self.db().lead(g.id).map(|m| m.name) else { continue };
-            self.notify(g.id, Notice::thread_gone(&owner, gone.title.as_deref().unwrap_or_default()), &[&owner]);
-        }
-        self.mark_project(gone);
     }
 
     /// Tells the owner of each thread that stands still, once: nobody works in it, nothing is
