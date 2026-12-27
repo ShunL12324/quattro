@@ -355,14 +355,9 @@ fn hand_in(app: &App, group: &Group, card: i64, not_tried: Option<String>) -> (V
 /// Posts a message; one that hands in a step takes the facts along.
 pub fn post(app: &Arc<App>, group: &Group, sender: &str, text: &str, extra: &MessageExtra) -> Result<Message> {
     let mut extra = extra.clone();
-    let said = extra.step.clone().filter(|s| s.kind == SaidKind::Finished && sender != BOSS);
-    // (which step it is, and whether it can be handed in, as the message itself will find)
-    let card = said.and_then(|s| {
-        let db = app.db();
-        let members = db.members(group.id).ok()?;
-        crate::work::plan(&db, group, &members, sender, &s, &[]).ok()?.said.card
-    });
-    let Some(card) = card else { return app.post(group.id, sender, text, &extra) };
+    let Some(card) = resolve_hand_in(app, group, sender, &mut extra)? else {
+        return app.post(group.id, sender, text, &extra);
+    };
     let (lines, facts) = hand_in(app, group, card, extra.not_tried.take());
     extra.facts = lines;
     let m = app.post(group.id, sender, text, &extra)?;
@@ -370,6 +365,16 @@ pub fn post(app: &Arc<App>, group: &Group, sender: &str, text: &str, extra: &Mes
         keep(app, card, Moment::HandedIn, sender, f);
     }
     Ok(m)
+}
+
+/// Pin the inferred card before reading Git, so posting rechecks ownership of that same card.
+fn resolve_hand_in(app: &App, group: &Group, sender: &str, extra: &mut MessageExtra) -> Result<Option<i64>> {
+    let Some(step) = extra.step.as_mut().filter(|s| s.kind == SaidKind::Finished && sender != BOSS) else {
+        return Ok(None);
+    };
+    let db = app.db();
+    step.card = crate::work::plan(&db, group, &db.members(group.id)?, sender, step, &[])?.said.card;
+    Ok(step.card)
 }
 
 /// Changes a card; one handed back to the lead, or closed, keeps the facts.
@@ -623,6 +628,19 @@ mod tests {
         // an ordinary message has none
         let m = post(&w.app, &w.thread, "kai", "Hello", &MessageExtra::default()).unwrap();
         assert_eq!(of_message(&m), "");
+    }
+
+    #[test]
+    fn reassignment_while_collecting_facts_cannot_hand_in_a_different_card() {
+        let w = work();
+        let said = Said { kind: SaidKind::Finished, card: None, answers: None };
+        let mut extra = MessageExtra { step: Some(said), ..Default::default() };
+        assert_eq!(resolve_hand_in(&w.app, &w.thread, "kai", &mut extra).unwrap(), Some(w.card));
+        let patch = CardPatch { assignee: Some("lead".into()), ..Default::default() };
+        w.app.update_card(w.thread.id, "lead", w.card, patch).unwrap();
+        let next = w.app.create_card(w.thread.id, "lead", "Next", "", Some("kai"), None, &[]).unwrap();
+        assert!(w.app.post(w.thread.id, "kai", "Done", &extra).is_err());
+        assert!(!w.app.db().card(w.thread.id, next.id).unwrap().handed_in());
     }
 
     #[test]
