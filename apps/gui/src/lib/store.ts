@@ -398,7 +398,7 @@ async function refreshAsks(id: number) {
   const api = state.api;
   if (!api) return;
   const asks = await api.asks(id);
-  if (state.api !== api) return;
+  if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
   set((s) => ({
     asks: { ...s.asks, [id]: asks },
     groups: s.groups.map((g) => (g.id === id ? { ...g, waiting: asks.length } : g)),
@@ -711,10 +711,20 @@ export const actions = {
       return page ?? state.groups.filter((g) => g.host === h.id && !g.draft);
     });
     const groups = reconcileGroups([...own, ...paired], before);
+    // A group may have disappeared while its removal event could not reach this window.
+    const present = new Set(groups.map((g) => g.id));
+    const remaining = (counts: Record<number, number>) =>
+      Object.fromEntries(Object.entries(counts).filter(([id]) => present.has(Number(id))));
     const firstLoad = !state.groupsLoaded;
     const current = state.active;
     const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
-    set({ hosts: currentHosts, groups, groupsLoaded: true });
+    set({
+      hosts: currentHosts,
+      groups,
+      groupsLoaded: true,
+      attention: remaining(state.attention),
+      unread: remaining(state.unread),
+    });
     void countUnread(api, read, seq);
     if (active === null) set({ active: null, member: null });
     else if (active === current) await loadGroup(active);
@@ -1181,6 +1191,8 @@ function applyEvent(e: DaemonEvent) {
       break;
     case "group_removed": {
       unjoined.delete(e.group_id);
+      olderInFlight.delete(e.group_id);
+      lastSent.delete(e.group_id);
       const wasActive = state.active === e.group_id;
       const gone = state.groups.find((g) => g.id === e.group_id);
       const next = wasActive
@@ -1202,8 +1214,20 @@ function applyEvent(e: DaemonEvent) {
         const { [e.group_id]: _chg, ...changes } = s.changes;
         const { [e.group_id]: _l, ...loaded } = s.loaded;
         const { [e.group_id]: _s, ...seen } = s.seen;
+        const { [e.group_id]: _attention, ...attention } = s.attention;
+        const { [e.group_id]: _unread, ...unread } = s.unread;
+        const { [e.group_id]: _asks, ...asks } = s.asks;
+        const { [e.group_id]: _sending, ...sending } = s.sending;
+        const { [e.group_id]: _library, ...librarySeq } = s.librarySeq;
         localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
         return {
+          attention,
+          unread,
+          asks,
+          sending,
+          librarySeq,
+          preparedChats: s.preparedChats.filter((id) => id !== e.group_id),
+          liveRuns: Object.fromEntries(Object.entries(s.liveRuns).filter(([, run]) => run.group_id !== e.group_id)),
           groups: s.groups.filter((g) => g.id !== e.group_id),
           active: next,
           member: wasActive || s.member?.group === e.group_id ? null : s.member,
