@@ -1,7 +1,7 @@
 // What is fixed over the picture: at the top the goal and how far it is, and a card with all there is to read of what the
 // pointer is on, where that has no room at its place. A map is drawn in the room under the heading.
 import type { Zone } from "./model";
-import { make, type Say } from "./names";
+import type { Say } from "./names";
 import type { Route } from "./plan";
 import { short, widthOf } from "./text";
 import type { Thread } from "./things";
@@ -19,6 +19,14 @@ export interface Card {
 
 /** In a panel lower than this the way back, the goal and how far it is are one line. */
 export const TINY = 260;
+
+export const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, parent: HTMLElement) => {
+  const el = document.createElement(tag);
+  el.className = name;
+  if (el instanceof HTMLButtonElement) el.type = "button";
+  parent.append(el);
+  return el;
+};
 
 export class Hud {
   private head: HTMLElement;

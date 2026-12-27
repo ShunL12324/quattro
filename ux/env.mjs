@@ -26,7 +26,10 @@ const DAEMON = path.join(
   process.platform === "win32" ? "quattro.exe" : "quattro",
 );
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) =>
+  new Promise((r) => {
+    setTimeout(r, ms);
+  });
 
 /** Stops a process and everything it started (a daemon and its engine turns, a server). */
 export function killTree(pid) {

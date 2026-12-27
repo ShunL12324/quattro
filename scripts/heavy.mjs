@@ -34,7 +34,10 @@ if (isMain) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^QUATTRO_/i.test(k)));
   env.QUATTRO_HOME = home;
   const log = path.join(home, "log");
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sleep = (ms) =>
+    new Promise((r) => {
+      setTimeout(r, ms);
+    });
   const job = path.join(home, "job.mjs");
   fs.writeFileSync(
     job,

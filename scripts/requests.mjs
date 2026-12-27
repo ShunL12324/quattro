@@ -14,7 +14,10 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(QUATTRO_|CLAUDE|CODEX_|AGY_)/i.test(k)));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) =>
+  new Promise((r) => {
+    setTimeout(r, ms);
+  });
 const text = (n, seed) => `Invented ${seed}. `.repeat(Math.ceil(n / 14)).slice(0, n);
 
 function fill(file) {
@@ -129,6 +132,7 @@ export async function measure(bin) {
     // a window opening the project again and again meanwhile
     let on = true;
     const open = (async () => {
+      // eslint-disable-next-line no-unmodified-loop-condition -- on is cleared by the outer loop while open awaits api()
       while (on) await Promise.all(["/groups/2?conversation=true&light=true", "/groups/2/members", "/groups"].map((p) => api(p)));
     })();
     const meanwhile = [];
