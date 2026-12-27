@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from "vitest";
 
-import type { Api, DaemonEvent, Group, Message, RemoteHost, Run } from "./api";
+import { type Api, type DaemonEvent, type Group, type Message, type RemoteHost, remoteKey, type Run } from "./api";
 
 const group = (id: number): Group => ({ id, name: String(id), cwd: "", created_at: "" });
 const message = (id: number, group_id = 2): Message => ({
@@ -164,4 +164,30 @@ it("removes the dismissed member's work, wait and run while keeping other member
   emit({ kind: "member_removed", group_id: 2, name: "sam" });
   expect(getState().groups[1]).toMatchObject({ at_work: ["jo"], waited_for: ["kim"] });
   expect(getState().liveRuns).toEqual({});
+});
+
+it("clears only the deleted chat's waiting count and forgets the rest when its host goes", async () => {
+  const { actions, getState, emit } = await start();
+  await actions.prepareGroup(2);
+  const paired = remoteKey(host.id, 1);
+  emit({ kind: "group", group: { ...group(paired), host: host.id } });
+  for (const id of [2, paired])
+    emit({ kind: "message", group_id: id, message: { ...message(42, id), mentions: ["boss"] } });
+  expect(Object.values(getState().attention)).toEqual([1, 1]);
+  emit({ kind: "group_removed", group_id: 2 });
+  expect(getState().attention).toEqual({ [paired]: 1 });
+  expect(getState().unread[2]).toBeUndefined();
+  expect(getState().preparedChats).not.toContain(2);
+  expect(getState().asks[2]).toBeUndefined();
+  emit({ kind: "remote_hosts", hosts: [] });
+  expect(getState().attention).toEqual({});
+});
+
+it("clears a waiting count if a deletion was missed while disconnected", async () => {
+  const { actions, getState, emit, api } = await start();
+  emit({ kind: "message", group_id: 2, message: { ...message(42), mentions: ["boss"] } });
+  expect(getState().attention[2]).toBe(1);
+  api.groups.mockResolvedValueOnce([group(1)]);
+  await actions.reload();
+  expect(getState().attention).toEqual({});
 });
