@@ -570,6 +570,31 @@ describe("Silver D6 tasks", () => {
     expect(toneOf({ ...CARDS[0], open: { kind: "question", by: "iris", at: "", message: 2, text: "x" } })).toBe("warn");
   });
 
+  it("shows what was handed in once, under Result, and what else is open beside it", () => {
+    const at = "2026-12-15T10:12:00Z";
+    const result = { text: "The page takes gift cards", message: 700, by: "iris", at };
+    const handed: Card = {
+      ...CARDS[0],
+      result,
+      open: { kind: "finished", by: "iris", at, message: 700, text: result.text },
+    };
+    const el = () => document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    render(<TaskDetail card={handed} />);
+    expect(el().textContent!.split(result.text)).toHaveLength(2);
+    expect(el().querySelector(".task-facts")?.textContent).toContain(result.text);
+    expect(el().querySelector(".task-hold")).toBeNull();
+
+    // an older daemon gives no result, and a problem is another message: both stay above
+    for (const card of [
+      { ...handed, result: undefined },
+      { ...handed, open: { kind: "problem", by: "iris", at, message: 701, text: "Gateway timed out" } } as Card,
+    ]) {
+      act(() => root!.unmount());
+      render(<TaskDetail card={card} />);
+      expect(el().querySelector(".task-hold")?.textContent).toContain(card.open!.text);
+    }
+  });
+
   it("shows a retryable PaneState when a left-out body fails to load, and submits NewTaskDialog on Enter", async () => {
     loadCardBodySpy.mockRejectedValueOnce(new Error("network down")).mockResolvedValueOnce(undefined);
     const card = { ...CARDS[2], body_left_out: true };

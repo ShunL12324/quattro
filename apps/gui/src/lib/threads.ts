@@ -41,8 +41,9 @@ export const failedOf = (g: Group) =>
 
 /** How a thread stands for the boss, by one rule for the list and the side panel: it failed when its owner's last
  *  turn did, or a helper's with a step there while nobody is at work, and is stopped only when somebody stopped the
- *  owner. `quiet`: nobody goes on, or the boss has not read the last word to them yet, so it waits for the boss. */
-export type Standing = ThreadState | "failed" | "quiet";
+ *  owner. `quiet`: nobody goes on, or the boss has not read the last word to them yet, so it waits for the boss.
+ *  `blocked`: a task there is stuck and nobody is at work on it. */
+export type Standing = ThreadState | "failed" | "quiet" | "blocked";
 /** The last message the boss has seen in each group (the store's `seen`). */
 export type Seen = Record<number, number>;
 export function standingOf(g: Group, seen: Seen): Standing {
@@ -54,7 +55,9 @@ export function standingOf(g: Group, seen: Seen): Standing {
   if (state === "working") return state;
   if (g.stopped?.includes(owner)) return "stopped";
   const unread = (g.work?.to_boss?.message ?? 0) > (seen[g.id] ?? 0);
-  return state === "stopped" || (state === "idle" && unread) ? "quiet" : state;
+  if (state === "idle" && unread) return "quiet";
+  if (g.work?.blocked && !(state === "stopped" && g.work.to_boss)) return "blocked";
+  return state === "stopped" ? "quiet" : state;
 }
 
 /** The message a thread waits for the boss with, where no decision is open. */
@@ -108,9 +111,9 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
   stopped: [],
 });
 
-/** Where a thread stands: a new one, not begun; waiting for the boss; failed; stopped; someone at work; waiting for
+/** Where a thread stands: a new one, not begun; waiting for the boss; failed; blocked; stopped; someone at work; waiting for
  *  something else; at rest; closed. */
-export const PARTS = ["new", "needs", "failed", "stopped", "busy", "waits", "still", "done"] as const;
+export const PARTS = ["new", "needs", "failed", "blocked", "stopped", "busy", "waits", "still", "done"] as const;
 export type Part = (typeof PARTS)[number];
 export interface Placed {
   id: number;
@@ -128,7 +131,9 @@ function partOf(g: Group, seen: Seen): Part {
   const standing = standingOf(g, seen);
   if (standing === "quiet") return "needs";
   if (standing === "working") return "busy";
-  return standing === "failed" || standing === "stopped" || standing === "waits" ? standing : "still";
+  return standing === "failed" || standing === "blocked" || standing === "stopped" || standing === "waits"
+    ? standing
+    : "still";
 }
 
 /** The threads in the list's order: by part, in each the latest message first. One split off another stands

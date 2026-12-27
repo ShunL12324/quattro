@@ -5,7 +5,7 @@ import { Icon } from "../../design";
 import { goTo } from "../../lib/focus";
 import { plain } from "../../lib/format";
 import { useStore } from "../../lib/store";
-import { threadTitle, toBossOf } from "../../lib/threads";
+import { standingOf, threadTitle, toBossOf } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
 
 const useGroup = (id: number | undefined) => useStore((s) => s.groups.find((g) => g.id === id));
@@ -75,9 +75,11 @@ function Fork({ id }: { id: number }) {
     ? t("threads.closed")
     : needs
       ? t("threads.needs")
-      : g.at_work?.length
-        ? t("threads.atWork", { names: g.at_work.join(t("common:listSeparator")) })
-        : t("threads.still");
+      : standingOf(g, seen) === "blocked"
+        ? t("common:flag.blocked")
+        : g.at_work?.length
+          ? t("threads.atWork", { names: g.at_work.join(t("common:listSeparator")) })
+          : t("threads.still");
   return (
     <button
       type="button"

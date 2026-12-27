@@ -76,7 +76,7 @@ export function Row({
   );
 }
 
-const TONES: Partial<Record<Standing, string>> = { asks: "warn", quiet: "warn", failed: "bad" };
+const TONES: Partial<Record<Standing, string>> = { asks: "warn", quiet: "warn", failed: "bad", blocked: "bad" };
 
 /** At the desks of a thread: its name, and how it stands. */
 export const Words = memo(function Words({
@@ -113,11 +113,13 @@ export const Words = memo(function Words({
       ? t("office.asks")
       : standing === "failed" || standing === "stopped"
         ? t(`threads.${standing}`)
-        : standing === "working"
-          ? lasts(g, now)
-          : standing === "waits" && after
-            ? t("threads.waitsOn", { threads: after })
-            : t(`threads.state.${standing === "quiet" ? "asks" : standing}`);
+        : standing === "blocked"
+          ? t("space.blocked")
+          : standing === "working"
+            ? lasts(g, now)
+            : standing === "waits" && after
+              ? t("threads.waitsOn", { threads: after })
+              : t(`threads.state.${standing === "quiet" ? "asks" : standing}`);
   const tone = answered ? undefined : TONES[standing];
   return (
     <div className="band-label" data-tone={tone} data-here={here ? "" : undefined}>

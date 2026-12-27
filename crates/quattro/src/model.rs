@@ -103,6 +103,10 @@ pub struct ThreadWork {
     /// written nothing in the thread since. (A decision still open is the state `asks`.)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_boss: Option<ToBoss>,
+    /// While nobody is at work there: what holds up a task of it that is blocked, in the words of whoever
+    /// reported it, else the task's title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<String>,
 }
 
 /// Two open chats of a project (Headquarters is one too) whose tasks change the same files.
