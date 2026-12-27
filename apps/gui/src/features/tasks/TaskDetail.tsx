@@ -560,7 +560,7 @@ export function TaskDetail({ card }: { card: Card }) {
                     <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid)}>
                       <Icon name="clock" size={14} />
                       <span className="waiting-label">{t("waitsFor")}</span>
-                      <span className="waiting-title clip fill">{target ? target.title : `#${wid}`}</span>
+                      <span className="waiting-title clip">{target ? target.title : `#${wid}`}</span>
                       {target && <span className="task-id">#{wid}</span>}
                     </button>
                   );
