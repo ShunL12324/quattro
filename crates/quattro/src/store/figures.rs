@@ -64,8 +64,12 @@ pub(super) fn fill(conn: &Connection) -> Result<()> {
 
 /// There were twelve figures once, so many a team has two people with the same one: the lead or who joined
 /// first keeps it, and [`fill`] gives the others one of their own. Once: later the boss may choose any.
-pub(super) fn part(conn: &Connection) -> Result<()> {
-    conn.execute_batch(
+pub(super) fn upgrade(conn: &Connection, version: i64) -> Result<()> {
+    if version >= 5 {
+        return fill(conn);
+    }
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
         "UPDATE members SET figure = '' WHERE id IN (
              SELECT m.id FROM members m JOIN members o
              ON o.group_id = m.group_id AND o.figure = m.figure AND o.person IS NULL AND o.removed = 0
@@ -73,7 +77,9 @@ pub(super) fn part(conn: &Connection) -> Result<()> {
                AND (o.is_lead = 1 OR o.id < m.id));
          UPDATE members SET figure = '' WHERE person IN (SELECT id FROM members WHERE figure = '' AND removed = 0);",
     )?;
-    fill(conn)
+    fill(&tx)?;
+    tx.execute_batch("PRAGMA user_version = 5;")?;
+    Ok(tx.commit()?)
 }
 
 #[cfg(test)]
