@@ -152,7 +152,7 @@ fn for_owner(member: &Member, c: &Circle, minutes: i64) -> String {
         )
     };
     format!(
-        "[for you only] {name} seems to go in circles. Its turn runs for {minutes} minutes; it has opened #card-{card} \
+        "[for you only] {name} seems to go in circles. Its turn has run for {minutes} min; it has opened #card-{card} \
          {opens} times and gone back to the same {same} files and commands in between, and no file has changed in that \
          time. Quattro stops nothing by itself. {end}"
     )
@@ -229,7 +229,7 @@ mod tests {
         go_round(&circles, 12).await;
         let n = notes(&app, &lead);
         assert_eq!(n.len(), 1, "{n:?}");
-        for fact in ["kai", "#card-12 5 times", "same 10 files", "0 minutes", "`quattro stop kai`"] {
+        for fact in ["kai", "#card-12 5 times", "same 10 files", "0 min", "`quattro stop kai`"] {
             assert!(n[0].contains(fact), "{fact}: {}", n[0]);
         }
         assert!(notes(&app, &kai).is_empty());
