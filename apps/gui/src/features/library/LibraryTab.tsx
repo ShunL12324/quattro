@@ -659,6 +659,8 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
   const write = (part: Partial<typeof form>) => setForm({ ...form, ...part }, true);
   const [overtaken, setOvertaken] = useState(false);
   const [loaded, setLoaded] = useState(name === null);
+  const [loadErr, setLoadErr] = useState<unknown>(null);
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (name === null) return;
@@ -669,14 +671,18 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
         const now = { summary: d.summary, text: d.text ?? "" };
         if (!form.from) setForm({ ...empty, ...now, from: now }, false);
         else setOvertaken(form.from.summary !== now.summary || form.from.text !== now.text);
+        setLoadErr(null);
         setLoaded(true);
       },
-      (e) => actions.fail(errorText(e)),
+      (e) => {
+        if (!live) return;
+        setLoadErr(e);
+      },
     );
     return () => {
       live = false;
     };
-  }, [api, groupId, name]);
+  }, [api, groupId, name, tries]);
 
   const target = name ?? newName.trim();
   const ok = loaded && !!target && !!summary.trim() && !busy;
@@ -713,46 +719,58 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
         </>
       }
     >
-      <div className="doc-editor">
-        {name === null && (
+      {loadErr !== null ? (
+        <PaneState
+          text={t("docFailed")}
+          error={loadErr}
+          onRetry={() => {
+            setLoadErr(null);
+            setTries((n) => n + 1);
+          }}
+        />
+      ) : (
+        <div className="doc-editor">
+          {name === null && (
+            <label className="field">
+              <span className="lbl">{t("name")}</span>
+              <input
+                className="input input--mono"
+                value={newName}
+                placeholder={t("nameHint")}
+                spellCheck={false}
+                onChange={(e) => write({ newName: e.target.value })}
+              />
+            </label>
+          )}
           <label className="field">
-            <span className="lbl">{t("name")}</span>
+            <span className="lbl">{t("summary")}</span>
             <input
-              className="input input--mono"
-              value={newName}
-              placeholder={t("nameHint")}
-              spellCheck={false}
-              onChange={(e) => write({ newName: e.target.value })}
+              className="input"
+              value={summary}
+              placeholder={t("summaryHint")}
+              disabled={!loaded}
+              onChange={(e) => write({ summary: e.target.value })}
             />
           </label>
-        )}
-        <label className="field">
-          <span className="lbl">{t("summary")}</span>
-          <input
-            className="input"
-            value={summary}
-            placeholder={t("summaryHint")}
-            onChange={(e) => write({ summary: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span className="lbl">{t("body")}</span>
-          <textarea
-            className="input doc-textarea"
-            value={text}
-            spellCheck={false}
-            disabled={!loaded}
-            onChange={(e) => write({ text: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === "s" && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                void save();
-              }
-            }}
-          />
-        </label>
-        {overtaken && <p className="edit-overtaken">{t("overtaken")}</p>}
-      </div>
+          <label className="field">
+            <span className="lbl">{t("body")}</span>
+            <textarea
+              className="input doc-textarea"
+              value={text}
+              spellCheck={false}
+              disabled={!loaded}
+              onChange={(e) => write({ text: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "s" && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  void save();
+                }
+              }}
+            />
+          </label>
+          {overtaken && <p className="edit-overtaken">{t("overtaken")}</p>}
+        </div>
+      )}
     </Dialog>
   );
 }
