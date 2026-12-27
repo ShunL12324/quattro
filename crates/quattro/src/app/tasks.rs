@@ -133,7 +133,13 @@ impl App {
     }
 
     /// Ticks checkpoints of a card (crate::work::tick). Wakes nobody.
-    pub fn tick(&self, group_id: i64, by: &str, card: Option<i64>, tick: &crate::tasks::checkpoints::Tick) -> Result<Card> {
+    pub fn tick(
+        &self,
+        group_id: i64,
+        by: &str,
+        card: Option<i64>,
+        tick: &crate::tasks::checkpoints::Tick,
+    ) -> Result<Card> {
         self.change_cards(group_id, by, |db| crate::work::tick(db, group_id, by, card, tick))
     }
 

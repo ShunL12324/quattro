@@ -1,7 +1,22 @@
+//! Compare worktrees across threads and notify owners once about overlapping changes.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::Path;
+
+use anyhow::Result;
+
+use crate::app::App;
+use crate::changes::{Changes, MAX_ROOTS, Placed, Root, Shared};
+use crate::coded::Notice;
+use crate::model::{Group, Shares};
+use crate::store::Store;
+use crate::tasks::CardStatus;
+
+impl App {
     /// Tells two threads whose tasks change the same files, once: the owner of the one begun later is
     /// woken, the other reads it when next at work. Not where one waits on the other. And keeps what
     /// every two chats share, those and Headquarters too, for the app ([`App::shares`]).
-    fn warn_same_files(&self) -> Result<()> {
+    pub(super) fn warn_same_files(&self) -> Result<()> {
         let projects: Vec<Group> = self.db().groups()?.into_iter().filter(|g| g.project.is_none()).collect();
         let mut shared = HashMap::new();
         self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).retain(|id, _| projects.iter().any(|p| p.id == *id));
@@ -130,6 +145,18 @@
         let hidden = changes.roots_hidden + changes.roots.len() - out.len();
         Ok((out, hidden))
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::model::{BOSS, Event};
+    use crate::work::tests::{Demo, demo};
+    use crate::work::{To, tell_shares};
 
     /// A repository with a.txt and b.txt as the project's folder, and what makes a card's worktree there.
     fn repository(d: &Demo) -> (PathBuf, impl Fn(i64, &str) -> PathBuf) {
@@ -253,3 +280,4 @@
         d.app.warn_same_files().unwrap();
         assert_eq!(d.woken(), Vec::<String>::new(), "once");
     }
+}

@@ -506,7 +506,9 @@ mod tests {
         // what its member ticked stays when the step is sent again
         let step = format!("#{a} @mira: A\n  Outcome: It is so.\n  - [ ] one\n  - [ ] two");
         d.plan(&step).unwrap();
-        d.app.tick(d.g.id, "mira", Some(a), &crate::tasks::checkpoints::Tick { points: vec![1], ..Default::default() }).unwrap();
+        d.app
+            .tick(d.g.id, "mira", Some(a), &crate::tasks::checkpoints::Tick { points: vec![1], ..Default::default() })
+            .unwrap();
         let ticked = serde_json::to_value(d.card("A")).unwrap();
         d.plan(&step).unwrap();
         assert_eq!(serde_json::to_value(d.card("A")).unwrap(), ticked);

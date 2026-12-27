@@ -5,7 +5,7 @@
 //! Who is woken at once:
 //! - by the boss: always, as in any chat;
 //! - by what a member says about the work (`quattro done | question | answer | problem | back`,
-//!   [`Said`]): whom it is for ([`plan`]);
+//!   [`crate::model::Said`]): whom it is for ([`plan`]);
 //! - by the owner's plain words to a member: the owner hands out the work;
 //! - by a card given, freed or finished, a wake-up, a thread waited on that is done.
 //!
@@ -13,24 +13,24 @@
 //! ([`HELD`]): it comes along with the next thing that wakes them, or wakes them itself then. So
 //! nothing said to somebody is lost, whatever it was called.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::Path;
+mod routing;
+mod shares;
+mod threads;
+
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
-use serde_json::json;
+use anyhow::Result;
 use tokio::sync::Notify;
 
 use crate::app::App;
-use crate::changes::{Changes, MAX_ROOTS, Placed, Root, Shared};
-use crate::coded::{Notice, coded};
-use crate::model::{
-    BOSS, Card, CardOpen, CardResult, Event, Group, Member, Message, Note, Said, SaidKind, Shares, ThreadWork,
-};
-use crate::tasks::checkpoints::Tick;
-use crate::store::{CardPatch, MessageExtra, Store};
-use crate::tasks::CardStatus;
+use crate::changes::Shared;
+use crate::coded::Notice;
+use crate::model::{Event, Shares, ThreadWork};
+
+pub(crate) use routing::{HELD, asked_on, carry_out, holds, plan, tick};
+pub(crate) use threads::{To, check_unmoved, link_move};
 
 /// How long a thread with a goal may be at rest before its owner is told, once.
 const STILL: Duration = Duration::from_secs(600);
@@ -38,6 +38,8 @@ const STILL: Duration = Duration::from_secs(600);
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 /// … and, every so many looks, threads that change the same files.
 const FILES_EVERY: u32 = 3;
+
+impl App {
     /// Tells the owner of each thread that stands still, once: nobody works in it, nothing is
     /// awaited, and it has no result. Left so, it is shown as stopped (Store::work).
     fn wake_owners(&self, before: chrono::DateTime<chrono::Utc>) -> Result<()> {
@@ -144,16 +146,20 @@ fn tell_shares(app: &App) {
 mod tests {
     use std::path::PathBuf;
 
+    use serde_json::json;
+
     use super::*;
     use crate::app::Config;
-    use crate::store::MemberConfig;
+    use crate::model::{BOSS, Message, Said, SaidKind};
+    use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
+    use crate::tasks::CardStatus;
 
-    struct Demo {
-        app: Arc<App>,
-        home: PathBuf,
-        main: i64,
+    pub(super) struct Demo {
+        pub(super) app: Arc<App>,
+        pub(super) home: PathBuf,
+        pub(super) main: i64,
         /// A thread kai answers for.
-        thread: i64,
+        pub(super) thread: i64,
     }
 
     impl Drop for Demo {
@@ -162,7 +168,7 @@ mod tests {
         }
     }
 
-    fn demo(name: &str) -> Demo {
+    pub(super) fn demo(name: &str) -> Demo {
         let home = std::env::temp_dir().join(format!("quattro-work-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
@@ -186,20 +192,20 @@ mod tests {
 
     impl Demo {
         /// Who is woken now, in the thread and in main.
-        fn woken(&self) -> Vec<String> {
+        pub(super) fn woken(&self) -> Vec<String> {
             self.app.db().members_to_wake().unwrap().into_iter().map(|m| m.name).collect()
         }
 
         /// Everybody has read everything.
-        fn quiet(&self) {
+        pub(super) fn quiet(&self) {
             self.app.db().sql("UPDATE inbox SET acked = 1");
         }
 
-        fn say(&self, who: &str, text: &str) -> Message {
+        pub(super) fn say(&self, who: &str, text: &str) -> Message {
             self.app.post(self.thread, who, text, &MessageExtra::default()).unwrap()
         }
 
-        fn step(
+        pub(super) fn step(
             &self,
             who: &str,
             text: &str,
@@ -212,13 +218,13 @@ mod tests {
         }
 
         /// Who was woken since the last look.
-        fn since(&self) -> Vec<String> {
+        pub(super) fn since(&self) -> Vec<String> {
             let w = self.woken();
             self.quiet();
             w
         }
 
-        fn work(&self) -> ThreadWork {
+        pub(super) fn work(&self) -> ThreadWork {
             let db = self.app.db();
             db.work(&db.group(self.thread).unwrap()).unwrap().unwrap()
         }
