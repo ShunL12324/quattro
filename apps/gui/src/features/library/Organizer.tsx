@@ -14,7 +14,7 @@ import { actions, useStore } from "../../lib/store";
 import { KindIcon } from "../../ui/KindIcon";
 import { leavesAsCopy } from "../../ui/leaveMenu";
 import { tip } from "../../ui/tooltip";
-import { Pane } from "../panel/TabPane";
+import { Pane } from "../panel/Pane";
 
 const folderOf = (name: string) => (name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "");
 const into = (folder: string, name: string) => (folder ? `${folder}/${fileName(name)}` : fileName(name));
