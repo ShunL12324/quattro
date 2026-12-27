@@ -2,6 +2,7 @@ import { tellRoom } from "../../features/office/live/acts";
 import { type DaemonEvent, errorText, groupRef, inTauri, type Message, remoteEvent, type RemoteHost } from "../api";
 import { atWindow, requestAttention, whenBack } from "../attention";
 import { pruneDecisionDrafts } from "../decisionDrafts";
+import { alertsBoss, countsAsUnread, updatesLastLine } from "../model/messages";
 import { initialPrefs, shouldNotifyMessage } from "../prefs";
 import { renamed } from "../rename";
 import { chatName, mainOf } from "../threads";
@@ -93,7 +94,7 @@ export function applyEvent(e: DaemonEvent) {
     case "message": {
       const m = e.message;
       // an @boss (asks carry one too) draws the boss's eye; only asks wait for a decision
-      const toBoss = m.kind !== "system" && m.mentions.includes("boss") && m.sender !== "boss";
+      const toBoss = alertsBoss(m) && m.mentions.includes("boss");
       set((s) => {
         // one sent from here, whose answer is still on its way
         const mine = m.sender === "boss" ? s.sending[e.group_id]?.find((x) => x.text === m.text) : undefined;
@@ -101,11 +102,11 @@ export function applyEvent(e: DaemonEvent) {
         return {
           ...arrived(s, e.group_id, m, mine),
           unread:
-            fresh && m.sender !== "boss"
+            fresh && countsAsUnread(m)
               ? { ...s.unread, [e.group_id]: Math.min((s.unread[e.group_id] ?? 0) + 1, UNREAD_CAP) }
               : s.unread,
           // Rail: newest id for unread, newest @boss for the "@" badge, open asks for the count.
-          groups: listed(s.groups, e.group_id, (g) => (fresh && m.kind !== "system" ? lineOf(m, g) : {})).map((g) =>
+          groups: listed(s.groups, e.group_id, (g) => (fresh && updatesLastLine(m) ? lineOf(m, g) : {})).map((g) =>
             g.id !== e.group_id || m.id <= (g.last_message_id ?? 0)
               ? g
               : {
