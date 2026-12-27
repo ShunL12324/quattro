@@ -97,6 +97,7 @@ pub type Registration = Handle;
 /// Announces `name` as `regtype` (`_quattro._tcp`) on `port`, with TXT `key=value` pairs.
 pub fn register(name: &str, regtype: &str, port: u16, txt: &[(&str, &str)]) -> Result<Registration> {
     let record = txt_record(txt)?;
+    let len = u16::try_from(record.len())?;
     let (name, regtype) = (CString::new(name)?, CString::new(regtype)?);
     let mut sd: ServiceRef = std::ptr::null_mut();
     // no callback: the result is not needed (a name taken on the network is renamed by the system)
@@ -110,7 +111,7 @@ pub fn register(name: &str, regtype: &str, port: u16, txt: &[(&str, &str)]) -> R
             std::ptr::null(),
             std::ptr::null(),
             port.to_be(),
-            record.len() as u16,
+            len,
             record.as_ptr().cast(),
             std::ptr::null(),
             std::ptr::null_mut(),
@@ -127,10 +128,8 @@ fn txt_record(pairs: &[(&str, &str)]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     for (k, v) in pairs {
         let item = format!("{k}={v}");
-        if item.len() > 255 {
-            bail!("TXT entry too long: {k}");
-        }
-        out.push(item.len() as u8);
+        let Ok(len) = u8::try_from(item.len()) else { bail!("TXT entry too long: {k}") };
+        out.push(len);
         out.extend_from_slice(item.as_bytes());
     }
     if out.len() > u16::MAX as usize {
@@ -216,6 +215,7 @@ fn pump(ops: &[&Handle], until: Instant) {
     if ops.is_empty() {
         return;
     }
+    let Ok(count) = libc::nfds_t::try_from(ops.len()) else { return };
     let mut fds: Vec<libc::pollfd> = ops
         .iter()
         .map(|h| libc::pollfd { fd: unsafe { DNSServiceRefSockFD(h.0) }, events: libc::POLLIN, revents: 0 })
@@ -225,8 +225,8 @@ fn pump(ops: &[&Handle], until: Instant) {
         if left.is_zero() {
             return;
         }
-        let ms = left.as_millis().clamp(1, i32::MAX as u128) as c_int;
-        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) } <= 0 {
+        let ms = c_int::try_from(left.as_millis()).unwrap_or(c_int::MAX).max(1);
+        if unsafe { libc::poll(fds.as_mut_ptr(), count, ms) } <= 0 {
             return;
         }
         for (fd, h) in fds.iter_mut().zip(ops) {
