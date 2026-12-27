@@ -366,7 +366,7 @@ export const MEMBER_SCREENS = [
       await give(w, { "/groups/2/runs": HISTORY });
       await member(w, "Dawei");
       await w.page.locator("dialog[open] .profile").evaluate((el) => {
-        el.closest(".sheet-body")?.scrollBy(0, 600);
+        el.closest(".sheet-dialog > .stack").scrollBy(0, 600);
       });
     },
   },
