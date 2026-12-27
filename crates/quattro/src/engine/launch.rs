@@ -15,6 +15,7 @@
 //! use the setting; running ones keep theirs until they start again. Quattro never reads the CLIs'
 //! credential files: a preview only masks what it shows.
 
+use super::Engine;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -173,9 +174,9 @@ impl Settings {
 }
 
 /// The flags Quattro gives the engine itself (shown as required in a preview).
-pub fn required_flags(engine: &str) -> &'static [&'static str] {
+fn required_flags(engine: Engine) -> &'static [&'static str] {
     match engine {
-        "claude" => &[
+        Engine::Claude => &[
             "--bg",
             "--resume",
             "--name",
@@ -186,18 +187,17 @@ pub fn required_flags(engine: &str) -> &'static [&'static str] {
             "--append-system-prompt-file",
             "--",
         ],
-        "codex" => &["app-server", "--listen", "--ws-auth", "--ws-token-file"],
-        "agy" => &["acp", "--dangerously-skip-permissions"],
-        _ => &[],
+        Engine::Codex => &["app-server", "--listen", "--ws-auth", "--ws-token-file"],
+        Engine::Agy => &["acp", "--dangerously-skip-permissions"],
     }
 }
 
 /// Flags the extra arguments may not carry: Quattro's own, and those that would change how the
 /// engine talks to Quattro (print mode, another conversation, permission prompts).
-fn reserved_flags(engine: &str) -> Vec<&'static str> {
+fn reserved_flags(engine: Engine) -> Vec<&'static str> {
     let mut flags = required_flags(engine).to_vec();
     flags.extend(match engine {
-        "claude" => &[
+        Engine::Claude => &[
             "-r",
             "--continue",
             "-c",
@@ -211,8 +211,8 @@ fn reserved_flags(engine: &str) -> Vec<&'static str> {
             "--system-prompt-file",
             "--dangerously-skip-permissions",
         ][..],
-        "codex" => &["--"][..],
-        "agy" => &[
+        Engine::Codex => &["--"][..],
+        Engine::Agy => &[
             "--print",
             "-p",
             "--prompt",
@@ -230,18 +230,17 @@ fn reserved_flags(engine: &str) -> Vec<&'static str> {
             "--mode",
             "--",
         ][..],
-        _ => &[][..],
     });
     flags
 }
 
 /// Variables Quattro sets for the engine's processes (the member's identity, its temp folder,
 /// PATH with `quattro` first, agy's update switch).
-fn reserved_env(engine: &str, key: &str) -> bool {
+fn reserved_env(engine: Engine, key: &str) -> bool {
     let k = key.to_ascii_uppercase();
     k.starts_with("QUATTRO_")
         || matches!(k.as_str(), "PATH" | "TEMP" | "TMP" | "TMPDIR")
-        || (engine == "agy" && k == "AGY_CLI_DISABLE_AUTO_UPDATE")
+        || (engine == Engine::Agy && k == "AGY_CLI_DISABLE_AUTO_UPDATE")
 }
 
 /// A value not to show in full: a token, key, password or the like.
@@ -323,8 +322,8 @@ pub struct EnvChange {
 }
 
 /// The setting a change asks for, checked against what Quattro needs.
-fn validate(engine: &str, change: Change) -> Result<Launch> {
-    let program = change.executable.map(|p| p.trim().to_string()).filter(|p| !p.is_empty() && p != engine);
+fn validate(engine: Engine, change: Change) -> Result<Launch> {
+    let program = change.executable.map(|p| p.trim().to_string()).filter(|p| !p.is_empty() && p != engine.name());
     let args = match change.args {
         Args::Line(line) => split_args(&line)?,
         Args::List(list) => list,
@@ -340,7 +339,7 @@ fn validate(engine: &str, change: Change) -> Result<Launch> {
             ));
         }
     }
-    let saved = get(engine).env;
+    let saved = get(engine.name()).env;
     let mut env = BTreeMap::new();
     for e in change.env {
         let key = e.key.trim().to_string();
@@ -471,11 +470,11 @@ async fn check(engine: &str, launch: &Launch) -> Result<Option<String>> {
 /// Checks a change, keeps it, and answers as [`show`] does, with the version that answered (none:
 /// the program printed none) and whether the engine now works: it is asked for its models with
 /// the new command (`available`; `probe_error`: why not), as the engine list and pickers see it.
-pub async fn change(app: &crate::app::App, engine: &str, change: Change) -> Result<serde_json::Value> {
+pub async fn change(app: &crate::app::App, engine: Engine, change: Change) -> Result<serde_json::Value> {
     let launch = validate(engine, change)?;
-    let version = check(engine, &launch).await?;
-    store().write().unwrap_or_else(|e| e.into_inner()).save(engine, launch)?;
-    let probe = crate::models::reprobe(engine).await;
+    let version = check(engine.name(), &launch).await?;
+    store().write().unwrap_or_else(|e| e.into_inner()).save(engine.name(), launch)?;
+    let probe = crate::engine::catalog::reprobe(engine).await;
     let mut v = show(app, engine).await;
     v["version"] = version.into();
     v["available"] = probe.as_ref().is_ok_and(|m| !m.is_empty()).into();
@@ -484,14 +483,14 @@ pub async fn change(app: &crate::app::App, engine: &str, change: Change) -> Resu
 }
 
 /// The command a change would give, before it is saved (nothing is run or kept).
-pub async fn try_change(app: &crate::app::App, engine: &str, change: Change) -> Result<serde_json::Value> {
+pub async fn try_change(app: &crate::app::App, engine: Engine, change: Change) -> Result<serde_json::Value> {
     let launch = validate(engine, change)?;
     Ok(json!({ "preview": preview(app, engine, &launch).await }))
 }
 
 /// The setting as the app edits it (a secret's value left out), and the command it gives.
-pub async fn show(app: &crate::app::App, engine: &str) -> serde_json::Value {
-    let launch = get(engine);
+pub async fn show(app: &crate::app::App, engine: Engine) -> serde_json::Value {
+    let launch = get(engine.name());
     let env: Vec<_> = launch
         .env
         .iter()
@@ -608,7 +607,7 @@ async fn member_env(app: &crate::app::App) -> Vec<(String, String)> {
 }
 
 /// The argv of a preview: Quattro's parts around the user's arguments, each marked.
-fn mark(engine: &str, parts: &Parts, user: &Launch) -> Vec<Arg> {
+fn mark(engine: Engine, parts: &Parts, user: &Launch) -> Vec<Arg> {
     let required = required_flags(engine);
     let quattro = |list: &[String], argv: &mut Vec<Arg>| {
         for v in list {
@@ -655,13 +654,12 @@ fn through_shell(shell: &Path, mut argv: Vec<Arg>) -> Vec<Arg> {
 }
 
 /// The command `engine` starts with under `launch`.
-async fn preview(app: &crate::app::App, engine: &str, launch: &Launch) -> Option<Preview> {
+async fn preview(app: &crate::app::App, engine: Engine, launch: &Launch) -> Preview {
     let env = member_env(app).await;
     let parts = match engine {
-        "claude" => super::claude::preview(launch, &env),
-        "codex" => super::codex::preview(launch, &app.cfg.home, &env),
-        "agy" => super::agy::preview(launch, &env),
-        _ => return None,
+        Engine::Claude => super::claude::preview(launch, &env),
+        Engine::Codex => super::codex::preview(launch, &app.cfg.home, &env),
+        Engine::Agy => super::agy::preview(launch, &env),
     };
     let path = crate::user_path::get().await;
     let shell = crate::user_path::login_shell();
@@ -670,12 +668,12 @@ async fn preview(app: &crate::app::App, engine: &str, launch: &Launch) -> Option
     let mut searched = vec![];
     match shell.as_deref() {
         Some(shell) if launch.shell => argv = through_shell(shell, argv),
-        _ => match resolve(&launch.program(engine), &path) {
+        _ => match resolve(&launch.program(engine.name()), &path) {
             Some(found) => resolved = Some(found.to_string_lossy().into_owned()),
             None => searched = std::env::split_paths(&*path).map(|d| d.to_string_lossy().into_owned()).collect(),
         },
     }
-    Some(Preview {
+    Preview {
         argv,
         env: parts.env,
         cwd: "<group folder>".into(),
@@ -683,7 +681,7 @@ async fn preview(app: &crate::app::App, engine: &str, launch: &Launch) -> Option
         searched,
         shell: shell.map(|s| s.to_string_lossy().into_owned()),
         notes: parts.notes,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -723,15 +721,15 @@ mod tests {
             args_first: false,
             shell: false,
         };
-        assert!(validate("claude", change("--model opus", &[])).is_err());
-        assert!(validate("claude", change("--permission-mode=default", &[])).is_err());
-        assert!(validate("claude", change("-p", &[])).is_err());
-        assert!(validate("codex", change("--listen ws://x", &[])).is_err());
-        assert!(validate("agy", change("--mode plan", &[])).is_err());
-        assert!(validate("agy", change("", &[("QUATTRO_MEMBER", "x")])).is_err());
-        assert!(validate("agy", change("", &[("Path", "x")])).is_err());
-        assert!(validate("agy", change("", &[("A B", "x")])).is_err());
-        let ok = validate("claude", change("--add-dir C:\\x --verbose", &[("HTTPS_PROXY", "http://p")])).unwrap();
+        assert!(validate(Engine::Claude, change("--model opus", &[])).is_err());
+        assert!(validate(Engine::Claude, change("--permission-mode=default", &[])).is_err());
+        assert!(validate(Engine::Claude, change("-p", &[])).is_err());
+        assert!(validate(Engine::Codex, change("--listen ws://x", &[])).is_err());
+        assert!(validate(Engine::Agy, change("--mode plan", &[])).is_err());
+        assert!(validate(Engine::Agy, change("", &[("QUATTRO_MEMBER", "x")])).is_err());
+        assert!(validate(Engine::Agy, change("", &[("Path", "x")])).is_err());
+        assert!(validate(Engine::Agy, change("", &[("A B", "x")])).is_err());
+        let ok = validate(Engine::Claude, change("--add-dir C:\\x --verbose", &[("HTTPS_PROXY", "http://p")])).unwrap();
         assert_eq!(ok.args, ["--add-dir", "C:\\x", "--verbose"]);
         assert_eq!(ok.env.get("HTTPS_PROXY").map(String::as_str), Some("http://p"));
         // the engine's own name is the default, not a setting
@@ -742,7 +740,7 @@ mod tests {
             args_first: false,
             shell: false,
         };
-        assert_eq!(validate("codex", named).unwrap(), Launch::default());
+        assert_eq!(validate(Engine::Codex, named).unwrap(), Launch::default());
     }
 
     #[test]
@@ -765,7 +763,7 @@ mod tests {
         };
         let user = Launch { args: vec!["--verbose".into()], ..Default::default() };
         let got: Vec<(String, &str, bool)> =
-            mark("claude", &parts, &user).into_iter().map(|a| (a.value, a.from, a.required)).collect();
+            mark(Engine::Claude, &parts, &user).into_iter().map(|a| (a.value, a.from, a.required)).collect();
         let want = [
             ("claude", "quattro", false),
             ("--bg", "quattro", true),
@@ -783,7 +781,7 @@ mod tests {
 
         // first: right after the executable, before Quattro's flags
         let first = Launch { args: vec!["--profile".into(), "w".into()], args_first: true, ..Default::default() };
-        let got: Vec<String> = mark("claude", &parts, &first).into_iter().map(|a| a.value).collect();
+        let got: Vec<String> = mark(Engine::Claude, &parts, &first).into_iter().map(|a| a.value).collect();
         assert_eq!(got[..5], ["claude", "--profile", "w", "--bg", "--name"]);
         assert_eq!(got.last().map(String::as_str), Some("<message>"));
         assert!(!got.contains(&"--verbose".to_string()));
