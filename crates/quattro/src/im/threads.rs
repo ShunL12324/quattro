@@ -27,8 +27,9 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 use super::channel::{Channel, Inbound};
+use super::outbox::{can_push, say};
 use super::text::Words;
-use super::{Sent, Target, deliver, focus, now_ms, option_letter, preview, remote, say};
+use super::{Sent, Target, deliver, focus, now_ms, option_letter, preview, remote};
 use crate::app::App;
 use crate::model::{BOSS, Group, Message};
 use crate::store::{Asked, MessageExtra, RemoteFocus, Said, Who};
@@ -571,7 +572,7 @@ pub fn facts_text(meta: &Value) -> String {
 /// one. True: it was sent.
 pub async fn went_on(app: &App, ch: &dyn Channel, at: &Target, new: bool) -> Result<bool> {
     let st = app.db().channel_state(ch.id())?;
-    if !super::can_push(&st, ch) {
+    if !can_push(&st, ch) {
         return Ok(false);
     }
     let w = Words::new(&st.lang);
