@@ -41,6 +41,5 @@
   "type:src/i18n/index.ts:Namespace",
   "type:src/lib/notice.ts:NoticeCode",
   "type:src/lib/prefs.ts:MotionPref",
-  "type:src/lib/store.ts:ViewerState",
   "type:src/lib/threads.ts:Part"
 ]
