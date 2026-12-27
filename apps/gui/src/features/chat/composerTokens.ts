@@ -13,8 +13,7 @@ export interface PickerMenu {
 }
 
 export type PickerEntry =
-  | { kind: "@"; key: string; word: string; member: Teammate }
-  | { kind: "#"; key: string; word: string; card: Card };
+  { kind: "@"; key: string; word: string; member: Teammate } | { kind: "#"; key: string; word: string; card: Card };
 
 const esc = (t: string) => t.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 
@@ -98,11 +97,15 @@ export function matchPickerEntries(
 ): PickerEntry[] {
   if (!menu) return [];
   if (menu.kind === "@") {
-    return [...members, { name: "all", role: everyoneRole, id: -1 } as unknown as Teammate]
-      // (a title finds everyone who has it; what goes into the text is the member's own name)
-      .filter((m) => m.name.toLowerCase().includes(menu.q) || titleMatches(m, menu.q))
-      .sort((a, b) => Number(b.name.toLowerCase().startsWith(menu.q)) - Number(a.name.toLowerCase().startsWith(menu.q)))
-      .map((member) => ({ kind: "@" as const, key: member.name, word: member.name, member }));
+    return (
+      [...members, { name: "all", role: everyoneRole, id: -1 } as unknown as Teammate]
+        // (a title finds everyone who has it; what goes into the text is the member's own name)
+        .filter((m) => m.name.toLowerCase().includes(menu.q) || titleMatches(m, menu.q))
+        .sort(
+          (a, b) => Number(b.name.toLowerCase().startsWith(menu.q)) - Number(a.name.toLowerCase().startsWith(menu.q)),
+        )
+        .map((member) => ({ kind: "@" as const, key: member.name, word: member.name, member }))
+    );
   }
   const byCardId = /^(?:card-?)?\d*$/.test(menu.q);
   return cards
