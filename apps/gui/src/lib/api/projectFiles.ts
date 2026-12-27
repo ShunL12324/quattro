@@ -6,6 +6,11 @@ export interface DiffText {
   removed?: number | null;
 }
 
+export interface UploadedAttachment {
+  path: string;
+  size: number;
+}
+
 /** A document of a group's library (crates/quattro/src/library.rs, Doc). */
 export interface LibraryDoc {
   /** Its path inside the library, with `/` (`rules/taste.md`). */
@@ -36,6 +41,9 @@ export type LibraryOp = { op: "move"; from: string; to: string } | { op: "remove
 export interface LibraryUndo {
   ops: Record<string, unknown>[];
 }
+export interface LibraryBatchReply {
+  undo: LibraryUndo;
+}
 /** An earlier version of a document, kept on every change. */
 export interface LibraryVersion {
   id: string;
@@ -47,6 +55,13 @@ export interface LibraryVersion {
 export interface RepoWeb {
   kind: "github" | "gitlab";
   base: string;
+}
+
+export interface ProjectChanges {
+  roots: ChangeRoot[];
+  stale?: boolean;
+  roots_hidden?: number;
+  partial?: boolean;
 }
 
 /** One repository under a group's directory (see the daemon's changes.rs). */
