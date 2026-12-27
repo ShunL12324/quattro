@@ -462,9 +462,6 @@
     }
   },
   "src/features/library/LibraryTab.tsx": {
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -824,19 +821,12 @@
     "complexity": {
       "count": 1
     },
-    "jsx-a11y-x/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y-x/no-noninteractive-element-interactions": {
-      "count": 1
-    },
-    "jsx-a11y-x/no-static-element-interactions": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/TaskEditor.tsx": {
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
       "count": 1
     }
   },
@@ -847,6 +837,14 @@
   },
   "src/features/tasks/TaskLinks.tsx": {
     "@eslint-react/no-unstable-default-props": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/TaskReader.tsx": {
+    "jsx-a11y-x/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-static-element-interactions": {
       "count": 1
     }
   },
@@ -864,9 +862,6 @@
     }
   },
   "src/features/tasks/tasks.test.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-return": {
       "count": 9
     },
