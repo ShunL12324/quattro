@@ -69,8 +69,23 @@ export const RUNS_PAGE = 20;
 
 /** An error's text, in the language in use (keep the error, call this when rendering). A request
  * that never reached the daemon reads as such, not as the browser's "Failed to fetch". */
-export const errorText = (e: unknown): string =>
-  unreachable(e) ? unreachableError().message : e instanceof Error ? e.message : String(e ?? "");
+export const errorText = (e: unknown): string => {
+  if (unreachable(e)) return unreachableError().message;
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  if (typeof e === "number" || typeof e === "boolean") return String(e);
+  if (e && typeof e === "object") {
+    const rec = e as Record<string, unknown>;
+    if (typeof rec.message === "string") return rec.message;
+    if (typeof rec.error === "string") return rec.error;
+    try {
+      return JSON.stringify(e);
+    } catch {
+      return "";
+    }
+  }
+  return "";
+};
 
 /**
  * Whether a request failed because the daemon could not be reached (it is restarting, handing over
