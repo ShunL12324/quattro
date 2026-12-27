@@ -273,7 +273,7 @@ pub fn to_end(procs: &[Proc], group_id: i64, kept: &[(u32, u64)]) -> HashMap<Str
 /// An engine's process: a session, or a host the engine keeps for sessions (`claude daemon run`,
 /// `claude --bg-pty-host`, `codex app-server`, `agy acp` and what they start themselves).
 fn is_engine(p: &Proc) -> bool {
-    crate::model::ENGINES.contains(&p.name.as_str())
+    crate::engine::Engine::parse(&p.name).is_some()
         || (p.name == "node" && ["claude", "codex"].iter().any(|e| p.cmd.contains(e)))
 }
 

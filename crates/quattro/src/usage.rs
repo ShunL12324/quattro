@@ -179,8 +179,8 @@ fn settings(text: &str) -> Result<BTreeMap<String, Script>> {
     let mut scripts = BTreeMap::new();
     for (engine, v) in usage {
         let at = format!("usage.{engine}");
-        if !crate::model::ENGINES.contains(&engine.as_str()) {
-            return Err(wrong_setting(at, &format!("for one of the engines {}", crate::model::ENGINES.join(", "))));
+        if crate::engine::Engine::parse(engine).is_none() {
+            return Err(wrong_setting(at, &format!("for one of the engines {}", crate::engine::Engine::choices())));
         }
         if v.is_null() {
             continue;
