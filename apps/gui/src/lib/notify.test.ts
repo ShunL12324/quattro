@@ -13,33 +13,38 @@ import {
   UI_SIZE_MIN,
 } from "./prefs";
 
-const chat = { kind: "chat", sender: "mira", mentions: [] };
-const mention = { kind: "chat", sender: "mira", mentions: ["boss"] };
-const ask = { kind: "ask", sender: "lead", mentions: [] };
-const own = { kind: "chat", sender: "boss", mentions: ["boss"] };
-const sys = { kind: "system", sender: "system", mentions: ["boss"] };
+const chat = { kind: "chat" as const, sender: "mira", mentions: [] };
+const mention = { kind: "chat" as const, sender: "mira", mentions: ["boss"] };
+const ask = { kind: "ask" as const, sender: "lead", mentions: [] };
+const own = { kind: "chat" as const, sender: "boss", mentions: ["boss"] };
+const sys = { kind: "system" as const, sender: "system", mentions: ["boss"] };
+const aside = { kind: "aside" as const, sender: "mira", mentions: ["boss"] };
 
 describe("shouldNotifyMessage", () => {
-  it("notifies for every non-system, non-boss message under 'all'", () => {
+  it("notifies only for non-boss chat and ask messages under 'all'", () => {
     expect(shouldNotifyMessage(chat, "all")).toBe(true);
     expect(shouldNotifyMessage(mention, "all")).toBe(true);
     expect(shouldNotifyMessage(ask, "all")).toBe(true);
     expect(shouldNotifyMessage(own, "all")).toBe(false);
     expect(shouldNotifyMessage(sys, "all")).toBe(false);
+    expect(shouldNotifyMessage(aside, "all")).toBe(false);
   });
 
-  it("notifies only for @boss mentions and asks under 'mentions'", () => {
+  it("notifies only for @boss chat mentions and asks under 'mentions'", () => {
     expect(shouldNotifyMessage(chat, "mentions")).toBe(false);
     expect(shouldNotifyMessage(mention, "mentions")).toBe(true);
     expect(shouldNotifyMessage(ask, "mentions")).toBe(true);
     expect(shouldNotifyMessage(own, "mentions")).toBe(false);
     expect(shouldNotifyMessage(sys, "mentions")).toBe(false);
+    expect(shouldNotifyMessage(aside, "mentions")).toBe(false);
   });
 
   it("suppresses all desktop notifications under 'mute'", () => {
     expect(shouldNotifyMessage(chat, "mute")).toBe(false);
     expect(shouldNotifyMessage(mention, "mute")).toBe(false);
     expect(shouldNotifyMessage(ask, "mute")).toBe(false);
+    expect(shouldNotifyMessage(sys, "mute")).toBe(false);
+    expect(shouldNotifyMessage(aside, "mute")).toBe(false);
   });
 
   it("persists notify and notifySound preferences", () => {

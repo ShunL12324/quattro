@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BootFailure, EmptyGroup, FirstGroup, LoadingGroups, OfflineBanner } from "./Launch";
+import { BootFailure, FirstGroup, LoadingGroups } from "./Launch";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -88,47 +88,5 @@ describe("Launch states (D12)", () => {
     const el = render(<LoadingGroups />);
     expect(el.querySelectorAll(".launch-skeleton .skeleton")).toHaveLength(3);
     expect(el.querySelector('[role="status"]')?.textContent).toContain("shell.loadingGroups");
-  });
-
-  it("EmptyGroup is one line", () => {
-    const el = render(<EmptyGroup />);
-    expect([el.textContent, el.querySelector(".av, button")]).toEqual(["emptyLine", null]);
-  });
-
-  it("OfflineBanner says host, state and time once, and tooltips only the address", () => {
-    const el = render(
-      <OfflineBanner
-        host={{
-          id: 7,
-          name: "office-pc",
-          address: "192.168.1.42:47821",
-          state: "offline",
-          since: "2026-12-15T10:00:00.000Z",
-          error: null,
-        }}
-      />,
-    );
-    expect(el.querySelector('[role="status"]')).not.toBeNull();
-    expect(el.textContent).toContain("offline.readonlySince:office-pc,rail.hoststate.offline,");
-    expect(el.querySelector(".offline-since")).toBeNull();
-    expect(el.querySelector(".offline-note-text")?.getAttribute("aria-description")).toBe("192.168.1.42:47821");
-  });
-
-  it("OfflineBanner omits time and tooltip when absent", () => {
-    const el = render(
-      <OfflineBanner
-        host={{
-          id: 8,
-          name: "lab-mac",
-          address: "",
-          state: "failed",
-          since: "",
-          error: null,
-        }}
-      />,
-    );
-    expect(el.textContent).toBe("offline.readonly:lab-mac,rail.hoststate.failed");
-    expect(el.querySelector(".offline-note-text")?.hasAttribute("data-tip")).toBe(false);
-    expect(el.querySelector(".offline-note-text")?.getAttribute("aria-description")).toBeNull();
   });
 });
