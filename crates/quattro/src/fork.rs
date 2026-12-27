@@ -13,9 +13,10 @@
 use anyhow::Result;
 use chrono::{DateTime, FixedOffset};
 
-use crate::model::{Group, Member, Message, Origin, cut};
+use crate::model::{Group, Member, Message, Origin};
 use crate::prompts::{format_card, format_message};
 use crate::store::Store;
+use crate::text::cut;
 
 /// A session with more than this in its context (tokens) is not copied: it is read again with
 /// every step. One close to its engine's own limit is: the engine compacts the copy when it wakes,

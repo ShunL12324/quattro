@@ -707,11 +707,6 @@ pub fn valid_name(name: &str) -> bool {
         && ![BOSS, SYSTEM, ALL].contains(&name)
 }
 
-/// The first `most` characters of a text that is longer.
-pub fn cut(text: &str, most: usize) -> Option<&str> {
-    text.char_indices().nth(most).and_then(|(end, _)| text.get(..end))
-}
-
 /// Extracts `@name` mentions (lowercased, deduplicated, in order). An `@`
 /// preceded by a letter or digit (an email address) is not a mention, nor is one inside inline code
 /// or a fenced code block (the app marks mentions by the same rule: `codeParts`, tokenize.ts).

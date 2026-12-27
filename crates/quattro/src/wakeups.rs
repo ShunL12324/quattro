@@ -679,7 +679,7 @@ mod tests {
         assert!(create(&app, &g, Create { due_at: None, cmd: vec!["x".into()], ..gone }).await.is_err());
         app.dismiss(g.id, "lead", "otto").unwrap();
         assert!(app.db().wakeups(g.id).unwrap().is_empty());
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// A check that keeps running past its time is stopped; stopped a few times in a row, the
@@ -730,7 +730,7 @@ mod tests {
         assert!(got[0].text.contains("stopped 3 times in a row"), "{}", got[0].text);
         assert!(got[0].text.contains("still running after 600s"), "{}", got[0].text);
         assert!(app.db().wakeup(w.id).is_err(), "removed");
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// A check that fails the same way, saying why, is told to its member once; the wake-up stays.
@@ -784,7 +784,7 @@ mod tests {
         assert_eq!(got[0].meta.as_ref().unwrap()["code"], "wake_check_failing");
         assert!(got[0].text.contains("No such file or directory"), "{}", got[0].text);
         assert!(app.db().wakeup(w.id).is_ok(), "the wake-up stays");
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// On Windows a check's `bash` is Git Bash: Windows paths work in it (WSL's has no C:/).

@@ -132,12 +132,9 @@ fn staged(tree: &Path) -> bool {
 fn empty_staged(tree: &Path) -> Result<()> {
     use std::os::windows::fs::FileTypeExt;
 
-    let mut failed = None;
-    for attempt in 0..5u32 {
-        if attempt > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(300 * u64::from(attempt)));
-        }
-        failed = None;
+    let mut tries = 0;
+    loop {
+        let mut failed = None;
         for entry in std::fs::read_dir(tree)? {
             let entry = entry?;
             if entry.file_name() == ".git" {
@@ -169,12 +166,13 @@ fn empty_staged(tree: &Path) -> Result<()> {
                 _ => {}
             }
         }
-        if failed.is_none() {
-            return Ok(());
+        let Some((path, e)) = failed else { return Ok(()) };
+        tries += 1;
+        if tries == 5 {
+            return Err(e).with_context(|| format!("deleting {}", path.display()));
         }
+        std::thread::sleep(std::time::Duration::from_millis(300 * tries));
     }
-    let (path, e) = failed.expect("set by the failed attempt");
-    Err(e).with_context(|| format!("deleting {}", path.display()))
 }
 
 /// The folder passed every check and could not be removed for now: somebody is in it, or holds a file.
