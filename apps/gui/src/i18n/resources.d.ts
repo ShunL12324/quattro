@@ -209,6 +209,7 @@ export interface Resources {
     };
     "threads": {
       "list": "Threads of {{project}}";
+      "needYou": "Need you";
       "open": "Open";
       "needs": "Waiting for you";
       "still": "Resting";
