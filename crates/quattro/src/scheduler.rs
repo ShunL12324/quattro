@@ -255,16 +255,17 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
         std::fs::create_dir_all(crate::leftovers::temp_dir(&app.cfg.home, t.member.id))?;
         let env = member_env(&app, t.group.id, &t.member).await;
-        let member_id = t.member.id;
+        let (run_id, group_id, member_id) = (t.run.id, t.group.id, t.member.id);
         // the turn's latest steps (a turn followed on goes on from those it had)
         let recent = std::sync::Mutex::new(t.run.recent.clone());
         let asides = crate::asides::Asides::new(&app, t.group.id, &t.member.name, t.run.id);
-        let said = |text: &str| asides.said(text);
+        let circles = crate::circles::Circles::new(&app, &t.member, &t.run, &cwd);
         let report = |a: engine::Activity| {
             if t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
                 return;
             }
             asides.next(&a);
+            circles.next(&a.action);
             if !a.action.is_step() {
                 t.pausing.safe_point(&t.stop);
             }
@@ -289,7 +290,6 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         // the turn's steps and changed files, on the run (a turn followed on goes on from its counts)
         let stats = std::sync::Mutex::new(Stats { steps: t.run.steps, files: t.run.files.clone() });
         let scratch = app.scratch_dir(member_id);
-        let (run_id, group_id) = (t.run.id, t.group.id);
         let upgrade = t.adopt.is_some() && t.run.tokens.is_some() && app.db().needs_counters(run_id).unwrap_or(false);
         if let Some(tokens) = t.run.tokens.filter(|_| upgrade) {
             let (path, engine) = (log_path.clone(), t.run.engine.clone());
@@ -303,6 +303,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         let step = |files: Vec<String>| {
             // (the step before is done, this one has hardly begun)
             t.pausing.safe_point(&t.stop);
+            circles.changed(&files);
             let (steps, files) = {
                 let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
                 s.add(files, &cwd, &scratch);
@@ -340,8 +341,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         let handoff = |state: serde_json::Value| {
             if kept {
                 // (it reports each message it took: no `read_upto`)
-                let kept = app.db().set_handoff(run_id, &serde_json::json!({ "engine": state }));
-                if let Err(e) = kept {
+                if let Err(e) = app.db().set_handoff(run_id, &serde_json::json!({ "engine": state })) {
                     eprintln!("quattro: keeping how to follow run {run_id} on: {e:#}");
                 }
             }
@@ -369,7 +369,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             taken: &taken,
             hooks: t.hooks.as_mut(),
             activity: &report,
-            said: &said,
+            said: &|text: &str| asides.said(text),
             posted: &|| app.db().run_posted(group_id, run_id),
             step: &step,
             usage: &usage,
