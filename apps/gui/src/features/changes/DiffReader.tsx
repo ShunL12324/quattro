@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
-import { type Commit, errorText, inTauri, isRemote } from "../../lib/api";
+import { type Commit, type DiffText, errorText, inTauri, isRemote } from "../../lib/api";
 import { reveal } from "../../lib/reveal";
 import { actions } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
@@ -61,7 +61,7 @@ export function DiffPage({
   more = [],
 }: {
   back: string;
-  detail: { shown: { value?: string; error?: unknown } | null; close: () => void; retry: () => void };
+  detail: { shown: { value?: DiffText; error?: unknown } | null; close: () => void; retry: () => void };
   step?: Step;
   shows: string;
   title: string;
@@ -74,9 +74,13 @@ export function DiffPage({
   more?: Action[];
 }) {
   const { t } = useTranslation(["changes", "common"]);
-  const text = detail.shown?.value;
+  const text = detail.shown?.value?.text;
   const error = detail.shown?.error;
   const parsed = useMemo(() => (text !== undefined ? parseDiff(text) : null), [text]);
+  // (an older daemon does not say how much a cut one changes: then no number, not the part shown)
+  const { added, removed } = detail.shown?.value ?? {};
+  const counts =
+    typeof added === "number" && typeof removed === "number" ? { added, removed } : !parsed?.truncated && parsed;
   // the view chosen stays while the page steps from change to change
   const [view, setView] = useState<View>("join");
   const copy = () => void navigator.clipboard.writeText(text!).catch((e) => actions.fail(errorText(e)));
@@ -100,12 +104,12 @@ export function DiffPage({
       title={
         <>
           {title}
-          {parsed && (parsed.added > 0 || parsed.removed > 0) && (
+          {counts && (counts.added > 0 || counts.removed > 0) && (
             <>
               {" "}
               <span className="change-counts">
-                {parsed.added > 0 && <small className="chg-add">+{parsed.added}</small>}
-                {parsed.removed > 0 && <small className="chg-del">−{parsed.removed}</small>}
+                {counts.added > 0 && <small className="chg-add">+{counts.added}</small>}
+                {counts.removed > 0 && <small className="chg-del">−{counts.removed}</small>}
               </span>
             </>
           )}
@@ -145,7 +149,7 @@ export function DiffReader({
 }: {
   groupId: number;
   back: string;
-  detail: ReturnType<typeof useLoadedDetail<OpenDiff, string>>;
+  detail: ReturnType<typeof useLoadedDetail<OpenDiff, DiffText>>;
   step?: Step;
 }) {
   const { t } = useTranslation("common");

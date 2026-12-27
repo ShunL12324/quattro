@@ -724,9 +724,9 @@ struct DiffQuery {
 async fn group_diff(State(app): AppState, Path(key): Path<String>, Query(q): Query<DiffQuery>) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
-    let text =
+    let diff =
         tokio::task::spawn_blocking(move || crate::changes::diff(&dir, &q.root, &q.what, q.file.as_deref())).await??;
-    ok(json!({ "text": text }))
+    ok(json!(diff))
 }
 
 #[derive(Deserialize)]

@@ -158,7 +158,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
                     .concat(i18n.t("changes:notCommitted"))
                     .filter(Boolean)
                     .join(" · "),
-                load: async () => (await api.diff(groupId, r.path, "working", f.path)).text,
+                load: () => api.diff(groupId, r.path, "working", f.path),
                 reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
               };
               openers.push(fileDiff);
@@ -230,7 +230,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
                   title: () => aheadCount(r, "ahead"),
                   sub: () => r.branch || r.name,
                   commits: r.ahead,
-                  load: async () => (await api.diff(groupId, r.path, "ahead")).text,
+                  load: () => api.diff(groupId, r.path, "ahead"),
                 };
                 openers.push(aheadDiff);
                 const openAheadDiff = () => show(aheadDiff);
@@ -276,7 +276,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
                     key: itemKey,
                     title: () => c.subject,
                     sub: () => `${r.branch || r.name} · ${ago(c)} · ${c.sha}`,
-                    load: async () => (await api.diff(groupId, r.path, c.sha)).text,
+                    load: () => api.diff(groupId, r.path, c.sha),
                   };
                   openers.push(commitDiff);
                   const openCommitDiff = () => show(commitDiff);

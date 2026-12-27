@@ -274,17 +274,22 @@ export function TaskDetail({ card }: { card: Card }) {
     return undefined;
   }, [done, card, asks, messages]);
 
+  const shownResult = SHOW_TASK_FACTS.result && card.result?.text?.trim() ? card.result : null;
+  // what came of it is read first once there is nothing left to do but to check it
+  const resultFirst = done || card.open?.kind === "finished";
+
   const openHold = useMemo(() => {
     if (done || !card.open) return undefined;
     if (askHold && card.open.message === askHold.id) return undefined;
+    // (what was handed in stands under Result)
+    if (shownResult && card.open.message === shownResult.message) return undefined;
     const msg = messages.find((m) => m.id === card.open!.message);
     const text = card.open.text || (msg ? relatedText(msg) : "");
     return { ...card.open, text };
-  }, [done, card, askHold, messages]);
+  }, [done, card, askHold, messages, shownResult]);
 
   const failedTurn = findFailedTurn(card, messages);
 
-  const shownResult = SHOW_TASK_FACTS.result && card.result?.text?.trim() ? card.result : null;
   const shownOutcome = SHOW_TASK_FACTS.outcome && card.outcome?.trim() ? card.outcome.trim() : null;
   const shownCheckpoints = SHOW_TASK_FACTS.checkpoints && card.checkpoints?.length ? card.checkpoints : undefined;
   const hasFacts = !!(shownResult || shownOutcome || shownCheckpoints);
@@ -580,10 +585,10 @@ export function TaskDetail({ card }: { card: Card }) {
 
         {!edit && hasFacts && (
           <div className="task-facts">
-            {done && <TaskResult result={shownResult} onOpenMessage={jumpToMessage} />}
+            {resultFirst && <TaskResult result={shownResult} onOpenMessage={jumpToMessage} />}
             <TaskOutcome outcome={shownOutcome} />
             <TaskCheckpoints checkpoints={shownCheckpoints} names={names} />
-            {!done && <TaskResult result={shownResult} onOpenMessage={jumpToMessage} />}
+            {!resultFirst && <TaskResult result={shownResult} onOpenMessage={jumpToMessage} />}
           </div>
         )}
 

@@ -234,9 +234,13 @@ const fee = provider.part * total + provider.fixed;
   };
   // one line without a space, as a built file has it
   const PACKED = "function(e,t){return(e=t.prices[e]||0)&&e*t.count},".repeat(16);
+  // more than the daemon sends: 7000 lines out and in, of which the page gets the first part
+  const PRICES = Array.from({ length: 7000 }, (_, i) => `-  { "id": ${i}, "price": ${(i * 37) % 900}, "tax": 19 },`);
+  const NEW_PRICES = PRICES.slice(0, 2665).map((l) => l.replace("-", "+").replace("19", "20"));
   const KINDS = {
     "/changes": {
       many: { roots: [root({ files: many })], roots_hidden: 0, placed: true },
+      large: { roots: [root({ files: [file("src/prices.json", "M", 7000, 7000)] })], roots_hidden: 0, placed: true },
       clean: {
         roots: [
           root({
@@ -261,6 +265,11 @@ const fee = provider.part * total + provider.fixed;
       packed: (q) => ({ path: q.get("path"), size: 1100, text: `"use strict";\n${PACKED}\nexport { total };\n` }),
     },
     "/diff": {
+      large: {
+        text: `diff --git a/src/prices.json b/src/prices.json\n--- a/src/prices.json\n+++ b/src/prices.json\n@@ -1,7000 +1,7000 @@\n${[...PRICES, ...NEW_PRICES].join("\n")}\n… (diff truncated)`,
+        added: 7000,
+        removed: 7000,
+      },
       packed: {
         text: `diff --git a/shop.js b/shop.js\n--- a/shop.js\n+++ b/shop.js\n@@ -1,3 +1,3 @@\n "use strict";\n-${PACKED}\n+${PACKED}\n export { total };\n`,
       },
@@ -361,6 +370,13 @@ export const FILES_SCREENS = [
   screen("changes one file", {}, async (w) => {
     await open(w, "Changes");
     await w.click(at(w, ".change-head"));
+    await w.run(0.6);
+    await w.click(at(w, ".change-row"));
+  }),
+  screen("changes large file", { "/changes": "large", "/diff": "large" }, async (w) => {
+    await elsewhere(w);
+    await open(w, "Changes");
+    if (!(await w.page.locator(".change-row:visible").count())) await w.click(at(w, ".change-head"));
     await w.run(0.6);
     await w.click(at(w, ".change-row"));
   }),

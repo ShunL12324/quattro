@@ -677,6 +677,13 @@ index 81c0f4a..5d11e90 100644
       work: { ...g.work, state: "idle", since: ago(3), to_boss: { message: 100_001, who: "Bo", text } },
     });
   };
+  /** A task in a thread at rest is stuck, and nobody is at work on it. */
+  const blocked = () => {
+    const g = groups.find((x) => x.id === 4);
+    g.at_work = [];
+    const text = "The translation service refuses our key since this morning.";
+    send({ kind: "work", group_id: 4, work: { ...g.work, state: "idle", since: ago(3), blocked: text } });
+  };
   const steps = [
     { ...card(81, "German texts for the help pages", "doing", "Bo", 74), group_id: 4 },
     { ...card(82, "Dutch texts for the help pages", "todo", "Chen", 80), group_id: 4 },
@@ -927,6 +934,7 @@ index 81c0f4a..5d11e90 100644
     stop,
     helperFailed,
     toBoss,
+    blocked,
     pauseProject,
     send: (e) => send(e),
     card: (id, more) =>

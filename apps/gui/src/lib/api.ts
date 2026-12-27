@@ -106,6 +106,17 @@ export interface ThreadWork {
   /** While nobody is at work there: a member's latest message that names the boss, unanswered so far, and how it
    *  begins. Absent without one and from an older daemon. */
   to_boss?: { message: number; who: string; text: string } | null;
+  /** While nobody is at work there: what holds up a blocked task of it, in the words of whoever reported it, else
+   *  the task's title. Absent without one and from an older daemon. */
+  blocked?: string | null;
+}
+
+/** A diff, cut where it is very long, and how many lines all of it adds and removes: null for a merge, absent from
+ *  an older daemon. */
+export interface DiffText {
+  text: string;
+  added?: number | null;
+  removed?: number | null;
 }
 
 /** What a member's message says about the work. All but `note` wake whom they are for. */
@@ -1027,7 +1038,7 @@ export class Api {
       partial?: boolean;
     }>("GET", id, `/changes${fresh ? "?fresh=true" : ""}`);
   diff = (id: number, root: string, what: string, file?: string) =>
-    this.gcall<{ text: string }>("GET", id, `/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`);
+    this.gcall<DiffText>("GET", id, `/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`);
   graph = (id: number, opts: { root?: string; limit?: number; before?: string } = {}) => {
     const q = new URLSearchParams();
     if (opts.root) q.set("root", opts.root);

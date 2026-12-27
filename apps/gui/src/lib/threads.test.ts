@@ -124,6 +124,22 @@ it("a message to the boss makes a thread at rest wait for them until they have r
   expect(how(says("idle", { closed_at: "2026-12-24T10:00:00Z" }), {})).toEqual(["done", "done", undefined]);
 });
 
+it("a thread at rest with a stuck task stands with what needs the boss, not under Resting", () => {
+  const has = (state: ThreadState, more: Partial<Group> = {}, said: Partial<ThreadWork> = {}) => {
+    const work = { state, owner: "kai", holders: [], waiting_on: [], after: [], blocked: "No key", ...said };
+    const g = thread(2, "2026-12-24T09:00:00Z", { work: work as unknown as ThreadWork, ...more });
+    return [standingOf(g, {}), arrange([g])[0].part];
+  };
+  expect(has("idle")).toEqual(["blocked", "blocked"]);
+  expect(has("stopped")).toEqual(["blocked", "blocked"]);
+  // what says more comes first: a turn that failed, somebody stopped, a word to the boss, work that goes on
+  expect(has("idle", { failed: ["kai"] })).toEqual(["failed", "failed"]);
+  expect(has("idle", { stopped: ["kai"] })).toEqual(["stopped", "stopped"]);
+  expect(has("idle", {}, { to_boss: { message: 4, who: "kai", text: "Which key" } })).toEqual(["quiet", "needs"]);
+  expect(has("working")).toEqual(["working", "busy"]);
+  expect(has("idle", {}, { blocked: undefined })).toEqual(["idle", "still"]);
+});
+
 it("a project's own chat is Headquarters; a title shows without its code marks", () => {
   expect(threadTitle(main)).toBe(i18n.t("app:threads.frontDesk"));
   const titled = (title: string) => threadTitle({ ...main, id: 2, project: 1, title });

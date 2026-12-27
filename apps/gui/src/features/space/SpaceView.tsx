@@ -223,7 +223,9 @@ function useSay(model: Model): Say {
       state: (standing: Standing) =>
         standing === "failed" || standing === "stopped"
           ? t(`threads.${standing}`)
-          : t(`threads.state.${standing === "quiet" ? "asks" : standing}`),
+          : standing === "blocked"
+            ? t("space.blocked")
+            : t(`threads.state.${standing === "quiet" ? "asks" : standing}`),
       count: (done, count) => t("space.count", { done, count }),
       far: (done, total) => t("space.far", { done, total }),
       steps: (done, count) => t("space.steps", { done, count }),

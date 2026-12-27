@@ -99,6 +99,15 @@ export const TASK_SCREENS = [
     },
   },
   {
+    name: "tasks page handed in",
+    async go(w) {
+      const text = "The three steps are on one page.";
+      const at = "2026-01-15T09:52:00Z";
+      await change(w, 42, { ...left("finished", "Mei", text), result: { text, message: 1, by: "Mei", at } });
+      await open("Put address, delivery")(w);
+    },
+  },
+  {
     name: "tasks board headquarters",
     async go(w) {
       await panel(w);
