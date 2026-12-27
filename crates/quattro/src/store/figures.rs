@@ -1,24 +1,41 @@
-//! A member's figure: the person the app draws for it (design/people), kept for the project, so that
-//! nobody's face changes when it is renamed or others come and go. A thread's rows have their person's.
+//! A member's figure: who the app draws for it, in the chat (design/figures) and in the 3D view, kept for the
+//! project, so that nobody's face changes when it is renamed or others come and go. A thread's rows have
+//! their person's.
 
 use anyhow::Result;
 use rusqlite::{Connection, params};
 
 const LEAD: &str = "lin";
 /// The others' figures, in the order the app has them (apps/gui/src/design/figures.ts).
-const MEMBERS: &[&str] = &["bo", "chen", "dawei", "fang", "hao", "jun", "mei", "rui", "tao", "xiaoyu", "yan"];
+const FIRST: &[&str] = &["bo", "chen", "dawei", "fang", "hao", "jun", "mei", "rui", "tao", "xiaoyu", "yan"];
+/// Given out when all of [`FIRST`] are.
+const THEN: &[&str] = &[
+    "bow",
+    "flower",
+    "headphones",
+    "cap",
+    "rabbit",
+    "feelers",
+    "wreath",
+    "goggles",
+    "glasses",
+    "cook",
+    "mushroom",
+    "axolotl",
+];
 
 /// Whether there is a figure of this name. Anyone may have any, also one that somebody else has.
 pub fn known(figure: &str) -> bool {
-    figure == LEAD || MEMBERS.contains(&figure)
+    figure == LEAD || FIRST.contains(&figure) || THEN.contains(&figure)
 }
 
 /// The figure a new member gets: one that nobody has for as long as there is one, then one that the
 /// fewest have. The same choice as the app's `figureFor`, which drew the faces before they were kept.
 fn figure_for(project: i64, name: &str, taken: &[String]) -> &'static str {
     let times = |f: &str| taken.iter().filter(|t| *t == f).count();
-    let least = MEMBERS.iter().map(|f| times(f)).min().unwrap_or_default();
-    let pool: Vec<_> = MEMBERS.iter().filter(|f| times(f) == least).collect();
+    let least = FIRST.iter().chain(THEN).map(|f| times(f)).min().unwrap_or_default();
+    let free = |figures: &'static [&'static str]| figures.iter().filter(|f| times(f) == least).collect::<Vec<_>>();
+    let pool = Some(free(FIRST)).filter(|p| !p.is_empty()).unwrap_or_else(|| free(THEN));
     let hash = format!("{project}:{name}").chars().fold(7u32, |h, c| h.wrapping_mul(31).wrapping_add(c as u32));
     pool[hash as usize % pool.len()]
 }
@@ -46,6 +63,26 @@ pub(super) fn fill(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// There were twelve figures once, so many a team has two people with the same one: the lead or who joined
+/// first keeps it, and [`fill`] gives the others one of their own. Once: later the boss may choose any.
+pub(super) fn upgrade(conn: &Connection, version: i64) -> Result<()> {
+    if version >= 5 {
+        return fill(conn);
+    }
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
+        "UPDATE members SET figure = '' WHERE id IN (
+             SELECT m.id FROM members m JOIN members o
+             ON o.group_id = m.group_id AND o.figure = m.figure AND o.person IS NULL AND o.removed = 0
+             WHERE m.person IS NULL AND m.removed = 0 AND m.is_lead = 0 AND m.figure != ''
+               AND (o.is_lead = 1 OR o.id < m.id));
+         UPDATE members SET figure = '' WHERE person IN (SELECT id FROM members WHERE figure = '' AND removed = 0);",
+    )?;
+    fill(&tx)?;
+    tx.execute_batch("PRAGMA user_version = 5;")?;
+    Ok(tx.commit()?)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -63,9 +100,9 @@ mod tests {
 
     #[test]
     fn every_figure_has_its_pictures() {
-        let people = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../design/people");
-        for f in MEMBERS.iter().chain([&LEAD]) {
-            assert!(people.join(format!("{f}-head.webp")).exists(), "{f}");
+        let people = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../design/figures");
+        for f in FIRST.iter().chain(THEN).chain([&LEAD]) {
+            assert!(people.join(format!("{f}.webp")).exists(), "{f}");
         }
     }
 
@@ -84,12 +121,36 @@ mod tests {
         let thread = s.begin_thread(1, "Footer", true, None).unwrap().id;
         let made = faces(&s, 1);
         let line = made.iter().map(|(_, f)| f.as_str()).collect::<Vec<_>>().join(" ");
-        assert_eq!(line, "lin dawei fang tao jun xiaoyu mei bo rui chen hao yan rui tao");
+        assert_eq!(line, "lin dawei fang tao jun xiaoyu mei bo rui chen hao yan axolotl flower");
 
         // an older version's database: nobody has one yet
         s.conn.execute_batch("ALTER TABLE members DROP COLUMN figure").unwrap();
         migrate(&s.conn).unwrap();
         assert_eq!((faces(&s, 1), faces(&s, thread)), (made.clone(), made));
+    }
+
+    #[test]
+    fn who_shared_a_figure_gets_an_own_one_once() {
+        let s = Store::memory();
+        let g = s.create_group("g", "/p").unwrap().id;
+        s.create_member(g, "lead", true, &cfg()).unwrap();
+        for n in ["mira", "kai", "noa", "rex"] {
+            s.create_member(g, n, false, &cfg()).unwrap();
+        }
+        let thread = s.begin_thread(g, "Footer", true, None).unwrap().id;
+        let share = "UPDATE members SET figure = 'chen' WHERE name IN ('mira', 'kai', 'noa');
+                     UPDATE members SET figure = 'lin' WHERE name = 'rex';";
+        s.conn.execute_batch(&format!("{share} PRAGMA user_version = 4;")).unwrap();
+        migrate(&s.conn).unwrap();
+        let after = faces(&s, g);
+        assert_eq!((after[0].1.as_str(), after[1].1.as_str()), ("lin", "chen"));
+        assert_eq!(after.iter().map(|(_, f)| f).collect::<std::collections::HashSet<_>>().len(), 5, "{after:?}");
+        assert_eq!(faces(&s, thread), after);
+
+        // the boss gives two the same afterwards: that stays
+        s.conn.execute_batch(share).unwrap();
+        migrate(&s.conn).unwrap();
+        assert_eq!(faces(&s, thread)[3].1, "chen");
     }
 
     #[test]

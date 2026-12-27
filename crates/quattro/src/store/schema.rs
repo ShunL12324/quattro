@@ -504,7 +504,6 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
     if !conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'figure'")?.exists([])? {
         conn.execute_batch("ALTER TABLE members ADD COLUMN figure TEXT NOT NULL DEFAULT '';")?;
     }
-    figures::fill(conn)?;
     // version 2: every project has threads. Only an older version still reads the column
     if version < 2 {
         conn.execute_batch("UPDATE groups SET threads = 1 WHERE project IS NULL; PRAGMA user_version = 2;")?;
@@ -531,6 +530,7 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
         )?;
         tx.commit()?;
     }
+    figures::upgrade(conn, version)?; // version 5
     // leads once got a default role written in (the app's "负责人", or the daemon's English
     // description); a lead's role is now empty unless someone gave it one, and the app names it
     conn.execute(
