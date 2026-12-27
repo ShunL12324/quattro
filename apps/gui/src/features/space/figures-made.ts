@@ -1,6 +1,6 @@
 // The hooded little ones as shapes: a very large head in a hood with a face of dark glass, a bean of a body, short arms
 // and feet. What somebody wears on the head and one soft colour tell who it is, after their face in chat
-// (design/people). A figure is one mesh with a few joints; what it can hold is part of it, too small to be seen until a
+// (design/figures). A figure is one mesh with a few joints; what it can hold is part of it, too small to be seen until a
 // pose takes it out.
 // Units: a figure stands at 0,0,0, about 1 high, and looks to z. "A" is the side at +x, "B" the one at -x.
 import {
