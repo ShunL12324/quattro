@@ -16,8 +16,10 @@ import { actions, getState, useStore, useTeam } from "../lib/store";
 import {
   arrange,
   failedOf,
+  PARTS,
+  type Placed,
   projectOf,
-  sameParts,
+  sameThreads,
   standingOf,
   stateOf,
   threadsOf,
@@ -182,6 +184,7 @@ export function ThreadList({
   const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
+  const seen = useStore((s) => s.seen);
   const lead = useTeam(useStore((s) => s.active) ?? project).find((m) => m.is_lead)?.name;
   const list = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
@@ -191,9 +194,10 @@ export function ThreadList({
 
   const threads = useMemo(() => threadsOf(groups, project), [groups, project]);
   // the order holds while the pointer is over the list; a thread that came, went, closed or opened changes it at once
-  const wanted = useMemo(() => arrange(threads), [threads]);
-  const [held, setHeld] = useState(wanted);
-  const hold = over && sameParts(held, wanted);
+  const [held, setHeld] = useState<Placed[]>([]);
+  const reading = held.find((r) => r.id === active && r.part === "needs")?.id;
+  const wanted = useMemo(() => arrange(threads, seen, reading), [threads, seen, reading]);
+  const hold = over && sameThreads(held, wanted);
   if (!hold && held !== wanted) setHeld(wanted);
   const rows = hold ? held : wanted;
 
@@ -239,7 +243,7 @@ export function ThreadList({
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(null);
       }}
     >
-      {(["open", "closed"] as const).map((part) => {
+      {PARTS.map((part) => {
         const here = rows.filter((r) => r.part === part);
         if (!here.length) return null;
         // the open one always shows
@@ -252,7 +256,8 @@ export function ThreadList({
               </QuietLine>
             ) : (
               <h3 className="line-head">
-                {t("threads.open")} <span className="board-count">{here.length}</span>
+                {t(part === "needs" ? "threads.needYou" : "threads.open")}{" "}
+                <span className="board-count">{here.length}</span>
               </h3>
             )}
             {shown.map((r) => {
@@ -379,7 +384,7 @@ function ThreadRow({
   const error = standing === "failed" && run?.error ? runError(run.error).split("\n")[0] : "";
   // (a helper is named, the owner is who a thread's line is about)
   const why = error && failed !== work?.owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
-  // the list has no headings for it: what holds the thread up is said in front of its line
+  // what holds the thread up is said in front of its line
   const call = draft
     ? undefined
     : count || toBoss
