@@ -13,7 +13,7 @@ const reach = ({ w, d }: Thread, x: number, z: number) => {
 };
 
 /** Does a line go through one of these boxes, or come close to it? */
-export const crosses = (points: Point[], boxes: Box[], by = 3) =>
+const crosses = (points: Point[], boxes: Box[], by = 3) =>
   boxes.some(([x0, y0, x1, y1]) =>
     points.slice(1).some(([bx, by1], i) => {
       const [ax, ay] = points[i];
