@@ -25,7 +25,7 @@ export interface ParsedDiff {
 
 const FILE_HEAD = /^(index |new file|deleted file|similarity|rename |old mode|new mode)/;
 const DIFF_GIT_RE = /^diff --git a\/(.+?) b\/(.+)$/;
-const HUNK_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)/;
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)/;
 const TRUNCATED_LINE = "… (diff truncated)";
 
 /** Strips optional quotes git adds around paths with escapes/spaces. */
@@ -52,6 +52,8 @@ export function parseDiff(text: string): ParsedDiff {
   let files = 0;
   let oldNum = 1;
   let newNum = 1;
+  let oldRem = 0;
+  let newRem = 0;
   let seenDiff = false;
   let inHunk = false;
   let pendingFile: string | null = null;
@@ -67,6 +69,34 @@ export function parseDiff(text: string): ParsedDiff {
   if (!body) return { items, added, removed, files, truncated };
 
   for (const raw of body.split("\n")) {
+    // Inside a counted hunk, lines beginning with `--- ` or `+++ ` are deleted `-- ` / added `++ `
+    // content lines, not file headers.
+    if (inHunk && (oldRem > 0 || newRem > 0)) {
+      if (raw.startsWith("\\")) continue;
+      if (raw.startsWith("+") && newRem > 0) {
+        added++;
+        newRem--;
+        items.push({ type: "line", line: { kind: "add", oldNum: null, newNum: newNum++, text: raw.slice(1) } });
+        if (oldRem === 0 && newRem === 0) inHunk = false;
+        continue;
+      }
+      if (raw.startsWith("-") && oldRem > 0) {
+        removed++;
+        oldRem--;
+        items.push({ type: "line", line: { kind: "del", oldNum: oldNum++, newNum: null, text: raw.slice(1) } });
+        if (oldRem === 0 && newRem === 0) inHunk = false;
+        continue;
+      }
+      if ((raw.startsWith(" ") || raw === "") && oldRem > 0 && newRem > 0) {
+        oldRem--;
+        newRem--;
+        const content = raw.startsWith(" ") ? raw.slice(1) : raw;
+        items.push({ type: "line", line: { kind: "ctx", oldNum: oldNum++, newNum: newNum++, text: content } });
+        if (oldRem === 0 && newRem === 0) inHunk = false;
+        continue;
+      }
+    }
+
     const isDiffStart =
       raw.startsWith("diff ") ||
       raw.startsWith("--- ") ||
@@ -81,6 +111,8 @@ export function parseDiff(text: string): ParsedDiff {
 
     if (raw.startsWith("diff ")) {
       inHunk = false;
+      oldRem = 0;
+      newRem = 0;
       emittedFile = false;
       const m = DIFF_GIT_RE.exec(raw);
       pendingFile = m ? cleanPath(m[2] || m[1]) : null;
@@ -88,12 +120,16 @@ export function parseDiff(text: string): ParsedDiff {
     }
     if (raw.startsWith("--- ")) {
       inHunk = false;
+      oldRem = 0;
+      newRem = 0;
       const p = cleanPath(raw.slice(4));
       if (p !== "/dev/null") pendingFile = p.replace(/^a\//, "");
       continue;
     }
     if (raw.startsWith("+++ ")) {
       inHunk = false;
+      oldRem = 0;
+      newRem = 0;
       const p = cleanPath(raw.slice(4));
       if (p !== "/dev/null") emitFile(p.replace(/^b\//, ""));
       else if (pendingFile) emitFile(pendingFile);
@@ -101,6 +137,8 @@ export function parseDiff(text: string): ParsedDiff {
     }
     if (raw.startsWith("Binary files ")) {
       inHunk = false;
+      oldRem = 0;
+      newRem = 0;
       if (!emittedFile && pendingFile) emitFile(pendingFile);
       continue;
     }
@@ -111,7 +149,12 @@ export function parseDiff(text: string): ParsedDiff {
       const m = HUNK_RE.exec(raw);
       if (m) {
         oldNum = Number(m[1]);
-        newNum = Number(m[2]);
+        oldRem = m[2] !== undefined ? Number(m[2]) : 1;
+        newNum = Number(m[3]);
+        newRem = m[4] !== undefined ? Number(m[4]) : 1;
+      } else {
+        oldRem = 0;
+        newRem = 0;
       }
       inHunk = true;
       items.push({ type: "hunk", header: raw });
