@@ -13,7 +13,8 @@ const { api, state } = vi.hoisted(() => {
     file: vi.fn(),
     fileUrl: vi.fn((_g: number, p: string) => `/file/${p}`),
   };
-  return { api, state: {} as Record<string, unknown> };
+  const state: Record<string, unknown> = {};
+  return { api, state };
 });
 
 vi.mock("../../design", () => ({ Icon: () => null }));
