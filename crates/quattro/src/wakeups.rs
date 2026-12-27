@@ -438,7 +438,7 @@ pub struct Create {
 /// `POST /api/groups/{g}/wakeups`: a member sets a wake-up for itself. A condition is checked
 /// right away, in the background: one already true wakes the member at once, and so does a
 /// program that does not start (with why).
-pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
+pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
     let Some(m) = app.db().members(group.id)?.into_iter().find(|m| m.name == b.member) else {
         bail!("only a member sets a wake-up, for itself");
     };
@@ -535,7 +535,7 @@ mod tests {
         let hinted = |set: Value| set["hint"].as_str().is_some_and(|h| h.contains("quattro wake --when"));
         for reset_by in [member.name.as_str(), BOSS] {
             for _ in 0..STREAK - 1 {
-                assert!(!hinted(create(&app, &group, timer("otto", 0)).await.unwrap()));
+                assert!(!hinted(create(&app, &group, timer("otto", 0)).unwrap()));
                 tick(&app).unwrap();
             }
             app.post(group.id, "kai", "my build finished", &Default::default()).unwrap();
@@ -546,7 +546,7 @@ mod tests {
                 // Pending or cancelled reminders do not change the streak.
                 (timer("otto", 1), true),
             ] {
-                let set = create(&app, &group, req).await.unwrap();
+                let set = create(&app, &group, req).unwrap();
                 cancel(&app, &group, set["wakeup"]["id"].as_i64().unwrap(), BOSS).unwrap();
                 assert_eq!(hinted(set), hint);
             }
@@ -555,7 +555,7 @@ mod tests {
             app.post(group.id, reset_by, "the build status changed", &Default::default()).unwrap();
         }
         for _ in 0..STREAK - 1 {
-            create(&app, &group, timer("otto", 0)).await.unwrap();
+            create(&app, &group, timer("otto", 0)).unwrap();
             tick(&app).unwrap();
         }
         let cond = Create {
@@ -564,10 +564,10 @@ mod tests {
             cwd: Some(home.path().to_string_lossy().into_owned()),
             ..timer("otto", 0)
         };
-        let added = create(&app, &group, cond).await.unwrap();
+        let added = create(&app, &group, cond).unwrap();
         let w = app.db().wakeup(added["wakeup"]["id"].as_i64().unwrap()).unwrap();
         settle(&app, &w, w.cmd.as_ref().unwrap(), Ok((Some(0), String::new())));
-        assert!(!hinted(create(&app, &group, timer("otto", 1)).await.unwrap()));
+        assert!(!hinted(create(&app, &group, timer("otto", 1)).unwrap()));
     }
 
     /// One that comes due while the boss has paused waits, fires on "Go on", and says why it is late.
@@ -593,7 +593,7 @@ mod tests {
             every: None,
             card: None,
         };
-        create(&app, &g, new).await.unwrap();
+        create(&app, &g, new).unwrap();
         tick(&app).unwrap();
         assert!(app.db().pending(otto.id).unwrap().is_empty());
         crate::pause::go_on(&app, None).unwrap();
@@ -633,10 +633,10 @@ mod tests {
             every: None,
             card: None,
         };
-        create(&app, &g, new("otto", at(-5))).await.unwrap();
-        create(&app, &g, new("otto", at(3600))).await.unwrap();
-        create(&app, &g, new("kai", at(3600))).await.unwrap();
-        assert!(create(&app, &g, new("boss", at(10))).await.is_err());
+        create(&app, &g, new("otto", at(-5))).unwrap();
+        create(&app, &g, new("otto", at(3600))).unwrap();
+        create(&app, &g, new("kai", at(3600))).unwrap();
+        assert!(create(&app, &g, new("boss", at(10))).is_err());
         // A notice already inserted into chat must roll back if its inbox delivery fails.
         let connection = rusqlite::Connection::open(database).unwrap();
         connection
@@ -670,11 +670,11 @@ mod tests {
         let started = std::time::Instant::now();
         let cond =
             Create { due_at: None, cmd: slow, cwd: Some(home.to_string_lossy().into_owned()), ..new("otto", at(0)) };
-        let v = create(&app, &g, cond).await.unwrap();
+        let v = create(&app, &g, cond).unwrap();
         assert!(started.elapsed() < Duration::from_secs(5));
         assert!(v["wakeup"]["cmd"].is_array());
         let gone = Create { cwd: Some("/no/such/folder/quattro".into()), ..new("otto", at(0)) };
-        assert!(create(&app, &g, Create { due_at: None, cmd: vec!["x".into()], ..gone }).await.is_err());
+        assert!(create(&app, &g, Create { due_at: None, cmd: vec!["x".into()], ..gone }).is_err());
         app.dismiss(g.id, "lead", "otto").unwrap();
         assert!(app.db().wakeups(g.id).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&home);

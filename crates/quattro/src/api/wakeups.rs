@@ -18,7 +18,7 @@ pub(super) async fn create_wakeup(
     Json(b): Json<crate::wakeups::Create>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(crate::wakeups::create(&app, &g, b).await?)
+    ok(crate::wakeups::create(&app, &g, b)?)
 }
 
 pub(super) async fn cancel_wakeup(
