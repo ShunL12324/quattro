@@ -60,17 +60,22 @@ fn save(home: &Path, t: &Ticket) -> Result<()> {
     Ok(std::fs::write(file(home, t.n), serde_json::to_string(t)?)?)
 }
 
+/// The tickets there are, in no order.
+fn tickets(home: &Path) -> Result<Vec<Ticket>> {
+    Ok(std::fs::read_dir(home.join("heavy"))?
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| serde_json::from_str(&std::fs::read_to_string(e.path()).ok()?).ok())
+        .collect())
+}
+
 /// The queue as it is now, in order, held for `f`: nobody else reads or changes it meanwhile.
 fn queue<T>(home: &Path, f: impl FnOnce(Vec<Ticket>) -> Result<T>) -> Result<T> {
     let dir = home.join("heavy");
     std::fs::create_dir_all(&dir)?;
     let lock = std::fs::File::options().create(true).truncate(false).write(true).open(dir.join("lock"))?;
     lock.lock()?;
-    let mut all: Vec<Ticket> = std::fs::read_dir(&dir)?
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-        .filter_map(|e| serde_json::from_str(&std::fs::read_to_string(e.path()).ok()?).ok())
-        .collect();
+    let mut all = tickets(home)?;
     let pids: Vec<u32> = all.iter().flat_map(|t| t.processes.iter().map(|p| p.0)).collect();
     let running = if pids.is_empty() { vec![] } else { alive(&pids) };
     all.retain(|t| {
@@ -275,11 +280,28 @@ fn start(dir: &Path, program: &str, args: &[String], started: impl FnOnce(u32) -
 /// Ends what a member has in the queue, running or waiting (it was stopped, or left the team), and
 /// says what that was.
 pub fn end_of(home: &Path, group: &str, member: &str) -> Vec<String> {
+    end_those(home, |t| t.group == group && t.member == member)
+}
+
+/// The processes of what a member has in the queue now, for [`end`]. Read without waiting for the queue.
+pub fn builds_of(home: &Path, group: &str, member: &str) -> Vec<(u32, u64)> {
+    let theirs = tickets(home).unwrap_or_default().into_iter().filter(|t| t.group == group && t.member == member);
+    theirs.flat_map(|t| t.processes).collect()
+}
+
+/// Ends the commands in the queue that one of these processes belongs to.
+pub fn end(home: &Path, builds: &[(u32, u64)]) {
+    if !builds.is_empty() {
+        end_those(home, |t| t.processes.iter().any(|p| builds.contains(p)));
+    }
+}
+
+fn end_those(home: &Path, which: impl Fn(&Ticket) -> bool) -> Vec<String> {
     if !home.join("heavy").is_dir() {
         return vec![];
     }
     let ended = queue(home, |all| {
-        let theirs: Vec<Ticket> = all.into_iter().filter(|t| t.group == group && t.member == member).collect();
+        let theirs: Vec<Ticket> = all.into_iter().filter(which).collect();
         let roots: Vec<_> = theirs.iter().flat_map(|t| t.processes.iter().copied()).collect();
         if !roots.is_empty() {
             crate::leftovers::end_trees(&crate::leftovers::processes(home), &roots);
@@ -406,7 +428,13 @@ mod tests {
         assert!(mira.try_wait().unwrap().is_none());
         let left = show(home.path()).unwrap();
         assert!(left.contains("mira") && !left.contains("kai"), "{left}");
-        end_of(home.path(), "1", "mira");
+        // of her commands only the one her old turn had
+        let builds = builds_of(home.path(), "1", "mira");
+        let mut newer = start(3, "mira");
+        end(home.path(), &builds);
         mira.wait().unwrap();
+        assert!(newer.try_wait().unwrap().is_none(), "begun since");
+        end_of(home.path(), "1", "mira");
+        newer.wait().unwrap();
     }
 }
