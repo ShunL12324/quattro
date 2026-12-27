@@ -11,6 +11,7 @@ import {
   type DaemonEvent,
   errorText,
   type Group,
+  groupRef,
   type ImStatus,
   inTauri,
   type Member,
@@ -26,7 +27,7 @@ import {
 } from "./api";
 import { atWindow, requestAttention, whenBack } from "./attention";
 import { batched } from "./batch";
-import { stageCards } from "./cards";
+import { cardIndex, stageCards } from "./cards";
 import { pruneDecisionDrafts } from "./decisionDrafts";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
@@ -417,14 +418,27 @@ export const finishedCards = (s: Pick<State, "groups" | "cards">, id: number): C
     "done",
   );
 
-/** A card by its number, in whichever thread of the open project it is. */
-export function findCard(s: State, id: number | null): Card | undefined {
-  if (id === null || s.active === null) return undefined;
-  const project = mainOf(s.groups, s.active);
+/** A card by its number, in whichever thread of the group's project it is (defaults to the open project). */
+export function findCard(
+  s: Pick<State, "groups" | "cards" | "active">,
+  id: number | null,
+  inGroup: number | null = s.active,
+): Card | undefined {
+  if (id === null || inGroup === null) return undefined;
+  const direct = s.cards[inGroup];
+  if (direct) {
+    const hit = cardIndex(direct).get(id);
+    if (hit) return hit;
+  }
+  const project = mainOf(s.groups, inGroup);
+  const host = groupRef(project).host;
   for (const g of s.groups) {
+    if (g.id === inGroup) continue;
+    if (groupRef(g.id).host !== host) continue;
     if (g.id !== project && g.project !== project) continue;
-    const card = s.cards[g.id]?.find((c) => c.id === id);
-    if (card) return card;
+    const cards = s.cards[g.id];
+    const hit = cards ? cardIndex(cards).get(id) : undefined;
+    if (hit) return hit;
   }
   return undefined;
 }
