@@ -86,7 +86,8 @@ pub fn adopt(app: &Arc<App>) -> Result<Vec<(String, serde_json::Value)>> {
         app.db().release_untaken(run.id, &engine::carries(&state))?;
         eprintln!("quattro: following on the turn of {} (run {})", member.name, run.id);
         followed.push((run.engine.clone(), state.clone()));
-        let turn = begin(app, member, group, run, String::new(), String::new(), Some(state), read_upto);
+        let turn = register(app, member, group, run, Some(state), read_upto);
+        announce(app, &turn);
         let (group_id, member_id) = (turn.group.id, turn.member.id);
         tokio::spawn(execute(app.clone(), turn));
         app.deliver_live(group_id, &[member_id]);
@@ -269,8 +270,26 @@ fn woken_for(pending: &[Message], mine: &[Card]) -> Option<i64> {
     cards.iter().find(|c| c.waiting_on.is_empty()).or(cards.first()).map(|c| c.id)
 }
 
-/// Claims the member's pending messages for a new run and builds its prompt.
+/// Claims the member's pending messages for a new run and builds its prompt. When that fails after the
+/// run was made, the run ends as failed here: its messages are given back and the reason is told.
 pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
+    let mut claimed = None;
+    let ready = set_up(app, m, &mut claimed);
+    match (ready, claimed) {
+        (Ok(()), Some(turn)) => Ok(turn),
+        (Ok(()), None) => anyhow::bail!("no turn was made"),
+        (Err(e), None) => Err(e),
+        (Err(e), Some(mut turn)) => {
+            // (nobody takes what arrived meanwhile: it waits for the next turn)
+            turn.live = None;
+            settle(app, &turn, Outcome { error: Some(format!("{e:#}")), ..Default::default() }, 0);
+            Err(e)
+        }
+    }
+}
+
+/// [`prepare`]'s work; `claimed` is the turn from the moment its run exists.
+fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> Result<()> {
     let db = app.db();
     let group = db.group(m.group_id)?;
     let pending = db.pending(m.id)?;
@@ -280,12 +299,14 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     let (now, start) = crate::desk::begin(app, &db, &group, m, &pending);
     let m = &now;
     let run = db.create_run(m, "")?;
+    // registered with the store still held: from the claim on it can be stopped
+    let turn = claimed.insert(register(app, m.clone(), group.clone(), run.clone(), None, 0));
     db.claim(m.id, run.id)?;
     // everything posted so far is now read by this member (the "working" event carries it: 已读)
     let read_to = db.max_message_id(m.group_id)?;
     db.advance_cursor(m.id, read_to)?;
     let member = db.set_status(m.id, "working", "starting")?;
-    let reload = db.take_reload(m.id)?;
+    turn.member = member.clone();
 
     let cards = db.cards(m.group_id)?;
     let my_cards: Vec<_> =
@@ -367,14 +388,16 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
         }
         None => None,
     };
-    let group_id = group.id;
-    let mut turn = begin(app, member, group, run, system, prompt, None, 0);
-    turn.reload = reload;
+    // (last: a turn that cannot start leaves it to the next one)
+    turn.reload = app.db().take_reload(member.id)?;
+    turn.system = system;
+    turn.prompt = prompt;
     turn.fork = fork;
+    announce(app, turn);
     if let Some(why) = came.lost {
-        app.fork_lost(group_id, &turn.member, why);
+        app.fork_lost(group.id, &member, why);
     }
-    Ok(turn)
+    Ok(())
 }
 
 /// What a member woken in a thread is told of where that was split off from.
@@ -416,16 +439,13 @@ fn boss_device(app: &App, group_id: i64) -> Option<String> {
     m.meta.as_ref()?.get("device")?.as_str().map(String::from)
 }
 
-/// Registers a turn as running (its handle: stop, live input, hook reports, handoff) and tells
-/// the app.
-#[allow(clippy::too_many_arguments)]
-fn begin(
+/// Registers a turn as running (its handle: stop, live input, hook reports, handoff). The store may
+/// be held meanwhile.
+fn register(
     app: &Arc<App>,
     member: Member,
     group: Group,
     run: Run,
-    system: String,
-    prompt: String,
     adopt: Option<serde_json::Value>,
     read_upto: i64,
 ) -> Turn {
@@ -446,8 +466,8 @@ fn begin(
         member,
         group,
         run,
-        system,
-        prompt,
+        system: String::new(),
+        prompt: String::new(),
         stop: Arc::new(Notify::new()),
         live,
         hooks,
@@ -475,10 +495,14 @@ fn begin(
             dismissed: turn.dismissed.clone(),
         },
     );
+    turn
+}
+
+/// Tells the app of a turn that begins, and the turn of a pause that came just before.
+fn announce(app: &Arc<App>, turn: &Turn) {
     crate::pause::ask(app, turn.member.id, turn.group.id);
     app.emit_member(&turn.member);
     app.emit(Event::Run { group_id: turn.group.id, run: turn.run.clone() });
-    turn
 }
 
 async fn execute(app: Arc<App>, mut t: Turn) {
