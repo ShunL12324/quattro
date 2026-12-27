@@ -981,7 +981,9 @@ export const SCENARIOS = [
       const gap = () => history.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
       let groupId;
       let answer;
-      const asked = new Promise((r) => (answer = r));
+      const asked = new Promise((r) => {
+        answer = r;
+      });
       const posts = (url) => /\/api\/groups\/\d+\/messages$/.test(url.pathname);
       await page.route(posts, async (route) => {
         if (route.request().method() !== "POST") return route.fallback();
@@ -1900,7 +1902,9 @@ export const SCENARIOS = [
       const got = await page.evaluate(async (group_id) => {
         const el = [...document.querySelectorAll(".history")].find((x) => x.offsetParent);
         el.scrollTop = el.scrollHeight;
-        await new Promise((r) => setTimeout(r, 400));
+        await new Promise((r) => {
+          setTimeout(r, 400);
+        });
         let id = 2 ** 42;
         const say = (kind, text) =>
           window.__layoutEvent({
@@ -1934,9 +1938,13 @@ export const SCENARIOS = [
         anchor.observe(el, { attributeFilter: ["style"] });
         for (let i = 0; i < 700; i++) {
           say(i % 2 ? "aside" : "chat", `第 ${i} 句`);
-          await new Promise((r) => setTimeout(r, 5));
+          await new Promise((r) => {
+            setTimeout(r, 5);
+          });
         }
-        await new Promise((r) => setTimeout(r, 600));
+        await new Promise((r) => {
+          setTimeout(r, 600);
+        });
         rows.disconnect();
         anchor.disconnect();
         return { cuts, left, gap: Math.round(el.scrollHeight - el.clientHeight - el.scrollTop) };

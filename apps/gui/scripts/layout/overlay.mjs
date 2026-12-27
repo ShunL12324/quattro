@@ -15,7 +15,7 @@ const ASIDES = [
 
 const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
 
-export function runningRun(group, member) {
+function runningRun(group, member) {
   return {
     id: 9001,
     group_id: group.id,
