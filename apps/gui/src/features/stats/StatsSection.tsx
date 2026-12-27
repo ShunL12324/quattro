@@ -9,13 +9,13 @@ import { useTranslation } from "react-i18next";
 import { EngineMark, Icon } from "../../design";
 import { roll } from "../../design/motion";
 import { currentLocale } from "../../i18n";
-import { ApiError, ENGINES, errorText } from "../../lib/api";
+import { ApiError, ENGINES, errorText, type StatsRange, type TokenStats, type Usage } from "../../lib/api";
 import { useStore } from "../../lib/store";
 import { Seg, type SegOption } from "../../ui/Seg";
 import { ShowMore } from "../../ui/ShowMore";
 import { tip } from "../../ui/tooltip";
 import { cacheRead, engineColorVar, formatCompact, formatExact, isAllUnreported, newTokens } from "./math";
-import { type StatsRange, type StatsState, type TokenStats, type Usage } from "./types";
+import { type StatsState } from "./types";
 import { WaveChart } from "./WaveChart";
 
 const THREADS_PAGE = 8;
