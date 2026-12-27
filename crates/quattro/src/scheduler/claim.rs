@@ -4,6 +4,7 @@ use super::{Turn, announce, register};
 use crate::app::App;
 use crate::model::{BOSS, Card, Group, Member, Message, SYSTEM};
 use crate::prompts::{self, Vars, Wake};
+use crate::tasks::CardStatus;
 use anyhow::Result;
 use std::sync::Arc;
 
@@ -34,12 +35,15 @@ pub(super) fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> 
     turn.member = member.clone();
 
     let cards = db.cards(m.group_id)?;
-    let my_cards: Vec<_> =
-        cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done").cloned().collect();
+    let my_cards: Vec<_> = cards
+        .iter()
+        .filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != CardStatus::Done)
+        .cloned()
+        .collect();
     // the turn works on the card it was woken for, else on the member's one card in progress, if it
     // has exactly one (not a parent, not handed in). Known from the start: a turn can fail before it begins the card
     let doing: Vec<_> =
-        my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty() && !c.handed_in()).collect();
+        my_cards.iter().filter(|c| c.status == CardStatus::Doing && c.children.is_empty() && !c.handed_in()).collect();
     let only = if let [one] = doing[..] { Some(one.id) } else { None };
     if let Some(card) = woken_for(&pending, &my_cards).or(only) {
         db.set_run_card(run.id, Some(card))?;

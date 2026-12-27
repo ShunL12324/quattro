@@ -6,11 +6,13 @@ use crate::app::App;
 use crate::coded::Notice;
 use crate::model::Group;
 use crate::store::Store;
+use crate::tasks::CardStatus;
 
 /// The result of a whole thread is not stated over open tasks.
 pub(super) fn nothing_open(db: &Store, group: i64) -> Result<()> {
     let cards = db.cards_light(group)?;
-    let open: Vec<_> = cards.iter().filter(|c| c.status != "done").map(|c| format!("#card-{}", c.id)).collect();
+    let open: Vec<_> =
+        cards.iter().filter(|c| c.status != CardStatus::Done).map(|c| format!("#card-{}", c.id)).collect();
     if !open.is_empty() {
         bail!(
             "your `done` states the result of the whole thread, and these tasks are open: {}. Finish or \
@@ -55,5 +57,113 @@ impl App {
             self.notify(g.id, Notice::thread_gone(&owner, gone.title.as_deref().unwrap_or_default()), &[&owner]);
         }
         self.mark_project(gone);
+    }
+
+    /// Every open thread of its project may stand differently now.
+    fn mark_project(&self, g: &Group) {
+        let threads = g.project.and_then(|p| self.db().threads(p).ok()).unwrap_or_default();
+        for t in threads {
+            self.mark(t.id);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::model::{BOSS, Said, SaidKind};
+    use crate::store::MessageExtra;
+    use crate::work::To;
+    use crate::work::tests::demo;
+
+    /// A result stated leaves the thread open and at rest, starts what waited for it, once, and counts
+    /// until something new comes up.
+    #[tokio::test]
+    async fn an_owner_states_the_result_and_the_thread_stays_open() {
+        let d = demo("reached");
+        let state = |text: &str| d.step("kai", text, SaidKind::Finished, None, None);
+        let result = || d.work().reached.map(|r| r.text);
+        let look = || {
+            d.work();
+            d.app.wake_owners(chrono::Utc::now() + chrono::Duration::minutes(1)).unwrap();
+            d.since()
+        };
+        let next = |after| {
+            let to = To { title: "Next".into(), goal: "g".into(), owner: Some("mira".into()), after, ..To::default() };
+            let id = d.app.open_thread(d.main, "lead", &to).unwrap().id;
+            d.quiet();
+            id
+        };
+        let waits = |id: i64| {
+            let db = d.app.db();
+            db.work(&db.group(id).unwrap()).unwrap().unwrap().waiting_on
+        };
+        let first = next(vec![d.thread]);
+        assert_eq!(waits(first), [d.thread]);
+
+        // not over an open task, nor in the Main thread, where nothing ends
+        let task = || d.app.create_card(d.thread, "kai", "Links", "", Some("june"), None, &[]).unwrap().id;
+        let card = task();
+        assert!(state("All of it.").unwrap_err().to_string().contains(&format!("#card-{card}")));
+        d.app.db().sql("UPDATE cards SET status = 'done'");
+        let said = MessageExtra {
+            step: Some(Said { kind: SaidKind::Finished, card: None, answers: None }),
+            ..Default::default()
+        };
+        assert!(d.app.post(d.main, "lead", "All of it.", &said).is_err());
+        assert!(d.app.post(d.thread, "kai", "", &said).is_err());
+        d.quiet();
+
+        let done = state("**The footer is right.**\n\nmore").unwrap();
+        assert_eq!(d.since(), ["mira"], "who waited can start");
+        assert_eq!((waits(first), result().as_deref()), (vec![], Some("The footer is right.")));
+        assert_eq!(d.work().to_boss.map(|b| b.message), Some(done.id), "it is for the boss to read");
+        assert!(d.app.db().group(d.thread).unwrap().closed_at.is_none());
+        assert_eq!((look().contains(&"kai".to_string()), d.work().state.as_str()), (false, "idle"));
+        assert!(waits(next(vec![d.thread])).is_empty(), "opened later: it is there already");
+
+        // the boss wants more: it can stand still again, and who has started goes on
+        d.say(BOSS, "and the header");
+        d.quiet();
+        assert_eq!((result(), waits(first)), (None, vec![]));
+        let late = next(vec![d.thread]);
+        assert_eq!(waits(late), [d.thread]);
+        assert!(look().contains(&"kai".to_string()));
+        assert_eq!(d.work().state, "stopped");
+        state("The header too.").unwrap();
+        assert_eq!((d.since(), d.work().state.as_str()), (vec!["mira".to_string()], "idle"), "only the late one");
+
+        // a new task, or another goal
+        task();
+        assert_eq!(result(), None);
+        d.app.db().sql("UPDATE cards SET status = 'done'");
+        assert!(result().is_some());
+        d.app.db().set_goal(d.thread, "It is blue.").unwrap();
+        assert_eq!(result(), None);
+
+        // the boss closes it: with the result stated, and nobody is woken again
+        state("It is blue.").unwrap();
+        d.quiet();
+        let closed = d.app.close_thread(d.thread, BOSS, "", true).unwrap();
+        assert_eq!((closed.result.as_deref(), d.woken()), (Some("It is blue."), vec![]));
+        d.app.reopen_thread(d.thread, BOSS).unwrap();
+        assert_eq!(result(), None);
+    }
+
+    #[tokio::test]
+    async fn a_deleted_thread_frees_those_that_waited_on_it() {
+        let d = demo("gone");
+        let to =
+            |after| To { title: "Next".into(), goal: "g".into(), owner: Some("mira".into()), after, ..To::default() };
+        d.app.open_thread(d.main, "lead", &to(vec![d.thread])).unwrap();
+        let other = d.app.open_thread(d.main, "lead", &to(vec![])).unwrap().id;
+        d.app.open_thread(d.main, "lead", &to(vec![d.thread, other])).unwrap();
+        d.quiet();
+        d.app.delete_group(d.thread).unwrap();
+        assert_eq!(d.since(), ["mira"], "not the one that waits on another too");
+        d.app.close_thread(other, BOSS, "", true).unwrap();
+        d.quiet();
+        // the project itself: nobody is woken on the way
+        d.app.delete_group(d.main).unwrap();
+        assert!(d.woken().is_empty());
     }
 }
