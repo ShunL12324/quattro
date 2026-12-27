@@ -230,8 +230,27 @@ async fn probe(engine: &str) -> Result<Vec<ModelInfo>> {
 
 /// A line-oriented JSON conversation with a child process over stdin/stdout.
 pub(crate) struct Session {
+    #[cfg(windows)]
+    _job: Option<win32job::Job>,
+    #[cfg(unix)]
+    group: bool,
     child: Child,
     lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
+}
+
+#[cfg(unix)]
+impl Drop for Session {
+    fn drop(&mut self) {
+        if self.group
+            && let Some(pid) = self.child.id().and_then(|id| i32::try_from(id).ok()).filter(|id| *id > 0)
+        {
+            // SAFETY: the unreaped child leads a private process group created below.
+            #[allow(unsafe_code)]
+            unsafe {
+                libc::killpg(pid, libc::SIGKILL);
+            }
+        }
+    }
 }
 
 impl Session {
@@ -241,7 +260,13 @@ impl Session {
     pub(crate) async fn start(engine: &str, args: &[&str]) -> Result<Self> {
         let launch = crate::engine::launch::get(engine);
         let program = launch.program(engine);
-        let mut cmd = launch.command(engine, args.iter().copied()).await;
+        let cmd = launch.command(engine, args.iter().copied()).await;
+        // agy usage never exits. Its wrapper and children must end even when the caller times out.
+        Self::spawn(cmd, engine == "agy" && args.first() == Some(&"usage"))
+            .with_context(|| format!("starting {program} (is it installed and on PATH?)"))
+    }
+
+    fn spawn(mut cmd: tokio::process::Command, tree: bool) -> Result<Self> {
         cmd.current_dir(std::env::temp_dir())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -249,9 +274,23 @@ impl Session {
             .kill_on_drop(true);
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        let mut child = cmd.spawn().with_context(|| format!("starting {program} (is it installed and on PATH?)"))?;
+        #[cfg(unix)]
+        if tree {
+            cmd.process_group(0);
+        }
+        let mut child = cmd.spawn()?;
+        #[cfg(windows)]
+        let job =
+            tree.then(|| crate::wakeups::job_of(&child).context("cannot manage the usage process tree")).transpose()?;
         let lines = BufReader::new(child.stdout.take().context("no stdout")?).lines();
-        Ok(Self { child, lines })
+        Ok(Self {
+            child,
+            lines,
+            #[cfg(windows)]
+            _job: job,
+            #[cfg(unix)]
+            group: tree,
+        })
     }
 
     pub(crate) async fn send(&mut self, v: &Value) -> Result<()> {
@@ -259,11 +298,6 @@ impl Session {
         stdin.write_all(format!("{v}\n").as_bytes()).await?;
         stdin.flush().await?;
         Ok(())
-    }
-
-    /// The process id, while it runs.
-    pub(crate) fn pid(&self) -> Option<u32> {
-        self.child.id()
     }
 
     /// Reads lines until one satisfies `pick`.
@@ -451,6 +485,42 @@ mod tests {
             panic!("retry waited for a cancelled probe");
         };
         assert_eq!(result.unwrap_err().to_string(), "retry ran");
+    }
+
+    #[tokio::test]
+    async fn timing_out_usage_stops_the_wrapped_child() {
+        use std::time::Duration;
+        use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+        use tokio::process::Command;
+        use tokio::time::{sleep, timeout};
+
+        #[cfg(windows)]
+        let mut cmd = Command::new("powershell.exe");
+        #[cfg(windows)]
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command",
+            "$p = Start-Process ping.exe -ArgumentList '-n 20 127.0.0.1' -WindowStyle Hidden -PassThru; $p.Id; $p.WaitForExit()"]);
+        #[cfg(unix)]
+        let mut cmd = Command::new("sh");
+        #[cfg(unix)]
+        cmd.args(["-c", "sleep 20 & echo $!; wait"]);
+        let mut session = super::Session::spawn(cmd, true).unwrap();
+        let id = timeout(Duration::from_secs(10), session.until(|v| v.as_u64())).await.unwrap().unwrap();
+        let pid = Pid::from_u32(u32::try_from(id).unwrap());
+        let alive = || {
+            let mut system = System::new();
+            system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing());
+            system.process(pid).is_some()
+        };
+        assert!(alive());
+        let waiting = async move { session.until::<()>(|_| None).await };
+        assert!(timeout(Duration::from_millis(20), waiting).await.is_err());
+        timeout(Duration::from_secs(5), async {
+            while alive() {
+                sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("the wrapped child outlived the timed-out probe");
     }
 
     #[test]
