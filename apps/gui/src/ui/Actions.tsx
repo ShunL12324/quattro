@@ -139,7 +139,7 @@ function renderTrailing(a: Action) {
   if (a.key) {
     return (
       <kbd aria-hidden="true" className="kbd">
-        {a.key.toUpperCase()}
+        {a.key}
       </kbd>
     );
   }

@@ -52,6 +52,8 @@ function keepPathBackslashes(text: string) {
 /** Turns @name and #N / #card-N into links the renderer draws as tokens (outside code). Every #N
  *  becomes a link: its chip looks the card up when it draws (TaskRef), so the text does not depend on
  *  the board and a card's change redraws its chips only. */
+const OPENING = /[(（“‘「『《"']$/;
+
 export function tokenize(text: string, names: Set<string>) {
   const lowerNames = new Set([...names].map((n) => n.toLowerCase()));
   return text
@@ -65,7 +67,12 @@ export function tokenize(text: string, names: Set<string>) {
               return lowerNames.has(low) || low === "boss" || low === "all" ? `${p}[@${n}](mention:${low})` : m;
             })
             // (not inside a link's own text: `[#12](url)`, `[PR #12](url)` stay links)
-            .replace(/(^|[^\w&/#[])(#(?:card-)?(\d+))\b(?!\]\()/g, (_, p, ref, id) => `${p}[${ref}](card:${id})`),
+            // an opening bracket or quote is glued to the chip (word joiner), so it never stays alone
+            // at the end of a line while the chip wraps to the next
+            .replace(
+              /(^|[^\w&/#[])(#(?:card-)?(\d+))\b(?!\]\()/g,
+              (_, p: string, ref, id) => `${p}${OPENING.test(p) ? "\u2060" : ""}[${ref}](card:${id})`,
+            ),
     )
     .join("");
 }

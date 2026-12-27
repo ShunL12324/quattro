@@ -293,7 +293,8 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
       waiting > 0 ? (
         <span className="pill need" {...tip(why.join(" · "))}>
           <Icon name="beacon" size={13} />
-          {waiting > 1 ? t("rail.decideCount", { count: waiting }) : t("rail.decide")}
+          {/* sign and number only: the words are in the tip, so the name keeps the row */}
+          {waiting > 99 ? "99+" : waiting}
         </span>
       ) : mentioned ? (
         <span className="pill need" {...tip(why.join(" · "))}>

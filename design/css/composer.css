@@ -411,7 +411,7 @@
 }
 
 .picker-item .picker-busy {
-  color: var(--good);
+  color: var(--working);
 }
 
 .picker-id {

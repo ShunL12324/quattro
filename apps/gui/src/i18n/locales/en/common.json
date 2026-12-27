@@ -22,7 +22,7 @@
   "stage": {
     "todo": "To do",
     "doing": "In progress",
-    "done": "Done",
+    "done": "Finished",
     "dropped": "Dropped"
   },
   "flag": {

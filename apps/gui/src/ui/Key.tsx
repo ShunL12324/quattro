@@ -12,10 +12,11 @@ const GLYPH = {
   },
   slash: { w: 7, d: "M1.6 2.6l3.8 7" },
   comma: { w: 4, d: "M2.2 8.4v1.2q0 1-.8 1.6" },
+  C: { w: 7.6, d: "M6.4 3.6a3.5 3.5 0 1 0 0 5" },
+  E: { w: 6.6, d: "M5.6 2.6H1.8v7h3.8M1.8 6.1h3.2" },
   K: { w: 7.4, d: "M1.8 2.6v7M6 2.6 1.8 7.2M3.4 5.6l2.8 4" },
   N: { w: 7.6, d: "M1.8 9.6v-7l4 7v-7" },
   c: { w: 6.6, d: "M5.4 5.4a2.5 2.5 0 1 0 0 3.2" },
-  e: { w: 6.8, d: "M1.2 7.1h4.8a2.4 2.4 0 1 0-.7 1.8" },
   l: { w: 4, d: "M2 2.4v6.4q0 .8.8.8" },
   r: { w: 5.4, d: "M1.8 4.6v5M1.8 6.8q.5-2.2 2.9-2.1" },
   s: { w: 6.2, d: "M5 5.3q-.6-.8-1.9-.8-1.6 0-1.6 1.2 0 1 1.7 1.3 2 .4 2 1.5 0 1.2-1.8 1.2-1.5 0-2.1-1" },
@@ -34,8 +35,9 @@ const KEY_GLYPHS = {
   ",": ["comma"],
   K: ["K"],
   N: ["N"],
-  Esc: ["e", "s", "c"],
-  Ctrl: ["c", "t", "r", "l"],
+  // written as everywhere else in the app: "Ctrl K", "Esc"
+  Esc: ["E", "s", "c"],
+  Ctrl: ["C", "t", "r", "l"],
 } satisfies Record<string, (keyof typeof GLYPH)[]>;
 
 export type KeyName = keyof typeof KEY_GLYPHS;
