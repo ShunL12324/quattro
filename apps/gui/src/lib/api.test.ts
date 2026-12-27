@@ -7,12 +7,15 @@ import {
   ApiError,
   errorText,
   type Group,
+  groupRef,
+  relabel,
   remoteEvent,
   remoteGroup,
   remoteKey,
   REVIVE_AFTER_MS,
   REVIVE_EVERY_MS,
   shouldRevive,
+  sibling,
   type ThreadWork,
   unreachable,
 } from "./api";
@@ -118,6 +121,19 @@ describe("message search query params", () => {
   });
 });
 
+describe("chat keys on a paired computer", () => {
+  it("keeps the computer when resolving another chat in the same project", () => {
+    expect(groupRef(sibling(remoteKey(8, 31), 42))).toEqual({ host: 8, id: 42 });
+    expect(sibling(31, 42)).toBe(42);
+  });
+
+  it("maps nested group references without changing message or card IDs or the source", () => {
+    const original = { rows: [{ id: 9, group_id: 3, waiting_on: [2, 4] }] };
+    expect(relabel(original, 8)).toEqual({ rows: [{ id: 9, group_id: remoteKey(8, 3), waiting_on: [2, 4] }] });
+    expect(original.rows[0].group_id).toBe(3);
+  });
+});
+
 describe("which chats of a paired computer's project share files", () => {
   it("names them by the app's own keys", () => {
     const g = remoteGroup({ id: 1, shares: [{ threads: [1, 4], files: 3 }] } as Group, 2);
@@ -138,7 +154,9 @@ describe("what a paired computer's thread waits for", () => {
       work: keyed,
     });
   });
+});
 
+describe("changing a thread on a paired computer", () => {
   it("maps paired-host replies for closeThread, updateGroup, moveMessage, and updateWork", async () => {
     const host = 2;
     const key = remoteKey(host, 3);
@@ -182,6 +200,6 @@ describe("what a paired computer's thread waits for", () => {
     expect(moved.message).toMatchObject({ id: 19, group_id: key });
 
     const nextWork = await api.updateWork(key, { after: [4, 5] });
-    expect(nextWork).toEqual(keyed);
+    expect(nextWork).toEqual({ after: [remoteKey(host, 4), remoteKey(host, 5)], waiting_on: [remoteKey(host, 4)] });
   });
 });
