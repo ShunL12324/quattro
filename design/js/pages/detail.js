@@ -62,10 +62,15 @@
     ],
   };
   const files = {
-    "design.html": "&lt;title&gt;Quattro · 设计系统&lt;/title&gt;",
+    "design.html": "<title>Quattro · 设计系统</title>",
     "Cargo.toml": '[workspace]\nmembers = ["crates/quattro"]',
     "README.md": "# Quattro\n\n在一个项目里和你的团队一起工作。",
   };
+  function fileSource(text) {
+    const lines = text.replace(/\n$/, "").split("\n");
+    const rows = lines.map((line) => `<span class="file-line">${Q.esc(line)}\n</span>`).join("");
+    return `<div class="file-source"><pre class="file-text" style="--digits:${String(lines.length).length}">${rows}</pre></div>`;
+  }
   const changes = {
     "library.css": [".document { padding: 8px }", ".document { padding: 12px }"],
     "zh-CN.json": ["", '"restore": "恢复旧版本"'],
@@ -206,10 +211,8 @@
       files: () => Q.browser(),
       preview: () =>
         Object.hasOwn(files, id)
-          ? `<div class="detail stack">${back("文件")}<h2>${Q.esc(id)}</h2><small>quattro · 只读</small><div class="file-source"><pre class="file-lines" aria-hidden="true">${files[id]
-              .split("\n")
-              .map((_, n) => n + 1)
-              .join("\n")}</pre><pre class="file-text">${files[id]}</pre></div>${btn("打开", "external", "external")}</div>`
+          ? `<div class="detail stack">${back("文件")}<h2>${Q.esc(id)}</h2><small>quattro · 只读</small>
+            ${fileSource(files[id])}${btn("打开", "external", "external")}</div>`
           : `<div class="detail stack">${back("文件")}<h2>四季布偶.svg</h2><small>design / brand · 82 KB</small>${sheet()}${btn("下载并打开", "download", "download", "primary")}</div>`,
       group: groupSettings,
       groupRemote: groupSettings,
