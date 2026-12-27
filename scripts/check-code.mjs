@@ -18,7 +18,6 @@ const LONG = {
   "crates/quattro/src/cli.rs": 2040,
   "crates/quattro/src/engine/claude.rs": 1690,
   "crates/quattro/src/engine/codex.rs": 956,
-  "crates/quattro/src/im/mod.rs": 1487,
   "crates/quattro/src/scheduler.rs": 837,
   "crates/quattro/src/store.rs": 2560,
   "crates/quattro/src/work.rs": 870,
