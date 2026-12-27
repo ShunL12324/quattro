@@ -3,7 +3,21 @@ import { describe, expect, it } from "vitest";
 
 // @ts-expect-error ESM script without .d.ts
 import noNativeTitle from "../../scripts/eslint-no-native-title.mjs";
-import { tip } from "./tooltip";
+import { tip, tipPosition } from "./tooltip";
+
+function rect(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    x: left,
+    y: top,
+    toJSON: () => ({}),
+  };
+}
 
 describe("tip()", () => {
   it("returns data-tip and aria-description for non-empty text", () => {
@@ -23,6 +37,64 @@ describe("tip()", () => {
     expect(tip(undefined)).toEqual({});
     expect(tip(null)).toEqual({});
     expect(tip("", { clipped: true })).toEqual({});
+  });
+});
+
+describe("tipPosition()", () => {
+  it("opens compact rail tooltips to the right of the rail, vertically centered", () => {
+    const desktop = document.createElement("div");
+    desktop.className = "desktop compact";
+    const rail = document.createElement("aside");
+    rail.className = "rail";
+    rail.getBoundingClientRect = () => rect(0, 64, 60, 636);
+    const search = document.createElement("button");
+    search.getBoundingClientRect = () => rect(6, 64, 48, 32);
+    rail.append(search);
+    desktop.append(rail);
+
+    expect(tipPosition(search, { w: 92, h: 28 }, { w: 1100, h: 700 })).toEqual({ left: 66, top: 66 });
+  });
+
+  it("clamps compact rail tooltips near the bottom edge inside the viewport", () => {
+    const desktop = document.createElement("div");
+    desktop.className = "desktop compact";
+    const rail = document.createElement("aside");
+    rail.className = "rail";
+    rail.getBoundingClientRect = () => rect(0, 64, 60, 636);
+    const settings = document.createElement("button");
+    settings.getBoundingClientRect = () => rect(14, 668, 32, 32);
+    rail.append(settings);
+    desktop.append(rail);
+
+    expect(tipPosition(settings, { w: 94, h: 28 }, { w: 1100, h: 700 })).toEqual({ left: 66, top: 664 });
+  });
+
+  it("opens compact brand rail-toggle tooltips to the right of the brand column", () => {
+    const desktop = document.createElement("div");
+    desktop.className = "desktop compact";
+    const brand = document.createElement("div");
+    brand.className = "brand";
+    brand.getBoundingClientRect = () => rect(0, 0, 60, 56);
+    const toggle = document.createElement("button");
+    toggle.getBoundingClientRect = () => rect(14, 12, 32, 32);
+    brand.append(toggle);
+    desktop.append(brand);
+
+    expect(tipPosition(toggle, { w: 125, h: 28 }, { w: 1100, h: 700 })).toEqual({ left: 66, top: 14 });
+  });
+
+  it("keeps wide rail tooltips below their trigger", () => {
+    const desktop = document.createElement("div");
+    desktop.className = "desktop";
+    const rail = document.createElement("aside");
+    rail.className = "rail";
+    rail.getBoundingClientRect = () => rect(0, 64, 216, 836);
+    const search = document.createElement("button");
+    search.getBoundingClientRect = () => rect(10, 64, 196, 32);
+    rail.append(search);
+    desktop.append(rail);
+
+    expect(tipPosition(search, { w: 92, h: 28 }, { w: 1440, h: 900 })).toEqual({ left: 62, top: 102 });
   });
 });
 

@@ -11,6 +11,37 @@ function hide() {
   anchor = null;
 }
 
+/** Positions a tooltip bubble relative to its trigger. Compact rail controls open to the right of
+ *  the rail so the bubble stays clear of adjacent stacked icons; everything else opens below (or
+ *  above when near the bottom edge). */
+export function tipPosition(
+  el: HTMLElement,
+  size: { w: number; h: number },
+  viewport = { w: window.innerWidth, h: window.innerHeight },
+) {
+  const r = el.getBoundingClientRect();
+  const { w, h } = size;
+  const compactRail = el.closest(".desktop.compact .rail, .desktop.compact .brand");
+  if (compactRail && !el.closest(".action-pop, .dialog-layer")) {
+    const rail = compactRail.getBoundingClientRect();
+    const x = Math.max(r.right, rail.right) + 6;
+    const y = r.top + (r.height - h) / 2;
+    return {
+      left: Math.max(8, Math.min(viewport.w - w - 8, x)),
+      top: Math.max(8, Math.min(viewport.h - h - 8, y)),
+    };
+  }
+  // keep a hint beside its field, even at the edge of a narrow column or dialog
+  const box = el.closest(".work-list, .dialog, .sheet-dialog")?.getBoundingClientRect();
+  const x = r.left + (r.width - w) / 2;
+  const local = box && box.width >= w + 16 ? Math.max(box.left + 8, Math.min(box.right - w - 8, x)) : x;
+  const y = r.bottom + h + 16 <= viewport.h ? r.bottom + 6 : r.top - h - 6;
+  return {
+    left: Math.max(8, Math.min(viewport.w - w - 8, local)),
+    top: Math.max(8, y),
+  };
+}
+
 function show(el: HTMLElement, delay = 0) {
   hide();
   anchor = el;
@@ -24,16 +55,9 @@ function show(el: HTMLElement, delay = 0) {
     if (!text) return hide();
     tip.textContent = text;
     tip.showPopover();
-    const r = el.getBoundingClientRect();
-    const w = tip.offsetWidth;
-    const h = tip.offsetHeight;
-    // keep a hint beside its field, even at the edge of a narrow column or dialog
-    const box = el.closest(".work-list, .dialog, .sheet-dialog")?.getBoundingClientRect();
-    const x = r.left + (r.width - w) / 2;
-    const local = box && box.width >= w + 16 ? Math.max(box.left + 8, Math.min(box.right - w - 8, x)) : x;
-    const y = r.bottom + h + 16 <= window.innerHeight ? r.bottom + 6 : r.top - h - 6;
-    tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, local)) + "px";
-    tip.style.top = Math.max(8, y) + "px";
+    const pos = tipPosition(el, { w: tip.offsetWidth, h: tip.offsetHeight });
+    tip.style.left = pos.left + "px";
+    tip.style.top = pos.top + "px";
   }, delay);
 }
 
@@ -50,11 +74,10 @@ export function installTooltip() {
     const el = tipOf(e.target);
     if (e.pointerType === "touch" || el === anchor) return;
     if (el) show(el, 350);
-    else if (e.target === bubble) clearTimeout(timer);
   });
   document.addEventListener("pointerout", (e) => {
-    if (!anchor || anchor.contains(e.relatedTarget as Node) || e.relatedTarget === bubble) return;
-    if (!anchor.contains(e.target as Node) && e.target !== bubble) return;
+    if (!anchor || anchor.contains(e.relatedTarget as Node)) return;
+    if (!anchor.contains(e.target as Node)) return;
     clearTimeout(timer);
     timer = window.setTimeout(hide, 120);
   });
@@ -68,7 +91,7 @@ export function installTooltip() {
   document.addEventListener("click", (e) => {
     const help = e.target instanceof Element ? e.target.closest<HTMLElement>(".field-help") : null;
     if (help) show(help);
-    else if (e.target !== bubble) hide();
+    else hide();
   });
   document.addEventListener(
     "keydown",
