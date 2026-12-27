@@ -1167,7 +1167,7 @@ soft, flat"
         assert_eq!(error["code"], "library_destination_exists");
         assert_eq!(error["params"]["name"], "rules/taste.md");
         assert_eq!(send(c.get(format!("{base}/api/groups/g2/library/doc?name=../../token&raw=1"))).await.0, 400);
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

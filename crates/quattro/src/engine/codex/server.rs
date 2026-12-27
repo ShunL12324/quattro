@@ -11,7 +11,6 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -98,10 +97,7 @@ async fn start(home: &Path, path: &str) -> Result<Arc<Server>> {
         .command("codex", server_args(&format!("ws://127.0.0.1:{port}"), &token_file(home), launch.engine_args()))
         .await;
     cmd.env("PATH", path).stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
-    #[cfg(unix)]
-    cmd.process_group(0);
+    crate::start::own_group(&mut cmd);
     let mut child = cmd.spawn().context("starting codex app-server (is Codex installed and on PATH?)")?;
     let pid = child.id().context("codex app-server exited at once")?;
     let process = ServerProcess { pid, started: process_start(pid) };
@@ -248,13 +244,13 @@ async fn end_process(process: ServerProcess) {
     let pid = process.pid;
     #[cfg(windows)]
     let mut cmd = {
-        let mut c = Command::new("taskkill");
-        c.args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(0x0800_0000);
+        let mut c = crate::start::program("taskkill");
+        c.args(["/PID", &pid.to_string(), "/T", "/F"]);
         c
     };
     #[cfg(not(windows))]
     let mut cmd = {
-        let mut c = Command::new("kill");
+        let mut c = crate::start::program("kill");
         c.arg(pid.to_string());
         c
     };

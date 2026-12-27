@@ -166,7 +166,7 @@ for (const file of files) {
     continue; // deleted, not committed yet
   }
   const code = text.split(
-    /^#\[cfg\(test\)\]\n(?:pub(?:\(\w+\))? )?mod \w+ \{/m,
+    /^#\[cfg\(test\)\]\n(?:#\[.*\]\n)*(?:pub(?:\(\w+\))? )?mod \w+ \{/m,
   )[0];
 
   const lines = code.trimEnd().split("\n").length;

@@ -1040,7 +1040,7 @@ mod tests {
             let (by, to) = if n % 4 == 0 { ("kai", &lead) } else { ("lead", &kai) };
             app.post(g.id, by, &format!("@{} go on", to.name), &MessageExtra::default()).unwrap();
             start(to);
-            assert_eq!((used(), notes().len()), (n, n as usize / 100));
+            assert_eq!((used(), notes().len()), (n, usize::try_from(n / 100).unwrap()));
         }
         let told = notes();
         assert!(
