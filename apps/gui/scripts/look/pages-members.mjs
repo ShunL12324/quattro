@@ -232,6 +232,12 @@ async function engines(w, { list = [], quotas = [], usage = USAGE } = {}) {
   await w.click(at(w, ".settings-nav button:has(.ic-terminal)"));
   await w.run(0.5);
 }
+/** Opens an engine's launch command or usage script from the menu of its row. */
+async function engineEditor(w, icon, row = 0) {
+  await w.click(w.page.locator(".engine-controls [aria-haspopup=menu]").nth(row));
+  await w.run(0.3);
+  await w.click(at(w, `[role=menuitem]:has(.ic-${icon})`));
+}
 const setup = (w) => w.click(at(w, ".profile-setup-head"));
 
 const SAMPLE_LOG = [
@@ -452,6 +458,13 @@ export const MEMBER_SCREENS = [
   },
   { name: "engines found", go: (w) => engines(w) },
   { name: "engines troubles", go: (w) => engines(w, { list: ENGINES }) },
+  {
+    name: "engines menu",
+    async go(w) {
+      await engines(w);
+      await w.click(w.page.locator(".engine-controls [aria-haspopup=menu]").first());
+    },
+  },
   { name: "engines allowances", go: (w) => engines(w, { quotas: QUOTAS }) },
   { name: "engines script failed", go: (w) => engines(w, { quotas: FAILED }) },
   {
@@ -467,21 +480,21 @@ export const MEMBER_SCREENS = [
     name: "engine own command",
     async go(w) {
       await engines(w, { quotas: QUOTAS });
-      await w.click(at(w, ".engine-launch-toggle:has(.ic-terminal)"));
+      await engineEditor(w, "terminal");
     },
   },
   {
     name: "engine command not found",
     async go(w) {
       await engines(w, { list: ENGINES });
-      await w.click(w.page.locator(".engine-launch-toggle:has(.ic-terminal)").nth(1));
+      await w.click(at(w, ".engine-launch-toggle"));
     },
   },
   {
     name: "engine usage script",
     async go(w) {
       await engines(w, { quotas: QUOTAS });
-      await w.click(at(w, ".engine-launch-toggle:has(.ic-activity)"));
+      await engineEditor(w, "activity");
     },
   },
 ];
@@ -529,17 +542,14 @@ export const MEMBER_MOMENTS = [
       await engines(w, { quotas: QUOTAS });
     },
     async go(w) {
-      const launchBtn = at(w, ".engine-launch-toggle:has(.ic-terminal)");
-      const usageBtn = at(w, ".engine-launch-toggle:has(.ic-activity)");
-      await w.click(launchBtn);
+      const shown = at(w, ".engine-launch-toggle");
+      await engineEditor(w, "terminal");
       await w.run(0.7);
-      await w.click(launchBtn);
-      await w.run(0.08);
-      await w.click(launchBtn);
-      await w.run(0.6);
-      await w.click(usageBtn);
+      await w.click(shown);
+      await w.run(0.5);
+      await engineEditor(w, "activity");
       await w.run(0.7);
-      await w.click(usageBtn);
+      await w.click(shown);
       await w.run(0.5);
     },
   },
