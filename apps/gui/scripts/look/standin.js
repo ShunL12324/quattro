@@ -626,6 +626,9 @@ index 81c0f4a..5d11e90 100644
             ? "waits"
             : "idle";
     g.work = { goal, owner, state, since: g.last_at, note: null, steps: { done, total }, after: [], waiting_on: [] };
+    // as the owner of a thread writes it when it takes more than a line, and what the daemon reads out of it
+    if (g.id === OPEN)
+      Object.assign(g.work, { goal: `Outcome: ${goal}\n\nThe old pages stay until then.`, outcome: goal });
   }
 
   let send = () => {};
