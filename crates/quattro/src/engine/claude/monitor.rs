@@ -247,6 +247,7 @@ impl Monitor<'_> {
         let more = take_late(ctx, self.session, live_rx, &mut self.held, &mut self.seen).await;
         match give_held(ctx, self.session, &mut self.held, &mut self.seen).await {
             Ok(gave) if more || gave => {
+                self.idle_since = None;
                 return false;
             }
             Ok(_) => {
