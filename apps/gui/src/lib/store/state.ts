@@ -152,13 +152,22 @@ export type OpenStage = Exclude<CardStatus, "done">;
 export const STAGES_KEY = "quattro.stagesOpen";
 /** How many cards a stage of the board shows at a time. */
 export const STAGE_PAGE: Record<OpenStage, number> = { doing: 50, todo: 50 };
-const loadStages = (): Record<OpenStage, boolean> => {
-  const fallback = { todo: true, doing: true };
+const parseObject = (raw: string | null): Record<string, unknown> => {
+  if (!raw) return {};
   try {
-    return { ...fallback, ...JSON.parse(localStorage.getItem(STAGES_KEY) ?? "{}") };
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
   } catch {
-    return fallback;
+    return {};
   }
+};
+
+const loadStages = (): Record<OpenStage, boolean> => {
+  const raw = parseObject(localStorage.getItem(STAGES_KEY));
+  return {
+    todo: typeof raw.todo === "boolean" ? raw.todo : true,
+    doing: typeof raw.doing === "boolean" ? raw.doing : true,
+  };
 };
 /** The views of the side panel, from the top down. */
 export const PANEL_VIEWS = ["members", "tasks", "project"] as const;
@@ -166,20 +175,23 @@ export type PanelView = (typeof PANEL_VIEWS)[number];
 export const VIEWS_KEY = "quattro.panelViews";
 const loadViews = (): Record<PanelView, boolean> => {
   const all = { members: true, tasks: true, project: true };
-  try {
-    const kept = { ...all, ...JSON.parse(localStorage.getItem(VIEWS_KEY) ?? "{}") };
-    return PANEL_VIEWS.some((v) => kept[v]) ? kept : all;
-  } catch {
-    return all;
-  }
+  const raw = parseObject(localStorage.getItem(VIEWS_KEY));
+  const kept: Record<PanelView, boolean> = {
+    members: typeof raw.members === "boolean" ? raw.members : all.members,
+    tasks: typeof raw.tasks === "boolean" ? raw.tasks : all.tasks,
+    project: typeof raw.project === "boolean" ? raw.project : all.project,
+  };
+  return PANEL_VIEWS.some((v) => kept[v]) ? kept : all;
 };
 
 const loadSeen = (): Record<number, number> => {
-  try {
-    return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}");
-  } catch {
-    return {};
+  const raw = parseObject(localStorage.getItem(SEEN_KEY));
+  const seen: Record<number, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const id = Number(k);
+    if (Number.isFinite(id) && typeof v === "number") seen[id] = v;
   }
+  return seen;
 };
 
 export let state: State = {
