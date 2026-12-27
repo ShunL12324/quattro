@@ -231,15 +231,19 @@ fn cut(app: &App, m: &Member, since: Option<&str>, commands: &[String]) {
     }
 }
 
-/// A turn the pause ended is settled: noted at once (this daemon may be about to leave), then what
-/// the member had started is ended too.
-pub fn settled(app: &Arc<App>, m: &Member, since: &str) {
-    cut(app, m, Some(since), &[]);
-    let (app, m, since) = (app.clone(), m.clone(), since.to_string());
+/// A turn that finished during the grace period missed the idle sweep too. Only an interrupted
+/// turn needs a reminder when nothing was left running.
+pub fn settled(app: &Arc<App>, m: &Member, interrupted: Option<&str>) {
+    if interrupted.is_some() {
+        cut(app, m, interrupted, &[]);
+    } else if !app.db().paused_since(m.group_id).is_ok_and(|p| p.is_some()) {
+        return;
+    }
+    let (app, m) = (app.clone(), m.clone());
     tokio::task::spawn_blocking(move || {
         for (m, commands) in end_started(&app, std::slice::from_ref(&m)) {
             if !commands.is_empty() {
-                cut(&app, &m, Some(&since), &commands);
+                cut(&app, &m, None, &commands);
             }
         }
         // its engine goes too
@@ -461,6 +465,37 @@ mod tests {
             c.env_remove(k);
         }
         c.args(args).envs(env.iter().cloned()).stdout(std::process::Stdio::null()).spawn().unwrap()
+    }
+
+    #[tokio::test]
+    async fn finishing_during_grace_stops_background_work_without_replaying_the_turn() {
+        use crate::leftovers::{processes, to_end};
+        let d = desk();
+        say(&d, "@kai go");
+        let turn = crate::scheduler::prepare(&d.app, &d.kai).unwrap();
+        let env = crate::scheduler::member_env(&d.app, d.group, &d.kai).await;
+        let mut shell = left_running(&env);
+        let background = || to_end(&processes(d.home.path()), d.group, &[]).contains_key("kai");
+        for _ in 0..100 {
+            if background() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(background());
+        pause(&d.app, Some(d.group)).unwrap();
+        crate::scheduler::settle(&d.app, &turn, crate::engine::Outcome { ok: true, ..Default::default() }, 0);
+        assert_eq!(d.app.db().run(turn.run.id).unwrap().status, "ok");
+        assert!(told(&d.app, d.kai.id).is_empty());
+        for _ in 0..100 {
+            if shell.try_wait().unwrap().is_some() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        end_started(&d.app, &[d.kai]);
+        shell.wait().unwrap();
+        panic!("the successful turn's command survived Pause");
     }
 
     /// Two Quattros on one computer, with the same project number and member name: a pause and
