@@ -319,6 +319,15 @@ impl Words {
         }
     }
 
+    /// Files whose message arrived without them.
+    pub fn files_failed(&self, names: &[String]) -> String {
+        if self.zh {
+            format!("没能发到这里的文件：{}。请在 Quattro 应用里查看。", names.join("、"))
+        } else {
+            format!("Could not be sent here: {}. See it in the Quattro app.", names.join(", "))
+        }
+    }
+
     pub fn attach_failed(&self, err: &str) -> String {
         if self.zh { format!("附件没能保存：{err}") } else { format!("Couldn't keep the attachment: {err}") }
     }
