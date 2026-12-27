@@ -32,12 +32,16 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
 
   const pick = async () => {
     if (!inTauri) return;
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    const dir = await open({ directory: true });
-    if (typeof dir === "string") {
-      setCwd(dir);
-      setErr("");
-      if (!name) setName(dirName(dir));
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const dir = await open({ directory: true });
+      if (typeof dir === "string") {
+        setCwd(dir);
+        setErr("");
+        if (!name) setName(dirName(dir));
+      }
+    } catch (e) {
+      setErr(errorText(e));
     }
   };
 
@@ -121,7 +125,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
               onKeyDown={onEnter}
             />
             {inTauri && (
-              <button type="button" className="btn" onClick={pick}>
+              <button type="button" className="btn" onClick={() => void pick()}>
                 <Icon name="folder" size={16} />
                 {t("newGroup.dir.pick")}
               </button>
