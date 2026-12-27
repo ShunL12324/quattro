@@ -315,24 +315,62 @@ const sortMembers = (list: Member[]) => [...list].sort((a, b) => Number(b.is_lea
 
 /** Unread counts at most this far back (the rail shows 99+ beyond it). */
 const UNREAD_CAP = 100;
+let reloadSeq = 0;
+
+// A paired computer can keep the whole list waiting. Keep fields updated by events during
+// that wait, while still taking changes to other fields that we missed while disconnected.
+function keepUpdates(read: Group, before: Group | undefined, now: Group) {
+  if (now === before) return read;
+  const changed = (Object.keys(now) as (keyof Group)[]).filter((key) => now[key] !== before?.[key]);
+  return { ...read, ...Object.fromEntries(changed.map((key) => [key, now[key]])) };
+}
+
+function reconcileGroups(read: Group[], before: Group[]) {
+  const was = new Map(before.map((g) => [g.id, g]));
+  const now = new Map(state.groups.map((g) => [g.id, g]));
+  const groups: Group[] = [];
+  for (const g of read) {
+    const current = now.get(g.id);
+    if (current) groups.push(keepUpdates(g, was.get(g.id), current));
+    else if (!was.has(g.id)) groups.push(g);
+    now.delete(g.id);
+  }
+  // Threads created during the request are absent from the response. Keep drafts with their project.
+  for (const g of now.values()) if (!g.draft && !was.has(g.id)) groups.push(g);
+  for (const g of now.values()) if (g.draft && groups.some((p) => p.id === g.project)) groups.push(g);
+  return groups;
+}
 
 /** Counts each group's unread messages from others since the boss last saw it. */
-async function countUnread(api: Api, groups: Group[]) {
+async function countUnread(api: Api, groups: Group[], seq: number) {
   const from = state.seen;
-  const counts = await Promise.all(
+  const pages = await Promise.all(
     groups.map(async (g) => {
       const seen = from[g.id] ?? 0;
-      if ((g.last_message_id ?? 0) <= seen) return [g.id, 0] as const;
-      if (g.unread_ids) return [g.id, g.unread_ids.filter((id) => id > seen).length] as const;
-      const list = await api.messages(g.id, { after: seen, limit: UNREAD_CAP }).catch(() => []);
-      return [g.id, list.filter((m) => m.sender !== "boss" && m.kind !== "aside").length] as const;
+      if ((g.last_message_id ?? 0) <= seen) return [];
+      if (g.unread_ids) return g.unread_ids;
+      const list = await api.messages(g.id, { after: seen, limit: UNREAD_CAP }).catch(() => undefined);
+      return list?.filter((m) => m.sender !== "boss" && m.kind !== "aside").map((m) => m.id);
     }),
   );
-  if (api !== state.api) return;
-  // a group read meanwhile stays read
-  set((s) => ({
-    unread: Object.fromEntries(counts.map(([id, n]) => [id, s.seen[id] !== from[id] ? 0 : n])),
-  }));
+  if (api !== state.api || seq !== reloadSeq) return;
+  const present = new Set(state.groups.map((g) => g.id));
+  const unread = { ...state.unread };
+  groups.forEach((g, i) => {
+    const ids = pages[i];
+    if (!ids || !present.has(g.id)) return;
+    const seen = state.seen[g.id] ?? 0;
+    const pending = new Set(ids.filter((id) => id > seen));
+    // A fallback page can also contain events received during either request. Count them once.
+    const list = state.messages[g.id] ?? [];
+    const after = Math.max(seen, g.last_message_id ?? 0);
+    for (let j = list.length - 1; j >= 0 && list[j].id > after; j--) {
+      const m = list[j];
+      if (m.sender !== "boss" && m.kind !== "aside") pending.add(m.id);
+    }
+    unread[g.id] = Math.min(UNREAD_CAP, pending.size);
+  });
+  set({ unread });
 }
 
 /** Whether the conversation is the one on the screen. */
@@ -652,28 +690,30 @@ export const actions = {
   },
 
   async reload() {
-    const api = state.api;
+    const { api, groups: before, hosts: previousHosts } = state;
     if (!api) return;
+    const seq = ++reloadSeq;
     const [own, hosts] = await Promise.all([api.groups(null, UNREAD_CAP), api.remoteHosts().catch(() => state.hosts)]);
-    if (api !== state.api) return;
+    if (api !== state.api || seq !== reloadSeq) return;
     // a paired computer's groups: fresh while it is online, else the ones already shown
     const remote = await Promise.all(
-      hosts.map((h) =>
-        h.state === "online"
-          ? api.groups(h.id, UNREAD_CAP).catch(() => state.groups.filter((g) => g.host === h.id))
-          : state.groups.filter((g) => g.host === h.id),
-      ),
+      hosts.map((h) => (h.state === "online" ? api.groups(h.id, UNREAD_CAP).catch(() => undefined) : undefined)),
     );
-    if (api !== state.api) return;
+    if (api !== state.api || seq !== reloadSeq) return;
     groupReads.delete(api);
-    const read = [...own, ...remote.flat()];
-    const groups = [...read, ...state.groups.filter((g) => g.draft && read.some((p) => p.id === g.project))];
-    set({ hosts });
+    const currentHosts = state.hosts === previousHosts ? hosts : state.hosts;
+    const read = [...own];
+    const paired = currentHosts.flatMap((h) => {
+      const page = remote[hosts.findIndex((host) => host.id === h.id)];
+      if (page) read.push(...page);
+      return page ?? state.groups.filter((g) => g.host === h.id && !g.draft);
+    });
+    const groups = reconcileGroups([...own, ...paired], before);
     const firstLoad = !state.groupsLoaded;
     const current = state.active;
     const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
-    set({ groups, groupsLoaded: true });
-    void countUnread(api, groups);
+    set({ hosts: currentHosts, groups, groupsLoaded: true });
+    void countUnread(api, read, seq);
     if (active === null) set({ active: null, member: null });
     else if (active === current) await loadGroup(active);
     else await actions.select(active);
