@@ -60,8 +60,8 @@ pub(super) fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> 
         }
     }
     messages.sort_by_key(|(x, _)| x.id);
-    let shown = messages.iter().filter(|(x, _)| x.id > m.cursor && x.sender != m.name).count() as i64;
-    let omitted = (db.count_unseen(m.group_id, m.cursor, &m.name)? - shown).max(0);
+    let shown = messages.iter().filter(|(x, _)| x.id > m.cursor && x.sender != m.name).count();
+    let omitted = (db.count_unseen(m.group_id, m.cursor, &m.name)? - i64::try_from(shown)?).max(0);
 
     let team = db.members(m.group_id)?;
     let came = came_from(&db, &group, &member);

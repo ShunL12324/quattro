@@ -42,7 +42,7 @@ fn is_stored_name(name: &str) -> bool {
 /// A stored file's name as people gave it (the time stamp of `stored_name` left out).
 pub fn display_name(path: &Path) -> String {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    static STAMP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{8}-\d{9}-").expect("stamp pattern"));
+    static STAMP: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"^\d{8}-\d{9}-"));
     STAMP.replace(&name, "").into_owned()
 }
 
@@ -79,7 +79,7 @@ fn inline_links(text: &str) -> impl Iterator<Item = (Range<usize>, CowStr<'_>)> 
         let tail = text.get(label_end..span.end.checked_sub(1)?)?;
         let (_, tail) = tail.split_once("](")?;
         let value = tail.trim_start();
-        static DEST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:<(?:\\.|[^>\\])*>|[^\s]+)").unwrap());
+        static DEST: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"^(?:<(?:\\.|[^>\\])*>|[^\s]+)"));
         let raw = DEST.find(value)?;
         let start = span.end - 1 - value.len();
         let raw = raw.as_str();
@@ -90,6 +90,7 @@ fn inline_links(text: &str) -> impl Iterator<Item = (Range<usize>, CowStr<'_>)> 
     })
 }
 
+#[expect(clippy::string_slice, reason = "the spans are the parser's, one after the other")]
 pub(crate) fn rewrite_links(text: &str, mut replace: impl FnMut(&str) -> Result<Option<String>>) -> Result<String> {
     if !text.contains("](") {
         return Ok(text.to_owned());
@@ -109,12 +110,12 @@ pub(crate) fn rewrite_links(text: &str, mut replace: impl FnMut(&str) -> Result<
 
 /// A link target that names a local file: not a URL (a one-letter "scheme" is a Windows drive).
 fn local_file(target: &str, cwd: &Path) -> Option<PathBuf> {
-    let scheme = target.split_once(':').map(|(s, _)| s).filter(|s| {
+    let scheme = target.split_once(':').filter(|(s, _)| {
         s.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
             && s.starts_with(|c: char| c.is_ascii_alphabetic())
     });
     if target.is_empty()
-        || scheme.is_some_and(|s| !cfg!(windows) || s.len() > 1 || target[s.len() + 1..].starts_with("//"))
+        || scheme.is_some_and(|(s, rest)| !cfg!(windows) || s.len() > 1 || rest.starts_with("//"))
         || target.starts_with('#')
         || not_network(target).is_err()
     {

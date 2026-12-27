@@ -73,7 +73,7 @@ impl Launch {
         let mut rest: Vec<String> = if self.args_first { self.args.clone() } else { vec![] };
         rest.extend(args.into_iter().map(Into::into));
         let (program, argv) = self.invocation(engine, rest, &path);
-        let mut cmd = Command::new(program);
+        let mut cmd = crate::start::program(program);
         cmd.args(argv).env("PATH", &*path).envs(&self.env);
         cmd
     }
@@ -458,8 +458,6 @@ async fn check(engine: &str, launch: &Launch) -> Result<Option<String>> {
     }
     let mut cmd = launch.command(engine, ["--version"]).await;
     cmd.stdin(std::process::Stdio::null()).kill_on_drop(true);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let text = match tokio::time::timeout(CHECK_TIMEOUT, cmd.output()).await {
         Ok(Ok(out)) if out.status.success() => super::one_line(&crate::console::text(&out.stdout), 200),
         _ => String::new(),

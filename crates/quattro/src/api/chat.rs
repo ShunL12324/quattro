@@ -116,7 +116,7 @@ pub(super) async fn post_message(
     let (now, later) = app.db().wakes_whom(m.id)?;
     out["wakes"] = json!(now);
     out["later"] = json!(later);
-    out["could_ask"] = json!(app.could_ask(&g, &m)?);
+    out["could_ask"] = json!(app.could_ask(&g, &m));
     // (a task handed in: what of it is not ticked, for who sent it)
     let step = m.meta.as_ref().map(|v| &v["step"]).filter(|s| s["kind"] == "finished");
     if let Some(id) = step.and_then(|s| s["card"].as_i64()) {

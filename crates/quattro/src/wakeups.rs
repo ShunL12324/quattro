@@ -307,7 +307,7 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
         bail!("its folder {cwd} is gone");
     }
     let path = crate::user_path::get().await;
-    let mut c = tokio::process::Command::new(program_for(program, &path));
+    let mut c = crate::start::program(program_for(program, &path));
     c.args(args)
         .current_dir(cwd)
         .env("PATH", &*path)
@@ -315,8 +315,6 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    #[cfg(windows)]
-    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     #[cfg(unix)]
     c.process_group(0); // its children can be stopped with it
     let mut child = c.spawn().map_err(|e| anyhow::anyhow!("{program}: {e}"))?;
@@ -408,13 +406,13 @@ pub(crate) fn program_on_path(name: &str) -> std::path::PathBuf {
 pub(crate) async fn kill_tree(pid: u32) {
     #[cfg(windows)]
     let mut c = {
-        let mut c = tokio::process::Command::new("taskkill");
-        c.args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(0x0800_0000);
+        let mut c = crate::start::program("taskkill");
+        c.args(["/PID", &pid.to_string(), "/T", "/F"]);
         c
     };
     #[cfg(unix)]
     let mut c = {
-        let mut c = tokio::process::Command::new("kill");
+        let mut c = crate::start::program("kill");
         c.args(["-KILL", &format!("-{pid}")]);
         c
     };
@@ -440,7 +438,7 @@ pub struct Create {
 /// `POST /api/groups/{g}/wakeups`: a member sets a wake-up for itself. A condition is checked
 /// right away, in the background: one already true wakes the member at once, and so does a
 /// program that does not start (with why).
-pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
+pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
     let Some(m) = app.db().members(group.id)?.into_iter().find(|m| m.name == b.member) else {
         bail!("only a member sets a wake-up, for itself");
     };
@@ -537,7 +535,7 @@ mod tests {
         let hinted = |set: Value| set["hint"].as_str().is_some_and(|h| h.contains("quattro wake --when"));
         for reset_by in [member.name.as_str(), BOSS] {
             for _ in 0..STREAK - 1 {
-                assert!(!hinted(create(&app, &group, timer("otto", 0)).await.unwrap()));
+                assert!(!hinted(create(&app, &group, timer("otto", 0)).unwrap()));
                 tick(&app).unwrap();
             }
             app.post(group.id, "kai", "my build finished", &Default::default()).unwrap();
@@ -548,7 +546,7 @@ mod tests {
                 // Pending or cancelled reminders do not change the streak.
                 (timer("otto", 1), true),
             ] {
-                let set = create(&app, &group, req).await.unwrap();
+                let set = create(&app, &group, req).unwrap();
                 cancel(&app, &group, set["wakeup"]["id"].as_i64().unwrap(), BOSS).unwrap();
                 assert_eq!(hinted(set), hint);
             }
@@ -557,7 +555,7 @@ mod tests {
             app.post(group.id, reset_by, "the build status changed", &Default::default()).unwrap();
         }
         for _ in 0..STREAK - 1 {
-            create(&app, &group, timer("otto", 0)).await.unwrap();
+            create(&app, &group, timer("otto", 0)).unwrap();
             tick(&app).unwrap();
         }
         let cond = Create {
@@ -566,10 +564,10 @@ mod tests {
             cwd: Some(home.path().to_string_lossy().into_owned()),
             ..timer("otto", 0)
         };
-        let added = create(&app, &group, cond).await.unwrap();
+        let added = create(&app, &group, cond).unwrap();
         let w = app.db().wakeup(added["wakeup"]["id"].as_i64().unwrap()).unwrap();
         settle(&app, &w, w.cmd.as_ref().unwrap(), Ok((Some(0), String::new())));
-        assert!(!hinted(create(&app, &group, timer("otto", 1)).await.unwrap()));
+        assert!(!hinted(create(&app, &group, timer("otto", 1)).unwrap()));
     }
 
     /// One that comes due while the boss has paused waits, fires on "Go on", and says why it is late.
@@ -595,7 +593,7 @@ mod tests {
             every: None,
             card: None,
         };
-        create(&app, &g, new).await.unwrap();
+        create(&app, &g, new).unwrap();
         tick(&app).unwrap();
         assert!(app.db().pending(otto.id).unwrap().is_empty());
         crate::pause::go_on(&app, None).unwrap();
@@ -635,10 +633,10 @@ mod tests {
             every: None,
             card: None,
         };
-        create(&app, &g, new("otto", at(-5))).await.unwrap();
-        create(&app, &g, new("otto", at(3600))).await.unwrap();
-        create(&app, &g, new("kai", at(3600))).await.unwrap();
-        assert!(create(&app, &g, new("boss", at(10))).await.is_err());
+        create(&app, &g, new("otto", at(-5))).unwrap();
+        create(&app, &g, new("otto", at(3600))).unwrap();
+        create(&app, &g, new("kai", at(3600))).unwrap();
+        assert!(create(&app, &g, new("boss", at(10))).is_err());
         // A notice already inserted into chat must roll back if its inbox delivery fails.
         let connection = rusqlite::Connection::open(database).unwrap();
         connection
@@ -672,14 +670,14 @@ mod tests {
         let started = std::time::Instant::now();
         let cond =
             Create { due_at: None, cmd: slow, cwd: Some(home.to_string_lossy().into_owned()), ..new("otto", at(0)) };
-        let v = create(&app, &g, cond).await.unwrap();
+        let v = create(&app, &g, cond).unwrap();
         assert!(started.elapsed() < Duration::from_secs(5));
         assert!(v["wakeup"]["cmd"].is_array());
         let gone = Create { cwd: Some("/no/such/folder/quattro".into()), ..new("otto", at(0)) };
-        assert!(create(&app, &g, Create { due_at: None, cmd: vec!["x".into()], ..gone }).await.is_err());
+        assert!(create(&app, &g, Create { due_at: None, cmd: vec!["x".into()], ..gone }).is_err());
         app.dismiss(g.id, "lead", "otto").unwrap();
         assert!(app.db().wakeups(g.id).unwrap().is_empty());
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// A check that keeps running past its time is stopped; stopped a few times in a row, the
@@ -730,7 +728,7 @@ mod tests {
         assert!(got[0].text.contains("stopped 3 times in a row"), "{}", got[0].text);
         assert!(got[0].text.contains("still running after 600s"), "{}", got[0].text);
         assert!(app.db().wakeup(w.id).is_err(), "removed");
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// A check that fails the same way, saying why, is told to its member once; the wake-up stays.
@@ -784,7 +782,7 @@ mod tests {
         assert_eq!(got[0].meta.as_ref().unwrap()["code"], "wake_check_failing");
         assert!(got[0].text.contains("No such file or directory"), "{}", got[0].text);
         assert!(app.db().wakeup(w.id).is_ok(), "the wake-up stays");
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// On Windows a check's `bash` is Git Bash: Windows paths work in it (WSL's has no C:/).
