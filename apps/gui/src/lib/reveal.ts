@@ -6,7 +6,7 @@ import { actions } from "./store";
 
 /**
  * Opens a file served at `url` by the local daemon (a paired computer's file reaches this one only
- * that way): the desktop app downloads it into Downloads and opens it with the system's app, never
+ * that way): the desktop app downloads it into Downloads and opens it as `openLocal` does, never
  * handing the URL (it carries the local token) to a browser. In a browser: a new tab.
  */
 export async function openDownload(url: string, name: string) {
@@ -24,10 +24,13 @@ export async function openDownload(url: string, name: string) {
   }
 }
 
-/** Opens a file of this computer with the app the system opens it with. */
+/**
+ * Opens a file of this computer with the app the system opens it with, if its type is harmless; any
+ * other (a program, a script, an unknown type) is shown in its folder instead.
+ */
 export async function openLocal(path: string) {
-  const { openPath } = await import("@tauri-apps/plugin-opener");
-  await openPath(path).catch((e) => actions.fail(errorText(e)));
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("open_file", { path }).catch((e) => actions.fail(errorText(e)));
 }
 
 /** Opens an http(s) web URL in the system browser (or a new tab in a plain browser). */
