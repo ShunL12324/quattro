@@ -447,8 +447,11 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
         const edge = room(zone, route);
         edges.set(id, edge);
         const panel = { ...size, ...edge, text: names.k };
-        const at = lay(route, names.needs(id, route, say), panel, maps.get(id)?.at);
-        if (zones.length === 1 && people.length && !at.plan.nodes.size) at.plan = crewed(at.plan, people.length, panel);
+        const [needs, was] = [names.needs(id, route, say), maps.get(id)?.at];
+        // (with a goal, whoever is at no step stands there)
+        const loose = route.goal ? 0 : people.filter(({ at }) => at === null || !route.steps.has(at)).length;
+        const at =
+          zones.length === 1 && loose ? crewed(route, needs, panel, loose, was) : lay(route, needs, panel, was);
         return [id, { route, at }];
       }),
     );
