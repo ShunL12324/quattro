@@ -112,6 +112,7 @@ pub fn state(app: &App) -> Result<Paused> {
 
 /// Pauses a project (`None`: everything on this computer).
 pub fn pause(app: &Arc<App>, project: Option<i64>) -> Result<()> {
+    let mut pending = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(id) = project
         && app.db().group(id)?.project.is_some()
     {
@@ -125,7 +126,7 @@ pub fn pause(app: &Arc<App>, project: Option<i64>) -> Result<()> {
         r.iter().map(|(id, h)| (*id, h.group)).collect()
     };
     for (member, group) in &running {
-        ask(app, *member, *group);
+        ask_locked(app, *member, *group);
     }
     // those between turns: what they started goes now, a turn at work takes its own with it
     let idle: Vec<Member> = {
@@ -137,14 +138,8 @@ pub fn pause(app: &Arc<App>, project: Option<i64>) -> Result<()> {
         all.retain(|m| !running.iter().any(|(id, _)| *id == m.id));
         all
     };
-    let ended = app.clone();
-    tokio::task::spawn_blocking(move || {
-        for (m, commands) in end_started(&ended, &idle) {
-            if !commands.is_empty() {
-                cut(&ended, &m, None, &commands);
-            }
-        }
-    });
+    pending.extend(idle);
+    schedule_sweep(app);
     // the engines of those between turns are put away
     app.wake.notify_one();
     Ok(())
@@ -153,6 +148,14 @@ pub fn pause(app: &Arc<App>, project: Option<i64>) -> Result<()> {
 /// Asks a running turn to stop, if its chat is paused (one that begins just then, or was left by the
 /// daemon before, is asked as it begins).
 pub fn ask(app: &Arc<App>, member: i64, group: i64) {
+    if matches!(app.db().paused_since(group), Ok(None)) {
+        return;
+    }
+    let _guard = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
+    ask_locked(app, member, group);
+}
+
+fn ask_locked(app: &Arc<App>, member: i64, group: i64) {
     let since = match app.db().paused_since(group) {
         Ok(Some(since)) => since,
         Ok(None) => return,
@@ -185,6 +188,8 @@ pub fn stop_soon(app: &Arc<App>, member: i64, since: String, cause: Cause) {
 
 /// Ends a pause (`None`: that of everything; a project paused on its own stays so).
 pub fn go_on(app: &Arc<App>, project: Option<i64>) -> Result<()> {
+    let mut pending = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
+    sweep(app, &mut pending);
     let project = project.unwrap_or(0);
     let before = app.db().paused_groups()?;
     app.db().unpause(project)?;
@@ -234,21 +239,40 @@ fn cut(app: &App, m: &Member, since: Option<&str>, commands: &[String]) {
 /// A turn that finished during the grace period missed the idle sweep too. Only an interrupted
 /// turn needs a reminder when nothing was left running.
 pub fn settled(app: &Arc<App>, m: &Member, interrupted: Option<&str>) {
-    if interrupted.is_some() {
-        cut(app, m, interrupted, &[]);
-    } else if !app.db().paused_since(m.group_id).is_ok_and(|p| p.is_some()) {
+    if interrupted.is_none() && matches!(app.db().paused_since(m.group_id), Ok(None)) {
         return;
     }
-    let (app, m) = (app.clone(), m.clone());
+    let mut pending = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
+    if interrupted.is_some() {
+        cut(app, m, interrupted, &[]);
+    }
+    if app.db().paused_since(m.group_id).is_ok_and(|p| p.is_some()) {
+        pending.push(m.clone());
+        schedule_sweep(app);
+    }
+}
+
+fn schedule_sweep(app: &Arc<App>) {
+    let app = app.clone();
     tokio::task::spawn_blocking(move || {
-        for (m, commands) in end_started(&app, std::slice::from_ref(&m)) {
-            if !commands.is_empty() {
-                cut(&app, &m, None, &commands);
-            }
-        }
-        // its engine goes too
-        app.wake.notify_one();
+        let mut pending = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
+        sweep(&app, &mut pending);
     });
+}
+
+// Hold the lock through termination and recording. If Resume wins the lock it does the work
+// itself, so a late worker never looks up processes by member name after the pause has ended.
+fn sweep(app: &App, pending: &mut Vec<Member>) {
+    if pending.is_empty() {
+        return;
+    }
+    for (m, commands) in end_started(app, pending) {
+        if !commands.is_empty() {
+            cut(app, &m, None, &commands);
+        }
+    }
+    pending.clear();
+    app.wake.notify_one();
 }
 
 /// Ends what these members started: their commands in the queue, then processes they left running
@@ -326,12 +350,14 @@ pub async fn show(State(app): State<Arc<App>>) -> crate::api::ApiResult<Json<Pau
 }
 
 pub async fn begin(State(app): State<Arc<App>>, Json(w): Json<Which>) -> crate::api::ApiResult<Json<Paused>> {
-    pause(&app, w.project)?;
+    let worker = app.clone();
+    tokio::task::spawn_blocking(move || pause(&worker, w.project)).await??;
     Ok(Json(state(&app)?))
 }
 
 pub async fn end(State(app): State<Arc<App>>, Query(w): Query<Which>) -> crate::api::ApiResult<Json<Paused>> {
-    go_on(&app, w.project)?;
+    let worker = app.clone();
+    tokio::task::spawn_blocking(move || go_on(&worker, w.project)).await??;
     Ok(Json(state(&app)?))
 }
 
@@ -498,6 +524,38 @@ mod tests {
         panic!("the successful turn's command survived Pause");
     }
 
+    // the command under each shell, once it runs
+    fn under(home: &Path, shell: u32) -> u32 {
+        for _ in 0..100 {
+            let is = |p: &crate::leftovers::Proc| p.parent == Some(shell) && p.name != "conhost";
+            if let Some(p) = crate::leftovers::processes(home).into_iter().find(is) {
+                return p.pid;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("the shell started nothing");
+    }
+
+    #[tokio::test]
+    async fn resume_drains_a_delayed_sweep_before_new_work_can_start() {
+        let d = desk();
+        d.app.db().pause(d.group).unwrap();
+        // The worker has not run yet. Resume must take its list away.
+        d.app.pause_sweeps.lock().unwrap().push(d.kai.clone());
+        go_on(&d.app, Some(d.group)).unwrap();
+        let env = crate::scheduler::member_env(&d.app, d.group, &d.kai).await;
+        let mut shell = left_running(&env);
+        under(d.home.path(), shell.id());
+        let mut pending = d.app.pause_sweeps.lock().unwrap();
+        let drained = pending.is_empty();
+        sweep(&d.app, &mut pending);
+        let alive = shell.try_wait().unwrap().is_none();
+        let home = d.home.path();
+        crate::leftovers::end_trees(&crate::leftovers::processes(home), &[shell.id()]);
+        shell.wait().unwrap();
+        assert!(drained && alive);
+    }
+
     /// Two Quattros on one computer, with the same project number and member name: a pause and
     /// `leftover stop` in one end nothing of the other, nor what cannot be told whose it is.
     #[tokio::test]
@@ -511,17 +569,6 @@ mod tests {
             env_a.iter().filter(|(k, _)| k != crate::leftovers::ENV && k != "QUATTRO_HOME").cloned().collect();
         let mut others = [left_running(&env_b), left_running(&nobodys)];
         let mut own: Vec<_> = (0..3).map(|_| left_running(&env_a)).collect();
-        // the command under each shell, once it runs
-        let under = |home: &Path, shell: u32| {
-            for _ in 0..100 {
-                let is = |p: &crate::leftovers::Proc| p.parent == Some(shell) && p.name != "conhost";
-                if let Some(p) = processes(home).into_iter().find(is) {
-                    return p.pid;
-                }
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            panic!("the shell started nothing");
-        };
         let theirs = under(b.home.path(), others[0].id());
         let unknown = under(a.home.path(), others[1].id());
         let mine: Vec<u32> = own.iter().map(|c| under(a.home.path(), c.id())).collect();

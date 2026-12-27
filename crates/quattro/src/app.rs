@@ -71,6 +71,8 @@ pub struct App {
     pub wake: Notify,
     /// member id -> running turn
     pub running: Mutex<HashMap<i64, RunHandle>>,
+    /// Members awaiting process cleanup. Resume drains this before allowing new work.
+    pub pause_sweeps: Mutex<Vec<Member>>,
     /// member id -> since when it is idle, while its engine still holds it in memory
     pub idle: Mutex<HashMap<i64, crate::scheduler::Idle>>,
     /// Handing over to a newer daemon after an update.
@@ -221,6 +223,7 @@ impl App {
             library_edit: Mutex::new(()),
             wake: Notify::new(),
             running: Mutex::new(HashMap::new()),
+            pause_sweeps: Mutex::default(),
             idle: Mutex::new(HashMap::new()),
             handover: Default::default(),
             im: crate::im::Hub::default(),
