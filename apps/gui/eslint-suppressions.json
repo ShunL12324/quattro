@@ -308,11 +308,6 @@
       "count": 1
     }
   },
-  "src/features/chat/Failure.test.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "src/features/chat/Failure.tsx": {
     "jsx-a11y-x/no-static-element-interactions": {
       "count": 1
@@ -375,9 +370,6 @@
     }
   },
   "src/features/chat/chatFind.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -404,9 +396,6 @@
   "src/features/engines/LaunchEditor.tsx": {
     "@eslint-react/no-array-index-key": {
       "count": 3
-    },
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
     },
     "complexity": {
       "count": 1
@@ -457,9 +446,6 @@
     "@eslint-react/use-state": {
       "count": 1
     },
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
-    },
     "jsx-a11y-x/no-static-element-interactions": {
       "count": 1
     },
@@ -499,11 +485,6 @@
       "count": 1
     }
   },
-  "src/features/members/MemberWindow.test.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "src/features/members/MemberWindow.tsx": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
@@ -532,9 +513,6 @@
     }
   },
   "src/features/members/models.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -565,16 +543,6 @@
   },
   "src/features/panel/GroupSettings.test.tsx": {
     "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    }
-  },
-  "src/features/panel/GroupSettings.tsx": {
-    "@eslint-react/jsx-no-useless-fragment": {
-      "count": 1
-    }
-  },
-  "src/features/panel/MemberList.test.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     }
   },
