@@ -11,7 +11,7 @@ use std::sync::PoisonError;
 /// The rules a thread was given last: different ones are told in it ([`tell_rules`]). (Model and effort go
 /// with each turn.)
 pub(super) fn setup_of(ctx: &TurnCtx) -> String {
-    Sha256::digest(ctx.system.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    crate::text::hex(&Sha256::digest(ctx.system.as_bytes()))
 }
 
 /// Thread settings: full access without approvals (as members have everywhere), the member's

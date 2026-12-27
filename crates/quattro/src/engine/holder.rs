@@ -160,7 +160,7 @@ pub async fn run(file: &Path, engine: &[std::ffi::OsString]) -> Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let token: String = crate::text::hex(&bytes);
     let address = json!({ "v": 1, "pid": std::process::id(), "port": listener.local_addr()?.port(), "token": token });
     crate::auth::write_private(file, address.to_string().as_bytes())?;
     serve(listener, token, stdout, stdin, LIMITS).await;
@@ -340,7 +340,7 @@ pub async fn start(home: &Path, dir: &Path, engine: &Command) -> Result<PathBuf>
     std::fs::create_dir_all(dir)?;
     let mut bytes = [0u8; 6];
     getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let name: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let name: String = crate::text::hex(&bytes);
     let file = dir.join(format!("holder-{name}.json"));
     let engine = engine.as_std();
     let mut cmd = crate::start::program(crate::cli_copy::path(home)?);

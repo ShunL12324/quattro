@@ -274,7 +274,11 @@ pub fn stage(c: &Card) -> &str {
 /// `#card-N [status +flags] title (assignee)`.
 pub fn card_head(c: &Card) -> String {
     let who = c.assignee.as_deref().unwrap_or("unassigned");
-    let flags: String = c.flags.iter().map(|f| format!(" +{f}")).collect();
+    let mut flags = String::new();
+    for flag in &c.flags {
+        flags.push_str(" +");
+        flags.push_str(flag);
+    }
     format!("#card-{} [{}{flags}] {} ({who})", c.id, stage(c), c.title)
 }
 
@@ -424,7 +428,12 @@ fn work(w: &Wake) -> String {
         let mut threads: Vec<_> = w.work.iter().collect();
         threads.sort_by_key(|(id, _, k)| (turn(&k.state), *id));
         let shown = threads.iter().take(OPEN_THREADS);
-        let mut list: String = shown.map(|(id, t, k)| format!("- {}\n", format_work(*id, t, k))).collect();
+        let mut list = String::new();
+        for (id, t, k) in shown {
+            list.push_str("- ");
+            list.push_str(&format_work(*id, t, k));
+            list.push('\n');
+        }
         if threads.len() > OPEN_THREADS {
             list.push_str(&format!("- … and {} more: `quattro now`\n", threads.len() - OPEN_THREADS));
         }

@@ -89,7 +89,7 @@ async fn start(home: &Path, path: &str) -> Result<Arc<Server>> {
     let port = std::net::TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| anyhow!("no randomness for the codex token: {e}"))?;
-    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let token: String = crate::text::hex(&bytes);
     crate::auth::write_private(&token_file(home), token.as_bytes())?;
     let log = std::fs::File::create(home.join("codex-server.log"))?;
     let launch = crate::engine::launch::get("codex");

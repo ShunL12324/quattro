@@ -93,7 +93,7 @@ fn hash(parts: &[&str]) -> String {
         h.update(p.as_bytes());
         h.update([0]);
     }
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    crate::text::hex(&h.finalize())
 }
 
 /// The agent's arguments: Quattro's, then the launch setting's extra ones.

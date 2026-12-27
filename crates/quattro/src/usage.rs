@@ -572,6 +572,7 @@ mod tests {
     use super::*;
     use crate::app::Config;
     use crate::store::MemberConfig;
+    use std::fmt::Write as _;
 
     fn read_of(limits: Value) -> Result<Quota> {
         parse("claude", &[], json!({ "version": 1, "limits": limits }).to_string().as_bytes())
@@ -713,7 +714,10 @@ mod tests {
 
     #[test]
     fn a_long_error_output_keeps_both_ends() {
-        let long: String = (0..40).map(|i| format!("line {i}\n\n")).collect();
+        let mut long = String::new();
+        for i in 0..40 {
+            writeln!(long, "line {i}\n").unwrap();
+        }
         let s = said(&long);
         assert!(s.starts_with("line 0\nline 1\n") && s.ends_with("…\nline 38\nline 39"), "{s}");
         assert_eq!(said("one\n\ntwo\n"), "one\ntwo");

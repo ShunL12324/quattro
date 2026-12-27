@@ -8,7 +8,8 @@ use sha2::{Digest, Sha256};
 
 #[cfg(test)]
 use super::INBOX;
-use super::settings::{config_dir, hex};
+use super::settings::config_dir;
+use crate::text::hex;
 use tokio::io::AsyncWriteExt;
 
 /// Writes a message into a live session's inbox: it takes it now, mid-turn if it is working.

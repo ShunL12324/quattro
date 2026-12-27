@@ -3,6 +3,7 @@
 #[cfg(test)]
 use super::MADE_UP;
 use crate::engine::{TurnCtx, parse_json};
+use crate::text::hex;
 use anyhow::Result;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -103,10 +104,6 @@ pub(super) fn setup_of(ctx: &TurnCtx) -> String {
         h.update([0]);
     }
     hex(&h.finalize())
-}
-
-pub(super) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Claude Code makes its summary this much below the window it is given (its documentation: at 367,000

@@ -13,9 +13,26 @@ pub fn cut(text: &str, most: usize) -> Option<&str> {
     text.char_indices().nth(most).and_then(|(end, _)| text.get(..end))
 }
 
+/// Two lowercase digits per byte, including leading zeroes in tokens and fingerprints.
+pub fn hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        text.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        text.push(char::from(DIGITS[usize::from(byte & 15)]));
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
-    use super::cut;
+    use super::{cut, hex};
+
+    #[test]
+    fn hex_preserves_byte_width() {
+        assert_eq!(hex(&[]), "");
+        assert_eq!(hex(&[0, 1, 15, 16, 171, 255]), "00010f10abff");
+    }
 
     #[test]
     fn a_cut_counts_characters() {

@@ -757,6 +757,7 @@ fn card_id(rest: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use std::collections::{HashMap, HashSet};
+    use std::fmt::Write as _;
 
     use super::cache::{Memo, collect, collect_with};
     use super::*;
@@ -915,7 +916,10 @@ mod tests {
             run(dir, &["add", "."]);
             run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"]);
         };
-        let text: String = (0..20).map(|n| format!("line {n}\n")).collect();
+        let mut text = String::new();
+        for n in 0..20 {
+            writeln!(text, "line {n}").unwrap();
+        }
         for (name, data) in [("both", "one\n"), ("back", "same\n"), ("gone", "one\ntwo\n"), ("old", &text)] {
             std::fs::write(main.join(name), data).unwrap();
         }

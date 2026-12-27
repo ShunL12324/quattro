@@ -1,8 +1,9 @@
 //! Copy a session transcript up to the requested conversation step.
 
 use super::sessions::transcript;
-use super::settings::{hex, read_shell_vars, save_state, setup_of};
+use super::settings::{read_shell_vars, save_state, setup_of};
 use crate::engine::{TurnCtx, parse_json, str_at};
+use crate::text::hex;
 use anyhow::{Context, Result};
 use serde_json::Value;
 
@@ -75,7 +76,14 @@ fn cut(text: &str, at: chrono::DateTime<chrono::FixedOffset>, id: &str) -> Optio
         lines.push(v.to_string());
     }
     let (n, answered) = end.unwrap_or((lines.len(), answered));
-    answered.then(|| lines[..n].iter().map(|l| format!("{l}\n")).collect())
+    answered.then(|| {
+        let mut transcript = String::new();
+        for line in &lines[..n] {
+            transcript.push_str(line);
+            transcript.push('\n');
+        }
+        transcript
+    })
 }
 
 #[cfg(test)]

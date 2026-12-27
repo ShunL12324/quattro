@@ -60,7 +60,7 @@ impl Check {
             h.update(part.as_bytes());
             h.update([0]);
         }
-        let key: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let key: String = crate::text::hex(&h.finalize());
         let branch = git(dir, &[], &["symbolic-ref", "--short", "-q", "HEAD"]).unwrap_or_default();
         Some(Self { file: runs(home).join(key), tree, branch })
     }

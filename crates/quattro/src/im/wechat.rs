@@ -7,6 +7,7 @@
 //!   are allowed for 24 h after it, about 10 of them (`ret = -2` past that).
 //! - Media: AES-128-ECB, through the WeChat CDN.
 
+use crate::text::hex;
 use std::time::Duration;
 
 use aes::Aes128;
@@ -494,10 +495,6 @@ fn regex_quote_ids(text: &str) -> String {
     static IDS: LazyLock<regex::Regex> =
         LazyLock::new(|| crate::text::pattern(r#""(message_id|msg_id|svr_id)"\s*:\s*(\d{16,})"#));
     IDS.replace_all(text, r#""$1":"$2""#).into_owned()
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn unhex(s: &str) -> Result<[u8; 16]> {

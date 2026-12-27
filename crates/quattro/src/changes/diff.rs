@@ -275,6 +275,7 @@ mod tests {
     use super::super::cache::collect;
     use super::super::tests::{repo, run};
     use super::*;
+    use std::fmt::Write as _;
 
     #[test]
     fn diffs_use_the_exact_filename() {
@@ -342,7 +343,10 @@ mod tests {
         assert_eq!(counts("image.bin"), None);
         // the same as git counts, also with line endings it converts and a file moved and edited
         run(dir, &["config", "core.autocrlf", "true"]);
-        let text: String = (0..20).map(|n| format!("line {n}\n")).collect();
+        let mut text = String::new();
+        for n in 0..20 {
+            writeln!(text, "line {n}").unwrap();
+        }
         std::fs::write(dir.join("long"), &text).unwrap();
         run(dir, &["add", "long"]);
         run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "long"]);
@@ -370,7 +374,14 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let dir = home.path();
         repo(dir);
-        let lines = |word: &str| (0..7000).map(|n| format!("-- {word} {n} {}\n", "x".repeat(40))).collect::<String>();
+        let padding = "x".repeat(40);
+        let lines = |word: &str| {
+            let mut text = String::new();
+            for n in 0..7000 {
+                writeln!(text, "-- {word} {n} {padding}").unwrap();
+            }
+            text
+        };
         std::fs::write(dir.join("long"), lines("old")).unwrap();
         run(dir, &["add", "."]);
         run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "long"]);
