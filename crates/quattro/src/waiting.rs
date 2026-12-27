@@ -114,7 +114,7 @@ fn from_review(member: &Member, k: &Known, last_said: Option<&Message>) -> Optio
 }
 
 fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
-    let w = wakeups.iter().filter(|w| w.member_id == member.id).max_by_key(|w| w.id)?;
+    let w = wakeups.iter().filter(|w| w.member_id == member.id && w.repeat.is_none()).max_by_key(|w| w.id)?;
     Some(Waiting {
         kind: "wakeup".into(),
         what: w.note.clone(),
@@ -375,6 +375,7 @@ mod tests {
             last_at: None,
             last_code: None,
             last_out: None,
+            ..Default::default()
         }
     }
 
@@ -510,6 +511,11 @@ mod tests {
     #[test]
     fn a_wakeup_is_waited_on_first() {
         let kai = member(7, "kai");
+        let repeat = Wakeup {
+            repeat: Some(crate::wakeups::Repeat::Daily { at: "09:00".into() }),
+            ..wakeup(4, 7, "daily build", Some(NOW))
+        };
+        assert!(wait(&kai, &[repeat], &[], &[], None, NOW).is_none());
         let ws = [
             wakeup(1, 7, "Release build", None),
             wakeup(2, 7, "check the deploy", Some("2026-12-12T21:30:00+08:00")),
@@ -620,6 +626,7 @@ mod tests {
             match case {
                 "wake" => {
                     db.add_wakeup(&crate::wakeups::New {
+                        repeat: None,
                         group_id: g.id,
                         member_id: m.id,
                         member: m.name.clone(),

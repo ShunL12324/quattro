@@ -334,6 +334,7 @@ impl App {
         }
         self.emit(Event::Group { group: g.clone() });
         let title = g.title.as_deref().unwrap_or_default();
+        self.emit(Event::WakeupsChanged { group_id: id });
         let mut notice = crate::coded::Notice::thread_closed(by, id, title, g.result.as_deref());
         if !left.is_empty() {
             notice.params["facts"] = json!(left);
@@ -356,6 +357,7 @@ impl App {
             db.reopen_thread(id)?
         };
         self.emit(Event::Group { group: g.clone() });
+        self.emit(Event::WakeupsChanged { group_id: id });
         self.wake.notify_one();
         Ok(g)
     }

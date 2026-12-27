@@ -65,18 +65,25 @@ pub(crate) enum Cmd {
         /// a time today (or tomorrow once it has passed): 14:30; or a date: 2026-12-13T09:00
         #[arg(long)]
         at: Option<String>,
+        /// Repeat at local HH:MM every day (daily), weekdays, weekends, mon,wed,fri or monthly:15
+        /// (1..31, last day if shorter). Closing the thread ends the schedule.
+        #[arg(long, requires = "at", conflicts_with_all = ["after", "when"])]
+        repeat: Option<String>,
+        /// Schedule another member (thread owner, project lead or boss)
+        #[arg(long = "for", value_name = "NAME")]
+        target: Option<String>,
         /// when the command after `--` exits with 0 (it runs as given, no shell; ask for one:
         /// `bash -c "…"`), in this folder
         #[arg(long)]
         when: bool,
         /// how often the condition is checked (default 1m)
-        #[arg(long)]
+        #[arg(long, requires = "when")]
         every: Option<String>,
         /// the card it is about (shown with it)
         #[arg(long)]
         card: Option<i64>,
-        /// cancel a wake-up (yours; the lead: anyone's)
-        #[arg(long)]
+        /// cancel a wake-up (yours, or anyone's as lead or thread owner)
+        #[arg(long, conflicts_with_all = ["note","after","at","repeat","target","when","cmd","card"])]
         cancel: Option<i64>,
         /// what you read when woken
         note: Option<String>,

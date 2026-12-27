@@ -186,7 +186,8 @@ pub fn told(app: &App, g: &Group, m: &Member, shown: &[i64]) -> Result<Option<St
     if wakes.peek().is_some() {
         s.push_str("\n### Wake-ups you have set\n");
         for w in wakes {
-            let when = w.due_at.as_deref().map(|t| format!("at {t}: ")).unwrap_or_default();
+            let prefix = if w.repeat.is_some() { "repeating, next" } else { "at" };
+            let when = w.due_at.as_deref().map(|t| format!("{prefix} {t}: ")).unwrap_or_default();
             s.push_str(&format!("- #{} {when}{}\n", w.id, w.note));
         }
     }
@@ -416,6 +417,7 @@ mod tests {
         let said = d.boss("the footer must be blue");
         d.turn(150_000, 60, "");
         let later = crate::wakeups::New {
+            repeat: None,
             group_id: d.g,
             member_id: d.lead,
             member: "lead".into(),

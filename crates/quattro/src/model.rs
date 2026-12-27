@@ -559,6 +559,9 @@ pub enum Event {
         group_id: i64,
         work: ThreadWork,
     },
+    WakeupsChanged {
+        group_id: i64,
+    },
     /// Which chats of a project change the same files, whole (App::shares).
     Shares {
         group_id: i64,
@@ -657,6 +660,7 @@ impl Event {
             Self::Group { group } => Some(group.id),
             Self::GroupRemoved { group_id }
             | Self::Work { group_id, .. }
+            | Self::WakeupsChanged { group_id }
             | Self::Shares { group_id, .. }
             | Self::Message { group_id, .. }
             | Self::Aside { group_id, .. }

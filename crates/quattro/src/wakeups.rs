@@ -13,6 +13,9 @@
 //! - Kept in the database: a restart or a handover goes on with them; a time missed while no
 //!   daemon ran fires at start and says so.
 
+mod repeat;
+pub use repeat::Repeat;
+
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Stdio;
@@ -48,6 +51,7 @@ const TAIL_LINES: usize = 20;
 const TAIL_BYTES: usize = 64 * 1024;
 
 pub struct New {
+    pub repeat: Option<Repeat>,
     pub group_id: i64,
     pub member_id: i64,
     pub member: String,
@@ -59,7 +63,7 @@ pub struct New {
     pub card: Option<i64>,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct Wakeup {
     pub id: i64,
     pub group_id: i64,
@@ -78,6 +82,23 @@ pub struct Wakeup {
     pub last_at: Option<String>,
     pub last_code: Option<i64>,
     pub last_out: Option<String>,
+    pub repeat: Option<Repeat>,
+    pub runs: i64,
+    pub last_fired_at: Option<String>,
+    pub last_run_status: Option<String>,
+    pub last_run_error: Option<String>,
+    pub last_run_at: Option<String>,
+    pub last_msg_id: Option<i64>,
+    pub last_skipped_at: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Schedule {
+    pub project_id: i64,
+    pub project_name: String,
+    pub thread_title: Option<String>,
+    #[serde(flatten)]
+    pub wakeup: Wakeup,
 }
 
 pub fn row(r: &Row) -> rusqlite::Result<Wakeup> {
@@ -98,6 +119,20 @@ pub fn row(r: &Row) -> rusqlite::Result<Wakeup> {
         last_at: r.get("last_at")?,
         last_code: r.get("last_code")?,
         last_out: r.get("last_out")?,
+        repeat: r.get::<_, Option<String>>("repeat")?.map(|s| serde_json::from_str(&s)).transpose().map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(
+                r.as_ref().column_index("repeat").unwrap_or_default(),
+                rusqlite::types::Type::Text,
+                Box::new(e),
+            )
+        })?,
+        runs: r.get("runs")?,
+        last_fired_at: r.get("last_fired_at")?,
+        last_run_status: r.get("last_run_status")?,
+        last_run_error: r.get("last_run_error")?,
+        last_run_at: r.get("last_run_at")?,
+        last_msg_id: r.get("last_msg_id")?,
+        last_skipped_at: r.get("last_skipped_at")?,
     })
 }
 
@@ -180,9 +215,9 @@ fn tick(app: &Arc<App>) -> Result<()> {
     // the list first: the database is locked again for each one that fires
     let all = app.db().live_wakeups()?;
     for w in all {
-        if let Some(due) = w.due_at.as_deref().and_then(parse) {
-            if due <= now {
-                fire_time(app, &w, due, now, false);
+        if w.due_at.is_some() {
+            if let Err(e) = timed(app, &w, now, false) {
+                eprintln!("quattro: wake-up #{}: {e:#}", w.id);
             }
             continue;
         }
@@ -196,6 +231,34 @@ fn tick(app: &Arc<App>) -> Result<()> {
     Ok(())
 }
 
+/// A pending notice and a turn already working on it are both one active occurrence.
+/// Advance from now, never from the first missed slot.
+fn timed(app: &App, w: &Wakeup, now: DateTime<Local>, paused: bool) -> Result<()> {
+    let Some(stored) = &w.due_at else { return Ok(()) };
+    let due = if let Some(rule) = &w.repeat {
+        let due = rule.due(stored)?;
+        // A turn can finish between the due minute and the next scheduler tick.
+        let finished_late = w.last_fired_at.as_deref().and_then(parse).is_some_and(|start| start <= due)
+            && w.last_run_at.as_deref().and_then(parse).is_some_and(|end| end >= due);
+        let overlap = due <= now && (w.last_run_status.as_deref() == Some("running") || finished_late);
+        if overlap || (due > now && due.to_rfc3339() != *stored) {
+            let next = if overlap { rule.next(now)? } else { due };
+            if app.db().retime(w, &next.to_rfc3339(), overlap)? {
+                app.emit(crate::model::Event::WakeupsChanged { group_id: w.group_id });
+            }
+            return Ok(());
+        }
+        due
+    } else {
+        let Some(due) = parse(stored) else { return Ok(()) };
+        due
+    };
+    if due <= now {
+        fire_time(app, w, due, now, paused);
+    }
+    Ok(())
+}
+
 /// A wake-up whose time has come; `paused`: that was while the boss had paused.
 fn fire_time(app: &App, w: &Wakeup, due: DateTime<Local>, now: DateTime<Local>, paused: bool) {
     // more than a minute late: no daemon ran when it was due, or nobody was woken
@@ -205,10 +268,13 @@ fn fire_time(app: &App, w: &Wakeup, due: DateTime<Local>, now: DateTime<Local>, 
         w.id,
         &w.note,
         &hm(&w.created_at),
-        &hm(&w.due_at.clone().unwrap_or_default()),
+        &due.format("%H:%M").to_string(),
         late.then(|| now.format("%H:%M").to_string()),
-        parse(&w.created_at).is_some_and(|set| short_timer(set, due)),
+        w.repeat.is_none() && parse(&w.created_at).is_some_and(|set| short_timer(set, due)),
     );
+    if w.repeat.is_some() {
+        notice.text.push_str(" (repeating schedule, already set for the next occurrence)");
+    }
     if paused && late {
         notice = notice.of_pause();
     }
@@ -220,9 +286,7 @@ pub fn after_pause(app: &App, groups: &[i64]) -> Result<()> {
     let now = Local::now();
     let all = app.db().live_wakeups()?;
     for w in all.iter().filter(|w| groups.contains(&w.group_id)) {
-        if let Some(due) = w.due_at.as_deref().and_then(parse).filter(|due| *due <= now) {
-            fire_time(app, w, due, now, true);
-        }
+        timed(app, w, now, true)?;
     }
     Ok(())
 }
@@ -284,15 +348,26 @@ fn settle(app: &App, w: &Wakeup, cmd: &[String], result: Result<(Option<i32>, St
     }
     if let Err(e) = app.db().checked(w.id, code, &out) {
         eprintln!("quattro: wake-up #{}: {e:#}", w.id);
+    } else {
+        app.emit(crate::model::Event::WakeupsChanged { group_id: w.group_id });
     }
 }
 
-/// Posts the notice that wakes the member; the wake-up is gone after.
+/// Post the notice and advance or consume the wake-up in a single transaction.
 fn fire(app: &App, w: &Wakeup, notice: Notice) {
     failing_in_a_row(w.id, None);
-    let extra = crate::store::MessageExtra { meta: Some(notice.meta()), wakeup: Some(w.id), ..Default::default() };
+    let extra = crate::store::MessageExtra {
+        meta: Some(notice.meta()),
+        wakeup: Some(Box::new(w.clone())),
+        ..Default::default()
+    };
     match app.post_waking(w.group_id, crate::model::SYSTEM, &notice.text, &extra, &[&w.member], None) {
-        Ok(_) => app.waiting_changed(w.group_id),
+        Ok(_) => {
+            if w.repeat.is_none() {
+                app.waiting_changed(w.group_id);
+            }
+            app.emit(crate::model::Event::WakeupsChanged { group_id: w.group_id });
+        }
         Err(e) => eprintln!("quattro: wake-up #{}: {e:#}", w.id),
     }
 }
@@ -423,6 +498,9 @@ pub(crate) async fn kill_tree(pid: u32) {
 
 #[derive(Deserialize)]
 pub struct Create {
+    /// Older clients set their own wake-ups and send only the member.
+    pub by: Option<String>,
+    pub repeat: Option<Repeat>,
     pub member: String,
     pub note: String,
     /// a time (RFC 3339)
@@ -435,18 +513,24 @@ pub struct Create {
     pub card: Option<i64>,
 }
 
-/// `POST /api/groups/{g}/wakeups`: a member sets a wake-up for itself. A condition is checked
+/// `POST /api/groups/{g}/wakeups`: a member or its lead sets a wake-up. A condition is checked
 /// right away, in the background: one already true wakes the member at once, and so does a
 /// program that does not start (with why).
 pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
-    let Some(m) = app.db().members(group.id)?.into_iter().find(|m| m.name == b.member) else {
-        bail!("only a member sets a wake-up, for itself");
-    };
+    let m = app.member(group.id, &b.member)?;
+    let by = b.by.as_deref().unwrap_or(&b.member);
+    if by != b.member && !can_manage(app, group, by)? {
+        bail!("only the thread owner, project lead or boss may schedule another member");
+    }
+    if b.every.is_some() && b.cmd.is_empty() {
+        bail!("--every is the check interval for --when, use --repeat for a schedule");
+    }
     if b.note.trim().is_empty() {
         bail!("a note is needed: it is what you read when woken");
     }
     let every = b.every.unwrap_or(EVERY).max(1);
     let new = |due_at: Option<String>, cmd: Option<Vec<String>>, cwd: Option<String>| New {
+        repeat: None,
         group_id: group.id,
         member_id: m.id,
         member: m.name.clone(),
@@ -457,6 +541,15 @@ pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
         every,
         card: b.card,
     };
+    if let Some(rule) = b.repeat {
+        if b.due_at.is_some() || !b.cmd.is_empty() || b.cwd.is_some() {
+            bail!("a repeating schedule provides its own time and cannot run a command");
+        }
+        let due = rule.next(Local::now())?;
+        let w = app.db().add_wakeup(&New { repeat: Some(rule), ..new(Some(due.to_rfc3339()), None, None) })?;
+        app.emit(crate::model::Event::WakeupsChanged { group_id: group.id });
+        return Ok(json!({ "wakeup": w }));
+    }
     match (b.due_at.as_deref(), b.cmd.is_empty()) {
         (Some(due), true) => {
             let Some(at) = parse(due) else { bail!("not a time: {due}") };
@@ -473,6 +566,7 @@ pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
             let w = db.add_wakeup(&new(Some(at.to_rfc3339()), None, None))?;
             drop(db);
             app.waiting_changed(group.id);
+            app.emit(crate::model::Event::WakeupsChanged { group_id: group.id });
             Ok(json!({ "wakeup": w, "hint": hint }))
         }
         (None, false) => {
@@ -482,6 +576,7 @@ pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
             }
             let w = app.db().add_wakeup(&new(None, Some(b.cmd.clone()), Some(cwd.clone())))?;
             app.waiting_changed(group.id);
+            app.emit(crate::model::Event::WakeupsChanged { group_id: group.id });
             // the first check right away, in the background: the caller does not wait on a slow
             // one (met: the member is woken; a program that does not start: woken with why)
             if running(|r| r.insert(w.id)) {
@@ -493,15 +588,28 @@ pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
     }
 }
 
+pub(crate) fn can_manage(app: &App, group: &Group, by: &str) -> Result<bool> {
+    let db = app.db();
+    if by == BOSS || db.lead(group.id)?.name == by {
+        return Ok(true);
+    }
+    let Some(project) = group.project_id else { return Ok(false) };
+    Ok(db.lead(project)?.name == by)
+}
+
 /// `DELETE /api/groups/{g}/wakeups/{id}`: by its member, the lead or the boss.
 pub fn cancel(app: &App, group: &Group, id: i64, by: &str) -> Result<()> {
     let w = app.db().wakeup(id).map_err(|_| anyhow::anyhow!("no wake-up #{id}"))?;
-    let lead = app.db().members(group.id)?.into_iter().any(|m| m.name == by && m.is_lead);
-    if w.group_id != group.id || (w.member != by && !lead && by != BOSS) {
+    if w.group_id != group.id || (w.member != by && !can_manage(app, group, by)?) {
         bail!("wake-up #{id} is not yours to cancel");
     }
-    app.db().delete_wakeup(id)?;
-    app.waiting_changed(group.id);
+    if !app.db().cancel_wakeup(id)? {
+        bail!("wake-up #{id} already fired or cancelled");
+    }
+    if w.repeat.is_none() {
+        app.waiting_changed(group.id);
+    }
+    app.emit(crate::model::Event::WakeupsChanged { group_id: group.id });
     Ok(())
 }
 
@@ -530,6 +638,8 @@ mod tests {
             cwd: None,
             every: None,
             card: None,
+            repeat: None,
+            by: None,
         };
 
         let hinted = |set: Value| set["hint"].as_str().is_some_and(|h| h.contains("quattro wake --when"));
@@ -570,6 +680,150 @@ mod tests {
         assert!(!hinted(create(&app, &group, timer("otto", 1)).unwrap()));
     }
 
+    #[tokio::test]
+    async fn owners_schedule_for_the_team_and_the_boss_sees_and_stops_it() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = app.db().create_group("g", home.path().to_str().unwrap()).unwrap();
+        let config = MemberConfig { engine: Some("codex".into()), ..Default::default() };
+        for name in ["lead", "otto", "kai"] {
+            app.db().create_member(g.id, name, name == "lead", &config).unwrap();
+        }
+        let thread = app.db().begin_thread(g.id, "checks", true, None).unwrap();
+        let data =
+            json!({"member":"otto","note":"check the build","repeat":{"kind":"weekly","days":[1,3,5],"at":"09:00"}});
+        let schedule = |by| {
+            let mut request = data.clone();
+            request["by"] = json!(by);
+            create(&app, &thread, serde_json::from_value(request).unwrap())
+        };
+        assert!(schedule("kai").is_err());
+        let mut events = app.subscribe();
+        let v = schedule("lead").unwrap();
+        let id = v["wakeup"]["id"].as_i64().unwrap();
+        assert_eq!(v["wakeup"]["repeat"], data["repeat"]);
+        assert!(
+            matches!(events.try_recv().unwrap(),crate::model::Event::WakeupsChanged {group_id} if group_id == thread.id)
+        );
+        app.db().pause(g.id).unwrap();
+        let list = json!(app.db().schedules().unwrap());
+        assert_eq!(list[0]["thread_title"], "checks");
+        assert_eq!(list[0]["project_name"], "g");
+        assert_eq!(list[0]["project_id"], g.id);
+        assert_eq!(list[0]["id"], id);
+        assert_eq!(list[0]["member"], "otto");
+        assert!(cancel(&app, &g, id, BOSS).is_err());
+        assert!(cancel(&app, &thread, id, "kai").is_err());
+        cancel(&app, &thread, id, BOSS).unwrap();
+        assert!(app.db().schedules().unwrap().is_empty());
+        assert!(
+            matches!(events.try_recv().unwrap(),crate::model::Event::WakeupsChanged {group_id} if group_id == thread.id)
+        );
+        assert!(crate::remote::host::allowed(&axum::http::Method::GET, "/api/wakeups"));
+        assert!(!crate::remote::host::allowed(&axum::http::Method::POST, "/api/groups/{g}/wakeups"));
+    }
+
+    #[tokio::test]
+    async fn repeats_catch_up_once_and_track_only_the_turn_that_received_the_notice() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("wake.db");
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let db = Store::open(&path).unwrap();
+        let g = db.create_group("g", home.path().to_str().unwrap()).unwrap();
+        let config = MemberConfig { engine: Some("codex".into()), ..Default::default() };
+        db.create_member(g.id, "lead", true, &config).unwrap();
+        let thread = db.begin_thread(g.id, "checks", true, None).unwrap();
+        let m = db.lead(thread.id).unwrap();
+        let past = (Local::now() - chrono::Duration::days(12)).to_rfc3339();
+        let w = db
+            .add_wakeup(&New {
+                group_id: thread.id,
+                member_id: m.id,
+                member: m.name.clone(),
+                note: "check the build".into(),
+                due_at: Some(past.clone()),
+                repeat: Some(Repeat::Daily { at: "09:00".into() }),
+                cmd: None,
+                cwd: None,
+                every: 60,
+                card: None,
+            })
+            .unwrap();
+        db.pause(g.id).unwrap();
+        drop(db);
+        let app = App::new(cfg, Store::open(&path).unwrap());
+        let current = || app.db().wakeup(w.id).unwrap();
+        let pending = || app.db().pending(m.id).unwrap();
+        tick(&app).unwrap();
+        assert!(pending().is_empty());
+        app.db().unpause(g.id).unwrap();
+        app.db().sql("CREATE TRIGGER broken BEFORE INSERT ON inbox BEGIN SELECT RAISE(ABORT, 'broken'); END;");
+        tick(&app).unwrap();
+        assert_eq!(current().runs, 0);
+        app.db().sql("DROP TRIGGER broken");
+        after_pause(&app, &[thread.id]).unwrap();
+        timed(&app, &w, Local::now(), false).unwrap();
+        tick(&app).unwrap();
+        let first = current();
+        assert_eq!(first.runs, 1);
+        assert_eq!(first.last_run_status.as_deref(), Some("running"));
+        assert!(parse(first.due_at.as_deref().unwrap()).unwrap() > Local::now());
+        assert_eq!(pending().len(), 1);
+        assert_eq!(first.last_msg_id, Some(pending()[0].id));
+        app.db().read_upto(m.id, first.last_msg_id.unwrap()).unwrap();
+        assert_eq!(pending().len(), 1, "a read without a turn cannot complete recurring work");
+        let again = || {
+            app.db().sql(&format!("UPDATE wakeups SET due_at = '{past}'"));
+            tick(&app).unwrap();
+        };
+        again();
+        assert!(current().last_skipped_at.is_some());
+        assert_eq!(pending().len(), 1);
+        let run = app.db().create_run(&m, "").unwrap();
+        let notice = pending()[0].id;
+        app.db().claim_ids(m.id, run.id, &[notice]).unwrap();
+        assert!(!app.db().settle_run(run.id, "ok", None, false).unwrap().1, "engine did not accept the message");
+        assert_eq!(pending().len(), 1);
+        let claim = || {
+            let db = app.db();
+            let run = db.create_run(&m, "").unwrap();
+            db.claim(m.id, run.id).unwrap();
+            run.id
+        };
+        let id = claim();
+        again();
+        assert_eq!(current().runs, 1);
+        assert!(!app.db().settle_run(id, "stopped", None, true).unwrap().1);
+        assert_eq!(pending().len(), 1);
+        let id = claim();
+        assert!(app.db().settle_run(id, "ok", None, false).unwrap().1);
+        assert_eq!(current().last_run_status.as_deref(), Some("ok"));
+        assert!(current().last_run_at.is_some());
+        app.db().sql("UPDATE wakeups SET due_at = last_run_at, last_skipped_at = NULL");
+        tick(&app).unwrap();
+        assert!(current().last_skipped_at.is_some(), "the turn finished between due time and tick");
+        assert!(pending().is_empty());
+        again();
+        let id = claim();
+        assert!(app.db().settle_run(id, "failed", Some("no engine"), false).unwrap().1);
+        assert_eq!(current().last_run_status.as_deref(), Some("failed"));
+        assert_eq!(current().last_run_error.as_deref(), Some("no engine"));
+        assert!(pending().is_empty());
+        again();
+        assert_eq!(current().runs, 3);
+        app.db().close_thread(thread.id, None).unwrap();
+        app.db().reopen_thread(thread.id).unwrap();
+        assert!(pending().is_empty());
+        assert!(app.db().wakeups(thread.id).unwrap().is_empty());
+    }
+
     /// One that comes due while the boss has paused waits, fires on "Go on", and says why it is late.
     #[tokio::test]
     async fn one_due_in_a_pause_fires_after_it() {
@@ -592,6 +846,8 @@ mod tests {
             cwd: None,
             every: None,
             card: None,
+            repeat: None,
+            by: None,
         };
         create(&app, &g, new).unwrap();
         tick(&app).unwrap();
@@ -632,6 +888,8 @@ mod tests {
             cwd: None,
             every: None,
             card: None,
+            repeat: None,
+            by: None,
         };
         create(&app, &g, new("otto", at(-5))).unwrap();
         create(&app, &g, new("otto", at(3600))).unwrap();
@@ -702,6 +960,7 @@ mod tests {
         let w = app
             .db()
             .add_wakeup(&New {
+                repeat: None,
                 group_id: g.id,
                 member_id: otto.id,
                 member: "otto".into(),
@@ -751,6 +1010,7 @@ mod tests {
         let w = app
             .db()
             .add_wakeup(&New {
+                repeat: None,
                 group_id: g.id,
                 member_id: otto.id,
                 member: "otto".into(),

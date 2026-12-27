@@ -50,6 +50,20 @@ impl Store {
         self.run(id)
     }
 
+    /// Commit the turn, delivery disposition and schedule status together.
+    pub fn settle_run(&self, id: i64, status: &str, error: Option<&str>, paused: bool) -> Result<(Run, bool)> {
+        let tx = self.conn.unchecked_transaction()?;
+        let run = self.finish_run(id, status, error)?;
+        let changed = !paused && self.finish_wakeups(&run)?;
+        if status == "ok" {
+            self.ack_run(id)?;
+        } else {
+            self.release_run(id)?;
+        }
+        tx.commit()?;
+        Ok((run, changed))
+    }
+
     /// The run's steps so far and the files they changed.
     pub fn set_run_stats(&self, id: i64, steps: i64, files: &[String]) -> Result<Run> {
         self.conn.execute(
