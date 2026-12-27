@@ -181,7 +181,7 @@ impl Store {
     }
 
     pub fn boss_waiting(&self, group_id: i64) -> Result<i64> {
-        Ok(self.open_asks(group_id)?.len() as i64)
+        Ok(i64::try_from(self.open_asks(group_id)?.len())?)
     }
 
     /// Newest message that mentions the boss (an `@boss`, not a decision): drives the rail's "@" badge.

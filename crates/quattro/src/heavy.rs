@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::memory::{Free, GB};
+use crate::model::unix_now as now;
 use crate::passed::{Check, Pass};
 
 const PLACES: usize = 2;
@@ -38,10 +39,6 @@ struct Ticket {
     running: Option<u64>,
     /// Pid and start of each of its processes.
     processes: Vec<(u32, u64)>,
-}
-
-fn now() -> u64 {
-    chrono::Utc::now().timestamp().max(0) as u64
 }
 
 /// Those of `pids` that run, with their start.
@@ -220,7 +217,14 @@ fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], ag
     })?;
     if let Some(check) = check {
         let (member, what) = (member.into(), ticket.what.clone());
-        let ran = Pass { member, what, at: now() as i64, took: now() - since, code, ..Pass::default() };
+        let ran = Pass {
+            member,
+            what,
+            at: chrono::Utc::now().timestamp(),
+            took: now().saturating_sub(since),
+            code,
+            ..Pass::default()
+        };
         // (files changed while it ran, by it or by anyone: which of them it ran on is not known)
         let known = Check::of(home, dir, cmd).is_some_and(|c| c.same(&check));
         let kept = match code {

@@ -43,9 +43,9 @@ expect_used = "allow"                  # the same with a text
 panic = "warn"
 todo = "warn"
 string_slice = "warn"                  # a cut inside a Chinese character or an emoji is a panic
-cast_possible_truncation = "allow"     # a number that does not fit becomes another number: `try_from`
-cast_possible_wrap = "allow"
-cast_sign_loss = "allow"               # -1 becomes four billion
+cast_possible_truncation = "warn"      # a number that does not fit becomes another number: `try_from`
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"                # -1 becomes four billion
 unused_result_ok = "allow"             # `.ok();` hides a failure; `let _ =` says that it is meant
 mem_forget = "warn"                    # what is forgotten is never closed
 rc_mutex = "warn"                      # an Rc never needs a lock

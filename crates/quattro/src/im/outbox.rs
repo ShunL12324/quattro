@@ -12,7 +12,7 @@ use serde_json::json;
 use super::channel::{Channel, Outbound, SendError};
 use super::login::emit_status;
 use super::text::{self, Words};
-use super::{Target, auth_of, boss_device, from_device, key, label, now_ms, remote, threads};
+use super::{Target, auth_of, boss_device, from_device, key, label, ms, now_ms, remote, threads};
 use crate::app::App;
 use crate::model::{Event, Group, Message};
 use crate::store::{ChannelState, RemoteFocus, Who};
@@ -25,7 +25,7 @@ pub(super) const MAX_MEDIA: usize = 2;
 pub(super) fn can_push(st: &ChannelState, ch: &dyn Channel) -> bool {
     let caps = ch.caps();
     let in_window = match (st.last_inbound_at, caps.reply_window) {
-        (Some(at), Some(w)) => now_ms() - at < w.as_millis() as i64,
+        (Some(at), Some(w)) => now_ms() - at < ms(w),
         (None, Some(_)) => false,
         (_, None) => true,
     };
@@ -214,7 +214,7 @@ pub(super) async fn send_with_media(
         let mut sent = 0;
         let mut refused = false;
         // a push is kept back for the boss's next message (see `compose`), the text takes one
-        let room = ch.caps().pushes_per_inbound.map(|b| (i64::from(b) - st.sent - 2).max(0) as usize);
+        let room = ch.caps().pushes_per_inbound.map(|b| usize::try_from(i64::from(b) - st.sent - 2).unwrap_or(0));
         let (media, left) = media_to_send(files, ch.caps().max_file_bytes, room);
         let left = left + missing;
         if left > 0 {

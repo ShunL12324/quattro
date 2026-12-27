@@ -12,7 +12,7 @@ use super::channel::{Channel, Inbound, MediaKind, PollError};
 use super::login::{bind, emit_status};
 use super::outbox::{flush, say};
 use super::text::Words;
-use super::{Target, auth_of, lock, now_ms, remote, threads};
+use super::{Target, auth_of, lock, ms, now_ms, remote, threads};
 use crate::app::App;
 use crate::model::{BOSS, Group, Message};
 use crate::store::{MessageExtra, Who};
@@ -529,8 +529,8 @@ async fn list_text(app: &App, id: &str, w: Words) -> Result<String> {
         if let Some(n) = working {
             line.push_str(&format!(" · {}", if n > 0 { w.working(n) } else { w.idle() }));
         }
-        if waiting > 0 {
-            line.push_str(&format!(" · {}", w.waiting(waiting as usize)));
+        if let Ok(waiting @ 1..) = usize::try_from(waiting) {
+            line.push_str(&format!(" · {}", w.waiting(waiting)));
         }
         line
     };
@@ -603,7 +603,7 @@ fn pushes_line(app: &App, ch: &dyn Channel, w: Words) -> Result<Option<String>> 
     let st = app.db().channel_state(ch.id())?;
     Ok(match (ch.caps().pushes_per_inbound, ch.caps().reply_window, st.last_inbound_at) {
         (Some(b), Some(win), Some(at)) => {
-            let hours = ((at + win.as_millis() as i64 - now_ms()) / 3_600_000).max(0);
+            let hours = ((at + ms(win) - now_ms()) / 3_600_000).max(0);
             Some(w.pushes(st.sent, i64::from(b), hours))
         }
         _ => None,

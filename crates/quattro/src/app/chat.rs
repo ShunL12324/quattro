@@ -288,7 +288,7 @@ impl App {
                 targets.push(lead);
             }
             let held = crate::work::holds(&db, &here, &members, sender)?
-                .then(|| chrono::Utc::now().timestamp_millis() + crate::work::HELD.as_millis() as i64);
+                .then(|| (chrono::Utc::now() + crate::work::HELD).timestamp_millis());
             // from an IM the boss talks to the lead: a member it names gets it too, the lead always
             if sender == BOSS
                 && extra.meta.as_ref().is_some_and(|m| m.get("via").is_some())
@@ -524,7 +524,7 @@ impl App {
         let upto = db.max_message_id(m.group_id)?;
         db.advance_cursor(m.id, upto)?;
         db.read_upto(m.id, upto)?;
-        Ok((msgs.clone(), total - msgs.len() as i64))
+        Ok((msgs.clone(), total - i64::try_from(msgs.len())?))
     }
 }
 

@@ -95,7 +95,7 @@ pub(super) fn groups_of(host: i64, computer: &str, gs: &[Value]) -> Vec<(RemoteF
     gs.iter()
         .filter_map(|g| {
             let f = focus_of(host, computer, g)?;
-            let working = g["working"].as_u64().map(|n| n as usize);
+            let working = g["working"].as_u64().and_then(|n| usize::try_from(n).ok());
             Some((f, working, g["waiting"].as_i64().unwrap_or(0)))
         })
         .collect()

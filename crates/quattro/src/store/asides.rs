@@ -77,7 +77,8 @@ impl Store {
         limit: i64,
     ) -> Result<Vec<Message>> {
         let mut page = self.messages(group_id, after, before, limit)?;
-        let from = if page.len() as i64 == limit { page[0].id } else { after };
+        let full = usize::try_from(limit) == Ok(page.len());
+        let from = page.first().filter(|_| full).map_or(after, |m| m.id);
         let mut st = self
             .conn
             .prepare("SELECT * FROM asides WHERE group_id = ? AND id > ? AND id < ? ORDER BY id DESC LIMIT ?")?;

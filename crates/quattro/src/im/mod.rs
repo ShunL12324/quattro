@@ -103,6 +103,10 @@ fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
+fn ms(d: std::time::Duration) -> i64 {
+    i64::try_from(d.as_millis()).unwrap_or(i64::MAX)
+}
+
 fn auth_of(st: &ChannelState) -> Option<Auth> {
     Some(Auth { data: st.auth.clone()?, owner: st.owner.clone()? })
 }
