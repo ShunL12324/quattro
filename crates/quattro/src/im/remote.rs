@@ -292,7 +292,7 @@ pub async fn push(app: &Arc<App>, via: &str, f: &RemoteFocus, api: Option<&HostA
     }
     let w = Words::new(&st.lang);
     let from = Target::There(f.clone());
-    let text = compose(app, &from, m, ch.as_ref(), &st, w)?;
+    let text = compose(app, &from, m, ch.as_ref(), &st, w);
     let sent = send_remote(app, ch.as_ref(), api, f, std::slice::from_ref(m), text.clone()).await?;
     if sent {
         note(app, ch.as_ref(), Who::Lead, &from, Some(m.id), &text, None);
