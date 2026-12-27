@@ -420,8 +420,7 @@ async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
         }
         if look
             && let Some(n) = nearby(&app).await.into_iter().find(|n| n.fingerprint == h.fingerprint)
-            && !n.addresses.contains(&h.address)
-            && let Some(address) = reachable(&n.addresses, &h.fingerprint).await
+            && let Some(address) = alternative_address(&n.addresses, &h.address, &h.fingerprint).await
         {
             let _ = app.remote.update(|s| {
                 if let Some(x) = s.hosts.iter_mut().find(|x| x.id == id) {
@@ -668,9 +667,9 @@ pub async fn nearby(app: &App) -> Vec<Nearby> {
     found.into_iter().filter(|n| Some(&n.fingerprint) != own.as_ref()).collect()
 }
 
-/// The first address of `addresses` that shows the certificate `fp` (hex).
-async fn reachable(addresses: &[String], fp: &str) -> Option<String> {
-    for a in addresses {
+/// The first advertised address other than `current` that shows the certificate `fp` (hex).
+async fn alternative_address(addresses: &[String], current: &str, fp: &str) -> Option<String> {
+    for a in addresses.iter().filter(|a| a.as_str() != current) {
         if tls::peer_fingerprint(a).await.is_ok_and(|f| tls::hex(&f) == fp) {
             return Some(a.clone());
         }
@@ -778,5 +777,36 @@ mod tests {
     fn default_port() {
         assert_eq!(with_port("192.168.1.5"), "192.168.1.5:47822");
         assert_eq!(with_port(" 192.168.1.5:5000 "), "192.168.1.5:5000");
+    }
+
+    #[tokio::test]
+    async fn probes_other_advertised_addresses_even_when_current_is_still_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let identity = tls::Identity::load_or_create(dir.path()).unwrap();
+        let fp = tls::hex(&identity.fingerprint);
+        let acceptor = tokio_rustls::TlsAcceptor::from(identity.server_config().unwrap());
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let live_addr = listener.local_addr().unwrap().to_string();
+        let server = tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let acceptor = acceptor.clone();
+                tokio::spawn(async move {
+                    let _ = acceptor.accept(stream).await;
+                });
+            }
+        });
+
+        let dead_listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let dead_addr = dead_listener.local_addr().unwrap().to_string();
+        drop(dead_listener);
+
+        let advertised = vec![dead_addr.clone(), live_addr.clone()];
+        assert_eq!(alternative_address(&advertised, &dead_addr, &fp).await, Some(live_addr.clone()));
+        // A different certificate is rejected.
+        assert_eq!(alternative_address(&advertised, &dead_addr, &"00".repeat(32)).await, None);
+        // The already-failing current address is not probed again when it is the only one.
+        assert_eq!(alternative_address(std::slice::from_ref(&live_addr), &live_addr, &fp).await, None);
+
+        server.abort();
     }
 }
