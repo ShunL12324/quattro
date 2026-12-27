@@ -7,16 +7,19 @@ export interface Rows {
 }
 
 const REST = 4;
-/** Who needs the boss first, those at rest last. */
-function rank(m: Member) {
-  if (m.status === "error") return 1;
+/** Is this member held up: by a blocked task, or because their turn broke off? */
+type Stuck = (m: Member) => boolean;
+/** Who needs the boss first, then who is stuck, those at rest last. */
+function rankOf(m: Member, stuck: Stuck) {
+  if (m.status === "error" || stuck(m)) return 1;
   if (m.status === "working") return 2;
   if (m.status === "idle" && m.waiting) return m.waiting.kind === "boss" ? 0 : 3;
   return REST;
 }
 
 /** The whole project: each at the seat, in Headquarters or a thread, where something happens. */
-export function projectRows(team: Member[], seats: Member[]): Rows {
+export function projectRows(team: Member[], seats: Member[], stuck: Stuck): Rows {
+  const rank = (m: Member) => rankOf(m, stuck);
   const all = team.map((m) => seats.reduce((best, s) => (s.name === m.name && rank(s) < rank(best) ? s : best), m));
   return {
     busy: all.filter((m) => rank(m) < REST).sort((a, b) => rank(a) - rank(b)),
@@ -25,7 +28,8 @@ export function projectRows(team: Member[], seats: Member[]): Rows {
 }
 
 /** One thread: what they do there, then who has worked in it, the last one first. A seat alone gives no line. */
-export function threadRows(team: Member[], seats: Member[]): Rows {
+export function threadRows(team: Member[], seats: Member[], stuck: Stuck): Rows {
+  const rank = (m: Member) => rankOf(m, stuck);
   const last = (m: Member) => (m.last_turn_at ? Date.parse(m.last_turn_at) : 0);
   const busy = seats
     .filter((m) => rank(m) < REST || last(m))

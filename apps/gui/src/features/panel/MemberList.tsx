@@ -3,7 +3,7 @@
 // thread it is what they do there, then who has worked in it; everybody else is behind that line.
 // - working: the current command and how long;
 // - waiting: what for and how long (only waiting on the boss stands out, and 待你决定 opens it);
-// - idle: name and role; error: the result and 重试 (only then); stopped: the result.
+// - blocked: why, in the words of the space; idle: name and role; error: the result and 重试 (only then); stopped: the result.
 // Hovering or focusing a working row shows its whole command, the steps before it and the tokens; a click or
 // Enter opens the member's window; right-click or Shift+F10: mention, window, run log, stop.
 import { type TFunction } from "i18next";
@@ -30,6 +30,7 @@ import { floorThreads } from "../office/band/who";
 import { useEngineLimited } from "../quota/limits";
 import { amount, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
+import { personKey, stuckReader } from "../space/model";
 import { projectRows, threadRows } from "./rows";
 
 export function MemberList({ project, active }: { project: number; active: number }) {
@@ -39,23 +40,31 @@ export function MemberList({ project, active }: { project: number; active: numbe
   const groups = useStore((s) => s.groups);
   const members = useStore((s) => s.members);
   const inThread = active !== project;
-  const { busy, rest } = useMemo(
-    () =>
-      inThread
-        ? threadRows(members[project] ?? [], members[active] ?? [])
-        : projectRows(
-            members[project] ?? [],
-            floorThreads(groups, project, null).flatMap((g) => members[g.id] ?? []),
-          ),
-    [groups, members, project, active, inThread],
+  const threads = useMemo(
+    () => (inThread ? [active] : floorThreads(groups, project, null).map((g) => g.id)),
+    [groups, project, active, inThread],
   );
+  // (as the space over the list says it)
+  const stuck = useStore(useMemo(() => stuckReader(threads), [threads]));
+  const { busy, rest } = useMemo(() => {
+    const team = members[project] ?? [];
+    const seats = threads.flatMap((id) => members[id] ?? []);
+    const isStuck = (m: Member) => personKey(m.group_id, m.name) in stuck;
+    return inThread ? threadRows(team, seats, isStuck) : projectRows(team, seats, isStuck);
+  }, [members, project, threads, inThread, stuck]);
   const [open, setOpen] = useState(false);
   return (
     <section className="team-list" aria-label={t("list.title")}>
       {busy.length > 0 && (
         <div className="team-busy">
           {busy.map((m) => (
-            <MemberRow key={m.name} groupId={m.group_id} m={m} form={forms[m.name]} />
+            <MemberRow
+              key={m.name}
+              groupId={m.group_id}
+              m={m}
+              form={forms[m.name]}
+              stuck={stuck[personKey(m.group_id, m.name)]}
+            />
           ))}
         </div>
       )}
@@ -141,12 +150,21 @@ const RestingMember = memo(function RestingMember({ m, form }: { m: Member; form
 /** How long a hover rests on a working row before its peek opens (a pass over the list opens none). */
 const PEEK_DELAY = 300;
 
+interface RowProps {
+  groupId: number;
+  m: Member;
+  form?: string;
+  /** Why they are held up, "" when nobody wrote it down; undefined when they are not. */
+  stuck?: string;
+}
 /** (memoized: a member's step draws its own row only) */
-const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: string }) {
+const MemberRow = memo(function MemberRow({ groupId, m, form, stuck }: RowProps) {
   const { t } = useTranslation(["members", "common", "chat"]);
   const api = useStore((s) => s.api)!;
   const working = m.status === "working";
-  const waiting = waitingOf(m);
+  // (a blocked task comes before what they wait for: that may be for another task of theirs)
+  const waiting = stuck === undefined ? waitingOf(m) : null;
+  const held = stuck === undefined ? "" : heldText(m, stuck);
   const [peek, setPeek] = useState(false);
   // the earlier steps are read only while the peek is open
   const { run, recent } = useLiveRun(groupId, m, peek);
@@ -195,18 +213,15 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
         ? waiting.until
           ? waiting.what
           : waitingText(waiting)
-        : m.status === "error"
-          ? t("list.error")
-          : m.status === "stopped"
-            ? t("list.stopped")
-            : "",
+        : held || (m.status === "stopped" ? t("list.stopped") : ""),
   ]
     .filter(Boolean)
     .join(" · ");
-  const state = working ? "working" : waiting ? "waiting" : m.status;
+  // (somebody with a blocked task does not look like one at rest)
+  const state = working ? "working" : waiting || (held && m.status === "idle") ? "waiting" : m.status;
   // Counts arrive in the peek only. Replaying the whole row when they arrive
   // would put a copy of the previous action over the new step's own reveal.
-  const shape = `${state} ${waiting?.kind ?? ""}`;
+  const shape = `${state} ${waiting?.kind ?? (held && "stuck")}`;
   // its engine has used up its allowance: no new turns until it resets
   const limited = useEngineLimited(m.engine);
   const turnTokens = live && run.tokens ? tokenSum(run.tokens) : null;
@@ -260,7 +275,7 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
       aria-current={profiled ? "true" : undefined}
       data-status={live ? "live" : m.status}
       data-who={m.name}
-      data-need={waiting?.kind === "boss" ? "ask" : m.status === "error" ? "stuck" : undefined}
+      data-need={waiting?.kind === "boss" ? "ask" : held ? "stuck" : undefined}
       onPointerEnter={show}
       onPointerLeave={hide}
       onContextMenu={(e) => {
@@ -323,9 +338,9 @@ const MemberRow = memo(function MemberRow({ groupId, m, form }: { groupId: numbe
                     : waitingText(waiting, true)}
                 </span>
               </span>
-            ) : m.status === "error" || m.status === "stopped" ? (
-              <span className={`member-why member-outcome ${m.status === "error" ? "alert" : ""}`}>
-                <span className="clip">{t(m.status === "error" ? "list.error" : "list.stopped")}</span>
+            ) : held || m.status === "stopped" ? (
+              <span className={`member-why ${held ? "alert" : "member-outcome"}`}>
+                <span className="clip">{held || t("list.stopped")}</span>
               </span>
             ) : null}
             {working && (
@@ -457,6 +472,12 @@ const verb = (a: RunAction) => i18n.t(`chat:run.action.${a.kind}`);
 
 /** What a member waits for while idle; null otherwise. */
 const waitingOf = (m: Member) => (m.status === "idle" && m.waiting) || null;
+
+/** "Blocked: <reason>", or "Failed: <reason>" when their turn broke off. */
+function heldText(m: Member, why: string) {
+  const word = i18n.t(m.status === "error" ? "members:list.error" : "app:space.blocked");
+  return why ? i18n.t("app:threads.line", { who: word, text: why }) : word;
+}
 
 /** "已工作 8 分钟" (or that it just started), for the row's tip. */
 function workedText(since: string, now: number) {
