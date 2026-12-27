@@ -32,7 +32,7 @@ export function PauseRow() {
   const rowLabel = waiting ? `${t("pause.paused")} · ${t("pause.waiting", { count: waiting })}` : state;
 
   if (!pause.all && !pause.projects.length) return null;
-  const only = pause.projects.length === 1 ? pause.projects[0]!.project : undefined;
+  const only = pause.projects.length === 1 ? pause.projects[0].project : undefined;
   const direct = !!pause.all || only !== undefined;
 
   const items: Action[] = pause.projects.map((p) => ({
