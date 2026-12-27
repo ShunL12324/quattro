@@ -908,4 +908,112 @@ describe("Silver D6 tasks", () => {
       chat2.remove();
     }
   });
+
+  it("validates empty titles, restores focus, and handles Escape, Back, and Ctrl+Enter in the task editor", async () => {
+    render(<TaskDetail card={CARDS[0]} />);
+    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    const openEdit = () => {
+      act(() => page.querySelector<HTMLButtonElement>(".page-tools button[aria-haspopup=menu]")!.click());
+      act(() => page.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
+    };
+    const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+
+    // Unchanged editor: Back closes only the editor, not the task page
+    openEdit();
+    expect(page.querySelector(".pdetail.task-reader-detail.is-editing")).toBeTruthy();
+    act(() => page.querySelector<HTMLButtonElement>(".page-head .btn")!.click());
+    expect(page.querySelector(".task-editor")).toBeNull();
+    expect(closeTaskSpy).not.toHaveBeenCalled();
+
+    // Unchanged editor: Escape closes the editor without propagating
+    openEdit();
+    const form1 = page.querySelector<HTMLFormElement>(".task-editor")!;
+    act(() => {
+      form1.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(page.querySelector(".task-editor")).toBeNull();
+    expect(closeTaskSpy).not.toHaveBeenCalled();
+
+    // Empty title shows alert, keeps Save disabled, and focuses the title input
+    openEdit();
+    const titleField = page.querySelector<HTMLInputElement>("input.task-edit-title")!;
+    const saveBtn = page.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!;
+    act(() => {
+      setInput.call(titleField, "   ");
+      titleField.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // Dirty editor ignores Escape so typed text is not discarded
+    const form2 = page.querySelector<HTMLFormElement>(".task-editor")!;
+    act(() => {
+      form2.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(page.querySelector(".task-editor")).toBeTruthy();
+
+    await act(async () => saveBtn.click());
+    expect(updateCardSpy).not.toHaveBeenCalled();
+    expect(page.querySelector(".task-editor [role=alert]")?.textContent).toBe("titleRequired");
+    expect(titleField.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(titleField);
+    expect(saveBtn.disabled).toBe(true);
+
+    // Typing a real title clears the error and Ctrl+Enter saves
+    act(() => {
+      setInput.call(titleField, "Saved via shortcut");
+      titleField.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(saveBtn.disabled).toBe(false);
+    await act(async () => {
+      form2.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Saved via shortcut" });
+    expect(page.querySelector(".task-editor")).toBeNull();
+  });
+
+  it("shows related messages outside code with an expand toggle and unfolds the usage record", async () => {
+    const relatedMsgs = [1, 2, 3, 4].map(
+      (n) =>
+        ({
+          id: 900 + n,
+          group_id: 1,
+          sender: "mira",
+          text: `Update ${n} for #card-10`,
+          kind: "chat",
+          created_at: `2026-12-15T10:0${n}:00Z`,
+        }) as unknown as Message,
+    );
+    const codeOnly = {
+      id: 905,
+      group_id: 1,
+      sender: "mira",
+      text: "Ignore `#card-10` inside code",
+      kind: "chat",
+      created_at: "2026-12-15T10:05:00Z",
+    } as unknown as Message;
+    messagesSpy.mockResolvedValueOnce([...relatedMsgs, codeOnly]);
+
+    const cardWithUsage: Card = {
+      ...CARDS[0],
+      usage: { runs: 2, input: 1200, cache_read: 500, cache_write: 100, output: 400 },
+    };
+    render(<TaskDetail card={cardWithUsage} />);
+    await act(async () => {});
+    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+
+    // Related shows newest 3 non-code mentions first, then all 4 on expand
+    const msgTexts = () => [...page.querySelectorAll(".task-msg-text")].map((n) => n.textContent);
+    expect(msgTexts()).toEqual(["Update 4 for #10", "Update 3 for #10", "Update 2 for #10"]);
+    const moreBtn = page.querySelector<HTMLButtonElement>(".task-related-more")!;
+    expect(moreBtn).toBeTruthy();
+    act(() => moreBtn.click());
+    expect(msgTexts()).toHaveLength(4);
+    expect(page.textContent).not.toContain("Ignore `#card-10`");
+
+    // Unfolding record reveals usage runs/tokens and timestamps
+    const recordToggle = [...page.querySelectorAll<HTMLButtonElement>(".task-history .quiet-line")][0]!;
+    act(() => recordToggle.click());
+    expect(page.querySelector(".task-usage")?.textContent).toContain("2.2k");
+    expect(page.querySelector(".task-facts-line")).toBeTruthy();
+  });
 });
