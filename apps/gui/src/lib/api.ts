@@ -48,7 +48,7 @@ import type { StatsRange, TokenStats } from "./api/tokenStats";
 export * from "./api/conversations";
 export * from "./api/daemon";
 export type * from "./api/events";
-export { draftKey, groupRef, isRemote, relabel, remoteEvent, remoteGroup, remoteKey, sibling } from "./api/groupKeys";
+export { draftKey, groupRef, isRemote, remoteEvent, remoteKey, sibling } from "./api/groupKeys";
 export type * from "./api/projectFiles";
 export type * from "./api/tokenStats";
 

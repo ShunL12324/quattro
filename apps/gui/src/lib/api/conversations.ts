@@ -1,7 +1,6 @@
 import type { Engine } from "./daemon";
 
-export const STATUSES = ["todo", "doing", "done"] as const;
-export type CardStatus = (typeof STATUSES)[number];
+export type CardStatus = "todo" | "doing" | "done";
 export type CardFlag = "blocked" | "needs";
 
 export interface Group {
@@ -104,7 +103,7 @@ export interface ThreadWork {
 }
 
 /** What a member's message says about the work. All but `note` wake whom they are for. */
-export type StepKind = "finished" | "question" | "answer" | "sent_back" | "problem" | "note";
+type StepKind = "finished" | "question" | "answer" | "sent_back" | "problem" | "note";
 
 export interface Member {
   id: number;
@@ -165,7 +164,7 @@ export interface Action {
 }
 
 /** A decision's options (`quattro ask --option`): show `prompt` and a button per option. */
-export interface Ask {
+interface Ask {
   /** The question and its context as the lead wrote them (`text` adds the options, for old views). */
   prompt: string;
   options: { id: string; label: string }[];
