@@ -3,11 +3,11 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { useForms } from "../../design/helpers";
 import { type LibraryDoc, type LibraryRead } from "../../lib/api";
 import { fileName, fileSize } from "../../lib/format";
 import { openDownload } from "../../lib/reveal";
 import { actions, teamOf, useStore } from "../../lib/store";
+import { useForms } from "../../lib/useForms";
 import { Actions } from "../../ui/Actions";
 import { PaneState } from "../../ui/PaneState";
 import { Unfold } from "../../ui/Unfold";

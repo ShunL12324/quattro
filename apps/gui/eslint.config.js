@@ -73,7 +73,8 @@ export default defineConfig(
       jsxA11y.configs.recommended,
     ],
     linterOptions: {
-      reportUnusedDisableDirectives: "error",
+      // Fast mode omits type-checked rules, so valid inline disables for them would look unused.
+      reportUnusedDisableDirectives: fast ? "off" : "error",
       reportUnusedInlineConfigs: "error",
     },
     languageOptions: {
@@ -148,6 +149,14 @@ export default defineConfig(
       "quattro/no-native-title": "error",
       "quattro/layer-borders": "error",
       "quattro/no-import-cycle": "error",
+    },
+  },
+
+  // Auto-generated from locale JSON by `scripts/check-i18n.mjs --write-types`.
+  {
+    files: ["src/i18n/resources.d.ts"],
+    rules: {
+      "max-lines": "off",
     },
   },
 

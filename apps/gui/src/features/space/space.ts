@@ -3,26 +3,25 @@
 import { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } from "three";
 
 import type { Act } from "../office/live/acts";
-import { drawArrows, type Ways } from "./arrows";
-import { clamp, Eye, fit, give, PASSING, RESTING, toZone, type View, within } from "./camera";
+import { drawArrows, type DrawArrowsArgs, type Ways } from "./arrows";
+import { clamp, Eye, fit, PASSING, toZone, type View, within } from "./camera";
 import { PALETTE, reflections } from "./glass";
 import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import { Loop } from "./loop";
 import type { Model } from "./model";
-import { drifting, ease, instantly, moving, put, still, tick } from "./motion";
-import { headBox, named, Names, type Say } from "./names";
-import { arrange as lay, crewed, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
+import { drifting, ease, instantly, moving, still, tick } from "./motion";
+import { Names, type NamesDrawArgs, type Say } from "./names";
+import { arrange as lay, crewed, LARGEST, MARGIN, type Route, routeOf } from "./plan";
 import { releasePlates, ROUTE } from "./route";
 import { world } from "./shaders";
+import { bindSpaceInput, type InputCalls } from "./space-input";
 import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
 
 const CLOSEST = Math.log(4);
 /** Narrower than this, the threads stand in one column. */
 const SLIM = 480;
-/** How far the map gives, in pixels, where it cannot be moved any further. */
-const GIVE = 40;
 
-export interface Calls {
+export interface Calls extends InputCalls {
   dark: boolean;
   /** The thread that stands for the whole project. */
   home: number;
@@ -76,6 +75,516 @@ function takeSurface(): Surface {
   }
 }
 
+const fresh = (): Memory => ({ at: new Map(), cols: 0, rows: 0 });
+
+class SpaceRuntime {
+  private renderer: WebGLRenderer;
+  private lines: HTMLCanvasElement;
+  private pen: CanvasRenderingContext2D;
+  private names: Names;
+  private scene = new Scene();
+  private sky = new HemisphereLight("#fff", "#777");
+  private sun = new DirectionalLight("#fff");
+  private ground = world();
+  private far = new Color();
+  private things: Things;
+  private size = { w: 0, h: 0 };
+  private eye = new Eye(this.size);
+  private probe = new Eye(this.size);
+  private view: View = { x: 0, z: 0, s: 0 };
+  private goal: View = { x: 0, z: 0, s: 0 };
+  private apart = { whole: 1, alone: 0 };
+  private dark: boolean;
+  private sayNow: Say;
+  private model: Model | null = null;
+  private preview = false;
+  private maps: Maps = new Map();
+  /** What the words at the edges take from the map of each thread. */
+  private edges = new Map<number, { top: number; low: number }>();
+  /** The threads whose finished stretch was opened. */
+  private unfolded = new Set<number>();
+  /** The threads where somebody is glad about a finished task, or on the way from it, as they were before. */
+  private held = new Map<number, Route>();
+  private kept = fresh();
+  private lot: Lot | undefined;
+  private shape = "";
+  private ways: Ways = new Map();
+  /** How wide for its height the panel was when the threads got their places. */
+  private aspect = 0;
+  private all: View | undefined;
+  /** The thread the app looks at. */
+  private want: number | null = null;
+  /** `follow`: the view goes where the app looks. `out`: the boss went back to all, `free`: they fly by themselves. */
+  private mode: "follow" | "out" | "free" = "follow";
+  private hovered: Thing | null = null;
+  private frameCount = 0;
+  private primed = false;
+  private dirty = false;
+  /** Everything besides breathing sleepers has come to rest: only they need to be drawn. */
+  private quiet = false;
+  private loop: Loop;
+  /** Reused per-frame argument bags to avoid per-frame allocations in the draw loop. */
+  private namesArgs: NamesDrawArgs;
+  private arrowArgs: DrawArrowsArgs;
+
+  constructor(
+    private host: HTMLElement,
+    private calls: Calls,
+    { renderer, env }: Surface,
+    later: (end: () => void, mesh?: boolean) => void,
+  ) {
+    this.renderer = renderer;
+    this.dark = calls.dark;
+    this.sayNow = calls.say;
+    later(() => renderer.renderLists.dispose());
+    this.lines = document.createElement("canvas");
+    this.pen = this.lines.getContext("2d")!;
+    renderer.domElement.className = "space-picture";
+    this.lines.className = "space-lines";
+    host.append(renderer.domElement, this.lines);
+    this.names = new Names(host);
+    this.sun.position.set(-420, 900, 260);
+    later(() => this.ground.material.dispose(), true);
+    this.scene.background = this.far;
+    this.scene.add(this.sky, this.sun, this.sun.target, this.ground);
+    this.things = new Things(this.scene, env.texture);
+    later(() => this.things.dispose(), true);
+    this.loop = new Loop((seconds) => this.draw(seconds));
+    later(() => this.loop.hide());
+
+    this.namesArgs = {
+      n: undefined as unknown as Now,
+      things: this.things,
+      links: [],
+      say: this.sayNow,
+      size: this.size,
+      titled: null,
+      back: false,
+      lot: undefined as unknown as Lot["words"],
+    };
+    this.arrowArgs = {
+      pen: this.pen,
+      n: undefined as unknown as Now,
+      things: this.things,
+      links: [],
+      words: this.names.words,
+      ways: this.ways,
+      whole: 1,
+      alone: 0,
+    };
+
+    this.bindObservers(later);
+    this.light();
+    this.resize();
+  }
+
+  private bindObservers(later: (end: () => void, mesh?: boolean) => void) {
+    const over = new AbortController();
+    later(() => over.abort());
+    bindSpaceInput({
+      host: this.host,
+      renderer: this.renderer,
+      signal: over.signal,
+      calls: this.calls,
+      names: this.names,
+      things: this.things,
+      eye: this.eye,
+      probe: this.probe,
+      view: this.view,
+      goal: this.goal,
+      unfolded: this.unfolded,
+      focused: () => this.focused(),
+      live: () => this.live(),
+      whole: () => this.whole(),
+      hasAll: () => !!this.all,
+      near: (v, seen) => this.near(v, seen),
+      keep: (seen) => this.keep(seen),
+      zoom: (by, x, y) => this.zoom(by, x, y),
+      hover: (x) => this.hover(x),
+      go: (id) => this.go(id),
+      setFree: () => {
+        this.mode = "free";
+        this.goal.s = this.view.s;
+      },
+      goOut: () => {
+        this.mode = "out";
+        this.want = null;
+        this.aim();
+      },
+      put3d: (first) => this.put3d(first),
+      wake: () => this.wake(),
+    });
+    const watch = new ResizeObserver(() => this.resize());
+    later(() => watch.disconnect());
+    watch.observe(this.host);
+    const motion = new MutationObserver(() => this.wake());
+    motion.observe(document.documentElement, { attributeFilter: ["data-motion"] });
+    later(() => motion.disconnect());
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) this.loop.hide();
+        else if (this.host.clientWidth && this.host.clientHeight) this.resize();
+      },
+      { signal: over.signal },
+    );
+  }
+
+  private live = () => [...this.things.threads.values()].filter((h) => h.live);
+  private focused = (): Thread | null => {
+    const h = this.mode === "follow" && this.want !== null ? this.things.threads.get(this.want) : undefined;
+    return h?.live ? h : null;
+  };
+  private off = (h: Thread) => Math.hypot(h.x - this.view.x, h.z - this.view.z);
+  private whole = () => this.mode !== "free" && (!this.focused() || this.live().length === 1);
+  private spots = () => this.live().map((h) => h.to);
+  private near = (v: View, seen: number) => (this.whole() ? this.all! : within(v, this.spots(), this.size, seen));
+
+  private wake() {
+    this.dirty = true;
+    this.quiet = false;
+    this.loop.ask();
+  }
+  private hover(x: Thing | null) {
+    if (x === this.hovered) return;
+    this.hovered = x;
+    this.wake();
+  }
+
+  private drawQuiet(seconds: number) {
+    tick(seconds);
+    this.things.breathe();
+    this.renderer.render(this.scene, this.eye.cam);
+    if (moving() || this.dirty) {
+      this.quiet = false;
+      this.loop.ask();
+    } else if (drifting()) this.loop.slow();
+    else this.quiet = false;
+  }
+
+  private primeShaders(zones: Thread[]) {
+    if (this.primed) return;
+    // The overview hides the tasks. Start compiling their shared shaders
+    // while it is on screen, before the first flight into a thread.
+    const plot = zones.find((h) => h.plot.steps.size)?.plot;
+    if (!plot) return;
+    this.primed = true;
+    if (!plot.g.visible) this.renderer.compile(plot.g, this.eye.cam, this.scene);
+  }
+
+  private titledZone(n: Now, zones: Thread[]): Thread | null {
+    if (n.focus) return n.focus;
+    if (zones.length === 1) return zones[0];
+    if (this.mode !== "free" || !zones.length) return null;
+    const middle = zones.reduce((a, b) => (this.off(b) < this.off(a) ? b : a));
+    return middle.open > 0.6 ? middle : null;
+  }
+
+  /** `whole`: the words are there at once too. */
+  private draw(seconds: number, whole = false) {
+    if (!this.model || !this.loop.shown) return;
+    this.frameCount++;
+    if (this.quiet && !this.dirty && !whole) return this.drawQuiet(seconds);
+    this.dirty = false;
+    this.quiet = false;
+    const done = [...this.held.keys()].filter((id) => !this.things.busy(id));
+    for (const id of done) this.held.delete(id);
+    if (done.length) this.put3d(false);
+    tick(seconds);
+    const n = this.place();
+    this.renderer.render(this.scene, this.eye.cam);
+    this.pen.clearRect(0, 0, this.size.w, this.size.h);
+    const zones = this.live();
+    this.primeShaders(zones);
+    const titled = this.titledZone(n, zones);
+    const back = zones.length > 1 && (this.mode === "free" || !!n.focus);
+    const { links } = this.model;
+    const words = () => {
+      this.namesArgs.n = n;
+      this.namesArgs.links = links;
+      this.namesArgs.say = this.sayNow;
+      this.namesArgs.titled = titled;
+      this.namesArgs.back = back;
+      this.namesArgs.lot = this.lot!.words;
+      this.names.draw(this.namesArgs);
+      this.arrowArgs.n = n;
+      this.arrowArgs.links = links;
+      this.arrowArgs.words = this.names.words;
+      this.arrowArgs.whole = this.apart.whole;
+      this.arrowArgs.alone = this.apart.alone;
+      drawArrows(this.arrowArgs);
+    };
+    if (whole) instantly(words);
+    else words();
+    if (moving() || this.dirty) this.loop.ask();
+    else if (drifting()) {
+      this.quiet = true;
+      this.loop.slow();
+    }
+  }
+
+  private place(): Now {
+    const P = PALETTE[this.dark ? "dark" : "light"];
+    const focus = this.focused();
+    ease(this.apart, "whole", this.mode !== "free" && !focus ? 1 : 0, 0.12);
+    ease(this.apart, "alone", focus ? 1 : 0, 0.12);
+    // over a long way first up, then across and down again
+    const way = still() ? 0 : Math.hypot(this.goal.x - this.view.x, this.goal.z - this.view.z);
+    const cap = way > 60 ? Math.log((Math.min(this.size.w, this.size.h) * 1.05) / way) : CLOSEST;
+    ease(this.view, "x", this.goal.x, 0.3);
+    ease(this.view, "z", this.goal.z, 0.3);
+    ease(
+      this.view,
+      "s",
+      Math.max(Math.min(this.goal.s, cap), Math.min(this.goal.s, this.all?.s ?? this.goal.s) - 0.25),
+      0.28,
+    );
+    this.eye.look(this.view);
+    const u = this.ground.material.uniforms;
+    u.e.value.copy(this.eye.cam.position);
+    u.r.value = this.eye.far;
+    const n: Now = {
+      eye: this.eye,
+      view: this.view,
+      goal: this.goal,
+      all: this.all,
+      focus,
+      hovered: this.hovered,
+      P,
+      R: ROUTE[this.dark ? "dark" : "light"],
+      fog: this.far,
+      dark: this.dark,
+      doing: this.sayNow.doing,
+    };
+    this.things.step(n);
+    return n;
+  }
+
+  /** Everything at its end, without the way there. */
+  private settle() {
+    instantly(() => {
+      tick(1);
+      for (let i = 0; i < 3; i++) this.place();
+    });
+    this.wake();
+  }
+
+  private room(zone: Model["zones"][number], route: Thread["plot"]["route"]) {
+    const { zones, links } = this.model!;
+    const because = this.names.why(zone.id, route, (id) => zones.find((z) => z.id === id)?.name, links, this.sayNow);
+    return this.names.room(zone, route, because, this.sayNow, this.size, zones.length > 1);
+  }
+
+  /** The views that show each thread, and all of them; then goes on to the one wanted. */
+  private refit() {
+    const zones = this.live();
+    if (!zones.length || !this.size.w) return;
+    for (const h of zones) {
+      const { k, x, z } = h.to;
+      const { plan } = h.plot;
+      const { top, low } = this.edges.get(h.id)!;
+      // (a low panel shows from what there is to do now to the goal)
+      const d = plan.low ? plan.front + plan.d / 2 : plan.d;
+      const at = { x, z: z + ((d - plan.d) / 2) * k, w: plan.w * k, d: d * k };
+      h.fit = fit(this.probe, [at], this.size, Math.log(LARGEST / k), [MARGIN, top, MARGIN, low]);
+    }
+    this.all = zones.length === 1 ? zones[0].fit : this.lot?.view;
+    this.aim();
+  }
+
+  private aim() {
+    const to = this.mode === "free" ? undefined : (this.focused()?.fit ?? this.all);
+    if (to) Object.assign(this.goal, to);
+    this.wake();
+  }
+  private go(id: number | null) {
+    this.want = id;
+    this.mode = "follow";
+    this.aim();
+  }
+  private back() {
+    if (this.mode !== "free" && !this.focused()) return;
+    this.mode = "out";
+    this.aim();
+  }
+  private keep(seen: number) {
+    const { x, z } = this.near(this.goal, seen);
+    Object.assign(this.goal, { x, z });
+  }
+  private zoom(by: number, x: number, y: number) {
+    if (!this.all) return;
+    const s = clamp(this.goal.s + by, this.all.s - 0.12, CLOSEST);
+    if (by < 0 && s <= this.all.s + 0.02) return this.back();
+    if (s === this.goal.s) return;
+    // (the point under the pointer stays there)
+    this.probe.look(this.goal);
+    const a = this.probe.floor(x, y);
+    this.probe.look({ ...this.goal, s });
+    const b = this.probe.floor(x, y);
+    if (a && b) {
+      // (between two threads the nearest one comes there: there is nothing to come closer to)
+      const [dx, dz] = by > 0 ? toZone(a, this.spots()) : [0, 0];
+      const part = 1 - Math.exp(-2 * by);
+      this.goal.x += a.x - b.x + part * dx;
+      this.goal.z += a.z - b.z + part * dz;
+    }
+    this.goal.s = s;
+    this.mode = "free";
+    this.keep(PASSING);
+    this.wake();
+  }
+
+  /** The map of each thread for this panel; one that was there is only changed where it has to be. */
+  private mapped({ zones }: Model): Maps {
+    return new Map(
+      zones.map((zone) => {
+        const { id, steps, goal, people } = zone;
+        const route = routeOf(steps, goal !== null, this.unfolded.has(id), this.held.get(id));
+        route.met = route.goal && people.some(({ at }) => at === null || !route.steps.has(at));
+        const edge = this.room(zone, route);
+        this.edges.set(id, edge);
+        const panel = { ...this.size, ...edge, text: this.names.k };
+        const [needs, was] = [this.names.needs(id, route, this.sayNow), this.maps.get(id)?.at];
+        // (with a goal, whoever is at no step stands there)
+        const loose = route.goal ? 0 : people.filter(({ at }) => at === null || !route.steps.has(at)).length;
+        const at =
+          zones.length === 1 && loose ? crewed(route, needs, panel, loose, was) : lay(route, needs, panel, was);
+        return [id, { route, at }];
+      }),
+    );
+  }
+
+  private put3d(first: boolean) {
+    if (!this.model || !this.loop.shown) return;
+    this.maps = this.mapped(this.model);
+    const shapes = this.model.zones.map((zone): Shape => {
+      const { route, at } = this.maps.get(zone.id)!;
+      const lines = (w: number) => this.names.told(zone, route, w, 4, "", this.sayNow).lines;
+      return {
+        id: zone.id,
+        w: at.plan.w,
+        d: at.plan.d,
+        s: at.s,
+        people: zone.front.length,
+        folk: this.names.folk(zone, route, at.plan.nodes),
+        lines,
+      };
+    });
+    this.lot = arrange(shapes, this.model.links, this.kept, this.size, this.names.k, this.probe);
+    const { places } = this.lot;
+    this.things.set(this.model, places, this.maps);
+    if (this.hovered && (this.hovered.kind === "job" ? this.hovered.out : !this.hovered.live)) this.hovered = null;
+    const is = JSON.stringify([...places]);
+    if (is !== this.shape) {
+      this.shape = is;
+      this.refit();
+    }
+    if (first) this.settle();
+    else this.wake();
+  }
+
+  private resize() {
+    const [w, h] = [this.host.clientWidth, this.host.clientHeight];
+    if (!w || !h || document.hidden) {
+      // (`size` stays: a panel that comes back as it was keeps its arrangement)
+      this.loop.hide();
+      this.hovered = null;
+      return;
+    }
+    const back = !this.loop.shown;
+    const ratio = Math.min(2, devicePixelRatio);
+    // The observer's initial notification follows the first synchronous draw.
+    // Resizing the canvas to itself clears it and repeats the whole layout.
+    if (!back && w === this.size.w && h === this.size.h && ratio === this.renderer.getPixelRatio()) return;
+    this.loop.show();
+    const turn = this.aspect ? w / h / this.aspect : 1;
+    // (the list below gets a line more or less just when something moves here: that goes on)
+    const same = !!this.size.w && w === this.size.w;
+    const other = !this.size.w || this.size.w < SLIM !== w < SLIM || turn > 1.6 || turn < 1 / 1.6;
+    if (other) this.aspect = w / h;
+    Object.assign(this.size, { w, h });
+    this.names.measure();
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h);
+    this.lines.width = w * ratio;
+    this.lines.height = h * ratio;
+    this.pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    if (!this.model) return;
+    // a panel of another shape gets its own arrangement
+    if (other) {
+      this.edges = new Map();
+      this.kept = fresh();
+      this.maps = new Map();
+      this.held.clear();
+    }
+    this.shape = "";
+    // (what happened while nobody saw it is not played now: everything is where it belongs)
+    if (back) {
+      this.held.clear();
+      instantly(() => this.put3d(true));
+    } else this.put3d(other || !same);
+    // (a canvas that changes its size is empty: it is filled before anybody sees it)
+    this.draw(0, back);
+  }
+
+  private light() {
+    const P = PALETTE[this.dark ? "dark" : "light"];
+    this.far.set(P.far);
+    this.ground.material.uniforms.f.value.set(P.far);
+    this.ground.material.uniforms.n.value.set(P.near);
+    this.sun.intensity = P.sun;
+    this.sky.intensity = P.sky;
+    this.host.style.setProperty("--space-air", P.far.getStyle());
+    this.wake();
+  }
+
+  api(): Omit<Space, "stop"> {
+    return {
+      set: (next, known = true) => {
+        // On a cold switch the thread names and goals are already available.
+        // Show them once, without guessing who is at work, until both reads finish.
+        if (this.model === next || (!known && (this.model || !next.zones.length))) return;
+        const first = !this.model?.zones.length || this.preview;
+        if (this.preview) {
+          // The completed office gets the same layout as a warm visit.
+          this.kept = fresh();
+          this.maps.clear();
+          this.shape = "";
+        }
+        this.preview = !known;
+        this.model = known ? next : { ...next, zones: next.zones.map((z) => ({ ...z, people: [], front: [] })) };
+        if (!this.loop.shown) return;
+        for (const zone of next.zones) {
+          const map = this.maps.get(zone.id);
+          if (map && this.things.glad(zone).length) this.held.set(zone.id, map.route);
+        }
+        this.put3d(first);
+        if (first) this.draw(0, true);
+      },
+      say: (next) => {
+        this.sayNow = next;
+        this.wake();
+      },
+      focus: (id) => {
+        // (the thread of the whole project was chosen here: for the app that is all of them)
+        if (id === null && this.want === this.calls.home && this.mode === "follow") return;
+        if (id === this.want && this.mode === "follow") return;
+        this.go(id);
+      },
+      act: (act) => {
+        if (!this.loop.shown) return;
+        for (const to of act.to) this.things.hand(act.who, to);
+        this.wake();
+      },
+      theme: (next) => {
+        this.dark = next;
+        this.light();
+      },
+      frames: () => this.frameCount,
+    };
+  }
+}
+
 /** Throws where nothing can be drawn in 3D, and then leaves nothing behind. */
 export function mountSpace(host: HTMLElement, calls: Calls): Space {
   const ends: (() => void)[] = [];
@@ -102,575 +611,10 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     }, 0);
   };
   try {
-    return { ...build(host, calls, surface, (end, mesh) => (mesh ? meshes : ends).push(end)), stop };
+    const runtime = new SpaceRuntime(host, calls, surface, (end, mesh) => (mesh ? meshes : ends).push(end));
+    return { ...runtime.api(), stop };
   } catch (e) {
     stop();
     throw e;
   }
-}
-
-/** `later`: how to give back what was just made. */
-function build(
-  host: HTMLElement,
-  calls: Calls,
-  { renderer, env }: Surface,
-  later: (end: () => void, mesh?: boolean) => void,
-): Omit<Space, "stop"> {
-  later(() => renderer.renderLists.dispose());
-  const lines = document.createElement("canvas");
-  const pen = lines.getContext("2d")!;
-  renderer.domElement.className = "space-picture";
-  lines.className = "space-lines";
-  host.append(renderer.domElement, lines);
-  const names = new Names(host);
-  const scene = new Scene();
-  const [sky, sun] = [new HemisphereLight("#fff", "#777"), new DirectionalLight("#fff")];
-  sun.position.set(-420, 900, 260);
-  const ground = world();
-  later(() => ground.material.dispose(), true);
-  const far = new Color();
-  scene.background = far;
-  scene.add(sky, sun, sun.target, ground);
-  const things = new Things(scene, env.texture);
-  later(() => things.dispose(), true);
-
-  const size = { w: 0, h: 0 };
-  const eye = new Eye(size);
-  const probe = new Eye(size);
-  const view: View = { x: 0, z: 0, s: 0 };
-  const goal: View = { x: 0, z: 0, s: 0 };
-  const apart = { whole: 1, alone: 0 };
-  let { dark, say } = calls;
-  let model: Model | null = null;
-  let preview = false;
-  let maps: Maps = new Map();
-  /** What the words at the edges take from the map of each thread. */
-  let edges = new Map<number, { top: number; low: number }>();
-  /** The threads whose finished stretch was opened. */
-  const unfolded = new Set<number>();
-  /** The threads where somebody is glad about a finished task, or on the way from it, as they were before. */
-  const held = new Map<number, Route>();
-  const fresh = (): Memory => ({ at: new Map(), cols: 0, rows: 0 });
-  let kept = fresh();
-  let lot: Lot | undefined;
-  let shape = "";
-  const ways: Ways = new Map();
-  /** How wide for its height the panel was when the threads got their places. */
-  let aspect = 0;
-  let all: View | undefined;
-  /** The thread the app looks at. */
-  let want: number | null = null;
-  /** `follow`: the view goes where the app looks. `out`: the boss went back to all, `free`: they fly by themselves. */
-  let mode: "follow" | "out" | "free" = "follow";
-  let hovered: Thing | null = null;
-  let frames = 0;
-  let primed = false;
-
-  const live = () => [...things.threads.values()].filter((h) => h.live);
-  const focused = (): Thread | null => {
-    const h = mode === "follow" && want !== null ? things.threads.get(want) : undefined;
-    return h?.live ? h : null;
-  };
-
-  // ------------------------------------------------------------------------------------------------- the picture
-
-  let dirty = false;
-  /** Everything besides breathing sleepers has come to rest: only they need to be drawn. */
-  let quiet = false;
-  const loop = new Loop((seconds) => draw(seconds));
-  later(() => loop.hide());
-  function wake() {
-    dirty = true;
-    quiet = false;
-    loop.ask();
-  }
-  /** `whole`: the words are there at once too. */
-  function draw(seconds: number, whole = false) {
-    if (!model || !loop.shown) return;
-    frames++;
-    if (quiet && !dirty && !whole) {
-      tick(seconds);
-      things.breathe();
-      renderer.render(scene, eye.cam);
-      if (moving() || dirty) {
-        quiet = false;
-        loop.ask();
-      } else if (drifting()) loop.slow();
-      else quiet = false;
-      return;
-    }
-    dirty = false;
-    quiet = false;
-    const done = [...held.keys()].filter((id) => !things.busy(id));
-    for (const id of done) held.delete(id);
-    if (done.length) put3d(false);
-    tick(seconds);
-    const n = place();
-    renderer.render(scene, eye.cam);
-    pen.clearRect(0, 0, size.w, size.h);
-    const zones = live();
-    // The overview hides the tasks. Start compiling their shared shaders
-    // while it is on screen, before the first flight into a thread.
-    if (!primed) {
-      const plot = zones.find((h) => h.plot.steps.size)?.plot;
-      if (plot) {
-        primed = true;
-        if (!plot.g.visible) renderer.compile(plot.g, eye.cam, scene);
-      }
-    }
-    const middle = () => zones.reduce((a, b) => (off(b) < off(a) ? b : a));
-    const titled =
-      n.focus ??
-      (zones.length === 1 ? zones[0] : mode === "free" && zones.length && middle().open > 0.6 ? middle() : null);
-    const back = zones.length > 1 && (mode === "free" || !!n.focus);
-    const { links } = model;
-    const words = () => {
-      names.draw(n, things, links, say, size, titled, back, lot!.words);
-      drawArrows(pen, n, things, links, names.words, ways, apart.whole, apart.alone);
-    };
-    if (whole) instantly(words);
-    else words();
-    if (moving() || dirty) loop.ask();
-    else if (drifting()) {
-      quiet = true;
-      loop.slow();
-    }
-  }
-  const off = (h: Thread) => Math.hypot(h.x - view.x, h.z - view.z);
-
-  function place(): Now {
-    const P = PALETTE[dark ? "dark" : "light"];
-    const focus = focused();
-    ease(apart, "whole", mode !== "free" && !focus ? 1 : 0, 0.12);
-    ease(apart, "alone", focus ? 1 : 0, 0.12);
-    // over a long way first up, then across and down again
-    const way = still() ? 0 : Math.hypot(goal.x - view.x, goal.z - view.z);
-    const cap = way > 60 ? Math.log((Math.min(size.w, size.h) * 1.05) / way) : CLOSEST;
-    ease(view, "x", goal.x, 0.3);
-    ease(view, "z", goal.z, 0.3);
-    ease(view, "s", Math.max(Math.min(goal.s, cap), Math.min(goal.s, all?.s ?? goal.s) - 0.25), 0.28);
-    eye.look(view);
-    const u = ground.material.uniforms;
-    u.e.value.copy(eye.cam.position);
-    u.r.value = eye.far;
-    const n: Now = {
-      eye,
-      view,
-      goal,
-      all,
-      focus,
-      hovered,
-      P,
-      R: ROUTE[dark ? "dark" : "light"],
-      fog: far,
-      dark,
-      doing: say.doing,
-    };
-    things.step(n);
-    return n;
-  }
-  /** Everything at its end, without the way there. */
-  function settle() {
-    instantly(() => {
-      tick(1);
-      for (let i = 0; i < 3; i++) place();
-    });
-    wake();
-  }
-
-  // -------------------------------------------------------------------------------------------------- the camera
-
-  const room = (zone: Model["zones"][number], route: Thread["plot"]["route"]) => {
-    const { zones, links } = model!;
-    const because = names.why(zone.id, route, (id) => zones.find((z) => z.id === id)?.name, links, say);
-    return names.room(zone, route, because, say, size.w, size.h, zones.length > 1);
-  };
-  /** The views that show each thread, and all of them; then goes on to the one wanted. */
-  function refit() {
-    const zones = live();
-    if (!zones.length || !size.w) return;
-    for (const h of zones) {
-      const { k, x, z } = h.to;
-      const { plan } = h.plot;
-      const { top, low } = edges.get(h.id)!;
-      // (a low panel shows from what there is to do now to the goal)
-      const d = plan.low ? plan.front + plan.d / 2 : plan.d;
-      const at = { x, z: z + ((d - plan.d) / 2) * k, w: plan.w * k, d: d * k };
-      h.fit = fit(probe, [at], size, Math.log(LARGEST / k), [MARGIN, top, MARGIN, low]);
-    }
-    all = zones.length === 1 ? zones[0].fit : lot?.view;
-    aim();
-  }
-  function aim() {
-    const to = mode === "free" ? undefined : (focused()?.fit ?? all);
-    if (to) Object.assign(goal, to);
-    wake();
-  }
-  function go(id: number | null) {
-    want = id;
-    mode = "follow";
-    aim();
-  }
-  function back() {
-    if (mode !== "free" && !focused()) return;
-    mode = "out";
-    aim();
-  }
-  /** The nearest place the view may stay at: where everything is in sight, there is no other. */
-  const near = (v: View, seen: number) => (whole() ? all! : within(v, spots(), size, seen));
-  const whole = () => mode !== "free" && (!focused() || live().length === 1);
-  const spots = () => live().map((h) => h.to);
-  const keep = (seen: number) => {
-    const { x, z } = near(goal, seen);
-    Object.assign(goal, { x, z });
-  };
-  function zoom(by: number, x: number, y: number) {
-    if (!all) return;
-    const s = clamp(goal.s + by, all.s - 0.12, CLOSEST);
-    if (by < 0 && s <= all.s + 0.02) return back();
-    if (s === goal.s) return;
-    // (the point under the pointer stays there)
-    probe.look(goal);
-    const a = probe.floor(x, y);
-    probe.look({ ...goal, s });
-    const b = probe.floor(x, y);
-    if (a && b) {
-      // (between two threads the nearest one comes there: there is nothing to come closer to)
-      const [dx, dz] = by > 0 ? toZone(a, spots()) : [0, 0];
-      const part = 1 - Math.exp(-2 * by);
-      goal.x += a.x - b.x + part * dx;
-      goal.z += a.z - b.z + part * dz;
-    }
-    goal.s = s;
-    mode = "free";
-    keep(PASSING);
-    wake();
-  }
-
-  // --------------------------------------------------------------------------------------------- pointer and keys
-
-  function under(x: number, y: number): Thing | null {
-    const n = { eye, view } as Now;
-    const inside = ([x0, y0, x1, y1]: number[], up = 0) => x > x0 && x < x1 && y > y0 - up && y < y1;
-    const front = <T extends { z: number }>(list: T[]) => list.sort((a, b) => b.z - a.z)[0] as T | undefined;
-    const people = [...things.people.values()].filter(
-      (o) => o.live && o.at && (o.h.open > 0.5 || named(o)) && inside(headBox(o, n)),
-    );
-    if (people.length) return people.sort((a, b) => b.at![2] - a.at![2])[0];
-    const over = [...things.steps()].filter((o) => {
-      if (o.h.open < 0.5) return false;
-      const { h } = o;
-      const to = (i: number, y: number) =>
-        eye.at(h.x + h.k * (o.x + i * 53 * o.k), h.k * y, h.z + h.k * (o.z + i * 30 * o.k));
-      return inside([...to(-1, o.look.top), ...to(1, 0)]);
-    });
-    if (over.length) return front(over)!;
-    const p = eye.floor(x, y);
-    const focus = focused();
-    const on = (h: Thread) => !!p && Math.abs(p.x - h.x) < h.w / 2 && Math.abs(p.z - h.z) < h.d / 2;
-    return live().find((h) => h !== focus && on(h)) ?? null;
-  }
-  function hover(x: Thing | null) {
-    if (x === hovered) return;
-    hovered = x;
-    wake();
-  }
-  function choose(x: Thing, e: MouseEvent, word: boolean) {
-    if (x.kind === "thread") {
-      go(x.id);
-      return calls.onThread(x.id);
-    }
-    if (x.kind === "job" && x.id === PAST) {
-      if (!unfolded.delete(x.h.id)) unfolded.add(x.h.id);
-      return put3d(false);
-    }
-    const asks = x.kind === "job" && x.job.is === "ask";
-    if (asks) {
-      const r = word && (e.target as Element).closest("button")?.getBoundingClientRect();
-      return calls.onAsk(x.h.id, r ? { x: r.left, y: r.bottom } : { x: e.clientX, y: e.clientY });
-    }
-    if (x.kind === "person") calls.onPerson(x.name, x.h.id);
-    else if (x.id > 0) calls.onTask(x.id);
-  }
-
-  const over = new AbortController();
-  later(() => over.abort());
-  const on = <K extends keyof HTMLElementEventMap>(
-    kind: K,
-    f: (e: HTMLElementEventMap[K]) => void,
-    options: AddEventListenerOptions = {},
-  ) => host.addEventListener(kind, f, { signal: over.signal, ...options });
-  const spot = (e: MouseEvent): [number, number] => {
-    const r = host.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
-  };
-  const fingers = new Map<number, [number, number]>();
-  let grab: { x: number; y: number; p: ReturnType<Eye["floor"]> } | null = null;
-  // (a drag may begin on a name too; the click after it is not meant)
-  let moved = false;
-  const take = (id: number) => {
-    moved = true;
-    host.setPointerCapture(id);
-    host.dataset.grabbing = "";
-    hover(null);
-  };
-  on("pointerdown", (e) => {
-    if (e.button) return;
-    const [x, y] = spot(e);
-    if (!fingers.size) moved = false;
-    fingers.set(e.pointerId, [x, y]);
-    grab = { x, y, p: eye.floor(x, y) };
-    if (fingers.size > 1) for (const id of fingers.keys()) take(id);
-  });
-  on("pointermove", (e) => {
-    const [x, y] = spot(e);
-    if (!fingers.has(e.pointerId)) {
-      if (e.pointerType === "touch") return;
-      const target = e.target as Element;
-      const x1 = names.of(target) ?? (target.closest("button") ? null : under(x, y));
-      host.toggleAttribute("data-hot", !!x1);
-      return hover(x1);
-    }
-    const before = [...fingers.values()];
-    fingers.set(e.pointerId, [x, y]);
-    if (before.length > 1) {
-      const now = [...fingers.values()];
-      const wide = ([a, b]: [number, number][]) => Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
-      grab = null;
-      return zoom(Math.log(wide(now) / wide(before)), (now[0][0] + now[1][0]) / 2, (now[0][1] + now[1][1]) / 2);
-    }
-    if (!grab?.p) return;
-    if (!moved) {
-      if (Math.hypot(x - grab.x, y - grab.y) < 5) return;
-      if (!all) return;
-      take(e.pointerId);
-      if (!whole()) {
-        mode = "free";
-        goal.s = view.s;
-      }
-    }
-    probe.look(view);
-    const p = probe.floor(x, y);
-    if (!p) return;
-    const [x1, z1] = [view.x + grab.p.x - p.x, view.z + grab.p.z - p.z];
-    const end = near({ x: x1, z: z1, s: view.s }, PASSING);
-    const scale = Math.exp(view.s);
-    const [dx, dz] = give(x1 - end.x, z1 - end.z, GIVE / scale);
-    Object.assign(goal, { x: end.x + dx, z: end.z + dz });
-    // (the hand holds it; what is further than the hand went, over a wide gap to the next thread, it glides)
-    const step = Math.hypot(x - before[0][0], y - before[0][1]);
-    if (Math.hypot(goal.x - view.x, goal.z - view.z) * scale < 2 * step + 12) {
-      put(view, "x", goal.x);
-      put(view, "z", goal.z);
-    }
-    wake();
-  });
-  const drop = (e: PointerEvent) => {
-    fingers.delete(e.pointerId);
-    grab = null;
-    if (fingers.size) return;
-    delete host.dataset.grabbing;
-    if (!moved || !all) return;
-    // (let go, it glides back to where it may stay)
-    keep(RESTING);
-    wake();
-  };
-  on("pointerup", drop);
-  on("pointercancel", drop);
-  on("pointerleave", () => !fingers.size && hover(null));
-  on(
-    "click",
-    (e) => {
-      if (moved && e.detail) {
-        moved = false;
-        e.stopPropagation();
-        return;
-      }
-      const target = e.target as Element;
-      if (names.home(target)) {
-        mode = "out";
-        want = null;
-        aim();
-        return calls.onThread(null);
-      }
-      const word = names.leads(target) ?? names.of(target);
-      const x = word ?? under(...spot(e));
-      if (x) choose(x, e, !!word);
-    },
-    { capture: true },
-  );
-  on(
-    "wheel",
-    (e) => {
-      e.preventDefault();
-      zoom(-clamp(e.deltaY, -120, 120) * (e.ctrlKey ? 0.012 : 0.0024), ...spot(e));
-    },
-    { passive: false },
-  );
-  on("focusin", (e) => hover(names.of(e.target as Element)));
-  on("focusout", () => hover(null));
-  renderer.domElement.addEventListener("webglcontextrestored", wake, { signal: over.signal });
-
-  // ------------------------------------------------------------------------------------------------ size and light
-
-  /** The map of each thread for this panel; one that was there is only changed where it has to be. */
-  function mapped({ zones }: Model): Maps {
-    return new Map(
-      zones.map((zone) => {
-        const { id, steps, goal, people } = zone;
-        const route = routeOf(steps, goal !== null, unfolded.has(id), held.get(id));
-        route.met = route.goal && people.some(({ at }) => at === null || !route.steps.has(at));
-        const edge = room(zone, route);
-        edges.set(id, edge);
-        const panel = { ...size, ...edge, text: names.k };
-        const [needs, was] = [names.needs(id, route, say), maps.get(id)?.at];
-        // (with a goal, whoever is at no step stands there)
-        const loose = route.goal ? 0 : people.filter(({ at }) => at === null || !route.steps.has(at)).length;
-        const at =
-          zones.length === 1 && loose ? crewed(route, needs, panel, loose, was) : lay(route, needs, panel, was);
-        return [id, { route, at }];
-      }),
-    );
-  }
-  function put3d(first: boolean) {
-    if (!model || !loop.shown) return;
-    maps = mapped(model);
-    const shapes = model.zones.map((zone): Shape => {
-      const { route, at } = maps.get(zone.id)!;
-      const lines = (w: number) => names.told(zone, route, w, 4, "", say).lines;
-      return {
-        id: zone.id,
-        w: at.plan.w,
-        d: at.plan.d,
-        s: at.s,
-        people: zone.front.length,
-        folk: names.folk(zone, route, at.plan.nodes),
-        lines,
-      };
-    });
-    lot = arrange(shapes, model.links, kept, size, names.k, probe);
-    const { places } = lot;
-    things.set(model, places, maps);
-    if (hovered && (hovered.kind === "job" ? hovered.out : !hovered.live)) hovered = null;
-    const is = JSON.stringify([...places]);
-    if (is !== shape) {
-      shape = is;
-      refit();
-    }
-    if (first) settle();
-    else wake();
-  }
-  function resize() {
-    const [w, h] = [host.clientWidth, host.clientHeight];
-    if (!w || !h || document.hidden) {
-      // (`size` stays: a panel that comes back as it was keeps its arrangement)
-      loop.hide();
-      hovered = null;
-      return;
-    }
-    const back = !loop.shown;
-    const ratio = Math.min(2, devicePixelRatio);
-    // The observer's initial notification follows the first synchronous draw.
-    // Resizing the canvas to itself clears it and repeats the whole layout.
-    if (!back && w === size.w && h === size.h && ratio === renderer.getPixelRatio()) return;
-    loop.show();
-    const turn = aspect ? w / h / aspect : 1;
-    // (the list below gets a line more or less just when something moves here: that goes on)
-    const same = !!size.w && w === size.w;
-    const other = !size.w || size.w < SLIM !== w < SLIM || turn > 1.6 || turn < 1 / 1.6;
-    if (other) aspect = w / h;
-    Object.assign(size, { w, h });
-    names.measure();
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(w, h);
-    lines.width = w * ratio;
-    lines.height = h * ratio;
-    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-    if (!model) return;
-    // a panel of another shape gets its own arrangement
-    if (other) {
-      edges = new Map();
-      kept = fresh();
-      maps = new Map();
-      held.clear();
-    }
-    shape = "";
-    // (what happened while nobody saw it is not played now: everything is where it belongs)
-    if (back) {
-      held.clear();
-      instantly(() => put3d(true));
-    } else put3d(other || !same);
-    // (a canvas that changes its size is empty: it is filled before anybody sees it)
-    draw(0, back);
-  }
-  function light() {
-    const P = PALETTE[dark ? "dark" : "light"];
-    far.set(P.far);
-    ground.material.uniforms.f.value.set(P.far);
-    ground.material.uniforms.n.value.set(P.near);
-    sun.intensity = P.sun;
-    sky.intensity = P.sky;
-    host.style.setProperty("--space-air", P.far.getStyle());
-    wake();
-  }
-  light();
-  const watch = new ResizeObserver(resize);
-  later(() => watch.disconnect());
-  watch.observe(host);
-  const motion = new MutationObserver(wake);
-  motion.observe(document.documentElement, { attributeFilter: ["data-motion"] });
-  later(() => motion.disconnect());
-  document.addEventListener(
-    "visibilitychange",
-    () => {
-      if (document.hidden) loop.hide();
-      else if (host.clientWidth && host.clientHeight) resize();
-    },
-    { signal: over.signal },
-  );
-  resize();
-
-  return {
-    set(next, known = true) {
-      // On a cold switch the thread names and goals are already available.
-      // Show them once, without guessing who is at work, until both reads finish.
-      if (model === next || (!known && (model || !next.zones.length))) return;
-      const first = !model?.zones.length || preview;
-      if (preview) {
-        // The completed office gets the same layout as a warm visit.
-        kept = fresh();
-        maps.clear();
-        shape = "";
-      }
-      preview = !known;
-      model = known ? next : { ...next, zones: next.zones.map((z) => ({ ...z, people: [], front: [] })) };
-      if (!loop.shown) return;
-      for (const zone of next.zones) {
-        const map = maps.get(zone.id);
-        if (map && things.glad(zone).length) held.set(zone.id, map.route);
-      }
-      put3d(first);
-      if (first) draw(0, true);
-    },
-    say(next) {
-      say = next;
-      wake();
-    },
-    focus(id) {
-      // (the thread of the whole project was chosen here: for the app that is all of them)
-      if (id === null && want === calls.home && mode === "follow") return;
-      if (id === want && mode === "follow") return;
-      go(id);
-    },
-    act(act) {
-      if (!loop.shown) return;
-      for (const to of act.to) things.hand(act.who, to);
-      wake();
-    },
-    theme(next) {
-      dark = next;
-      light();
-    },
-    frames: () => frames,
-  };
 }

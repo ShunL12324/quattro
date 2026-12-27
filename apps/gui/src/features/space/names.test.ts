@@ -63,7 +63,7 @@ it.each([
     const now = { eye, view, goal: view, all: lot.view, focus: null, hovered: null } as unknown as Now;
     instantly(() => {
       tick(1);
-      names["names"](threads, now, say, null, { ...size, top: 0 }, [], lot.words);
+      names["names"](threads, { n: now, say, titled: null, frame: { ...size, top: 0 }, heads: [], lot: lot.words });
     });
     const shown = [...host.querySelectorAll<HTMLElement>(".space-zone")]
       .filter((el) => el.style.visibility !== "hidden")
@@ -88,7 +88,7 @@ function seen({ read, project, forms }: Scene, size: Size, says: Say) {
     route.met = route.goal && zone.people.some(({ at }) => at === null || !route.steps.has(at));
     const now = (id: number) => ["ask", "bad", "run", "handed"].includes(route.steps.get(id)?.is ?? "");
     const at = lay(route, (id, w) => (now(id) ? { w: Math.min(w, 132), h: 64 } : undefined), {
-      ...{ ...size, ...names.room(zone, route, "", says, size.w, size.h, true), text: k },
+      ...{ ...size, ...names.room(zone, route, "", says, size, true), text: k },
     });
     const told = (w: number, most: number) => names.told(zone, route, w, most, "", says);
     const folk = names.folk(zone, route, at.plan.nodes);
@@ -207,7 +207,16 @@ it("a thread that says itself what it asks has no mark at the edge, from the fir
     };
     const now = { eye, view, goal: view, focus: null, hovered: null } as unknown as Now;
     const says = { ...say, asks: "asks you" };
-    names.draw(now, things, [], says, size, null, false, {} as Parameters<Names["draw"]>[7]);
+    names.draw({
+      n: now,
+      things,
+      links: [],
+      say: says,
+      size,
+      titled: null,
+      back: false,
+      lot: {} as Parameters<Names["draw"]>[0]["lot"],
+    });
     const all = [...host.querySelectorAll<HTMLElement>(".space-over .space-mark")];
     return all.filter((m) => m.style.visibility !== "hidden").length;
   };

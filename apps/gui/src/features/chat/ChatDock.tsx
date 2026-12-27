@@ -4,11 +4,11 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { useForms } from "../../design/helpers";
 import { type Card, errorText } from "../../lib/api";
 import { isPaused } from "../../lib/pause";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { projectOf, threadTitle } from "../../lib/threads";
+import { useForms } from "../../lib/useForms";
 import { OfflineBanner } from "./ChatStates";
 import { Composer } from "./Composer";
 

@@ -1,12 +1,21 @@
 // Desktop application shell (Silver 40926a7, slice D1 #card-567):
 // TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, resizable right Dock). Every
 // detail (task, member, file, diff, document, project overview) opens as a page in the place of the chat (#card-1095).
-import { type CSSProperties, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  memo,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { iconMotion } from "../design/helpers";
-import { ms, reduced, token } from "../design/motion";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberWindow } from "../features/members/MemberWindow";
 import { MachineContext, prefetchModels } from "../features/members/models";
@@ -16,7 +25,7 @@ import { Panel } from "../features/panel/Panel";
 import { SchedulesView } from "../features/schedules/SchedulesView";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Tasks } from "../features/tasks/Tasks";
-import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
+import { Api, connect, errorText, groupRef, inTauri, type RemoteHost } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { registerPageCloser } from "../lib/focus";
 import { isMac } from "../lib/platform";
@@ -26,6 +35,7 @@ import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
 import { NO_THREAD_COLUMN, PANEL_LIES_OVER, useMediaQuery } from "../ui/useMediaQuery";
+import { usePanelMotion, useRailMotion } from "./appMotion";
 import { followClicks } from "./clicked";
 import { GroupHeader, PanelToggle } from "./GroupHeader";
 import { GroupViews } from "./GroupViews";
@@ -59,324 +69,46 @@ function loadRailCompact(): boolean {
   return localStorage.getItem(RAIL_KEY) === "1";
 }
 
-/** Room a moving plane's clip leaves on its still edges, so its shadow is not cut. */
-const SHADOW_ROOM = 48;
-
-/** Starts a panel's motion: the conversation planes' places now (the panel's column given away) and
- *  with the panel laid out, read once by taking the flight classes off and back on before paint. */
-function fly(
-  app: HTMLElement | null,
-  flight: string[],
-  targets: Element[],
-  frames: (els: Element[]) => [Keyframe, Keyframe],
-  opening: boolean,
-): Animation[] {
-  if (!app) return [];
-  const planes = [...app.querySelectorAll<HTMLElement>(".columns > .main-card")];
-  const toggle = app.querySelector<HTMLElement>(":scope > .dock-toggle");
-  const headTools = planes.map((p) => [
-    ...p.querySelectorAll<HTMLElement>(":scope > .group-head > .heading-in > :is(.pin, .head-more)"),
-  ]);
-  const away = planes.map((p) => p.getBoundingClientRect());
-  const awayToggle = toggle?.getBoundingClientRect();
-  const awayTools = headTools.map((list) => list.map((el) => el.getBoundingClientRect().left));
-  app.classList.remove(...flight);
-  const there = planes.map((p) => p.getBoundingClientRect());
-  const thereToggle = toggle?.getBoundingClientRect();
-  const thereTools = headTools.map((list) => list.map((el) => el.getBoundingClientRect().left));
-  app.classList.add(...flight);
-
-  const timing = { duration: ms("shift"), easing: token("flow"), fill: "both" as FillMode };
-  // keyframes go from where things are with the panel laid out to where they are without it
-  const order = <T,>(laidOut: T, without: T) => (opening ? [without, laidOut] : [laidOut, without]);
-  const anims: Animation[] = [];
-  const [inPlace, gone] = frames(targets);
-  for (const el of targets) anims.push(el.animate(order(inPlace, gone), timing));
-  planes.forEach((plane, i) => {
-    const a = away[i],
-      t = there[i];
-    const left = t.left - a.left,
-      right = a.right - t.right;
-    if (Math.abs(left) < 0.5 && Math.abs(right) < 0.5) return;
-    const edge = (cut: number, laidOut: boolean) => (Math.abs(cut) < 0.5 ? -SHADOW_ROOM : laidOut ? cut : 0);
-    const clip = (laidOut: boolean) =>
-      `inset(${-SHADOW_ROOM}px ${edge(right, laidOut)}px ${-SHADOW_ROOM}px ${edge(left, laidOut)}px)`;
-    anims.push(plane.animate(order({ clipPath: clip(true) }, { clipPath: clip(false) }), timing));
-    const shift = (t.left + t.right - a.left - a.right) / 2;
-    for (const child of plane.querySelectorAll(":scope > :not(.thread-pane)"))
-      anims.push(child.animate(order({ translate: `${shift}px 0` }, { translate: "0 0" }), timing));
-    // Right-anchored header tools track the panel edge (not the centered chat column), so add the
-    // remaining delta on top of `.group-head`'s `shift` so `.dock-toggle` never overtakes `…` mid-flight.
-    headTools[i].forEach((el, j) => {
-      const extra = thereTools[i][j] - awayTools[i][j] - shift;
-      if (Math.abs(extra) >= 0.5)
-        anims.push(el.animate(order({ translate: `${extra}px 0` }, { translate: "0 0" }), timing));
-    });
-  });
-  if (toggle && awayToggle && thereToggle) {
-    const dx = thereToggle.left - awayToggle.left;
-    if (Math.abs(dx) >= 0.5)
-      anims.push(toggle.animate(order({ translate: `${dx}px 0` }, { translate: "0 0" }), timing));
-  }
-  return anims;
-}
-
-/** Captured geometry of the rail and conversation plane right before a rail toggle (clean layout,
- *  zero forced reflow). Used by `useRailMotion` to drive GPU-only transform/opacity animations. */
-interface RailSnap {
-  mainLeft: number;
-  toggle: { x: number; y: number } | null;
-  items: Map<Element, { x: number; y: number }>;
-}
-
-/** Measures the anchor point of a rail item: its icon when present (so icon-only compact rows align
- *  on the glyph rather than the wider row plate), otherwise the element itself. */
-function railAnchor(el: Element): { x: number; y: number } {
-  const icon = el.matches(".nav-row") ? (el.querySelector("svg") ?? el) : el;
-  const r = icon.getBoundingClientRect();
-  return { x: r.left, y: r.top };
-}
-
-function captureRail(app: HTMLElement | null): RailSnap | null {
-  if (!app) return null;
-  const main = app.querySelector<HTMLElement>(".columns > .main-card");
-  if (!main) return null;
-  const toggleEl = app.querySelector<HTMLElement>(".titlebar .brand .rail-toggle");
-  const toggleRect = toggleEl?.getBoundingClientRect();
-  const items = new Map<Element, { x: number; y: number }>();
-  for (const el of app.querySelectorAll(
-    ".rail .search-trigger, .rail .inbox, .rail .machine-groups, .rail .rail-util, .rail .user-row button",
-  )) {
-    items.set(el, railAnchor(el));
-  }
-  return {
-    mainLeft: main.getBoundingClientRect().left,
-    toggle: toggleRect ? { x: toggleRect.left, y: toggleRect.top } : null,
-    items,
-  };
-}
-
-/**
- * Smooth left-rail collapse & expand (#card-875): GPU-only transforms and opacity with zero
- * clip-path masks, zero mid-flight layout, and no snap at start or end.
- * - Collapse applies `.compact` immediately (one layout pass, no inherited `--rail` mutation) and
- *   glides `.main-card` left from the wide edge while the toggle, rail icons and footer buttons
- *   FLIP smoothly into their compact column.
- * - Expand removes `.compact` while `.rail-flying` keeps `.columns` at `--rail-compact`, letting
- *   `.main-card` glide right over the full-width rail (`z-index: 2 > 1`) to uncover it cleanly,
- *   then clears `.rail-flying` and the transform in the same commit when finished.
- */
-function useRailMotion(compact: boolean, root: () => HTMLElement | null) {
-  const [flying, setFlying] = useState(false);
-  const snapRef = useRef<RailSnap | null>(null);
-  const runRef = useRef<Animation[] | null>(null);
-
-  const snapshot = useCallback(() => {
-    if (reduced()) return;
-    const snap = captureRail(root());
-    if (!snap) return;
-    snapRef.current = snap;
-    setFlying(true);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- root is a stable ref getter; snapshot reads DOM on demand
-
-  useLayoutEffect(() => {
-    runRef.current?.forEach((a) => a.cancel());
-    runRef.current = null;
-    if (!flying) return;
-
-    let live = true;
-    const before = snapRef.current;
-    snapRef.current = null;
-    const app = root();
-    const main = app?.querySelector<HTMLElement>(".columns > .main-card");
-    const rail = app?.querySelector<HTMLElement>(".rail");
-    if (!before || !app || !main || !rail) {
-      void Promise.resolve().then(() => live && setFlying(false));
-      return () => {
-        live = false;
-      };
-    }
-
-    const timing: KeyframeAnimationOptions = { duration: ms("shift"), easing: token("flow"), fill: "both" };
-    const anims: Animation[] = [];
-
-    const afterMainLeft = main.getBoundingClientRect().left;
-    const compactW = parseFloat(getComputedStyle(app).getPropertyValue("--rail-compact")) || 60;
-    const wideW = rail.getBoundingClientRect().width;
-    const startX = before.mainLeft - afterMainLeft;
-    const endX = compact ? 0 : Math.max(0, wideW - compactW);
-    if (Math.abs(startX - endX) >= 0.5) {
-      anims.push(
-        main.animate([{ transform: `translateX(${startX}px)` }, { transform: `translateX(${endX}px)` }], timing),
-      );
-      for (const child of main.querySelectorAll(":scope > :not(.thread-pane)")) {
-        anims.push(
-          child.animate(
-            [{ transform: `translateX(${-startX / 2}px)` }, { transform: `translateX(${-endX / 2}px)` }],
-            timing,
-          ),
-        );
-      }
-    }
-
-    const toggleEl = app.querySelector<HTMLElement>(".titlebar .brand .rail-toggle");
-    if (toggleEl && before.toggle) {
-      const tr = toggleEl.getBoundingClientRect();
-      const dx = before.toggle.x - tr.left;
-      const dy = before.toggle.y - tr.top;
-      if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) {
-        anims.push(
-          toggleEl.animate(
-            [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0px, 0px)" }],
-            timing,
-          ),
-        );
-      }
-    }
-
-    for (const [el, prevPos] of before.items) {
-      if (!el.isConnected) continue;
-      const nextPos = railAnchor(el);
-      const dx = prevPos.x - nextPos.x;
-      const dy = prevPos.y - nextPos.y;
-      if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) {
-        anims.push(
-          el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0px, 0px)" }], timing),
-        );
-      }
-    }
-
-    if (compact) {
-      const fadeTiming: KeyframeAnimationOptions = { duration: ms("fade"), easing: token("ease"), fill: "both" };
-      for (const bar of app.querySelectorAll(".rail .machine-bar .machine-toggle")) {
-        anims.push(bar.animate([{ opacity: 0 }, { opacity: 1 }], fadeTiming));
-      }
-    } else {
-      const mark = app.querySelector<HTMLElement>(".titlebar .brand .brand-mark");
-      if (mark) {
-        anims.push(
-          mark.animate(
-            [
-              { opacity: 0, transform: "translateX(-10px)" },
-              { opacity: 1, transform: "translateX(0px)" },
-            ],
-            { duration: ms("fade"), delay: 60, easing: token("ease"), fill: "backwards" },
-          ),
-        );
-      }
-      const labelTiming: KeyframeAnimationOptions = {
-        duration: ms("fade"),
-        delay: 40,
-        easing: token("ease"),
-        fill: "backwards",
-      };
-      for (const el of app.querySelectorAll(".rail .wide")) {
-        anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], labelTiming));
-      }
-    }
-
-    runRef.current = anims;
-    void Promise.all(anims.map((a) => a.finished)).then(
-      () => live && setFlying(false),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [compact, flying]); // eslint-disable-line react-hooks/exhaustive-deps -- FLIP transition runs only on compact/flying changes; root is a stable ref getter
-
-  useEffect(() => () => runRef.current?.forEach((a) => a.cancel()), []);
-
-  return { compact, flying, snapshot };
-}
-
-/**
- * A side panel opening or closing (#602, #card-624). While it moves, its column already belongs to
- * the conversation (`laid` false, the `flight` classes on the app) and the panel keeps its full
- * size over the conversation's edge (`shown` true). The conversation's planes are clipped to where
- * that edge is and their content shifted to where it centres, so the panel and the edge move as one
- * motion: only transform, opacity and clip run per frame, and the conversation is laid out once per
- * toggle (closing: as it starts, opening: as it ends). Toggled again mid-way, the motion turns back
- * from where it is. Reduced motion: at once.
- * `els()`: the panel's elements; `frames(els)`: their keyframes in place and away.
- */
-function usePanelMotion(
-  open: boolean,
-  root: () => HTMLElement | null,
-  flight: string[],
-  els: () => Element[],
-  frames: (els: Element[]) => [Keyframe, Keyframe],
-): { shown: boolean; laid: boolean } {
-  const [shown, setShown] = useState(open);
-  const [laid, setLaid] = useState(open);
-  // opening shows the panel first, closing hands its column over first
-  if (reduced()) {
-    if (shown !== open) setShown(open);
-    if (laid !== open) setLaid(open);
-  } else if (open && !shown) setShown(true);
-  else if (!open && laid) setLaid(false);
-  const flying = shown && !laid;
-  const run = useRef<{ anims: Animation[]; opening: boolean } | null>(null);
-
-  useLayoutEffect(() => {
-    const current = run.current;
-    if (!flying) {
-      current?.anims.forEach((a) => a.cancel());
-      run.current = null;
-      return;
-    }
-    if (!current) run.current = { anims: fly(root(), flight, els(), frames, open), opening: open };
-    else if (current.opening !== open) {
-      current.opening = open;
-      current.anims.forEach((a) => a.reverse());
-    }
-    let live = true;
-    void Promise.all(run.current!.anims.map((a) => a.finished)).then(
-      () => live && (open ? setLaid(true) : setShown(false)),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [flying, open]); // eslint-disable-line react-hooks/exhaustive-deps -- panel flight animates only on flying/open transitions; DOM getters are read on demand
-
-  useEffect(() => () => run.current?.anims.forEach((a) => a.cancel()), []);
-
-  return { shown, laid };
-}
-
-export default function App() {
-  const { t } = useTranslation(["app", "common"]);
+/** Connects to the daemon at startup and supports retrying after a boot failure. */
+function useAppBoot() {
   const [boot, setBoot] = useState<string | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
   const [retryingBoot, setRetryingBoot] = useState(false);
-  const api = useStore((s) => s.api);
-  const active = useStore((s) => s.active);
-  const activeGroup = useStore((s) => s.groups.find((g) => g.id === s.active));
-  const activeHost = useStore((s) =>
-    activeGroup?.host === undefined ? undefined : s.hosts.find((h) => h.id === activeGroup.host),
-  );
-  const member = useStore((s) => s.member);
-  const memberKey = useStore((s) => {
-    if (!s.member) return null;
-    const list = s.members[s.member.group];
-    return memberWindowKey(s.member, list?.length ? list : s.members[mainOf(s.groups, s.member.group)]);
-  });
-  const panelOpen = useStore((s) => s.panelOpen);
-  const error = useStore((s) => s.error);
-  const groupsLoaded = useStore((s) => s.groupsLoaded);
-  const hasGroups = useStore((s) => s.groups.length > 0);
-  const schedulesOpen = useStore((s) => s.schedulesOpen);
-  const creating = useStore((s) => s.creating);
-  const appSettings = useStore((s) => s.appSettings);
-  const toastRef = useRef<HTMLDivElement>(null);
-  const appRef = useRef<HTMLDivElement>(null);
 
-  // Unified rail collapse: manual toggle persisted, auto-collapsed below <=965px.
+  const retryBoot = useCallback(() => {
+    setRetryingBoot(true);
+    setBootAttempt((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    let close: (() => void) | undefined;
+    connect()
+      .then((d) => {
+        if (!alive) return;
+        setBoot(null);
+        setRetryingBoot(false);
+        close = actions.start(new Api(d.url, d.token));
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setBoot(errorText(e));
+        setRetryingBoot(false);
+      });
+    return () => {
+      alive = false;
+      close?.();
+    };
+  }, [bootAttempt]);
+
+  return { boot, retryingBoot, retryBoot };
+}
+
+/** Unified rail collapse (manual toggle persisted, auto-collapsed on narrow windows) and tight-window panel fold. */
+function useResponsiveChrome(threaded: boolean, appRef: RefObject<HTMLDivElement | null>) {
   // Where projects can have threads the conversation keeps about 500 px beside their column: as the window narrows,
   // first the projects fold to icons, then the side panel folds away (it opens over the conversation), last the
   // column goes. The same widths hold in every project, so the frame does not move from one to the other.
-  const threaded = useStore((s) => !s.groups.length || s.groups.some((g) => g.threads));
   const narrow = useMediaQuery(threaded ? "(max-width: 1320px)" : "(max-width: 965px)");
   const [manualCompact, setManualCompact] = useState(loadRailCompact);
   const [narrowExpanded, setNarrowExpanded] = useState(false);
@@ -385,9 +117,6 @@ export default function App() {
     setWasNarrow(narrow);
     setNarrowExpanded(false);
   }
-  const project = activeGroup && projectOf(activeGroup);
-  const noColumn = useMediaQuery(NO_THREAD_COLUMN);
-  const threadPane = !noColumn && active !== null;
   const tight = useMediaQuery(PANEL_LIES_OVER) && threaded;
   const foldedPanel = useRef(false);
   useEffect(() => {
@@ -399,19 +128,6 @@ export default function App() {
   }, [tight]);
   const railAsked = narrow ? !narrowExpanded : manualCompact;
   const rail = useRailMotion(railAsked, () => appRef.current);
-  const railCompact = rail.compact;
-  // the right panel slides out of its place to the right, and back in
-  const dock = usePanelMotion(
-    panelOpen,
-    // a group without the panel has no column to give
-    () => (appRef.current?.querySelector(".side-dock") ? appRef.current : null),
-    ["no-panel", "dock-flying"],
-    () => [...(appRef.current?.querySelectorAll(".side-dock") ?? [])],
-    () => [
-      { translate: "0 0", opacity: 1 },
-      { translate: "100% 0", opacity: 0 },
-    ],
-  );
 
   const toggleRail = useCallback(() => {
     rail.snapshot();
@@ -426,7 +142,11 @@ export default function App() {
     });
   }, [narrow, rail.snapshot]); // eslint-disable-line react-hooks/exhaustive-deps -- rail.snapshot is memoized with useCallback; depending on the rail object would churn on every render
 
-  // Resizable right dock (252–560 px), saved to localStorage.
+  return { railCompact: rail.compact, railFlying: rail.flying, toggleRail };
+}
+
+/** Resizable right dock (252–600 px), persisted to localStorage. */
+function useDockResize(appRef: RefObject<HTMLDivElement | null>) {
   const [dockWidth, setDockWidth] = useState<number | null>(loadDockWidth);
   const saveDock = useCallback((w: number | null) => {
     setDockWidth(w);
@@ -473,35 +193,11 @@ export default function App() {
     }
   };
 
-  const [inboxOpen, setInboxOpen] = useState(false);
-  const handleOpenInbox = useCallback(() => setInboxOpen(true), []);
+  return { dockWidth, startResize, onResizeKeyDown };
+}
 
-  const retryBoot = useCallback(() => {
-    setRetryingBoot(true);
-    setBootAttempt((n) => n + 1);
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-    let close: (() => void) | undefined;
-    connect()
-      .then((d) => {
-        if (!alive) return;
-        setBoot(null);
-        setRetryingBoot(false);
-        close = actions.start(new Api(d.url, d.token));
-      })
-      .catch((e) => {
-        if (!alive) return;
-        setBoot(errorText(e));
-        setRetryingBoot(false);
-      });
-    return () => {
-      alive = false;
-      close?.();
-    };
-  }, [bootAttempt]);
-
+/** App-wide side effects: model prefetch, waiting badge, link/page/event listeners, and file-drop guard. */
+function useAppEffects(api: Api | null, groupsLoaded: boolean) {
   // model lists load once at launch and refresh quietly; pickers read the cache
   useEffect(() => (api ? prefetchModels(api) : undefined), [api]);
   // what waits for the boss, on the app's icon (Dock badge / taskbar overlay)
@@ -522,123 +218,78 @@ export default function App() {
       window.removeEventListener("drop", blockFileNav);
     };
   }, []);
+}
 
+function desktopClasses(opts: {
+  railCompact: boolean;
+  threaded: boolean;
+  railFlying: boolean;
+  showChat: boolean;
+  dock: { shown: boolean; laid: boolean };
+  lights: number | null;
+}): string {
+  const { railCompact, threaded, railFlying, showChat, dock, lights } = opts;
+  return [
+    "desktop app",
+    railCompact && "compact",
+    threaded && "threaded",
+    railFlying && "rail-flying",
+    (!showChat || !dock.laid) && "no-panel",
+    (!showChat || !dock.shown) && "panel-off",
+    showChat && dock.shown && !dock.laid && "dock-flying",
+    inTauri && !isMac && "has-caption",
+    inTauri && isMac && "is-mac",
+    inTauri && isMac && lights === 0 && "is-fullscreen",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function ErrorToast({ error }: { error: string }) {
+  const { t } = useTranslation("common");
+  const toastRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (error) iconMotion(toastRef.current?.querySelector("svg.ic-warning"), true);
+    iconMotion(toastRef.current?.querySelector("svg.ic-warning"), true);
   }, [error]);
+  return (
+    <div ref={toastRef} className="failure" role="alert">
+      <Icon name="warning" size={16} />
+      <span className="failure-text">{error}</span>
+      <button type="button" className="tool mini" aria-label={t("action.close")} onClick={() => actions.fail(null)}>
+        <Icon name="close" size={12} />
+      </button>
+    </div>
+  );
+}
 
-  const head = groupsLoaded && active !== null;
-  const showSchedules = !boot && groupsLoaded && schedulesOpen;
-  const showChat = head && !showSchedules;
+function AppOverlays({
+  showChat,
+  inboxOpen,
+  onCloseInbox,
+}: {
+  showChat: boolean;
+  inboxOpen: boolean;
+  onCloseInbox: () => void;
+}) {
+  const error = useStore((s) => s.error);
+  const creating = useStore((s) => s.creating);
+  const appSettings = useStore((s) => s.appSettings);
+  const member = useStore((s) => s.member);
+  const memberKey = useStore((s) => {
+    if (!s.member) return null;
+    const list = s.members[s.member.group];
+    return memberWindowKey(s.member, list?.length ? list : s.members[mainOf(s.groups, s.member.group)]);
+  });
   // every detail is a page: a task's here; a file's, a diff's, a document's and the project overview
   // from their tab. A member's is a window over whatever is shown
   const taskCard = useStore((s) => findCard(s, s.taskDetail));
-  const hasCaption = inTauri && !isMac;
-  const lights = useTrafficLightInset();
-  const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
-  const activeHostId = useMemo(() => (active === null ? null : groupRef(active).host), [active]);
   const memberHostId = useMemo(() => (member ? groupRef(member.group).host : null), [member]);
 
   return (
-    <div
-      ref={appRef}
-      className={[
-        "desktop app",
-        railCompact ? "compact" : "",
-        threaded ? "threaded" : "",
-        rail.flying ? "rail-flying" : "",
-        !showChat || !dock.laid ? "no-panel" : "",
-        !showChat || !dock.shown ? "panel-off" : "",
-        showChat && dock.shown && !dock.laid ? "dock-flying" : "",
-        hasCaption ? "has-caption" : "",
-        inTauri && isMac ? "is-mac" : "",
-        inTauri && isMac && lights === 0 ? "is-fullscreen" : "",
-      ]
-        .filter(Boolean)
-        .join(" ")}
-      style={desktopStyle}
-      // the title bar floats over the columns and lets clicks through, so the window drags from what
-      // lies under it: the frame and the gaps between planes (here), and each column's header row
-      data-tauri-drag-region
-    >
-      <TitleBar railCompact={railCompact} onToggleRail={toggleRail} lights={lights} />
-      {showChat && <PanelToggle />}
-      {/* a paired computer's group sets up members with that computer's engines */}
-      <MachineContext value={activeHostId}>
-        <div className={`columns ${showChat ? "" : "single"}`} data-tauri-drag-region>
-          <Rail onOpenInbox={handleOpenInbox} />
-          {showSchedules ? (
-            <SchedulesView />
-          ) : !head ? (
-            <div className="main-card blank-card plane" data-tauri-drag-region>
-              <section className="main-body" data-tauri-drag-region>
-                {boot ? (
-                  <BootFailure error={boot} onRetry={retryBoot} retrying={retryingBoot} />
-                ) : !groupsLoaded ? (
-                  <LoadingGroups />
-                ) : !hasGroups ? (
-                  <FirstGroup />
-                ) : null}
-              </section>
-            </div>
-          ) : (
-            <section
-              className={`main-card chat-pane plane${threadPane ? " with-threads" : ""}`}
-              data-remote={activeHost ? "" : undefined}
-              data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
-            >
-              {threadPane && <ThreadPane key={`threads-${project}`} project={project!} />}
-              <GroupHeader />
-              <section className="main-body">
-                <GroupViews groupId={active} view={CachedChat} />
-                {/* (the detail pages: features/panel/DetailPage.tsx) */}
-                <div className="chat-pages" />
-              </section>
-            </section>
-          )}
-          {showChat && (
-            <>
-              <div className="panel-col side-dock" inert={!panelOpen} data-tauri-drag-region>
-                <Panel
-                  key={project}
-                  project={project!}
-                  active={active}
-                  tasks={<GroupViews groupId={active} view={CachedTasks} />}
-                />
-              </div>
-              {panelOpen && (
-                // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- WAI-ARIA window splitter (role="separator") supports pointer drag and arrow keys
-                <div
-                  className="dock-resize"
-                  role="separator"
-                  aria-label={t("header.resizePanel")}
-                  aria-orientation="vertical"
-                  // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- WAI-ARIA window splitter is intentionally keyboard-focusable
-                  tabIndex={0}
-                  onPointerDown={startResize}
-                  onKeyDown={onResizeKeyDown}
-                />
-              )}
-            </>
-          )}
-        </div>
-      </MachineContext>
+    <>
       {/* a failure stays until it is closed (or the next one replaces it): it is there to be read */}
-      {error && (
-        <div ref={toastRef} className="failure" role="alert">
-          <Icon name="warning" size={16} />
-          <span className="failure-text">{error}</span>
-          <button
-            type="button"
-            className="tool mini"
-            aria-label={t("common:action.close")}
-            onClick={() => actions.fail(null)}
-          >
-            <Icon name="close" size={12} />
-          </button>
-        </div>
-      )}
-      {inboxOpen && <Inbox onClose={() => setInboxOpen(false)} />}
+      {error && <ErrorToast error={error} />}
+      {inboxOpen && <Inbox onClose={onCloseInbox} />}
       {/* the open detail pages */}
       <div className="page-host" />
       {showChat && taskCard && (
@@ -659,6 +310,171 @@ export default function App() {
       {/* the WebView's own page menu never shows in the desktop app */}
       {inTauri && <NativeMenuGuard />}
       <PaintWarmup />
+    </>
+  );
+}
+
+interface MainColumnsProps {
+  head: boolean;
+  showSchedules: boolean;
+  showChat: boolean;
+  active: number | null;
+  project: number | undefined;
+  activeHost: RemoteHost | undefined;
+  threadPane: boolean;
+  panelOpen: boolean;
+  boot: string | null;
+  retryingBoot: boolean;
+  groupsLoaded: boolean;
+  hasGroups: boolean;
+  onRetryBoot: () => void;
+  onOpenInbox: () => void;
+  onStartResize: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onResizeKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
+}
+
+function MainColumns(p: MainColumnsProps) {
+  const { t } = useTranslation("app");
+  return (
+    <div className={`columns ${p.showChat ? "" : "single"}`} data-tauri-drag-region>
+      <Rail onOpenInbox={p.onOpenInbox} />
+      {p.showSchedules ? (
+        <SchedulesView />
+      ) : !p.head ? (
+        <div className="main-card blank-card plane" data-tauri-drag-region>
+          <section className="main-body" data-tauri-drag-region>
+            {p.boot ? (
+              <BootFailure error={p.boot} onRetry={p.onRetryBoot} retrying={p.retryingBoot} />
+            ) : !p.groupsLoaded ? (
+              <LoadingGroups />
+            ) : !p.hasGroups ? (
+              <FirstGroup />
+            ) : null}
+          </section>
+        </div>
+      ) : (
+        <section
+          className={`main-card chat-pane plane${p.threadPane ? " with-threads" : ""}`}
+          data-remote={p.activeHost ? "" : undefined}
+          data-readonly={p.activeHost && p.activeHost.state !== "online" ? "" : undefined}
+        >
+          {p.threadPane && <ThreadPane key={`threads-${p.project}`} project={p.project!} />}
+          <GroupHeader />
+          <section className="main-body">
+            <GroupViews groupId={p.active!} view={CachedChat} />
+            {/* (the detail pages: features/panel/DetailPage.tsx) */}
+            <div className="chat-pages" />
+          </section>
+        </section>
+      )}
+      {p.showChat && (
+        <>
+          <div className="panel-col side-dock" inert={!p.panelOpen} data-tauri-drag-region>
+            <Panel
+              key={p.project}
+              project={p.project!}
+              active={p.active!}
+              tasks={<GroupViews groupId={p.active!} view={CachedTasks} />}
+            />
+          </div>
+          {p.panelOpen && (
+            // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- WAI-ARIA window splitter (role="separator") supports pointer drag and arrow keys
+            <div
+              className="dock-resize"
+              role="separator"
+              aria-label={t("header.resizePanel")}
+              aria-orientation="vertical"
+              // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- WAI-ARIA window splitter is intentionally keyboard-focusable
+              tabIndex={0}
+              onPointerDown={p.onStartResize}
+              onKeyDown={p.onResizeKeyDown}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  const api = useStore((s) => s.api);
+  const active = useStore((s) => s.active);
+  const activeGroup = useStore((s) => s.groups.find((g) => g.id === s.active));
+  const activeHost = useStore((s) =>
+    activeGroup?.host === undefined ? undefined : s.hosts.find((h) => h.id === activeGroup.host),
+  );
+  const panelOpen = useStore((s) => s.panelOpen);
+  const groupsLoaded = useStore((s) => s.groupsLoaded);
+  const hasGroups = useStore((s) => s.groups.length > 0);
+  const schedulesOpen = useStore((s) => s.schedulesOpen);
+  const threaded = useStore((s) => !s.groups.length || s.groups.some((g) => g.threads));
+  const appRef = useRef<HTMLDivElement>(null);
+
+  const { boot, retryingBoot, retryBoot } = useAppBoot();
+  const { railCompact, railFlying, toggleRail } = useResponsiveChrome(threaded, appRef);
+  const { dockWidth, startResize, onResizeKeyDown } = useDockResize(appRef);
+  useAppEffects(api, groupsLoaded);
+
+  const project = activeGroup && projectOf(activeGroup);
+  const noColumn = useMediaQuery(NO_THREAD_COLUMN);
+  const threadPane = !noColumn && active !== null;
+  // the right panel slides out of its place to the right, and back in
+  const dock = usePanelMotion(
+    panelOpen,
+    // a group without the panel has no column to give
+    () => (appRef.current?.querySelector(".side-dock") ? appRef.current : null),
+    ["no-panel", "dock-flying"],
+    () => [...(appRef.current?.querySelectorAll(".side-dock") ?? [])],
+    () => [
+      { translate: "0 0", opacity: 1 },
+      { translate: "100% 0", opacity: 0 },
+    ],
+  );
+
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const handleOpenInbox = useCallback(() => setInboxOpen(true), []);
+  const handleCloseInbox = useCallback(() => setInboxOpen(false), []);
+
+  const head = groupsLoaded && active !== null;
+  const showSchedules = !boot && groupsLoaded && schedulesOpen;
+  const showChat = head && !showSchedules;
+  const lights = useTrafficLightInset();
+  const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
+  const activeHostId = useMemo(() => (active === null ? null : groupRef(active).host), [active]);
+
+  return (
+    <div
+      ref={appRef}
+      className={desktopClasses({ railCompact, threaded, railFlying, showChat, dock, lights })}
+      style={desktopStyle}
+      // the title bar floats over the columns and lets clicks through, so the window drags from what
+      // lies under it: the frame and the gaps between planes (here), and each column's header row
+      data-tauri-drag-region
+    >
+      <TitleBar railCompact={railCompact} onToggleRail={toggleRail} lights={lights} />
+      {showChat && <PanelToggle />}
+      {/* a paired computer's group sets up members with that computer's engines */}
+      <MachineContext value={activeHostId}>
+        <MainColumns
+          head={head}
+          showSchedules={showSchedules}
+          showChat={showChat}
+          active={active}
+          project={project}
+          activeHost={activeHost}
+          threadPane={threadPane}
+          panelOpen={panelOpen}
+          boot={boot}
+          retryingBoot={retryingBoot}
+          groupsLoaded={groupsLoaded}
+          hasGroups={hasGroups}
+          onRetryBoot={retryBoot}
+          onOpenInbox={handleOpenInbox}
+          onStartResize={startResize}
+          onResizeKeyDown={onResizeKeyDown}
+        />
+      </MachineContext>
+      <AppOverlays showChat={showChat} inboxOpen={inboxOpen} onCloseInbox={handleCloseInbox} />
     </div>
   );
 }

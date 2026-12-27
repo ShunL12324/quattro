@@ -37,18 +37,23 @@ const crosses = (points: Point[], boxes: Box[], by = 3) =>
 /** Which way each line goes (the first that is free), and how much of it is seen. */
 export type Ways = Map<string, { way: number; alpha: number }>;
 
-/** `whole`: 1 while all threads are in view, `alone`: 1 while one is looked at. */
-export function drawArrows(
-  pen: CanvasRenderingContext2D,
-  n: Now,
-  things: Things,
-  links: Link[],
+/** Arguments for drawing wait arrows over the scene. */
+export interface DrawArrowsArgs {
+  pen: CanvasRenderingContext2D;
+  n: Now;
+  things: Things;
+  links: Link[];
   /** The words and heads: a line goes past them, whole, or it is not drawn. */
-  words: Box[],
-  ways: Ways,
-  whole: number,
-  alone: number,
-) {
+  words: Box[];
+  ways: Ways;
+  /** 1 while all threads are in view. */
+  whole: number;
+  /** 1 while one thread is looked at. */
+  alone: number;
+}
+
+/** `whole`: 1 while all threads are in view, `alone`: 1 while one is looked at. */
+export function drawArrows({ pen, n, things, links, words, ways, whole, alone }: DrawArrowsArgs) {
   pen.lineCap = pen.lineJoin = "round";
   pen.lineWidth = 1.5;
   pen.strokeStyle = n.P.line.getStyle();

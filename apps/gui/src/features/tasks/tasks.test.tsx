@@ -125,7 +125,7 @@ vi.mock("../../design", () => ({
   Icon: ({ name }: { name: string }) => <span data-icon={name} />,
 }));
 
-vi.mock("../../design/helpers", () => ({
+vi.mock("../../lib/useForms", () => ({
   useForms: () => ({ lead: "knot", iris: "band", mira: "petals" }),
 }));
 

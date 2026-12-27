@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { useForms } from "../../design/helpers";
 import { useTeam } from "../../lib/store";
+import { useForms } from "../../lib/useForms";
 import { Select, type SelectItem } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
 import { chatFind, useChatFind } from "./chatFind";

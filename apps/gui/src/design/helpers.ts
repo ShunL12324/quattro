@@ -1,11 +1,6 @@
 // Non-component helpers of the design system: access to the drawing libraries on window,
 // icon motion, avatar forms, stages, group marks.
-import { useMemo } from "react";
-
 import i18n from "../i18n";
-import { type Member } from "../lib/api";
-import { useStore } from "../lib/store";
-import { projectOf } from "../lib/threads";
 import { figureFor, headOf } from "./figures";
 
 export type Lib = { [k: string]: (...a: never[]) => string } & Record<string, unknown>;
@@ -22,7 +17,13 @@ export function iconMotion(svg: Element | null | undefined, on: boolean) {
   if (svg) (lib("Q").iconMotion as unknown as ((el: Element, active: boolean) => void) | undefined)?.(svg, on);
 }
 
-type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "figure">;
+export interface Seat {
+  id: number;
+  group_id: number;
+  name: string;
+  is_lead: boolean;
+  figure?: string;
+}
 
 /** Everyone's figure: the one the daemon keeps. An older daemon keeps none, and a newer one may name
  *  one this app does not have: then the app chooses, in join order, without doubles while it can. */
@@ -45,19 +46,3 @@ export const STAGES = ["todo", "doing", "done"] as const;
 export const stageName = (stage: number) => i18n.t(`common:stage.${STAGES[Math.min(stage, STAGES.length - 1)]}`);
 
 export const STATUS_STAGE: Record<string, number> = { todo: 0, doing: 1, done: 2 };
-
-/**
- * Portraits for a team, the same object for as long as the team is the same people: a member's
- * status or activity changing (every step it takes) must not re-render everything that draws faces.
- */
-export function useForms(members: Seat[]): Record<string, string> {
-  // a project's threads have the same people in them, with the same faces
-  const team = useStore((s) => {
-    const g = s.groups.find((x) => x.id === members[0]?.group_id);
-    return g ? projectOf(g) : members[0]?.group_id;
-  });
-  const key = JSON.stringify(
-    members.map((m): Seat => ({ id: m.id, group_id: team, name: m.name, is_lead: m.is_lead, figure: m.figure })),
-  );
-  return useMemo(() => formsFor(JSON.parse(key) as Seat[]), [key]);
-}
