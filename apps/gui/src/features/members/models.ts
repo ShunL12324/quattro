@@ -21,7 +21,8 @@ const cacheKey = (host: number | null, engine: Engine) =>
 function modelList(host: number | null, engine: Engine) {
   const cached: ModelInfo[] = (() => {
     try {
-      return JSON.parse(localStorage.getItem(cacheKey(host, engine)) ?? "[]");
+      const parsed: unknown = JSON.parse(localStorage.getItem(cacheKey(host, engine)) ?? "[]");
+      return Array.isArray(parsed) ? (parsed as ModelInfo[]) : [];
     } catch {
       return [];
     }
