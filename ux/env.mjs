@@ -13,6 +13,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { pickBrowserChannel, prepareProfile } from "../apps/gui/scripts/browser.mjs";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BROWSER_DIR = path.join(ROOT, "ux", ".browser");
 const GUI_PORT = 1430;
@@ -24,24 +26,11 @@ const DAEMON = path.join(
   process.platform === "win32" ? "quattro.exe" : "quattro",
 );
 
-const [cmd, roundArg, countArg] = process.argv.slice(2);
-if (!["up", "down"].includes(cmd) || !roundArg) {
-  console.error("usage: node ux/env.mjs up|down <round> [count]");
-  process.exit(2);
-}
-const round = String(roundArg).padStart(2, "0");
-const base = path.join(os.tmpdir(), "quattro-ux", `r${round}`);
-
-const CHROME = {
-  win32: "C:/Program Files/Google/Chrome/Application/chrome.exe",
-  darwin: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  linux: "/usr/bin/google-chrome",
-}[process.platform];
-
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Stops a process and everything it started (a daemon and its engine turns, a server). */
-function killTree(pid) {
+export function killTree(pid) {
+  if (!pid) return;
   try {
     if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
     else process.kill(-pid, "SIGTERM"); // detached children lead their own process group
@@ -50,19 +39,32 @@ function killTree(pid) {
   }
 }
 
-/** A tester's browser workspace: headless Chrome at a desktop size. Each tester has its own
- * directory, so screenshots and snapshots never mix between testers. */
-function browserConfig(dir) {
-  fs.mkdirSync(path.join(dir, ".playwright"), { recursive: true });
+/** Builds a daemon environment stripped of inherited QUATTRO_* variables. */
+export function daemonEnv(home, baseEnv = process.env) {
+  const env = Object.fromEntries(Object.entries(baseEnv).filter(([k]) => !/^QUATTRO_/i.test(k)));
+  env.QUATTRO_HOME = home;
+  return env;
+}
+
+/** A tester's browser workspace: headless Chrome (or Edge fallback) with a prepared profile so
+ * Windows never probes a blank password on launch. Each tester has its own directory, so
+ * screenshots and snapshots never mix between testers. */
+export function browserConfig(dir, { channel = pickBrowserChannel() } = {}) {
+  const playwrightDir = path.join(dir, ".playwright");
+  const profileDir = prepareProfile(path.join(playwrightDir, "profile"));
   const config = {
     browser: {
       browserName: "chromium",
-      launchOptions: { executablePath: CHROME, headless: true, env: {} },
+      isolated: false,
+      userDataDir: profileDir,
+      launchOptions: { channel, headless: true, env: {} },
       contextOptions: { viewport: { width: 1280, height: 800 }, locale: "zh-CN" },
     },
   };
-  fs.writeFileSync(path.join(dir, ".playwright", "cli.config.json"), JSON.stringify(config, null, 2));
+  fs.writeFileSync(path.join(playwrightDir, "cli.config.json"), JSON.stringify(config, null, 2));
+  return config;
 }
+
 async function reachable(url) {
   try {
     const res = await fetch(url);
@@ -71,6 +73,7 @@ async function reachable(url) {
     return false;
   }
 }
+
 async function waitFor(url, label, ms = 30000) {
   for (let t = 0; t < ms; t += 500) {
     if (await reachable(url)) return;
@@ -78,16 +81,36 @@ async function waitFor(url, label, ms = 30000) {
   }
   throw new Error(`${label} did not come up at ${url}`);
 }
-function detached(command, args, opts, logFile) {
+
+export function detached(command, args, opts, logFile) {
   const out = fs.openSync(logFile, "a");
-  const child = spawn(command, args, {
-    ...opts,
-    detached: true,
-    stdio: ["ignore", out, out],
-    windowsHide: true,
-  });
-  child.unref();
-  return child.pid;
+  try {
+    const child = spawn(command, args, {
+      ...opts,
+      detached: true,
+      stdio: ["ignore", out, out],
+      windowsHide: true,
+    });
+    child.unref();
+    return child.pid;
+  } finally {
+    fs.closeSync(out);
+  }
+}
+
+/** Runs `fn(trackPid)` and stops every tracked PID in reverse order if `fn` throws. */
+export async function withPidCleanup(fn, stop = killTree) {
+  const pids = [];
+  const track = (pid) => {
+    if (pid) pids.push(pid);
+    return pid;
+  };
+  try {
+    return await fn(track);
+  } catch (err) {
+    for (const pid of [...pids].reverse()) stop(pid);
+    throw err;
+  }
 }
 
 /** A small, realistic project for the team to work on: a static to-do page in a git repo. */
@@ -119,7 +142,7 @@ function sampleProject(dir) {
   );
 }
 
-async function up() {
+async function up(round, base, countArg) {
   const count = Number(countArg ?? 10);
   if (!fs.existsSync(DAEMON))
     throw new Error(
@@ -129,59 +152,75 @@ async function up() {
 
   // a frozen build of the GUI for this round, served on its own port
   const gui = `http://localhost:${GUI_PORT}/`;
-  if (await reachable(gui)) throw new Error(`port ${GUI_PORT} is busy: stop the previous round first (node ux/env.mjs down <round>)`);
+  if (await reachable(gui))
+    throw new Error(`port ${GUI_PORT} is busy: stop the previous round first (node ux/env.mjs down <round>)`);
   const guiDir = path.join(base, "gui");
   const appDir = path.join(ROOT, "apps", "gui");
-  execFileSync("pnpm", ["exec", "vite", "build", "--outDir", guiDir, "--emptyOutDir"], { cwd: appDir, stdio: "ignore", shell: true });
-  const guiPid = detached("pnpm", ["exec", "vite", "preview", "--outDir", guiDir, "--port", String(GUI_PORT), "--strictPort"], { cwd: appDir, shell: true }, path.join(base, "gui.log"));
-  await waitFor(gui, "GUI server", 60000);
+  execFileSync("pnpm", ["exec", "vite", "build", "--outDir", guiDir, "--emptyOutDir"], {
+    cwd: appDir,
+    stdio: "ignore",
+    shell: true,
+  });
 
-  const cachedModels = path.join(os.homedir(), ".quattro", "models.json");
-  const testers = [];
-  for (let k = 1; k <= count; k++) {
-    const id = `t${String(k).padStart(2, "0")}`;
-    const dir = path.join(base, id);
-    const home = path.join(dir, "home");
-    const project = path.join(dir, "project");
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.mkdirSync(home, { recursive: true });
-    // model lists are machine facts, not user state: seed them so pickers do not probe ten times
-    if (fs.existsSync(cachedModels))
-      fs.copyFileSync(cachedModels, path.join(home, "models.json"));
-    sampleProject(project);
-    // the daemon's API token (it keeps one it finds): the GUI gets it in its URL, watch.mjs from env.json
-    const token = crypto.randomBytes(32).toString("hex");
-    fs.writeFileSync(path.join(home, "token"), token);
-    const port = BASE_PORT + Number(round) * 20 + k;
-    const pid = detached(
-      DAEMON,
-      ["daemon", "--port", String(port)],
-      { env: { ...process.env, QUATTRO_HOME: home } },
-      path.join(dir, "daemon.log"),
+  const env = await withPidCleanup(async (track) => {
+    const guiPid = track(
+      detached(
+        "pnpm",
+        ["exec", "vite", "preview", "--outDir", guiDir, "--port", String(GUI_PORT), "--strictPort"],
+        { cwd: appDir, shell: true },
+        path.join(base, "gui.log"),
+      ),
     );
-    const session = `ux-r${round}-${id}`;
-    const browserDir = path.join(BROWSER_DIR, session);
-    fs.rmSync(browserDir, { recursive: true, force: true });
-    browserConfig(browserDir);
-    testers.push({
-      id,
-      browserDir,
-      port,
-      pid,
-      project,
-      session,
-      token,
-      url: `${gui}?daemon=${port}&token=${token}`,
-    });
-  }
-  for (const t of testers)
-    await waitFor(`http://127.0.0.1:${t.port}/api/health`, `daemon ${t.id}`);
-  const env = { round, base, gui, guiPid, testers };
-  fs.writeFileSync(path.join(base, "env.json"), JSON.stringify(env, null, 2));
+    await waitFor(gui, "GUI server", 60000);
+
+    const cachedModels = path.join(os.homedir(), ".quattro", "models.json");
+    const testers = [];
+    for (let k = 1; k <= count; k++) {
+      const id = `t${String(k).padStart(2, "0")}`;
+      const dir = path.join(base, id);
+      const home = path.join(dir, "home");
+      const project = path.join(dir, "project");
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(home, { recursive: true });
+      // model lists are machine facts, not user state: seed them so pickers do not probe ten times
+      if (fs.existsSync(cachedModels)) fs.copyFileSync(cachedModels, path.join(home, "models.json"));
+      sampleProject(project);
+      // the daemon's API token (it keeps one it finds): the GUI gets it in its URL, watch.mjs from env.json
+      const token = crypto.randomBytes(32).toString("hex");
+      fs.writeFileSync(path.join(home, "token"), token);
+      const port = BASE_PORT + Number(round) * 20 + k;
+      const pid = track(
+        detached(
+          DAEMON,
+          ["daemon", "--port", String(port)],
+          { env: daemonEnv(home) },
+          path.join(dir, "daemon.log"),
+        ),
+      );
+      const session = `ux-r${round}-${id}`;
+      const browserDir = path.join(BROWSER_DIR, session);
+      fs.rmSync(browserDir, { recursive: true, force: true });
+      browserConfig(browserDir);
+      testers.push({
+        id,
+        browserDir,
+        port,
+        pid,
+        project,
+        session,
+        token,
+        url: `${gui}?daemon=${port}&token=${token}`,
+      });
+    }
+    for (const t of testers) await waitFor(`http://127.0.0.1:${t.port}/api/health`, `daemon ${t.id}`);
+    const data = { round, base, gui, guiPid, testers };
+    fs.writeFileSync(path.join(base, "env.json"), JSON.stringify(data, null, 2));
+    return data;
+  });
   console.log(JSON.stringify(env, null, 2));
 }
 
-function down() {
+function down(round, base) {
   const file = path.join(base, "env.json");
   if (!fs.existsSync(file))
     return console.log(`nothing to stop for round ${round}`);
@@ -204,5 +243,18 @@ function down() {
   );
 }
 
-if (cmd === "up") await up();
-else down();
+const isMain =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+
+if (isMain) {
+  const [cmd, roundArg, countArg] = process.argv.slice(2);
+  if (!["up", "down"].includes(cmd) || !roundArg) {
+    console.error("usage: node ux/env.mjs up|down <round> [count]");
+    process.exit(2);
+  }
+  const round = String(roundArg).padStart(2, "0");
+  const base = path.join(os.tmpdir(), "quattro-ux", `r${round}`);
+  if (cmd === "up") await up(round, base, countArg);
+  else down(round, base);
+}
