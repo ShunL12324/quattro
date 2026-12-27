@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { type StatsRange } from "../../lib/api";
 import {
   addUsage,
   buildAxisTicks,
@@ -15,7 +16,6 @@ import {
   zeroUsage,
 } from "./math";
 import { getMockStats } from "./mockData";
-import { type StatsRange } from "./types";
 
 describe("stats math", () => {
   it("keeps new tokens and cache_read strictly separate", () => {
