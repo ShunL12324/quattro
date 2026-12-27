@@ -1389,7 +1389,7 @@ async fn still_going(
 ) -> bool {
     let since = progress.last_seen();
     let going = path.as_deref().is_some_and(|p| written_since(&p.with_extension("").join("subagents"), since))
-        || ((in_shell || !seen.open_tools.is_empty()) && command_running(ctx.member).await);
+        || ((in_shell || !seen.open_tools.is_empty()) && command_running(ctx.home, ctx.member).await);
     if going {
         progress.saw();
     }

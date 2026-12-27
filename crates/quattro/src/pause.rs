@@ -254,7 +254,7 @@ fn end_started(app: &App, members: &[Member]) -> Vec<(Member, Vec<String>)> {
         .iter()
         .map(|m| (m.clone(), crate::heavy::end_of(&app.cfg.home, &m.group_id.to_string(), &m.name)))
         .collect();
-    let procs = crate::leftovers::processes();
+    let procs = crate::leftovers::processes(&app.cfg.home);
     for (m, ended) in &mut out {
         let kept: Vec<(u32, u64)> = app
             .db()
@@ -450,5 +450,89 @@ mod tests {
         assert!(since(d.group).is_some() && since(thread).is_some() && since(other.id).is_none());
         pause(&d.app, None).unwrap();
         assert!(since(other.id).is_some());
+    }
+
+    /// A command a member's tool shell left running, with this environment.
+    fn left_running(env: &[(String, String)]) -> std::process::Child {
+        let (shell, args) =
+            if cfg!(windows) { ("cmd", ["/c", "ping -n 120 127.0.0.1"]) } else { ("sh", ["-c", "sleep 120; :"]) };
+        let mut c = std::process::Command::new(shell);
+        for k in ["QUATTRO_GROUP", "QUATTRO_MEMBER", "QUATTRO_HOME", crate::leftovers::ENV] {
+            c.env_remove(k);
+        }
+        c.args(args).envs(env.iter().cloned()).stdout(std::process::Stdio::null()).spawn().unwrap()
+    }
+
+    /// Two Quattros on one computer, with the same project number and member name: a pause and
+    /// `leftover stop` in one end nothing of the other, nor what cannot be told whose it is.
+    #[tokio::test]
+    async fn what_another_quattro_runs_is_left_alone() {
+        use crate::leftovers::{end_trees, processes, stop, to_end};
+        let (a, b) = (desk(), desk());
+        assert_eq!((a.group, &a.kai.name), (b.group, &b.kai.name));
+        let env_a = crate::scheduler::member_env(&a.app, a.group, &a.kai).await;
+        let env_b = crate::scheduler::member_env(&b.app, b.group, &b.kai).await;
+        let nobodys: Vec<_> =
+            env_a.iter().filter(|(k, _)| k != crate::leftovers::ENV && k != "QUATTRO_HOME").cloned().collect();
+        let mut others = [left_running(&env_b), left_running(&nobodys)];
+        let mut own: Vec<_> = (0..3).map(|_| left_running(&env_a)).collect();
+        // the command under each shell, once it runs
+        let under = |home: &Path, shell: u32| {
+            for _ in 0..100 {
+                let is = |p: &crate::leftovers::Proc| p.parent == Some(shell) && p.name != "conhost";
+                if let Some(p) = processes(home).into_iter().find(is) {
+                    return p.pid;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            panic!("the shell started nothing");
+        };
+        let theirs = under(b.home.path(), others[0].id());
+        let unknown = under(a.home.path(), others[1].id());
+        let mine: Vec<u32> = own.iter().map(|c| under(a.home.path(), c.id())).collect();
+
+        let left = |d: &Desk| -> Vec<u32> {
+            let found = to_end(&processes(d.home.path()), d.group, &[]);
+            found.get("kai").into_iter().flatten().map(|f| f.pid).collect()
+        };
+        let mut seen = left(&a);
+        seen.sort();
+        let mut expected = mine.clone();
+        expected.sort();
+        let of_b = left(&b);
+
+        // `leftover stop`
+        let refused = [theirs, unknown].map(|pid| stop(a.home.path(), a.group, pid).is_err());
+        let one = stop(a.home.path(), a.group, mine[0]).unwrap_or(0);
+        let after_stop = left(&a).len();
+        // a member's turn ended by a pause: all it left
+        let ended = end_started(&a.app, std::slice::from_ref(&a.kai));
+        let after_member = left(&a).len();
+        // the project's pause, which works in the background
+        own.push(left_running(&env_a));
+        under(a.home.path(), own[3].id());
+        pause(&a.app, Some(a.group)).unwrap();
+        let mut gone = false;
+        for _ in 0..100 {
+            gone = own[3].try_wait().unwrap().is_some();
+            if gone {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let live = [theirs, unknown].map(|pid| processes(a.home.path()).iter().any(|p| p.pid == pid));
+
+        let shells: Vec<u32> = others.iter().chain(&own).map(|c| c.id()).collect();
+        end_trees(&processes(a.home.path()), &shells);
+        for c in others.iter_mut().chain(&mut own) {
+            let _ = c.wait();
+        }
+        assert_eq!(seen, expected, "its own, and only its own");
+        assert_eq!(of_b, [theirs]);
+        assert_eq!(refused, [true, true]);
+        assert_eq!((one, after_stop), (1, 2));
+        assert_eq!((ended[0].1.len(), after_member), (2, 0));
+        assert!(gone, "the project's pause ends its own");
+        assert_eq!(live, [true, true], "the other Quattro's, and the unknown one, still run");
     }
 }

@@ -595,6 +595,7 @@ async fn member_env(app: &crate::app::App) -> Vec<(String, String)> {
         p("QUATTRO_GROUP", "<group id>"),
         p("QUATTRO_MEMBER", "<member>"),
         p("QUATTRO_HOME", &app.cfg.home.to_string_lossy()),
+        p(crate::leftovers::ENV, &crate::leftovers::owner(&app.cfg.home)),
         p(crate::auth::ENV, &app.cfg.token),
         p("TEMP", "<member temp folder>"),
         p("TMP", "<member temp folder>"),
