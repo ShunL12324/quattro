@@ -523,13 +523,33 @@ impl Progress {
     }
 }
 
+/// Every process, with whose it is. `sessions`: the Claude sessions of members, for what macOS
+/// hides ([`crate::leftovers::adopt`]).
+pub(crate) fn processes(home: &Path, sessions: &[(String, (i64, String))]) -> Vec<crate::leftovers::Proc> {
+    let mut procs = crate::leftovers::processes(home);
+    if cfg!(target_os = "macos") {
+        let ids: Vec<String> = sessions.iter().map(|(id, _)| id.clone()).collect();
+        let running: Vec<_> = claude::running(&ids)
+            .into_iter()
+            .filter_map(|(id, pid, start)| {
+                let tag = sessions.iter().find(|s| s.0 == id)?.1.clone();
+                Some(crate::leftovers::Session { pid, start, tag })
+            })
+            .collect();
+        crate::leftovers::adopt(&mut procs, &running);
+    }
+    procs
+}
+
 /// A tool command of the member still runs on this computer (a build, a test, a download, with
 /// everything it started): a quiet turn waiting on it is not stalled. Reads every process, so it is
 /// asked only once a turn has gone quiet.
-pub(crate) async fn command_running(home: &Path, member: &Member) -> bool {
+/// (`session`: a Claude member's, whose process its commands run under.)
+pub(crate) async fn command_running(home: &Path, member: &Member, session: Option<&str>) -> bool {
     let (home, group_id, name) = (home.to_path_buf(), member.group_id, member.name.clone());
+    let sessions: Vec<_> = session.map(|s| (s.to_string(), (group_id, name.clone()))).into_iter().collect();
     tokio::task::spawn_blocking(move || {
-        let procs = crate::leftovers::processes(&home);
+        let procs = processes(&home, &sessions);
         crate::leftovers::found_older(&procs, group_id, u64::MAX).contains_key(&name)
     })
     .await

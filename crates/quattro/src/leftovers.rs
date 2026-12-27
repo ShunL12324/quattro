@@ -9,7 +9,8 @@
 //! number and member names, so they also carry whose they are ([`ENV`]): the scan tags only this
 //! Quattro's. What the engine itself keeps for the session (its MCP servers, its shells)
 //! is not a leftover: a process counts only when a shell stands between it and the session, or
-//! when whatever started it is gone (it was detached).
+//! when whatever started it is gone (it was detached). macOS hides the environment of its own
+//! programs: whose those are, [`adopt`] tells.
 //!
 //! Quattro's own processes never count, nor what they keep, whoever's turn started them and
 //! whatever started them: the engines' sessions and the hosts they run in (`claude daemon run` and
@@ -73,6 +74,17 @@ pub struct Proc {
     /// Its environment could be read. Git Bash's own programs (a forked bash, its `sleep`) keep
     /// theirs where Windows does not show it, and another user's processes show none.
     pub env_known: bool,
+    /// Its process group, where the system has them: one command of a shell, or a whole tool shell.
+    pub group: Option<u32>,
+}
+
+/// A running engine session that only one member's tools are started by.
+#[derive(Clone, Debug)]
+pub struct Session {
+    pub pid: u32,
+    pub start: u64,
+    /// `(group id, member)`
+    pub tag: (i64, String),
 }
 
 /// A process a member left running.
@@ -202,9 +214,78 @@ pub fn processes(home: &Path) -> Vec<Proc> {
                 brief,
                 tag: tag_of(p.environ().iter().map(|e| e.to_string_lossy()), &ours),
                 env_known: !p.environ().is_empty(),
+                group: process_group(p.pid().as_u32()),
             }
         })
         .collect()
+}
+
+#[cfg(unix)]
+fn process_group(pid: u32) -> Option<u32> {
+    // SAFETY: `getpgid` takes a number and touches no memory of ours; -1 for a process that is gone.
+    #[allow(unsafe_code)]
+    let group = unsafe { libc::getpgid(pid as libc::pid_t) };
+    u32::try_from(group).ok()
+}
+
+#[cfg(not(unix))]
+fn process_group(_: u32) -> Option<u32> {
+    None
+}
+
+/// macOS shows nobody the environment of Apple's own programs (`sh`, `sleep`, `ssh`). They are a
+/// member's when that is certain some other way: a program of the member (its session, or one with
+/// its tag) started them and still runs, or they are in the process group of one whose shell has
+/// ended. What is left alone, detached from everything, stays unknown, and so is never ended.
+pub fn adopt(procs: &mut [Proc], sessions: &[Session]) {
+    let by_pid: HashMap<u32, usize> = procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
+    let started: Vec<_> = procs.iter().map(|p| starter_tag(p, procs, &by_pid, sessions)).collect();
+    for (p, tag) in procs.iter_mut().zip(started).filter(|(_, tag)| tag.is_some()) {
+        p.tag = tag;
+    }
+    let grouped: Vec<_> = procs.iter().map(|p| group_tag(p, procs, &by_pid)).collect();
+    for (p, tag) in procs.iter_mut().zip(grouped).filter(|(_, tag)| tag.is_some()) {
+        p.tag = tag;
+    }
+}
+
+fn is_unknown(p: &Proc) -> bool {
+    p.tag.is_none() && !p.env_known && p.pid > 1
+}
+
+/// Whose the nearest program above it is that tells.
+fn starter_tag(p: &Proc, procs: &[Proc], by_pid: &HashMap<u32, usize>, sessions: &[Session]) -> Option<(i64, String)> {
+    let mut at = p;
+    for _ in 0..64 {
+        if !is_unknown(at) {
+            return None;
+        }
+        let parent = at.parent.and_then(|pp| by_pid.get(&pp)).map(|i| &procs[*i]).filter(|a| a.start <= at.start)?;
+        if let Some(s) = sessions.iter().find(|s| (s.pid, s.start) == (parent.pid, parent.start)) {
+            return Some(s.tag.clone());
+        }
+        if parent.tag.is_some() {
+            // Claude's hosts and the Codex server work for several members: theirs says who came first
+            return parent.tag.clone().filter(|_| !is_own(parent) || parent.name == "agy");
+        }
+        at = parent;
+    }
+    None
+}
+
+/// Whose its process group is, when the shell that led it has ended and all in it that can be told
+/// are one member's.
+fn group_tag(p: &Proc, procs: &[Proc], by_pid: &HashMap<u32, usize>) -> Option<(i64, String)> {
+    let group = p.group.filter(|g| is_unknown(p) && !by_pid.contains_key(g))?;
+    let mut tag = None;
+    for other in procs.iter().filter(|o| o.group == Some(group) && !is_unknown(o)) {
+        let theirs = other.tag.as_ref().filter(|_| !is_own(other))?;
+        if tag.is_some_and(|t| t != theirs) {
+            return None;
+        }
+        tag = Some(theirs);
+    }
+    tag.cloned()
 }
 
 /// The processes of a group's members that are left behind (see the module docs), per member.
@@ -324,13 +405,12 @@ fn left_behind(p: &Proc, by_pid: &HashMap<u32, &Proc>) -> bool {
 
 /// Ends a process and everything it started (children first). Only a process of this group's
 /// members that started when it was seen: never anything else that took its pid since.
-pub fn stop(home: &Path, group_id: i64, pid: u32) -> anyhow::Result<usize> {
-    let procs = processes(home);
+pub fn stop(procs: &[Proc], group_id: i64, pid: u32) -> anyhow::Result<usize> {
     let target = procs
         .iter()
         .find(|p| p.pid == pid && p.tag.as_ref().is_some_and(|(g, _)| *g == group_id))
         .ok_or_else(|| anyhow::anyhow!("no process {pid} of this project's members is running"))?;
-    Ok(end_trees(&procs, &[(target.pid, target.start)]))
+    Ok(end_trees(procs, &[(target.pid, target.start)]))
 }
 
 // A ticket can survive its wrapper. Never follow a reused root into an unrelated tree.
@@ -403,7 +483,57 @@ mod tests {
             brief: name.into(),
             tag: tag.map(|m| (2, m.to_string())),
             env_known: true,
+            group: None,
         }
+    }
+
+    /// Apple's own programs on a Mac show no environment.
+    #[test]
+    fn what_shows_no_environment_is_known_by_its_starter_or_its_group() {
+        let hidden = |pid, parent, start, name, group| Proc {
+            env_known: false,
+            group: Some(group),
+            ..p(pid, parent, start, name, None)
+        };
+        let grouped = |p: Proc, group| Proc { group: Some(group), ..p };
+        let mut procs = vec![
+            hidden(1, 0, 1, "launchd", 1),
+            p(20, 1, 200, "claude", Some("iris")), // a host that iris came to first …
+            p(21, 20, 210, "claude", None),        // … and kai's session under it
+            hidden(22, 21, 220, "zsh", 22),
+            hidden(23, 22, 230, "sleep", 22),
+            hidden(24, 20, 240, "zsh", 24), // under the host itself: whose?
+            // detached, their shell (30, 40, 50) gone
+            grouped(p(31, 1, 310, "node", Some("kai")), 30),
+            hidden(32, 1, 311, "sleep", 30),
+            hidden(41, 1, 410, "sleep", 40),                 // alone in its group
+            grouped(p(51, 1, 510, "node", Some("kai")), 50), // with a stranger in it
+            grouped(p(52, 1, 511, "node", None), 50),
+            hidden(53, 1, 512, "sleep", 50),
+            // a terminal job that leads its group itself
+            hidden(60, 1, 600, "make", 60),
+            grouped(p(61, 60, 610, "node", Some("kai")), 60),
+            // the boss's own
+            p(70, 1, 700, "iterm2", None),
+            hidden(71, 70, 710, "zsh", 71),
+            hidden(72, 71, 720, "sleep", 72),
+            // under a tagged program; a reused parent pid
+            p(80, 1, 800, "node", Some("kai")),
+            hidden(81, 80, 810, "ssh", 80),
+            hidden(82, 80, 790, "ssh", 82),
+        ];
+        let session = |start| Session { pid: 21, start, tag: (2, "kai".into()) };
+        let known = |procs: &[Proc]| -> Vec<u32> {
+            procs.iter().filter(|p| !p.env_known && p.tag == Some((2, "kai".into()))).map(|p| p.pid).collect()
+        };
+        let mut stale = procs.clone();
+        adopt(&mut stale, &[session(99)]); // the session's pid is another process now
+        assert_eq!(known(&stale), [32, 81]);
+        adopt(&mut procs, &[session(210)]);
+        assert_eq!(known(&procs), [22, 23, 32, 81]);
+        assert!(procs.iter().all(|p| p.env_known || p.tag.as_ref().is_none_or(|t| t.1 == "kai")));
+        let left: Vec<u32> = found(&procs, 2, 1000)["kai"].iter().map(|f| f.pid).collect();
+        assert_eq!(left, [23, 31, 32, 51, 61, 80, 81]);
     }
 
     /// What a pause ends: the topmost of each, with nothing of what is marked "keep".
