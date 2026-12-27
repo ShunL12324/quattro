@@ -16,7 +16,7 @@ pub(super) fn live(session: &str) -> Option<Live> {
     let dir = config_dir().join("sessions");
     for entry in std::fs::read_dir(&dir).ok()?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.ends_with(".json") || !name.trim_end_matches(".json").chars().all(|c| c.is_ascii_digit()) {
+        if !name.strip_suffix(".json").is_some_and(|pid| pid.chars().all(|c| c.is_ascii_digit())) {
             continue;
         }
         let Some(v) = std::fs::read_to_string(entry.path()).ok().and_then(|t| parse_json(&t)) else { continue };
@@ -62,14 +62,14 @@ pub(super) fn process_alive(pid: u64) -> bool {
     #[cfg(windows)]
     {
         use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-        let pid = Pid::from(pid as usize);
+        let Ok(pid) = usize::try_from(pid).map(Pid::from) else { return false };
         let mut sys = System::new();
         sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing());
         sys.process(pid).is_some()
     }
     #[cfg(not(windows))]
     {
-        std::process::Command::new("kill").args(["-0", &pid.to_string()]).status().is_ok_and(|s| s.success())
+        crate::start::blocking("kill").args(["-0", &pid.to_string()]).status().is_ok_and(|s| s.success())
     }
 }
 

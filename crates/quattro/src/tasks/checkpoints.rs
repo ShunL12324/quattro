@@ -18,19 +18,20 @@ const SHORT_GOAL: usize = 200;
 /// Where each line of a text is, without its line end; not those in code blocks.
 fn lines(text: &str) -> Vec<Range<usize>> {
     let mut out = vec![];
-    let mut fence: Option<&str> = None;
+    let mut fence: Option<(char, usize)> = None;
     let mut at = 0;
     for whole in text.split_inclusive('\n') {
         let line = whole.trim_end_matches(['\r', '\n']);
         let (from, t) = (at, line.trim_start());
         at += whole.len();
         let mark = t.chars().next().filter(|c| "`~".contains(*c));
-        let run = mark.map_or(0, |c| t.len() - t.trim_start_matches(c).len());
+        let rest = mark.map_or(t, |c| t.trim_start_matches(c));
+        let run = t.len() - rest.len();
         match fence {
             // (closed by a line of the same mark, at least as many)
-            Some(open) if t.starts_with(open) && t[run..].trim().is_empty() => fence = None,
+            Some((c, long)) if mark == Some(c) && run >= long && rest.trim().is_empty() => fence = None,
             Some(_) => {}
-            None if run >= 3 => fence = Some(&t[..run]),
+            None if run >= 3 => fence = mark.map(|c| (c, run)),
             None => out.push(from..from + line.len()),
         }
     }
@@ -40,15 +41,14 @@ fn lines(text: &str) -> Vec<Range<usize>> {
 /// A checkpoint's line: where its mark (` ` or `x`) is in the text, whether it is met, what it says.
 fn boxes(text: &str) -> Vec<(usize, bool, &str)> {
     let of = |r: Range<usize>| {
-        let line = &text[r.clone()];
+        let line = text.get(r.clone())?;
         let t = line.trim_start();
         let rest = ["- [", "* [", "+ ["].iter().find_map(|b| t.strip_prefix(b))?;
-        let done = match rest.as_bytes().first()? {
-            b' ' => false,
-            b'x' | b'X' => true,
-            _ => return None,
+        let (done, after) = match rest.strip_prefix(' ') {
+            Some(after) => (false, after),
+            None => (true, rest.strip_prefix(['x', 'X'])?),
         };
-        let says = rest[1..].strip_prefix(']').filter(|s| s.starts_with([' ', '\t']))?.trim();
+        let says = after.strip_prefix(']').filter(|s| s.starts_with([' ', '\t']))?.trim();
         (!says.is_empty()).then_some((r.end - rest.len(), done, says))
     };
     lines(text).into_iter().filter_map(of).collect()
@@ -57,7 +57,7 @@ fn boxes(text: &str) -> Vec<(usize, bool, &str)> {
 /// The first `Outcome: …` line of a text.
 pub fn outcome(text: &str) -> Option<String> {
     lines(text).into_iter().find_map(|r| {
-        let line = text[r].replace("**", "");
+        let line = text.get(r)?.replace("**", "");
         let (label, says) = line.split_once(':')?;
         let says = says.trim();
         (label.trim().eq_ignore_ascii_case("outcome") && !says.is_empty()).then(|| says.to_string())
@@ -157,9 +157,10 @@ fn with(text: &str, says: &str) -> String {
         let text = text.trim_end();
         return format!("{text}{}- [ ] {says}", if text.is_empty() { "" } else { "\n\n" });
     };
-    let own = &text[line.clone()];
-    let indent = &own[..own.len() - own.trim_start().len()];
-    format!("{}\n{indent}- [ ] {says}{}", &text[..line.end], &text[line.end..])
+    let (before, after) = text.split_at(line.end);
+    let own = before.rsplit('\n').next().unwrap_or_default();
+    let indent = own.strip_suffix(own.trim_start()).unwrap_or_default();
+    format!("{before}\n{indent}- [ ] {says}{after}")
 }
 
 #[cfg(test)]

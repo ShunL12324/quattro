@@ -642,7 +642,7 @@ mod tests {
         s.conn.execute("UPDATE cards SET status = 'done' WHERE id = ?", [done.0.id]).unwrap();
         let light = s.cards_light(g.id).unwrap();
         assert_eq!(
-            light.iter().map(|c| (&c.body[..], c.body_left_out)).collect::<Vec<_>>(),
+            light.iter().map(|c| (c.body.as_str(), c.body_left_out)).collect::<Vec<_>>(),
             [("the plan", false), ("", true)]
         );
         assert_eq!((light[0].id, s.card(g.id, done.0.id).unwrap().body.as_str()), (open.0.id, STORY));
