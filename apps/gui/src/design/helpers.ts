@@ -11,11 +11,11 @@ import { figureFor, headOf } from "./figures";
 export type Lib = { [k: string]: (...a: never[]) => string } & Record<string, unknown>;
 export const lib = (name: string) => (window as unknown as Record<string, Lib>)[name];
 
-export interface Avatars {
+export type Avatars = {
   assign: (id: string, o: { lead?: boolean; taken?: string[] }) => { form: string };
   portrait: (form: string) => string;
   pulsePhase: (name: string) => number;
-}
+};
 export const avatars = () => lib("QAvatars") as unknown as Avatars;
 
 export function iconMotion(svg: Element | null | undefined, on: boolean) {
@@ -68,7 +68,7 @@ export function useForms(members: Seat[]): Record<string, string> {
     return g ? projectOf(g) : members[0]?.group_id;
   });
   const key = JSON.stringify(
-    members.map((m): Seat => ({ id: m.id, group_id: team, name: m.name, is_lead: m.is_lead, figure: m.figure })),
+    members.map((m): Seat => ({ id: m.id, group_id: team!, name: m.name, is_lead: m.is_lead, figure: m.figure })),
   );
   return useMemo(() => formsFor(JSON.parse(key) as Seat[]), [key]);
 }
