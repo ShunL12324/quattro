@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Message } from "../../lib/api";
-import { buildRows, estimateRow, exchanges, rowHas } from "./rows";
+import { betweenMembers, buildRows, estimateRow, exchanges, foldsAway, rowHas } from "./rows";
 
 let next = 1;
 const msg = (over: Partial<Message> & { at: string }): Message =>
@@ -93,5 +93,31 @@ describe("buildRows", () => {
     const hMax = estimateRow(row, 600, 20);
     expect(hMin).toBeLessThan(hDef);
     expect(hMax).toBeGreaterThan(hDef);
+  });
+
+  it("handles all four message kinds consistently for folding and height estimates", () => {
+    const chat = msg({ at: "2026-12-15T10:00:00", sender: "kai", mentions: ["mira"], kind: "chat" });
+    const ask = msg({ at: "2026-12-15T10:01:00", sender: "kai", mentions: ["mira"], kind: "ask" });
+    const sys = event("2026-12-15T10:02:00");
+    const aside = msg({ at: "2026-12-15T10:03:00", sender: "kai", mentions: ["mira"], kind: "aside" });
+
+    expect(betweenMembers(chat, NAMES)).toBe(true);
+    expect(foldsAway(chat, NAMES)).toBe(true);
+    expect(betweenMembers(ask, NAMES)).toBe(false);
+    expect(foldsAway(ask, NAMES)).toBe(false);
+    expect(betweenMembers(sys, NAMES)).toBe(false);
+    expect(betweenMembers(aside, NAMES)).toBe(false);
+
+    // An ask stays its own message row even when mentioning a teammate, and reserves decision space.
+    const rows = buildRows([chat, ask, sys, aside], NAMES);
+    expect(rows.map((r) => r.kind)).toEqual(["day", "talk", "message", "message", "asides"]);
+    const [, chatRow] = buildRows([msg({ at: "2026-12-15T10:00:00", sender: "kai", text: "Pick one" })], NAMES);
+    const [, askRow] = buildRows(
+      [msg({ at: "2026-12-15T10:00:00", sender: "kai", kind: "ask", text: "Pick one" })],
+      NAMES,
+    );
+    const [, sysRow] = buildRows([sys], NAMES);
+    expect(estimateRow(askRow, 600)).toBe(estimateRow(chatRow, 600) + 220);
+    expect(estimateRow(sysRow, 600)).toBe(24 + 28);
   });
 });

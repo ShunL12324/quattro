@@ -44,6 +44,19 @@ describe("collectGroupMedia", () => {
         attachments: ["/proj/raw.mov"],
         created_at: "2026-12-20T12:02:00Z",
       }),
+      msg(4, {
+        sender: "iris",
+        kind: "aside",
+        text: "![aside](attachment:aside.png)",
+        attachments: ["/proj/aside.mp4"],
+        created_at: "2026-12-20T12:03:00Z",
+      }),
+      msg(5, {
+        sender: "lead",
+        kind: "ask",
+        text: "Approve ![mock](attachment:20261220-120400000-mock.png)",
+        created_at: "2026-12-20T12:04:00Z",
+      }),
     ];
 
     const media = collectGroupMedia(messages, api, 1, "/proj");
@@ -53,6 +66,7 @@ describe("collectGroupMedia", () => {
       { key: chatAttachmentKey(2, "/proj/intro.mp4"), kind: "video", name: "intro.mp4", sender: "iris" },
       { key: chatInlineKey(3, "20261220-120200000-clip.webm"), kind: "video", name: "clip", sender: "boss" },
       { key: chatAttachmentKey(3, "/proj/raw.mov"), kind: "video", name: "raw.mov", sender: "boss" },
+      { key: chatInlineKey(5, "20261220-120400000-mock.png"), kind: "image", name: "mock", sender: "lead" },
     ]);
   });
 });

@@ -110,6 +110,16 @@ describe("linkDecisionAnswers", () => {
     expect(replies.has(10)).toBe(false);
     expect(replies.has(12)).toBe(false);
   });
+
+  it("ignores system notices when closing open decisions with plain boss messages", () => {
+    const list = [
+      askMsg(10, "lead", "Ship today?"),
+      msg({ id: 11, sender: "boss", kind: "system", text: "System notice" }),
+      msg({ id: 12, sender: "boss", kind: "chat", text: "Yes, ship now." }),
+    ];
+    const { replies } = linkDecisionAnswers(list, lookup(list));
+    expect(replies.get(10)).toBe("Yes, ship now.");
+  });
 });
 
 describe("Decision folded row", () => {
