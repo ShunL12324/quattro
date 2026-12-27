@@ -9,9 +9,9 @@ import { useTranslation } from "react-i18next";
 import { Icon, LogoMark, Wordmark } from "../design";
 import { iconMotion } from "../design/helpers";
 import { inTauri } from "../lib/api";
+import { isMac, win } from "../lib/platform";
 import { actions, useStore } from "../lib/store";
 import { tip } from "../ui/tooltip";
-import { isMac, win } from "./platform";
 
 const macLights = inTauri && isMac;
 /** Space between the last traffic light and the brand. */

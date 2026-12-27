@@ -1,10 +1,10 @@
 // The right-click menu of a file a message carries: an attachment under it (chip or image sheet) or a
 // file linked in its text (`[name](attachment:…)`). One list for both, so they offer the same things.
-import { isMac } from "../../app/platform";
 import i18n from "../../i18n";
 import { type Api, errorText, inTauri, isRemote } from "../../lib/api";
 import { fileName } from "../../lib/format";
 import { saveToLibrary } from "../../lib/library";
+import { isMac } from "../../lib/platform";
 import { reveal } from "../../lib/reveal";
 import { actions } from "../../lib/store";
 import { type Action } from "../../ui/Actions";

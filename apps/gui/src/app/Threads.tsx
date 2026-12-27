@@ -11,6 +11,7 @@ import { useLastRun } from "../features/runs/format";
 import { ApiError, errorText, type Group } from "../lib/api";
 import { goTo } from "../lib/focus";
 import { fullTime, plain, runError, shortWhen, shownName } from "../lib/format";
+import { isMac } from "../lib/platform";
 import { prepares } from "../lib/prepare";
 import { actions, getState, useStore, useTeam } from "../lib/store";
 import {
@@ -38,7 +39,6 @@ import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 import { FinishedThreads } from "./FinishedThreads";
 import { folderActions } from "./folderActions";
 import { HeadquartersCard } from "./Headquarters";
-import { isMac } from "./platform";
 
 /** What `thread_unfinished` says is still open in a thread. */
 interface Unfinished {

@@ -10,10 +10,10 @@ import { ChatFindBar } from "../features/chat/ChatFindBar";
 import type { Message } from "../lib/api";
 import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
+import { isMac } from "../lib/platform";
 import { actions, EMPTY, getState, useStore } from "../lib/store";
 import { mainOf } from "../lib/threads";
 import { tip } from "../ui/tooltip";
-import { isMac } from "./platform";
 import { HostLabel } from "./Rail";
 import { ChatMenu, ThreadHeading } from "./Threads";
 
