@@ -1,4 +1,5 @@
 import { reduced } from "../design/motion";
+import { closePages } from "../features/panel/pages";
 import { errorText } from "./api";
 import { actions, getState } from "./store";
 
@@ -49,14 +50,37 @@ export async function focusChatMessage(groupId: number, id: number, behavior: Sc
   return row;
 }
 
+let jumpSeq = 0;
+
+function closeDetailPages(): boolean {
+  const closedPage = closePages();
+  const hadTask = getState().taskDetail !== null;
+  if (hadTask) actions.closeTask();
+  return closedPage || hadTask;
+}
+
+const nextFrame = () =>
+  new Promise<void>((resolve) =>
+    typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => resolve()) : setTimeout(resolve, 0),
+  );
+
 /** Opens a chat, at a message of it if one is named. */
 export async function goTo(groupId: number, message: number | null = null) {
-  if (getState().active !== groupId) await actions.open(groupId);
-  if (message !== null) await jumpToMessage(groupId, message);
+  const seq = ++jumpSeq;
+  const closed = closeDetailPages();
+  const switched = getState().active !== groupId;
+  if (switched) await actions.open(groupId);
+  if (seq !== jumpSeq || getState().active !== groupId) return;
+  if (message !== null) await jumpToMessage(groupId, message, closed || switched);
 }
 
 /** Loads the chat back to a message if needed, then brings it to the middle and flashes it. */
-export async function jumpToMessage(groupId: number, id: number) {
+export async function jumpToMessage(groupId: number, id: number, wait = false) {
+  const seq = ++jumpSeq;
+  const closed = closeDetailPages();
+  // Let closing detail pages and dialogs unmount so the chat is visible before scrolling and focusing it.
+  if (closed || wait || document.querySelector("dialog[open]")) await nextFrame();
+  if (seq !== jumpSeq || getState().active !== groupId) return;
   const target = await focusChatMessage(groupId, id, reduced() ? "instant" : "smooth");
   if (target) {
     target.classList.remove("flash");
