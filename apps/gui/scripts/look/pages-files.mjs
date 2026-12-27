@@ -444,7 +444,21 @@ export const FILES_SCREENS = [
   file("files document", {}, "README"),
   file("files picture", {}, "checkout.svg"),
   file("files video", {}, "opening.mp4"),
-  file("files pdf", {}, "price-list"),
+  // as in the app itself: the browser has no way to open a file of this computer, so it shows no button
+  screen("files pdf", {}, async (w) => {
+    await w.page.addInitScript(() => {
+      window.__TAURI_INTERNALS__ = {
+        metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+        invoke: async (cmd) => (cmd === "ensure_daemon" ? { url: "http://127.0.0.1:1", token: "none" } : null),
+        transformCallback: () => 1,
+      };
+    });
+    await w.page.reload();
+    await w.run(1.2);
+    await given(w);
+    await open(w, "Files");
+    await w.click(row(w, "price-list"));
+  }),
   file("files one loading", { "/file": "wait" }, "README"),
   file("files one failed", { "/file": "fail" }, "README"),
   screen("knowledge list", {}, (w) => open(w, "Knowledge")),
