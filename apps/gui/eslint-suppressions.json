@@ -126,16 +126,7 @@
     }
   },
   "src/app/Settings.tsx": {
-    "@eslint-react/dom-no-dangerously-set-innerhtml": {
-      "count": 1
-    },
     "jsx-a11y-x/interactive-supports-focus": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -167,6 +158,11 @@
   "src/app/TitleBar.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 5
+    }
+  },
+  "src/app/settings/ChannelsSection.tsx": {
+    "@eslint-react/dom-no-dangerously-set-innerhtml": {
+      "count": 1
     }
   },
   "src/design/helpers.ts": {
