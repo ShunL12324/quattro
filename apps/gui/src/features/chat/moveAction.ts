@@ -2,10 +2,10 @@
 import i18n from "../../i18n";
 import { errorText, groupRef, type Message, sibling } from "../../lib/api";
 import { actions, getState } from "../../lib/store";
-import { arrange, projectOf, threadsOf, threadTasks, threadTitle } from "../../lib/threads";
+import { latestFirst, projectOf, threadsOf, threadTasks, threadTitle } from "../../lib/threads";
 import { type Action } from "../../ui/Actions";
 
-/** Threads the menu offers: the first ones of the list's order. */
+/** Threads the menu offers: those with the latest messages. */
 const OFFERED = 12;
 
 /** Moves the message (one already moved comes back first); `thread` null: into a new one. */
@@ -27,10 +27,9 @@ export function moveTargets(groupId: number, m: Message): Action[] {
   const open = threadsOf(groups, projectOf(here)).filter(
     (g) => !g.draft && !g.closed_at && g.id !== groupId && g.id !== there,
   );
-  const byId = new Map(open.map((g) => [g.id, g]));
-  const threads: Action[] = arrange(open)
+  const threads: Action[] = latestFirst(open)
     .slice(0, OFFERED)
-    .map(({ id }) => ({ id: String(id), label: threadTitle(byId.get(id)!), icon: "chat", onSelect: run(id) }));
+    .map((g) => ({ id: String(g.id), label: threadTitle(g), icon: "chat", onSelect: run(g.id) }));
   return [
     ...threads,
     {

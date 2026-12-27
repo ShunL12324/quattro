@@ -213,7 +213,12 @@ async function mac() {
   show("notarization ticket", soft("xcrun", "stapler", "validate", app));
   for (const marked of [true, false]) {
     tell(`\n## Opened ${marked ? "as downloaded" : "after the user agreed (mark removed)"}`);
-    if (!marked) run("xattr", "-dr", "com.apple.quarantine", app);
+    if (!marked) {
+      // the first start still waits behind the question, and another one would only join it
+      for (const name of ["quattro-app", "open", "CoreServicesUIAgent"]) soft("pkill", "-9", "-x", name);
+      await until(() => soft("pgrep", "-x", "quattro-app").startsWith("(failed)"), 10_000);
+      run("xattr", "-dr", "com.apple.quarantine", app);
+    }
     spawn("open", [app], { stdio: "ignore" });
     await sleep(12_000);
     picture(`mac-${marked ? "1-marked" : "2-open"}`);
@@ -221,7 +226,6 @@ async function mac() {
     if (up || !marked) check("the app and its background service run", !!up);
     else tell("- macOS asks first, see the picture");
     if (up) break;
-    soft("pkill", "-x", "CoreServicesUIAgent");
   }
   await sleep(8000);
   picture("mac-3-running");
