@@ -33,7 +33,7 @@ const sheet = (width, title, below = "") => `<style>
   </style>
   <div class="head"><span>${html(names[0])}</span><span>${html(title)}</span><span>${html(names[1])}</span></div>${below}`;
 
-const browser = await launchBrowser({ channel: "chrome", headless: true });
+const browser = await launchBrowser({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 2 * 1440 + GAP, height: HEAD } });
   const draw = async (width, title, below, file) => {
