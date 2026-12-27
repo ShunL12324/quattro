@@ -9,7 +9,8 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::channel::{Auth, LoginStep};
-use super::{can_push, flush, lock, spawn_poller};
+use super::outbox::{can_push, flush};
+use super::{lock, spawn_poller};
 use crate::app::App;
 use crate::model::{Event, Group};
 
