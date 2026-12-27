@@ -20,13 +20,13 @@ pub struct Cut {
 
 impl Store {
     /// Pauses a project (0: everything); one paused already stays paused since then.
-    pub fn pause(&self, project: i64) -> Result<()> {
-        self.conn.execute("INSERT OR IGNORE INTO pauses (project, since) VALUES (?, ?)", params![project, now()])?;
+    pub fn pause(&self, project_id: i64) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO pauses (project, since) VALUES (?, ?)", params![project_id, now()])?;
         Ok(())
     }
 
-    pub fn unpause(&self, project: i64) -> Result<()> {
-        self.conn.execute("DELETE FROM pauses WHERE project = ?", [project])?;
+    pub fn unpause(&self, project_id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM pauses WHERE project = ?", [project_id])?;
         Ok(())
     }
 

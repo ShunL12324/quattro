@@ -91,7 +91,7 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
     let cards = db.cards_light(g.id)?;
     let mut p = Page { text: format!("## Right now ({})\n", chrono::Local::now().format("%H:%M")), all };
     let start = p.text.len();
-    let at_work = db.at_work(g.project.unwrap_or(g.id))?;
+    let at_work = db.at_work(g.project_id.unwrap_or(g.id))?;
     // (the reader's own turn here is no news to it)
     let mine = |w: &crate::store::AtWork| w.group == g.id && w.member == me.name;
 
@@ -101,7 +101,7 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
     let long = long(&mut spent.iter().filter(|s| s.done).map(|s| s.minutes).collect::<Vec<_>>());
     let spent: HashMap<i64, i64> = spent.iter().filter(|s| !s.done).map(|s| (s.card, s.minutes)).collect();
     // an owner has its own thread in full and the others in a line; the main chat has them all
-    let here = at_work.iter().filter(|w| !mine(w) && (g.project.is_none() || w.group == g.id));
+    let here = at_work.iter().filter(|w| !mine(w) && (g.project_id.is_none() || w.group == g.id));
     let lines = here.map(|w| {
         let mut on = vec![];
         if let Some(t) = w.thread.as_ref().filter(|_| w.group != g.id) {
@@ -158,7 +158,7 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
             format!("{} ({}){behind}", card(c.id, &c.title), state(&c.assignee))
         })
         .collect();
-    let threads = if g.project.is_none() { db.work_told(g, me.is_lead)? } else { vec![] };
+    let threads = if g.project_id.is_none() { db.work_told(g, me.is_lead)? } else { vec![] };
     for (id, title, w) in threads.iter().filter(|(_, _, w)| w.state == "idle") {
         lines.push(format!(
             "thread #{id} {} ({}), nothing going on{}",
@@ -178,14 +178,14 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
     p.list("In progress, but nobody is at work on it", lines.collect());
 
     behind(&mut p, &cards);
-    if g.project.is_some() && me.is_lead {
+    if g.project_id.is_some() && me.is_lead {
         no_links(&mut p, &cards);
     }
     if all {
         // (a wake-up has them in a part of their own)
         p.list("Open threads", threads.iter().map(|(id, t, w)| crate::prompts::format_work(*id, t, w)).collect());
     }
-    if g.project.is_some() {
+    if g.project_id.is_some() {
         others(&mut p, db, g, &at_work)?;
     }
     if p.text.len() == start {
@@ -280,9 +280,9 @@ fn no_links(p: &mut Page, cards: &[Card]) {
 
 /// For who is in a thread: the project's other open threads, those with somebody at work first.
 fn others(p: &mut Page, db: &Store, g: &Group, at_work: &[crate::store::AtWork]) -> Result<()> {
-    let Some(project) = g.project else { return Ok(()) };
+    let Some(project_id) = g.project_id else { return Ok(()) };
     let mut open: Vec<(Vec<&str>, Group)> = db
-        .threads(project)?
+        .threads(project_id)?
         .into_iter()
         .filter(|t| t.id != g.id && t.closed_at.is_none())
         .map(|t| (at_work.iter().filter(|w| w.group == t.id).map(|w| w.member.as_str()).collect(), t))

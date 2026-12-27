@@ -184,8 +184,11 @@ impl App {
                 if lead.is_none_or(|l| l.name != sender) {
                     let who = lead.map_or("lead", |l| &l.name);
                     // (in a thread its owner asks)
-                    let what =
-                        if db.group(group_id)?.project.is_some() { "who answers for this thread" } else { "the lead" };
+                    let what = if db.group(group_id)?.project_id.is_some() {
+                        "who answers for this thread"
+                    } else {
+                        "the lead"
+                    };
                     bail!("only {who}, {what}, asks the boss for a decision; bring it to @{who}");
                 }
                 if !mentions.iter().any(|n| n == BOSS) {
@@ -373,8 +376,8 @@ impl App {
         let sender = format!("lead@{}", from["group"].as_str().unwrap_or("?"));
         let extra = MessageExtra { attachments, meta: Some(json!({ "from": from })), ..MessageExtra::default() };
         // (a thread where nobody works any more: its project's main chat takes it, so it is not lost)
-        let group_id = match self.project_of(group_id) {
-            Some(project) if self.db().check_open(group_id).is_err() => project,
+        let group_id = match self.parent_project_id(group_id) {
+            Some(project_id) if self.db().check_open(group_id).is_err() => project_id,
             _ => group_id,
         };
         let (msg, lead, revived) = self.db().receive_relay(group_id, &sender, text, &extra, receipt)?;

@@ -401,7 +401,7 @@ async fn find_target(app: &App, key: &str) -> Result<Option<(Target, bool)>, Str
     let key = key.trim().trim_start_matches('#');
     let db = app.db();
     let found = match key.parse::<i64>() {
-        Ok(id) => db.group(id).ok().filter(|g| g.project.is_none()),
+        Ok(id) => db.group(id).ok().filter(|g| g.project_id.is_none()),
         Err(_) => db.projects().unwrap_or_default().into_iter().find(|g| g.name == key),
     };
     Ok(found.map(|g| (Target::Here(g), false)))

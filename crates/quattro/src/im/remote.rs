@@ -32,7 +32,7 @@ use crate::store::{RemoteFocus, Who};
 
 /// `H.G`: what follows `/` to pick a group on a paired computer.
 pub fn key(f: &RemoteFocus) -> String {
-    format!("{}.{}", f.host, f.project.unwrap_or(f.group))
+    format!("{}.{}", f.host, f.project_id.unwrap_or(f.group))
 }
 
 pub fn parse_key(key: &str) -> Option<(i64, i64)> {
@@ -57,7 +57,7 @@ pub(super) fn focus_of(host: i64, computer: &str, g: &Value) -> Option<RemoteFoc
         group: g["id"].as_i64()?,
         name: g["name"].as_str()?.to_string(),
         computer: computer.to_string(),
-        project: g["project"].as_i64(),
+        project_id: g["project"].as_i64(),
         threads: g["threads"] == true,
         // (0.1.81 has threads and does not tell: main is called that there whenever they are on)
         split: g["split"].as_bool().unwrap_or(g["threads"] == true),

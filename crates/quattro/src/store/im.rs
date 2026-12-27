@@ -25,7 +25,7 @@ pub struct Said {
     pub who: Who,
     /// The paired computer the chat is on, 0 for this one.
     pub host: i64,
-    pub project: i64,
+    pub project_id: i64,
     pub group: i64,
     /// The message in that chat.
     pub message: Option<i64>,
@@ -46,7 +46,7 @@ impl Store {
     pub fn im_say(&self, channel: &str, s: &Said) -> Result<()> {
         self.conn.execute(
             "INSERT INTO im_said (channel, who, host, project, group_id, message_id, text, ext) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            params![channel, s.who as i64, s.host, s.project, s.group, s.message, s.text, s.ext],
+            params![channel, s.who as i64, s.host, s.project_id, s.group, s.message, s.text, s.ext],
         )?;
         self.conn.execute(
             "DELETE FROM im_said WHERE channel = ?1 AND id <=
@@ -76,7 +76,7 @@ impl Store {
                     _ => Who::Hub,
                 },
                 host: r.get("host")?,
-                project: r.get("project")?,
+                project_id: r.get("project")?,
                 group: r.get("group_id")?,
                 message: r.get("message_id")?,
                 text: r.get("text")?,
@@ -156,7 +156,7 @@ impl Store {
 
     /// Main and its threads.
     fn chats_of(&self, group_id: i64) -> Result<Vec<i64>> {
-        let project = self.group(group_id)?.project.unwrap_or(group_id);
-        Ok(std::iter::once(project).chain(self.threads(project)?.into_iter().map(|t| t.id)).collect())
+        let project_id = self.group(group_id)?.project_id.unwrap_or(group_id);
+        Ok(std::iter::once(project_id).chain(self.threads(project_id)?.into_iter().map(|t| t.id)).collect())
     }
 }

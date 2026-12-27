@@ -45,8 +45,8 @@ pub struct RemoteFocus {
     pub name: String,
     pub computer: String,
     /// The project of a thread; `None` when it is one itself.
-    #[serde(default)]
-    pub project: Option<i64>,
+    #[serde(rename = "project", default)]
+    pub project_id: Option<i64>,
     /// A project there can have threads (not on a computer with an older version).
     #[serde(default)]
     pub threads: bool,
@@ -62,9 +62,10 @@ pub struct RemoteFocus {
 impl Store {
     /// Puts the group on an IM channel (or none), its threads with it: it leaves any other channel
     /// it was on.
-    pub fn set_group_channel(&self, id: i64, channel: Option<&str>) -> Result<Group> {
-        self.conn.execute("UPDATE groups SET im_channel = ?1 WHERE id = ?2 OR project = ?2", params![channel, id])?;
-        self.group(id)
+    pub fn set_group_channel(&self, project_id: i64, channel: Option<&str>) -> Result<Group> {
+        self.conn
+            .execute("UPDATE groups SET im_channel = ?1 WHERE id = ?2 OR project = ?2", params![channel, project_id])?;
+        self.group(project_id)
     }
 
     /// The groups on an IM channel, by id (the boss writes to a group; a thread only pushes there).

@@ -201,7 +201,7 @@ fn register(
             stop: turn.stop.clone(),
             run_id: turn.run.id,
             group: turn.group.id,
-            project: turn.group.project.unwrap_or(turn.group.id),
+            project_id: turn.group.project_id.unwrap_or(turn.group.id),
             begun: (!there && turn.adopt.is_none()).then(Instant::now),
             input,
             hooks: hooks_tx,
@@ -459,11 +459,11 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     })();
     match settled {
         Ok((run, None)) => {
-            app.changes.turn_ended(app.main_of(t.group.id));
+            app.changes.turn_ended(app.project_main_chat_id(t.group.id));
             app.emit(Event::Run { group_id: t.group.id, run });
         }
         Ok((run, Some(m))) => {
-            app.changes.turn_ended(app.main_of(t.group.id));
+            app.changes.turn_ended(app.project_main_chat_id(t.group.id));
             app.emit(Event::Run { group_id: t.group.id, run: run.clone() });
             app.emit_member(&m);
             // it asked to reload: woken to go on (its next turn reloads); a turn that did not end

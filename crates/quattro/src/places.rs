@@ -91,16 +91,16 @@ impl Load {
     fn of(app: &App) -> Self {
         let mut l = Self { free: free(app), turns: 0, growing: 0.0, threads: HashMap::new(), projects: HashMap::new() };
         for h in app.running.lock().unwrap_or_else(PoisonError::into_inner).values() {
-            l.add(h.group, h.project, h.begun.map_or(0.0, |at| still_to_take(at.elapsed())));
+            l.add(h.group, h.project_id, h.begun.map_or(0.0, |at| still_to_take(at.elapsed())));
         }
         l
     }
 
-    fn add(&mut self, group: i64, project: i64, growing: f64) {
+    fn add(&mut self, group: i64, project_id: i64, growing: f64) {
         self.turns += 1;
         self.growing += growing;
         *self.threads.entry(group).or_default() += 1;
-        *self.projects.entry(project).or_default() += 1;
+        *self.projects.entry(project_id).or_default() += 1;
     }
 
     fn fits(&self, more: f64) -> bool {
@@ -133,7 +133,7 @@ pub fn short(app: &App) -> bool {
 /// A member with messages, and what decides when it is its turn.
 struct Next {
     member: Member,
-    project: i64,
+    project_id: i64,
     /// The boss wrote to it.
     boss: bool,
     /// The oldest message that waits.
@@ -155,7 +155,7 @@ pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> R
         let (boss, first) = db.wakes(member.id)?;
         drop(db);
         let live = app.idle.lock().unwrap_or_else(PoisonError::into_inner).get(&member.id).is_some_and(|i| i.live);
-        next.push(Next { project: g.project.unwrap_or(g.id), boss, first, live, member });
+        next.push(Next { project_id: g.project_id.unwrap_or(g.id), boss, first, live, member });
     }
     let mut load = Load::of(app);
     let mut held = HashMap::new();
@@ -174,7 +174,7 @@ pub fn give(app: &App, members: Vec<Member>, mut begin: impl FnMut(&Member) -> R
                 eprintln!("quattro: starting a turn of {}: {e:#}", n.member.name);
                 continue;
             }
-            load.add(n.member.group_id, n.project, more);
+            load.add(n.member.group_id, n.project_id, more);
             started.insert(n.member.id);
         }
     }
@@ -203,7 +203,7 @@ fn first_of(next: &[Next], load: &Load) -> Option<usize> {
     let at_work = |of: &HashMap<i64, usize>, id: i64| of.get(&id).copied().unwrap_or(0);
     (0..next.len()).min_by_key(|i| {
         let n = &next[*i];
-        let (thread, project) = (at_work(&load.threads, n.member.group_id), at_work(&load.projects, n.project));
+        let (thread, project) = (at_work(&load.threads, n.member.group_id), at_work(&load.projects, n.project_id));
         (!n.boss, project, thread, n.first)
     })
 }

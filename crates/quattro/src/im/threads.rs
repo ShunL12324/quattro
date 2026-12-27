@@ -51,15 +51,15 @@ impl Target {
     /// (paired computer or 0, project, chat)
     fn place(&self) -> (i64, i64, i64) {
         match self {
-            Target::Here(g) => (0, g.project.unwrap_or(g.id), g.id),
-            Target::There(f) => (f.host, f.project.unwrap_or(f.group), f.group),
+            Target::Here(g) => (0, g.project_id.unwrap_or(g.id), g.id),
+            Target::There(f) => (f.host, f.project_id.unwrap_or(f.group), f.group),
         }
     }
 
     /// A project that can have threads: not one on a paired computer with an older version.
     pub fn has_threads(&self) -> bool {
         match self {
-            Target::Here(g) => g.project.is_none(),
+            Target::Here(g) => g.project_id.is_none(),
             Target::There(f) => f.threads,
         }
     }
@@ -98,8 +98,8 @@ fn name(g: &Group, w: Words) -> String {
 
 /// Keeps what was said on the channel with its chat.
 pub fn note(app: &App, ch: &dyn Channel, who: Who, at: &Target, message: Option<i64>, text: &str, ext: Option<&str>) {
-    let (host, project, group) = at.place();
-    let said = Said { who, host, project, group, message, text: text.into(), ext: ext.map(String::from) };
+    let (host, project_id, group) = at.place();
+    let said = Said { who, host, project_id, group, message, text: text.into(), ext: ext.map(String::from) };
     if let Err(e) = app.db().im_say(ch.id(), &said) {
         eprintln!("quattro: {}: keeping what was said: {e:#}", ch.id());
     }
@@ -121,8 +121,8 @@ async fn chat_at(app: &App, host: i64, group: i64) -> Result<Option<Target>> {
 
 /// The project a chat belongs to, as it is now.
 async fn project_of(app: &App, at: &Target) -> Result<Option<Target>> {
-    let (host, project, _) = at.place();
-    chat_at(app, host, project).await
+    let (host, project_id, _) = at.place();
+    chat_at(app, host, project_id).await
 }
 
 /// The project last used, as it is now on its paired computer (as it was, while that is away).
@@ -385,12 +385,12 @@ pub async fn place(
         return headquarters(app, ch, project, items, notes, w).await;
     }
     let open = chats(app, project).await?;
-    let (host, id, _) = project.place();
+    let (host, project_id, _) = project.place();
     let found = {
         let db = app.db();
         let said = db.im_said(ch.id())?;
-        let said: Vec<&Said> = said.iter().filter(|s| s.host == host && s.project == id).collect();
-        let last = if host == 0 { db.last_boss_word(id)?.map(|m| (m.group_id, m.id)) } else { None };
+        let said: Vec<&Said> = said.iter().filter(|s| s.host == host && s.project_id == project_id).collect();
+        let last = if host == 0 { db.last_boss_word(project_id)?.map(|m| (m.group_id, m.id)) } else { None };
         let all: Vec<(i64, &[Message])> = open.iter().map(|c| (c.at.place().2, &c.asks[..])).collect();
         goes_on(&all, &said, last, items.last().map_or("", |m| m.text.trim()))
     };

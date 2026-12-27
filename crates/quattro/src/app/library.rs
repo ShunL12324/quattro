@@ -10,7 +10,7 @@ use crate::model::{BOSS, Event, Member};
 impl App {
     /// The group's library folder (crate::library): the project's, for all its threads.
     pub fn library_dir(&self, group_id: i64) -> PathBuf {
-        crate::library::dir(&self.cfg.home, self.main_of(group_id))
+        crate::library::dir(&self.cfg.home, self.project_main_chat_id(group_id))
     }
 
     /// The boss or one of the group's members (who may change the library).
@@ -40,8 +40,8 @@ impl App {
             crate::library::Change::Updated => "updated",
             crate::library::Change::Same => {
                 // (asked for its notes, the lead says with this that they are right as they are)
-                let main = self.main_of(group_id);
-                if doc.name == crate::desk::NOTES && self.db().lead(main)?.name == by {
+                let project_id = self.project_main_chat_id(group_id);
+                if doc.name == crate::desk::NOTES && self.db().lead(project_id)?.name == by {
                     return crate::library::touch(&root, name);
                 }
                 return Ok(doc);
@@ -62,7 +62,7 @@ impl App {
         let undo = crate::library::batch::apply(&self.library_dir(group_id), batch)
             .map_err(crate::coded::library_batch_error)?;
         self.system_message(group_id, crate::coded::Notice::library_batch(by, &undo));
-        self.emit(Event::Library { group_id: self.main_of(group_id) });
+        self.emit(Event::Library { group_id: self.project_main_chat_id(group_id) });
         Ok(undo)
     }
 
@@ -84,7 +84,7 @@ impl App {
 
     fn library_changed(&self, group_id: i64, by: &str, action: &str, doc: &crate::library::Doc) {
         self.system_message(group_id, crate::coded::Notice::library_changed(by, action, &doc.name, &doc.summary));
-        self.emit(Event::Library { group_id: self.main_of(group_id) });
+        self.emit(Event::Library { group_id: self.project_main_chat_id(group_id) });
     }
 
     /// Indexes a group's library under `library_edit`, paired with a timestamp taken before walking

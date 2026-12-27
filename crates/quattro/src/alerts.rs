@@ -48,13 +48,16 @@ fn key(member: &Member, kind: &str) -> String {
 pub(crate) fn tell(app: &App, member: &Member, kind: &str, what: &str, note: String) {
     let thread = {
         let db = app.db();
-        Some(member).filter(|m| m.is_lead).and_then(|m| db.group(m.group_id).ok()).and_then(|g| Some((g.project?, g)))
+        Some(member)
+            .filter(|m| m.is_lead)
+            .and_then(|m| db.group(m.group_id).ok())
+            .and_then(|g| Some((g.project_id?, g)))
     };
     let (to, note) = match thread {
-        Some((project, g)) => {
+        Some((project_id, g)) => {
             let title = g.title.unwrap_or_default();
             (
-                project,
+                project_id,
                 format!(
                     "{note} It answers for thread #{} \"{title}\": message it there, not here (`quattro --group {} say …`), or give the thread another owner (`quattro thread owner NAME --thread {}`).",
                     g.id, g.id, g.id

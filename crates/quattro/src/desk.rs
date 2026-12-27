@@ -75,7 +75,7 @@ pub enum Start {
 
 /// Decides it, before the turn takes its messages (`pending`).
 pub fn start(db: &Store, home: &Path, g: &Group, m: &Member, pending: &[Message]) -> Result<Start> {
-    if g.project.is_some() || !m.is_lead || m.session_id.is_none() || asks(db, g, m, pending)? {
+    if g.project_id.is_some() || !m.is_lead || m.session_id.is_none() || asks(db, g, m, pending)? {
         return Ok(Start::Same);
     }
     let kept = db.desk(m.id)?;
@@ -170,7 +170,7 @@ pub fn leave(home: &Path, m: &Member, keep: bool) {
 /// What a session that does not remember the main chat is told at its beginning: `None` for one that
 /// goes on. `shown`: messages its wake-up has anyway.
 pub fn told(app: &App, g: &Group, m: &Member, shown: &[i64]) -> Result<Option<String>> {
-    if g.project.is_some() || !m.is_lead || m.session_id.is_some() {
+    if g.project_id.is_some() || !m.is_lead || m.session_id.is_some() {
         return Ok(None);
     }
     let (lately, wakeups) = {

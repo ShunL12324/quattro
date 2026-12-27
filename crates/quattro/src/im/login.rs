@@ -229,19 +229,19 @@ pub fn set_lang(app: &App, id: &str, lang: &str) -> Result<()> {
 
 /// Puts a group on a channel (or none). It leaves any other channel; a channel without a focused
 /// group gets this one; a focused group that leaves hands the focus to another group still on it.
-pub fn bind(app: &App, group_id: i64, channel: Option<&str>) -> Result<Group> {
-    if app.project_of(group_id).is_some() {
+pub fn bind(app: &App, project_id: i64, channel: Option<&str>) -> Result<Group> {
+    if app.parent_project_id(project_id).is_some() {
         anyhow::bail!("a thread is on its project's channel; change it there");
     }
     if let Some(c) = channel {
         app.im.channel(c)?;
     }
     let db = app.db();
-    let before = db.group(group_id)?.im_channel;
-    let g = db.set_group_channel(group_id, channel)?;
+    let before = db.group(project_id)?.im_channel;
+    let g = db.set_group_channel(project_id, channel)?;
     if let Some(old) = before.as_deref().filter(|o| Some(*o) != channel) {
         let mut st = db.channel_state(old)?;
-        if st.focus == Some(group_id) {
+        if st.focus == Some(project_id) {
             st.focus = db.channel_groups(old)?.first().map(|g| g.id);
             db.save_channel_state(&st)?;
         }
@@ -249,7 +249,7 @@ pub fn bind(app: &App, group_id: i64, channel: Option<&str>) -> Result<Group> {
     if let Some(c) = channel {
         let mut st = db.channel_state(c)?;
         if st.focus.is_none() {
-            st.focus = Some(group_id);
+            st.focus = Some(project_id);
             db.save_channel_state(&st)?;
         }
     }
@@ -299,7 +299,7 @@ mod tests {
             group: 5,
             name: "far".into(),
             computer: "Mac".into(),
-            project: None,
+            project_id: None,
             threads: false,
             split: false,
             tasks: false,

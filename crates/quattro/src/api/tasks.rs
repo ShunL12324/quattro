@@ -54,7 +54,7 @@ pub(super) async fn right_now(State(app): AppState, Path(key): Path<String>, Que
 pub(super) async fn show_plan(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let g = group(&app, &key)?;
     let cards = app.db().cards_light(g.id)?;
-    ok(json!({ "text": crate::plan::show(&cards, g.project.is_some()) }))
+    ok(json!({ "text": crate::plan::show(&cards, g.project_id.is_some()) }))
 }
 
 #[derive(Deserialize)]

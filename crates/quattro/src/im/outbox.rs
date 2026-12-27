@@ -146,8 +146,8 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
 /// `from` is the chat it is from (`/key text` writes to its project).
 pub(super) fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, st: &ChannelState, w: Words) -> String {
     let (key, several) = match from {
-        Target::Here(g) => (key(g), g.split || g.project.is_some()),
-        Target::There(f) => (remote::key(f), f.split || f.project.is_some()),
+        Target::Here(g) => (key(g), g.split || g.project_id.is_some()),
+        Target::There(f) => (remote::key(f), f.split || f.project_id.is_some()),
     };
     let label = format!("#{key} {}", from.name(w));
     // a decision's options are marked in the boss's language here (the stored text is English)
@@ -584,7 +584,7 @@ mod tests {
             group: 5,
             name: "far".into(),
             computer: "Mac".into(),
-            project: None,
+            project_id: None,
             threads: false,
             split: false,
             tasks: false,

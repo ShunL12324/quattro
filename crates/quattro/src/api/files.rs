@@ -24,9 +24,9 @@ pub(super) async fn group_changes(
 ) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
-    let main = app.main_of(g.id);
-    let crate::changes::Snapshot { changes, stale, partial } = app.changes.get(main, dir, q.fresh).await?;
-    let (roots, hidden) = app.placed(main, g.id, &changes)?;
+    let project_id = app.project_main_chat_id(g.id);
+    let crate::changes::Snapshot { changes, stale, partial } = app.changes.get(project_id, dir, q.fresh).await?;
+    let (roots, hidden) = app.placed(project_id, g.id, &changes)?;
     // (`placed`: the roots say whose they are; an older daemon does not)
     Ok(Json(json!({
         "roots": roots, "roots_hidden": hidden, "placed": true, "stale": stale, "partial": partial,
@@ -65,10 +65,10 @@ pub(super) async fn group_graph(
     let dir = std::path::PathBuf::from(&g.cwd);
     let (card_owners, members) = {
         // (the repository is the project's: its branches come from the cards of all its threads)
-        let main = app.main_of(g.id);
+        let project_id = app.project_main_chat_id(g.id);
         let db = app.db();
         let mut card_owners = std::collections::HashMap::new();
-        for chat in std::iter::once(main).chain(db.threads(main)?.into_iter().map(|t| t.id)) {
+        for chat in std::iter::once(project_id).chain(db.threads(project_id)?.into_iter().map(|t| t.id)) {
             card_owners.extend(db.cards_light(chat)?.into_iter().filter_map(|c| c.assignee.map(|who| (c.id, who))));
         }
         let members: std::collections::HashSet<String> = db.members(g.id)?.into_iter().map(|m| m.name).collect();

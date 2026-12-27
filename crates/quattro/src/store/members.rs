@@ -62,7 +62,7 @@ impl Store {
 
     /// The members of a project in main and in every open thread, each with its last turn there
     /// (Member::last_turn_at): what the office shows, in one read.
-    pub fn office(&self, project: i64) -> Result<Vec<Member>> {
+    pub fn office(&self, project_id: i64) -> Result<Vec<Member>> {
         let sql = format!(
             "SELECT {MEMBER_COLS}, (SELECT COALESCE(ended_at, started_at) FROM runs WHERE member_id = members.id
                                     ORDER BY started_at DESC LIMIT 1) AS last_turn
@@ -71,7 +71,7 @@ impl Store {
              ORDER BY group_id, is_lead DESC, id"
         );
         let read = |r: &Row| Ok(Member { last_turn_at: r.get("last_turn")?, ..member_row(r)? });
-        Ok(self.conn.prepare(&sql)?.query_map([project], read)?.collect::<rusqlite::Result<_>>()?)
+        Ok(self.conn.prepare(&sql)?.query_map([project_id], read)?.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The models the engine's members use (None: the engine's default), each once.

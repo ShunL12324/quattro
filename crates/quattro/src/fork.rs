@@ -85,7 +85,7 @@ pub fn memory(db: &Store, thread: &Group, member: &Member) -> Result<Memory> {
     // the first)
     while let Some(o) = g.origin.clone() {
         let there = db.group(o.thread)?;
-        if there.project.is_none() {
+        if there.project_id.is_none() {
             break;
         }
         let split = point(db, &g, &o)?;
@@ -166,7 +166,7 @@ pub fn line(db: &Store, thread: &Group) -> Option<String> {
 
 fn place(g: &Group) -> String {
     match &g.title {
-        Some(t) if g.project.is_some() => format!("the thread \"{t}\" (group {})", g.id),
+        Some(t) if g.project_id.is_some() => format!("the thread \"{t}\" (group {})", g.id),
         _ => format!("the group's Main thread (group {})", g.id),
     }
 }

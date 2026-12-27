@@ -126,7 +126,7 @@ impl Target {
 
 /// What the boss writes to a group with: a thread's push is answered in its project's main chat.
 fn key(g: &Group) -> String {
-    g.project.unwrap_or(g.id).to_string()
+    g.project_id.unwrap_or(g.id).to_string()
 }
 
 fn label(g: &Group) -> String {
@@ -409,7 +409,7 @@ pub(super) mod tests {
                     group: 3,
                     name: "far".into(),
                     computer: "Mac".into(),
-                    project: None,
+                    project_id: None,
                     threads: false,
                     split: false,
                     tasks: false,

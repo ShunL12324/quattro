@@ -44,8 +44,8 @@ pub fn too_large() -> anyhow::Error {
 const VERSIONS: &str = ".versions";
 
 /// The library folder of a group.
-pub fn dir(home: &Path, group_id: i64) -> PathBuf {
-    home.join("groups").join(group_id.to_string()).join("library")
+pub fn dir(home: &Path, project_id: i64) -> PathBuf {
+    home.join("groups").join(project_id.to_string()).join("library")
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

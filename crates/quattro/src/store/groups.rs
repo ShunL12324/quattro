@@ -19,7 +19,7 @@ pub(super) fn group_row(r: &Row) -> rusqlite::Result<Group> {
         chain_used: r.get("chain_used")?,
         im_channel: r.get("im_channel")?,
         created_at: r.get("created_at")?,
-        project: r.get("project")?,
+        project_id: r.get("project")?,
         title: r.get("title")?,
         titled: r.get("titled")?,
         threads: r.get::<_, Option<i64>>("project")?.is_none(),
@@ -43,7 +43,7 @@ impl Store {
     /// The groups themselves, without the threads in them.
     pub fn projects(&self) -> Result<Vec<Group>> {
         let mut groups = self.groups()?;
-        groups.retain(|g| g.project.is_none());
+        groups.retain(|g| g.project_id.is_none());
         Ok(groups)
     }
 
@@ -79,25 +79,25 @@ impl Store {
 
     pub fn update_group(
         &self,
-        id: i64,
+        project_id: i64,
         name: Option<&str>,
         cwd: Option<&str>,
         chain_budget: Option<i64>,
     ) -> Result<Group> {
         let tx = self.conn.unchecked_transaction()?;
         if let Some(v) = name {
-            tx.execute("UPDATE groups SET name = ? WHERE id = ?", params![v, id])?;
-            self.rename_with_project(id)?;
+            tx.execute("UPDATE groups SET name = ? WHERE id = ?", params![v, project_id])?;
+            self.rename_with_project(project_id)?;
         }
         // (its threads work in the same folder, each with the same settings)
         if let Some(v) = cwd {
-            tx.execute("UPDATE groups SET cwd = ?1 WHERE id = ?2 OR project = ?2", params![v, id])?;
+            tx.execute("UPDATE groups SET cwd = ?1 WHERE id = ?2 OR project = ?2", params![v, project_id])?;
         }
         if let Some(v) = chain_budget {
-            tx.execute("UPDATE groups SET chain_budget = ?1 WHERE id = ?2 OR project = ?2", params![v, id])?;
+            tx.execute("UPDATE groups SET chain_budget = ?1 WHERE id = ?2 OR project = ?2", params![v, project_id])?;
         }
         tx.commit()?;
-        self.group(id)
+        self.group(project_id)
     }
 
     pub fn delete_group(&self, id: i64) -> Result<()> {

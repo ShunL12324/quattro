@@ -136,11 +136,11 @@ fn tell_shares(app: &App) {
     // (held throughout: two that tell at once would tell in the wrong order)
     let mut told = app.work.shares_told.lock().unwrap_or_else(|e| e.into_inner());
     let known: HashSet<i64> = told.keys().copied().chain(compared).collect();
-    for project in known {
-        let Ok(shares) = app.shares(&app.db(), project) else { continue };
-        if told.get(&project).map_or(&[][..], Vec::as_slice) != shares {
-            told.insert(project, shares.clone());
-            app.emit(Event::Shares { group_id: project, shares });
+    for project_id in known {
+        let Ok(shares) = app.shares(&app.db(), project_id) else { continue };
+        if told.get(&project_id).map_or(&[][..], Vec::as_slice) != shares {
+            told.insert(project_id, shares.clone());
+            app.emit(Event::Shares { group_id: project_id, shares });
         }
     }
 }
