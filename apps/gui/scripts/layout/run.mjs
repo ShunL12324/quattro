@@ -117,9 +117,7 @@ try {
   });
   const base = server.resolvedUrls.local[0];
   const headless = !flag("--headed");
-  browser = await launchBrowser({ channel: process.env.LAYOUT_BROWSER ?? "chrome", headless }).catch(() =>
-    launchBrowser({ channel: "msedge", headless }),
-  );
+  browser = await launchBrowser({ headless });
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   // the scenarios of a project with threads have a page of their own
