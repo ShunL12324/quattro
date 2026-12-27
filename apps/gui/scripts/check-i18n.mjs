@@ -135,7 +135,7 @@ if (isMain) {
   }
 
   // ---------------------------------------------------------------- 2. source
-  const CJK = /[　-〿㐀-䶿一-鿿＀-￯]/;
+  const CJK = /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/;
   const WORD = /\p{L}{2,}/u;
   // brand and technical names that are the same in every language
   const KEEP = /^(Quattro|Claude Code|Codex|Antigravity|Ctrl|Esc|Enter|Shift|Alt|Tab|git|GitHub|[A-Z])$/;

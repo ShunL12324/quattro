@@ -6,9 +6,9 @@ export type Spot = readonly [x: number, y: number, z: number];
 export type Clay = (x: number, y: number, z: number) => number;
 
 /** The half sizes of a head. */
-export const HEAD = [0.335, 0.3, 0.3] as const;
+const HEAD = [0.335, 0.3, 0.3] as const;
 
-export const egg =
+const egg =
   ([cx, cy, cz]: Spot, [rx, ry, rz]: Spot): Clay =>
   (x, y, z) => {
     const [a, b, c] = [(x - cx) / rx, (y - cy) / ry, (z - cz) / rz];
@@ -17,7 +17,7 @@ export const egg =
     return g < 1e-6 ? -Math.min(rx, ry, rz) : (k * (k - 1)) / g;
   };
 /** From a to b, thicker or thinner on the way. */
-export const lock =
+const lock =
   ([ax, ay, az]: Spot, [bx, by, bz]: Spot, ra: number, rb = ra): Clay =>
   (x, y, z) => {
     const [dx, dy, dz] = [bx - ax, by - ay, bz - az];
@@ -30,19 +30,19 @@ const melt = (a: number, b: number, k: number) => {
   return Math.min(a, b) - h * h * k * 0.25;
 };
 /** All of them in one, melted together over a width of k. */
-export const join =
+const join =
   (k: number, ...all: Clay[]): Clay =>
   (x, y, z) => {
     let d = 9;
     for (const f of all) d = melt(d, f(x, y, z), k);
     return d;
   };
-export const cut =
+const cut =
   (from: Clay, away: Clay, k = 0.03): Clay =>
   (x, y, z) =>
     -melt(-from(x, y, z), away(x, y, z), k);
 /** The same on both sides. */
-export const both =
+const both =
   (f: Clay): Clay =>
   (x, y, z) =>
     f(Math.abs(x), y, z);
