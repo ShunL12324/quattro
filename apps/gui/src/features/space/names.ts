@@ -565,7 +565,7 @@ export class Names {
     const far = route.goal ? say.steps(route.done, route.total) : say.state(zone.standing);
     const bits: Bit[] = [["b", name]];
     let lines = rows(name, 13, 600);
-    const said = who ? `${far} · ${who}` : far;
+    const said = sayOnce(far, who, held);
     const more = held
       ? this.holding(held, route, said, w, most - lines, 2, say)
       : lines < most
@@ -581,7 +581,7 @@ export class Names {
    */
   private holding(held: Call, route: Route, steps: string, w: number, lines: number, most: number, say: Say): Bit[] {
     const rows = rowsOf(held.text, w, (t) => this.width(t, 12, 600)).n;
-    if (lines > Math.min(most, rows))
+    if (steps && lines > Math.min(most, rows))
       return [
         ["span", this.fit(steps, w, 1, 12)],
         ["span", this.fit(held.text, w, Math.min(most, lines - 1), 12, 600, held.word.length), held.is],
@@ -593,7 +593,7 @@ export class Names {
       const whole = [text, call, held.word].find((t) => this.width(t, 12, 600) <= w);
       return [["span", whole ?? this.fit(held.word, w, 1, 12, 600), held.is]];
     }
-    return [["span", this.fit(text, w, lines, 12, 600, call.length), held.is]];
+    return [["span", this.fit(text, w, Math.min(most, lines), 12, 600, call.length), held.is]];
   }
   /** How a thread stands and how far it is, in fewer signs where there is less room. */
   private call(held: Call, { goal, done, total }: Route, w: number, say: Say) {
@@ -679,7 +679,7 @@ export class Names {
       const left = lines + (!row && held && alone && room ? 1 : 0) - rows(name, 13, 600);
       const bits: Bit[] = [["b", name]];
       const all = (far: string) => (who ? `${far} · ${who}` : far);
-      const steps = all(route.goal ? say.steps(route.done, route.total) : far);
+      const steps = sayOnce(route.goal ? say.steps(route.done, route.total) : far, who, held);
       if (held && !end) bits.push(...this.holding(held, route, steps, w, left, 3, say));
       else if (!held && left > 0) {
         bits.push(["span", this.width(steps, 12) <= w ? steps : this.fit(all(far), w, 1, 12)]);
@@ -791,6 +791,9 @@ function heldOf({ is, says }: Held, say: Say): Call {
     is: is === "ask" ? "ask" : is === "waits" || is === "handed" ? "" : "bad",
   };
 }
+/** How far a thread is and who is there; not how it stands where what holds it up says the same word. */
+const sayOnce = (far: string, who: string, held: Call | null) =>
+  [far === held?.word ? "" : far, who].filter(Boolean).join(" · ");
 const callOf = (s: Step, say: Say) => ({ ask: say.asks, bad: say.blocked, handed: say.handed })[s.is as "ask"] ?? "";
 const titleOf = (s: Step, say: Say) => (s.id === PAST ? say.past(Number(s.says)) : s.title);
 /** Its name, and how many of its points are done while somebody is at it. */
