@@ -50,6 +50,7 @@ export function Talk({
     if (open) opened.delete(id);
     else opened.add(id);
     // at once: a search or a quote that leads to a message in here looks for it right after the click
+    // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- renders folded talk synchronously so jump/search finds the row immediately after click
     const draw = () => flushSync(() => setOpen(!open));
     // (what leads here scrolls by itself)
     if (e.nativeEvent.isTrusted) hold(e.currentTarget, draw);

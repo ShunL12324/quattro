@@ -9,7 +9,7 @@ import { openDownload, openLocal } from "../../lib/reveal";
 import type { ViewerImage } from "../../lib/store";
 
 /** Message id currently being rendered inside MarkdownBody, so inline images/videos know their gallery key. */
-export const ChatMessage = createContext<number | null>(null);
+export const ChatMessageContext = createContext<number | null>(null);
 
 /** Strip the leading `YYYYMMDD-HHMMSSmmm-` timestamp from a stored attachment filename. */
 export const shownAttachmentName = (name: string) => name.replace(/^\d{8}-\d{9}-/, "");
@@ -18,7 +18,7 @@ export const chatAttachmentKey = (messageId: number, path: string) => `${message
 export const chatInlineKey = (messageId: number, storedName: string) => `${messageId}:inline:${storedName}`;
 export const chatUrlKey = (messageId: number, url: string) => `${messageId}:url:${url}`;
 
-export const VIDEO_RATES = [1, 1.25, 1.5, 2, 0.5] as const;
+const VIDEO_RATES = [1, 1.25, 1.5, 2, 0.5] as const;
 
 export function nextPlaybackRate(current: number): number {
   const i = VIDEO_RATES.indexOf(current as (typeof VIDEO_RATES)[number]);

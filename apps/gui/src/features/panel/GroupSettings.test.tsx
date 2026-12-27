@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GroupSettings } from "./GroupSettings";
 
 const updateGroup = vi.fn();
-const reload = vi.fn().mockResolvedValue(undefined);
+const reload = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
 const mockState = {
   api: {
     updateGroup,

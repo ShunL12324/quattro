@@ -21,7 +21,14 @@ import { Seg } from "../../ui/Seg";
 import { tip } from "../../ui/tooltip";
 import { shellWord } from "./launchArgs";
 
-type EnvRow = { key: string; value: string | null; secret?: boolean };
+interface EnvRow {
+  id: number;
+  key: string;
+  value: string | null;
+  secret?: boolean;
+}
+
+let nextEnvRowId = 1;
 
 export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: () => void }) {
   const { t } = useTranslation("settings");
@@ -48,7 +55,7 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
     setSaved(l);
     setProgram(l.config.executable ?? "");
     setArgs(Array.isArray(l.config.args) ? l.config.args.map(shellWord).join(" ") : l.config.args);
-    setEnv(l.config.env.map((e) => ({ ...e })));
+    setEnv(l.config.env.map((e) => ({ id: nextEnvRowId++, ...e })));
     setArgsFirst(!!l.config.args_first);
     setShell(!!l.config.shell);
     setPreview(l.preview);
@@ -174,15 +181,17 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
       <div className="launch-field">
         <span>{t("launch.env")}</span>
         <div className="launch-env">
-          {env.map((row, i) => (
-            <div key={i} className="launch-env-row">
+          {env.map((row) => (
+            <div key={row.id} className="launch-env-row">
               <input
                 className="input mono"
                 value={row.key}
                 placeholder={t("launch.envKey")}
                 spellCheck={false}
                 aria-label={t("launch.envKey")}
-                onChange={(e) => setEnv((rows) => rows.map((r, j) => (j === i ? { ...r, key: e.target.value } : r)))}
+                onChange={(e) =>
+                  setEnv((rows) => rows.map((r) => (r.id === row.id ? { ...r, key: e.target.value } : r)))
+                }
               />
               <input
                 className="input mono"
@@ -191,14 +200,16 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
                 type={row.secret ? "password" : "text"}
                 spellCheck={false}
                 aria-label={t("launch.envValue")}
-                onChange={(e) => setEnv((rows) => rows.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))}
+                onChange={(e) =>
+                  setEnv((rows) => rows.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)))
+                }
               />
               <button
                 type="button"
                 className="tool mini"
                 aria-label={t("launch.remove")}
                 {...tip(t("launch.remove"))}
-                onClick={() => setEnv((rows) => rows.filter((_, j) => j !== i))}
+                onClick={() => setEnv((rows) => rows.filter((r) => r.id !== row.id))}
               >
                 <Icon name="close" size={14} />
               </button>
@@ -207,7 +218,7 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
           <button
             type="button"
             className="btn mini ghost launch-env-add"
-            onClick={() => setEnv((rows) => [...rows, { key: "", value: "" }])}
+            onClick={() => setEnv((rows) => [...rows, { id: nextEnvRowId++, key: "", value: "" }])}
           >
             <Icon name="add" size={14} />
             {t("launch.envAdd")}

@@ -18,7 +18,7 @@ import { threadsOn } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
-import { ChatMessage } from "../media/chatMedia";
+import { ChatMessageContext } from "../media/chatMedia";
 import { Quiet } from "./Asides";
 import { Between } from "./Between";
 import { Decision } from "./Decision";
@@ -177,10 +177,11 @@ function Event({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: Re
       onSelect: () =>
         void navigator.clipboard
           .writeText(detail ? `${text} · ${detail}` : text)
-          .catch((e) => actions.fail(String((e as Error).message || t("message.copyFailed")))),
+          .catch((e) => actions.fail((e as Error).message || t("message.copyFailed"))),
     },
   ];
   return (
+    // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- notice row exposes context menu on right-click and ContextMenu/Shift+F10 when focused
     <div
       ref={rowRef}
       className={`event-line${tone ? ` tone-${tone}` : ""}`}
@@ -311,7 +312,7 @@ export const MessageRow = memo(function MessageRow({
       // A sent line comes from the composer. Replies settle a shorter distance.
       arrive(row.current, 0, m.sender === "boss" ? 12 : 4);
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- arrival animation runs once on mount for fresh messages
   const from = m.meta?.from;
   const quote = quoted && <Quote groupId={groupId} quoted={quoted} />;
   const time = (
@@ -326,7 +327,7 @@ export const MessageRow = memo(function MessageRow({
       await navigator.clipboard.writeText(text || askPrompt(m));
       setCopied((n) => n + 1);
     } catch (e) {
-      actions.fail(String((e as Error).message || t("message.copyFailed")));
+      actions.fail((e as Error).message || t("message.copyFailed"));
     }
   };
 
@@ -404,6 +405,7 @@ export const MessageRow = memo(function MessageRow({
     body = <Notice m={m} groupId={groupId} rowRef={row} />;
   } else if (m.sender === "boss") {
     body = (
+      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- message article exposes context menu on right-click and ContextMenu/Shift+F10 when focused
       <article
         ref={row}
         className={`message own${earlier ? " earlier" : ""}${findCurrent ? " find-current" : ""}`}
@@ -461,6 +463,7 @@ export const MessageRow = memo(function MessageRow({
   } else if (foldsAway(m, names)) {
     // one of a folded stretch (Talk)
     body = (
+      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- message article exposes context menu on right-click and ContextMenu/Shift+F10 when focused
       <article
         ref={row}
         className={findCurrent ? "rp-between find-current" : "rp-between"}
@@ -485,6 +488,7 @@ export const MessageRow = memo(function MessageRow({
     );
   } else {
     body = (
+      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- message article exposes context menu on right-click and ContextMenu/Shift+F10 when focused
       <article
         ref={row}
         className={findCurrent ? "message find-current" : "message"}
@@ -542,11 +546,13 @@ export const MessageRow = memo(function MessageRow({
           <Files paths={m.attachments} groupId={groupId} messageId={m.id} sender={m.sender} createdAt={m.created_at} />
           <RelayTo m={m} groupId={groupId} />
           <Forks id={m.id} groupId={groupId} />
-          {showsRun && m.run_id && <RunSummary groupId={groupId} runId={m.run_id} member={m.sender} />}
+          {showsRun && m.run_id != null && m.run_id > 0 && (
+            <RunSummary groupId={groupId} runId={m.run_id} member={m.sender} />
+          )}
         </div>
         {contextMenu}
       </article>
     );
   }
-  return <ChatMessage.Provider value={m.id}>{body}</ChatMessage.Provider>;
+  return <ChatMessageContext value={m.id}>{body}</ChatMessageContext>;
 });

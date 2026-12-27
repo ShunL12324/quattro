@@ -93,6 +93,7 @@ export function Failure({
   });
 
   return (
+    // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- notice row exposes context menu on right-click and ContextMenu/Shift+F10 when focused
     <div
       ref={rowRef}
       className="event-line run-notice"

@@ -95,6 +95,7 @@ export function TaskEditor({
   };
 
   return (
+    // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- handles Ctrl+Enter submit and Esc cancel for controls inside the form
     <form
       className="task-editor"
       onSubmit={(e) => {

@@ -6,7 +6,11 @@ import { createContext, useContext, useEffect, useSyncExternalStore } from "reac
 
 import { type Api, type Engine, ENGINES, type EngineStatus, errorText, type ModelInfo } from "../../lib/api";
 import { useStore } from "../../lib/store";
-type ModelState = { models: ModelInfo[]; loading: boolean; error: string };
+interface ModelState {
+  models: ModelInfo[];
+  loading: boolean;
+  error: string;
+}
 const REFRESH_MS = 30 * 60 * 1000;
 /** The computer the members being set up run on: null = this one, else a paired one's id. */
 export const MachineContext = createContext<number | null>(null);
@@ -17,7 +21,8 @@ const cacheKey = (host: number | null, engine: Engine) =>
 function modelList(host: number | null, engine: Engine) {
   const cached: ModelInfo[] = (() => {
     try {
-      return JSON.parse(localStorage.getItem(cacheKey(host, engine)) ?? "[]");
+      const parsed: unknown = JSON.parse(localStorage.getItem(cacheKey(host, engine)) ?? "[]");
+      return Array.isArray(parsed) ? (parsed as ModelInfo[]) : [];
     } catch {
       return [];
     }

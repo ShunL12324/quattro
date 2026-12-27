@@ -1,7 +1,7 @@
 // Message markdown with @mentions and #card references turned into chips.
 import { autolinksExtension } from "@tanstack/markdown/extensions/autolinks";
 import { renderMarkdownReact } from "@tanstack/markdown/react";
-import { Children, isValidElement, type ReactNode, useContext, useMemo } from "react";
+import { isValidElement, type ReactNode, useContext, useMemo } from "react";
 
 import i18n from "../../i18n";
 import { errorText, groupRef, inTauri } from "../../lib/api";
@@ -137,7 +137,13 @@ function render(md: string): ReactNode {
       },
       // a paragraph that is only bold text is a section title in a report (spaced as one)
       p: ({ children }: { children?: ReactNode }) => {
-        const parts = Children.toArray(children).filter((c) => !(typeof c === "string" && !c.trim()));
+        const parts: ReactNode[] = [];
+        const walk = (node: ReactNode) => {
+          if (Array.isArray(node)) node.forEach(walk);
+          else if (node != null && typeof node !== "boolean" && !(typeof node === "string" && !node.trim()))
+            parts.push(node);
+        };
+        walk(children);
         const title = parts.length === 1 && isValidElement(parts[0]) && parts[0].type === "strong";
         return <p className={title ? "md-block md-title" : "md-block"}>{children}</p>;
       },

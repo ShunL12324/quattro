@@ -12,7 +12,8 @@ const { api, actions, state } = vi.hoisted(() => {
   const done = () => Promise.resolve();
   const api = { memberAction: vi.fn(done), updateCard: vi.fn(done), updateWork: vi.fn(done) };
   const actions = { fail: vi.fn(), showMemberLog: vi.fn(), openCard: vi.fn() };
-  return { api, actions, state: { api, groups: [], members: {}, cards: {}, messages: {} } as Record<string, unknown> };
+  const state: Record<string, unknown> = { api, groups: [], members: {}, cards: {}, messages: {} };
+  return { api, actions, state };
 });
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
 vi.mock("../../lib/store", () => ({
