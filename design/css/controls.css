@@ -526,15 +526,17 @@ select option {
   box-shadow: var(--edge-field-focus);
   outline: none;
 }
-.input[aria-invalid="true"]:not(:disabled),
-.input[aria-invalid="true"]:is(:hover, :focus),
-.input-wrap[data-state="error"] {
+:is(.input, select):is([aria-invalid="true"], .invalid):not(:disabled),
+:is(.input, select):is([aria-invalid="true"], .invalid):not(:disabled):hover,
+.input-wrap:is([data-state="error"], .invalid, :has([aria-invalid="true"], .invalid)):not(:disabled),
+.input-wrap:is([data-state="error"], .invalid, :has([aria-invalid="true"], .invalid)):not(:disabled):hover {
   box-shadow: var(--edge-field-error);
 }
-/* Keep the error edge visible while indicating keyboard focus independently. */
-.input[aria-invalid="true"]:not(:disabled):focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-gap);
+/* Error wins while focused: full-strength error edge plus soft error halo, no competing blue ring. */
+:is(.input, select):is([aria-invalid="true"], .invalid):not(:disabled):is(:focus, :focus-visible),
+.input-wrap:is([data-state="error"], .invalid, :has([aria-invalid="true"], .invalid)):not(:disabled):focus-within {
+  box-shadow: var(--edge-field-error-focus);
+  outline: none;
 }
 :is(.input, .input-wrap):is(:disabled, [data-state="disabled"]) {
   color: var(--off);
@@ -1163,5 +1165,10 @@ summary .ic-chevron-right {
   .btn.danger,
   [role="checkbox"][aria-checked="true"] .tick {
     outline-color: Highlight;
+  }
+  :is(.input, select):not(:disabled):focus-visible,
+  .input-wrap:focus-within {
+    outline: var(--hair) solid Highlight;
+    outline-offset: var(--focus-gap);
   }
 }

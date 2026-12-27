@@ -1058,6 +1058,9 @@
 .rename[data-state="error"] {
   box-shadow: var(--edge-field-error);
 }
+.rename[data-state="error"]:has(input:focus) {
+  box-shadow: var(--edge-field-error-focus);
+}
 .rename .name-error {
   width: 100%;
   padding-bottom: var(--u2);
