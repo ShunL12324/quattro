@@ -2,7 +2,7 @@
   const { av, i, tool, btn, team, esc, metrics, activity } = Q;
   // Clip by grapheme first, then by available width. Keep the identifier intact.
   const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-  function ref(id = 104, title = "群资料库支持浏览、编辑和恢复版本") {
+  function ref(id = 104, title = "知识库支持浏览、编辑和恢复版本") {
     const text = title.trim().replace(/\s+/g, " ");
     let short = "";
     let count = 0;
@@ -22,16 +22,16 @@
   function message(name, body, time = "14:26", extra = "", source = "", earlier = false) {
     const own = !source && name === "boss";
     const sender = source
-      ? `<button class="relay-origin" data-act="group" data-group="${esc(source)}" aria-label="打开来源群 ${esc(source)}" ${Q.tip("来自 " + source)}>
+      ? `<button class="relay-origin" data-act="group" data-group="${esc(source)}" aria-label="打开来源项目 ${esc(source)}" ${Q.tip("来自 " + source)}>
           ${Q.groupIcon(source)}<span class="relay-badge">${i("link", 12)}</span></button>`
       : own ? "" : av(name, 36);
     const actions = `<div class="actions line">${tool("reply", "回复", "reply", "mini")}${Q.actions("消息操作", [
       ["复制正文", "copy", "copy", "C"],
-      ...(extra.includes("sheet") ? [["存入群资料", "save", "library", "S"]] : []),
+      ...(extra.includes("sheet") ? [["存入知识库", "save", "library", "S"]] : []),
     ], true)}</div>`;
     return `<article class="message ${own ? "own" : ""}${own && earlier ? " earlier" : ""}" data-name="${name}">
       ${sender}<div class="message-in">
-      ${own ? "" : `<div class="by line"><b>${esc(name)}</b><small class="clip${source ? "" : " sender-role"}">${source ? "来自 " + esc(source) : team[name][1]}</small><time>${time}</time>${actions}</div>`}
+      ${own ? "" : `<div class="by line"><b>${esc(Q.shownName(name))}</b><small class="clip${source ? "" : " sender-role"}">${source ? "来自 " + esc(source) : team[name][1]}</small><time>${time}</time>${actions}</div>`}
       ${own ? '<div class="own-row"><div class="own-content">' : ""}
       <div class="text">${body}</div>${extra}
       ${own ? `</div>${av("you", 34)}</div>` : ""}
@@ -47,17 +47,17 @@
       <span><span data-steps>${run.steps}</span> 步</span>${i("chevron-right", 14)}
     </summary>
     <div class="stack">
-      <div class="line wrap">${metrics(run)}${run.files.length ? `<span class="steps-files meta">${run.files.length} 个文件</span>` : ""}</div>
+      <div class="line wrap">${metrics(run, false)}${run.files.length ? `<span class="steps-files meta">${run.files.length} 个文件</span>` : ""}</div>
       ${run.files.length ? `<small class="step-files">${esc(run.files.join(" · "))}</small>` : ""}
       ${run.recent.map(activity).join("")}</div></details>`;
   const requests = [
     {
-      question: "同名附件存入资料库时，怎么处理？",
+      question: "同名附件存入知识库时，怎么处理？",
       context: "建议保留两份，避免把不同成员的同名文件当成同一份。资料浏览和编辑可以先上线。",
       choices: ["保留两份，自动编号", "覆盖并保留旧版本"],
     },
     {
-      question: "需要把旧群的附件一起迁入资料库吗？",
+      question: "需要把旧项目的附件一起迁入知识库吗？",
       context: "建议先迁移最近一个月的附件，确认文件能正常打开后，再处理更早的记录。",
       choices: ["先迁移最近一个月", "迁移全部附件", "只保存新附件"],
     },
@@ -68,34 +68,41 @@
   ];
   function answerSummary(index, label) {
     const { question, context, choices } = requests[index];
-    return `<details><summary class="line">${i("check", 18)}<span class="clip fill" role="status">已答复 · ${esc(label)}</span>${i("chevron-right", 14)}</summary>
-      <div class="stack answer-body"><h3>${question}</h3>${context ? `<p>${context}</p>` : ""}
-      ${choices.length ? `<ol type="A">${choices.map((c, j) => `<li>${c}${j ? "" : "（建议）"}</li>`).join("")}</ol>` : ""}
+    return `<details class="decision answered" data-state="answered" data-request="${index}">
+      <summary><span class="decision-done" role="status">
+        <span class="decision-done-icon">${i("done", 16)}</span>
+        <span class="decision-done-copy">
+          <span class="decision-done-q clip">${esc(question)}</span>
+          <span class="decision-done-sep" aria-hidden="true">·</span>
+          <span class="decision-done-a clip">${esc(label)}</span>
+        </span>
+      </span>${i("chevron-right", 14)}</summary>
+      <div class="decision-body answer-body"><h3>${esc(question)}</h3>${context ? `<p>${context}</p>` : ""}
+      ${choices.length ? `<ol class="answer-options" type="A">${choices.map((c, j) => `<li>${c}${j ? "" : "<small>建议</small>"}</li>`).join("")}</ol>` : ""}
       <div class="answer-given"><small>你的答复</small><p>${esc(label)}</p></div></div></details>`;
   }
   function decision(state = "open", index = 0, label) {
     const { question, context, choices } = requests[index];
+    if (state === "answered") return answerSummary(index, label ?? choices[0]);
     const prompt = choices.length ? "其他回复" : "回复";
-    return `<div class="decision stack ${state}" data-state="${state}" data-request="${index}" tabindex="-1">
-    ${
-      state === "answered"
-        ? answerSummary(index, label ?? choices[0])
-        : `<div class="line"><span class="attention line">${i("beacon", 16)}待你决定</span></div>
-      <h3>${question}</h3>
-      ${context ? `<details class="extra-info"><summary class="line">${i("chevron-right", 14)}查看说明</summary><p>${context}</p></details>` : ""}
+    const grid = choices.length === 2 && choices.every((c) => c.length <= 16);
+    return `<section class="decision open" data-state="open" data-request="${index}" tabindex="-1" aria-label="待你决定">
+      <div class="decision-heading"><span class="decision-status">${i("beacon", 16)}待你决定</span></div>
+      <h3>${esc(question)}</h3>
+      ${context ? `<div class="decision-body"><p>${context}</p></div>` : ""}
       <div class="decision-answers">
-      ${choices.length ? `<div class="choices">${choices.map((c, j) =>
-        btn(`<span class="choice-letter">${String.fromCharCode(65 + j)}</span><span class="choice-label">${c}</span>${j ? "" : "<small>建议</small>"}
-          <span class="choice-mark" aria-hidden="true">${i("check")}</span>`, "choose", "", "choice", `data-choice="${j}" aria-pressed="false"`),
+      ${choices.length ? `<div class="choices${grid ? " choices--grid" : ""}" role="radiogroup" aria-label="选项">${choices.map((c, j) =>
+        `<button class="choice" data-act="choose" data-choice="${j}" role="radio" aria-checked="false">
+          <span class="choice-letter">${String.fromCharCode(65 + j)}</span><span class="choice-label">${c}</span>${j ? "" : "<small>建议</small>"}
+          <span class="choice-mark" aria-hidden="true">${i("check")}</span></button>`,
       ).join("")}</div>` : ""}
-      <div class="decision-foot line">
+      <div class="decision-foot">
         <label class="decision-entry">${i("edit")}
           <textarea class="decision-reply" rows="1" aria-label="${prompt}" placeholder="${prompt}"></textarea>
         </label>
-        ${btn("确认", "answer", "send", "", "disabled")}
-      </div></div>`
-    }
-    </div>`;
+        ${btn("确认", "answer", "", "primary", `disabled ${Q.tip((Q.modifier === "Meta" ? "⌘" : "Ctrl") + " + Enter 确认")}`)}
+      </div></div>
+    </section>`;
   }
   const pin = () => `<button hidden class="pin line" data-act="question"></button>
     <div popover="auto" class="decision-list" role="group" aria-label="待你决定"></div>`;
@@ -122,6 +129,12 @@
       list.hidePopover();
       pending = all(".decision.open", history);
       const n = pending.length;
+      const count = $(".inbox .counter", app);
+      if (count) {
+        count.textContent = n;
+        count.hidden = !n;
+        count.parentElement.classList.toggle("has-pending", n > 0);
+      }
       button.hidden = !n;
       if (!n) return;
       const subject = $("h3", pending[0]).textContent;
@@ -142,6 +155,22 @@
     list.addEventListener("toggle", () => {
       if (pending.length > 1) button.setAttribute("aria-expanded", String(list.matches(":popover-open")));
       if (list.matches(":popover-open")) $("button", list).focus({ preventScroll: true });
+    });
+    list.addEventListener("keydown", (event) => {
+      const { key } = event;
+      if (key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        list.hidePopover();
+        button.focus({ preventScroll: true });
+        return;
+      }
+      const items = all("button", list);
+      const current = items.indexOf(document.activeElement);
+      const next = { ArrowUp: current - 1, ArrowDown: current + 1, Home: 0, End: items.length - 1 }[key];
+      if (!Number.isInteger(next)) return;
+      event.preventDefault();
+      items[(next + items.length) % items.length].focus();
     });
     app.jumpToDecision = (index) => {
       if (index === undefined && pending.length > 1) {
@@ -192,12 +221,12 @@
   }
   function activityChat() {
     return `<div class="history"><div class="stream">
-      ${message("lead", `${ref(104, "群资料库支持浏览、编辑、按文件夹整理和恢复历史版本")} 已经可以试用。${ref(108, "Sync library files across paired computers")} 还在验证。`, "14:12")}
+      ${message("lead", `${ref(104, "知识库支持浏览、编辑、按文件夹整理和恢复历史版本")} 已经可以试用。${ref(108, "Sync library files across paired computers")} 还在验证。`, "14:12")}
       ${system("kai 继续 #103", "clock", "14:13 定时唤醒 · kai 继续 #103，复查两台电脑上的资料版本。")}
       ${message("iris", "附件已存好。我在另一台电脑上也打开了原图。", "14:17")}
       ${events([
-        ["lead 邀请 otto 加入群", "recruit"],
-        ["iris 更新了群资料「尺寸说明」", "file", "iris 更新了群资料「尺寸说明」 · 补充了窄版海报的留白和导出尺寸。"],
+        ["lead 邀请 otto 加入项目", "recruit"],
+        ["iris 更新了知识库「尺寸说明」", "file", "iris 更新了知识库「尺寸说明」 · 补充了窄版海报的留白和导出尺寸。"],
         ["mira 等待的任务 #103 已完成", "tasks"],
         ["kai", "warning", "kai 本轮失败 · 连接中断，未收到服务器响应。已保留历史消息和文件改动。", true],
       ])}
@@ -219,7 +248,7 @@
     }
     if (page === "relay") return `<div class="history"><div class="stream">
       ${message("lead", "插画组已确认新版头像的导出尺寸。", "14:12")}
-      ${message("lead", "窄版海报和原图都已存入群资料，可以交给负责人复查了。", "14:18", "", "海报与插画")}
+      ${message("lead", "窄版海报和原图都已存入知识库，可以交给负责人复查了。", "14:18", "", "海报与插画")}
       ${message("mira", "我核对一下窄版在小窗口里的显示。", "14:20", steps())}
     </div></div>`;
     if (page === "activity") return activityChat();
@@ -228,10 +257,10 @@
     return `<div class="history"><div class="stream">
       ${system("今天 · 14:10", "day")}
       ${system("kai 继续 #103", "clock", "14:11 定时唤醒 · 复查两台电脑上的资料版本。")}
-      ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 @mira 和 @kai 分别验证。`, "14:12")}
+      ${message("lead", `知识库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 @mira 和 @kai 分别验证。`, "14:12")}
       ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14", "", "", page !== "story")}
-      ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}${tool("library", "存入群资料", "save", "save-file mini")}</div>`)}
-      ${page === "story" ? "" : system("mira 将「四季布偶.svg」存入群资料", "file")}
+      ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}</div>`)}
+      ${page === "story" ? "" : system("Mira 将「四季布偶.svg」存入知识库", "file")}
       ${
         page === "story"
           ? ""
@@ -265,12 +294,12 @@
     </div></div>`;
   }
   const picker = (roster = Q.roster()) =>
-    `<div class="picker stack">${roster
+    `<div class="picker"><div class="picker-head">提及成员</div><div class="picker-list">${roster
       .map(
         ([n], j) =>
-          `<button class="line ${j ? "" : "hover"}" data-act="mention" data-name="${n}">${av(n, 24)}<b>${n}</b><small class="picker-role">${team[n][1]}</small></button>`,
+          `<button class="picker-item ${j ? "" : "hover"}" data-act="mention" data-name="${n}">${av(n, 24)}<b>${Q.shownName(n)}</b><small class="picker-role">${team[n][1]}</small></button>`,
       )
-      .join("")}</div>`;
+      .join("")}</div></div>`;
   const fileChip = () =>
     `<span class="line file-chip">${i("image", 16)}四季布偶.svg ${tool("close", "移除附件", "remove", "mini")}</span>`;
   function composer(state = "empty") {
@@ -290,7 +319,7 @@
       <div class="staged line">${attached ? fileChip() : ""}</div>
       <textarea rows="1" aria-label="消息" placeholder="${off ? "正在重新连接…" : "发消息"}" ${off || pending ? "disabled" : ""}>${esc(draft)}</textarea>
       <div class="line tools">${tool("attach", "添加附件", "attach", "", off || pending ? "disabled" : "")}${tool("at", "提及成员，默认发给负责人", "at", "", off || pending ? "disabled" : "")}
-      <span class="fill"></span><span class="target line meta clip">${pending ? "发送中" : state === "error" ? "发送失败" : state === "mention" ? "" : draft ? "发给 " + (draft.match(/@(\w+)/)?.[1] || "lead") : ""}</span>
+      <span class="fill"></span><span class="target line meta clip">${pending ? "发送中" : state === "error" ? "发送失败" : state === "mention" ? "" : draft ? "发给 " + Q.shownName(draft.match(/@(\w+)/)?.[1] || "lead") : ""}</span>
       ${tool(state === "error" ? "retry" : "send", state === "error" ? "重试" : "发送", "send", draft || attached ? "primary" : "", off || pending || (!draft && !attached) ? "disabled" : "")}</div>
       ${state === "mention" ? picker() : ""}
     </div>`;

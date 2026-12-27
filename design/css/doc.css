@@ -184,6 +184,11 @@
   flex-direction: column;
   font: var(--control);
 }
+.colors small {
+  overflow-wrap: anywhere;
+  color: var(--dim);
+  font: var(--meta);
+}
 .colors i {
   display: block;
   border-radius: var(--r-row);
@@ -324,34 +329,37 @@
 }
 .layout-model {
   display: grid;
-  grid-template-columns: var(--left) 1fr var(--right);
-  background: var(--surface-main);
-  border: var(--stroke) solid var(--line);
+  grid-template-columns: minmax(58px, var(--projects)) var(--threads) minmax(0, 1fr) var(--panel);
   overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--surface-window);
+  font: var(--label);
   text-align: center;
 }
-.layout-model > * {
-  padding: var(--md);
+.layout-model > .line {
+  grid-column: 1 / -1;
+  padding: var(--u4) var(--u5);
+  color: var(--dim);
+  font: var(--meta);
 }
-.layout-model > div:first-child {
-  grid-column: 1/-1;
-}
-.layout-model > div:not(:first-child) {
+.layout-model > section {
   display: grid;
-  align-content: space-between;
-  height: 188px;
-  border-left: var(--stroke) solid var(--line);
+  align-content: center;
+  gap: var(--u3);
+  min-width: 0;
+  min-height: 152px;
 }
-.layout-model > div:not(:first-child) span {
-  padding: var(--row-pad);
-  background: var(--surface-panel);
-  border-radius: var(--r-button);
+.layout-model > section small {
+  color: var(--dim);
+  font: var(--meta);
 }
-.layout-model > div:last-child span {
-  height: 88px;
-  border-radius: 0;
-  border-top: var(--stroke) solid var(--line);
-  background: none;
+.layout-model .model-threads,
+.layout-model .model-panel {
+  background: var(--surface-side);
+}
+.layout-model .model-chat {
+  background: var(--surface-column);
+  color: var(--ink);
 }
 table {
   width: 100%;
@@ -437,7 +445,7 @@ tr:last-child td {
 }
 .edge-demo,
 .elevation-demo {
-  background: var(--surface-main);
+  background: var(--surface-column);
   color: var(--text-2);
   border-radius: var(--r-card);
 }
@@ -462,25 +470,26 @@ tr:last-child td {
   background: var(--surface-hover);
 }
 .edge-examples:first-child span:nth-child(3) {
-  background: var(--selected);
+  background: var(--surface-active-row);
+  box-shadow: var(--depth-active-row);
 }
 .edge-examples:first-child span:nth-child(4) {
   background: var(--surface-press);
 }
 .edge-examples + .edge-examples span {
-  background: var(--field-bg);
-  box-shadow: var(--field-line);
+  background: var(--surface-field);
+  box-shadow: var(--edge-field);
 }
 .edge-examples + .edge-examples span:nth-child(2) {
-  box-shadow: var(--field-hover);
+  box-shadow: var(--edge-field-hover);
 }
 .edge-examples + .edge-examples span:nth-child(3) {
-  box-shadow: var(--field-focus);
+  box-shadow: var(--edge-field-focus);
 }
 .edge-examples + .edge-examples span:last-child {
   outline: var(--focus-ring);
   outline-offset: var(--focus-gap);
-  background: var(--button-bg);
+  background: var(--surface-control);
 }
 .elevation {
   gap: var(--lg);
@@ -489,23 +498,24 @@ tr:last-child td {
 .elevation span {
   height: 64px;
   border-radius: var(--r-menu);
-  background: var(--surface-float);
+  background: var(--surface-menu);
 }
 .elevation span:first-child {
   border-radius: var(--r-card);
-  background: var(--surface-panel);
-  box-shadow: var(--hairline);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
 }
 .elevation span:nth-child(2) {
-  box-shadow: var(--lift-tip);
+  background: var(--surface-tip);
+  box-shadow: var(--depth-tip);
 }
 .elevation span:nth-child(3) {
-  box-shadow: var(--lift);
+  box-shadow: var(--depth-menu);
 }
 .elevation span:last-child {
   border-radius: var(--r-modal);
-  background: var(--surface-main);
-  box-shadow: var(--lift-dialog);
+  background: var(--surface-dialog);
+  box-shadow: var(--depth-dialog);
 }
 .elevation-values {
   display: grid;
