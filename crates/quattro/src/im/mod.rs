@@ -58,6 +58,8 @@ pub struct Hub {
     pollers: Mutex<HashMap<&'static str, CancellationToken>>,
     /// One push at a time per daemon (the budget is counted in order).
     send_lock: tokio::sync::Mutex<()>,
+    /// One [`flush`] at a time (a login can meet a message): each held push goes out once.
+    flushing: tokio::sync::Mutex<()>,
     /// Pushes going out now (a handover lets them finish).
     pub sending: AtomicUsize,
 }
@@ -89,6 +91,7 @@ impl Default for Hub {
             stash: Mutex::default(),
             pollers: Mutex::default(),
             send_lock: tokio::sync::Mutex::new(()),
+            flushing: tokio::sync::Mutex::new(()),
             sending: AtomicUsize::new(0),
         }
     }
@@ -245,6 +248,10 @@ pub fn begin_login(app: &Arc<App>, id: &str) -> Result<()> {
         let error = match result {
             Ok(auth) => match logged_in(&a, cid, auth) {
                 Ok(()) => {
+                    // what waited for the login (it stays held if the channel wants a message first)
+                    if let Err(e) = flush(&a, ch.as_ref()).await {
+                        eprintln!("quattro: {cid}: what was held for the login: {e:#}");
+                    }
                     spawn_poller(&a, ch.clone());
                     None
                 }
@@ -989,11 +996,12 @@ fn pushes_line(app: &App, ch: &dyn Channel, w: Words) -> Result<Option<String>> 
 pub enum Pushed {
     /// It reached the boss.
     Sent,
-    /// The channel takes no pushes until the boss writes: held until then.
+    /// The channel takes no pushes until the boss writes, or logs in again after the login expired:
+    /// held until then.
     Held,
     /// The group is on no channel.
     NoChannel,
-    /// The channel is logged out (or its login expired).
+    /// The boss logged the channel out: the push is not kept.
     LoggedOut,
     /// The boss writes to the group from the IM of a paired computer: the push is held for that
     /// computer, which pushes it (crate::im::remote).
@@ -1063,7 +1071,8 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
     };
     let ch = app.im.channel(&cid)?;
     let st = app.db().channel_state(&cid)?;
-    if st.auth.is_none() || st.stale {
+    // (an expired login comes back: until then the push is held, below)
+    if st.auth.is_none() {
         return Ok(Pushed::LoggedOut);
     }
     if !can_push(&st, ch.as_ref()) {
@@ -1287,6 +1296,7 @@ fn media_of(g: &Group, ms: &[Message]) -> Vec<PathBuf> {
 /// many messages were held.
 async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
     let cid = ch.id();
+    let _one = app.im.flushing.lock().await;
     {
         let _guard = app.im.send_lock.lock().await;
         if let Err(e) = tell_unsent(app, ch).await {
@@ -1418,8 +1428,10 @@ pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
     let away = boss_away(app, g);
     let db = app.db();
     let st = db.channel_state(cid).ok()?;
-    let reachable = if st.auth.is_none() || st.stale {
+    let reachable = if st.auth.is_none() {
         "logged out (pushes blocked)"
+    } else if st.stale {
+        "login expired; pushes held until boss logs in again"
     } else if can_push(&st, ch.as_ref()) {
         "pushes go out"
     } else {
@@ -1509,10 +1521,10 @@ pub(super) mod tests {
             _: mpsc::UnboundedSender<LoginStep>,
             _: mpsc::UnboundedReceiver<String>,
         ) -> BoxFuture<'_, Result<Auth>> {
-            unimplemented!()
+            Box::pin(async { Ok(Auth { data: serde_json::json!({}), owner: "boss".into() }) })
         }
         fn poll<'a>(&'a self, _: &'a Auth, _: &'a str) -> BoxFuture<'a, Result<channel::Batch, PollError>> {
-            unimplemented!()
+            Box::pin(std::future::pending())
         }
         fn send<'a>(&'a self, _: &'a Auth, _: &'a str, item: Outbound) -> BoxFuture<'a, Result<(), SendError>> {
             Box::pin(async move {
@@ -1622,6 +1634,63 @@ pub(super) mod tests {
         app.db().save_channel_state(&st).unwrap();
         flush(&app, &ch).await.unwrap();
         assert_eq!(sent(), ["Could not be sent here: charlie.txt. See it in the Quattro app."]);
+    }
+
+    /// While the login is expired a push waits, and goes out once with the next login; after a
+    /// logout it is not kept.
+    #[tokio::test]
+    async fn a_push_waits_for_an_expired_login() {
+        let ch = Arc::new(Fake { refuse: "never", sent: Default::default(), files: Default::default() });
+        TEST_CHANNELS.with(|c| *c.borrow_mut() = Some(vec![ch.clone() as Arc<dyn Channel>]));
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        TEST_CHANNELS.with(|c| *c.borrow_mut() = None);
+        let g = app.db().create_group("work", &home.path().to_string_lossy()).unwrap().id;
+        let claude = crate::store::MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        app.db().create_member(g, "lead", true, &claude).unwrap();
+        bind(&app, g, Some("wechat")).unwrap();
+        {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            st.stale = true;
+            db.save_channel_state(&st).unwrap();
+        }
+        let f = RemoteFocus {
+            host: 2,
+            group: 5,
+            name: "far".into(),
+            computer: "Mac".into(),
+            project: None,
+            threads: false,
+            split: false,
+            tasks: false,
+        };
+        let news = |text: &str| app.post(g, "lead", text, &MessageExtra { im: true, ..Default::default() }).unwrap();
+        let (here, there) = (news("from here"), news("from there"));
+        assert_eq!(push(&app, g, &here).await.unwrap(), Pushed::Held);
+        assert_eq!(remote::push(&app, "wechat", &f, None, &there).await.unwrap(), Pushed::Held);
+        assert!(ch.sent.lock().unwrap().is_empty());
+
+        begin_login(&app, "wechat").unwrap();
+        tokio::time::timeout(Duration::from_secs(15), async {
+            while app.db().outbox_count("wechat").unwrap() > 0 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("sent with the login");
+        let sent = ch.sent.lock().unwrap().join("\n");
+        assert_eq!((sent.matches("from here").count(), sent.matches("from there").count()), (1, 1), "{sent}");
+
+        logout(&app, "wechat").unwrap();
+        assert_eq!(push(&app, g, &news("later")).await.unwrap(), Pushed::LoggedOut);
+        assert_eq!(remote::push(&app, "wechat", &f, None, &there).await.unwrap(), Pushed::LoggedOut);
+        assert_eq!(app.db().outbox_count("wechat").unwrap(), 0);
     }
 
     /// The files that go with a push: those the channel takes, at most two and the pushes left;
