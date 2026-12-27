@@ -519,7 +519,7 @@ export function TaskDetail({ card }: { card: Card }) {
                       {shortWhen(openHold.at)}
                     </time>
                   </span>
-                  <button type="button" className="btn mini ghost" onClick={() => jumpToMessage(openHold.message)}>
+                  <button type="button" className="btn mini" onClick={() => jumpToMessage(openHold.message)}>
                     {t("openInChat")}
                   </button>
                 </div>
@@ -541,7 +541,7 @@ export function TaskDetail({ card }: { card: Card }) {
                   {failedTurn.member && failedTurn.run !== undefined && (
                     <button
                       type="button"
-                      className="btn mini ghost"
+                      className="btn mini"
                       onClick={() => actions.showMemberLog(failedTurn.member, failedTurn.run, card.group_id)}
                     >
                       {t("openLog")}
