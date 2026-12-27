@@ -49,11 +49,11 @@ function keepPathBackslashes(text: string) {
   return out;
 }
 
+const OPENING = /[(（“‘「『《"']$/;
+
 /** Turns @name and #N / #card-N into links the renderer draws as tokens (outside code). Every #N
  *  becomes a link: its chip looks the card up when it draws (TaskRef), so the text does not depend on
  *  the board and a card's change redraws its chips only. */
-const OPENING = /[(（“‘「『《"']$/;
-
 export function tokenize(text: string, names: Set<string>) {
   const lowerNames = new Set([...names].map((n) => n.toLowerCase()));
   return text
