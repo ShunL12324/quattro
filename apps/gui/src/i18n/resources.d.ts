@@ -1627,7 +1627,7 @@ export interface Resources {
     "open": {
       "finished": "Finished, not checked";
       "question": "Question";
-      "problem": "Problem";
+      "problem": "Blocked";
       "sent_back": "Sent back";
     };
     "finished": {

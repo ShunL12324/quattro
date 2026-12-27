@@ -362,6 +362,8 @@ export function TaskDetail({ card }: { card: Card }) {
           : !openKind && card.status === "doing"
             ? "doing"
             : "";
+  // a card under the title says its state only when the line above the title says another one
+  const holdLabel = (label: string) => label !== state && <span className="task-hold-label">{label}</span>;
   const kidRow = (k: Card) => (
     <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} showWaitNames />
   );
@@ -487,7 +489,7 @@ export function TaskDetail({ card }: { card: Card }) {
               <div className="task-hold warn">
                 <div className="task-hold-head">
                   <Icon name="chat" size={14} />
-                  <span className="task-hold-label">{t("common:flag.needs")}</span>
+                  {holdLabel(t("common:flag.needs"))}
                   <span className="task-hold-meta">
                     {shownName(askHold.sender)}
                     {" · "}
@@ -509,7 +511,7 @@ export function TaskDetail({ card }: { card: Card }) {
               >
                 <div className="task-hold-head">
                   <Icon name={OPEN_ICON[openHold.kind]} size={14} />
-                  <span className="task-hold-label">{t(`open.${openHold.kind}`)}</span>
+                  {holdLabel(t(`open.${openHold.kind}`))}
                   <span className="task-hold-meta">
                     {shownName(openHold.by)}
                     {" · "}
@@ -529,7 +531,7 @@ export function TaskDetail({ card }: { card: Card }) {
               <div className="task-hold bad">
                 <div className="task-hold-head">
                   <Icon name="warning" size={14} />
-                  <span className="task-hold-label">{t("common:flag.blocked")}</span>
+                  {holdLabel(t("common:flag.blocked"))}
                   <span className="task-hold-meta">
                     {failedTurn.member ? `${shownName(failedTurn.member)} · ` : ""}
                     <time dateTime={failedTurn.at} {...tip(fullTime(failedTurn.at))}>
