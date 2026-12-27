@@ -73,3 +73,16 @@ export function visiblePanelTabs({
 export function visiblePaletteTabs(hasChanges: boolean): PanelTab[] {
   return PANEL_TABS.filter((id) => !PANEL_TAB_SPECS[id].needsRepo || hasChanges);
 }
+
+/** App settings sections in display order (`settings:sections.<id>`). */
+export const SETTINGS_SECTIONS = [
+  "appearance",
+  "notifications",
+  "channels",
+  "remote",
+  "engines",
+  "statistics",
+  "updates",
+  "about",
+] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
