@@ -291,7 +291,8 @@ export const SCENARIOS = [
       ];
       out.push(...(await snap(await checks(page, list))));
       const rows = page.locator(".thread-pane .thread-row");
-      if ((await rows.count()) !== 4) fail(`${await rows.count()} rows, not 4`);
+      // (every open one, also those at rest; the closed one is behind its line)
+      if ((await rows.count()) !== 7) fail(`${await rows.count()} rows, not 7`);
       if (await page.locator(".rail .thread-row").count()) fail("a thread is in the projects' list");
 
       // the open thread is named in the header, and takes the row's plate
