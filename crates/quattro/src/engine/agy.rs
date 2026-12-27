@@ -630,7 +630,8 @@ impl Turn {
                     stopping = true;
                     a.cancel(&self.left.session);
                 }
-                Some(msg) = incoming => {
+                // (once it is being stopped, what comes waits for the next turn)
+                Some(msg) = incoming, if !stopping => {
                     log(ctx.log, &format!("--- live input ---\n{msg}"));
                     progress.saw();
                     answer = self.prompt(a, ctx, &msg)?;
@@ -894,6 +895,37 @@ mod tests {
             };
             let (out, ()) = tokio::join!(turn, agent);
             assert_eq!(out.unwrap().session.as_deref(), Some("s"));
+        })
+        .await;
+    }
+
+    /// A message that comes while the turn is being stopped is no new prompt: it waits.
+    #[tokio::test]
+    async fn a_turn_being_stopped_takes_no_message() {
+        crate::asides::tests::replay("agy", async |ctx| {
+            let (out, mut requests) = mpsc::unbounded_channel();
+            let a = by_hand(out);
+            let (say, mut live) = mpsc::unbounded_channel();
+            let (_updates, mut updates) = mpsc::unbounded_channel();
+            let stop = tokio::sync::Notify::new();
+            let mut ctx = TurnCtx { live: Some(&mut live), stop: &stop, ..ctx };
+            let mut turn = Turn::new(Left { session: "s".into(), ..Default::default() });
+            let asked = turn.prompt(&a, &ctx, "go").unwrap();
+            stop.notify_one();
+            let agent = async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                say.send("one more".into()).unwrap();
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                let answers: Vec<_> = a.answers.lock().unwrap().drain().collect();
+                assert_eq!(answers.len(), 1, "prompted while being stopped");
+                answers.into_iter().for_each(|(_, tx)| tx.send(Ok(json!({ "stopReason": "cancelled" }))).unwrap());
+            };
+            let both = async { tokio::join!(turn.follow(&a, &mut ctx, asked, &mut updates), agent) };
+            let (out, ()) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();
+            assert!(out.unwrap().stopped);
+            let lines = std::iter::from_fn(|| requests.try_recv().ok());
+            let prompts = lines.filter(|o| matches!(o, Out::Line(l) if l.contains("session/prompt"))).count();
+            assert_eq!(prompts, 1);
         })
         .await;
     }
