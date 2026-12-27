@@ -56,12 +56,6 @@ export function animate(
   return el.animate(frames, { duration: ms(duration), easing: token(ease), delay: lag, fill: "backwards" });
 }
 
-/** A pause inside a choreography; no wait under reduced motion. */
-export const delay = (duration: Duration) =>
-  new Promise<void>((done) => {
-    setTimeout(done, reduced() ? 0 : ms(duration));
-  });
-
 /**
  * Arrives into place: fades in from a small offset. No blur: an animated filter keeps the whole
  * animation off the compositor, about 50 ms of main thread for each step of a member (#card-1074).
@@ -122,86 +116,11 @@ export function roll(node: HTMLElement, value: string | number) {
   });
 }
 
-/**
- * Carries a copy of `source` to `target` (a file into the library, a check into a progress ring):
- * the copy travels on --flow and shrinks into the target; the real elements do not move.
- */
-export function carry(source: Element | null | undefined, target: Element | null | undefined, scale = 0.4) {
-  if (!source || !target || reduced()) return;
-  const from = source.getBoundingClientRect(),
-    to = target.getBoundingClientRect();
-  const dx = to.x + to.width / 2 - from.x - from.width / 2;
-  const dy = to.y + to.height / 2 - from.y - from.height / 2;
-  const copy = source.cloneNode(true) as HTMLElement;
-  copy.setAttribute("aria-hidden", "true");
-  copy.style.cssText = `position:fixed;left:${from.x}px;top:${from.y}px;width:${from.width}px;height:${from.height}px;margin:0;pointer-events:none;z-index:var(--z-toast)`;
-  document.body.append(copy);
-  const run = animate(
-    copy,
-    [
-      { transform: "none", opacity: 1 },
-      { transform: `translate(${dx}px,${dy}px) scale(${scale})`, opacity: 0.2 },
-    ],
-    "shift",
-    "flow",
-  );
-  if (run) run.onfinish = run.oncancel = () => copy.remove();
-  else copy.remove();
-}
-
 /** Jumps every running finite animation to its end (switching to reduced motion mid-flight). */
 export function finishMotion() {
   for (const a of document.getAnimations()) {
     if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
   }
-}
-
-/**
- * What leaves stays drawn for its exit: a copy of `el` at its place on screen, inside a clipping box
- * over `frame` (a shallow copy of `frame`, so the copy keeps the variables and look it inherits
- * there), plays the CSS exit animation `cls` and is removed when it ends. The copy takes no input
- * and replays none of its own entrances (`.outgoing`). Nothing under reduced motion.
- */
-export function leaveCopy(el: HTMLElement | null | undefined, frame: HTMLElement | null | undefined, cls: string) {
-  const host = frame?.parentElement;
-  if (!el || !frame || !host || reduced()) return;
-  const f = frame.getBoundingClientRect();
-  const r = el.getBoundingClientRect();
-  const box = frame.cloneNode(false) as HTMLElement;
-  box.removeAttribute("id");
-  box.removeAttribute("role");
-  box.setAttribute("aria-hidden", "true");
-  Object.assign(box.style, {
-    position: "absolute",
-    width: `${f.width}px`,
-    height: `${f.height}px`,
-    margin: "0",
-    overflow: "hidden",
-    pointerEvents: "none",
-    zIndex: "1",
-  });
-  const copy = el.cloneNode(true) as HTMLElement;
-  copy.hidden = false;
-  for (const node of [copy, ...copy.querySelectorAll("[id]")]) node.removeAttribute("id");
-  Object.assign(copy.style, {
-    position: "absolute",
-    left: `${r.left - f.left}px`,
-    top: `${r.top - f.top}px`,
-    width: `${r.width}px`,
-    margin: "0",
-  });
-  copy.classList.add("outgoing", cls);
-  box.append(copy);
-  host.append(box);
-  // placed over the frame, measured from the box's own containing block
-  const cb = (box.offsetParent as HTMLElement | null) ?? document.body;
-  const c = cb.getBoundingClientRect();
-  box.style.left = `${f.left - c.left - cb.clientLeft}px`;
-  box.style.top = `${f.top - c.top - cb.clientTop}px`;
-  const done = () => box.remove();
-  copy.addEventListener("animationend", done, { once: true });
-  // a missed animationend (the window hidden mid-way) never leaves the copy behind
-  setTimeout(done, 1000);
 }
 
 /** What a still copy keeps of a piece in motion (design/js/flow.js reshapeFrom). */

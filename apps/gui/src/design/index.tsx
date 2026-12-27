@@ -36,7 +36,6 @@ export function GroupMark({ id }: { id: number | string }) {
   return <span className="group-icon" style={style as CSSProperties} />;
 }
 
-export type EngineId = "claude" | "codex" | "agy";
 export function EngineMark({ id, size = 14, color = false }: { id: string; size?: number; color?: boolean }) {
   const html = useMemo(
     () =>
@@ -133,47 +132,6 @@ export function Pips({
           {stageName(stage)}
         </span>
       )}
-    </span>
-  );
-}
-
-const FLAGS = {
-  blocked: ["flag--blocked", "stage-blocked"],
-  needs: ["flag--needs", "at"],
-} as const;
-export function Flag({ kind }: { kind: string }) {
-  const { t } = useTranslation();
-  if (!(kind in FLAGS)) return null;
-  const [cls, icon] = FLAGS[kind as keyof typeof FLAGS];
-  return (
-    <span className={`flag ${cls}`}>
-      <Icon name={icon} size={12} />
-      {t(`flag.${kind as keyof typeof FLAGS}`)}
-    </span>
-  );
-}
-
-export function WorkDot() {
-  const { t } = useTranslation();
-  return <span className="work-dot" aria-label={t("status.working")} />;
-}
-
-/** Working, on an avatar's top-right corner: a yellow disc with an alarm clock in it,
- * its hand sweeping round and the clock giving a little ring-shake now and then.
- * Still frame (reduced motion): the clock at rest, hands at 12 and 3. */
-export function BusyBadge() {
-  const { t } = useTranslation();
-  return (
-    <span className="busy-badge" role="img" aria-label={t("status.working")}>
-      <svg viewBox="0 0 18 18" aria-hidden>
-        <g className="busy-clock">
-          <path className="busy-bell" d="M2.9 6.3a2.5 2.5 0 0 1 3.4-3.4Z" />
-          <path className="busy-bell" d="M15.1 6.3a2.5 2.5 0 0 0-3.4-3.4Z" />
-          <circle className="busy-face" cx="9" cy="9.9" r="4.7" />
-          <path className="busy-hour" d="M9 9.9h2" />
-          <path className="busy-min" d="M9 9.9V7.1" />
-        </g>
-      </svg>
     </span>
   );
 }
