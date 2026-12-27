@@ -131,14 +131,22 @@ pub fn plan(
         }
         SaidKind::Answer => {
             let id = said.answers.context("which message do you answer?")?;
-            let asked = db.message(group.id, id)?;
-            if asked.sender == sender || !members.iter().any(|m| m.name == asked.sender) {
+            // An open question stays in the original transcript when its card moves.
+            let on = db.cards_light(group.id)?.into_iter().find(|c| c.open.as_ref().is_some_and(|o| o.message == id));
+            let asker = match on.as_ref().and_then(|c| c.open.as_ref()).filter(|o| o.kind == SaidKind::Question) {
+                Some(o) => db.member_by_name(group.id, &o.by)?.name,
+                None => db.message(group.id, id)?.sender,
+            };
+            if asker == sender || !members.iter().any(|m| m.name == asker) {
                 bail!("#{id} is not a member's question");
             }
-            // the task it was asked on is free of it
-            let on = db.cards_light(group.id)?.into_iter().find(|c| c.open.as_ref().is_some_and(|o| o.message == id));
-            said.card = said.card.or(on.map(|c| c.id));
-            (vec![asked.sender], None)
+            if let Some(c) = on {
+                if said.card.is_some_and(|card| card != c.id) {
+                    bail!("#{id} belongs to #card-{}", c.id);
+                }
+                said.card = Some(c.id);
+            }
+            (vec![asker], None)
         }
     };
     let card = match (said.card, said.kind) {
@@ -1403,6 +1411,39 @@ mod tests {
         d.step("mira", "@all who has the port?", SaidKind::Question, None, None).unwrap();
         assert_eq!(d.woken().len(), 3);
         d.quiet();
+    }
+
+    #[tokio::test]
+    async fn a_question_moves_with_its_task_and_can_be_answered_from_either_chat() {
+        for from_old in [false, true] {
+            let d = demo("move-question");
+            let id = d.app.create_card(d.thread, "kai", "Paint", "", Some("mira"), None, &[]).unwrap().id;
+            let q = d.step("mira", "@june which colour?", SaidKind::Question, Some(id), None).unwrap();
+            d.quiet();
+            let to = To { title: "Paint".into(), goal: "Done".into(), cards: vec![id], ..To::default() };
+            let new = d.app.open_thread(d.thread, "kai", &to).unwrap().id;
+            d.quiet();
+            {
+                let db = d.app.db();
+                let mira = db.member_by_name(new, "mira").unwrap();
+                let run = db.create_run(&mira, "").unwrap();
+                db.finish_run(run.id, "ok", None).unwrap();
+                assert!(db.remind_ready(&mira, run.id, &db.cards(new).unwrap()).unwrap());
+                assert_eq!(db.members_to_wake().unwrap()[0].name, "june");
+            }
+            d.quiet();
+            let step = Said { kind: SaidKind::Answer, card: None, answers: Some(q.id) };
+            let extra = MessageExtra { step: Some(step), ..Default::default() };
+            let chat = if from_old { d.thread } else { new };
+            let answer = d.app.post(chat, "june", "blue", &extra).unwrap();
+            assert_eq!(answer.group_id, new);
+            let db = d.app.db();
+            assert!(db.card(new, id).unwrap().open.is_none());
+            assert_eq!(db.message(d.thread, q.id).unwrap().text, q.text);
+            let wakes = db.members_to_wake().unwrap();
+            assert_eq!(wakes.len(), 1);
+            assert_eq!((wakes[0].group_id, wakes[0].name.as_str()), (new, "mira"));
+        }
     }
 
     #[tokio::test]

@@ -694,6 +694,12 @@ impl App {
         }
         let (msg, woken, group, routed, step, asked, moved) = {
             let db = self.db();
+            let group_id = match &extra.step {
+                Some(s) if s.kind == crate::model::SaidKind::Answer && sender != SYSTEM && sender != BOSS => {
+                    db.answer_thread(group_id, s.answers.context("which message do you answer?")?)?
+                }
+                _ => group_id,
+            };
             // (a notice still lands: a wake-up that fires waits there with the rest)
             if sender != SYSTEM {
                 db.check_open(group_id)?;
@@ -867,6 +873,7 @@ impl App {
             };
             (msg, woken, group, routed, step, asked, moved)
         };
+        let group_id = msg.group_id;
         if let Some(message) = moved {
             self.emit(Event::Message { group_id: message.group_id, message });
         }

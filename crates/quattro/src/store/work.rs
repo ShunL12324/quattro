@@ -497,6 +497,29 @@ impl Store {
 
     // ------------------------------------------------------------ tasks
 
+    /// An answer written where the question was asked follows the task within its project.
+    pub fn answer_thread(&self, chat: i64, question: i64) -> Result<i64> {
+        let sql = "SELECT c.group_id FROM messages m JOIN groups src ON src.id = m.group_id
+                   JOIN cards c ON c.id = json_extract(m.meta, '$.step.card')
+                   JOIN groups dest ON dest.id = c.group_id
+                   WHERE m.group_id = ?1 AND m.id = ?2
+                     AND COALESCE(src.project, src.id) = COALESCE(dest.project, dest.id)
+                     AND json_extract(c.open, '$.kind') = 'question'
+                     AND json_extract(c.open, '$.message') = m.id AND json_extract(c.open, '$.at') = m.created_at";
+        Ok(self.conn.query_row(sql, [chat, question], |r| r.get(0)).optional()?.unwrap_or(chat))
+    }
+
+    /// The original chat may have been deleted or the message ID reused since the move.
+    pub fn question_mentions(&self, chat: i64, open: &CardOpen) -> Result<Vec<String>> {
+        let sql = "SELECT m.mentions FROM messages m JOIN groups src ON src.id = m.group_id
+                   JOIN groups dest ON dest.id = ?1
+                   WHERE m.id = ?2 AND m.created_at = ?3
+                     AND COALESCE(src.project, src.id) = COALESCE(dest.project, dest.id)";
+        let mentions: Option<String> =
+            self.conn.query_row(sql, params![chat, open.message, open.at], |r| r.get(0)).optional()?;
+        Ok(mentions.map(|s| serde_json::from_str(&s)).transpose()?.unwrap_or_default())
+    }
+
     /// What is open on a card from now on; `None`: nothing.
     pub fn set_card_open(&self, group_id: i64, card: i64, open: Option<&CardOpen>) -> Result<()> {
         let open = open.map(serde_json::to_string).transpose()?;
