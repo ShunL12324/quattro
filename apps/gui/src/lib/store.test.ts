@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createElement } from "react";
+import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
@@ -13,6 +13,7 @@ import {
   remoteKey,
   type Run,
 } from "./api";
+import type { useStore as storeHook } from "./store";
 
 const group = (id: number): Group => ({ id, name: String(id), cwd: "", created_at: "" });
 const message = (id: number, group_id = 2): Message => ({
@@ -306,27 +307,28 @@ const member: Member = {
   created_at: "",
 };
 
+function Probe({ useStore }: { useStore: typeof storeHook }) {
+  useStore((s) => s);
+  return null;
+}
+
 it("publishes exactly once after all changes in a batch", async () => {
-  const published = vi.fn();
+  const published = vi.fn<(snapshot: unknown) => void>();
   let off: (() => void) | undefined;
   // Observe the real subscription directly. React can fold several notifications into one render.
-  const watch: typeof import("react").useSyncExternalStore = (subscribe, read) => {
+  const watch: typeof React.useSyncExternalStore = (subscribe, read) => {
     off = subscribe(() => published(read()));
     return read();
   };
   vi.doMock("react", async (original) => ({
-    ...(await original<typeof import("react")>()),
+    ...(await original<typeof React>()),
     useSyncExternalStore: watch,
   }));
   try {
     const { emit, getState } = await start();
     const { useStore } = await import("./store");
-    function Probe() {
-      useStore((s) => s);
-      return null;
-    }
     vi.useFakeTimers();
-    renderToStaticMarkup(createElement(Probe));
+    renderToStaticMarkup(React.createElement(Probe, { useStore }));
     emit({ kind: "member", group_id: 1, member });
     expect(published).toHaveBeenCalledTimes(1);
     const first = getState();
