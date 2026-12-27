@@ -281,7 +281,10 @@ pub fn has_conversation(member: &Member) -> bool {
 pub fn missing_conversations(members: &[Member]) -> Vec<(i64, String)> {
     let claude_sessions: Vec<(i64, &str)> = members
         .iter()
-        .filter(|m| m.engine == "claude")
+        .filter(|m| match Engine::parse(&m.engine) {
+            Some(Engine::Claude) => true,
+            Some(Engine::Codex | Engine::Agy) | None => false,
+        })
         .filter_map(|m| m.session_id.as_deref().map(|s| (m.id, s)))
         .collect();
     if claude_sessions.is_empty() {
