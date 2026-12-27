@@ -51,6 +51,10 @@ describe("card references", () => {
 
   it("links every #N and #card-N, keeping the words as written", () => {
     expect(tok("see #12 and #card-5.")).toBe("see [#12](card:12) and [#card-5](card:5).");
+    // an opening bracket stays with its chip when the line wraps
+    expect(tok("done (#12)")).toBe("done (\u2060[#12](card:12))");
+    // i18n-ignore: a Chinese sample is the point of this line
+    expect(tok("完成（#12）")).toBe("完成（\u2060[#12](card:12)）");
   });
 
   it("leaves code and a link's own text alone", () => {

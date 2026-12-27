@@ -86,7 +86,6 @@ export interface Resources {
       "unread_other": "{{count}} unread";
       "mentioned": "Someone @-mentioned you";
       "decide": "Waiting for you";
-      "decideCount": "Waiting for you {{count}}";
       "settings": "Settings";
       "settingsKeys": "Settings ({{keys}})";
       "updateReady": "Update {{version}} is ready";
@@ -680,7 +679,7 @@ export interface Resources {
     "stage": {
       "todo": "To do";
       "doing": "In progress";
-      "done": "Done";
+      "done": "Finished";
       "dropped": "Dropped";
     };
     "flag": {

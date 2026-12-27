@@ -621,10 +621,6 @@ describe("Silver D6 tasks", () => {
     render(<TaskDetail card={longCard} />);
     const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
 
-    // Named wait flag on subtask rows gets .task-wait.clip so the subtask title keeps room first
-    const waitFlag = page.querySelector<HTMLElement>(".subtask-sec .task-flag.task-wait.clip");
-    expect(waitFlag).toBeTruthy();
-
     // Open in-place editor
     const toolsHost = page.querySelector<HTMLElement>(".page-tools")!;
     act(() => toolsHost.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!.click());

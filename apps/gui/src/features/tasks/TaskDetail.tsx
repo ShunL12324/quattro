@@ -366,9 +366,7 @@ export function TaskDetail({ card }: { card: Card }) {
             : "";
   // a card under the title says its state only when the line above the title says another one
   const holdLabel = (label: string) => label !== state && <span className="task-hold-label">{label}</span>;
-  const kidRow = (k: Card) => (
-    <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} showWaitNames />
-  );
+  const kidRow = (k: Card) => <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} />;
 
   const totalTokens = card.usage
     ? card.usage.input + card.usage.cache_read + card.usage.cache_write + card.usage.output
