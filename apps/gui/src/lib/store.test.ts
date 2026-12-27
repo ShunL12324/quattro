@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
 import {
@@ -57,6 +59,8 @@ async function start() {
       asks: [],
     })),
     messages: vi.fn(async (): Promise<Message[]> => []),
+    asks: async (): Promise<Message[]> => [],
+    post: vi.fn(async (id: number, text: string): Promise<Message> => ({ ...message(10, id), sender: "boss", text })),
     beginThread: async () => ({ group: { ...group(3), project: 1 }, message: message(17, 3) }),
     health: async () => ({}),
     paused: async () => ({}),
@@ -91,6 +95,74 @@ it("keeps older history reachable when a live message hides a gap in an inactive
   await actions.loadOlder(2);
   expect(api.messages).toHaveBeenLastCalledWith(2, { before: 12, limit: 100 });
   expect(getState().messages[2].map((m) => m.id)).toEqual(Array.from({ length: 202 }, (_, i) => i + 10));
+});
+
+it("caches a late conversation without changing the newly selected project or reading the old one", async () => {
+  const { actions, getState, api, lines } = await start();
+  const old = deferred<Awaited<ReturnType<typeof api.conversation>>>();
+  api.conversation.mockReturnValueOnce(old.promise);
+  const late = actions.select(2);
+  lines[1] = [message(5, 1)];
+  await actions.select(1);
+  const active = getState().messages[1];
+  old.resolve({ group: group(2), members: [], asks: [], cards: [], messages: [message(10)] });
+  await late;
+  expect(getState().active).toBe(1);
+  expect(getState().messages[1]).toBe(active);
+  expect(getState().messages[2]).toEqual([message(10)]);
+  expect(getState().seen[2]).toBeUndefined();
+});
+
+it("discards a conversation that started before reconnect even for the same project", async () => {
+  const { actions, getState, api, lines, connect } = await start();
+  const old = deferred<Awaited<ReturnType<typeof api.conversation>>>();
+  api.conversation.mockReturnValueOnce(old.promise);
+  const late = actions.select(1);
+  connect(false);
+  lines[1] = [message(25, 1)];
+  connect(true);
+  await vi.waitFor(() => expect(getState().messages[1]).toEqual(lines[1]));
+  const current = getState().messages[1];
+  old.resolve({ group: { ...group(1), name: "stale" }, members: [], asks: [], cards: [], messages: [message(19, 1)] });
+  await late;
+  expect(getState().messages[1]).toBe(current);
+  expect(getState().groups[0].name).toBe("1");
+});
+
+it("keeps the same optimistic row when the event precedes the post response", async () => {
+  const { actions, api, getState, emit } = await start();
+  const pending = deferred<Message>();
+  api.post.mockReturnValueOnce(pending.promise);
+  const sending = actions.send(1, "Hello", []);
+  const local = getState().sending[1][0].id;
+  await vi.waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+  const sent = { ...message(21, 1), sender: "boss", text: "Hello" };
+  emit({ kind: "message", group_id: 1, message: sent });
+  expect(getState().sending[1]).toEqual([]);
+  expect(getState().messages[1]).toEqual([{ ...sent, local }]);
+  pending.resolve(sent);
+  await sending;
+  expect(getState().messages[1]).toEqual([{ ...sent, local }]);
+});
+
+it("cancels only the removed project's uploads and ignores their late progress", async () => {
+  const { actions, getState, emit } = await start();
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  try {
+    const kept = { id: 1, name: "a", image: true, size: 4, preview: "blob:a", cancel: vi.fn() };
+    const gone = { ...kept, id: 2, preview: "blob:b", cancel: vi.fn() };
+    actions.draft(1, { files: [kept] });
+    actions.draft(2, { files: [gone] });
+    emit({ kind: "group_removed", group_id: 2 });
+    actions.upload(2, { progress: 100 });
+    expect(gone.cancel).toHaveBeenCalledTimes(1);
+    expect(kept.cancel).not.toHaveBeenCalled();
+    expect(revoke.mock.calls).toEqual([["blob:b"]]);
+    expect(getState().drafts[2]).toBeUndefined();
+    expect(getState().drafts[1].files).toEqual([kept]);
+  } finally {
+    revoke.mockRestore();
+  }
 });
 
 const host: RemoteHost = { id: 8, address: "", name: "Laptop", state: "online", since: "", error: null };
@@ -210,6 +282,47 @@ const member: Member = {
   cursor: 0,
   created_at: "",
 };
+
+it("publishes exactly once after all changes in a batch", async () => {
+  const published = vi.fn();
+  let off: (() => void) | undefined;
+  // Observe the real subscription directly. React can fold several notifications into one render.
+  const watch: typeof import("react").useSyncExternalStore = (subscribe, read) => {
+    off = subscribe(() => published(read()));
+    return read();
+  };
+  vi.doMock("react", async (original) => ({
+    ...(await original<typeof import("react")>()),
+    useSyncExternalStore: watch,
+  }));
+  try {
+    const { emit, getState } = await start();
+    const { useStore } = await import("./store");
+    function Probe() {
+      useStore((s) => s);
+      return null;
+    }
+    vi.useFakeTimers();
+    renderToStaticMarkup(createElement(Probe));
+    emit({ kind: "member", group_id: 1, member });
+    expect(published).toHaveBeenCalledTimes(1);
+    const first = getState();
+    emit({ kind: "member", group_id: 1, member: { ...member, activity: "reading" } });
+    emit({ kind: "run", group_id: 2, run });
+    emit({ kind: "member", group_id: 1, member: { ...member, activity: "writing" } });
+    expect(getState()).toBe(first);
+    vi.advanceTimersByTime(400);
+    expect(published).toHaveBeenCalledTimes(2);
+    expect(published).toHaveBeenLastCalledWith(getState());
+    expect(getState().members[1][0].activity).toBe("writing");
+    expect(getState().liveRuns["2:lee"]).toEqual(run);
+    expect(getState().messages).toBe(first.messages);
+  } finally {
+    off?.();
+    vi.doUnmock("react");
+    vi.useRealTimers();
+  }
+});
 
 it("keeps the draft roster and an open profile in sync until the thread begins", async () => {
   const { actions, emit, getState } = await start();
