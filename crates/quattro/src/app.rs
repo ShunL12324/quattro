@@ -1159,12 +1159,28 @@ impl App {
         self.emit(Event::Library { group_id: self.main_of(group_id) });
     }
 
+    /// Indexes a group's library under `library_edit`, paired with a timestamp taken before walking
+    /// the directory so concurrent edits are never swallowed by a post-index cursor.
+    pub fn library_index_snapshot(&self, group_id: i64) -> Result<(i64, Vec<crate::library::Doc>)> {
+        let root = self.library_dir(group_id);
+        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
+        let before = chrono::Utc::now().timestamp_millis();
+        let docs = crate::library::index(&root)?;
+        Ok((before, docs))
+    }
+
     /// The library lines a member's wake-up carries: the whole index when its session is new (or it
-    /// has never looked), else the documents changed since it last looked; marks it looked now.
+    /// has never looked), else the documents changed since it last looked; marks it looked at the
+    /// snapshot boundary taken before indexing.
     pub fn library_for_wake(&self, m: &Member) -> Option<String> {
+        self.library_for_wake_with(m, || {})
+    }
+
+    fn library_for_wake_with(&self, m: &Member, between: impl FnOnce()) -> Option<String> {
         let seen = self.db().library_seen(m.id).ok().flatten();
-        let docs = crate::library::index(&self.library_dir(m.group_id)).ok()?;
-        self.library_looked(m.id);
+        let (before, docs) = self.library_index_snapshot(m.group_id).ok()?;
+        between();
+        self.library_looked_at(m.id, library_cursor(&docs, before));
         let fresh = m.session_id.is_none() || seen.is_none();
         let shown: Vec<String> = docs
             .iter()
@@ -1179,9 +1195,9 @@ impl App {
     }
 
     /// A member looked at the library (its wake-up, or `quattro lib`): what its next wake-up lists
-    /// as changed starts from now.
-    pub fn library_looked(&self, member_id: i64) {
-        if let Err(e) = self.db().set_library_seen(member_id, chrono::Utc::now().timestamp_millis()) {
+    /// as changed starts from `at_ms`.
+    pub fn library_looked_at(&self, member_id: i64, at_ms: i64) {
+        if let Err(e) = self.db().set_library_seen(member_id, at_ms) {
             eprintln!("quattro: marking the library seen: {e:#}");
         }
     }
@@ -1936,6 +1952,13 @@ pub fn project_dir(input: &str) -> Result<String> {
     }
 }
 
+/// The "last seen" boundary for a library snapshot: the newest document included in `docs`, capped
+/// at `before` (recorded before indexing began) so edits made during or after the walk are not
+/// swallowed.
+pub(crate) fn library_cursor(docs: &[crate::library::Doc], before: i64) -> i64 {
+    docs.iter().map(|d| d.updated_ms).max().unwrap_or(0).min(before)
+}
+
 /// A canonical path without Windows' `\\?\` prefix.
 pub fn dunce(p: &std::path::Path) -> String {
     let s = p.to_string_lossy();
@@ -2596,6 +2619,78 @@ mod tests {
         app.delete_group(g.id).unwrap();
         assert!(!app.library_dir(g.id).exists());
         let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[tokio::test]
+    async fn a_library_edit_during_wake_indexing_appears_next_wake() {
+        use crate::library::Mode;
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, otto) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            let otto = db.create_member(g.id, "otto", false, &claude).unwrap();
+            db.set_session(otto.id, Some("s1")).unwrap();
+            (g, db.member(otto.id).unwrap())
+        };
+        app.library_write(
+            g.id,
+            "rules/taste",
+            Some(crate::library::test_body(&app.library_dir(g.id), b"v1")),
+            Some("taste"),
+            "lead",
+            Mode::Add,
+        )
+        .unwrap();
+        assert!(app.library_for_wake(&otto).is_some());
+        assert_eq!(app.library_for_wake(&otto), None);
+
+        // An edit landing after index read and before cursor write is not in this wake, so it must
+        // appear in the next wake rather than being swallowed by a post-index timestamp.
+        let during = app.library_for_wake_with(&otto, || {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            app.library_write(
+                g.id,
+                "rules/taste",
+                Some(crate::library::test_body(&app.library_dir(g.id), b"v2")),
+                None,
+                "lead",
+                Mode::Update,
+            )
+            .unwrap();
+        });
+        assert_eq!(during, None);
+
+        let next = app.library_for_wake(&otto).expect("edit made during wake indexing must appear in the next wake");
+        assert!(next.contains("rules/taste.md"), "{next}");
+        assert_eq!(app.library_for_wake(&otto), None, "already delivered edit must not repeat");
+
+        // Cursor is also capped at the pre-index boundary even if a later-read doc was newer.
+        let docs = vec![
+            crate::library::Doc {
+                name: "a.md".into(),
+                summary: String::new(),
+                by: None,
+                updated_at: String::new(),
+                updated_ms: 1000,
+                size: 1,
+            },
+            crate::library::Doc {
+                name: "b.md".into(),
+                summary: String::new(),
+                by: None,
+                updated_at: String::new(),
+                updated_ms: 1010,
+                size: 1,
+            },
+        ];
+        assert_eq!(library_cursor(&docs, 1005), 1005);
+        assert_eq!(library_cursor(&docs[..1], 1005), 1000);
+        assert_eq!(library_cursor(&[], 1005), 0);
     }
     /// Registered leftovers: kept with a reason or cleared; a card done while its assignee still has
     /// one wakes the assignee; a dismissed member's go to the lead.

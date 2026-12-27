@@ -1440,7 +1440,10 @@ impl Store {
     }
 
     pub fn set_library_seen(&self, id: i64, ms: i64) -> Result<()> {
-        self.conn.execute("UPDATE members SET library_seen = ? WHERE id = ?", params![ms, id])?;
+        self.conn.execute(
+            "UPDATE members SET library_seen = MAX(COALESCE(library_seen, 0), ?) WHERE id = ?",
+            params![ms, id],
+        )?;
         Ok(())
     }
 
